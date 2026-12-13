@@ -186,19 +186,18 @@ object BloomScreensaver {
     showing = true
   }
 
-  /** The screensaver's own window while it shows: a left or right key is offered to its screen first ([BloomInput]). */
+  /** The screensaver's own window while it shows: a directional key is offered to its screen first ([BloomInput]). */
   internal var window: Window? = null
 
   /**
-   * A key of [window]: offered to the screensaver's own screen first ([deliver], its window's views) when it is a left or right key while
+   * A key of [window]: offered to the screensaver's own screen first ([deliver], its window's views) when it is a directional key (up, down, left, right) while
    * it shows (an `.onMoveCommand` there browses it), or the rest of one it took. Whether the screen took it; any other key is [input]'s.
    */
   internal fun browse(window: Window, event: KeyEvent, deliver: (KeyEvent) -> Boolean): Boolean {
     if (window !== this.window) return false
     val kind = if (event.action == KeyEvent.ACTION_UP) IdleInput.keyUp else IdleInput.keyDown
-    val horizontal = event.hasNoModifiers() &&
-      (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-    if (!clock.offers(kind, event.keyCode, horizontal)) return false
+    val directional = event.hasNoModifiers() && event.keyCode in DIRECTIONS
+    if (!clock.offers(kind, event.keyCode, directional)) return false
     val taken = deliver(event)
     // The up of a key it took is its own, whatever its screen does with it.
     if (taken || kind == IdleInput.keyUp) clock.took(kind, event.keyCode)
@@ -249,6 +248,9 @@ object BloomScreensaver {
   private const val DEBUG_EXTRA = "bloom.screensaver"
   private const val STORE = "bloom.screensaver"
   private const val ENABLED = "enabled"
+  private val DIRECTIONS = setOf(
+    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+  )
   private val SYSTEM_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)
 }
 
@@ -277,7 +279,7 @@ object BloomInput {
   }
 
   private class ObservedWindow(private val window: Window, private val inner: Window.Callback) : Window.Callback by inner {
-    // In the screensaver's own window a left or right key goes to its screen first; a key it leaves wakes it.
+    // In the screensaver's own window a directional key goes to its screen first; a key it leaves wakes it.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
       BloomScreensaver.browse(window, event, inner::dispatchKeyEvent) ||
         BloomScreensaver.input(event) ||
@@ -353,7 +355,7 @@ private fun ScreensaverWindow(screensaver: @Composable () -> Unit) {
       BloomScreensaver.window = window
       onDispose { if (BloomScreensaver.window === window) BloomScreensaver.window = null }
     }
-    // Its focus starts inside it (its `.defaultFocus()` view, else its first focusable one), so a left or right key reaches an
+    // Its focus starts inside it (its `.defaultFocus()` view, else its first focusable one), so a directional key reaches an
     // `.onMoveCommand` there; the app's own focus stays where it was, in the window under it.
     val start = remember { FocusRequester() }
     LaunchedEffect(start) { start.requestFocus() }

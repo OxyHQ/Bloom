@@ -71,9 +71,9 @@ overlay at the app's root), in the page's colour. The app's tree stays composed 
 state are untouched, and so is media that plays (a playing video already keeps the idle from starting).
 
 **Keys while it shows.** Its focus starts inside it (its `.defaultFocus()` view, else its first focusable view), and the app's focus
-stays where it was, under it. A left or right key goes to the screensaver's own screen first: one an `.onMoveCommand` there takes (left
-and right to browse its items) is its own, with its repeats and its up, and it stays. Every other key (centre, Back, up, down,
-play/pause, and a left or right key nothing there takes) wakes it.
+stays where it was, under it. A directional key (up, down, left, right) goes to the screensaver's own screen first: one an `.onMoveCommand`
+there takes (left and right to browse its items, up to show its clock and progress) is its own, with its repeats and its up, and it
+stays. Every other key (centre, Back, play/pause, and a directional key nothing there takes) wakes it.
 
 **Waking.** Any key it does not take, and any touch, pointer or wheel, takes it away. The input that wakes it is swallowed, with the
 rest of it (a key's repeats and its up, a press's moves, its up and its click), so the first key does nothing and the person lands
@@ -84,9 +84,9 @@ nor count.
 
 | Host | Where | Idle and waking |
 | --- | --- | --- |
-| In-app, Android | `BloomScreensaverHost` (`Screensaver.kt`), around the app's root in the generated `MainActivity`: TV, phone and tablet | Every key, touch, pointer and wheel goes to one entry, `BloomInput` (the activity's `dispatchKeyEvent`, `dispatchTouchEvent` and `dispatchGenericMotionEvent`, and every window Bloom presents, through `PresentationWindow`), before the views and the shortcuts. In the screensaver's own window a left or right key is offered to its screen first. The clock and its input rules are `ScreensaverIdle.kt`, with no Android in it. |
+| In-app, Android | `BloomScreensaverHost` (`Screensaver.kt`), around the app's root in the generated `MainActivity`: TV, phone and tablet | Every key, touch, pointer and wheel goes to one entry, `BloomInput` (the activity's `dispatchKeyEvent`, `dispatchTouchEvent` and `dispatchGenericMotionEvent`, and every window Bloom presents, through `PresentationWindow`), before the views and the shortcuts. In the screensaver's own window a directional key is offered to its screen first. The clock and its input rules are `ScreensaverIdle.kt`, with no Android in it. |
 | System, Android | `system: true`: the generated `ScreensaverDream`, a `BloomDreamService` drawing the app's `Screensaver` in its theme (and in the TV host on a TV), declared with `android.permission.BIND_DREAM_SERVICE` and the `android.service.dreams.DreamService` filter | The system's: Android TV lists it among its screensavers, a phone or tablet shows it while charging or docked (Settings, Display, Screen saver). The dream is not interactive: any input ends it. |
-| In-app, web | `startScreensaver` (`screensaver.ts`), started by the page's entry | Input listeners on the window in the capture phase, before any view's (a left or right key inside the layer goes on to its `.onMoveCommand`, and wakes it from the window's bubble phase when nothing took it); the count runs while the page is in front (`visibilitychange`). A keep-awake hold takes the Screen Wake Lock where the browser has one. With `system: true` and the Idle Detection permission already granted, the system's idle shows it too; Bloom never asks for that permission. |
+| In-app, web | `startScreensaver` (`screensaver.ts`), started by the page's entry | Input listeners on the window in the capture phase, before any view's (an arrow key inside the layer goes on to its `.onMoveCommand`, and wakes it from the window's bubble phase when nothing took it); the count runs while the page is in front (`visibilitychange`). A keep-awake hold takes the Screen Wake Lock where the browser has one. With `system: true` and the Idle Detection permission already granted, the system's idle shows it too; Bloom never asks for that permission. |
 | In-app, iOS | `.bloomScreensaverHost(idle:)` (`Screensaver.swift`) in the generated `@main` | A gesture recognizer on the window sees every touch and key without taking any; the count runs while the scene is active. The waking touch lands on the screensaver; a hardware key wakes it and is not swallowed, and no key is offered to its screen. A hold sets `isIdleTimerDisabled`. iOS has no system screensaver an app can be. |
 | System, OxyOS | Later: OxyOS hosts the same `Screensaver` entry system-wide, with `\.screensaver?.host == .system` | The system's. |
 

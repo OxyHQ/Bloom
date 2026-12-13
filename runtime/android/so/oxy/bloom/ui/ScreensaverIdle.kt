@@ -28,7 +28,7 @@ enum class IdleInput {
  *   A hold counts as input: when the last one goes the idle starts again from then.
  * - **Waking:** any input while it shows takes it away and is swallowed ([input] returns true), and so is the rest of that input: the
  *   key's repeats and its up, the press's moves and its up. The app sees nothing of it, and is where it was.
- * - **Browsing:** a left or right key while it shows is offered to the screensaver first ([offers]): one its screen takes (an
+ * - **Browsing:** a directional key (up, down, left, right) while it shows is offered to the screensaver first ([offers]): one its screen takes (an
  *   `.onMoveCommand` where its focus is) is its own, with its up ([took]), and wakes nothing; one it leaves wakes it as any key.
  */
 class ScreensaverIdle(var idleMs: Long) {
@@ -104,11 +104,11 @@ class ScreensaverIdle(var idleMs: Long) {
   }
 
   /**
-   * Whether a key of [kind] ([code]; [horizontal] for a left or right key) goes to the screensaver's own screen before anything else:
-   * a left or right key going down while it shows, and the repeats and the up of a key its screen took.
+   * Whether a key of [kind] ([code]; [directional] for an up, down, left or right key) goes to the screensaver's own screen before anything else:
+   * a directional key going down while it shows, and the repeats and the up of a key its screen took.
    */
-  fun offers(kind: IdleInput, code: Int, horizontal: Boolean): Boolean = when (kind) {
-    IdleInput.keyDown -> code in browsingKeys || (showing && horizontal)
+  fun offers(kind: IdleInput, code: Int, directional: Boolean): Boolean = when (kind) {
+    IdleInput.keyDown -> code in browsingKeys || (showing && directional)
     IdleInput.keyUp -> code in browsingKeys
     else -> false
   }

@@ -49,29 +49,34 @@ fun main() {
   expect("its up", clock.input(IdleInput.press, 0, 300_020), true)
   expect("the next press", clock.input(IdleInput.pressDown, 0, 300_500), false)
   expect("the next press's up", clock.input(IdleInput.press, 0, 300_600), false)
-  // While it shows, a left or right key is offered to its own screen first: one it takes (an `.onMoveCommand`) is its own, with its
-  // repeats and its up, and it stays; any other key (up, down, centre, back, play/pause) is never offered and wakes it.
+  // While it shows, a directional key (up, down, left, right) is offered to its own screen first: one it takes (an `.onMoveCommand`) is
+  // its own, with its repeats and its up, and it stays; any other key (centre, back, play/pause) is never offered and wakes it.
   val RIGHT = 22
   val UP = 19
+  val CENTER = 23
   clock.show()
-  expect("a right key is offered", clock.offers(IdleInput.keyDown, RIGHT, horizontal = true), true)
+  expect("a right key is offered", clock.offers(IdleInput.keyDown, RIGHT, directional = true), true)
   clock.took(IdleInput.keyDown, RIGHT)
   expect("it stays while its screen browses", clock.showing, true)
-  expect("the right key's repeat is its", clock.offers(IdleInput.keyDown, RIGHT, horizontal = true), true)
-  expect("the right key's up is its", clock.offers(IdleInput.keyUp, RIGHT, horizontal = true), true)
+  expect("the right key's repeat is its", clock.offers(IdleInput.keyDown, RIGHT, directional = true), true)
+  expect("the right key's up is its", clock.offers(IdleInput.keyUp, RIGHT, directional = true), true)
   clock.took(IdleInput.keyUp, RIGHT)
-  expect("an up key is never offered", clock.offers(IdleInput.keyDown, UP, horizontal = false), false)
-  expect("an up key wakes it", clock.input(IdleInput.keyDown, UP, 350_000), true)
-  expect("woken by the up key", clock.showing, false)
-  expect("its up is swallowed, not offered", clock.offers(IdleInput.keyUp, UP, horizontal = false), false)
-  expect("its up", clock.input(IdleInput.keyUp, UP, 350_050), true)
-  // A left or right key its screen leaves wakes it as any key.
+  expect("an up key is offered too", clock.offers(IdleInput.keyDown, UP, directional = true), true)
+  clock.took(IdleInput.keyDown, UP)
+  clock.took(IdleInput.keyUp, UP)
+  expect("it stays while its screen shows its clock", clock.showing, true)
+  expect("the centre is never offered", clock.offers(IdleInput.keyDown, CENTER, directional = false), false)
+  expect("the centre wakes it", clock.input(IdleInput.keyDown, CENTER, 350_000), true)
+  expect("woken by the centre", clock.showing, false)
+  expect("its up is swallowed, not offered", clock.offers(IdleInput.keyUp, CENTER, directional = false), false)
+  expect("its up", clock.input(IdleInput.keyUp, CENTER, 350_050), true)
+  // A directional key its screen leaves wakes it as any key.
   clock.show()
-  expect("a left key is offered", clock.offers(IdleInput.keyDown, 21, horizontal = true), true)
+  expect("a left key is offered", clock.offers(IdleInput.keyDown, 21, directional = true), true)
   expect("left untaken wakes it", clock.input(IdleInput.keyDown, 21, 360_000), true)
   expect("its up is swallowed", clock.input(IdleInput.keyUp, 21, 360_050), true)
   // Nothing is offered while it does not show: the app's keys are the app's.
-  expect("not showing: nothing offered", clock.offers(IdleInput.keyDown, RIGHT, horizontal = true), false)
+  expect("not showing: nothing offered", clock.offers(IdleInput.keyDown, RIGHT, directional = true), false)
 
   // A hover or a wheel wakes it, and is swallowed alone.
   clock.show()

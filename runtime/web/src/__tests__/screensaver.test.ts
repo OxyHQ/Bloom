@@ -140,7 +140,7 @@ test('the press that wakes it is swallowed to its click, and the page keeps its 
   expect(clicks).toEqual(['click']);
 });
 
-test('a left or right key goes to its own screen first: one it takes browses it, any other key wakes it', async () => {
+test('a directional key goes to its own screen first: one it takes is its own, any other key wakes it', async () => {
   const moves: string[] = [];
   const heard: string[] = [];
   document.body.addEventListener('keydown', (event) => heard.push(event.key));
@@ -151,7 +151,7 @@ test('a left or right key goes to its own screen first: one it takes browses it,
   const Browser = (): Node => {
     const item = m$focusable(element(document.createElement('div') as unknown as Node));
     return m$onMoveCommand(item as unknown as Node, (direction) => {
-      if (direction === 'left' || direction === 'right') moves.push(direction);
+      moves.push(direction);
     }) as unknown as Node;
   };
   stops.push(startScreensaver(() => Promise.resolve(Browser), { idle: IDLE }));
@@ -164,12 +164,15 @@ test('a left or right key goes to its own screen first: one it takes browses it,
   key('keyup', 'ArrowRight', at);
   key('keydown', 'ArrowLeft', at);
   key('keyup', 'ArrowLeft', at);
-  expect(moves).toEqual(['right', 'left']);
-  expect(layer()).not.toBeNull();
-  // Up is never its: it wakes it, swallowed down and up, and the page's focus is back.
+  // Up too (its clock and progress): every arrow is offered to it.
   key('keydown', 'ArrowUp', at);
+  key('keyup', 'ArrowUp', at);
+  expect(moves).toEqual(['right', 'left', 'up']);
+  expect(layer()).not.toBeNull();
+  // The centre is never its: it wakes it, swallowed down and up, and the page's focus is back.
+  key('keydown', 'Enter', at);
   expect(layer()).toBeNull();
-  key('keyup', 'ArrowUp');
+  key('keyup', 'Enter');
   expect(document.activeElement).toBe(field);
   expect(heard).toEqual([]);
 });

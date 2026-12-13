@@ -17,8 +17,8 @@ section: Added
   host draws the screensaver, `none` outside one.
 - Android: every key, touch, pointer and wheel of the app's windows goes through one entry, `BloomInput`, before the views and the
   shortcuts.
-- While a screensaver shows its focus starts inside it, and a left or right key goes to its own screen first: one an `.onMoveCommand`
-  there takes browses it; every other key (centre, Back, up, down, play/pause, a left or right key nothing takes) wakes it.
+- While a screensaver shows its focus starts inside it, and a directional key (up, down, left, right) goes to its own screen first: one
+  an `.onMoveCommand` there takes is its own; every other key (centre, Back, play/pause, a directional key nothing takes) wakes it.
 - `ScreensaverSettings.shared` (standard library): `isEnabled`, observable, and `setEnabled(_:)`, the person's choice to turn the app's
   own screensaver off, kept for the app on the device (on by default); off, the in-app host never starts. The system's dream is the
   system's to turn off.
