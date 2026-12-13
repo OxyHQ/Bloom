@@ -1,0 +1,22 @@
+// A view's `(Int) -> View` prop handed to another view's slot of the same kind: its parameter is handed on.
+public struct Pager: View {
+  let count: Int
+  let item: (Int) -> View
+
+  public var body: some View {
+    Pages(count: count, item: item)
+  }
+}
+
+struct Pages: View {
+  let count: Int
+  let item: (Int) -> View
+
+  var body: some View {
+    VStack {
+      for i in 0..<count {
+        item(i)
+      }
+    }
+  }
+}
