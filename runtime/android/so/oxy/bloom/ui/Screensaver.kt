@@ -301,7 +301,7 @@ object BloomInput {
  * passed with no input while the app is in front and nothing keeps it awake, [screensaver] in a window of its own, until any input.
  * The person's accessibility timeout (Android's "time to take action") lengthens the idle.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomScreensaverHost(idleSeconds: Int, screensaver: @Composable () -> Unit, content: @Composable () -> Unit) {
   content()
   DisposableEffect(Unit) {
@@ -328,7 +328,7 @@ private fun recommendedIdle(context: android.content.Context, idleMs: Long): Lon
 }
 
 /** The screensaver's own window, over every other of the app's: full screen, the page's colour, no dim, no system bars. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun ScreensaverWindow(screensaver: @Composable () -> Unit) {
   Dialog(
     onDismissRequest = {},
@@ -366,7 +366,7 @@ private fun ScreensaverWindow(screensaver: @Composable () -> Unit) {
 }
 
 /** A keep-awake hold while [on] and drawn: the screen stays on and the screensaver waits (`.keepAwake()`, a playing video). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomKeepAwake(on: Boolean) {
   if (!on) return
   val view = LocalView.current
