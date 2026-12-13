@@ -514,18 +514,32 @@ struct TabBarHost: View {
   }
 }
 
-/// A bar placed by a screen, using the same descriptors, selection and scrub as its tab navigator.
+/// A bar placed by a screen, using the same descriptors, selection and scrub as its tab navigator. `.action(view)` stands beside the tabs
+/// (a FAB); `.onSearch(action, label)` is search beside them, the one Button, round, on the toolbar's glass in the neutral tone, as tall as
+/// the capsule; `.accessory(view)` is a view on its own glass capsule above the tabs (a mini player), as the DOM and Android draw them.
 public struct BottomBar: View {
   let tabs: [Bloom.Tab<String>]
   private var binding: Binding<String>?
-  private var accessory: AnyView?
+  private var actionView: AnyView?
+  private var aboveView: AnyView?
+  private var search: (@MainActor () -> Void)?
+  private var searchName = "Search"
   private var appearance: Tokens.BottomBarStyle = .glass
 
   public init(_ tabs: Bloom.Tab<String>...) { self.tabs = tabs }
   public func selection(_ value: Binding<String>) -> Self { var copy = self; copy.binding = value; return copy }
   public func style(_ value: Tokens.BottomBarStyle) -> Self { var copy = self; copy.appearance = value; return copy }
   public func action<Accessory: View>(_ view: Accessory) -> Self {
-    var copy = self; copy.accessory = AnyView(view); return copy
+    var copy = self; copy.actionView = AnyView(view); return copy
+  }
+  public func onSearch(_ action: @escaping @MainActor () -> Void, _ label: String = "Search") -> Self {
+    var copy = self; copy.search = action; copy.searchName = label; return copy
+  }
+  public func accessory<Above: View>(@ViewBuilder _ content: () -> Above) -> Self {
+    var copy = self; copy.aboveView = AnyView(content()); return copy
+  }
+  public func accessory<Above: View>(_ view: Above) -> Self {
+    var copy = self; copy.aboveView = AnyView(view); return copy
   }
   @ViewBuilder private var rail: some View {
     if !tabs.isEmpty {
@@ -534,13 +548,49 @@ public struct BottomBar: View {
                            set: { index in if tabs.indices.contains(index) { binding?.wrappedValue = tabs[index].route } }), appearance: appearance)
     }
   }
-  @ViewBuilder public var body: some View {
-    if let accessory {
-      SwiftUI.HStack(spacing: 8) { rail; accessory.fixedSize() }
+  @ViewBuilder private var row: some View {
+    if actionView != nil || search != nil {
+      SwiftUI.HStack(spacing: 10) {
+        rail
+        if let search {
+          Button(Icon(.search))
+            .iconOnly()
+            .shape(.circle)
+            .style(.glass)
+            .tint(.neutral)
+            .bloomLabel(searchName)
+            .bloomOnPress(search)
+            .frame(width: BottomBarMetrics.barHeight, height: BottomBarMetrics.barHeight)
+        }
+        if let actionView { actionView.fixedSize() }
+      }
     } else {
       rail
     }
   }
+  @ViewBuilder public var body: some View {
+    if let aboveView {
+      SwiftUI.VStack(spacing: BottomBarMetrics.accessoryGap) {
+        SwiftUI.HStack(spacing: 0) { aboveView }
+          .padding(.horizontal, 8)
+          .padding(.vertical, 4)
+          .frame(maxWidth: BottomBarMetrics.accessoryMaxWidth, minHeight: BottomBarMetrics.accessoryHeight)
+          .bloomGlass()
+          .padding(.horizontal, 12)
+        row
+      }
+    } else {
+      row
+    }
+  }
+}
+
+/// The bottom bar's numbers beside its capsule: the capsule's height (search is as tall), and the accessory's (the DOM's `nodes.css`).
+enum BottomBarMetrics {
+  static let barHeight: CGFloat = 62
+  static let accessoryHeight: CGFloat = 52
+  static let accessoryGap: CGFloat = 8
+  static let accessoryMaxWidth: CGFloat = 560
 }
 
 /// A tab's glyph by its Bloom icon name (`"home"`), filled when selected.

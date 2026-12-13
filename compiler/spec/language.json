@@ -1972,6 +1972,7 @@
     "descriptionLines": ["value"],
     "toggle": ["value"],
     "onClose": ["value", "value?"],
+    "onSearch": ["action", "label?"],
     "hue": ["chipHue"],
     "color": ["accentTone"],
     "media": ["emptyStateMedia"],
@@ -3269,7 +3270,18 @@
     "bottomBar": {
       "constructors": ["BottomBar"],
       "universal": false,
-      "modifiers": ["selection", "style", "action", "minimize", "progress", "hide", "testID", "id"],
+      "modifiers": [
+        "selection",
+        "style",
+        "action",
+        "onSearch",
+        "accessory",
+        "minimize",
+        "progress",
+        "hide",
+        "testID",
+        "id"
+      ],
       "style": "bottomBarStyle"
     },
     "tab": {

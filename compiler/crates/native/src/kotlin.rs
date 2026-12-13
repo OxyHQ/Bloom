@@ -7446,12 +7446,35 @@ impl<'a> Emitter<'a> {
             let mut action = String::new();
             let mut modifier = outer.unwrap_or("Modifier").to_string();
             for (name, call) in &chain.mods {
+                // `.accessory { MiniPlayer(…) }`: the view above the tabs, as its arguments or its trailing block.
+                if *name == "accessory" {
+                    action.push_str(&format!(", accessory = {}", self.chrome_views(call, indent)));
+                    continue;
+                }
+                // `.onSearch { open() }`, `.onSearch(open, "Search music")`: search beside the tabs and its name.
+                if *name == "onSearch" {
+                    let run = match (call.trailing.as_deref(), call.args.first()) {
+                        (Some(c), _) => self.closure(c),
+                        (None, Some(a)) => self.press_action(&a.value),
+                        (None, None) => {
+                            return Some(
+                                self.unsupported(call.callee.span, "BottomBar.onSearch with no action"),
+                            );
+                        }
+                    };
+                    action.push_str(&format!(", onSearch = {run}"));
+                    let label = if call.trailing.is_some() { call.args.first() } else { call.args.get(1) };
+                    if let Some(label) = label {
+                        action.push_str(&format!(", searchLabel = {}", self.expr(&label.value)));
+                    }
+                    continue;
+                }
                 let Some(arg) = call.args.first() else {
                     return Some(self.unsupported(call.callee.span, format!("BottomBar.{name}")));
                 };
                 match *name {
                     "selection" => selection = self.expr(&arg.value),
-                    "action" => action = format!(", action = {}", self.chrome_views(call, indent)),
+                    "action" => action.push_str(&format!(", action = {}", self.chrome_views(call, indent))),
                     "style" => style = self.token_or_expr("BottomBar", "style", &arg.value),
                     "testID" | "id" => modifier.push_str(&format!(".bloomTestID({})", self.expr(&arg.value))),
                     other => return Some(self.unsupported(call.callee.span, format!("BottomBar.{other}"))),

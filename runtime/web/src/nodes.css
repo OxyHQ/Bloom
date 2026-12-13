@@ -1899,8 +1899,31 @@
   background: var(--primary-foreground, #fff);
   color: var(--primary);
 }
-.bl-bottom-action:empty {
+.bl-bottom-action:empty,
+.bl-bottom-search:empty,
+.bl-bottom-accessory:empty {
   display: none;
+}
+.bl-bottom-search {
+  display: flex;
+  align-items: center;
+}
+/* The accessory (`.accessory(view)`, a mini player): its own capsule of the toolbar's glass, a row of the bar above the tabs. The bar wraps onto a
+   second row for it (flow, no layer): the accessory takes the first row whole, the tabs, the action and search the next. */
+.bl-bottom-bar:has(> .bl-bottom-accessory:not(:empty)) {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.bl-bottom-bar > .bl-bottom-accessory {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex: 1 0 100%;
+  max-inline-size: 560px;
+  min-block-size: 52px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  --bl-fill: var(--bl-b-glass-neutral, var(--surface, var(--background)));
 }
 .bl-bottom-action {
   display: flex;
@@ -2060,8 +2083,28 @@
     opacity 200ms ease-out,
     scale 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* Search beside the capsule (`.onSearch`): the one Button, round, on the toolbar's glass, as tall as the capsule and folding with it; unlike the
+   action it stays while the capsule is folded. */
+.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-search-button {
+  inline-size: 62px;
+  block-size: 62px;
+  padding: 0;
+  transition:
+    inline-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-search-button .bl-icon {
+  --bl-icon: 22px;
+}
+.bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) .bl-bottom-search-button {
+  inline-size: 44px;
+  block-size: 44px;
+}
 .bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) {
   gap: 0;
+}
+.bl-bottom-bar[data-minimized]:not([data-appearance="bare"]):has(> .bl-bottom-search:not(:empty)) {
+  column-gap: 10px;
 }
 .bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) > .bl-bottom-tabs {
   flex-basis: calc(var(--bl-bottom-tabs-width, 360px) - 68px);

@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (778). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (779). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -2114,6 +2114,15 @@ A remove button on the chip, named `label` for assistive technology.
 - Signature: `.onClose(_ action: () -> Void, _ label: String? = none)`
 - Taken by: [chip](bloom-language-nodes.mdx#chip)
 
+### `onSearch`
+
+Search beside a bottom bar's tabs: Bloom's one Button, round, on the toolbar's glass in the neutral tone, as tall as the capsule and folding with it (it stays while the capsule is folded, where the action steps aside); `action` runs on a press, `label` names it (`"Search"` by default). It is no tab: the bar's selection never moves to it. The DOM, Android and SwiftUI draw it.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value; a value (optional)
+- Signature: `.onSearch(_ action: () -> Void, _ label: String? = none)`
+- Taken by: [bottomBar](bloom-language-nodes.mdx#bottombar)
+
 ### `hue`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
@@ -4082,7 +4091,9 @@ A row under the top toolbar's row, across the bar (a page's tabs: `TopToolbar("C
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: views
 - Signature: `.accessory { … }`
-- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar), [toolbarView](bloom-language-nodes.mdx#toolbarview)
+- Taken by: [bottomBar](bloom-language-nodes.mdx#bottombar), [topToolbar](bloom-language-nodes.mdx#toptoolbar), [toolbarView](bloom-language-nodes.mdx#toolbarview)
+
+On a `BottomBar` it is a view on its own capsule of the toolbar's glass, a row of the bar above the tabs, the bar's width (560 at most): a mini player (BloomUI's `MiniPlayer`). It stays while the capsule folds. The DOM, Android and SwiftUI draw it.
 
 ### `colorPreset`
 

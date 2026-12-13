@@ -440,6 +440,11 @@ object ChromeMetrics {
   val barMaxWidth = 560.dp
   /** The action's distance from the bar. */
   val actionGap = 10.dp
+  /** A bottom bar's accessory (`.accessory`, a mini player): at least 52 high on its own glass capsule, 8 above the tabs (the DOM's `.bl-bottom-accessory`). */
+  val accessoryHeight = 52.dp
+  val accessoryGap = 8.dp
+  /** The glyph of the search beside the tabs (`.onSearch`, the DOM's `.bl-bottom-search-button`). */
+  val searchIcon = 22.dp
   /** `EDGE_GAP`: the least room under the bar where the window has no inset. */
   val edgeGap = 16.dp
   /** The floating top toolbar's controls: Apple's bar buttons, 44 under a finger. */

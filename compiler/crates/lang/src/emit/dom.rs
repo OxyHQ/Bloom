@@ -606,6 +606,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "selected",
     "toggle",
     "onClose",
+    // A bottom bar's search beside its tabs (`bottom-bar.ts`).
+    "onSearch",
     "hue",
     "media",
     "secondaryAction",

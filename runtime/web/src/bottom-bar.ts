@@ -1,12 +1,13 @@
 // An embedded navigation bar, using the named routes and the action the screen supplied.
 import { glass as makeGlass } from './glass';
+import { GlyphRemixSearch } from './glyphs';
 import { bind, el, insert, type Child } from './core';
 import { Avatar, Skeleton } from './display';
 import { ownCall } from './environment';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$shape, m$size, m$style } from './modifiers';
 import { choice } from './choice';
-import { $r, $signal, $v, effect, untrack, type Value } from './reactive';
+import { $r, $signal, $v, callback, effect, untrack, type Value } from './reactive';
 
 /** The bar folds once the page has scrolled past this (`TOP_ZONE` of the kit's minimize context, in px): above it the bar is always open. */
 const TOP_ZONE = 24;
@@ -258,6 +259,9 @@ export function FAB(...content: Child[]): BloomElement {
  *   when it scrolls up (`.minimize(progress)` drives it instead).
  * - `.style(.bare)`: no capsule and no labels, a plate on the tab in front (Gemies', ChatGPT's bar).
  * - `.action(FAB(...))`: the primary action beside the tabs, a squircle of the bar's height (Mention's compose); it steps aside while the capsule is folded.
+ * - `.onSearch(action, label)`: search beside the tabs, the one Button round on the toolbar's glass in the neutral tone, as tall as the capsule (folding with it);
+ *   it stays while the capsule is folded.
+ * - `.accessory(view)`: a view on its own glass capsule above the tabs, the bar's width (a mini player); it stays while the capsule is folded.
  *
  * The bar is a row in the flow of whatever holds it (the shell holds it sticky at the window's foot), the tabs and the action centred in it, 12 from the window's
  * sides; the room around them lets a press through to the page under the bar.
@@ -266,6 +270,8 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   const bar: BloomElement = el('nav', 'bl-bottom-bar');
   const rail = el('div', 'bl-bottom-tabs');
   const action = el('div', 'bl-bottom-action');
+  const search = el('div', 'bl-bottom-search');
+  const accessory = el('div', 'bl-bottom-accessory');
   rail.setAttribute('role', 'tablist');
   // The capsule's comfortable width: 88 a tab and its ends; it gives way when the row is narrower (`flex-shrink`), never wider.
   rail.style.setProperty('--bl-bottom-tabs-width', `${tabs.length * MAX_TAB + ROW_PAD * 2}px`);
@@ -395,7 +401,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     rail.appendChild(button);
     return button;
   });
-  bar.append(rail, action);
+  bar.append(accessory, rail, search, action);
   bar.$own = {
     selection: (binding: Selection) => bindSelection(binding),
     style: (value: Value<string>) =>
@@ -409,6 +415,21 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     action: (content: Child) => {
       action.replaceChildren();
       insert(action, content);
+    },
+    // `.onSearch(action, label)`: Bloom's one Button, round, on the toolbar's glass in the neutral tone (a glass Button's own tone).
+    onSearch: (given: () => unknown, label?: Value<string>) => {
+      const run = callback(given) ?? (() => undefined);
+      const button = m$shape(m$style(Button(Icon(GlyphRemixSearch)), 'glass'), 'circle');
+      button.classList.add('bl-bottom-search-button', 'bl-button-icon-only');
+      bind(label ?? 'Search', (name) => button.setAttribute('aria-label', name || 'Search'));
+      button.addEventListener('click', () => void run());
+      search.replaceChildren(button);
+    },
+    // `.accessory(view)`: the view on its own capsule of the toolbar's glass, above the tabs (the bar wraps it onto its own row).
+    accessory: (...content: Child[]) => {
+      accessory.replaceChildren();
+      for (const child of content) insert(accessory, child);
+      makeGlass(accessory, accessory.childNodes.length > 0);
     },
     // The fold driven by the app (a pager's or a screen's collapse progress, 0 open to 1 folded) in place of the bar's own reading of the scroll.
     minimize: (value: Value<number | boolean | undefined>) =>

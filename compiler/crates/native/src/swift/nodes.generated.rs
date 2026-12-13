@@ -67,7 +67,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("BoardDragHandle", &[]),
     ("BookingBar", &["loading", "disabled"]),
     ("BookingCard", &["loading", "disabled", "guestsOpen"]),
-    ("BottomBar", &["selection", "style", "action", "minimize", "progress", "hide", "testID", "id"]),
+    ("BottomBar", &["selection", "style", "action", "onSearch", "accessory", "minimize", "progress", "hide", "testID", "id"]),
     ("BottomSheet", &["glassID", "glassTransition", "detached", "dragIndicator", "presentationCornerRadius", "presentationBackground", "material", "scrollable", "sizing", "bleed", "keyboardAvoiding", "interactiveDismissDisabled", "onDismissAttempt", "onDismissed", "manualActivation", "maxHeightRatio", "presentationDetents", "maxWidth", "bottomToolbar", "progress", "label", "id"]),
     ("BottomToolbar", &["presentation", "toolbar", "pinning", "scrollEdge", "ignoresSafeArea", "contentMargins", "testID", "id"]),
     ("Breadcrumb", &["size", "collapses", "separatorView", "labels"]),

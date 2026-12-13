@@ -119,3 +119,8 @@ test("the players kept are the ones asked for last") {
   #expect(players.has("v\(MEDIA_PLAYERS_KEPT)"))
   #expect(players.player("v0", url: url) !== first)
 }
+
+test("the mini player is named by its title, then its subtitle") {
+  #expect(miniPlayerName("Blest", "Yuno") == "Blest, Yuno")
+  #expect(miniPlayerName("Episode 12", "") == "Episode 12")
+}
