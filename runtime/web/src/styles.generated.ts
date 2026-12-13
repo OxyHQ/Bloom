@@ -46,6 +46,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 /*end*/
 /*needs:bl-top-toolbar*/.bl-top-toolbar[data-tone=onImage][data-over-media]::before,.bl-top-toolbar[data-tone=onImage][data-over-media]::after{opacity:0}
 .bl-top-toolbar[data-tone=onImage][data-over-media][data-title-reveal=onScroll] .bl-top-toolbar-title{opacity:0;pointer-events:none}
+.bl-top-toolbar[data-tone=onImage][data-over-media][data-title-reveal=onScroll] .bl-top-toolbar-title *{pointer-events:none}
 @media(prefers-reduced-motion:no-preference){.bl-top-toolbar[data-tone=onImage] .bl-top-toolbar-title,.bl-top-toolbar[data-tone=onImage]::before,.bl-top-toolbar[data-tone=onImage]::after{transition:opacity 200ms ease-out}}
 @supports (animation-timeline: scroll()) and (animation-range: 0px 20px){@keyframes bl-title-in{from{opacity:0}to{opacity:1}}.bl-top-toolbar[data-title-reveal=onScroll]:not([data-tone=onImage]) .bl-top-toolbar-title{animation:bl-title-in linear both;animation-timeline:scroll(nearest block);animation-range:0px 20px}}
 /*end*/
@@ -2044,6 +2045,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-top-toolbar-title-action{pointer-events:auto;cursor:pointer;min-block-size:44px;min-inline-size:44px;-webkit-tap-highlight-color:transparent;transition:transform 120ms ease-out,opacity 120ms ease-out}
 .bl-top-toolbar-title-action:active{transform:scale(0.96);opacity:0.85}
 .bl-top-toolbar-title-action:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.bl-top-toolbar-title :is(.bl-pressable,button,a[href],input,select,textarea,label,summary,[role=button],[role=link],[role=tab]){pointer-events:auto}
 .bl-top-toolbar-title{display:flex;align-items:center;gap:8px;min-width:0}
 .bl-top-toolbar:not([data-presentation=content]) .bl-top-toolbar-title{padding-inline:4px}
 .bl-top-toolbar:not([data-presentation=content]) .bl-top-toolbar-row>.bl-top-toolbar-leading:empty,[data-no-back] .bl-top-toolbar-row>.bl-top-toolbar-leading:has(>.bl-top-toolbar-back:only-child){display:none}

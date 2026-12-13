@@ -28,6 +28,9 @@ import {
   m$scrollEdge,
   m$toolbar,
   m$titleReveal,
+  m$onPress,
+  m$role,
+  HStack,
   ScrollView,
   Text,
 } from '../index';
@@ -221,6 +224,39 @@ test('a title that is a button takes the pointer back from the toolbar strip tha
   ) as string;
   expect(css).toMatch(/\.bl-top-toolbar \{[^}]*pointer-events: none/);
   expect(css).toMatch(/\.bl-top-toolbar-title-action \{\s*pointer-events: auto;/);
+});
+
+test("a control in the title's place takes its own press: the strip lets the pointer through, the title's pressables take it back", () => {
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  // The rule that gives the pointer back to the title's controls, and only to them.
+  const rule = /\n(\.bl-top-toolbar-title\s+:is\([^)]*\))\s*\{\s*pointer-events: auto;/.exec(css);
+  expect(rule).not.toBeNull();
+  const selector = rule![1].replace(/\s+/g, ' ');
+  // A reel's toolbar: "For You" and "Following" in the title's place, each a tab with its own press (Mention's Clips).
+  const forYou = m$onPress(m$role(Text('For You'), 'tab'), () => {});
+  const following = m$onPress(m$role(Text('Following'), 'tab'), () => {});
+  const label = Text('Clips');
+  const tabs = m$role(HStack(forYou, following, label), 'tablist');
+  const bar = m$titleAlign(TopToolbar(tabs as never), 'center');
+  document.body.append(bar);
+  expect(bar.querySelector('.bl-top-toolbar-title')?.contains(forYou)).toBe(true);
+  expect(forYou.matches(selector)).toBe(true);
+  expect(following.matches(selector)).toBe(true);
+  // A Button in the title's place is a control too; the title's plain text and its box stay see-through.
+  const button = Button('Edit');
+  const titled = TopToolbar(button as never);
+  document.body.append(titled);
+  expect(button.matches(selector)).toBe(true);
+  expect(label.matches(selector)).toBe(false);
+  expect(tabs.matches(selector)).toBe(false);
+  expect(TopToolbar('Muse').querySelector('.bl-top-toolbar-title-name')!.matches(selector)).toBe(
+    false,
+  );
+  bar.remove();
+  titled.remove();
 });
 
 test("a subtitle is the title's second line, in the same capsule, and the title keeps its line", async () => {
