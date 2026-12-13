@@ -110,3 +110,63 @@ fn every_presentation_window_is_edge_to_edge_through_one_implementation() {
         assert!(shared.contains(needed), "PresentationWindow.kt no longer sets {needed}");
     }
 }
+
+/// On a TV every window Bloom presents hides the system bars as the app's own window does (`BloomTvHost`, `docs/tv.mdx` §3): the bars
+/// follow the window that holds the focus, so a sheet that hid none showed Android's status bar over the app (a film's About sheet). One
+/// rule, `PresentationWindow.kt`'s, reading `LocalTv`: a dialog's (`presentationWindow`), a window added by hand
+/// (`PresentationWindow.edgeToEdge(…, tv = …)`) and a popup that takes the focus (`presentationPopup`); no presenter hides them itself.
+#[test]
+fn every_window_presented_on_a_tv_hides_the_system_bars_through_one_rule() {
+    let files = runtime();
+    let shared = &files.iter().find(|(n, _)| n == "PresentationWindow.kt").unwrap().1;
+    for needed in [
+        "fun edgeToEdge(window: Window, view: View, lightBars: Boolean, tv: Boolean) {",
+        "      if (tv) hideBars(this)",
+        "controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE",
+        "controller.hide(WindowInsetsCompat.Type.systemBars())",
+        // A dialog's window: the TV read where it is presented, again whenever it changes.
+        "  val tv = LocalTv.current\n  DisposableEffect(window, lightBars, tv) {\n    if (window != null) PresentationWindow.edgeToEdge(window, view, lightBars, tv)",
+        // A popup's window (no `Window`): through its view, and its system UI flags before Android 11.
+        "    if (tv) PresentationWindow.hideBars(view)",
+        "hide(android.view.WindowInsets.Type.systemBars())",
+        "View.SYSTEM_UI_FLAG_HIDE_NAVIGATION",
+    ] {
+        assert!(shared.contains(needed), "PresentationWindow.kt: {needed}");
+    }
+    for (name, text) in &files {
+        if name == "PresentationWindow.kt" {
+            continue;
+        }
+        // Nobody hides the bars but the one rule (the TV host, the full-screen video and the screensaver call it).
+        for (at, line) in text.lines().enumerate() {
+            assert!(
+                !line.contains("Type.systemBars())") || line.contains("getInsets("),
+                "{name}:{}: the bars hidden outside PresentationWindow.kt: {line}",
+                at + 1
+            );
+            assert!(
+                !line.contains("BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE"),
+                "{name}:{}: the bars' behaviour set outside PresentationWindow.kt: {line}",
+                at + 1
+            );
+        }
+        // A window added by hand says whether it is on a TV.
+        for call in text.match_indices("PresentationWindow.edgeToEdge(").map(|(at, _)| &text[at..]) {
+            let line = call.lines().next().unwrap();
+            assert!(line.contains("tv = tv)"), "{name}: {line}");
+        }
+        // Every popup that takes the focus (a menu) hides them on a TV; one that never takes it leaves them to the window under it.
+        let focusable = text.matches("PopupProperties(focusable = true").count();
+        assert_eq!(
+            focusable,
+            text.matches("presentationPopup()").count(),
+            "{name} opens {focusable} focusable popup(s) without `presentationPopup()`"
+        );
+    }
+    let tv = &files.iter().find(|(n, _)| n == "Tv.kt").unwrap().1;
+    assert!(tv.contains(
+        "if (window != null) PresentationWindow.hideBars(androidx.core.view.WindowCompat.getInsetsController(window, view))"
+    ));
+    let menu = &files.iter().find(|(n, _)| n == "AnchoredMenu.kt").unwrap().1;
+    assert!(menu.contains("dismissOnClickOutside = true),\n  ) {\n    // It takes the focus: on a TV its window hides the system bars as the app's does.\n    presentationPopup()"));
+}

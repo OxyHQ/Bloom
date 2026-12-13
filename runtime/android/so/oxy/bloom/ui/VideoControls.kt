@@ -78,7 +78,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -87,6 +90,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
@@ -101,8 +105,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -605,10 +607,11 @@ internal fun VideoControlsLayer(
   var settingsOpen by remember { mutableStateOf(false) }
   var captionsOpen by remember { mutableStateOf(false) }
   var audioOpen by remember { mutableStateOf(false) }
-  // The TV's remote (`docs/tv.mdx` §4, [remoteAction]), a TV app's player: the picture takes the focus as the player is drawn and
-  // whenever the chrome hides, and any key shows the chrome; focused, it is the scrubber (left and right seek). Playing, up and down page
-  // through the app's queue; paused, the chrome rises over the app's shelf, up goes to its actions (the first focused; left and right move
-  // along them, left from the first to the caption, down comes back) and down to its shelf (up from its top comes back). The caption,
+  // The TV's remote (`docs/tv.mdx` §4, [remoteAction]), a TV app's player: the picture takes the focus as the player is drawn, and any
+  // key shows the chrome; focused, it is the scrubber (left and right seek). Hiding the chrome never moves the focus: a control of it
+  // keeps it, hidden, and the first key there only shows the chrome again ([tvChrome]). Playing, up and down page through the app's
+  // queue; paused, the chrome rises over the app's shelf, up goes to its actions (the first focused; left and right move along them,
+  // left from the first to the caption, down comes back) and down to its shelf (up from its top comes back). The caption,
   // focused, opens into its whole text and age (up and down scroll it, then up goes to the author and down back); the author, with a card
   // (`.playerAuthorCard`), opens it with the centre. All are inside the picture's bounds, where no move of the focus finds them, so the
   // keys go there. Back closes the deepest layer first: the card (the focus back on the author), the chrome's controls or the shelf, then
@@ -625,8 +628,7 @@ internal fun VideoControlsLayer(
   var inInfo by remember { mutableStateOf(false) }
   val focusManager = LocalFocusManager.current
   // Skip (`.skipRanges`): the stretch the playhead is inside, none while the end's layers are up. On a TV its Button takes the focus from
-  // the picture as it appears and as the controls hide (a frame after they hand the picture the focus); when it goes with the focus on it,
-  // the picture takes it back.
+  // the picture as it appears (a frame after it is drawn); when it goes with the focus on it, the picture takes it back.
   val skipping = if (upNextShown || (ended && !endScreen.isNullOrEmpty() && onEndScreen != null)) null
   else skipRangeAt(skipRanges, scrub ?: settle ?: player.currentTime, duration)
   val skipOpen = rememberUpdatedState(skipping != null)
@@ -634,7 +636,7 @@ internal fun VideoControlsLayer(
   var skipHeld by remember { mutableStateOf(false) }
   var onSkip by remember { mutableStateOf(false) }
   if (remote) {
-    LaunchedEffect(skipping != null, shown) {
+    LaunchedEffect(skipping != null) {
       withFrameNanos {}
       if (skipping != null) {
         if (onPicture) runCatching { skipFocus.requestFocus() }
@@ -659,7 +661,6 @@ internal fun VideoControlsLayer(
       inShelf = false
       inInfo = false
     }
-    LaunchedEffect(shown) { if (!shown) toPicture() }
     // Playing again, the arrows are the pager's: the focus leaves the chrome's controls, the card and the shelf (which goes) for the picture.
     LaunchedEffect(playing) {
       if (playing && (inActions || inShelf || inInfo || cardOpen)) {
@@ -684,7 +685,25 @@ internal fun VideoControlsLayer(
       runCatching { authorFocus.requestFocus() }
     }
   }
+  // The chrome hidden with the focus on one of its controls (Captions, an action, the caption): the first key only shows it, the focus
+  // where it was, and the key's up and its repeats go with it, so nothing acts unseen. The picture's keys (the hidden state's: the pager,
+  // the seek, the centre's pause), Skip's, the media keys and Back are never held back.
+  val swallowed = remember { intArrayOf(-1) }
   val keys = if (!remote) Modifier else Modifier
+    .onPreviewKeyEvent { event ->
+      val code = event.nativeKeyEvent.keyCode
+      if (code == swallowed[0]) {
+        if (event.type == KeyEventType.KeyUp) swallowed[0] = -1
+        return@onPreviewKeyEvent true
+      }
+      if (shown || onPicture || onSkip || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+      if (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) return@onPreviewKeyEvent false
+      if (remoteAction(code, false, playing, onPrevious != null, onNext != null, false, false) != null) return@onPreviewKeyEvent false
+      swallowed[0] = code
+      shown = true
+      touch()
+      true
+    }
     .focusRequester(picture)
     .onKeyEvent { event ->
       val code = event.nativeKeyEvent.keyCode
@@ -787,12 +806,23 @@ internal fun VideoControlsLayer(
       }, modifier = Modifier.fillMaxSize())
       return@Box
     }
-    // A TV's chrome comes in on the `enter` motion as a key shows it and fades away on `recede` once the keys stop (`docs/tv.mdx` §4).
+    // A TV's chrome comes in on the `enter` motion as a key shows it and fades away on `recede` once the keys stop (`docs/tv.mdx` §4),
+    // composed all along so its focused control keeps the focus ([tvChrome]).
+    val tvSeen by animateFloatAsState(if (shown) 1f else 0f, if (shown) TvMotion.enter else TvMotion.recede, label = "tv-chrome")
     AnimatedVisibility(
-      shown,
-      enter = fadeIn(if (remote) TvMotion.enter else tween(150)),
-      exit = fadeOut(if (remote) TvMotion.recede else tween(150)),
-      modifier = Modifier.fillMaxSize(),
+      shown || remote,
+      enter = fadeIn(tween(150)),
+      exit = fadeOut(tween(150)),
+      modifier = Modifier.fillMaxSize().then(
+        if (remote) {
+          Modifier.tvChrome(shown, { tvSeen }) {
+            shown = true
+            touch()
+          }
+        } else {
+          Modifier
+        },
+      ),
     ) {
       // White on the dark palette whatever the app's scheme: its text, tint, lines and glass.
       ColorScope(scope = ColorScopeMode.dark) {
@@ -1110,6 +1140,28 @@ private fun SkipRangeButton(label: String, onPress: () -> Unit, modifier: Modifi
     )
   }
 }
+
+/**
+ * A TV's chrome over the picture (`docs/tv.mdx` §4), a TV app's: hidden, it stays composed and only its opacity goes ([seen]), so hiding
+ * never takes the focus from the control that holds it (the next key shows the chrome with the focus there, [VideoControlsLayer]).
+ * While hidden, assistive technology reads none of it and a touch only shows it ([show]), never pressing a control nobody sees.
+ */
+private fun Modifier.tvChrome(shown: Boolean, seen: () -> Float, show: () -> Unit): Modifier =
+  graphicsLayer { alpha = seen() }.then(
+    if (shown) {
+      Modifier
+    } else {
+      Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+        awaitPointerEventScope {
+          while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.any { it.changedToDown() }) show()
+            event.changes.forEach { it.consume() }
+          }
+        }
+      }
+    },
+  )
 
 /**
  * A TV's player chrome (`docs/tv.mdx` §4), over a scrim at the picture's foot inside the TV's safe area: who posted it and what it says
@@ -1812,10 +1864,7 @@ internal fun VideoFullScreen(
       if (window != null) {
         window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.BLACK))
         window.setDimAmount(0f)
-        WindowCompat.getInsetsController(window, view).apply {
-          systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-          hide(WindowInsetsCompat.Type.systemBars())
-        }
+        PresentationWindow.hideBars(WindowCompat.getInsetsController(window, view))
       }
       onDispose {}
     }

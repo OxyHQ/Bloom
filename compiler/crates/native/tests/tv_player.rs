@@ -68,7 +68,8 @@ fn the_remotes_keys_are_the_players() {
     assert!(controls.contains(
         "if (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) return@onKeyEvent false"
     ));
-    assert!(controls.contains("LaunchedEffect(shown) { if (!shown) toPicture() }"));
+    // Hiding the chrome never moves the focus (`hiding_the_chrome_keeps_the_focus`).
+    assert!(!controls.contains("LaunchedEffect(shown) { if (!shown) toPicture() }"));
     // Playing again, the focus leaves the chrome's controls, the card and the shelf for the picture.
     assert!(controls.contains("if (playing && (inActions || inShelf || inInfo || cardOpen)) {"));
     // The TV's player is the whole screen: no full-screen button.
@@ -197,8 +198,9 @@ fn a_skip_range_is_offered_while_the_playhead_is_inside_it() {
         "val skipping = if (upNextShown || (ended && !endScreen.isNullOrEmpty() && onEndScreen != null)) null"
     ));
     assert!(controls.contains("seekTo(skipTarget(skipping, duration))"));
-    // On a TV it takes the focus from the picture as it appears and as the controls hide, and gives it back as it goes.
-    assert!(controls.contains("LaunchedEffect(skipping != null, shown) {"));
+    // On a TV it takes the focus from the picture as it appears (never as the controls hide), and gives it back as it goes.
+    assert!(controls.contains("LaunchedEffect(skipping != null) {"));
+    assert!(!controls.contains("LaunchedEffect(skipping != null, shown) {"));
     assert!(controls.contains("if (onPicture) runCatching { skipFocus.requestFocus() }"));
     assert!(controls.contains(
         "} else if (skipHeld) {\n        skipHeld = false\n        runCatching { picture.requestFocus() }"
@@ -216,8 +218,9 @@ fn the_chrome_comes_and_goes_as_a_tv_apps() {
     // In on `enter` as a key shows it, away on `recede` 4.5 s after the last key while it plays.
     assert!(controls.contains("internal const val TV_CHROME_HIDE_MS = 4500L"));
     assert!(controls.contains("delay(if (remote) TV_CHROME_HIDE_MS else CONTROLS_HIDE_MS)"));
-    assert!(controls.contains("enter = fadeIn(if (remote) TvMotion.enter else tween(150)),"));
-    assert!(controls.contains("exit = fadeOut(if (remote) TvMotion.recede else tween(150)),"));
+    assert!(controls.contains(
+        "val tvSeen by animateFloatAsState(if (shown) 1f else 0f, if (shown) TvMotion.enter else TvMotion.recede, label = \"tv-chrome\")"
+    ));
     let scale = runtime("Scale.generated.kt");
     assert!(scale.contains("val enter: TweenSpec<Float> = tween(300,"));
     assert!(scale.contains("val recede: TweenSpec<Float> = tween(1000,"));
@@ -298,4 +301,48 @@ fn a_screen_pushed_on_a_tv_fades() {
     assert!(nav.contains("get() = if (tv) TvMotion.fade else ENTER"));
     assert!(nav.contains("get() = if (tv) TvMotion.dismiss else EXIT"));
     assert!(nav.contains("if (tv || shared.zooms(entry.key)) {"));
+}
+
+/// Hiding the TV's chrome never moves the focus (`docs/tv.mdx` §4, a TV app's): hidden it stays composed, only its opacity gone, so a
+/// control that holds the focus as it hides (Captions, an action, the caption) keeps it; the first key there only shows the chrome, the
+/// focus where it was, its up and repeats swallowed. The keys the hidden state defines act at once: the picture's (the pager while it
+/// plays, the seek, the centre), Skip's, the media keys and Back. A menu open keeps the chrome shown.
+#[test]
+fn hiding_the_chrome_keeps_the_focus() {
+    let controls = runtime("VideoControls.kt");
+    // Composed all along on a TV, faded by its opacity; the phone's controls still leave as they hide.
+    assert!(controls.contains("    AnimatedVisibility(\n      shown || remote,"));
+    assert!(controls.contains(
+        "Modifier.tvChrome(shown, { tvSeen }) {\n            shown = true\n            touch()\n          }"
+    ));
+    let chrome = &controls[controls.find("private fun Modifier.tvChrome(").expect("tvChrome")..];
+    assert!(chrome.contains("graphicsLayer { alpha = seen() }"));
+    // Hidden: nothing read by assistive technology, and a touch only shows it.
+    assert!(chrome.contains("Modifier.clearAndSetSemantics {}.pointerInput(Unit) {"));
+    assert!(chrome.contains("val event = awaitPointerEvent(PointerEventPass.Initial)"));
+    assert!(chrome.contains("if (event.changes.any { it.changedToDown() }) show()"));
+    assert!(chrome.contains("event.changes.forEach { it.consume() }"));
+    // Nothing sends the focus anywhere as it hides.
+    assert!(!controls.contains("LaunchedEffect(shown) {"));
+    // The first key on a hidden control only shows the chrome; the picture's, Skip's, the media keys and Back pass.
+    let gate = &controls[controls.find(".onPreviewKeyEvent { event ->").expect("the hidden chrome's gate")..];
+    let gate = &gate[..gate.find(".focusRequester(picture)").expect("before the picture's keys")];
+    for line in [
+        "if (code == swallowed[0]) {\n        if (event.type == KeyEventType.KeyUp) swallowed[0] = -1\n        return@onPreviewKeyEvent true",
+        "if (shown || onPicture || onSkip || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false",
+        "if (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) return@onPreviewKeyEvent false",
+        // `remoteAction` off the picture names only the media keys.
+        "if (remoteAction(code, false, playing, onPrevious != null, onNext != null, false, false) != null) return@onPreviewKeyEvent false",
+        "swallowed[0] = code\n      shown = true\n      touch()\n      true",
+    ] {
+        assert!(gate.contains(line), "VideoControls.kt's gate: {line}");
+    }
+    let tv = runtime("Tv.kt");
+    let table = &tv[tv.find("internal fun remoteAction(").unwrap()..];
+    assert!(
+        table.find("KeyEvent.KEYCODE_CAPTIONS -> return RemoteAction.captions").unwrap()
+            < table.find("if (!onPicture) return null").unwrap()
+    );
+    // A menu open, or the author's card, keeps it shown.
+    assert!(controls.contains("if (shown && playing && scrub == null && menus == 0 && !cardOpen) {"));
 }

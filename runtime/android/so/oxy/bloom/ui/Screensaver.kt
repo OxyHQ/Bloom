@@ -59,8 +59,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -374,10 +372,7 @@ private fun ScreensaverWindow(screensaver: @Composable () -> Unit) {
     DisposableEffect(window, view) {
       if (window != null) {
         window.setDimAmount(0f)
-        WindowCompat.getInsetsController(window, view).apply {
-          systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-          hide(WindowInsetsCompat.Type.systemBars())
-        }
+        PresentationWindow.hideBars(WindowCompat.getInsetsController(window, view))
       }
       onDispose {}
     }
