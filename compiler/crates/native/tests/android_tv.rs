@@ -114,11 +114,18 @@ fn the_tv_bundle_is_a_tv_launchers_app_with_the_tv_host() {
     );
     assert!(
         tv.manifest.contains(
-            "<uses-feature android:name=\"android.hardware.touchscreen\" android:required=\"false\" />"
+            "<uses-feature android:name=\"android.hardware.touchscreen\" android:required=\"false\" tools:node=\"replace\" />"
         ),
         "{}",
         tv.manifest
     );
+    // No hardware a TV may lack is required, whatever a permission implies (Play filters on implied features too).
+    for hardware in ["location", "location.gps", "location.network", "bluetooth"] {
+        let line = format!(
+            "<uses-feature android:name=\"android.hardware.{hardware}\" android:required=\"false\" tools:node=\"replace\" />"
+        );
+        assert!(tv.manifest.contains(&line), "{line}: {}", tv.manifest);
+    }
     assert!(tv.banner, "the banner is in drawable-xhdpi");
     // One package on two Play tracks: the TV's code is the phone's plus the offset.
     assert!(tv.gradle.contains("versionCode = 1000000042"), "{}", tv.gradle);

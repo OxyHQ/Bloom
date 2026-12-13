@@ -35,8 +35,9 @@ TV is not a new target or language. `bloom.json` declares it:
 
 - **Manifest:** `MainActivity` takes `android.intent.category.LEANBACK_LAUNCHER` (not `LAUNCHER`); `android:banner` (`tv.banner`, a
   320 × 180 PNG checked and copied into `drawable-xhdpi`); `<uses-feature android:name="android.software.leanback" android:required="true"/>`
-  and `android.hardware.touchscreen` `required="false"`. Stdlib features the TV bundle compiles mark their hardware not required (the
-  camera and the microphone, as on the phone; the GPS on TV). The `versionCode` is `build:` plus 1 000 000 000 (§6).
+  and `android.hardware.touchscreen` `required="false"`. The TV bundle requires no hardware a TV may lack, whatever its permissions
+  imply (Play filters on implied features): the camera and the microphone, as on the phone; the location, its GPS and network, and
+  Bluetooth (which LiveKit's SDK merges in) on TV. The `versionCode` is `build:` plus 1 000 000 000 (§6).
 - **Files:** of a file's platform alternatives the TV bundle compiles `X.tv.bloom`, else `X.android.bloom`, `X.native.bloom`, `X.bloom`
   (`app/_layout.tv.bloom` is the TV root, declaring the view `_layout.bloom` declares), as `.web.bloom` does on the web; a `.tv.bloom`
   file enters no other build.
