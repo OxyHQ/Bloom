@@ -1859,6 +1859,9 @@ android.useAndroidX=true\nandroid.builtInKotlin=false\nandroid.newDsl=false\nkot
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      // The native libraries' symbol tables go into the bundle (BUNDLE-METADATA), so Play symbolicates a native crash or ANR and
+      // does not warn that the bundle's native code has no debug symbols; the store's APKs stay stripped.
+      ndk {{ debugSymbolLevel = "SYMBOL_TABLE" }}
       {release_signing}
     }}
   }}

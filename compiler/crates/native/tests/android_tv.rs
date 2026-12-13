@@ -130,6 +130,11 @@ fn the_tv_bundle_is_a_tv_launchers_app_with_the_tv_host() {
     // One package on two Play tracks: the TV's code is the phone's plus the offset.
     assert!(tv.gradle.contains("versionCode = 1000000042"), "{}", tv.gradle);
     assert!(tv.gradle.contains("applicationId = \"org.mention.app\""), "{}", tv.gradle);
+    // Both store bundles carry their native libraries' symbol tables, for Play's native crash and ANR reports.
+    for gradle in [&tv.gradle, &phone.gradle] {
+        let release = &gradle[gradle.find("    release {").expect("the release build type")..];
+        assert!(release.contains("ndk { debugSymbolLevel = \"SYMBOL_TABLE\" }"), "{release}");
+    }
     // The TV bundle says it is a TV's wherever it is installed (`Viewport.shared.tv`).
     assert!(tv.activity.contains("so.oxy.bloom.std.BloomWindow.tvBundle = true"), "{}", tv.activity);
     // The TV host: the dark scheme and the page's colour to the edges (the overscan is the host's safe area, `bloomSafeDrawing`).
