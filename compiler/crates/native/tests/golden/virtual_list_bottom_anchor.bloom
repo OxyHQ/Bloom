@@ -1,0 +1,12 @@
+// A list that starts from its end, as a conversation does (`.defaultScrollAnchor(.bottom)`), and is told when the reader leaves its end
+// (`.onAwayFromBottom`): the "new messages" button of a conversation.
+public struct Thread: View {
+  let lines: [String]
+  @State private var away: Bool = false
+
+  var body: some View {
+    VirtualList(lines, { row in Text(row.item) })
+      .defaultScrollAnchor(.bottom)
+      .onAwayFromBottom { now in away = now }
+  }
+}

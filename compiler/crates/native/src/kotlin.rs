@@ -1215,6 +1215,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "borderWidth") => "BorderWidth",
         (_, "borderEdge") => "BorderEdge",
         (_, "cornerSide") => "CornerSide",
+        (_, "scrollAnchor") => "ScrollAnchor",
         (_, "axis") => "Axis",
         // The text inputs' and form nodes' own tokens (spec `enums`).
         (_, "keyboard") => "Keyboard",

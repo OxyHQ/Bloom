@@ -22,8 +22,11 @@ public struct ConversationHistory {
   public var onLoad: () -> Void = {}
 }
 
-/// The thread's lines, opening at the newest. It is the screen's root (a list inside another scroller has no height to measure);
-/// the screen's toolbars stand over it.
+/// The thread's lines, starting from the newest as iMessage's do (`.defaultScrollAnchor(.bottom)`): a short thread rests over the composer,
+/// the thread opens at its end in its first frame, a line that arrives keeps the end in view while the reader is there, and away from it
+/// nothing moves under them (an earlier page loading above, a line arriving below); then a "new messages" button takes them down. No script
+/// scrolls it but that button. It is the screen's root (a list inside another scroller has no height to measure); the screen's toolbars stand
+/// over it.
 public struct ConversationLines: View {
   /// The lines' ids, in reading order (each unique).
   let ids: [String]
@@ -31,27 +34,22 @@ public struct ConversationLines: View {
   let line: (Int) -> View
   /// What follows the last line; none leaves only the tail's room.
   var tail: (() -> View)? = none
-  /// Changes whenever the newest line grows in place (a reply streamed into it): the list follows it to the end.
+  /// Changes whenever the newest line grows in place (a reply streamed into it); the end stays in view by itself.
   var follow: String = ""
   var history: ConversationHistory = ConversationHistory()
   /// The animated colour field behind the lines (`AmbientField`), an app's own look (Gemies' chats); false: the theme's plain background.
   var ambient: Bool = false
-  /// The id of the line at the top: the list reports it and takes it, so it opens at the newest.
+  /// The words of the button that takes a reader who scrolled up down to lines that arrived meanwhile ("New messages"); empty: no button.
+  var newMessagesLabel: String = ""
+  /// What stands over the first line, in the list (a notice of the conversation's): the list stays the screen's root, its own scroll.
+  var header: (() -> View)? = none
+  /// The line the list is asked to show (the "new messages" button's), which it takes and gives back as none.
   @State private var current: String? = none
-  /// The line that was first when an earlier page was asked for: it goes back to the top once the page is in, so the reader keeps
-  /// their place.
-  @State private var anchor: String? = none
+  /// The reader is away from the end, and how many lines there were when they left it.
+  @State private var away: Bool = false
+  @State private var leftAt: Int = 0
 
   public var body: some View {
-    let pager = ConversationHistory(
-      more: history.more,
-      loading: history.loading,
-      label: history.label,
-      onLoad: {
-        anchor = ids.first
-        history.onLoad()
-      },
-    )
     let top: [String] = history.more ? ["conversation-earlier"] : []
     let lines = top + ids + ["conversation-tail"]
     VirtualList(
@@ -59,7 +57,7 @@ public struct ConversationLines: View {
       {
         row in
         if row.item == "conversation-earlier" {
-          ConversationEarlier(history: pager)
+          ConversationEarlier(history: history)
         } else if row.item == "conversation-tail" {
           ConversationTail(tail: tail)
         } else {
@@ -68,20 +66,50 @@ public struct ConversationLines: View {
       },
     )
     .itemKey { id, _ in id }
+    .headerContent(ConversationHeader(header: header))
     .contentMaxWidth(CONVERSATION_LINE_WIDTH)
+    .defaultScrollAnchor(.bottom)
+    .onAwayFromBottom { now in
+      away = now
+      leftAt = ids.count
+    }
+    .floatingContent(
+      ConversationNewMessages(
+        label: newMessagesLabel,
+        shown: away && ids.count > leftAt && !newMessagesLabel.isEmpty,
+        onPress: { current = "conversation-tail" },
+      ),
+    )
     .scrollPosition(id: $current)
     // The lines start under the toolbar in the flow and scroll under it, over the conversation's background.
     .underlay(ConversationBackground(ambient: ambient))
     // The list fills the screen's width wherever the screen places it (under a notice, in a column that hugs its children): the
     // reading column is its content's measure, centred in it.
     .frame(width: .full)
-    .task(id: "\(ids.count)-\(follow)-\(history.loading)") {
-      if history.loading { return }
-      if let held = anchor {
-        anchor = none
-        current = held
-      } else {
-        current = "conversation-tail"
+  }
+}
+
+/// What stands over the first line (`ConversationLines`' `header`), nothing when there is none.
+struct ConversationHeader: View {
+  let header: (() -> View)?
+
+  var body: some View {
+    Group {
+      if let over = header { over() }
+    }
+  }
+}
+
+/// The button over the thread that takes a reader who scrolled up down to the lines that arrived meanwhile: Bloom's glass Button.
+public struct ConversationNewMessages: View {
+  let label: String
+  let shown: Bool
+  let onPress: () -> Void
+
+  public var body: some View {
+    Group {
+      if shown {
+        Button(Icon(.arrowDown), Text(label)).style(.glass).label(label).onPress { onPress() }
       }
     }
   }

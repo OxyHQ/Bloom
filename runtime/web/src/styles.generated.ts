@@ -1970,6 +1970,9 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 /*needs:bl-vlist*/.bl-vlist-end{flex:none;height:1px;pointer-events:none}
 .bl-vlist{display:flex;flex-direction:column;overscroll-behavior:auto;overflow-x:hidden;overflow-y:auto;box-sizing:border-box;min-height:0;min-width:0;flex:1 1 auto;-webkit-overflow-scrolling:touch}
 .bl-vlist-body{display:flex;flex-direction:column;flex:none;min-width:0}
+.bl-vlist[data-anchor=bottom]{justify-content:flex-end}
+.bl-vlist[data-anchor=bottom][data-at-end]>.bl-vlist-body>*{overflow-anchor:none}
+.bl-vlist[data-anchor=bottom]>.bl-vlist-end{overflow-anchor:auto;scroll-snap-align:end;scroll-initial-target:nearest}
 .bl-vlist-floating{position:sticky;top:calc(var(--bl-chrome-top, var(--bl-frame-top, 0px)) + var(--bl-vlist-held, 0px));z-index:2;flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible}
 .bl-vlist-floating>*{flex:none}
 .bl-vlist-refresh{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible;pointer-events:none}

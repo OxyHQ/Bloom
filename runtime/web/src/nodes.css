@@ -4643,6 +4643,23 @@ html.bl-root-chat > body {
   flex: none;
   min-width: 0;
 }
+/* `.defaultScrollAnchor(.bottom)` (a conversation, as iMessage opens one): the list starts at its end, in CSS. Its rows sit at the foot of the
+   room the screen gives it, so a short thread rests over the composer; the scroll that holds it (the window, a pane) first stands at the end
+   mark (`scroll-initial-target`), with nothing scrolled by a script; and while the end is in view (`data-at-end`, which the browser's observer
+   of the mark says) it is the scroll's anchor (`overflow-anchor`, the rows give it up), so a line that arrives keeps the end in view; away from
+   the end the rows are the anchor, so an earlier page loading above or a line arriving below moves nothing under the reader. */
+.bl-vlist[data-anchor="bottom"] {
+  justify-content: flex-end;
+}
+.bl-vlist[data-anchor="bottom"][data-at-end] > .bl-vlist-body > * {
+  overflow-anchor: none;
+}
+.bl-vlist[data-anchor="bottom"] > .bl-vlist-end {
+  overflow-anchor: auto;
+  scroll-snap-align: end;
+  /* biome-ignore lint/correctness/noUnknownProperty: CSS Scroll Snap 2, which Chrome ships and Biome does not know yet */
+  scroll-initial-target: nearest;
+}
 /* `.floatingContent(view)`: a view over the rows (an "N new posts" pill), held at the chrome's foot (`--bl-chrome-top`, under the screen's top toolbar) and under the rows
    the list pins there (`--bl-vlist-held`), from where the rows start. Its line is 0 high, so it takes no room and the view hangs from it, centred; it paints nothing and
    docks nothing (no surface fill, no dock mark: the toolbar keeps its floating look), so only the view's own surface shows. It is over the rows and the pinned rows,

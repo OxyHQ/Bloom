@@ -29,6 +29,7 @@ import {
 } from './reactive';
 import { keepSame } from './kept-values';
 import { pullToRefresh, type RefreshValue } from './refresh';
+import { holdListEnd } from './scroll-restoration';
 import { buildWithRowState, rowState } from './row-state';
 
 /** What a row closure is given: its item and its place in the list. */
@@ -39,6 +40,8 @@ export interface ListRow<T> {
 
 /** How near the end counts as reaching it, in px. */
 const END_REACH = 240;
+/** How far past the end of the view the list's end may be and the reader still be at it (`.onAwayFromBottom`): a line's worth. */
+const END_AWAY = 48;
 
 /** How far from the screen a row keeps what it draws: two screens above it and two below (the observer's margin). */
 const WINDOW_MARGIN = '200%';
@@ -239,6 +242,8 @@ export function VirtualList<T>(
   let reachedAt = -1;
   // `.onAwayFromTop { away in … }`: told when the scroller the list is in leaves its top and comes back to it.
   let awayFromTop: ((away: boolean) => unknown) | undefined;
+  // `.onAwayFromBottom { away in … }`: told when the list's end leaves the screen and comes back (a conversation's "new messages").
+  let awayFromBottom: ((away: boolean) => unknown) | undefined;
   // `.scrollTargetBehavior(.paging)`: a row a page of the scroller the screen is in (`nodes.css`), and `.scrollPosition(id:)` both ways.
   let paging = false;
   // While a paging list is in the page: what tells it the page in front (the row across its scroller's middle), each row as it is built, and
@@ -393,7 +398,13 @@ export function VirtualList<T>(
     empty.hidden = !none || empty.childNodes.length === 0;
     body.hidden = none;
   };
-  const observe = new MutationObserver(toggleEmpty);
+  const observe = new MutationObserver(() => {
+    toggleEmpty();
+    // A line that arrives while the reader is at the end of a list that starts from its end: the end stays in view (CSS's anchor does it, but not
+    // from the very top of the page, where the browser keeps none).
+    if (e.dataset.anchor === 'bottom' && e.hasAttribute('data-at-end') && e.isConnected)
+      holdListEnd(e);
+  });
   observe.observe(body, { childList: true });
   toggleEmpty();
   onCleanup(() => observe.disconnect());
@@ -475,6 +486,31 @@ export function VirtualList<T>(
       queueMicrotask(check);
       return () => target.removeEventListener('scroll', check);
     });
+  // `.onAwayFromBottom`: the list's end (its mark, `bl-vlist-end`) is out of the scroller's view, which the browser says (an observer on the mark,
+  // the scroller the list is in its root): the script reads no offset. Said only when it changes.
+  // The same observer marks a list that starts at its end while its end is in view (`data-at-end`): there the end is the scroll's anchor, away
+  // from it the rows are (`nodes.css`).
+  let watchingBottom = false;
+  const watchBottom = () => {
+    if (watchingBottom) return;
+    watchingBottom = true;
+    whenPlaced((root, mark) => {
+      if (typeof IntersectionObserver === 'undefined') return () => {};
+      let away: boolean | undefined;
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          const now = !(entry?.isIntersecting ?? true);
+          e.toggleAttribute('data-at-end', !now);
+          if (now === away) return;
+          away = now;
+          void awayFromBottom?.(now);
+        },
+        { root, rootMargin: `0px 0px ${END_AWAY}px 0px` },
+      );
+      observer.observe(mark);
+      return () => observer.disconnect();
+    });
+  };
   // The window starts once the list is in the page (its scroller known): the rows drawn so far are watched, and give their content back when far.
   if (typeof IntersectionObserver !== 'undefined')
     whenPlaced((rootOf) => {
@@ -512,6 +548,26 @@ export function VirtualList<T>(
       awayFromTop = callback(action) ?? (() => undefined);
       if (first) watchTop();
     },
+    onAwayFromBottom: (action: ((away: boolean) => unknown) | null | undefined) => {
+      awayFromBottom = callback(action) ?? (() => undefined);
+      watchBottom();
+    },
+    // `.defaultScrollAnchor(.bottom)` (SwiftUI's): the list starts at its end, as a conversation does, in CSS (`nodes.css`: the rows at the foot of
+    // their room, the scroll's first place at the end mark and its anchor there while the end is in view). `.top` is the default.
+    defaultScrollAnchor: (v: Value<string>) =>
+      bind(v, (anchor) => {
+        if (anchor === 'bottom') {
+          e.dataset.anchor = 'bottom';
+          // At its end from the first frame, before the browser first says so.
+          e.toggleAttribute('data-at-end', true);
+          watchBottom();
+          // Put in a page already drawn (the app's navigation), its screen is placed at the end by the scroll restoration.
+          whenPlaced(() => {
+            holdListEnd(e);
+            return () => {};
+          });
+        } else delete e.dataset.anchor;
+      }),
     contentMargins: (v: Value<string | number>) => {
       const px = $v(v);
       e.style.padding = typeof px === 'number' ? `${px}px` : `var(--space-${px}, ${px})`;

@@ -66,16 +66,12 @@ round outside and tight (`xsPlus`) where it meets its run's neighbours, on its s
 3. Allo: `AlloConversationScreen` is drawn with `Conversation`; Mention's `/chat` and the Allo app keep calling it as before.
 4. A side-by-side check of both chats on the web and Android.
 
-## Next
+## Starting from the end
 
-What the module needs from the runtimes before it can draw it; a language feature on the web, Android and iOS.
-
-- **Bottom-anchored thread** (as iMessage): a short conversation sits right above the composer, the thread opens at its newest line
-  with no jump, new lines keep it at the end unless the reader scrolled up (then a "new messages" button), and earlier pages load at the
-  top without moving it. The plan is a `VirtualList` modifier, `.defaultScrollAnchor(.bottom)` (SwiftUI's name), with
-  `.onAwayFromBottom { away in … }`. Android: `LazyColumn(reverseLayout = true)` over the items in reverse, which starts at the end,
-  sits short content at the foot and keeps earlier pages in place by key (a line arriving while at the end scrolls to it). Web: the
-  list becomes its own scroller in `column-reverse`, whose scroll origin is the end, so it opens there in the first frame with nothing
-  measured; that departs from the rule that a list in a screen does not scroll by itself (the screen's toolbars read the screen's
-  scroll), so the toolbars would read this scroller. `ConversationLines` then drops its scroll-to-the-tail task.
-
+The thread starts from its newest line, as iMessage's does: `ConversationLines` is a `VirtualList` with `.defaultScrollAnchor(.bottom)`. A short
+thread rests over the composer, a long one opens at its end in its first frame, a line that arrives keeps the end in view while the reader is
+there, and away from it nothing moves under them (an earlier page loading above, a line arriving below); then `.onAwayFromBottom` brings the
+"new messages" button (`newMessagesLabel`), the only thing that scrolls the thread for them. The screen still scrolls and its toolbars read
+that scroll. On the web it is CSS (`scroll-initial-target`, `overflow-anchor` while the end is in view) and, for a screen drawn after the page
+loaded, the scroll restoration that places every screen; Android lays the list out reversed; iOS takes SwiftUI's `defaultScrollAnchor`. A
+thread is its screen's root (Allo's device notices are its `header`), so it is the screen's scroll.
