@@ -31,6 +31,7 @@ runtime, never in the apps. This records the mappings that are not obvious, so t
 | `.task(id: (a, b))` | `.task(id: BloomKey(a, b))`: a tuple is no `Equatable` in Swift |
 | a stored member and a method of no parameters of one name (`let words`, `func words()`) | the method is `wordsMethod()` |
 | a long run of presentations (an app root's sheets) | `.bloomErased()` every fourth: the nested type's metadata otherwise overflows the main thread's 1 MB stack at launch |
+| an `Int` passed where a `Double` (or a `Double?`) is taken (`.fit(maxSide: encoding.photoMaxSide)`), as the language widens it | `Double(n)`, the argument matched to its parameter by its label, else the next positional one; a literal stays as written (Swift reads it as a `Double`) |
 | `a.compare(b)` of strings | `a.compare(b, locale: "")`: Bloom's, not Foundation's `ComparisonResult` |
 | `for c in text` | `for c in text.characters`: Bloom's `Character` is a `String` here |
 | the standard library's type of a token set's name (`Duration`) | the standard library's (Swift's `Duration`), never `Tokens.Duration` |
@@ -41,7 +42,7 @@ runtime, never in the apps. This records the mappings that are not obvious, so t
 | Bloom's `Animation`, `Keyframe`, `KeyframeTrack` | `BloomAnimation`, `BloomKeyframe`, `BloomKeyframeTrack` (`Renames.swift`: SwiftUI has its own) |
 | `String(localized:locale:)` | Bloom's catalogs (`Localization.swift`), never Foundation's bundle lookup |
 | a static value Swift cannot prove `Sendable`, a module-level `let` whose inferred type is not | `nonisolated(unsafe)` (Bloom code runs on the main actor), unless the type is the main actor's |
-| isolation | Bloom code runs on one thread, as on the web and Android: each app module's declarations are the main actor's by default (Swift 6.2's `defaultIsolation(MainActor.self)`) and a nonisolated async function runs on its caller's actor (`NonisolatedNonsendingByDefault`); a struct, an enum, their extensions, a module-level value and a free function that names no class, protocol or view of the program are `nonisolated` (any code may use them) |
+| isolation | Bloom code runs on one thread, as on the web and Android: each app module's declarations are the main actor's by default (Swift 6.2's `defaultIsolation(MainActor.self)`) and a nonisolated async function runs on its caller's actor (`NonisolatedNonsendingByDefault`); a struct, an enum, their extensions, a module-level value and a free function that names no class, protocol or view of the program are `nonisolated` (any code may use them); a public async free function that is the main actor's says `@MainActor` where it is declared, which the default already gives it, because Xcode 26.6's Swift 6.3.3 does not see another module's default isolation when it checks what an async call sends (Gemies' chat turn, #1953) |
 | `actor` | a main-actor `final class`: its serialised, reentrant methods on one thread, so nothing crosses an actor boundary Swift would check |
 | an `EnvironmentKey` default the program makes (`DeckChannel()`) | made on the main actor (`bloomMainActorValue`); a function-typed key is `@MainActor` |
 | `push`, `replace`, `dismiss` | callable from any of the program's code (they assert the main actor) |

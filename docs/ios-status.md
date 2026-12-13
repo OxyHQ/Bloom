@@ -9,6 +9,11 @@ The owner paused iOS app work. This is where it stands and what comes next; the 
 - **Mention** builds and launches locally (the common length type unblocked `ProfileSkeleton`); its CI step only reports.
 - **One length type** (token, percentage or points) in the Swift emitter and runtime, so `Space`/`Length` values like `"55%"`
   behave as on Android and the web (goldens: `compiler/crates/native/tests/golden-swift/lengths.*`).
+- **The account and query layers in Swift** (2026-12-13), so the apps' stores compile on iOS: `AccountScope`, `AccountScoped`,
+  `accountStore`, `AccountLeft`, `HTTPClient.scoped()` and BloomUI's `PerAccount` (#1929); `QueryCache` and `Mutation` with
+  `optimistic:`, `reconcile:` and `rollback:` (#1946); a public async function that is the main actor's is written `@MainActor`
+  (#1953) and an `Int` handed to a `Double` parameter is converted, as the language widens it (#1962; both in
+  [ADR 0016](adr/0016-swiftui-mappings.md)). See [Bloom stores](bloom-data-stores.mdx).
 - **Video keepAlive** (a docked video plays on, as Android's and the web's) and the **back swipe** answering `present()`,
   `canDismiss()` and `.onBack` (`BackGesture.swift`, `Present.swift`), with Swift tests.
 
