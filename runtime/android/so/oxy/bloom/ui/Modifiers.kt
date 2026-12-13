@@ -878,6 +878,13 @@ object Environment {
     @androidx.compose.runtime.Composable get() = LocalDisabled.current
 
   /**
+   * `@Environment(\.accessibilityReduceMotion)`: the person turned the system's animations off (Settings, Accessibility, Remove
+   * animations: the animator duration scale at 0), as the runtime's own motion reads it. Read again as the view is drawn.
+   */
+  val accessibilityReduceMotion: Boolean
+    @androidx.compose.runtime.Composable get() = !android.animation.ValueAnimator.areAnimatorsEnabled()
+
+  /**
    * `@Environment(\.locale)`'s identifier (BCP 47): the app's preferred locale, else the device's
    * (the Localization runtime's, snapshot state). The configuration is read too, so a change of
    * the device's locale draws the view again.

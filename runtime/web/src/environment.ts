@@ -13,6 +13,7 @@ import type { BloomElement } from './nodes';
 import {
   $derive,
   $r,
+  $signal,
   $v,
   type Context,
   context,
@@ -66,6 +67,21 @@ export const environmentValues = Object.freeze({
     defaultValue: undefined,
   }) as EnvironmentKey<(() => void) | undefined>,
 });
+
+let reduceMotion: Getter<boolean> | undefined;
+
+/**
+ * `@Environment(\.accessibilityReduceMotion)`: whether the page is asked for less motion (`prefers-reduced-motion: reduce`), a getter
+ * that follows the system's setting as it changes. One media query for the page, watched once.
+ */
+export function $reduceMotion(): Getter<boolean> {
+  if (reduceMotion) return reduceMotion;
+  const query = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const [reduced, setReduced] = $signal(query?.matches ?? false);
+  query?.addEventListener?.('change', (event) => setReduced(event.matches));
+  reduceMotion = reduced;
+  return reduced;
+}
 
 /** An app's own environment value (`EnvironmentKey("session", default: v)`): define each once. */
 export function defineEnvironment<T>(name: string, defaultValue: T): EnvironmentKey<T> {

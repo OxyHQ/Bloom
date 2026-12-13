@@ -1,0 +1,10 @@
+// `@Environment(\.accessibilityReduceMotion)` (SwiftUI's): whether the person asked the system for less motion. Kotlin reads the
+// runtime's `Environment.accessibilityReduceMotion` (the system's animations off); a view that moves on its own holds still for it.
+
+public struct Slides: View {
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
+
+  var body: some View {
+    Text(reduceMotion ? "still" : "playing")
+  }
+}
