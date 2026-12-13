@@ -127,7 +127,16 @@ internal fun TvExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
     val window = presentationWindow(lightBars = !LocalDark.current)
-    androidx.compose.runtime.LaunchedEffect(window) { window?.setDimAmount(0f) }
+    val view = androidx.compose.ui.platform.LocalView.current
+    // A TV draws no system bars ([BloomTvHost]): its dialog's window hides them too, as the app's own window does.
+    androidx.compose.runtime.LaunchedEffect(window) {
+      window ?: return@LaunchedEffect
+      window.setDimAmount(0f)
+      androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+        systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+      }
+    }
     val shown = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
     val stay = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) {

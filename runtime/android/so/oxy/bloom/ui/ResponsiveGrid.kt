@@ -42,7 +42,12 @@ fun Grid(
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
-  Layout(content, modifier) { measurables, constraints ->
+  // On a TV, Back from a cell past the first returns to the first ([RowBack]): the grid's cells are its cards.
+  val grid = if (LocalTv.current) androidx.compose.runtime.remember { RowFocus(grid = true) } else null
+  if (grid != null) RowBack(grid, null)
+  val cells: @Composable () -> Unit =
+    if (grid == null) content else { { androidx.compose.runtime.CompositionLocalProvider(LocalRowFocus provides grid, content) } }
+  Layout(cells, modifier) { measurables, constraints ->
     val gap = max(0, spacing.roundToPx())
     val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
     val count = measurables.size

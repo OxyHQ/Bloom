@@ -149,12 +149,19 @@ private class PartlyShownNode(var page: PageViewport) :
  * A row's cards as Back sees them (`ScrollArea(…).axis(.horizontal)`, `docs/tv.mdx` §2): every view the D-pad can focus drawn in it
  * ([FocusLookNode] joins the row it is drawn in) and the one the focus is on.
  */
-internal class RowFocus {
+internal class RowFocus(private val grid: Boolean = false) {
   val cards = mutableListOf<FocusLookNode>()
   var focused by mutableStateOf<FocusLookNode?>(null)
 
-  /** The row's first card: the one nearest its leading edge, wherever the row has scrolled to. */
-  fun first(rtl: Boolean): FocusLookNode? = cards.filter { it.isAttached }.minByOrNull { it.leading(rtl) }
+  /**
+   * The row's first card: the one nearest its leading edge, wherever the row has scrolled to. A grid's ([Grid]): the top row's, the
+   * nearest its leading edge.
+   */
+  fun first(rtl: Boolean): FocusLookNode? {
+    val attached = cards.filter { it.isAttached }
+    if (!grid) return attached.minByOrNull { it.leading(rtl) }
+    return attached.minWithOrNull(compareBy<FocusLookNode>({ it.top() }, { it.leading(rtl) }))
+  }
 }
 
 /** The row a view is drawn in; none outside a row. */
@@ -162,11 +169,12 @@ internal val LocalRowFocus = androidx.compose.runtime.staticCompositionLocalOf<R
 
 /**
  * A row's Back while keys drive the app (a TV app's): with the focus on a card past the row's first, Back returns it to the first
- * card and the row to its start; on the first card, Back is the screen's ([BloomTvHost]'s: the focus to the rail). Its own
- * composable, so a move along the row recomposes only it.
+ * card and the row to its start; on the first card, Back is the screen's ([BloomTvHost]'s: the focus to the rail). A grid's ([Grid])
+ * the same, to its top row's first card, which the focus brings into view. Its own composable, so a move along the row recomposes
+ * only it.
  */
 @androidx.compose.runtime.Composable @androidx.compose.ui.UiComposable
-internal fun RowBack(row: RowFocus, scroll: androidx.compose.foundation.ScrollState) {
+internal fun RowBack(row: RowFocus, scroll: androidx.compose.foundation.ScrollState?) {
   val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
   val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
   val focused = row.focused
@@ -174,7 +182,7 @@ internal fun RowBack(row: RowFocus, scroll: androidx.compose.foundation.ScrollSt
   BackHandler(enabled = keys && LocalBackInFront.current && focused != null && focused !== row.first(rtl)) {
     val first = row.first(rtl) ?: return@BackHandler
     first.requestFocus()
-    scope.launch { scroll.animateScrollTo(0) }
+    if (scroll != null) scope.launch { scroll.animateScrollTo(0) }
   }
 }
 
@@ -236,12 +244,13 @@ internal val LocalScreenFocus = androidx.compose.runtime.staticCompositionLocalO
  * where its `.defaultFocus()` says, else its first view, as soon as it has one. [state] is what its views read of it ([LocalScreenFocus]).
  */
 @OptIn(ExperimentalComposeUiApi::class)
-internal fun Modifier.screenFocus(inFront: Boolean, state: ScreenFocusState): Modifier = composed {
+internal fun Modifier.screenFocus(inFront: Boolean, state: ScreenFocusState, key: Any? = null): Modifier = composed {
   state.inFront = inFront
   val requester = remember { FocusRequester() }
   val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
   val was = remember { booleanArrayOf(inFront) }
-  LaunchedEffect(inFront, keys) {
+  // [key]: the screen it holds (a stack's base, which a TV's rail replaces in place); another is a screen just brought in front.
+  LaunchedEffect(inFront, keys, key) {
     val back = inFront && !was[0]
     was[0] = inFront
     if (!inFront || !keys) return@LaunchedEffect
@@ -513,6 +522,12 @@ internal class FocusLookNode(var corner: Dp, var cornerSide: CornerSide, var rin
     val box = requireLayoutCoordinates().takeIf { it.isAttached } ?: return Float.MAX_VALUE
     val x = box.positionInRoot().x
     return if (rtl) -(x + box.size.width) else x
+  }
+
+  /** Where it starts down the window: its top edge (a grid's first card is its top row's). */
+  fun top(): Float {
+    val box = requireLayoutCoordinates().takeIf { it.isAttached } ?: return Float.MAX_VALUE
+    return box.positionInRoot().y
   }
 
   /** 0 at rest, 1 focused: the growth and the ring's opacity, on the `select` spring. */

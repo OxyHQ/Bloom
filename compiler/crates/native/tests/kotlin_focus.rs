@@ -72,7 +72,14 @@ fn a_screen_in_front_always_takes_the_focus() {
     )
     .expect("Focus.kt");
     let screen = &focus[focus.find("internal fun Modifier.screenFocus").expect("screenFocus")..];
-    assert!(screen.contains("LaunchedEffect(inFront, keys)"), "{screen}");
+    assert!(screen.contains("LaunchedEffect(inFront, keys, key)"), "{screen}");
+    // The stack's base is keyed by its route: a TV's rail destination replacing it takes the focus as a screen brought in front.
+    let nav = runtime("Navigation.kt");
+    assert!(
+        nav.contains("Layer(shown = { cover < 0 }, inFront = nav.top() == null, key = nav.base)"),
+        "{nav}"
+    );
+    assert!(nav.contains("Modifier.screenFocus(inFront, focus, key)"), "{nav}");
     // No timer: with nothing focusable yet, the screen waits for a focusable view to join it (`FocusLookNode`, a Button), then enters.
     assert!(screen.contains("snapshotFlow { state.joined }.first { it != joined }"), "{screen}");
     assert!(!screen.contains("delay("), "{screen}");
@@ -108,12 +115,33 @@ fn back_in_a_row_returns_to_its_first_card() {
         "{back}"
     );
     assert!(back.contains("first.requestFocus()"), "{back}");
-    assert!(back.contains("scroll.animateScrollTo(0)"), "{back}");
+    assert!(back.contains("if (scroll != null) scope.launch { scroll.animateScrollTo(0) }"), "{back}");
     assert!(focus.contains("row = currentValueOf(LocalRowFocus)?.also { it.cards.add(this) }"), "{focus}");
-    assert!(focus.contains("cards.filter { it.isAttached }.minByOrNull { it.leading(rtl) }"), "{focus}");
+    assert!(focus.contains("if (!grid) return attached.minByOrNull { it.leading(rtl) }"), "{focus}");
     // A vertical scroll inside a row is no part of it.
     let column = &area[area.find("} else {").expect("the vertical branch")..];
     assert!(column.contains("LocalRowFocus provides null"), "{column}");
+}
+
+/// Back in a grid (`docs/tv.mdx` §2), Instagram TV's: from a cell past the first, the focus goes to the top row's first cell (which the
+/// focus brings into view); from there Back is the screen's, the rail and then the exit dialog. Only on a TV.
+#[test]
+fn back_in_a_grid_returns_to_its_first_cell() {
+    let grid = runtime("ResponsiveGrid.kt");
+    assert!(
+        grid.contains(
+            "if (LocalTv.current) androidx.compose.runtime.remember { RowFocus(grid = true) } else null"
+        ),
+        "{grid}"
+    );
+    assert!(grid.contains("if (grid != null) RowBack(grid, null)"), "{grid}");
+    assert!(grid.contains("CompositionLocalProvider(LocalRowFocus provides grid, content)"), "{grid}");
+    assert!(grid.contains("Layout(cells, modifier)"), "{grid}");
+    let focus = runtime("Focus.kt");
+    assert!(
+        focus.contains("attached.minWithOrNull(compareBy<FocusLookNode>({ it.top() }, { it.leading(rtl) }))"),
+        "the top row's first: {focus}"
+    );
 }
 
 /// The TV host's Back (`docs/tv.mdx` §2) is the last asked: drawn before the app, it moves the focus one step towards the leading edge
@@ -131,6 +159,8 @@ fn the_tv_hosts_back_moves_towards_the_rail_then_asks() {
     assert!(dialog.contains(".focusRequester(stay)"), "{dialog}");
     assert!(dialog.contains("onDismissRequest = onStay"), "Back closes it: {dialog}");
     assert!(dialog.contains("shown.animateTo(1f, TvMotion.dismiss)"), "{dialog}");
+    // No system bars over it, as none over the app.
+    assert!(dialog.contains("hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())"), "{dialog}");
     assert!(tv.contains("val width = 326.dp") && tv.contains("val button = 221.dp"), "{tv}");
     assert!(tv.contains("\"en\" to TvExitMessages(\"Exit %s?\", \"Keep watching\", \"Exit\")"), "{tv}");
 }
