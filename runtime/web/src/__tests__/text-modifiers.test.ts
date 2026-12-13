@@ -7,7 +7,9 @@ import {
   $signal,
   Button,
   HStack,
+  m$accessibilityAction,
   m$cursor,
+  m$hint,
   m$horizontalSpacing,
   m$inverted,
   m$italic,
@@ -240,6 +242,98 @@ describe('.onDoubleTap', () => {
     expect(double).not.toHaveBeenCalled();
     click(e, 2);
     expect(double).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+
+  it("counts the taps on its own window, not the browser's count", () => {
+    const press = jest.fn();
+    const double = jest.fn();
+    const { host, dispose } = mounted(() =>
+      m$onDoubleTap(m$onPress(VStack(Text('x')), press), double),
+    );
+    const e = host.querySelector('.bl-v') as HTMLElement;
+    // A phone's browser that counts no taps: the second, inside the window, is still the double tap.
+    click(e, 1);
+    jest.advanceTimersByTime(200);
+    click(e, 1);
+    expect(double).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(400);
+    expect(press).not.toHaveBeenCalled();
+    // A desktop whose double-click time is longer than the window: the press ran, and the late second click is a press
+    // of its own, never the double tap as well.
+    click(e, 1);
+    jest.advanceTimersByTime(350);
+    expect(press).toHaveBeenCalledTimes(1);
+    click(e, 2);
+    jest.advanceTimersByTime(350);
+    expect(press).toHaveBeenCalledTimes(2);
+    expect(double).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+
+  it('presses at once from the keyboard, which has no double tap', () => {
+    const press = jest.fn();
+    const double = jest.fn();
+    const { host, dispose } = mounted(() =>
+      m$onDoubleTap(m$onPress(VStack(Text('x')), press), double),
+    );
+    const e = host.querySelector('.bl-v') as HTMLElement;
+    click(e, 0);
+    expect(press).toHaveBeenCalledTimes(1);
+    click(e, 0);
+    expect(press).toHaveBeenCalledTimes(2);
+    expect(double).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it('selects no text on the second press of a double click', () => {
+    const { host, dispose } = mounted(() =>
+      m$onDoubleTap(
+        m$onPress(VStack(Text('x')), () => {}),
+        () => {},
+      ),
+    );
+    const e = host.querySelector('.bl-v') as HTMLElement;
+    click(e, 1);
+    const second = new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 2 });
+    e.dispatchEvent(second);
+    expect(second.defaultPrevented).toBe(true);
+    dispose();
+  });
+});
+
+describe('.accessibilityAction', () => {
+  it("says its names after the hint, in the chain's order, and follows a name that changes", async () => {
+    const [hidden, setHidden] = $signal(false);
+    const { host, dispose } = mounted(() =>
+      m$accessibilityAction(
+        m$accessibilityAction(
+          m$hint(
+            m$onPress(VStack(Text('x')), () => {}),
+            'Opens the feed',
+          ),
+          $r(() => (hidden() ? 'Show tabs' : 'Hide tabs')),
+          () => {},
+        ),
+        'Refresh',
+        () => {},
+      ),
+    );
+    const e = host.querySelector('.bl-v') as HTMLElement;
+    expect(e.getAttribute('aria-description')).toBe('Opens the feed, Hide tabs, Refresh');
+    setHidden(true);
+    await Promise.resolve();
+    expect(e.getAttribute('aria-description')).toBe('Opens the feed, Show tabs, Refresh');
+    dispose();
+  });
+
+  it('says nothing with no name', () => {
+    const { host, dispose } = mounted(() =>
+      m$accessibilityAction(VStack(Text('x')), null, () => {}),
+    );
+    expect((host.querySelector('.bl-v') as HTMLElement).hasAttribute('aria-description')).toBe(
+      false,
+    );
     dispose();
   });
 });

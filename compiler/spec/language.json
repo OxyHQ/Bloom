@@ -1605,6 +1605,7 @@
         "swipe",
         "pinch",
         "onDoubleTap",
+        "accessibilityAction",
         "onPressingChanged",
         "onShake",
         "layerAlignment"
@@ -2026,6 +2027,7 @@
     "swipe": ["swipeDirection", "value"],
     "pinch": ["motionValue", "value?"],
     "onDoubleTap": ["value"],
+    "accessibilityAction": ["value", "value"],
     "onDragEnded": ["value"],
     "onPinchEnded": ["value"],
     "onVisible": ["value?", "value"],
@@ -2606,6 +2608,7 @@
     "liveRegion",
     "accessibilityHidden",
     "accessibilityElement",
+    "accessibilityAction",
     "focusable",
     "collapsable",
     "hitSlop",
@@ -2844,6 +2847,7 @@
         "liveRegion",
         "accessibilityHidden",
         "accessibilityElement",
+        "accessibilityAction",
         "testID",
         "headingLevel"
       ],

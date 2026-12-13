@@ -47,9 +47,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.heading
@@ -667,6 +669,17 @@ private class StateLayerNode(
     if (alpha <= 0f) return
     drawOutline(layer.shape.createOutline(size, layoutDirection, this), layer.ink.copy(alpha = layer.ink.alpha * alpha))
   }
+}
+
+/**
+ * `.accessibilityAction("Refresh") { … }`, every one of a chain in its order: actions TalkBack offers by their names (its
+ * actions menu) beside the view's press. One list, because a second `customActions` on the same node would replace the
+ * first; a `null` or empty name offers none.
+ */
+fun Modifier.bloomAccessibilityActions(vararg actions: Pair<String?, () -> Unit>): Modifier {
+  val named = actions.filter { !it.first.isNullOrEmpty() }
+  return if (named.isEmpty()) this
+  else semantics { customActions = named.map { (name, run) -> CustomAccessibilityAction(name!!) { run(); true } } }
 }
 
 /** `.role(…)`: what a screen reader calls the view (React Native's `accessibilityRole`). */

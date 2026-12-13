@@ -1,0 +1,16 @@
+// A mark with a press and a double tap, each also offered to a screen reader by its name: one list of custom actions for
+// the chain, in its order (Home's toolbar logo: hide or show the feed's tabs, refresh the feed).
+
+public struct Mark: View {
+  var hidden: Bool = false
+  let onIntent: (String) -> Void
+
+  public var body: some View {
+    Text("mark")
+      .onPress { onIntent("toggle") }
+      .onDoubleTap { onIntent("refresh") }
+      .label("Mention")
+      .accessibilityAction(hidden ? "Show tabs" : "Hide tabs") { onIntent("toggle") }
+      .accessibilityAction("Refresh") { onIntent("refresh") }
+  }
+}

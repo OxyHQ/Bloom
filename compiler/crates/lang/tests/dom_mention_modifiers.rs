@@ -76,11 +76,11 @@ fn the_press_modifiers_are_drawn() {
     let out = build(
         "press",
         &view(
-            "VStack {\n      VStack { Text(\"x\") }.onPress { }.pressFade(\"70\").cursor(.pointer).onDoubleTap { }\n      Button(\"Go\").tint(.neutral).inverted()\n    }",
+            "VStack {\n      VStack { Text(\"x\") }.onPress { }.pressFade(\"70\").cursor(.pointer).onDoubleTap { }.accessibilityAction(\"Refresh\") { }\n      Button(\"Go\").tint(.neutral).inverted()\n    }",
         ),
     );
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    for call in ["m$pressFade(", "m$cursor(", "m$onDoubleTap(", "m$inverted("] {
+    for call in ["m$pressFade(", "m$cursor(", "m$onDoubleTap(", "m$accessibilityAction(", "m$inverted("] {
         assert!(out.code.contains(call), "{call}: {}", out.code);
     }
 }

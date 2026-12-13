@@ -3351,7 +3351,7 @@ And every universal modifier.
 
 ### `collapsible`
 
-- `Collapsible(open: boolean, ...children: Child[])`: Bloom `Collapsible`: `children`, shown while `open` is true. What opens it is the screen's (a row, a button): the collapsible draws no trigger. It opens by its height (nothing measured on the web: its grid row) while its content fades in, over 300 ms ease-in-out; shut, it takes no room and nothing in it takes the focus or a press; open and at rest it stops clipping. The web and Android draw it.
+- `Collapsible(open: boolean, ...children: Child[])`: Bloom `Collapsible`: `children`, shown while `open` is true. What opens it is the screen's (a row, a button): the collapsible draws no trigger. It opens by its height (nothing measured on the web: its grid row) while its content fades in, over 300 ms ease-in-out; shut, it takes no room and nothing in it takes the focus or a press; open and at rest it stops clipping. The web, Android and iOS draw it (iOS: under Reduce Motion it opens and shuts at once).
 
 Modifiers:
 

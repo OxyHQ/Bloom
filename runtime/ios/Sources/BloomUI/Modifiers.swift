@@ -425,6 +425,12 @@ extension View {
     if let action { onLongPressGesture(perform: action) } else { self }
   }
 
+  /// `.accessibilityAction("Refresh") { … }`: an action VoiceOver offers by its name (its actions rotor), beside the view's
+  /// press; each of a chain is one more, and a `none` name offers none.
+  @ViewBuilder public func bloomAccessibilityAction(_ name: String?, _ action: @escaping @MainActor () -> Void) -> some View {
+    if let name, !name.isEmpty { accessibilityAction(named: name) { action() } } else { self }
+  }
+
 
 }
 
@@ -450,17 +456,29 @@ private struct BloomMaximumSize: Layout {
   }
 }
 
-/// Keep tap, hold and VoiceOver activation on the same hit area.
+/// Keep tap, hold, double tap and VoiceOver activation on the same hit area.
 public struct BloomPressTarget<Label: View>: View {
   let label: Label
   let tap: @MainActor () -> Void
-  let hold: (@MainActor () -> Void)?
+  var hold: (@MainActor () -> Void)?
   /// The state layer (`docs/interaction-states.mdx`): drawn unless `.interactionStates(false)`, in the view's corner.
   var states = true
   var corners: [BloomCornerLayer] = []
+  var double: (@MainActor () -> Void)? = nil
 
   public func bloomOnLongPress(_ action: (@MainActor () -> Void)?) -> Self {
-    BloomPressTarget(label: label, tap: tap, hold: action, states: states, corners: corners)
+    var target = self
+    target.hold = action
+    return target
+  }
+
+  /// `.onPress { }.onDoubleTap { }`: one gesture of both, SwiftUI's `TapGesture(count: 2)` taking precedence over the
+  /// single tap, which waits for the second to fail (the system's double-tap window), so a double tap never also presses.
+  /// VoiceOver's activation is the press.
+  public func bloomOnDoubleTap(_ action: @escaping @MainActor () -> Void) -> Self {
+    var target = self
+    target.double = action
+    return target
   }
 
   /// `.interactionStates(false)`: the press draws no state layer (a media tile that previews itself); the system's focus stays.
@@ -498,7 +516,16 @@ public struct BloomPressTarget<Label: View>: View {
   }
 
   @ViewBuilder public var body: some View {
-    if let hold {
+    if let double {
+      // Two gestures of their own, the double tap first: the pointer's wash alone, as a hold's.
+      label.contentShape(Rectangle())
+        .gesture(TapGesture(count: 2).onEnded { double() }.exclusively(before: TapGesture().onEnded { tap() }))
+        .bloomOnLongPress(hold)
+        .modifier(StateLayer(on: states, pressed: false, shape: shape))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { tap() }
+    } else if let hold {
       // A tap and a hold are gestures of their own, not a Button's: the pointer's wash alone.
       interactiveLabel(hold: hold)
         .modifier(StateLayer(on: states, pressed: false, shape: shape))

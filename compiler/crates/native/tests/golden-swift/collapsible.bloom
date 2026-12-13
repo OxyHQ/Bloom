@@ -1,0 +1,18 @@
+// A strip folded away and back by the screen's own state (Home's feed tabs under its toolbar's mark): it closes by its height
+// and the content under it follows, in flow.
+
+public struct Strip: View {
+  @State private var hidden: Bool = false
+
+  public var body: some View {
+    VStack(spacing: .none) {
+      Collapsible(!hidden) {
+        Text("tabs")
+      }
+      Collapsible(hidden) {
+        Text("more")
+      }.revealsOnAppear().keepsMounted(false)
+      Text("posts").onPress { hidden = !hidden }
+    }
+  }
+}
