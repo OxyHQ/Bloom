@@ -110,6 +110,7 @@ private class Resize {
 @Composable @androidx.compose.ui.UiComposable
 fun Modifier.bloomMotion(
   opacity: Double? = null,
+  offset: MotionOffset? = null,
   animation: Animation? = null,
   key: Any? = BloomMotionAlways,
   keyframes: List<BloomKeyframes> = emptyList(),
@@ -140,6 +141,19 @@ fun Modifier.bloomMotion(
     val target = (opacity ?: 1.0).toFloat()
     val t = timing
     if (t != null && open() && !reduced()) faded.animateTo(target, spec(t)) else faded.snapTo(target)
+  }
+  // The view's own offset (`.offset({ x, y })` under the timing), drawn shifted as `bloomOffset` and transitioned as the opacity.
+  val shiftX = remember { Animatable(so.oxy.bloom.ui.motionLength(offset?.x)) }
+  val shiftY = remember { Animatable(so.oxy.bloom.ui.motionLength(offset?.y)) }
+  val toX = so.oxy.bloom.ui.motionLength(offset?.x)
+  val toY = so.oxy.bloom.ui.motionLength(offset?.y)
+  LaunchedEffect(toX) {
+    val t = timing
+    if (t != null && open() && !reduced()) shiftX.animateTo(toX, spec(t)) else shiftX.snapTo(toX)
+  }
+  LaunchedEffect(toY) {
+    val t = timing
+    if (t != null && open() && !reduced()) shiftY.animateTo(toY, spec(t)) else shiftY.snapTo(toY)
   }
   // Each track: played from `from` through its keyframes each time its trigger fires, read as it is then.
   val plays = remember(keyframes.size) { List(keyframes.size) { TrackPlay() } }
@@ -225,8 +239,8 @@ fun Modifier.bloomMotion(
     }
   return sized.graphicsLayer {
     var a = faded.value
-    var x = 0f
-    var y = 0f
+    var x = shiftX.value
+    var y = shiftY.value
     var s = 1f
     var r = 0f
     keyframes.forEachIndexed { i, k ->
@@ -277,3 +291,6 @@ object Motion {
   val pulse = Animation(2000.0, listOf(0.4, 0.0, 0.6, 1.0), 0.0)
   val recede = Animation(1000.0, inOutQuad, 0.0)
 }
+
+/** `.offset({ x, y })` of a view under an `.animation` (`bloomMotion`'s): each a length as `.offset` takes it. */
+class MotionOffset(val x: Any? = null, val y: Any? = null)

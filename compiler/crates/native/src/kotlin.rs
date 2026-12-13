@@ -7738,6 +7738,8 @@ impl<'a> Emitter<'a> {
                         layout.push(motion.clone());
                     }
                 }
+                // Under a timing, the offset is the motion's too: it transitions as the opacity does.
+                "offset" if motion.is_some() && chain.mods.iter().any(|(n, _)| *n == "animation") => {}
                 // The view a matched sheet unfolds: the DOM grows it alone from the control's; Android's sheet unfolds whole for now.
                 "matchedGeometry" => {}
                 // `.sharedElement(id)`: the same view on two screens of a stack moves between them (`SharedElements.kt`), from the
@@ -10391,8 +10393,22 @@ impl<'a> Emitter<'a> {
                     self.unsupported(call.callee.span, "an `.animation` that is not a timing and its value");
                 }
             }
+            // `.offset({ x, y })` under it: drawn shifted as `.offset` is, and moved to a new place on the timing.
+            if let Some((_, call)) = mods.iter().rev().find(|(name, _)| *name == "offset") {
+                let shifted = self.layout_modifier("", "offset", call);
+                match shifted.strip_prefix(".bloomOffset(").and_then(|rest| rest.strip_suffix(')')) {
+                    Some(inner) => args.push(format!("offset = MotionOffset({inner})")),
+                    None if shifted.is_empty() => {}
+                    None => {
+                        self.unsupported(
+                            call.callee.span,
+                            "an `.offset` under an `.animation` that is not `{ x, y }`",
+                        );
+                    }
+                }
+            }
             for (name, call) in mods {
-                if matches!(*name, "offset" | "rotation" | "rotationEffect" | "scale") {
+                if matches!(*name, "rotation" | "rotationEffect" | "scale") {
                     self.unsupported(
                         call.callee.span,
                         format!("`.{name}` under an `.animation` (Compose plays the opacity and the size of a timing)"),
