@@ -7409,12 +7409,23 @@ impl<'a> Emitter<'a> {
             && let Some(bloom_lang::backend::CallRes::Deferred) =
                 self.file.checked.calls.get(&root_call(e).map_or(e.id, |r| r.id))
         {
-            if let Some((name, call)) = chain.mods.first() {
-                let what = format!("`.{name}` on `Deferred`");
-                let p = pad(indent);
-                return Some(format!("{p}{}\n", self.unsupported(call.callee.span, what)));
+            // Its modifiers (a frame, a padding) go on a box around what it draws, the content or the placeholder, as the DOM's
+            // wrapper carries them; a modifier a box cannot carry is reported.
+            let mut layout = Vec::new();
+            for (name, call) in &chain.mods {
+                if universal(name) {
+                    layout.push(self.layout_modifier("Deferred", name, call));
+                } else {
+                    let p = pad(indent);
+                    let what = format!("`.{name}` on `Deferred`");
+                    return Some(format!("{p}{}\n", self.unsupported(call.callee.span, what)));
+                }
             }
-            if let Some(after) =
+            layout.reverse();
+            let boxed = !layout.is_empty();
+            let inner = if boxed { indent + 1 } else { indent };
+            let inner_outer = if boxed { None } else { outer };
+            let drawn = if let Some(after) =
                 chain.call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "after"))
             {
                 let placeholder = chain.call.args.iter().find_map(|a| match &a.value.kind {
@@ -7423,9 +7434,18 @@ impl<'a> Emitter<'a> {
                     }
                     _ => None,
                 });
-                return Some(self.deferred_after(&after.value, content, placeholder, indent, outer));
+                self.deferred_after(&after.value, content, placeholder, inner, inner_outer)
+            } else {
+                self.view_block(&content.body, inner, inner_outer)
+            };
+            if !boxed {
+                return Some(drawn);
             }
-            return Some(self.view_block(&content.body, indent, outer));
+            let p = pad(indent);
+            let modifier = format!("{}{}", outer.unwrap_or("Modifier"), layout.concat());
+            return Some(format!(
+                "{p}androidx.compose.foundation.layout.Box(modifier = {modifier}, propagateMinConstraints = true) {{\n{drawn}{p}}}\n"
+            ));
         }
         // `Embed(children)`: a view handed in (a `View` prop) drawn where it stands, as React draws
         // the element it holds. A React element (a TS value) has no Kotlin view and stays reported.
