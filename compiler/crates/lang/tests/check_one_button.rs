@@ -113,3 +113,36 @@ fn a_press_on_a_bare_icon_or_an_accented_text_is_a_button_made_by_hand() {
         assert!(!problems(body).iter().any(|p| p.contains("made by hand")), "{body}");
     }
 }
+
+#[test]
+fn a_pressable_whose_face_paints_a_glyph_or_a_label_is_rejected() {
+    // A Card or a stack that presses and whose face is a painted disc or pill around a lone glyph or label is a Button made by hand around
+    // a base of its own: an error naming the Button and its tint.
+    for body in [
+        "Card { ZStack { Icon(\"close\") }.frame(width: \"44\", height: \"44\").background(.black.opacity(0.4)).corner(.full) }.style(.plain).label(\"Close\").onPress { }",
+        "Card { Text(\"Everyone\").padding(.horizontal, .md).background(.white.opacity(0.2)).corner(.full) }.style(.plain).onPress { }",
+        "Card { ZStack { Icon(\"gallery\") }.border(.white, .thick).corner(.sm) }.style(.plain).label(\"Gallery\").onPress { }",
+        "ZStack { Icon(\"more\") }.background(.surface).corner(.full).onPress { }",
+    ] {
+        let source = format!("public struct Row: View {{\n  var body: some View {{\n    {body}\n  }}\n}}\n");
+        let out = compile(&source, "row.bloom", &Options::default());
+        assert!(
+            out.diagnostics
+                .iter()
+                .any(|d| d.rendered.contains("a pressable whose face paints a base of its own")
+                    && d.rendered.contains(".tint(")),
+            "{body}: {:#?}",
+            out.diagnostics.iter().chain(out.warnings.iter()).map(|d| d.rendered.clone()).collect::<Vec<_>>()
+        );
+    }
+    // A card that opens what it shows (a poster, a row of content), and a pressable that paints nothing, are content.
+    for body in [
+        "Card { Image(\"https://x/p.jpg\").contentFit(.cover) }.style(.plain).corner(.sm).label(\"A video\").onPress { }",
+        "Card { VStack { Text(\"Title\"); Text(\"Line\") }.background(.surface) }.onPress { }",
+        "Card { Text(\"Photo\").padding(.horizontal, .md) }.style(.plain).onPress { }",
+        "HStack { Text(\"Account\") }.frame(width: .full).corner(.smPlus).background(.popover).role(.button).onPress { }",
+        "Card { ZStack { Icon(\"imageAdd\") }.background(.mutedFill).corner(.xs).clipped() }.style(.plain).label(\"Cover\").onPress { }",
+    ] {
+        assert!(!problems(body).iter().any(|p| p.contains("face paints a base")), "{body}");
+    }
+}

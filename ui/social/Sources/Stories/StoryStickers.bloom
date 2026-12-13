@@ -356,7 +356,7 @@ struct StoryGifLoop: View {
   }
 }
 
-/// One emoji in a white bubble; in the viewer a press sends it as the reader's reaction.
+/// One emoji in a light bubble, Bloom's one Button base in the inverse tint; in the viewer a press sends it as the reader's reaction.
 struct StoryEmojiSticker: View {
   let overlay: StoryOverlay
   let interactive: Bool
@@ -364,13 +364,12 @@ struct StoryEmojiSticker: View {
 
   var body: some View {
     let emoji = overlay.text ?? ""
-    ZStack {
-      Text(emoji).font("48").accessibilityHidden(true)
-    }
+    Button(Text(emoji).font("48").accessibilityHidden(true))
+    .iconOnly()
+    .style(.solid)
+    .tint(.inverse)
+    .shape(.circle)
     .frame(width: STORY_EMOJI_SIDE, height: STORY_EMOJI_SIDE)
-    .background(.white)
-    .corner(.full)
-    .role(.button)
     .label(String(localized: "stories.sticker.react", args: ["emoji": emoji], defaultValue: "React with {emoji}"))
     .onPress { if interactive { onReact?(emoji) } }
   }

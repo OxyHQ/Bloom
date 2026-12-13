@@ -192,6 +192,8 @@ impl Rules {
         }
         // One Button and one Surface (ADR 0015): warnings while the apps move to them.
         self.warnings.extend(hand_made_button(chain, self.place.in_list || self.place.in_text));
+        // A pressable whose face is a painted glyph or label (a `Card`, a stack): a Button made by hand around its own base, an error.
+        self.errors.extend(pressable_with_a_painted_face(chain));
         // One base for every Button (the owner's rule, 2026-12-13): a Button given a base of its own is an error, its look its tint.
         self.errors.extend(button_with_a_base_of_its_own(chain));
         self.warnings.extend(repainted_button(chain));
@@ -492,6 +494,68 @@ fn hand_made_button(chain: &Chain, in_list: bool) -> Option<Problem> {
         span: chain.root,
         message: format!("a button made by hand: `.onPress` on a view that paints itself ({why})"),
         help: Some(format!("use Bloom's Button, which draws the sizes, states and target: {instead}")),
+        docs: vec![Doc::Node("button")],
+    })
+}
+
+/// What paints a face of its own: a fill, an edge, a material (a corner alone only shapes it).
+const FACE_PAINT: &[&str] = &["background", "border", "borderColor", "ring", "glass", "blur"];
+
+/// A pressable (`Card`, a stack, a group) whose one child is a painted face holding a lone glyph or label: a disc or a pill drawn with
+/// `.background` or `.border` around an `Icon` or a `Text` (`Card { ZStack { Icon(…) }.background(…).corner(.full) }.onPress { … }`,
+/// `Card { Text("Everyone").padding(…).background(…) }.onPress { … }`). It is a Button made by hand around a base of its own: every
+/// Button stands on one base and is set apart by its tint alone (the owner's rule, 2026-12-13). A card that opens what it shows (a
+/// poster, a row of content) holds more than a glyph or a label and is not one.
+fn pressable_with_a_painted_face(chain: &Chain) -> Option<Problem> {
+    let pressable = chain.kind == "card" || matches!(chain.kind, "stack" | "zstack" | "group");
+    if !pressable || !chain.has("onPress") {
+        return None;
+    }
+    let painted =
+        |c: &Chain| c.modifiers.iter().find(|m| FACE_PAINT.contains(&m.name)).map(|m| m.name.to_string());
+    let lone = |kind: &str| matches!(kind, "icon" | "text" | "label" | "view");
+    // A row that spans its list (a settings row, a suggestion) is a list's selection, not a button: `.frame(width: .full)`.
+    let spans = |c: &Chain| {
+        c.modifiers.iter().any(|m| m.name == "frame" && matches!(&m.value, Value::Path { root: "full", .. }))
+    };
+    if spans(chain) {
+        return None;
+    }
+    // A tile that clips a picture to its box (`.clipped()`, `.aspectRatio`: a gallery's last photo, a cover to choose) is a media tile.
+    let tile = |c: &Chain| c.has("clipped") || c.has("aspectRatio");
+    let glyph_or_label = |c: &Chain| {
+        !spans(c)
+            && !tile(c)
+            && match c.kind {
+                "icon" | "text" | "label" => true,
+                "stack" | "zstack" => c.children.len() == 1 && lone(c.children[0].kind()),
+                _ => false,
+            }
+    };
+    // The face is the pressable itself (a painted stack around a glyph), or its one child (a Card around a painted disc or pill).
+    let paint = if chain.kind != "card" && glyph_or_label(chain) && painted(chain).is_some() {
+        painted(chain)?
+    } else {
+        let [Child::Chain(face)] = chain.children.as_slice() else {
+            return None;
+        };
+        if !glyph_or_label(face) {
+            return None;
+        }
+        painted(face)?
+    };
+    Some(Problem {
+        span: chain.root,
+        message: format!(
+            "a button made by hand: a pressable whose face paints a base of its own (`.{}` around a glyph or a label)",
+            paint
+        ),
+        help: Some(
+            "use Bloom's Button, on the one base every Button stands on, set apart by its tint: \
+             Button(Icon(…)).iconOnly().tint(.neutral | .accent | .danger | .inverse | …).shape(.circle), \
+             Button(\"…\").tint(…), .style(.solid) for the key action; with .label(…)"
+                .into(),
+        ),
         docs: vec![Doc::Node("button")],
     })
 }
