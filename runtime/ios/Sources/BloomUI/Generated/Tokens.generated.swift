@@ -3126,7 +3126,7 @@ public enum Tokens {
       case .pressed: 0.98
       case .full: 1
       case .swell: 1.2
-      case .focused: 1.05
+      case .focused: 1.1
       }
     }
   }

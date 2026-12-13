@@ -6,8 +6,8 @@
 
 import Sidebar
 
-/// A destination of the TV's rail: Bloom's Button with its glyph, and its name beside it while the rail is open. The one in front is
-/// filled; the D-pad's focus inverts a Button's fill wherever it is.
+/// A destination of the TV's rail: Bloom's Button with its glyph, and its name beside it while the rail is open. Plain, as a TV's rail
+/// is: the destination in front in the foreground's ink, the others muted; the D-pad's focus inverts a Button's fill wherever it is.
 public struct TVRailItem: View {
   public let item: SidebarNavItem
   public let selected: Bool
@@ -15,28 +15,27 @@ public struct TVRailItem: View {
   public let onPress: () -> Unit
 
   public var body: some View {
-    let glyph = SidebarGlyph(item: item, selected: selected, side: 24.0, avatarSize: sidebarAvatarSizes.avatarSize.lg, size: .lg)
-    if open {
-      Button(glyph, Text(item.label).lines(1))
-        .style(selected ? .subtle : .plain)
-        .shape(.pill)
-        .size(.large)
-        .label(item.label)
-        .accessibilityState(selected: selected)
-        .onPress { onPress() }
-    } else {
-      Button(glyph)
-        .style(selected ? .subtle : .plain)
-        .shape(.circle)
-        .size(.large)
-        .label(item.label)
-        .accessibilityState(selected: selected)
-        .onPress { onPress() }
-    }
+    // One Button whether the rail is open or not, its name added inside it: the view the D-pad's focus is on stays the same view as the
+    // rail opens around it (two Buttons, one for each state, dropped the focus the moment it arrived).
+    Button(
+      HStack(alignment: .center, spacing: .md) {
+        SidebarGlyph(item: item, selected: selected, side: 24.0, avatarSize: sidebarAvatarSizes.avatarSize.lg, size: .lg)
+        if open {
+          Text(item.label).lines(1)
+        }
+      },
+    )
+    .style(.plain)
+    .shape(open ? .pill : .circle)
+    .foreground(selected ? .foreground : .muted)
+    .label(item.label)
+    .accessibilityState(selected: selected)
+    .onPress { onPress() }
   }
 }
 
-/// The rail: the account, then the destinations, at the leading edge inside the TV's safe area. Open while the focus is in it.
+/// The rail: the account at the top, the destinations in the middle of the screen's height, at the leading edge inside the TV's safe
+/// area. Open while the focus is in it.
 public struct TVRail: View {
   /// The account at the top (its `avatar` is the person's picture); `none` for none.
   public var account: SidebarNavItem? = none
@@ -51,19 +50,22 @@ public struct TVRail: View {
   }
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: .xl) {
+    VStack(alignment: .leading, spacing: .none) {
       if let account {
         TVRailItem(item: account, selected: false, open: open, onPress: { press(account) })
       }
       VStack(alignment: .leading, spacing: .sm) {
         for item in items {
+          // Coming into the rail the first time, the focus lands on the destination in front.
           TVRailItem(item: item, selected: item.id == selected, open: open, onPress: { press(item) })
             .defaultFocus(item.id == selected)
             .id(item.id)
         }
       }
+      .justify(.center)
+      .grow()
     }
-    .padding(.horizontal, .md)
+    .padding(.horizontal, .sm)
     .safeAreaPadding(.vertical)
     .safeAreaPadding(.left)
     .frame(height: .full)
@@ -73,24 +75,31 @@ public struct TVRail: View {
   }
 }
 
-/// The TV's shell: the rail (`TVRail`) and the page in the room beside it, both full height.
+/// The TV's shell: the rail (`TVRail`) and the page in the room beside it, both full height. A page that is the whole screen (a player)
+/// hides the rail (`rail: false`).
 public struct TVShell: View {
   public var account: SidebarNavItem? = none
   public var items: [SidebarNavItem] = []
   public var selected: String? = none
   public var onNavigate: (String) -> Unit = { _ in }
+  /// Whether the rail is drawn: false while the page is the whole screen.
+  public var rail: Bool = true
   /// The page in front.
   public let main: View
 
   public var body: some View {
     HStack(alignment: .top, spacing: .none) {
-      TVRail(account: account, items: items, selected: selected, onNavigate: onNavigate)
+      // Always drawn, out of the way while the page is the whole screen: the rail keeps where its focus was.
+      TVRail(account: account, items: items, selected: selected, onNavigate: onNavigate).hidden(!rail)
+      // The page is where the app starts: the shell's first entry, before the rail.
       VStack(alignment: .leading, spacing: .none) { main }
         .grow()
         .frame(height: .full)
         .focusSection()
+        .defaultFocus()
     }
     .frame(width: .full, height: .full)
+    .focusSection()
     .background(.page)
   }
 }

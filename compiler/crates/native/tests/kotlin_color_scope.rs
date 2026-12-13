@@ -101,7 +101,8 @@ fn a_recipe_pins_accents_a_variant_and_a_contrast() {
     }
 }
 
-/// The page colour, `.screenBackground(.page)`: the runtime's `Colors.page` (the theme's background in the light scheme, its card in the dark one), one rule for every app.
+/// The page colour, `.screenBackground(.page)`: the runtime's `Colors.page` (the theme's background in the light scheme, its card in the dark one,
+/// the background again on a TV), one rule for every app.
 #[test]
 fn the_page_colour_is_the_runtimes_page_fill() {
     let source = "public struct Card: View {\n  public var body: some View {\n    Text(\"x\").screenBackground(.page)\n  }\n}\n";
@@ -114,7 +115,10 @@ fn the_page_colour_is_the_runtimes_page_fill() {
     );
     let tokens = kotlin("Tokens.kt");
     assert!(tokens.contains("fun bloomPageFill(): Color"), "Tokens.kt");
-    assert!(tokens.contains("if (LocalDark.current) Colors.card else Colors.background"), "Tokens.kt");
+    assert!(
+        tokens.contains("if (LocalDark.current && !LocalTv.current) Colors.card else Colors.background"),
+        "Tokens.kt"
+    );
 }
 
 /// The person's appearance (`Appearance` of the standard library): the app's root takes its `scheme`, and the store is Bloom's `KeyValueStore`, so Android keeps it as

@@ -68,19 +68,21 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
 | --- | --- | --- | --- |
 | `.focusable()` | a stop for the D-pad that is not a press (a card that only shows); `false` takes a press out of the order | `focusable()`; `false`, `canFocus = false` | `tabindex` `0`, `-1` |
 | `.focusSection()` | a group the D-pad enters as one: a row, the rail, a toolbar. Entering it again returns to the view that had the focus | `focusRestorer()` + `focusGroup()` | the view it left, on a key's focus |
-| `.defaultFocus()` | where the focus starts: a section's first entry; alone, a screen's first stop, taken once while keys drive the app | the section's restorer fallback; else a `FocusRequester`, once (saved state) | the section's first entry; else focused on a page no pointer drives |
+| `.defaultFocus()` | where the focus starts: a section's first entry; alone, a screen's first stop, taken once while keys drive the app. One that is every section's start out to the outermost (a TV's first card: its row's, the row its page's, the page its shell's) takes the focus while it is not the person's yet: before the keys first move it, or while the screen in front holds none | the section's restorer fallback; else a `FocusRequester`, once (saved state); the start: `starts()` and `BloomFocusStart` | the section's first entry; else focused on a page no pointer drives |
 | `.focused($bool)` / `.when(.focused)` | already Bloom's: bind it, or style the focused state | `onFocusChanged` | `:focus-visible` |
 | `.onFocusChange { focused in }` | whether the focus is in the view, on it or inside it (a rail that widens while the D-pad is in it) | `onFocusChanged`, `hasFocus` | `focusin`, `focusout` |
 | `.onMoveCommand { direction in }`, `.onPlayPauseCommand {}`, `.onExitCommand {}` | the remote's keys where a view needs them (the player); the key is the view's | `onKeyEvent` (D-pad, `MEDIA_PLAY_PAUSE`), Back as a back handler while the focus is inside | `keydown` (arrows, `MediaPlayPause`, Escape) |
 
 - **The focus look** comes from tokens, never from the app: every press and `.focusable()` wears it (the compiler puts `bloomFocusLook`
-  outermost, outside the view's clip, in its corner). While a key's focus is on the view it grows by the `focused` scale (1.05,
+  outermost, outside the view's clip, in its corner). While a key's focus is on the view it grows by the `focused` scale (1.1, Android TV's,
   `spec.scales.scale`) and draws a ring of `borderWidth.thick` in the foreground colour inside its edge, concentric with its corner, on the
   `select` spring, and is drawn over its neighbours. Touch never shows it. No shadow, no glow. The numbers are generated (`FocusLook` in
   `Scale.generated.kt`). A Button inverts its fill instead (the foreground colour as its fill, the background as its label, in its own
   shape), on Android; the web's Button follows with the spatial navigation.
 - **Restoration on Back:** each screen of the navigation stack is a focus section (`screenFocus`, the stack's layers), so Back gives the
   focus to the view that pushed the screen (the stack keeps the screens under the top one composed).
+- **The remote's keys are the focus's:** a D-pad's arrows and centre (`InputDevice.SOURCE_DPAD`) are never a `.keyboardShortcut`; a
+  keyboard's arrows still are (`BloomShortcuts.isDpadNavigation`).
 - **The pivot:** while keys drive the app, every scroll holds the focused view at `spec.tv.focusPivot` (0.3) of its length from its
   leading edge (`BloomFocusHost` at the app's root provides Compose's `BringIntoViewSpec`): a row's focused card stays put while the row
   moves under it, a page's focused row sits a third from the top; touch scrolls as before.
@@ -92,10 +94,11 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
 ## 3. The 10-foot layout
 
 - A 1080p TV is 960 × 540 dp, so the existing spacing scale and text styles already read at 10 feet; no app writes a TV number.
-- **Overscan:** the TV host reports the safe area as 5 % of the screen (48 dp × 27 dp on 960 × 540) as the window's safe-area insets
-  (`BloomTv.install` raises the system bars' insets to it before the first frame, so Compose's `WindowInsets.safeDrawing` holds it), so
-  `.safeAreaPadding()` and every Bloom bar keep content inside it. The percentage is one constant in the spec (`spec.tv.overscan`,
-  `TvScreen.overscan`).
+- **Overscan:** inside the TV host the safe area holds 5 % of the screen on each side (48 dp × 27 dp on 960 × 540): `bloomSafeDrawing`,
+  computed from the window's size (a TV reports none, and some never dispatch it), which `.safeAreaPadding()`, `@Environment(\.safeAreaInsets)`
+  and the TV player's chrome read. Content stays inside it; the page's colour and a row's scroll reach the edges (a row starts inside it
+  and its cards run past the right edge). The percentage is one constant in the spec (`spec.tv.overscan`, `TvScreen.overscan`).
+- **No system bars:** the TV host hides them (a TV draws none; a device that has them shows them while a swipe asks).
 - **Type:** no TV column. Bloom's sizes already meet TV's: TV Material's body is 14 sp and its smallest label 10 sp; Bloom's body is 15, its
   caption 12. A role that reads too small on a real TV gets its own size then, measured, not guessed.
 - Layout stays flow (stacks, `gap`, padding); a TV screen is a vertical scroll of sections.
@@ -114,8 +117,12 @@ full-screen button.
   hides the controls, then leaves. One table, `remoteAction` (`Tv.kt`).
 - The `MediaSession` is always on for the TV player (the Assistant's "pause", "next", and the remote's media keys where the focus is
   elsewhere), not only with `.nowPlaying`; its previous and next are the app's.
-- **The app's actions** are buttons beside play in the bar (`.playerActions([VideoAction(label:icon:)])`, `.onPlayerAction { index in }`,
-  every platform's controls): down from the picture into the bar, then right from play. Mention's are Replies and the author's channel.
+- **The TV's chrome** is not the phone's bar: at the picture's foot, inside the safe area, over a scrim, who posted it and what it says
+  (`.nowPlaying`: artwork, artist, title) at the leading side, the app's actions at the trailing side, and under them a thin progress
+  line between the two times. Nothing over the middle of the picture.
+- **The app's actions** are Bloom's Buttons in that chrome (`.playerActions([VideoAction(label:icon:)])`, `.onPlayerAction { index in }`;
+  beside play in every platform's bar): down from the picture goes to the first, right to the next. Mention's are Replies and the
+  author's channel.
 - Captions are the existing `VideoCaption` tracks; up-next and chapters are the existing modifiers.
 - Held by `compiler/crates/native/tests/tv_player.rs`. Not run on a TV yet.
 

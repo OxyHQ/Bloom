@@ -503,12 +503,13 @@ val LocalThemeColors = staticCompositionLocalOf<Map<String, Long>> { emptyMap() 
  * step off it in dark (`levelBackground`, src/styles/surface-levels.ts: `surfaceFillOn(page)`), and React Native paints its
  * screens on that surface (the `gemies` preset: `#203b19`, where `background` is `#001200`, near black), as the designs'
  * captures show. The stack's screens and the lenses over them read it; a sheet or a menu keeps the theme's `background`, as
- * Bloom's sheets draw on it.
+ * Bloom's sheets draw on it. On a TV (`LocalTv`) it is the `background` in either scheme: a TV's page is near black, its pictures carry
+ * the colour.
  */
 @Composable
 @ReadOnlyComposable
 fun bloomPageFill(): Color =
-  LocalThemeColors.current["page"]?.let { Color(it) } ?: if (LocalDark.current) Colors.card else Colors.background
+  LocalThemeColors.current["page"]?.let { Color(it) } ?: if (LocalDark.current && !LocalTv.current) Colors.card else Colors.background
 
 /**
  * A theme's colours as React Native's Bloom hands them over (`useColorTokens()`: `background` to

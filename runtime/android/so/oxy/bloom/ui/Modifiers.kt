@@ -775,7 +775,7 @@ fun Modifier.bloomSafeAreaPadding(edge: String): Modifier = composed {
     "right" -> WindowInsetsSides.Right
     else -> WindowInsetsSides.Vertical + WindowInsetsSides.Horizontal
   }
-  Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(sides))
+  Modifier.windowInsetsPadding(bloomSafeDrawing.only(sides))
 }
 
 /**
@@ -786,7 +786,7 @@ fun Modifier.bloomSafeAreaPadding(edge: String): Modifier = composed {
  */
 fun Modifier.bloomSafeAreaPadding(edge: String, source: String): Modifier = if (source != "content") bloomSafeAreaPadding(edge) else composed {
   val chrome = LocalChromeInsets.current
-  val safe = WindowInsets.safeDrawing
+  val safe = bloomSafeDrawing
   val top = edge == "top" || edge == "vertical" || edge == "all"
   val bottom = edge == "bottom" || edge == "vertical" || edge == "all"
   val across = when (edge) {
@@ -871,7 +871,7 @@ object Environment {
     @androidx.compose.runtime.Composable get() {
       val density = androidx.compose.ui.platform.LocalDensity.current
       val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
-      val insets = WindowInsets.safeDrawing.exclude(LocalAppConsumedInsets.current)
+      val insets = bloomSafeDrawing.exclude(LocalAppConsumedInsets.current)
       val left = insets.getLeft(density, direction) / density.density.toDouble()
       val right = insets.getRight(density, direction) / density.density.toDouble()
       val rtl = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -897,11 +897,15 @@ object Environment {
 
   /**
    * `@Environment(\.pathname)`: the path of the route in front (`/`, `/post/42`); `/` outside a navigator. In a `NavigationStack`, its route in front
-   * (another tab of a screen, `@tab`, included), else the host's navigator's.
+   * (another tab of a screen, `@tab`, included), else the host's navigator's, else the page's stack's: a root layout around its
+   * `NavigationStack` (a TV's rail) reads where the stack is.
    */
   val pathname: String
     @androidx.compose.runtime.Composable get() =
-      LocalStackNavigator.current?.let { pathnameOf(it.frontPath()) } ?: LocalNavigator.current.pathname
+      LocalStackNavigator.current?.let { pathnameOf(it.frontPath()) }
+        ?: LocalNavigator.current.takeUnless { it.isNone }?.pathname
+        ?: Navigation.page?.let { pathnameOf(it.frontPath()) }
+        ?: "/"
 
   /** `@Environment(\.isInButtonGroup)`: whether the view is drawn inside a `ButtonGroup` (one capsule, each button its segment). */
   val isInButtonGroup: Boolean

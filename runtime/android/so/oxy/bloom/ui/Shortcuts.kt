@@ -19,6 +19,8 @@
 // - **`.global`** is accepted and changes nothing here: Android has no modal that keeps the page under it from the keys (a dialog is its
 //   own window and gets its keys before the activity, so a shortcut does not reach it).
 // - One press per key down: a held key does not repeat it.
+// - **The D-pad.** A remote's arrows and centre (a key from a D-pad, `InputDevice.SOURCE_DPAD`) with no modifier are the focus's, never a
+//   shortcut: on a TV they move between views and press the one in focus (`docs/tv.mdx` §2). A keyboard's arrows are still shortcuts.
 package so.oxy.bloom.ui
 
 import android.app.Activity
@@ -74,6 +76,15 @@ object BloomShortcuts {
     else -> event.getUnicodeChar(0).takeIf { it > 0 }?.let { String(Character.toChars(it)).lowercase() }
   }
 
+  /** A remote's arrow or centre with no modifier: the focus moves or presses, no shortcut takes it. */
+  internal fun isDpadNavigation(event: KeyEvent): Boolean =
+    event.isFromSource(android.view.InputDevice.SOURCE_DPAD) && event.hasNoModifiers() && event.keyCode in DPAD_KEYS
+
+  private val DPAD_KEYS = setOf(
+    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+  )
+
   /** The word a shortcut's key is written with, as [keyOf] spells it. */
   internal fun normalize(key: String): String = when (key.lowercase()) {
     "esc" -> "escape"
@@ -102,7 +113,9 @@ object BloomShortcuts {
    * Only a key going down, never a repeat.
    */
   fun dispatch(activity: Activity, event: KeyEvent): Boolean {
+    BloomFocusStart.saw(event)
     if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0 || entries.isEmpty()) return false
+    if (isDpadNavigation(event)) return false
     val key = keyOf(event) ?: return false
     val typing by lazy(LazyThreadSafetyMode.NONE) {
       (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.isAcceptingText == true
