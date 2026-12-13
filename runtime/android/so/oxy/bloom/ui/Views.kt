@@ -707,7 +707,7 @@ private object ScrollInsetSlot
  * is written is scrolled to the top (animated; the header slot is the lazy list's first item when
  * there is one), and the list writes `null` back once it has, so writing the same id again scrolls
  * again. An id no row has yet waits for the rows to arrive. `.floatingContent(v)`: a view over the rows, held under the screen's top
- * toolbar (and under a sticky row docked there) whatever the scroll, centred; it takes no room and paints nothing of its own (an
+ * toolbar (and under the list's first sticky row, never over it) whatever the scroll, centred; it takes no room and paints nothing of its own (an
  * "N new posts" pill), drawn by a lazy list ([FloatingOverList]).
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -1090,10 +1090,11 @@ private fun <T : Identifiable> LazyVirtualList(
 
 /**
  * `.floatingContent(v)` over a lazy list: [floating] hangs from the line where a sticky row pins (the list's top padding, the top toolbar's
- * foot), lowered by the height of the list's first sticky row while that row is docked there (a profile's tab strip), centred. It is no
- * item of the list: it takes no room, has no fill and docks nothing, so the toolbar keeps its floating look and only the view's own surface
- * shows (an "N new posts" pill). Where it rests is read when it is placed, so the scroll recomposes nothing. Without [floating] the list is
- * drawn alone.
+ * foot), or from the foot of the list's first sticky row wherever it is on screen (a profile's tab strip: under it where it sits in the flow,
+ * under it once it is docked), never over it ([floatingLineTop], the web's and iOS's rule), centred. It is no item of the list: it takes no
+ * room, has no fill and docks nothing, so the toolbar keeps its floating look and only the view's own surface shows (an "N new posts" pill).
+ * Where it rests is read when it is placed, from the layout the list already has, so the scroll recomposes nothing. Without [floating] the
+ * list is drawn alone.
  */
 @Composable @androidx.compose.ui.UiComposable
 private fun FloatingOverList(
@@ -1112,9 +1113,9 @@ private fun FloatingOverList(
       Modifier.fillMaxWidth().layout { measurable, constraints ->
         val placeable = measurable.measure(constraints.copy(minHeight = 0))
         val info = state.layoutInfo
-        val docked = firstSticky?.let { key -> info.visibleItemsInfo.firstOrNull { it.key == key } }
-        val held = if (docked != null && docked.offset <= 0) docked.size else 0
-        layout(placeable.width, placeable.height) { placeable.place(0, info.beforeContentPadding + held) }
+        val pinned = firstSticky?.let { key -> info.visibleItemsInfo.firstOrNull { it.key == key } }
+        val top = floatingLineTop(pinned?.offset, pinned?.size ?: 0)
+        layout(placeable.width, placeable.height) { placeable.place(0, info.beforeContentPadding + top) }
       },
       contentAlignment = Alignment.TopCenter,
     ) { floating() }

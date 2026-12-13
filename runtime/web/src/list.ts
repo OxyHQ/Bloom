@@ -207,36 +207,13 @@ export function VirtualList<T>(
   const body = el('div', 'bl-vlist-body');
   const empty = el('div', 'bl-vlist-empty');
   const footer = el('div', 'bl-vlist-footer');
-  // `.floatingContent(view)`: a line 0 high where the rows start, held at the chrome's foot (`nodes.css`), the view hanging from it over the rows.
+  // `.floatingContent(view)`: a line 0 high where the rows start, held at the chrome's foot, or at the foot of the row the list pins (`nodes.css`, anchor positioning),
+  // the view hanging from it over the rows.
   const floating = el('div', 'bl-vlist-floating');
   header.hidden = footer.hidden = empty.hidden = floating.hidden = true;
   e.append(header, floating, body, empty, footer);
-  // The rows the list pins under the toolbar, and how tall each is: a floating view rests under them (`--bl-vlist-held`), not over a profile's tab strip.
-  const held = new Map<Element, number>();
-  let heldSizes: ResizeObserver | undefined;
-  const holdUnder = (content: Element): (() => void) => {
-    if (floating.hidden || typeof ResizeObserver === 'undefined') return () => {};
-    const sum = () => {
-      let height = 0;
-      for (const h of held.values()) height += h;
-      if (height > 0) e.style.setProperty('--bl-vlist-held', `${height}px`);
-      else e.style.removeProperty('--bl-vlist-held');
-    };
-    heldSizes ??= new ResizeObserver((entries) => {
-      for (const entry of entries)
-        if (held.has(entry.target))
-          held.set(entry.target, entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
-      sum();
-    });
-    held.set(content, 0);
-    heldSizes.observe(content);
-    return () => {
-      heldSizes?.unobserve(content);
-      held.delete(content);
-      sum();
-    };
-  };
-  onCleanup(() => heldSizes?.disconnect());
+  // How many of its rows the list pins now (`.stickyIndices`).
+  let pinnedRows = 0;
   let key: ((item: T, index: number) => unknown) | undefined;
   let reached: (() => unknown) | undefined;
   let reachedAt = -1;
@@ -365,11 +342,12 @@ export function VirtualList<T>(
       const content = untrack(() => slot.firstElementChild);
       slot.setAttribute('data-pinned', '');
       content?.setAttribute('data-sticky', 'top');
+      // The list says it pins a row (`data-pins`): its floating view hangs from that row's foot (`nodes.css`).
+      if (pinnedRows++ === 0) e.setAttribute('data-pins', '');
       const unmark = watchDock(slot);
-      const unhold = content ? holdUnder(content) : () => {};
       onCleanup(() => {
+        if (--pinnedRows === 0) e.removeAttribute('data-pins');
         unmark();
-        unhold();
         // A content another list holds now (a strip a screen hands to each of its kept tabs) is that list's to pin: it keeps its mark.
         if (content?.parentElement === slot) content.removeAttribute('data-sticky');
         slot.removeAttribute('data-pinned');
