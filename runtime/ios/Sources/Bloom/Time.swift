@@ -71,6 +71,9 @@ extension Date {
     case .relative:
       return relativeText(timeIntervalSince1970 - now.timeIntervalSince1970, locale, "long")
     case .relativeUnits(let presentation, let style):
+      if let allowed = format.fields["allowed"] {
+        return relativeFieldsText(timeIntervalSince1970 - now.timeIntervalSince1970, locale, style.intlName, presentation == .numeric, allowed)
+      }
       return relativeUnitsText(timeIntervalSince1970 - now.timeIntervalSince1970, locale, style.intlName, presentation == .numeric)
     case .abbreviated:
       return abbreviatedText(now.timeIntervalSince1970 - timeIntervalSince1970)
@@ -258,6 +261,12 @@ public enum RelativeUnitsStyle: Sendable, Hashable, CaseIterable {
   }
 }
 
+/// A unit a relative date may be written in (Swift's `Date.RelativeFormatStyle.Field`): `.relativeTime(…, allowedFields:)` writes the
+/// distance in the largest of the ones it is given that it reaches (Time.bloom's `RelativeField`).
+public enum RelativeField: String, Sendable, Hashable, CaseIterable {
+  case year, month, week, day, hour, minute, second
+}
+
 /// How `Date.formatted(_:)` writes a date (Swift's `FormatStyle`): `.relative`, `.relativeTime`,
 /// `.abbreviated`, `.iso8601`, or `.dateTime` and the fields it shows, each in its style, as Intl
 /// writes them for the locale (`.dateTime.month(.abbreviated).day()` is "Nov 26" in English,
@@ -281,8 +290,17 @@ public struct DateFormat: Sendable, Hashable {
   /// `.relative`): the largest unit the distance reaches (seconds under 45, minutes under 45,
   /// hours under 22, days under 26, months under 320, then years: no weeks). `.numeric` always
   /// writes the number ("1 day ago"), `.named` a word where the language has one ("yesterday").
-  public static func relativeTime(presentation: RelativePresentation, unitsStyle: RelativeUnitsStyle = .wide) -> DateFormat {
-    DateFormat(kind: .relativeUnits(presentation, unitsStyle), fields: [:])
+  ///
+  /// `allowedFields` are the units the app allows: the distance is written in the largest of them it reaches, in the whole units that have
+  /// passed, never rounded up (fifty minutes ago is "50 minutes ago" with `[.minute, .hour, .day]`, never "1 hour ago"); within the
+  /// smallest one it is none of that unit ("this minute"). Time.bloom's, the same text on every platform.
+  public static func relativeTime(
+    presentation: RelativePresentation,
+    unitsStyle: RelativeUnitsStyle = .wide,
+    allowedFields: [RelativeField] = []
+  ) -> DateFormat {
+    let allowed = allowedFields.isEmpty ? [:] : ["allowed": "," + allowedFields.map(\.rawValue).joined(separator: ",") + ","]
+    return DateFormat(kind: .relativeUnits(presentation, unitsStyle), fields: allowed)
   }
   /// "2m", "3h", "4d": the short form timelines use.
   public static var abbreviated: DateFormat { DateFormat(kind: .abbreviated, fields: [:]) }
@@ -376,6 +394,26 @@ func relativeUnitsText(_ seconds: Double, _ locale: String, _ style: String, _ n
   if size < 2_246_400.0 { return write(seconds / 86400.0, "day") }
   if size < 27_648_000.0 { return write(seconds / 2_592_000.0, "month") }
   return write(seconds / 31_536_000.0, "year")
+}
+
+/// "50 minutes ago" (`allowedFields:`, written `,day,hour,minute,`): Time.bloom's `relativeFieldsText`, the largest allowed unit the
+/// distance reaches in the whole units that have passed (cut toward zero), and within the smallest none of it.
+func relativeFieldsText(_ seconds: Double, _ locale: String, _ style: String, _ numeric: Bool, _ allowed: String) -> String {
+  func write(_ value: Double, _ unit: String) -> String {
+    numeric ? formatRelativeNumeric(value, unit, locale, style) : formatRelative(value, unit, locale, style)
+  }
+  let lengths: [(String, Double)] = [
+    ("year", 31_536_000.0), ("month", 2_592_000.0), ("week", 604_800.0), ("day", 86400.0), ("hour", 3600.0), ("minute", 60.0),
+    ("second", 1.0),
+  ]
+  let size = Swift.abs(seconds)
+  var smallest = "second"
+  for (unit, length) in lengths where allowed.contains(",\(unit),") {
+    smallest = unit
+    let whole = (size / length).rounded(.down)
+    if whole >= 1.0 { return write(seconds < 0.0 ? -whole : whole, unit) }
+  }
+  return write(0.0, smallest)
 }
 
 /// "now", "5m", "3h", "2d", "4w", "1y": how long ago, in a timeline's short form.

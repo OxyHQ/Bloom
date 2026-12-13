@@ -26,6 +26,9 @@ const f = require('./packages/format-app/Sources/App/FormatStyle.bloom') as {
   dateOnly: (d: D, locale: string) => string;
   plain: (d: D, locale: string) => string;
   relative: (d: D, now: D) => string;
+  activityAgo: (d: D, now: D, locale: string) => string;
+  stepsAgo: (d: D, now: D) => string;
+  minutesOnly: (d: D, now: D) => string;
   numericDate: (d: D, locale: string) => string;
   numericDateTime: (d: D, locale: string) => string;
   clockAMPM: (d: D, locale: string) => string;
@@ -237,4 +240,31 @@ it("writes an hour without its AM/PM for amPM: .omitted, in the locale's clock",
   expect(f.clockAMPM(date, 'en-US')).toBe('06:05 PM');
   expect(f.clockAMPM(date, 'es')).toBe('18:05');
   expect(f.clock24(date, 'en-US')).toBe('18:05');
+});
+
+// `.relativeTime(…, allowedFields:)`: the app's units, in the whole units that have passed, as `Intl.RelativeTimeFormat` writes the count a
+// page gives it (`format(-Math.floor(ms / 60000), 'minute')`): fifty minutes are "50 minutes ago", never the steps' "1 hour ago".
+describe('relativeTime(allowedFields:)', () => {
+  const now = new Date(Date.UTC(2026, 11, 12, 12));
+  const ago = (s: number) => new Date(now.getTime() - s * 1000);
+  it('writes the largest allowed unit reached, never rounding up', () => {
+    expect(f.stepsAgo(ago(50 * 60), now)).toBe('1 hour ago');
+    expect(f.activityAgo(ago(50 * 60), now, 'en')).toBe('50 minutes ago');
+    expect(f.activityAgo(ago(59 * 60 + 59), now, 'en')).toBe('59 minutes ago');
+    expect(f.activityAgo(ago(110 * 60), now, 'en')).toBe('1 hour ago');
+    expect(f.activityAgo(ago(23 * 3600 + 3599), now, 'en')).toBe('23 hours ago');
+    expect(f.activityAgo(ago(36 * 3600), now, 'en')).toBe('yesterday');
+    expect(f.activityAgo(ago(9 * 86400), now, 'en')).toBe('9 days ago');
+    expect(f.activityAgo(new Date(now.getTime() + 125 * 60_000), now, 'en')).toBe('in 2 hours');
+    expect(f.minutesOnly(ago(3 * 3600), now)).toBe('180 min. ago');
+  });
+  it('is none of the smallest unit within it', () => {
+    expect(f.activityAgo(ago(30), now, 'en')).toBe('this minute');
+  });
+  it.each(LOCALES)('%s as Intl writes the count', (locale) => {
+    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    expect(f.activityAgo(ago(50 * 60), now, locale)).toBe(rtf.format(-50, 'minute'));
+    expect(f.activityAgo(ago(5 * 3600 + 3000), now, locale)).toBe(rtf.format(-5, 'hour'));
+    expect(f.activityAgo(ago(3 * 86400 + 80000), now, locale)).toBe(rtf.format(-3, 'day'));
+  });
 });

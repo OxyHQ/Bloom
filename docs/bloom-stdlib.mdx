@@ -463,12 +463,24 @@ How long a relative date's unit is written (Swift's `Date.RelativeFormatStyle.Un
 - `case abbreviated`: "3 min. ago" (Intl's `short`).
 - `case narrow`: "3m ago" (Intl's `narrow`).
 
+### `enum RelativeField`
+
+A unit a relative date may be written in (Swift's `Date.RelativeFormatStyle.Field`): `.relativeTime(…, allowedFields:)` writes the distance in the largest of the ones it is given that it reaches.
+
+- `case year`
+- `case month`
+- `case week`
+- `case day`
+- `case hour`
+- `case minute`
+- `case second`
+
 ### `struct DateFormat: Equatable`
 
 How `Date.formatted(_:)` writes a date (Swift's `FormatStyle`): `.relative`, `.abbreviated`, `.iso8601`, or `.dateTime` and the fields it shows, each in its style, as Intl writes them for the locale (`.dateTime.month(.abbreviated).day()` is "Nov 26" in English, "26 nov" in Spanish).
 
 - `static var relative: DateFormat`: "2 minutes ago", "in 3 days", "yesterday".
-- `static func relativeTime(presentation: RelativePresentation, unitsStyle: RelativeUnitsStyle = .wide) -> DateFormat`: "8 days ago", "3 min. ago" (Swift's `.relative(presentation:unitsStyle:)`, named apart from `.relative`): the largest unit the distance reaches, as the kit's `formatRelativeTime` counts it (seconds under 45, minutes under 45, hours under 22, days under 26, months under 320, then years: no weeks, so eight days are "8 days ago", never "last week"). `.numeric` always writes the number ("1 day ago"), `.named` a word where the language has one ("yesterday").
+- `static func relativeTime(presentation: RelativePresentation, unitsStyle: RelativeUnitsStyle = .wide, allowedFields: [RelativeField] = []) -> DateFormat`: "8 days ago", "3 min. ago" (Swift's `.relative(presentation:unitsStyle:)`, named apart from `.relative`): the largest unit the distance reaches, as the kit's `formatRelativeTime` counts it (seconds under 45, minutes under 45, hours under 22, days under 26, months under 320, then years: no weeks, so eight days are "8 days ago", never "last week"). `.numeric` always writes the number ("1 day ago"), `.named` a word where the language has one ("yesterday").  `allowedFields` are the units the app allows (Swift's `allowedFields:`): the distance is written in the largest of them it reaches, in the whole units that have passed, never rounded up (`Intl.RelativeTimeFormat` writes the count it is given, as a page that counts `Math.floor(ms / 60000)` minutes gives it): fifty minutes ago is "50 minutes ago" with `[.minute, .hour, .day]`, never "1 hour ago", and an hour and fifty minutes "1 hour ago". Within the smallest one it is none of that unit (`.named`: "this minute"); an app that says "Just now" there says it itself.
 - `static var abbreviated: DateFormat`: "2m", "3h", "4d": the short form timelines use.
 - `static var iso8601: DateFormat`: `2026-11-26T18:30:00.000Z`.
 - `static var dateTime: DateFormat`: The fields named after it (`.dateTime.year().month().day()`); with none, the numeric date and the time ("11/26/2026, 6:30 PM").
