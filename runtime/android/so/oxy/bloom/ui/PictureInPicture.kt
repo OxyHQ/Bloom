@@ -12,7 +12,9 @@
 // - The window has play and pause, and the app's previous and next when the video gives them (`.onPreviousVideo`, `.onNextVideo`, the
 //   original's `usePipTransportActions`), as many as the device shows (`maxNumPictureInPictureActions`): play and pause first, then next,
 //   then previous, laid out previous, play or pause, next.
-// - Closing the window stops the activity: the video pauses. Expanding it brings the app back with the video playing in its place.
+// - The window keeps the activity started, so the app is in front and the video plays on ([MediaLifecycle]). Closing the window stops the
+//   activity: the app leaves the front and the video pauses, as every video does then. Expanding it brings the app back with the video
+//   playing in its place.
 package so.oxy.bloom.ui
 
 import android.app.Activity
@@ -35,9 +37,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.lang.ref.WeakReference
 
 /** A floating video's window buttons: play and pause's names, and the app's previous and next with theirs (none: no button). */
@@ -211,8 +210,8 @@ private tailrec fun Context.pipActivity(): Activity? = when (this) {
 
 /**
  * The activity's root in picture in picture ([BloomPictureInPicture]): the app as always, and over it, while the activity is in the
- * window, the offered video alone on black. The generated activity places it around the app. Closing the window (the activity stops while
- * in it) pauses the video.
+ * window, the offered video alone on black. The generated activity places it around the app. Closing the window stops the activity: the
+ * app leaves the front, and the video pauses with every other ([MediaLifecycle]).
  */
 @Composable @androidx.compose.ui.UiComposable
 fun PictureInPictureHost(content: @Composable () -> Unit) {
@@ -249,15 +248,6 @@ fun PictureInPictureHost(content: @Composable () -> Unit) {
       modes.addOnPictureInPictureModeChangedListener(listener)
       onDispose { modes.removeOnPictureInPictureModeChangedListener(listener) }
     }
-  }
-  val lifecycle = LocalLifecycleOwner.current.lifecycle
-  DisposableEffect(lifecycle) {
-    val observer = LifecycleEventObserver { _, event ->
-      // The window closed: the activity stops while in it. The video it showed pauses, as the web's does when its window is closed.
-      if (event == Lifecycle.Event.ON_STOP && BloomPictureInPicture.active) BloomPictureInPicture.offered?.player?.pause()
-    }
-    lifecycle.addObserver(observer)
-    onDispose { lifecycle.removeObserver(observer) }
   }
   Box(Modifier.fillMaxSize()) {
     content()

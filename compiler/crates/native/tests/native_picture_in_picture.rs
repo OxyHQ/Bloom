@@ -34,6 +34,12 @@ fn the_activity_floats_the_playing_video_as_the_reader_leaves() {
         .filter(|file| file.path.ends_with("PictureInPicture.kt") || file.path.ends_with("Video.kt"))
         .map(|file| file.text)
         .collect();
+    let lifecycle = bloom_native::android::runtime_sources(&program)
+        .into_iter()
+        .find(|file| file.path.ends_with("MediaLifecycle.kt"))
+        .map(|file| file.text)
+        .unwrap_or_default();
+    assert!(lifecycle.contains("internal object MediaLifecycle"), "every app compiles the media's lifecycle");
     let material = bloom_native::android::runtime_sources(&program)
         .into_iter()
         .find(|file| file.path.ends_with("Material.kt"))
@@ -72,6 +78,12 @@ fn the_activity_floats_the_playing_video_as_the_reader_leaves() {
         // The theme's wrappers are unwrapped to reach the activity, and androidx's listener hears the mode.
         "LocalContext.current.pipActivity()",
         "modes.addOnPictureInPictureModeChangedListener(listener)",
+        // The app leaving the front pauses every video (the window keeps it in front, so the floating one plays on): one rule, the
+        // runtime's, followed from the first video that plays, and nothing starts behind the app.
+        "so.oxy.bloom.std.AppForeground.observe(MediaLifecycle::moved)",
+        "if (!MediaLifecycle.starting(media)) return",
+        "MediaLifecycle.stopped(media)",
+        "VideoPool.pauseNow(this@VideoPlayer)",
     ] {
         assert!(runtime.contains(want), "{want}");
     }

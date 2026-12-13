@@ -117,13 +117,32 @@ class VideoPlayer(val url: String) {
   /** Whether it plays without sound: it says so (`.muted()`, a GIF, a preview), or the app's audio session is muted ([BloomAudio]). */
   val isSilent: Boolean get() = isMuted || BloomAudio.muted
 
+  /**
+   * It as the app's media ([MediaLifecycle]): the app leaving the front pauses it at once, its decoder too (no frame is drawn behind the
+   * app, so nothing waits for one); back in front, only a silent preview autoplaying on screen plays again, as autoplay starts it.
+   */
+  internal val media = object : LifecycleMedia {
+    override fun pauseBehind() {
+      pause()
+      VideoPool.pauseNow(this@VideoPlayer)
+    }
+
+    override fun resumeInFront() {
+      if (!held && isSilent && views.lastOrNull()?.autoplayOnScreen == true) play()
+    }
+  }
+
   fun play() {
+    // Nothing starts behind the app: it waits, and is told when the app is back.
+    VideoPool.followForeground()
+    if (!MediaLifecycle.starting(media)) return
     // Another video with its sound supersedes the kept ones playing (a silent one, a feed's muted preview, does not): one source at a time.
     if (!kept && !isSilent) VideoPool.supersede()
     isPlaying = true
   }
 
   fun pause() {
+    MediaLifecycle.stopped(media)
     decoder?.readPosition(this)
     isPlaying = false
     VideoPool.pauseParked(this)
@@ -337,6 +356,27 @@ internal object VideoPool {
   /** A kept player paused while no view holds its decoder: the parked decoder pauses too. */
   fun pauseParked(player: VideoPlayer) {
     parked[player]?.run { it.playWhenReady = false }
+  }
+
+  /**
+   * [player] paused as the app left the front: its views' decoders pause now. A view applies what it asks as it composes, and nothing
+   * composes behind the app (its frames stop), so waiting for that would play it on.
+   */
+  fun pauseNow(player: VideoPlayer) {
+    for (slot in lent.keys.filter { it.player === player && it.play }) {
+      slot.play = false
+      sync(slot)
+    }
+  }
+
+  private var followsForeground = false
+
+  /** Follows the app's place in front ([MediaLifecycle]) from the first video that plays on. */
+  fun followForeground() {
+    if (followsForeground) return
+    followsForeground = true
+    so.oxy.bloom.std.AppForeground.observe(MediaLifecycle::moved)
+    MediaLifecycle.moved(so.oxy.bloom.std.AppForeground.front)
   }
 
   /** Brings [slot]'s decoder in line with what it asks: held or not, playing or not. */
@@ -799,6 +839,8 @@ internal class VideoSlot(val player: VideoPlayer) {
   /** The TV's player (`docs/tv.mdx` §4): its media session is on whatever it says is playing, and its previous and next videos are the
    *  session's (the remote's media keys, the Assistant's "next"). Read as a decoder is bound. */
   var remote = false
+  /** It autoplays (`.autoplay()`) and is on screen: back in front, its player may start again as autoplay starts it ([VideoPlayer.media]). */
+  var autoplayOnScreen = false
   var onPrevious: (() -> Unit)? = null
   var onNext: (() -> Unit)? = null
 
@@ -1166,6 +1208,7 @@ fun Video(
       val onScreen = area > 0f && visible / area >= 0.5f && bounds.bottom > window.top && bounds.top < window.bottom
       if (onScreen != shown[0]) {
         shown[0] = onScreen
+        slot.autoplayOnScreen = onScreen
         // Another (newer) view shows the player now (a page opened from this one, the shell's dock): this one's place says nothing.
         if (player.shownElsewhere(slot)) {
         } else if (onScreen) {
@@ -1238,6 +1281,7 @@ fun Video(
     slot.play = playing
     slot.muted = muted
     slot.loops = loops
+    if (!autoplay) slot.autoplayOnScreen = false
     VideoPool.sync(slot)
   }
   DisposableEffect(slot) {

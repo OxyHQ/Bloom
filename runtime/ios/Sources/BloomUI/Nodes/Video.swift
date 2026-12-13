@@ -64,6 +64,24 @@ public final class VideoPlayer {
   @ObservationIgnored var played = false
   /// The player that plays now, never a kept one: the one before it pauses as another starts.
   static weak var current: VideoPlayer?
+  /// It autoplays (`.autoplay()`) and its view is on screen: back in front, it may start again as autoplay starts it.
+  @ObservationIgnored var autoplayShown = false
+  #if canImport(AVKit) && canImport(UIKit)
+  /// The picture in picture of the view that draws it: a video floating, or set to float as the app leaves, plays on behind it.
+  @ObservationIgnored weak var pictureInPicture: AVPictureInPictureController?
+  #endif
+
+  /// Whether it floats in picture in picture, or starts to as the app leaves the front.
+  var floats: Bool {
+    #if canImport(AVKit) && canImport(UIKit)
+    guard let pip = pictureInPicture else { return false }
+    if pip.isPictureInPictureActive { return true }
+    #if os(iOS)
+    if #available(iOS 14.2, *) { return pip.canStartPictureInPictureAutomaticallyFromInline }
+    #endif
+    #endif
+    return false
+  }
 
   public init(url: BloomURL) {
     self.url = url
@@ -72,6 +90,7 @@ public final class VideoPlayer {
   /// Starts or resumes playing (from the start when it is at its end), pausing the player that played before. A kept player
   /// (`keepAlive(true)`) is never that one: it plays on, and is told it was superseded when this one starts with its sound.
   public func play() {
+    BloomVideoLifecycle.starting(self)
     BloomKeptVideos.starting(self)
     if let other = Self.current, other !== self, !other.isKeptAlive, !(isKeptAlive && isSilent) { other.pause() }
     if !isKeptAlive { Self.current = self }
@@ -83,6 +102,7 @@ public final class VideoPlayer {
 
   /// Pauses, keeping the position.
   public func pause() {
+    BloomVideoLifecycle.stopped(self)
     isPlaying = false
     engine.pause()
   }
@@ -116,6 +136,47 @@ public final class VideoPlayer {
 
   /// Whether it is kept alive (`keepAlive(true)`).
   public var isKeptAlive: Bool { BloomKeptVideos.isKept(self) }
+}
+
+/// Every player as the app leaves the front and comes back (Android's `MediaLifecycle`, the DOM's `followPage`), followed from the
+/// first that plays on: leaving pauses every player playing but one that floats in picture in picture; back in front, nothing plays
+/// again with its sound, only a silent preview autoplaying on screen, as autoplay starts it.
+@MainActor
+enum BloomVideoLifecycle {
+  private struct Weak { weak var player: VideoPlayer? }
+
+  private static var playing: [ObjectIdentifier: Weak] = [:]
+  private static var paused: [Weak] = []
+  private static var inFront = true
+  private static var following = false
+
+  static func starting(_ player: VideoPlayer) {
+    if !following {
+      following = true
+      AppLifecycle.onChange { front in moved(front: front) }
+    }
+    playing[ObjectIdentifier(player)] = Weak(player: player)
+  }
+
+  static func stopped(_ player: VideoPlayer) {
+    playing[ObjectIdentifier(player)] = nil
+  }
+
+  /// The app came to the front or left it (`AppLifecycle`; a test calls it).
+  static func moved(front: Bool) {
+    if front == inFront { return }
+    inFront = front
+    if !front {
+      for player in playing.values.compactMap(\.player) where !player.floats {
+        player.pause()
+        paused.append(Weak(player: player))
+      }
+      return
+    }
+    let back = paused.compactMap(\.player)
+    paused = []
+    for player in back where !player.isPlaying && !player.held && player.isSilent && player.autoplayShown { player.play() }
+  }
 }
 
 /// The players kept alive (`keepAlive(true)`) and what each is told when another video with its sound starts.
@@ -321,6 +382,7 @@ private struct VideoLayerView: UIViewRepresentable {
     if pictureInPicture, AVPictureInPictureController.isPictureInPictureSupported(), pip.wrappedValue == nil {
       pip.wrappedValue = AVPictureInPictureController(playerLayer: view.playerLayer)
     }
+    player.pictureInPicture = pip.wrappedValue
     #if os(iOS)
     if #available(iOS 14.2, *) { pip.wrappedValue?.canStartPictureInPictureAutomaticallyFromInline = startsAutomatically }
     #endif
@@ -889,8 +951,14 @@ private struct VideoSurface: View {
       }
     }
     .clipped()
-    .onAppear { if autoplay && videoAutoplaysOnAppear(player) { player.play() } }
-    .onDisappear { if autoplay && videoPausesOnDisappear(player) { player.pause() } }
+    .onAppear {
+      player.autoplayShown = autoplay
+      if autoplay && videoAutoplaysOnAppear(player) { player.play() }
+    }
+    .onDisappear {
+      player.autoplayShown = false
+      if autoplay && videoPausesOnDisappear(player) { player.pause() }
+    }
     .onChange(of: player.currentTime) { _, t in timeUpdate?(t) }
     .onChange(of: player.isPlaying) { _, on in if on { started = true } }
     .onChange(of: player.ended) { _, _ in end?() }

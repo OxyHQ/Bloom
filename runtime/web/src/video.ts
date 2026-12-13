@@ -338,6 +338,8 @@ interface Lease {
   readonly views: Set<() => void>;
   /** Who shows its renditions: told when they or the one playing change (the quality menu). */
   readonly levelViews: Set<() => void>;
+  /** Its views that autoplay, each saying whether it would start it now (on screen, not paused by the reader): the page shown again. */
+  readonly autoplayers: Set<() => boolean>;
   /** The original file behind a playlist (`.fallback(…)`), played once the playlist fails. */
   fallback: string | null;
   /** Whether it plays the fallback now (its playlist failed). */
@@ -452,6 +454,7 @@ export function videoAttach(model: VideoModel, url?: string): void {
     stops: [],
     views: new Set(),
     levelViews: new Set(),
+    autoplayers: new Set(),
     fallback: null,
     failedOver: false,
     wantsPlay: false,
@@ -648,7 +651,42 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
   return player;
 }
 
+/** The leases paused as the page hid, told when it shows again. */
+const pausedHidden = new Set<Lease>();
+let followsPage = false;
+
+/** Whether the element floats (the browser's picture in picture) or floats as the page hides (`autopictureinpicture`, asked by the app). */
+const floats = (element: HTMLVideoElement): boolean =>
+  document.pictureInPictureElement === element || element.hasAttribute('autopictureinpicture');
+
+/**
+ * The page's place in front, followed from the first video that plays on (Android's `MediaLifecycle`): hidden (another tab, the app
+ * switched away, the screen off), every video playing pauses but one that floats; shown again, nothing plays again with its sound, only a
+ * silent preview autoplaying on screen, as autoplay starts it.
+ */
+function followPage(): void {
+  if (followsPage || typeof document === 'undefined') return;
+  followsPage = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      for (const lease of [...decoding]) {
+        if (!lease.wantsPlay || !lease.player || floats(lease.player.element)) continue;
+        videoPause(lease.model);
+        pausedHidden.add(lease);
+      }
+      return;
+    }
+    const back = [...pausedHidden];
+    pausedHidden.clear();
+    for (const lease of back) {
+      const autoplays = [...lease.autoplayers].some((wouldStart) => wouldStart());
+      if (!lease.wantsPlay && autoplays && videoSilent(lease.model)) videoPlay(lease.model);
+    }
+  });
+}
+
 export function videoPlay(model: VideoModel): void {
+  followPage();
   const lease = leaseOf(model);
   lease.wantsPlay = true;
   lease.played = true;
@@ -678,6 +716,7 @@ export function videoPlay(model: VideoModel): void {
 
 export function videoPause(model: VideoModel): void {
   const lease = leaseOf(model);
+  pausedHidden.delete(lease);
   lease.wantsPlay = false;
   lease.player?.pause();
   releaseAudio(lease);
@@ -824,6 +863,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   // or not) plays at once when it is, as the one before did.
   let autoplaying = false;
   let onScreen = false;
+  // Whether autoplay would start it now: the page shown again starts a silent preview so (`followPage`).
+  const autoplaysNow = () => autoplaying && onScreen && !held;
   // Whether a source was drawn before (the next one is a swap in place).
   let swapped = false;
   let failed = false;
@@ -1133,6 +1174,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       for (const view of [...views]) if (view !== draw) view();
       const levelViews = leaseOf(next).levelViews;
       levelViews.add(levelsChanged);
+      const autoplayers = leaseOf(next).autoplayers;
+      autoplayers.add(autoplaysNow);
       // A page near a paging list's front holds the player drawn now warm, whichever it is.
       if (near) videoWarm(next, true);
       const unsubscribe = next.$subscribe(['isPlaying'], showPoster);
@@ -1166,6 +1209,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         // The view that held the element before this one takes it back, from where it is.
         if (views.size > 0) changed(leaseOf(next));
         levelViews.delete(levelsChanged);
+        autoplayers.delete(autoplaysNow);
         unsubscribe();
         follow();
         time();
