@@ -66,8 +66,12 @@ jobs:
   prebuilt:
     needs: compiler
     if: needs.compiler.outputs.unpublished == 'true'
+    # Exactly what the called workflow's jobs ask for: its Plan job reads a pull request's files (`pull-requests: read`); a
+    # called job may not ask for more than this job grants, and a run that would is refused at its start (every Release
+    # packages run from #1992 until this line was a startup failure).
     permissions:
       contents: read
+      pull-requests: read
     uses: ./.github/workflows/language-compiler-binaries.yml
     with:
       release: true
