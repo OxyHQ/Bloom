@@ -1,0 +1,20 @@
+// `.rotation3DEffect(.degrees(a), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 850)` (SwiftUI's): the view turned
+// in depth about its anchor, seen from `perspective` points away (none: a flat turn). SwiftUI draws it with the runtime's
+// `Turn3DEffect` (`bloomRotation3DEffect`, a `GeometryEffect` projecting as CSS does), which an `.animation` turns as it
+// animates the view.
+
+public struct Drum: View {
+  let turn: Double
+  let flipped: Bool
+
+  var body: some View {
+    VStack {
+      Text("card").rotation3DEffect(.degrees(turn), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 850)
+      Text("flat").rotation3DEffect(.degrees(30), axis: (x: 1, y: 0, z: 0))
+      Text("back").rotation3DEffect(.radians(turn), axis: (x: 0, y: -1, z: 0), perspective: 600)
+      Text("flip")
+        .rotation3DEffect(.degrees(flipped ? 48 : 0), axis: (x: 0, y: 1, z: 0), perspective: 850)
+        .animation(.easeInOut(duration: 700), flipped)
+    }
+  }
+}

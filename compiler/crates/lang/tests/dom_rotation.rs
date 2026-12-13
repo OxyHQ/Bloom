@@ -1,5 +1,5 @@
-//! The DOM renderer's turns (`.rotationEffect`, `.rotation`, `.anchor`) and scales: the runtime's rotation
-//! about its anchor.
+//! The DOM renderer's turns (`.rotationEffect`, `.rotation`, `.rotation3DEffect`, `.anchor`) and scales: the runtime's
+//! rotation about its anchor.
 
 use std::path::{Path, PathBuf};
 
@@ -58,6 +58,50 @@ fn a_turn_is_the_runtime_rotation_about_its_anchor() {
     assert!(js.contains("m$rotation(") && js.contains("m$anchor("), "{js}");
     assert!(js.contains("\"45\"") && js.contains("\"quarter\"") && js.contains("\"top-leading\""), "{js}");
     assert!(js.contains("57.29577951308232"), "{js}");
+}
+
+#[test]
+fn a_turn_in_depth_is_the_runtime_rotation3d_about_its_anchor() {
+    let source = r#"public struct Drum: View {
+  let turn: Double
+  var body: some View {
+    VStack {
+      Text("card").rotation3DEffect(.degrees(turn), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 850)
+      Text("flip").rotation3DEffect(.radians(turn), axis: (x: 1, y: 0, z: 0))
+      Text("still").rotation3DEffect(.zero, axis: (x: 0, y: 1, z: 0), perspective: 850).offset(x: turn)
+    }
+  }
+}
+"#;
+    let root = package(
+        "a_turn_in_depth_is_the_runtime_rotation3d_about_its_anchor",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/Drum.bloom", source)],
+    );
+    let out = build(&root, "Sources/Settings/Drum.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$rotation3DEffect(") && js.contains("m$anchor("), "{js}");
+    assert!(js.contains("\"leading\""), "{js}");
+    assert!(js.contains("850"), "{js}");
+    // Radians are degrees times 180/π; a turn in depth has no token, so `.zero` is the number.
+    assert!(js.contains("57.29577951308232"), "{js}");
+    assert!(!js.contains("\"none\""), "{js}");
+}
+
+#[test]
+fn a_turn_in_depth_not_written_as_swiftui_writes_it_is_named() {
+    let source = r#"public struct Drum: View {
+  var body: some View {
+    Text("card").rotation3DEffect(.degrees(48), axis: (0, 1, 0))
+  }
+}
+"#;
+    let root = package(
+        "a_turn_in_depth_not_written_as_swiftui_writes_it_is_named",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/Drum.bloom", source)],
+    );
+    let out = build(&root, "Sources/Settings/Drum.bloom", &dom());
+    assert!(!out.diagnostics.is_empty(), "an axis that is not (x:y:z:) is refused: {}", out.code);
 }
 
 #[test]

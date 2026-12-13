@@ -377,6 +377,18 @@ extension View {
   public func bloomRotation(_ token: Tokens.Rotation) -> some View { rotationEffect(.degrees(token.value)) }
   public func bloomRotation(_ degrees: Double) -> some View { rotationEffect(.degrees(degrees)) }
 
+  /// `.rotation3DEffect(.degrees(48), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 850)`: the view turned in depth
+  /// about its anchor, its layout the unturned one's ([Turn3DEffect]). Bloom's perspective is the eye's distance from the view in
+  /// points (CSS's `perspective()`, Compose's camera), not SwiftUI's ratio of the view's size; with none the turn is flat.
+  public func bloomRotation3DEffect(
+    _ angle: Angle, axis: (x: CGFloat, y: CGFloat, z: CGFloat), anchor: Tokens.Anchor = .center, perspective: Double? = nil
+  ) -> some View {
+    modifier(
+      Turn3DEffect(
+        degrees: angle.degrees, axis: Turn3DEffect.Axis(x: axis.x, y: axis.y, z: axis.z), anchor: anchor.unitPoint,
+        perspective: perspective))
+  }
+
   /// `.role(…)` whose role is known only as the view draws (`.role(row.openable ? .button : .none)`): the same traits
   /// the compiler writes for a written role. VoiceOver has no alert, tab or radio of its own: an alert is read as one
   /// element, a tab, radio or option is a button (its selection is the state's), a tab list is a tab bar.
@@ -694,6 +706,47 @@ struct BloomRole: ViewModifier {
     }
   }
 }
+
+/// A turn in depth (`.rotation3DEffect`): `degrees` about `axis`, about `anchor`, seen from `perspective` points in front of the
+/// anchor (none: a flat turn). The projection is CSS's `perspective(p) rotate3d(…)` about the transform origin: the anchor moved to
+/// the origin, turned (a positive turn about y takes the trailing edge away from the eye), foreshortened by the eye's distance and
+/// moved back. Animatable in its angle, so an `.animation` turns it as it moves the view.
+struct Turn3DEffect: GeometryEffect {
+  struct Axis: Equatable, Sendable {
+    var x: CGFloat
+    var y: CGFloat
+    var z: CGFloat
+  }
+
+  var degrees: Double
+  var axis: Axis
+  var anchor: UnitPoint
+  var perspective: Double?
+
+  var animatableData: Double {
+    get { degrees }
+    set { degrees = newValue }
+  }
+
+  func effectValue(size: CGSize) -> ProjectionTransform {
+    ProjectionTransform(transform(size: size))
+  }
+
+  /// The view's transform at `size`, row vectors (Core Animation's): each step concatenated after the one before.
+  func transform(size: CGSize) -> CATransform3D {
+    let x = anchor.x * size.width
+    let y = anchor.y * size.height
+    var m = CATransform3DMakeTranslation(-x, -y, 0)
+    m = CATransform3DConcat(m, CATransform3DMakeRotation(degrees * .pi / 180, axis.x, axis.y, axis.z))
+    if let perspective, perspective > 0 {
+      var eye = CATransform3DIdentity
+      eye.m34 = -1 / perspective
+      m = CATransform3DConcat(m, eye)
+    }
+    return CATransform3DConcat(m, CATransform3DMakeTranslation(x, y, 0))
+  }
+}
+
 #endif
 
 /// One `.corner` of a view with several (`bloomCorners`): its radius and the corners its side names.

@@ -1992,6 +1992,7 @@
     "stroke": ["color", "borderWidth?"],
     "image": ["value", "value?"],
     "rotation": ["rotation"],
+    "rotation3DEffect": ["value", "value", "value?"],
     "animation": ["motion", "value?"],
     "animatesColors": [],
     "transition": ["transition"],
@@ -2624,6 +2625,7 @@
     "onReselect",
     "when",
     "rotation",
+    "rotation3DEffect",
     "animation",
     "animatesColors",
     "transition",
@@ -2724,7 +2726,8 @@
       "contentTransition",
       "offset",
       "scale",
-      "rotation"
+      "rotation",
+      "rotation3DEffect"
     ],
     "overlays": ["alert", "dialog", "popover", "fullScreenCover"],
     "confirmation-dialog": ["confirmationDialog"]
@@ -2838,6 +2841,7 @@
       "motion": [
         "scale",
         "rotation",
+        "rotation3DEffect",
         "animation",
         "animatesColors",
         "transition",

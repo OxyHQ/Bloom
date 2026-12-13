@@ -83,6 +83,8 @@ import {
   m$padding,
   m$presented,
   m$rotation,
+  m$rotation3DEffect,
+  m$offset,
   m$scale,
   m$size,
   m$trailing,
@@ -503,6 +505,42 @@ describe('nodes and modifiers', () => {
     setAngle(-12.5);
     await flush();
     expect(dial?.style.getPropertyValue('rotate')).toBe('-12.5deg');
+  });
+
+  test('a turn in depth is a perspective and a rotate3d about its anchor, after the offset, and follows its values', async () => {
+    const [turn, setTurn] = $signal(48);
+    const [shift, setShift] = $signal(0);
+    const root = host();
+    mount(
+      () =>
+        VStack(
+          m$rotation3DEffect(Text('flat'), 30, [1, 0, 0]),
+          m$anchor(
+            m$offset(
+              m$rotation3DEffect(Text('drum'), turn, [0, 1, 0], 850) as never,
+              $r(() => ({ x: shift(), y: 0 })) as never,
+            ),
+            'leading',
+          ),
+        ),
+      root,
+    );
+    const [flat, drum] = Array.from(root.querySelectorAll('span, p, div')).filter(
+      (e) => (e as HTMLElement).textContent && (e as HTMLElement).style.transform,
+    ) as HTMLElement[];
+    // No perspective: the turn is flat.
+    expect(flat?.style.transform).toBe('rotate3d(1, 0, 0, 30deg)');
+    expect(drum?.style.transform).toBe(
+      'translate(0px, 0px) perspective(850px) rotate3d(0, 1, 0, 48deg)',
+    );
+    expect(drum?.style.getPropertyValue('transform-origin')).toBe('left');
+    setTurn(-48);
+    setShift(-120);
+    await flush();
+    // The offset stays first and the turn after it, each with its own functions, so a transition plays them pairwise.
+    expect(drum?.style.transform).toBe(
+      'translate(-120px, 0px) perspective(850px) rotate3d(0, 1, 0, -48deg)',
+    );
   });
 
   test('a scale is CSS’s scale, a token’s or computed, composing with a turn', async () => {
