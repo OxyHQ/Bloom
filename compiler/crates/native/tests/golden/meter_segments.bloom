@@ -1,0 +1,20 @@
+// `Meter(used, total).segments(values, tints)`: a storage bar of several shares, each category's bytes in its colour over the track.
+
+public struct StorageShare {
+  public let bytes: Double
+  public let tint: ColorRole
+}
+
+public struct StorageBar: View {
+  let shares: [StorageShare]
+  let used: Double
+  let limit: Double
+
+  var body: some View {
+    Meter(used, limit)
+    .segments(shares.map { $0.bytes }, shares.map { $0.tint })
+    .trackTint(.border)
+    .thickness("10")
+    .label("Overview")
+  }
+}

@@ -78,10 +78,11 @@ fn the_usage_card_draws_its_bar_rows_and_limits_with_blooms_nodes_in_flow() {
     let out = compiled("UsageCard", "UsageCard.bloom");
     in_flow("UsageCard.bloom", &out);
     assert!(out.code.contains("export function UsageCard("), "{}", out.code);
-    // The bar: a Meter per bucket, square-ended, in a clipped stack; the limits' Meters; the rows under the theme's wash.
+    // The bar: one Meter whose fill is the buckets' shares (`.segments`), no stack of layers; the limits' Meters; the rows under the
+    // theme's wash.
     assert!(out.code.contains("Meter("), "{}", out.code);
-    assert!(out.code.contains("m$barCorner("), "{}", out.code);
-    assert!(out.code.contains("ZStack("), "{}", out.code);
+    assert!(out.code.contains("m$segments("), "{}", out.code);
+    assert!(!out.code.contains("ZStack("), "{}", out.code);
     assert!(out.code.contains("m$hoverHighlight("), "{}", out.code);
     // The plan link is Bloom's Button.
     assert!(out.code.contains("Button("), "{}", out.code);

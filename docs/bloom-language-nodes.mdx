@@ -2912,6 +2912,7 @@ Modifiers:
 - [`.reveal()`](bloom-language-modifiers.mdx#reveal) `(value: MeterReveal)`: The fill's entrance, which never changes the accessible measurement.
 - [`.revealMotion()`](bloom-language-modifiers.mdx#revealmotion) `(value: TimedMotionToken)`: How the fill enters: a timed motion token (Bloom's 300ms ease by default).
 - [`.onScrub()`](bloom-language-modifiers.mdx#onscrub) `(action: (value: number) => void)`: The bar is a control a finger moves (Clips' progress, TikTok's): a touch on it (its hit area reaches a little above and below) grows it on the compositor and shows its knob, a drag previews the value under the finger, and the release gives `action` the value where it came to rest; the arrow keys move it a twentieth of its length (five at most). A slider to a screen reader; a press on it never reaches what is under it.
+- [`.segments()`](bloom-language-modifiers.mdx#segments) `(values: readonly number[], tints: readonly ColorToken[])`: The fill drawn as several shares of `total`, one after another from the leading end, each in its tint (the fill's without one), square, the track's corner rounding the bar's ends: a storage bar's categories, a usage bar's buckets. The value stays what a screen reader reads.
 
 
 And every universal modifier.

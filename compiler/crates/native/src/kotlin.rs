@@ -12183,6 +12183,16 @@ impl<'a> Emitter<'a> {
                 }
                 continue;
             }
+            // `.segments(values, tints)`: the fill drawn as shares of the total, each in its tint (a `ColorRole` each).
+            if matches!(node, "Meter" | "ProgressBar") && *name == "segments" {
+                if let Some(values) = m.args.first() {
+                    args.push(format!("segments = {}", self.expr(&values.value)));
+                }
+                if let Some(tints) = m.args.get(1) {
+                    args.push(format!("segmentTints = {}", self.expr(&tints.value)));
+                }
+                continue;
+            }
             // `.barCorner(.sm)`: the track's and the fill's corner, a rung of the corner scale (half the thickness by default).
             if matches!(node, "Meter" | "ProgressBar") && *name == "barCorner" {
                 if let Some(a) = arg {

@@ -2260,6 +2260,9 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 
 /*needs:bl-meter*/.bl-meter{align-self:stretch;box-sizing:border-box;height:var(--bl-meter-h, 6px);border-radius:calc(var(--bl-meter-h, 6px) / 2);background:var(--bl-meter-track, var(--popover));overflow:hidden}
 .bl-meter-fill{height:100%;border-radius:inherit;background:var(--bl-meter-fill, var(--primary))}
+.bl-meter-segmented{display:flex}
+.bl-meter-segmented>.bl-meter-fill{display:none}
+.bl-meter-segment{flex:none;height:100%;background:var(--bl-meter-fill, var(--primary))}
 /*end*/
 
 /*needs:bl-meter-scrub*/.bl-meter-scrub{position:relative;overflow:visible;touch-action:none;cursor:pointer;transform-origin:center bottom;transition:transform 150ms ease}

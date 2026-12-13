@@ -2054,6 +2054,8 @@ export const m$colors = /* @__PURE__ */ ownModifier('colors');
 export const m$trackTint = /* @__PURE__ */ ownModifier('trackTint');
 export const m$thickness = /* @__PURE__ */ ownModifier('thickness');
 export const m$rangeLabels = /* @__PURE__ */ ownModifier('rangeLabels');
+/** `.segments(values, tints)`: a `Meter`'s fill drawn as several shares of its total, each in its tint (`display.ts`). */
+export const m$segments = /* @__PURE__ */ ownModifier('segments');
 /** A `Meter`'s or a `ProgressBar`'s own: its reading, no role, its corner, how its fill eases, and its entrance. */
 export const m$valueText = /* @__PURE__ */ ownModifier('valueText');
 export const m$decorative = /* @__PURE__ */ ownModifier('decorative');

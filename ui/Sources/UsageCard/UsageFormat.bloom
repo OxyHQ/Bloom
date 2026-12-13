@@ -62,34 +62,24 @@ public func usageSegmentColor(_ segment: UsageSegment, index: Int) -> ColorRole 
   segment.color ?? chartColorRole(index + 1)
 }
 
-/// One layer of the usage bar: a counted segment's colour, filled from the bar's start to where the segment ends.
-public struct UsageBarLayer: Equatable {
-  /// The segment's place in the card's segments.
-  public let id: Int
-  /// Where it ends, from 0 to 1: what the counted segments up to it and it hold, out of the capacity.
-  public let end: Double
-  public let color: ColorRole
+/// The usage bar's shares: each counted segment's value and colour, in order, drawn as the shares of one `Meter` (`.segments`). A deferred
+/// segment is left out: it draws nothing and adds nothing.
+public struct UsageBarShares: Equatable {
+  public let values: [Double]
+  public let colors: [ColorRole]
 }
 
-/// The bar's layers, the last segment's first: each drawn over the ones before it in this list, so each segment shows from where the
-/// one before it ends. A deferred segment draws no layer and adds nothing.
-public func usageBarLayers(_ usage: UsageData) -> [UsageBarLayer] {
-  var total = 0.0
-  var layers: [UsageBarLayer] = []
+/// The bar's shares (`UsageBarShares`), the counted segments in their order with their colours.
+public func usageBarShares(_ usage: UsageData) -> UsageBarShares {
+  var values: [Double] = []
+  var colors: [ColorRole] = []
   for (index, segment) in usage.segments.enumerated() {
     if !segment.deferred {
-      total = total + segment.value
-      layers
-      .append(
-        UsageBarLayer(
-          id: index,
-          end: min(1.0, usageShare(total, max: usage.max)),
-          color: usageSegmentColor(segment, index: index),
-        ),
-      )
+      values.append(segment.value)
+      colors.append(usageSegmentColor(segment, index: index))
     }
   }
-  return layers.reversed()
+  return UsageBarShares(values: values, colors: colors)
 }
 
 /// A count written short: "314", "96k", "482.8k", "1M", "2.5M".

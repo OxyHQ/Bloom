@@ -4,6 +4,7 @@
 // given).
 
 import {
+  $r,
   $signal,
   CappedChipRow,
   Chip,
@@ -12,6 +13,7 @@ import {
   m$foreground,
   m$lines,
   m$rangeLabels,
+  m$segments,
   m$shape,
   m$thickness,
   m$tint,
@@ -134,6 +136,41 @@ describe('Meter and ProgressBar', () => {
     expect(silent.getAttribute('role')).toBeNull();
     expect(silent.getAttribute('aria-hidden')).toBe('true');
     quiet.dispose();
+  });
+});
+
+describe('Meter(…).segments', () => {
+  it('draws its fill as shares of its total, one after another, each in its tint, and stays one progressbar of the whole', async () => {
+    const [docs, setDocs] = $signal(10);
+    const { host, dispose } = mounted(() =>
+      m$segments(
+        m$trackTint(Meter(40, 100), 'border'),
+        $r(() => [docs(), 20, 10]),
+        ['info', 'warning', null],
+      ),
+    );
+    const bar = host.querySelector('.bl-meter') as HTMLElement;
+    expect(bar.classList.contains('bl-meter-segmented')).toBe(true);
+    expect(bar.getAttribute('aria-valuenow')).toBe('40');
+    const parts = () => Array.from(bar.querySelectorAll('.bl-meter-segment')) as HTMLElement[];
+    expect(parts().map((p) => p.style.width)).toEqual(['10%', '20%', '10%']);
+    expect(parts()[0]?.style.background).toContain('--info');
+    expect(parts()[1]?.style.background).toContain('--warning');
+    // No tint of its own: the fill's colour (the stylesheet's `--bl-meter-fill`).
+    expect(parts()[2]?.style.background).toBe('');
+    setDocs(30);
+    await Promise.resolve();
+    expect(parts().map((p) => p.style.width)).toEqual(['30%', '20%', '10%']);
+    dispose();
+  });
+
+  it('never runs past the track: the shares past the total are cut, an empty or negative one is no box', () => {
+    const { host, dispose } = mounted(() => m$segments(Meter(1, 10), [6, 0, -2, 7], []));
+    const widths = Array.from(host.querySelectorAll('.bl-meter-segment')).map(
+      (p) => (p as HTMLElement).style.width,
+    );
+    expect(widths).toEqual(['60%', '40%']);
+    dispose();
   });
 });
 

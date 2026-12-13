@@ -20,6 +20,8 @@ public struct ProgressBar: View {
   var held = false
   var done: (@MainActor () -> Void)? = nil
   var scrub: (@MainActor (Double) -> Void)? = nil
+  var shares: [Double]? = nil
+  var shareTints: [BloomColor?] = []
 
   public init(_ value: Double, _ total: Double = 1) {
     self.value = value
@@ -37,6 +39,12 @@ public struct ProgressBar: View {
   public func onComplete(_ action: @escaping @MainActor () -> Void) -> Self { var c = self; c.done = action; return c }
   /// A bar a finger moves: a touch grows it and shows its knob, a drag moves the value, and the release gives `action` the value.
   public func onScrub(_ action: @escaping @MainActor (Double) -> Void) -> Self { var c = self; c.scrub = action; return c }
+  /// `.segments(values, tints)`: the fill as several shares of `total`, one after another from the leading end, each in its tint (the
+  /// fill's without one), square, the track's capsule rounding the bar's ends (a storage bar's categories).
+  public func segments(_ values: [Double], _ tints: [BloomColor?]) -> Self {
+    var c = self; c.shares = values; c.shareTints = tints; return c
+  }
+  public func segments(_ values: [Double], _ tints: [BloomColor]) -> Self { segments(values, tints.map { Optional($0) }) }
 
   public var body: some View {
     if let scrub {
@@ -46,6 +54,8 @@ public struct ProgressBar: View {
     let bar = Group {
       if let length {
         TimedFill(length: length, held: held, tint: tint, track: track, height: height, done: done)
+      } else if let shares {
+        SegmentsFill(shares: meterShares(shares, total), tints: shareTints, tint: tint, track: track, height: height)
       } else {
         Fill(fraction: fraction, tint: tint, track: track, height: height)
       }
@@ -122,6 +132,64 @@ private struct Fill: View {
       }
       .frame(height: height)
       .clipShape(Capsule())
+  }
+}
+
+/// Each value's share of `total`, one after another: none runs past the track's end, and an empty or negative one is none (the DOM's and
+/// Android's `meterShares`).
+func meterShares(_ values: [Double], _ total: Double) -> [Double] {
+  guard total.isFinite, total > 0 else { return values.map { _ in 0 } }
+  var reached = 0.0
+  return values.map { value in
+    let start = min(total, reached)
+    reached += value.isFinite ? max(0, value) : 0
+    return (min(total, reached) - start) / total
+  }
+}
+
+/// The segmented fill: a box per share in its tint, laid out from the leading end at its share of the track's width (`SharesLayout`), the
+/// track's capsule clipping the whole.
+private struct SegmentsFill: View {
+  let shares: [Double]
+  let tints: [BloomColor?]
+  let tint: BloomColor
+  let track: BloomColor
+  let height: Double
+  @Environment(\.bloomPalette) private var palette
+
+  var body: some View {
+    Capsule().fill(palette.color(track))
+      .overlay(alignment: .leading) {
+        SharesLayout(shares: shares.filter { $0 > 0 }) {
+          ForEach(Array(shares.enumerated()).filter { $0.element > 0 }, id: \.offset) { item in
+            Rectangle().fill(palette.color((item.offset < tints.count ? tints[item.offset] : nil) ?? tint))
+          }
+        }
+      }
+      .frame(height: height)
+      .clipShape(Capsule())
+  }
+}
+
+/// Places its subviews one after another, each as wide as its share of the proposed width and as tall as the proposal.
+private struct SharesLayout: Layout {
+  let shares: [Double]
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    var reached = 0.0
+    for (index, subview) in subviews.enumerated() {
+      let start = (reached * bounds.width).rounded()
+      reached += index < shares.count ? shares[index] : 0
+      let end = min(bounds.width, (reached * bounds.width).rounded())
+      subview.place(
+        at: CGPoint(x: bounds.minX + start, y: bounds.minY),
+        proposal: ProposedViewSize(width: max(0, end - start), height: bounds.height)
+      )
+    }
   }
 }
 

@@ -6656,6 +6656,19 @@ html.bl-root-chat > body {
   border-radius: inherit;
   background: var(--bl-meter-fill, var(--primary));
 }
+/* `.segments(values, tints)`: the fill is a row of shares, each as wide as its share and square, the track's corner (it clips) rounding the
+   bar's ends; a share with no tint of its own is the fill's colour. */
+.bl-meter-segmented {
+  display: flex;
+}
+.bl-meter-segmented > .bl-meter-fill {
+  display: none;
+}
+.bl-meter-segment {
+  flex: none;
+  height: 100%;
+  background: var(--bl-meter-fill, var(--primary));
+}
 /*end*/
 /* A bar a finger moves (`.onScrub`): its hit area reaches 14 above it and 8 below, a touch grows it two and a half times on the compositor
    (nothing around it moves) and shows its knob at the value. */
