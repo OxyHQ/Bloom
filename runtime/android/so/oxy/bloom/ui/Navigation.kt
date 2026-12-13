@@ -742,6 +742,13 @@ fun dismiss() {
   Navigation.target()?.back()
 }
 
+/**
+ * `canDismiss()`: whether [dismiss] has somewhere to go back to in the stack in front: a screen under this one, a tab other than the
+ * first, or a tab chosen on the screen in front ([Navigator.canGoBack]). A screen that closes itself (a composer's ✕) pops when it can and
+ * otherwise goes home in its place; the standard library declared it and only the web drew it.
+ */
+fun canDismiss(): Boolean = Navigation.target()?.canGoBack ?: false
+
 /** The screens opened with [present] and not answered yet, each with its stack, the latest last. */
 private val presentedEntries = mutableListOf<Pair<Navigator, RouteEntry>>()
 
