@@ -488,7 +488,8 @@ fun TableBody(
   ) { measurables, constraints ->
     val band = measurables.firstOrNull { it.layoutId === TableEmpty }
     val lines = measurables.filter { it.layoutId !== TableEmpty }
-    val width = constraints.maxWidth
+    // Its rows are its width; in an intrinsic query (no width) the widest row's.
+    val width = constraints.fillWidth(measurables.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0)
     val loose = Constraints(minWidth = width, maxWidth = width)
     marks.clear()
     if (lines.isEmpty()) {

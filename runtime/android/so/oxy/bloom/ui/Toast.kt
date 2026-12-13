@@ -209,8 +209,10 @@ fun BloomToastStack(modifier: Modifier = Modifier) {
     val frontHeight = front?.height?.coerceAtMost(constraints.maxHeight) ?: 0
     val behind = if (frontHeight > 0) loose.copy(minHeight = frontHeight, maxHeight = frontHeight) else loose
     val placeables = measurables.dropLast(1).map { it.measure(behind) } + listOfNotNull(front)
-    layout(constraints.maxWidth, constraints.maxHeight) {
-      for (placeable in placeables) placeable.place(constraints.maxWidth - placeable.width, constraints.maxHeight - placeable.height)
+    val w = constraints.fillWidth(placeables.maxOfOrNull { it.width } ?: 0)
+    val h = constraints.fillHeight(placeables.maxOfOrNull { it.height } ?: 0)
+    layout(w, h) {
+      for (placeable in placeables) placeable.place(w - placeable.width, h - placeable.height)
     }
   }
 }

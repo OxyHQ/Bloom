@@ -2449,7 +2449,7 @@ internal fun GroupedRows(style: GroupedRowsStyle, modifier: Modifier, content: @
     val shown = placeables.count { it.height > 0 }
     gapYs.ensure(maxOf(shown - 1, 0))
     val height = placeables.sumOf { it.height } + gap * maxOf(shown - 1, 0)
-    layout(constraints.maxWidth, height) {
+    layout(constraints.fillWidth(placeables.maxOfOrNull { it.width } ?: 0), height) {
       var y = 0
       var gaps = 0
       placeables.forEach { p ->

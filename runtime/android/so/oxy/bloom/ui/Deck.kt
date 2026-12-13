@@ -141,7 +141,7 @@ fun DeckRow(
         val gapPx = gap.toPx()
         state.gapPx = gapPx
         val items = measurables.map { it.parentData as? DeckItem }
-        val height = constraints.maxHeight
+        val height = constraints.fillHeight()
         val panelHeight = (height - 2 * gapPx).roundToInt().coerceAtLeast(0)
         // Each panel at its width within its range; the room the window leaves is shared by the panels that grow, each up to its widest.
         val widths = FloatArray(items.size) { i ->

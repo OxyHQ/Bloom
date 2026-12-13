@@ -1038,8 +1038,8 @@ private fun Modifier.tvPicture(ratio: Float): Modifier = composed {
   val fills = remember { mutableStateOf(true) }
   Modifier
     .layout { measurable, c ->
-      val w = c.maxWidth
-      val h = c.maxHeight
+      val w = c.fillWidth()
+      val h = c.fillHeight()
       val fit = ratio <= 0f || !c.hasBoundedWidth || !c.hasBoundedHeight || h == 0 ||
         kotlin.math.abs(ratio - w.toFloat() / h) <= TV_FILL_TOLERANCE * ratio
       if (fills.value != fit) fills.value = fit

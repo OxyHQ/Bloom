@@ -325,7 +325,7 @@ internal class SidebarListPrefetch(
     viewport = constraints.maxHeight
     val covered = preparing() && constraints.hasBoundedHeight
     val placeable = measurable.measure(if (covered) constraints.copy(minHeight = 0, maxHeight = 1) else constraints)
-    layout(placeable.width, if (covered) constraints.maxHeight else placeable.height) {
+    layout(placeable.width, if (covered) constraints.fillHeight() else placeable.height) {
       if (!covered) placeable.placeRelative(0, 0)
     }
   }
