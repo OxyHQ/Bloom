@@ -57,8 +57,8 @@ fn the_app_shell_draws_on_the_dom() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     // The side columns (bounded, sticky, the framed context card bounded and in the document, and the document's context column beside framed
     // panels, with its protected zone, and beside flat ones) are hidden, and shown again from `lg`; the bar is hidden from it. The Deck is not
-    // hidden by a variant: below `lg` it is never made.
-    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 6, "{}", out.code);
+    // hidden by a variant: below `lg` it is never made. The top toolbar is the seventh, shown from `md`.
+    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 7, "{}", out.code);
     assert!(out.code.contains("\"app-shell-context-frame\""), "{}", out.code);
     assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
     // One shell, two presentations: the style only changes the columns' widths and where they sit.
@@ -100,6 +100,25 @@ fn the_compact_window_is_the_chat_shells_reveal_drawer() {
     assert_eq!(out.code.matches("\"app-shell-bounded\"").count(), 1, "{}", out.code);
     // the compact window is chosen by one condition, and the overlay drawer is a different value of the same option, not another reveal
     assert!(!out.code.contains("app-shell-reveal"), "{}", out.code);
+}
+
+/// `topBar` (Accounts' toolbar across the window): the page's first row above the shell's layout, as wide as the window, hidden below `md` and
+/// shown from it by a variant (a media query, nothing measured), in flow: never sticky, pinned or stacked over the columns. Without one the shell
+/// is its layout alone.
+#[test]
+fn the_top_bar_is_the_pages_first_row_from_md() {
+    let root = package("top-bar");
+    let path = root.join("Sources/Shell/AppShell.bloom");
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compiled(path, options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("\"app-shell-top-bar\"").count(), 1, "{}", out.code);
+    let at = out.code.find("\"app-shell-top-bar\"").unwrap();
+    let around = &out.code[at.saturating_sub(400)..(at + 400).min(out.code.len())];
+    assert!(around.contains("m$hidden("), "the top bar is not hidden below md: {around}");
+    assert!(around.contains("\"md\""), "the top bar is not shown from md: {around}");
+    assert!(!around.contains("m$sticky("), "the top bar is pinned: {around}");
+    assert!(!around.contains("m$zIndex("), "the top bar is stacked: {around}");
 }
 
 /// BloomUI's `Deck` (ADR 0009): the row, a card for each panel at its width, the divider and the grip, with the panel's own history and toolbar controls.
