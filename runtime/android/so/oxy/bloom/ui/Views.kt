@@ -2235,7 +2235,8 @@ fun Button(
     ButtonStyle.plain -> if (on) Modifier.background(bg, outline) else Modifier
     ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), corner)
     ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), corner)
-    ButtonStyle.outline -> Modifier.bloomMaterial(outline, fill = null).border(1.dp, Colors.border, outline)
+    // An outline button: no fill and the theme's border, one pixel, no shadow (the web's and iOS's); on, the tone's wash under its label.
+    ButtonStyle.outline -> (if (on) Modifier.background(bg, outline) else Modifier).border(1.dp, Colors.border, outline)
     else -> Modifier.bloomMaterial(outline, bg)
   }
   // The D-pad's focus on it (a key's, not a touch's): the fill inverts, the theme's text colour under its background as the label
@@ -2522,9 +2523,9 @@ fun GroupedSectionItem(
   disabled: Boolean = false,
   // `.onLongPress { … }`: a hold on the row, one gesture with its press (a hold runs it and not the tap).
   onLongPress: (() -> Unit)? = null,
-) {
   // `.titleWeight(.regular)`: the title in a weight of Text's `.weight` set, over its own medium (500).
   titleWeight: FontWeight? = null,
+) {
   val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
   // A disabled row fades only when it takes a press (the kit's `Pressable` branch, `DISABLED_OPACITY`); one that does nothing keeps its ink.
@@ -2535,8 +2536,8 @@ fun GroupedSectionItem(
   } else Modifier
   val titleStyle = textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
     .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans())
-  val quiet = textStyleOf(Font.body2Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
     .let { if (titleWeight != null) it.copy(fontWeight = titleWeight) else it }
+  val quiet = textStyleOf(Font.body2Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
     .copy(color = Colors.muted, fontFamily = BloomFonts.sans())
   val text: @Composable (Modifier) -> Unit = { m ->
     Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {

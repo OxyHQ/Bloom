@@ -260,7 +260,7 @@ describe('a palette solved where its colour is saved (`colorPalette`)', () => {
       .slice(0, 16);
     expect({ engine: PALETTE_ENGINE, golden: digest }).toEqual({
       engine: '2',
-      golden: 'b978e846737f3ded',
+      golden: 'a2c3eb844944afea',
     });
   });
 

@@ -241,8 +241,11 @@ fun Badge(
 
 enum class ChipStyle { solid, subtle, outline, plain, inverted }
 
-/** A chip's rung, the kit's names: `xs` to `xl` a compact Button, `_2xl` a regular one (ADR 0015). */
-enum class ChipSize(val button: ButtonSize) { xs(ButtonSize.compact), sm(ButtonSize.compact), md(ButtonSize.compact), lg(ButtonSize.compact), xl(ButtonSize.compact), _2xl(ButtonSize.regular) }
+/**
+ * A chip's rung, the kit's names (ADR 0015): `sm` the small chip, the Button's `xs` (24 tall, 12 on a 16 line) with its label at medium
+ * (`caption-1-medium`); `xs`, `md` to `xl` a compact Button; `_2xl` a regular one.
+ */
+enum class ChipSize(val button: ButtonSize) { xs(ButtonSize.compact), sm(ButtonSize.xs), md(ButtonSize.compact), lg(ButtonSize.compact), xl(ButtonSize.compact), _2xl(ButtonSize.regular) }
 
 /**
  * `Chip(Text("Swift"))`, `Chip("Swift").toggle($on)`: Bloom's Button as a chip (ADR 0015), a compact pill, `subtle` unless it says;
@@ -284,6 +287,7 @@ fun Chip(
       tint = tint ?: Tone.primary,
       pressed = if (toggle != null || selected) chosen else null,
       shape = ButtonShape.pill,
+      weight = if (size == ChipSize.sm) androidx.compose.ui.text.font.FontWeight.Medium else null,
     )
     if (onClose != null) {
       Button(
