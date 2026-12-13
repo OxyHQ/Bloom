@@ -3,8 +3,8 @@
 // is kept from its last visit, so `theme.ts` loads it when a view first asks for another colour. A server solves a colour a person saves
 // with it once, where it is saved (`colorPalette`), and a page draws that palette on its first frame (`.colorPalette(_:)`); this is the
 // package's `@oxy.so/bloom-language/paint-engine`.
-import type { ColorPalette, ModePalette, PaletteRecipe } from './palette';
-import { PALETTE_ENGINE } from './palette';
+import type { ColorPalette, PaletteRecipe } from './palette';
+import { PALETTE_ENGINE, packScheme } from './palette';
 import { buildTheme } from './theme/build-theme';
 import { buildThemeFromSeed } from './theme/build-theme-from-seed';
 import { buildSeedScopeVars } from './theme/color-scope/seed-scope';
@@ -35,14 +35,14 @@ export function recipeOfColor(color: string): PaletteRecipe | undefined {
 
 /** A recipe's palette, solved as a view of it solves it (`theme.ts`): the same themes and scope variables, in both schemes. */
 export function recipePalette(recipe: PaletteRecipe): ColorPalette {
-  const mode = (scheme: 'light' | 'dark'): ModePalette => {
+  const scheme = (mode: 'light' | 'dark'): string[] => {
     const theme =
       recipe.seed !== undefined
-        ? buildThemeFromSeed(recipe.seed, scheme, undefined, undefined, {
+        ? buildThemeFromSeed(recipe.seed, mode, undefined, undefined, {
             secondarySeed: undefined,
             tertiarySeed: undefined,
           })
-        : buildTheme(recipe.preset as AppColorName, scheme, false, undefined);
+        : buildTheme(recipe.preset as AppColorName, mode, false, undefined);
     const vars =
       recipe.seed !== undefined
         ? buildSeedScopeVars({
@@ -51,18 +51,18 @@ export function recipePalette(recipe: PaletteRecipe): ColorPalette {
             contrastLevel: undefined,
             secondarySeed: undefined,
             tertiarySeed: undefined,
-            mode: scheme,
+            mode,
           })
-        : buildScopeVars(recipe.preset as AppColorName, scheme, undefined);
-    return {
-      vars: Object.fromEntries(
-        Object.entries(vars).filter(([k]) => k.startsWith('--') && !k.startsWith('--color-')),
-      ),
-      colors: theme.colors,
-      chartColors: theme.chartColors,
-    };
+        : buildScopeVars(recipe.preset as AppColorName, mode, undefined);
+    const packed = packScheme(vars, theme);
+    // The engine's variables are a palette's (`PALETTE_VARS`) or the engine changed without its palette: never send what would draw otherwise.
+    if (!packed)
+      throw new Error(
+        `the engine's ${mode} scheme of ${JSON.stringify(recipe)} is not a palette of engine ${PALETTE_ENGINE}`,
+      );
+    return packed;
   };
-  return { engine: PALETTE_ENGINE, recipe, light: mode('light'), dark: mode('dark') };
+  return { engine: PALETTE_ENGINE, recipe, light: scheme('light'), dark: scheme('dark') };
 }
 
 /** The palette of a saved colour (a preset's name or a hex colour), solved once where it is saved; none for a colour that is neither. */

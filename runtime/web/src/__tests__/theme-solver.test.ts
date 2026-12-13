@@ -8,22 +8,8 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const solve = require('../paint-engine/solve') as typeof import('../paint-engine/solve');
 const at = globalThis as { __bloomPaintSolver?: unknown };
 
-/** A preset's palette as data, as the build bakes it and the page keeps it. */
-function data(preset: string) {
-  const vars = (mode: 'light' | 'dark') =>
-    Object.fromEntries(
-      Object.entries(solve.buildScopeVars(preset as never, mode)).filter(
-        ([k]) => k.startsWith('--') && !k.startsWith('--color-'),
-      ),
-    );
-  return {
-    theme: {
-      light: solve.buildTheme(preset as never, 'light'),
-      dark: solve.buildTheme(preset as never, 'dark'),
-    },
-    vars: { light: vars('light'), dark: vars('dark') },
-  };
-}
+/** A preset's palette as it travels, as the build bakes it and the page keeps it. */
+const data = (preset: string) => solve.recipePalette({ preset });
 const key = (preset: string) => JSON.stringify([preset, null, null, null, null, null]);
 
 let api: typeof import('../index');
@@ -47,7 +33,7 @@ const load = () => {
 };
 
 it('draws the app’s own preset at once, from the palette the build solved, without the solver', () => {
-  jest.doMock('../baked-palette', () => ({ BAKED_PALETTE: { preset: 'mint', ...data('mint') } }));
+  jest.doMock('../baked-palette', () => ({ BAKED_PALETTE: data('mint') }));
   load();
   const view = api.m$colorPreset(api.VStack(api.Text('a')), 'mint');
   expect(view.getAttribute('data-bloom-scope')).toMatch(/^scope-/);
@@ -80,7 +66,14 @@ it('keeps the page’s own colour for its next load, which draws it at once with
   await settle();
   const kept = JSON.parse(localStorage.getItem(theme.PAGE_PALETTE_KEY)!);
   expect(kept.key).toBe(key('plum'));
-  expect(kept.palette.vars.light['--primary']).toBe(data('plum').vars.light['--primary']);
+  // As a palette travels: the engine, and each scheme's colours (the preset's own theme order).
+  expect(kept).toEqual({
+    key: key('plum'),
+    engine: solve.PALETTE_ENGINE,
+    seedOrder: false,
+    light: data('plum').light,
+    dark: data('plum').dark,
+  });
   // The next load: no solver, and the page's colour is had at once.
   jest.resetModules();
   delete at.__bloomPaintSolver;
@@ -93,10 +86,16 @@ it('keeps the page’s own colour for its next load, which draws it at once with
 
 it('keeps nothing for the app’s own preset, which comes with the app', async () => {
   at.__bloomPaintSolver = solve;
-  jest.doMock('../baked-palette', () => ({ BAKED_PALETTE: { preset: 'mint', ...data('mint') } }));
+  jest.doMock('../baked-palette', () => ({ BAKED_PALETTE: data('mint') }));
   localStorage.setItem(
     'bloom.page-palette',
-    JSON.stringify({ key: key('plum'), palette: data('plum') }),
+    JSON.stringify({
+      key: key('plum'),
+      engine: solve.PALETTE_ENGINE,
+      seedOrder: false,
+      light: data('plum').light,
+      dark: data('plum').dark,
+    }),
   );
   load();
   api.mount(

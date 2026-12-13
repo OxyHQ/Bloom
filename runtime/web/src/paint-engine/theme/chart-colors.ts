@@ -3,6 +3,7 @@ import { redFromArgb, greenFromArgb, blueFromArgb } from './color-engine/color-u
 import type { ThemeChartColor } from './types';
 
 /** Keep the first five canonical series stable; interleave four extra hues. */
+// As many as `token-colors.ts`' CHART_SERIES, which reads them back out of the variables.
 const HUE_OFFSETS = [0, 72, 144, 216, 288, 36, 108, 180, 252] as const;
 const MONO_STEPS = [0, 1, 2, 3, 4, 0.5, 1.5, 2.5, 3.5] as const;
 const rgb = (argb: number) =>
@@ -30,14 +31,5 @@ export function createChartColors(
     // the lightest dark-mode series; clipping an +8 shift would crowd it.
     const activeTone = tone + (isDark ? (monochrome ? 3 : 8) : -8);
     return { color: rgb(palette.tone(tone)), activeColor: rgb(palette.tone(activeTone)) };
-  });
-}
-
-export function chartColorsFromTokens(tokens: Record<string, string>): readonly ThemeChartColor[] {
-  return HUE_OFFSETS.map((_, index) => {
-    const color = tokens[`--chart-${index + 1}`];
-    const activeColor = tokens[`--chart-${index + 1}-active`];
-    if (!color || !activeColor) throw new Error(`Missing canonical chart-${index + 1} pair`);
-    return { color, activeColor };
   });
 }

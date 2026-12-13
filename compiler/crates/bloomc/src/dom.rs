@@ -64,14 +64,11 @@ const dist = args[0];
 const dev = args.includes('--dev');
 const preset = args.includes('--preset') ? args[args.indexOf('--preset') + 1] : undefined;
 const RUNTIME = /*RUNTIME*/;
-// The app's own preset, solved: its light and dark themes and its scope's variables (no `--color-*` aliases, which the DOM does not read).
+// The app's own preset, solved: its palette as it travels (each scheme's variables and the two colours no variable holds, `palette.ts`).
 let baked = 'undefined';
 if (preset) {
   const solve = await import(`${import.meta.dir}/.bloom/dom/paint-engine/solve.ts`);
-  if (solve.APP_COLOR_NAMES.includes(preset)) {
-    const vars = (mode) => Object.fromEntries(Object.entries(solve.buildScopeVars(preset, mode)).filter(([k]) => k.startsWith('--') && !k.startsWith('--color-')));
-    baked = JSON.stringify({ preset, theme: { light: solve.buildTheme(preset, 'light'), dark: solve.buildTheme(preset, 'dark') }, vars: { light: vars('light'), dark: vars('dark') } });
-  }
+  if (solve.APP_COLOR_NAMES.includes(preset)) baked = JSON.stringify(solve.recipePalette({ preset }));
 }
 const NO_REACT_MODULE = /*NO_REACT_MODULE*/;
 const result = await Bun.build({
