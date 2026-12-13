@@ -25,7 +25,12 @@ import { glass as makeGlass } from './glass';
 import { doc, el } from './core';
 import { $env, environmentValues, taker } from './environment';
 import { m$glass, m$iconOnly, m$shape, m$size, m$style } from './modifiers';
-import { GlyphMetaFbCross, GlyphMetaEyepano, GlyphMetaEyeoffpano, GlyphMetaSearch } from './glyphs';
+import {
+  GlyphMetaFbCross,
+  GlyphMetaEyepano,
+  GlyphMetaEyeoffpano,
+  GlyphRemixSearch,
+} from './glyphs';
 import { type BloomElement, Button } from './nodes';
 import { $signal, $v, callback, effect, onCleanup, type Value } from './reactive';
 import { TEXT_FIELD_WORDS } from './text-field.generated';
@@ -376,7 +381,7 @@ function field(
 
   if (search) {
     icon = el('div', 'bl-tf-glyph');
-    icon.appendChild(glyph(GlyphMetaSearch, 20));
+    icon.appendChild(glyph(GlyphRemixSearch, 20));
     clear = actionButton('bl-tf-clear', GlyphMetaFbCross, 16);
     clear.setAttribute('aria-label', TEXT_FIELD_WORDS.clearQuery);
     clear.setAttribute('data-testid', 'searchTextInputClearBtn');
@@ -589,7 +594,7 @@ function field(
     };
     handlers.collapsible = (mode: Value<boolean | string> = true) => {
       if (!searchToggle) {
-        searchToggle = actionButton('bl-search-toggle', GlyphMetaSearch, 20, 'plain', 'regular');
+        searchToggle = actionButton('bl-search-toggle', GlyphRemixSearch, 20, 'plain', 'regular');
         searchToggle.addEventListener('click', (event) => {
           event.stopPropagation();
           const next = !e.hasAttribute('data-search-open');
@@ -628,7 +633,7 @@ function field(
         'aria-label',
         open ? TEXT_FIELD_WORDS.close : (name ?? TEXT_FIELD_WORDS.search),
       );
-      setActionGlyph(searchToggle, open ? GlyphMetaFbCross : GlyphMetaSearch);
+      setActionGlyph(searchToggle, open ? GlyphMetaFbCross : GlyphRemixSearch);
     });
     handlers.onClearText = (action: (() => unknown) | null | undefined) => {
       onClear = callback(action);

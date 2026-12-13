@@ -1,6 +1,7 @@
 Meta icons in Bloom (runtime/icons/oxy-meta)
 
-Copyright Meta Platforms, Inc. These icons are Meta's designs, from the Instagram app, and are credited to Meta.
+Copyright Meta Platforms, Inc. These icons are Meta's designs, from the Instagram app and (the like heart and the reply bubble)
+from Threads, and are credited to Meta.
 
 Oxy uses them with Meta's express permission, under Oxy's collaboration with Meta, as Oxy's owner stated on 2026-12-13:
 the permission covers their use in Oxy's apps and their distribution as part of Bloom, publicly (this repository, its npm
@@ -15,6 +16,10 @@ icon, and no Oxy product uses them as its own branding.
 Provenance: each file is one of Instagram's icon SVGs reduced to its drawing by runtime/icons/import_svg.py (its paths only,
 strokes and even-odd fills baked into one path filled by the nonzero rule, on the 24-unit grid scaled to the set's 20-unit live area,
 2 decimals). The 105 files took 105970 bytes as Instagram ships them and take 76821 here.
+
+Threads' like heart (outline and filled) and reply bubble are Bloom's former LikeIcon, LikeFillIcon and ReplyIcon (18-unit
+paths, the outline and the bubble stroked 1.8 and 1.5 wide), baked by the same code into one nonzero path each at their own size:
+threads_like.svg, threads_like.fill.svg, threads_reply.svg.
 
 Stored file                       Original file
 -------------------------------   ------------------------------------------

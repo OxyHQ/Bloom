@@ -4,6 +4,7 @@
 #   oxy-meta:<name>  Meta's icons, oxy-meta/<name>.svg and <name>.fill.svg, used with Meta's permission (oxy-meta/NOTICE): the
 #                    primary look where the family has the glyph
 #   material:<name>  Material Symbols Outlined, material/<name>.svg and <name>.fill.svg (Apache-2.0, material/LICENSE)
+#   remix:<name>     Remix Icon 4.5.0, remix/<name>.svg and <name>.fill.svg (Apache-2.0, remix/LICENSE)
 #   oxy:<name>       Oxy's own drawing, oxy/<name>.svg (and <name>.fill.svg)
 #   =<name>          another name for that name's glyph
 # `a,b`: the outline and the filled form each from the first source that has it. A drawing in one form only, with nothing after
@@ -57,11 +58,11 @@ calendar             material:calendar_today
 calendar2            material:calendar_month
 calendarEvent        material:event
 calendarSchedule     material:calendar_clock
-camera               oxy-meta:cameraprism,material:photo_camera
+camera               oxy-meta:cameraprism
 cameraSwitch         material:cameraswitch
 caretLeft            oxy-meta:meta_caretleft
 cast                 oxy-meta:casting,material:cast
-chat3                oxy-meta:commentprism,material:chat_bubble
+chat3                oxy-meta:directprism
 chatNew              material:add_comment
 chatSmile2           oxy-meta:reactionaddpano,material:add_reaction
 check                oxy-meta:checkpano
@@ -80,6 +81,7 @@ code                 material:code
 codeBlock            material:code_blocks
 coins                material:toll
 collapseDiagonal     material:close_fullscreen
+comment              oxy-meta:commentprism,material:chat_bubble
 commentsOff          oxy-meta:commentsoffprism
 community            material:location_city
 compass3             material:explore
@@ -125,7 +127,7 @@ externalLink         material:open_in_new
 eye                  oxy-meta:eyepano,material:visibility
 eyeOff               oxy-meta:eyeoffpano
 faircoin             oxy:faircoin
-fediverse            oxy:fediverse
+fediverse            remix:fediverse
 feedback             oxy-meta:reportprism,material:feedback
 file                 material:draft
 fileCopy             material:content_copy
@@ -189,7 +191,7 @@ layoutGrid           oxy-meta:photogridtall
 leaf                 material:eco
 lightbulb            material:lightbulb
 lightbulbFlash       material:emoji_objects
-like                 oxy-meta:heartpano
+like                 oxy-meta:threads_like
 lineChart            material:show_chart
 link                 material:link
 linkM                material:link
@@ -205,6 +207,7 @@ loginBox             material:login
 logoutBoxR           material:logout
 logoutCircle         material:exit_to_app
 magic                material:auto_fix_high
+magnifyingGlass      oxy-meta:search
 mail                 material:mail
 mailLock             material:mail_lock
 manageAccounts       material:manage_accounts
@@ -226,8 +229,8 @@ moreVertical         =more2
 music2               oxy-meta:music,material:music_note
 newsOff              oxy-meta:newsoffpano
 nodeTree             material:account_tree
-notification         material:notifications
-notification3        material:notifications
+notification         oxy-meta:threads_like
+notification3        oxy-meta:threads_like
 notificationOff      material:notifications_off
 palette              material:palette
 password             material:password
@@ -251,7 +254,7 @@ pushpin              oxy-meta:pin,material:push_pin
 qrCode               material:qr_code
 question             oxy-meta:questionspano,material:help
 questionnaire        material:quiz
-quillPen             material:stylus_note
+quillPen             oxy-meta:editprism,material:edit
 radio                material:radio
 radioChecked         oxy-meta:circleradiopano
 receipt              material:receipt
@@ -261,8 +264,8 @@ reelsGallery         oxy-meta:reelsgallery
 reelsSeries          oxy-meta:reelsseriestall
 refresh              material:refresh
 repeat               material:repeat
-repeat2              material:sync
-reply                oxy-meta:commentprism,material:chat_bubble
+repeat2              oxy-meta:resharepano
+reply                oxy-meta:threads_reply
 replyLine            material:reply
 report               oxy-meta:reportprism
 repost               oxy-meta:resharepano
@@ -272,16 +275,16 @@ rocket2              material:rocket_launch
 route                material:route
 save                 material:save
 school               material:school
-search               oxy-meta:search
+search               remix:search
 sendArrow            oxy-meta:fb_send
-sendPlane            oxy-meta:directprism
+sendPlane            remix:send_plane
 server               material:dns
 settings             oxy-meta:settings
 settings3            oxy-meta:settings
 settings4            oxy-meta:settings
 settings6            oxy-meta:settings
 shapes               material:category
-share                material:ios_share
+share                oxy-meta:directprism
 share2               material:share
 shareBox             material:ios_share
 shareForward         material:forward
@@ -358,7 +361,7 @@ volumeMute           oxy-meta:volumeoffpano,material:volume_off
 volumeUp             material:volume_up
 walk                 material:directions_walk
 wallet3              material:account_balance_wallet
-watch                oxy:watch
+watch                oxy-meta:tv,material:tv
 wifi                 material:wifi
 wifiOff              oxy-meta:meta_fourarcsupoff,material:wifi_off
 window               material:web_asset

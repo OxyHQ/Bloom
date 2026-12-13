@@ -23,21 +23,23 @@ fn every_name_is_a_glyph_and_line_is_the_outline() {
     }
     assert_eq!(icon_component("heartLine"), icon_component("heart"));
     // A name of its own wins over the `Line` spelling: Mention's reply is the bubble, Gemies' `replyLine` the arrow.
-    assert_eq!(icon_component("reply"), "GlyphMetaCommentprism");
+    assert_eq!(icon_component("reply"), "GlyphMetaThreadsReply");
     assert_eq!(icon_component("replyLine"), "GlyphReply");
     assert!(!icon_exists(&icon_component("noSuchGlyph")));
 }
 
 /// Meta's family is the primary look where it has the glyph, and Material fills a form it lacks: the heart is Meta's in both forms,
-/// the reply Meta's outline with Material's filled bubble, a chevron Meta's one drawing for both forms; each glyph's filled form is
-/// the set's own pairing (`FILLS`), what a selected tab and an action that is on draw.
+/// the comment bubble Meta's outline with Material's filled bubble, a chevron Meta's one drawing for both forms; each glyph's filled
+/// form is the set's own pairing (`FILLS`), what a selected tab and an action that is on draw. Like and Activity are one heart.
 #[test]
 fn metas_family_draws_first_and_material_fills_the_gaps() {
     use bloom_lang::bloomui::filled_glyph;
     assert_eq!(icon_component("heart"), "GlyphMetaHeartpano");
     assert_eq!(filled_glyph("GlyphMetaHeartpano").as_deref(), Some("GlyphMetaHeartpanoFill"));
-    assert_eq!(icon_component("reply"), "GlyphMetaCommentprism");
+    assert_eq!(icon_component("comment"), "GlyphMetaCommentprism");
     assert_eq!(filled_glyph("GlyphMetaCommentprism").as_deref(), Some("GlyphChatBubbleFill"));
+    assert_eq!(icon_component("like"), icon_component("notification3"));
+    assert_eq!(icon_component("likeFill"), icon_component("notification3Fill"));
     assert_eq!(icon_component("arrowRightS"), icon_component("arrowRightSFill"));
     assert_eq!(
         filled_glyph(&icon_component("arrowRightS")),

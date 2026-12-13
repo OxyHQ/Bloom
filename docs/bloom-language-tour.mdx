@@ -360,11 +360,11 @@ untouched.
 
 ```tsx check
 // app/(app)/_layout.tsx
-import { GlyphStylusNote } from '@oxy.so/bloom/icons/GlyphStylusNote';
+import { GlyphMetaEditprism } from '@oxy.so/bloom/icons/GlyphMetaEditprism';
 import { AppLayout, Sheet, Stack, layout } from '@oxy.so/bloom-language/router';
 
 export default layout(function App() {
-  return AppLayout(Stack('(tabs)', Sheet('compose'), 'post/[id]')).primaryAction(GlyphStylusNote, 'Compose', 'compose');
+  return AppLayout(Stack('(tabs)', Sheet('compose'), 'post/[id]')).primaryAction(GlyphMetaEditprism, 'Compose', 'compose');
 });
 ```
 

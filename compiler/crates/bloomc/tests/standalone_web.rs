@@ -243,7 +243,7 @@ fn the_dom_build_draws_the_tab_bar_with_the_glyphs_of_its_icons() {
     let entry = fs::read_to_string(app.join(".bloom/build-dom/entry.ts")).unwrap();
     assert!(
         entry.contains(
-            "import { GlyphMetaHomeprism, GlyphMetaHomeprismFill, GlyphMetaSearch, GlyphMetaSearchFill }"
+            "import { GlyphMetaHomeprism, GlyphMetaHomeprismFill, GlyphRemixSearch, GlyphRemixSearchFill }"
         ),
         "{entry}"
     );
@@ -281,7 +281,7 @@ fn the_dom_build_draws_a_bottom_bar_from_a_list_of_tabs() {
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let entry = fs::read_to_string(app.join(".bloom/build-dom/entry.ts")).unwrap();
     assert!(
-        entry.contains("\"notification3\": [GlyphNotifications, GlyphNotificationsFill]"),
+        entry.contains("\"notification3\": [GlyphMetaThreadsLike, GlyphMetaThreadsLikeFill]"),
         "the glyph of a tab written outside the stack was not imported: {entry}"
     );
     let module = fs::read_dir(app.join(".bloom/build-dom"))
