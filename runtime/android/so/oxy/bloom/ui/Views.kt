@@ -2393,6 +2393,9 @@ fun GroupedSection(
   style: GroupedSectionStyle? = null,
   separator: GroupedSeparator = GroupedSeparator.space,
   modifier: Modifier = Modifier,
+  // `.footerAction("See all") { … }`: the card's last row, the one Button, plain, centred across the row (the DOM's `.bl-section-footer-action`).
+  footerLabel: String? = null,
+  onFooterAction: (() -> Unit)? = null,
   content: @Composable () -> Unit,
 ) {
   val parent = Colors.surfaceFill
@@ -2415,7 +2418,19 @@ fun GroupedSection(
     }
     val rows = GroupedRowsStyle(separator, parent, Colors.border.copy(alpha = Colors.border.alpha * 0.3f))
     androidx.compose.runtime.CompositionLocalProvider(LocalGroupedRows provides rows) {
-      GroupedRows(rows, Modifier.fillMaxWidth().bloomMaterial(shape, fill).clip(shape), content)
+      GroupedRows(rows, Modifier.fillMaxWidth().bloomMaterial(shape, fill).clip(shape)) {
+        content()
+        if (footerLabel != null && onFooterAction != null) {
+          Button(
+            footerLabel,
+            onPress = onFooterAction,
+            style = ButtonStyle.plain,
+            tint = Tone.neutral,
+            shape = ButtonShape.fit,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+          )
+        }
+      }
     }
     if (!caption.isNullOrEmpty()) {
       BasicText(

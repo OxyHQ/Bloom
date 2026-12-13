@@ -11,6 +11,8 @@ public struct GroupedSection<Content: View>: View {
   var heading: String? = nil
   var footnote: String? = nil
   var divider: Tokens.GroupedSeparator = .space
+  var footerLabel: String? = nil
+  var footerAction: (@MainActor () -> Void)? = nil
   @Environment(\.bloomPalette) private var palette
 
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
@@ -48,14 +50,30 @@ public struct GroupedSection<Content: View>: View {
       // The one-point strip is visible only between rows. Painting the backing also
       // covers the leading inset under hosted content, including transparent children.
       BloomFlexLayout(axis: .vertical, gap: 1) {
-        Group { content }.background(palette.color(.card))
+        Group { content; footerRow }.background(palette.color(.card))
       }
       .background(alignment: .leading) {
         Rectangle().fill(palette.color("borderLight" as String).opacity(0.3)).padding(.leading, 16)
       }.background(palette.color(.card))
-    case .space: BloomFlexLayout(axis: .vertical, gap: 2) { content }
-    case .none: BloomFlexLayout(axis: .vertical) { content }
+    case .space: BloomFlexLayout(axis: .vertical, gap: 2) { content; footerRow }
+    case .none: BloomFlexLayout(axis: .vertical) { content; footerRow }
     }
+  }
+
+  /// `.footerAction("See all", open)`: the card's last row, the one Button, plain and neutral, centred across it at a row's height.
+  @ViewBuilder private var footerRow: some View {
+    if let footerLabel, let footerAction {
+      Button(footerLabel)
+        .style(.plain)
+        .tint(.neutral)
+        .fullWidth()
+        .bloomOnPress(footerAction)
+        .frame(minHeight: 52)
+    }
+  }
+
+  public func footerAction(_ label: String, _ action: @escaping @MainActor () -> Void) -> Self {
+    var section = self; section.footerLabel = label; section.footerAction = action; return section
   }
 
   public func separator(_ mode: Tokens.GroupedSeparator) -> Self {

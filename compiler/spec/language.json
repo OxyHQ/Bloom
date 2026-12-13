@@ -1976,6 +1976,7 @@
     "toggle": ["value"],
     "onClose": ["value", "value?"],
     "onSearch": ["action", "label?"],
+    "footerAction": ["label", "action"],
     "hue": ["chipHue"],
     "color": ["accentTone"],
     "media": ["emptyStateMedia"],
@@ -3414,7 +3415,7 @@
     },
     "groupedSection": {
       "constructors": ["GroupedSection"],
-      "modifiers": ["title", "caption", "style", "separator", "radius", "density"],
+      "modifiers": ["title", "caption", "footerAction", "style", "separator", "radius", "density"],
       "densities": ["comfortable", "compact"],
       "style": "groupedSectionStyle",
       "params": { "separator": ["groupedSeparator"] }
