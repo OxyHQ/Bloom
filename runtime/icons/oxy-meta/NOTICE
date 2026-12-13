@@ -1,0 +1,160 @@
+Meta icons in Bloom (runtime/icons/oxy-meta)
+
+Copyright Meta Platforms, Inc. These icons are Meta's designs, from the Instagram app and (the like heart and the reply bubble)
+from Threads, and are credited to Meta.
+
+Oxy uses them with Meta's express permission, under Oxy's collaboration with Meta, as Oxy's owner stated on 2026-12-13:
+the permission covers their use in Oxy's apps and their distribution as part of Bloom, publicly (this repository, its npm
+packages and the compiler that embeds them). No other right is granted to anyone.
+
+They are NOT under Bloom's licence (the Breathe License 1.0) nor under the Apache License 2.0 of Material Symbols
+(runtime/icons/material/LICENSE). Keep this notice, and the provenance below, with them.
+
+Instagram's logos are excluded at Meta's request: the camera mark and the wordmark are not in Bloom, not even as a named
+icon, and no Oxy product uses them as its own branding.
+
+Provenance: each file is one of Instagram's icon SVGs reduced to its drawing by runtime/icons/import_svg.py (its paths only,
+strokes and even-odd fills baked into one path filled by the nonzero rule, on the 24-unit grid scaled to the set's 20-unit live area,
+2 decimals). The 105 files took 105970 bytes as Instagram ships them and take 76821 here.
+
+Threads' like heart (outline and filled) and reply bubble are Bloom's former LikeIcon, LikeFillIcon and ReplyIcon (18-unit
+paths, the outline and the bubble stroked 1.8 and 1.5 wide), baked by the same code into one nonzero path each at their own size:
+threads_like.svg, threads_like.fill.svg, threads_reply.svg.
+
+Stored file                       Original file
+-------------------------------   ------------------------------------------
+18plus.svg                        18plus_outline_24.svg
+add.svg                           add_outline_24.svg
+algorithm.fill.svg                algorithm_filled_24.svg
+algorithm.svg                     algorithm_outline_24.svg
+backspacepano.svg                 backspacepano_outline_24.svg
+blockpano.svg                     blockpano_outline_24.svg
+cameraprism.fill.svg              cameraprism_filled_24.svg
+carouselpano.fill.svg             carouselpano_filled_24.svg
+casting.svg                       casting_outline_24.svg
+checkpano.fill.svg                checkpano_filled_24.svg
+checkpano.svg                     checkpano_outline_24.svg
+chevrondownpano.fill.svg          chevrondownpano_filled_24.svg
+chevronleftpano.fill.svg          chevronleftpano_filled_24.svg
+chevronrightpano.fill.svg         chevronrightpano_filled_24.svg
+chevronuppano.fill.svg            chevronuppano_filled_24.svg
+circle.svg                        circle_outline_24.svg
+circlecheckpano.svg               circlecheckpano_outline_24.svg
+circleradiopano.fill.svg          circleradiopano_filled_24.svg
+clockdottedpano.svg               clockdottedpano_outline_24.svg
+commentprism.svg                  commentprism_outline_24.svg
+commentsoffprism.svg              commentsoffprism_outline_24.svg
+dearalgo.svg                      dearalgo_outline_24.svg
+devicephonepano.svg               devicephonepano_outline_24.svg
+directpano.svg                    directpano_outline_24.svg
+directprism.fill.svg              directprism_filled_24.svg
+directprism.svg                   directprism_outline_24.svg
+directreels.fill.svg              directreels_filled_24.svg
+directreels.svg                   directreels_outline_24.svg
+documentpano.svg                  documentpano_outline_24.svg
+editprism.svg                     editprism_outline_24.svg
+error.fill.svg                    error_filled_24.svg
+error.svg                         error_outline_24.svg
+errorpano.svg                     errorpano_outline_24.svg
+explicit.fill.svg                 explicit_filled_24.svg
+eyeoffpano.fill.svg               eyeoffpano_filled_24.svg
+eyeoffpano.svg                    eyeoffpano_outline_24.svg
+eyepano.svg                       eyepano_outline_24.svg
+fb_arrowleft.fill.svg             fb_arrowleft_filled_24.svg
+fb_arrowright.fill.svg            fb_arrowright_filled_24.svg
+fb_cross.fill.svg                 fb_cross_filled_24.svg
+fb_gamecontroller.svg             fb_gamecontroller_outline_24.svg
+fb_send.fill.svg                  fb_send_filled_24.svg
+globe.svg                         globe_outline_24.svg
+groupstoryprism.fill.svg          groupstoryprism_filled_24.svg
+groupstoryprism.svg               groupstoryprism_outline_24.svg
+guidespano.fill.svg               guidespano_filled_24.svg
+guidespano.svg                    guidespano_outline_24.svg
+heart.fill.svg                    heart_filled_24.svg
+heart.svg                         heart_outline_24.svg
+heartpano.fill.svg                heartpano_filled_24.svg
+heartpano.svg                     heartpano_outline_24.svg
+homeprism.fill.svg                homeprism_filled_24.svg
+homeprism.svg                     homeprism_outline_24.svg
+infopano.svg                      infopano_outline_24.svg
+live.svg                          live_outline_24.svg
+livepano.fill.svg                 livepano_filled_24.svg
+lock.fill.svg                     lock_filled_24.svg
+lockprism.fill.svg                lockprism_filled_24.svg
+lockprism.svg                     lockprism_outline_24.svg
+meta_caretleft.svg                meta_caretleft_outline_24.svg
+meta_fourarcsupoff.fill.svg       meta_fourarcsupoff_filled_24.svg
+meta_x.fill.svg                   meta_x_filled_24.svg
+microphonepano.svg                microphonepano_outline_24.svg
+moonpano.fill.svg                 moonpano_filled_24.svg
+moonpano.svg                      moonpano_outline_24.svg
+morehorizontalpano.svg            morehorizontalpano_outline_24.svg
+music.fill.svg                    music_filled_24.svg
+newsoffpano.svg                   newsoffpano_outline_24.svg
+pause.fill.svg                    pause_filled_24.svg
+photogridtall.fill.svg            photogridtall_filled_24.svg
+photogridtall.svg                 photogridtall_outline_24.svg
+pin.fill.svg                      pin_filled_24.svg
+play.fill.svg                     play_filled_24.svg
+playpano.svg                      playpano_outline_24.svg
+questionspano.svg                 questionspano_outline_24.svg
+reactionaddpano.svg               reactionaddpano_outline_24.svg
+reelsfeatures.fill.svg            reelsfeatures_filled_24.svg
+reelsgallery.svg                  reelsgallery_outline_24.svg
+reelsseriestall.fill.svg          reelsseriestall_filled_24.svg
+reelsseriestall.svg               reelsseriestall_outline_24.svg
+reelstall.fill.svg                reelstall_filled_24.svg
+reelstall.svg                     reelstall_outline_24.svg
+reportprism.svg                   reportprism_outline_24.svg
+resharecheckpano.svg              resharecheckpano_outline_24.svg
+resharepano.fill.svg              resharepano_filled_24.svg
+resharepano.svg                   resharepano_outline_24.svg
+saveprism.fill.svg                saveprism_filled_24.svg
+saveprism.svg                     saveprism_outline_24.svg
+search.fill.svg                   search_filled_24.svg
+search.svg                        search_outline_24.svg
+settings.fill.svg                 settings_filled_24.svg
+settings.svg                      settings_outline_24.svg
+starpano.fill.svg                 starpano_filled_24.svg
+tagupprismm4.fill.svg             tagupprismm4_filled_24.svg
+tagupprismm4.svg                  tagupprismm4_outline_24.svg
+trophypano.fill.svg               trophypano_filled_24.svg
+trophypano.svg                    trophypano_outline_24.svg
+tv.svg                            tv_outline_24.svg
+userfollow.fill.svg               userfollow_filled_24.svg
+users.svg                         users_outline_24.svg
+userspano.fill.svg                userspano_filled_24.svg
+userspano.svg                     userspano_outline_24.svg
+verified.fill.svg                 verified_filled_24.svg
+volumeoffpano.fill.svg            volumeoffpano_filled_24.svg
+warning.fill.svg                  warning_filled_24.svg
+
+Not imported
+------------
+abc_ic_ab_back_material.svg: Android's own (AOSP), which the set already has from Material
+abc_ic_arrow_drop_right_black_24dp.svg: Android's own (AOSP), which the set already has from Material
+abc_ic_clear_material.svg: Android's own (AOSP), which the set already has from Material
+abc_ic_go_search_api_material.svg: Android's own (AOSP), which the set already has from Material
+abc_ic_menu_copy_mtrl_am_alpha.svg: Android's own (AOSP), which the set already has from Material
+abc_ic_menu_cut_mtrl_alpha.svg: Android's own (AOSP), which the set already has from Material
+abc_ic_menu_paste_mtrl_am_alpha.svg: Android's own (AOSP), which the set already has from Material
+abc_ic_menu_selectall_mtrl_alpha.svg: Android's own (AOSP), which the set already has from Material
+abc_ic_menu_share_mtrl_alpha.svg: Android's own (AOSP), which the set already has from Material
+abc_ic_search_api_material.svg: Android's own (AOSP), which the set already has from Material
+abc_ic_voice_search_api_material.svg: Android's own (AOSP), which the set already has from Material
+abc_star_black_48dp.svg: Android's own (AOSP), which the set already has from Material
+abc_star_half_black_48dp.svg: Android's own (AOSP), which the set already has from Material
+abc_vector_test.svg: Android's own (AOSP), which the set already has from Material
+appinstagrampano_outline_24.svg: an Instagram logo, left out at Meta's request
+btn_checkbox_checked_mtrl.svg: Android's own (AOSP), which the set already has from Material
+btn_checkbox_unchecked_mtrl.svg: Android's own (AOSP), which the set already has from Material
+btn_radio_off_mtrl.svg: Android's own (AOSP), which the set already has from Material
+btn_radio_on_mtrl.svg: Android's own (AOSP), which the set already has from Material
+custom_closefriendsprofilering.svg: not a glyph
+custom_instagramwordmarknext_filled.svg: an Instagram logo, left out at Meta's request
+custom_navbargradientrect_filled.svg: not a glyph
+custom_profilenull_filled.svg: not a glyph
+custom_seenprofilering.svg: not a glyph
+custom_unseenprofilering.svg: not a glyph
+ic_banner_foreground.svg: an Instagram logo, left out at Meta's request
+ic_launcher_foreground.svg: an Instagram logo, left out at Meta's request

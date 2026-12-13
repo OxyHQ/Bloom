@@ -41,7 +41,7 @@ pub struct UiForm {
     /// `Text`, `ProgressView`, `Toast`), a modifier (`.lineLimit`, `.foregroundStyle`,
     /// `.refreshable`), or `icon` for an icon member (`.heart`).
     pub written: String,
-    /// An icon's glyph component (`GlyphFavorite`), a renamed modifier's name (`lines`), a
+    /// An icon's glyph component (`GlyphMetaHeartpano`), a renamed modifier's name (`lines`), a
     /// `.refreshable`'s added state (`__refreshing0`, a state no source declares).
     pub detail: Option<String>,
 }
@@ -305,19 +305,20 @@ pub const ICON_NODES: &[&str] = &["Icon", "IconCircle", "Action", "GroupedSectio
 /// glyph by name, as the nodes of `ICON_NODES` take it.
 pub const ICON_MODIFIERS: &[&str] = &["icon", "activeIcon", "trailingIcon", "primaryAction"];
 
-/// Whether `component` (`GlyphFavorite`) is a glyph of Bloom's icon set (`runtime/icons`).
+/// Whether `component` (`GlyphMetaHeartpano`) is a glyph of Bloom's icon set (`runtime/icons`).
 pub fn icon_exists(component: &str) -> bool {
     crate::icons::ICONS.binary_search(&component).is_ok()
 }
 
-/// A glyph's filled form (`GlyphFavorite` → `GlyphFavoriteFill`), when the set has one: what a selected tab and an action that is
-/// on draw.
+/// A glyph's filled form (`GlyphMetaHeartpano` → `GlyphMetaHeartpanoFill`), when the set pairs it with one
+/// (`runtime/icons/glyphs.txt`): what a selected tab and an action that is on draw.
 pub fn filled_glyph(component: &str) -> Option<String> {
-    (!component.ends_with("Fill")).then(|| format!("{component}Fill")).filter(|glyph| icon_exists(glyph))
+    let fills = crate::icons::FILLS;
+    fills.binary_search_by(|(outline, _)| (*outline).cmp(component)).ok().map(|at| fills[at].1.to_string())
 }
 
-/// The glyph a name gives, from the set's own table (`runtime/icons/glyphs.txt`): `.heart` → `GlyphFavorite`, `.heartFill` →
-/// `GlyphFavoriteFill`, `.like` → `GlyphFavorite` too. A name the set does not have is `Glyph<Name>`, which `icon_exists` refuses.
+/// The glyph a name gives, from the set's own table (`runtime/icons/glyphs.txt`): `.heart` → `GlyphMetaHeartpano`, `.heartFill` →
+/// `GlyphMetaHeartpanoFill`, `.like` → `GlyphMetaHeartpano` too. A name the set does not have is `Glyph<Name>`, which `icon_exists` refuses.
 pub fn icon_component(name: &str) -> String {
     match crate::icons::NAMES.binary_search_by(|(known, _)| (*known).cmp(name)) {
         Ok(at) => crate::icons::NAMES[at].1.to_string(),
@@ -935,8 +936,8 @@ pub fn lower(
         }
     }
     for icon in &lowering.icons {
-        // A glyph the file already imports from the icon set (`import { GlyphClose } from
-        // "@oxy.so/bloom/icons/GlyphClose"` beside `Icon(.close)`) is that import.
+        // A glyph the file already imports from the icon set (`import { GlyphMetaFbCross } from
+        // "@oxy.so/bloom/icons/GlyphMetaFbCross"` beside `Icon(.close)`) is that import.
         let source = format!("@oxy.so/bloom/icons/{icon}");
         let written = file.imports.iter().any(|i| {
             i.source == source

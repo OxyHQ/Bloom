@@ -1158,7 +1158,7 @@ export function SettingsSelect(
 }
 
 /**
- * A glyph of Bloom's set (`Icon(.edit)` is `Icon(GlyphEdit)`, its path from `glyphs`), in the current foreground, at an icon size
+ * A glyph of Bloom's set (`Icon(.edit)` is `Icon(GlyphMetaEditprism)`, its path from `glyphs`), in the current foreground, at an icon size
  * (md, 20). It is decorative, hidden from assistive technology, unless `.label("…")` names it: then it is an image of that name.
  */
 export function Icon(glyph: Value<string>): BloomElement {

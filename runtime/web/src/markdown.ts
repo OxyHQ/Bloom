@@ -9,7 +9,7 @@
 // instead of showing its markers.
 
 import { bind, doc, el } from './core';
-import { GlyphCheck, GlyphContentCopy } from './glyphs';
+import { GlyphMetaCheckpano, GlyphContentCopy } from './glyphs';
 import {
   type MarkdownBlock as Block,
   type MarkdownInline as Inline,
@@ -178,7 +178,7 @@ function draw(
           const box = el('span', item.checked ? 'bl-md-task bl-md-task-on' : 'bl-md-task');
           box.setAttribute('role', 'img');
           box.setAttribute('aria-label', item.checked ? 'Done' : 'To do');
-          if (item.checked) box.appendChild(Icon(GlyphCheck));
+          if (item.checked) box.appendChild(Icon(GlyphMetaCheckpano));
           marker.appendChild(box);
         } else {
           const ordered = block.ordered === true;

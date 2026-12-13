@@ -33,16 +33,16 @@ import { el } from './core';
 import { innerControl } from './inner-press';
 import { BottomToolbar } from './bottom-toolbar';
 import {
-  GlyphChevronRight,
+  GlyphMetaChevronrightpano,
   GlyphClosedCaptionFill,
   GlyphClosedCaption,
   GlyphCloseFullscreen,
   GlyphOpenInFull,
   GlyphPipExit,
   GlyphPictureInPicture,
-  GlyphPlayArrowFill,
+  GlyphMetaPlay,
   GlyphRefresh,
-  GlyphSettings,
+  GlyphMetaSettings,
   GlyphVolumeDown,
   GlyphVolumeOff,
   GlyphVolumeUp,
@@ -659,7 +659,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
 
   // the chapter pill and its menu
   const chapterTitle = el('span', 'bl-video-chapter-title');
-  const chapterButton = Button(chapterTitle, Icon(GlyphChevronRight));
+  const chapterButton = Button(chapterTitle, Icon(GlyphMetaChevronrightpano));
   chapterButton.classList.add('bl-video-chapter');
   call(chapterButton, 'style', 'glass');
   const chapterRows = Section();
@@ -686,7 +686,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     },
   ]);
   autoSwitch.classList.add('bl-video-autoplay');
-  call(autoSwitch, 'thumbIcon', GlyphPlayArrowFill);
+  call(autoSwitch, 'thumbIcon', GlyphMetaPlay);
   call(autoSwitch, 'tint', 'neutral');
 
   const captions = glyphButton(
@@ -694,7 +694,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     'bl-video-captions',
   );
 
-  const settingsButton = glyphButton(GlyphSettings, 'bl-video-settings');
+  const settingsButton = glyphButton(GlyphMetaSettings, 'bl-video-settings');
   call(settingsButton, 'badge', badge);
   const autoRow = Item($r(() => words().autoplay));
   call(
@@ -912,7 +912,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   arc.setAttribute('pathLength', '100');
   ring.append(ringTrack, arc);
   // The play button inside the countdown ring: Bloom's Button (glass, a circle, `xl`), the ring its decoration.
-  const upNextRing = Button(Icon(GlyphPlayArrowFill));
+  const upNextRing = Button(Icon(GlyphMetaPlay));
   upNextRing.classList.add('bl-video-upnext-play');
   call(upNextRing, 'style', 'glass');
   call(upNextRing, 'shape', 'circle');

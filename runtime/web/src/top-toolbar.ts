@@ -3,7 +3,7 @@
 import { bind, el, insert, presence, type Child, type Node, type Presence } from './core';
 import { watchBrowserChrome } from './browser-chrome';
 import { $env, environmentValues, ownCall, stopInherited } from './environment';
-import { GlyphArrowBack, GlyphClose } from './glyphs';
+import { GlyphMetaFbArrowleft, GlyphMetaFbCross } from './glyphs';
 import { Button, Icon, type BloomElement } from './nodes';
 import { $v, context, isGetter, onCleanup, untrack, type Value, callback } from './reactive';
 import * as tokens from './tokens.generated';
@@ -556,7 +556,7 @@ export function TopToolbar(title?: Child): BloomElement {
         back = undefined;
         const own = topToolbar.dataset.presentation;
         if (!action || own === 'section' || own === 'media') return;
-        back = Button(Icon(GlyphArrowBack));
+        back = Button(Icon(GlyphMetaFbArrowleft));
         ownCall(back, 'style', ['glass']);
         ownCall(back, 'shape', ['circle']);
         back.classList.add('bl-top-toolbar-back');
@@ -619,7 +619,7 @@ export function TopToolbar(title?: Child): BloomElement {
  * control, the glyph alone, plain and white over the picture, as its items are drawn.
  */
 function closeButton(media: boolean): BloomElement {
-  const glyph = Icon(GlyphClose);
+  const glyph = Icon(GlyphMetaFbCross);
   if (media) glyph.style.color = tokens.colors.white ?? '#ffffff';
   const button = Button(glyph);
   const look: [string, unknown[]][] = media

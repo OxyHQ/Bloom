@@ -23,7 +23,52 @@ fn every_name_is_a_glyph_and_line_is_the_outline() {
     }
     assert_eq!(icon_component("heartLine"), icon_component("heart"));
     // A name of its own wins over the `Line` spelling: Mention's reply is the bubble, Gemies' `replyLine` the arrow.
-    assert_eq!(icon_component("reply"), "GlyphChatBubble");
+    assert_eq!(icon_component("reply"), "GlyphMetaThreadsReply");
     assert_eq!(icon_component("replyLine"), "GlyphReply");
     assert!(!icon_exists(&icon_component("noSuchGlyph")));
+}
+
+/// Meta's family is the primary look where it has the glyph, and Material fills a form it lacks: the heart is Meta's in both forms,
+/// the comment bubble Meta's outline with Material's filled bubble, a chevron Meta's one drawing for both forms; each glyph's filled
+/// form is the set's own pairing (`FILLS`), what a selected tab and an action that is on draw. Like and Activity are one heart.
+#[test]
+fn metas_family_draws_first_and_material_fills_the_gaps() {
+    use bloom_lang::bloomui::filled_glyph;
+    assert_eq!(icon_component("heart"), "GlyphMetaHeartpano");
+    assert_eq!(filled_glyph("GlyphMetaHeartpano").as_deref(), Some("GlyphMetaHeartpanoFill"));
+    assert_eq!(icon_component("comment"), "GlyphMetaCommentprism");
+    assert_eq!(filled_glyph("GlyphMetaCommentprism").as_deref(), Some("GlyphChatBubbleFill"));
+    assert_eq!(icon_component("like"), icon_component("notification3"));
+    assert_eq!(icon_component("likeFill"), icon_component("notification3Fill"));
+    assert_eq!(icon_component("arrowRightS"), icon_component("arrowRightSFill"));
+    assert_eq!(
+        filled_glyph(&icon_component("arrowRightS")),
+        None,
+        "one drawing is both forms, so there is nothing to fill"
+    );
+    for (outline, filled) in bloom_lang::icons::FILLS {
+        assert!(icon_exists(outline) && icon_exists(filled), "{outline} -> {filled}");
+    }
+}
+
+/// Instagram's logos stay out of the set, at Meta's request: no glyph is the camera mark or the wordmark, and the family's notice
+/// keeps the permission and the provenance with the files.
+#[test]
+fn instagrams_logos_are_not_in_the_set() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/icons/oxy-meta");
+    for entry in std::fs::read_dir(&root).expect("runtime/icons/oxy-meta") {
+        let name = entry.unwrap().file_name().to_string_lossy().to_lowercase();
+        assert!(
+            !name.contains("instagram") && !name.contains("launcher") && !name.contains("banner"),
+            "{name}"
+        );
+    }
+    for (name, glyph) in bloom_lang::icons::NAMES {
+        assert!(!glyph.to_lowercase().contains("instagram"), "{name} draws {glyph}");
+    }
+    let notice = std::fs::read_to_string(root.join("NOTICE")).expect("oxy-meta/NOTICE");
+    assert!(
+        notice.contains("Meta's express permission")
+            && notice.contains("Instagram's logos are excluded at Meta's request")
+    );
 }

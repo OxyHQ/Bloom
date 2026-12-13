@@ -28,7 +28,7 @@
 // The rules are a `/*needs:bl-command*/` part of `nodes.css`: a page with no palette has neither them nor this file.
 
 import { bind, type Child, el, insert } from './core';
-import { GlyphSearch } from './glyphs';
+import { GlyphRemixSearch } from './glyphs';
 import { dialogSurface, Icon, type BloomElement } from './nodes';
 import { $v, onCleanup, type Value, callback } from './reactive';
 import { writeFieldText } from './field-text';
@@ -164,7 +164,7 @@ export function Command(...rows: Child[]): BloomElement {
   const search = el('div', 'bl-command-search');
   const glass = el('span', 'bl-command-search-icon');
   glass.setAttribute('aria-hidden', 'true');
-  glass.appendChild(Icon(GlyphSearch));
+  glass.appendChild(Icon(GlyphRemixSearch));
   search.append(glass, field);
 
   const list = el('div', 'bl-command-list');

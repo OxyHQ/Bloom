@@ -1,13 +1,13 @@
 // `@oxy.so/bloom`'s `"./icons/Ri*"` subpath pattern: the import resolves (no B0602), and the
 // glyph's `import("react").ForwardRefExoticComponent<…>` type makes it a component.
-import { GlyphFavorite } from "@oxy.so/bloom/icons/GlyphFavorite"
-import { GlyphFavorite } from "@oxy.so/bloom/icons/GlyphFavorite"
+import { GlyphMetaHeartpano } from "@oxy.so/bloom/icons/GlyphMetaHeartpano"
+import { GlyphMetaHeartpano } from "@oxy.so/bloom/icons/GlyphMetaHeartpano"
 
 public struct Liked: View {
   var body: some View {
     HStack {
-      Icon(GlyphFavorite)
-      GlyphFavorite(size: 16)
+      Icon(GlyphMetaHeartpano)
+      GlyphMetaHeartpano(size: 16)
     }
   }
 }

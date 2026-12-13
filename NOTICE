@@ -25,6 +25,16 @@ derived source file names its origin in its header.
                                                      paint-engine/theme/
                                                      color-engine/,
                                                      runtime/theme-engine/
+  Meta's icons (Instagram)      Used with Meta's     runtime/icons/oxy-meta/
+                                permission; not      and the glyph set written
+                                under Breathe or     from it (see runtime/icons/
+                                Apache (runtime/     oxy-meta/NOTICE). Instagram's
+                                icons/oxy-meta/      logos are excluded at Meta's
+                                NOTICE)              request.
+  Remix Icon 4.5.0              Apache-2.0           runtime/icons/remix/ (search,
+                                (full text:          send, the fediverse) and
+                                runtime/icons/       the glyph set written from
+                                remix/LICENSE)       it
   Material Symbols              Apache-2.0           runtime/icons/material/
                                 (full text:          and the glyph set written
                                 runtime/icons/       from it (runtime/web/src/
