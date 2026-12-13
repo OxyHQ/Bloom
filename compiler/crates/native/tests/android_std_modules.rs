@@ -562,3 +562,17 @@ fn the_firebase_config_of_the_apps_id_is_its_resources() {
     assert_eq!(build(), (None, None));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_store_release_carries_its_native_symbols_in_the_bundle() {
+    let p = project("native-symbols", PLAIN, &[]);
+    // The release bundle carries the native libraries' symbol tables (Play symbolicates native crashes from them), with the
+    // newest NDK the SDK holds stripping the libraries the APKs carry.
+    let release = &p.gradle[p.gradle.find("    release {").expect("release")..];
+    assert!(release.contains("ndk { debugSymbolLevel = \"SYMBOL_TABLE\" }"), "{}", p.gradle);
+    assert!(
+        p.gradle.contains("File(it, \"ndk\").listFiles()") && p.gradle.contains("ndkVersion = it.name"),
+        "{}",
+        p.gradle
+    );
+}
