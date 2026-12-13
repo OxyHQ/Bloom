@@ -705,7 +705,7 @@ function milliseconds(token: string | number): number {
 }
 
 /**
- * `.animation(motion, value)`: changes to the view's opacity, offset, scale and rotation play with `motion` (a token:
+ * `.animation(motion, value)`: changes to the view's opacity, offset, scale, rotation (a turn in depth too) and corners play with `motion` (a token:
  * `fade`, `dismiss`, the spring `select`…, or the standard library's `Animation`: `.timingCurve(…)`, `.linear(duration:)`,
  * `.easeIn(duration:)`, `.delay(_:)`) as browser transitions; so do the colour changes of the `.animatesColors()` views
  * inside it. With a `value`, only a change of that value plays them (the view's other changes are at once), and a change

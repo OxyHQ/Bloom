@@ -1,0 +1,103 @@
+// A carousel's drum (`Carousel(…, style: .drum, autoplay: 3200)`): one picture at a time, full bleed, turning to the next on a drum. When
+// its turn is up the picture shrinks into a rounded card (0.82, 24 corners, 450 ms) and holds (200 ms), then slides left one width
+// (700 ms) while the next rides in beside it already card-sized (0.8), then grows back to full bleed (500 ms), every move on the
+// standard ease-in-out (0.4, 0, 0.2, 1). The travel is in depth: the cards that leave and arrive are pushed back on the drum (a
+// perspective of 850 points and a depth of 220, drawn as the scale k = 850 / (850 + 220) the push-back projects to) and turned 48°
+// on it. Only the pictures moving in a beat move; the one that left goes to the back of the queue at once. Dots on the picture
+// follow the one in front (6 points, the one in front 20 wide at 90 %, the rest at 45 %, over 500 ms). With the system's motion
+// reduced it holds the first picture.
+
+/// The card a picture shrinks into, and the size the next one rides in at.
+let DRUM_CARD_SCALE = 0.82
+let DRUM_ENTER_SCALE = 0.8
+/// The card's corners (24 points).
+let DRUM_CORNER: Corner = "2xl"
+/// How deep the drum is and how far its cards turn on it: the eye's distance, the depth a card is pushed back, its turn in degrees.
+let DRUM_PERSPECTIVE = 850.0
+let DRUM_DEPTH = 220.0
+let DRUM_TILT = 48.0
+/// The scale a card pushed `DRUM_DEPTH` back is drawn at: what the push-back projects to under the perspective.
+let DRUM_DEPTH_SCALE = DRUM_PERSPECTIVE / (DRUM_PERSPECTIVE + DRUM_DEPTH)
+/// Each beat's length, in milliseconds: shrinking, holding, sliding, growing; and the frame the next one takes over in.
+let DRUM_SHRINK = 450.0
+let DRUM_HOLD = 200.0
+let DRUM_SLIDE = 700.0
+let DRUM_GROW = 500.0
+let DRUM_ENTER = 20.0
+/// The dots: their side, the one in front's width, and how long they take to follow it (milliseconds).
+let DRUM_DOT = 6.0
+let DRUM_DOT_FRONT = 20.0
+let DRUM_DOTS = 500.0
+
+/// A drum's beat: at rest, full bleed; pulling back into a card and holding; travelling left while the next rides in; the frame
+/// the next one takes over in, before it grows.
+public enum DrumPhase: Equatable {
+  case rest
+  case shrink
+  case slide
+  case enter
+}
+
+/// Where a picture is in a beat: its offset (a share of the drum's width), how far back on the drum it is (1 in front,
+/// `DRUM_DEPTH_SCALE` pushed back), its turn on the drum (degrees), its scale and its corners.
+public struct DrumPose: Equatable {
+  public let x: Double
+  public let depth: Double
+  public let turn: Double
+  public let scale: Double
+  public let corner: Corner
+}
+
+/// The pose of the picture `position` places from the one in front (0 in front, 1 next, the rest waiting) in `phase`.
+public func drumPose(_ position: Int, _ phase: DrumPhase) -> DrumPose {
+  let corner: Corner = position == 0 && phase == .rest ? .none : DRUM_CORNER
+  if position == 0 {
+    switch phase {
+    case .slide: return DrumPose(x: -1.0, depth: DRUM_DEPTH_SCALE, turn: -DRUM_TILT, scale: DRUM_CARD_SCALE, corner: corner)
+    case .shrink: return DrumPose(x: 0.0, depth: 1.0, turn: 0.0, scale: DRUM_CARD_SCALE, corner: corner)
+    case .enter: return DrumPose(x: 0.0, depth: 1.0, turn: 0.0, scale: DRUM_ENTER_SCALE, corner: corner)
+    case .rest: return DrumPose(x: 0.0, depth: 1.0, turn: 0.0, scale: 1.0, corner: corner)
+    }
+  }
+  if position == 1 && phase == .slide {
+    return DrumPose(x: 0.0, depth: 1.0, turn: 0.0, scale: DRUM_ENTER_SCALE, corner: corner)
+  }
+  return DrumPose(x: 1.0, depth: DRUM_DEPTH_SCALE, turn: DRUM_TILT, scale: DRUM_ENTER_SCALE, corner: corner)
+}
+
+/// The beat after `phase`.
+public func drumNext(_ phase: DrumPhase) -> DrumPhase {
+  switch phase {
+  case .rest: return .shrink
+  case .shrink: return .slide
+  case .slide: return .enter
+  case .enter: return .rest
+  }
+}
+
+/// How long `phase` lasts before the next, in milliseconds: at rest the carousel's `interval`; the shrink with its hold.
+public func drumWait(_ phase: DrumPhase, interval: Double) -> Double {
+  switch phase {
+  case .rest: return interval
+  case .shrink: return DRUM_SHRINK + DRUM_HOLD
+  case .slide: return DRUM_SLIDE
+  case .enter: return DRUM_ENTER
+  }
+}
+
+/// How long the pictures moving in `phase` take to reach its pose, in milliseconds: none for the frame the next one takes over in
+/// (it is drawn where it already is), and growing back at rest.
+public func drumBeat(_ phase: DrumPhase) -> Double {
+  switch phase {
+  case .slide: return DRUM_SLIDE
+  case .shrink: return DRUM_SHRINK
+  case .enter: return 0.0
+  case .rest: return DRUM_GROW
+  }
+}
+
+/// Whether the picture `position` places from the one in front moves in `phase`: the one in front, and the next one while it rides
+/// in. The others are placed at once (the one that left goes to the back of the queue without crossing the drum).
+public func drumMoves(_ position: Int, _ phase: DrumPhase) -> Bool {
+  phase != .enter && (position == 0 || (position == 1 && phase == .slide))
+}

@@ -20,3 +20,59 @@ test("a short carousel draws each item once") {
   #expect(carouselSlot(1, index: 0, count: 2) == 1)
   #expect(carouselSlot(0, index: 0, count: 0) == none)
 }
+
+test("a drum's picture rests full bleed, shrinks into a card and holds, then slides left in depth while the next rides in") {
+  let rest = drumPose(0, .rest)
+  #expect(rest == DrumPose(x: 0.0, depth: 1.0, turn: 0.0, scale: 1.0, corner: .none))
+  #expect(drumPose(0, .shrink) == DrumPose(x: 0.0, depth: 1.0, turn: 0.0, scale: 0.82, corner: "2xl"))
+  // Leaving: a width to the left, pushed back on the drum (850 / (850 + 220)) and turned 48° towards it.
+  let leaving = drumPose(0, .slide)
+  #expect(leaving.x == -1.0)
+  #expect(leaving.turn == -48.0)
+  #expect(leaving.scale == 0.82)
+  #expect(abs(leaving.depth - 850.0 / 1070.0) < 0.000001)
+  // Riding in: in front, already card-sized; it takes over at that size, then grows back.
+  #expect(drumPose(1, .slide) == DrumPose(x: 0.0, depth: 1.0, turn: 0.0, scale: 0.8, corner: "2xl"))
+  #expect(drumPose(0, .enter) == DrumPose(x: 0.0, depth: 1.0, turn: 0.0, scale: 0.8, corner: "2xl"))
+}
+
+test("a drum's waiting pictures are a width to the right, pushed back and turned the other way") {
+  for phase in [DrumPhase.rest, .shrink, .enter] {
+    let waiting = drumPose(1, phase)
+    #expect(waiting.x == 1.0)
+    #expect(waiting.turn == 48.0)
+    #expect(waiting.scale == 0.8)
+  }
+  #expect(drumPose(3, .slide).x == 1.0)
+}
+
+test("a drum's beats go round, each as long as the original's") {
+  #expect(drumNext(.rest) == DrumPhase.shrink)
+  #expect(drumNext(.shrink) == DrumPhase.slide)
+  #expect(drumNext(.slide) == DrumPhase.enter)
+  #expect(drumNext(.enter) == DrumPhase.rest)
+  #expect(drumWait(.rest, interval: 3200.0) == 3200.0)
+  #expect(drumWait(.shrink, interval: 3200.0) == 650.0)
+  #expect(drumWait(.slide, interval: 3200.0) == 700.0)
+  #expect(drumWait(.enter, interval: 3200.0) == 20.0)
+  #expect(drumBeat(.shrink) == 450.0)
+  #expect(drumBeat(.slide) == 700.0)
+  #expect(drumBeat(.rest) == 500.0)
+}
+
+test("only the picture in front moves, and the next one while it rides in; the one that left is placed at once") {
+  #expect(drumMoves(0, .shrink))
+  #expect(drumMoves(0, .slide))
+  #expect(drumMoves(1, .slide))
+  #expect(!drumMoves(1, .shrink))
+  #expect(!drumMoves(3, .slide))
+  #expect(!drumMoves(0, .enter))
+  #expect(drumMoves(0, .rest))
+}
+
+test("a drum's places go round from the one in front") {
+  #expect(carouselPosition(2, index: 2, count: 4) == 0)
+  #expect(carouselPosition(3, index: 2, count: 4) == 1)
+  #expect(carouselPosition(0, index: 3, count: 4) == 1)
+  #expect(carouselPosition(2, index: 3, count: 4) == 3)
+}

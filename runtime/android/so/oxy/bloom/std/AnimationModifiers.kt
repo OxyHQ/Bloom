@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -115,6 +116,8 @@ fun Modifier.bloomMotion(
   key: Any? = BloomMotionAlways,
   keyframes: List<BloomKeyframes> = emptyList(),
   turn3D: so.oxy.bloom.ui.Turn3D? = null,
+  scale: Double? = null,
+  corner: androidx.compose.ui.unit.Dp? = null,
 ): Modifier {
   val scope = rememberCoroutineScope()
   val resize = remember { Resize() }
@@ -194,6 +197,19 @@ fun Modifier.bloomMotion(
       if (t != null && open() && !reduced()) turned.animateTo(target, spec(t)) else turned.snapTo(target)
     }
   }
+  // The view's own scale and corners (`.scale`, `.corner` under the timing): drawn in this layer, moved as the opacity fades.
+  val grown = remember { Animatable((scale ?: 1.0).toFloat()) }
+  LaunchedEffect(scale) {
+    val target = (scale ?: 1.0).toFloat()
+    val t = timing
+    if (t != null && open() && !reduced()) grown.animateTo(target, spec(t)) else grown.snapTo(target)
+  }
+  val rounded = remember { Animatable(corner?.value ?: 0f) }
+  LaunchedEffect(corner) {
+    val target = corner?.value ?: 0f
+    val t = timing
+    if (t != null && open() && !reduced()) rounded.animateTo(target, spec(t)) else rounded.snapTo(target)
+  }
   val sized =
     if (animation == null || key === BloomMotionAlways) this
     else this.drawWithContent {
@@ -271,9 +287,13 @@ fun Modifier.bloomMotion(
     alpha = a.coerceIn(0f, 1f)
     translationX = x * density
     translationY = y * density
-    scaleX = s
-    scaleY = s
+    scaleX = s * grown.value
+    scaleY = s * grown.value
     rotationZ = r
+    if (corner != null) {
+      shape = androidx.compose.foundation.shape.RoundedCornerShape(rounded.value.coerceAtLeast(0f).dp)
+      clip = true
+    }
     if (turn3D != null) so.oxy.bloom.ui.turnInDepth(this, turnX.value, turnY.value, rotationZ + turnZ.value, turn3D)
   }
 }

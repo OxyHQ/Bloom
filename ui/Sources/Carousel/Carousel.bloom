@@ -2,9 +2,17 @@
 // sides, dimmed; when the one in front changes, every item slides to its new place on the `restack` motion (600 ms) with its opacity. It
 // goes round: after the last comes the first. What moves it (a timer, the D-pad's `.onMoveCommand`) is the app's; the carousel only draws
 // `index`. Its items are layered (a `ZStack`), each shifted by its place: the one pattern for every app, which writes no offsets itself.
+// `style: .drum` turns one full-bleed picture to the next on a drum instead (`Drum.bloom`), by itself every `autoplay` milliseconds.
 
 /// How dim an item beside the one in front is drawn.
 let CAROUSEL_DIM: Opacity = "30"
+
+/// How a carousel draws its items: the one in front with its neighbours peeking in (`peek`), or one full-bleed picture at a time turning
+/// to the next on a drum (`drum`).
+public enum CarouselStyle: Equatable {
+  case peek
+  case drum
+}
 
 /// Where the item at `i` of `count` sits from the one in front (`index`): -1 the one before, 0 the one in front, 1 and 2 the ones after;
 /// none for the rest, which are not drawn. It goes round.
@@ -16,17 +24,35 @@ public func carouselSlot(_ i: Int, index: Int, count: Int) -> Int? {
   return none
 }
 
+/// How many places after the one in front (`index`) the item at `i` of `count` is: 0 the one in front, 1 the next, going round.
+public func carouselPosition(_ i: Int, index: Int, count: Int) -> Int {
+  if count <= 0 { return 0 }
+  return ((i - index) % count + count) % count
+}
+
 public struct Carousel: View {
   /// The items' ids, in order (each unique): what keeps an item the same view as it slides.
   let ids: [String]
-  /// The item in front.
+  /// The item in front (with `autoplay`, the one it starts from).
   let index: Int
-  /// How far apart two items' middles are, in points: the widest item and the room between two.
-  let step: Double
+  /// How far apart two items' middles are, in points: the widest item and the room between two (`peek`).
+  var step: Double = 0.0
+  /// How it draws its items.
+  var style: CarouselStyle = .peek
+  /// Every how many milliseconds a drum turns to its next picture by itself; none: it stays on `index`.
+  var autoplay: Double? = none
   /// One item, by its index in `ids`.
   let item: (Int) -> View
 
   public var body: some View {
+    if style == .drum {
+      CarouselDrum(ids: ids, index: index, autoplay: autoplay, item: item)
+    } else {
+      peek()
+    }
+  }
+
+  func peek() -> View {
     ZStack {
       for (i, id) in ids.enumerated() {
         if let at = carouselSlot(i, index: index, count: ids.count) {
@@ -40,5 +66,90 @@ public struct Carousel: View {
     }
     .frame(width: .full)
     .clipped()
+  }
+}
+
+/// `Carousel(…, style: .drum)`: one full-bleed picture at a time, turning to the next on a drum (`Drum.bloom`), by itself every
+/// `autoplay` milliseconds while it is on screen and the system's motion is not reduced. Its width is its own (`.onLayout`): the
+/// pictures waiting and leaving are a width to its sides.
+struct CarouselDrum: View {
+  let ids: [String]
+  /// The picture in front at first.
+  let index: Int
+  /// Every how many milliseconds it turns; none: it stays on `index`.
+  let autoplay: Double?
+  let item: (Int) -> View
+
+  /// The picture in front once it has turned, its beat, a count of its beats (what its moves play on), its width and whether it
+  /// is on screen.
+  @State private var front: Int? = none
+  @State private var phase: DrumPhase = .rest
+  @State private var beats: Int = 0
+  @State private var width: Double = 0.0
+  @State private var visible: Bool = true
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  /// Whether the drum turns by itself now: it has more than one picture and an interval, it is on screen, and the system's motion is
+  /// not reduced.
+  func playing() -> Bool {
+    autoplay != none && ids.count > 1 && visible && !reduceMotion
+  }
+
+  public var body: some View {
+    let shown = front ?? index
+    ZStack {
+      for (i, id) in ids.enumerated() {
+        let position = carouselPosition(i, index: shown, count: ids.count)
+        // Until the drum knows its width, the picture in front alone: the others wait a width to its right.
+        if position == 0 || width > 0.0 {
+          let pose = drumPose(position, phase)
+          let timing: Animation = drumMoves(position, phase)
+            ? .timingCurve(0.4, 0.0, 0.2, 1.0, duration: drumBeat(phase))
+            : .linear(duration: 0.0)
+          ZStack {
+            item(i)
+              .frame(width: .full, height: .full)
+              .corner(pose.corner)
+              .clipped()
+              .scale(pose.depth * pose.scale)
+              .animation(timing, beats)
+          }
+          .frame(width: .full, height: .full)
+          .rotation3DEffect(.degrees(pose.turn), axis: (x: 0, y: 1, z: 0), perspective: DRUM_PERSPECTIVE)
+          .offset(x: pose.x * width * pose.depth)
+          .animation(timing, beats)
+          .id(id)
+        }
+      }
+      if ids.count > 1 {
+        HStack(spacing: .xsPlus) {
+          for (i, id) in ids.enumerated() {
+            ZStack {}
+              .frame(width: i == shown ? DRUM_DOT_FRONT : DRUM_DOT, height: DRUM_DOT)
+              .background(.white)
+              .corner(.full)
+              .opacity(i == shown ? "90" : "45")
+              .animation(.timingCurve(0.0, 0.0, 0.2, 1.0, duration: DRUM_DOTS), shown)
+              .id(id)
+          }
+        }
+        .padding(.bottom, .lg)
+        .accessibilityHidden()
+      }
+    }
+    .alignment(.bottom)
+    .frame(width: .full, height: .full)
+    .clipped()
+    .onLayout { e in width = e.nativeEvent.layout.width }
+    .onVisible { seen in visible = seen }
+    .task(id: playing()) {
+      if !playing() { return }
+      while true {
+        do { try await sleep(for: .milliseconds(Int(drumWait(phase, interval: autoplay ?? 0.0)))) } catch { break }
+        if phase == .slide { front = ((front ?? index) + 1) % ids.count }
+        phase = drumNext(phase)
+        beats += 1
+      }
+    }
   }
 }
