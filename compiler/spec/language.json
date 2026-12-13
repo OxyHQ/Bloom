@@ -392,9 +392,10 @@
     }
   },
   "tv": {
-    "$comment": "A TV's 10-foot screen (docs/tv.mdx): focusPivot is where a page's scroll holds the row the D-pad's focus is in, a share of the scroll's length from its leading edge (a third from the top; a row keeps its focused card in view with the least scroll); overscan is the share of each side of the screen a TV may crop, the safe area's insets on a TV (5 %).",
+    "$comment": "A TV's 10-foot screen (docs/tv.mdx): focusPivot is where a page's scroll holds the row the D-pad's focus is in, a share of the scroll's length from its leading edge (a third from the top; a row keeps its focused card in view with the least scroll); overscan is the share of each side of the screen a TV may crop, the safe area's insets on a TV (5 %); partlyShown is the opacity of a section of a page the scroll's top or bottom edge cuts (a TV app's dimmed rows, 60 %).",
     "focusPivot": 0.3,
-    "overscan": 0.05
+    "overscan": 0.05,
+    "partlyShown": 0.6
   },
   "typeRamp": {
     "$comment": "<family>-<weight>: [fontSize, lineHeight, letterSpacing, fontWeight], Bloom TYPE_SCALE",

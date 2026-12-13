@@ -446,20 +446,28 @@ fun ScrollArea(
   val state = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
   if (axis == Axis.horizontal) {
     // While keys drive the app, a row keeps the focused card where it is until it would leave the row, then shows it at the edge (a TV
-    // app's row, [LocalRowBringIntoView]); its content reads the page's again.
+    // app's row, [LocalRowBringIntoView]); its content reads the page's again. Back from a card past its first returns to the first
+    // ([RowBack]).
     val outer = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+    val row = remember { RowFocus() }
+    RowBack(row, state)
     androidx.compose.runtime.CompositionLocalProvider(
       androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (LocalRowBringIntoView.current ?: outer),
     ) {
       Row(modifier.horizontalScroll(state).then(contentModifier), horizontalArrangement = Arrangement.spacedBy(spacing)) {
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outer) {
+        androidx.compose.runtime.CompositionLocalProvider(
+          androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outer,
+          LocalRowFocus provides row,
+        ) {
           content()
         }
       }
     }
   } else {
-    Column(modifier.verticalScroll(state).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
-      content()
+    // On a TV, the sections it scrolls read its box to dim the ones its edges cut ([PageViewport]).
+    val page = if (LocalTv.current) remember { PageViewport() } else null
+    Column(modifier.pageViewport(page).verticalScroll(state).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalPageViewport provides page, LocalRowFocus provides null) { content() }
     }
   }
 }
@@ -555,6 +563,8 @@ fun ScrollView(
   RecomposeProbe.hit("ScrollView")
   // The screen's chrome (the floating top toolbar and bar) keeps its room at either end of the scroll.
   val chrome = LocalChromeInsets.current
+  // On a TV, the sections it scrolls read its box to dim the ones its edges cut ([PageViewport]).
+  val page = if (LocalTv.current) remember { PageViewport() } else null
   val scrolled = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
   if (onEndReached != null) {
     val reach by rememberUpdatedState(onEndReached)
@@ -596,19 +606,22 @@ fun ScrollView(
     // A Box's layout that measures the pinned view first: its height is written as it is measured, so the content's ends keep clear of it in the
     // same pass, from the first frame (a height told after layout reached them a frame late).
     androidx.compose.ui.layout.Layout(content = {
-      Column(Modifier.fillMaxSize().then(followEnd).verticalScroll(scrolled)) {
+      Column(Modifier.fillMaxSize().then(followEnd).pageViewport(page).verticalScroll(scrolled)) {
         androidx.compose.foundation.layout.Spacer(
           Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + chrome.topReservePx() + if (insetEdge == InsetEdge.top) room() else 0 },
         )
         // The screen's large title (`.titleDisplay(.large)`), its first row, when this scroll speaks for the screen.
         LargeTitleRow(LocalScreenScroll.current?.offset === offset)
         // The box's height is the floor of the content's: the constraint says it, nothing is measured after the fact.
-        Column(
-          Modifier.fillMaxWidth().then(if (contentGrows) Modifier.weight(1f, fill = true) else Modifier).then(contentModifier),
-          verticalArrangement = Arrangement.spacedBy(contentSpacing),
-          horizontalAlignment = across,
-          content = content,
-        )
+        // On a TV, the sections it scrolls read its box ([PageViewport]); a row around the scroll is not theirs.
+        androidx.compose.runtime.CompositionLocalProvider(LocalPageViewport provides page, LocalRowFocus provides null) {
+          Column(
+            Modifier.fillMaxWidth().then(if (contentGrows) Modifier.weight(1f, fill = true) else Modifier).then(contentModifier),
+            verticalArrangement = Arrangement.spacedBy(contentSpacing),
+            horizontalAlignment = across,
+            content = content,
+          )
+        }
         androidx.compose.foundation.layout.Spacer(
           Modifier.heightFrom { chrome.footPx(this) + if (insetEdge == InsetEdge.bottom) room() else 0 },
         )

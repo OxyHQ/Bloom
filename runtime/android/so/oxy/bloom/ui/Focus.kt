@@ -40,7 +40,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.focus.FocusRequesterModifierNode
+import androidx.compose.ui.focus.requestFocus
 import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
@@ -72,7 +77,105 @@ fun Modifier.bloomFocusable(enabled: Boolean = true): Modifier =
 @OptIn(ExperimentalComposeUiApi::class)
 fun Modifier.bloomFocusSection(): Modifier = composed {
   val section = remember { FocusSection() }
-  this.then(FocusSectionElement(section)).focusRestorer(section.preferred ?: FocusRequester.Default).focusGroup()
+  // On a TV, a section only partly inside the page's scroll is dimmed ([PartlyShownNode]).
+  val page = LocalPageViewport.current
+  this.then(FocusSectionElement(section))
+    .then(if (page != null) PartlyShownElement(page) else Modifier)
+    .focusRestorer(section.preferred ?: FocusRequester.Default)
+    .focusGroup()
+}
+
+/**
+ * The part of a page that shows, as a TV reads it to dim the sections cut by its edges: the box of the page's vertical scroll
+ * (`ScrollView`, `ScrollArea` along `.vertical`), provided to what it scrolls inside the TV host only ([LocalPageViewport]).
+ */
+internal class PageViewport {
+  var box: androidx.compose.ui.layout.LayoutCoordinates? = null
+}
+
+/** The page's scroll a view is drawn in, inside the TV host; none elsewhere (a phone dims nothing). */
+internal val LocalPageViewport = androidx.compose.runtime.staticCompositionLocalOf<PageViewport?> { null }
+
+/** A vertical scroll's box as its content's [PageViewport] (before the scroll in its chain: the box that shows, not the content). */
+internal fun Modifier.pageViewport(page: PageViewport?): Modifier =
+  if (page == null) this else this.onPlaced { page.box = it }
+
+private data class PartlyShownElement(val page: PageViewport) : ModifierNodeElement<PartlyShownNode>() {
+  override fun create() = PartlyShownNode(page)
+  override fun update(node: PartlyShownNode) {
+    node.page = page
+  }
+}
+
+/**
+ * A section (a shelf of a TV's page) cut by the top or the bottom of the page's scroll is drawn at [TvScreen.partlyShown] (a TV
+ * app's: the rows that only partly show are dimmed, title and cards alike), back to whole once it shows whole or holds the focus, on
+ * the `fade` motion. Only the page's height counts: a row's cards run past its right edge as they always do.
+ */
+private class PartlyShownNode(var page: PageViewport) :
+  Modifier.Node(), LayoutModifierNode, androidx.compose.ui.node.GlobalPositionAwareModifierNode, FocusEventModifierNode {
+  private val shown = Animatable(1f)
+  private var cut = false
+  private var holds = false
+
+  override fun onGloballyPositioned(coordinates: androidx.compose.ui.layout.LayoutCoordinates) {
+    val box = page.box?.takeIf { it.isAttached } ?: return
+    if (!coordinates.isAttached) return
+    val bounds = box.localBoundingBoxOf(coordinates, clipBounds = false)
+    val height = box.size.height.toFloat()
+    cut = (bounds.top < 0f && bounds.bottom > 0f) || (bounds.top < height && bounds.bottom > height)
+    show()
+  }
+
+  override fun onFocusEvent(focusState: FocusState) {
+    holds = focusState.hasFocus
+    show()
+  }
+
+  private fun show() {
+    if (!isAttached) return
+    val target = if (cut && !holds) TvScreen.partlyShown else 1f
+    if (shown.targetValue == target) return
+    coroutineScope.launch { shown.animateTo(target, TvMotion.fade) }
+  }
+
+  override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+    val placeable = measurable.measure(constraints)
+    return layout(placeable.width, placeable.height) { placeable.placeWithLayer(0, 0) { alpha = shown.value } }
+  }
+}
+
+/**
+ * A row's cards as Back sees them (`ScrollArea(…).axis(.horizontal)`, `docs/tv.mdx` §2): every view the D-pad can focus drawn in it
+ * ([FocusLookNode] joins the row it is drawn in) and the one the focus is on.
+ */
+internal class RowFocus {
+  val cards = mutableListOf<FocusLookNode>()
+  var focused by mutableStateOf<FocusLookNode?>(null)
+
+  /** The row's first card: the one nearest its leading edge, wherever the row has scrolled to. */
+  fun first(rtl: Boolean): FocusLookNode? = cards.filter { it.isAttached }.minByOrNull { it.leading(rtl) }
+}
+
+/** The row a view is drawn in; none outside a row. */
+internal val LocalRowFocus = androidx.compose.runtime.staticCompositionLocalOf<RowFocus?> { null }
+
+/**
+ * A row's Back while keys drive the app (a TV app's): with the focus on a card past the row's first, Back returns it to the first
+ * card and the row to its start; on the first card, Back is the screen's ([BloomTvHost]'s: the focus to the rail). Its own
+ * composable, so a move along the row recomposes only it.
+ */
+@androidx.compose.runtime.Composable @androidx.compose.ui.UiComposable
+internal fun RowBack(row: RowFocus, scroll: androidx.compose.foundation.ScrollState) {
+  val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+  val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+  val focused = row.focused
+  val scope = androidx.compose.runtime.rememberCoroutineScope()
+  BackHandler(enabled = keys && LocalBackInFront.current && focused != null && focused !== row.first(rtl)) {
+    val first = row.first(rtl) ?: return@BackHandler
+    first.requestFocus()
+    scope.launch { scroll.animateScrollTo(0) }
+  }
 }
 
 /**
@@ -349,11 +452,35 @@ private data class FocusLookElement(val corner: Dp, val cornerSide: CornerSide, 
   }
 }
 
-private class FocusLookNode(var corner: Dp, var cornerSide: CornerSide, var ring: Color) :
-  Modifier.Node(), FocusEventModifierNode, LayoutModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {
-  // A focusable view drawn in a screen: the screen, if it waits for one to take the focus, takes it now.
+internal class FocusLookNode(var corner: Dp, var cornerSide: CornerSide, var ring: Color) :
+  Modifier.Node(),
+  FocusEventModifierNode,
+  FocusRequesterModifierNode,
+  LayoutModifierNode,
+  DrawModifierNode,
+  CompositionLocalConsumerModifierNode {
+  /** The row it is a card of ([RowFocus]), none outside a row. */
+  private var row: RowFocus? = null
+
+  // A focusable view drawn in a screen: the screen, if it waits for one to take the focus, takes it now. In a row, it is one of its cards.
   override fun onAttach() {
     currentValueOf(LocalScreenFocus)?.join()
+    row = currentValueOf(LocalRowFocus)?.also { it.cards.add(this) }
+  }
+
+  override fun onDetach() {
+    row?.let {
+      it.cards.remove(this)
+      if (it.focused === this) it.focused = null
+    }
+    row = null
+  }
+
+  /** Where it starts along its row, in the window: its left edge, its right one (negated) right to left, so the least is the first. */
+  fun leading(rtl: Boolean): Float {
+    val box = requireLayoutCoordinates().takeIf { it.isAttached } ?: return Float.MAX_VALUE
+    val x = box.positionInRoot().x
+    return if (rtl) -(x + box.size.width) else x
   }
 
   /** 0 at rest, 1 focused: the growth and the ring's opacity, on the `select` spring. */
@@ -365,6 +492,7 @@ private class FocusLookNode(var corner: Dp, var cornerSide: CornerSide, var ring
     val on = focusState.isFocused && currentValueOf(LocalInputModeManager).inputMode == InputMode.Keyboard
     if (on == focused) return
     focused = on
+    row?.let { if (on) it.focused = this else if (it.focused === this) it.focused = null }
     coroutineScope.launch {
       shown.animateTo(if (on) 1f else 0f, spring(dampingRatio = FocusLook.dampingRatio, stiffness = FocusLook.stiffness))
     }
