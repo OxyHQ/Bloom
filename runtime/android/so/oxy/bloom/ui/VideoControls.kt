@@ -541,6 +541,9 @@ internal fun VideoControlsLayer(
     .focusRequester(picture)
     .onKeyEvent { event ->
       val code = event.nativeKeyEvent.keyCode
+      // Back is the activity's (the controls' back handler hides them, then the stack pops): never a key that shows the controls, which
+      // would turn the handler on between the key's down and its up and keep Back from ever leaving.
+      if (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) return@onKeyEvent false
       if (!onPicture && shown && code == android.view.KeyEvent.KEYCODE_DPAD_UP) {
         if (event.type == KeyEventType.KeyDown) runCatching { picture.requestFocus() }
         return@onKeyEvent true

@@ -60,3 +60,24 @@ fn a_press_wears_the_focus_look_outside_its_corner() {
     let press = kotlin.find(".bloomOnPress(").expect("the press");
     assert!(look < press && press < corner, "{kotlin}");
 }
+
+/// A screen of a stack in front always has the focus (`screenFocus`, `Focus.kt`): coming back, the view it left; pushed, its
+/// `.defaultFocus()` or, without one, its first view, as soon as a focusable view joins it, so a page with the rail hidden (a player, a
+/// channel) is never left with nothing the D-pad can move.
+#[test]
+fn a_screen_in_front_always_takes_the_focus() {
+    let focus = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../runtime/android/so/oxy/bloom/ui/Focus.kt"),
+    )
+    .expect("Focus.kt");
+    let screen = &focus[focus.find("internal fun Modifier.screenFocus").expect("screenFocus")..];
+    assert!(screen.contains("LaunchedEffect(inFront, keys)"), "{screen}");
+    // No timer: with nothing focusable yet, the screen waits for a focusable view to join it (`FocusLookNode`, a Button), then enters.
+    assert!(screen.contains("snapshotFlow { state.joined }.first { it != joined }"), "{screen}");
+    assert!(!screen.contains("delay("), "{screen}");
+    assert!(focus.contains("currentValueOf(LocalScreenFocus)?.join()"), "{focus}");
+    assert!(screen.contains("runCatching { requester.requestFocus() }"), "{screen}");
+    // The TV host lets that request in before the first key, as it lets a starting `.defaultFocus()` in.
+    assert!(screen.contains("BloomFocusStart.taking = true"), "{screen}");
+}

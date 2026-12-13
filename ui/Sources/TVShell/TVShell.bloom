@@ -7,10 +7,15 @@
 
 import Sidebar
 
-/// The closed rail's width past the safe area, in points: a destination's Button (48) and the room either side of it.
-public let TV_RAIL_BAR = 64.0
-/// The open rail's width past the safe area, in points: room for a destination's glyph and name.
+/// The rail's content from the screen's leading edge, in points: its keyline, a TV app's (its surface runs to the edge).
+public let TV_RAIL_INSET = 24.0
+/// The closed rail's width past its keyline, in points: the mark, a destination's Button (48) and the room either side of them.
+public let TV_RAIL_BAR = 72.0
+/// The open rail's width past its keyline, in points: room for a destination's glyph and name.
 public let TV_RAIL_DRAWER = 216.0
+/// The mark of the destination in front while the rail is closed, in points.
+public let TV_RAIL_MARK = 3.0
+public let TV_RAIL_MARK_HEIGHT = 18.0
 
 /// A destination of the TV's rail: Bloom's Button with its glyph, and its name beside it while the rail is open. Plain, as a TV's rail
 /// is: the destination in front in the foreground's ink with the selected wash while the rail is open, the others muted; the D-pad's
@@ -24,22 +29,32 @@ public struct TVRailItem: View {
   public var body: some View {
     // One Button whether the rail is open or not, its name added inside it: the view the D-pad's focus is on stays the same view as the
     // rail opens around it (two Buttons, one for each state, dropped the focus the moment it arrived).
-    Button(
-      HStack(alignment: .center, spacing: .md) {
-        SidebarGlyph(item: item, selected: selected, side: 20.0, avatarSize: sidebarAvatarSizes.avatarSize.md, size: .md)
-        if open {
-          Text(item.label).lines(1)
+    HStack(alignment: .center, spacing: .xs) {
+      // The destination in front, closed: a short bar in the accent at its leading side, a TV app's mark.
+      VStack(alignment: .center, spacing: .none) {}
+        .frame(width: TV_RAIL_MARK, height: TV_RAIL_MARK_HEIGHT)
+        .background(.primary)
+        .corner(.full)
+        .opacity(selected && !open ? .opaque : .transparent)
+      Button(
+        HStack(alignment: .center, spacing: .md) {
+          SidebarGlyph(item: item, selected: selected, side: 20.0, avatarSize: sidebarAvatarSizes.avatarSize.md, size: .md)
+          if open {
+            Text(item.label).lines(1)
+          }
         }
-      },
-    )
-    .style(.plain)
-    // As wide as its glyph and name, never across the drawer: right from any destination finds the page past the drawer's edge.
-    .shape(open ? .rounded : .circle)
-    .selected(open && selected)
-    .foreground(selected ? .foreground : .muted)
-    .label(item.label)
-    .accessibilityState(selected: selected)
-    .onPress { onPress() }
+        .frame(width: open ? .full : .auto),
+      )
+      .style(.plain)
+      // Open, a row across the drawer (its glyph and name at the leading side); closed, the glyph in a circle.
+      .shape(open ? .rounded : .circle)
+      .fullWidth(open)
+      .selected(open && selected)
+      .foreground(selected ? .foreground : .muted)
+      .label(item.label)
+      .accessibilityState(selected: selected)
+      .onPress { onPress() }
+    }
   }
 }
 
@@ -57,7 +72,6 @@ public struct TVRail: View {
   public var onNavigate: (String) -> Unit = { _ in }
   /// Whether the D-pad's focus is in the rail.
   public var onFocus: (Bool) -> Unit = { _ in }
-  @Environment(\.safeAreaInsets) private var safeArea
 
   /// A destination pressed: its page in front, and the drawer closed over it (the focus stays on the destination until a key moves it).
   func press(_ item: SidebarNavItem) {
@@ -86,9 +100,14 @@ public struct TVRail: View {
     }
     .padding(.horizontal, .sm)
     .safeAreaPadding(.vertical)
-    .padding(.leading, safeArea.leading)
-    .frame(width: safeArea.leading + (open ? TV_RAIL_DRAWER : TV_RAIL_BAR), height: .full)
+    // Its glyphs and names at the rail's keyline, a TV app's: the rail's surface runs to the screen's edge, its content set in from it.
+    .padding(.leading, TV_RAIL_INSET)
+    .frame(width: TV_RAIL_INSET + (open ? TV_RAIL_DRAWER : TV_RAIL_BAR), height: .full)
+    // One rail that grows into the drawer: its width on Bloom's `expand` motion, the names it reveals as it grows, clipped to it, the
+    // glyphs where they are; closing reverses it. The page under it is left where it is.
+    .clipped()
     .background(open ? .surfaceFill : .page)
+    .animation(.expand, open)
     .focusSection()
     .onFocusChange { focused in onFocus(focused) }
   }
@@ -109,7 +128,6 @@ public struct TVShell: View {
   /// The page in front.
   public let main: View
   @State private var open = false
-  @Environment(\.safeAreaInsets) private var safeArea
 
   public var body: some View {
     ZStack {
@@ -120,7 +138,7 @@ public struct TVShell: View {
         .defaultFocus()
         // Past the closed rail, outside the page's section: the section's box starts where the page does, so a move right from the
         // rail (open over the page, or closed) finds it.
-        .padding(.leading, rail ? safeArea.leading + TV_RAIL_BAR : 0.0)
+        .padding(.leading, rail ? TV_RAIL_INSET + TV_RAIL_BAR : 0.0)
         // Under the open rail the page is dimmed, where it is.
         .opacity(open ? "40" : .opaque)
       // Always drawn, out of the way while the page is the whole screen: the rail keeps where its focus was.

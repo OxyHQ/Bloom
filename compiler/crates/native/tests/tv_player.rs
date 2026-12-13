@@ -48,6 +48,10 @@ fn the_remotes_keys_are_the_players() {
     assert!(controls.contains("RemoteAction.back -> seekTo(player.currentTime - SKIP_SECONDS)"));
     // Back hides the controls first; the picture takes the focus as the player is drawn and as they hide.
     assert!(controls.contains("BackHandler(enabled = shown && LocalBackInFront.current) { shown = false }"));
+    // Back is never a key that shows the controls: shown on its down, their handler would take its up, and Back would never leave.
+    assert!(controls.contains(
+        "if (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) return@onKeyEvent false"
+    ));
     assert!(
         controls.contains("LaunchedEffect(shown) { if (!shown) runCatching { picture.requestFocus() } }")
     );

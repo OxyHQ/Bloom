@@ -2202,6 +2202,12 @@ fun Button(
   val keys = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard
   val focusedState = remember { androidx.compose.runtime.mutableStateOf(false) }
   val keyFocus = keys && focusedState.value
+  // A Button drawn in a screen joins it: a screen waiting for a focusable view takes the focus (`screenFocus`).
+  val screen = LocalScreenFocus.current
+  androidx.compose.runtime.DisposableEffect(screen) {
+    screen?.join()
+    onDispose {}
+  }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
     named.then(geometry).then(material).then(if (on && glassy(style)) Modifier.background(bg, outline) else Modifier)
