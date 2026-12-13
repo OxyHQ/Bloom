@@ -288,3 +288,98 @@ it("lights its own card with Alia's light, never the column round it (the sugges
     dispose();
   }
 });
+
+describe('Enter in the composer', () => {
+  it('sends with a physical keyboard, never with Shift, another modifier or mid-composition, and never on a touch keyboard', () => {
+    const { composerEnterSends } = jest.requireActual(
+      '../composer',
+    ) as typeof import('../composer');
+    expect(composerEnterSends({ key: 'Enter' }, true)).toBe(true);
+    expect(composerEnterSends({ key: 'Enter', shiftKey: true }, true)).toBe(false);
+    expect(composerEnterSends({ key: 'Enter', altKey: true }, true)).toBe(false);
+    expect(composerEnterSends({ key: 'Enter', ctrlKey: true }, true)).toBe(false);
+    expect(composerEnterSends({ key: 'Enter', metaKey: true }, true)).toBe(false);
+    expect(composerEnterSends({ key: 'Enter', isComposing: true }, true)).toBe(false);
+    expect(composerEnterSends({ key: 'Enter', keyCode: 229 }, true)).toBe(false);
+    expect(composerEnterSends({ key: 'a' }, true)).toBe(false);
+    // A touch device's Return is a new line: the send button sends.
+    expect(composerEnterSends({ key: 'Enter' }, false)).toBe(false);
+  });
+
+  it('sends the field once on Enter, keeps Shift+Enter a new line, and sends nothing empty or while busy', async () => {
+    const [draft, write] = $signal('');
+    const [busy, setBusy] = $signal(false);
+    const send = jest.fn();
+    const fine = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(pointer: fine)',
+    })) as unknown as typeof window.matchMedia;
+    const dispose = mount(
+      () =>
+        m$onSubmit(
+          Composer(
+            [draft, write],
+            $r(() => ({ busy: busy() })),
+          ),
+          send,
+        ),
+      document.body,
+    );
+    try {
+      await Promise.resolve();
+      const input = document.querySelector('textarea')!;
+      const enter = (init: KeyboardEventInit) => {
+        const event = new KeyboardEvent('keydown', {
+          key: 'Enter',
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        });
+        input.dispatchEvent(event);
+        return event;
+      };
+      expect(enter({}).defaultPrevented).toBe(true);
+      expect(send).not.toHaveBeenCalled();
+      input.value = 'hola';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const shifted = enter({ shiftKey: true });
+      expect(shifted.defaultPrevented).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+      const composing = enter({ isComposing: true });
+      expect(composing.defaultPrevented).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+      expect(enter({}).defaultPrevented).toBe(true);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith('hola');
+      setBusy(true);
+      enter({});
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      dispose();
+      window.matchMedia = fine;
+      document.body.replaceChildren();
+    }
+  });
+
+  it('keeps Return a new line on a touch keyboard', async () => {
+    const [draft, write] = $signal('hola');
+    const send = jest.fn();
+    const fine = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query !== '(pointer: fine)',
+    })) as unknown as typeof window.matchMedia;
+    const dispose = mount(() => m$onSubmit(Composer([draft, write]), send), document.body);
+    try {
+      await Promise.resolve();
+      const input = document.querySelector('textarea')!;
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      input.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+      window.matchMedia = fine;
+      document.body.replaceChildren();
+    }
+  });
+});

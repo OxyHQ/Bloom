@@ -44,6 +44,36 @@ const CHAT_ALIASES: Readonly<Record<string, string>> = {
   onMicrophone: 'onMicPress',
 };
 
+/** What a key in the composer's field is, as `composerEnterSends` reads it. */
+export interface ComposerKey {
+  readonly key: string;
+  readonly shiftKey?: boolean;
+  readonly altKey?: boolean;
+  readonly ctrlKey?: boolean;
+  readonly metaKey?: boolean;
+  readonly isComposing?: boolean;
+  readonly keyCode?: number;
+}
+
+/**
+ * Whether Enter in the composer's field sends: with a physical keyboard (a fine pointer: a desktop, a laptop, a tablet with its
+ * keyboard and trackpad) Enter sends and Shift+Enter (or any other modifier) is a new line; an input method's composition never
+ * sends while it composes (`isComposing`, the 229 key code of the keys it holds); on a touch device (a coarse pointer) the on-screen
+ * keyboard's Return is a new line and the send button sends, as every phone's messaging app does.
+ */
+export function composerEnterSends(event: ComposerKey, finePointer: boolean): boolean {
+  if (event.key !== 'Enter') return false;
+  if (event.isComposing || event.keyCode === 229) return false;
+  if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false;
+  return finePointer;
+}
+
+/** Whether the page is used with a fine pointer (a mouse or a trackpad) rather than a finger: the composer's Enter sends there. */
+function hasFinePointer(view: Window | null): boolean {
+  const query = view?.matchMedia?.('(pointer: fine)');
+  return query ? query.matches : true;
+}
+
 /** Bind a public Composer to the standalone view. Only the option that changes invalidates its
  * consumers. The editable textarea keeps its native selection when text and options are updated. */
 export function Composer(
@@ -76,6 +106,30 @@ export function Composer(
   const override = <K extends keyof Options>(key: K, value: Value<Options[K]>) => {
     setOverrides({ ...overrides(), [key]: value });
   };
+  // Enter in the field (`composerEnterSends`): sends what the send button would, when it would (something to send, not busy, not
+  // disabled); a new line otherwise only where the platform's Return is one (a touch keyboard, Shift+Enter).
+  root.addEventListener(
+    'keydown',
+    (event) => {
+      const field = event.target;
+      if (
+        !(field instanceof HTMLTextAreaElement) ||
+        !root.contains(field) ||
+        event.defaultPrevented
+      )
+        return;
+      if (!composerEnterSends(event, hasFinePointer(root.ownerDocument.defaultView))) return;
+      event.preventDefault();
+      const send = read('onSubmit');
+      const tiles = read('attachments');
+      const text = field.value;
+      if (!send || read('busy') || read('disabled')) return;
+      if (text.trim().length === 0 && !(tiles && tiles.length > 0)) return;
+      send(text);
+      // In the capture phase: the field stops its keys from reaching what is around it.
+    },
+    true,
+  );
   root.$own = {
     layout: (v: Value<string>) => override('layout', v),
     expandOnFocus: (v: Value<boolean>) => override('expandOnFocus', v),
