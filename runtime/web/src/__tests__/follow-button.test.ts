@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe('FollowButton', () => {
-  it('is a subtle accent switch at sm whose press writes the opposite and never reaches the row', async () => {
+  it('is a solid tertiary (action) switch at sm whose press writes the opposite and never reaches the row', async () => {
     const [following, setFollowing] = $signal(false);
     let rowPresses = 0;
     const button = draw(() =>
@@ -37,8 +37,8 @@ describe('FollowButton', () => {
     );
     expect(button.getAttribute('role')).toBe('switch');
     expect(button.getAttribute('aria-checked')).toBe('false');
-    expect(button.classList.contains('bl-button-subtle')).toBe(true);
-    expect(button.classList.contains('bl-tone-accent')).toBe(true);
+    expect(button.classList.contains('bl-button-solid')).toBe(true);
+    expect(button.classList.contains('bl-tone-action')).toBe(true);
     expect(button.classList.contains('bl-button-sm')).toBe(true);
     expect([...button.querySelectorAll('.bl-follow-label')].map((l) => l.textContent)).toEqual([
       'Follow',
@@ -57,8 +57,8 @@ describe('FollowButton', () => {
     expect(button.classList.contains('bl-pressed')).toBe(false);
     setFollowing(false);
     await settle();
-    expect(button.classList.contains('bl-button-subtle')).toBe(true);
-    expect(button.classList.contains('bl-tone-accent')).toBe(true);
+    expect(button.classList.contains('bl-button-solid')).toBe(true);
+    expect(button.classList.contains('bl-tone-action')).toBe(true);
     setFollowing(true);
     await settle();
     expect(button.getAttribute('aria-label')).toBe('Following');

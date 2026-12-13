@@ -3022,8 +3022,8 @@ fun EdgeScrim(edge: Edge = Edge.top, color: Color = Colors.surfaceFill, modifier
 /**
  * `FollowButton($following, { label:, followingLabel: })` (Bloom's `media-header` FollowButton):
  * Bloom's one [Button] as a toggle whose label slides from [label] to [followingLabel], 8 points
- * and a fade over 180 ms. It is `subtle` and `accent` by default (the glass base in the theme's
- * soft tint), at `sm`, its label semibold (the Button's own `.weight`, the old kit's
+ * and a fade over 180 ms. It is `solid` and `action` by default (the glass base in the theme's
+ * tertiary, its label the tertiary's own ink), at `sm`, its label semibold (the Button's own `.weight`, the old kit's
  * `FollowLabel`); every size, shape, base and the label's type are the Button's, and while
  * [following] it is the neutral glass. A press writes the binding's opposite; a disabled or loading one takes no
  * press. Its label is the longer word's width, so it does not jump as it toggles.
@@ -3036,8 +3036,8 @@ fun FollowButton(
   accessibilityLabel: String? = null,
   accessibilityHint: String? = null,
   disabled: Boolean = false,
-  style: ButtonStyle = ButtonStyle.subtle,
-  tint: Tone = Tone.accent,
+  style: ButtonStyle = ButtonStyle.solid,
+  tint: Tone = Tone.action,
   size: FollowButtonSize = FollowButtonSize.sm,
   loading: Boolean = false,
   modifier: Modifier = Modifier,
