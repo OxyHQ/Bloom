@@ -510,7 +510,7 @@ struct Emitter<'a> {
     /// closure's) draws `v`, then returns.
     view_fn: bool,
     /// Emitting a view's composable (its body and its members): a `Task { }` launches on the
-    /// view's `rememberCoroutineScope()`; anywhere else on the runtime's detached scope.
+    /// view's handler scope (`rememberBloomScope()`, which the view leaving does not cancel); anywhere else on the runtime's detached scope.
     in_view: bool,
     /// Inside an `async let`'s structured scope (`coroutineScope`): a later one joins it.
     async_scope: bool,
@@ -4963,8 +4963,8 @@ impl<'a> Emitter<'a> {
         text
     }
 
-    /// Where a `Task { }` launches: the view's `rememberCoroutineScope()` (cancelled when the view
-    /// leaves) inside a view, else `bloomDetachedTasks`, the runtime's scope for work no view owns
+    /// Where a `Task { }` launches: the view's `rememberBloomScope()` (a handler's work completes after the view
+    /// leaves, as the language says) inside a view, else `bloomDetachedTasks`, the runtime's scope for work no view owns
     /// (a plain function's fire-and-forget request).
     fn task_scope(&mut self) -> &'static str {
         if self.in_view {
