@@ -1,6 +1,7 @@
 // Bloom (stdlib/Bloom/Viewport.bloom): the size class of the window the app is drawn in. A window 600 points wide or more is regular
 // (a touch screen is the only pointer, so the width decides, as on Android), 1024 or more wide. Observed: a view that reads it is drawn
-// again when the window crosses (a rotation, Split View, Stage Manager).
+// again when the window crosses (a rotation, Split View, Stage Manager). `tv` is a TV driven by a remote from across the room
+// (docs/tv.mdx): Apple TV (tvOS), never an iPhone, an iPad or a Mac.
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -15,6 +16,8 @@ import Observation
   public private(set) var regular: Bool = Viewport.width() >= 600
   /// A window at least 1024 points wide: room for panels side by side.
   public private(set) var wide: Bool = Viewport.width() >= 1024
+  /// A TV (Apple TV): the remote drives the app from across the room. A device never changes it.
+  public let tv: Bool = Viewport.isTV()
   /// Moves whenever the window's width changes, so a view that asked `fits` is drawn again.
   private var crossings: Int = 0
 
@@ -43,6 +46,17 @@ import Observation
     return scenes.first.map { Double($0.screen.bounds.width) } ?? 390
     #else
     return 390
+    #endif
+  }
+
+  /// Whether the device is a TV (tvOS, or a UIKit idiom of `.tv`).
+  static func isTV() -> Bool {
+    #if os(tvOS)
+    return true
+    #elseif canImport(UIKit)
+    return UIDevice.current.userInterfaceIdiom == .tv
+    #else
+    return false
     #endif
   }
 
