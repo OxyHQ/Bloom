@@ -2,7 +2,9 @@
 // plain data, as there; the views that record, filter and place what the app draws are BloomUI's (`Nodes/MediaRender.swift`).
 //
 // On iOS the files are not made yet: `probe`, `compose`, `boomerang`, `join` and `transcode` answer none, as the web's `boomerang` and `join` do,
-// so an editor keeps the media it has (a story shares its picture unbaked).
+// so an editor keeps the media it has (a story shares its picture unbaked). A render's `onProgress` is heard on its caller's actor, as
+// every progress of the runtime is (`HTTPClient.putRange`, `Documents.fetch`): a function of the app's that is no actor's hands its
+// own closure on with nothing sent.
 import Foundation
 
 /// A colour matrix: four rows (red, green, blue, alpha out) of five numbers (the red, green, blue and alpha in, and an offset from 0
@@ -164,20 +166,24 @@ public enum MediaRender {
     ground: [String] = ["#000000"],
     filter: ColorMatrix = .identity,
     overlay: BloomURL? = nil,
-    onProgress: @escaping @MainActor (Double) -> Void = { _ in }
+    onProgress: @escaping (Double) -> Void = { _ in },
+    isolation: isolated (any Actor)? = #isolation
   ) async -> RenderedMedia? { nil }
 
   /// A boomerang of the video at `url`: its first `seconds` forwards then backwards, `loops` times.
   public static func boomerang(_ url: BloomURL, seconds: Double = 1, loops: Int = 3) async -> RenderedMedia? { nil }
 
   /// `clips` one after another as one video.
-  public static func join(_ clips: [MediaClip], onProgress: @escaping @MainActor (Double) -> Void = { _ in }) async -> RenderedMedia? { nil }
+  public static func join(
+    _ clips: [MediaClip], onProgress: @escaping (Double) -> Void = { _ in }, isolation: isolated (any Actor)? = #isolation
+  ) async -> RenderedMedia? { nil }
 
   /// The video at `url` encoded again for an upload, its short side at most `maxShortSide`, at about `bitrate` bits a second.
   public static func transcode(
     _ url: BloomURL,
     maxShortSide: Int,
     bitrate: Int,
-    onProgress: @escaping @MainActor (Double) -> Void = { _ in }
+    onProgress: @escaping (Double) -> Void = { _ in },
+    isolation: isolated (any Actor)? = #isolation
   ) async -> RenderedMedia? { nil }
 }
