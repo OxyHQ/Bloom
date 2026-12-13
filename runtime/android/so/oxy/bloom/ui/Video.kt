@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
@@ -25,6 +26,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1051,8 +1053,26 @@ fun Video(
   onNextVideo: (() -> Unit)? = null,
   playerActions: List<VideoAction>? = null,
   onPlayerAction: ((Long) -> Unit)? = null,
+  playerShelf: (@Composable () -> Unit)? = null,
 ) {
   val context = LocalContext.current
+  // The queue's previous and next as a vertical pager (`docs/tv.mdx` §4): the way the last one asked went (-1 up to the previous, 1 down to
+  // the next), so the source the app gives next comes in from that side. Every caller (the remote, the media session, picture in picture)
+  // asks through these.
+  var turning by remember { mutableIntStateOf(0) }
+  @Suppress("NAME_SHADOWING")
+  val onPreviousVideo = onPreviousVideo?.let { go -> { turning = -1; go() } }
+  @Suppress("NAME_SHADOWING")
+  val onNextVideo = onNextVideo?.let { go -> { turning = 1; go() } }
+  // A new source after a turn slides in from its side, over the screen's height, as a TV app's vertical pager does; any other comes in place.
+  val tv = LocalTv.current
+  val slide = remember(player) { androidx.compose.animation.core.Animatable(if (tv) turning.toFloat() else 0f) }
+  LaunchedEffect(player) {
+    turning = 0
+    if (slide.value != 0f) {
+      slide.animateTo(0f, androidx.compose.animation.core.tween(VIDEO_PAGE_MS, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+    }
+  }
   val slot = remember(player) { VideoSlot(player) }
   // `.muted()` and `.loops()`: the player's, when the view says (an app's player keeps its own otherwise).
   if (muted != null && player.isMuted != muted) player.isMuted = muted
@@ -1225,28 +1245,31 @@ fun Video(
   shared.cover = slot.fit == ContentFit.cover
   // Clipped: a covering picture is scaled past the box (the TextureView's transform).
   Box(modifier.sharedMedia(shared).then(watch).videoShape(slot.ratio).clipToBounds().then(placed).then(pipPlace)) {
-    if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
-    val bridge = slot.bridge
-    if (!slot.firstFrame && bridge != null) {
-      // The frame the view it came from showed, until the decoder draws here: the same picture, never the poster.
-      androidx.compose.foundation.Image(
-        bridge, null, Modifier.fillMaxSize(),
-        contentScale = if (slot.fit == ContentFit.contain) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop,
-      )
-    } else if (poster != null && !slot.firstFrame) {
-      BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false, placeholder = false)
-    }
-    // The caption showing, over the foot of the picture (above the controls' toolbar); the app's to draw with `.onCaption`.
-    if (slot.cue.isNotEmpty() && !drawsCaptions) VideoCue(slot.cue, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
-    if (drawn && !fullscreen) {
-      VideoControlsLayer(
-        player, slot, labels, fullscreen = false, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize(),
-        chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,
-        endScreen = endScreen, onEndScreen = onEndScreen, remote = remote, onPrevious = onPreviousVideo, onNext = onNextVideo,
-        actions = playerActions.orEmpty(), onAction = onPlayerAction,
-      )
-    } else if (!drawn && slot.failed) {
-      VideoUnavailable(videoWords(labels), retry = null, modifier = Modifier.fillMaxSize())
+    // The picture and its controls, which a turn of the pager slides in.
+    Box(Modifier.fillMaxSize().graphicsLayer { translationY = slide.value * size.height }) {
+      if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
+      val bridge = slot.bridge
+      if (!slot.firstFrame && bridge != null) {
+        // The frame the view it came from showed, until the decoder draws here: the same picture, never the poster.
+        androidx.compose.foundation.Image(
+          bridge, null, Modifier.fillMaxSize(),
+          contentScale = if (slot.fit == ContentFit.contain) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop,
+        )
+      } else if (poster != null && !slot.firstFrame) {
+        BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false, placeholder = false)
+      }
+      // The caption showing, over the foot of the picture (above the controls' toolbar); the app's to draw with `.onCaption`.
+      if (slot.cue.isNotEmpty() && !drawsCaptions) VideoCue(slot.cue, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+      if (drawn && !fullscreen) {
+        VideoControlsLayer(
+          player, slot, labels, fullscreen = false, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize(),
+          chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,
+          endScreen = endScreen, onEndScreen = onEndScreen, remote = remote, onPrevious = onPreviousVideo, onNext = onNextVideo,
+          actions = playerActions.orEmpty(), onAction = onPlayerAction, shelf = playerShelf,
+        )
+      } else if (!drawn && slot.failed) {
+        VideoUnavailable(videoWords(labels), retry = null, modifier = Modifier.fillMaxSize())
+      }
     }
   }
   if (fullscreen) {
@@ -1294,6 +1317,7 @@ fun Video(
   onNextVideo: (() -> Unit)? = null,
   playerActions: List<VideoAction>? = null,
   onPlayerAction: ((Long) -> Unit)? = null,
+  playerShelf: (@Composable () -> Unit)? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   // Its own player: paused with the view, and while another screen or tab covers it.
@@ -1303,6 +1327,6 @@ fun Video(
   Video(
     player, poster, muted, loops, autoplay, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels,
     onTimeUpdate, onEnded, modifier, chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt, nowPlaying, onCaption,
-    endScreen, onEndScreen, startsPictureInPictureAutomatically, onPreviousVideo, onNextVideo, playerActions, onPlayerAction,
+    endScreen, onEndScreen, startsPictureInPictureAutomatically, onPreviousVideo, onNextVideo, playerActions, onPlayerAction, playerShelf,
   )
 }

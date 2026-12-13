@@ -469,13 +469,18 @@ enum VideoNowPlayingCenter {
 }
 #endif
 
-/// An app's action in the control bar (`VideoAction(label:icon:)`, `.playerActions([…])`).
+/// An app's action in the control bar (`VideoAction(label:icon:count:on:)`, `.playerActions([…])`): its name, its glyph, the count drawn
+/// beside it and its state (liked, saved).
 public struct VideoAction: Sendable, Equatable {
   public let label: String
   public let icon: Glyph
-  public init(label: String, icon: Glyph) {
+  public let count: String?
+  public let on: Bool
+  public init(label: String, icon: Glyph, count: String? = nil, on: Bool = false) {
     self.label = label
     self.icon = icon
+    self.count = count
+    self.on = on
   }
 }
 
@@ -636,6 +641,8 @@ public struct Video: View {
   /// The app's actions beside play (`.playerActions`) and pressing one: kept; iOS's controls draw them with tvOS.
   var actionList: [VideoAction] = []
   var actionPressed: ((Int) -> Void)? = nil
+  /// What a paused TV player shows under its chrome (`.playerShelf { … }`): kept; iOS's controls draw it with tvOS.
+  var shelf: AnyView? = nil
 
   public init(player: VideoPlayer) {
     given = player
@@ -719,6 +726,12 @@ public struct Video: View {
   public func playerActions(_ list: [VideoAction]) -> Video { var v = self; v.actionList = list; return v }
 
   public func onPlayerAction(_ action: @escaping (Int) -> Void) -> Video { var v = self; v.actionPressed = action; return v }
+
+  public func playerShelf<Content: View>(@ViewBuilder _ content: () -> Content) -> Video {
+    var v = self
+    v.shelf = AnyView(content())
+    return v
+  }
   public func contentFit(_ fit: Tokens.ContentFit) -> Video { var v = self; v.fit = fit; return v }
   public func videoGravity(_ gravity: Tokens.VideoGravity) -> Video { var v = self; v.gravity = gravity; return v }
   public func controls(_ mode: Tokens.VideoControls) -> Video { var v = self; v.controlsMode = mode; return v }

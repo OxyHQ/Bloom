@@ -12595,8 +12595,11 @@ impl<'a> Emitter<'a> {
                     let inner = self.view_stmt(&a.value, indent + 1, None);
                     format!("{{\n{inner}{p}}}")
                 }
-                // A breadcrumb item's `.hoverMenu { … }`: the rows of the menu a long press opens, a composable lambda.
-                ("BreadcrumbItem", "hoverMenu", None) if m.trailing.is_some() => {
+                // A breadcrumb item's `.hoverMenu { … }` (the rows of the menu a long press opens) and a video's `.playerShelf { … }` (what
+                // its TV player shows under its chrome while it is paused): the app's views, a composable lambda.
+                ("BreadcrumbItem", "hoverMenu", None) | ("Video", "playerShelf", None)
+                    if m.trailing.is_some() =>
+                {
                     let c = m.trailing.as_deref().unwrap_or_else(|| unreachable!());
                     let inner = self.view_block(&c.body, indent + 1, None);
                     format!("{{\n{inner}{p}}}")

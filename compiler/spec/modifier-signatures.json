@@ -645,6 +645,7 @@
   "onEndScreen": ["value: (Int) -> Void"],
   "playerActions": ["value: [VideoAction]"],
   "onPlayerAction": ["value: (Int) -> Void"],
+  "playerShelf": ["content"],
   "characters": ["value"],
   "onComplete": ["value: (String) -> Void"],
   "onScrub": ["action: (Double) -> Void"],

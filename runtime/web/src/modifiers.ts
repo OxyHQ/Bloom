@@ -2532,6 +2532,8 @@ export const m$onEndScreen = /* @__PURE__ */ ownModifier('onEndScreen');
 export const m$playerActions = /* @__PURE__ */ ownModifier('playerActions');
 /** `.onPlayerAction { index in … }`: one of the player's actions pressed, by its place in the list. */
 export const m$onPlayerAction = /* @__PURE__ */ ownModifier('onPlayerAction');
+/** `.playerShelf { … }`: what a TV's paused player shows under its chrome (the app's views). */
+export const m$playerShelf = /* @__PURE__ */ ownModifier('playerShelf');
 /** `.startAt(seconds)`: where the video starts (a link to 1:23, a timestamp in a description); a new value moves it there. */
 export const m$startAt = /* @__PURE__ */ ownModifier('startAt');
 /** `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while the video does. */

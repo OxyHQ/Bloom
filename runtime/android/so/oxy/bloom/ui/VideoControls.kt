@@ -9,12 +9,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -25,6 +28,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
@@ -62,6 +67,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
@@ -70,6 +77,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -180,6 +188,8 @@ internal const val SKIP_SECONDS = 10.0
 internal const val BUSY_DELAY_MS = 400L
 /** How long the middle's play or pause glyph pulses after a tap. */
 internal const val PULSE_MS = 450L
+/** How long a TV player's next or previous video takes to slide in (the vertical pager, `docs/tv.mdx` §4): a screen's push. */
+internal const val VIDEO_PAGE_MS = 300
 
 /** Seconds as a clock: `m:ss` under an hour, `h:mm:ss` from an hour, floored; anything not a finite positive number is `0:00`. */
 fun formatClock(seconds: Double): String {
@@ -221,8 +231,11 @@ internal fun VideoCue(text: String, modifier: Modifier = Modifier) {
 /** What a video says is playing to the system's media controls (`VideoNowPlaying(title:artist:artwork:)`, `.nowPlaying(…)`). */
 data class VideoNowPlaying(val title: String, val artist: String? = null, val artwork: String? = null)
 
-/** An app's action in the control bar (`VideoAction(label:icon:)`, `.playerActions([…])`), beside play. */
-data class VideoAction(val label: String, val icon: IconData)
+/**
+ * An app's action in the control bar (`VideoAction(label:icon:count:on:)`, `.playerActions([…])`), beside play: its name (what assistive
+ * technology reads), its glyph, the count drawn beside it (already written as the app counts) and its state (liked, saved).
+ */
+data class VideoAction(val label: String, val icon: IconData, val count: String? = null, val on: Boolean = false)
 
 /** The next video an app offers when this one ends (`VideoUpNext(title:poster:)`, `.upNext(…)`). */
 data class VideoUpNext(val title: String, val poster: String? = null)
@@ -416,6 +429,7 @@ internal fun VideoControlsLayer(
   onNext: (() -> Unit)? = null,
   actions: List<VideoAction> = emptyList(),
   onAction: ((Long) -> Unit)? = null,
+  shelf: (@Composable () -> Unit)? = null,
 ) {
   val words = remember(labels) { videoWords(labels) }
   var shown by remember { mutableStateOf(true) }
@@ -524,50 +538,66 @@ internal fun VideoControlsLayer(
   var chaptersOpen by remember { mutableStateOf(false) }
   var settingsOpen by remember { mutableStateOf(false) }
   var captionsOpen by remember { mutableStateOf(false) }
-  // The TV's remote (`docs/tv.mdx` §4, [remoteAction]): the picture takes the focus as the player is drawn and whenever the controls hide;
-  // any key shows them, Back hides them before it leaves, down from the picture goes into their bar (its actions are inside the picture's
-  // bounds, where no move of the focus finds them) and up from their bar comes back to the picture.
+  // The TV's remote (`docs/tv.mdx` §4, [remoteAction]), a TV app's player: the picture takes the focus as the player is drawn and
+  // whenever the chrome hides, and any key shows the chrome. Playing, up and down page through the app's queue; paused, the chrome rises
+  // over the app's shelf, up goes to its actions (the first focused; left and right move along them, down comes back) and down to its
+  // shelf (up from its top comes back). Both are inside the picture's bounds, where no move of the focus finds them, so the keys go there.
+  // Back closes the deepest layer first: the actions or the shelf, then the chrome, then the screen leaves.
   val picture = remember { FocusRequester() }
   val bar = remember { FocusRequester() }
+  val shelfFocus = remember { FocusRequester() }
   var onPicture by remember { mutableStateOf(false) }
+  var inActions by remember { mutableStateOf(false) }
+  var inShelf by remember { mutableStateOf(false) }
+  val focusManager = LocalFocusManager.current
   if (remote) {
     LaunchedEffect(Unit) {
       withFrameNanos {}
       runCatching { picture.requestFocus() }
     }
-    LaunchedEffect(shown) { if (!shown) runCatching { picture.requestFocus() } }
-    BackHandler(enabled = shown && LocalBackInFront.current) { shown = false }
+    // The picture again, and nothing else holding the focus (a layer that goes as it hides says nothing more).
+    fun toPicture() {
+      runCatching { picture.requestFocus() }
+      inActions = false
+      inShelf = false
+    }
+    LaunchedEffect(shown) { if (!shown) toPicture() }
+    // Playing again, the arrows are the pager's: the focus leaves the actions and the shelf (which goes) for the picture.
+    LaunchedEffect(playing) { if (playing && (inActions || inShelf)) toPicture() }
+    val front = LocalBackInFront.current
+    BackHandler(enabled = shown && front) { shown = false }
+    // Registered after the chrome's, so it answers first: Back from the actions or the shelf comes back to the picture.
+    BackHandler(enabled = (inActions || inShelf) && front) { runCatching { picture.requestFocus() } }
   }
   val keys = if (!remote) Modifier else Modifier
     .focusRequester(picture)
     .onKeyEvent { event ->
       val code = event.nativeKeyEvent.keyCode
-      // Back is the activity's (the controls' back handler hides them, then the stack pops): never a key that shows the controls, which
-      // would turn the handler on between the key's down and its up and keep Back from ever leaving.
+      // Back is the activity's (the back handlers close a layer, then the stack pops): never a key that shows the controls, which would
+      // turn the handler on between the key's down and its up and keep Back from ever leaving.
       if (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) return@onKeyEvent false
-      if (!onPicture && shown && code == android.view.KeyEvent.KEYCODE_DPAD_UP) {
-        if (event.type == KeyEventType.KeyDown) runCatching { picture.requestFocus() }
+      val down = event.type == KeyEventType.KeyDown
+      val up = code == android.view.KeyEvent.KEYCODE_DPAD_UP
+      // In the actions: left and right move along their row (never out of it), down comes back to the picture, up stays.
+      if (inActions && (up || code == android.view.KeyEvent.KEYCODE_DPAD_DOWN)) {
+        if (down && !up) runCatching { picture.requestFocus() }
         return@onKeyEvent true
       }
-      if (onPicture && shown && (actions.isNotEmpty() || player.captions.isNotEmpty()) && code == android.view.KeyEvent.KEYCODE_DPAD_DOWN) {
-        if (event.type == KeyEventType.KeyDown) {
-          runCatching { bar.requestFocus() }
-          touch()
-        }
+      // In the shelf: the app's views move as they do, never out of it; up from its top comes back to the picture.
+      if (inShelf && up) {
+        if (down && !focusManager.moveFocus(FocusDirection.Up)) runCatching { picture.requestFocus() }
         return@onKeyEvent true
       }
-      val action = remoteAction(code, onPicture, shown, onPrevious != null, onNext != null)
-      if (event.type != KeyEventType.KeyDown) return@onKeyEvent action != null
+      val actionsRow = actions.isNotEmpty() || player.captions.isNotEmpty()
+      val action = remoteAction(code, onPicture, playing, onPrevious != null, onNext != null, actionsRow, shelf != null)
+      if (!down) return@onKeyEvent action != null
       if (action == null) {
         if (!shown) shown = true
         touch()
         return@onKeyEvent false
       }
       when (action) {
-        RemoteAction.playPause -> {
-          togglePlay()
-          pulse()
-        }
+        RemoteAction.playPause -> togglePlay()
         RemoteAction.play -> if (!player.isPlaying) togglePlay()
         RemoteAction.pause -> if (player.isPlaying) togglePlay()
         RemoteAction.back -> seekTo(player.currentTime - SKIP_SECONDS)
@@ -575,6 +605,9 @@ internal fun VideoControlsLayer(
         RemoteAction.previous -> onPrevious?.invoke()
         RemoteAction.next -> onNext?.invoke()
         RemoteAction.captions -> if (player.captions.isNotEmpty()) slot.chooseCaption(if (slot.captionChoice >= 0) -1 else 0)
+        // The chrome hidden (Back hid it), the key shows it first; shown, the focus goes in.
+        RemoteAction.actions -> if (shown) runCatching { bar.requestFocus() }
+        RemoteAction.shelf -> if (shown) runCatching { shelfFocus.requestFocus() }
         RemoteAction.show -> Unit
       }
       if (action != RemoteAction.previous && action != RemoteAction.next) shown = true
@@ -639,6 +672,8 @@ internal fun VideoControlsLayer(
         BoxWithConstraints(Modifier.fillMaxSize()) {
           // A TV's player (`docs/tv.mdx` §4): the picture's own chrome at its foot, not the phone's toolbar.
           if (remote) {
+            // Paused: the play glyph in the middle, out of the focus's way (the picture's centre plays).
+            if (!playing && !busy) TvPausedGlyph(words.play, Modifier.align(Alignment.Center))
             TvPlayerChrome(
               now = player.nowPlaying,
               shownTime = scrub ?: settle ?: player.currentTime,
@@ -657,6 +692,11 @@ internal fun VideoControlsLayer(
                 touch()
               },
               captionsOpen = menuBinding({ captionsOpen }) { captionsOpen = it },
+              paused = !playing,
+              shelf = shelf,
+              shelfFocus = shelfFocus,
+              onActionsFocus = { inActions = it },
+              onShelfFocus = { inShelf = it },
               modifier = Modifier.fillMaxSize(),
             )
             return@BoxWithConstraints
@@ -866,10 +906,13 @@ internal fun VideoControlsLayer(
 
 /**
  * A TV's player chrome (`docs/tv.mdx` §4), over a scrim at the picture's foot inside the TV's safe area: who posted it and what it says
- * (`.nowPlaying`: the artwork, the artist, the title) at the leading side, the app's actions (`.playerActions`, Bloom's Buttons, which a
- * key's focus inverts) at the trailing side, then Captions when the video has tracks (`.captions`): a Button naming the track on, whose
- * menu (on a TV the anchored panel the D-pad moves through) is Off and each track; and under them the progress, a thin line between the
- * two times. Nothing is drawn over the middle of the picture.
+ * (`.nowPlaying`: the artwork, the artist, the title) at the leading side, the app's actions (`.playerActions`: Bloom's Buttons, each its
+ * glyph and its count, selected while it is on, and a key's focus inverts it in its pill) at the trailing side, then Captions when the
+ * video has tracks (`.captions`): a Button naming the track on, whose menu (on a TV the anchored panel the D-pad moves through) is Off and
+ * each track; and under them the progress, a thin line between the two times. Paused, the scrim reaches higher and the app's shelf
+ * (`.playerShelf`) comes in under the progress, so the chrome rises over it. The actions' row (Captions its last stop) and the shelf are
+ * each a focus group the D-pad never leaves (the player's keys take the focus back to the picture). Nothing is drawn over the middle of
+ * the picture but the paused glyph.
  */
 @Composable @androidx.compose.ui.UiComposable
 private fun TvPlayerChrome(
@@ -878,7 +921,7 @@ private fun TvPlayerChrome(
   duration: Double,
   actions: List<VideoAction>,
   onAction: (Int) -> Unit,
-  /** Where down from the picture goes: the first action, else Captions. */
+  /** Where up from the paused picture goes: the first action, else Captions. */
   bar: FocusRequester,
   words: VideoWords,
   captions: List<VideoCaption>,
@@ -887,87 +930,148 @@ private fun TvPlayerChrome(
   onCaption: (Int) -> Unit,
   /** The Captions menu is open (the controls stay shown while it is). */
   captionsOpen: so.oxy.bloom.std.Binding<Boolean>,
+  paused: Boolean,
+  shelf: (@Composable () -> Unit)?,
+  /** Where down from the paused picture goes: the shelf, as a section (its own first view, or the one it left). */
+  shelfFocus: FocusRequester,
+  onActionsFocus: (Boolean) -> Unit,
+  onShelfFocus: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val ink = Colors.foreground
   val faint = ink.copy(alpha = 0.7f)
+  val scrimFrom by animateFloatAsState(if (paused) TV_SCRIM_PAUSED else TV_SCRIM_PLAYING, tween(TV_RISE_MS), label = "tv-scrim")
+  val sides = bloomSafeDrawing
   Column(
     modifier
-      .drawBehind { drawRect(Brush.verticalGradient(listOf(Color.Transparent, SCRIM), startY = size.height * 0.5f, endY = size.height)) }
-      .windowInsetsPadding(bloomSafeDrawing),
+      .drawBehind { drawRect(Brush.verticalGradient(listOf(Color.Transparent, SCRIM), startY = size.height * scrimFrom, endY = size.height)) }
+      .windowInsetsPadding(sides.only(WindowInsetsSides.Vertical)),
     verticalArrangement = Arrangement.spacedBy(Space.md, Alignment.Bottom),
   ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.Bottom) {
-      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        val artist = now?.artist
-        if (artist != null) {
-          Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(now.artwork, size = AvatarSize.md, name = artist)
-            BasicText(artist, style = Font.headlineSemibold.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(
+      Modifier.fillMaxWidth().windowInsetsPadding(sides.only(WindowInsetsSides.Horizontal)),
+      verticalArrangement = Arrangement.spacedBy(Space.md),
+    ) {
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+          val artist = now?.artist
+          if (artist != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
+              Avatar(now.artwork, size = AvatarSize.md, name = artist)
+              BasicText(artist, style = Font.headlineSemibold.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+          }
+          if (now != null && now.title.isNotEmpty()) {
+            BasicText(
+              now.title,
+              Modifier.widthIn(max = TV_CAPTION_WIDTH),
+              style = Font.body2Regular.copy(color = faint),
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
         }
-        if (now != null && now.title.isNotEmpty()) {
-          BasicText(
-            now.title,
-            Modifier.widthIn(max = TV_CAPTION_WIDTH),
-            style = Font.body2Regular.copy(color = faint),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-      }
-      Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        actions.forEachIndexed { index, action ->
-          Button(
-            content = {
-              ButtonRow {
-                Icon(action.icon, IconSize.md)
-                BasicText(action.label, style = Font.body2Medium.copy(color = currentForeground), maxLines = 1)
+        // The actions: one row the focus moves along and never leaves by left or right (down and up are the player's keys).
+        Row(
+          Modifier
+            .onFocusChanged { onActionsFocus(it.hasFocus) }
+            .focusProperties { onExit = { if (isDpadMove(requestedFocusDirection)) cancelFocusChange() } }
+            .focusGroup(),
+          horizontalArrangement = Arrangement.spacedBy(Space.xs),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          actions.forEachIndexed { index, action ->
+            val count = action.count
+            Button(
+              content = {
+                ButtonRow {
+                  Icon(action.icon, IconSize.md)
+                  if (count != null) BasicText(count, style = Font.body2Medium.copy(color = currentForeground), maxLines = 1)
+                }
+              },
+              onPress = { onAction(index) },
+              size = ButtonSize.compact,
+              style = ButtonStyle.plain,
+              foreground = ink,
+              selected = action.on,
+              label = action.label,
+              iconOnly = count == null,
+              modifier = if (index == 0) Modifier.focusRequester(bar) else Modifier,
+            )
+          }
+          // Captions: the row's last stop (the first when there are no actions).
+          if (captions.isNotEmpty()) {
+            val on = captions.getOrNull(captionChoice)
+            Menu(
+              trigger = {
+                Button(
+                  content = {
+                    ButtonRow {
+                      Icon(if (on != null) Icons.closedCaptioningFill else Icons.closedCaptioning, IconSize.md)
+                      BasicText(on?.let { it.label ?: it.lang } ?: words.captions, style = Font.body2Medium.copy(color = currentForeground), maxLines = 1)
+                    }
+                  },
+                  onPress = null,
+                  size = ButtonSize.compact,
+                  style = ButtonStyle.plain,
+                  foreground = ink,
+                  modifier = (if (actions.isEmpty()) Modifier.focusRequester(bar) else Modifier).semantics { contentDescription = words.captions },
+                )
+              },
+              presented = captionsOpen,
+              label = words.captions,
+            ) {
+              Section(selection = MenuSelection({ captionChoice }, { next: Int -> onCaption(next) })) {
+                Item(words.captionsOff, tag = -1)
+                captions.forEachIndexed { i, c -> Item(c.label ?: c.lang, tag = i) }
               }
-            },
-            onPress = { onAction(index) },
-            size = ButtonSize.compact,
-            style = ButtonStyle.plain,
-            foreground = ink,
-            modifier = (if (index == 0) Modifier.focusRequester(bar) else Modifier).semantics { contentDescription = action.label },
-          )
-        }
-        if (captions.isNotEmpty()) {
-          val on = captions.getOrNull(captionChoice)
-          Menu(
-            trigger = {
-              Button(
-                content = {
-                  ButtonRow {
-                    Icon(if (on != null) Icons.closedCaptioningFill else Icons.closedCaptioning, IconSize.md)
-                    BasicText(on?.let { it.label ?: it.lang } ?: words.captions, style = Font.body2Medium.copy(color = currentForeground), maxLines = 1)
-                  }
-                },
-                onPress = null,
-                size = ButtonSize.compact,
-                style = ButtonStyle.plain,
-                foreground = ink,
-                modifier = (if (actions.isEmpty()) Modifier.focusRequester(bar) else Modifier).semantics { contentDescription = words.captions },
-              )
-            },
-            presented = captionsOpen,
-            label = words.captions,
-          ) {
-            Section(selection = MenuSelection({ captionChoice }, { next: Int -> onCaption(next) })) {
-              Item(words.captionsOff, tag = -1)
-              captions.forEachIndexed { i, c -> Item(c.label ?: c.lang, tag = i) }
             }
           }
         }
       }
-    }
-    val share = if (duration > 0) (shownTime / duration).coerceIn(0.0, 1.0).toFloat() else 0f
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
-      BasicText(formatClock(shownTime), style = Font.caption1Medium.copy(color = faint))
-      Box(Modifier.weight(1f).height(TV_PROGRESS_HEIGHT).clip(CircleShape).background(ink.copy(alpha = 0.3f))) {
-        Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(ink))
+      val share = if (duration > 0) (shownTime / duration).coerceIn(0.0, 1.0).toFloat() else 0f
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(formatClock(shownTime), style = Font.caption1Medium.copy(color = faint))
+        Box(Modifier.weight(1f).height(TV_PROGRESS_HEIGHT).clip(CircleShape).background(ink.copy(alpha = 0.3f))) {
+          Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(ink))
+        }
+        BasicText(formatClock(duration), style = Font.caption1Medium.copy(color = faint))
       }
-      BasicText(formatClock(duration), style = Font.caption1Medium.copy(color = faint))
+    }
+    // Paused: the app's shelf under the chrome (a row of other videos), from the safe area's leading edge to the screen's trailing one.
+    AnimatedVisibility(
+      paused && shelf != null,
+      enter = fadeIn(tween(TV_RISE_MS)) + expandVertically(tween(TV_RISE_MS), expandFrom = Alignment.Top),
+      exit = fadeOut(tween(TV_RISE_MS)) + shrinkVertically(tween(TV_RISE_MS), shrinkTowards = Alignment.Top),
+    ) {
+      Box(
+        Modifier
+          .fillMaxWidth()
+          .windowInsetsPadding(sides.only(WindowInsetsSides.Start))
+          .focusRequester(shelfFocus)
+          .onFocusChanged { onShelfFocus(it.hasFocus) }
+          .focusProperties { onExit = { if (isDpadMove(requestedFocusDirection)) cancelFocusChange() } }
+          .focusGroup(),
+      ) { shelf?.invoke() }
+    }
+  }
+}
+
+/**
+ * A move of the D-pad, which never takes the focus out of the TV chrome's actions or its shelf; a request for the focus elsewhere (the
+ * player's keys sending it back to the picture, `Enter`) leaves them.
+ */
+private fun isDpadMove(direction: FocusDirection): Boolean =
+  direction == FocusDirection.Left || direction == FocusDirection.Right || direction == FocusDirection.Up || direction == FocusDirection.Down
+
+/** The paused TV player's glyph over the middle: play on a disc of the media's scrim, a sign and no stop of the focus. */
+@Composable @androidx.compose.ui.UiComposable
+private fun TvPausedGlyph(label: String, modifier: Modifier = Modifier) {
+  val path = remember { Path() }
+  Box(modifier.size(TV_PAUSED_DISC).background(MediaTokens.scrim, CircleShape).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+    Canvas(Modifier.size(TV_PAUSED_GLYPH)) {
+      val k = size.width / 24f
+      scale(k, k, pivot = Offset.Zero) { drawPath(playPausePath(0f, path), MediaTokens.ink) }
     }
   }
 }
@@ -975,6 +1079,14 @@ private fun TvPlayerChrome(
 /** The TV chrome's caption at most this wide, and its progress line this thick. */
 private val TV_CAPTION_WIDTH = 420.dp
 private val TV_PROGRESS_HEIGHT = 3.dp
+/** The paused glyph's disc and its glyph (the pulse's). */
+private val TV_PAUSED_DISC = 64.dp
+private val TV_PAUSED_GLYPH = 32.dp
+/** Where the TV chrome's scrim starts, a share of the picture's height from its top: playing, and paused (the chrome risen over the shelf). */
+private const val TV_SCRIM_PLAYING = 0.5f
+private const val TV_SCRIM_PAUSED = 0.15f
+/** How long the chrome takes to rise over the shelf, and the shelf to come in. */
+private const val TV_RISE_MS = 250
 
 /** The play button over the middle: Bloom's Button (ADR 0015: glass, a circle, `xl`), its glyph turning between play and pause, the replay at the end. */
 @Composable @androidx.compose.ui.UiComposable

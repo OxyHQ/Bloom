@@ -831,6 +831,23 @@ test("the app's actions are buttons beside play, named, each telling its place w
   p.dispose();
 });
 
+test("an action draws its count beside its glyph and its state as the Button's selected paint", () => {
+  const model = new Model('https://x/a.mp4');
+  const p = player(model, (v) => {
+    own(v, 'playerActions', [
+      { label: 'Like', icon: 'M0 0h24v24H0z', count: '1.2K', on: true },
+      { label: 'Save', icon: 'M0 0h24v24H0z' },
+    ]);
+  });
+  const buttons = [...p.q('.bl-video-actions').querySelectorAll<HTMLElement>('.bl-video-action')];
+  expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Like', 'Save']);
+  expect(buttons[0]?.querySelector('.bl-video-action-count')?.textContent).toBe('1.2K');
+  expect(buttons[1]?.querySelector('.bl-video-action-count')).toBeNull();
+  expect(buttons[0]?.getAttribute('aria-pressed')).toBe('true');
+  expect(buttons[1]?.getAttribute('aria-pressed')).not.toBe('true');
+  p.dispose();
+});
+
 test('the player draws its ring only when Tab brings focus to it, never after Space or a click', () => {
   const model = new Model('https://x/a.mp4');
   const p = player(model);

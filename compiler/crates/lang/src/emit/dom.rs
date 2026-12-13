@@ -699,6 +699,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // The app's actions in the control bar, and pressing one (`.playerActions([…])`, `.onPlayerAction { index in … }`).
     "playerActions",
     "onPlayerAction",
+    // What a paused TV player shows under its chrome (`.playerShelf { … }`): the app's views.
+    "playerShelf",
     // A gallery's own.
     "page",
     "pageIndicator",

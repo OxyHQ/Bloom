@@ -72,9 +72,16 @@ fun Watch(url: URL, modifier: Modifier = Modifier) {
     words = text
 }, endScreen = listOf(VideoUpNext(title = "One", poster = "https://example.com/1.jpg"), VideoUpNext(title = "Two")), onEndScreen = { i -> 
     opened = Math.addExact(opened, i)
-}, playerActions = listOf(VideoAction(label = "Replies", icon = Icons.chat3)), onPlayerAction = { i -> 
+}, playerActions = listOf(VideoAction(label = "Like", icon = Icons.heartFill, count = "1.2K", on = true), VideoAction(label = "Replies", icon = Icons.chat3, count = "48"), VideoAction(label = "Save", icon = Icons.bookmark)), onPlayerAction = { i -> 
     opened = Math.addExact(opened, i)
-}, modifier = modifier.bloomAspectRatio(16.0 / 9.0))
+}, playerShelf = {
+    HStack() {
+      Text("Explore more")
+      Button("One", onPress = { 
+    opened = Math.addExact(opened, 1L)
+})
+    }
+  }, modifier = modifier.bloomAspectRatio(16.0 / 9.0))
 }
 
 @Composable @androidx.compose.ui.UiComposable

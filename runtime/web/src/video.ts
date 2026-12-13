@@ -29,7 +29,7 @@ import {
   setAudioMuted,
   toggleAudioMuted,
 } from './audio-session';
-import { bind, el } from './core';
+import { bind, type Child, el } from './core';
 import { afterFirstLoad, loadPicture, savesData } from './media-first-paint';
 import { type Frame, length, m$aspectRatio, m$frame } from './modifiers';
 import type { BloomElement } from './nodes';
@@ -1400,6 +1400,9 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       onPlayerAction = f ?? undefined;
       untrack(() => chrome?.onPlayerAction(onPlayerAction));
     },
+    // `.playerShelf { … }`: what a TV's paused player shows under its chrome (Android's TV player, docs/tv.mdx §4). Kept: the web's
+    // controls draw it with the TV's spatial navigation (§7).
+    playerShelf: (..._shelf: Child[]) => {},
     onTimeUpdate: (f: ((seconds: number) => unknown) | null | undefined) => {
       onTime = f ?? undefined;
     },
