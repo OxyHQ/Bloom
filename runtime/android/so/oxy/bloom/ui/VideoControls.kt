@@ -1511,7 +1511,7 @@ private val TV_CAPTION_STEP = Space._48
 private val TV_PROGRESS_HEIGHT = Space._3
 private val TV_PROGRESS_FOCUSED = Space.xsPlus
 private val TV_SCRUBBER_KNOB = Space.mdPlus
-/** The paused glyph's disc and its glyph (the pulse's). */
+/** The paused glyph's disc and its glyph. */
 private val TV_PAUSED_DISC = 64.dp
 private val TV_PAUSED_GLYPH = 32.dp
 /** Where the TV chrome's scrim starts, a share of the picture's height from its top: playing, and paused (the chrome risen over the shelf). */
