@@ -523,6 +523,7 @@ internal fun VideoControlsLayer(
     autoplayNext?.get() == true
   var chaptersOpen by remember { mutableStateOf(false) }
   var settingsOpen by remember { mutableStateOf(false) }
+  var captionsOpen by remember { mutableStateOf(false) }
   // The TV's remote (`docs/tv.mdx` §4, [remoteAction]): the picture takes the focus as the player is drawn and whenever the controls hide;
   // any key shows them, Back hides them before it leaves, down from the picture goes into their bar (its actions are inside the picture's
   // bounds, where no move of the focus finds them) and up from their bar comes back to the picture.
@@ -548,7 +549,7 @@ internal fun VideoControlsLayer(
         if (event.type == KeyEventType.KeyDown) runCatching { picture.requestFocus() }
         return@onKeyEvent true
       }
-      if (onPicture && shown && actions.isNotEmpty() && code == android.view.KeyEvent.KEYCODE_DPAD_DOWN) {
+      if (onPicture && shown && (actions.isNotEmpty() || player.captions.isNotEmpty()) && code == android.view.KeyEvent.KEYCODE_DPAD_DOWN) {
         if (event.type == KeyEventType.KeyDown) {
           runCatching { bar.requestFocus() }
           touch()
@@ -648,6 +649,14 @@ internal fun VideoControlsLayer(
                 touch()
               },
               bar = bar,
+              words = words,
+              captions = player.captions,
+              captionChoice = slot.captionChoice,
+              onCaption = { index ->
+                slot.chooseCaption(index)
+                touch()
+              },
+              captionsOpen = menuBinding({ captionsOpen }) { captionsOpen = it },
               modifier = Modifier.fillMaxSize(),
             )
             return@BoxWithConstraints
@@ -858,8 +867,9 @@ internal fun VideoControlsLayer(
 /**
  * A TV's player chrome (`docs/tv.mdx` §4), over a scrim at the picture's foot inside the TV's safe area: who posted it and what it says
  * (`.nowPlaying`: the artwork, the artist, the title) at the leading side, the app's actions (`.playerActions`, Bloom's Buttons, which a
- * key's focus inverts) at the trailing side, and under them the progress, a thin line between the two times. Nothing is drawn over the
- * middle of the picture.
+ * key's focus inverts) at the trailing side, then Captions when the video has tracks (`.captions`): a Button naming the track on, whose
+ * menu (on a TV the anchored panel the D-pad moves through) is Off and each track; and under them the progress, a thin line between the
+ * two times. Nothing is drawn over the middle of the picture.
  */
 @Composable @androidx.compose.ui.UiComposable
 private fun TvPlayerChrome(
@@ -868,8 +878,15 @@ private fun TvPlayerChrome(
   duration: Double,
   actions: List<VideoAction>,
   onAction: (Int) -> Unit,
-  /** Where down from the picture goes: the first action. */
+  /** Where down from the picture goes: the first action, else Captions. */
   bar: FocusRequester,
+  words: VideoWords,
+  captions: List<VideoCaption>,
+  /** The track on (-1: off), and choosing one. */
+  captionChoice: Int,
+  onCaption: (Int) -> Unit,
+  /** The Captions menu is open (the controls stay shown while it is). */
+  captionsOpen: so.oxy.bloom.std.Binding<Boolean>,
   modifier: Modifier = Modifier,
 ) {
   val ink = Colors.foreground
@@ -914,6 +931,33 @@ private fun TvPlayerChrome(
             foreground = ink,
             modifier = (if (index == 0) Modifier.focusRequester(bar) else Modifier).semantics { contentDescription = action.label },
           )
+        }
+        if (captions.isNotEmpty()) {
+          val on = captions.getOrNull(captionChoice)
+          Menu(
+            trigger = {
+              Button(
+                content = {
+                  ButtonRow {
+                    Icon(if (on != null) Icons.closedCaptioningFill else Icons.closedCaptioning, IconSize.md)
+                    BasicText(on?.let { it.label ?: it.lang } ?: words.captions, style = Font.body2Medium.copy(color = currentForeground), maxLines = 1)
+                  }
+                },
+                onPress = null,
+                size = ButtonSize.compact,
+                style = ButtonStyle.plain,
+                foreground = ink,
+                modifier = (if (actions.isEmpty()) Modifier.focusRequester(bar) else Modifier).semantics { contentDescription = words.captions },
+              )
+            },
+            presented = captionsOpen,
+            label = words.captions,
+          ) {
+            Section(selection = MenuSelection({ captionChoice }, { next: Int -> onCaption(next) })) {
+              Item(words.captionsOff, tag = -1)
+              captions.forEachIndexed { i, c -> Item(c.label ?: c.lang, tag = i) }
+            }
+          }
         }
       }
     }
