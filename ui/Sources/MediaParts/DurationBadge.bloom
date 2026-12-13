@@ -11,12 +11,16 @@ public func mediaDuration(_ seconds: Double) -> String {
 
 /// A few words on a poster (its length, an age rating such as "18+", "Live"): white on a dark scrim 4 by 2 round them, rounded `xs`. It sits
 /// over a picture, so its ink and its scrim are the picture's, never the theme's; the caller places it (`.overlay(PosterBadge(…), .topTrailing)`).
+/// Its line is its own (`xs` text on a 16 line, one line): with the face's own line the words sat off the scrim's middle where that line is
+/// not even round them (Android's font padding), and the scrim's height changed with the face.
 public struct PosterBadge: View {
   public let text: String
 
   public var body: some View {
     Text(text)
       .font(.xs)
+      .leading("16px")
+      .lineLimit(1)
       .weight(.semibold)
       .foregroundStyle(.white)
       .padding(.horizontal, .xs)
