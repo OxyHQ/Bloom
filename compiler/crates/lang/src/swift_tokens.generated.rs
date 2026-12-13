@@ -81,7 +81,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("cornerRadius", &[("none", "none"), ("xxs", "2xs"), ("xs", "xs"), ("xsPlus", "xsPlus"), ("sm", "sm"), ("smPlus", "smPlus"), ("md", "md"), ("mdPlus", "mdPlus"), ("lg", "lg"), ("xl", "xl"), ("xxl", "2xl"), ("xxxl", "3xl"), ("full", "full"), ("infinite", "infinite")]),
     ("cornerSide", &[("all", "all"), ("top", "top"), ("bottom", "bottom"), ("leading", "leading"), ("trailing", "trailing"), ("topLeading", "top-leading"), ("topTrailing", "top-trailing"), ("bottomLeading", "bottom-leading"), ("bottomTrailing", "bottom-trailing"), ("left", "left"), ("right", "right"), ("topLeft", "top-left"), ("topRight", "top-right"), ("bottomLeft", "bottom-left"), ("bottomRight", "bottom-right")]),
     ("cursor", &[("auto", "auto"), ("default", "default"), ("pointer", "pointer"), ("grab", "grab"), ("grabbing", "grabbing"), ("text", "text"), ("move", "move"), ("notAllowed", "not-allowed")]),
-    ("dialogActionColor", &[("default", "default"), ("cancel", "cancel"), ("destructive", "destructive")]),
+    ("dialogActionColor", &[("default", "default"), ("secondary", "secondary"), ("cancel", "cancel"), ("destructive", "destructive")]),
     ("dialogPlacement", &[("center", "center"), ("left", "left"), ("right", "right"), ("start", "start"), ("end", "end"), ("bottom", "bottom")]),
     ("directionsDensity", &[("comfortable", "comfortable"), ("compact", "compact")]),
     ("dismissIcon", &[("close", "close"), ("unpin", "unpin")]),

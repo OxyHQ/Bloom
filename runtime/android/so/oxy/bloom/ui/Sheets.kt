@@ -612,6 +612,7 @@ fun BloomSheet(
  * `Dialog(content).presented($open)`: Bloom's dialog, where [placement] (`.presentAt(.bottom, { md: .right })`) says, resolved when it opens:
  * the centre a card from `md` ([PlacedDialogPanel], the DOM's dialog) and a detached [BloomSheet] on a phone, a side a side sheet, the bottom
  * Bloom's bottom sheet flush with the window's foot (28 round on top). It is up while [presented] holds, and asked to close it writes false.
+ * [illustration] is the art above the title, centred, 16 above it (the DOM's `bl-dialog-art`).
  * [title] heads its body (the DOM's dialog title, 22 on 30, semibold, 16 above the content), and names it when it has no [label]. [padding]
  * is its body's, [maxWidth] its card's width at most; [scrollable], [maxHeightRatio] and [dismissOnBackdrop] are the sheet's. [buttons]
  * (`.buttons([…])`) stand under the content, one above the other at its full width, 8 apart (the DOM's `bl-dialog-actions-row`). A button
@@ -623,6 +624,7 @@ fun BloomDialog(
   presented: Binding<Boolean>,
   label: String? = null,
   title: String? = null,
+  illustration: (@Composable () -> Unit)? = null,
   dismissOnBackdrop: Boolean = true,
   scrollable: Boolean = false,
   padding: Dp = SheetGeometry.bodyPadding,
@@ -641,7 +643,7 @@ fun BloomDialog(
   val actions = remember { DialogActions() }
   val gone: () -> Unit = { actions.gone(onDismissed) }
   val body: @Composable () -> Unit = {
-    DialogBody(title, buttons, content) { button -> actions.press(button.shouldCloseOnPress, button.onPress) { presented.set(false) } }
+    DialogBody(illustration, title, buttons, content) { button -> actions.press(button.shouldCloseOnPress, button.onPress) { presented.set(false) } }
   }
   if (presentsAsPanel(chosen, width)) {
     PlacedDialogPanel(
@@ -678,9 +680,18 @@ fun BloomDialog(
   )
 }
 
-/** A dialog's body: its title over the content, its buttons under it. */
+/** A dialog's body: its art over its title, the title over the content, its buttons under it. */
 @Composable @androidx.compose.ui.UiComposable
-private fun DialogBody(title: String?, buttons: List<DialogButton>, content: @Composable () -> Unit, onAction: (DialogButton) -> Unit) {
+private fun DialogBody(
+  illustration: (@Composable () -> Unit)?,
+  title: String?,
+  buttons: List<DialogButton>,
+  content: @Composable () -> Unit,
+  onAction: (DialogButton) -> Unit,
+) {
+  if (illustration != null) {
+    Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = Alignment.Center) { illustration() }
+  }
   if (title != null) {
     Text(title, font = fontOfSize(22.0), leading = leadingOf(30.0), weight = Weight.semibold, modifier = Modifier.padding(bottom = 16.dp))
   }
@@ -689,6 +700,7 @@ private fun DialogBody(title: String?, buttons: List<DialogButton>, content: @Co
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       for (button in buttons) {
         val (style, tone) = when (button.color) {
+          "secondary" -> ButtonStyle.glass to Tone.neutral
           "cancel" -> ButtonStyle.subtle to Tone.neutral
           "destructive" -> ButtonStyle.solid to Tone.danger
           else -> ButtonStyle.solid to Tone.accent
@@ -712,7 +724,7 @@ private fun DialogBody(title: String?, buttons: List<DialogButton>, content: @Co
 
 /**
  * A dialog's button (`.buttons([{ label, color, onPress, disabled, loading, shouldCloseOnPress }])`, Bloom's DialogAction):
- * [color] is `default` (solid, accent), `cancel` (subtle, neutral) or `destructive` (solid, danger).
+ * [color] is `default` (solid, accent), `secondary` (the toolbar's glass, neutral), `cancel` (subtle, neutral) or `destructive` (solid, danger).
  */
 class DialogButton(
   val label: String,

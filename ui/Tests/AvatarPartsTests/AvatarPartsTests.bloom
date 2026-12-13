@@ -1,0 +1,15 @@
+import AvatarParts
+
+test("the badge is two fifths of the picture, never under 16") {
+  #expect(avatarBadgeSize(72.0) == 29.0)
+  #expect(avatarBadgeSize(40.0) == 16.0)
+  #expect(avatarBadgeSize(24.0) == 16.0)
+  #expect(avatarBadgeSize(120.0) == 48.0)
+}
+
+test("the ring is a twentieth of the picture, between 2 and 4") {
+  #expect(avatarBadgeRing(72.0) == 4.0)
+  #expect(avatarBadgeRing(40.0) == 2.0)
+  #expect(avatarBadgeRing(20.0) == 2.0)
+  #expect(avatarBadgeRing(60.0) == 3.0)
+}

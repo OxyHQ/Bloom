@@ -78,6 +78,7 @@ import {
   m$dialog,
   m$presentAt,
   m$message,
+  m$illustration,
   m$buttons,
   m$onPress,
   m$padding,
@@ -1652,6 +1653,33 @@ describe("Dialog's declarative chrome: .title, .message and .buttons (DialogCont
     );
     expect(classes('Save a copy')).toEqual(
       expect.arrayContaining(['bl-button-solid', 'bl-tone-accent']),
+    );
+    dispose();
+  });
+
+  test('.illustration is the first row of the body, before the title and the message, whatever the order of the chain', async () => {
+    const [open, setOpen] = $signal(false);
+    const root = host();
+    const dispose = mount(() => {
+      let d = Dialog(Text('The body.'));
+      d = m$title(d, 'Leave the group?');
+      d = m$message(d, 'Someone else will own it.');
+      d = m$illustration(d, Text('art'));
+      d = m$buttons(d, [{ label: 'Appoint another admin', color: 'secondary' }]);
+      return m$presented(d, [open, (v: boolean) => setOpen(v)] as const);
+    }, root);
+    setOpen(true);
+    await flush();
+    const panel = document.querySelector('.bl-dialog') as HTMLElement;
+    const order = [...panel.querySelectorAll('.bl-dialog-content > *')].map((e) => e.className);
+    expect(order[0]).toBe('bl-dialog-art');
+    expect(order[1]).toBe('bl-dialog-chrome-title bl-dialog-title-over-message');
+    expect(order[2]).toBe('bl-dialog-message');
+    expect(panel.querySelector('.bl-dialog-art')?.textContent).toBe('art');
+    // `secondary` is the toolbar's glass Button in the neutral tone.
+    const secondary = panel.querySelector('[aria-label="Appoint another admin"]') as HTMLElement;
+    expect([...secondary.classList]).toEqual(
+      expect.arrayContaining(['bl-surface', 'bl-tone-neutral', 'bl-button-lg']),
     );
     dispose();
   });

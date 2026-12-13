@@ -702,7 +702,7 @@
     ],
     "dividerStyle": ["single", "double", "fill"],
     "dialogPlacement": ["center", "left", "right", "start", "end", "bottom"],
-    "dialogActionColor": ["default", "cancel", "destructive"],
+    "dialogActionColor": ["default", "secondary", "cancel", "destructive"],
     "alertDefault": ["confirm", "cancel"],
     "floatingSide": ["top", "bottom", "left", "right"],
     "floatingAlign": ["start", "center", "end"],
@@ -3179,6 +3179,7 @@
       "modifiers": [
         "title",
         "message",
+        "illustration",
         "label",
         "buttons",
         "presentAt",

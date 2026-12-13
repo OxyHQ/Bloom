@@ -1,0 +1,62 @@
+// Pictures composed from Bloom's `Avatar`: a picture with a second, smaller one at its corner (a person in a group, a person at an
+// event), and two pictures with a chevron between them (one person handing something to another: ownership, a call, a role). They
+// are the art a dialog's `.illustration(…)` holds, and anything else that tells of a person and what they belong to. Each is flow
+// layout: the badge is an overlay at the picture's corner, ringed by the page through its own padding, never placed by offsets.
+
+/// The badge's diameter for a picture `size` across: two fifths of it, never under 16.
+public func avatarBadgeSize(_ size: Double) -> Double {
+  let badge = (size * 0.4).rounded()
+  return badge < 16.0 ? 16.0 : badge
+}
+
+/// The ring round the badge that cuts it out of the picture: a twentieth of the picture, between 2 and 4.
+public func avatarBadgeRing(_ size: Double) -> Double {
+  let ring = (size / 20.0).rounded()
+  if ring < 2.0 { return 2.0 }
+  if ring > 4.0 { return 4.0 }
+  return ring
+}
+
+/// A person's picture with a second picture at its bottom trailing corner (a group's, an event's), ringed by the page.
+public struct BadgedAvatar: View {
+  /// The picture: a URL or a file id, as `Avatar` takes it.
+  let source: String?
+  /// Whose picture it is: its initials while there is none, and its name for assistive technology.
+  let name: String
+  /// The badge's picture.
+  let badge: String?
+  /// The badge's name (the group, the event); empty leaves it to the picture's name.
+  var badgeName: String = ""
+  /// The picture's diameter in points.
+  var size: Double = 72.0
+
+  var body: some View {
+    let badgeSide = avatarBadgeSize(size)
+    let ring = avatarBadgeRing(size)
+    Avatar(source, { name: name })
+    .size(size)
+    .overlay(
+      Avatar(badge, { name: badgeName.isEmpty ? name : badgeName })
+        .size(badgeSide)
+        .padding(ring)
+        .background(.background)
+        .corner(.full),
+      .bottomTrailing,
+    )
+    .label(badgeName.isEmpty ? name : "\(name), \(badgeName)")
+  }
+}
+
+/// Two pictures with a chevron between them, the first handing over to the second (the owner leaving a group to the next one).
+public struct AvatarHandoff: View {
+  let from: () -> View
+  let to: () -> View
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      from()
+      Icon(.arrowRightS).size(.lg).foreground(.muted).accessibilityHidden(true)
+      to()
+    }
+  }
+}

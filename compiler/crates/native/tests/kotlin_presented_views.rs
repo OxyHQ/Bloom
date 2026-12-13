@@ -55,6 +55,24 @@ fn a_dialog_node_is_bloom_dialog() {
     }
 }
 
+/// A dialog's art (`.illustration(view)`, a composable lambda) and a neutral glass button (`color: "secondary"`).
+#[test]
+fn a_dialog_draws_its_illustration_and_a_secondary_button() {
+    let text = emit(
+        "dialog-art",
+        &view(
+            "Dialog(Text(\"a\")).illustration(Text(\"art\")).title(\"Leave?\").buttons([{ label: \"Appoint\", color: \"secondary\" }, { label: \"Leave\", color: .destructive }]).presented($open)",
+        ),
+    );
+    for part in [
+        "illustration = {",
+        "DialogButton(label = \"Appoint\", color = \"secondary\")",
+        "DialogButton(label = \"Leave\", color = \"destructive\")",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+}
+
 /// `content.sheet(open, { … })`: the value as it is, and the sheet after it, its content any view (no `BottomSheet`).
 #[test]
 fn a_view_value_presents_a_sheet() {
