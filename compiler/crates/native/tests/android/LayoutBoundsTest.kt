@@ -1,4 +1,4 @@
-package org.oxy.layoutbounds
+package org.oxy.robolectric
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box

@@ -1,5 +1,5 @@
 // A view's async work for the kotlin-compose backend (ADR 0003): a press that waits
-// (`.onPress { try await f() }`, run in the view's scope) and a `.task`/`.onAppear` effect.
+// (`.onPress { try await f() }`, which completes after the view leaves) and a `.task`/`.onAppear` effect.
 package so.oxy.bloom.ui
 
 import androidx.compose.runtime.Composable
@@ -20,11 +20,14 @@ import kotlin.coroutines.CoroutineContext
 val BloomAsyncErrors: CoroutineExceptionHandler = CoroutineExceptionHandler { _, e -> logAsyncError(e) }
 
 /**
- * The view's coroutine scope (`scope.launch { … }` for a press that waits), whose throws are logged.
- * Its launches are children of a supervisor under the view's own scope: one that throws is logged
- * and ends alone. A plain child's throw would cancel the view's scope and, through it, the
- * composition's effects, so the screen stopped recomposing after the first throwing press (seen on
- * the Pixel 8a). The view leaving still cancels them all.
+ * The scope of a view's handlers (`Task { … }` and a press that waits, `scope.launch { … }`), whose throws are logged. A handler's
+ * async work completes, as the language says ("handlers' async closures complete": a save, a like, a sign-out is not cancelled by
+ * the view leaving) and as the web and SwiftUI run it: its launches are under a supervisor of their own, never the view's job, so
+ * the view leaving does not cancel them, and one that throws is logged and ends alone. They keep the composition's dispatcher and
+ * frame clock (an animation a press starts still has one). Work tied to the view's life is `.task { }` (a `LaunchedEffect`).
+ * Bound to the view's job, a handler that closed its own sheet first was cancelled at its first suspension: Oxy's account menu's
+ * "Sign out" (`close()`, then `Task { await account.signOut() }`) and the sign-in dialog's `didSignIn()` stopped half way on
+ * Android, and the app showed the old account, or no profile, until it was restarted.
  */
 @Composable @androidx.compose.ui.UiComposable
 fun rememberBloomScope(): CoroutineScope {
@@ -32,11 +35,10 @@ fun rememberBloomScope(): CoroutineScope {
   return remember(owner) { BloomScope(owner) }
 }
 
-/** [owner]'s context with a supervisor of its own and [BloomAsyncErrors], made on first use. */
+/** [owner]'s dispatcher and frame clock, with a supervisor that no view's job parents and [BloomAsyncErrors]; made on first use. */
 private class BloomScope(private val owner: CoroutineScope) : CoroutineScope {
   override val coroutineContext: CoroutineContext by lazy {
-    val parent = owner.coroutineContext
-    parent + SupervisorJob(parent[Job]) + BloomAsyncErrors
+    owner.coroutineContext.minusKey(Job) + SupervisorJob() + BloomAsyncErrors
   }
 }
 

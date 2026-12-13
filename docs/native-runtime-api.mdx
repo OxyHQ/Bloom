@@ -227,7 +227,7 @@ public struct App: View {
 | `.task(id: v) { }` | `LaunchedEffect(v) { }` | `.task(id: v) { }` |
 | `.onAppear { }` / `.onDisappear { }` | `DisposableEffect(Unit) { onAppear; onDispose { onDisappear } }` | the same |
 | `.onChange(of: v) { old, new in }` | `OnChange(v) { old, new -> }`: runs after the change is applied, before the next frame | `.onChange(of:)` |
-| `task { … }` in a handler | `scope.launch { }` on `rememberCoroutineScope()` | `Task { }` |
+| `task { … }` in a handler | `scope.launch { }` on `rememberBloomScope()`: the composition's dispatcher and clock, never cancelled by the view leaving | `Task { }` |
 | `Task.signal` / cancellation | the coroutine's `Job`; `CancellationException` is a cancellation, never an error a `catch` sees | `Task.isCancelled`, `CancellationError` |
 
 Effect timing is the language's (ADR 0003, "Decided with it"): an effect sees the applied state

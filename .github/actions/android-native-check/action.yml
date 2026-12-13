@@ -150,6 +150,22 @@ runs:
         bash compiler/crates/native/scripts/compile-apps.sh --max-workers=2 \
           -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
 
+    # The runtime's Compose tests on Robolectric (no emulator): a handler's task completes after its view leaves (Oxy's sign-out and
+    # sign-in stopped half way on Android when it did not), and no layout throws where its parent leaves it no bound (Mention 2.3.0
+    # closed on a profile). Robolectric fetches its Android jar from Maven Central on first use; it is kept between runs.
+    - name: Robolectric's Android jars
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: robolectric-4.15.1-android-all-34
+    - name: The runtime's Compose tests pass on Robolectric
+      shell: bash
+      run: |
+        export GRADLE_USER_HOME_DIR="$HOME/.gradle"
+        export GRADLE_USER_HOME="$HOME/.gradle"
+        export GRADLE="bash $GITHUB_WORKSPACE/.github/scripts/gradle-retrying-downloads.sh"
+        cargo test -p bloom_native --test native_robolectric -- --ignored
+
     - name: Remove the temporary Kotlin artifact repository's init scripts
       if: always()
       shell: bash
