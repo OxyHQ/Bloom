@@ -219,6 +219,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("safeArea", &[("device", "device"), ("content", "content")]),
     ("scale", &[("dip", "dip"), ("pressed", "pressed"), ("full", "full"), ("swell", "swell"), ("focused", "focused")]),
     ("screenKind", &[("document", "document"), ("collection", "collection"), ("table", "table"), ("canvas", "canvas"), ("form", "form")]),
+    ("screensaverFormFactor", &[("tv", "tv"), ("phone", "phone"), ("tablet", "tablet"), ("desktop", "desktop"), ("web", "web")]),
     ("screenScroll", &[("auto", "auto"), ("content", "content"), ("none", "none")]),
     ("scrimEdge", &[("top", "top"), ("bottom", "bottom")]),
     ("scrimFalloff", &[("smooth", "smooth"), ("linear", "linear")]),

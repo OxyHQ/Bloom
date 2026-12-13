@@ -1251,6 +1251,15 @@ fn import_uses(
     {
         uses.push(("PresentationDetent".to_string(), crate::codable::synthetic(*span)));
     }
+    // `@Environment(\.screensaver)`: the standard library's `ScreensaverContext` and its `ScreensaverHost`, named by no word of the file
+    // (`screensaver?.host == .system`); the checker types the value as one.
+    if let Some(span) = members.get("screensaver") {
+        for name in ["ScreensaverContext", "ScreensaverHost"] {
+            if !own.contains(name) && offered.contains_key(name) {
+                uses.push((name.to_string(), crate::codable::synthetic(*span)));
+            }
+        }
+    }
     let casts = cast_targets(source);
     // `Box(0)` calls the class's `init` (`Box$$init`), declared beside it.
     let called: BTreeMap<String, Span> = uses.iter().map(|(n, s)| (n.clone(), *s)).collect();

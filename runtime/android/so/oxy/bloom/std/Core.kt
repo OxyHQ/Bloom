@@ -378,6 +378,15 @@ data class EdgeInsets(
   val trailing: Double,
 )
 
+enum class ScreensaverHost {
+  app, system
+}
+
+@Immutable
+data class ScreensaverContext(
+  val host: ScreensaverHost,
+)
+
 class Ref<T>(value: T) {
   var value: T
 

@@ -1,0 +1,12 @@
+// The app's screensaver (docs/screensaver.mdx): `\.screensaver`, which host draws it (`none` outside one); `.keepAwake()`, the screen kept
+// on while the view is drawn; `.burnInDrift()`, the slow path that keeps a still picture from marking a screen.
+public struct Screensaver: View {
+  @Environment(\.screensaver) private var screensaver
+  @State private var watching = true
+  public var body: some View {
+    VStack {
+      Text(screensaver?.host == .system ? "system" : "app").burnInDrift()
+    }
+    .keepAwake(watching)
+  }
+}

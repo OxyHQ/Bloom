@@ -231,6 +231,10 @@ pub struct AppSettings {
     /// `tv: TV(banner: "assets/tv-banner.png")`: the app has a TV bundle (`bloom build android --tv`, docs/tv.mdx): the same
     /// sources on Android TV and Google TV, its `.tv.bloom` files first.
     pub tv: Option<TvSettings>,
+    /// `screensaver: Screensaver(screen: "screensaver/index.bloom", idle: 300, system: true)`: the app's screensaver
+    /// (docs/screensaver.mdx), drawn by the app's own host after `idle` seconds without input and, with `system`, by the
+    /// platform's (Android's dreams, later OxyOS).
+    pub screensaver: Option<ScreensaverSettings>,
     /// The launch background, `#RRGGBB`; by default white.
     pub splash: Option<String>,
     /// `title:`: the page's title where it says more than the app's name (`"Mention: a social
@@ -371,6 +375,7 @@ pub(crate) const APP_LABELS: &[&str] = &[
     "icon",
     "adaptiveIcon",
     "tv",
+    "screensaver",
     "splash",
     "splashImage",
     "description",
@@ -573,6 +578,47 @@ pub struct TvSettings {
 impl TvSettings {
     /// The banner's size in pixels, as Android TV's launcher draws it from `drawable-xhdpi`.
     pub const BANNER: (u32, u32) = (320, 180);
+}
+
+/// `screensaver: Screensaver(screen: "…bloom", idle: 300, system: true)`: the app's screensaver (docs/screensaver.mdx).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScreensaverSettings {
+    /// The `.bloom` file of the package, relative to its root and outside the routes folder, that declares
+    /// `public struct Screensaver: View`: a self-contained entry (its own data, no shell, no navigation).
+    pub screen: String,
+    /// Seconds without input before the app's own host draws it ([`ScreensaverSettings::MIN_IDLE`] at least); a system host
+    /// (Android's dreams, OxyOS) keeps its own timeout.
+    pub idle: u32,
+    /// `system: true`: the same view is also the platform's screensaver where it has one (an Android `DreamService`).
+    pub system: bool,
+    /// `on: ["tv"]`: the form factors it runs on ([`ScreensaverSettings::FORM_FACTORS`], the spec's `screensaverFormFactor`), the
+    /// app's host and `system`'s alike; every one by default.
+    pub on: Vec<String>,
+}
+
+impl ScreensaverSettings {
+    /// The view the screen's file declares.
+    pub const VIEW: &'static str = "Screensaver";
+    /// The shortest idle the in-app host takes, in seconds.
+    pub const MIN_IDLE: u32 = 60;
+    /// The idle when the app says none (`spec.screensaver.idle`), in seconds.
+    pub const DEFAULT_IDLE: u32 = 300;
+
+    /// The form factors a screensaver may run on (the spec's `screensaverFormFactor`).
+    pub fn form_factors() -> &'static [&'static str] {
+        crate::ui::token_set("screensaverFormFactor").unwrap_or(&[])
+    }
+
+    /// Whether it runs on [form_factor] (`"tv"`, `"phone"`, `"tablet"`, `"desktop"`, `"web"`).
+    pub fn runs_on(&self, form_factor: &str) -> bool {
+        self.on.iter().any(|f| f == form_factor)
+    }
+
+    /// Of a build covering [covered] (an Android phone build: `["phone", "tablet"]`), the form factors it runs on there; none, and the
+    /// build has no screensaver.
+    pub fn on_of<'a>(&self, covered: &[&'a str]) -> Vec<&'a str> {
+        covered.iter().copied().filter(|f| self.runs_on(f)).collect()
+    }
 }
 
 /// A file of an Android project's `res/`: copied from the package, scaled from one of its PNGs, or
@@ -1880,6 +1926,9 @@ impl Eval<'_> {
         if let Some(v) = self.take(&mut args, "tv") {
             settings.tv = self.tv(v);
         }
+        if let Some(v) = self.take(&mut args, "screensaver") {
+            settings.screensaver = self.screensaver(v);
+        }
         if let Some(v) = self.take(&mut args, "build") {
             match v.value {
                 Value::Int(n) if n > 0 && n <= i64::from(u32::MAX) => settings.build = Some(n as u32),
@@ -2382,6 +2431,120 @@ impl Eval<'_> {
             }
         }
         Some(TvSettings { banner, routes })
+    }
+
+    /// `Screensaver(screen: "…bloom", idle: 300, system: true)`.
+    fn screensaver(&mut self, value: Spanned) -> Option<ScreensaverSettings> {
+        if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "Screensaver") {
+            self.error(
+                Diagnostic::error("B0811", value.span, "`screensaver:` is a `Screensaver(…)`")
+                    .label("expected `Screensaver(screen: \"screensaver/index.bloom\")`")
+                    .help(
+                        "write `\"screensaver\": { \"screen\": \"screensaver/index.bloom\", \"idle\": 300 }`",
+                    )
+                    .toolchain(SPEC),
+            );
+            return None;
+        }
+        let mut args = self.labeled(value, "Screensaver", None, &["screen", "idle", "system", "on"])?;
+        let (screen, span) =
+            self.required(&mut args, "screen", "Screensaver").and_then(|v| self.string(v, "`screen:`"))?;
+        let path = Path::new(&screen);
+        let inside = !screen.is_empty()
+            && path.is_relative()
+            && path.components().all(|c| matches!(c, std::path::Component::Normal(_)));
+        if !inside || !screen.ends_with(".bloom") {
+            self.error(
+                Diagnostic::error("B0811", span, format!("`screen:` \"{screen}\" is not a .bloom file of the package"))
+                    .label("expected the file that declares `public struct Screensaver: View`, relative to the package's root")
+                    .help("write `\"screen\": \"screensaver/index.bloom\"`")
+                    .toolchain(SPEC),
+            );
+        }
+        let idle = match self.take(&mut args, "idle") {
+            None => ScreensaverSettings::DEFAULT_IDLE,
+            Some(Spanned { value: Value::Int(n), .. })
+                if n >= i64::from(ScreensaverSettings::MIN_IDLE) && n <= i64::from(u32::MAX) =>
+            {
+                n as u32
+            }
+            Some(other) => {
+                self.error(
+                    Diagnostic::error(
+                        "B0811",
+                        other.span,
+                        format!(
+                            "`idle:` is a whole number of seconds, at least {}",
+                            ScreensaverSettings::MIN_IDLE
+                        ),
+                    )
+                    .label(format!("at least {} seconds", ScreensaverSettings::MIN_IDLE))
+                    .help(format!("write `\"idle\": {}`, the default", ScreensaverSettings::DEFAULT_IDLE))
+                    .toolchain(SPEC),
+                );
+                ScreensaverSettings::DEFAULT_IDLE
+            }
+        };
+        let system = match self.take(&mut args, "system") {
+            None => false,
+            Some(Spanned { value: Value::Bool(b), .. }) => b,
+            Some(other) => {
+                self.error(
+                    Diagnostic::error("B0811", other.span, "`system:` is `true` or `false`")
+                        .label("expected a boolean")
+                        .help("write `\"system\": true`")
+                        .toolchain(SPEC),
+                );
+                false
+            }
+        };
+        let known = ScreensaverSettings::form_factors();
+        let mut on: Vec<String> = Vec::new();
+        match self.take(&mut args, "on") {
+            None => on = known.iter().map(|f| f.to_string()).collect(),
+            Some(v) => {
+                let span = v.span;
+                if let Some((items, _)) = self.array(v, "`on:`") {
+                    for item in items {
+                        let written = match &item.value {
+                            Value::Str(s) => Some(s.clone()),
+                            Value::Call { name, member: true, args: None } => Some(name.clone()),
+                            _ => None,
+                        };
+                        match written {
+                            Some(f) if known.contains(&f.as_str()) => {
+                                if !on.contains(&f) {
+                                    on.push(f);
+                                }
+                            }
+                            _ => self.error(
+                                Diagnostic::error(
+                                    "B0871",
+                                    item.span,
+                                    "`on:` names a form factor the screensaver runs on",
+                                )
+                                .label(format!("expected one of {}", known.join(", ")))
+                                .help("write `\"on\": [\"tv\"]`, or leave `on` out for every form factor")
+                                .toolchain(SPEC),
+                            ),
+                        }
+                    }
+                    if on.is_empty() {
+                        self.error(
+                            Diagnostic::error(
+                                "B0871",
+                                span,
+                                "`on:` is empty: the screensaver would run nowhere",
+                            )
+                            .label("at least one form factor")
+                            .help("name where it runs, `\"on\": [\"tv\"]`, or remove `screensaver`")
+                            .toolchain(SPEC),
+                        );
+                    }
+                }
+            }
+        }
+        Some(ScreensaverSettings { screen, idle, system, on })
     }
 
     /// `AdaptiveIcon(foreground: "…", background: "…" | "#RRGGBB", monochrome: "…")`.

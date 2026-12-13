@@ -1131,6 +1131,8 @@ fun Video(
   // A screen under another, or a tab not in front, keeps its composition but plays nothing.
   val inFront = LocalRouteInFront.current || fullscreen
   val playing = player.isPlaying && inFront
+  // While it plays the screen stays on and the app's screensaver waits (`Screensaver.kt`): a video is watched, not idle.
+  BloomKeepAwake(playing)
   // Warm (prepared, paused, beside the page in front) unless the person saves data.
   val warm = LocalVideoWarm.current && inFront && !VideoPool.savesData
   // Silent when it says so or when the app's audio session is muted (read here, so a change of the session draws it again).

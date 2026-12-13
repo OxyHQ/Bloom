@@ -335,6 +335,7 @@ pub fn read(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<D
                     "adaptiveIcon" => s.call("AdaptiveIcon", value),
                     "shareTarget" => s.call("ShareTarget", value),
                     "tv" => s.call("TV", value),
+                    "screensaver" => s.call("Screensaver", value),
                     "widgets" => s.calls("Widget", value),
                     _ => s.literal(value),
                 }

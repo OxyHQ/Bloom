@@ -770,6 +770,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Appearance", &["Core", "Storage"]),
     ("AppLifecycle", &["Core"]),
     ("AudioSession", &["Core"]),
+    ("ScreensaverSettings", &["Core"]),
     ("Browser", &["Core", "JSON", "URL", "Concurrency"]),
     ("WebContent", &["Core", "JSON", "URL"]),
     ("BigInt", &["Core", "JSON"]),
@@ -859,7 +860,8 @@ pub fn load_program(
     let app = parsed.as_ref().map(|manifest| manifest.app.clone()).unwrap_or_default();
     // File routes (ADR 0010): the generated `Route` and `RouteScreen` are written before the modules are read.
     if let Some(parsed) = &parsed {
-        let problems = bloom_lang::file_routes::sync(dir, parsed);
+        let mut problems = bloom_lang::file_routes::sync(dir, parsed);
+        problems.extend(bloom_lang::screensaver::problems(dir, parsed));
         if !problems.is_empty() {
             return Err(problems
                 .into_iter()

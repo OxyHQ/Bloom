@@ -780,6 +780,12 @@ Native's own Gradle plugin (ADR 0002, section 7):
   `X.native.bloom`, `X.bloom`; a `.tv.bloom` file enters no other build), a TV launcher's manifest (`LEANBACK_LAUNCHER`, the
   banner, Leanback required, no touch screen required), `versionCode` `build:` plus 1 000 000 000, and the TV host (the
   overscan as the safe area, the dark scheme by default). The banner is a 320 × 180 PNG.
+- **The screensaver.** `screensaver: Screensaver(screen:idle:system:on:)` (`"screensaver": { "screen": "screensaver/index.bloom",
+  "idle": 300, "system": true, "on": ["tv"] }`, [Screensaver](./screensaver.mdx)): the file outside the routes folder that declares
+  `public struct Screensaver: View`, drawn by the app's own host after `idle` seconds without input (60 at least, 300 by default) and,
+  with `system`, as the platform's screensaver (an Android dream), on the form factors `on` lists (every one by default). Its file is
+  part of every build of the app that runs it (B0870 when it is
+  missing, in the routes folder or declares no `Screensaver` that takes no props).
 - **Deep links (the native host).** `bloom-native --android-project` writes an `ACTION_VIEW`
   filter for each of `schemes:` (`mention://p/42`), and one verified filter (`autoVerify`,
   Android App Links) for the `https` addresses of `links:`'s hosts. Each host's
@@ -1026,3 +1032,5 @@ target is an error (B0823).
 | B0852 | a path value the screen does not take, a catch-all that is not `[String]`, a `[[name]]` value that is not Optional, values at `/`, or a prop no address carries |
 | B0853 | a `_layout.bloom` without `let content: View`; a `_tabs.bloom` without it, taking a value its folder's address does not hold, beside a `_layout.bloom` or inside another's folder |
 | B0854 | no route at `/` |
+| B0870 | the screensaver's screen (`app.screensaver.screen`) is not a file of the package, is in the routes folder, declares no `Screensaver` view, or its `Screensaver` takes a prop with no default |
+| B0871 | `app.screensaver.on` names a form factor that is not one of `tv`, `phone`, `tablet`, `desktop`, `web`, or is empty |

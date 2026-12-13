@@ -170,6 +170,19 @@ Insets on each side, in points (SwiftUI's `EdgeInsets`): what `@Environment(\.sa
 - `let bottom: Double`
 - `let trailing: Double`
 
+### `enum ScreensaverHost: Equatable`
+
+Who draws a screensaver (docs/screensaver.mdx): the app's own host, after the app's idle time without input, or the system's (an Android dream, OxyOS), which owns its own timeout.
+
+- `case app`
+- `case system`
+
+### `struct ScreensaverContext: Equatable`
+
+What `@Environment(\.screensaver)` holds inside the app's screensaver (`app.screensaver` in bloom.json): which host draws it. Outside a screensaver the value is `none`.
+
+- `let host: ScreensaverHost`
+
 ### `final class Ref<T>`
 
 A value a view keeps across renders without drawing again (React's `useRef`), held as `@State private var timer = Ref(0)`: the object is made once, and writing `timer.value` changes it in place, so it costs one hook and no render. A host view's instance is `ViewRef<T>()` instead (`.ref(field)`).
@@ -2010,6 +2023,20 @@ superseded). The platform's rules come with it:
 - **iOS.** The silent switch is AVAudioSession's ambient category while muted; sound is its playback category.
 
 ### `final class AudioSession`
+
+
+## ScreensaverSettings
+
+Bloom (screensaver): whether the app's own screensaver may show (docs/screensaver.mdx), the person's choice kept on the device for the
+app. On by default; off, the in-app host never starts, on Android, the web and iOS. A system screensaver (an Android dream) is the
+system's: its own settings turn it on or off.
+
+```swift
+private let screensaver = ScreensaverSettings.shared
+Toggle(Binding(get: screensaver.isEnabled, set: { on in screensaver.setEnabled(on) })).label("Screensaver")
+```
+
+### `final class ScreensaverSettings`
 
 
 ## Gallery

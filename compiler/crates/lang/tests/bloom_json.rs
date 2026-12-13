@@ -663,3 +663,138 @@ fn the_tv_bundle_is_declared_by_its_banner() {
     let messages: Vec<String> = errors(&root).iter().map(|d| d.message.clone()).collect();
     assert!(messages.iter().any(|m| m.contains("`TV` needs `banner:`")), "{messages:?}");
 }
+
+#[test]
+fn the_screensaver_is_declared_by_its_screen() {
+    use bloom_lang::package::ScreensaverSettings;
+    let root = package_at(
+        "screensaver",
+        &[
+            (
+                "bloom.json",
+                r#"{ "name": "Watch", "app": { "screensaver": { "screen": "screensaver/index.bloom", "idle": 120, "system": true } } }"#,
+            ),
+            (
+                "screensaver/index.bloom",
+                "public struct Screensaver: View {\n  public var body: some View { Text(\"z\") }\n}\n",
+            ),
+        ],
+    );
+    let manifest = read(&root).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        manifest.app.screensaver,
+        Some(ScreensaverSettings {
+            screen: "screensaver/index.bloom".into(),
+            idle: 120,
+            system: true,
+            on: ScreensaverSettings::form_factors().iter().map(|f| f.to_string()).collect(),
+        })
+    );
+    // A folder like any other: its loose files are a module.
+    assert!(manifest.targets.iter().any(|t| t.name == "Screensaver" && t.kind == TargetKind::Module));
+    assert!(bloom_lang::screensaver::problems(&root, &manifest).is_empty());
+
+    // The idle and `system` by default.
+    let root = package_at(
+        "screensaver-defaults",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "screensaver": { "screen": "Screensaver.bloom" } } }"#,
+        )],
+    );
+    let manifest = read(&root).unwrap_or_else(|e| panic!("{e:?}"));
+    let settings = manifest.app.screensaver.expect("a screensaver");
+    assert_eq!((settings.idle, settings.system), (ScreensaverSettings::DEFAULT_IDLE, false));
+
+    let root = package_at(
+        "screensaver-mistakes",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "screensaver": { "screen": "../saver.js", "idle": 30, "system": "yes", "delay": 1 } } }"#,
+        )],
+    );
+    let messages: Vec<String> = errors(&root).iter().map(|d| d.message.clone()).collect();
+    let has = |text: &str| messages.iter().any(|m| m.contains(text));
+    assert!(has("`screen:` \"../saver.js\" is not a .bloom file of the package"), "{messages:?}");
+    assert!(has("`idle:` is a whole number of seconds, at least 60"), "{messages:?}");
+    assert!(has("`system:` is `true` or `false`"), "{messages:?}");
+    assert!(has("`Screensaver` has no argument `delay:`"), "{messages:?}");
+    // `on`: the form factors it runs on, each once, in the spec's set; every one by default.
+    assert_eq!(ScreensaverSettings::form_factors(), ["tv", "phone", "tablet", "desktop", "web"]);
+    let root = package_at(
+        "screensaver-on",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "screensaver": { "screen": "s.bloom", "on": ["tv", "tv", "web"] } } }"#,
+        )],
+    );
+    let settings = read(&root).unwrap_or_else(|e| panic!("{e:?}")).app.screensaver.expect("a screensaver");
+    assert_eq!(settings.on, ["tv", "web"]);
+    assert!(settings.runs_on("tv") && !settings.runs_on("phone"));
+    assert_eq!(settings.on_of(&["phone", "tablet"]), Vec::<&str>::new());
+    let root = package_at(
+        "screensaver-on-mistakes",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "screensaver": { "screen": "s.bloom", "on": ["tv", "watch"] } } }"#,
+        )],
+    );
+    let found = errors(&root);
+    assert!(
+        found.iter().any(|d| d.code == "B0871" && d.message.contains("names a form factor")),
+        "{found:?}"
+    );
+    let root = package_at(
+        "screensaver-on-empty",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "screensaver": { "screen": "s.bloom", "on": [] } } }"#,
+        )],
+    );
+    let found = errors(&root);
+    assert!(found.iter().any(|d| d.code == "B0871" && d.message.contains("`on:` is empty")), "{found:?}");
+    let root = package_at(
+        "screensaver-screen",
+        &[("bloom.json", r#"{ "name": "Watch", "app": { "screensaver": {} } }"#)],
+    );
+    let messages: Vec<String> = errors(&root).iter().map(|d| d.message.clone()).collect();
+    assert!(messages.iter().any(|m| m.contains("`Screensaver` needs `screen:`")), "{messages:?}");
+}
+
+#[test]
+fn a_screensaver_screen_in_the_routes_folder_is_b0870() {
+    let root = package_at(
+        "screensaver-route",
+        &[
+            (
+                "bloom.json",
+                r#"{ "name": "Watch", "app": { "screensaver": { "screen": "app/saver.bloom" } } }"#,
+            ),
+            (
+                "app/index.bloom",
+                "public struct Home: View {\n  public var body: some View { Text(\"h\") }\n}\n",
+            ),
+            (
+                "app/saver.bloom",
+                "public struct Screensaver: View {\n  public var body: some View { Text(\"z\") }\n}\n",
+            ),
+        ],
+    );
+    let manifest = read(&root).unwrap_or_else(|e| panic!("{e:?}"));
+    let problems = bloom_lang::screensaver::problems(&root, &manifest);
+    assert!(
+        problems.iter().any(|p| p.code == "B0870" && p.message.contains("is in the routes folder")),
+        "{problems:?}"
+    );
+}
+
+/// The default idle is the spec's (`spec.screensaver.idle`), which the runtimes' generated `ScreensaverSpec` read.
+#[test]
+fn the_default_idle_is_the_specs() {
+    let spec = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/language.json"))
+        .expect("spec");
+    let at = spec.find("\"screensaver\": {").expect("spec.screensaver");
+    let idle = spec[at..].find("\"idle\": ").map(|i| &spec[at + i + 8..]).expect("idle");
+    let idle: u32 = idle[..idle.find(|c: char| !c.is_ascii_digit()).unwrap_or(0)].parse().expect("a number");
+    assert_eq!(idle, bloom_lang::package::ScreensaverSettings::DEFAULT_IDLE);
+}
