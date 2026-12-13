@@ -1528,7 +1528,10 @@ keyboard, the safe area alone outside a screen; and
 `locale`, the `Locale` the view is drawn in: the provider's, `locale.identifier` its BCP 47 tag,
 drawn again when it changes; `pathname`, the path of the route on screen (`/post/42`, expo-router's
 `usePathname()`) as a `String`, drawn again when the route changes; `openURL`, SwiftUI's `OpenURLAction`, a `(URL) -> Void` (or `openURL(url) { accepted in … }`, told whether the system opened it) that opens
-a link with the system, React Native's `Linking` on TS, the same function in every render) or the
+a link with the system, React Native's `Linking` on TS, the same function in every render);
+`accessibilityReduceMotion`, SwiftUI's, a `Bool`: the person asked the system for less motion (iOS's Reduce Motion, Android's
+animations off, the web's `prefers-reduced-motion: reduce`, followed as it changes), what a view that moves on its own (a
+carousel's autoplay) holds still for; or the
 environment key named `k` that the file declares or imports, typed by the key's default: an app
 declares one at module level as `public let session = EnvironmentKey("session", default: Session.signedOut)`. A call takes more trailing closures
 after the first, each labelled on the same line (`Button { … } label: { … }`, Swift's form); they

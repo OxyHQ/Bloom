@@ -15,6 +15,7 @@ export {
 export {
   $env,
   $provide,
+  $reduceMotion,
   defineEnvironment,
   type EnvironmentKey,
   environmentValues,

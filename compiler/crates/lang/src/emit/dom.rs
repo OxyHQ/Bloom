@@ -1607,6 +1607,16 @@ impl Emitter<'_> {
                     // `@Environment(\.k)`: the value set above where the view is built (`$provide`),
                     // a getter read `x()`, so a reactive value reaches what reads it.
                     StateAttr::Env => {
+                        // `\.accessibilityReduceMotion`: the page's `prefers-reduced-motion`, a getter that follows it.
+                        if matches!(self.ck.env_keys.get(&state.span).copied(), Some(None))
+                            && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
+                                if path.first().is_some_and(|p| p.name == "accessibilityReduceMotion"))
+                        {
+                            let reduce = self.dom_import("$reduceMotion");
+                            self.push_stmt(Frag::at(state.span, format!("const {name} = {reduce}();")));
+                            self.dom.as_mut().expect("the view").getters.insert(local);
+                            return;
+                        }
                         let key = match (self.ck.env_keys.get(&state.span).copied(), &state.value.kind) {
                             (Some(Some(key)), _) => {
                                 let mut key = self.local_name(key);

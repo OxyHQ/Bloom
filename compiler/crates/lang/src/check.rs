@@ -4063,7 +4063,7 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
-    /// `buttonStyle`, `isInButtonGroup`, `locale`, `pathname`, `safeAreaInsets`, `contentInsets`, `screensaver`), or the environment key named `k` in scope (an
+    /// `buttonStyle`, `isInButtonGroup`, `locale`, `pathname`, `safeAreaInsets`, `contentInsets`, `screensaver`, `accessibilityReduceMotion`), or the environment key named `k` in scope (an
     /// app's own value).
     /// The type of the value an environment key in scope holds: a key of this file, the type of its
     /// default; another module's, its TS type's.
@@ -4085,6 +4085,10 @@ impl<'o> Checker<'o> {
             // Whether the view is drawn inside a `ButtonGroup` (one capsule, each button a segment of it): set by the group on
             // every target, read by a button of the app's own to drop the fill or glass the group already paints.
             "isInButtonGroup" => Some(Ty::Bool),
+            // Whether the person asked the system for less motion (SwiftUI's `\.accessibilityReduceMotion`: iOS's Reduce Motion,
+            // Android's animations off, the web's `prefers-reduced-motion: reduce`): what a view that moves on its own (a carousel's
+            // autoplay) holds still for. Drawn again when it changes.
+            "accessibilityReduceMotion" => Some(Ty::Bool),
             // The locale the view is drawn in (SwiftUI's `\.locale`): the standard library's
             // `Locale`, its `identifier` the BCP 47 tag (`es-ES`).
             "locale" => Some(match self.type_names.get("Locale").cloned() {
