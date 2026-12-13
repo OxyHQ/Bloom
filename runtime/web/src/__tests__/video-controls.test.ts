@@ -15,6 +15,8 @@ import {
   playerItems,
   qualityBadge,
   settingsExtras,
+  skipRangeAt,
+  skipTarget,
 } from '../video-controls-model';
 import { setVideoDecoders, videoPlay } from '../video';
 import { audioMuted, resetAudioSession } from '../audio-session';
@@ -846,6 +848,54 @@ test("an action draws its count beside its glyph and its state as the Button's s
   expect(buttons[0]?.getAttribute('aria-pressed')).toBe('true');
   expect(buttons[1]?.getAttribute('aria-pressed')).not.toBe('true');
   p.dispose();
+});
+
+test('a skip range offers its button only while the playhead is inside it, and a press goes to its end', () => {
+  const model = new Model('https://x/a.mp4');
+  const p = player(model, (v) =>
+    own(v, 'skipRanges', [{ start: 10, end: 95, label: 'Skip intro' }]),
+  );
+  model.$set('duration', 600);
+  model.$set('currentTime', 5);
+  const layer = p.q('.bl-video-skip');
+  expect(layer.hidden).toBe(true);
+  model.$set('currentTime', 10);
+  expect(layer.hidden).toBe(false);
+  const button = layer.querySelector<HTMLElement>('.bl-button')!;
+  expect(button.getAttribute('aria-label')).toBe('Skip intro');
+  expect(button.textContent).toContain('Skip intro');
+  // A layer of the player's own, not of the chrome: it stays while the chrome hides.
+  expect(layer.parentElement).toBe(p.root);
+  // A press is the skip's, never the picture's play or pause.
+  button.click();
+  expect(model.currentTime).toBe(95);
+  expect(model.isPlaying).toBe(false);
+  expect(layer.hidden).toBe(true);
+  // Back inside it once the seek has settled (a scrub back, the arrows): offered again.
+  jest.advanceTimersByTime(400);
+  model.$set('currentTime', 94.9);
+  expect(layer.hidden).toBe(false);
+  own(p.root, 'skipRanges', []);
+  expect(layer.hidden).toBe(true);
+  p.dispose();
+});
+
+test('the skip model: inside from its start up to its end, never a range that ends first, never past the media', () => {
+  const intro = { start: 12, end: 95, label: 'Skip intro' };
+  expect(skipRangeAt([intro], 11.9, 600)).toBeNull();
+  expect(skipRangeAt([intro], 12, 600)).toBe(intro);
+  expect(skipRangeAt([intro], 94.99, 600)).toBe(intro);
+  expect(skipRangeAt([intro], 95, 600)).toBeNull();
+  expect(skipRangeAt([{ start: 30, end: 30, label: 'x' }], 30, 600)).toBeNull();
+  expect(skipRangeAt([{ start: 30, end: 20, label: 'x' }], 25, 600)).toBeNull();
+  expect(skipRangeAt([{ start: 700, end: 800, label: 'x' }], 750, 600)).toBeNull();
+  // Before the length is known the range stands; the first one the playhead is in wins.
+  const recap = { start: 0, end: 30, label: 'Skip recap' };
+  expect(skipRangeAt([recap, { ...intro, start: 20 }], 25, 0)).toBe(recap);
+  expect(skipRangeAt(null, 25, 0)).toBeNull();
+  expect(skipTarget(intro, 600)).toBe(95);
+  expect(skipTarget({ ...intro, end: 900 }, 600)).toBe(600);
+  expect(skipTarget(intro, 0)).toBe(95);
 });
 
 test('the player draws its ring only when Tab brings focus to it, never after Space or a click', () => {

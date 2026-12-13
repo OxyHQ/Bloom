@@ -121,6 +121,7 @@ struct Watch: View {
         opened = opened + 1
       }
     } }
+    .skipRanges([VideoSkipRange(start: 12, end: 95, label: "Skip intro")])
     .bloomAspectRatio(16.0 / 9.0)
   }
 

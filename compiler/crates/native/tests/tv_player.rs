@@ -50,7 +50,7 @@ fn the_remotes_keys_are_the_players() {
     }
     let controls = runtime("VideoControls.kt");
     assert!(controls.contains(
-        "remoteAction(code, onPicture, playing, onPrevious != null, onNext != null, actionsRow, shelf != null)"
+        "remoteAction(code, onPicture || onSkip, playing, onPrevious != null, onNext != null, actionsRow, shelf != null)"
     ));
     assert!(controls.contains("RemoteAction.back -> seekTo(player.currentTime - SKIP_SECONDS)"));
     // Up from the paused picture focuses the first action, down the shelf (both inside the picture's bounds, so the keys go there).
@@ -150,4 +150,38 @@ fn the_tv_chrome_chooses_captions() {
         runtime("Controls.kt")
             .contains("if (menuStyle != MenuStyle.sheet && supportsGlassMenu() && !LocalTv.current) {")
     );
+}
+
+#[test]
+fn a_skip_range_is_offered_while_the_playhead_is_inside_it() {
+    let controls = runtime("VideoControls.kt");
+    // The model the DOM shares (`skipRangeAt` in `video-controls-model.ts`): from its start, up to but not at its end; one that ends
+    // first is never offered, nor one past a known end; the press goes to its end, never past the media's.
+    assert!(
+        controls.contains("data class VideoSkipRange(val start: Double, val end: Double, val label: String)")
+    );
+    assert!(controls.contains(
+        "r.start.isFinite() && r.end.isFinite() && r.end > r.start && !(known && r.start >= duration) &&"
+    ));
+    assert!(controls.contains("seconds >= maxOf(0.0, r.start) && seconds < r.end"));
+    assert!(
+        controls
+            .contains("if (duration.isFinite() && duration > 0) minOf(range.end, duration) else range.end")
+    );
+    // None while the end's layers are up; the Button stands with the controls shown or not, over them when they are.
+    assert!(controls.contains(
+        "val skipping = if (upNextShown || (ended && !endScreen.isNullOrEmpty() && onEndScreen != null)) null"
+    ));
+    assert!(controls.contains("seekTo(skipTarget(skipping, duration))"));
+    // On a TV it takes the focus from the picture as it appears and as the controls hide, and gives it back as it goes.
+    assert!(controls.contains("LaunchedEffect(skipping != null, shown) {"));
+    assert!(controls.contains("if (onPicture) runCatching { skipFocus.requestFocus() }"));
+    assert!(controls.contains(
+        "} else if (skipHeld) {\n        skipHeld = false\n        runCatching { picture.requestFocus() }"
+    ));
+    // On Skip, its Button takes the centre and every other key stays the picture's.
+    assert!(controls.contains("onSkip = it.isFocused"));
+    // Both the phone's player and the full-screen one carry the ranges.
+    let video = runtime("Video.kt");
+    assert_eq!(video.matches("skipRanges = skipRanges.orEmpty(),").count(), 2);
 }

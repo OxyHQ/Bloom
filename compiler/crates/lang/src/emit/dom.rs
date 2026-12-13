@@ -701,6 +701,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onPlayerAction",
     // What a paused TV player shows under its chrome (`.playerShelf { … }`): the app's views.
     "playerShelf",
+    // The stretches the controls offer to skip while the playhead is in one (`.skipRanges([VideoSkipRange(…)])`: Skip intro).
+    "skipRanges",
     // A gallery's own.
     "page",
     "pageIndicator",

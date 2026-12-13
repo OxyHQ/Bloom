@@ -43,6 +43,7 @@ import {
   GlyphMetaPlay,
   GlyphRefresh,
   GlyphMetaSettings,
+  GlyphSkipNext,
   GlyphVolumeDown,
   GlyphVolumeOff,
   GlyphVolumeUp,
@@ -65,10 +66,13 @@ import {
   qualityLabel,
   qualityRows,
   settingsExtras,
+  skipRangeAt,
+  skipTarget,
   type VideoChapter,
+  type VideoSkipRange,
 } from './video-controls-model';
 
-export type { VideoChapter } from './video-controls-model';
+export type { VideoChapter, VideoSkipRange } from './video-controls-model';
 
 /** The words the controls say, each replaceable by `.labels({ … })` (English by default). */
 export interface VideoLabels {
@@ -487,6 +491,8 @@ export interface VideoChrome {
   playerActions(list: readonly VideoAction[] | null | undefined): void;
   /** What runs when one of them is pressed, with its place in the list (`.onPlayerAction { index in … }`). */
   onPlayerAction(action: ((index: number) => unknown) | null | undefined): void;
+  /** The stretches offered to skip while the playhead is in one (`.skipRanges([VideoSkipRange(…)])`), or none. */
+  skipRanges(list: readonly VideoSkipRange[] | null | undefined): void;
   /** The playlist's renditions or the one playing changed: the quality menu and the badge follow. */
   levels(): void;
   /** The player's width changed (its observer; a test calls it). */
@@ -1082,6 +1088,35 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     }
   }
 
+  // ---- skip: while the playhead is inside one of the app's stretches (`.skipRanges`: a film's opening titles), a glass Button with its
+  // label and the skip glyph at the picture's bottom trailing corner, a layer of its own so it stays while the chrome hides; with the
+  // chrome shown it stands over its foot (`--bl-video-foot`). A press seeks to the stretch's end.
+  let skipList: readonly VideoSkipRange[] = [];
+  let skipping: VideoSkipRange | null = null;
+  const skipLayer = el('div', 'bl-video-skip');
+  skipLayer.hidden = true;
+  m$colorScope(skipLayer, 'dark');
+  const skipLabel = el('span', 'bl-video-skip-label');
+  const skipButton = Button(skipLabel, Icon(GlyphSkipNext)) as HTMLElement;
+  call(skipButton, 'style', 'glass');
+  skipLayer.appendChild(skipButton);
+  skipButton.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (skipping) seekTo(skipTarget(skipping, host.duration()));
+  });
+  function drawSkip(t: number) {
+    const at =
+      failed || !upNextLayer.hidden || !endLayer.hidden
+        ? null
+        : skipRangeAt(skipList, t, host.duration());
+    skipping = at;
+    skipLayer.hidden = at === null;
+    if (at && skipLabel.textContent !== at.label) {
+      skipLabel.textContent = at.label;
+      skipButton.setAttribute('aria-label', at.label);
+    }
+  }
+
   // ---- behaviour
   const playing = () => host.isPlaying();
   const schedule = () => {
@@ -1372,14 +1407,23 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   };
   document.addEventListener('fullscreenchange', onFullscreen);
   document.addEventListener('webkitfullscreenchange', onFullscreen);
-  // The player's width picks the toolbar's items (`playerItems`): a phone's player draws fewer.
+  // The player's width picks the toolbar's items (`playerItems`): a phone's player draws fewer. The foot's height places the skip button.
   const observer =
     typeof ResizeObserver === 'function'
-      ? new ResizeObserver(([entry]) => {
-          if (entry) resize(entry.contentRect.width);
+      ? new ResizeObserver((entries) => {
+          for (const entry of entries) {
+            // The foot's height, which the skip button stands over while the chrome is shown; else the player's width.
+            if (entry.target === foot)
+              root.style.setProperty(
+                '--bl-video-foot',
+                `${entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height}px`,
+              );
+            else resize(entry.contentRect.width);
+          }
         })
       : null;
   observer?.observe(root);
+  observer?.observe(foot);
 
   // ---- drawing
   /** A control's name, and its hint with its key. */
@@ -1403,6 +1447,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     length.textContent = ` / ${formatClock(d)}`;
     progress.set(t, d, element ? bufferedEnd(element) : 0);
     drawChapter(t);
+    drawSkip(t);
   }
   function drawChapter(t: number) {
     const at = chapterIndexAt(chapters, t);
@@ -1649,7 +1694,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   sync();
 
   return {
-    layers: [spinner, pulse, chrome, upNextLayer, endLayer, unavailable.layer],
+    layers: [spinner, pulse, chrome, skipLayer, upNextLayer, endLayer, unavailable.layer],
     sync,
     attach(next) {
       if (next === element) return;
@@ -1711,6 +1756,10 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     },
     onPlayerAction(action) {
       goAction = action ?? null;
+    },
+    skipRanges(list) {
+      skipList = list ?? [];
+      drawSkip(shownTime());
     },
     levels: drawQuality,
     resize,

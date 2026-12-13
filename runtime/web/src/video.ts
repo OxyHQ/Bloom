@@ -63,6 +63,7 @@ import {
   type VideoChapter,
   type VideoLabels,
   type VideoAction,
+  type VideoSkipRange,
   type VideoUpNext,
 } from './video-controls';
 
@@ -838,6 +839,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let onEndScreen: ((index: number) => unknown) | undefined;
   let playerActions: readonly VideoAction[] | null | undefined;
   let onPlayerAction: ((index: number) => unknown) | undefined;
+  let skipRanges: readonly VideoSkipRange[] | null | undefined;
   let ended = false;
   let autoplayNext: AutoplayBinding | null | undefined;
   let fallback: string | null = null;
@@ -1201,6 +1203,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       chrome.onEndScreen(onEndScreen);
       chrome.playerActions(playerActions);
       chrome.onPlayerAction(onPlayerAction);
+      chrome.skipRanges(skipRanges);
       for (const layer of chrome.layers) e.appendChild(layer);
       if (bare) {
         bare.layer.remove();
@@ -1403,6 +1406,12 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     // `.playerShelf { … }`: what a TV's paused player shows under its chrome (Android's TV player, docs/tv.mdx §4). Kept: the web's
     // controls draw it with the TV's spatial navigation (§7).
     playerShelf: (..._shelf: Child[]) => {},
+    // `.skipRanges([VideoSkipRange(…)])`: the stretches offered to skip (Skip intro) while the playhead is in one.
+    skipRanges: (v: Value<readonly VideoSkipRange[] | null | undefined>) =>
+      bind(v, (list) => {
+        skipRanges = list;
+        untrack(() => chrome?.skipRanges(list));
+      }),
     onTimeUpdate: (f: ((seconds: number) => unknown) | null | undefined) => {
       onTime = f ?? undefined;
     },

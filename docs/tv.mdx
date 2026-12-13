@@ -177,6 +177,11 @@ full-screen button. It moves as a TV app's player for short and long videos (mea
   has actions or captions, and left and right move to it. The remote's `CAPTIONS` key turns them on and off.
 - **The shelf** (`.playerShelf { … }`) is the app's views, drawn from the safe area's leading edge to the screen's trailing one; Android's
   TV player draws it, the web and iOS keep it (the web's with §7's spatial navigation, iOS's with tvOS).
+- **Skip** (`.skipRanges([VideoSkipRange(start:end:label:)])`, a film's opening titles): while the playhead is inside a range, a Button
+  with its label stands at the picture's bottom trailing corner, inside the safe area, with the chrome shown or not (over its content when
+  it is). It takes the focus from the picture as it appears and as the chrome hides, so the centre skips to the range's end; every other
+  key stays the picture's (the seek, the pager, the actions and the shelf); when the range ends with the focus on it, the picture takes it
+  back.
 - Up-next and chapters are the existing modifiers.
 - Held by `compiler/crates/native/tests/tv_player.rs` (the keys, the layers, Back's order, the slide), the goldens (`video.bloom`) and
   `compiler/crates/lang/tests/dom_video_player_shelf.rs`. Not run on a TV yet.

@@ -2383,6 +2383,7 @@
     "playerActions": ["value"],
     "onPlayerAction": ["value"],
     "playerShelf": ["children"],
+    "skipRanges": ["value"],
     "characters": ["otpCharacters"],
     "onComplete": ["value"],
     "onScrub": ["value"],
@@ -4646,7 +4647,8 @@
         "onEndScreen",
         "playerActions",
         "onPlayerAction",
-        "playerShelf"
+        "playerShelf",
+        "skipRanges"
       ],
       "params": { "autoplay": ["value?"] }
     },

@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (775). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (776). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -5648,6 +5648,15 @@ What a TV's player shows under its chrome while it is paused (`.playerShelf { TV
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: children (a builder)
 - Signature: `.playerShelf { … }`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `skipRanges`
+
+The stretches of the video the controls offer to skip (`.skipRanges([VideoSkipRange(start: 12, end: 95, label: "Skip intro")])`: a film's opening titles, a recap). While the playhead is inside one, a button with its label stands at the picture's bottom trailing corner, with the controls shown or not, and a press seeks to its end; on a TV it takes the focus as it appears, so the D-pad's centre skips ([TV](tv.mdx) §4). Web and Android; kept on iOS.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.skipRanges(_ value: [VideoSkipRange])`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
 ### `segments`
