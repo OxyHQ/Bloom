@@ -9191,6 +9191,9 @@ impl<'a> Emitter<'a> {
                 }
                 // Android draws the top toolbar inside its screen.
                 "inPage" => {}
+                // The bar's title is a heading for TalkBack already (`Chrome.kt`'s `TopToolbar`); TalkBack has no levels, so the one a page gives
+                // its bar's title (level 2 under a page whose own title is its level-1 heading, the web's `<h1>`) changes nothing here.
+                "headingLevel" => {}
                 // A bar drawn in the page pads by nothing on Android (the screen's chrome owns the status bar), as
                 // `.safeArea(false)` asks. `.safeArea(true)` (a bar that pads by the device's whole safe area, a full-screen sheet's) is the
                 // screen's: its chrome draws the bar below the status bar (`ScreenChrome`'s `topToolbarSafeArea`, read where the screen is emitted).
