@@ -7,20 +7,41 @@ public struct ThreadSpeaker {
   public let authorId: String
   public let hasWork: Bool
   public let hasText: Bool
+  /// When it was written, in seconds since 1970; below 0 when it is not known (a message on its way).
+  public let at: Double
 
   public init(role: String, authorId: String, hasWork: Bool, hasText: Bool) {
     self.role = role
     self.authorId = authorId
     self.hasWork = hasWork
     self.hasText = hasText
+    self.at = -1.0
+  }
+
+  public init(role: String, authorId: String, hasWork: Bool, hasText: Bool, at: Double) {
+    self.role = role
+    self.authorId = authorId
+    self.hasWork = hasWork
+    self.hasText = hasText
+    self.at = at
   }
 }
 
-/// The reader owns every outgoing turn, so two in a row are one run; a reply continues the
-/// previous reply of the same author unless either carries work (a plan, tools) or the previous one had no words.
+/// How long a sender's run lasts between two of their messages, in seconds: a few minutes, as iMessage and WhatsApp group them.
+public let CONVERSATION_RUN_WINDOW: Double = 180.0
+
+/// Whether two messages written `seconds` apart can be one run: always when either time is not known.
+public func withinRun(_ previous: Double, _ current: Double) -> Bool {
+  if previous < 0.0 || current < 0.0 { return true }
+  return current - previous <= CONVERSATION_RUN_WINDOW
+}
+
+/// A run is one sender's messages a few minutes apart at most (`CONVERSATION_RUN_WINDOW`). The reader owns every outgoing turn, so two
+/// in a row are one run; a reply continues the previous reply of the same author unless either carries work (a plan, tools) or the previous one had no words.
 public func continuesAuthor(_ previous: ThreadSpeaker?, _ current: ThreadSpeaker) -> Bool {
-  if current.role == "user" { return previous?.role == "user" }
   guard let before = previous else { return false }
+  if !withinRun(before.at, current.at) { return false }
+  if current.role == "user" { return before.role == "user" }
   if before.role != "assistant" || current.role != "assistant" { return false }
   if current.hasWork || before.hasWork { return false }
   return before.authorId == current.authorId && before.hasText
@@ -48,4 +69,31 @@ public func threadDayLabel(
   }
   if !showTime { return label }
   return "\(label) \(date.formatted(date: .omitted, time: .shortened, locale: locale))"
+}
+
+/// The space above a line of a conversation, one rule for every line (each line takes it as its top, so the thread is a flow of lines):
+/// a bubble that continues its sender's run sits tight (`2xs`), a change of sender `sm`, and a separator (a day's label, a "new
+/// messages" line, the start of another conversation of the thread) has `lg` above it and gives `lg` to the line under it. A reply under
+/// its author's name takes none: the name's line carries it.
+public func conversationGap(continues: Bool, followsAuthor: Bool = false, afterSeparator: Bool = false) -> Padding {
+  if continues { return "2xs" }
+  if followsAuthor { return "none" }
+  if afterSeparator { return "lg" }
+  return "sm"
+}
+
+/// The space above a separator (a day's label, a "new messages" line): the same as under it.
+public let CONVERSATION_SEPARATOR_GAP: Padding = "lg"
+
+/// A bubble's corners in its run: round outside, tight where it meets its neighbours (iMessage's and WhatsApp's), on its sender's side:
+/// the first of a run is tight at the foot, the last at the top, one between at both, and a lone bubble is round all round (`.all`, at
+/// the bubble's own radius).
+public func conversationRunSide(mine: Bool, continues: Bool, endsRun: Bool) -> CornerSide {
+  if !continues && endsRun { return .all }
+  if mine {
+    if !continues { return .bottomTrailing }
+    return endsRun ? .topTrailing : .trailing
+  }
+  if !continues { return .bottomLeading }
+  return endsRun ? .topLeading : .leading
 }

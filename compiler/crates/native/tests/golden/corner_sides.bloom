@@ -1,0 +1,24 @@
+// A view's several `.corner`s are one shape set corner by corner, a later side over an earlier one: a chat's bubble in its run, round
+// outside and tight where it meets its neighbours. Two clips would cut each corner by the larger radius.
+func runSide(_ mine: Bool, _ first: Bool, _ last: Bool) -> CornerSide {
+  if mine { return first ? .bottomTrailing : (last ? .topTrailing : .trailing) }
+  return first ? .bottomLeading : (last ? .topLeading : .leading)
+}
+
+public struct RunBubble: View {
+  let mine: Bool
+  let single: Bool
+  var body: some View {
+    Text("hola")
+      .background(.primary)
+      .corner(.xl)
+      .corner(single ? .xl : .xsPlus, runSide(mine, true, false))
+      .border(.border, .hairline)
+  }
+}
+
+public struct TopRounded: View {
+  var body: some View {
+    Text("sheet").corner(.lg, .top)
+  }
+}

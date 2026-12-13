@@ -77,6 +77,11 @@ export function recordEdges(
 }
 
 /** Records a box's own corners (a radius in px, the same at every corner), `concentric`, or none. */
+/** A box's corners as its `.corner` calls give them, corner by corner (`.corner(.xl).corner(.xs, .topTrailing)`), in px. */
+export function recordCornerRadii(e: Element, corners: Corners): void {
+  shapeOf(e).corners = corners;
+}
+
 export function recordCorners(e: Element, value: number | 'concentric' | undefined): void {
   const s = shapeOf(e);
   s.corners =

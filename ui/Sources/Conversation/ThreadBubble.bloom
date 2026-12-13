@@ -4,8 +4,9 @@
 /// hugs the start with its actions after it, and both fit within 80% of the column. The person's bubble takes the theme's primary,
 /// a reply Bloom's popover surface (radius 20, 12px of side padding and 9 above and below, which is the 12 of
 /// the eye less half of the leading of a 14 on 20 line) and a reply set as plain text (`plain`) the same box with no surface. The row's
-/// gutter is the thread's reading column: 16px. A reply under its author's name takes no top space (`followsAuthor`), a bubble
-/// that continues a run 4 and any other 16. With a selection open the actions give way to the selection control, on the side
+/// gutter is the thread's reading column: 16px. The space above it is the conversation's one rule (`conversationGap`): a bubble that
+/// continues its sender's run 2, a change of sender 8, after a day's label 16, under its author's name none; its corners meet its
+/// run's neighbours tight (`conversationRunSide`). With a selection open the actions give way to the selection control, on the side
 /// the bubble is not. A message that is only one to three emoji (`words`, with no quote) is drawn large on no surface, as chat apps
 /// draw it (`JumboEmoji`).
 
@@ -51,6 +52,11 @@ public struct ThreadBubble: View {
   /// The message's words when they are all the bubble holds (no attachment): one to three emoji alone are then drawn large on no
   /// surface in place of `content` (`jumboEmojiCount`), decided from the words before the first paint. Empty: `content` always.
   var words: String = ""
+  /// The last bubble of its sender's run (no bubble of theirs follows within the run): with `continues`, where it sits in the run, which its
+  /// corners and the space above it follow (`conversationRunSide`, `conversationGap`).
+  var endsRun: Bool = true
+  /// A separator (a day's label) is the line above it.
+  var afterSeparator: Bool = false
 
   @State private var hovered: Bool = false
 
@@ -63,6 +69,7 @@ public struct ThreadBubble: View {
         selecting: selecting, touch: touch, highlighted: highlighted, quoteSender: quoteSender, quotePreview: quotePreview,
         reactions: reactions, content: content, actions: actions, selectionControl: selectionControl,
         onPressQuote: onPressQuote, onPressBubble: onPressBubble, onReact: onReact, reactionLabel: reactionLabel, words: words,
+        endsRun: endsRun, afterSeparator: afterSeparator,
       ),
     )
   }
@@ -100,8 +107,11 @@ struct ThreadBubbleRow: View {
   let reactionLabel: String
   /// The message's words when they are all the bubble holds (see `ThreadBubble`).
   let words: String
+  let endsRun: Bool
+  let afterSeparator: Bool
 
   var body: some View {
+    let side = conversationRunSide(mine: mine, continues: continues, endsRun: endsRun)
     VStack(alignment: .leading, spacing: .none) {
       HStack(alignment: .center, spacing: .xsPlus) {
         if selecting && !mine { selectionControl() }
@@ -111,13 +121,13 @@ struct ThreadBubbleRow: View {
             if !selecting, let actions { ThreadActionReveal(touch: touch, shown: hovered, actions: actions) }
             ThreadSurface(
               mine: mine, plain: plain, quoteSender: quoteSender, quotePreview: quotePreview,
-              content: content, onPressQuote: onPressQuote, words: words,
+              content: content, onPressQuote: onPressQuote, words: words, side: side,
             )
             .frame(maxWidth: "4/5").onPress { onPressBubble() }
           } else {
             ThreadSurface(
               mine: mine, plain: plain, quoteSender: quoteSender, quotePreview: quotePreview,
-              content: content, onPressQuote: onPressQuote, words: words,
+              content: content, onPressQuote: onPressQuote, words: words, side: side,
             )
             .frame(maxWidth: "4/5").onPress { onPressBubble() }
             if !selecting, let actions { ThreadActionReveal(touch: touch, shown: hovered, actions: actions) }
@@ -132,7 +142,8 @@ struct ThreadBubbleRow: View {
     }
     .frame(width: .full)
     .padding(.horizontal, .lg)
-    .padding(.top, continues ? "xs" : (followsAuthor ? "none" : "lg"))
+    // The one spacing rule of a conversation's lines (`conversationGap`).
+    .padding(.top, conversationGap(continues: continues, followsAuthor: followsAuthor, afterSeparator: afterSeparator))
   }
 }
 
@@ -145,17 +156,19 @@ struct ThreadSurface: View {
   let content: () -> View
   let onPressQuote: () -> Void
   let words: String
+  /// Where its corners meet its run's neighbours (`conversationRunSide`).
+  var side: CornerSide = .all
 
   var body: some View {
     let jumbo = quotePreview.isEmpty ? jumboEmojiCount(words) : 0
     if jumbo > 0 {
       ThreadJumboEmoji(words: words, count: jumbo)
     } else if mine {
-      ThreadUserBubble(inner: ThreadTurnBody(quoteSender: quoteSender, quotePreview: quotePreview, mine: mine, content: content, onPressQuote: onPressQuote))
+      ThreadUserBubble(inner: ThreadTurnBody(quoteSender: quoteSender, quotePreview: quotePreview, mine: mine, content: content, onPressQuote: onPressQuote), side: side)
     } else if plain {
       ThreadPlainBubble(inner: ThreadTurnBody(quoteSender: quoteSender, quotePreview: quotePreview, mine: mine, content: content, onPressQuote: onPressQuote))
     } else {
-      ThreadReplyBubble(inner: ThreadTurnBody(quoteSender: quoteSender, quotePreview: quotePreview, mine: mine, content: content, onPressQuote: onPressQuote))
+      ThreadReplyBubble(inner: ThreadTurnBody(quoteSender: quoteSender, quotePreview: quotePreview, mine: mine, content: content, onPressQuote: onPressQuote), side: side)
     }
   }
 }
@@ -182,6 +195,8 @@ struct ThreadTurnBody: View {
 /// above and below.
 struct ThreadUserBubble: View {
   let inner: View
+  /// The corners it shares with its run's neighbours, tight (`xsPlus`); `.all` keeps every one round.
+  var side: CornerSide = .all
 
   var body: some View {
     VStack(alignment: .leading, spacing: .none) { inner }
@@ -190,12 +205,15 @@ struct ThreadUserBubble: View {
     .padding(.vertical, THREAD_USER_INSET)
     .background("primary")
     .corner(.xl)
+    .corner(side == .all ? .xl : .xsPlus, side)
   }
 }
 
 /// The tinted box a reply is set on.
 struct ThreadReplyBubble: View {
   let inner: View
+  /// The corners it shares with its run's neighbours, tight (`xsPlus`); `.all` keeps every one round.
+  var side: CornerSide = .all
 
   var body: some View {
     VStack(alignment: .leading, spacing: .none) { inner }
@@ -203,6 +221,7 @@ struct ThreadReplyBubble: View {
     .padding(.vertical, THREAD_BUBBLE_INSET)
     .background("popover")
     .corner(.xl)
+    .corner(side == .all ? .xl : .xsPlus, side)
   }
 }
 
