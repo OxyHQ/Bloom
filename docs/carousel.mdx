@@ -41,3 +41,25 @@ On Android the slide is `bloomMotion`'s: an `.offset` under an `.animation(timin
 the view's opacity, in its one layer; the DOM transitions its `translate`, SwiftUI animates its offset.
 
 Held by `ui/Tests/CarouselTests` (the slots, going round, a short carousel) and the native golden `offset_motion`.
+
+## PageDots
+
+`PageDots(count:page:max:pill:onMedia:label:)` says where a pager or a carousel is: one dot per page, the page in front stretched into
+a pill (`pill: false`: drawn full like the others), the others at 30 % of the reading colour, or white over a picture (`onMedia`).
+
+```swift
+import Carousel
+
+VStack(spacing: .md) {
+  Pager($page) { for card in cards { CardFace(card) } }
+  PageDots(count: cards.count, page: page)
+}
+```
+
+- More pages than `max` (5) show a window of `max` dots that follows the page in front, the dot at each cut edge smaller (4 against 6)
+  to say there are more (`pageDots(count:page:max:)`, a plain function; `max: 0` draws one per page).
+- The dots are a picture of the position, 4 apart: what moves the pages is the pager's. Assistive technology reads the row as one
+  image named `label` (`"%{page} of %{count}"`, the page counted from 1).
+- The pill grows on the `select` motion as the page changes.
+
+The language's `CarouselDots` node is the TypeScript path's; on the DOM, Android and SwiftUI the dots are this one view.

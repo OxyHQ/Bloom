@@ -1,0 +1,82 @@
+// Page dots: where a pager or a carousel is, one dot per page, the one in front stretched into a pill (or drawn full where the dots
+// are round). More pages than `max` show a window of `max` dots that follows the page in front, the dots at a cut edge drawn smaller
+// to say there are more, as phones draw them. The dots are a picture of the position: what moves the pages (a swipe, a timer) is the
+// pager's; assistive technology reads "page of count" from the row. On the theme's ink, or on a picture (`onMedia`).
+
+/// A dot's side, the pill's length, a dot at a cut edge, and the room between two.
+public let PAGE_DOT: Double = 6.0
+public let PAGE_DOT_PILL: Double = 16.0
+public let PAGE_DOT_EDGE: Double = 4.0
+/// A dot behind the page in front, at a third of the reading colour (white over a picture).
+let PAGE_DOT_DIM: Opacity = "30"
+
+/// One dot of the window: its page, whether it is the page in front, and whether it sits at a cut edge (more pages past it).
+public struct PageDot: Equatable {
+  public let page: Int
+  public let current: Bool
+  public let edge: Bool
+}
+
+/// The dots drawn for `count` pages with `page` in front: all of them up to `max`, otherwise `max` that keep the page in front away
+/// from a cut edge where they can, the dot at each cut edge marked.
+public func pageDots(count: Int, page: Int, max: Int) -> [PageDot] {
+  if count <= 0 { return [] }
+  let front = page < 0 ? 0 : (page >= count ? count - 1 : page)
+  let shown = max < 1 || max >= count ? count : max
+  var first = front - shown / 2
+  if first < 0 { first = 0 }
+  if first > count - shown { first = count - shown }
+  let last = first + shown - 1
+  var dots: [PageDot] = []
+  for i in first...last {
+    let cut = (i == first && first > 0) || (i == last && last < count - 1)
+    dots.append(PageDot(page: i, current: i == front, edge: cut && i != front))
+  }
+  return dots
+}
+
+/// The width of a dot: the pill for the page in front (where the dots are pills), the smaller dot at a cut edge, the dot otherwise.
+public func pageDotWidth(_ dot: PageDot, pill: Bool) -> Double {
+  if dot.current && pill { return PAGE_DOT_PILL }
+  return dot.edge ? PAGE_DOT_EDGE : PAGE_DOT
+}
+
+/// The page dots.
+public struct PageDots: View {
+  let count: Int
+  /// The page in front.
+  let page: Int
+  /// The most dots drawn; more pages scroll the window. 0 draws one per page.
+  var max: Int = 5
+  /// The page in front stretched into a pill (the default), or a dot like the others drawn full.
+  var pill: Bool = true
+  /// Over a picture: white dots, whatever the theme.
+  var onMedia: Bool = false
+  /// What assistive technology reads of the row, `%{page}` and `%{count}` in it.
+  var label: String = "%{page} of %{count}"
+
+  var body: some View {
+    let dots = pageDots(count: count, page: page, max: max)
+    HStack(alignment: .center, spacing: .xs) {
+      for dot in dots {
+        let side = dot.edge ? PAGE_DOT_EDGE : PAGE_DOT
+        ZStack {}
+        .frame(width: pageDotWidth(dot, pill: pill), height: side)
+        .background(onMedia ? .white : .foreground)
+        .opacity(dot.current ? .opaque : PAGE_DOT_DIM)
+        .corner(.full)
+        .animation(.select, page)
+        .id("\(dot.page)")
+      }
+    }
+    .role(.image)
+    .label(pageDotsName(label, page: page, count: count))
+  }
+}
+
+/// The row's name: `label` with the page in front counted from 1, and the count.
+public func pageDotsName(_ label: String, page: Int, count: Int) -> String {
+  label
+  .replacingOccurrences(of: "%{page}", with: "\(page + 1)")
+  .replacingOccurrences(of: "%{count}", with: "\(count)")
+}
