@@ -200,7 +200,7 @@ fn the_nested_bloomui_forms_a_rewrite_takes_apart_are_recorded() {
     assert!(forms.values().any(|f| f.written == ".description"), "{forms:?}");
     let glyphs: std::collections::BTreeSet<&str> =
         forms.values().filter(|f| f.written == "icon").filter_map(|f| f.detail.as_deref()).collect();
-    assert_eq!(glyphs, ["GlyphFavoriteFill", "GlyphFavorite"].into_iter().collect(), "{forms:?}");
+    assert_eq!(glyphs, ["GlyphMetaHeartpanoFill", "GlyphMetaHeartpano"].into_iter().collect(), "{forms:?}");
     let file_ids = all_expr_ids(&tree.file);
     assert!(forms.keys().all(|id| file_ids.contains(id)), "{forms:?}");
 }

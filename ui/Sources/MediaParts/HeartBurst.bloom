@@ -47,7 +47,7 @@ public struct HeartBurst: View {
   public let trigger: Int
 
   public var body: some View {
-    // 96 points, the original's (`GlyphFavoriteFill` 96 in the error tone).
+    // 96 points, the original's (`GlyphMetaHeartpanoFill` 96 in the error tone).
     Icon(.likeFill)
       .size("96")
       .foregroundStyle(.error)

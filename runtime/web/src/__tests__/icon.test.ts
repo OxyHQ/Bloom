@@ -2,7 +2,7 @@
 // `Icon(.name)`: a glyph of Bloom's set, filled with the foreground by the nonzero rule (as Android and SwiftUI fill it, and as
 // Material's slashed glyphs need), decorative unless `.label("…")` names it.
 
-import { GlyphFavorite, GlyphMicOff } from '../glyphs';
+import { GlyphMetaHeartpano, GlyphMicOff } from '../glyphs';
 import { $signal, Icon, m$label, mount } from '../index';
 
 function draw(view: () => unknown): { host: HTMLElement; stop: () => void } {
@@ -32,7 +32,7 @@ test('a glyph is its path on the 24-unit grid, in the foreground, filled by the 
 
 test('a glyph is decorative until a label names it, then it is an image of that name', async () => {
   const [name, setName] = $signal<string | null>('Liked');
-  const { host, stop } = draw(() => m$label(Icon(GlyphFavorite), name));
+  const { host, stop } = draw(() => m$label(Icon(GlyphMetaHeartpano), name));
   const icon = host.querySelector('.bl-icon') as HTMLElement;
   expect(icon.getAttribute('role')).toBe('img');
   expect(icon.getAttribute('aria-label')).toBe('Liked');
@@ -46,7 +46,7 @@ test('a glyph is decorative until a label names it, then it is an image of that 
 });
 
 test('an unlabelled glyph is hidden from assistive technology', () => {
-  const { host, stop } = draw(() => Icon(GlyphFavorite));
+  const { host, stop } = draw(() => Icon(GlyphMetaHeartpano));
   expect(host.querySelector('.bl-icon')?.getAttribute('aria-hidden')).toBe('true');
   stop();
 });

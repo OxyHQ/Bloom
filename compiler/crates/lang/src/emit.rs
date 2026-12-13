@@ -889,7 +889,7 @@ fn helper_text(name: &str) -> &'static str {
     }
 }
 
-/// The module of the icon set's glyph `name` (`@oxy.so/bloom/icons/GlyphGroups`), interned: the
+/// The module of the icon set's glyph `name` (`@oxy.so/bloom/icons/GlyphMetaUserspano`), interned: the
 /// set is finite, so each path is made once per process.
 fn bottom_tab(expr: &Expr) -> Option<(&Expr, &Expr, String, Span)> {
     let ExprKind::Call(tab) = &expr.kind else { return None };

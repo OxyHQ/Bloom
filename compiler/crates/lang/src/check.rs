@@ -433,7 +433,7 @@ pub struct CheckResult {
     /// each compiles to (`"2xl"`, `"caption-1"`, `"primary/10"`).
     pub swift_tokens: HashMap<ExprId, String>,
     /// `.teamLine` where a `Glyph` (an icon component) is expected (`NoteTip(icon: .teamLine)`):
-    /// the glyph component of Bloom's icon set it names (`GlyphGroups`), imported from
+    /// the glyph component of Bloom's icon set it names (`GlyphMetaUserspano`), imported from
     /// `@oxy.so/bloom/icons/<it>`, as `Icon(.teamLine)` names one.
     pub glyphs: HashMap<ExprId, String>,
     /// `Gradient.Stop(color: .clear, location: 0)` (or `.init(color:location:)`) in a

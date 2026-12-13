@@ -43,7 +43,7 @@ import {
   VStack,
 } from '../index';
 import { avatarInitial, avatarTintForName } from '../display';
-import { GlyphChatBubble } from '../glyphs';
+import { GlyphMetaCommentprism } from '../glyphs';
 
 /** The markup of a view mounted alone, its inline sizes of the clock (a skeleton's phase) left out. */
 function drawn(build: () => unknown): string {
@@ -133,8 +133,8 @@ describe('EmptyState', () => {
     expect(
       drawn(() =>
         m$icon(
-          m$icon(EmptyState('No messages', Text('Between')), GlyphChatBubble),
-          GlyphChatBubble,
+          m$icon(EmptyState('No messages', Text('Between')), GlyphMetaCommentprism),
+          GlyphMetaCommentprism,
         ),
       ),
     ).toMatchSnapshot();

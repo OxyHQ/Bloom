@@ -1,8 +1,8 @@
 // The glyphs the runtime's own nodes draw by name (a chevron, an admonition's mark). Their paths are the set's (`glyphs.ts`).
 import {
-  GlyphBlock,
-  GlyphChevronRight,
-  GlyphInfo,
+  GlyphMetaBlockpano,
+  GlyphMetaChevronrightpano,
+  GlyphMetaInfopano,
   GlyphLightbulb,
   GlyphSentimentDissatisfied,
   GlyphWarning,
@@ -10,10 +10,10 @@ import {
 
 /** Each glyph's path, on the 24-unit grid. */
 export const GLYPHS: Readonly<Record<string, string>> = {
-  chevronRight: GlyphChevronRight,
-  info: GlyphInfo,
+  chevronRight: GlyphMetaChevronrightpano,
+  info: GlyphMetaInfopano,
   tip: GlyphLightbulb,
   warning: GlyphWarning,
-  error: GlyphBlock,
+  error: GlyphMetaBlockpano,
   apology: GlyphSentimentDissatisfied,
 };
