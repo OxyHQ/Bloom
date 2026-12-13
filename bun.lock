@@ -83,7 +83,7 @@
     },
     "runtime/web": {
       "name": "@oxy.so/bloom-language",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "devDependencies": {
         "lottie-web": "5.13.0",
       },

@@ -1,5 +1,71 @@
 # Changelog
 
+## 3.2.0
+
+### Breaking
+
+- The brands' logos (`.appleFill`, `.youtubeFill`, `.spotifyFill` and the other Remix logos) and the glyphs no app draws are no
+  longer icons of the set: a provider's mark is `SocialButton`'s. The glyph exports are `Glyph<Name>` (`GlyphFavorite`), no longer
+  Remix's `Ri<Name>Line`.
+
+### Added
+
+- Glyphs Oxy Accounts draws, each the Material Symbol for the original app's icon: `.laptop`, `.idCard`, `.printer`, `.mailLock`,
+  `.password`, `.lockPerson`, `.userHeart`, `.shieldLock`, `.toggle`, `.supervisorAccount`, `.contacts`, `.manageAccounts`,
+  `.userEdit`, `.devices`, `.apps`, `.userOff` and `.phoneLock`. Accounts' `.macbook`, `.contactsBook`, `.mailCheck` and `.lock2`
+  left the set with the Remix glyphs; these names replace them.
+- `Date.formatted(.relativeTime(presentation:unitsStyle:allowedFields:))` (Swift's `allowedFields:`): the app chooses the units a relative
+  date is written in, and it is written in the largest of them the distance reaches, in the whole units that have passed, never rounded
+  up, as `Intl.RelativeTimeFormat` writes the count a page gives it (`format(-Math.floor(ms / 60000), "minute")`). Fifty minutes ago is
+  "50 minutes ago" with `[.minute, .hour, .day]` (Bloom's own steps, without it, say "1 hour ago"); within the smallest unit it is none of
+  it ("this minute"). The same text on the web (Intl), Android (ICU, the same Bloom code) and SwiftUI (`Time.swift`).
+
+### Changed
+
+- BloomUI's `ConversationLines` draws the theme's own background behind a conversation; the animated colour field is the app's choice
+  (`ambient: true`, `ConversationBackground`). Gemies' chats ask for it; Allo's and Mention's chats keep the plain background.
+- BloomUI's `ConversationLines` starts from its newest line, as iMessage does (`.defaultScrollAnchor(.bottom)`): a short thread rests over
+  the composer, a long one opens at its end, the end holds while lines arrive, and a reader who scrolled up gets a "new messages" button
+  (`newMessagesLabel`) instead of being moved. It no longer scrolls itself to the tail on every change. A `header` stands over the first line
+  so the thread stays its screen's root and scroll.
+- BloomUI's `conversationToolbar`: the name under the portrait is Bloom's glass `Button` (`ConversationIdentity`), the same control as the
+  toolbar's Back (its size, height, corner and surface), and a press on it opens the person or the chat; the line of what they are doing
+  ("Typing…") is under it. It was the toolbar's own title capsule.
+- BloomUI's `Conversation` spaces and rounds a thread as iMessage and WhatsApp do: one rule for the space above every line
+  (`conversationGap`: `2xs` inside a sender's run, `sm` on a change of sender, `lg` around a day's label), runs of one sender a few
+  minutes apart at most (`CONVERSATION_RUN_WINDOW`, `ThreadSpeaker.at`), and bubbles tight where they meet their run's neighbours
+  (`conversationRunSide`, `ThreadBubble`'s `endsRun` and `afterSeparator`).
+- Bloom's icon set is Material Symbols (Outlined, weight 400; Apache-2.0) and Oxy's own marks, from one source folder,
+  `runtime/icons`, which `runtime/icons/generate.py` writes for the web, Android and SwiftUI (docs/icons.mdx). Every name apps write
+  draws as before by name, now with the set's outline and filled forms; Mention's engagement glyphs (like, reply, repost, share,
+  bookmark, the menu, media and GIF) are Material's, no longer copies of other companies' icons. Oxy's own marks are new or redrawn:
+  `.verified`, `.fediverse`, `.clips`, `.watch`, `.mention`, beside `.faircoin` and `.liveRoom`.
+- Every glyph fills by the nonzero rule on every platform (the web and SwiftUI filled even-odd, Android nonzero).
+- `Icon(…).label("…")` on the web names the glyph as an image; without it the glyph stays hidden from assistive technology.
+- A palette that travels (`colorPalette`, `.colorPalette(_:)`, the app's baked preset, the page's kept colour) carries only what a page
+  reads: each scheme's scope variables in the engine's order (`PALETTE_VARS`, names not sent, opaque colours as `#rrggbb`) and the two
+  theme colours no variable holds; the theme is read back from the variables by the mapping every builder now shares
+  (`theme/token-colors.ts`), byte for byte `buildTheme`'s and `buildThemeFromSeed`'s. About 1.8 KB a palette instead of 10.9 KB.
+  `PALETTE_ENGINE` is `'2'`: a server solves its saved colours again when it next reads them, and a page solves a palette of engine `'1'`
+  itself.
+
+### Documented
+
+- A `NavigationStack(sheets:)` route on the web is a screen of the stack in place of the one under it (kept, out of sight), at its
+  address, with Back: what Expo Router's web stack draws for a `presentation: 'modal'` screen (its web `NativeStackView` shows the screen
+  in front only). It was described as a gap ("the DOM has no sheet presentation of a route yet"); it is the original's web behaviour, now
+  said and tested (`sheet-routes.test.ts`). A file route an original stack presents as a modal is listed in `sheets:` with any of its
+  values (`sheets: [Route.deviceDetail(deviceId: "")]`), which Android and iOS present as their sheet.
+
+### Fixed
+
+- Web: Enter in `Composer` sends, in every layout, as the send button would (something to send, not busy, not disabled). Shift+Enter
+  (or another modifier) is a new line, an input method's composition never sends, and on a touch device (a coarse pointer) the on-screen
+  keyboard's Return stays a new line while the send button sends. The rule is `composerEnterSends`; Allo's and Gemies' chats share it.
+- A glass in light mode is no longer a white blob: its veil is the theme's background one surface step toward the foreground (the
+  step `surfaceFillOn` takes) at 0.72 (`spec.glass.light.step`, `--glass-step`), as the React original's surface buttons were; the
+  web, Android and iOS read the same numbers. Dark mode and floating panels keep their veils.
+
 ## 3.1.0
 
 ### Breaking
