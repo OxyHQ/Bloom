@@ -289,6 +289,8 @@
   "onPlayPauseCommand": ["value: () -> Void"],
   "onExitCommand": ["value: () -> Void"],
   "onFocusChange": ["value: (Bool) -> Void"],
+  "keepAwake": ["value: Bool"],
+  "burnInDrift": [],
   "keyboardShortcut": [
     "key: String",
     "flag1",

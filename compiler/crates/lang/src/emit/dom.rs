@@ -794,6 +794,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onPlayPauseCommand",
     "onExitCommand",
     "onFocusChange",
+    // A screensaver's helpers (`screensaver.ts`, docs/screensaver.mdx): the screen kept on while the view is drawn, and its drift.
+    "keepAwake",
+    "burnInDrift",
     // Whether the view is on screen past a share of it (`geometry.ts`, an `IntersectionObserver`).
     "onVisible",
     // What the view does, in a tooltip and its description (`help.ts`).
@@ -1609,7 +1612,11 @@ impl Emitter<'_> {
                                 if path.first().is_some_and(|p| {
                                     matches!(
                                         p.name.as_str(),
-                                        "disabled" | "controlSize" | "buttonStyle" | "isInButtonGroup"
+                                        "disabled"
+                                            | "controlSize"
+                                            | "buttonStyle"
+                                            | "isInButtonGroup"
+                                            | "screensaver"
                                     )
                                 }) =>
                             {
@@ -3572,7 +3579,7 @@ mod tests {
     }
 
     /// Every node the emitter lowers is a runtime export, and every modifier an `m$` function of
-    /// `modifiers.ts`, `sheet.ts`, `gallery.ts`, `variants.ts`, `mask.ts`, `geometry.ts`, `keyframes.ts`, `alia-voice.ts` or `gestures.ts`
+    /// `modifiers.ts`, `sheet.ts`, `gallery.ts`, `variants.ts`, `mask.ts`, `geometry.ts`, `keyframes.ts`, `alia-voice.ts`, `gestures.ts`, `focus.ts` or `screensaver.ts`
     /// (but the ones lowered to the environment around their chain): a name in the
     /// tables with nothing behind it would be a bundle that fails to link, not B0960.
     #[test]
@@ -3597,6 +3604,7 @@ mod tests {
             "alia-voice.ts",
             "gestures.ts",
             "focus.ts",
+            "screensaver.ts",
             "help.ts",
             "bottom-bar.ts",
         ]

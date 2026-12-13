@@ -4063,7 +4063,7 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
-    /// `buttonStyle`, `isInButtonGroup`, `locale`, `pathname`, `safeAreaInsets`, `contentInsets`), or the environment key named `k` in scope (an
+    /// `buttonStyle`, `isInButtonGroup`, `locale`, `pathname`, `safeAreaInsets`, `contentInsets`, `screensaver`), or the environment key named `k` in scope (an
     /// app's own value).
     /// The type of the value an environment key in scope holds: a key of this file, the type of its
     /// default; another module's, its TS type's.
@@ -4168,6 +4168,12 @@ impl<'o> Checker<'o> {
                         .into(),
                 ),
             }),
+            // Inside the app's screensaver (`app.screensaver`, docs/screensaver.mdx): the standard library's `ScreensaverContext`,
+            // which host draws it (`.app`, `.system`); `none` anywhere else.
+            "screensaver" => Some(Ty::Option(Box::new(match self.type_names.get("ScreensaverContext").cloned() {
+                Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
+                _ => Ty::Foreign("{ readonly host: \"app\" | \"system\" }".into()),
+            }))),
             "controlSize" | "buttonStyle" => Some(Ty::Foreign(
                 format!(
                     "(typeof import(\"@oxy.so/bloom-language\").environmentValues)[\"{}\"][\"defaultValue\"]",

@@ -677,6 +677,10 @@ fn build_site(package: &Package, options: &DevOptions) -> Result<Site, String> {
     // The app's modules, level by level from the entry's view.
     let entry_id = entry_file.strip_prefix(&base).unwrap_or(&entry_file).to_string_lossy().replace('\\', "/");
     let mut level: Vec<String> = vec![entry_id];
+    // The app's screensaver, its own entry (docs/screensaver.mdx).
+    if let Some(file) = dom::screensaver_entry(package, &site.options) {
+        level.push(file.strip_prefix(&base).unwrap_or(&file).to_string_lossy().replace('\\', "/"));
+    }
     while !level.is_empty() {
         level.retain(|id| !site.modules.contains_key(id));
         level.sort();

@@ -1,0 +1,154 @@
+---
+title: Screensaver
+description: A Bloom app's screensaver, declared once in bloom.json — drawn by the app's own host after its idle on Android, the web and iOS, and as the system's screensaver on Android (a dream) — with .keepAwake(), .burnInDrift() and \.screensaver.
+order: 99
+---
+
+# Screensaver
+
+**Status:** approved by the owner on 2026-12-13. Built: the declaration and its checks, the in-app host on Android (TV, phone and
+tablet), the web and iOS, the system's host on Android (a `DreamService`), `.keepAwake()`, `.burnInDrift()`, `\.screensaver`, and a
+playing `Video` keeping the screen on everywhere. Mention TV is the first app with one. OxyOS will host the same entry system-wide.
+
+A screensaver is a screen of the app that the platform shows when nobody uses it: a slow wall of what is new, a clock over a picture.
+Bloom owns everything around it (when it shows, how it shows, how it goes away); the app only draws it.
+
+## The declaration
+
+`bloom.json`, in `app`:
+
+```json
+"screensaver": { "screen": "screensaver/index.bloom", "idle": 300, "system": true }
+```
+
+- `screen` is a `.bloom` file of the package, outside the routes folder (`app/`). It declares `public struct Screensaver: View`, which
+  takes no props (each has a default). It is a self-contained entry: it reads its own data (`.task`, network reads included, in every
+  host), draws no app shell and navigates nowhere. It is a root of its own, outside the app's root view: an environment value the app's
+  root sets (`.environment(\.profileClient, …)`) does not reach it, so it sets the ones it reads itself, around its own body. Its folder (`screensaver/`) is a module like any other, and the file is part of every build of the
+  app: the web's page compiles it beside the root view (and loads its chunk when it first shows), a native build has every module, the
+  TV bundle's too.
+- `idle` is the seconds without input before the app's own host shows it: 60 at least, 300 by default (`spec.screensaver.idle`); an
+  app sets its own (Mention's TV app 240). It
+  is the in-app host's only. A system host (Android's dreams, OxyOS) keeps its own timeout, which the person sets in the system's
+  settings.
+- `system: true` also registers the same view as the system's screensaver where the platform has one (Android). By default `false`.
+
+`Package.bloom` says the same with `screensaver: Screensaver(screen: "…", idle: 300, system: true)` in `App(…)`.
+
+The toolchain holds it before anything is built: `idle` under 60 is B0811; a file that is not there, one in the routes folder, one that
+declares no `Screensaver` view, or a `Screensaver` that takes a prop with no default is B0870.
+
+```swift
+// screensaver/index.bloom
+import Watch
+
+public struct Screensaver: View {
+  @Environment(\.screensaver) private var screensaver
+  @State private var shelf: [Video] = []
+
+  public var body: some View {
+    ZStack {
+      ScreensaverWall(videos: shelf)
+      if screensaver?.host == .system { Clock() }
+    }
+    .burnInDrift()
+    .task { shelf = (try? await watch.latest()) ?? [] }
+  }
+}
+```
+
+## What the runtime owns
+
+**Idle.** No key, touch, pointer or wheel for `idle` seconds while the app is in front. The platform's accessibility settings lengthen
+it (Android: the person's "time to take action", `AccessibilityManager.getRecommendedTimeoutMillis`). Anything that keeps the screen on
+pauses it: a keep-awake hold (`.keepAwake()`, a playing `Video`), or the window's own keep-screen-on flag. Once the last hold goes, the
+idle counts again from then: a video that ends does not hand straight over to the screensaver. On a phone the system's screen timeout
+still applies: the screensaver shows only where the screen is still on after `idle`.
+
+**Showing.** The screensaver draws full screen over everything the app draws, in a layer of its own (on Android a window over every
+other window of the app, a sheet's and a dialog's included, with the system bars hidden; on the web a layer over the page; on iOS an
+overlay at the app's root), in the page's colour. The app's tree stays composed under it: its focus, its scroll, its route and its
+state are untouched, and so is media that plays (a playing video already keeps the idle from starting).
+
+**Keys while it shows.** Its focus starts inside it (its `.defaultFocus()` view, else its first focusable view), and the app's focus
+stays where it was, under it. A directional key (up, down, left, right) goes to the screensaver's own screen first: one an `.onMoveCommand`
+there takes (left and right to browse its items, up to show its clock and progress) is its own, with its repeats and its up, and it
+stays. Every other key (centre, Back, play/pause, and a directional key nothing there takes) wakes it.
+
+**Waking.** Any key it does not take, and any touch, pointer or wheel, takes it away. The input that wakes it is swallowed, with the
+rest of it (a key's repeats and its up, a press's moves, its up and its click), so the first key does nothing and the person lands
+exactly where they were, the focus included. The volume keys are the system's on Android: they change the sound and neither wake it
+nor count.
+
+## The hosts
+
+| Host | Where | Idle and waking |
+| --- | --- | --- |
+| In-app, Android | `BloomScreensaverHost` (`Screensaver.kt`), around the app's root in the generated `MainActivity`: TV, phone and tablet | Every key, touch, pointer and wheel goes to one entry, `BloomInput` (the activity's `dispatchKeyEvent`, `dispatchTouchEvent` and `dispatchGenericMotionEvent`, and every window Bloom presents, through `PresentationWindow`), before the views and the shortcuts. In the screensaver's own window a directional key is offered to its screen first. The clock and its input rules are `ScreensaverIdle.kt`, with no Android in it. |
+| System, Android | `system: true`: the generated `ScreensaverDream`, a `BloomDreamService` drawing the app's `Screensaver` in its theme (and in the TV host on a TV), declared with `android.permission.BIND_DREAM_SERVICE` and the `android.service.dreams.DreamService` filter | The system's: Android TV lists it among its screensavers, a phone or tablet shows it while charging or docked (Settings, Display, Screen saver). The dream is not interactive: any input ends it. |
+| In-app, web | `startScreensaver` (`screensaver.ts`), started by the page's entry | Input listeners on the window in the capture phase, before any view's (an arrow key inside the layer goes on to its `.onMoveCommand`, and wakes it from the window's bubble phase when nothing took it); the count runs while the page is in front (`visibilitychange`). A keep-awake hold takes the Screen Wake Lock where the browser has one. With `system: true` and the Idle Detection permission already granted, the system's idle shows it too; Bloom never asks for that permission. |
+| In-app, iOS | `.bloomScreensaverHost(idle:)` (`Screensaver.swift`) in the generated `@main` | A gesture recognizer on the window sees every touch and key without taking any; the count runs while the scene is active. The waking touch lands on the screensaver; a hardware key wakes it and is not swallowed, and no key is offered to its screen. A hold sets `isIdleTimerDisabled`. iOS has no system screensaver an app can be. |
+| System, OxyOS | Later: OxyOS hosts the same `Screensaver` entry system-wide, with `\.screensaver?.host == .system` | The system's. |
+
+## Turning it off
+
+The person may turn the app's own screensaver off (a Settings row). The standard library's `ScreensaverSettings.shared` holds the
+choice, kept for the app on the device (Android's shared preferences, the web's `localStorage`, iOS's key-value store), on where the
+person made none:
+
+```swift
+private let screensaver = ScreensaverSettings.shared
+
+Toggle("Screensaver", isOn: screensaver.isEnabled) { on in screensaver.setEnabled(on) }
+```
+
+- `isEnabled: Bool` is observable: a view that reads it draws again when it changes.
+- `setEnabled(_ enabled: Bool)` turns it on or off now and for the next launch. Off, the in-app host never starts (and takes it away if
+  it shows); on again, the idle counts from then.
+- The system's screensaver (an Android dream) is not the app's to turn off: the system's own settings choose it.
+
+## `\.screensaver`
+
+`@Environment(\.screensaver)` is the standard library's `ScreensaverContext?`: inside a screensaver, its `host` (`.app` or `.system`);
+`none` anywhere else. A screensaver may draw differently under the system (a clock, as the system has no app around it).
+
+## `.keepAwake()`
+
+`.keepAwake(_ value: Bool = true)` is a universal modifier: while a view wearing it is drawn (and `value` holds), the in-app idle never
+starts and the screen stays on (Android's `View.keepScreenOn`, `FLAG_KEEP_SCREEN_ON` for the window; the web's Screen Wake Lock; iOS's
+`isIdleTimerDisabled`). It is the one way to opt out: a screen that is watched without being touched (a recipe while cooking, a
+presentation) wears it. Bloom's `Video` holds it while it plays, on every platform.
+
+## `.burnInDrift()`
+
+`.burnInDrift()` moves the view a few points along a slow closed path, so a picture that stays on a screen for hours never marks it: a
+figure eight through the view's own place, its reach across (`spec.screensaver.driftAmplitude`, 8 points), half of it down, one loop
+every `spec.screensaver.driftPeriod` seconds (120). It moves the view's layer only (Android's `graphicsLayer`, the web's `translate` in a
+CSS animation, SwiftUI's `GeometryEffect`): nothing around it moves or lays out again. A screensaver wears it on whatever stays still,
+and any clock or logo it draws drifts too: those are what mark a screen first.
+
+## Trying it on a device
+
+Waiting five minutes is not needed in a development build:
+
+- **Android, in-app:** `adb shell am start -n <id>.dev/<id>.MainActivity --ez bloom.screensaver true` shows it now, in a development
+  build (`<id>.dev`, as `bloom run android` and `bloom dev android` install it; a store build ignores it). The activity is `singleTask`,
+  so the app stays where it is; for Mention, `-n org.mention.app.dev/org.mention.app.MainActivity`, the TV bundle's too. To see the idle
+  itself, `"idle": 60` is the shortest.
+- **Android, system:** choose the app in the system's screensaver settings (Android TV: Settings, System, Ambient mode or Screen saver;
+  a phone: Settings, Display, Screen saver), then start it from there ("Start now"), or
+  `adb shell am start -n com.android.systemui/.Somnambulator` on a phone.
+- **Web:** in a development page (`bloom dev web`), `__bloomScreensaver.show()` in the console (over the Pixel's Chrome debugging) shows
+  it, `__bloomScreensaver.wake()` takes it away.
+
+## Held by
+
+- `compiler/crates/native/tests/android_screensaver.rs`: the activity's host and input entry, the dream and its manifest entry, the TV
+  bundle, B0870.
+- `compiler/crates/lang/tests/bloom_json.rs`: the setting's parse and checks, and the default idle against the spec's.
+- `compiler/crates/native/tests/jvm/ScreensaverIdleConformance.kt` (`scripts/screensaver-idle-conformance.sh`): the clock, the input
+  rules and the drift's path on the JVM.
+- `runtime/web/src/__tests__/screensaver.test.ts`: the web's host, the holds and the drift.
+- `compile-apps.sh` compiles UIBench (the TV bundle) with a system screensaver: the host and the dream through kotlinc.
+
+Not run on a TV or a phone yet: no emulator runs on the owner's Mac; a run needs the owner's device.

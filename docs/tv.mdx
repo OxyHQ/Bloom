@@ -216,6 +216,12 @@ TVKeyboard(text: $text, onSearch: { run(text) })
   none after another). The text is the screen's binding, so a field above the keyboard shows it and the TV's own keyboard may type into it.
 - Plain functions (`tvKeyboardRows`, `tvKeyboardType`, `tvKeyboardPage`), held by `ui/Tests/TVShellTests`.
 
+## The screensaver
+
+A TV's picture must not stay still for long. An app declares its screensaver in `bloom.json` (`app.screensaver`), and Bloom draws it after
+the idle in the TV bundle as on the phone; with `system: true` the same view is also the TV's own screensaver (Android TV's screensaver
+settings list it), drawn in the TV host. The TV player keeps the screen awake while it plays. See [Screensaver](./screensaver.mdx).
+
 ## 7. Phases
 
 1. Focus primitives (§2) and the focus look, on Compose; golden and unit tests. Done.

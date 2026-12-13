@@ -457,6 +457,21 @@ public struct EdgeInsets: Equatable {
   public let trailing: Double
 }
 
+// ---- Screensaver ------------------------------------------------------------------------
+
+/// Who draws a screensaver (docs/screensaver.mdx): the app's own host, after the app's idle time without input, or the system's
+/// (an Android dream, OxyOS), which owns its own timeout.
+public enum ScreensaverHost: Equatable {
+  case app
+  case system
+}
+
+/// What `@Environment(\.screensaver)` holds inside the app's screensaver (`app.screensaver` in bloom.json): which host draws it.
+/// Outside a screensaver the value is `none`.
+public struct ScreensaverContext: Equatable {
+  public let host: ScreensaverHost
+}
+
 // ---- Ref --------------------------------------------------------------------------------
 
 /// A value a view keeps across renders without drawing again (React's `useRef`), held as

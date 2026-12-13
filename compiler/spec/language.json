@@ -398,6 +398,12 @@
     "overscan": 0.05,
     "partlyShown": 0.6
   },
+  "screensaver": {
+    "$comment": "A screensaver's numbers (docs/screensaver.mdx): idle is the seconds without input before the app's own host draws it when bloom.json says none (at least 60); driftAmplitude and driftPeriod are .burnInDrift()'s path, the points a view moves from its place and the seconds of one slow loop, which keep a still picture from marking a screen.",
+    "idle": 300,
+    "driftAmplitude": 8,
+    "driftPeriod": 120
+  },
   "typeRamp": {
     "$comment": "<family>-<weight>: [fontSize, lineHeight, letterSpacing, fontWeight], Bloom TYPE_SCALE",
     "large-title-regular": [64, 80, 0, "400"],
@@ -2025,6 +2031,8 @@
     "onPlayPauseCommand": ["value"],
     "onExitCommand": ["value"],
     "onFocusChange": ["value"],
+    "keepAwake": ["value?"],
+    "burnInDrift": [],
     "keyboardShortcut": [
       "value",
       "shortcutFlag?",
@@ -2638,6 +2646,8 @@
     "onExitCommand",
     "onFocusChange",
     "focused",
+    "keepAwake",
+    "burnInDrift",
     "screenKind",
     "screenScroll",
     "documentScroll",
@@ -2802,7 +2812,8 @@
         "onPlayPauseCommand",
         "onExitCommand",
         "onFocusChange",
-        "focused"
+        "focused",
+        "keepAwake"
       ],
       "accessibility": [
         "accessibilityOnly",
@@ -2830,7 +2841,8 @@
         "matchedGeometry",
         "sharedElement",
         "phases",
-        "scrollLinked"
+        "scrollLinked",
+        "burnInDrift"
       ],
       "presentation": [
         "sheet",

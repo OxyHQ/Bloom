@@ -368,6 +368,30 @@
             }
           }
         },
+        "screensaver": {
+          "type": "object",
+          "description": "The app's screensaver (docs/screensaver.mdx): drawn by the app's own host after `idle` seconds without input and, with `system`, as the platform's screensaver (an Android dream).",
+          "additionalProperties": false,
+          "required": ["screen"],
+          "properties": {
+            "screen": {
+              "type": "string",
+              "pattern": "\\.bloom$",
+              "description": "The .bloom file, outside the routes folder, that declares `public struct Screensaver: View` (its own data, no shell, no navigation)."
+            },
+            "idle": {
+              "type": "integer",
+              "minimum": 60,
+              "default": 300,
+              "description": "Seconds without input before the app's own host shows it; a system host keeps its own timeout."
+            },
+            "system": {
+              "type": "boolean",
+              "default": false,
+              "description": "Also the system's screensaver where the platform has one (Android's dreams: Android TV's screensaver settings, a phone or tablet while it charges or is docked)."
+            }
+          }
+        },
         "splash": {
           "$ref": "#/definitions/colour",
           "description": "The launch background; by default white."

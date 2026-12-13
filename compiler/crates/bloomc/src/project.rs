@@ -56,6 +56,14 @@ impl Package {
                 if !problems.is_empty() {
                     return Err(format!("the routes have {} error(s)", problems.len()));
                 }
+                // The screensaver's screen (`app.screensaver`, docs/screensaver.mdx): a file of the package that declares the view.
+                let problems = bloom_lang::screensaver::problems(root, &manifest);
+                for problem in &problems {
+                    eprintln!("{problem}");
+                }
+                if !problems.is_empty() {
+                    return Err(format!("the screensaver has {} error(s)", problems.len()));
+                }
                 Ok(Package { root: root.to_path_buf(), manifest, source })
             }
             Err(errors) => {

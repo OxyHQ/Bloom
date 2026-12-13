@@ -1,0 +1,40 @@
+// Bloom (screensaver): whether the app's own screensaver may show (docs/screensaver.mdx), the person's choice kept on the device for the
+// app. On by default; off, the in-app host never starts, on Android, the web and iOS. A system screensaver (an Android dream) is the
+// system's: its own settings turn it on or off.
+//
+//     private let screensaver = ScreensaverSettings.shared
+//     Toggle("Screensaver", isOn: screensaver.isEnabled) { on in screensaver.setEnabled(on) }
+
+extern module "./screensaver-settings" {
+  private func screensaverEnabled() -> Bool
+  private func screensaverSetEnabled(_ enabled: Bool)
+  private func observeScreensaverSettings(_ onChange: () -> Void)
+}
+
+@Observable
+public final class ScreensaverSettings {
+  /// The app's one setting.
+  public static let shared: ScreensaverSettings = ScreensaverSettings.readingRuntime()
+
+  /// Whether the app's own screensaver may show after its idle: the person's choice, on where they made none.
+  public private(set) var isEnabled: Bool = screensaverEnabled()
+
+  public init() {}
+
+  /// The in-app screensaver on or off, kept for the next launch. Off while it shows takes it away.
+  public func setEnabled(_ enabled: Bool) {
+    screensaverSetEnabled(enabled)
+    readSettings()
+  }
+
+  func readSettings() {
+    let enabled = screensaverEnabled()
+    if enabled != isEnabled { isEnabled = enabled }
+  }
+
+  static func readingRuntime() -> ScreensaverSettings {
+    let settings = ScreensaverSettings()
+    observeScreensaverSettings { settings.readSettings() }
+    return settings
+  }
+}

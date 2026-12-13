@@ -137,6 +137,18 @@ export {
   m$onMoveCommand,
   m$onPlayPauseCommand,
 } from './focus';
+export {
+  keepAwakeHold,
+  keptAwake,
+  m$burnInDrift,
+  m$keepAwake,
+  onScreensaverEnabledChange,
+  type ScreensaverOptions,
+  type ScreensaverView,
+  screensaverEnabled,
+  setScreensaverEnabled,
+  startScreensaver,
+} from './screensaver';
 export { SortableChip, SortableChipRow } from './sortable-chip-row';
 export { CountryFlag, PhoneInput } from './phone-input';
 export { InputGroup, InputGroupAddon } from './input-group';
