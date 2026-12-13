@@ -383,7 +383,7 @@ fn unescape(raw: &str) -> Option<String> {
 // ---- the tree -------------------------------------------------------------------------------
 
 /// `Bloom.IllustrationRole`.
-const ROLES: [&str; 3] = ["surface", "vivid", "secondary"];
+const ROLES: [&str; 4] = ["surface", "vivid", "secondary", "primary"];
 
 #[derive(Clone)]
 struct Color {
@@ -652,7 +652,7 @@ fn roles(element: &Element) -> Result<BTreeMap<&'static str, (&'static str, u32,
     let mut out = BTreeMap::new();
     let role = |value: &str, attr: &str| -> Result<&'static str, String> {
         ROLES.iter().find(|r| **r == value).copied().ok_or_else(|| {
-            element.fail_attr(attr, format!("`{value}` is not a role (surface, vivid or secondary)"))
+            element.fail_attr(attr, format!("`{value}` is not a role (surface, vivid, secondary or primary)"))
         })
     };
     let strength = |value: &str, attr: &str| -> Result<u32, String> {

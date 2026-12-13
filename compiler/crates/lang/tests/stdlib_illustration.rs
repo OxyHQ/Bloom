@@ -112,3 +112,17 @@ fn the_dom_renderer_loads_an_illustrations_art_when_it_draws_it() {
     assert!(out.code.contains("$deferred(() => "), "{}", out.code);
     assert!(out.code.contains("Skeleton(\"box\")"), "{}", out.code);
 }
+
+/// A colour may blend towards the theme's `primary` (`.primary`, a brand's mark drawn in the theme's own colour, as Oxy's mark and
+/// wordmark are): it checks and compiles for the DOM, whose canvas paints it from `--primary`.
+#[test]
+fn an_illustration_paints_with_the_themes_primary() {
+    const MARK: &str = "private let mark = Illustration(\n  width: 10.0,\n  height: 10.0,\n  nodes: [\n    .path(IllustrationPath(d: \"M0 0h10v10H0z\", fill: .solid(IllustrationColor(hex: \"#9422ae\", role: .primary, strength: 100)))),\n  ],\n)\n\npublic struct Mark: View {\n  var body: some View {\n    IllustrationView(mark, size: 24.0)\n  }\n}\n";
+    let root = package("primary", &[("Sources/App/Mark.bloom", MARK)]);
+    let path = root.join("Sources/App/Mark.bloom");
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compile(MARK, &path.to_string_lossy(), &dom);
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    let canvas = include_str!("../../../../stdlib/Bloom/illustration-canvas.ts");
+    assert!(canvas.contains("primary: '--primary'"), "the DOM canvas has no `primary` role");
+}

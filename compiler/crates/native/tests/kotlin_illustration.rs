@@ -34,7 +34,7 @@ fn an_illustration_is_kotlin_data_and_one_top_level_value() {
     };
     let std = file("so/oxy/bloom/std/Illustration.kt");
     for expected in [
-        "enum class IllustrationRole {\n  surface, vivid, secondary\n}",
+        "enum class IllustrationRole {\n  surface, vivid, secondary, primary\n}",
         "sealed interface IllustrationPaint {",
         "data class Linear(val x1: Double, val y1: Double, val x2: Double, val y2: Double, val stops: List<IllustrationStop>) : IllustrationPaint",
         "sealed interface IllustrationNode {\n  data class Path(val _0: IllustrationPath) : IllustrationNode\n  data class Group(val _0: IllustrationGroup) : IllustrationNode\n}",

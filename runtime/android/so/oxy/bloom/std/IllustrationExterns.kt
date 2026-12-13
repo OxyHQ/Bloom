@@ -1,8 +1,8 @@
 // `stdlib/Bloom/Illustration.bloom`'s extern for the kotlin-compose backend: `IllustrationView(art,
 // size:)` draws the tree on a Compose Canvas, as `illustration-canvas.ts` draws it as an inline
 // `<svg>` on the web. The art's paths are parsed once per illustration and painted once per theme:
-// a role is the theme's `primaryLight` (`surface`), `vivid` (else the host's `tint`) or
-// `secondary`, each the host's colour when it hands one over, else the palette's.
+// a role is the theme's `primaryLight` (`surface`), `vivid` (else the host's `tint`),
+// `secondary` or `primary`, each the host's colour when it hands one over, else the palette's.
 package so.oxy.bloom.std
 
 import androidx.compose.foundation.Canvas
@@ -46,13 +46,15 @@ internal fun illustrationCanvas(art: Illustration, size: Double) {
   val surface = host["primaryLight"]?.let { Color(it) } ?: palette.surface
   val vivid = (host["vivid"] ?: host["tint"])?.let { Color(it) } ?: palette.vivid
   val secondary = host["secondary"]?.let { Color(it) } ?: palette.secondary
+  val primary = host["primary"]?.let { Color(it) } ?: palette.primary
   val shapes = remember(art) { art.nodes.map(::shape) }
-  val roles = IntArray(3).also {
+  val roles = IntArray(4).also {
     it[IllustrationRole.surface.ordinal] = surface.toArgb() and 0xffffff
     it[IllustrationRole.vivid.ordinal] = vivid.toArgb() and 0xffffff
     it[IllustrationRole.secondary.ordinal] = secondary.toArgb() and 0xffffff
+    it[IllustrationRole.primary.ordinal] = primary.toArgb() and 0xffffff
   }
-  val painted = remember(shapes, roles[0], roles[1], roles[2]) { shapes.map { it.painted(roles) } }
+  val painted = remember(shapes, roles[0], roles[1], roles[2], roles[3]) { shapes.map { it.painted(roles) } }
   Canvas(Modifier.keepSquare(size).clearAndSetSemantics {}) {
     if (art.width <= 0.0 || art.height <= 0.0) return@Canvas
     val s = minOf(this.size.width / art.width.toFloat(), this.size.height / art.height.toFloat())

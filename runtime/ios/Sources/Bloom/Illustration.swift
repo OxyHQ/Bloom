@@ -7,6 +7,7 @@ public enum IllustrationRole: String, Sendable, Equatable, Hashable {
   case surface
   case vivid
   case secondary
+  case primary
 }
 
 /// A colour of the art: `hex`, blended `strength` percent towards `role`'s colour of the theme that draws it.

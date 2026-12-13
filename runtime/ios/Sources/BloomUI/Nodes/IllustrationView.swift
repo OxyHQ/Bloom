@@ -1,6 +1,6 @@
 // `IllustrationView(art, size:)` (stdlib/Bloom/Illustration.bloom): the art fitted whole and centred in a `size` square (SVG's
 // `xMidYMid meet`), hidden from accessibility, drawn on a Canvas as Kotlin's `illustrationCanvas` and the web's inline `<svg>`. A
-// role is the theme's `primaryLight` (`surface`), `vivid` or `secondary`.
+// role is the theme's `primaryLight` (`surface`), `vivid`, `secondary` or `primary`.
 #if canImport(SwiftUI)
 import SwiftUI
 import Bloom
@@ -20,6 +20,7 @@ public struct IllustrationView: View {
       .surface: rgb(palette.rgba("primaryLight")),
       .vivid: rgb(palette.rgba("vivid")),
       .secondary: rgb(palette.rgba("secondary")),
+      .primary: rgb(palette.rgba("primary")),
     ]
     Canvas { context, canvas in
       guard art.width > 0, art.height > 0 else { return }

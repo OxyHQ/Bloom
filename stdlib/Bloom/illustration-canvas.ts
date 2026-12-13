@@ -5,7 +5,7 @@
 // change repaints it with nothing drawn again. Its own file, imported only by the module of an illustration a view draws.
 
 /** `IllustrationRole`, as the compiler emits a plain enum. */
-export type IllustrationRole = 'surface' | 'vivid' | 'secondary';
+export type IllustrationRole = 'surface' | 'vivid' | 'secondary' | 'primary';
 
 /** The emitted shape of `Illustration.bloom`'s types (an optional field is absent or undefined). */
 export type IllustrationColor = {
@@ -60,6 +60,7 @@ const ROLE_VARIABLE: Readonly<Record<IllustrationRole, string>> = {
   surface: '--surface',
   vivid: '--vivid',
   secondary: '--secondary',
+  primary: '--primary',
 };
 
 /** Ids of one page: two illustrations (or two of one) never share a gradient or a clip. */
