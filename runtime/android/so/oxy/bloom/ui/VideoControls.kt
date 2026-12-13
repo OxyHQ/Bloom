@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -45,6 +47,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -101,6 +104,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -186,8 +190,12 @@ internal fun formatMinutes(minutes: Int): String =
 /** The rates of the speed menu, slowest first (the DOM's `PLAYBACK_RATES`). */
 internal val PLAYBACK_RATES = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
 internal const val CONTROLS_HIDE_MS = 3000L
+/** A TV player's chrome stays this long after the last key while it plays, then fades away on the `recede` motion (`docs/tv.mdx` §4). */
+internal const val TV_CHROME_HIDE_MS = 4500L
 internal const val SEEK_SETTLE_MS = 300L
 internal const val SKIP_SECONDS = 10.0
+/** A TV player's seek, left and right on its scrubber and the media keys: a TV app's step for short and long videos (`docs/tv.mdx` §4). */
+internal const val TV_SEEK_SECONDS = 5.0
 /** How long it waits for data before Bloom's spinner shows (a quick load never flashes it). */
 internal const val BUSY_DELAY_MS = 400L
 /** How long the middle's play or pause glyph pulses after a tap. */
@@ -232,8 +240,19 @@ internal fun VideoCue(text: String, modifier: Modifier = Modifier) {
   )
 }
 
-/** What a video says is playing to the system's media controls (`VideoNowPlaying(title:artist:artwork:)`, `.nowPlaying(…)`). */
-data class VideoNowPlaying(val title: String, val artist: String? = null, val artwork: String? = null)
+/**
+ * What a video says is playing to the system's media controls (`VideoNowPlaying(title:artist:artwork:from:text:age:)`, `.nowPlaying(…)`),
+ * which a TV's player chrome says too: the row it plays from at its top ([from], a TV app's shelf name), and the caption's whole [text] and
+ * [age] ("1 day ago", written as the app writes it) when the focus opens the caption.
+ */
+data class VideoNowPlaying(
+  val title: String,
+  val artist: String? = null,
+  val artwork: String? = null,
+  val from: String? = null,
+  val text: String? = null,
+  val age: String? = null,
+)
 
 /**
  * An app's action in the control bar (`VideoAction(label:icon:count:on:)`, `.playerActions([…])`), beside play: its name (what assistive
@@ -456,6 +475,7 @@ internal fun VideoControlsLayer(
   onAction: ((Long) -> Unit)? = null,
   shelf: (@Composable () -> Unit)? = null,
   skipRanges: List<VideoSkipRange> = emptyList(),
+  authorCard: (@Composable () -> Unit)? = null,
 ) {
   val words = remember(labels) { videoWords(labels) }
   var shown by remember { mutableStateOf(true) }
@@ -464,10 +484,12 @@ internal fun VideoControlsLayer(
   var settle by remember { mutableStateOf<Double?>(null) }
   var menus by remember { mutableIntStateOf(0) }
   var rate by remember { mutableFloatStateOf(slot.rate) }
+  // A TV's author card (`.playerAuthorCard`), open over the chrome: the chrome stays while it is.
+  var cardOpen by remember { mutableStateOf(false) }
   val playing = player.isPlaying
-  LaunchedEffect(shown, playing, touched, scrub, menus) {
-    if (shown && playing && scrub == null && menus == 0) {
-      delay(CONTROLS_HIDE_MS)
+  LaunchedEffect(shown, playing, touched, scrub, menus, cardOpen) {
+    if (shown && playing && scrub == null && menus == 0 && !cardOpen) {
+      delay(if (remote) TV_CHROME_HIDE_MS else CONTROLS_HIDE_MS)
       shown = false
     }
   }
@@ -559,22 +581,45 @@ internal fun VideoControlsLayer(
       slot.slept = false
     }
   }
+  // A TV's player at the end (a TV app's for short and long videos): the video plays once more, then the queue's next comes; with none it
+  // stays at its end. Never while it loops, nor when the sleep timer ends it there.
+  var looped by remember(player) { mutableStateOf(false) }
+  if (remote) {
+    LaunchedEffect(slot.ended) {
+      if (slot.ended == 0 || player.loops || slot.sleepChoice < 0 || slot.slept) return@LaunchedEffect
+      if (!looped) {
+        looped = true
+        player.held = false
+        player.seek(0.0)
+        player.play()
+      } else {
+        onNext?.invoke()
+      }
+    }
+  }
   val upNextShown = ended && !cancelled && !slot.slept && slot.sleepChoice >= 0 && upNext != null && onAutoplayNext != null &&
     autoplayNext?.get() == true
   var chaptersOpen by remember { mutableStateOf(false) }
   var settingsOpen by remember { mutableStateOf(false) }
   var captionsOpen by remember { mutableStateOf(false) }
   // The TV's remote (`docs/tv.mdx` §4, [remoteAction]), a TV app's player: the picture takes the focus as the player is drawn and
-  // whenever the chrome hides, and any key shows the chrome. Playing, up and down page through the app's queue; paused, the chrome rises
-  // over the app's shelf, up goes to its actions (the first focused; left and right move along them, down comes back) and down to its
-  // shelf (up from its top comes back). Both are inside the picture's bounds, where no move of the focus finds them, so the keys go there.
-  // Back closes the deepest layer first: the actions or the shelf, then the chrome, then the screen leaves.
+  // whenever the chrome hides, and any key shows the chrome; focused, it is the scrubber (left and right seek). Playing, up and down page
+  // through the app's queue; paused, the chrome rises over the app's shelf, up goes to its actions (the first focused; left and right move
+  // along them, left from the first to the caption, down comes back) and down to its shelf (up from its top comes back). The caption,
+  // focused, opens into its whole text and age (up and down scroll it, then up goes to the author and down back); the author, with a card
+  // (`.playerAuthorCard`), opens it with the centre. All are inside the picture's bounds, where no move of the focus finds them, so the
+  // keys go there. Back closes the deepest layer first: the card (the focus back on the author), the chrome's controls or the shelf, then
+  // the chrome, then the screen leaves.
   val picture = remember { FocusRequester() }
   val bar = remember { FocusRequester() }
   val shelfFocus = remember { FocusRequester() }
+  val captionFocus = remember { FocusRequester() }
+  val authorFocus = remember { FocusRequester() }
+  val cardFocus = remember { FocusRequester() }
   var onPicture by remember { mutableStateOf(false) }
   var inActions by remember { mutableStateOf(false) }
   var inShelf by remember { mutableStateOf(false) }
+  var inInfo by remember { mutableStateOf(false) }
   val focusManager = LocalFocusManager.current
   // Skip (`.skipRanges`): the stretch the playhead is inside, none while the end's layers are up. On a TV its Button takes the focus from
   // the picture as it appears and as the controls hide (a frame after they hand the picture the focus); when it goes with the focus on it,
@@ -609,14 +654,32 @@ internal fun VideoControlsLayer(
       runCatching { picture.requestFocus() }
       inActions = false
       inShelf = false
+      inInfo = false
     }
     LaunchedEffect(shown) { if (!shown) toPicture() }
-    // Playing again, the arrows are the pager's: the focus leaves the actions and the shelf (which goes) for the picture.
-    LaunchedEffect(playing) { if (playing && (inActions || inShelf)) toPicture() }
+    // Playing again, the arrows are the pager's: the focus leaves the chrome's controls, the card and the shelf (which goes) for the picture.
+    LaunchedEffect(playing) {
+      if (playing && (inActions || inShelf || inInfo || cardOpen)) {
+        cardOpen = false
+        toPicture()
+      }
+    }
+    // The card takes the focus as it opens (its first view), a frame after it is drawn.
+    LaunchedEffect(cardOpen) {
+      if (cardOpen) {
+        withFrameNanos {}
+        runCatching { cardFocus.requestFocus() }
+      }
+    }
     val front = LocalBackInFront.current
     BackHandler(enabled = shown && front) { shown = false }
-    // Registered after the chrome's, so it answers first: Back from the actions or the shelf comes back to the picture.
-    BackHandler(enabled = (inActions || inShelf) && front) { runCatching { picture.requestFocus() } }
+    // Registered after the chrome's, so it answers first: Back from the actions, the caption, the author or the shelf comes back to the picture.
+    BackHandler(enabled = (inActions || inShelf || inInfo) && front) { runCatching { picture.requestFocus() } }
+    // Registered last, so it answers first of all: Back closes the card, the focus back on the author.
+    BackHandler(enabled = cardOpen && front) {
+      cardOpen = false
+      runCatching { authorFocus.requestFocus() }
+    }
   }
   val keys = if (!remote) Modifier else Modifier
     .focusRequester(picture)
@@ -650,8 +713,8 @@ internal fun VideoControlsLayer(
         RemoteAction.playPause -> togglePlay()
         RemoteAction.play -> if (!player.isPlaying) togglePlay()
         RemoteAction.pause -> if (player.isPlaying) togglePlay()
-        RemoteAction.back -> seekTo(player.currentTime - SKIP_SECONDS)
-        RemoteAction.forward -> seekTo(player.currentTime + SKIP_SECONDS)
+        RemoteAction.back -> seekTo(player.currentTime - TV_SEEK_SECONDS)
+        RemoteAction.forward -> seekTo(player.currentTime + TV_SEEK_SECONDS)
         RemoteAction.previous -> onPrevious?.invoke()
         RemoteAction.next -> onNext?.invoke()
         RemoteAction.captions -> if (player.captions.isNotEmpty()) slot.chooseCaption(if (slot.captionChoice >= 0) -1 else 0)
@@ -721,7 +784,13 @@ internal fun VideoControlsLayer(
       }, modifier = Modifier.fillMaxSize())
       return@Box
     }
-    AnimatedVisibility(shown, enter = fadeIn(tween(150)), exit = fadeOut(tween(150)), modifier = Modifier.fillMaxSize()) {
+    // A TV's chrome comes in on the `enter` motion as a key shows it and fades away on `recede` once the keys stop (`docs/tv.mdx` §4).
+    AnimatedVisibility(
+      shown,
+      enter = fadeIn(if (remote) TvMotion.enter else tween(150)),
+      exit = fadeOut(if (remote) TvMotion.recede else tween(150)),
+      modifier = Modifier.fillMaxSize(),
+    ) {
       // White on the dark palette whatever the app's scheme: its text, tint, lines and glass.
       ColorScope(scope = ColorScopeMode.dark) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -752,9 +821,31 @@ internal fun VideoControlsLayer(
               shelfFocus = shelfFocus,
               onActionsFocus = { inActions = it },
               onShelfFocus = { inShelf = it },
+              scrubbing = onPicture,
+              picture = picture,
+              captionFocus = captionFocus,
+              authorFocus = authorFocus,
+              onInfoFocus = { inInfo = it },
+              onOpenCard = if (authorCard != null) ({ cardOpen = true }) else null,
               modifier = Modifier.fillMaxSize(),
               onTop = { chromeTop = it },
             )
+            val sides = bloomSafeDrawing
+            // The row it plays from (`VideoNowPlaying.from`), at the top's leading corner while no card covers it.
+            val from = player.nowPlaying?.from
+            if (from != null && !cardOpen) {
+              BasicText(
+                from,
+                Modifier.align(Alignment.TopStart).windowInsetsPadding(sides),
+                style = Font.title3Semibold.copy(color = Colors.foreground),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            // The author's card (`.playerAuthorCard`), anchored at the top's leading corner.
+            if (cardOpen && authorCard != null) {
+              TvAuthorCard(authorCard, cardFocus, Modifier.align(Alignment.TopStart).windowInsetsPadding(sides))
+            }
             return@BoxWithConstraints
           }
           val width = maxWidth.value
@@ -1015,10 +1106,12 @@ private fun SkipRangeButton(label: String, onPress: () -> Unit, modifier: Modifi
  * (`.nowPlaying`: the artwork, the artist, the title) at the leading side, the app's actions (`.playerActions`: Bloom's Buttons, each its
  * glyph and its count, selected while it is on, and a key's focus inverts it in its pill) at the trailing side, then Captions when the
  * video has tracks (`.captions`): a Button naming the track on, whose menu (on a TV the anchored panel the D-pad moves through) is Off and
- * each track; and under them the progress, a thin line between the two times. Paused, the scrim reaches higher and the app's shelf
- * (`.playerShelf`) comes in under the progress, so the chrome rises over it. The actions' row (Captions its last stop) and the shelf are
- * each a focus group the D-pad never leaves (the player's keys take the focus back to the picture). Nothing is drawn over the middle of
- * the picture but the paused glyph.
+ * each track; and under them the scrubber, a thin line between the two times that thickens and shows its knob while the picture holds the
+ * focus. Paused, the scrim reaches higher and the app's shelf (`.playerShelf`) comes in under the scrubber, so the chrome rises over it.
+ * The caption, focused, opens into a box that scrolls its whole text and age; the author, with a card ([onOpenCard]), is a stop of its
+ * own, a capsule of the media's scrim while focused. The caption, the author and the actions' row (Captions its last stop) are one focus
+ * group, the shelf another, the D-pad never leaving either (the player's keys take the focus back to the picture). Nothing is drawn over
+ * the middle of the picture but the paused glyph.
  */
 @Composable @androidx.compose.ui.UiComposable
 private fun TvPlayerChrome(
@@ -1042,6 +1135,15 @@ private fun TvPlayerChrome(
   shelfFocus: FocusRequester,
   onActionsFocus: (Boolean) -> Unit,
   onShelfFocus: (Boolean) -> Unit,
+  /** The picture holds the focus: the scrubber is the focused view (left and right seek). */
+  scrubbing: Boolean,
+  /** Where down from the caption goes once its end shows, and from the author with no caption. */
+  picture: FocusRequester,
+  captionFocus: FocusRequester,
+  authorFocus: FocusRequester,
+  onInfoFocus: (Boolean) -> Unit,
+  /** Opens the author's card (`.playerAuthorCard`); none: the author is no stop of the focus. */
+  onOpenCard: (() -> Unit)?,
   modifier: Modifier = Modifier,
   /** Where its content starts, in the window: the skip stands over it. */
   onTop: (Float) -> Unit = {},
@@ -1060,35 +1162,42 @@ private fun TvPlayerChrome(
       Modifier.fillMaxWidth().windowInsetsPadding(sides.only(WindowInsetsSides.Horizontal)),
       verticalArrangement = Arrangement.spacedBy(Space.md),
     ) {
+      // The caption, the author and the actions: one group the focus moves through and never leaves by an arrow (down and up are the
+      // player's keys, or the caption's and the author's own).
       Row(
-        Modifier.fillMaxWidth().onGloballyPositioned { onTop(it.positionInRoot().y) },
+        Modifier
+          .fillMaxWidth()
+          .onGloballyPositioned { onTop(it.positionInRoot().y) }
+          .focusProperties { onExit = { if (isDpadMove(requestedFocusDirection)) cancelFocusChange() } }
+          .focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(Space.lg),
         verticalAlignment = Alignment.Bottom,
       ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Column(
+          Modifier.weight(1f).onFocusChanged { onInfoFocus(it.hasFocus) },
+          verticalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+          val title = now?.title?.takeIf { it.isNotEmpty() }
           val artist = now?.artist
           if (artist != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-              Avatar(now.artwork, size = AvatarSize.md, name = artist)
-              BasicText(artist, style = Font.headlineSemibold.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            TvAuthor(
+              artist, now.artwork, onOpenCard,
+              focus = authorFocus,
+              below = if (title != null) captionFocus else picture,
+            )
           }
-          if (now != null && now.title.isNotEmpty()) {
-            BasicText(
-              now.title,
-              Modifier.widthIn(max = TV_CAPTION_WIDTH),
-              style = Font.body2Regular.copy(color = faint),
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
+          if (title != null) {
+            TvCaption(
+              title, now?.text, now?.age,
+              focus = captionFocus,
+              above = if (artist != null && onOpenCard != null) authorFocus else null,
+              below = picture,
             )
           }
         }
-        // The actions: one row the focus moves along and never leaves by left or right (down and up are the player's keys).
+        // The actions: left and right move along them (left from the first to the caption), down and up are the player's keys.
         Row(
-          Modifier
-            .onFocusChanged { onActionsFocus(it.hasFocus) }
-            .focusProperties { onExit = { if (isDpadMove(requestedFocusDirection)) cancelFocusChange() } }
-            .focusGroup(),
+          Modifier.onFocusChanged { onActionsFocus(it.hasFocus) },
           horizontalArrangement = Arrangement.spacedBy(Space.xs),
           verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1144,9 +1253,7 @@ private fun TvPlayerChrome(
       val share = if (duration > 0) (shownTime / duration).coerceIn(0.0, 1.0).toFloat() else 0f
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
         BasicText(formatClock(shownTime), style = Font.caption1Medium.copy(color = faint))
-        Box(Modifier.weight(1f).height(TV_PROGRESS_HEIGHT).clip(CircleShape).background(ink.copy(alpha = 0.3f))) {
-          Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(ink))
-        }
+        TvScrubber(share, scrubbing, ink, words.seek, "${formatClock(shownTime)} / ${formatClock(duration)}", Modifier.weight(1f))
         BasicText(formatClock(duration), style = Font.caption1Medium.copy(color = faint))
       }
     }
@@ -1170,6 +1277,132 @@ private fun TvPlayerChrome(
 }
 
 /**
+ * The TV chrome's scrubber: the played part of a line in the ink over its faint track. While the picture holds the focus (left and right
+ * seek) the line thickens and its knob shows at the playhead, the focused view a TV app's player starts on; its box keeps one height either
+ * way, so nothing moves. A slider to assistive technology, its value "1:23 / 3:45".
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun TvScrubber(share: Float, focused: Boolean, ink: Color, label: String, value: String, modifier: Modifier = Modifier) {
+  val t by animateFloatAsState(if (focused) 1f else 0f, TvMotion.fade, label = "tv-scrubber")
+  Canvas(
+    modifier.height(TV_SCRUBBER_KNOB).semantics {
+      contentDescription = label
+      stateDescription = value
+      progressBarRangeInfo = ProgressBarRangeInfo(share, 0f..1f)
+    },
+  ) {
+    val line = (TV_PROGRESS_HEIGHT + (TV_PROGRESS_FOCUSED - TV_PROGRESS_HEIGHT) * t).toPx()
+    val y = (size.height - line) / 2f
+    val radius = CornerRadius(line / 2f)
+    drawRoundRect(ink.copy(alpha = 0.3f), Offset(0f, y), Size(size.width, line), radius)
+    val played = size.width * share
+    if (played > 0f) drawRoundRect(ink, Offset(0f, y), Size(played, line), radius)
+    if (t > 0f) drawCircle(ink, radius = TV_SCRUBBER_KNOB.toPx() / 2f * t, center = Offset(played, size.height / 2f))
+  }
+}
+
+/**
+ * The TV chrome's author: their picture and name. With a card ([onOpen]) it is a stop of the focus, drawn as a capsule of the media's
+ * scrim while focused (the focus look's ring and growth around it); the centre opens the card, down goes to the caption ([below]), up
+ * stays.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun TvAuthor(name: String, artwork: String?, onOpen: (() -> Unit)?, focus: FocusRequester, below: FocusRequester) {
+  var focused by remember { mutableStateOf(false) }
+  val stop = if (onOpen == null) Modifier else Modifier
+    .bloomFocusLook(Corner.full)
+    .focusRequester(focus)
+    .onFocusChanged { focused = it.isFocused }
+    .onKeyEvent { event ->
+      when (event.nativeKeyEvent.keyCode) {
+        android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+          if (event.type == KeyEventType.KeyUp) onOpen()
+          true
+        }
+        android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+          if (event.type == KeyEventType.KeyDown) runCatching { below.requestFocus() }
+          true
+        }
+        android.view.KeyEvent.KEYCODE_DPAD_UP -> true
+        else -> false
+      }
+    }
+    .focusable()
+    .semantics { role = androidx.compose.ui.semantics.Role.Button }
+  Row(
+    stop
+      .background(if (focused) MediaTokens.scrim else Color.Transparent, CircleShape)
+      .then(if (onOpen == null) Modifier else Modifier.padding(start = Space.xs, end = Space.md, top = Space.xs, bottom = Space.xs)),
+    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Avatar(artwork, size = AvatarSize.md, name = name)
+    BasicText(name, style = Font.headlineSemibold.copy(color = Colors.foreground), maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+/**
+ * The TV chrome's caption: two lines of [title] at rest; focused, a box of the media's scrim that holds its whole [text] (else the title)
+ * and its [age], scrolled by up and down. Up at its top goes to the author ([above]) and stays with none; down at its end goes back to the
+ * picture ([below]).
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun TvCaption(title: String, text: String?, age: String?, focus: FocusRequester, above: FocusRequester?, below: FocusRequester) {
+  var focused by remember { mutableStateOf(false) }
+  val scroll = androidx.compose.foundation.rememberScrollState()
+  val scope = androidx.compose.runtime.rememberCoroutineScope()
+  val step = with(LocalDensity.current) { TV_CAPTION_STEP.toPx() }
+  LaunchedEffect(focused) { if (!focused) scroll.scrollTo(0) }
+  val faint = Colors.foreground.copy(alpha = 0.7f)
+  Column(
+    Modifier
+      .widthIn(max = TV_CAPTION_WIDTH)
+      .bloomFocusLook(Corner.md)
+      .focusRequester(focus)
+      .onFocusChanged { focused = it.isFocused }
+      .onKeyEvent { event ->
+        val code = event.nativeKeyEvent.keyCode
+        if (code != android.view.KeyEvent.KEYCODE_DPAD_UP && code != android.view.KeyEvent.KEYCODE_DPAD_DOWN) return@onKeyEvent false
+        if (event.type != KeyEventType.KeyDown) return@onKeyEvent true
+        if (code == android.view.KeyEvent.KEYCODE_DPAD_UP) {
+          if (scroll.value > 0) scope.launch { scroll.animateScrollBy(-step) } else above?.let { runCatching { it.requestFocus() } }
+        } else {
+          if (scroll.value < scroll.maxValue) scope.launch { scroll.animateScrollBy(step) } else runCatching { below.requestFocus() }
+        }
+        true
+      }
+      .focusable()
+      .background(if (focused) MediaTokens.scrim else Color.Transparent, RoundedCornerShape(Corner.md))
+      .then(if (focused) Modifier.heightIn(max = TV_CAPTION_OPEN_HEIGHT).verticalScroll(scroll).padding(Space.md) else Modifier),
+    verticalArrangement = Arrangement.spacedBy(Space.xs),
+  ) {
+    if (focused) {
+      BasicText(text?.takeIf { it.isNotEmpty() } ?: title, style = Font.body2Regular.copy(color = Colors.foreground))
+      if (age != null) BasicText(age, style = Font.caption1Medium.copy(color = faint))
+    } else {
+      BasicText(title, style = Font.body2Regular.copy(color = faint), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+  }
+}
+
+/**
+ * The author's card (`.playerAuthorCard { … }`): the app's views on the surface, a card of [Space._280] at the top's leading corner. It is
+ * a focus group the D-pad never leaves; it takes the focus as it opens, and Back closes it.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun TvAuthorCard(content: @Composable () -> Unit, focus: FocusRequester, modifier: Modifier = Modifier) {
+  Box(
+    modifier
+      .width(Space._280)
+      .background(Colors.surface, RoundedCornerShape(Corner.xl))
+      .padding(Space.lg)
+      .focusRequester(focus)
+      .focusProperties { onExit = { if (isDpadMove(requestedFocusDirection)) cancelFocusChange() } }
+      .focusGroup(),
+  ) { content() }
+}
+
+/**
  * A move of the D-pad, which never takes the focus out of the TV chrome's actions or its shelf; a request for the focus elsewhere (the
  * player's keys sending it back to the picture, `Enter`) leaves them.
  */
@@ -1188,9 +1421,14 @@ private fun TvPausedGlyph(label: String, modifier: Modifier = Modifier) {
   }
 }
 
-/** The TV chrome's caption at most this wide, and its progress line this thick. */
-private val TV_CAPTION_WIDTH = 420.dp
-private val TV_PROGRESS_HEIGHT = 3.dp
+/** The TV chrome's caption at most this wide, and opened at most this tall, scrolled this much a key. */
+private val TV_CAPTION_WIDTH = Space._420
+private val TV_CAPTION_OPEN_HEIGHT = Space._200
+private val TV_CAPTION_STEP = Space._48
+/** The scrubber's line this thick, and focused this thick with its knob this wide (the scrubber's box this tall). */
+private val TV_PROGRESS_HEIGHT = Space._3
+private val TV_PROGRESS_FOCUSED = Space.xsPlus
+private val TV_SCRUBBER_KNOB = Space.mdPlus
 /** The paused glyph's disc and its glyph (the pulse's). */
 private val TV_PAUSED_DISC = 64.dp
 private val TV_PAUSED_GLYPH = 32.dp

@@ -103,7 +103,7 @@ struct Watch: View {
     .fallback("https://example.com/a.mp4")
     .captions([VideoCaption(url: "https://example.com/en.vtt", lang: "en", label: "English")])
     .startAt(83)
-    .nowPlaying(VideoNowPlaying(title: "The build", artist: "Nate", artwork: "https://example.com/a.jpg"))
+    .nowPlaying(VideoNowPlaying(title: "The build", artist: "Nate", artwork: "https://example.com/a.jpg", from: "For you", text: "The build, start to end", age: "1 day ago"))
     .onCaption { text in
       words = text
     }
@@ -122,6 +122,12 @@ struct Watch: View {
       }
     } }
     .skipRanges([VideoSkipRange(start: 12, end: 95, label: "Skip intro")])
+    .playerAuthorCard { VStack {
+      Text("Nate")
+      Button("Follow") {
+        opened = opened + 1
+      }
+    } }
     .bloomAspectRatio(16.0 / 9.0)
   }
 

@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -991,6 +992,38 @@ internal fun VideoPicture(slot: VideoSlot, modifier: Modifier = Modifier) {
 }
 
 /**
+ * A TV player's picture that leaves room around it (`docs/tv.mdx` §4): the media's own shape centred in the player, its corners rounded by
+ * [Corner.sm] (a tall clip between its sides), and the player's whole box, square, when the media fills it (a wide video on a wide screen,
+ * or its size not known yet). One pass: the media's ratio against the box's.
+ */
+private fun Modifier.tvPicture(ratio: Float): Modifier = composed {
+  // Whether the media fills the box, as the last layout found: read by the layer, so only its clip changes with it.
+  val fills = remember { mutableStateOf(true) }
+  Modifier
+    .layout { measurable, c ->
+      val w = c.maxWidth
+      val h = c.maxHeight
+      val fit = ratio <= 0f || !c.hasBoundedWidth || !c.hasBoundedHeight || h == 0 ||
+        kotlin.math.abs(ratio - w.toFloat() / h) <= TV_FILL_TOLERANCE * ratio
+      if (fills.value != fit) fills.value = fit
+      val (pw, ph) = when {
+        fit -> w to h
+        w / ratio <= h -> w to (w / ratio).roundToInt()
+        else -> (h * ratio).roundToInt() to h
+      }
+      val p = measurable.measure(Constraints.fixed(pw, ph))
+      layout(w, h) { p.place((w - pw) / 2, (h - ph) / 2) }
+    }
+    .graphicsLayer {
+      clip = !fills.value
+      shape = androidx.compose.foundation.shape.RoundedCornerShape(Corner.sm)
+    }
+}
+
+/** How near the media's ratio is to the box's for it to fill it (a share of its ratio): a 16:9 video on a 16:9 TV. */
+private const val TV_FILL_TOLERANCE = 0.02f
+
+/**
  * The box of a video with no height of its own (a column that scrolls, a height that is only a cap): the media's shape once
  * its size is known ([VideoSlot.ratio]). Under a ceiling (`.frame(maxHeight:)`) it takes the media's own width there, the ceiling
  * times its ratio and never wider than its parent, so a tall video is narrow rather than a full-width box with black bars (the DOM's).
@@ -1055,6 +1088,7 @@ fun Video(
   onPlayerAction: ((Long) -> Unit)? = null,
   playerShelf: (@Composable () -> Unit)? = null,
   skipRanges: List<VideoSkipRange>? = null,
+  playerAuthorCard: (@Composable () -> Unit)? = null,
 ) {
   val context = LocalContext.current
   // The queue's previous and next as a vertical pager (`docs/tv.mdx` §4): the way the last one asked went (-1 up to the previous, 1 down to
@@ -1248,16 +1282,19 @@ fun Video(
   Box(modifier.sharedMedia(shared).then(watch).videoShape(slot.ratio).clipToBounds().then(placed).then(pipPlace)) {
     // The picture and its controls, which a turn of the pager slides in.
     Box(Modifier.fillMaxSize().graphicsLayer { translationY = slide.value * size.height }) {
-      if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
-      val bridge = slot.bridge
-      if (!slot.firstFrame && bridge != null) {
-        // The frame the view it came from showed, until the decoder draws here: the same picture, never the poster.
-        androidx.compose.foundation.Image(
-          bridge, null, Modifier.fillMaxSize(),
-          contentScale = if (slot.fit == ContentFit.contain) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop,
-        )
-      } else if (poster != null && !slot.firstFrame) {
-        BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false, placeholder = false)
+      // A TV's player draws a picture that leaves room around it (a tall clip, `.contentFit(.contain)`) in its own rounded box.
+      Box(if (remote && slot.fit == ContentFit.contain) Modifier.tvPicture(slot.ratio) else Modifier.fillMaxSize()) {
+        if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
+        val bridge = slot.bridge
+        if (!slot.firstFrame && bridge != null) {
+          // The frame the view it came from showed, until the decoder draws here: the same picture, never the poster.
+          androidx.compose.foundation.Image(
+            bridge, null, Modifier.fillMaxSize(),
+            contentScale = if (slot.fit == ContentFit.contain) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop,
+          )
+        } else if (poster != null && !slot.firstFrame) {
+          BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false, placeholder = false)
+        }
       }
       // The caption showing, over the foot of the picture (above the controls' toolbar); the app's to draw with `.onCaption`.
       if (slot.cue.isNotEmpty() && !drawsCaptions) VideoCue(slot.cue, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
@@ -1266,7 +1303,7 @@ fun Video(
           player, slot, labels, fullscreen = false, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize(),
           chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,
           endScreen = endScreen, onEndScreen = onEndScreen, remote = remote, onPrevious = onPreviousVideo, onNext = onNextVideo,
-          actions = playerActions.orEmpty(), onAction = onPlayerAction, shelf = playerShelf,
+          actions = playerActions.orEmpty(), onAction = onPlayerAction, shelf = playerShelf, authorCard = playerAuthorCard,
           skipRanges = skipRanges.orEmpty(),
         )
       } else if (!drawn && slot.failed) {
@@ -1322,6 +1359,7 @@ fun Video(
   onPlayerAction: ((Long) -> Unit)? = null,
   playerShelf: (@Composable () -> Unit)? = null,
   skipRanges: List<VideoSkipRange>? = null,
+  playerAuthorCard: (@Composable () -> Unit)? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   // Its own player: paused with the view, and while another screen or tab covers it.
@@ -1333,5 +1371,6 @@ fun Video(
     onTimeUpdate, onEnded, modifier, chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt, nowPlaying, onCaption,
     endScreen, onEndScreen, startsPictureInPictureAutomatically, onPreviousVideo, onNextVideo, playerActions, onPlayerAction, playerShelf,
     skipRanges = skipRanges,
+    playerAuthorCard = playerAuthorCard,
   )
 }

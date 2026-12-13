@@ -703,6 +703,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "playerShelf",
     // The stretches the controls offer to skip while the playhead is in one (`.skipRanges([VideoSkipRange(…)])`: Skip intro).
     "skipRanges",
+    // The card a TV player's author opens (`.playerAuthorCard { … }`): the app's views.
+    "playerAuthorCard",
     // A gallery's own.
     "page",
     "pageIndicator",

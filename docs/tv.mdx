@@ -150,9 +150,33 @@ Bloom's `Video` (media3, Bloom's own Compose controls) gets a TV presentation, c
 (`LocalTv`, which `BloomTvHost` provides) a `Video` with controls is the TV's player. The app draws it full-bleed; there is no
 full-screen button. It moves as a TV app's player for short and long videos (measured on one, D-pad only, 2026-12-13):
 
-- **Playing:** the picture has the focus. Down is the next video and up the previous (`.onNextVideo`, `.onPreviousVideo`: a vertical pager
-  through the row or feed the video was opened from), with no chrome where the app has none. Left and right seek ±10 s; the centre
-  pauses. The chrome shows on any key and hides after a pause.
+- **The key map** (one table, nothing lost between playing and paused):
+
+  | Focus | Up | Down | Left / Right | Centre | Back |
+  | --- | --- | --- | --- | --- | --- |
+  | Scrubber (the picture), playing | previous video | next video | seek ∓5 s | pause | hide the chrome, then leave |
+  | Scrubber, paused | the actions (the first) | the shelf | seek ∓5 s | play | hide the chrome, then leave |
+  | Actions | stays | the scrubber | along the row; left from the first to the caption | the action | the scrubber |
+  | Caption (opened) | scrolls up, then the author | scrolls down, then the scrubber | right to the actions | — | the scrubber |
+  | Author | stays | the caption | right to the actions | opens the card | the scrubber |
+  | Author card | the card's own | the card's own | the card's own | the card's own | closes it, focus on the author |
+  | Shelf | the shelf's own; from its top, the scrubber | the shelf's own | the shelf's own | plays the video pressed | the scrubber |
+
+  The reference app reaches its actions with up while it plays and goes to the next video with down from them; here up and down keep
+  paging while it plays (the pager is the player's first move) and the actions, the caption and the author are reached paused, so every
+  stop is still one or two keys away. The media keys seek ±5 s too.
+- **Playing:** the picture has the focus, drawn as the scrubber: its line thickens and its knob shows while the picture holds the focus.
+  Down is the next video and up the previous (`.onNextVideo`, `.onPreviousVideo`: a vertical pager through the row or feed the video was
+  opened from), with no chrome where the app has none. Left and right seek ±5 s (`TV_SEEK_SECONDS`); the centre pauses. The chrome fades
+  in on any key on the `enter` motion (300 ms) and, 4.5 s after the last key (`TV_CHROME_HIDE_MS`), fades away on `recede` (1 s).
+- **At the end** a video plays once more, then the next one comes (`.onNextVideo`); with none it stays at its end. Never while it loops or
+  when the sleep timer ends it there.
+- **The picture:** a picture that leaves room around it (a tall clip, `.contentFit(.contain)`) is drawn in its own box with `Corner.sm`
+  (8) corners; one that fills the player stays square.
+- **Opening and closing:** on a TV a pushed screen fades in over the one under it on `fade` (160 ms), the screen under darkening as its
+  page colour comes over it, and fades out on `dismiss` (150 ms); it never slides from the side. The picture cuts in at its first frame,
+  and the app fades its own backdrop in (Mention's blurred poster, `.crossFade`). Back gives the focus back to the card it came from
+  (§2's restoration).
 - **The pager's turn:** the source the app gives after a turn slides in vertically from that side, over the picture's height (the next
   from below, the previous from above; `VIDEO_PAGE_MS`, a screen's push), and any other source comes in place. The direction is the last
   one asked through `.onNextVideo` or `.onPreviousVideo`, from the remote, the media session or picture in picture.
@@ -161,15 +185,22 @@ full-screen button. It moves as a TV app's player for short and long videos (mea
   focused; left and right move along them (never out of their row) and down comes back. Down from the picture goes to the shelf, one
   focus group the D-pad never leaves; up from its top comes back. So down-to-next applies only while it plays; paused, the arrows reach
   the actions and the shelf. Playing again, the focus goes back to the picture.
-- **Back** closes the deepest layer first: the actions or the shelf, then the chrome, then the screen leaves.
+- **Back** closes the deepest layer first: the author's card, then the actions, the caption, the author or the shelf, then the chrome,
+  then the screen leaves.
 - Media keys, wherever the player's focus is: `PLAY_PAUSE`, `PLAY`, `PAUSE`, `FAST_FORWARD`, `REWIND`, `NEXT`, `PREVIOUS`, `CAPTIONS`. One
   table, `remoteAction` (`Tv.kt`), with the D-pad's up and down by whether it plays.
 - The `MediaSession` is always on for the TV player (the Assistant's "pause", "next", and the remote's media keys where the focus is
   elsewhere), not only with `.nowPlaying`; its previous and next are the app's.
 - **The TV's chrome** is not the phone's bar: at the picture's foot, inside the safe area, over a scrim (reaching higher while paused), who
   posted it and what it says (`.nowPlaying`: artwork, artist, title) at the leading side, the app's actions at the trailing side, and under
-  them a thin progress line between the two times. Nothing over the middle of the picture but the paused glyph. No shadows; theme tokens
-  and the media's tokens only.
+  them the scrubber between the two times. At the top's leading corner, the row it plays from (`VideoNowPlaying.from`: "For you", a
+  channel). Nothing over the middle of the picture but the paused glyph. No shadows; theme tokens and the media's tokens only.
+- **The caption** (the title at rest, two lines), focused, opens into a box of the media's scrim with its whole text and age
+  (`VideoNowPlaying.text`, `.age`, "1 day ago" as the app writes it), which up and down scroll.
+- **The author** is a stop of the focus when the app gives a card (`.playerAuthorCard { … }`): a capsule of the media's scrim while
+  focused, and the centre opens the card at the top's leading corner, 280 wide on the surface, the app's views inside (Mention's: the
+  picture, the name, "handle • N followers", Watch clips, Go to channel, Follow). It is a focus group the D-pad never leaves; Back closes
+  it and the author has the focus again.
 - **The app's actions** are Bloom's Buttons in that chrome (`.playerActions([VideoAction(label:icon:count:on:)])`,
   `.onPlayerAction { index in }`; beside play in every platform's bar): each its glyph and its `count` beside it (already written as the
   app counts; none draws the glyph alone, a circle), `on` as the Button's selected paint (liked, saved), the `label` what assistive
@@ -185,7 +216,8 @@ full-screen button. It moves as a TV app's player for short and long videos (mea
   key stays the picture's (the seek, the pager, the actions and the shelf); when the range ends with the focus on it, the picture takes it
   back.
 - Up-next and chapters are the existing modifiers.
-- Held by `compiler/crates/native/tests/tv_player.rs` (the keys, the layers, Back's order, the slide), the goldens (`video.bloom`) and
+- Held by `compiler/crates/native/tests/tv_player.rs` (the keys, the layers, Back's order, the slide, the timings, the caption and the
+  card, the loop, the rounded picture, the pushed screen's fade), the goldens (`video.bloom`) and
   `compiler/crates/lang/tests/dom_video_player_shelf.rs`. Not run on a TV yet.
 
 ## 5. Sign-in

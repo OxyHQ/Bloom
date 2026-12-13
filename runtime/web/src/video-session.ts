@@ -3,11 +3,17 @@
 // forward, seek to a point, next). One video holds them at a time: the last that started playing with `.nowPlaying(…)`; it lets them go
 // when its view goes.
 
-/** What a video says is playing (`VideoNowPlaying(title:artist:artwork:)`, `.nowPlaying(…)`). */
+/**
+ * What a video says is playing (`VideoNowPlaying(title:artist:artwork:from:text:age:)`, `.nowPlaying(…)`). `from`, `text` and `age` are a
+ * TV player's (the row it plays from, the caption's whole text and its age), kept until the web draws a TV's chrome.
+ */
 export interface VideoNowPlaying {
   readonly title: string;
   readonly artist?: string | null;
   readonly artwork?: string | { readonly absoluteString: string } | null;
+  readonly from?: string | null;
+  readonly text?: string | null;
+  readonly age?: string | null;
 }
 
 /** What the system's controls drive: the video holding them. */

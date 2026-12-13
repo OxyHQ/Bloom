@@ -12622,8 +12622,11 @@ impl<'a> Emitter<'a> {
                     format!("{{\n{inner}{p}}}")
                 }
                 // A breadcrumb item's `.hoverMenu { … }` (the rows of the menu a long press opens) and a video's `.playerShelf { … }` (what
-                // its TV player shows under its chrome while it is paused): the app's views, a composable lambda.
-                ("BreadcrumbItem", "hoverMenu", None) | ("Video", "playerShelf", None)
+                // its TV player shows under its chrome while it is paused) and `.playerAuthorCard { … }` (the card its author opens): the
+                // app's views, a composable lambda.
+                ("BreadcrumbItem", "hoverMenu", None)
+                | ("Video", "playerShelf", None)
+                | ("Video", "playerAuthorCard", None)
                     if m.trailing.is_some() =>
                 {
                     let c = m.trailing.as_deref().unwrap_or_else(|| unreachable!());

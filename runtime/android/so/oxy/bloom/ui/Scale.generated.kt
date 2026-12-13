@@ -134,12 +134,15 @@ object TvScreen {
 }
 
 /**
- * The named motions the TV's own views play (`spec.motion`, `spec.easing`): a dimmed row's fade (`fade`) and the exit dialog's
- * entrance (`dismiss`), each its duration over its curve.
+ * The named motions the TV's own views play (`spec.motion`, `spec.easing`): a dimmed row's fade and a pushed screen's way in
+ * (`fade`), the exit dialog's entrance and a pushed screen's way out (`dismiss`), the player's chrome coming in on a key (`enter`)
+ * and fading away once the keys stop (`recede`), each its duration over its curve.
  */
 object TvMotion {
   val fade: TweenSpec<Float> = tween(160, easing = CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f))
   val dismiss: TweenSpec<Float> = tween(150, easing = CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f))
+  val enter: TweenSpec<Float> = tween(300, easing = CubicBezierEasing(0.165f, 0.84f, 0.44f, 1f))
+  val recede: TweenSpec<Float> = tween(1000, easing = CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f))
 }
 
 /**

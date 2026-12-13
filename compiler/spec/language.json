@@ -1664,7 +1664,8 @@
     "exit": { "duration": 180, "easing": "linear" },
     "restack": { "duration": 600, "easing": "outQuart" },
     "spin": { "duration": 1000, "easing": "linear" },
-    "pulse": { "duration": 2000, "easing": "pulse" }
+    "pulse": { "duration": 2000, "easing": "pulse" },
+    "recede": { "duration": 1000, "easing": "inOutQuad" }
   },
   "loops": {
     "$comment": "Keyframes that repeat forever (.repeatForever(loop)): Tailwind's animate-spin (a turn, 1s linear) and animate-pulse (half opacity at the midpoint, 2s on its own curve), frame for frame, each played by the motion of the same name. Frames are what defineKeyframes takes.",
@@ -2384,6 +2385,7 @@
     "onPlayerAction": ["value"],
     "playerShelf": ["children"],
     "skipRanges": ["value"],
+    "playerAuthorCard": ["children"],
     "characters": ["otpCharacters"],
     "onComplete": ["value"],
     "onScrub": ["value"],
@@ -4648,7 +4650,8 @@
         "playerActions",
         "onPlayerAction",
         "playerShelf",
-        "skipRanges"
+        "skipRanges",
+        "playerAuthorCard"
       ],
       "params": { "autoplay": ["value?"] }
     },

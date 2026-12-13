@@ -330,6 +330,16 @@ class Navigator internal constructor(
   internal val ahead = mutableStateListOf<Ahead>()
   internal var scope: CoroutineScope? = null
 
+  /**
+   * Whether the stack is drawn in the TV host (`LocalTv`, `docs/tv.mdx` §4): a screen pushed there fades in over the one under it on the
+   * `fade` motion and out on `dismiss`, a TV app's way (a video opened from a shelf), never sliding from the side.
+   */
+  internal var tv = false
+
+  /** How a screen comes in and goes: a TV's fades, else the push's springs. */
+  internal val enter: androidx.compose.animation.core.AnimationSpec<Float> get() = if (tv) TvMotion.fade else ENTER
+  internal val exit: androidx.compose.animation.core.AnimationSpec<Float> get() = if (tv) TvMotion.dismiss else EXIT
+
   /** Whether the stack is drawn now (a panel or page that was taken away is not a target of anything). */
   internal var attached = false
   private var nextKey = 1L
@@ -451,7 +461,7 @@ class Navigator internal constructor(
       // The screen is composed and drawn first, at its start (out of sight): the frame that composes it is often long, and an animation
       // that had started would leap past its beginning there (a shared view's move from the feed would show at its end).
       repeat(2) { androidx.compose.runtime.withFrameNanos { } }
-      entry.out.animateTo(0f, ENTER)
+      entry.out.animateTo(0f, enter)
     }
     changed()
   }
@@ -462,7 +472,7 @@ class Navigator internal constructor(
     ahead.removeAt(0)
     val entry = RouteEntry(next.route, nextKey++, next.sheet, shown = scope == null, historyKey = next.historyKey)
     entries.add(entry)
-    scope?.launch { entry.out.animateTo(0f, ENTER) }
+    scope?.launch { entry.out.animateTo(0f, enter) }
     changed()
     return true
   }
@@ -565,7 +575,7 @@ class Navigator internal constructor(
       return
     }
     scope.launch {
-      entry.out.animateTo(1f, EXIT)
+      entry.out.animateTo(1f, exit)
       entries.remove(entry)
     }
   }
@@ -888,6 +898,7 @@ fun <T : Any> NavigationStack(
     }
   }
   nav.scope = scope
+  nav.tv = LocalTv.current
   // The tabs as drawn now: a tab's route that changed (the reader's own profile once known) replaces the one the stack started with.
   SideEffect { nav.updateTabs(tabs) }
   nav.destinations = destinations
@@ -1170,11 +1181,13 @@ private fun Screen(content: @Composable () -> Unit) {
 }
 
 /**
- * A pushed screen: slid in from the end, opaque. One that moves from a shared view under it ([SharedElements.zooms]) fades in over the
- * screen it covers instead, the shared view growing out of its place above both (the overlay), and fades out as it goes back into it.
+ * A pushed screen: slid in from the end, opaque. On a TV, and one that moves from a shared view under it ([SharedElements.zooms]), it
+ * fades in over the screen it covers instead, the shared view growing out of its place above both (the overlay), and fades out as it goes back into it.
  */
 @Composable @androidx.compose.ui.UiComposable
 private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shared: SharedElements) {
+  // On a TV a pushed screen fades in over the one under it, which darkens as it does (the screen's own page colour comes over it).
+  val tv = LocalTv.current
   Box(
     Modifier
       .fillMaxSize()
@@ -1182,7 +1195,7 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shar
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) {
           placeable.placeRelativeWithLayer(0, 0) {
-            if (shared.zooms(entry.key)) {
+            if (tv || shared.zooms(entry.key)) {
               // Never fully transparent: the screen is still drawn, so its shared view is recorded for the overlay.
               alpha = (1f - entry.out.value).coerceIn(0.001f, 1f)
             } else {

@@ -667,12 +667,17 @@ object TvScreen {
 }
 
 /**
- * The named motions the TV's own views play (\`spec.motion\`, \`spec.easing\`): a dimmed row's fade (\`fade\`) and the exit dialog's
- * entrance (\`dismiss\`), each its duration over its curve.
+ * The named motions the TV's own views play (\`spec.motion\`, \`spec.easing\`): a dimmed row's fade and a pushed screen's way in
+ * (\`fade\`), the exit dialog's entrance and a pushed screen's way out (\`dismiss\`), the player's chrome coming in on a key (\`enter\`)
+ * and fading away once the keys stop (\`recede\`), each its duration over its curve.
  */
 object TvMotion {
-  val fade: TweenSpec<Float> = tween(${spec.motion.fade.duration}, easing = CubicBezierEasing(${spec.easing[spec.motion.fade.easing].map((n) => `${n}f`).join(', ')}))
-  val dismiss: TweenSpec<Float> = tween(${spec.motion.dismiss.duration}, easing = CubicBezierEasing(${spec.easing[spec.motion.dismiss.easing].map((n) => `${n}f`).join(', ')}))
+${['fade', 'dismiss', 'enter', 'recede']
+  .map(
+    (name) =>
+      `  val ${name}: TweenSpec<Float> = tween(${spec.motion[name].duration}, easing = CubicBezierEasing(${spec.easing[spec.motion[name].easing].map((n) => `${n}f`).join(', ')}))`,
+  )
+  .join('\n')}
 }
 
 /**

@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (776). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (777). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -2302,7 +2302,7 @@ SwiftUI's `.animation(_:value:)`: changes to this view's scale, offset, rotation
 - Parameters: [motion](bloom-language-tokens.mdx#motion) or an `Animation`; a value (optional)
 - Signature: `.animation(_ motion: Motion, _ value: Any? = none)`
 - Taken by: every node (universal)
-- `motion` tokens: `'press'`, `'select'`, `'expand'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`
+- `motion` tokens: `'press'`, `'select'`, `'expand'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`, `'recede'`
 
 ### `animatesColors`
 
@@ -4424,7 +4424,7 @@ How it collapses: a motion token (Bloom's own ease-out over 150ms by default).
 - Parameters: [motion](bloom-language-tokens.mdx#motion)
 - Signature: `.hideMotion(_ value: Motion)`
 - Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
-- `motion` tokens: `'press'`, `'select'`, `'expand'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`
+- `motion` tokens: `'press'`, `'select'`, `'expand'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`, `'recede'`
 
 ### `showMotion`
 
@@ -4434,7 +4434,7 @@ How it comes back, revealed or peeked: a motion token (Bloom's own ease-out over
 - Parameters: [motion](bloom-language-tokens.mdx#motion)
 - Signature: `.showMotion(_ value: Motion)`
 - Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
-- `motion` tokens: `'press'`, `'select'`, `'expand'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`
+- `motion` tokens: `'press'`, `'select'`, `'expand'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`, `'recede'`
 
 ### `collapsedHeight`
 
@@ -5412,7 +5412,7 @@ How the bar enters: a timed motion token (Bloom's 300ms ease by default).
 - Parameters: [timedMotion](bloom-language-tokens.mdx#timedmotion)
 - Signature: `.revealMotion(_ value: TimedMotion)`
 - Taken by: [ratingBar](bloom-language-nodes.mdx#ratingbar), [meter](bloom-language-nodes.mdx#meter), [accordion](bloom-language-nodes.mdx#accordion), [collapsible](bloom-language-nodes.mdx#collapsible)
-- `timedMotion` tokens: `'press'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`
+- `timedMotion` tokens: `'press'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`, `'recede'`
 
 ### `onRemove`
 
@@ -5589,7 +5589,7 @@ Where a video starts, in seconds (`Video(url: u).startAt(83)`: a link to 1:23): 
 
 ### `nowPlaying`
 
-What the system's media controls say plays while a video does (`VideoNowPlaying(title:artist:artwork:)`): the lock screen, the notification shade and the media keys show it and play, pause, seek and go to the next video.
+What the system's media controls say plays while a video does (`VideoNowPlaying(title:artist:artwork:from:text:age:)`): the lock screen, the notification shade and the media keys show it and play, pause, seek and go to the next video. A TV's player chrome says it too: the row it plays from at its top (`from`), and the caption's whole text and age (`text`, `age`) when the D-pad focuses the caption ([TV](tv.mdx) §4).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
@@ -5657,6 +5657,18 @@ The stretches of the video the controls offer to skip (`.skipRanges([VideoSkipRa
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.skipRanges(_ value: [VideoSkipRange])`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `playerAuthorCard`
+
+The card a TV player's author opens (`.playerAuthorCard { … }`, the app's views: their picture, name and followers, Watch clips, Go to
+channel, Follow): with it the author's name in the chrome is a stop of the focus, up from the caption, and the centre opens the card at
+the top's leading corner on the surface; Back closes it, the focus back on the author ([TV](tv.mdx) §4). Android's TV player; kept on the
+web and iOS.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: children (a builder)
+- Signature: `.playerAuthorCard { … }`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
 ### `segments`
