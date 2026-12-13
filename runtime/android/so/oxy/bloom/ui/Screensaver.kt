@@ -191,7 +191,7 @@ object BloomScreensaver {
     nudges.trySend(Unit)
   }
 
-  /** Shows it now, in a development build (`adb shell am start … --ez bloom.screensaver true`, docs/screensaver.mdx). */
+  /** Shows it now: the TV's exit dialog's Screensaver, and a development build's `adb` intent ([debugIntent], docs/screensaver.mdx). */
   fun show() {
     if (hosts == 0) return
     clock.show()

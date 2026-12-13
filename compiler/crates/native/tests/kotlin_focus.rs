@@ -161,8 +161,23 @@ fn the_tv_hosts_back_moves_towards_the_rail_then_asks() {
     assert!(dialog.contains("shown.animateTo(1f, TvMotion.dismiss)"), "{dialog}");
     // No system bars over it, as none over the app.
     assert!(dialog.contains("hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())"), "{dialog}");
+    // Screensaver between them, where the app has one for this device: it closes the dialog and shows it now.
+    let saver = dialog
+        .find("words.screensaver, onPress = { onStay(); BloomScreensaver.show() }")
+        .expect("Screensaver");
+    assert!(stay < saver && saver < exit, "Keep watching, Screensaver, Exit: {dialog}");
+    assert!(dialog.contains("if (BloomScreensaver.hosts > 0) {"), "{dialog}");
+    assert!(
+        tv.contains(
+            "\"es\" to TvExitMessages(\"¿Salir de %s?\", \"Seguir viendo\", \"Salir\", \"Salvapantallas\")"
+        ),
+        "{tv}"
+    );
     assert!(tv.contains("val width = 326.dp") && tv.contains("val button = 221.dp"), "{tv}");
-    assert!(tv.contains("\"en\" to TvExitMessages(\"Exit %s?\", \"Keep watching\", \"Exit\")"), "{tv}");
+    assert!(
+        tv.contains("\"en\" to TvExitMessages(\"Exit %s?\", \"Keep watching\", \"Exit\", \"Screensaver\")"),
+        "{tv}"
+    );
 }
 
 /// On a TV, a section the page's scroll cuts at its top or bottom is dimmed (`spec.tv.partlyShown`) until it shows whole or holds the
