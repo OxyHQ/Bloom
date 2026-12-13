@@ -16,6 +16,8 @@ struct StoryMedia: View {
   /// The card is in front and not paused: a video plays.
   let playing: Bool
   let muted: Bool
+  /// Changes when the item starts again (`StoryViewer`'s `restart`): a video plays from its start.
+  let restart: Int
   /// A video played to its end.
   let onEnded: () -> Void
   /// A video's length in milliseconds once known, and whether it is playing.
@@ -43,6 +45,7 @@ struct StoryMedia: View {
             item: item,
             playing: playing,
             muted: muted,
+            restart: restart,
             onEnded: onEnded,
             onVideo: onVideo,
           )
@@ -111,6 +114,9 @@ struct StoryVideo: View {
   let item: StoryItem
   let playing: Bool
   let muted: Bool
+  /// Changes when the story starts again (a turn back to its person, previous on the very first story): it plays from its start,
+  /// with its bar.
+  let restart: Int
   let onEnded: () -> Void
   let onVideo: (Double, Bool) -> Void
 
@@ -140,6 +146,7 @@ struct StoryVideo: View {
       .onEnded { onEnded() }
     }
     .frame(width: .full, height: .full)
+    .onChange(of: restart) { _, _ in player.seek(to: 0.0) }
     .onChange(of: playing) { _, on in sync(on) }
     .onChange(of: muted) { _, quiet in player.isMuted = quiet }
     .onChange(of: player.duration) { _, seconds in onVideo(seconds * 1000.0, player.isPlaying) }

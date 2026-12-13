@@ -85,8 +85,11 @@ public struct StoryViewer: View {
   @State private var draft: String = ""
   @State private var typing: Bool = false
   @State private var reacting: Bool = false
-  /// Starts the item in front again (previous on the very first item).
+  /// Starts the item in front again: previous on the very first item, and each turn to another person (their item plays from its
+  /// start, a video too, wherever it was left).
   @State private var restart: Int = 0
+  /// The app is out of sight (another app, a hidden tab): the story holds still until it is back.
+  @State private var away: Bool = false
   /// The hearts pressed while open, by item id (over each item's own `liked`).
   @State private var hearts: [String: Bool] = [:]
 
@@ -100,7 +103,9 @@ public struct StoryViewer: View {
 
   func position() -> StoryPosition { StoryPosition(user: page, item: itemOf(page)) }
 
-  func paused() -> Bool { held || stopped || typing || reacting || !draft.isEmpty || (outsideHold.held?() ?? false) }
+  func paused() -> Bool {
+    held || stopped || away || typing || reacting || !draft.isEmpty || (outsideHold.held?() ?? false)
+  }
 
   /// The one way the viewer moves: to another item of the person in front, or to another person, on the story their page already shows
   /// (`storyLanding`; the pager turns to them, the cube as under a swipe), or, past the last, closed.
@@ -198,8 +203,14 @@ public struct StoryViewer: View {
     .task(id: seenKey) {
       if !seenKey.isEmpty { onSeen?.(people[at.user].id, people[at.user].items[at.item].id) }
     }
+    .task {
+      let stop = AppLifecycle.onChange { front in away = !front }
+      defer { stop() }
+      await Task.cancellation
+    }
     .onChange(of: users) { _, now in people = storyKept(people, now) }
     .onChange(of: page) { _, now in
+      restart += 1
       draft = ""
       typing = false
       reacting = false
@@ -266,10 +277,12 @@ struct StoryPage: View {
     sharedActions.author?(post)
   }
 
-  /// The video in front: its length in milliseconds once known, and whether it is playing (its segment waits while it buffers).
   /// The card's width, which sizes its stickers as their author saw them.
   @State private var cardWidth: Double = 0.0
   @State private var cardHeight: Double = 0.0
+  /// The video in front (`videoOf`, its item's id): its length in milliseconds once known, and whether it is playing (its segment waits
+  /// while it buffers). Another item's never count: the next video's bar waits for its own.
+  @State private var videoOf: String = ""
   @State private var videoMS: Double = 0.0
   @State private var playing: Bool = false
 
@@ -301,8 +314,10 @@ struct StoryPage: View {
         next: active && at + 1 < user.items.count ? user.items[at + 1] : none,
         playing: active && !paused,
         muted: muted,
+        restart: restart,
         onEnded: { if active { onForward() } },
         onVideo: { ms, now in
+          videoOf = shown.id
           videoMS = ms
           playing = now
         },
@@ -374,10 +389,10 @@ struct StoryPage: View {
         user: user,
         item: at,
         active: active,
-        paused: paused || (shown.kind == .video && !playing),
+        paused: paused || (shown.kind == .video && !(videoOf == shown.id && playing)),
         durationMS: shown.kind == .video ? (storyDurationMS(shown) > 0.0 ? storyDurationMS(
           shown,
-        ) : videoMS) : storyDurationMS(shown),
+        ) : (videoOf == shown.id ? videoMS : 0.0)) : storyDurationMS(shown),
         restart: restart,
         menu: menu,
         onEnd: { if shown.kind != .video { onForward() } },
