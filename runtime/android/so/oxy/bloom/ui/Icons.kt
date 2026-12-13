@@ -146,6 +146,12 @@ object Icons {
   val attachmentFill = IconData(listOf("M18 15.75q0 2.6-1.825 4.425T11.75 22q-2.6 0-4.425-1.825t-1.825-4.425v-9.25q0-1.875 1.3125-3.1875T10 2q1.875 0 3.1875 1.3125T14.5 6.5v8.75q0 1.15-.8 1.95t-1.95.8q-1.15 0-1.95-.8t-.8-1.95v-9.25h2v9.25q0 .325.2125.5375T11.75 16q.325 0 .5375-.2125T12.5 15.25v-8.75q-.025-1.05-.7375-1.775T10 4q-1.05 0-1.775.725t-.725 1.775v9.25q-.025 1.775 1.225 3.0125T11.75 20q1.75 0 2.975-1.2375T16 15.75v-9.75h2v9.75Z"), 24f, 24f, null)
   /** `.attachmentLine`: GlyphAttachFile. */
   val attachmentLine = attachment
+  /** `.backspace`: GlyphBackspace. */
+  val backspace = IconData(listOf("M9 19q-.5 0-.9375-.225T7.35 18.15L3 12l4.35-6.15q.275-.4.7125-.625t.9375-.225h10q.825 0 1.4125.5875T21 7v10q0 .825-.5875 1.4125T19 19H9Zm10-2v-10v10Zm-10 0h10v-10H9L5.45 12l3.55 5Zm2.4-1l2.6-2.6l2.6 2.6l1.4-1.4l-2.6-2.6l2.6-2.6l-1.4-1.4l-2.6 2.6l-2.6-2.6l-1.4 1.4l2.6 2.6l-2.6 2.6l1.4 1.4Z"), 24f, 24f, null)
+  /** `.backspaceFill`: GlyphBackspaceFill. */
+  val backspaceFill = IconData(listOf("M7.95 19L3 12l4.95-7h13.05v14H7.95Zm3.45-3l2.6-2.6l2.6 2.6l1.4-1.4l-2.6-2.6l2.6-2.6l-1.4-1.4l-2.6 2.6l-2.6-2.6l-1.4 1.4l2.6 2.6l-2.6 2.6l1.4 1.4Z"), 24f, 24f, null)
+  /** `.backspaceLine`: GlyphBackspace. */
+  val backspaceLine = backspace
   /** `.bank`: GlyphAccountBalance. */
   val bank = IconData(listOf("M5 17v-7h2v7h-2Zm6 0v-7h2v7h-2ZM2 21v-2h20v2H2Zm15-4v-7h2v7h-2ZM2 8v-2l10-5l10 5v2H2Zm4.45-2h11.1h-11.1Zm0 0h11.1L12 3.25L6.45 6Z"), 24f, 24f, null)
   /** `.bankCard`: GlyphCreditCard. */
@@ -1522,6 +1528,12 @@ object Icons {
   val snowflakeFill = IconData(listOf("M11 22v-4.15L7.75 21.05l-1.4-1.4l4.65-4.65v-2h-2L4.35 17.65l-1.4-1.4l3.2-3.25H2v-2h4.15L2.95 7.75l1.4-1.4l4.65 4.65h2v-2L6.35 4.35l1.4-1.4l3.25 3.2v-4.15h2v4.15l3.25-3.2l1.4 1.4l-4.65 4.65v2h2l4.65-4.65l1.4 1.4l-3.2 3.25h4.15v2H17.85l3.2 3.25l-1.4 1.4l-4.65-4.65h-2v2l4.65 4.65l-1.4 1.4l-3.25-3.2v4.15h-2Z"), 24f, 24f, null)
   /** `.snowflakeLine`: GlyphAcUnit. */
   val snowflakeLine = snowflake
+  /** `.spaceBar`: GlyphSpaceBar. */
+  val spaceBar = IconData(listOf("M4 15v-6h2v4h12v-4h2v6H4Z"), 24f, 24f, null)
+  /** `.spaceBarFill`: GlyphSpaceBarFill. */
+  val spaceBarFill = IconData(listOf("M4 15v-6h2v4h12v-4h2v6H4Z"), 24f, 24f, null)
+  /** `.spaceBarLine`: GlyphSpaceBar. */
+  val spaceBarLine = spaceBar
   /** `.spam`: GlyphReport. */
   val spam = IconData(listOf("M12 17q.425 0 .7125-.2875T13 16q0-.425-.2875-.7125T12 15q-.425 0-.7125.2875T11 16q0 .425.2875.7125T12 17Zm-1-4h2v-6h-2v6ZM8.25 21L3 15.75v-7.5l5.25-5.25h7.5l5.25 5.25v7.5L15.75 21H8.25Zm.85-2h5.8l4.1-4.1v-5.8L14.9 5H9.1L5 9.1v5.8l4.1 4.1Zm2.9-7Z"), 24f, 24f, null)
   /** `.spamFill`: GlyphReportFill. */
@@ -1888,6 +1900,7 @@ object Icons {
     icon === sparkling -> sparkling2Fill
     icon === magic -> magicFill
     icon === hand -> handFill
+    icon === backspace -> backspaceFill
     icon === barChart -> barChartFill
     icon === forbid -> forbidFill
     icon === bluetooth -> bluetoothFill
@@ -2092,6 +2105,7 @@ object Icons {
     icon === video -> videoFill
     icon === robot2 -> robot2Fill
     icon === smartphone -> smartphoneFill
+    icon === spaceBar -> spaceBarFill
     icon === speaker -> speakerFill
     icon === speedUp -> speedUpFill
     icon === stack -> stackFill
@@ -2197,6 +2211,8 @@ object Icons {
     "atLine" -> atLine to atFill
     "attachment" -> attachment to attachmentFill
     "attachmentLine" -> attachmentLine to attachmentFill
+    "backspace" -> backspace to backspaceFill
+    "backspaceLine" -> backspaceLine to backspaceFill
     "bank" -> bank to bankFill
     "bankCard" -> bankCard to bankCardFill
     "bankCardLine" -> bankCardLine to bankCardFill
@@ -2655,6 +2671,8 @@ object Icons {
     "smartphoneLine" -> smartphoneLine to smartphoneFill
     "snowflake" -> snowflake to snowflakeFill
     "snowflakeLine" -> snowflakeLine to snowflakeFill
+    "spaceBar" -> spaceBar to spaceBarFill
+    "spaceBarLine" -> spaceBarLine to spaceBarFill
     "spam" -> spam to spamFill
     "spamLine" -> spamLine to spamFill
     "sparkling" -> sparkling to sparklingFill

@@ -1,0 +1,235 @@
+// The TV's on-screen keyboard (docs/tv.mdx §5's search): a grid of Bloom's Buttons the D-pad moves over and the centre key presses, as
+// a TV app's search draws it at the left of its page, under the field.
+//
+//     @State private var text = ""
+//
+//     TVKeyboard(text: $text, onSearch: { run(text) })
+//
+//   rows    four rows of eight keys, 4 apart: seven characters and, at the end, the page's action column (delete, clear, the
+//           numbers' page, the accented letters' page), wider than a character so its words fit
+//   foot    the space bar under the first four keys, and Search under the rest
+//   pages   the letters (`a`…`z . @`), the numbers and symbols (`123?`) and the accented letters (`àé`); a page's key in the action
+//           column opens it, and `abc` goes back to the letters
+//
+// The keyboard is one focus section: coming into it the first time lands on its first key, coming back returns to the key the focus
+// left. The keys are Bloom's Buttons (subtle, rounded), so the D-pad's focus inverts their fill as it does every Button's; no shadow.
+// What a key does to the text is `tvKeyboardType`, a plain function, held by `bloom test` (Tests/TVShellTests).
+
+/// A character key's side, in points: a TV app's (a 1080p TV is 960 wide).
+public let TV_KEY = 38.0
+/// An action key's width (delete, clear, a page), in points: room for its word.
+public let TV_KEY_WIDE = 64.0
+/// The room between two keys, in points: the spacing scale's `xs`, which the rows are laid out with.
+let TV_KEY_GAP = 4.0
+/// The space bar's width: under a row's first four keys. Search takes the rest of the row, so the foot ends where the rows do.
+let TV_SPACE_BAR = TV_KEY * 4.0 + TV_KEY_GAP * 3.0
+let TV_SEARCH_KEY = TV_KEY * 3.0 + TV_KEY_WIDE + TV_KEY_GAP * 3.0
+
+/// A page of the keyboard.
+public enum TVKeyboardPage: Equatable {
+  case letters
+  /// Numbers and symbols (`123?`).
+  case digits
+  /// Accented letters (`àé`).
+  case accents
+}
+
+/// A key of the keyboard.
+public enum TVKey: Equatable {
+  /// Types its text.
+  case character(String)
+  /// Takes the last character back.
+  case delete
+  /// Empties the text.
+  case clear
+  /// Opens a page.
+  case page(TVKeyboardPage)
+  /// Types a space between words.
+  case space
+  /// Runs the search (`onSearch`).
+  case search
+}
+
+/// The characters of a page's four rows, seven each.
+private func tvKeyboardCharacters(_ page: TVKeyboardPage) -> [[String]] {
+  switch page {
+  case .letters:
+    return [
+      ["a", "b", "c", "d", "e", "f", "g"],
+      ["h", "i", "j", "k", "l", "m", "n"],
+      ["o", "p", "q", "r", "s", "t", "u"],
+      ["v", "w", "x", "y", "z", ".", "@"],
+    ]
+  case .digits:
+    return [
+      ["1", "2", "3", "4", "5", "6", "7"],
+      ["8", "9", "0", "-", "_", "#", "&"],
+      ["+", "=", "(", ")", "!", "?", "'"],
+      [".", "@", ":", ";", ",", "/", "*"],
+    ]
+  case .accents:
+    return [
+      ["á", "é", "í", "ó", "ú", "ñ", "ü"],
+      ["à", "è", "ì", "ò", "ù", "ç", "ö"],
+      ["â", "ê", "î", "ô", "û", "ä", "ë"],
+      ["ï", "ã", "õ", "ß", ".", "@", "-"],
+    ]
+  }
+}
+
+/// The action column of a page, top to bottom: delete, clear, then the two other pages (the numbers' or the letters', then the
+/// accented letters' or the letters').
+private func tvKeyboardActions(_ page: TVKeyboardPage) -> [TVKey] {
+  [
+    .delete,
+    .clear,
+    .page(page == .digits ? .letters : .digits),
+    .page(page == .accents ? .letters : .accents),
+  ]
+}
+
+/// A page's keys, row by row: four rows of eight, seven characters and the row's action.
+public func tvKeyboardRows(_ page: TVKeyboardPage) -> [[TVKey]] {
+  let actions = tvKeyboardActions(page)
+  var rows: [[TVKey]] = []
+  for (index, characters) in tvKeyboardCharacters(page).enumerated() {
+    var row: [TVKey] = characters.map { TVKey.character($0) }
+    row.append(actions[index])
+    rows.append(row)
+  }
+  return rows
+}
+
+/// The text after a key: a character added at its end, delete taking the last character back, clear emptying it, and space adding one
+/// between words (none at the start, none after another). A page's key and Search leave it as it is.
+public func tvKeyboardType(_ text: String, _ key: TVKey) -> String {
+  switch key {
+  case let .character(typed):
+    return text + typed
+  case .delete:
+    return text.isEmpty ? text : String(text.dropLast())
+  case .clear:
+    return ""
+  case .space:
+    return text.isEmpty || text.hasSuffix(" ") ? text : text + " "
+  default:
+    return text
+  }
+}
+
+/// The page in front after a key: a page's key opens its page; every other key leaves the page as it is.
+public func tvKeyboardPage(_ page: TVKeyboardPage, _ key: TVKey) -> TVKeyboardPage {
+  switch key {
+  case let .page(next):
+    return next
+  default:
+    return page
+  }
+}
+
+/// Whether a key is one of the action column's, drawn `TV_KEY_WIDE` wide.
+public func tvKeyIsAction(_ key: TVKey) -> Bool {
+  switch key {
+  case .character(_):
+    return false
+  default:
+    return true
+  }
+}
+
+/// The TV's on-screen keyboard: the screen owns the text, the keyboard types into it; Search runs `onSearch`.
+public struct TVKeyboard: View {
+  /// What is typed: the screen owns it (the field above the keyboard shows it, and the TV's own keyboard and voice may type into it).
+  @Binding var text: String
+  /// Search's press (the text is already the screen's).
+  public var onSearch: () -> Void = {}
+  /// Search's name; none: Bloom's own ("Search", in the reader's language).
+  public var searchLabel: String? = none
+  @State private var page: TVKeyboardPage = .letters
+
+  func press(_ key: TVKey) {
+    if key == .search {
+      onSearch()
+      return
+    }
+    page = tvKeyboardPage(page, key)
+    text = tvKeyboardType(text, key)
+  }
+
+  /// What assistive technology reads for a key.
+  func name(_ key: TVKey) -> String {
+    switch key {
+    case let .character(typed):
+      return typed
+    case .delete:
+      return String.common(.delete)
+    case .clear:
+      return String(localized: "tvKeyboard.clear", defaultValue: "Clear")
+    case let .page(to):
+      switch to {
+      case .letters:
+        return String(localized: "tvKeyboard.letters", defaultValue: "Letters")
+      case .digits:
+        return String(localized: "tvKeyboard.digits", defaultValue: "Numbers and symbols")
+      case .accents:
+        return String(localized: "tvKeyboard.accents", defaultValue: "Accented letters")
+      }
+    case .space:
+      return String(localized: "tvKeyboard.space", defaultValue: "Space")
+    case .search:
+      return searchLabel ?? String.common(.search)
+    }
+  }
+
+  /// A key of the grid: its character, its glyph or its word, on a subtle rounded Button of the key's size.
+  func key(_ key: TVKey) -> View {
+    let face: View = switch key {
+    case let .character(typed):
+      Text(typed).font(.body)
+    case .delete:
+      Icon(.backspace)
+    case .clear:
+      Text(name(key)).font(.caption1).lines(1)
+    case let .page(to):
+      Text(to == .letters ? "abc" : (to == .digits ? "123?" : "àé")).font(.caption1).lines(1)
+    default:
+      Text(name(key))
+    }
+    return Button(face)
+      .style(.subtle)
+      .shape(.rounded)
+      .frame(width: tvKeyIsAction(key) ? TV_KEY_WIDE : TV_KEY, height: TV_KEY)
+      .label(name(key))
+      .onPress { press(key) }
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .xs) {
+      for (row, keys) in tvKeyboardRows(page).enumerated() {
+        HStack(alignment: .center, spacing: .xs) {
+          for (column, each) in keys.enumerated() {
+            // Coming into the keyboard the first time, the focus lands on its first key.
+            key(each).defaultFocus(row == 0 && column == 0).id(column)
+          }
+        }
+        .id(row)
+      }
+      // The space bar and Search, as wide together as a row.
+      HStack(alignment: .center, spacing: .xs) {
+        Button(Icon(.spaceBar))
+        .style(.subtle)
+        .shape(.rounded)
+        .frame(width: TV_SPACE_BAR, height: TV_KEY)
+        .label(name(.space))
+        .onPress { press(.space) }
+        Button(Icon(.search), Text(name(.search)).lines(1))
+        .style(.subtle)
+        .shape(.rounded)
+        .frame(width: TV_SEARCH_KEY, height: TV_KEY)
+        .label(name(.search))
+        .onPress { press(.search) }
+      }
+    }
+    .focusSection()
+  }
+}
