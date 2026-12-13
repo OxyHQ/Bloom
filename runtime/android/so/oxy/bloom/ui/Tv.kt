@@ -61,12 +61,8 @@ fun BloomTvHost(content: @Composable () -> Unit) {
   val view = androidx.compose.ui.platform.LocalView.current
   androidx.compose.runtime.DisposableEffect(view) {
     val window = view.context.activity()?.window
-    if (window != null) {
-      androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
-        systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-      }
-    }
+    // Every window presented over it hides them too (`PresentationWindow`).
+    if (window != null) PresentationWindow.hideBars(androidx.core.view.WindowCompat.getInsetsController(window, view))
     onDispose {}
   }
   CompositionLocalProvider(LocalTv provides true) {
@@ -126,17 +122,9 @@ internal fun TvExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
     onDismissRequest = onStay,
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
+    // Its window hides the system bars as every window presented on a TV does (`presentationWindow`).
     val window = presentationWindow(lightBars = !LocalDark.current)
-    val view = androidx.compose.ui.platform.LocalView.current
-    // A TV draws no system bars ([BloomTvHost]): its dialog's window hides them too, as the app's own window does.
-    androidx.compose.runtime.LaunchedEffect(window) {
-      window ?: return@LaunchedEffect
-      window.setDimAmount(0f)
-      androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
-        systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-      }
-    }
+    androidx.compose.runtime.LaunchedEffect(window) { window?.setDimAmount(0f) }
     val shown = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
     val stay = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) {

@@ -99,6 +99,8 @@ internal fun AnchoredMenu(
     onDismissRequest = { if (latest) onOpenChange(false) },
     properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
   ) {
+    // It takes the focus: on a TV its window hides the system bars as the app's does.
+    presentationPopup()
     var glassOrigin by remember { mutableStateOf<Offset?>(null) }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(AnchoredMenuGeometry.corner)
     Box(

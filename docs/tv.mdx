@@ -95,7 +95,7 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
      replaces the stack's foot is the foot (`replace(href:)` from the rail), so Back walks its panes to the rail and never back to Home,
      and it takes the focus as a screen brought in front does (the base layer is keyed by its route);
   3. with nowhere left to go (the rail, a screen with nothing at its leading side): **"Exit <app>?"** (`TvExitDialog`, the app's label
-     in its title, the system bars hidden as over the app), a card on the raised surface in the middle of the screen, 326 wide, over the backdrop, with **Keep watching**
+     in its title, the system bars hidden as over the app, `presentationWindow`), a card on the raised surface in the middle of the screen, 326 wide, over the backdrop, with **Keep watching**
      (focused), **Screensaver** and **Exit**, each 221 wide, fading in on the `dismiss` motion (150 ms) as it rises 12 points; Back
      closes it as Keep watching does, Screensaver closes it and shows the app's screensaver now (Instagram TV's Gallery; only where the
      app has one for this device, `app.screensaver.on`, [Screensaver](./screensaver.mdx)), and Exit closes the app.
@@ -141,7 +141,10 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
   computed from the window's size (a TV reports none, and some never dispatch it), which `.safeAreaPadding()`, `@Environment(\.safeAreaInsets)`
   and the TV player's chrome read. Content stays inside it; the page's colour and a row's scroll reach the edges (a row starts inside it
   and its cards run past the right edge). The percentage is one constant in the spec (`spec.tv.overscan`, `TvScreen.overscan`).
-- **No system bars:** the TV host hides them (a TV draws none; a device that has them shows them while a swipe asks).
+- **No system bars:** the TV host hides them (a TV draws none; a device that has them shows them while a swipe asks), and so does every
+  window Bloom presents over the app on a TV: a sheet, a dialog (the exit dialog, a confirmation), the keyboard's overlay and a menu that
+  takes the focus. The bars follow the window that holds the focus, so this is one rule in `PresentationWindow.kt` (`presentationWindow`,
+  `PresentationWindow.edgeToEdge`, `presentationPopup`, all reading `LocalTv`), never a presenter's own.
 - **Type:** no TV column. Bloom's sizes already meet TV's: TV Material's body is 14 sp and its smallest label 10 sp; Bloom's body is 15, its
   caption 12. A role that reads too small on a real TV gets its own size then, measured, not guessed.
 - Layout stays flow (stacks, `gap`, padding); a TV screen is a vertical scroll of sections.
@@ -163,6 +166,7 @@ full-screen button. It moves as a TV app's player for short and long videos (mea
   | Author | stays | the caption | right to the actions | opens the card | the scrubber |
   | Author card | the card's own | the card's own | the card's own | the card's own | closes it, focus on the author |
   | Shelf | the shelf's own; from its top, the scrubber | the shelf's own | the shelf's own | plays the video pressed | the scrubber |
+  | Any control, chrome hidden | shows the chrome | shows the chrome | shows the chrome | shows the chrome | the scrubber |
 
   The reference app reaches its actions with up while it plays and goes to the next video with down from them; here up and down keep
   paging while it plays (the pager is the player's first move) and the actions, the caption and the author are reached paused, so every
@@ -170,7 +174,13 @@ full-screen button. It moves as a TV app's player for short and long videos (mea
 - **Playing:** the picture has the focus, drawn as the scrubber: its line thickens and its knob shows while the picture holds the focus.
   Down is the next video and up the previous (`.onNextVideo`, `.onPreviousVideo`: a vertical pager through the row or feed the video was
   opened from), with no chrome where the app has none. Left and right seek ±5 s (`TV_SEEK_SECONDS`); the centre pauses. The chrome fades
-  in on any key on the `enter` motion (300 ms) and, 4.5 s after the last key (`TV_CHROME_HIDE_MS`), fades away on `recede` (1 s).
+  in on any key on the `enter` motion (300 ms) and, 4.5 s after the last key (`TV_CHROME_HIDE_MS`), fades away on `recede` (1 s); a menu
+  that is open or the author's card keeps it.
+- **Hiding never moves the focus:** the hidden chrome stays composed (only its opacity goes), so a control that holds the focus as it hides
+  (Captions, an action, the caption) keeps it. The first key there only shows the chrome again, the focus where it was: its up and its
+  repeats go with it, nothing acts unseen. The keys the hidden state defines still act at once: on the scrubber up and down page while it
+  plays, left and right seek and the centre pauses; on Skip the centre skips; the media keys act wherever the focus is; Back still
+  goes back to the scrubber. A touch on the hidden chrome only shows it, and assistive technology reads none of it while hidden.
 - **At the end** a video plays once more, then the next one comes (`.onNextVideo`); with none it stays at its end. Never while it loops or
   when the sleep timer ends it there.
 - **The picture:** a picture that leaves room around it (a tall clip, `.contentFit(.contain)`) is drawn in its own box with `Corner.sm`
@@ -216,13 +226,14 @@ full-screen button. It moves as a TV app's player for short and long videos (mea
   TV player draws it, the web and iOS keep it (the web's with §7's spatial navigation, iOS's with tvOS).
 - **Skip** (`.skipRanges([VideoSkipRange(start:end:label:)])`, a film's opening titles): while the playhead is inside a range, a Button
   with its label stands at the picture's bottom trailing corner, inside the safe area, with the chrome shown or not (over its content when
-  it is). It takes the focus from the picture as it appears and as the chrome hides, so the centre skips to the range's end; every other
+  it is). It takes the focus from the picture as it appears, so the centre skips to the range's end; every other
   key stays the picture's (the seek, the pager, the actions and the shelf); when the range ends with the focus on it, the picture takes it
   back.
 - Up-next and chapters are the existing modifiers.
-- Held by `compiler/crates/native/tests/tv_player.rs` (the keys, the layers, Back's order, the slide, the timings, the caption and the
-  card, the loop, the rounded picture, the pushed screen's fade), the goldens (`video.bloom`) and
-  `compiler/crates/lang/tests/dom_video_player_shelf.rs`. Not run on a TV yet.
+- Held by `compiler/crates/native/tests/tv_player.rs` (the keys, the layers, Back's order, the hidden chrome keeping the focus, the
+  slide, the timings, the caption and the card, the loop, the rounded picture, the pushed screen's fade), the goldens (`video.bloom`) and
+  `compiler/crates/lang/tests/dom_video_player_shelf.rs`. Not run on a TV yet. The system bars over every window presented on a TV are
+  held by `compiler/crates/native/tests/overlay_backdrop.rs`.
 
 ## 5. Sign-in
 

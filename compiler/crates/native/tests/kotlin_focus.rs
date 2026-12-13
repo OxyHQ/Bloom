@@ -159,8 +159,9 @@ fn the_tv_hosts_back_moves_towards_the_rail_then_asks() {
     assert!(dialog.contains(".focusRequester(stay)"), "{dialog}");
     assert!(dialog.contains("onDismissRequest = onStay"), "Back closes it: {dialog}");
     assert!(dialog.contains("shown.animateTo(1f, TvMotion.dismiss)"), "{dialog}");
-    // No system bars over it, as none over the app.
-    assert!(dialog.contains("hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())"), "{dialog}");
+    // No system bars over it, as none over the app: its window's, as every window presented on a TV (`presentationWindow`), never its own.
+    assert!(dialog.contains("val window = presentationWindow(lightBars = !LocalDark.current)"), "{dialog}");
+    assert!(!dialog.contains("systemBars()"), "{dialog}");
     // Screensaver between them, where the app has one for this device: it closes the dialog and shows it now.
     let saver = dialog
         .find("words.screensaver, onPress = { onStay(); BloomScreensaver.show() }")

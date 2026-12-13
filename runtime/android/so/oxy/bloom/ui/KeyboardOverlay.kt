@@ -46,6 +46,7 @@ fun KeyboardOverlay(presented: Binding<Boolean>, content: @Composable () -> Unit
   val context = LocalContext.current
   val density = LocalDensity.current
   val dark = LocalDark.current
+  val tv = LocalTv.current
   val parent = rememberCompositionContext()
   val close by rememberUpdatedState { presented.set(false) }
   val slot by rememberUpdatedState(content)
@@ -76,8 +77,8 @@ fun KeyboardOverlay(presented: Binding<Boolean>, content: @Composable () -> Unit
       setParentCompositionContext(parent)
       setContent { KeyboardOverlayFrame(ime, navigation, { reveal.value }, { close() }, slot) }
     }
-    // Edge to edge (`PresentationWindow`): the veil covers the whole screen, the bars' glyphs the page's over it.
-    PresentationWindow.edgeToEdge(window, view, lightBars = !dark)
+    // Edge to edge (`PresentationWindow`): the veil covers the whole screen, the bars' glyphs the page's over it (on a TV, no bars).
+    PresentationWindow.edgeToEdge(window, view, lightBars = !dark, tv = tv)
     dialog.setContentView(view)
     dialog.setOnCancelListener { close() }
     dialog.onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
