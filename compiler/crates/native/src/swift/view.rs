@@ -1713,10 +1713,24 @@ impl Emitter<'_> {
                         // takes ("type 'any View' cannot conform to 'View'"): it is erased.
                         let generic = matches!(&a.value.kind, ExprKind::Name(n)
                             if self.view_builders.iter().any(|(name, _, _)| name == n));
+                        // The builder's parameters are handed on (`item: item` of an `(Int) -> View` prop: `{ p0 in
+                        // AnyView(item(p0)) }`).
+                        let arity = match self.file.checked.types.get(&a.value.id) {
+                            Some(bloom_lang::backend::Ty::Fn(f)) => f.params.len(),
+                            _ => 0,
+                        };
                         if generic || !matches!(a.value.kind, ExprKind::Name(_)) {
                             self.expr(&a.value)
-                        } else {
+                        } else if arity == 0 {
                             format!("{{ AnyView({}()) }}", self.expr(&a.value))
+                        } else {
+                            let params: Vec<String> = (0..arity).map(|i| format!("p{i}")).collect();
+                            format!(
+                                "{{ {} in AnyView({}({})) }}",
+                                params.join(", "),
+                                self.expr(&a.value),
+                                params.join(", ")
+                            )
                         }
                     }
                     // An empty slot (`above: none`): a slot of no view, so Swift reads its type as `EmptyView`.
