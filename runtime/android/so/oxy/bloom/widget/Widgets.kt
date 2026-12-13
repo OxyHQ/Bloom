@@ -9,8 +9,10 @@
 //   a blank one is a broken widget.
 // - Nothing is scheduled until a widget is placed, and nothing outlives the last one removed. Widgets that share a data
 //   function share one entry, one schedule and one rotation, so removing one of them never stops the others.
-// - A rotation (`rotate:`) is a chain of one-time jobs, each queueing the next: it steps only while the screen is on
-//   (no widget is seen with it off) and always re-arms, since a chain that ends stays ended until a reboot.
+// - A rotation (`rotate:`) is a chain of one-time jobs, each appending the next: it steps only while the screen is on (no
+//   widget is seen with it off), and with it off it parks, its next step WorkManager's least period away instead of `rotate:`,
+//   so the device is not woken every few seconds for a widget nobody sees. It always re-arms, since a chain that ends stays
+//   ended until a reboot.
 // - The colours are the wallpaper's on Android 12+ (Glance's dynamic theme) and the app's preset below, a day/night
 //   pair the launcher switches with the system's scheme.
 @file:Suppress("unused")
@@ -184,14 +186,16 @@ abstract class BloomWidgetGroup(
   }
 
   /**
-   * The rotation's next step. `KEEP` from every caller but the step itself, so a burst of updates never forks the chain
-   * or keeps resetting its delay; no network, since a step reads the entry already stored.
+   * The rotation's next step, `delaySeconds` from now (`rotate:`). `KEEP` from every caller but the step itself, so a burst of
+   * updates never forks the chain or keeps resetting its delay. The step appends its successor (`APPEND_OR_REPLACE`): it is still
+   * running, so `KEEP` would drop the next and `REPLACE` cancelled the step itself, every `rotate:` seconds, forever. No network,
+   * since a step reads the entry already stored.
    */
-  fun ensureRotation(context: Context, next: Boolean = false) {
+  fun ensureRotation(context: Context, next: Boolean = false, delaySeconds: Long = rotateSeconds) {
     if (rotateSeconds <= 0) return
-    val request = OneTimeWorkRequest.Builder(advanceWorker).setInitialDelay(rotateSeconds, TimeUnit.SECONDS).build()
+    val request = OneTimeWorkRequest.Builder(advanceWorker).setInitialDelay(delaySeconds, TimeUnit.SECONDS).build()
     WorkManager.getInstance(context)
-      .enqueueUniqueWork(rotation, if (next) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, request)
+      .enqueueUniqueWork(rotation, if (next) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP, request)
   }
 
   /** The last widget is gone: nothing of it keeps running. */
@@ -234,6 +238,9 @@ abstract class BloomWidgetRefreshWorker(context: Context, parameters: WorkerPara
   }
 }
 
+/** How long a rotation parked with the screen off waits for its next look: WorkManager's least period (15 minutes). */
+private val PARKED_ROTATION_SECONDS = TimeUnit.MILLISECONDS.toSeconds(PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS)
+
 /** One step of a group's rotation, then the next queued. */
 abstract class BloomWidgetAdvanceWorker(context: Context, parameters: WorkerParameters) :
   CoroutineWorker(context, parameters) {
@@ -243,12 +250,15 @@ abstract class BloomWidgetAdvanceWorker(context: Context, parameters: WorkerPara
     val context = applicationContext
     if (!group.anyPlaced(context)) return Result.success()
     BloomWidgets.prepare(context)
-    // No widget is seen with the screen off: it does not step, and it re-arms anyway (a chain that stops stays stopped).
+    // No widget is seen with the screen off: it neither steps nor draws (Glance's session ends with no update), and it parks,
+    // re-armed a period away rather than every `rotate:` seconds (a chain that stops stays stopped).
     val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-    if (power?.isInteractive == true) {
-      BloomWidgetStore.advance(context, group.key)
-      group.redraw(context)
+    if (power?.isInteractive != true) {
+      group.ensureRotation(context, next = true, delaySeconds = PARKED_ROTATION_SECONDS)
+      return Result.success()
     }
+    BloomWidgetStore.advance(context, group.key)
+    group.redraw(context)
     group.ensureRotation(context, next = true)
     return Result.success()
   }

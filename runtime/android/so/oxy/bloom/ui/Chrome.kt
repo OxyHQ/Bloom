@@ -1134,8 +1134,10 @@ fun TopToolbar(
     val status = WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding()
     val fill = Colors.surfaceFill
     // The edge effect (the surface's gradient) lives inside the toolbar's box: from the window's top, over the status
-    // bar and the cutout, to the foot of the toolbar's row, with no tail past it. Its ramp is `min(48, this box)`.
-    val edgeBox = status + lift + m.topToolbarTop + m.control + (if (accessory != null) m.topToolbarGap + accessoryExtra else 0.dp)
+    // bar and the cutout, to the toolbar's foot (its band under its controls, and its accessory's), where the content starts, with
+    // no tail past it, as the web's spans its row (12 above and below its controls). Its ramp is `min(48, this box)`. It ended at
+    // the controls' foot, so the ramp ran through the title row and a title over a scrolled page was half veiled, unreadable.
+    val edgeBox = status + lift + m.topToolbarBand + foot + accessoryExtra
     // The container is as tall as the tallest thing drawn in it: the edge, or the opaque fill of a bar or a docked row.
     val fillBox = if (!floating || docking) status + lift + m.topToolbarBand + foot + accessoryExtra else 0.dp
     Box(
@@ -1160,7 +1162,7 @@ fun TopToolbar(
         Box(Modifier.fillMaxWidth().height(status + lift + m.topToolbarBand + foot + accessoryExtra).background(fill))
       } else if (progressive || edge == ScrollEdge.always) {
         // The edge is a plain gradient of the surface it sits on (ADR 0015, the web's `--bl-edge-fade`), no blur: solid from the window's
-        // top to where the ramp starts, fading to nothing at the row's foot on the smoothstep over `min(48, the box)`, never past the row.
+        // top to where the ramp starts, fading to nothing at the toolbar's foot on the smoothstep over `min(48, the box)`, never past it.
         // `auto` arrives with the scroll (the first `SCRIM_THRESHOLD` of it); a docked row takes it over.
         val ramp = minOf(ProgressiveEdgeRamp.lengthDp.dp, edgeBox)
         Column(

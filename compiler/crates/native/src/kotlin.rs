@@ -420,8 +420,8 @@ struct Emitter<'a> {
     root_views: Vec<Span>,
     /// The slots of the pill composer being emitted that its options draw (`above`, `outside`, `recordingRow`), by name.
     composer_slots: std::collections::HashMap<String, String>,
-    /// The view being emitted is the application's own `App`: its root view's colour scope is the
-    /// app's, and the system bars follow it.
+    /// The view being emitted is one of the app's root views (`Decls::app_roots`: `App`, and the view that is all of it): its root
+    /// view's colour scope is the app's, and the system bars follow it.
     app_root: bool,
     /// Copy-on-write (the checker's `copy_on_write`): the `var`s that own their array or
     /// dictionary (a `MutableList`/`MutableMap`, written in place) and the reads that copy one.
@@ -5208,7 +5208,7 @@ impl<'a> Emitter<'a> {
         let mut roots = Vec::new();
         root_views(&v.body.stmts, &mut roots);
         let outer_roots = std::mem::replace(&mut self.root_views, roots);
-        let outer_app = std::mem::replace(&mut self.app_root, v.name.name == "App");
+        let outer_app = std::mem::replace(&mut self.app_root, self.decls.app_roots.contains(&v.name.name));
         let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
         // A `Space` prop only a frame reads is the frame's length (`bloomFrame` takes a `Dp` or a `LengthFraction`), not a `Dp`.
         for name in &frame_spaces {
@@ -8537,7 +8537,7 @@ impl<'a> Emitter<'a> {
         let drawn = if theme.is_empty() {
             drawn
         } else {
-            // The app's root view (`App`'s body) also sets the system bars' scheme.
+            // The app's root view (`App`'s body, or the view that is all of it: Mention's `MentionRoot`) also sets the system bars' scheme.
             if self.app_root && self.root_views.contains(&e.span) {
                 theme.push("systemBars = true".into());
             }

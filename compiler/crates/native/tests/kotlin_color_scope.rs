@@ -148,6 +148,24 @@ fn the_apps_root_takes_the_persons_appearance() {
     assert!(text.contains("ColorScope(scope = appearance.scheme, systemBars = true) {"), "{text}");
 }
 
+/// The app's colour set on the view that is all of `App` (Mention's: `App` is `RootLayout()`, whose body is `MentionRoot(…)`, whose root
+/// sets `.colorScope`): that scope is the app's, and the system bars take its scheme, as the web's page takes the colour of the view
+/// that is all there is of it. Only `App`'s own root set them, and on a cold start the status bar's icons were the device's on a dark app.
+#[test]
+fn the_view_that_is_all_of_the_app_sets_the_system_bars() {
+    let source = "public struct App: View {\n  public var body: some View {\n    Layout()\n  }\n}\n\n\
+        struct Layout: View {\n  var body: some View {\n    Root(title: \"Home\")\n  }\n}\n\n\
+        struct Root: View {\n  let title: String\n  private let appearance = Appearance.shared\n  var body: some View {\n    VStack {\n      Text(title)\n      Card()\n    }\n    .colorScope(appearance.scheme)\n  }\n}\n\n\
+        struct Card: View {\n  var body: some View {\n    Text(\"card\").colorScope(.dark)\n  }\n}\n";
+    let text = emit("chain", source);
+    assert!(text.contains("ColorScope(scope = appearance.scheme, systemBars = true) {"), "{text}");
+    assert!(
+        text.contains("ColorScope(scope = ColorScopeMode.dark) {"),
+        "a view inside keeps its scope to itself: {text}"
+    );
+    assert_eq!(text.matches("systemBars = true").count(), 1, "{text}");
+}
+
 fn kotlin(file: &str) -> String {
     let path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android/so/oxy/bloom/ui").join(file);

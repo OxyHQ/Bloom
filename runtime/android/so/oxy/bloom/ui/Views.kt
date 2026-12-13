@@ -469,6 +469,10 @@ fun ScrollArea(
   } else {
     // On a TV, the sections it scrolls read its box to dim the ones its edges cut ([PageViewport]).
     val page = if (LocalTv.current) remember { PageViewport() } else null
+    // The screen's top toolbar reads the page's scroll (its `.scrollEdge`) as a [ScrollView]'s: the first scroll claims it, and what it
+    // holds reads it (`.scrollLinked`). A screen whose page was a `ScrollArea` (a post, Explore, Settings) had no edge under its title.
+    val offset = remember(state) { ScrollOffset { state.value.toFloat() } }
+    SpeakForScreen(offset, null)
     // Its own anchor for the focus ([focusAnchorSpec]); its content reads the page's again.
     val outer = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
     androidx.compose.runtime.CompositionLocalProvider(
@@ -479,6 +483,7 @@ fun ScrollArea(
           androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outer,
           LocalPageViewport provides page,
           LocalRowFocus provides null,
+          LocalScrollOffset provides offset,
         ) { content() }
       }
     }
@@ -2688,7 +2693,11 @@ fun ActionBar(
       }
       return@CompositionLocalProvider
     }
-    Row(modifier.fillMaxWidth().bleed(ENGAGEMENT_BLEED.dp), verticalAlignment = Alignment.CenterVertically) {
+    // In a button group (a video page's like) the bar is a segment of the island, as the DOM's `.bl-button-group > .bl-actionbar`: its
+    // content's width and no bleed past the island, its actions the group's segments. Bled there, in a row that scrolls (no width to
+    // fill), the island was 12 narrower than its action: a pill narrower than tall.
+    val bar = if (LocalButtonGroup.current) modifier else modifier.fillMaxWidth().bleed(ENGAGEMENT_BLEED.dp)
+    Row(bar, verticalAlignment = Alignment.CenterVertically) {
       content()
       if (trailing != null) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {

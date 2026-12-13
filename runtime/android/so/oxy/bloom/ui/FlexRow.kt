@@ -62,8 +62,8 @@ enum class SelfAlign { start, center, end, stretch, baseline }
 
 /**
  * `.alignSelf(…)`: the child's own cross alignment, over its stack's. In a row, `.stretch` makes
- * it as tall as the row (the row's other children decide its height); in a column a child fills
- * the width already, and `.start`, `.center` and `.end` place it across.
+ * it as tall as the row (the row's other children decide its height); in a column, as wide as the
+ * column ([FlexColumn]). `.start`, `.center` and `.end` place it across.
  */
 fun Modifier.bloomAlignSelf(value: SelfAlign): Modifier = this.then(
   FlexData {

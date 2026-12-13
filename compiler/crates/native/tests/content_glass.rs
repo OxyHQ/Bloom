@@ -79,3 +79,26 @@ fn a_solid_surface_is_its_fill_without_a_rim() {
         );
     }
 }
+
+/// The content's recording is a node of the glass's own, outside the view tree: when the platform drops it (a fullscreen, a rotation, a
+/// trim of the window's resources) the host asks the view to record it again, as the window's glass does, and a configuration change
+/// records it anew. It drew the glass with nothing on it: Watch's action row was empty pills.
+#[test]
+fn a_dropped_recording_of_the_content_is_recorded_again() {
+    let material = ui("Material.kt");
+    let surface = function(&material, "private class ContentSurface(");
+    let missing = surface.find("if (!content.hasDisplayList()) {").expect("the host checks the recording");
+    assert!(
+        surface[missing..]
+            .trim_start_matches("if (!content.hasDisplayList()) {")
+            .trim_start()
+            .starts_with("record()"),
+        "{surface}"
+    );
+    let lens = function(&material, "private fun Modifier.bloomContentLens(");
+    assert!(lens.contains("surface.record = { recordings++ }"), "{lens}");
+    assert!(
+        lens.contains("recordings.let { }") && lens.contains("configuration.let { }"),
+        "the content's draw reads them: {lens}"
+    );
+}

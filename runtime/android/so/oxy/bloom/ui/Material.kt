@@ -391,6 +391,10 @@ private fun Modifier.bloomContentLens(source: ScreenBackdrop, value: GlassValue,
   surface.backing = (LocalBacking.current ?: source.background).toArgb()
   surface.trigger = rememberLensTrigger(value)
   surface.corner = if (corner == Dp.Infinity) null else corner.value * density
+  // Read by the content's draw below: a change records the content again ([ContentSurface.record]).
+  var recordings by remember { mutableIntStateOf(0) }
+  surface.record = { recordings++ }
+  val configuration = androidx.compose.ui.platform.LocalConfiguration.current
   DisposableEffect(surface) {
     source.glass.add(surface)
     source.redraw()
@@ -404,6 +408,9 @@ private fun Modifier.bloomContentLens(source: ScreenBackdrop, value: GlassValue,
     .onGloballyPositioned { source.redraw() }
     .lensPress(surface.lens.jelly, value.interactive) { source.redraw() }
     .drawWithContent {
+      // A configuration change, or a lost recording ([ContentSurface.record]), records it anew.
+      recordings.let { }
+      configuration.let { }
       val canvas = drawContext.canvas
       if (!canvas.nativeCanvas.isHardwareAccelerated) {
         // A software capture: the content in its place, on the backing.
@@ -437,6 +444,13 @@ private class ContentSurface(source: ScreenBackdrop, private val density: Float,
   var backing = android.graphics.Color.BLACK
   var trigger = GlassTriggerConfigRecord()
   var corner: Float? = null
+  /**
+   * Asks the view to record its content again. [content] is a node of the surface's own, outside the view tree: when its display list is
+   * gone (the platform freeing the window's hardware resources on a fullscreen, a rotation or a trim) and the view has nothing new to
+   * draw, nothing else would record it, and the host would draw the glass with no content (Watch's action row, empty pills), as the
+   * window's glass does ([WindowSurface.record]).
+   */
+  var record: () -> Unit = {}
 
   override fun draw(scope: DrawScope, host: LayoutCoordinates) {
     val plate = placement.coordinates?.takeIf { it.isAttached } ?: return
@@ -457,7 +471,11 @@ private class ContentSurface(source: ScreenBackdrop, private val density: Float,
       this.scope.draw(scope, scope.layoutDirection, androidx.compose.ui.graphics.Canvas(canvas), size) {
         lens.draw(this, corner, backing, dark, trigger, shape, placement)
       }
-      if (!content.hasDisplayList()) return
+      // The content's recording was dropped: the view records it again, and the next frame has it.
+      if (!content.hasDisplayList()) {
+        record()
+        return
+      }
       if (lens.jelly.isSettled || shape.isEmpty) {
         canvas.drawRenderNode(content)
       } else {
