@@ -1,0 +1,142 @@
+// The row of actions under a reply (docs/conversation.mdx): copy, read aloud, the two votes, regenerate, share, and the app's own
+// rows behind "more", in the order assistant chats draw them. Each is the one Button, round and plain under the reply's words, named
+// for assistive technology. An action the caller leaves out is not in the row; the caller owns what each does.
+
+/// The words of the row, in the reader's language.
+public struct ReplyActionWords {
+  public let copy: String
+  public var readAloud: String = ""
+  public var like: String = ""
+  public var dislike: String = ""
+  public var regenerate: String = ""
+  public var share: String = ""
+  public var more: String = ""
+}
+
+/// Which actions a row draws, in its order, given what the caller handles.
+public func replyActionKinds(
+  readAloud: Bool,
+  vote: Bool,
+  regenerate: Bool,
+  share: Bool,
+  more: Bool,
+) -> [String] {
+  var kinds: [String] = ["copy"]
+  if readAloud { kinds.append("readAloud") }
+  if vote {
+    kinds.append("like")
+    kinds.append("dislike")
+  }
+  if regenerate { kinds.append("regenerate") }
+  if share { kinds.append("share") }
+  if more { kinds.append("more") }
+  return kinds
+}
+
+/// The actions under a reply.
+public struct ReplyActions: View {
+  let words: ReplyActionWords
+  let onCopy: () -> Void
+  /// Reads the reply aloud; none leaves it out.
+  var onReadAloud: (() -> Void)? = none
+  /// Votes on the reply, `"up"` or `"down"`; none leaves out both votes.
+  var onVote: ((String) -> Void)? = none
+  /// The vote already cast (`"up"`, `"down"`), drawn pressed; empty for none.
+  var vote: String = ""
+  /// Asks for the reply again; none leaves it out.
+  var onRegenerate: (() -> Void)? = none
+  /// Shares the reply; none leaves it out.
+  var onShare: (() -> Void)? = none
+  /// The app's own rows behind "more" (`Item`s); none leaves out "more".
+  var more: (() -> View)? = none
+
+  public var body: some View {
+    let kinds = replyActionKinds(
+      readAloud: onReadAloud != none,
+      vote: onVote != none,
+      regenerate: onRegenerate != none,
+      share: onShare != none,
+      more: more != none,
+    )
+    HStack(alignment: .center, spacing: .xs) {
+      for kind in kinds {
+        switch kind {
+        case "readAloud":
+          ReplyActionButton(
+            icon: .volumeUp,
+            label: words.readAloud,
+            pressed: false,
+            action: { onReadAloud?.() },
+          )
+          .id(kind)
+        case "like":
+          ReplyActionButton(
+            icon: .thumbUp,
+            label: words.like,
+            pressed: vote == "up",
+            action: { onVote?.("up") },
+          )
+          .id(kind)
+        case "dislike":
+          ReplyActionButton(
+            icon: .thumbDown,
+            label: words.dislike,
+            pressed: vote == "down",
+            action: { onVote?.("down") },
+          )
+          .id(kind)
+        case "regenerate":
+          ReplyActionButton(
+            icon: .repeat,
+            label: words.regenerate,
+            pressed: false,
+            action: { onRegenerate?.() },
+          )
+          .id(kind)
+        case "share":
+          ReplyActionButton(
+            icon: .share,
+            label: words.share,
+            pressed: false,
+            action: { onShare?.() },
+          )
+          .id(kind)
+        case "more":
+          if let rows = more {
+            Menu(
+              Button(Icon(.more))
+                .iconOnly()
+                .shape(.circle)
+                .style(.plain)
+                .tint(.neutral)
+                .label(words.more),
+            ) { rows() }
+            .id(kind)
+          }
+        default:
+          ReplyActionButton(icon: .fileCopy, label: words.copy, pressed: false, action: onCopy)
+          .id(kind)
+        }
+      }
+    }
+  }
+}
+
+/// One action of the row: the one Button, round and plain, its glyph in the neutral tone.
+struct ReplyActionButton: View {
+  let icon: Glyph
+  let label: String
+  let pressed: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button(Icon(icon))
+    .iconOnly()
+    .shape(.circle)
+    .style(.plain)
+    .tint(.neutral)
+    .pressed(pressed)
+    .label(label)
+    .onPress { action() }
+  }
+}

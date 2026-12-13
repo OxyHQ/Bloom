@@ -49,8 +49,20 @@ test("a day starts at the first message after midnight, and in a bubble thread a
 
 test("a sender's messages more than a few minutes apart start a new run") {
   let first = ThreadSpeaker(role: "user", authorId: "", hasWork: false, hasText: true, at: 1000.0)
-  let soon = ThreadSpeaker(role: "user", authorId: "", hasWork: false, hasText: true, at: 1000.0 + 120.0)
-  let later = ThreadSpeaker(role: "user", authorId: "", hasWork: false, hasText: true, at: 1000.0 + 600.0)
+  let soon = ThreadSpeaker(
+    role: "user",
+    authorId: "",
+    hasWork: false,
+    hasText: true,
+    at: 1000.0 + 120.0,
+  )
+  let later = ThreadSpeaker(
+    role: "user",
+    authorId: "",
+    hasWork: false,
+    hasText: true,
+    at: 1000.0 + 600.0,
+  )
   #expect(continuesAuthor(first, soon))
   #expect(continuesAuthor(first, later) == false)
   // A message on its way has no time yet: it joins the run.
@@ -70,10 +82,29 @@ func sameSide(_ a: CornerSide, _ b: CornerSide) -> Bool { a == b }
 
 test("a bubble's corners are tight where it meets its run's neighbours, on its sender's side") {
   #expect(sameSide(conversationRunSide(mine: true, continues: false, endsRun: true), .all))
-  #expect(sameSide(conversationRunSide(mine: true, continues: false, endsRun: false), .bottomTrailing))
+  #expect(
+    sameSide(conversationRunSide(mine: true, continues: false, endsRun: false), .bottomTrailing),
+  )
   #expect(sameSide(conversationRunSide(mine: true, continues: true, endsRun: false), .trailing))
   #expect(sameSide(conversationRunSide(mine: true, continues: true, endsRun: true), .topTrailing))
-  #expect(sameSide(conversationRunSide(mine: false, continues: false, endsRun: false), .bottomLeading))
+  #expect(
+    sameSide(conversationRunSide(mine: false, continues: false, endsRun: false), .bottomLeading),
+  )
   #expect(sameSide(conversationRunSide(mine: false, continues: true, endsRun: false), .leading))
   #expect(sameSide(conversationRunSide(mine: false, continues: true, endsRun: true), .topLeading))
+}
+
+test("a reply's actions keep their order and leave out what the caller does not handle") {
+  #expect(
+    replyActionKinds(readAloud: false, vote: false, regenerate: false, share: false, more: false) ==
+      ["copy"],
+  )
+  #expect(
+    replyActionKinds(readAloud: true, vote: true, regenerate: true, share: true, more: true) ==
+      ["copy", "readAloud", "like", "dislike", "regenerate", "share", "more"],
+  )
+  #expect(
+    replyActionKinds(readAloud: false, vote: true, regenerate: false, share: false, more: true) ==
+      ["copy", "like", "dislike", "more"],
+  )
 }
