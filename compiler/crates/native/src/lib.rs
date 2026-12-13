@@ -238,6 +238,10 @@ pub struct Decls {
     /// The views whose body is one icon (`var body: some View { Icon(.phone).size(.lg) }`), or one such view: a button
     /// holding one is an icon-only button, as if it held the `Icon` itself.
     pub icon_views: BTreeSet<String>,
+    /// The app's root views: `App`, and the view each one's body is (`App` is `RootLayout()`, whose body is `MentionRoot(…)`), as the
+    /// web's page is the view that is all there is of the app (`theme.ts`). A colour scope on one of their roots is the app's own: the
+    /// system bars take its scheme, and a screen's colour claims it.
+    pub app_roots: BTreeSet<String>,
     /// Each view's root: the node or view its body is (`Icon`), read before `icon_views` is closed over views of views.
     view_roots: BTreeMap<String, String>,
     /// `typealias PQ = P & Q` (a protocol composition, which declares no type): its protocols.
@@ -615,6 +619,13 @@ impl Decls {
         }
         // A view that is one icon, or one view that is: followed to a fixed point (a view of a view of an `Icon`).
         let roots = std::mem::take(&mut self.view_roots);
+        // The app's root views, from `App` down each one's body (`app_roots`).
+        let mut root = Some("App");
+        while let Some(view) =
+            root.filter(|v| self.views.contains_key(*v) && self.app_roots.insert(v.to_string()))
+        {
+            root = roots.get(view).map(String::as_str);
+        }
         for _ in 0..roots.len() {
             let before = self.icon_views.len();
             for (view, root) in &roots {
