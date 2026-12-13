@@ -1,0 +1,70 @@
+// MediaParts: a media hero, the billboard at the top of a media page (a TV app's home, a film page) whose picture follows what the viewer
+// is looking at: the picture fills the hero, the caller's words and shades over it, and when the viewer settles on another title (the focus
+// resting on its card for `settle` ms, a moving focus never flickers it) the new picture crossfades in over the old one on Bloom's `fade`
+// motion and the hero says it is showing that title (`shown`), so the caller's words follow at the same moment. Two picture layers, each
+// faded by its opacity, no transition of its own: the web, Android and iOS from one source. Pure flow: a ZStack, its layers filling it.
+//
+//     MediaHero(focus: focusedSlug, shown: $heroSlug, picture: art(heroSlug)) {
+//       HeroWords(film: film(heroSlug))
+//     }
+//     .frame(width: .full, height: .full)
+
+/// How long the focus rests on a title before the hero follows it, in milliseconds.
+public let MEDIA_HERO_SETTLE = 450.0
+
+/// A media hero: its picture, crossfading as the title shown changes, under the caller's words.
+public struct MediaHero: View {
+  /// The title the viewer is on (a focused card's key); the hero follows it once it has rested there `settle` ms. Empty: stays.
+  public let focus: String
+  /// The title the hero shows, which it writes once it follows the focus; the caller draws its words (and `picture`) from it.
+  @Binding public var shown: String
+  /// The picture of the title shown (its address); none: the hero's ground alone.
+  public let picture: String?
+  /// How long the focus rests before the hero follows, in milliseconds.
+  public var settle: Double = MEDIA_HERO_SETTLE
+  /// Over the picture: the caller's shades and words.
+  public let content: View
+
+  /// The two pictures and which is in front: a new one goes to the layer behind, which then comes to the front as the other fades.
+  @State private var first: String? = none
+  @State private var second: String? = none
+  @State private var front: Int = 0
+
+  func layer(_ address: String?) -> View {
+    ZStack {
+      if let url = address { Image(url).contentFit(.cover).frame(width: .full, height: .full) }
+    }
+    .frame(width: .full, height: .full)
+  }
+
+  /// The picture of the title shown, in front: at once the first time, crossfading after.
+  func place(_ address: String?) {
+    let empty = first == none && second == none
+    let showing = front == 0 ? first : second
+    let behind = front == 0 ? 1 : 0
+    if empty {
+      first = address
+      front = 0
+    } else if showing != address {
+      if behind == 1 { second = address } else { first = address }
+      front = behind
+    }
+  }
+
+  public var body: some View {
+    ZStack {
+      layer(first).opacity(front == 0 ? .opaque : .transparent).animation(.fade, front)
+      layer(second).opacity(front == 1 ? .opaque : .transparent).animation(.fade, front)
+      content
+    }
+    .frame(width: .full, height: .full)
+    .clipped()
+    .task(id: picture ?? "") { place(picture) }
+    // The focus resting on another title: the hero follows it, once.
+    .task(id: focus) {
+      if focus.isEmpty || focus == shown { return }
+      do { try await sleep(for: .milliseconds(Int(settle))) } catch { return }
+      shown = focus
+    }
+  }
+}

@@ -125,7 +125,9 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
   take the system's focus scrolling, and the modifier is a no-op there.
 - `.keyboardNavigation(.rows)` (`KeyboardRows.kt`) stays for phone lists with a hardware keyboard; on TV a list's rows are sections.
 - **A menu on a TV** (`Menu`) is the anchored panel under its control, never the engine's glass menu: opened from the D-pad its first row
-  has the focus, the arrows move through its rows (each wears the focus look) and Back closes it, the focus back on its control.
+  has the focus, the arrows move through its rows (each wears the focus look) and Back closes it, the focus back on its control. The
+  control is the trigger's Button itself, the one focus stop (with the Button's focus look) and the press that opens it; nothing around it
+  takes the focus first.
 - The web's spatial navigation (the arrows moving between sections on a TV's browser) comes with §7's last phase; until then Tab moves.
 - Held by `compiler/crates/native/tests/kotlin_focus.rs` (what Kotlin writes, the rows' and the host's Back, the dimmed rows, the
   scroll's anchor) and
@@ -207,7 +209,9 @@ full-screen button. It moves as a TV app's player for short and long videos (mea
   technology reads. A key's focus inverts the focused one in its pill. Mention's are Like, Replies, Repost, Share, Save and More.
 - **Captions** are the existing `VideoCaption` tracks (`.captions([…])`): when a video has them, the actions' row ends with Captions, a
   Button naming the track on, whose menu (the anchored panel, §2) is Off and each track; up from the paused picture reaches the row when it
-  has actions or captions, and left and right move to it. The remote's `CAPTIONS` key turns them on and off.
+  has actions or captions, and left and right move to it. The remote's `CAPTIONS` key turns them on and off. **Audio**: when the stream
+  has two or more audio tracks (its languages, read from media3), the row then has Audio, the same kind of Button and menu, naming the
+  track playing (`.labels({ audio })`).
 - **The shelf** (`.playerShelf { … }`) is the app's views, drawn from the safe area's leading edge to the screen's trailing one; Android's
   TV player draws it, the web and iOS keep it (the web's with §7's spatial navigation, iOS's with tvOS).
 - **Skip** (`.skipRanges([VideoSkipRange(start:end:label:)])`, a film's opening titles): while the playhead is inside a range, a Button

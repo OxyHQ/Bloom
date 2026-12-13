@@ -110,6 +110,8 @@ export interface VideoLabels {
   /** The picture-in-picture window's previous and next (`.onPreviousVideo`, `.onNextVideo`; Android draws them with these names). */
   readonly previous?: string;
   readonly next?: string;
+  /** A TV's Audio menu (Android's TV player; the web draws none yet). */
+  readonly audio?: string;
 }
 
 export const VIDEO_WORDS: Required<VideoLabels> = {
@@ -146,6 +148,7 @@ export const VIDEO_WORDS: Required<VideoLabels> = {
   endOfVideo: 'End of video',
   previous: 'Previous',
   next: 'Next',
+  audio: 'Audio',
 };
 
 /** The next video the app offers when this one ends (`VideoUpNext(title:poster:)`). */

@@ -2148,10 +2148,11 @@ fun Button(
   val pressed = pressed ?: selected
   @Suppress("NAME_SHADOWING")
   val modifier = if (fullWidth) modifier.fillMaxWidth() else modifier
-  // A label-only button lets the menu own the hit target and its accessibility action.
+  // A label-only button lets the menu own the hit target and its accessibility action; on a TV it is the menu's control itself, the
+  // focus stop that opens it (`Menu`).
   val trigger = LocalTriggerPress.current
   val uri = androidx.compose.ui.platform.LocalUriHandler.current
-  val press: (() -> Unit)? = if (onPress == null && link == null && trigger != null) null else {
+  val press: (() -> Unit)? = if (onPress == null && link == null && trigger != null && !LocalTv.current) null else {
     {
       if (onPress != null) onPress() else if (link != null) runCatching { uri.openUri(link) }
       trigger?.invoke()

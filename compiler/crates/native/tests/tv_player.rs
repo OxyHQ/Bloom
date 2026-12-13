@@ -138,7 +138,9 @@ fn the_tv_players_media_session_is_always_on() {
 fn the_tv_chrome_chooses_captions() {
     let controls = runtime("VideoControls.kt");
     // Up from the paused picture reaches the row when it has actions or captions: a film with tracks and no actions still reaches them.
-    assert!(controls.contains("val actionsRow = actions.isNotEmpty() || player.captions.isNotEmpty()"));
+    assert!(controls.contains(
+        "val actionsRow = actions.isNotEmpty() || player.captions.isNotEmpty() || slot.audios.size > 1"
+    ));
     assert!(controls.contains("onNext != null, actionsRow, shelf != null)"));
     // The chrome gets the tracks, the one on and the choice; its menu keeps the controls shown while it is open.
     assert!(
@@ -151,6 +153,22 @@ fn the_tv_chrome_chooses_captions() {
     ));
     assert!(controls.contains("modifier = (if (actions.isEmpty()) Modifier.focusRequester(bar) else Modifier).semantics { contentDescription = words.captions },"));
     assert!(controls.contains("Section(selection = MenuSelection({ captionChoice }, { next: Int -> onCaption(next) })) {\n                Item(words.captionsOff, tag = -1)"));
+    // Audio: the stream's audio tracks, a menu only with two or more; down reaches it when nothing is before it.
+    assert!(controls.contains(
+        "if (audios.size > 1) {\n          val playing = audios.getOrNull(audioChoice) ?: audios.first()"
+    ));
+    let video = runtime("Video.kt");
+    assert!(video.contains(
+        "if (group.type != C.TRACK_TYPE_AUDIO || group.length == 0 || !group.isTrackSupported(0)) continue"
+    ));
+    assert!(
+        video.contains(".setOverrideForType(androidx.media3.common.TrackSelectionOverride(audio.group, 0))")
+    );
+    // On a TV a menu's control is its Button, the one focus stop (with the Button's focus look) that opens it: no pressable box around it.
+    assert!(runtime("Controls.kt").contains("if (LocalTv.current) anchor else anchor.clickable("));
+    assert!(runtime("Views.kt").contains(
+        "val press: (() -> Unit)? = if (onPress == null && link == null && trigger != null && !LocalTv.current) null else {"
+    ));
     // On a TV a menu is always the anchored panel the D-pad moves through, never the engine's glass menu.
     assert!(
         runtime("Controls.kt")

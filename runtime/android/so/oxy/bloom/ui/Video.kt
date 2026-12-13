@@ -416,6 +416,7 @@ internal object VideoPool {
     to.size = from.size
     to.ratio = from.ratio
     to.levels = from.levels
+    to.audios = from.audios
     to.waiting = from.waiting
     // The frame on screen now stands in for the picture until the decoder draws on the new view's surface (its next frame): never the
     // poster, never an empty box.
@@ -428,6 +429,7 @@ internal object VideoPool {
     val size = from.size
     val ratio = from.ratio
     val levels = from.levels
+    val audios = from.audios
     val waiting = from.waiting
     val bridge = if (from.firstFrame) from.frameNow() ?: from.bridge else null
 
@@ -435,6 +437,7 @@ internal object VideoPool {
       to.size = size
       to.ratio = ratio
       to.levels = levels
+      to.audios = audios
       to.waiting = waiting
       to.bridge = bridge
     }
@@ -452,6 +455,8 @@ internal object VideoPool {
     slot.firstFrame = false
     slot.levels = emptyList()
     slot.qualityChoice = -1
+    slot.audios = emptyList()
+    slot.audioChoice = -1
     slot.cue = ""
     slot.bridge = null
     d.run { exo -> listener?.let(exo::removeListener) }
@@ -616,6 +621,8 @@ internal object VideoPool {
     // A new decoder reads its own renditions, on Auto.
     slot.levels = emptyList()
     slot.qualityChoice = -1
+    slot.audios = emptyList()
+    slot.audioChoice = -1
     slot.cue = ""
     if (player.decoder === d) player.decoder = null
     // The exact position, read where the decoder plays: it becomes `currentTime` on main.
@@ -724,6 +731,9 @@ internal fun captionParameters(
 /** A rendition of the playing source (an HLS playlist's video track): its picture's height, its bitrate, and where media3 has it. */
 internal data class VideoLevel(val height: Int, val bitrate: Int, val group: androidx.media3.common.TrackGroup, val track: Int)
 
+/** An audio track of the source (a media3 audio group): its name and its group. */
+internal data class VideoAudio(val label: String, val group: androidx.media3.common.TrackGroup)
+
 /** What a view last applied to its decoder: playing or not, muted, looping, the speed and the volume. */
 internal data class VideoApplied(val play: Boolean, val muted: Boolean, val loops: Boolean, val rate: Float, val volume: Float)
 
@@ -773,6 +783,9 @@ internal class VideoSlot(val player: VideoPlayer) {
   /** The renditions of the source (media3's video tracks) and the one chosen in the quality menu (-1: Auto, media3's adaptive choice). */
   var levels by mutableStateOf<List<VideoLevel>>(emptyList())
   var qualityChoice by mutableStateOf(-1)
+  /** The source's audio tracks (media3's audio groups, a language each) and the one chosen (-1: the stream's own choice). */
+  var audios by mutableStateOf<List<VideoAudio>>(emptyList())
+  var audioChoice by mutableStateOf(-1)
   /** The sleep timer: its choice (minutes; 0 off; -1 the end of the video), when its minutes run out (a clock time, 0: none), and whether
    *  it stopped the video at its end (nothing plays next until it plays again). */
   var sleepChoice by mutableStateOf(0)
@@ -812,6 +825,17 @@ internal class VideoSlot(val player: VideoPlayer) {
     }
   }
 
+  /** Plays audio track [index] of [audios] from now on: a track override on the decoder. */
+  fun chooseAudio(index: Int) {
+    val audio = audios.getOrNull(index) ?: return
+    audioChoice = index
+    decoder?.run { exo ->
+      exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+        .setOverrideForType(androidx.media3.common.TrackSelectionOverride(audio.group, 0))
+        .build()
+    }
+  }
+
   /** A binding's listener to [d]: it runs on the decoder's thread and is stale once unbound. */
   fun listenerFor(d: VideoDecoder): Player.Listener = object : Player.Listener {
     override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
@@ -831,7 +855,20 @@ internal class VideoSlot(val player: VideoPlayer) {
           if (format.height > 0) found.add(VideoLevel(format.height, maxOf(format.bitrate, 0), group.mediaTrackGroup, i))
         }
       }
-      VideoPool.main.post { if (listener === me) levels = found }
+      // The audio tracks: a group each (a language, an audio description), named by its label, else its language in the device's.
+      val sounds = ArrayList<VideoAudio>()
+      for (group in tracks.groups) {
+        if (group.type != C.TRACK_TYPE_AUDIO || group.length == 0 || !group.isTrackSupported(0)) continue
+        val format = group.getTrackFormat(0)
+        val name = format.label ?: format.language?.let { java.util.Locale.forLanguageTag(it).getDisplayName(java.util.Locale.getDefault()) }
+        sounds.add(VideoAudio(name?.takeIf { it.isNotBlank() } ?: "${sounds.size + 1}", group.mediaTrackGroup))
+      }
+      VideoPool.main.post {
+        if (listener === me) {
+          levels = found
+          audios = sounds
+        }
+      }
     }
 
     // The system paused it (another app took the audio focus for good, headphones unplugged): the player says so, and stays paused (as
