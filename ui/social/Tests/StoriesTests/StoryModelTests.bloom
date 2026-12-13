@@ -66,6 +66,22 @@ test("the viewer keeps each person while they are unchanged, and takes the new v
   // Someone new, or gone, is as `now` says.
   #expect(storyKept(before, [now[2], StoryUser(id: "di", name: "Di")]).map { $0.id } == ["cy", "di"])
   #expect(storyKept(before, []).isEmpty)
+  // A seen mark or a heart is no change: the person stays as they were.
+  var marked = people()
+  marked[0].items[1].seen = true
+  marked[0].items[2].liked = true
+  #expect(storyKept(before, marked)[0] == before[0])
+}
+
+test("an open viewer's people are those it opened with, as the app has them now, one gone keeping their place with no stories") {
+  let opened = people()
+  var now = [opened[2], opened[0]]
+  now[1].items = [item("a2")]
+  let live = storyLive(opened, now)
+  #expect(live.map { $0.id } == ["ana", "bo", "cy"])
+  #expect(live[0].items.map { $0.id } == ["a2"])
+  #expect(live[1].items.isEmpty)
+  #expect(live[2] == opened[2])
 }
 
 test("a person's page shows where they were left, else where the viewer opened, else their last before it and first unseen after") {

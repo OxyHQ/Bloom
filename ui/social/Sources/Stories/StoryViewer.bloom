@@ -12,8 +12,8 @@
 //
 // The viewer holds where it is and nothing else: the app's data comes in as `[StoryUser]`, and each item shown, reply, reaction,
 // menu action and the close go back through the callbacks. The heart answers at once: the viewer keeps what was pressed
-// (`storyLiked`), so its people need not change while it is open (the tray and the ring button hand it the people as they were when
-// it opened).
+// (`storyLiked`). Its people may change while it is open (a story deleted, a reveal unlocked): each person is drawn again only when
+// their stories change (`storyKept`), and one left with none is stepped past.
 
 import MediaParts
 
@@ -85,8 +85,13 @@ public struct StoryViewer: View {
   @State private var draft: String = ""
   @State private var typing: Bool = false
   @State private var reacting: Bool = false
-  /// Starts the item in front again (previous on the very first item).
+  /// Starts the item in front again: previous on the very first item, and each turn to another person (their item plays from its
+  /// start, a video too, wherever it was left).
   @State private var restart: Int = 0
+  /// The app is out of sight (another app, a hidden tab): the story holds still until it is back.
+  @State private var away: Bool = false
+  /// The "…" menu is open: the story holds still, so the action chosen is the story's it was opened on.
+  @State private var menuOpen: Bool = false
   /// The hearts pressed while open, by item id (over each item's own `liked`).
   @State private var hearts: [String: Bool] = [:]
 
@@ -100,7 +105,9 @@ public struct StoryViewer: View {
 
   func position() -> StoryPosition { StoryPosition(user: page, item: itemOf(page)) }
 
-  func paused() -> Bool { held || stopped || typing || reacting || !draft.isEmpty || (outsideHold.held?() ?? false) }
+  func paused() -> Bool {
+    held || stopped || away || menuOpen || typing || reacting || !draft.isEmpty || (outsideHold.held?() ?? false)
+  }
 
   /// The one way the viewer moves: to another item of the person in front, or to another person, on the story their page already shows
   /// (`storyLanding`; the pager turns to them, the cube as under a swipe), or, past the last, closed.
@@ -164,6 +171,8 @@ public struct StoryViewer: View {
       reacting: index == page && reacting,
       draft: $draft,
       typing: $typing,
+      onMenuOpen: { open in menuOpen = open },
+      shares: onShare != none,
       insets: insets,
       onForward: { forward() },
       onBack: { back() },
@@ -177,7 +186,12 @@ public struct StoryViewer: View {
       onShare: { onShare?.(people[index].id, shownItem(index).id) },
       onMenu: { action in onMenu?.(people[index].id, shownItem(index).id, action) },
       onViewers: { onViewers?.(people[index].id, shownItem(index).id) },
-      onOverlay: { overlay in onOverlay?.(people[index].id, shownItem(index).id, overlay) },
+      // A link or a mention goes where it points with the viewer closed, as a shared post does: never behind the viewer's sheet.
+      onOverlay: { overlay in
+        let item = shownItem(index).id
+        onClose()
+        onOverlay?.(people[index].id, item, overlay)
+      },
     )
   }
 
@@ -198,8 +212,22 @@ public struct StoryViewer: View {
     .task(id: seenKey) {
       if !seenKey.isEmpty { onSeen?.(people[at.user].id, people[at.user].items[at.item].id) }
     }
-    .onChange(of: users) { _, now in people = storyKept(people, now) }
+    .task {
+      let stop = AppLifecycle.onChange { front in away = !front }
+      defer { stop() }
+      await Task.cancellation
+    }
+    .onChange(of: users) { _, now in
+      let kept = storyKept(people, now)
+      people = kept
+      // The person in front was left with no story (their last deleted, a mute): on to the next person, or closed.
+      if page >= 0 && page < kept.count && !storyHasStories(kept[page], waiting: waiting) {
+        go(storyNextUser(kept, StoryPosition(user: page, item: 0), waiting: waiting))
+      }
+    }
     .onChange(of: page) { _, now in
+      restart += 1
+      menuOpen = false
       draft = ""
       typing = false
       reacting = false
@@ -235,6 +263,10 @@ struct StoryPage: View {
   let reacting: Bool
   @Binding var draft: String
   @Binding var typing: Bool
+  /// The "…" menu opened or closed.
+  let onMenuOpen: (Bool) -> Void
+  /// The app shares a story (`onShare`): the bar draws send.
+  let shares: Bool
   let insets: EdgeInsets
   let onForward: () -> Void
   let onBack: () -> Void
@@ -266,10 +298,12 @@ struct StoryPage: View {
     sharedActions.author?(post)
   }
 
-  /// The video in front: its length in milliseconds once known, and whether it is playing (its segment waits while it buffers).
   /// The card's width, which sizes its stickers as their author saw them.
   @State private var cardWidth: Double = 0.0
   @State private var cardHeight: Double = 0.0
+  /// The video in front (`videoOf`, its item's id): its length in milliseconds once known, and whether it is playing (its segment waits
+  /// while it buffers). Another item's never count: the next video's bar waits for its own.
+  @State private var videoOf: String = ""
   @State private var videoMS: Double = 0.0
   @State private var playing: Bool = false
 
@@ -283,6 +317,7 @@ struct StoryPage: View {
       reacting: reacting,
       draft: $draft,
       typing: $typing,
+      shares: shares,
       onSend: onSend,
       onReacting: onReacting,
       onReact: onReact,
@@ -301,8 +336,10 @@ struct StoryPage: View {
         next: active && at + 1 < user.items.count ? user.items[at + 1] : none,
         playing: active && !paused,
         muted: muted,
+        restart: restart,
         onEnded: { if active { onForward() } },
         onVideo: { ms, now in
+          videoOf = shown.id
           videoMS = ms
           playing = now
         },
@@ -374,12 +411,13 @@ struct StoryPage: View {
         user: user,
         item: at,
         active: active,
-        paused: paused || (shown.kind == .video && !playing),
+        paused: paused || (shown.kind == .video && !(videoOf == shown.id && playing)),
         durationMS: shown.kind == .video ? (storyDurationMS(shown) > 0.0 ? storyDurationMS(
           shown,
-        ) : videoMS) : storyDurationMS(shown),
+        ) : (videoOf == shown.id ? videoMS : 0.0)) : storyDurationMS(shown),
         restart: restart,
         menu: menu,
+        onMenuOpen: onMenuOpen,
         onEnd: { if shown.kind != .video { onForward() } },
         onMenu: onMenu,
         onShared: { if let post = shown.shared { openShared(post) } },
@@ -479,12 +517,15 @@ struct StoryChrome: View {
   let durationMS: Double
   let restart: Int
   let menu: [StoryMenuAction]
+  let onMenuOpen: (Bool) -> Void
   let onEnd: () -> Void
   let onMenu: (String) -> Void
   /// The line under the name of a shared post ("Watch full clip") pressed.
   let onShared: () -> Void
 
   @Environment(\.storyNameMarks) private var marks
+  /// The "…" menu is open.
+  @State private var menuShown: Bool = false
 
   /// The toolbar's title: the author's picture, and beside it their name, the app's marks (its seal) and the item's age; under them
   /// the song it plays, or the way to a shared post.
@@ -623,6 +664,7 @@ struct StoryChrome: View {
               }
             }
           }
+          .presented($menuShown)
         }
       }
     }
@@ -630,6 +672,7 @@ struct StoryChrome: View {
     .padding(.top, .sm)
     .padding(.bottom, .xs)
     .frame(width: .full)
+    .onChange(of: menuShown) { _, open in onMenuOpen(open) }
   }
 }
 
@@ -644,6 +687,7 @@ struct StoryBottomBar: View {
   let reacting: Bool
   @Binding var draft: String
   @Binding var typing: Bool
+  let shares: Bool
   let onSend: () -> Void
   let onReacting: () -> Void
   let onReact: (String) -> Void
@@ -728,12 +772,14 @@ struct StoryBottomBar: View {
               .label(String(localized: "stories.react", defaultValue: "React"))
               .onPress { onReacting() }
             }
-            Button(Icon(.sendPlane).size(.lg).foregroundStyle(.white))
-            .iconOnly()
-            .style(.plain)
-            .tint(.neutral)
-            .label(String(localized: "stories.share", defaultValue: "Share"))
-            .onPress { onShare() }
+            if shares {
+              Button(Icon(.sendPlane).size(.lg).foregroundStyle(.white))
+              .iconOnly()
+              .style(.plain)
+              .tint(.neutral)
+              .label(String(localized: "stories.share", defaultValue: "Share"))
+              .onPress { onShare() }
+            }
           } else {
             Button(String(localized: "stories.send", defaultValue: "Send"))
             .style(.plain)

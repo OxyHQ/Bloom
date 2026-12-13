@@ -59,8 +59,10 @@ The component reads nothing from the network: the app hands it its people and he
 The rules the viewer follows are plain functions, tested on their own: `storyStart` (a person opens at their first unseen item),
 `storyNext` / `storyPrevious` (through the items, then to the next or previous person with stories; past the last it closes),
 `storyNextUser` / `storyPreviousUser` (a swipe), `storyShown` / `storyLanding` (a person's page shows the story a step to them lands
-on, so every turn, a swipe's or a step's, turns the cube onto the face already drawn), `storyKept` (a person unchanged stays the same
-value, so a change to another draws no page again), `storyRing`, `storyDurationMS` (5 s for a picture or a text, a video's own length),
+on, so every turn, a swipe's or a step's, turns the cube onto the face already drawn), `storyKept` (a person whose stories are unchanged
+stays the same value, the viewer's own seen marks and hearts no change, so a change to another draws no page again), `storyLive` (the
+people a viewer opened with, each as the app has them now: a deleted story leaves an open viewer, a person left with none is stepped
+past), `storyRing`, `storyDurationMS` (5 s for a picture or a text, a video's own length),
 `storyAge` ("now", "5m", "2h", "3d", "1w"), `storyViewerCount` (an item's "Seen by", else the person's).
 
 ## The tray
