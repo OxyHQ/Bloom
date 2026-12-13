@@ -167,8 +167,8 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
   'scroll-restoration.ts': {
     scroll: 3,
     resize: 1,
-    read: 7,
-    why: "a screen's scroll place is data kept per history entry and per moved stack, written back with retries as content arrives; a restoration gives way to the person's wheel, touch or key",
+    read: 9,
+    why: "a screen's scroll place is data kept per history entry and per moved stack, written back with retries as content arrives; a restoration gives way to the person's wheel, touch or key. A list that starts from its end (a conversation) is placed at its end the same way where CSS cannot (`scroll-initial-target` is the page's first scroll only, and the browser keeps no anchor at the very top): whether the end is in sight is read",
   },
   'segmented.ts': { read: 1, why: 'arrow keys read the text direction once per key' },
   'shared-element.ts': {

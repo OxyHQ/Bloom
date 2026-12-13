@@ -15,7 +15,8 @@
  * Declarative, with no measuring while the content scrolls: the place is read once, when the screen is left (or the page is hidden), and written when the screen is drawn again, as soon
  * as its content can hold it (a feed that arrives later is waited for: `restore`). The browser's own restoration is the document's and works on what is there when the entry is
  * reached, which is the screen that is leaving, so the page's stack takes it over (`history.scrollRestoration = 'manual'`), as it takes the places: in memory for the session's back and
- * forward and in `history.state` (`bloomScroll`) so a reload comes back to them too. A screen with no place starts at the top, as a native screen does.
+ * forward and in `history.state` (`bloomScroll`) so a reload comes back to them too. A screen with no place starts at the top, as a native screen does, or at its end
+ * when its list starts there (`.defaultScrollAnchor(.bottom)`, a conversation), which is also where it is put back when it was left at its end.
  *
  * A panel's stack (`NavigationPanel`) has places of its own, apart from the page's and from every other panel's, by the panel's id and the entry's key: they are kept in memory
  * and in the session's storage under the panel (the page's history entry is the address bar's owner's, not the panel's), so a panel remade (a reload, a Deck that restores) comes back to them.
@@ -37,6 +38,14 @@ export interface PlaceHost {
 const KEY = 'bloomScroll';
 /** A scroller at its top. */
 const TOP = [-1, 0] as const;
+/** A screen at the end of its list that starts from the end (`.defaultScrollAnchor(.bottom)`, a conversation): where it starts, and where it is put back
+ * when it was left there, however much arrived meanwhile. */
+const END = [-2, 0] as const;
+/** The end of a screen's list that starts from its end, when it has one. */
+const endOf = (screen: Element): Element | null =>
+  screen.querySelector(".bl-vlist[data-anchor='bottom'] > .bl-vlist-end");
+/** Where a screen starts when it has no place: at its end when its list starts there, else at its top. */
+const startOf = (screen: Element): readonly number[] => (endOf(screen) ? END : TOP);
 /** How long a place waits for content that is still arriving (a feed being read) before it is given up, in milliseconds. */
 const RESTORE_WAIT = 8000;
 /** How long a list is kept on its row after it was reached, in milliseconds without a change of layout: the rows near it are laid out, over a few frames, as they come into sight. */
@@ -217,6 +226,10 @@ function follow(
  * Writes a screen's saved place into its scrollers (the document's included: a screen that has none starts at the top, as the document keeps the offset of the screen it replaced).
  */
 function restore(screen: Element, saved: readonly number[]): void {
+  if (saved[0] === END[0]) {
+    followEnd(screen);
+    return;
+  }
   const held = saved.length % 2 === 0 ? saved : TOP;
   // Where the document is scrolled, any wheel or key of the page is the person's; a box's is taken by what happens inside the screen.
   const pageMoves = held[0] !== -1 || held[1] !== 0;
@@ -237,6 +250,39 @@ function restore(screen: Element, saved: readonly number[]): void {
     held.some((value, i) => i % 2 === 0 && value >= 0),
     pageMoves ? document : screen,
   );
+}
+
+/** The screen's list end in view (the browser brings it, `block: 'end'`), held once it is in sight; nothing moves when it already is. */
+function followEnd(screen: Element): void {
+  follow(
+    screen,
+    () => {
+      const end = endOf(screen);
+      if (!end) return false;
+      const sight = () =>
+        end.getBoundingClientRect().bottom <= (end.ownerDocument.defaultView?.innerHeight ?? 0) + 1;
+      if (sight()) return true;
+      end.scrollIntoView({
+        block: 'end',
+        inline: 'nearest',
+        behavior: 'instant' as ScrollBehavior,
+      });
+      return sight();
+    },
+    // Kept until the screen has been still a moment: its rows arrive and are laid out over the next frames.
+    true,
+    document,
+  );
+}
+
+/**
+ * A list that starts from its end (`.defaultScrollAnchor(.bottom)`) put in a screen that was already drawn (an app's own navigation, rows that
+ * arrive after the screen), or grown past the window while its reader was at its end: the screen is placed at the end as a screen is put back where
+ * it was, since the document's first place (`scroll-initial-target`) is only the page's first, and the browser keeps no anchor at the very top. It
+ * never fights the reader (a finger, a wheel or a key takes the scroll from it).
+ */
+export function holdListEnd(list: Element): void {
+  followEnd(list.closest('.bl-top-toolbar-screen, .bl-bottom-toolbar-screen') ?? list);
 }
 
 export interface ScrollPlaces {
@@ -343,7 +389,11 @@ export function scrollPlaces(scope?: string, host?: PlaceHost): ScrollPlaces {
   const save = (screen: Element, key: string) => {
     // The person is leaving the screen: a restoration still waiting for its content is over.
     following.get(screen)?.();
-    const saved = scrollersOf(screen).flatMap((scroller) => [...read(scroller)]);
+    // A list that starts from its end, left at it, is put back at its end (lines may have arrived meanwhile).
+    const end = endOf(screen);
+    const saved = end?.parentElement?.hasAttribute('data-at-end')
+      ? [...END]
+      : scrollersOf(screen).flatMap((scroller) => [...read(scroller)]);
     places[key] = saved;
     host?.changed?.(host.places ? { ...(host.places() ?? {}), [key]: saved } : { ...places });
   };
@@ -354,12 +404,12 @@ export function scrollPlaces(scope?: string, host?: PlaceHost): ScrollPlaces {
     enter(screen, key, drawn = false) {
       // The host's places, when it keeps them, are the only ones: they are what its workspace holds, whatever this session left.
       const saved = (host?.places ? (host.places() ?? {}) : places)[key];
-      if (drawn) restore(screen, saved ?? TOP);
+      if (drawn) restore(screen, saved ?? startOf(screen));
       else {
         // Waiting for the frame is a restoration of the screen too: one that comes first (the screen shown again, or left) ends it.
         const frame = requestAnimationFrame(() => {
           following.delete(screen);
-          restore(screen, saved ?? TOP);
+          restore(screen, saved ?? startOf(screen));
         });
         following.get(screen)?.();
         following.set(screen, () => cancelAnimationFrame(frame));

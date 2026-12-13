@@ -701,6 +701,11 @@ fun <T> VirtualList(
   onAwayFromTop: ((Boolean) -> Unit)? = null,
   // `.floatingContent(pill)`: a view floating over the rows under the screen's top toolbar ([FloatingOverList]).
   floatingContent: (@Composable () -> Unit)? = null,
+  // `.defaultScrollAnchor(.bottom)` (SwiftUI's): the list starts at its end, as a conversation does: its rows laid out from the foot
+  // (a short one rests over the composer), its first frame at the newest row, a row that arrives at the end keeping the end in view.
+  defaultScrollAnchor: ScrollAnchor = ScrollAnchor.top,
+  // `.onAwayFromBottom { away in … }`: told when the list leaves its end (more than a line from it) and comes back.
+  onAwayFromBottom: ((Boolean) -> Unit)? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   val keyed = remember(items, itemKey) {
@@ -721,7 +726,7 @@ fun <T> VirtualList(
   }
   IdentifiedVirtualList(
     keyed, modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
-    paging, position, restorationKey, kind, onAwayFromTop, floatingContent, onPull,
+    paging, position, restorationKey, kind, onAwayFromTop, floatingContent, onPull, defaultScrollAnchor, onAwayFromBottom,
   ) { r ->
     if (keys == null) draw(r) else KeyboardRow(keys, r.index.toInt()) { draw(r) }
   }
@@ -755,6 +760,8 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   onAwayFromTop: ((Boolean) -> Unit)? = null,
   floatingContent: (@Composable () -> Unit)? = null,
   onPull: ((Double) -> Unit)? = null,
+  anchor: ScrollAnchor = ScrollAnchor.top,
+  onAwayFromBottom: ((Boolean) -> Unit)? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   if (paging) {
@@ -763,7 +770,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   }
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier = modifier, onPull = onPull) {
-      IdentifiedVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, contentType = contentType, onAwayFromTop = onAwayFromTop, floatingContent = floatingContent, row = row)
+      IdentifiedVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, contentType = contentType, onAwayFromTop = onAwayFromTop, floatingContent = floatingContent, anchor = anchor, onAwayFromBottom = onAwayFromBottom, row = row)
     }
     return
   }
@@ -772,7 +779,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   // then, drawn as a column in the page's own scroll, with the chrome's room the page keeps.
   androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     if (constraints.hasBoundedHeight) {
-      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, contentType, onAwayFromTop, floatingContent, row)
+      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, contentType, onAwayFromTop, floatingContent, row, anchor, onAwayFromBottom)
     } else {
       InlineVirtualList(items, headerContent, footerContent, emptyState, onEndReached, row)
     }
@@ -821,7 +828,12 @@ private fun <T : Identifiable> LazyVirtualList(
   onAwayFromTop: ((Boolean) -> Unit)?,
   floatingContent: (@Composable () -> Unit)?,
   row: @Composable (VirtualListRow<T>) -> Unit,
+  anchor: ScrollAnchor = ScrollAnchor.top,
+  onAwayFromBottom: ((Boolean) -> Unit)? = null,
 ) {
+  // `.defaultScrollAnchor(.bottom)`: the lazy list laid out from its foot (`reverseLayout`) over its rows newest first, so it opens at the end
+  // in its first frame and holds the end while rows arrive there (the end row keeps its key at index 0); the rows' own indices are kept.
+  val fromEnd = anchor == ScrollAnchor.bottom
   val prepareSidebar = LocalSidebarPreparation.current
   val prefetch = prepareSidebar?.let { remember(it) { SidebarListPrefetch(it) } }
   val state = when {
@@ -850,7 +862,8 @@ private fun <T : Identifiable> LazyVirtualList(
       if (target == null) return@LaunchedEffect
       val at = latest.indexOfFirst { it.id == target }
       if (at < 0) return@LaunchedEffect
-      state.animateScrollToItem(at + (if (headed) 1 else 0) + (if (titled[0]) 1 else 0))
+      if (fromEnd) state.animateScrollToItem(latest.size - 1 - at)
+      else state.animateScrollToItem(at + (if (headed) 1 else 0) + (if (titled[0]) 1 else 0))
       write.set(null)
     }
   }
@@ -862,6 +875,22 @@ private fun <T : Identifiable> LazyVirtualList(
     LaunchedEffect(state, point) {
       var away = false
       androidx.compose.runtime.snapshotFlow { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > point }.collect { now ->
+        if (now != away) {
+          away = now
+          tell(now)
+        }
+      }
+    }
+  }
+  // `.onAwayFromBottom { away in … }`: laid out from its foot, the list is away from its end once it has moved more than a line from it.
+  if (onAwayFromBottom != null) {
+    val tell by rememberUpdatedState(onAwayFromBottom)
+    val line = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
+    LaunchedEffect(state, line, fromEnd) {
+      var away: Boolean? = null
+      androidx.compose.runtime.snapshotFlow {
+        if (fromEnd) state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > line else state.canScrollForward
+      }.collect { now ->
         if (now != away) {
           away = now
           tell(now)
@@ -927,7 +956,19 @@ private fun <T : Identifiable> LazyVirtualList(
     // drawn risen by the underlay (and takes that much less room), so the padding, where a sticky
     // row pins, stays below the whole top toolbar; without a header item, the padding is the rest.
     contentPadding = chromePadding,
+    reverseLayout = fromEnd,
   ) {
+    if (fromEnd) {
+      // Laid out from the foot: the rows newest first, each with its own index; the footer under them and the header over them.
+      if (footerContent != null) item(key = LIST_FOOTER, contentType = LIST_FOOTER) { footerContent() }
+      if (items.isEmpty() && emptyState != null) item(key = LIST_EMPTY, contentType = LIST_EMPTY) { emptyState() }
+      val last = items.size - 1
+      itemsIndexed(items.asReversed(), key = { _, item -> item.id }, contentType = { i, item -> contentType?.invoke(last - i, item) ?: 0 }) { i, item ->
+        row(VirtualListRow(item, (last - i).toLong()))
+      }
+      if (headerContent != null) item(key = LIST_HEADER, contentType = LIST_HEADER) { headerContent() }
+      return@LazyColumn
+    }
     if (largeTitle != null) item(key = LIST_LARGE_TITLE, contentType = LIST_LARGE_TITLE) { largeTitle() }
     if (headerContent != null) {
       item(key = LIST_HEADER, contentType = LIST_HEADER) {
@@ -1115,6 +1156,9 @@ private fun <T : Identifiable> SizedPagingList(
 }
 
 // A list's slot items' keys: no row's id (a `String` or a number) is one of them.
+/** `.defaultScrollAnchor(…)`: where a list starts, its top (the default) or its end (`bottom`, a conversation). */
+enum class ScrollAnchor { top, bottom }
+
 private const val LIST_HEADER = "\u0000bloom:header"
 private const val LIST_LARGE_TITLE = "\u0000bloom:largeTitle"
 private const val LIST_FOOTER = "\u0000bloom:footer"

@@ -36,7 +36,7 @@ import {
   documentTitle,
 } from './document-head';
 import { keyboardShortcut } from './shortcuts';
-import { drawConcentric, recordCorners, recordEdges } from './concentric';
+import { drawConcentric, recordCornerRadii, recordCorners, recordEdges } from './concentric';
 import { boundedHost, childrenChanged, styleChanged } from './marks';
 import { refusedLink } from './open-url';
 import { followAppLink } from './navigation';
@@ -443,30 +443,138 @@ export function m$background(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
-export function m$corner(node: Node, v: Value<string | number>): BloomElement {
+/** A corner radius token's value (its points, or the CSS the table gives it), or its number; none when it names no step. */
+function cornerValue(r: string | number): string | number | undefined {
+  if (typeof r === 'number') return r;
+  // A rung named by its own value (`"15"`) is not in the generated table: it is the number it spells.
+  return tokens.corner[r] ?? (/^\d+(\.\d+)?$/.test(r) ? Number(r) : undefined);
+}
+
+/** A corner radius token in points, for the corners set one by one; 0 when it is no number. */
+function cornerPx(r: string | number): number {
+  const v = cornerValue(r);
+  return typeof v === 'number' ? v : 0;
+}
+
+/** The four corners a `cornerSide` names, physical in a left-to-right page (`leading` is left), as `concentric.ts` keeps them. */
+export const CORNER_SIDES: Record<
+  string,
+  readonly ('topLeft' | 'topRight' | 'bottomRight' | 'bottomLeft')[]
+> = {
+  all: ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'],
+  top: ['topLeft', 'topRight'],
+  bottom: ['bottomLeft', 'bottomRight'],
+  leading: ['topLeft', 'bottomLeft'],
+  trailing: ['topRight', 'bottomRight'],
+  left: ['topLeft', 'bottomLeft'],
+  right: ['topRight', 'bottomRight'],
+  'top-leading': ['topLeft'],
+  'top-trailing': ['topRight'],
+  'bottom-leading': ['bottomLeft'],
+  'bottom-trailing': ['bottomRight'],
+  'top-left': ['topLeft'],
+  'top-right': ['topRight'],
+  'bottom-left': ['bottomLeft'],
+  'bottom-right': ['bottomRight'],
+};
+
+/** Each corner's CSS longhand: logical where the side is (`leading` follows the writing direction), physical for `left` and `right`. */
+const CORNER_PROPERTY: Record<
+  string,
+  Record<'topLeft' | 'topRight' | 'bottomRight' | 'bottomLeft', string>
+> = {
+  logical: {
+    topLeft: 'border-start-start-radius',
+    topRight: 'border-start-end-radius',
+    bottomRight: 'border-end-end-radius',
+    bottomLeft: 'border-end-start-radius',
+  },
+  physical: {
+    topLeft: 'border-top-left-radius',
+    topRight: 'border-top-right-radius',
+    bottomRight: 'border-bottom-right-radius',
+    bottomLeft: 'border-bottom-left-radius',
+  },
+};
+
+/** Every `.corner` of a box, in its chain's order: each sets the corners its side names, a later one over an earlier one. */
+const CORNER_LAYERS = new WeakMap<HTMLElement, { side: string; radius: number }[]>();
+
+/** The box's four corners from its `.corner` calls, written as the four longhands (never the shorthand, which would reset a later side's). */
+function drawCornerLayers(e: HTMLElement): void {
+  const layers = CORNER_LAYERS.get(e) ?? [];
+  const radii = { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 };
+  let physical = false;
+  for (const layer of layers) {
+    if (
+      layer.side === 'left' ||
+      layer.side === 'right' ||
+      layer.side.endsWith('-left') ||
+      layer.side.endsWith('-right')
+    )
+      physical = true;
+    for (const corner of CORNER_SIDES[layer.side] ?? CORNER_SIDES.all!)
+      radii[corner] = layer.radius;
+  }
+  const names = CORNER_PROPERTY[physical ? 'physical' : 'logical']!;
+  for (const corner of ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'] as const)
+    e.style.setProperty(names[corner], px(radii[corner]));
+  e.style.overflow = 'hidden';
+  recordCornerRadii(e, radii);
+  styleChanged(e);
+}
+
+/**
+ * `.corner(.xl)` rounds every corner; `.corner(.xs, .topTrailing)` the corners its side names, over what an earlier `.corner` gave them, so a
+ * chat's bubble in a run is `.corner(.xl).corner(.xsPlus, .trailing)`: round outside, tight where it meets its neighbours.
+ */
+export function m$corner(
+  node: Node,
+  v: Value<string | number>,
+  side?: Value<string>,
+): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (r) => {
-    // `.concentric`: the corners of the shape the view sits in, less the room between them, drawn once the view is in the page (`concentric.ts`).
-    // Inside a component that publishes its shape in CSS (a menu, a segmented control), the shared rule rounds it (`.bl-concentric`).
-    e.classList.toggle('bl-concentric', r === 'concentric');
-    if (r === 'concentric') {
-      recordCorners(e, 'concentric');
-      drawConcentric(e);
-      return { overflow: 'hidden' };
-    }
-    // `.infinite` is a view's `INFINITE_RADIUS` (Tailwind's `rounded-full`), as on the React path.
-    if (r === 'infinite') {
-      recordCorners(e, 9999);
-      return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };
-    }
-    // A rung named by its own value (`"15"`) is not in the generated table: it is the number it spells.
-    const t =
-      typeof r === 'number'
-        ? r
-        : (tokens.corner[r] ?? (/^\d+(\.\d+)?$/.test(r) ? Number(r) : undefined));
-    recordCorners(e, typeof t === 'number' ? t : undefined);
-    return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
+  if (side === undefined && !CORNER_LAYERS.has(e)) {
+    bindStyle(e, v, (r) => {
+      // `.concentric`: the corners of the shape the view sits in, less the room between them, drawn once the view is in the page (`concentric.ts`).
+      // Inside a component that publishes its shape in CSS (a menu, a segmented control), the shared rule rounds it (`.bl-concentric`).
+      e.classList.toggle('bl-concentric', r === 'concentric');
+      if (r === 'concentric') {
+        recordCorners(e, 'concentric');
+        drawConcentric(e);
+        return { overflow: 'hidden' };
+      }
+      // `.infinite` is a view's `INFINITE_RADIUS` (Tailwind's `rounded-full`), as on the React path.
+      if (r === 'infinite') {
+        recordCorners(e, 9999);
+        return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };
+      }
+      const t = cornerValue(r);
+      recordCorners(e, typeof t === 'number' ? t : undefined);
+      return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
+    });
+    // The first `.corner` keeps its own (a token, `.concentric`, `.infinite`) until a later one names a side: then every corner is drawn corner by corner.
+    CORNER_LAYERS.set(e, []);
+    const first = { side: 'all', radius: 0 };
+    CORNER_LAYERS.get(e)!.push(first);
+    bind(v, (r) => {
+      first.radius = cornerPx(r);
+    });
+    return e;
+  }
+  const layers = CORNER_LAYERS.get(e) ?? [];
+  CORNER_LAYERS.set(e, layers);
+  const layer = { side: 'all', radius: 0 };
+  layers.push(layer);
+  bind(v, (r) => {
+    layer.radius = cornerPx(r);
+    drawCornerLayers(e);
   });
+  if (side !== undefined)
+    bind(side, (s) => {
+      layer.side = s ?? 'all';
+      drawCornerLayers(e);
+    });
   return e;
 }
 
@@ -2222,6 +2330,8 @@ export const m$scrollDismissesKeyboard = /* @__PURE__ */ ownModifier('scrollDism
 export const m$keyboardTaps = /* @__PURE__ */ ownModifier('keyboardTaps');
 export const m$keyboardNavigation = /* @__PURE__ */ ownModifier('keyboardNavigation');
 export const m$onAwayFromTop = /* @__PURE__ */ ownModifier('onAwayFromTop');
+export const m$onAwayFromBottom = /* @__PURE__ */ ownModifier('onAwayFromBottom');
+export const m$defaultScrollAnchor = /* @__PURE__ */ ownModifier('defaultScrollAnchor');
 export const m$scrollPosition = /* @__PURE__ */ ownModifier('scrollPosition');
 // The display and chat nodes' own (`display.ts`, `chat.ts`, `markdown.ts`).
 export const m$dot = /* @__PURE__ */ ownModifier('dot');

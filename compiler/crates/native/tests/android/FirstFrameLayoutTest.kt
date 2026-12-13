@@ -37,6 +37,7 @@ import so.oxy.bloom.std.Viewport__shared
 import so.oxy.bloom.ui.BloomThemeProvider
 import so.oxy.bloom.ui.HStack
 import so.oxy.bloom.ui.ScreenChrome
+import so.oxy.bloom.ui.ScrollAnchor
 import so.oxy.bloom.ui.ScrollView
 import so.oxy.bloom.ui.TextAlignment
 import so.oxy.bloom.ui.TitleAppearance
@@ -163,6 +164,45 @@ class FirstFrameLayoutTest {
     assertTrue("the first line moved after its first frame: $tops", tops.all { it == tops.first() })
     val portrait = compose.onNodeWithTag("portrait").fetchSemanticsNode().boundsInRoot
     assertTrue("the first line (${tops.first()}) rests under the title's portrait (${portrait.bottom})", tops.first() >= portrait.bottom)
+  }
+
+  /** A list that starts from its end (`.defaultScrollAnchor(.bottom)`, a conversation) with `count` rows of 40: where its last row's foot is, frame by frame. */
+  private fun anchoredList(count: Int): Pair<List<Float>, Float> {
+    val feet = mutableListOf<Float>()
+    val view = show {
+      Box(Modifier.fillMaxWidth().height(400.dp).testTag("box")) {
+        VirtualList(
+          (0 until count).map { "row $it" },
+          defaultScrollAnchor = ScrollAnchor.bottom,
+        ) { row ->
+          Box(
+            Modifier.fillMaxWidth().height(40.dp).then(
+              if (row.index == (count - 1).toLong()) Modifier.onGloballyPositioned { feet += it.positionInRoot().y + it.size.height } else Modifier,
+            ),
+          )
+        }
+      }
+    }
+    compose.mainClock.advanceTimeByFrame()
+    compose.waitForIdle()
+    val box = compose.onNodeWithTag("box").fetchSemanticsNode().boundsInRoot
+    return feet to box.bottom
+  }
+
+  /** A long conversation opens at its newest row in its first frame, and stays there. */
+  @Test fun aListThatStartsFromItsEndOpensAtItsLastRowFromTheFirstFrame() {
+    val (feet, bottom) = anchoredList(30)
+    assertTrue("the last row was never laid out (the list opened at its top)", feet.isNotEmpty())
+    assertEquals("the last row's foot in the first frame", bottom, feet.first(), 1f)
+    assertTrue("the last row moved after its first frame: $feet", feet.all { it == feet.first() })
+  }
+
+  /** A short conversation rests at the foot of its room, over the composer, from the first frame. */
+  @Test fun aShortListThatStartsFromItsEndRestsAtItsFoot() {
+    val (feet, bottom) = anchoredList(3)
+    assertTrue("the last row was never laid out", feet.isNotEmpty())
+    assertEquals("the last row's foot in the first frame", bottom, feet.first(), 1f)
+    assertTrue("the last row moved after its first frame: $feet", feet.all { it == feet.first() })
   }
 
   private fun assertViewport(wide: Boolean, regular: Boolean) {

@@ -209,6 +209,10 @@ fun Modifier.bloomOnFocusChange(action: (Boolean) -> Unit): Modifier = composed 
  * grows by [FocusLook.scale] and draws a ring of [FocusLook.ring] in the foreground colour inside its edge, concentric with its corner;
  * it is drawn over its neighbours meanwhile. No shadow, no glow. The chain's outermost modifier, so the view's clip does not cut it.
  */
+/** The focus look of a view whose corners are set corner by corner ([CornerRadii]): ringed in its largest. */
+fun Modifier.bloomFocusLook(corner: CornerRadii): Modifier =
+  bloomFocusLook(maxOf(maxOf(corner.topStart, corner.topEnd), maxOf(corner.bottomEnd, corner.bottomStart)))
+
 fun Modifier.bloomFocusLook(corner: Dp = 0.dp, cornerSide: CornerSide = CornerSide.all): Modifier = composed {
   this.then(FocusLookElement(corner, cornerSide, Colors.foreground))
 }

@@ -293,6 +293,8 @@ public struct VirtualList<Item, Row: View>: View {
   var sticky: [Int] = []
   var paging = false
   var estimatedSize: Double?
+  var anchorsAtEnd = false
+  var awayFromBottom: (@MainActor (Bool) -> Void)?
 
   /// Rows keyed by position.
   public init(_ items: [Item], @ViewBuilder _ row: @escaping (VirtualListRow<Item>) -> Row) {
@@ -392,6 +394,8 @@ public struct VirtualList<Item, Row: View>: View {
             .onChange(of: box.size.height) { _, height in viewport = height }
         }
       }
+      // `.defaultScrollAnchor(.bottom)`: SwiftUI's own, the list opening at its end and holding it as rows arrive there.
+      .defaultScrollAnchor(anchorsAtEnd ? .bottom : .top)
       .onAppear { seek(proxy, entries) }
       .onChange(of: position?.wrappedValue) { seek(proxy, entries) }
       .onChange(of: entries.count) { seek(proxy, entries) }
@@ -417,6 +421,9 @@ public struct VirtualList<Item, Row: View>: View {
   private func entryRow(_ entry: Entry) -> some View {
     row(VirtualListRow(item: items[entry.index], index: entry.index))
       .modifier(BloomListColumn(maxWidth: columnWidth))
+      // `.onAwayFromBottom`: the last row leaving the list's view and coming back.
+      .onAppear { if entry.index == items.count - 1 { awayFromBottom?(false) } }
+      .onDisappear { if entry.index == items.count - 1 { awayFromBottom?(true) } }
       .background {
         if legacyOffset && entry.index == 0 {
           GeometryReader { proxy in
@@ -503,6 +510,10 @@ public struct VirtualList<Item, Row: View>: View {
   public func estimatedItemSize(_ points: Double) -> Self { var l = self; l.estimatedSize = points; return l }
   /// `.keyboardNavigation(.rows)`: a SwiftUI list's rows already move focus with a keyboard.
   public func keyboardNavigation(_ mode: Tokens.KeyboardNavigation) -> Self { self }
+  /// `.defaultScrollAnchor(.bottom)`: the list starts at its end (a conversation), SwiftUI's `defaultScrollAnchor`.
+  public func defaultScrollAnchor(_ anchor: Tokens.ScrollAnchor) -> Self { var l = self; l.anchorsAtEnd = anchor == .bottom; return l }
+  /// `.onAwayFromBottom { away in … }`: told when the list's last row leaves its view and comes back.
+  public func onAwayFromBottom(_ action: (@MainActor (Bool) -> Void)?) -> Self { var l = self; l.awayFromBottom = action; return l }
   /// `.scrollTargetBehavior(.paging)`: a row a page.
   public func scrollTargetBehavior(_ behavior: Tokens.ScrollTargetBehavior) -> Self { var l = self; l.paging = true; return l }
 }

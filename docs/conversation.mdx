@@ -39,6 +39,14 @@ the one.
   "Waiting for them to join", encrypted attachments drawn inside the bubble (opened, saved and played through `AlloChat`), the
   request bar in place of the composer, the send failures. Nothing about keys or encryption is in this module: it draws plain values.
 
+## Runs and spacing
+
+As iMessage and WhatsApp draw a thread: a sender's messages a few minutes apart at most (`CONVERSATION_RUN_WINDOW`, 3 minutes) are one
+run, and one rule, `conversationGap`, gives every line the space above it from the spacing scale: `2xs` inside a run, `sm` on a change of
+sender, `lg` above a separator (a day's label, the start of another conversation of the thread) and under it. A bubble's corners are
+round outside and tight (`xsPlus`) where it meets its run's neighbours, on its sender's side (`conversationRunSide`), drawn with
+`.corner` by side: `.corner(.xl).corner(.xsPlus, .trailing)`, a later side over an earlier one on the web, Android and iOS.
+
 ## Rules
 
 - Enter in the composer (Bloom's `Composer`, every layout): with a physical keyboard Enter sends and Shift+Enter is a new line; an
@@ -58,20 +66,12 @@ the one.
 3. Allo: `AlloConversationScreen` is drawn with `Conversation`; Mention's `/chat` and the Allo app keep calling it as before.
 4. A side-by-side check of both chats on the web and Android.
 
-## Next
+## Starting from the end
 
-Two changes the module needs from the runtimes before it can draw them; each is a language feature on the web and on Android.
-
-- **Bottom-anchored thread** (as iMessage): a short conversation sits right above the composer, the thread opens at its newest line
-  with no jump, new lines keep it at the end unless the reader scrolled up (then a "new messages" button), and earlier pages load at the
-  top without moving it. The plan is a `VirtualList` modifier, `.defaultScrollAnchor(.bottom)` (SwiftUI's name), with
-  `.onAwayFromBottom { away in … }`. Android: `LazyColumn(reverseLayout = true)` over the items in reverse, which starts at the end,
-  sits short content at the foot and keeps earlier pages in place by key (a line arriving while at the end scrolls to it). Web: the
-  list becomes its own scroller in `column-reverse`, whose scroll origin is the end, so it opens there in the first frame with nothing
-  measured; that departs from the rule that a list in a screen does not scroll by itself (the screen's toolbars read the screen's
-  scroll), so the toolbars would read this scroller. `ConversationLines` then drops its scroll-to-the-tail task.
-- **Runs and spacing** (as iMessage and WhatsApp): bubbles of one sender within a few minutes tight (`2xs`) with their inner corners
-  small, a change of sender `sm`, a day label `lg` above and below, sections (the requests bar, a "new messages" divider) as the day
-  label, edges as the toolbar's and the composer's. One function decides the gap and the run from the two messages (tested), and each
-  line takes it as its top. The grouped corners need a corner per side with two radii (`.corner(.xl).corner(.xs, .top-trailing)`
-  merging, which `.corner` does not do yet on either runtime).
+The thread starts from its newest line, as iMessage's does: `ConversationLines` is a `VirtualList` with `.defaultScrollAnchor(.bottom)`. A short
+thread rests over the composer, a long one opens at its end in its first frame, a line that arrives keeps the end in view while the reader is
+there, and away from it nothing moves under them (an earlier page loading above, a line arriving below); then `.onAwayFromBottom` brings the
+"new messages" button (`newMessagesLabel`), the only thing that scrolls the thread for them. The screen still scrolls and its toolbars read
+that scroll. On the web it is CSS (`scroll-initial-target`, `overflow-anchor` while the end is in view) and, for a screen drawn after the page
+loaded, the scroll restoration that places every screen; Android lays the list out reversed; iOS takes SwiftUI's `defaultScrollAnchor`. A
+thread is its screen's root (Allo's device notices are its `header`), so it is the screen's scroll.

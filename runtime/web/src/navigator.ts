@@ -31,6 +31,7 @@ import {
 } from './navigation-url';
 import {
   defineStackHost,
+  holdListEnd,
   keepPlace,
   type Places,
   scrollPlaces,
@@ -1670,7 +1671,10 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
     // A kept tab has the shared views back as it had them.
     giveBack(page);
     // Under a pinned strip the tab opens at the strip, or where it was left below it; with the head in sight nothing moves.
-    if (docked) {
+    // A tab whose list starts from its end (a conversation, `.defaultScrollAnchor(.bottom)`) opens at its end.
+    const anchored = page.box.querySelector(".bl-vlist[data-anchor='bottom']");
+    if (anchored) holdListEnd(anchored);
+    else if (docked) {
       const at = dockAt(page.box, scroller) ?? dock;
       scrollTo(scroller, Math.max(at, tops.get(path) ?? at));
     } else scrollTo(scroller, top);

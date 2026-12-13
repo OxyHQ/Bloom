@@ -222,6 +222,31 @@ private fun CornerSide.rounds(rtl: Boolean): BooleanArray {
   return r
 }
 
+/**
+ * A box's four corners as its `.corner` calls set them, corner by corner, a later side over an earlier one
+ * (`.corner(.xl).corner(.xs, .topTrailing)`: a chat's bubble in a run, round outside and tight where it meets its neighbours). The
+ * emitter makes a view's several `.corner`s one of these (`merge_corners`); `left` and `right` are its start and end.
+ */
+data class CornerRadii(val topStart: Dp, val topEnd: Dp, val bottomEnd: Dp, val bottomStart: Dp) {
+  constructor(all: Dp) : this(all, all, all, all)
+
+  /** These corners with `side`'s set to `radius`. */
+  fun with(radius: Dp, side: CornerSide): CornerRadii = when (side) {
+    CornerSide.all -> CornerRadii(radius)
+    CornerSide.top -> copy(topStart = radius, topEnd = radius)
+    CornerSide.bottom -> copy(bottomStart = radius, bottomEnd = radius)
+    CornerSide.leading, CornerSide.left -> copy(topStart = radius, bottomStart = radius)
+    CornerSide.trailing, CornerSide.right -> copy(topEnd = radius, bottomEnd = radius)
+    CornerSide.topLeading, CornerSide.topLeft -> copy(topStart = radius)
+    CornerSide.topTrailing, CornerSide.topRight -> copy(topEnd = radius)
+    CornerSide.bottomLeading, CornerSide.bottomLeft -> copy(bottomStart = radius)
+    CornerSide.bottomTrailing, CornerSide.bottomRight -> copy(bottomEnd = radius)
+  }
+
+  /** The box's shape. */
+  val shape: Shape get() = RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)
+}
+
 /** The shape of a box rounded `radius` at `side`'s corners. */
 fun cornerShape(radius: Dp, side: CornerSide = CornerSide.all): Shape = when (side) {
   CornerSide.all -> RoundedCornerShape(radius)
@@ -255,6 +280,29 @@ fun Modifier.bloomRing(
   val w = if (width == Dp.Hairline) 0.5.dp.toPx() else width.toPx()
   val outline = cornerShape(corner + (w / 2).toDp(), cornerSide).createOutline(Size(size.width + w, size.height + w), layoutDirection, this)
   translate(-w / 2, -w / 2) { drawOutline(outline, color, style = Stroke(w)) }
+}
+
+/** `.ring(…)` on a view whose corners are set corner by corner ([CornerRadii]): around its shape. */
+fun Modifier.bloomRing(color: Color, width: Dp = 2.dp, corner: CornerRadii): Modifier = drawBehind {
+  val w = if (width == Dp.Hairline) 0.5.dp.toPx() else width.toPx()
+  val half = (w / 2).toDp()
+  val grown = CornerRadii(corner.topStart + half, corner.topEnd + half, corner.bottomEnd + half, corner.bottomStart + half)
+  val outline = grown.shape.createOutline(Size(size.width + w, size.height + w), layoutDirection, this)
+  translate(-w / 2, -w / 2) { drawOutline(outline, color, style = Stroke(w)) }
+}
+
+/** `.border(…)` around a view whose corners are set corner by corner ([CornerRadii]): every side, in its shape. */
+fun Modifier.bloomBorder(
+  color: Color,
+  width: Dp = Dp.Hairline,
+  edge: BorderEdge = BorderEdge.all,
+  corner: CornerRadii,
+  style: BorderStyle = BorderStyle.solid,
+  room: Boolean = true,
+): Modifier {
+  val drawn = if (edge == BorderEdge.all && style == BorderStyle.solid) border(width, color, corner.shape)
+    else borderPaint(color, width, edge, corner.topStart, CornerSide.all, style)
+  return if (room) drawn.borderRoom(edge, width) else drawn
 }
 
 /**
@@ -387,8 +435,14 @@ private fun Modifier.borderPaint(
 fun Modifier.bloomBackground(color: Color, corner: Dp = 0.dp, cornerSide: CornerSide = CornerSide.all): Modifier =
   if (corner == 0.dp) background(color) else background(color, cornerShape(corner, cornerSide))
 
+/** `.background(c)` on a view whose corners are set corner by corner ([CornerRadii]): drawn in its shape. */
+fun Modifier.bloomBackground(color: Color, corner: CornerRadii): Modifier = background(color, corner.shape)
+
 /** `.corner(radius, side)`: the box clipped to its rounded corners, every one or `side`'s. */
 fun Modifier.bloomCorner(radius: Dp, side: CornerSide = CornerSide.all): Modifier = clip(cornerShape(radius, side))
+
+/** A view's several `.corner`s as one shape, corner by corner ([CornerRadii]). */
+fun Modifier.bloomCorner(corners: CornerRadii): Modifier = clip(corners.shape)
 
 /**
  * `.clipped()`: the view draws its content inside its bounds (React Native's `overflow: "hidden"`).
