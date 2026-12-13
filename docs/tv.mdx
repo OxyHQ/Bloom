@@ -151,7 +151,9 @@ full-screen button.
 - **The app's actions** are Bloom's Buttons in that chrome (`.playerActions([VideoAction(label:icon:)])`, `.onPlayerAction { index in }`;
   beside play in every platform's bar): down from the picture goes to the first, right to the next. Mention's are Replies and the
   author's channel.
-- Captions are the existing `VideoCaption` tracks; up-next and chapters are the existing modifiers.
+- **Captions** are the existing `VideoCaption` tracks (`.captions([…])`): when a video has them, the chrome's bar ends with Captions, a
+  Button naming the track on, whose menu (the anchored panel, §2) is Off and each track; down from the picture reaches it when the app has
+  no actions. The remote's `CAPTIONS` key turns them on and off. Up-next and chapters are the existing modifiers.
 - Held by `compiler/crates/native/tests/tv_player.rs`. Not run on a TV yet.
 
 ## 5. Sign-in

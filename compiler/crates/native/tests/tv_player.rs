@@ -67,3 +67,28 @@ fn the_tv_players_media_session_is_always_on() {
     assert!(video.contains(".addIf(Player.COMMAND_SEEK_TO_NEXT, slot.onNext != null)"));
     assert!(video.contains("val next = slot.onNext ?: return super.seekToNext()"));
 }
+
+#[test]
+fn the_tv_chrome_chooses_captions() {
+    let controls = runtime("VideoControls.kt");
+    // Down from the picture goes into the bar when it has actions or captions: a film with tracks and no actions still reaches them.
+    assert!(controls.contains(
+        "if (onPicture && shown && (actions.isNotEmpty() || player.captions.isNotEmpty()) && code == android.view.KeyEvent.KEYCODE_DPAD_DOWN)"
+    ));
+    // The chrome gets the tracks, the one on and the choice; its menu keeps the controls shown while it is open.
+    assert!(
+        controls.contains("captions = player.captions,\n              captionChoice = slot.captionChoice,")
+    );
+    assert!(controls.contains("captionsOpen = menuBinding({ captionsOpen }) { captionsOpen = it },"));
+    // Captions is a Button whose menu (the anchored panel on a TV, `Menu`) is Off, then each track; the first stop when there are no actions.
+    assert!(controls.contains(
+        "if (captions.isNotEmpty()) {\n          val on = captions.getOrNull(captionChoice)\n          Menu("
+    ));
+    assert!(controls.contains("modifier = (if (actions.isEmpty()) Modifier.focusRequester(bar) else Modifier).semantics { contentDescription = words.captions },"));
+    assert!(controls.contains("Section(selection = MenuSelection({ captionChoice }, { next: Int -> onCaption(next) })) {\n              Item(words.captionsOff, tag = -1)"));
+    // On a TV a menu is always the anchored panel the D-pad moves through, never the engine's glass menu.
+    assert!(
+        runtime("Controls.kt")
+            .contains("if (menuStyle != MenuStyle.sheet && supportsGlassMenu() && !LocalTv.current) {")
+    );
+}
