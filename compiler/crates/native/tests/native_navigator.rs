@@ -64,8 +64,13 @@ fn a_screen_away_from_the_root_goes_over_it() {
     ));
     // replace at the foot: the root under, the screen over at once.
     assert!(n.contains(
-        "      if (awayFromRoot(route)) {\n        // In place of the foot: the root under it and the screen over it at once (no slide), so it has Back to the root.\n        putRootAtFoot()\n        entries.add(RouteEntry(route, nextKey++, isSheet(route), shown = true))"
+        "      } else if (awayFromRoot(route)) {\n        // In place of the foot: the root under it and the screen over it at once (no slide), so it has Back to the root.\n        putRootAtFoot()\n        entries.add(RouteEntry(route, nextKey++, isSheet(route), shown = true))"
     ));
+    // On a TV a destination that replaced the foot is the foot (a rail's section): Back walks its panes to the rail, never to the root.
+    assert!(
+        n.contains("      if (awayFromRoot(route) && tabs.isEmpty() && so.oxy.bloom.std.BloomWindow.tv) {")
+    );
+    assert!(n.contains("        base = route\n      } else if (awayFromRoot(route)) {"));
     // a restored history whose first screen is away from the root.
     assert!(
         n.contains("if (footed) putRootAtFoot() else if (tabs.isEmpty()) base = first else selected = first")

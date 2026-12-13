@@ -504,7 +504,11 @@ class Navigator internal constructor(
         changed()
         return
       }
-      if (awayFromRoot(route)) {
+      if (awayFromRoot(route) && tabs.isEmpty() && so.oxy.bloom.std.BloomWindow.tv) {
+        // A TV's destination (a rail's, `TVShell`): the foot itself, as a TV app's sections are. Back walks its panes back to the rail
+        // ([BloomTvHost]'s Back) and then asks before the app closes; it never returns to the root under it.
+        base = route
+      } else if (awayFromRoot(route)) {
         // In place of the foot: the root under it and the screen over it at once (no slide), so it has Back to the root.
         putRootAtFoot()
         entries.add(RouteEntry(route, nextKey++, isSheet(route), shown = true))
@@ -973,7 +977,8 @@ fun <T : Any> NavigationStack(
   CompositionLocalProvider(LocalStackNavigator provides nav, LocalSharedElements provides shared) {
   Box(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize().background(Colors.page)) {
     // The base: the root, or the tab bar's pages.
-    Layer(shown = { cover < 0 }, inFront = nav.top() == null) {
+    // Keyed by the base: a TV's rail destination that becomes the base takes the focus as a screen brought in front does.
+    Layer(shown = { cover < 0 }, inFront = nav.top() == null, key = nav.base) {
       // The window's glass of the base (its top toolbar, the bar) is out of sight once a screen is
       // pushed over it, and back once none is.
       val baseVisible = remember(nav) { { nav.entries.isEmpty() } }
@@ -1110,11 +1115,11 @@ internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
 
 /** A layer of the stack: composed always, measured and drawn only while [shown]. */
 @Composable @androidx.compose.ui.UiComposable
-private fun Layer(shown: () -> Boolean, inFront: Boolean, content: @Composable () -> Unit) {
+private fun Layer(shown: () -> Boolean, inFront: Boolean, key: Any? = null, content: @Composable () -> Unit) {
   val focus = remember { ScreenFocusState() }
   Box(
     // Each screen is a focus section: Back gives the D-pad's focus back to the view that pushed the screen over it (`Focus.kt`).
-    Modifier.screenFocus(inFront, focus).layout { measurable, constraints ->
+    Modifier.screenFocus(inFront, focus, key).layout { measurable, constraints ->
       if (!shown()) {
         layout(constraints.maxWidth, constraints.maxHeight) {}
       } else {
