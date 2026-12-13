@@ -142,8 +142,11 @@ export {
   keptAwake,
   m$burnInDrift,
   m$keepAwake,
+  onScreensaverEnabledChange,
   type ScreensaverOptions,
   type ScreensaverView,
+  screensaverEnabled,
+  setScreensaverEnabled,
   startScreensaver,
 } from './screensaver';
 export { SortableChip, SortableChipRow } from './sortable-chip-row';

@@ -108,6 +108,38 @@ object BloomScreensaver {
   private var hoverX = Float.NaN
   private var hoverY = Float.NaN
 
+  /** The person's choice (`ScreensaverSettings`), null until read from the app's store: on where they made none. Compose state. */
+  private val chosen = mutableStateOf<Boolean?>(null)
+  private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+  private val context: android.content.Context? get() = runCatching { so.oxy.bloom.std.BloomPlatform.context }.getOrNull()
+
+  /** Whether the app's own screensaver may show (`ScreensaverSettings.shared.isEnabled`), kept for the app on the device. */
+  val enabled: Boolean
+    get() {
+      if (chosen.value == null) {
+        chosen.value = context?.getSharedPreferences(STORE, android.content.Context.MODE_PRIVATE)?.getBoolean(ENABLED, true) ?: true
+      }
+      return chosen.value ?: true
+    }
+
+  /** The in-app screensaver on or off, kept for the next launch; off while it shows takes it away. The system's dream is the system's. */
+  fun setEnabled(next: Boolean) {
+    if (next == enabled) return
+    chosen.value = next
+    context?.getSharedPreferences(STORE, android.content.Context.MODE_PRIVATE)?.edit()?.putBoolean(ENABLED, next)?.apply()
+    // Off while it shows takes it away; on again, the idle counts from now.
+    if (!next && showing) showing = false
+    if (next) clock.activity(SystemClock.uptimeMillis()) else clock.wake(SystemClock.uptimeMillis())
+    nudges.trySend(Unit)
+    for (listener in listeners) listener()
+  }
+
+  /** Calls [onChange] each time [enabled] changes; returns the call that stops it. */
+  fun observe(onChange: () -> Unit): () -> Unit {
+    listeners.add(onChange)
+    return { listeners.remove(onChange) }
+  }
+
   /** Whether a keep-awake hold is held now. */
   val keptAwake: Boolean get() = holds > 0
 
@@ -202,7 +234,8 @@ object BloomScreensaver {
     try {
       while (true) {
         val flags = window()?.attributes?.flags ?: 0
-        val held = holds > 0 || flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+        // Turned off (`ScreensaverSettings`) counts as held: the idle never passes until it is on again.
+        val held = !enabled || holds > 0 || flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
         val wait = clock.tick(SystemClock.uptimeMillis(), held)
         if (clock.showing) showing = true
         // A wait of none is a show: the next nudge (the wake) starts the count again.
@@ -214,6 +247,8 @@ object BloomScreensaver {
   }
 
   private const val DEBUG_EXTRA = "bloom.screensaver"
+  private const val STORE = "bloom.screensaver"
+  private const val ENABLED = "enabled"
   private val SYSTEM_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)
 }
 

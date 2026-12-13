@@ -8,7 +8,15 @@ import { element, type Node } from '../core';
 import { $env, environmentValues } from '../environment';
 import { root } from '../reactive';
 import { m$focusable, m$onMoveCommand } from '../focus';
-import { keepAwakeHold, m$burnInDrift, m$keepAwake, startScreensaver } from '../screensaver';
+import {
+  keepAwakeHold,
+  m$burnInDrift,
+  m$keepAwake,
+  onScreensaverEnabledChange,
+  screensaverEnabled,
+  setScreensaverEnabled,
+  startScreensaver,
+} from '../screensaver';
 import { screensaver as spec } from '../tokens.generated';
 
 const IDLE = 60;
@@ -176,6 +184,26 @@ test('a left key the screensaver does not take wakes it, swallowed', async () =>
   expect(layer()).toBeNull();
   key('keyup', 'ArrowLeft');
   expect(heard).toEqual([]);
+});
+
+test('the person turns it off: it never shows, off takes it away, the choice is kept, and on counts from then', async () => {
+  const told: boolean[] = [];
+  const stop = onScreensaverEnabledChange(() => told.push(screensaverEnabled()));
+  await start();
+  await wait(IDLE);
+  expect(layer()).not.toBeNull();
+  setScreensaverEnabled(false);
+  expect(layer()).toBeNull();
+  expect(localStorage.getItem('bloom.screensaver.enabled')).toBe('false');
+  await wait(IDLE * 3);
+  expect(layer()).toBeNull();
+  setScreensaverEnabled(true);
+  await wait(IDLE - 1);
+  expect(layer()).toBeNull();
+  await wait(1);
+  expect(layer()).not.toBeNull();
+  expect(told).toEqual([false, true]);
+  stop();
 });
 
 test('a keep-awake hold pauses the idle, which counts again from its end', async () => {

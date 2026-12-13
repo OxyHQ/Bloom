@@ -19,3 +19,6 @@ section: Added
   shortcuts.
 - While a screensaver shows its focus starts inside it, and a left or right key goes to its own screen first: one an `.onMoveCommand`
   there takes browses it; every other key (centre, Back, up, down, play/pause, a left or right key nothing takes) wakes it.
+- `ScreensaverSettings.shared` (standard library): `isEnabled`, observable, and `setEnabled(_:)`, the person's choice to turn the app's
+  own screensaver off, kept for the app on the device (on by default); off, the in-app host never starts. The system's dream is the
+  system's to turn off.

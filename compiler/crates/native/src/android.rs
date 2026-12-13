@@ -875,6 +875,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/AudioSessionExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/AudioSessionExterns.kt"),
     ),
+    // ScreensaverSettings.bloom's: whether the app's own screensaver may show, the in-app host's (`BloomScreensaver`).
+    (
+        "ScreensaverSettings",
+        "so/oxy/bloom/std/ScreensaverSettingsExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/ScreensaverSettingsExterns.kt"),
+    ),
     // Browser.bloom's: a URL in a Custom Tab; no popups.
     (
         "Browser",

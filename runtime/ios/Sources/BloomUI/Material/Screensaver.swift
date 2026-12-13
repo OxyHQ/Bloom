@@ -9,6 +9,7 @@
 // - **Keep awake:** while a hold is held the idle waits and the screen stays on (`isIdleTimerDisabled`).
 #if canImport(SwiftUI)
 import SwiftUI
+import Observation
 import Bloom
 #if canImport(UIKit)
 import UIKit
@@ -21,6 +22,31 @@ extension EnvironmentValues {
   public var bloomScreensaver: ScreensaverContext? {
     get { self[ScreensaverKey.self] }
     set { self[ScreensaverKey.self] = newValue }
+  }
+}
+
+/// Whether the app's own screensaver may show (`Bloom/ScreensaverSettings.bloom` of the standard library): the person's choice, kept for
+/// the app on the device, on where they made none. Off, the in-app host never starts.
+@MainActor
+@Observable
+public final class ScreensaverSettings {
+  public static let shared = ScreensaverSettings(store: KeyValueStore(name: "bloom.screensaver"))
+
+  private let store: KeyValueStore
+  /// Whether the app's own screensaver may show after its idle.
+  public private(set) var isEnabled: Bool
+
+  public init(store: KeyValueStore) {
+    self.store = store
+    isEnabled = store.string("enabled") != "false"
+  }
+
+  /// The in-app screensaver on or off, kept for the next launch; off while it shows takes it away.
+  public func setEnabled(_ enabled: Bool) {
+    guard enabled != isEnabled else { return }
+    isEnabled = enabled
+    store.set(enabled ? "true" : "false", for: "enabled")
+    BloomScreensaver.shared.enabledChanged()
   }
 }
 
@@ -75,9 +101,16 @@ public final class BloomScreensaver: ObservableObject {
     }
   }
 
+  /// The person's setting changed: off takes it away, on counts the idle from now.
+  func enabledChanged() {
+    if !ScreensaverSettings.shared.isEnabled { showing = false }
+    last = Date()
+    schedule()
+  }
+
   private func check() {
     guard active, !showing else { return }
-    if holds > 0 { last = Date() }
+    if holds > 0 || !ScreensaverSettings.shared.isEnabled { last = Date() }
     if Date().timeIntervalSince(last) >= idle { showing = true } else { schedule() }
   }
 }

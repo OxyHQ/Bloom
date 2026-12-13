@@ -90,6 +90,23 @@ nor count.
 | In-app, iOS | `.bloomScreensaverHost(idle:)` (`Screensaver.swift`) in the generated `@main` | A gesture recognizer on the window sees every touch and key without taking any; the count runs while the scene is active. The waking touch lands on the screensaver; a hardware key wakes it and is not swallowed, and no key is offered to its screen. A hold sets `isIdleTimerDisabled`. iOS has no system screensaver an app can be. |
 | System, OxyOS | Later: OxyOS hosts the same `Screensaver` entry system-wide, with `\.screensaver?.host == .system` | The system's. |
 
+## Turning it off
+
+The person may turn the app's own screensaver off (a Settings row). The standard library's `ScreensaverSettings.shared` holds the
+choice, kept for the app on the device (Android's shared preferences, the web's `localStorage`, iOS's key-value store), on where the
+person made none:
+
+```swift
+private let screensaver = ScreensaverSettings.shared
+
+Toggle("Screensaver", isOn: screensaver.isEnabled) { on in screensaver.setEnabled(on) }
+```
+
+- `isEnabled: Bool` is observable: a view that reads it draws again when it changes.
+- `setEnabled(_ enabled: Bool)` turns it on or off now and for the next launch. Off, the in-app host never starts (and takes it away if
+  it shows); on again, the idle counts from then.
+- The system's screensaver (an Android dream) is not the app's to turn off: the system's own settings choose it.
+
 ## `\.screensaver`
 
 `@Environment(\.screensaver)` is the standard library's `ScreensaverContext?`: inside a screensaver, its `host` (`.app` or `.system`);

@@ -2025,6 +2025,20 @@ superseded). The platform's rules come with it:
 ### `final class AudioSession`
 
 
+## ScreensaverSettings
+
+Bloom (screensaver): whether the app's own screensaver may show (docs/screensaver.mdx), the person's choice kept on the device for the
+app. On by default; off, the in-app host never starts, on Android, the web and iOS. A system screensaver (an Android dream) is the
+system's: its own settings turn it on or off.
+
+```swift
+private let screensaver = ScreensaverSettings.shared
+Toggle("Screensaver", isOn: screensaver.isEnabled) { on in screensaver.setEnabled(on) }
+```
+
+### `final class ScreensaverSettings`
+
+
 ## Gallery
 
 Bloom (UI): a picture of the media viewer.

@@ -10,6 +10,7 @@ struct Built {
     activity: String,
     dream: Option<String>,
     kotlin: String,
+    std_externs: bool,
 }
 
 fn png(width: u32, height: u32) -> Vec<u8> {
@@ -50,7 +51,7 @@ fn package(tag: &str, extra: &str, source: Option<&str>) -> PathBuf {
     root
 }
 
-const SCREENSAVER: &str = "public struct Screensaver: View {\n  @Environment(\\.screensaver) private var screensaver\n  public var body: some View {\n    VStack {\n      Text(screensaver?.host == .system ? \"system\" : \"app\")\n    }\n    .burnInDrift()\n    .keepAwake()\n  }\n}\n";
+const SCREENSAVER: &str = "public struct Screensaver: View {\n  @Environment(\\.screensaver) private var screensaver\n  private let settings = ScreensaverSettings.shared\n  public var body: some View {\n    VStack {\n      Text(screensaver?.host == .system ? \"system\" : \"app\")\n      Text(settings.isEnabled ? \"on\" : \"off\").onPress { settings.setEnabled(!settings.isEnabled) }\n    }\n    .burnInDrift()\n    .keepAwake()\n  }\n}\n";
 
 fn walk(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
@@ -62,7 +63,7 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn build(root: &Path, tv: bool) -> Built {
-    let program = bloom_native::load_program(root, &[], None, bloom_native::Target::KotlinCompose, tv)
+    let program = bloom_native::load_program(root, &["JSON"], None, bloom_native::Target::KotlinCompose, tv)
         .unwrap_or_else(|p| panic!("{}", p[0].message));
     let out = root.join(if tv { "out-tv" } else { "out-phone" });
     bloom_native::android::write_app_project(&out, &program, "org.mention.app", 26).expect("project");
@@ -81,6 +82,7 @@ fn build(root: &Path, tv: bool) -> Built {
         manifest: std::fs::read_to_string(out.join("app/src/main/AndroidManifest.xml")).expect("manifest"),
         activity: file("MainActivity.kt").expect("MainActivity.kt"),
         dream: file("ScreensaverDream.kt"),
+        std_externs: file("ScreensaverSettingsExterns.kt").is_some(),
         kotlin,
     }
 }
@@ -137,6 +139,9 @@ fn the_activity_hosts_the_screensaver_and_hands_every_input_to_bloom_first() {
         assert!(built.kotlin.contains("Environment.screensaver?.let { ScreensaverContext(host = if (it == \"system\") ScreensaverHost.system else ScreensaverHost.app) }"), "{}", built.kotlin);
         assert!(built.kotlin.contains(".bloomBurnInDrift()"), "{}", built.kotlin);
         assert!(built.kotlin.contains(".bloomKeepAwake()"), "{}", built.kotlin);
+        // The person's setting (`ScreensaverSettings`): the std's class over the runtime's, linked with its externs.
+        assert!(built.kotlin.contains("val settings = ScreensaverSettings__shared"), "{}", built.kotlin);
+        assert!(built.std_externs, "ScreensaverSettingsExterns.kt is written");
     }
 }
 

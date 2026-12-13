@@ -193,6 +193,7 @@ public struct Screensaver: View {
   public var body: some View {
     VStack {
       Text(screensaver?.host == .system ? "system" : "app").burnInDrift()
+      Text(ScreensaverSettings.shared.isEnabled ? "on" : "off").onPress { ScreensaverSettings.shared.setEnabled(false) }
     }
     .keepAwake()
   }

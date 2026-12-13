@@ -90,6 +90,54 @@ export function m$burnInDrift(node: Node): BloomElement {
   return e;
 }
 
+// ---- the person's setting --------------------------------------------------------------------------
+
+const ENABLED_KEY = 'bloom.screensaver.enabled';
+let enabled: boolean | null = null;
+const enabledListeners = new Set<() => void>();
+
+function store(): Storage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    // Storage blocked (a private window in some browsers): the choice lasts the visit.
+    return null;
+  }
+}
+
+/** Whether the app's own screensaver may show (`ScreensaverSettings.shared.isEnabled`): the person's choice, on where they made none. */
+export function screensaverEnabled(): boolean {
+  if (enabled === null) {
+    try {
+      enabled = store()?.getItem(ENABLED_KEY) !== 'false';
+    } catch {
+      enabled = true;
+    }
+  }
+  return enabled;
+}
+
+/** The in-app screensaver on or off, kept for the app on this device; off while it shows takes it away. */
+export function setScreensaverEnabled(on: boolean): void {
+  if (on === screensaverEnabled()) return;
+  enabled = on;
+  try {
+    store()?.setItem(ENABLED_KEY, on ? 'true' : 'false');
+  } catch {
+    // Not kept: it holds for the visit.
+  }
+  host?.enabledChanged();
+  for (const listener of enabledListeners) listener();
+}
+
+/** Calls `listener` each time the setting changes; returns what stops it. */
+export function onScreensaverEnabledChange(listener: () => void): () => void {
+  enabledListeners.add(listener);
+  return () => {
+    enabledListeners.delete(listener);
+  };
+}
+
 // ---- the in-app host ----------------------------------------------------------------------------
 
 /** What the page's entry says of the app's screensaver (`app.screensaver`). */
@@ -108,6 +156,8 @@ export type ScreensaverView = (props: Record<string, never>) => Node;
 interface Host {
   /** Input, or a hold let go: the idle counts from now. */
   input(): void;
+  /** The person's setting changed: off takes it away, on counts the idle from now. */
+  enabledChanged(): void;
 }
 
 let host: Host | null = null;
@@ -175,7 +225,7 @@ export function startScreensaver(
   const check = () => {
     timer = undefined;
     if (layer || document.visibilityState !== 'visible') return;
-    if (holds > 0) last = performance.now();
+    if (holds > 0 || !screensaverEnabled()) last = performance.now();
     if (performance.now() - last >= idleMs) show();
     else schedule();
   };
@@ -294,6 +344,11 @@ export function startScreensaver(
       last = performance.now();
       schedule();
     },
+    enabledChanged: () => {
+      if (!screensaverEnabled()) wake();
+      last = performance.now();
+      schedule();
+    },
   };
   // The system's idle (another app's input counts there), where the person already allowed the page to read it.
   const controller = new AbortController();
@@ -354,7 +409,12 @@ async function systemIdle(idleMs: number, show: () => void, signal: AbortSignal)
     if (status.state !== 'granted' || signal.aborted) return;
     const detector = new Detector();
     detector.addEventListener('change', () => {
-      if (detector.userState === 'idle' && document.visibilityState === 'visible' && holds === 0)
+      if (
+        detector.userState === 'idle' &&
+        document.visibilityState === 'visible' &&
+        holds === 0 &&
+        screensaverEnabled()
+      )
         show();
     });
     await detector.start({ threshold: idleMs, signal });

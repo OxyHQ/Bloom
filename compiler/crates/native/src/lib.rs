@@ -770,6 +770,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Appearance", &["Core", "Storage"]),
     ("AppLifecycle", &["Core"]),
     ("AudioSession", &["Core"]),
+    ("ScreensaverSettings", &["Core"]),
     ("Browser", &["Core", "JSON", "URL", "Concurrency"]),
     ("WebContent", &["Core", "JSON", "URL"]),
     ("BigInt", &["Core", "JSON"]),
