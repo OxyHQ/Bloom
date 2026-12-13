@@ -65,6 +65,14 @@ extension Glyph {
     name: "GlyphAnchorFill", paths: ["M12 22q-1.525 0-3.125-.55t-2.9-1.5q-1.3-.95-2.1375-2.225T3 15v-3l4 3l-1.55 1.55q.725 1.275 2.3 2.2t3.25 1.175v-8.925H8v-2h3v-1.175q-.875-.325-1.4375-1.0875T9 5q0-1.25.875-2.125t2.125-.875q1.25 0 2.125.875t.875 2.125q0 .975-.5625 1.7375T13 7.825v1.175h3v2H13v8.925q1.675-.25 3.25-1.175t2.3-2.2l-1.55-1.55l4-3v3q0 1.45-.8375 2.725T18.025 19.95q-1.3.95-2.9 1.5T12 22Zm0-16q.425 0 .7125-.2875T13 5q0-.425-.2875-.7125T12 4q-.425 0-.7125.2875T11 5q0 .425.2875.7125T12 6Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphAnchor`.
   public static var anchorLine: Glyph { .anchor }
+  /// `GlyphApps`.
+  public static let apps = Glyph(
+    name: "GlyphApps", paths: ["M6 20q-.825 0-1.4125-.5875T4 18q0-.825.5875-1.4125T6 16q.825 0 1.4125.5875T8 18q0 .825-.5875 1.4125T6 20Zm6 0q-.825 0-1.4125-.5875T10 18q0-.825.5875-1.4125T12 16q.825 0 1.4125.5875T14 18q0 .825-.5875 1.4125T12 20Zm6 0q-.825 0-1.4125-.5875T16 18q0-.825.5875-1.4125T18 16q.825 0 1.4125.5875T20 18q0 .825-.5875 1.4125T18 20ZM6 14q-.825 0-1.4125-.5875T4 12q0-.825.5875-1.4125T6 10q.825 0 1.4125.5875T8 12q0 .825-.5875 1.4125T6 14Zm6 0q-.825 0-1.4125-.5875T10 12q0-.825.5875-1.4125T12 10q.825 0 1.4125.5875T14 12q0 .825-.5875 1.4125T12 14Zm6 0q-.825 0-1.4125-.5875T16 12q0-.825.5875-1.4125T18 10q.825 0 1.4125.5875T20 12q0 .825-.5875 1.4125T18 14ZM6 8q-.825 0-1.4125-.5875T4 6q0-.825.5875-1.4125T6 4q.825 0 1.4125.5875T8 6q0 .825-.5875 1.4125T6 8Zm6 0q-.825 0-1.4125-.5875T10 6q0-.825.5875-1.4125T12 4q.825 0 1.4125.5875T14 6q0 .825-.5875 1.4125T12 8Zm6 0q-.825 0-1.4125-.5875T16 6q0-.825.5875-1.4125T18 4q.825 0 1.4125.5875T20 6q0 .825-.5875 1.4125T18 8Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphAppsFill`.
+  public static let appsFill = Glyph(
+    name: "GlyphAppsFill", paths: ["M6 20q-.825 0-1.4125-.5875T4 18q0-.825.5875-1.4125T6 16q.825 0 1.4125.5875T8 18q0 .825-.5875 1.4125T6 20Zm6 0q-.825 0-1.4125-.5875T10 18q0-.825.5875-1.4125T12 16q.825 0 1.4125.5875T14 18q0 .825-.5875 1.4125T12 20Zm6 0q-.825 0-1.4125-.5875T16 18q0-.825.5875-1.4125T18 16q.825 0 1.4125.5875T20 18q0 .825-.5875 1.4125T18 20ZM6 14q-.825 0-1.4125-.5875T4 12q0-.825.5875-1.4125T6 10q.825 0 1.4125.5875T8 12q0 .825-.5875 1.4125T6 14Zm6 0q-.825 0-1.4125-.5875T10 12q0-.825.5875-1.4125T12 10q.825 0 1.4125.5875T14 12q0 .825-.5875 1.4125T12 14Zm6 0q-.825 0-1.4125-.5875T16 12q0-.825.5875-1.4125T18 10q.825 0 1.4125.5875T20 12q0 .825-.5875 1.4125T18 14ZM6 8q-.825 0-1.4125-.5875T4 6q0-.825.5875-1.4125T6 4q.825 0 1.4125.5875T8 6q0 .825-.5875 1.4125T6 8Zm6 0q-.825 0-1.4125-.5875T10 6q0-.825.5875-1.4125T12 4q.825 0 1.4125.5875T14 6q0 .825-.5875 1.4125T12 8Zm6 0q-.825 0-1.4125-.5875T16 6q0-.825.5875-1.4125T18 4q.825 0 1.4125.5875T20 6q0 .825-.5875 1.4125T18 8Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphApps`.
+  public static var appsLine: Glyph { .apps }
   /// `GlyphArchive`.
   public static let archive = Glyph(
     name: "GlyphArchive", paths: ["M12 18l4-4l-1.4-1.4l-1.6 1.6v-4.2h-2v4.2l-1.6-1.6l-1.4 1.4l4 4ZM5 8v11h14v-11H5Zm0 13q-.825 0-1.4125-.5875T3 19v-12.475q0-.35.1125-.675t.3375-.6l1.25-1.525q.275-.35.6875-.5375T6.25 3h11.5q.45 0 .8625.1875T19.3 3.725l1.25 1.525q.225.275.3375.6t.1125.675v12.475q0 .825-.5875 1.4125T19 21H5Zm.4-15h13.2l-.85-1H6.25l-.85 1Zm6.6 7.5Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -561,6 +569,14 @@ extension Glyph {
     name: "GlyphDesktopWindowsFill", paths: ["M8 21v-2h2v-2H4q-.825 0-1.4125-.5875T2 15v-10q0-.825.5875-1.4125T4 3h16q.825 0 1.4125.5875T22 5v10q0 .825-.5875 1.4125T20 17H14v2h2v2H8Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphDesktopWindows`.
   public static var computerLine: Glyph { .computer }
+  /// `GlyphContacts`.
+  public static let contacts = Glyph(
+    name: "GlyphContacts", paths: ["M4 23v-2h16v2H4Zm0-20v-2h16v2H4Zm8 10q1.25 0 2.125-.875t.875-2.125q0-1.25-.875-2.125t-2.125-.875q-1.25 0-2.125.875t-.875 2.125q0 1.25.875 2.125t2.125.875ZM4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4Zm1.75-2q1.125-1.4 2.725-2.2t3.525-.8q1.925 0 3.525.8t2.725 2.2h1.75v-12H4v12h1.75Zm2.95 0h6.6q-.725-.5-1.5625-.75T12 17q-.9 0-1.7375.25T8.7 18Zm3.3-7q-.425 0-.7125-.2875T11 10q0-.425.2875-.7125T12 9q.425 0 .7125.2875T13 10q0 .425-.2875.7125T12 11Zm0 1Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphContactsFill`.
+  public static let contactsFill = Glyph(
+    name: "GlyphContactsFill", paths: ["M4 23v-2h16v2H4Zm0-20v-2h16v2H4Zm8 10q1.25 0 2.125-.875t.875-2.125q0-1.25-.875-2.125t-2.125-.875q-1.25 0-2.125.875t-.875 2.125q0 1.25.875 2.125t2.125.875ZM4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4Zm1.75-2h12.5q-1.125-1.4-2.725-2.2t-3.525-.8q-1.925 0-3.525.8t-2.725 2.2Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphContacts`.
+  public static var contactsLine: Glyph { .contacts }
   /// `GlyphCookie`.
   public static let cookie = Glyph(
     name: "GlyphCookie", paths: ["M12 22q-2.075 0-3.9-.7875T4.925 19.075q-1.35-1.35-2.1375-3.175T2 12q0-1.875.725-3.675t2.025-3.2125q1.3-1.4125 3.125-2.275T11.875 1.975q.525 0 1.075.05t1.125.175q-.225 1.125.15 2.125t1.125 1.6625q.75.6625 1.7875.9125t2.1375-.125q-.65 1.475.1875 2.825t2.4875 1.4q.025.275.0375.5125t.0125.5125q0 2.05-.7875 3.8625t-2.1375 3.175q-1.35 1.3625-3.175 2.15T12 22Zm-1.5-12q.625 0 1.0625-.4375T12 8.5q0-.625-.4375-1.0625T10.5 7q-.625 0-1.0625.4375T9 8.5q0 .625.4375 1.0625T10.5 10Zm-2 5q.625 0 1.0625-.4375T10 13.5q0-.625-.4375-1.0625T8.5 12q-.625 0-1.0625.4375T7 13.5q0 .625.4375 1.0625T8.5 15Zm6.5 1q.425 0 .7125-.2875T16 15q0-.425-.2875-.7125T15 14q-.425 0-.7125.2875T14 15q0 .425.2875.7125T15 16ZM12 20q3.05 0 5.4125-2.1T20 12.55q-1.25-.55-1.9625-1.5T17.075 8.925q-1.925-.275-3.3-1.65t-1.7-3.3q-2-.05-3.5125.725t-2.525 1.9875Q5.025 7.9 4.5125 9.325T4 12q0 3.325 2.3375 5.6625T12 20Zm0-8.1Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -633,6 +649,14 @@ extension Glyph {
     name: "GlyphDeleteFill", paths: ["M7 21q-.825 0-1.4125-.5875T5 19v-13h-1v-2h5v-1h6v1h5v2h-1v13q0 .825-.5875 1.4125T17 21H7Zm2-4h2v-9h-2v9Zm4 0h2v-9h-2v9Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphDelete`.
   public static var deleteBinLine: Glyph { .deleteBin }
+  /// `GlyphDevices`.
+  public static let devices = Glyph(
+    name: "GlyphDevices", paths: ["M2 20v-3h2v-11q0-.825.5875-1.4125T6 4h15v2H6v11h6v3H2Zm13 0q-.425 0-.7125-.2875T14 19v-10q0-.425.2875-.7125T15 8h6q.425 0 .7125.2875T22 9v10q0 .425-.2875.7125T21 20H15Zm1-3h4v-7H16v7Zm0 0h4h-4Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphDevicesFill`.
+  public static let devicesFill = Glyph(
+    name: "GlyphDevicesFill", paths: ["M2 20v-3h2v-11q0-.825.5875-1.4125T6 4h15v2H6v11h6v3H2Zm13 0q-.425 0-.7125-.2875T14 19v-10q0-.425.2875-.7125T15 8h6q.425 0 .7125.2875T22 9v10q0 .425-.2875.7125T21 20H15Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphDevices`.
+  public static var devicesLine: Glyph { .devices }
   /// `GlyphAlbum`.
   public static var disc: Glyph { .album }
   /// `GlyphAlbumFill`.
@@ -1171,6 +1195,14 @@ extension Glyph {
   public static var homeFill: Glyph { .home5Fill }
   /// `GlyphHome`.
   public static var homeLine: Glyph { .home }
+  /// `GlyphIdCard`.
+  public static let idCard = Glyph(
+    name: "GlyphIdCard", paths: ["M14 13h5v-2H14v2Zm0-3h5v-2H14v2ZM5 16h8v-.55q0-1.125-1.1-1.7875T9 13q-1.8 0-2.9.6625T5 15.45v.55Zm4-4q.825 0 1.4125-.5875T11 10q0-.825-.5875-1.4125T9 8q-.825 0-1.4125.5875T7 10q0 .825.5875 1.4125T9 12ZM4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4Zm0-2h16v-12H4v12Zm0 0v-12v12Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphIdCardFill`.
+  public static let idCardFill = Glyph(
+    name: "GlyphIdCardFill", paths: ["M14 13h5v-2H14v2Zm0-3h5v-2H14v2ZM5 16h8v-.55q0-1.125-1.1-1.7875T9 13q-1.8 0-2.9.6625T5 15.45v.55Zm4-4q.825 0 1.4125-.5875T11 10q0-.825-.5875-1.4125T9 8q-.825 0-1.4125.5875T7 10q0 .825.5875 1.4125T9 12ZM4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphIdCard`.
+  public static var idCardLine: Glyph { .idCard }
   /// `GlyphImage`.
   public static var image: Glyph { .fileImage }
   /// `GlyphAddPhotoAlternate`.
@@ -1249,6 +1281,14 @@ extension Glyph {
     name: "GlyphLandscapeFill", paths: ["M1 18l6-8l4.5 6h2.525L10.25 11l3.75-5l9 12H1Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphLandscape`.
   public static var landscapeLine: Glyph { .landscape }
+  /// `GlyphComputer`.
+  public static let laptop = Glyph(
+    name: "GlyphComputer", paths: ["M1 21v-2h22v2H1Zm3-3q-.825 0-1.4125-.5875T2 16v-11q0-.825.5875-1.4125T4 3h16q.825 0 1.4125.5875T22 5v11q0 .825-.5875 1.4125T20 18H4Zm0-2h16v-11H4v11Zm0 0v-11v11Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphComputerFill`.
+  public static let laptopFill = Glyph(
+    name: "GlyphComputerFill", paths: ["M4 18q-.825 0-1.4125-.5875T2 16v-11q0-.825.5875-1.4125T4 3h16q.825 0 1.4125.5875T22 5v11q0 .825-.5875 1.4125T20 18H4ZM1 21v-2h22v2H1Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphComputer`.
+  public static var laptopLine: Glyph { .laptop }
   /// `GlyphGridView`.
   public static let layoutGrid = Glyph(
     name: "GlyphGridView", paths: ["M3 11v-8h8v8H3Zm0 10v-8h8v8H3Zm10-10v-8h8v8H13Zm0 10v-8h8v8H13ZM5 9h4v-4H5v4Zm10 0h4v-4H15v4Zm0 10h4v-4H15v4Zm-10 0h4v-4H5v4Zm10-10Zm0 6Zm-6 0Zm0-6Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -1357,6 +1397,14 @@ extension Glyph {
     name: "GlyphLockFill", paths: ["M6 22q-.825 0-1.4125-.5875T4 20v-10q0-.825.5875-1.4125T6 8h1v-2q0-2.075 1.4625-3.5375T12 1q2.075 0 3.5375 1.4625T17 6v2h1q.825 0 1.4125.5875T20 10v10q0 .825-.5875 1.4125T18 22H6Zm6-5q.825 0 1.4125-.5875T14 15q0-.825-.5875-1.4125T12 13q-.825 0-1.4125.5875T10 15q0 .825.5875 1.4125T12 17ZM9 8h6v-2q0-1.25-.875-2.125t-2.125-.875q-1.25 0-2.125.875t-.875 2.125v2Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphLock`.
   public static var lockLine: Glyph { .lock }
+  /// `GlyphLockPerson`.
+  public static let lockPerson = Glyph(
+    name: "GlyphLockPerson", paths: ["M18 18q.625 0 1.0625-.4375T19.5 16.5q0-.625-.4375-1.0625T18 15q-.625 0-1.0625.4375T16.5 16.5q0 .625.4375 1.0625T18 18Zm0 3q.75 0 1.4-.35t1.075-.975q-.575-.35-1.2-.5125t-1.275-.1625q-.65 0-1.275.1625T15.525 19.675q.425.625 1.075.975t1.4.35ZM9 8h6v-2q0-1.25-.875-2.125t-2.125-.875q-1.25 0-2.125.875t-.875 2.125v2ZM12.25 22H6q-.825 0-1.4125-.5875T4 20v-10q0-.825.5875-1.4125T6 8h1v-2q0-2.075 1.4625-3.5375T12 1q2.075 0 3.5375 1.4625T17 6v2h1q.825 0 1.4125.5875T20 10v1.3q-.45-.15-.9375-.225t-1.0625-.075v-1H6v10h5.3q.2.6.4 1.0375T12.25 22Zm5.75 1q-2.075 0-3.5375-1.4625T13 18q0-2.075 1.4625-3.5375T18 13q2.075 0 3.5375 1.4625T23 18q0 2.075-1.4625 3.5375T18 23ZM6 10v10v-10Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphLockPersonFill`.
+  public static let lockPersonFill = Glyph(
+    name: "GlyphLockPersonFill", paths: ["M9 8h6v-2q0-1.25-.875-2.125t-2.125-.875q-1.25 0-2.125.875t-.875 2.125v2ZM18 23q-2.075 0-3.5375-1.4625T13 18q0-2.075 1.4625-3.5375T18 13q2.075 0 3.5375 1.4625T23 18q0 2.075-1.4625 3.5375T18 23ZM12.25 22H6q-.825 0-1.4125-.5875T4 20v-10q0-.825.5875-1.4125T6 8h1v-2q0-2.075 1.4625-3.5375T12 1q2.075 0 3.5375 1.4625T17 6v2h1q.825 0 1.4125.5875T20 10v1.3q-.5-.175-1-.2375t-1-.0625q-2.925 0-4.9625 2.0375T11 18q0 1.075.3375 2.0875T12.25 22Zm5.75-4q.625 0 1.0625-.4375T19.5 16.5q0-.625-.4375-1.0625T18 15q-.625 0-1.0625.4375T16.5 16.5q0 .625.4375 1.0625T18 18Zm0 3q.75 0 1.4-.35t1.075-.975q-.575-.35-1.2-.5125t-1.275-.1625q-.65 0-1.275.1625T15.525 19.675q.425.625 1.075.975t1.4.35Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphLockPerson`.
+  public static var lockPersonLine: Glyph { .lockPerson }
   /// `GlyphLogin`.
   public static let loginBox = Glyph(
     name: "GlyphLogin", paths: ["M12 21v-2h7v-14H12v-2h7q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H12Zm-2-4l-1.375-1.45l2.55-2.55H3v-2h8.175L8.625 8.45l1.375-1.45l5 5l-5 5Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -1397,6 +1445,22 @@ extension Glyph {
     name: "GlyphMailFill", paths: ["M4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4Zm8-7l8-5v-2L12 11L4 6v2l8 5Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphMail`.
   public static var mailLine: Glyph { .mail }
+  /// `GlyphMailLock`.
+  public static let mailLock = Glyph(
+    name: "GlyphMailLock", paths: ["M4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v3.975h-2v-1.975L12 13L4 8v10h12v2H4Zm8-9l8-5H4l8 5ZM4 18v-12v12Zm15 2q-.425 0-.7125-.2875T18 19v-3q0-.425.2875-.7125T19 15v-1q0-.825.5875-1.4125T21 12q.825 0 1.4125.5875T23 14v1q.425 0 .7125.2875T24 16v3q0 .425-.2875.7125T23 20H19Zm1-5h2v-1q0-.425-.2875-.7125T21 13q-.425 0-.7125.2875T20 14v1Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphMailLockFill`.
+  public static let mailLockFill = Glyph(
+    name: "GlyphMailLockFill", paths: ["M12 13l8-5v-2L12 11L4 6v2l8 5Zm7 7q-.425 0-.7125-.2875T18 19v-3q0-.425.2875-.7125T19 15v-1q0-.825.5875-1.4125T21 12q.825 0 1.4125.5875T23 14v1q.425 0 .7125.2875T24 16v3q0 .425-.2875.7125T23 20H19Zm1-5h2v-1q0-.425-.2875-.7125T21 13q-.425 0-.7125.2875T20 14v1ZM4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v4h-1q-2.075 0-3.5375 1.4625T16 15v5H4Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphMailLock`.
+  public static var mailLockLine: Glyph { .mailLock }
+  /// `GlyphManageAccounts`.
+  public static let manageAccounts = Glyph(
+    name: "GlyphManageAccounts", paths: ["M10 12q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175ZM2 20v-2.8q0-.825.425-1.55t1.175-1.1q1.275-.65 2.875-1.1t3.525-.45h.35q.15 0 .3.05q-.2.45-.3375.9375T10.1 15h-.1q-1.775 0-3.1875.45T4.5 16.35q-.225.125-.3625.35t-.1375.5v.8h6.3q.15.525.4 1.0375t.55.9625H2Zm14 1l-.3-1.5q-.3-.125-.5625-.2625T14.6 18.9l-1.45.45l-1-1.7l1.15-1q-.05-.35-.05-.65t.05-.65l-1.15-1l1-1.7l1.45.45q.275-.2.5375-.3375T15.7 12.5l.3-1.5h2l.3 1.5q.3.125.5625.275t.5375.375l1.45-.5l1 1.75l-1.15 1q.05.3.05.625t-.05.625l1.15 1l-1 1.7l-1.45-.45q-.275.2-.5375.3375T18.3 19.5l-.3 1.5h-2Zm1-3q.825 0 1.4125-.5875T19 16q0-.825-.5875-1.4125T17 14q-.825 0-1.4125.5875T15 16q0 .825.5875 1.4125T17 18ZM10 10q.825 0 1.4125-.5875T12 8q0-.825-.5875-1.4125T10 6q-.825 0-1.4125.5875T8 8q0 .825.5875 1.4125T10 10Zm0-2Zm.3 10Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphManageAccountsFill`.
+  public static let manageAccountsFill = Glyph(
+    name: "GlyphManageAccountsFill", paths: ["M16 21l-.3-1.5q-.3-.125-.5625-.2625T14.6 18.9l-1.45.45l-1-1.7l1.15-1q-.05-.35-.05-.65t.05-.65l-1.15-1l1-1.7l1.45.45q.275-.2.5375-.3375T15.7 12.5l.3-1.5h2l.3 1.5q.3.125.5625.275t.5375.375l1.45-.5l1 1.75l-1.15 1q.05.3.05.625t-.05.625l1.15 1l-1 1.7l-1.45-.45q-.275.2-.5375.3375T18.3 19.5l-.3 1.5h-2ZM2 20v-2.8q0-.825.425-1.55t1.175-1.1q1.275-.65 2.875-1.1t3.525-.45h.35q.15 0 .3.05q-.725 1.8-.6 3.575t1.2 3.375H2Zm15-2q.825 0 1.4125-.5875T19 16q0-.825-.5875-1.4125T17 14q-.825 0-1.4125.5875T15 16q0 .825.5875 1.4125T17 18ZM10 12q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphManageAccounts`.
+  public static var manageAccountsLine: Glyph { .manageAccounts }
   /// `GlyphLocationOn`.
   public static let mapPin = Glyph(
     name: "GlyphLocationOn", paths: ["M12 12q.825 0 1.4125-.5875T14 10q0-.825-.5875-1.4125T12 8q-.825 0-1.4125.5875T10 10q0 .825.5875 1.4125T12 12Zm0 7.35q3.05-2.8 4.525-5.0875T18 10.2q0-2.725-1.7375-4.4625T12 4q-2.525 0-4.2625 1.7375T6 10.2q0 1.775 1.475 4.0625T12 19.35Zm0 2.65Q7.975 18.575 5.9875 15.6375T4 10.2q0-3.75 2.4125-5.975T12 2q3.175 0 5.5875 2.225T20 10.2q0 2.5-1.9875 5.4375T12 22Zm0-12Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -1554,6 +1618,14 @@ extension Glyph {
     name: "GlyphPaletteFill", paths: ["M12 22q-2.05 0-3.875-.7875t-3.1875-2.15Q3.575 17.7 2.7875 15.875T2 12q0-2.075.8125-3.9t2.2-3.175Q6.4 3.575 8.25 2.7875T12.2 2q2 0 3.775.6875t3.1125 1.9q1.3375 1.2125 2.125 2.875T22 11.05q0 2.875-1.75 4.4125T16 17h-1.85q-.225 0-.3125.125t-.0875.275q0 .3.375.8625t.375 1.2875q0 1.25-.6875 1.85T12 22ZM6.5 13q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm3-4q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm5 0q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm3 4q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphPalette`.
   public static var paletteLine: Glyph { .palette }
+  /// `GlyphPassword`.
+  public static let password = Glyph(
+    name: "GlyphPassword", paths: ["M2 19v-2h20v2H2Zm1.15-6.05l-1.3-.75l.85-1.5H1v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Zm8 0l-1.3-.75l.85-1.5h-1.7v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Zm8 0l-1.3-.75l.85-1.5h-1.7v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPasswordFill`.
+  public static let passwordFill = Glyph(
+    name: "GlyphPasswordFill", paths: ["M2 19v-2h20v2H2Zm1.15-6.05l-1.3-.75l.85-1.5H1v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Zm8 0l-1.3-.75l.85-1.5h-1.7v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Zm8 0l-1.3-.75l.85-1.5h-1.7v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPassword`.
+  public static var passwordLine: Glyph { .password }
   /// `GlyphPause`.
   public static let pause = Glyph(
     name: "GlyphPause", paths: ["M13 19v-14h6v14H13Zm-8 0v-14h6v14H5Zm10-2h2v-10h-2v10Zm-8 0h2v-10h-2v10Zm0-10v10v-10Zm8 0v10v-10Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -1586,6 +1658,14 @@ extension Glyph {
     name: "GlyphCallFill", paths: ["M19.95 21q-3.125 0-6.175-1.3625T8.225 15.775Q5.725 13.275 4.3625 10.225T3 4.05q0-.45.3-.75t.75-.3h4.05q.35 0 .625.2375t.325.5625l.65 3.5q.05.4-.025.675t-.275.475l-2.425 2.45q.5.925 1.1875 1.7875T9.675 14.35q.775.775 1.625 1.4375t1.8 1.2125l2.35-2.35q.225-.225.5875-.3375T16.75 14.25l3.45.7q.35.1.575.3625t.225.5875v4.05q0 .45-.3.75t-.75.3Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphCall`.
   public static var phoneLine: Glyph { .phone }
+  /// `GlyphPhonelinkLock`.
+  public static let phoneLock = Glyph(
+    name: "GlyphPhonelinkLock", paths: ["M15.85 16q-.35 0-.6-.25t-.25-.6v-3.3q0-.35.25-.6t.6-.25h.15v-1q0-.825.5875-1.4125T18 8q.825 0 1.4125.5875T20 10v1h.15q.35 0 .6.25t.25.6v3.3q0 .35-.25.6t-.6.25H15.85Zm1.15-5h2v-1q0-.425-.2875-.7125T18 9q-.425 0-.7125.2875T17 10v1ZM7 23q-.825 0-1.4125-.5875T5 21v-18q0-.825.5875-1.4125T7 1h10q.825 0 1.4125.5875T19 3v4h-2v-1H7v12h10v-1h2v4q0 .825-.5875 1.4125T17 23H7Zm0-3v1h10v-1H7Zm0-16h10v-1H7v1Zm0 0v-1v1Zm0 16v1v-1Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPhonelinkLockFill`.
+  public static let phoneLockFill = Glyph(
+    name: "GlyphPhonelinkLockFill", paths: ["M15.85 16q-.35 0-.6-.25t-.25-.6v-3.3q0-.35.25-.6t.6-.25h.15v-1q0-.825.5875-1.4125T18 8q.825 0 1.4125.5875T20 10v1h.15q.35 0 .6.25t.25.6v3.3q0 .35-.25.6t-.6.25H15.85Zm1.15-5h2v-1q0-.425-.2875-.7125T18 9q-.425 0-.7125.2875T17 10v1ZM7 23q-.825 0-1.4125-.5875T5 21v-18q0-.825.5875-1.4125T7 1h10q.825 0 1.4125.5875T19 3v4h-2v-1H7v12h10v-1h2v4q0 .825-.5875 1.4125T17 23H7Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPhonelinkLock`.
+  public static var phoneLockLine: Glyph { .phoneLock }
   /// `GlyphPictureInPicture`.
   public static let pictureInPicture = Glyph(
     name: "GlyphPictureInPicture", paths: ["M4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4Zm0-2h16v-12H4v12Zm0 0v-12v12Zm7-5h8v-6H11v6Zm2-2v-2h4v2H13Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -1658,6 +1738,14 @@ extension Glyph {
     name: "GlyphSellFill", paths: ["M21.4 14.25L14.25 21.4q-.3.3-.675.45t-.75.15q-.375 0-.75-.15t-.675-.45L2.575 12.575q-.275-.275-.425-.6375T2 11.175v-7.175q0-.825.5875-1.4125T4 2h7.175q.4 0 .775.1625t.65.4375l8.8 8.825q.3.3.4375.675t.1375.75q0 .375-.1375.7375T21.4 14.25ZM6.5 8q.625 0 1.0625-.4375T8 6.5q0-.625-.4375-1.0625T6.5 5q-.625 0-1.0625.4375T5 6.5q0 .625.4375 1.0625T6.5 8Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphSell`.
   public static var priceTag3Line: Glyph { .priceTag3 }
+  /// `GlyphPrint`.
+  public static let printer = Glyph(
+    name: "GlyphPrint", paths: ["M16 8v-3H8v3h-2v-5h12v5h-2Zm-12 2h16h-16Zm14 2.5q.425 0 .7125-.2875T19 11.5q0-.425-.2875-.7125T18 10.5q-.425 0-.7125.2875T17 11.5q0 .425.2875.7125T18 12.5Zm-2 6.5v-4H8v4h8Zm2 2H6v-4H2v-6q0-1.275.875-2.1375t2.125-.8625h14q1.275 0 2.1375.8625T22 11v6H18v4Zm2-6v-4q0-.425-.2875-.7125T19 10H5q-.425 0-.7125.2875T4 11v4h2v-2h12v2h2Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPrintFill`.
+  public static let printerFill = Glyph(
+    name: "GlyphPrintFill", paths: ["M18 7H6v-4h12v4Zm0 5.5q.425 0 .7125-.2875T19 11.5q0-.425-.2875-.7125T18 10.5q-.425 0-.7125.2875T17 11.5q0 .425.2875.7125T18 12.5Zm-2 6.5v-4H8v4h8Zm2 2H6v-4H2v-6q0-1.275.875-2.1375t2.125-.8625h14q1.275 0 2.1375.8625T22 11v6H18v4Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPrint`.
+  public static var printerLine: Glyph { .printer }
   /// `GlyphVitalSigns`.
   public static let pulse = Glyph(
     name: "GlyphVitalSigns", paths: ["M9 20q-.475 0-.85-.275t-.55-.7l-2.3-6.025H1v-2h5.7l2.3 6.1l4.6-12.125q.175-.425.55-.7t.85-.275q.475 0 .85.275t.55.7l2.3 6.025h4.3v2H17.3l-2.3-6.1l-4.6 12.125q-.175.425-.55.7t-.85.275Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -1916,6 +2004,14 @@ extension Glyph {
     name: "GlyphShieldFill", paths: ["M12 22q-3.475-.875-5.7375-3.9875T4 11.1v-6.1l8-3l8 3v6.1q0 3.8-2.2625 6.9125T12 22Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphShield`.
   public static var shieldLine: Glyph { .shield }
+  /// `GlyphShieldLock`.
+  public static let shieldLock = Glyph(
+    name: "GlyphShieldLock", paths: ["M12 22q-3.475-.875-5.7375-3.9875T4 11.1v-6.1l8-3l8 3v6.1q0 3.8-2.2625 6.9125T12 22Zm0-2.1q2.6-.825 4.3-3.3t1.7-5.5v-4.725l-6-2.25l-6 2.25v4.725q0 3.025 1.7 5.5t4.3 3.3Zm0-7.9Zm-2 4h4q.425 0 .7125-.2875T15 15v-3q0-.425-.2875-.7125T14 11v-1q0-.825-.5875-1.4125T12 8q-.825 0-1.4125.5875T10 10v1q-.425 0-.7125.2875T9 12v3q0 .425.2875.7125T10 16Zm1-5v-1q0-.425.2875-.7125T12 9q.425 0 .7125.2875T13 10v1h-2Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphShieldLockFill`.
+  public static let shieldLockFill = Glyph(
+    name: "GlyphShieldLockFill", paths: ["M12 22q-3.475-.875-5.7375-3.9875T4 11.1v-6.1l8-3l8 3v6.1q0 3.8-2.2625 6.9125T12 22Zm-2-6h4q.425 0 .7125-.2875T15 15v-3q0-.425-.2875-.7125T14 11v-1q0-.825-.5875-1.4125T12 8q-.825 0-1.4125.5875T10 10v1q-.425 0-.7125.2875T9 12v3q0 .425.2875.7125T10 16Zm1-5v-1q0-.425.2875-.7125T12 9q.425 0 .7125.2875T13 10v1h-2Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphShieldLock`.
+  public static var shieldLockLine: Glyph { .shieldLock }
   /// `GlyphShieldPerson`.
   public static let shieldUser = Glyph(
     name: "GlyphShieldPerson", paths: ["M12 13q-1.475 0-2.4875-1.0125T8.5 9.5q0-1.475 1.0125-2.4875T12 6q1.475 0 2.4875 1.0125T15.5 9.5q0 1.475-1.0125 2.4875T12 13Zm0-2q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm0 11q-3.475-.875-5.7375-3.9875T4 11.1v-6.1l8-3l8 3v6.1q0 3.8-2.2625 6.9125T12 22Zm0-10Zm0-7.875l-6 2.25v4.725q0 1.35.375 2.625t1.025 2.4q1.05-.525 2.2-.825t2.4-.3q1.25 0 2.4.3t2.2.825q.65-1.125 1.025-2.4t.375-2.625v-4.725l-6-2.25Zm0 12.875q-.9 0-1.75.2t-1.625.55q.725.75 1.575 1.3t1.8.85q.95-.3 1.8-.85t1.575-1.3q-.775-.35-1.625-.55t-1.75-.2Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -2106,6 +2202,14 @@ extension Glyph {
   public static var sunFoggyLine: Glyph { .sunFoggy }
   /// `GlyphLightMode`.
   public static var sunLine: Glyph { .sun }
+  /// `GlyphSupervisorAccount`.
+  public static let supervisorAccount = Glyph(
+    name: "GlyphSupervisorAccount", paths: ["M17 15q-1.05 0-1.775-.725t-.725-1.775q0-1.05.725-1.775t1.775-.725q1.05 0 1.775.725t.725 1.775q0 1.05-.725 1.775t-1.775.725ZM12 20v-1.4q0-.6.3125-1.1125T13.2 16.75q.9-.375 1.8625-.5625T17 16q.975 0 1.9375.1875T20.8 16.75q.575.225.8875.7375T22 18.6v1.4H12Zm-2-8q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175Zm0-4ZM2 20v-2.8q0-.85.425-1.5625t1.175-1.0875q1.5-.75 3.1125-1.15T10 13q.875 0 1.75.15t1.75.35l-.85.85l-.85.85q-.45-.125-.9-.1625t-.9-.0375q-1.45 0-2.8375.35T4.5 16.35q-.25.125-.375.35t-.125.5v.8h6v2H2Zm8-2Zm0-8q.825 0 1.4125-.5875T12 8q0-.825-.5875-1.4125T10 6q-.825 0-1.4125.5875T8 8q0 .825.5875 1.4125T10 10Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphSupervisorAccountFill`.
+  public static let supervisorAccountFill = Glyph(
+    name: "GlyphSupervisorAccountFill", paths: ["M2 20v-2.8q0-.85.425-1.5625t1.175-1.0875q1.5-.75 3.1125-1.15T10 13q.625 0 1.25.0875t1.25.2125v1.575q-1.125.55-1.8125 1.45T10 18.675v1.325H2Zm10 0v-1.4q0-.6.3125-1.1125T13.2 16.75q.9-.375 1.8625-.5625T17 16q.975 0 1.9375.1875T20.8 16.75q.575.225.8875.7375T22 18.6v1.4H12Zm5-5q-1.05 0-1.775-.725t-.725-1.775q0-1.05.725-1.775t1.775-.725q1.05 0 1.775.725t.725 1.775q0 1.05-.725 1.775t-1.775.725ZM10 12q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphSupervisorAccount`.
+  public static var supervisorAccountLine: Glyph { .supervisorAccount }
   /// `GlyphTable`.
   public static let table = Glyph(
     name: "GlyphTable", paths: ["M3 19v-14q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5q-.825 0-1.4125-.5875T3 19Zm2-10h14v-4H5v4Zm5.325 5h3.35v-3H10.325v3Zm0 5h3.35v-3H10.325v3ZM5 14h3.325v-3H5v3Zm10.675 0h3.325v-3H15.675v3ZM5 19h3.325v-3H5v3Zm10.675 0h3.325v-3H15.675v3Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -2192,6 +2296,14 @@ extension Glyph {
   public static var timerFlashLine: Glyph { .timer }
   /// `GlyphTimer`.
   public static var timerLine: Glyph { .timer }
+  /// `GlyphToggleOn`.
+  public static let toggle = Glyph(
+    name: "GlyphToggleOn", paths: ["M7 18q-2.5 0-4.25-1.75T1 12q0-2.5 1.75-4.25t4.25-1.75h10q2.5 0 4.25 1.75t1.75 4.25q0 2.5-1.75 4.25t-4.25 1.75H7Zm0-2h10q1.65 0 2.825-1.175t1.175-2.825q0-1.65-1.175-2.825t-2.825-1.175H7q-1.65 0-2.825 1.175t-1.175 2.825q0 1.65 1.175 2.825t2.825 1.175Zm10-1q1.25 0 2.125-.875t.875-2.125q0-1.25-.875-2.125t-2.125-.875q-1.25 0-2.125.875t-.875 2.125q0 1.25.875 2.125t2.125.875ZM12 12Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphToggleOnFill`.
+  public static let toggleFill = Glyph(
+    name: "GlyphToggleOnFill", paths: ["M7 18q-2.5 0-4.25-1.75T1 12q0-2.5 1.75-4.25t4.25-1.75h10q2.5 0 4.25 1.75t1.75 4.25q0 2.5-1.75 4.25t-4.25 1.75H7Zm10-3q1.25 0 2.125-.875t.875-2.125q0-1.25-.875-2.125t-2.125-.875q-1.25 0-2.125.875t-.875 2.125q0 1.25.875 2.125t2.125.875Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphToggleOn`.
+  public static var toggleLine: Glyph { .toggle }
   /// `GlyphBuild`.
   public static let tools = Glyph(
     name: "GlyphBuild", paths: ["M17.15 20.7L11.1 14.6q-.5.2-1.0125.3t-1.0875.1q-2.5 0-4.25-1.75t-1.75-4.25q0-.9.25-1.7125t.7-1.5375l3.65 3.65l1.8-1.8l-3.65-3.65q.725-.45 1.5375-.7t1.7125-.25q2.5 0 4.25 1.75t1.75 4.25q0 .575-.1 1.0875T14.6 11.1l6.1 6.05q.3.3.3.725t-.3.725l-2.1 2.1q-.3.3-.725.3t-.725-.3Zm.725-2.125l.675-.675l-6.4-6.4q.45-.5.65-1.1625t.2-1.3375q0-1.5-.9625-2.6125T9.65 5.05l1.85 1.85q.3.3.3.7t-.3.7L8.3 11.5q-.3.3-.7.3t-.7-.3l-1.85-1.85q.225 1.425 1.3375 2.3875T9 13q.65 0 1.3-.2t1.175-.625l6.4 6.4ZM11.8 11.8Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -2283,6 +2395,14 @@ extension Glyph {
     name: "GlyphDiversity3Fill", paths: ["M1 20v-4q0-.85.5875-1.425t1.4125-.575h3.275q.5 0 .95.25t.725.675q.725.975 1.7875 1.525t2.2625.55q1.225 0 2.2875-.55t1.7625-1.525q.325-.425.7625-.675t.9125-.25h3.275q.85 0 1.425.575t.575 1.425v4H16v-2.275q-.875.625-1.8875.95T12 19q-1.075 0-2.1-.3375T8 17.7v2.3H1Zm11-4q-.95 0-1.8-.4375T8.775 14.35q-.425-.625-1.0625-.9875T6.325 13q.55-.925 2.325-1.4625T12 11q1.575 0 3.35.5375t2.325 1.4625q-.725 0-1.375.3625T15.225 14.35q-.55.8-1.4 1.225t-1.825.425ZM4 13q-1.25 0-2.125-.875t-.875-2.125q0-1.275.875-2.1375t2.125-.8625q1.275 0 2.1375.8625T7 10q0 1.25-.8625 2.125T4 13Zm16 0q-1.25 0-2.125-.875t-.875-2.125q0-1.275.875-2.1375t2.125-.8625q1.275 0 2.1375.8625T23 10q0 1.25-.8625 2.125T20 13ZM12 10q-1.25 0-2.125-.875t-.875-2.125q0-1.275.875-2.1375t2.125-.8625q1.275 0 2.1375.8625T15 7q0 1.25-.8625 2.125T12 10Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphDiversity3`.
   public static var userCommunityLine: Glyph { .userCommunity }
+  /// `GlyphPersonEdit`.
+  public static let userEdit = Glyph(
+    name: "GlyphPersonEdit", paths: ["M12 18Zm-8 2v-2.8q0-.85.4375-1.5625T5.6 14.55q1.55-.775 3.15-1.1625T12 13q.925 0 1.825.1125t1.8.3625l-1.675 1.7q-.5-.075-.975-.125t-.975-.05q-1.4 0-2.775.3375T6.5 16.35q-.225.125-.3625.35t-.1375.5v.8h6v2H4Zm10 1v-3.075l5.525-5.5q.225-.225.5-.325t.55-.1q.3 0 .575.1125t.5.3375l.925.925q.2.225.3125.5t.1125.55q0 .275-.1.5625T22.575 15.5L17.075 21H14Zm7.5-6.575l-.925-.925l.925.925ZM15.5 19.5h.95l3.025-3.05l-.45-.475l-.475-.45l-3.05 3.025v.95Zm3.525-3.525l-.475-.45l.925.925l-.45-.475ZM12 12q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175Zm0-2q.825 0 1.4125-.5875T14 8q0-.825-.5875-1.4125T12 6q-.825 0-1.4125.5875T10 8q0 .825.5875 1.4125T12 10Zm0-2Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPersonEditFill`.
+  public static let userEditFill = Glyph(
+    name: "GlyphPersonEditFill", paths: ["M14 21v-3.075l5.525-5.5q.225-.225.5-.325t.55-.1q.3 0 .575.1125t.5.3375l.925.925q.2.225.3125.5t.1125.55q0 .275-.1.5625T22.575 15.5L17.075 21H14Zm-10-1v-2.8q0-.85.4375-1.5625T5.6 14.55q1.55-.775 3.15-1.1625T12 13q.925 0 1.825.1125t1.8.3625L12 17.1v2.9H4Zm16.575-4.6l.925-.975l-.925-.925l-.95.95l.95.95ZM12 12q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPersonEdit`.
+  public static var userEditLine: Glyph { .userEdit }
   /// `GlyphPersonFill`.
   public static let userFill = Glyph(
     name: "GlyphPersonFill", paths: ["M12 12q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175ZM4 20v-2.8q0-.85.4375-1.5625T5.6 14.55q1.55-.775 3.15-1.1625T12 13q1.65 0 3.25.3875T18.4 14.55q.725.375 1.1625 1.0875T20 17.2v2.8H4Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -2294,8 +2414,24 @@ extension Glyph {
     name: "GlyphHowToRegFill", paths: ["M15.55 20.4L12.1 16.95l1.4-1.4l2.05 2.05l5.05-5.05l1.4 1.4l-6.45 6.45ZM10 12q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175Zm2.85 1.3L9.2 16.95l3.05 3.05H2v-2.8q0-.825.425-1.55t1.175-1.1q1.275-.65 2.875-1.1t3.525-.45q.75 0 1.4625.075t1.3875.225Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphHowToReg`.
   public static var userFollowLine: Glyph { .userFollow }
+  /// `GlyphPersonHeart`.
+  public static let userHeart = Glyph(
+    name: "GlyphPersonHeart", paths: ["M12 18Zm-8 2v-2.8q0-.85.4375-1.5625T5.6 14.55q1.55-.775 3.15-1.1625T12 13h.35q-.275.45-.4125.9625T11.8 15q-1.35.025-2.6875.3625T6.5 16.35q-.225.125-.3625.35t-.1375.5v.8h7.075l2 2H4Zm8-8q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175Zm0-2q.825 0 1.4125-.5875T14 8q0-.825-.5875-1.4125T12 6q-.825 0-1.4125.5875T10 8q0 .825.5875 1.4125T12 10Zm0-2Zm5.9 12L14.4 16.5q-.325-.325-.4625-.7t-.1375-.75q0-.8.575-1.425t1.475-.625q.7 0 1.1.325t.95.875q.5-.5.9125-.85t1.1375-.35q.925 0 1.4875.6375T22 15.075q0 .375-.15.75t-.45.675L17.9 20Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPersonHeartFill`.
+  public static let userHeartFill = Glyph(
+    name: "GlyphPersonHeartFill", paths: ["M12 12q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175ZM4 20v-2.8q0-.85.4375-1.5625T5.6 14.55q1.55-.775 3.15-1.1625T12 13h.35q-.275.475-.4125.9875T11.8 15.05q0 .75.2625 1.4875T12.975 17.925l2.1 2.075H4Zm13.9 0L14.4 16.5q-.325-.325-.4625-.7t-.1375-.75q0-.8.575-1.425t1.475-.625q.7 0 1.1.325t.95.875q.5-.5.9125-.85t1.1375-.35q.925 0 1.4875.6375T22 15.075q0 .375-.15.75t-.45.675L17.9 20Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPersonHeart`.
+  public static var userHeartLine: Glyph { .userHeart }
   /// `GlyphPerson`.
   public static var userLine: Glyph { .user }
+  /// `GlyphPersonOff`.
+  public static let userOff = Glyph(
+    name: "GlyphPersonOff", paths: ["M19.775 22.625L17.15 20H4v-2.8q0-.85.4375-1.5625T5.6 14.55q1.125-.575 2.2875-.925t2.3625-.525L1.375 4.225l1.425-1.425l18.4 18.4l-1.425 1.425ZM6 18h9.15L12.15 15h-.15q-1.4 0-2.775.3375T6.5 16.35q-.225.125-.3625.35t-.1375.5v.8Zm12.4-3.45q.725.35 1.15 1.0625t.45 1.5375L16.65 13.8q.45.175.8875.35t.8625.4ZM14.2 11.35l-1.475-1.475q.575-.225.925-.7375t.35-1.1375q0-.825-.5875-1.4125T12 6q-.625 0-1.1375.35T10.125 7.275l-1.475-1.475q.575-.85 1.45-1.325t1.9-.475q1.65 0 2.825 1.175t1.175 2.825q0 1.025-.475 1.9t-1.325 1.45Zm.95 6.65H6h9.15ZM11.425 8.575Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPersonOffFill`.
+  public static let userOffFill = Glyph(
+    name: "GlyphPersonOffFill", paths: ["M19.775 22.625L17.15 20H4v-2.8q0-.85.4375-1.5625T5.6 14.55q1.125-.575 2.2875-.925t2.3625-.525L1.375 4.225l1.425-1.425l18.4 18.4l-1.425 1.425Zm-1.375-8.075q.725.35 1.15 1.0625t.45 1.5375L16.65 13.8q.45.175.8875.35t.8625.4ZM14.2 11.35L8.65 5.8q.575-.85 1.45-1.325t1.9-.475q1.65 0 2.825 1.175t1.175 2.825q0 1.025-.475 1.9t-1.325 1.45Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPersonOff`.
+  public static var userOffLine: Glyph { .userOff }
   /// `GlyphPersonSearch`.
   public static let userSearch = Glyph(
     name: "GlyphPersonSearch", paths: ["M11 12q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175Zm0-2q.825 0 1.4125-.5875T13 8q0-.825-.5875-1.4125T11 6q-.825 0-1.4125.5875T9 8q0 .825.5875 1.4125T11 10ZM22.1 23.5L18.9 20.3q-.525.3-1.125.5t-1.275.2q-1.875 0-3.1875-1.3125T12 16.5q0-1.875 1.3125-3.1875T16.5 12q1.875 0 3.1875 1.3125T21 16.5q0 .675-.2 1.275t-.5 1.125L23.5 22.1l-1.4 1.4ZM16.5 19q1.05 0 1.775-.725t.725-1.775q0-1.05-.725-1.775t-1.775-.725q-1.05 0-1.775.725t-.725 1.775q0 1.05.725 1.775t1.775.725Zm-13.5 1v-2.775q0-.85.425-1.575t1.175-1.1q1.275-.65 2.875-1.1t3.55-.45q-.3.45-.5125.9625T10.175 15.025q-1.5.125-2.675.5125T5.525 16.35q-.25.125-.3875.3625T5 17.225v.775h5.175q.125.55.3375 1.05t.5125.95H3Zm8-12Zm-.825 10Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
