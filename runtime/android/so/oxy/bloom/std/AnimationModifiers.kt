@@ -275,4 +275,5 @@ object Motion {
   val restack = Animation(600.0, outQuart, 0.0)
   val spin = Animation(1000.0, linear, 0.0)
   val pulse = Animation(2000.0, listOf(0.4, 0.0, 0.6, 1.0), 0.0)
+  val recede = Animation(1000.0, inOutQuad, 0.0)
 }

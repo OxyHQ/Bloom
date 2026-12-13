@@ -1,5 +1,6 @@
 //! A video's player API on the web (`docs/tv.mdx` §4): the app's actions with their counts and states (`VideoAction(count:on:)`) and the
-//! paused TV player's shelf (`.playerShelf { … }`, the app's views) lower to the runtime's `Video` and its own modifiers, refused nowhere.
+//! paused TV player's shelf (`.playerShelf { … }`, the app's views), its author's card (`.playerAuthorCard { … }`) and what its chrome says
+//! (`VideoNowPlaying(from:text:age:)`) lower to the runtime's `Video` and its own modifiers, refused nowhere.
 
 use std::path::{Path, PathBuf};
 
@@ -50,6 +51,11 @@ fn the_actions_counts_and_the_shelf_reach_the_runtime() {
       Text("Explore more")
       Button("One") { opened = opened + 1 }
     }
+    .playerAuthorCard {
+      Text("Nate")
+      Button("Follow") { opened = opened + 1 }
+    }
+    .nowPlaying(VideoNowPlaying(title: "The build", artist: "Nate", from: "For you", text: "The build, start to end", age: "1 day ago"))
   }
 }
 "#;
@@ -58,4 +64,7 @@ fn the_actions_counts_and_the_shelf_reach_the_runtime() {
     assert!(out.code.contains("m$playerActions("), "{}", out.code);
     assert!(out.code.contains("count: \"1.2K\""), "{}", out.code);
     assert!(out.code.contains("m$playerShelf("), "{}", out.code);
+    assert!(out.code.contains("m$playerAuthorCard("), "{}", out.code);
+    assert!(out.code.contains("from: \"For you\""), "{}", out.code);
+    assert!(out.code.contains("age: \"1 day ago\""), "{}", out.code);
 }

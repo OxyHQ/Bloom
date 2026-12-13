@@ -411,16 +411,25 @@ public struct VideoCaption: Sendable, Equatable {
   }
 }
 
-/// What a video says is playing to the system's media controls (`VideoNowPlaying(title:artist:artwork:)`, `.nowPlaying(…)`): the lock
-/// screen and Control Center show it while the video plays, and their play, pause and seek drive it.
+/// What a video says is playing to the system's media controls (`VideoNowPlaying(title:artist:artwork:from:text:age:)`, `.nowPlaying(…)`):
+/// the lock screen and Control Center show it while the video plays, and their play, pause and seek drive it. `from`, `text` and `age`
+/// are a TV player's (the row it plays from, the caption's whole text and its age): kept; iOS's controls draw them with tvOS.
 public struct VideoNowPlaying: Sendable, Equatable {
   public let title: String
   public let artist: String?
   public let artwork: String?
-  public init(title: String, artist: String? = nil, artwork: String? = nil) {
+  public let from: String?
+  public let text: String?
+  public let age: String?
+  public init(
+    title: String, artist: String? = nil, artwork: String? = nil, from: String? = nil, text: String? = nil, age: String? = nil
+  ) {
     self.title = title
     self.artist = artist
     self.artwork = artwork
+    self.from = from
+    self.text = text
+    self.age = age
   }
 }
 
@@ -657,6 +666,8 @@ public struct Video: View {
   var shelf: AnyView? = nil
   /// The stretches offered to skip (`.skipRanges`): kept; iOS's controls draw no skip yet (the DOM and Android do).
   var skipList: [VideoSkipRange] = []
+  /// The card a TV player's author opens (`.playerAuthorCard { … }`): kept; iOS's controls draw it with tvOS.
+  var authorCard: AnyView? = nil
 
   public init(player: VideoPlayer) {
     given = player
@@ -749,6 +760,11 @@ public struct Video: View {
 
   /// The stretches the controls offer to skip while the playhead is in one (the DOM and Android draw the button; iOS keeps them).
   public func skipRanges(_ list: [VideoSkipRange]) -> Video { var v = self; v.skipList = list; return v }
+  public func playerAuthorCard<Content: View>(@ViewBuilder _ content: () -> Content) -> Video {
+    var v = self
+    v.authorCard = AnyView(content())
+    return v
+  }
   public func contentFit(_ fit: Tokens.ContentFit) -> Video { var v = self; v.fit = fit; return v }
   public func videoGravity(_ gravity: Tokens.VideoGravity) -> Video { var v = self; v.gravity = gravity; return v }
   public func controls(_ mode: Tokens.VideoControls) -> Video { var v = self; v.controlsMode = mode; return v }

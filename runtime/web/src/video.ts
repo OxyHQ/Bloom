@@ -1412,6 +1412,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         skipRanges = list;
         untrack(() => chrome?.skipRanges(list));
       }),
+    // `.playerAuthorCard { … }`: the card a TV player's author opens (Android's TV player, docs/tv.mdx §4). Kept, as the shelf is.
+    playerAuthorCard: (..._card: Child[]) => {},
     onTimeUpdate: (f: ((seconds: number) => unknown) | null | undefined) => {
       onTime = f ?? undefined;
     },

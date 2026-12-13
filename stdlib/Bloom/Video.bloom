@@ -186,8 +186,15 @@ public struct VideoCaption: Equatable {
 /// play, pause, seek and go to the next video (`.onAutoplayNext`, when `.upNext` offers one).
 ///
 ///     Video(url: clip.url).nowPlaying(VideoNowPlaying(title: clip.title, artist: clip.author, artwork: clip.poster))
+///
+/// A TV's player chrome says it too (docs/tv.mdx §4): `from` is the row it plays from, at the chrome's top (a TV app's shelf name: "For
+/// you", a channel), and `text` and `age` are what its caption opens into when the D-pad focuses it (the whole text, and "1 day ago" as the
+/// app writes it). The title is the caption at rest.
 public struct VideoNowPlaying: Equatable {
   public let title: String
   public var artist: String? = none
   public var artwork: String? = none
+  public var from: String? = none
+  public var text: String? = none
+  public var age: String? = none
 }

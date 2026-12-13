@@ -52,7 +52,10 @@ fn the_remotes_keys_are_the_players() {
     assert!(controls.contains(
         "remoteAction(code, onPicture || onSkip, playing, onPrevious != null, onNext != null, actionsRow, shelf != null)"
     ));
-    assert!(controls.contains("RemoteAction.back -> seekTo(player.currentTime - SKIP_SECONDS)"));
+    // Left and right on the scrubber (the focused picture) and the media keys seek a TV app's five seconds.
+    assert!(controls.contains("internal const val TV_SEEK_SECONDS = 5.0"));
+    assert!(controls.contains("RemoteAction.back -> seekTo(player.currentTime - TV_SEEK_SECONDS)"));
+    assert!(controls.contains("RemoteAction.forward -> seekTo(player.currentTime + TV_SEEK_SECONDS)"));
     // Up from the paused picture focuses the first action, down the shelf (both inside the picture's bounds, so the keys go there).
     assert!(controls.contains("RemoteAction.actions -> if (shown) runCatching { bar.requestFocus() }"));
     assert!(controls.contains("RemoteAction.shelf -> if (shown) runCatching { shelfFocus.requestFocus() }"));
@@ -66,10 +69,8 @@ fn the_remotes_keys_are_the_players() {
         "if (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) return@onKeyEvent false"
     ));
     assert!(controls.contains("LaunchedEffect(shown) { if (!shown) toPicture() }"));
-    // Playing again, the focus leaves the actions and the shelf for the picture.
-    assert!(
-        controls.contains("LaunchedEffect(playing) { if (playing && (inActions || inShelf)) toPicture() }")
-    );
+    // Playing again, the focus leaves the chrome's controls, the card and the shelf for the picture.
+    assert!(controls.contains("if (playing && (inActions || inShelf || inInfo || cardOpen)) {"));
     // The TV's player is the whole screen: no full-screen button.
     assert!(controls.contains("if (!remote) {\n                    ChromeButton("));
 }
@@ -80,10 +81,14 @@ fn back_closes_the_deepest_layer_first() {
     let chrome =
         controls.find("BackHandler(enabled = shown && front) { shown = false }").expect("the chrome's Back");
     let layers = controls
-        .find("BackHandler(enabled = (inActions || inShelf) && front) { runCatching { picture.requestFocus() } }")
-        .expect("the actions' and the shelf's Back");
-    // The handler registered last answers first: the layers' after the chrome's.
+        .find("BackHandler(enabled = (inActions || inShelf || inInfo) && front) { runCatching { picture.requestFocus() } }")
+        .expect("the actions', the caption's, the author's and the shelf's Back");
+    let card = controls.find("BackHandler(enabled = cardOpen && front) {").expect("the author card's Back");
+    // The handler registered last answers first: the card's, then the layers', then the chrome's.
     assert!(layers > chrome);
+    assert!(card > layers);
+    // Closing the card gives the author the focus back.
+    assert!(controls.contains("      cardOpen = false\n      runCatching { authorFocus.requestFocus() }"));
 }
 
 #[test]
@@ -95,10 +100,11 @@ fn paused_the_chrome_rises_over_the_shelf() {
     );
     assert!(controls.contains("paused && shelf != null,"));
     assert!(controls.contains("if (paused) TV_SCRIM_PAUSED else TV_SCRIM_PLAYING"));
-    // The actions' row and the shelf keep the D-pad's moves; a request for the focus elsewhere still leaves them.
+    // The chrome's row (the caption, the author, the actions), the shelf and the author's card keep the D-pad's moves; a request for the
+    // focus elsewhere still leaves them.
     assert_eq!(
         controls.matches("onExit = { if (isDpadMove(requestedFocusDirection)) cancelFocusChange() }").count(),
-        2
+        3
     );
     // An action: its glyph and its count, selected while on, named for assistive technology.
     assert!(controls.contains(
@@ -184,4 +190,94 @@ fn a_skip_range_is_offered_while_the_playhead_is_inside_it() {
     // Both the phone's player and the full-screen one carry the ranges.
     let video = runtime("Video.kt");
     assert_eq!(video.matches("skipRanges = skipRanges.orEmpty(),").count(), 2);
+}
+
+#[test]
+fn the_chrome_comes_and_goes_as_a_tv_apps() {
+    let controls = runtime("VideoControls.kt");
+    // In on `enter` as a key shows it, away on `recede` 4.5 s after the last key while it plays.
+    assert!(controls.contains("internal const val TV_CHROME_HIDE_MS = 4500L"));
+    assert!(controls.contains("delay(if (remote) TV_CHROME_HIDE_MS else CONTROLS_HIDE_MS)"));
+    assert!(controls.contains("enter = fadeIn(if (remote) TvMotion.enter else tween(150)),"));
+    assert!(controls.contains("exit = fadeOut(if (remote) TvMotion.recede else tween(150)),"));
+    let scale = runtime("Scale.generated.kt");
+    assert!(scale.contains("val enter: TweenSpec<Float> = tween(300,"));
+    assert!(scale.contains("val recede: TweenSpec<Float> = tween(1000,"));
+    // The card open keeps it.
+    assert!(controls.contains("if (shown && playing && scrub == null && menus == 0 && !cardOpen) {"));
+}
+
+#[test]
+fn the_focused_picture_is_the_scrubber() {
+    let controls = runtime("VideoControls.kt");
+    assert!(controls.contains("scrubbing = onPicture,"));
+    // Its line thickens and its knob shows while focused, in a box of one height.
+    assert!(controls.contains("modifier.height(TV_SCRUBBER_KNOB).semantics {"));
+    assert!(controls.contains("if (t > 0f) drawCircle(ink, radius = TV_SCRUBBER_KNOB.toPx() / 2f * t"));
+}
+
+#[test]
+fn the_caption_opens_and_the_author_opens_a_card() {
+    let controls = runtime("VideoControls.kt");
+    // What it plays from at the top's leading corner, unless the card covers it.
+    assert!(controls.contains("val from = player.nowPlaying?.from"));
+    assert!(controls.contains("if (from != null && !cardOpen) {"));
+    // The caption, focused, scrolls its whole text and its age: up at its top to the author, down at its end to the picture.
+    assert!(controls.contains("BasicText(text?.takeIf { it.isNotEmpty() } ?: title, style = Font.body2Regular.copy(color = Colors.foreground))"));
+    assert!(
+        controls.contains("if (age != null) BasicText(age, style = Font.caption1Medium.copy(color = faint))")
+    );
+    assert!(controls.contains(
+        "if (scroll.value > 0) scope.launch { scroll.animateScrollBy(-step) } else above?.let { runCatching { it.requestFocus() } }"
+    ));
+    assert!(controls.contains(
+        "if (scroll.value < scroll.maxValue) scope.launch { scroll.animateScrollBy(step) } else runCatching { below.requestFocus() }"
+    ));
+    // The author is a stop only with a card: a capsule of the media's scrim while focused; the centre opens the card.
+    assert!(controls.contains("onOpenCard = if (authorCard != null) ({ cardOpen = true }) else null,"));
+    assert!(
+        controls.contains(".background(if (focused) MediaTokens.scrim else Color.Transparent, CircleShape)")
+    );
+    assert!(controls.contains("if (event.type == KeyEventType.KeyUp) onOpen()"));
+    // The card: on the surface, 280 wide at the top's leading corner, the focus taken as it opens.
+    assert!(controls.contains(
+        "TvAuthorCard(authorCard, cardFocus, Modifier.align(Alignment.TopStart).windowInsetsPadding(sides))"
+    ));
+    assert!(
+        controls
+            .contains(".width(Space._280)\n      .background(Colors.surface, RoundedCornerShape(Corner.xl))")
+    );
+    assert!(controls.contains("runCatching { cardFocus.requestFocus() }"));
+    let video = runtime("Video.kt");
+    assert!(video.contains("shelf = playerShelf, authorCard = playerAuthorCard,"));
+}
+
+#[test]
+fn a_video_plays_once_more_then_the_next() {
+    let controls = runtime("VideoControls.kt");
+    assert!(controls.contains(
+        "if (slot.ended == 0 || player.loops || slot.sleepChoice < 0 || slot.slept) return@LaunchedEffect"
+    ));
+    assert!(controls.contains(
+        "        looped = true\n        player.held = false\n        player.seek(0.0)\n        player.play()"
+    ));
+    assert!(controls.contains("      } else {\n        onNext?.invoke()\n      }"));
+}
+
+#[test]
+fn a_picture_that_leaves_room_is_rounded() {
+    let video = runtime("Video.kt");
+    assert!(video.contains("Box(if (remote && slot.fit == ContentFit.contain) Modifier.tvPicture(slot.ratio) else Modifier.fillMaxSize()) {"));
+    assert!(video.contains(
+        "clip = !fills.value\n      shape = androidx.compose.foundation.shape.RoundedCornerShape(Corner.sm)"
+    ));
+}
+
+#[test]
+fn a_screen_pushed_on_a_tv_fades() {
+    let nav = runtime("Navigation.kt");
+    assert!(nav.contains("nav.tv = LocalTv.current"));
+    assert!(nav.contains("get() = if (tv) TvMotion.fade else ENTER"));
+    assert!(nav.contains("get() = if (tv) TvMotion.dismiss else EXIT"));
+    assert!(nav.contains("if (tv || shared.zooms(entry.key)) {"));
 }

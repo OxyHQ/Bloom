@@ -2520,7 +2520,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .auto }
   }
 
-  /// `motion`: 15 token(s).
+  /// `motion`: 16 token(s).
   public enum Motion: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case press = "press"
     case select = "select"
@@ -2537,6 +2537,7 @@ public enum Tokens {
     case restack = "restack"
     case spin = "spin"
     case pulse = "pulse"
+    case recede = "recede"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .press }
@@ -2560,6 +2561,7 @@ public enum Tokens {
       case .restack: (600, [0.165, 0.84, 0.44, 1])
       case .spin: (1000, [0, 0, 1, 1])
       case .pulse: (2000, [0.4, 0, 0.6, 1])
+      case .recede: (1000, [0.455, 0.03, 0.515, 0.955])
       }
     }
   }
@@ -3804,7 +3806,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sidebar }
   }
 
-  /// `timedMotion`: 13 token(s).
+  /// `timedMotion`: 14 token(s).
   public enum TimedMotion: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case press = "press"
     case present = "present"
@@ -3819,6 +3821,7 @@ public enum Tokens {
     case restack = "restack"
     case spin = "spin"
     case pulse = "pulse"
+    case recede = "recede"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .press }
@@ -3840,6 +3843,7 @@ public enum Tokens {
       case .restack: (600, [0.165, 0.84, 0.44, 1])
       case .spin: (1000, [0, 0, 1, 1])
       case .pulse: (2000, [0.4, 0, 0.6, 1])
+      case .recede: (1000, [0.455, 0.03, 0.515, 0.955])
       }
     }
   }

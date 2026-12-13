@@ -59,6 +59,10 @@
     "pulse": {
       "duration": 2000,
       "easing": "cubic-bezier(0.4,0,0.6,1)"
+    },
+    "recede": {
+      "duration": 1000,
+      "easing": "cubic-bezier(0.455,0.03,0.515,0.955)"
     }
   },
   "words": {

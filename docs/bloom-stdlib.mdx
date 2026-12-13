@@ -2003,11 +2003,14 @@ A caption track of a video (`Video(…).captions([…])`): its WebVTT file's add
 
 ### `struct VideoNowPlaying: Equatable`
 
-What a video says is playing to the system's media controls (`Video(…).nowPlaying(…)`): its title, its artist (the author, the channel) and its artwork's address. While the video plays, the lock screen, the notification shade and the media keys show it and play, pause, seek and go to the next video (`.onAutoplayNext`, when `.upNext` offers one).  Video(url: clip.url).nowPlaying(VideoNowPlaying(title: clip.title, artist: clip.author, artwork: clip.poster))
+What a video says is playing to the system's media controls (`Video(…).nowPlaying(…)`): its title, its artist (the author, the channel) and its artwork's address. While the video plays, the lock screen, the notification shade and the media keys show it and play, pause, seek and go to the next video (`.onAutoplayNext`, when `.upNext` offers one).  Video(url: clip.url).nowPlaying(VideoNowPlaying(title: clip.title, artist: clip.author, artwork: clip.poster))  A TV's player chrome says it too (docs/tv.mdx §4): `from` is the row it plays from, at the chrome's top (a TV app's shelf name: "For you", a channel), and `text` and `age` are what its caption opens into when the D-pad focuses it (the whole text, and "1 day ago" as the app writes it). The title is the caption at rest.
 
 - `let title: String`
 - `var artist: String?`
 - `var artwork: String?`
+- `var from: String?`
+- `var text: String?`
+- `var age: String?`
 
 ## AudioSession
 
