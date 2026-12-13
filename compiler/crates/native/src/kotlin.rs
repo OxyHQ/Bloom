@@ -12489,6 +12489,24 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             // `.onClose { remove() }`, `.onClose(remove, "Remove tag")`: a remove button and its name.
+            // `.footerAction("See all") { openAll() }`, `.footerAction("See all", openAll)`: the card's last row and what it does.
+            if node == "GroupedSection" && *name == "footerAction" {
+                let Some(label) = arg else {
+                    self.unsupported(m.callee.span, "GroupedSection's `.footerAction` with no label");
+                    continue;
+                };
+                let action = match (m.trailing.as_deref(), m.args.get(1)) {
+                    (Some(c), _) => self.closure(c),
+                    (None, Some(a)) => self.press_action(&a.value),
+                    (None, None) => {
+                        self.unsupported(m.callee.span, "GroupedSection's `.footerAction` with no action");
+                        continue;
+                    }
+                };
+                args.push(format!("footerLabel = {}", self.expr(&label.value)));
+                args.push(format!("onFooterAction = {action}"));
+                continue;
+            }
             if node == "Chip" && *name == "onClose" {
                 let action = match m.trailing.as_deref() {
                     Some(c) => self.closure(c),

@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (779). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (780). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -2122,6 +2122,15 @@ Search beside a bottom bar's tabs: Bloom's one Button, round, on the toolbar's g
 - Parameters: a value; a value (optional)
 - Signature: `.onSearch(_ action: () -> Void, _ label: String? = none)`
 - Taken by: [bottomBar](bloom-language-nodes.mdx#bottombar)
+
+### `footerAction`
+
+A grouped section's foot row ("See all"): the card's last row, set apart from the rows above as a row is, Bloom's one Button, plain and neutral, its label centred across the row at a row's height (52); `action` runs on a press. The DOM, Android and SwiftUI draw it.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value; a value
+- Signature: `.footerAction(_ label: String, _ action: () -> Void)`
+- Taken by: [groupedSection](bloom-language-nodes.mdx#groupedsection)
 
 ### `hue`
 

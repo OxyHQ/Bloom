@@ -608,6 +608,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onClose",
     // A bottom bar's search beside its tabs (`bottom-bar.ts`).
     "onSearch",
+    // A grouped section's foot row ("See all", `nodes.ts`).
+    "footerAction",
     "hue",
     "media",
     "secondaryAction",

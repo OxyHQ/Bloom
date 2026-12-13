@@ -408,6 +408,12 @@
   line-height: 16px;
   color: var(--muted-foreground);
 }
+/* A section's foot action (`.footerAction`: "See all"): the card's last row, the one Button plain and neutral, centred across the row at a row's height. */
+.bl-grouped > .bl-section-footer-action {
+  inline-size: 100%;
+  min-block-size: calc(52px + var(--bl-item-separator, 0px));
+  border-radius: 0;
+}
 .bl-grouped {
   --bl-grouped-gap: 2px;
   display: flex;

@@ -2439,6 +2439,7 @@ export const m$separated = /* @__PURE__ */ ownModifier('separated');
 export const m$toggle = /* @__PURE__ */ ownModifier('toggle');
 export const m$onClose = /* @__PURE__ */ ownModifier('onClose');
 export const m$onSearch = /* @__PURE__ */ ownModifier('onSearch');
+export const m$footerAction = /* @__PURE__ */ ownModifier('footerAction');
 export const m$hue = /* @__PURE__ */ ownModifier('hue');
 export const m$media = /* @__PURE__ */ ownModifier('media');
 export const m$secondaryAction = /* @__PURE__ */ ownModifier('secondaryAction');

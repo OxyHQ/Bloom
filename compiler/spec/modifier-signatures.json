@@ -220,6 +220,7 @@
   "toggle": ["value: Binding<Bool>"],
   "onClose": ["action: () -> Void", "label: String"],
   "onSearch": ["action: () -> Void", "label: String"],
+  "footerAction": ["label: String", "action: () -> Void"],
   "hue": ["value"],
   "color": ["value"],
   "media": ["value"],
