@@ -1,0 +1,221 @@
+// A place's (or any entity's) detail as one piece, the content of a sheet: its pictures across the top, full bleed, paged with dots
+// and a close on the toolbar's glass over them; its name; a row of actions (the primary one filled: Directions; the others in
+// outline: Website, Call); then its facts as rows, one of which may open to more lines (today's hours, then the week's). The host
+// presents it (a `.sheet` with a `BottomSheet`, `.bleed()` so the pictures reach the edges) and owns what each action does.
+//
+//     EntitySheet(
+//       title: "Madrona Bakery",
+//       pictures: place.photos,
+//       actions: [EntityAction(id: "directions", label: "Directions", icon: .mapPin, primary: true),
+//                 EntityAction(id: "website", label: "Website", icon: .global),
+//                 EntityAction(id: "call", label: "Call", icon: .phone)],
+//       facts: [EntityFact(id: "hours", icon: .time, title: "Open", detail: "8:00 to 15:00 today", tone: .success,
+//                          more: ["Monday 8:00 to 15:00", "Tuesday 8:00 to 15:00"])],
+//       onAction: { id in act(id) },
+//       onClose: { open = false },
+//     )
+
+import Carousel
+
+/// The pictures' height.
+public let ENTITY_PICTURES_HEIGHT: Double = 280.0
+
+/// An action of the row: its name, its glyph, and whether it is the one filled (the primary).
+public struct EntityAction: Identifiable, Equatable {
+  public let id: String
+  public let label: String
+  public var icon: Glyph? = none
+  public var primary: Bool = false
+}
+
+/// What a fact's title says by its colour: as text, or a status (open in success, closed in danger).
+public enum EntityFactTone: Equatable {
+  case plain
+  case success
+  case danger
+}
+
+/// A fact as a row: its glyph, its title, the line under it, and the lines it opens to (`more`: the week's hours).
+public struct EntityFact: Identifiable, Equatable {
+  public let id: String
+  public let icon: Glyph
+  public let title: String
+  public var detail: String = ""
+  public var tone: EntityFactTone = .plain
+  public var more: [String] = []
+}
+
+/// The colour of a fact's title.
+public func entityFactColor(_ tone: EntityFactTone) -> ColorRole {
+  switch tone {
+  case .plain:
+    return .foreground
+  case .success:
+    return .successText
+  case .danger:
+    return .errorText
+  }
+}
+
+public struct EntitySheet: View {
+  let title: String
+  /// The pictures' addresses, paged across the top; none draws no pictures.
+  var pictures: [String] = []
+  var actions: [EntityAction] = []
+  var facts: [EntityFact] = []
+  var onAction: (String) -> Void = { _ in }
+  /// Closes the sheet: the close over the pictures; none draws none.
+  var onClose: (() -> Void)? = none
+  var closeLabel: String = String.common(.close)
+  /// The open fact (its `more` lines shown).
+  @State private var opened: String = ""
+  @State private var page: Int = 0
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      if !pictures.isEmpty {
+        EntityPictures(pictures: pictures, page: $page, onClose: onClose, closeLabel: closeLabel)
+      }
+      VStack(alignment: .leading, spacing: .md) {
+        Text(title).font("title-2").weight(.semibold).lines(2).headingLevel(2)
+        if !actions.isEmpty {
+          ChipRow {
+            for action in actions {
+              EntityActionChip(action: action, onPress: { onAction(action.id) }).id(action.id)
+            }
+          }
+          .label(title)
+        }
+        if !facts.isEmpty {
+          GroupedSection {
+            for fact in facts {
+              EntityFactRows(
+                fact: fact,
+                open: opened == fact.id,
+                onToggle: { opened = opened == fact.id ? "" : fact.id },
+              )
+              .id(fact.id)
+            }
+          }
+          .separator(.line)
+        }
+      }
+      .padding(.horizontal, .md)
+    }
+    .frame(width: .full)
+    .padding(.bottom, .md)
+  }
+}
+
+/// The pictures, full bleed and paged, the dots on them and the close on the toolbar's glass at their top trailing corner.
+struct EntityPictures: View {
+  let pictures: [String]
+  @Binding var page: Int
+  let onClose: (() -> Void)?
+  let closeLabel: String
+
+  var body: some View {
+    Pager($page, pictures.count) {
+      index in
+      Image(pictures[index])
+      .contentFit(.cover)
+      .frame(width: .full, height: .full)
+      .accessibilityHidden(true)
+    }
+    .frame(width: .full, height: ENTITY_PICTURES_HEIGHT)
+    .clipped()
+    .overlay(
+      VStack(alignment: .center, spacing: .none) {
+        if pictures.count > 1 { PageDots(count: pictures.count, page: page, onMedia: true) }
+      }.padding(.bottom, .sm),
+      .bottom,
+    )
+    .overlay(
+      VStack(alignment: .trailing, spacing: .none) {
+        if let close = onClose {
+          Button(Icon(.close))
+          .iconOnly()
+          .shape(.circle)
+          .style(.glass)
+          .label(closeLabel)
+          .onPress { close() }
+        }
+      }.padding(.sm),
+      .topTrailing,
+    )
+  }
+}
+
+/// An action as a chip: the primary one filled in the accent, the others in outline.
+struct EntityActionChip: View {
+  let action: EntityAction
+  let onPress: () -> Void
+
+  var body: some View {
+    if let glyph = action.icon {
+      Chip(Icon(glyph), Text(action.label))
+      .style(action.primary ? .solid : .outline)
+      .tint(action.primary ? .accent : .neutral)
+      .size(.lg)
+      .onPress { onPress() }
+    } else {
+      Chip(Text(action.label))
+      .style(action.primary ? .solid : .outline)
+      .tint(action.primary ? .accent : .neutral)
+      .size(.lg)
+      .onPress { onPress() }
+    }
+  }
+}
+
+/// A fact's row, and the lines it opens to under it while open.
+struct EntityFactRows: View {
+  let fact: EntityFact
+  let open: Bool
+  let onToggle: () -> Void
+
+  var body: some View {
+    Group {
+      if fact.more.isEmpty {
+        EntityFactLine(fact: fact, chevron: none)
+      } else {
+        // A plain card: the press target and its states, with no surface of its own.
+        Card { EntityFactLine(fact: fact, chevron: open ? .arrowUpS : .arrowDownS) }
+        .style(.plain)
+        .accessibilityState(expanded: open)
+        .label(entityFactName(fact))
+        .onPress { onToggle() }
+        GroupedSectionCollapse(open) { for line in fact.more { GroupedSectionItem(line).id(line) } }
+      }
+    }
+  }
+}
+
+/// A fact's line: its glyph, its title in its tone's colour over its detail, and the chevron of a fact that opens.
+struct EntityFactLine: View {
+  let fact: EntityFact
+  let chevron: Glyph?
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      Icon(fact.icon).foreground(.muted)
+      VStack(alignment: .leading, spacing: .none) {
+        Text(fact.title).font(.body).weight(.medium).foreground(entityFactColor(fact.tone)).lines(1)
+        if !fact.detail.isEmpty { Text(fact.detail).font("body-2").foreground(.muted).lines(2) }
+      }
+      .grow()
+      if let glyph = chevron { Icon(glyph).foreground(.muted) }
+    }
+    .padding(.horizontal, .md)
+    .padding(.vertical, .sm)
+    .frame(width: .full, minHeight: ENTITY_FACT_HEIGHT)
+  }
+}
+
+/// A row's least height, a grouped row's.
+let ENTITY_FACT_HEIGHT: Double = 52.0
+
+/// What assistive technology reads of a fact: its title, then its detail.
+public func entityFactName(_ fact: EntityFact) -> String {
+  fact.detail.isEmpty ? fact.title : "\(fact.title), \(fact.detail)"
+}

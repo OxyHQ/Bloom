@@ -1,0 +1,39 @@
+---
+title: EntitySheet
+description: BloomUI's detail sheet for a place or any entity — full-bleed paged pictures with dots and a close on the glass, its name, a row of actions, and its facts as rows, one opening to more — on the web, Android and iOS from one source.
+order: 99
+---
+
+# EntitySheet
+
+`EntitySheet` (`ui/Sources/EntitySheet`, `import EntitySheet`) is a place's (or a product's, a venue's) detail as one piece, the content of a sheet. The host presents it (a `.sheet` with a `BottomSheet`, `.bleed()` so the pictures reach the sheet's edges) and owns what each action does. It is ordinary Bloom, so the DOM, Compose and SwiftUI draw the same source.
+
+```swift
+import EntitySheet
+
+BottomSheet {
+  EntitySheet(
+    title: "Madrona Bakery",
+    pictures: place.photos,
+    actions: [
+      EntityAction(id: "directions", label: "Directions", icon: .mapPin, primary: true),
+      EntityAction(id: "website", label: "Website", icon: .global),
+      EntityAction(id: "call", label: "Call", icon: .phone),
+    ],
+    facts: [
+      EntityFact(id: "hours", icon: .time, title: "Open", detail: "8:00 to 15:00 today", tone: .success, more: week),
+      EntityFact(id: "address", icon: .mapPin, title: place.street, detail: place.city),
+    ],
+    onAction: { id in act(id) },
+    onClose: { showing = false }
+  )
+}
+.bleed()
+```
+
+| Part | What it draws |
+| --- | --- |
+| Pictures | `pictures`, full bleed and `ENTITY_PICTURES_HEIGHT` (280) tall, paged by a `Pager` with [`PageDots`](carousel.mdx#pagedots) on them (white, more than one picture), and with `onClose` the close at their top trailing corner: the one Button, round, on the toolbar's glass, named `closeLabel` ("Close"). |
+| Name | `title`, two lines at most, a level-2 heading. |
+| Actions | A `ChipRow` of `EntityAction`s: the `primary` one filled in the accent, the others in outline; a press calls `onAction(id)`. |
+| Facts | A `GroupedSection` with hairlines, a row per `EntityFact`: its glyph, its `title` in its tone's colour (`success` an open place, `danger` a closed one), its `detail` under it. A fact with `more` lines opens to them under it (`GroupedSectionCollapse`), its chevron turning, one open at a time. |

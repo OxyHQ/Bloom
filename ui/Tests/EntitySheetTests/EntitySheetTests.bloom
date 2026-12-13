@@ -1,0 +1,23 @@
+import EntitySheet
+
+test("a fact's title takes its tone's colour") {
+  let plain: ColorRole = .foreground
+  let open: ColorRole = .successText
+  let closed: ColorRole = .errorText
+  #expect(entityFactColor(EntityFactTone.plain) == plain)
+  #expect(entityFactColor(EntityFactTone.success) == open)
+  #expect(entityFactColor(EntityFactTone.danger) == closed)
+}
+
+test("a fact is named by its title, then its detail") {
+  #expect(
+    entityFactName(
+      EntityFact(id: "h", icon: .time, title: "Open", detail: "8:00 to 15:00 today"),
+    ) ==
+      "Open, 8:00 to 15:00 today",
+  )
+  #expect(
+    entityFactName(EntityFact(id: "w", icon: .global, title: "madrona.example")) ==
+      "madrona.example",
+  )
+}
