@@ -1,0 +1,22 @@
+import Carousel
+
+test("the item in front is in the middle, one before it and two after it") {
+  #expect(carouselSlot(3, index: 3, count: 10) == 0)
+  #expect(carouselSlot(2, index: 3, count: 10) == -1)
+  #expect(carouselSlot(4, index: 3, count: 10) == 1)
+  #expect(carouselSlot(5, index: 3, count: 10) == 2)
+  #expect(carouselSlot(6, index: 3, count: 10) == none)
+  #expect(carouselSlot(0, index: 3, count: 10) == none)
+}
+
+test("it goes round: after the last comes the first") {
+  #expect(carouselSlot(0, index: 9, count: 10) == 1)
+  #expect(carouselSlot(9, index: 0, count: 10) == -1)
+  #expect(carouselSlot(1, index: 9, count: 10) == 2)
+}
+
+test("a short carousel draws each item once") {
+  #expect(carouselSlot(0, index: 0, count: 1) == 0)
+  #expect(carouselSlot(1, index: 0, count: 2) == 1)
+  #expect(carouselSlot(0, index: 0, count: 0) == none)
+}

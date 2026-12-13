@@ -169,6 +169,9 @@ fun Modifier.bloomFrame(
   return m
 }
 
+/** A length of `.offset` in points, as `bloomMotion` draws an offset it transitions (0 for none). */
+fun motionLength(value: Any?): Float = length(value)?.value ?: 0f
+
 /** `.offset(x:y:)`: drawn shifted, its siblings keep their places. */
 fun Modifier.bloomOffset(x: Any? = null, y: Any? = null): Modifier =
   offset(x = length(x) ?: 0.dp, y = length(y) ?: 0.dp)

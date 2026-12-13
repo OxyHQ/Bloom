@@ -1,0 +1,19 @@
+// A carousel's slides moved to their places on a timing (`.offset` under `.animation`): each slide drawn shifted by its place from
+// the one in front, and moved to its new place, with its opacity, when the one in front changes.
+let SLIDE_STEP = 632.0
+
+public struct Carousel: View {
+  let slides: [String]
+  @State private var front = 0
+
+  public var body: some View {
+    ZStack {
+      for (i, slide) in slides.enumerated() {
+        Text(slide)
+          .offset(x: Double(i - front) * SLIDE_STEP)
+          .opacity(i == front ? .opaque : "20")
+          .animation(.restack, front)
+      }
+    }
+  }
+}
