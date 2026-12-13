@@ -2055,7 +2055,7 @@ Takes only the modifiers above (no universal modifiers).
 
 ### `groupedSectionCollapse`
 
-- `GroupedSectionCollapse(open: boolean, ...rows: Child[])`: A grouped section's rows shown while `open`, revealed and hidden in place.
+- `GroupedSectionCollapse(open: boolean, ...rows: Child[])`: A grouped section's rows shown while `open`, revealed and hidden in place (the kit's `GroupedSectionCollapse`: its `Collapsible` over 320 ms on `cubic-bezier(0.22, 1, 0.36, 1)`). Its rows are the section's: the first is set apart from the row above the collapse and the others from each other by the section's separator, and shut it is no row (no separator, no room). In a `Group` beside a row (`Group { GroupedSectionItem(…); GroupedSectionCollapse(open) { … } }`) it holds that row's details. The web and Android draw it; SwiftUI reports it (B0960).
 
 Imported from `@oxy.so/bloom-language/containers`.
 

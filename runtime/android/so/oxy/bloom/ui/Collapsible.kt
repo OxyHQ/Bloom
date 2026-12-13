@@ -29,6 +29,8 @@ fun Collapsible(
   revealsOnAppear: Boolean = false,
   keepsMounted: Boolean = true,
   modifier: Modifier = Modifier,
+  durationMs: Int = COLLAPSIBLE_MS,
+  easing: androidx.compose.animation.core.Easing = CollapsibleEasing,
   content: @Composable () -> Unit,
 ) {
   val progress = remember { Animatable(if (open && !revealsOnAppear) 1f else 0f) }
@@ -36,8 +38,8 @@ fun Collapsible(
   LaunchedEffect(open) {
     val to = if (open) 1f else 0f
     if (progress.value == to) return@LaunchedEffect
-    val ms = (COLLAPSIBLE_MS * scale).roundToInt()
-    if (ms <= 0) progress.snapTo(to) else progress.animateTo(to, tween(ms, easing = CollapsibleEasing))
+    val ms = (durationMs * scale).roundToInt()
+    if (ms <= 0) progress.snapTo(to) else progress.animateTo(to, tween(ms, easing = easing))
   }
   val p = progress.value
   if (p == 0f && !open && !keepsMounted) return

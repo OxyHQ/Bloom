@@ -2294,45 +2294,9 @@ fun GroupedSection(
         ),
       )
     }
-    val gapYs = remember { IntArrayHolder() }
-    val line = Colors.border.copy(alpha = Colors.border.alpha * 0.3f)
-    Layout(
-      content = content,
-      modifier = Modifier
-        .fillMaxWidth()
-        .bloomMaterial(shape, fill)
-        .clip(shape)
-        .drawBehind {
-          // `space`: the colour behind the card between rows; `line`: the hairline, 16 in.
-          for (y in gapYs.values.take(gapYs.count)) {
-            when (separator) {
-              GroupedSeparator.space -> drawRect(parent, Offset(0f, y.toFloat()), androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()))
-              GroupedSeparator.line -> drawRect(line, Offset(16.dp.toPx(), y.toFloat()), androidx.compose.ui.geometry.Size(size.width - 16.dp.toPx(), 1.dp.toPx()))
-              GroupedSeparator.none -> {}
-            }
-          }
-        },
-    ) { measurables, constraints ->
-      val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
-      val gap = when (separator) {
-        GroupedSeparator.space -> 2.dp.roundToPx()
-        GroupedSeparator.line -> 1.dp.roundToPx()
-        GroupedSeparator.none -> 0
-      }
-      val rows = placeables.size
-      gapYs.ensure(maxOf(rows - 1, 0))
-      val height = placeables.sumOf { it.height } + gap * maxOf(rows - 1, 0)
-      layout(constraints.maxWidth, height) {
-        var y = 0
-        placeables.forEachIndexed { i, p ->
-          if (i > 0) {
-            gapYs.values[i - 1] = y
-            y += gap
-          }
-          p.place(0, y)
-          y += p.height
-        }
-      }
+    val rows = GroupedRowsStyle(separator, parent, Colors.border.copy(alpha = Colors.border.alpha * 0.3f))
+    androidx.compose.runtime.CompositionLocalProvider(LocalGroupedRows provides rows) {
+      GroupedRows(rows, Modifier.fillMaxWidth().bloomMaterial(shape, fill).clip(shape), content)
     }
     if (!caption.isNullOrEmpty()) {
       BasicText(
@@ -2346,6 +2310,74 @@ fun GroupedSection(
     }
   }
 }
+
+/** How a grouped section sets its rows apart: its separator, the colour behind the card (`space`) and the hairline's (`line`). */
+internal data class GroupedRowsStyle(val separator: GroupedSeparator, val parent: Color, val line: Color)
+
+/** The rows' style of the `GroupedSection` around (a `GroupedSectionCollapse` lays its rows out as the section's); none outside one. */
+internal val LocalGroupedRows = androidx.compose.runtime.staticCompositionLocalOf<GroupedRowsStyle?> { null }
+
+/**
+ * A grouped section's rows, one under another, set apart by its separator: `space` the colour behind the card, 2 tall; `line` a hairline of
+ * the border at 30%, 16 in from the start; `none` nothing. A row that takes no room (a shut `GroupedSectionCollapse`) is no row: no separator
+ * before it, and the next row is set apart from the one before it.
+ */
+@Composable
+internal fun GroupedRows(style: GroupedRowsStyle, modifier: Modifier, content: @Composable () -> Unit) {
+  val gapYs = remember { IntArrayHolder() }
+  Layout(
+    content = content,
+    modifier = modifier.drawBehind {
+      for (y in gapYs.values.take(gapYs.count)) {
+        when (style.separator) {
+          GroupedSeparator.space -> drawRect(style.parent, Offset(0f, y.toFloat()), androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()))
+          GroupedSeparator.line -> drawRect(style.line, Offset(16.dp.toPx(), y.toFloat()), androidx.compose.ui.geometry.Size(size.width - 16.dp.toPx(), 1.dp.toPx()))
+          GroupedSeparator.none -> {}
+        }
+      }
+    },
+  ) { measurables, constraints ->
+    val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
+    val gap = when (style.separator) {
+      GroupedSeparator.space -> 2.dp.roundToPx()
+      GroupedSeparator.line -> 1.dp.roundToPx()
+      GroupedSeparator.none -> 0
+    }
+    val shown = placeables.count { it.height > 0 }
+    gapYs.ensure(maxOf(shown - 1, 0))
+    val height = placeables.sumOf { it.height } + gap * maxOf(shown - 1, 0)
+    layout(constraints.maxWidth, height) {
+      var y = 0
+      var gaps = 0
+      placeables.forEach { p ->
+        if (p.height > 0 && gaps < gapYs.count && y > 0) {
+          gapYs.values[gaps++] = y
+          y += gap
+        }
+        p.place(0, y)
+        y += p.height
+      }
+    }
+  }
+}
+
+/**
+ * `GroupedSectionCollapse(open) { rows }`: rows of the `GroupedSection` around shown while [open], revealed and hidden in place over the
+ * kit's row reveal (`REVEAL_TRANSITION`: 320 ms on `cubic-bezier(0.22, 1, 0.36, 1)`), as the DOM's `collapsible.ts` draws it. Its rows are
+ * the section's: the section sets the collapse apart from the row above it while it shows, and it sets its own rows apart from each other
+ * with the section's separator. Shut, it takes no room and no separator.
+ */
+@Composable
+fun GroupedSectionCollapse(open: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  val rows = LocalGroupedRows.current
+  Collapsible(open, modifier = modifier, durationMs = GROUPED_COLLAPSE_MS, easing = GroupedCollapseEasing) {
+    if (rows == null) content() else GroupedRows(rows, Modifier.fillMaxWidth(), content)
+  }
+}
+
+/** The kit's row reveal: 320 ms on its ease-out. */
+private const val GROUPED_COLLAPSE_MS = 320
+private val GroupedCollapseEasing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 internal class IntArrayHolder {
   var values = IntArray(8)

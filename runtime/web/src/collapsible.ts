@@ -25,14 +25,30 @@ function reducedMotion(e: HTMLElement): boolean {
 
 /** `Collapsible(open) { … }`: the children, shown while `open` is true. */
 export function Collapsible(open: Value<boolean>, ...children: Child[]): BloomElement {
-  const root: BloomElement = el('div', 'bl-collapsible');
+  return collapsible(open, children, COLLAPSIBLE_DURATION);
+}
+
+/**
+ * The collapsible over `duration` milliseconds (its CSS timing is the root's class's: `bl-grouped-collapse` is the kit's row reveal),
+ * what `Collapsible` and `GroupedSectionCollapse` draw.
+ */
+export function collapsible(
+  open: Value<boolean>,
+  children: Child[],
+  ownDuration: number,
+  className?: string,
+): BloomElement {
+  const root: BloomElement = el(
+    'div',
+    className ? `bl-collapsible ${className}` : 'bl-collapsible',
+  );
   const clip = el('div', 'bl-collapsible-clip');
   const body = el('div', 'bl-collapsible-body');
   insert(body, children);
   clip.appendChild(body);
   root.appendChild(clip);
 
-  let duration = COLLAPSIBLE_DURATION;
+  let duration = ownDuration;
   let keepsMounted = true;
   let shown = false;
   let moved = false;
@@ -98,7 +114,7 @@ export function Collapsible(open: Value<boolean>, ...children: Child[]): BloomEl
       revealMotion: (motion: Value<string | AnimationValue | null | undefined>) =>
         bind(motion, (m) => {
           const play = timingOf(m);
-          duration = play?.duration ?? COLLAPSIBLE_DURATION;
+          duration = play?.duration ?? ownDuration;
           root.style.setProperty('--bl-collapsible-duration', `${duration}ms`);
           root.style.setProperty('--bl-collapsible-easing', play?.easing ?? COLLAPSIBLE_EASING);
         }),
@@ -117,4 +133,16 @@ export function Collapsible(open: Value<boolean>, ...children: Child[]): BloomEl
     },
     'collapsible',
   );
+}
+
+/** The kit's row reveal (`GroupedSection`'s `REVEAL_TRANSITION`): 320 ms, its easing `bl-grouped-collapse`'s in `nodes.css`. */
+export const GROUPED_COLLAPSE_DURATION = 320;
+
+/**
+ * `GroupedSectionCollapse(open) { rows }`: rows of a `GroupedSection` shown while `open`, revealed and hidden in place (the kit's: its
+ * `Collapsible` over 320 ms on `cubic-bezier(0.22, 1, 0.36, 1)`). Its rows are the section's: set apart from the row above it and from
+ * each other as the section's other rows are (`nodes.css`, `.bl-grouped-collapse`), and shut it is no row at all (no separator, no room).
+ */
+export function GroupedSectionCollapse(open: Value<boolean>, ...children: Child[]): BloomElement {
+  return collapsible(open, children, GROUPED_COLLAPSE_DURATION, 'bl-grouped-collapse');
 }

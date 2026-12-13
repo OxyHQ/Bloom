@@ -1,0 +1,22 @@
+// `GroupedSectionCollapse(open) { rows }`: a grouped section's rows shown while a binding says so, revealed and hidden in place (an
+// activity's details under its row), set apart as the section's rows are.
+
+public struct ActivityRows: View {
+  @State var open: Bool = false
+  let events: [String]
+
+  var body: some View {
+    GroupedSection {
+      for event in events {
+        Group {
+          GroupedSectionItem(event).onPress { open = !open }
+          GroupedSectionCollapse(open) {
+            Text("Type")
+            Text("Severity")
+          }
+        }
+        .id(event)
+      }
+    }
+  }
+}
