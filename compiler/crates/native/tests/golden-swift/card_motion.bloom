@@ -1,0 +1,19 @@
+// A card that shrinks into a rounded tile and grows back (a carousel's drum): its `.scale` and `.corner` under an
+// `.animation(timing, value)` move on the timing. Kotlin draws both in `bloomMotion`'s one layer (the corner as the layer's clip
+// shape), with the offset and a turn in depth, as the DOM transitions its `scale` and `border-radius` and SwiftUI animates them.
+
+public struct Card: View {
+  let card: Bool
+  let beats: Int
+
+  var body: some View {
+    Text("photo")
+      .frame(width: .full, height: .full)
+      .corner(card ? .xxl : .none)
+      .clipped()
+      .scale(card ? 0.82 : 1.0)
+      .rotation3DEffect(.degrees(card ? -48.0 : 0.0), axis: (x: 0, y: 1, z: 0), perspective: 850)
+      .offset(x: card ? -320.0 : 0.0)
+      .animation(.timingCurve(0.4, 0.0, 0.2, 1.0, duration: 450), beats)
+  }
+}

@@ -2523,13 +2523,13 @@ html:not(.bl-bounded,#root.bl-bounded) .bl-suggestion-deck[data-has-items]:not(.
 .bl-nav-link:active{scale:0.98;opacity:0.85}
 /*end*/
 
-/*needs:bl-animated*/@media(prefers-reduced-motion:no-preference){.bl-animated{--bl-motion-delay: 0ms;transition-property:opacity,transform,translate,scale,rotate,mask-position;transition-duration:calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));transition-timing-function:var(--bl-motion-easing, ease);transition-delay:calc((var(--bl-motion-delay) + var(--bl-motion-wait, 0ms)) * var(--bl-motion-on, 1))}[data-bl-theme-switching] .bl-animated{transition:none!important}}
+/*needs:bl-animated*/@media(prefers-reduced-motion:no-preference){.bl-animated{--bl-motion-delay: 0ms;transition-property:opacity,transform,translate,scale,rotate,border-radius,mask-position;transition-duration:calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));transition-timing-function:var(--bl-motion-easing, ease);transition-delay:calc((var(--bl-motion-delay) + var(--bl-motion-wait, 0ms)) * var(--bl-motion-on, 1))}[data-bl-theme-switching] .bl-animated{transition:none!important}}
 /*end*/
 
 /*needs:bl-animates-colors*/@media(prefers-reduced-motion:no-preference){.bl-animates-colors{--bl-motion-delay: 0ms;transition-property:color,background-color,border-color,outline-color,fill,stroke;transition-duration:calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));transition-timing-function:var(--bl-motion-easing, ease);transition-delay:calc((var(--bl-motion-delay) + var(--bl-motion-wait, 0ms)) * var(--bl-motion-on, 1))}[data-bl-theme-switching] .bl-animates-colors{transition:none!important}}
 /*end*/
 
-/*needs:bl-animated,bl-animates-colors*/@media(prefers-reduced-motion:no-preference){.bl-animated.bl-animates-colors{transition-property:opacity,transform,translate,scale,rotate,mask-position,color,background-color,border-color,outline-color,fill,stroke}}
+/*needs:bl-animated,bl-animates-colors*/@media(prefers-reduced-motion:no-preference){.bl-animated.bl-animates-colors{transition-property:opacity,transform,translate,scale,rotate,border-radius,mask-position,color,background-color,border-color,outline-color,fill,stroke}}
 /*end*/
 
 /*needs:bl-error-boundary*/.bl-error-fallback{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;padding:20px;gap:12px;text-align:center}

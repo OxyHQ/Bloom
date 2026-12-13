@@ -1,6 +1,6 @@
 ---
 title: Carousel
-description: BloomUI's Carousel — the item in front in the middle, its neighbours peeking in dimmed at the sides, every item sliding to its new place when the one in front changes; on the web, Android and iOS from one source.
+description: BloomUI's Carousel — the item in front in the middle, its neighbours peeking in dimmed at the sides, every item sliding to its new place when the one in front changes; or a drum of full-bleed pictures turning by themselves; on the web, Android and iOS from one source.
 order: 99
 ---
 
@@ -31,7 +31,9 @@ Carousel(
 
 - `ids`: the items' ids, in order, each unique; they keep an item the same view as it slides.
 - `index`: the item in front. What moves it (a timer, the D-pad, a swipe) is the app's.
-- `step`: how far apart two items' middles are, in points: the widest item and the room between two.
+- `step`: how far apart two items' middles are, in points: the widest item and the room between two (0 by default; the drum takes none).
+- `style`: `.peek` (this, the default) or `.drum` (below).
+- `autoplay`: every how many milliseconds a drum turns by itself; none by default.
 - `item`: one item, by its index in `ids`.
 
 Drawn: the item in front, the one before it and the two after it (`carouselSlot(_:index:count:)`, a plain function: -1, 0, 1, 2, none
@@ -40,4 +42,35 @@ for the rest). The neighbours are at `CAROUSEL_DIM` (30 %). The carousel is as w
 On Android the slide is `bloomMotion`'s: an `.offset` under an `.animation(timing, value)` moves to its new place on the timing, with
 the view's opacity, in its one layer; the DOM transitions its `translate`, SwiftUI animates its offset.
 
-Held by `ui/Tests/CarouselTests` (the slots, going round, a short carousel) and the native golden `offset_motion`.
+## The drum
+
+`style: .drum` draws one picture at a time, full bleed, and turns to the next on a drum: a sign-in panel's photos. With `autoplay`
+(milliseconds) it turns by itself, from `index`, while it is on screen; with the system's motion reduced
+(`@Environment(\.accessibilityReduceMotion)`) it holds the picture it starts on.
+
+```swift
+import Carousel
+
+Carousel(
+  ids: photos,
+  index: 0,
+  style: .drum,
+  autoplay: 3200.0,
+  item: { i in Image(photos[i]).contentFit(.cover).accessibilityHidden() },
+)
+```
+
+Each turn is four beats, on the standard ease-in-out `(0.4, 0, 0.2, 1)`: at rest the picture fills the carousel; it shrinks into a card
+(0.82, the `2xl` corners, 450 ms) and holds (200 ms); it slides left one width (700 ms) while the next rides in beside it already
+card-sized (0.8); the next grows back to full bleed (500 ms). The travel is in depth: a card that leaves or waits is pushed back on the
+drum (a perspective of 850 points and a depth of 220, drawn as the scale `850 / (850 + 220)` the push-back projects to) and turned 48°
+on it (`.rotation3DEffect`). Only the pictures moving in a beat move; the one that left goes to the back of the queue at once. Dots on
+the picture follow the one in front: 6 points, the one in front 20 wide at 90 %, the rest at 45 %, over 500 ms.
+
+The poses are a plain function, `drumPose(_ position:, _ phase:)` (0 the picture in front, 1 the next; `DrumPhase` `.rest`, `.shrink`,
+`.slide`, `.enter`), with `drumNext`, `drumWait(_:interval:)`, `drumBeat` and `drumMoves`; the carousel's width is its own
+(`.onLayout`), so an app measures nothing. Its scale, corners, offset and turn move under one `.animation`: the DOM transitions them,
+Android draws them in `bloomMotion`'s one layer (the corners as its clip shape), SwiftUI animates them.
+
+Held by `ui/Tests/CarouselTests` (the slots, going round, a short carousel; the drum's poses, beats and moves) and the native goldens
+`offset_motion` and `card_motion`.

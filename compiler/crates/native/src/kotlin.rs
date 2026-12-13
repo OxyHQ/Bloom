@@ -7782,6 +7782,12 @@ impl<'a> Emitter<'a> {
                 }
                 // Under a timing, the offset is the motion's too: it transitions as the opacity does.
                 "offset" if motion.is_some() && chain.mods.iter().any(|(n, _)| *n == "animation") => {}
+                // So are its scale and its corners (one radius): they move on the timing in the motion's layer (`motion_modifier`).
+                "scale" if motion.is_some() && chain.mods.iter().any(|(n, _)| *n == "animation") => {}
+                "corner"
+                    if call.args.len() == 1
+                        && motion.is_some()
+                        && chain.mods.iter().any(|(n, _)| *n == "animation") => {}
                 // The view a matched sheet unfolds: the DOM grows it alone from the control's; Android's sheet unfolds whole for now.
                 "matchedGeometry" => {}
                 // `.sharedElement(id)`: the same view on two screens of a stack moves between them (`SharedElements.kt`), from the
@@ -10529,8 +10535,34 @@ impl<'a> Emitter<'a> {
                     }
                 }
             }
+            // `.scale(s)` under it: drawn scaled about its centre, as `.scale` is, and scaled to a new size on the timing.
+            if let Some((_, call)) = mods.iter().rev().find(|(name, _)| *name == "scale") {
+                let scaled = self.layout_modifier("", "scale", call);
+                match scaled.strip_prefix(".bloomScale(").and_then(|rest| rest.strip_suffix(')')) {
+                    Some(inner) => args.push(format!("scale = {inner}")),
+                    None => {
+                        self.unsupported(
+                            call.callee.span,
+                            "a `.scale` under an `.animation` that is not a factor",
+                        );
+                    }
+                }
+            }
+            // `.corner(r)` under it: the view clipped to its rounded shape in the motion's layer, the radius moving on the timing
+            // (SwiftUI animates its clip shape's radius, the DOM transitions its `border-radius`).
+            if let Some((_, call)) = mods.iter().rev().find(|(name, _)| *name == "corner") {
+                match call.args.as_slice() {
+                    [a] if a.label.is_none() => {
+                        let radius = self.token_or_expr("", "corner", &a.value);
+                        args.push(format!("corner = {radius}"));
+                    }
+                    _ => {
+                        self.unsupported(call.callee.span, "a `.corner` with a side under an `.animation`");
+                    }
+                }
+            }
             for (name, call) in mods {
-                if matches!(*name, "rotation" | "rotationEffect" | "scale") {
+                if matches!(*name, "rotation" | "rotationEffect") {
                     self.unsupported(
                         call.callee.span,
                         format!("`.{name}` under an `.animation` (Compose plays the opacity and the size of a timing)"),
