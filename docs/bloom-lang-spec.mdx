@@ -20,49 +20,52 @@ implements, "phase 1+" what is specified but not built yet.
 ## 1. A taste
 
 ```bloom
-import { useTranslation } from "react-i18next"
-
 enum Load<T> {
-  loading
-  failed(message: String)
-  ready(T)
+  case loading
+  case failed(message: String)
+  case ready(T)
 }
 
-struct Draft {
-  text: String = ""
-  sensitive: Bool = false
+public struct Draft {
+  public var text: String = ""
+  public var sensitive: Bool = false
 }
 
-pub view Composer(maxLength: Int = 500, onSend: async (Draft) -> Result<Unit, String>) {
-  let { t } = useTranslation()
-  @state draft = Draft()
-  @state sending = false
+public struct Composer: View {
+  public var maxLength: Int = 500
+  public let onSend: (Draft) async -> Result<Bool, String>
 
-  let left = maxLength - draft.text.count          // derived, recomputed only when draft changes
-  let canSend = !sending && left >= 0 && !draft.text.isEmpty
+  @State private var draft = Draft()
+  @State private var sending = false
+  @State private var failure: String? = none
 
-  async fn send() {
+  // Derived: computed again each time the body reads it.
+  private func left() -> Int { maxLength - draft.text.count }
+  private func canSend() -> Bool { !sending && left() >= 0 && !draft.text.isEmpty }
+
+  private func send() async {
     sending = true
-    match await onSend(draft) {
-      case .ok(_) => draft = Draft()
-      case .err(message) => toast(message, type: "error")
+    switch await onSend(draft) {
+    case .success(_): draft = Draft()
+    case .failure(let message): failure = message
     }
     sending = false
   }
 
-  body {
-    VStack {
-      TextField($draft.text, t("compose.placeholder"))
-      HStack {
-        Toggle($draft.sensitive).label(t("compose.sensitive"))
+  public var body: some View {
+    VStack(spacing: .md) {
+      TextField($draft.text, String(localized: "compose.placeholder"))
+      HStack(spacing: .sm) {
+        Toggle($draft.sensitive).label(String(localized: "compose.sensitive"))
         Spacer()
-        Text("${left}").foreground(left < 0 ? "error" : "muted")
-        Button(Text(t("compose.send"))).disabled(!canSend).onPress { await send() }
+        Text("\(left())").foregroundStyle(left() < 0 ? .destructive : .muted)
+        Button(String(localized: "compose.send"))
+          .disabled(!canSend())
+          .onPress { await send() }
       }
-      .spacing("sm")
+      if let failure { Text(failure).foregroundStyle(.destructive) }
     }
-    .spacing("md")
-    .padding("lg")
+    .padding(.lg)
   }
 }
 ```
@@ -1991,19 +1994,21 @@ so a wrong path is a compile error.
   early (an idle moment, a hover); its argument is a lazy view (B0613).
   `Deferred(after: preloadTagField()) { … } placeholder: { … }` also keeps the placeholder until that
   pending value (a TS promise or a Bloom `async` call, started once per mount) has settled, a
-  rejection included; anything else is B0614. On TS each name is one
-  `lazyView(() => import("./ComposeScreen").then((m) => m.ComposeScreen))` (a plain `import()`,
-  no catch handler; the load is memoised and shared with `preload`, a failed one retried), so
-  the module is a chunk of its own on the web; `Deferred` is React's `Suspense` (the runtime's
-  `DeferredAfter` with `after:`). On Kotlin one APK holds every view: the call is static,
-  `Deferred` draws its content (once `after:`'s async call is done, run in a `LaunchedEffect`)
-  and `preload` does nothing. In a directory module a lazy import of a sibling file stays an
+  rejection included; anything else is B0614. On the web each name is a lazy view whose module
+  is a chunk of its own, loaded once (shared with `preload`, a failed load retried), and
+  `Deferred` draws its placeholder until each lazy view of its content has loaded, then the content
+  in its place, in the same frame when they are loaded already (the DOM runtime's `$deferred`,
+  `runtime/web/src/route-views.ts`); `Deferred(after:)` is not drawn there yet (B0960). Android
+  and iOS build one binary that holds every view: the call is static, `Deferred` draws its content
+  at once (with `after:`, once the async call is done: a `LaunchedEffect` on Android, a `.task` on
+  iOS) and `preload` does nothing. A `Deferred`'s modifiers (`.frame`, `.padding`, every universal
+  one) apply to what it draws on every runtime: the DOM's wrapper carries them, Android puts them
+  on a box around its content, SwiftUI on the view. In a directory module a lazy import of a sibling file stays an
   import (of that `.bloom` file). A view of another module is named by its module,
   `import lazy { PostInsightsSheet } from "Insights"` (the module as `import Insights` names it, so
   a dependency of the importer's), and imported lazily from the file that declares it public; a
   name the module does not declare public is B0611. So a root's sheets and dialogs leave the
-  first page's chunk. The DOM renderer does not draw a lazy view yet (B0960). `lazy { import(…) }`
-  below is the TS interop form it replaces.
+  first page's chunk. `lazy { import(…) }` below is the TS interop form it replaces.
 - **Platform files (2.0):** in a directory module, `X.native.bloom`, `X.ios.bloom`,
   `X.android.bloom` and `X.web.bloom` (and `X.bloom` beside them) are alternatives, one compiled
   per platform as Metro picks them, not siblings: they declare the same names without B0807. The
@@ -2277,7 +2282,9 @@ copy it), so a `var` or `@state` holding one is assigned as any other value
 `String(localized:)` and `Text("key")` in a view look the key up in the locale the view read
 with `useLocalization()`, a hook the compiler adds to the view (`const bloom$locale =
 useLocalization()`) and passes to each lookup (`locale:`). The strings are then memoised on the
-locale, so `Locale.prefer` re-draws a mounted view in the new language. A plural lookup with
+locale, so `Locale.prefer` re-draws a mounted view in the new language. A lookup that gives its
+own locale (`String(localized: "key", locale: chosen)`, an app's own language setting) is shown in
+that one: the view's is not added beside it. A plural lookup with
 a count of exactly 0 takes the catalog's `zero` form where it has one, in every language (as
 i18next's `_zero`), before the CLDR category.
 
