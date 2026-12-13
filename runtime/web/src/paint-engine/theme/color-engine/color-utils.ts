@@ -32,6 +32,9 @@ export function argbFromRgb(red: number, green: number, blue: number): number {
 export function argbFromLinrgb(linrgb: [number, number, number]): number {
   return argbFromRgb(delinearized(linrgb[0]), delinearized(linrgb[1]), delinearized(linrgb[2]));
 }
+export function alphaFromArgb(argb: number): number {
+  return (argb >> 24) & 255;
+}
 export function redFromArgb(argb: number): number {
   return (argb >> 16) & 255;
 }
@@ -55,6 +58,34 @@ export function hexFromArgb(argb: number): string {
   const g = greenFromArgb(argb).toString(16).padStart(2, '0');
   const b = blueFromArgb(argb).toString(16).padStart(2, '0');
   return `#${r}${g}${b}`;
+}
+
+/** L*a*b* → ARGB. */
+export function argbFromLab(l: number, a: number, b: number): number {
+  const wp = WHITE_POINT_D65;
+  const fy = (l + 16.0) / 116.0;
+  const fx = a / 500.0 + fy;
+  const fz = fy - b / 200.0;
+  const x = labInvf(fx) * wp[0];
+  const y = labInvf(fy) * wp[1];
+  const z = labInvf(fz) * wp[2];
+  return argbFromXyz(x, y, z);
+}
+
+/** ARGB → L*a*b*. */
+export function labFromArgb(argb: number): [number, number, number] {
+  const linearR = linearized(redFromArgb(argb));
+  const linearG = linearized(greenFromArgb(argb));
+  const linearB = linearized(blueFromArgb(argb));
+  const m = SRGB_TO_XYZ;
+  const x = m[0][0] * linearR + m[0][1] * linearG + m[0][2] * linearB;
+  const y = m[1][0] * linearR + m[1][1] * linearG + m[1][2] * linearB;
+  const z = m[2][0] * linearR + m[2][1] * linearG + m[2][2] * linearB;
+  const wp = WHITE_POINT_D65;
+  const fx = labF(x / wp[0]);
+  const fy = labF(y / wp[1]);
+  const fz = labF(z / wp[2]);
+  return [116.0 * fy - 16, 500.0 * (fx - fy), 200.0 * (fy - fz)];
 }
 
 /** XYZ → ARGB. */

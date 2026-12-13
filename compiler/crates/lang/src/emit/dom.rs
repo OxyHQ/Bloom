@@ -376,6 +376,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "contrast",
     // A colour's palette, solved where it was saved: the view draws it on its first frame (`theme.ts`).
     "colorPalette",
+    // A picture's colour: the seed the engine finds in it (`image-seed.ts`).
+    "imageSeed",
     // A node's own.
     "title",
     "description",

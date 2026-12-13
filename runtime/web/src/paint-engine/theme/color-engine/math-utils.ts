@@ -27,10 +27,21 @@ export function clampDouble(min: number, max: number, input: number): number {
   return input < min ? min : input > max ? max : input;
 }
 
+/** Wrap a degree measure into `[0, 360)` as an integer. */
+export function sanitizeDegreesInt(degrees: number): number {
+  degrees = degrees % 360;
+  return degrees < 0 ? degrees + 360 : degrees;
+}
+
 /** Wrap a degree measure into `[0, 360)` as a float. */
 export function sanitizeDegreesDouble(degrees: number): number {
   degrees = degrees % 360.0;
   return degrees < 0 ? degrees + 360.0 : degrees;
+}
+
+/** Shortest angular distance (degrees) between two hues. */
+export function differenceDegrees(a: number, b: number): number {
+  return 180.0 - Math.abs(Math.abs(a - b) - 180.0);
 }
 
 /** Multiply a 1×3 row vector by a 3×3 matrix. */

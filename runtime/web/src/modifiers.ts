@@ -11,6 +11,7 @@ import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar'
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
 import { registerSharedElement } from './shared-element';
 import { bind, el, element, heighten, insert, widen, type Child, type Node } from './core';
+import { imageSeed, knownImageSeed } from './image-seed';
 import type { BloomElement, DialogAnchor } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
 import { disable, ownCall, stopInherited } from './environment';
@@ -2016,6 +2017,32 @@ export function m$colorPreset(node: Node, preset: Value<string | null | undefine
 
 export function m$seed(node: Node, seed: Value<string | null | undefined>): BloomElement {
   return recipePart(node, 'seed', seed);
+}
+
+/**
+ * `.imageSeed(url)`: the view's colour is the one Bloom's engine finds in this picture (an avatar, a banner, a post's media): its best seed,
+ * from which the whole theme is made as from any seed colour (`image-seed.ts`). A picture read before is drawn on the view's first frame;
+ * until a new one is read, or when it cannot be (none, a failed picture, another origin's that does not allow it), the colour around the
+ * view stays.
+ */
+export function m$imageSeed(node: Node, url: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  startClaim(e);
+  let asked = 0;
+  const give = (seed: string | undefined) => {
+    scopeTo(e, (target) => setColour(target, 'seed', seed));
+    claimColour(e, 'seed', seed);
+  };
+  bind(url, (value) => {
+    const mine = ++asked;
+    if (!value) return give(undefined);
+    const known = knownImageSeed(value);
+    if (known) return give(known);
+    void imageSeed(value).then((seed) => {
+      if (mine === asked && seed) give(seed);
+    });
+  });
+  return e;
 }
 
 /**

@@ -675,7 +675,7 @@ impl Emitter<'_> {
                 mods.swap(i - 1, i);
             }
         }
-        // The colour modifiers (`.colorPreset`, `.seed`, `.secondarySeed`, `.tertiarySeed`, `.colorVariant`, `.contrast`, `.colorScope`) are one recipe and one
+        // The colour modifiers (`.colorPreset`, `.seed`, `.secondarySeed`, `.tertiarySeed`, `.colorVariant`, `.contrast`, `.colorScope`, `.imageSeed`) are one recipe and one
         // scheme: one `.bloomColorScope(…)` at the first of them, whatever the order they are written in (as Kotlin's `ColorScope` is one).
         let mut colour: Vec<(usize, String)> = Vec::new();
         let mut colour_at: Option<usize> = None;
@@ -1695,6 +1695,7 @@ fn colour_param(modifier: &str) -> Option<(usize, &'static str)> {
         "colorVariant" => (4, "variant"),
         "contrast" => (5, "contrast"),
         "colorScope" => (6, "scheme"),
+        "imageSeed" => (7, "imageSeed"),
         _ => return None,
     })
 }

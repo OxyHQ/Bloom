@@ -101,6 +101,24 @@ fn a_recipe_pins_accents_a_variant_and_a_contrast() {
     }
 }
 
+/// A picture's colour (`.imageSeed(url)`): the scope's own parameter, which the runtime's `ColorScope` reads (the picture through the image
+/// pipeline, its seed by the engine's quantizer and score) and gives as the seed, once the picture is read.
+#[test]
+fn a_picture_is_a_seed() {
+    let source = "public struct Card: View {\n  public var body: some View {\n    Text(\"x\").imageSeed(\"https://cloud.oxy.so/banner.webp\").colorScope(.dark)\n  }\n}\n";
+    let text = emit("picture", source);
+    assert!(text.contains("imageSeed = \"https://cloud.oxy.so/banner.webp\""), "{text}");
+    let tokens = kotlin("Tokens.kt");
+    for needed in [
+        "imageSeed: String? = null,",
+        "val ownSeed = seed ?: pictured",
+        "fun seedHexFromImagePixels(pixels: List<Long>): String {",
+        "ImagePipeline.load(context, url, IMAGE_SEED_SAMPLE, IMAGE_SEED_SAMPLE)",
+    ] {
+        assert!(tokens.contains(needed), "Tokens.kt lacks `{needed}`");
+    }
+}
+
 /// The page colour, `.screenBackground(.page)`: the runtime's `Colors.page` (the theme's background in the light scheme, its card in the dark one,
 /// the background again on a TV), one rule for every app.
 #[test]

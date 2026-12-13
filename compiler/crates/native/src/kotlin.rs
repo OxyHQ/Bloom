@@ -8137,11 +8137,11 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 "colorPreset" | "seed" | "colorScope" | "secondarySeed" | "tertiarySeed" | "colorVariant"
-                | "contrast"
+                | "contrast" | "imageSeed"
                     if let [a] = call.args.as_slice() =>
                 {
                     let value = match *name {
-                        "seed" | "secondarySeed" | "tertiarySeed" => self.expr(&a.value),
+                        "seed" | "secondarySeed" | "tertiarySeed" | "imageSeed" => self.expr(&a.value),
                         // The engine's contrast level is a `Double`; a whole number written as one is an integer.
                         "contrast" => format!("({})?.toDouble()", self.expr(&a.value)),
                         _ => self.token_or_expr(chain.name, name, &a.value),
