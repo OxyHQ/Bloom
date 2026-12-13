@@ -401,7 +401,7 @@ Text and icon colour for this view and everything inside it; a role, or a role a
 
 ### `font`
 
-A ramp step or a size rung; or a face, which keeps the size: `mono`, Bloom's monospaced face, or `display`, the face of Bloom's big ramp steps, for a numeric size (`.font('96').font('display')`).
+A ramp step or a size rung; or a face, which keeps the size: `mono`, Bloom's monospaced face, or `display`, the face of Bloom's big ramp steps, for a numeric size (`.font('96').font('display')`). On a `TextField` or a `TextEditor` it sets the words typed and the placeholder (`.font('24').font('mono')`: a code typed into a box of its own).
 
 - Category: `text`, a text trait, inherited by the text inside, as SwiftUI's environment text style is
 - Parameters: [font](bloom-language-tokens.mdx#font)
@@ -1571,7 +1571,7 @@ How its lines align: `start` and `end` follow the reading direction; `left` and 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [textAlign](bloom-language-tokens.mdx#textalign)
 - Signature: `.textAlign(_ value: TextAlign)`
-- Taken by: [text](bloom-language-nodes.mdx#text)
+- Taken by: [text](bloom-language-nodes.mdx#text), [textField](bloom-language-nodes.mdx#textfield), [textEditor](bloom-language-nodes.mdx#texteditor)
 - `textAlign` tokens: `'start'`, `'center'`, `'end'`, `'justify'`, `'left'`, `'right'`
 
 ### `italic`

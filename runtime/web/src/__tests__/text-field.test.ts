@@ -17,6 +17,7 @@ import {
   m$editable,
   m$floatingLabel,
   m$focused,
+  m$font,
   m$inputMode,
   m$invalid,
   m$keyboard,
@@ -459,4 +460,31 @@ test("a text editor's .foregroundStyle, .textAlign and .textShadow reach the wor
   expect(editor.style.getPropertyValue('--bl-tf-shadow')).toBe('0 1px 2px rgb(0 0 0 / 0.8)');
   expect(STYLESHEET).toContain('text-align:var(--bl-tf-align, start)');
   expect(STYLESHEET).toContain('text-shadow:var(--bl-tf-shadow, none)');
+});
+
+// A code typed into a box of its own (Oxy's device approval): the field's `.font` sets the words typed in its size and face over the
+// size's own 14, and `.textAlign(.center)` centres them between equal insets.
+test("a text field's .font and .textAlign reach the words typed in it", () => {
+  const field = placed(
+    m$textAlign(m$font(m$font(TextField(text(), 'Code'), '24'), 'mono'), 'center'),
+  );
+  expect(field.style.getPropertyValue('--bl-tf-text-size')).toBe('24px');
+  expect(field.style.getPropertyValue('--bl-tf-text-leading')).toBe('normal');
+  expect(field.style.getPropertyValue('--bl-text-face')).toBe('var(--bloom-font-mono)');
+  expect(field.style.getPropertyValue('--bl-tf-align')).toBe('center');
+  expect(field.dataset.blTfAlign).toBe('center');
+  // The size rules take the field's size where it has one, their own else; the input reads the face and the alignment.
+  expect(STYLESHEET).toContain(
+    '.bl-tf-md>.bl-tf-input{height:36px;font-size:var(--bl-tf-text-size,14px);line-height:var(--bl-tf-text-leading,20px)',
+  );
+  expect(STYLESHEET).toContain('font-family:var(--bl-text-face, inherit)');
+  expect(STYLESHEET).toContain(
+    '.bl-tf:is([data-bl-tf-align=center],[data-bl-tf-align=end],[data-bl-tf-align=right])>input.bl-tf-input{padding-inline-end:var(--bl-tf-inset)}',
+  );
+  // A ramp step is the step's size and line.
+  const titled = placed(m$font(TextField(text(), 'Title'), 'title-2'));
+  expect(titled.style.getPropertyValue('--bl-tf-text-size')).toBe('var(--bl-ramp-size)');
+  expect(titled.style.getPropertyValue('--bl-tf-text-leading')).toBe('var(--bl-ramp-leading)');
+  // A field with no `.font` keeps its own size.
+  expect(placed(TextField(text(), 'Plain')).style.getPropertyValue('--bl-tf-text-size')).toBe('');
 });

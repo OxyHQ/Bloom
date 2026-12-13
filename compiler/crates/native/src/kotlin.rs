@@ -11809,8 +11809,9 @@ impl<'a> Emitter<'a> {
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
-            // A text editor's `.font`s are one style as a text's are (a size and a face: `.font("28").font(.mono)`).
-            if matches!(node, "Text" | "TextEditor") && *name == "font" {
+            // A text editor's and a text field's `.font`s are one style as a text's are (a size and a face: `.font("28").font(.mono)`),
+            // the words typed in them.
+            if matches!(node, "Text" | "TextEditor" | "TextField" | "SecureField") && *name == "font" {
                 if font_at.is_none() {
                     font_at = Some(args.len());
                     args.push(String::new());
