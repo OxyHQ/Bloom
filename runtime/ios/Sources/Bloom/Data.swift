@@ -528,35 +528,7 @@ public func useSource<T>(_ source: Source<T>) -> [T] {
 
 // MARK: - Mutation
 
-/// A change shown at once (`optimistic`, on `@Model` stores) and settled by `perform`: when it
-/// throws, the optimistic change is rolled back.
-public struct Mutation<Input: Sendable, Output: Sendable>: Sendable {
-  public let name: String
-  private let optimistic: (@Sendable (Input) -> Void)?
-  private let perform: @Sendable (Input) async throws -> Output
-
-  public static func make(
-    _ name: String,
-    optimistic: (@Sendable (Input) -> Void)? = nil,
-    _ perform: @escaping @Sendable (Input) async throws -> Output
-  ) -> Mutation<Input, Output> {
-    Mutation(name: name, optimistic: optimistic, perform: perform)
-  }
-
-  /// Runs the mutation: its result, or `none` when it failed (and was rolled back).
-  public func run(_ input: Input) async -> Output? {
-    let layer = MutationLayer()
-    if let optimistic { MutationLayer.$current.withValue(layer) { optimistic(input) } }
-    do {
-      let out = try await perform(input)
-      layer.commit()
-      return out
-    } catch {
-      layer.drop()
-      return nil
-    }
-  }
-}
+// `Mutation` and `QueryCache`, the cache's change sent to the server, are Query.swift's.
 
 // MARK: - Realtime
 
