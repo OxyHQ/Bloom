@@ -397,6 +397,11 @@ export function m$aspectRatio(node: Node, value: Value<number>): BloomElement {
   if (e.classList.contains('bl-fill-h') && !e.classList.contains('bl-fill-w')) {
     e.classList.remove('bl-wide');
     e.classList.add('bl-w');
+  } else if (!e.classList.contains('bl-fill-h')) {
+    // Its width says its height, a height of its own as `.frame(height:)` gives (`bl-own-h`): a child that fills the height (a picture over
+    // it) no longer makes it tall, so it never grows into a taller card's room (a card beside one with an author row) past its ratio.
+    e.classList.remove('bl-tall');
+    e.classList.add('bl-own-h');
   }
   return e;
 }
