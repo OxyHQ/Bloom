@@ -567,8 +567,7 @@ test('a kept page the origin no longer lets the edge keep is dropped once it is 
   origin(() => {
     served += 1;
     // The first answer may be kept; the release after it answers the same address `no-cache`.
-    const control =
-      served === 1 ? 'public, s-maxage=300, stale-while-revalidate=3600' : 'no-cache';
+    const control = served === 1 ? 'public, s-maxage=300, stale-while-revalidate=3600' : 'no-cache';
     return parts(
       { document: 'page', head: `<title>v${served}</title>` },
       { headers: { 'cache-control': control } },
