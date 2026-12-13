@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -110,10 +111,17 @@ fun Modifier.bloomDefaultFocus(enabled: Boolean = true): Modifier = if (!enabled
   this.focusRequester(requester).then(DefaultFocusElement(link))
 }
 
-/** A screen of a stack as the focus sees it: whether it is in front, and whether the focus is in it. */
+/** A screen of a stack as the focus sees it: whether it is in front, whether the focus is in it, and how many focusable views joined it. */
 internal class ScreenFocusState {
   var inFront = false
   var holds = false
+  /** Counts each focusable view drawn in the screen (`join`), in snapshot state: a screen waiting for one to take the focus reads it. */
+  var joined by mutableStateOf(0)
+    private set
+
+  fun join() {
+    joined += 1
+  }
 }
 
 /** The screen of a stack a view is drawn in; none outside a stack. */
@@ -121,8 +129,8 @@ internal val LocalScreenFocus = androidx.compose.runtime.staticCompositionLocalO
 
 /**
  * A screen of a navigation stack as one focus section (the stack's layers): when it comes back in front (Back took the screen over it
- * away) while keys drive the app, the focus goes back to the view in it that had it, as it left. A screen pushed in front starts where
- * its `.defaultFocus()` says. [state] is what its views read of it ([LocalScreenFocus]).
+ * away) while keys drive the app, the focus goes back to the view in it that had it, as it left. A screen in front always has the focus:
+ * where its `.defaultFocus()` says, else its first view, as soon as it has one. [state] is what its views read of it ([LocalScreenFocus]).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 internal fun Modifier.screenFocus(inFront: Boolean, state: ScreenFocusState): Modifier = composed {
@@ -130,16 +138,35 @@ internal fun Modifier.screenFocus(inFront: Boolean, state: ScreenFocusState): Mo
   val requester = remember { FocusRequester() }
   val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
   val was = remember { booleanArrayOf(inFront) }
-  LaunchedEffect(inFront) {
+  LaunchedEffect(inFront, keys) {
     val back = inFront && !was[0]
     was[0] = inFront
-    if (!back || !keys) return@LaunchedEffect
+    if (!inFront || !keys) return@LaunchedEffect
     // A frame later the screen is placed again (a covered layer is not), so its views can take the focus.
     withFrameNanos {}
-    runCatching { requester.requestFocus() }
+    if (back) {
+      runCatching { requester.requestFocus() }
+      return@LaunchedEffect
+    }
+    // A screen in front always has the focus: its `.defaultFocus()` takes it when it can (a frame to start), else the screen enters at
+    // its first view; with none yet (its views still read: a channel's grid), as soon as a focusable view joins it, laid out.
+    withFrameNanos {}
+    while (!state.holds) {
+      BloomFocusStart.taking = true
+      try {
+        runCatching { requester.requestFocus() }
+      } finally {
+        BloomFocusStart.taking = false
+      }
+      if (state.holds) break
+      val joined = state.joined
+      androidx.compose.runtime.snapshotFlow { state.joined }.first { it != joined }
+      withFrameNanos {}
+    }
   }
   this.focusRequester(requester).onFocusChanged { state.holds = it.hasFocus }.focusRestorer().focusGroup()
 }
+
 
 /** `.onMoveCommand`'s value: the D-pad's or the arrow keys' four directions (SwiftUI's `MoveCommandDirection`, the spec's set). */
 enum class MoveCommandDirection { up, down, left, right }
@@ -320,6 +347,11 @@ private data class FocusLookElement(val corner: Dp, val cornerSide: CornerSide, 
 
 private class FocusLookNode(var corner: Dp, var cornerSide: CornerSide, var ring: Color) :
   Modifier.Node(), FocusEventModifierNode, LayoutModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {
+  // A focusable view drawn in a screen: the screen, if it waits for one to take the focus, takes it now.
+  override fun onAttach() {
+    currentValueOf(LocalScreenFocus)?.join()
+  }
+
   /** 0 at rest, 1 focused: the growth and the ring's opacity, on the `select` spring. */
   private val shown = Animatable(0f)
   private var focused by mutableStateOf(false)
