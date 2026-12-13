@@ -1,0 +1,30 @@
+// MediaParts: the width a media card takes in a row that scrolls sideways (a `MediaShelf`), by what it shows, one table for every app,
+// so a shelf of clips, of videos or of titles is the same width wherever it is drawn: a phone's, then a window wide enough or driven by a
+// fine pointer (`Viewport`'s `regular` or `wide`).
+//
+//     MediaShelf(title: "Clips") {
+//       for clip in clips { ClipCard(clip).frame(width: mediaCardWidth(.clip)).id(clip.id) }
+//     }
+
+/// What a card on a shelf shows, which sets its width.
+public enum MediaCardWidth: Equatable {
+  /// A tall clip (9:16): 138, then 164.
+  case clip
+  /// A wide video with its words under it (16:9, YouTube's "Continue watching"): 240, then 280.
+  case video
+  /// A title's portrait poster (2:3): 140, then 200.
+  case poster
+  /// A title's landscape card (16:9, a streaming row's): 240, then 300.
+  case title
+}
+
+/// The width of a `kind` card on a shelf, in points: a phone's, then a roomier window's.
+public func mediaCardWidth(_ kind: MediaCardWidth) -> Double {
+  let roomy = Viewport.shared.regular || Viewport.shared.wide
+  switch kind {
+  case .clip: return roomy ? 164.0 : 138.0
+  case .video: return roomy ? 280.0 : 240.0
+  case .poster: return roomy ? 200.0 : 140.0
+  case .title: return roomy ? 300.0 : 240.0
+  }
+}
