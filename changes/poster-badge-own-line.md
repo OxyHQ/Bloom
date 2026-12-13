@@ -4,6 +4,6 @@ bump: patch
 section: Fixed
 ---
 
-- `PosterBadge` (and `DurationBadge`) sets its own line: `xs` text on a 16 line, one line. With the face's own line its words sat off
-  the scrim's middle where that line is not even round them (Android lays an unset line out with the face's font padding), and the
-  scrim's height followed the face; a set line is centred round the words on the web, iOS and Android alike.
+- `PosterBadge` (and `DurationBadge`) centres its words in its scrim on the web, Android and iOS: its text's box is its capitals'
+  (`.textBoxTrim(.cap)`), padded `xs` all round. On the face's own line the words sat off the scrim's middle (the line's room above
+  the capitals is not its room below the baseline, and Android adds its font padding), and the scrim's height followed the face.

@@ -1,7 +1,7 @@
 // MediaParts: the parts every media page draws alike (a video's watch page, an episode's, a listing's).
 //
 // A video's length on its poster (YouTube's, Mention's `VideoPreviewCard`): `m:ss`, or `h:mm:ss` from an hour, white on a dark
-// scrim 4 by 2 round it, rounded `xs`. It sits over a picture, whatever the scheme, so its ink and its scrim are the picture's, never the theme's.
+// scrim `xs` round its capitals, rounded `xs`. It sits over a picture, whatever the scheme, so its ink and its scrim are the picture's, never the theme's.
 // The caller places it (a poster's `ZStack` at `.bottomTrailing`, its room from the corner the caller's padding).
 
 /// `formatDuration`: `m:ss`, or `h:mm:ss` from an hour (the standard library's `Duration.clockText`); a negative length is 0.
@@ -9,22 +9,22 @@ public func mediaDuration(_ seconds: Double) -> String {
   Duration(seconds: max(0.0, seconds)).clockText
 }
 
-/// A few words on a poster (its length, an age rating such as "18+", "Live"): white on a dark scrim 4 by 2 round them, rounded `xs`. It sits
+/// A few words on a poster (its length, an age rating such as "18+", "Live"): white on a dark scrim `xs` round them, rounded `xs`. It sits
 /// over a picture, so its ink and its scrim are the picture's, never the theme's; the caller places it (`.overlay(PosterBadge(…), .topTrailing)`).
-/// Its line is its own (`xs` text on a 16 line, one line): with the face's own line the words sat off the scrim's middle where that line is
-/// not even round them (Android's font padding), and the scrim's height changed with the face.
+/// Its box is its capitals' (`.textBoxTrim(.cap)`: from their top to the baseline), so the scrim's padding is even round the glyphs on every
+/// platform: on the face's own line the words sat off the scrim's middle (the line's room above the capitals is not the room below the
+/// baseline, and Android adds its font padding).
 public struct PosterBadge: View {
   public let text: String
 
   public var body: some View {
     Text(text)
       .font(.xs)
-      .leading("16px")
+      .textBoxTrim(.cap)
       .lineLimit(1)
       .weight(.semibold)
       .foregroundStyle(.white)
-      .padding(.horizontal, .xs)
-      .padding(.vertical, "2xs")
+      .padding(.xs)
       .background("black/80")
       .corner(.xs)
   }

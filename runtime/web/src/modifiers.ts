@@ -1095,6 +1095,20 @@ export function m$wordBreak(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
+/**
+ * `.textBoxTrim(.cap)`: the text's box from its capitals' top to its alphabetic baseline (`text-box: trim-both cap alphabetic`), so
+ * the padding round a one-line label (a badge, a pill) spaces its glyphs evenly; a browser without `text-box` keeps the line's box.
+ */
+export function m$textBoxTrim(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(
+    e,
+    v,
+    (edge): Css => (edge === 'cap' ? { 'text-box': 'trim-both cap alphabetic' } : {}),
+  );
+  return e;
+}
+
 /** `.lines(n)`: at most `n` lines, the last one ellipsized. */
 export function m$lines(node: Node, v: Value<number>): BloomElement {
   const e = element(node);

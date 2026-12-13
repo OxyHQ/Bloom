@@ -1247,6 +1247,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "textAlign") => "TextAlignment",
         (_, "textCase") => "TextCase",
         (_, "wordBreak") => "WordBreak",
+        (_, "textBoxTrim") => "TextBoxTrim",
         ("ChipRow", "contentInset" | "ringInset") => "Space",
         ("Tooltip", "side") => "TooltipSide",
         (_, "tracking") => "Tracking",

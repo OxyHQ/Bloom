@@ -4,6 +4,11 @@
 // above and below the glyphs).
 #if canImport(SwiftUI)
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 enum BloomLeading: Sendable, Equatable {
   case points(Double)
@@ -130,6 +135,19 @@ public struct BloomTextStyle: Sendable, Equatable {
     }
     let base = SwiftUI.Font.custom(postScriptName, size: size)
     return family == "Inter" || family == Self.monoFamily ? base.weight(Self.swiftWeight(weight)) : base
+  }
+
+  /// The face's cap height at the style's size, in points (`UIFont.capHeight`: how far a capital's flat top rises above the
+  /// baseline), for `.textBoxTrim(.cap)`; nil where the face is not loaded.
+  public var capHeight: Double? {
+    #if canImport(UIKit)
+    let face: UIFont? = family == Self.systemMonoFamily
+      ? UIFont.monospacedSystemFont(ofSize: CGFloat(size), weight: .regular) : UIFont(name: postScriptName, size: CGFloat(size))
+    #elseif canImport(AppKit)
+    let face: NSFont? = family == Self.systemMonoFamily
+      ? NSFont.monospacedSystemFont(ofSize: CGFloat(size), weight: .regular) : NSFont(name: postScriptName, size: CGFloat(size))
+    #endif
+    return face.map { Double($0.capHeight) }
   }
 
   static func swiftWeight(_ w: Int) -> SwiftUI.Font.Weight {

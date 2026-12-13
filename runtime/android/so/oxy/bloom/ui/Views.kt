@@ -1471,6 +1471,8 @@ fun Text(
   italic: Boolean = false,
   // `.wordBreak(.all)`: each line filled before it breaks, inside a word where it must.
   wordBreak: WordBreak? = null,
+  // `.textBoxTrim(.cap)`: the text's box from its capitals' top to its baseline (`capTrimmed`).
+  textBoxTrim: TextBoxTrim? = null,
   // `.contentTransition(.numeric, value)`: each change of the text rolls in (`RollingText`), up when `value` rose.
   contentTransition: ContentTransition? = null,
   contentTransitionValue: Any? = null,
@@ -1493,10 +1495,11 @@ fun Text(
     RollingText(textCase?.apply(text) ?: text, wholePx(style), contentTransition, contentTransitionValue, modifier.bloomLink(link), contentTransitionDuration, contentTransitionCurve)
     return
   }
+  val box = if (textBoxTrim != null) capTrimmed(wholePx(style)) else TextAtOwnHeight
   val drawn = @Composable {
     BasicText(
       textCase?.apply(text) ?: text,
-      modifier.bloomLink(link).then(TextAtOwnHeight),
+      modifier.bloomLink(link).then(box),
       style = wholePx(style),
       maxLines = lines?.toInt() ?: Int.MAX_VALUE,
       overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
@@ -1540,6 +1543,70 @@ private val TextAtOwnHeight = Modifier.layout { measurable, constraints ->
   layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
+/**
+ * `.textBoxTrim(.cap)`: the text's box from its first line's capitals' top to its last line's alphabetic baseline, CSS's
+ * `text-box: trim-both cap alphabetic`. The text is laid out at its own height ([TextAtOwnHeight]) and placed so that its first
+ * baseline sits the face's cap height ([capHeight]) below the box's top; the box ends at its last baseline. Both are where the
+ * text is drawn ([FirstBaseline], [LastBaseline]), so the face's own line, a set line height and Android's font padding above or
+ * below the glyphs are all outside the box, and the padding round it spaces the glyphs evenly. The glyphs outside it (a
+ * descender, an accent over a capital) draw over the padding, as on the web.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun capTrimmed(style: androidx.compose.ui.text.TextStyle): Modifier {
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val fonts = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+  val size = style.fontSize
+  if (!size.isSp) return TextAtOwnHeight
+  val px = with(density) { size.toPx() }
+  val cap = androidx.compose.runtime.remember(style, px, fonts) { capHeight(style, px, fonts) }
+  return androidx.compose.runtime.remember(cap) { capTrim(cap) }
+}
+
+/** The box of [capTrimmed] for a face whose capitals are [cap] pixels tall. */
+private fun capTrim(cap: Float): Modifier =
+  Modifier.layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+    val first = placeable[androidx.compose.ui.layout.FirstBaseline]
+    val last = placeable[androidx.compose.ui.layout.LastBaseline]
+    if (cap <= 0f || first == androidx.compose.ui.layout.AlignmentLine.Unspecified) {
+      return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+    val top = kotlin.math.round(first - cap).toInt()
+    val lines = if (last == androidx.compose.ui.layout.AlignmentLine.Unspecified) first else last
+    layout(
+      placeable.width,
+      (lines - top).coerceAtLeast(0),
+      mapOf<androidx.compose.ui.layout.AlignmentLine, Int>(androidx.compose.ui.layout.FirstBaseline to first - top, androidx.compose.ui.layout.LastBaseline to lines - top),
+    ) { placeable.place(0, -top) }
+  }
+
+/** The faces' cap heights, a few dozen at most, keyed as [faceLines] are. */
+private val capHeights = android.util.LruCache<FaceKey, Float>(64)
+
+/**
+ * The face's cap height at [px], in pixels: how far a capital's flat top ("H") rises above the baseline, as the face draws it
+ * (its outline's bounds, `Paint.getTextPath`, to a fraction of a pixel; 0 where the face has no outline for it).
+ */
+private fun capHeight(style: androidx.compose.ui.text.TextStyle, px: Float, fonts: androidx.compose.ui.text.font.FontFamily.Resolver): Float {
+  val key = FaceKey(style.fontFamily, style.fontWeight, style.fontStyle, px)
+  capHeights.get(key)?.let { return it }
+  val face = runCatching {
+    fonts.resolve(
+      style.fontFamily,
+      style.fontWeight ?: androidx.compose.ui.text.font.FontWeight.Normal,
+      style.fontStyle ?: androidx.compose.ui.text.font.FontStyle.Normal,
+      style.fontSynthesis ?: androidx.compose.ui.text.font.FontSynthesis.All,
+    ).value as? android.graphics.Typeface
+  }.getOrNull()
+  val paint = android.graphics.Paint().apply { typeface = face; textSize = px }
+  val outline = android.graphics.Path()
+  paint.getTextPath("H", 0, 1, 0f, 0f, outline)
+  val bounds = android.graphics.RectF()
+  @Suppress("DEPRECATION")
+  outline.computeBounds(bounds, true)
+  return (-bounds.top).coerceAtLeast(0f).also { capHeights.put(key, it) }
+}
+
 /** A `Text` of runs: one paragraph, wrapped and ellipsized as one, each run styled as it says. */
 @Composable @androidx.compose.ui.UiComposable
 fun Text(
@@ -1563,6 +1630,7 @@ fun Text(
   // `.italic()` on the whole text: every run in the face's italic.
   italic: Boolean = false,
   wordBreak: WordBreak? = null,
+  textBoxTrim: TextBoxTrim? = null,
   // `.selectable()`: the person can select and copy the runs (a line of code), Compose's selection, as a plain text's.
   selectable: Boolean = false,
 ) {
@@ -1606,10 +1674,11 @@ fun Text(
       }
     }
   }
+  val box = if (textBoxTrim != null) capTrimmed(wholePx(style)) else TextAtOwnHeight
   val drawn = @Composable {
     BasicText(
       text,
-      modifier.bloomLink(link).then(TextAtOwnHeight),
+      modifier.bloomLink(link).then(box),
       style = wholePx(style),
       maxLines = lines?.toInt() ?: Int.MAX_VALUE,
       overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
