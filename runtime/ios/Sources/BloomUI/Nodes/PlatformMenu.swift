@@ -28,6 +28,8 @@ public struct BloomPlatformMenu<Trigger: View, Rows: View>: View {
     }
     .menuIndicator(.hidden)
     .buttonStyle(.plain)
+    // A control: a row's press drawn over it lets its touch through (`NestedPress.swift`).
+    .bloomControlFrame()
   }
 
   /// `.menuWidth(…)`: the system menu sizes itself.

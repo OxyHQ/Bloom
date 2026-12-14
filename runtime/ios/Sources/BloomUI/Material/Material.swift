@@ -176,18 +176,22 @@ struct PressStyle<S: Shape>: ButtonStyle {
   let pressedFill: String?
   /// Bloom's state layer (`StateLayer`): a flat press on a view of the app's.
   var stateLayer = false
+  /// A press inside this one is held (`BloomPressScope`): the press is that control's, and this one does not look pressed.
+  var innerHeld = false
   @Environment(\.bloomPalette) private var palette
 
   func makeBody(configuration: Configuration) -> some View {
+    let pressed = configuration.isPressed && !innerHeld
     configuration.label
-      .modifier(MaterialPaint(material: material, shape: shape, pressed: configuration.isPressed))
+      .modifier(MaterialPaint(material: material, shape: shape, pressed: pressed))
       .background {
-        if let pressedFill, configuration.isPressed { shape.fill(palette.color(pressedFill)) }
+        if let pressedFill, pressed { shape.fill(palette.color(pressedFill)) }
       }
-      .modifier(StateLayer(on: stateLayer, pressed: configuration.isPressed, shape: shape))
-      .opacity(configuration.isPressed ? (pressedOpacity ?? 1) : 1)
+      .modifier(StateLayer(on: stateLayer, pressed: pressed, shape: shape))
+      .opacity(pressed ? (pressedOpacity ?? 1) : 1)
       .contentShape(shape)
-      .animation(MaterialTokens.press, value: configuration.isPressed)
+      .animation(MaterialTokens.press, value: pressed)
+      .modifier(BloomReportPress(pressed: configuration.isPressed))
   }
 }
 
@@ -252,16 +256,21 @@ struct PressHost<S: Shape, Label: View>: View {
       // The native Menu owns this hit target and VoiceOver element. Keep the Button's face.
       label.bloomMaterial(material, in: shape).contentShape(shape)
     } else {
-      SwiftUI.Button(action: {
-        presses += 1
-        action()
-      }) {
-        label
+      // The label's presses are inside this one (`BloomPressScope`): while one is held, this press draws no pressed look.
+      BloomPressScopeHost(label: label) { inner, innerHeld in
+        SwiftUI.Button(action: {
+          presses += 1
+          action()
+        }) {
+          inner
+        }
+        .buttonStyle(
+          PressStyle(
+            material: material, shape: shape, pressedOpacity: pressedOpacity, pressedFill: pressedFill, stateLayer: stateLayer,
+            innerHeld: innerHeld))
+        .bloomHaptic(haptic, trigger: presses)
       }
-      .buttonStyle(
-        PressStyle(
-          material: material, shape: shape, pressedOpacity: pressedOpacity, pressedFill: pressedFill, stateLayer: stateLayer))
-      .bloomHaptic(haptic, trigger: presses)
+      .bloomControlFrame()
     }
   }
 }

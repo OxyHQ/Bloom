@@ -295,9 +295,26 @@ public struct NavigationLink<R: Hashable, Label: View>: View {
   }
 
   public var body: some View {
-    SwiftUI.Button(action: { push(route) }) { label }
-      .buttonStyle(.plain)
-      .accessibilityAddTraits(.isLink)
+    // A control in the link's content (a row's Follow, its ⋯) is a press inside the link's (`BloomPressScope`): a tap on it is the
+    // control's, and the link neither pushes nor dims for it.
+    BloomPressScopeHost(label: label) { inner, innerHeld in
+      SwiftUI.Button(action: { push(route) }) { inner }
+        .buttonStyle(BloomLinkPress(innerHeld: innerHeld))
+    }
+    .accessibilityAddTraits(.isLink)
+    .bloomControlFrame()
+  }
+}
+
+/// `NavigationLink`'s press: the plain style's dimming while held (no paint of its own), none while a control inside it is held.
+private struct BloomLinkPress: ButtonStyle {
+  var innerHeld = false
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .opacity(configuration.isPressed && !innerHeld ? 0.75 : 1)
+      .contentShape(Rectangle())
+      .modifier(BloomReportPress(pressed: configuration.isPressed))
   }
 }
 

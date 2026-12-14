@@ -67,6 +67,16 @@ A control inside a pressable row (a row's Follow button, its ⋯ menu, an avatar
 and the row stays as it is while the pointer or the press is on the control, as the press itself is the control's
 ([the nested press](bloom-language-modifiers.mdx#onpress)). Moving off the control onto the rest of the row lights the row again.
 
+The rule, on every platform: a press on any control inside a row or card (a Button, a Chip, a `.link`, a toggle, a menu's trigger, any
+view with `.onPress` or `.onLongPress`) is that control's. The row's `.onPress`, its `.link`, a `NavigationLink` around it or a list
+row's press never runs for it: not for a tap, a hold, Enter or Space, and the row neither lights nor fades for it. A control that takes no
+press at that moment (disabled, or busy with `.loading`, as Follow is while its status is read or a follow is sent) is still the control
+the person pressed: it takes the press and does nothing with it. Each platform resolves it in one place: the web's `inner-press.ts` (the
+press's owner decided once, as the browser starts dispatching it, before any handler redraws or disables the control; a busy or disabled
+control keeps the pointer), Compose's nested `clickable`s on Android (the control's consumes the touch, enabled or not, and its target is
+48 dp wide however small the pill), and SwiftUI's `NestedPress.swift` (a disabled Button still takes the tap, a row's press yields its
+pressed look to a control held inside it, and the row press UIKit draws for a tap with a hold lets a touch on a control through). An app never stops a press itself.
+
 ## Taking it away
 
 `.interactionStates(false)` takes a role's layer away from one view that draws its own: a list row that is a media tile playing its

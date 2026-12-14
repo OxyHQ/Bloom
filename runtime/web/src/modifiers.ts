@@ -15,7 +15,7 @@ import {
   hiddenWithin,
   OWN_BAR_OVER_TABS,
 } from './bottom-toolbar-mode';
-import { innerControl, innerLink } from './inner-press';
+import { innerControl, markPressable, yieldToInner } from './inner-press';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
 import { registerSharedElement } from './shared-element';
@@ -1368,6 +1368,7 @@ export function m$onDoubleTap(
   action: Value<((point: readonly [x: number, y: number]) => unknown) | undefined | null>,
 ): BloomElement {
   const e = element(node);
+  markPressable(e);
   /** The window a first tap opened: a tap while it is open is the second. */
   let timer: ReturnType<typeof setTimeout> | undefined;
   let replaying = false;
@@ -1454,6 +1455,7 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
   if (ownCall(e, 'onPress', [action]) || !action) return e;
   ownCall(e, 'didAddPress', []);
   e.$press = true;
+  markPressable(e);
   // A handler that reads state is a getter of it (`$r(() => navigate("/p/[id]", { id }))`):
   // the press runs the handler it gives now.
   const press = () => {
@@ -1462,16 +1464,16 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
   };
   pressRuns.set(e, press);
   e.addEventListener('click', (event) => {
-    if (e.getAttribute('aria-disabled') === 'true') return;
+    // Disabled or busy (`.loading`), the view takes the press and runs nothing; a pressable around it does not run either.
+    if (e.getAttribute('aria-disabled') === 'true' || e.classList.contains('bl-loading')) {
+      event.preventDefault();
+      return;
+    }
     const link = linkAround(e);
     // The innermost pressable takes the press, as a native nested press does (`inner-press.ts`): a click on a control in the
     // view's content (a ⋯ menu's trigger, a Follow button, a link) is that control's, and neither the view's press nor its link runs.
-    const inner = innerControl(event, e);
-    if (inner) {
-      // A link inside the view opens; any other control keeps the view's own link shut.
-      if (link && !innerLink(event, e)) event.preventDefault();
-      return;
-    }
+    // A link inside the view opens; any other control keeps the view's own link shut.
+    if (yieldToInner(event, e)) return;
     if (link) {
       if (isModifiedClick(event)) return;
       event.preventDefault();
@@ -1630,11 +1632,7 @@ export function m$link(node: Node, href: Value<string | null | undefined>): Bloo
       return;
     }
     // A control in the linked view (a row's ⋯ menu, its Follow button) takes the click: the link does not open (`inner-press.ts`).
-    const inner = event.target === a ? null : innerControl(event, e);
-    if (inner) {
-      if (!innerLink(event, e)) event.preventDefault();
-      return;
-    }
+    if (event.target !== a && yieldToInner(event, e)) return;
     // The keyboard follows a link with a click on the anchor itself: the view's press runs in place of the opening.
     const press = pressRuns.get(e);
     if (press && event.target === a && !isModifiedClick(event)) {
@@ -1730,7 +1728,9 @@ export function m$onLongPress(
       !start.isPrimary ||
       start.button !== 0 ||
       start.defaultPrevented ||
-      e.getAttribute('aria-disabled') === 'true'
+      e.getAttribute('aria-disabled') === 'true' ||
+      // A hold on a control inside the view (its Follow, its ⋯) is the control's, as its tap is (`inner-press.ts`).
+      innerControl(start, e)
     )
       return;
     ownedHoldStarts.add(start);
@@ -1770,7 +1770,13 @@ export function m$onLongPress(
   // `contextmenu` of its long press too: that one is the hold above, which has run already.)
   e.addEventListener('contextmenu', (event) => {
     const current = $v(action);
-    if (!current || e.getAttribute('aria-disabled') === 'true' || event.defaultPrevented) return;
+    if (
+      !current ||
+      e.getAttribute('aria-disabled') === 'true' ||
+      event.defaultPrevented ||
+      innerControl(event, e)
+    )
+      return;
     event.preventDefault();
     if ((event as PointerEvent).pointerType === 'touch' || held) return;
     void current();

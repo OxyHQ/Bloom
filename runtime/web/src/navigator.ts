@@ -56,6 +56,7 @@ import { dockAt, scrollerOf, scrollTo } from './tab-transition';
 import { COVERED, coveredChanged } from './marks';
 import { followAppLink, navigateTo, setLinkFollower } from './navigation';
 import { openURLAction } from './open-url';
+import { yieldToInner } from './inner-press';
 import {
   barTab,
   bareTabBar,
@@ -828,7 +829,8 @@ setLinkFollower(followLink);
 globalThis.document?.addEventListener('click', (event) => {
   const target = event.target;
   const link = target instanceof Element ? target.closest('a[href]') : null;
-  if (link) followAppLink(event, link);
+  // A control inside the link (a button an app drew in its own anchor) took the click: the link stays shut (`inner-press.ts`).
+  if (link && !yieldToInner(event, link)) followAppLink(event, link);
 });
 
 /** Back to the screen under this one. */
@@ -960,6 +962,8 @@ export function navigationLink<R>(
     });
   insert(link, content);
   link.addEventListener('click', (event) => {
+    // A control in the link's content (a row's Follow, its ⋯) takes the click: the link neither pushes nor opens (`inner-press.ts`).
+    if (yieldToInner(event, link)) return;
     if (
       event.defaultPrevented ||
       event.button !== 0 ||

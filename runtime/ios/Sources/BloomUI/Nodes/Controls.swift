@@ -246,8 +246,10 @@ public struct Button<Label: View>: View {
       .bloomPress(material, in: shape, pressedFill: appearance == .plain ? "primarySubtle" : nil) {
         if let action { action() } else if let href, let url = URL(string: href) { openURL(url) }
       }
-      // Disabled is its own paint (the material's disabled tint, the quiet text), not a dimming.
+      // Disabled is its own paint (the material's disabled tint, the quiet text), not a dimming. Disabled or busy, it is still the
+      // control the person pressed: the row around it does not take the tap (`bloomInertControl`, `NestedPress.swift`).
       .disabled(isDisabled || isLoading)
+      .bloomInertControl(isDisabled || isLoading)
       .accessibilityAddTraits(isPressed ? .isSelected : [])
     if let accessibilityTitle { button.accessibilityLabel(accessibilityTitle) } else { button }
   }
