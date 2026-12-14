@@ -6,7 +6,7 @@
 //! bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
 //! bloom build web|android|ios [--release] [--store] [--generate] [--check-only] [--tv]
 //! bloom run web|android|ios [--release] [--device <serial>] [--tv]
-//! bloom dev web [--port N] [--view Module/View] [--editor <name or URL template>]
+//! bloom dev web [--release] [--port N] [--device-port N] [--view Module/View] [--editor <name or URL template>]
 //! bloom dev android [--device <serial>]
 //! bloom test [filter]
 //! bloom add <package> [--from <version>] [--npm <npm-package>]
@@ -74,7 +74,7 @@ const USAGE: &str = "usage:
   bloom build web|android|ios [--release] [--store] [--generate] [--check-only] [--tv] [--view Module/View] [--base /path/]
   bloom run web|android|ios [--release] [--device <serial>] [--tv]
   bloom run go [--lan] [--port N] [--platform android|ios] [--no-interactive]
-  bloom dev web [--port N] [--view Module/View] [--editor vscode|cursor|zed|idea|<URL template>]
+  bloom dev web [--release] [--port N] [--device-port N] [--view Module/View] [--editor vscode|cursor|zed|idea|<URL template>]
   bloom dev android [--device <serial>]
   bloom test [filter]
   bloom add <package> [--from <version>] [--npm <npm-package>]
@@ -160,6 +160,8 @@ struct Args {
     no_interactive: bool,
     /// `run go --port N`, `dev web --port N`: the dev server's port (a free one by default).
     port: Option<u16>,
+    /// The exact localhost port a phone opens through port forwarding.
+    device_port: Option<u16>,
     /// `dev web --editor`: how the inspector opens a file.
     editor: Option<String>,
 }
@@ -258,6 +260,11 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--lan" => args.lan = true,
             "--no-interactive" => args.no_interactive = true,
             "--editor" => args.editor = Some(value(&mut raw, "--editor", "an editor or a URL template")?),
+            "--device-port" => {
+                let n = value(&mut raw, "--device-port", "a port")?;
+                args.device_port =
+                    Some(n.parse().ok().filter(|&n| n > 0).ok_or(format!("--device-port {n}: not a port"))?);
+            }
             "--port" => {
                 let n = value(&mut raw, "--port", "a port")?;
                 args.port = Some(n.parse().map_err(|_| format!("--port {n}: not a port"))?);
@@ -270,6 +277,9 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             flag if flag.starts_with('-') => return Err(format!("unknown flag {flag}")),
             path => args.paths.push(path.into()),
         }
+    }
+    if args.device_port.is_some() && !(args.command == "dev" && args.paths == [PathBuf::from("web")]) {
+        return Err("--device-port is for `dev web`".into());
     }
     // `--write`, `--report` and `--print` are `migrate`'s (of `.tsx` modules), and `--check` of a
     // migration is `--from 0.x`'s: another command would ignore them.
@@ -476,6 +486,8 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
                 &project::require(&[])?,
                 devweb::DevOptions {
                     jobs,
+                    release: args.release,
+                    device_port: args.device_port,
                     view: args.view.clone(),
                     port: args.port,
                     editor: args.editor.clone(),
@@ -543,6 +555,14 @@ mod tests {
 
     fn args(line: &str) -> Result<Args, String> {
         parse_args(line.split_whitespace().map(String::from))
+    }
+
+    #[test]
+    fn device_port_is_a_concrete_web_preview_port() {
+        assert_eq!(args("dev web --device-port 8080").unwrap().device_port, Some(8080));
+        assert!(args("dev web --device-port 0").is_err());
+        assert!(args("dev web --device-port 65536").is_err());
+        assert!(args("build web --device-port 8080").is_err());
     }
 
     #[test]
