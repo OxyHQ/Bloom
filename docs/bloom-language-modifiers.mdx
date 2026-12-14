@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (783). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (784). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -5752,6 +5752,20 @@ web and iOS.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: children (a builder)
 - Signature: `.playerAuthorCard { … }`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `hoverPreview`
+
+The video is a card's preview (`Video(url: video.url).hoverPreview(MEDIA_CARD_PREVIEW_DELAY)`, BloomUI's `MediaCard` lays it over the card's
+picture): once a pointer has rested on it for `delay` milliseconds it plays, muted and at its playlist's lightest rendition, and leaving
+stops it and takes it back to its start (its decoder and its download let go). Nothing of it is drawn until its first frame is on screen,
+so the picture under it stays until the video moves. The stylesheet leaves it out for a device that cannot hover (a phone, a TV) and for
+a reader who asked for reduced motion or reduced data; a finger and Save-Data never start it; the pool's one decoder keeps one preview
+playing at a time. Web; kept on Android and iOS (a phone has no pointer to rest; a TV's `MediaCard` previews on its focus).
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.hoverPreview(_ delay: Double)`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
 ### `segments`

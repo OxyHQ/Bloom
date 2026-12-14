@@ -51,6 +51,21 @@
 .bl-video > [hidden] {
   display: none;
 }
+/* A card's preview (`.hoverPreview`, `video-preview.ts`): over the card's picture with no fill of its own, and nothing of it drawn until its
+   first frame is on screen (`data-bl-framed`) and while the pointer is on it, so the picture under it stays until the video moves and is back
+   the moment the pointer leaves. A device that cannot hover (a phone, a TV) and a reader who asked for reduced motion or data have none: the
+   box is not there to hear a pointer, so nothing ever starts it. */
+.bl-video[data-bl-preview] {
+  background: none;
+}
+.bl-video[data-bl-preview]:is(:not(:hover), :not([data-bl-framed])) > * {
+  opacity: 0;
+}
+@media (hover: none), (prefers-reduced-motion: reduce), (prefers-reduced-data: reduce) {
+  .bl-video[data-bl-preview] {
+    display: none;
+  }
+}
 /* Under Bloom's controls the picture is on the media's canvas (`--media-canvas`), and a double tap is the player's (a skip), never the
    browser's zoom. */
 .bl-video[data-controls] {

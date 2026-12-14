@@ -2398,6 +2398,7 @@
     "playerShelf": ["children"],
     "skipRanges": ["value"],
     "playerAuthorCard": ["children"],
+    "hoverPreview": ["value"],
     "characters": ["otpCharacters"],
     "onComplete": ["value"],
     "onScrub": ["value"],
@@ -4683,7 +4684,8 @@
         "onPlayerAction",
         "playerShelf",
         "skipRanges",
-        "playerAuthorCard"
+        "playerAuthorCard",
+        "hoverPreview"
       ],
       "params": { "autoplay": ["value?"] }
     },

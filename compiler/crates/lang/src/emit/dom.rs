@@ -716,6 +716,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "skipRanges",
     // The card a TV player's author opens (`.playerAuthorCard { … }`): the app's views.
     "playerAuthorCard",
+    // A card's preview, played while a pointer rests on it (`.hoverPreview(MEDIA_CARD_PREVIEW_DELAY)`, BloomUI's `MediaCard`).
+    "hoverPreview",
     // A gallery's own.
     "page",
     "pageIndicator",
