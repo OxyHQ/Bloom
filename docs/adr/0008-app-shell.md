@@ -49,7 +49,8 @@ source; its conditions are `.when(.lg) { v in … }`.
 
 `.framed` draws each panel (`main`, `context`, each panel of a Deck) as a **card**: the page's fill, 24 round, 12 from the window's edge,
 the sidebar outside the cards, as Mention's `AppShell` (`layout: feed`, `presentation: framed`) and Gemies' pane. `.flat` is the plain
-columns. Both work with `.docked` and `.centered`, and with `.document` and `.bounded`. The piece is `Card(…).pinned()` (a spec own
+columns, on the window's own colour at every width: below `lg` too, where the compact page is `AiChatShell`'s pane, which a flat shell draws
+`plain` (the theme's background, not the card's fill; accounts' phone page). Both work with `.docked` and `.centered`, and with `.document` and `.bounded`. The piece is `Card(…).pinned()` (a spec own
 modifier of `Card`), the DOM's `.bl-card-panel`; its paint is `:root`'s `--bl-panel-fill`, `--bl-panel-radius` and `--bl-panel-gap`, **the
 same tokens Gemies' `.bl-chat-shell` now reads**, so the two shells draw one card.
 

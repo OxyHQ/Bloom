@@ -107,6 +107,8 @@ const slots = (calls: string[]) => ({
   railWidth: 64,
   pageMaxWidth: 628,
   paneGap: 8,
+  // A framed shell's page (Mention's): the card. A flat one passes `true` (accounts').
+  plain: false,
 });
 
 /** A window `width` wide: `matchMedia` answers each `(min-width: N)` for it and tells its listeners when the window is resized. */
@@ -504,16 +506,19 @@ describe('one drawer for every app: AppShell is a configuration of AiChatShell, 
     ].map((m) => m[1]!);
     const drawer = keys(body('dockedShell'));
     const withRail = keys(body('compactShell'));
-    // the drawer is Gemies' in every app: what AppShell gives the node is the docked page's room (from 768) and the sidebars, never a number of the drawer's
-    expect(drawer).toEqual(['pageMaxWidth', 'paneGap', 'sidebar']);
+    // the drawer is Gemies' in every app: what AppShell gives the node is the docked page's room (from 768), the sidebars and whether its page is a card
+    // (its presentation: `plain` for a flat shell), never a number of the drawer's
+    expect(drawer).toEqual(['pageMaxWidth', 'paneGap', 'plain', 'sidebar']);
     expect(withRail).toEqual([
       'mobileSidebar',
       'pageMaxWidth',
       'paneGap',
+      'plain',
       'rail',
       'railWidth',
       'sidebar',
     ]);
+    expect(shellSource.match(/plain: presentation == \.flat,/g)).toHaveLength(2);
     for (const key of [...drawer, ...withRail]) expect(defined).toContain(key);
     // the slots this file builds the shell with are the ones AppShell passes
     expect(Object.keys(slots([])).sort()).toEqual([...new Set([...drawer, ...withRail])].sort());

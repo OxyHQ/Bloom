@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import so.oxy.bloom.std.Binding
 import kotlin.math.roundToInt
@@ -600,12 +601,16 @@ fun TextField(
   // the size's own 14 by default; `.textAlign(.center)`: where they sit in the field.
   font: androidx.compose.ui.text.TextStyle? = null,
   textAlign: TextAlignment? = null,
+  // `.tracking(.widest)` (in em of the words' size) or `.tracking(2)` (points): the letter spacing of the words typed and the placeholder
+  // (a code box's wide tracking), as a text's; the DOM's input reads the same tracking.
+  tracking: Double? = null,
+  trackingPoints: Double? = null,
 ) = FieldInput(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, submitLabel, onSubmit, autoFocus, maxLength, focused,
   editable, revealable, secure, shape = if (shape == FieldShape.pill) CircleShape else RoundedCornerShape(FIELD_RADIUS),
   modifier = modifier, bare = bare, caret = caret, onKeyCommand = onKeyCommand, floatingLabel = floatingLabel, prefix = prefix,
-  multiline = multiline && !secure, font = font, textAlign = textAlign,
+  multiline = multiline && !secure, font = font, textAlign = textAlign, tracking = tracking, trackingPoints = trackingPoints,
 )
 
 /** The keys `.onKeyCommand` is asked about, by the name the DOM gives them (`KeyboardEvent.key`); none for the rest. */
@@ -723,6 +728,8 @@ internal fun FieldInput(
   multiline: Boolean = false,
   font: androidx.compose.ui.text.TextStyle? = null,
   textAlign: TextAlignment? = null,
+  tracking: Double? = null,
+  trackingPoints: Double? = null,
 ) {
   val field = LocalFieldControl.current
   // In an `InputGroup` the group paints the one shell (`InputGroup.kt`): the field draws bare, at the group's size, and takes its
@@ -799,6 +806,9 @@ internal fun FieldInput(
   // on the font's natural line as the DOM's input draws it; `.textAlign` lines the words up.
   val valueStyle = (if (font == null) ownStyle else ownStyle.merge(font).copy(fontFamily = BloomFonts.of(font), lineHeight = TextUnit.Unspecified))
     .let { if (textAlign != null) it.copy(textAlign = textAlign.compose) else it }
+    // `.tracking`: the words' letter spacing, an em of their size or points, over the type's own (as `Text` takes it).
+    .let { if (tracking != null) it.copy(letterSpacing = tracking.em) else it }
+    .let { if (trackingPoints != null) it.copy(letterSpacing = trackingPoints.trackingSp()) else it }
   val name = field?.label ?: label
   val autofill = contentType?.autofill()
     ?: if (secure && contentType == null) androidx.compose.ui.autofill.ContentType.Password else null
@@ -988,11 +998,13 @@ fun SecureField(
   modifier: Modifier = Modifier,
   font: androidx.compose.ui.text.TextStyle? = null,
   textAlign: TextAlignment? = null,
+  tracking: Double? = null,
+  trackingPoints: Double? = null,
 ) = TextField(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, textContentType, submitLabel, onSubmit, autoFocus,
   maxLength, focused, editable, revealable, secure = true, shape = shape, floatingLabel = floatingLabel, modifier = modifier,
-  font = font, textAlign = textAlign,
+  font = font, textAlign = textAlign, tracking = tracking, trackingPoints = trackingPoints,
 )
 
 /**

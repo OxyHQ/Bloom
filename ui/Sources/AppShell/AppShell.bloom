@@ -16,7 +16,8 @@
 //   their own widths, with no edge or side-pinned sidebar (Mention). The widths are the app's tokens (`navWidth`, `mainWidth`,
 //   `contextWidth`, `gap`). In `.centered` the screen draws its own column in a single-panel shell (`.frame(maxWidth: mainWidth)`
 //   on the content, the toolbar and the bottom toolbar).
-// - **Presentation** (`ShellPresentation`, the kit's `presentation`): `.flat` draws the panels as plain columns; `.framed` draws each
+// - **Presentation** (`ShellPresentation`, the kit's `presentation`): `.flat` draws the panels as plain columns, on the window's own colour at every width
+//   (the compact page too: `AiChatShell`'s `plain`); `.framed` draws each
 //   panel (`main`, `context`, each panel of a Deck) as a CARD: the page's fill, 24 round, 12 from the window's edge, the sidebar
 //   outside the cards. In the document the card's frame stays put behind the content while the page scrolls over it (`Card.pinned()`);
 //   bounded, each card is a clipped box that holds its screen's scroller. The same card Gemies' shell draws (`--bl-panel-*`).
@@ -437,6 +438,7 @@ public struct AppShell: View {
           sidebar: VStack { side.grow() }.spacing(.none).frame(height: .full),
           pageMaxWidth: mainWidth + compactGutter,
           paneGap: compactGutter,
+          plain: presentation == .flat,
         },
       )
       .navOpen($drawerOpen)
@@ -447,7 +449,8 @@ public struct AppShell: View {
 
   /// The compact window, drawn by the base the chat shell is (`AiChatShell`, one implementation for every app): the sidebar under the page, which slides aside by its width
   /// (the card Gemies draws, 200 ms, ease-out) to uncover it, what is left of the page a scrim that closes it (Escape too), focus going into the sidebar and back; from 768 the sidebar is docked,
-  /// as the `rail` when the app gives one (`railWidth` wide). The drawer shows `mobileSidebar`, else `sidebar`.
+  /// as the `rail` when the app gives one (`railWidth` wide). The drawer shows `mobileSidebar`, else `sidebar`. The page is a card in a `.framed` shell and the window's own colour in a
+  /// `.flat` one (`plain`), as the columns from `lg` are: a flat shell draws no card at any width.
   func compactShell(_ screen: View) -> View {
     if let rail {
       if let drawerView = mobileSidebar {
@@ -460,6 +463,7 @@ public struct AppShell: View {
             railWidth: railWidth,
             pageMaxWidth: mainWidth + compactGutter,
             paneGap: compactGutter,
+            plain: presentation == .flat,
           },
         )
         .navOpen($drawerOpen)

@@ -2,6 +2,7 @@
 
 import { $signal, AiChatShell, m$navOpen, mount } from '../index';
 import { onCleanup } from '../reactive';
+import { STYLESHEET } from '../styles.generated';
 
 it('constructs only the active layout and keeps an opened mobile sidebar stable on reveal', async () => {
   const media = new EventTarget();
@@ -121,4 +122,41 @@ it('sizes the docked column from a variable the fold changes, and animates it', 
     /\.bl-chat-shell\[data-collapsed="true"\] \{\s*--bl-chat-dock-width: var\(--bl-chat-collapsed-width, 0px\)/,
   );
   expect(css).toContain('transition: grid-template-columns 200ms ease-out');
+});
+
+// A flat shell's page (BloomUI's `AppShell(presentation: .flat)`) is the window's own colour, not the card Gemies' pane is: the shell says so
+// (`data-plain`) and the stylesheet paints the page, its frame and the surface its views take in the theme's background.
+it('draws a plain page in the window colour, and a card by default', () => {
+  const original = window.matchMedia;
+  window.matchMedia = () =>
+    ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }) as unknown as MediaQueryList;
+  const [open, setOpen] = $signal(false);
+  const host = document.createElement('div');
+  document.body.append(host);
+  const dispose = mount(
+    () => [
+      m$navOpen(AiChatShell('Flat', { sidebar: 'Menu', plain: true } as never), [open, setOpen]),
+      m$navOpen(AiChatShell('Card', { sidebar: 'Menu' } as never), [open, setOpen]),
+    ],
+    host,
+  );
+  try {
+    const [flat, card] = [...host.querySelectorAll('.bl-chat-shell')];
+    expect(flat?.hasAttribute('data-plain')).toBe(true);
+    expect(card?.hasAttribute('data-plain')).toBe(false);
+    expect(STYLESHEET).toContain(
+      '.bl-chat-shell[data-plain]{--bl-chat-pane-fill: var(--background)}',
+    );
+    expect(STYLESHEET).toContain(
+      '.bl-chat-shell[data-plain]>.bl-chat-pane{--bl-panel-body: var(--background);--bl-panel-fill: var(--background)}',
+    );
+  } finally {
+    dispose();
+    host.remove();
+    window.matchMedia = original;
+  }
 });

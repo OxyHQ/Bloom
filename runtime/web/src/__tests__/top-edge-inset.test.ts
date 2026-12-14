@@ -162,8 +162,9 @@ describe('the toolbar reads the tokens', () => {
     expect(css).toMatch(
       /\.bl-top-toolbar-screen:has\(\s*> \.bl-top-toolbar:not\([^)]*\)\[data-titled\]\s*\),/,
     );
+    // Back counts where it is drawn: a pushed screen that hides it (`[data-no-back]`) still holds it, undrawn, and keeps the bar it draws.
     expect(css).toMatch(
-      /\.bl-top-toolbar-screen:has\(\s*> \.bl-top-toolbar:not\([^)]*\)\s*> \.bl-top-toolbar-row\s*> \.bl-top-toolbar-leading\s*> \.bl-top-toolbar-back\s*\)/,
+      /\.bl-top-toolbar-screen:not\(\[data-no-back\], \[data-no-back\] \*\):has\(\s*> \.bl-top-toolbar:not\([^)]*\[data-no-back\]\s*\)\s*> \.bl-top-toolbar-row\s*> \.bl-top-toolbar-leading\s*> \.bl-top-toolbar-back\s*\)/,
     );
     // What the content pins to before the toolbar is measured is the same room, not a second reading of the device.
     expect(css).toContain('var(--bl-reading-top, var(--bl-top-toolbar-inset, 56px))');

@@ -8,11 +8,13 @@ import {
   GroupedSection,
   GroupedSectionItem,
   HStack,
+  Icon,
   ListItem,
   Text,
   VStack,
   m$background,
   m$frame,
+  m$grow,
   m$padding,
   m$spacing,
   m$trailing,
@@ -42,6 +44,27 @@ test("a full-width button's label around a row that fills the width takes the bu
   expect(Button('Sign in').querySelector('.bl-button-label')?.classList.contains('bl-wide')).toBe(
     false,
   );
+});
+
+test("a full-width button whose label's own view grows is that row: the label takes the button's room and the views start at its edge", () => {
+  // A search bar's glyph and placeholder (`Button { Icon(.search); Text("Search").grow() }.frame(width: .full)`): the grown text is the room
+  // left after the glyph, as a row with a weighted text is, not a word hugged by the glyph in the button's middle.
+  const words = m$grow(Text('Search Oxy Account'));
+  const button = m$frame(Button(Icon('M1 1'), words), 'full');
+  const label = button.querySelector('.bl-button-label');
+  expect(label?.contains(words)).toBe(true);
+  expect(label?.classList.contains('bl-wide')).toBe(true);
+  // Told to grow once it is in the label, the same.
+  const later = Text('Later');
+  const other = Button(Icon('M1 1'), later);
+  m$grow(later);
+  expect(other.querySelector('.bl-button-label')?.classList.contains('bl-wide')).toBe(true);
+  // A label of views that do not grow keeps hugging them.
+  expect(
+    Button(Icon('M1 1'), Text('Chip'))
+      .querySelector('.bl-button-label')
+      ?.classList.contains('bl-wide'),
+  ).toBe(false);
 });
 
 test('a padding outside a paint keeps the width of the view it pads', () => {

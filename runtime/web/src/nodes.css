@@ -829,6 +829,9 @@
 /* A label holding a view that fills the width (a row: `Button(HStack { … }.frame(width: .full))`, marked `bl-wide` by `widen`) is the
    kit's content span around a `trailing` view (`Button.web.tsx`: `flexGrow: 1`, `minWidth: 0`, `alignSelf: stretch`, no label padding)
    only in a button that is itself full width or told to grow (ProfileButton's row: `.frame(width: .full)`): it takes the button's room.
+   A label whose own view grows (`Button { Icon(.search); Text("Search").grow() }`, a search bar's glyph and placeholder) is the same row, marked
+   `bl-wide` too (`core.ts`, `insert`; `modifiers.ts`, `markGrows`): the grown view takes what is left, so the glyph and the words start at the
+   button's leading edge, as a row with a weighted text draws them; the label hugged them in the button's middle.
    Any other button keeps its own size and its label's padding, whatever its label holds (a Follow pill, a chip, a toolbar button). */
 .bl-button:is(.bl-fill-w, .bl-wide, [data-grows]) > .bl-button-label.bl-wide {
   flex: 1 1 auto;
@@ -1371,9 +1374,11 @@
   z-index: 20;
   flex: 1 1 0%;
   min-width: 0;
-  /* The words typed are drawn as a text is: the face `.font(.mono)` names and `.textAlign` (modifiers.ts); the size the field's
-     `.font` gives is the size rules' (`--bl-tf-text-size`, paint.ts). */
+  /* The words typed are drawn as a text is: the face `.font(.mono)` names, `.textAlign` and `.tracking` (modifiers.ts); the size the field's
+     `.font` gives is the size rules' (`--bl-tf-text-size`, paint.ts). The browser's own rule for a field sets its letter spacing back to
+     `normal`, so the field reads the tracking it is given (a code box's `.tracking(.widest)`, its placeholder too): an em of the words' size. */
   font-family: var(--bl-text-face, inherit);
+  letter-spacing: var(--bl-text-tracking, normal);
   text-align: var(--bl-tf-align, start);
   color: var(--bl-tf-text);
   outline: none;
@@ -1905,7 +1910,9 @@
 /* The row is 56, Bloom's bar. A floating toolbar (the default presentation) with a title or with Back, at the root of its stack or pushed, is the original floating
    toolbar's: 12 above and below a control-high row (the floating title is a capsule as tall as a control, Back is one): 68 round the 44 rung under a finger, 60 round the
    36 one under a fine pointer, at least 56. One whose middle is a visual and whose controls are its own groups (Mention's Home: the mark between them) stays 56, as the
-   original's is. Each screen says its own, so a screen inside another does not take the outer one's. */
+   original's is. Each screen says its own, so a screen inside another does not take the outer one's. Back counts only where it is drawn: a pushed screen (or its
+   toolbar) that asks for none (`.navigationBarBackButtonHidden()`, `[data-no-back]`) still holds the navigator's Back in its row, undrawn, and its bar is the one it draws
+   (a page under a visual and its groups stays 56; counted, its content started 12 lower than the root's, as accounts' pages did). */
 .bl-top-toolbar-screen {
   --bl-top-toolbar-row: 56px;
   --bl-top-toolbar-inset: calc(var(--bl-top-toolbar-row) + var(--bl-top-inset, 0px));
@@ -1918,11 +1925,12 @@
       [data-presentation="content"]
     )[data-titled]
 ),
-.bl-top-toolbar-screen:has(
+.bl-top-toolbar-screen:not([data-no-back], [data-no-back] *):has(
   > .bl-top-toolbar:not(
       [data-presentation="bar"],
       [data-presentation="navigation"],
-      [data-presentation="content"]
+      [data-presentation="content"],
+      [data-no-back]
     )
     > .bl-top-toolbar-row
     > .bl-top-toolbar-leading
@@ -3112,6 +3120,16 @@ html.bl-root-chat > body {
 }
 /* The chat shell's page is a panel like a card panel (`.bl-card-panel`): the surface a view in it is drawn on (`surfaceFill`: a pinned strip, the toolbar that docks with it, a
    banner) is the page's own fill, not the colour behind the page, so strip, toolbar and banner are one with the page and not a darker band on it. */
+/* A flat shell's page (`plain`: BloomUI's `AppShell(presentation: .flat)`) is no card: it is the window's own colour, as the shell behind it is and as a flat
+   shell's columns are from `lg`, and the views on it (the toolbar that docks with it, a banner) take that colour as their surface. Drawn in the card's
+   colour, a phone's page was lighter than the original's, whose page is the theme's background. Open, the drawer slides it aside as it does any page. */
+.bl-chat-shell[data-plain] {
+  --bl-chat-pane-fill: var(--background);
+}
+.bl-chat-shell[data-plain] > .bl-chat-pane {
+  --bl-panel-body: var(--background);
+  --bl-panel-fill: var(--background);
+}
 .bl-chat-pane {
   --bloom-surface: var(--bl-panel-fill);
   --bloom-surface-raised: light-dark(
