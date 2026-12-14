@@ -2,6 +2,7 @@
 package: '@oxy.so/bloom-language-compiler'
 bump: minor
 section: Added
+existing: unchanged
 ---
 
 - `Browser.servedLanguage`, `Browser.remembersSignedIn` and `Browser.removeServedFrame()`: what a screen needs to draw, for a
