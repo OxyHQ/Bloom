@@ -48,14 +48,20 @@ fn the_ramps_are_the_ones_the_web_uses() {
     }
     // The web's px are dp on a device.
     let live = runtime("ChromeStackLive.kt");
-    assert!(live.contains("chromeStackState(input, STACK_RAMP.dp.toPx(), STACK_EDGE_SCROLL.dp.toPx())"), "{live}");
+    assert!(
+        live.contains("chromeStackState(input, STACK_RAMP.dp.toPx(), STACK_EDGE_SCROLL.dp.toPx())"),
+        "{live}"
+    );
 }
 
 #[test]
 fn the_derivation_is_pure() {
     let model = runtime("ChromeStack.kt");
     let imports: Vec<&str> = model.lines().filter(|l| l.starts_with("import ")).collect();
-    assert!(imports.iter().all(|l| l.starts_with("import kotlin.")), "no Compose, so the JVM holds it to the cases: {imports:?}");
+    assert!(
+        imports.iter().all(|l| l.starts_with("import kotlin.")),
+        "no Compose, so the JVM holds it to the cases: {imports:?}"
+    );
     assert!(model.contains("internal fun chromeStackState(input: StackInput"));
 }
 
@@ -73,8 +79,14 @@ fn a_pinned_row_joins_the_stack_where_it_is_in_the_flow() {
     assert!(!sticky.contains(".background(LocalBacking.current ?: Colors.page)"), "{sticky}");
     let live = runtime("ChromeStackLive.kt");
     let flow = between(&live, "internal fun lazyPinFlow(", "\n}\n");
-    assert!(flow.contains("if (at != null && next != null) return next.offset - at.size"), "held: from the row after it: {flow}");
-    assert!(flow.contains("first != null && first > index -> null"), "its place gone up: not laid out: {flow}");
+    assert!(
+        flow.contains("if (at != null && next != null) return next.offset - at.size"),
+        "held: from the row after it: {flow}"
+    );
+    assert!(
+        flow.contains("first != null && first > index -> null"),
+        "its place gone up: not laid out: {flow}"
+    );
 }
 
 #[test]
@@ -110,7 +122,10 @@ fn a_kept_tab_behind_and_a_folded_strip_are_never_live() {
     assert!(live.contains("{ { inScreen() && (layer() || stack?.screenShown?.invoke() == false) } }"));
     let navigation = runtime("Navigation.kt");
     let tabs = between(&navigation, "fun <T : Any> TabContent(", "\n}\n");
-    assert!(tabs.contains("val shownInScreen = remember(inScreen) { { inScreen() && key == frontNow.value } }"), "{tabs}");
+    assert!(
+        tabs.contains("val shownInScreen = remember(inScreen) { { inScreen() && key == frontNow.value } }"),
+        "{tabs}"
+    );
     assert!(tabs.contains("LocalStackShown provides shownInScreen"), "{tabs}");
     // A Collapsible folds its pinned row the moment it shuts (not when its height reaches 0), and only the outermost one.
     let collapsible = runtime("Collapsible.kt");

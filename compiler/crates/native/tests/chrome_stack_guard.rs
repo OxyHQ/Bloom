@@ -74,9 +74,16 @@ fn the_scrollers_join_the_stack() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android/so/oxy/bloom/ui/Views.kt"),
     )
     .unwrap();
-    assert_eq!(views.matches("rememberStackSource(offset)").count(), 3, "ScrollArea, ScrollView and the lazy list");
+    assert_eq!(
+        views.matches("rememberStackSource(offset)").count(),
+        3,
+        "ScrollArea, ScrollView and the lazy list"
+    );
     assert!(views.contains("FloatingOverList(floatingContent, state, source)"));
     let floating = views.split("private fun FloatingOverList(").nth(1).unwrap();
     let floating = floating.split("\n}\n").next().unwrap();
-    assert!(floating.contains("stackState(stack, source, this).line"), "the pill hangs at the stack's line: {floating}");
+    assert!(
+        floating.contains("stackState(stack, source, this).line"),
+        "the pill hangs at the stack's line: {floating}"
+    );
 }

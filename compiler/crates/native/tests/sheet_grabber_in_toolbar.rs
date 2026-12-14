@@ -31,9 +31,17 @@ fn the_screens_toolbar_takes_the_sheets_grabber_into_its_band() {
     assert!(chrome.contains("outer.top + statusTop + grabberRoom + (if (contentBand.value > 0.dp)"));
     assert!(chrome.contains("LocalToolbarGrabber provides toolbarGrabber"), "the toolbar is told");
     // The toolbar's edge and fill span the grabber's strip and the band: one box from the grabber's top to the foot.
-    assert!(chrome.contains("val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + accessoryExtra\n"));
+    assert!(
+        chrome.contains(
+            "val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + accessoryExtra\n"
+        )
+    );
     // The grabber is the first row of the toolbar's column, in flow, before its row of controls.
-    let column = between(&chrome, "  FloatingRegion {\n    Column(Modifier.fillMaxWidth()) {", "CompositionLocalProvider(LocalTopToolbarControls provides true)");
+    let column = between(
+        &chrome,
+        "  FloatingRegion {\n    Column(Modifier.fillMaxWidth()) {",
+        "CompositionLocalProvider(LocalTopToolbarControls provides true)",
+    );
     assert!(column.contains("if (grabber != null) SheetGrabber(onPress = grabber.onPress)"), "{column}");
     // A toolbar that is the app's own view draws it first too.
     let free = between(&chrome, "if (free) {", "val progressive");
@@ -44,10 +52,17 @@ fn the_screens_toolbar_takes_the_sheets_grabber_into_its_band() {
 fn the_sheets_own_strip_gives_way_in_the_same_frame() {
     let sheets = ui("Sheets.kt");
     assert!(sheets.contains("LocalSheetGrabber provides (if (grabber > 0.dp) grabberSlot else null)"));
-    assert!(sheets.contains("if (grabber > 0.dp && !grabberSlot.taken) SheetGrabber(onPress = { close() }, slot = grabberSlot)"));
+    assert!(sheets.contains(
+        "if (grabber > 0.dp && !grabberSlot.taken) SheetGrabber(onPress = { close() }, slot = grabberSlot)"
+    ));
     // Read as it is laid out and drawn: taken in the composition's SideEffect, the strip is 0 high and empty in that frame.
     let strip = between(&sheets, "internal fun SheetGrabber(", "\n}\n");
-    assert!(strip.contains(".heightFrom { if (slot?.taken == true) 0 else SheetGeometry.grabberStrip.roundToPx() }"), "{strip}");
+    assert!(
+        strip.contains(
+            ".heightFrom { if (slot?.taken == true) 0 else SheetGeometry.grabberStrip.roundToPx() }"
+        ),
+        "{strip}"
+    );
     assert!(strip.contains("if (!slot.taken) drawContent()"), "{strip}");
     // No absolute offset moves the grabber into the toolbar: it is a row of the toolbar's own column.
     assert!(!strip.contains("offset"), "{strip}");

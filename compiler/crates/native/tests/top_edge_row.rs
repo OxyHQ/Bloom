@@ -22,7 +22,9 @@ fn the_top_edge_has_no_tail_past_the_row() {
     // the accessory's measured room). It was the controls' foot, and the ramp ran through the title row: a title over a scrolled page was
     // half veiled.
     assert!(
-        chrome.contains("val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + accessoryExtra\n"),
+        chrome.contains(
+            "val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + accessoryExtra\n"
+        ),
         "the band is the status inset plus the toolbar's band (its sheet's grabber, its accessory), and nothing more"
     );
     // The container never takes the ramp's length as a tail again.
