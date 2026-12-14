@@ -65,3 +65,13 @@ test("a negative count is no votes") {
   #expect(pollTotal(choices([-4, 2])) == 2)
   #expect(pollShare(-4, of: 2) == 0.0)
 }
+
+test("a bleed's own content starts at its inset: past the line's column while the thread goes on, else from the row's edge") {
+  let metrics = ThreadMetrics()
+  // Beside the line (its column ends at 12 + 36), a strip at the row's 64 starts 16 into its part.
+  #expect(threadBleedInset(metrics, inset: 64.0, continues: true) == 16.0)
+  // Alone across the row, it starts at the row's 64, its indent in.
+  #expect(threadBleedInset(metrics, indent: 32.0, inset: 64.0, continues: false) == 96.0)
+  // Never before the line's column ends.
+  #expect(threadBleedInset(metrics, inset: 20.0, continues: true) == 0.0)
+}

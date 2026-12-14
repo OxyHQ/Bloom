@@ -20,7 +20,8 @@ As Threads draws it: the row's leading column holds the avatar and, while the th
 part, a reply below it, a post detail's ancestors), the line, `THREAD_LINE_WIDTH` (2) wide in the border's colour, down the avatar's
 middle from `lineGap` under it to the row's foot, its top rounded. Nothing is drawn above the next post's avatar: the next row's own
 room above its avatar is the gap. The line passes beside everything under the head (the text, a picture, a poll, the actions); a
-strip of media that scrolls under the avatar's column passes over it. A post detail's focal post draws no line under it.
+strip of media scrolls beside it (under the avatar's column once the thread ends at the post). A post detail's focal post draws no
+line under it.
 
 A row is a column of parts with no room between them, so the line runs through all of them:
 
@@ -28,7 +29,7 @@ A row is a column of parts with no room between them, so the line runs through a
 | --- | --- |
 | `ThreadHead(avatar:continues:metrics:indent:branch:content:)` | The leading column (the avatar as given, the line from under it when `continues`) and the column beside it from `threadColumn(metrics)`. A nested reply passes `branch` (the step between depths) for its elbow from its parent's line into its avatar. |
 | `ThreadBlock(continues:metrics:indent:inset:content:)` | A block under the head, `inset` from the row's edge (the text's column by default), the line beside it while `continues`. |
-| `ThreadBleed(continues:metrics:indent:content:)` | A block across the whole row (a `MediaStrip` whose first item sits at the text's column): the line runs beside it, and the block, drawn after it, passes over it once scrolled. |
+| `ThreadBleed(continues:metrics:indent:content:)` | A block that places its own content (a `MediaStrip` whose first item sits at the text's column, from `threadBleedInset`): beside the line while `continues`, else across the whole row, so a strip scrolls under the avatar's column. |
 | `ThreadLine(cap:length:)` | The line alone: as long as its column, or `length`. |
 
 The room between blocks is each block's own padding, inside its part, so the line runs through it. The row's room under its last
@@ -45,7 +46,7 @@ VStack(alignment: .leading, spacing: .none) {
     Text(post.text)
   }
   ThreadBleed(continues: replyBelow, metrics: metrics) {
-    MediaStrip(inset: threadColumn(metrics)) { … }.padding(.top, .md)
+    MediaStrip(inset: threadBleedInset(metrics, inset: threadColumn(metrics), continues: replyBelow)) { … }.padding(.top, .md)
   }
   ThreadBlock(continues: replyBelow, metrics: metrics) {
     Actions(post).padding(.vertical, .md)
@@ -54,10 +55,11 @@ VStack(alignment: .leading, spacing: .none) {
 ```
 
 `ThreadMetrics` (`inset`, `avatar`, `gap`, `top`, `lineGap`) is the row's geometry; `threadColumn`, `threadLineStart`,
-`threadElbowWidth` and `threadRailStart` are plain functions over it, tested on their own.
+`threadElbowWidth`, `threadRailStart` and `threadBleedInset` are plain functions over it, tested on their own. `ThreadLine` takes
+its length from the caller: `ThreadLine().grow()` in a column that stretches.
 
-Rules: pure flow. Every part is a row whose line column stretches with it (`.alignSelf(.stretch)`); a bleed lays its block over its
-line in document order. No margins, offsets, absolute positions or z-index; theme tokens only, no shadows.
+Rules: pure flow. Every part is a row whose line column stretches with it (`.alignSelf(.stretch)`), the same on the web, Android
+and SwiftUI. No layers, margins, offsets, absolute positions or z-index; theme tokens only, no shadows.
 
 ## The poll
 
