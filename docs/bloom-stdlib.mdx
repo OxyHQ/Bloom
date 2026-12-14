@@ -1175,6 +1175,7 @@ The web's `localStorage` itself: each value under exactly the key given, with no
 ### `extension KeyValueStore`
 
 - `func string(_ key: String) -> String?`: The string at `key`, or `none`.
+- `func onExternalChange(_ key: String, _ action: (String?) -> Void) -> () -> Void`: Calls `action` with the value at `key` each time another tab of the same web origin writes it (`none`: it was removed), from now on; returns the call that stops it. A tab keeps what it read when it was opened: state made from a store (a preference read into an app's shell) follows the tab that changed it with this, instead of keeping its old copy and writing that back over the change. Android and iOS run the app in one process whose writes are its own: nothing is told there.
 - `func bool(_ key: String) -> Bool?`: The boolean at `key`, or `none`.
 - `func int(_ key: String) -> Int?`: The integer at `key`, or `none`.
 - `func double(_ key: String) -> Double?`: The number at `key`, or `none`.
