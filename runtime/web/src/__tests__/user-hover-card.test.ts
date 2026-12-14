@@ -191,6 +191,18 @@ test('the verified tick follows the name', () => {
   );
 });
 
+test("a cover can be the app's own view: it fills the band in place of a picture, and the skeleton keeps it", () => {
+  const view = Text('banner');
+  const card = UserHoverCard('Ada', { ...full, cover: view });
+  expect(card.classList.contains('bl-user-card-covered')).toBe(true);
+  const band = q(card, '.bl-user-card-head > .bl-user-card-cover')!;
+  expect(Array.from(band.children)).toEqual([view]);
+  expect(q(card, '.bl-user-card-cover > img')).toBeNull();
+  expect(cardCss()).toMatch(/\.bl-user-card-cover > :not\(img\) \{\s*width: 100%;\s*height: 100%;/);
+  const loading = UserHoverCard('Ada', { cover: Text('b'), loading: true });
+  expect(q(loading, '.bl-user-card-head > .bl-user-card-cover')).not.toBeNull();
+});
+
 test('a cover is the banner across the top, the avatar over its foot cut out of it with a gap and the action under it; an empty one is the popover fill', () => {
   const action = Button(Text('Follow'));
   const card = UserHoverCard('Ada', { ...full, cover: 'https://example.test/banner.png', action });
