@@ -436,6 +436,8 @@ function publishInset(bar: HTMLElement): void {
   if (typeof ResizeObserver !== 'function') return;
   const root = bar.ownerDocument.documentElement.style;
   new ResizeObserver(([entry]) => {
+    // A panel's reply (`.inPanel()`) is its panel's bottom toolbar, which keeps its own room: it is not the page's foot.
+    if (bar.hasAttribute('data-in-panel')) return;
     const size = entry && bar.isConnected ? (entry.borderBoxSize[0]?.blockSize ?? 0) : undefined;
     if (size === undefined) root.removeProperty('--bl-bottom-bar-inset');
     else root.setProperty('--bl-bottom-bar-inset', `${size}px`);
@@ -491,6 +493,8 @@ function rideKeyboard(bar: HTMLElement, dock: HTMLElement): void {
  *   `.reply` Send (48, an up arrow, only while there are words); in `.search` its close (×).
  * - `.style(.bare)`: no glass under the tabs and no labels, a plate on the tab in front (Gemies', ChatGPT's bar).
  * - `.accessory(view)`: a view on its own glass capsule above the island, the bar's width (a mini player), in every mode but `.hidden`.
+ * - `.inPanel()`: the bar at the foot of a panel whose shell draws no bar (BloomUI's `AppShell` on a wide window, as the original's post
+ *   page held its composer at the main column's foot): only `.reply`, every other mode none and no room; it publishes no page inset.
  *
  * The bar is the room it takes in the flow of whatever holds it (the shell holds it sticky at the window's foot); the drawn toolbar
  * (`.bl-bottom-dock`) stands on the room's foot, 12 from the window's sides, and the room around the island lets a press through to the
@@ -515,12 +519,15 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   island.style.setProperty('--bl-bottom-tabs-width', `${tabs.length * MAX_TAB + ROW_PAD * 2}px`);
   const [appearance, setAppearance] = $signal<keyof typeof GLYPH>('glass');
   const [source, setSource] = $signal<BarModeSource>(CHANNEL);
+  // `.inPanel()`: the reply at a panel's foot where the shell draws no bar (a wide window); every other mode is none there.
+  const [inPanel, setInPanel] = $signal(false);
   // What is drawn: the mode the screen in front asks for (the source's default when it asks nothing), `.hidden` while a full-screen
   // presentation is up.
   const mode = $r((): BottomToolbarModeValue => {
     if (fullScreenPresented()) return HIDDEN;
     const from = source();
-    return from.declared() ?? from.fallback();
+    const asked = from.declared() ?? from.fallback();
+    return inPanel() && asked.kind !== 'reply' ? HIDDEN : asked;
   });
   const kind = $derive(() => mode().kind);
   let driven = false;
@@ -756,6 +763,13 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       }),
     // The mode's source: the stack's screen in front (`navigator.ts`) in place of the channel.
     mode: (given: BarModeSource) => setSource(given),
+    // `.inPanel()`: the bar at the foot of a panel whose shell draws no bar of its own (BloomUI's `AppShell` on a wide window): the reply
+    // composer the screen in front declares, and nothing, taking no room, in every other mode (the tabs are the sidebar's there). It is
+    // its panel's bottom toolbar, which keeps its room: it publishes no inset of the page.
+    inPanel: () => {
+      bar.setAttribute('data-in-panel', '');
+      setInPanel(true);
+    },
     action: (content: Child) => {
       action.replaceChildren();
       insert(action, content);

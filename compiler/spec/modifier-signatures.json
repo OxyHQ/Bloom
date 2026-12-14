@@ -125,6 +125,7 @@
   "selection": ["value: Any"],
   "action": ["value: View"],
   "minimize": ["value: Progress?"],
+  "inPanel": [],
   "progress": ["value: Progress?"],
   "hide": ["value: Progress?"],
   "titleDisplay": ["value"],

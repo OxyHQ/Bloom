@@ -1,0 +1,24 @@
+// The reply at the main panel's foot on a native app: nothing. Android's stack draws its one toolbar at every width, so a screen's
+// `.bottomToolbar(.reply(…))` is always on it. `PanelReply.web.bloom` is the web's.
+
+/// The reply composer at the main panel's foot (`PanelReply.web.bloom`): nothing on a native app.
+struct PanelReply: View {
+  var from: ShellActionReach = .always
+
+  var body: some View {
+    VStack(spacing: .none) {}
+  }
+}
+
+/// The main panel with no footer and no action on a native app: the screen alone, filling the panel (`PanelReply.web.bloom` gives the web's
+/// its reply's foot). A foot here would be a bar of the screen's own on Android, in the tabs' place.
+struct ShellBareMain: View {
+  let main: View
+  var from: ShellActionReach = .always
+
+  var body: some View {
+    // The body fills the panel, however little the screen has yet (a feed still loading).
+    VStack(spacing: .none) { main.grow() }
+      .grow()
+  }
+}

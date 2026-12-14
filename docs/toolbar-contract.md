@@ -291,12 +291,20 @@ tabs first.
   its room. Several lines grow the pill upward from its foot, to 4 lines (about 92), its corners 24 once it is more than one line; Send stays
   centred on it. Empty again, Send goes.
 - Expand runs `.onExpand` with the words (the app's full composer). Back with no words closes the keyboard and the pill goes back to rest.
+- **A window whose shell draws no bar** (BloomUI's `AppShell` from `md` in the compact page, from `lg` beside the columns, or an app that
+  gives it no `bar`): the reply stands at the main panel's foot, as the original Mention's post page held its composer at the main column's
+  foot at every width. The shell draws it there (`ShellMain`'s `PanelReply`: `BottomBar().inPanel()`, web only; Android's stack draws its
+  one toolbar at every width), above the panel's action and footer, only while the screen in front declares `.reply(…)`; in every other
+  mode it is none and takes no room (the tabs are the sidebar's there), and it publishes no page inset (`--bl-bottom-bar-inset` stays the
+  app's bar's). A Deck's own columns publish nothing to the app's toolbar, so a post opened in a column has no reply at its foot.
 
 ## 11. What is not done
 
 - The islands' pieces of §7 are the runtimes' own: the language has no `.badge` on a `Button` nor `.thumbIcon` on a `Toggle` yet.
 - The sheet's close is labelled "Close" on both runtimes (the Dialog's own close is too): there is no modifier to name it in the reader's language yet.
 - Kotlin's standalone `BottomBar` (one embedded in a screen, not the stack's tab bar) does not fold, and Kotlin has no `.minimize(progress)` (§3).
+- `BottomBar(…).inPanel()` (§10) is the DOM's alone: Android's and SwiftUI's stacks draw their one toolbar at every width, so BloomUI's
+  `PanelReply` draws nothing there, and Kotlin and SwiftUI read no `.inPanel()`.
 - On Kotlin an `if let`, an `if` with an `else` or an `if` inside a group of the toolbar draws its items at once (§2): what it proved would not hold
   while the leaving item plays out. Neither runtime eases the room an item gives or takes: the row takes its new layout at once.
 - Over media (§6), Kotlin takes the controls' glass away and gives it back at once (the edge and the title fade); the DOM fades the glass's layers too.

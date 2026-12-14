@@ -2038,6 +2038,11 @@
 .bl-bottom-bar[data-mode="hidden"] {
   block-size: 0;
 }
+/* A panel's reply (`.inPanel()`, BloomUI's `AppShell` on a wide window) is its panel's foot only while the screen in front declares `.reply`:
+   in every other mode it is out of the layout, so the panel's foot (its action, its footer) is as it was and nothing slides out below it. */
+.bl-bottom-bar[data-in-panel][data-mode="hidden"] {
+  display: none;
+}
 /* A bar that steps aside with the toolbar while what it holds declares `.hidden` (a full-screen route inside an app's foot bar, the screen in
    front under a shell's footer, `modifiers.ts`): out of sight, of reach and of the layout, so the page takes its room. */
 [data-bottom-toolbar-aside] > .bl-screen-bottom-toolbar {
@@ -3303,8 +3308,9 @@ html.bl-root-chat > body {
     transition: none;
     min-inline-size: var(--bl-chat-collapsed-width);
   }
-  /* Docked, the sidebar is the navigation: the bottom tab bar is the compact width's. */
-  .bl-chat-shell .bl-bottom-bar {
+  /* Docked, the sidebar is the navigation: the bottom tab bar is the compact width's. A panel's reply (`.inPanel()`) is no tab bar: it is
+     the reply at the page's foot there (BloomUI's `PanelReply`). */
+  .bl-chat-shell .bl-bottom-bar:not([data-in-panel]) {
     display: none;
   }
   .bl-chat-nav {

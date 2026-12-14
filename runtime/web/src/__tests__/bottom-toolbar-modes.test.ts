@@ -800,3 +800,85 @@ describe('the page under it', () => {
     dispose();
   });
 });
+
+describe('a pushed screen’s reply (a post’s detail)', () => {
+  // Mention's shape: the page's stack draws no tabs of its own, the app's `BottomBar` follows the channel, and the screen pushed over the
+  // root (`/p/<id>`) declares `.reply(…)` under an app's foot bar that keeps the tabs.
+  const app = (extra: () => unknown[] = () => []) =>
+    (() =>
+      VStack(
+        navigationRoot([], [], undefined, (route: string) => {
+          const page = VStack(Text(route));
+          const screen =
+            route === 'detail'
+              ? m$bottomToolbarMode(
+                  page,
+                  reply(
+                    () => '',
+                    () => {},
+                    { picture: { name: 'Nate' }, expand: () => {}, submit: () => {} },
+                  ),
+                )
+              : page;
+          return m$bottomToolbar(screen, Text('foot'), { placement: 'overlay', tabs: true });
+        }),
+        BottomBar(barTab('Home', 'home', 'M0 0')),
+        ...(extra() as never[]),
+      )) as never;
+
+  it('turns the app’s bar into the pill while the post is in front, and back to the tabs when it leaves', async () => {
+    const dispose = mount(app(), document.body);
+    await settle();
+    expect(bar().dataset.mode).toBe('tabs');
+    navigationPush({ kind: 'detail' });
+    await until(() => bar().dataset.mode === 'reply');
+    expect(bar().dataset.mode).toBe('reply');
+    expect(layer('.bl-bottom-reply')?.hasAttribute('data-shown')).toBe(true);
+    expect(bar().querySelector<HTMLTextAreaElement>('.bl-bottom-reply-field')?.placeholder).toBe(
+      'Reply to @nate',
+    );
+    expect(bar().querySelector('.bl-bottom-reply-avatar')?.hasAttribute('hidden')).toBe(false);
+    expect(bar().querySelector('.bl-bottom-reply-expand')?.hasAttribute('hidden')).toBe(false);
+    history.back();
+    await until(() => bar().dataset.mode === 'tabs');
+    expect(bar().dataset.mode).toBe('tabs');
+    dispose();
+  });
+
+  it('`.inPanel()`: the panel’s foot draws only the reply (a wide window, where the shell draws no bar), none and no room otherwise', async () => {
+    let panel: HTMLElement | undefined;
+    const dispose = mount(
+      app(() => {
+        panel = BottomBar();
+        ownCall(panel, 'inPanel', []);
+        return [panel];
+      }),
+      document.body,
+    );
+    await settle();
+    expect(panel!.hasAttribute('data-in-panel')).toBe(true);
+    // The root asks for the tabs: the panel's bar is none (the sidebar holds the navigation there).
+    expect(panel!.dataset.mode).toBe('hidden');
+    expect(panel!.inert).toBe(true);
+    navigationPush({ kind: 'detail' });
+    await until(() => panel!.dataset.mode === 'reply');
+    expect(panel!.dataset.mode).toBe('reply');
+    expect(panel!.inert).toBe(false);
+    expect(panel!.querySelector('.bl-bottom-reply')?.hasAttribute('data-shown')).toBe(true);
+    expect(panel!.querySelector<HTMLTextAreaElement>('.bl-bottom-reply-field')?.placeholder).toBe(
+      'Reply to @nate',
+    );
+    // The app's own bar follows the same screen.
+    expect(bar().dataset.mode).toBe('reply');
+    history.back();
+    await until(() => panel!.dataset.mode === 'hidden');
+    expect(panel!.dataset.mode).toBe('hidden');
+    dispose();
+  });
+
+  it('`.inPanel()` takes no room out of `.reply`: it is out of the layout, not a bar sliding away', () => {
+    expect(css).toContain('.bl-bottom-bar[data-in-panel][data-mode="hidden"] { display: none; }');
+    // The docked shell hides the compact tab bar from 768; the panel's reply is no tab bar and stays (Mention at a tablet's width).
+    expect(css).toContain('.bl-chat-shell .bl-bottom-bar:not([data-in-panel]) { display: none; }');
+  });
+});

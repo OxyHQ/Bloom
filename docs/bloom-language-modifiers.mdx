@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (786). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (787). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -1313,6 +1313,15 @@ Folds the bar as the page scrolls (Bloom `Screen`'s collapse progress).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.minimize(_ value: Progress?)`
+- Taken by: [bottomBar](bloom-language-nodes.mdx#bottombar)
+
+### `inPanel`
+
+The bar at the foot of a panel whose shell draws no bar (BloomUI's `AppShell` on a wide window): it draws only the reply composer the screen in front declares (`.bottomToolbar(.reply(…))`), and nothing, taking no room, in every other mode. It is its panel's bottom toolbar and publishes no inset of the page ([toolbar contract](toolbar-contract.md) §10).
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: none
+- Signature: `.inPanel()`
 - Taken by: [bottomBar](bloom-language-nodes.mdx#bottombar)
 
 ### `progress`
