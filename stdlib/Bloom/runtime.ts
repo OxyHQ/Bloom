@@ -1794,6 +1794,38 @@ export function actorQueue<A, T>(actor: A, work: () => T | Promise<T>): Promise<
   return Promise.resolve().then(work);
 }
 
+// ---- exclusive locks ----------------------------------------------------------
+
+/** The locks of this page when the browser has no Web Locks: each name's last holder, which the next one waits for. */
+const pageLocks = new Map<string, Promise<unknown>>();
+
+type WebLocks = {
+  request<T>(name: string, options: { mode: 'exclusive' }, work: () => Promise<T>): Promise<T>;
+};
+
+/**
+ * `withExclusiveLock`: `work` while this origin holds `name` alone. The browser's Web Locks (`navigator.locks`) when it has
+ * them, so every tab and window of the origin waits; else a queue of this page's own. A holder that throws releases the
+ * lock all the same, and its error reaches only its caller.
+ */
+export function exclusiveLock<T>(name: string, work: () => T | Promise<T>): Promise<T> {
+  const locks = (globalThis as { navigator?: { locks?: WebLocks } }).navigator?.locks;
+  if (locks && typeof locks.request === 'function') {
+    return locks.request(name, { mode: 'exclusive' }, async () => work());
+  }
+  const before = pageLocks.get(name) ?? Promise.resolve();
+  const run = before.then(
+    () => work(),
+    () => work(),
+  );
+  const held = run.catch(() => {});
+  pageLocks.set(name, held);
+  void held.then(() => {
+    if (pageLocks.get(name) === held) pageLocks.delete(name);
+  });
+  return run;
+}
+
 // ---- refresh ------------------------------------------------------------------
 
 /**

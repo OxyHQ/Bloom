@@ -13,6 +13,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A task's cancellation: `aborted` once `cancel()` was called (the web's `AbortSignal`). */
 class TaskSignal {
@@ -136,3 +138,10 @@ internal suspend fun <A, T> actorQueue(actor: A, work: suspend () -> T): T = exe
 
 /** `actorIsolated` of a method that does not suspend. */
 internal suspend fun <A, T> actorQueueSync(actor: A, work: () -> T): T = executorOf(actor).isolate { work() }
+
+/** Each name's lock (`withExclusiveLock`): one process runs the app, so a mutex per name is the whole lock. Never dropped: names are few. */
+private val exclusiveLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+/** `withExclusiveLock`: [work] while the app holds [name] alone; another holder of the name waits until it ends. */
+internal suspend fun <T> exclusiveLock(name: String, work: suspend () -> T): T =
+  exclusiveLocks.getOrPut(name) { Mutex() }.withLock { work() }
