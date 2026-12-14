@@ -2829,15 +2829,18 @@ private fun Modifier.bleed(x: androidx.compose.ui.unit.Dp): Modifier = layout { 
   layout((placeable.width - 2 * px).coerceAtLeast(0), placeable.height) { placeable.place(-px, 0) }
 }
 
-/** Bloom's `outExpo` (motion's `pop` and `roll`). */
-private val OutExpo = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+/** Bloom's `inOutQuad`: the pop's dip, before its swell rides `EngagementMotion.pop`'s curve. */
 private val InOutQuad = androidx.compose.animation.core.CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f)
 
-/** The pop's glyph scale at `t` (0…1): it dips to 0.7 by 1/10, swells to 1.2 by 4/10, settles. */
-private fun popScale(t: Float): Float = when {
-  t < 0.1f -> 1f - 0.3f * InOutQuad.transform(t / 0.1f)
-  t < 0.4f -> 0.7f + 0.5f * ((t - 0.1f) / 0.3f)
-  else -> 1.2f - 0.2f * ((t - 0.4f) / 0.6f)
+/** The pop's glyph scale at `t` (0…1): it dips to `EngagementMotion.dip` (0.7) by 1/10, swells to `swell` (1.2) by 4/10, settles. */
+private fun popScale(t: Float): Float {
+  val dip = EngagementMotion.dip
+  val swell = EngagementMotion.swell
+  return when {
+    t < 0.1f -> 1f - (1f - dip) * InOutQuad.transform(t / 0.1f)
+    t < 0.4f -> dip + (swell - dip) * ((t - 0.1f) / 0.3f)
+    else -> swell - (swell - 1f) * ((t - 0.4f) / 0.6f)
+  }
 }
 
 /**
@@ -2870,11 +2873,16 @@ fun Action(
   val shown = count?.let { kotlin.math.round(it.toDouble()).toLong() }?.takeIf { it != 0L || look.showZero }
   /** The count's text a press found, which the count rolls from once the press changes it. */
   var pressedText by remember { mutableStateOf<String?>(null) }
-  // The pop plays when a press turns the action on (not when the props arrive on).
+  val reduceMotion = Environment.accessibilityReduceMotion
+  // The pop plays when a press turns the action on (not when the props arrive on: a liked post's first frame, a refetch), on
+  // `EngagementMotion.pop`, and never with the system's animations off. Turned off (an unlike, or a like the server refused and the
+  // write rolled back), a pop still playing stops at rest: this effect is cancelled by the change, which left the glyph mid-pop.
   androidx.compose.runtime.LaunchedEffect(active) {
-    if (popOnActivate && active && pressedOn) {
+    if (popOnActivate && active && pressedOn && !reduceMotion) {
       pop.snapTo(0f)
-      pop.animateTo(1f, tween(300, easing = OutExpo))
+      pop.animateTo(1f, EngagementMotion.pop)
+    } else if (pop.value < 1f) {
+      pop.snapTo(1f)
     }
     pressedOn = false
   }
@@ -2983,7 +2991,7 @@ private fun RollingCount(
         shownOld = from
         onRolled()
         roll.snapTo(0f)
-        roll.animateTo(1f, tween(400, easing = OutExpo))
+        roll.animateTo(1f, EngagementMotion.roll)
         shownOld = null
       }
     }

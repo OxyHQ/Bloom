@@ -8,7 +8,8 @@
 import { bind, type Child, el, insert } from './core';
 import { Button, Icon, own, type BloomElement } from './nodes';
 import { spinnerGlyph } from './spinner';
-import { $r, $signal, $v, effect, type Value, callback } from './reactive';
+import { $r, $signal, $v, effect, type Value, callback, untrack } from './reactive';
+import { motion } from './tokens.generated';
 
 /** A tone's colour role (`spec.toneRole`); a tone that is a role already (`error`, `success`) is its own. */
 const TONE_ROLE: Record<string, string> = {
@@ -48,8 +49,14 @@ export function ActionBar(...children: Child[]): BloomElement {
   tail.classList.add('bl-hidden');
   insert(row, children);
   e.append(row, tail);
+  // Each action draws its count again, untracked: the bar's `.countFormat` and `.showZeroCounts` are applied where the bar is built, often
+  // inside a region of the view around it (a post row's `$r(() => blocks(…))`), and a count read there subscribed that region to every
+  // action's count. A like changed the count, the row was built again, and its heart was a new one born liked: no pop, no roll
+  // (mention.org's post rows, 2026-12-14). Each action's own effect follows its count.
   const redraw = () =>
-    e.querySelectorAll<BloomElement>('.bl-action').forEach((a) => a.$own?.redraw?.());
+    untrack(() => {
+      for (const a of e.querySelectorAll<BloomElement>('.bl-action')) a.$own?.redraw?.();
+    });
   return own(e, {
     // `.trailing { Save; if canTranslate { Translate } }`: every view the builder gives, not only its first (a post's translate and insights
     // went missing after Save).
@@ -82,8 +89,8 @@ export function ActionBar(...children: Child[]): BloomElement {
   });
 }
 
-/** How long a count's roll runs (`MOTION.roll`, 400 ms on `outExpo`): its outgoing text leaves the action when it ends. */
-const ROLL_MS = 400;
+/** How long a count's roll runs (`spec.motion.roll`, the CSS's `--motion-roll`): its outgoing text leaves the action when it ends. */
+const ROLL_MS = motion.roll!.duration;
 
 function reducedMotion(): boolean {
   return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -193,11 +200,14 @@ export function Action(
         const was = active();
         setActive(!!on);
         e.classList.toggle('bl-action-on', !!on);
-        // The pop plays when a press turns the action on, not when its props arrive on.
+        // The pop plays when a press turns the action on, not when its props arrive on (a liked post's first render, a refetch). Turned
+        // off (an unlike, or a like the server refused and the write rolled back), it stops where it is and the glyph is at rest.
         if (pops && on && !was && press?.off && !reducedMotion()) {
           e.classList.remove('bl-action-pop');
           void e.offsetWidth;
           e.classList.add('bl-action-pop');
+        } else if (!on) {
+          e.classList.remove('bl-action-pop');
         }
         if (!rolls) press = null;
       }),

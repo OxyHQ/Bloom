@@ -26,6 +26,7 @@ import {
   m$trailing,
   mount,
   Text,
+  VStack,
 } from '../index';
 
 function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void } {
@@ -200,6 +201,119 @@ describe('Action', () => {
       (fresh.host.querySelector('.bl-action') as HTMLElement).classList.contains('bl-action-pop'),
     ).toBe(false);
     fresh.dispose();
+  });
+
+  // mention.org's post rows (2026-12-14): the bar is built inside a region of the row (`$r(() => blocks(…))`), and `.countFormat` drew
+  // every count as the bar was built, subscribing that region to the counts. A like changed the count, the row was built again and its
+  // heart was a new one, born liked: it never popped, and its count never rolled.
+  it('pops on a like inside a region of the view around the bar, which the like does not build again', async () => {
+    const [liked, setLiked] = $signal(false);
+    const [likes, setLikes] = $signal(5);
+    let builds = 0;
+    const { host, dispose } = mounted(() =>
+      VStack(
+        $r(() => {
+          builds += 1;
+          return m$countFormat(
+            ActionBar(
+              m$onPress(
+                m$rollCount(
+                  m$popOnActivate(
+                    m$tint(
+                      m$active(
+                        m$count(
+                          Action('M0 0', 'Like'),
+                          $r(() => likes()),
+                        ),
+                        $r(() => liked()),
+                      ),
+                      'error',
+                    ),
+                  ),
+                ),
+                () => {
+                  setLiked(true);
+                  setLikes(6);
+                },
+              ),
+            ),
+            compact,
+          );
+        }),
+      ),
+    );
+    const before = host.querySelector('.bl-action') as HTMLElement;
+    before.click();
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    const after = host.querySelector('.bl-action') as HTMLElement;
+    expect(builds).toBe(1);
+    expect(after).toBe(before);
+    expect(after.classList.contains('bl-action-on')).toBe(true);
+    expect(after.classList.contains('bl-action-pop')).toBe(true);
+    expect(after.querySelector('.bl-action-roll-in')!.textContent).toBe('6');
+    dispose();
+  });
+
+  it('does not pop an action drawn liked: a liked post as it first renders', async () => {
+    const { host, dispose } = mounted(() =>
+      m$countFormat(
+        ActionBar(m$rollCount(m$popOnActivate(m$active(m$count(Action('M0 0', 'Like'), 3), true)))),
+        compact,
+      ),
+    );
+    await Promise.resolve();
+    const a = host.querySelector('.bl-action') as HTMLElement;
+    expect(a.classList.contains('bl-action-on')).toBe(true);
+    expect(a.classList.contains('bl-action-pop')).toBe(false);
+    expect(a.querySelector('.bl-action-rolling')).toBeNull();
+    dispose();
+  });
+
+  it('rolls a like the server refused back to rest: the pop stops, the heart is off, its count the one it had', async () => {
+    const [liked, setLiked] = $signal(false);
+    const [likes, setLikes] = $signal(5);
+    let refuse: () => void = () => {};
+    // A write as a `Mutation` makes it: drawn at once, and put back as it was when the server throws.
+    const like = () => {
+      setLiked(true);
+      setLikes(6);
+      refuse = () => {
+        setLiked(false);
+        setLikes(5);
+      };
+    };
+    const { host, dispose } = mounted(() =>
+      m$countFormat(
+        ActionBar(
+          m$onPress(
+            m$rollCount(
+              m$popOnActivate(
+                m$active(
+                  m$count(
+                    Action('M0 0', 'Like'),
+                    $r(() => likes()),
+                  ),
+                  $r(() => liked()),
+                ),
+              ),
+            ),
+            like,
+          ),
+        ),
+        compact,
+      ),
+    );
+    const a = host.querySelector('.bl-action') as HTMLElement;
+    a.click();
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    expect(a.classList.contains('bl-action-pop')).toBe(true);
+    refuse();
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    expect(a.classList.contains('bl-action-pop')).toBe(false);
+    expect(a.classList.contains('bl-action-on')).toBe(false);
+    expect(a.getAttribute('aria-pressed')).toBe('false');
+    expect(a.querySelector('.bl-action-count')!.textContent).toBe('5');
+    dispose();
   });
 
   it('takes its own press: a pressable around it (a post row that opens the post) never gets it', async () => {
