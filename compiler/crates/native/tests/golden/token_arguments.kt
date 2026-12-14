@@ -838,7 +838,7 @@ fun Passed46(v: Animation, faces: List<Face>, modifier: Modifier = Modifier) {
 }
 
 @Composable @androidx.compose.ui.UiComposable
-fun Written57(v: ScreenScroll, faces: List<Face>, modifier: Modifier = Modifier) {
+fun Written57(v: so.oxy.bloom.tokens.ScreenScroll, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
   var number by remember { mutableStateOf(0.0) }
@@ -850,7 +850,7 @@ fun Written57(v: ScreenScroll, faces: List<Face>, modifier: Modifier = Modifier)
 }
 
 @Composable @androidx.compose.ui.UiComposable
-fun Passed57(v: ScreenScroll, faces: List<Face>, modifier: Modifier = Modifier) {
+fun Passed57(v: so.oxy.bloom.tokens.ScreenScroll, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
   var number by remember { mutableStateOf(0.0) }

@@ -72,7 +72,8 @@ private const val DRAG_RATE = 0.5f
  *
  * `onPull` (`.refreshable({ …, onPull: { p in … } })`): the app draws the pull with a view of its own (a toolbar's logo), and the list
  * draws no disc. It is told the pull's progress as it changes ([refreshPullProgress]): 0 to 1 at [REST], held at 1 from a release past it
- * until the app says it is `refreshing`, 0 then and after; never at the first frame. The rows do not move for it either way.
+ * until the app says it is `refreshing`, 0 then and after; never at the first frame. The rows move for it with the screen's top toolbar: the pull
+ * stretches the toolbar's band ([ChromeStack.stretch]) and the content flows down under it by as much.
  *
  * Crossing [REST] under the finger ticks a haptic (the gesture's threshold). Under reduced motion (animations off) the disc's spinner fades
  * in with the pull instead of turning, and a pull let go short is gone at once.
@@ -103,14 +104,17 @@ fun PullToRefresh(
     android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
   }
   val settle = if (still) androidx.compose.animation.core.snap<Float>() else tween<Float>(250)
-  // The screen's top toolbar stretches with a pull its own view draws (`onPull`), and goes back once it is let go; not with animations off.
-  val stretch = if (onPull != null && !still) LocalPullStretch.current else null
+  // A pull its own view draws (`onPull`) stretches the screen's top chrome stack at its foot (ADR 0020): the toolbar's band grows by it and the
+  // content flows down with it, and both go back once it is let go; not with animations off. The pull's own scroll is consumed here (the
+  // connection below takes what the list could not scroll past its top, and the fling once pulled), so the platform's overscroll stretch never
+  // runs beside it.
+  val stretch = if (onPull != null && !still) LocalChromeStack.current?.stretch else null
   val stretchBack: () -> Unit = {
-    if (stretch != null && stretch.px.value > 0f) {
-      scope.launch { stretch.px.animateTo(0f, tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.33f, 1f, 0.68f, 1f))) }
+    if (stretch != null && stretch.value > 0f) {
+      scope.launch { stretch.animateTo(0f, tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.33f, 1f, 0.68f, 1f))) }
     }
   }
-  androidx.compose.runtime.DisposableEffect(stretch) { onDispose { stretch?.let { s -> scope.launch { s.px.snapTo(0f) } } } }
+  androidx.compose.runtime.DisposableEffect(stretch) { onDispose { stretch?.let { s -> scope.launch { s.snapTo(0f) } } } }
 
   // The app's own indicator is told the progress as it changes, never at the first frame (it starts at 0).
   if (onPull != null) {
@@ -152,7 +156,7 @@ fun PullToRefresh(
           val next = (pull.value + available.y * DRAG_RATE).coerceAtLeast(0f)
           val used = (next - pull.value) / DRAG_RATE
           scope.launch { pull.snapTo(next) }
-          if (stretch != null) scope.launch { stretch.px.snapTo(refreshPullStretch(next, restPx)) }
+          if (stretch != null) scope.launch { stretch.snapTo(refreshPullStretch(next, restPx)) }
           return Offset(0f, used)
         }
         return Offset.Zero
@@ -165,7 +169,7 @@ fun PullToRefresh(
           // The threshold crossed under the finger: a tick.
           if (refreshPullCrosses(pull.value, next, restPx)) tick()
           scope.launch { pull.snapTo(next) }
-          if (stretch != null) scope.launch { stretch.px.snapTo(refreshPullStretch(next, restPx)) }
+          if (stretch != null) scope.launch { stretch.snapTo(refreshPullStretch(next, restPx)) }
           return Offset(0f, available.y)
         }
         return Offset.Zero

@@ -41,6 +41,8 @@ fun Collapsible(
     val ms = (durationMs * scale).roundToInt()
     if (ms <= 0) progress.snapTo(to) else progress.animateTo(to, tween(ms, easing = easing))
   }
+  // A pinned row that is this Collapsible (Home's strip) is folded the moment it shuts: the screen's stack hears it in this frame.
+  FoldsStackPin(open)
   val p = progress.value
   if (p == 0f && !open && !keepsMounted) return
   val atRest = p == 1f && open
@@ -53,7 +55,8 @@ fun Collapsible(
   }
   if (!open) frame = frame.clearAndSetSemantics {}
   Column(frame.graphicsLayer { alpha = progress.value }) {
-    content()
+    // Only the outermost Collapsible of a pinned row folds it: one inside it folds a part of the row, not the row.
+    androidx.compose.runtime.CompositionLocalProvider(LocalStackPin provides null) { content() }
   }
 }
 

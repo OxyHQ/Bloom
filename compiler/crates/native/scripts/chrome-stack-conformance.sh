@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Where a list's floating view hangs on Kotlin (runtime/android/so/oxy/bloom/ui/FloatingLine.kt, no Compose) held to the web's anchor
-# geometry (tests/jvm/FloatingLineConformance.kt): at the foot of the list's first pinned row, never over it.
+# The top chrome stack's derivation on Kotlin (runtime/android/so/oxy/bloom/ui/ChromeStack.kt, no Compose) held to the shared cases
+# (runtime/conformance/chrome-stack.cases, tests/jvm/ChromeStackConformance.kt): the web's and iOS's pass the same lines (ADR 0020).
 # Uses the Kotlin compiler from the native backend's Gradle cache (GRADLE_USER_HOME_DIR).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -13,5 +13,5 @@ CP="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.2.10):$STDLIB:$(jar 
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB" -d "$OUT" \
-  "$ROOT/runtime/android/so/oxy/bloom/ui/FloatingLine.kt" "$HERE/tests/jvm/FloatingLineConformance.kt" 2>&1 | grep -v "^warning" || true
-java -cp "$OUT:$STDLIB" FloatingLineConformanceKt
+  "$ROOT/runtime/android/so/oxy/bloom/ui/ChromeStack.kt" "$HERE/tests/jvm/ChromeStackConformance.kt" 2>&1 | grep -v "^warning" || true
+java -cp "$OUT:$STDLIB" ChromeStackConformanceKt "$ROOT/runtime/conformance/chrome-stack.cases"

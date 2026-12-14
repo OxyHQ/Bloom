@@ -498,9 +498,14 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/GridColumns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/GridColumns.kt"),
     ),
+    // The top chrome stack (ADR 0020): its one derivation, and the live stack each screen keeps.
     (
-        "so/oxy/bloom/ui/FloatingLine.kt",
-        include_str!("../../../../runtime/android/so/oxy/bloom/ui/FloatingLine.kt"),
+        "so/oxy/bloom/ui/ChromeStack.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ChromeStack.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ChromeStackLive.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ChromeStackLive.kt"),
     ),
     (
         "so/oxy/bloom/ui/ActionsAfterExit.kt",

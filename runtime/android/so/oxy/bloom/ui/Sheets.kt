@@ -575,7 +575,7 @@ fun BloomSheet(
               LocalBackHidden provides false,
               LocalInnerTopToolbar provides null,
               LocalScreenUnderlay provides null,
-              LocalScreenScroll provides null,
+              LocalChromeStack provides null,
               LocalScreenBackdrop provides null,
               LocalContentBackdrop provides cardSource,
               // A screen in the sheet does not speak for the app's toolbar under it.

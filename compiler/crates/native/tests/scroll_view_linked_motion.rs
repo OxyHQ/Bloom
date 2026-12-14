@@ -11,6 +11,6 @@ fn a_scroll_view_provides_its_own_offset_to_the_content() {
         .expect("scroll-linked content reads the nearest scroll");
     assert!(local.contains("verticalScroll(scrolled)"));
     assert!(local.contains("content = content"));
-    assert!(scroll.contains("SpeakForScreen(offset, null)"));
+    assert!(scroll.contains("val source = rememberStackSource(offset)"));
     assert!(scroll.contains("remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }"));
 }

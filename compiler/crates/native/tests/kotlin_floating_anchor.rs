@@ -1,6 +1,7 @@
 //! `.floatingContentAnchor()` on the Kotlin backend: a view in a list's row says it is top chrome for the list's floating view (Mention's
 //! "What's new?" composer under Home's tabs, its "N new posts" pill), as the runtime's modifier (`Views.kt`'s `bloomFloatingContentAnchor`,
-//! which tells the lazy list the row's key; `FloatingLine.kt`'s `floatingLineTop` hangs the pill under the lower of that row and the pinned one).
+//! which joins the row to the screen's top chrome stack as top content; the stack's line, `chromeStackState`, hangs the pill under the lower
+//! of that row and the live pinned one).
 
 fn kotlin_of(source: &str) -> (String, Vec<String>) {
     let root = std::env::temp_dir().join(format!("bloom-native-floating-anchor-{}", std::process::id()));

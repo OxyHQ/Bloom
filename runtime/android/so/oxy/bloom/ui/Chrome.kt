@@ -196,9 +196,8 @@ enum class TopToolbarPresentation { floating, bar, navigation, content, section,
 
 /**
  * `TopToolbar(…).titleReveal(…)`: when the top toolbar's title shows. `always` and `auto` (a top toolbar with no
- * docking row keeps its title): from the start. `onDock`: as the screen's first sticky row docks
- * under the top toolbar, with the top toolbar's opaque fill ([ScreenScroll.docked]). `onScroll`: as the page
- * scrolls under it.
+ * docking row keeps its title): from the start. `onDock`: as content goes under the row the screen's stack holds under the top toolbar,
+ * with the top toolbar's opaque fill ([StackState.stuck]). `onScroll`: as the page scrolls under it.
  */
 enum class TitleReveal { auto, always, onScroll, onDock }
 
@@ -211,7 +210,7 @@ enum class TitleDisplay { large, inline }
 
 /**
  * `TopToolbar(…).tone(…)`. `onImage`: the toolbar floats over a picture (a video's page whose player runs under it, a reel), the original
- * kit's `PageHeader tone="onImage"`. While a video of its screen is under its row ([ScreenScroll.media] covers the line of its foot) its
+ * kit's `PageHeader tone="onImage"`. While a video of its screen is under its row ([ChromeStack.media] covers the line of its foot) its
  * controls keep their glass and the theme's ink (there is no clear material, ADR 0015), the edge effect is gone and a `.titleReveal(.onScroll)`
  * title is not there; once no video is under it they come back, over 200 ms. The DOM's is the same (`toolbar-media.ts`).
  */
@@ -298,38 +297,13 @@ internal fun Modifier.softEdges(topFrom: Dp?, topTo: Dp?, bottomLength: Dp?, bot
   }
 
 /**
- * The screen's scroll as its top toolbar reads it (Bloom's `ToolbarDockProvider`): the page's offset and
- * how far its first sticky row has docked under the top toolbar, 0 to 1 over the last 12 before it
- * pins. The screen's first vertical list (or scroll) speaks for it; both are read in a draw layer.
- */
-class ScreenScroll {
-  internal var offset: ScrollOffset? by mutableStateOf(null)
-  internal var dock: (() -> Float)? by mutableStateOf(null)
-
-  /** The page's scroll from its top, in px (0 at rest or with nothing registered). */
-  fun offsetPx(): Float = offset?.px() ?: 0f
-
-  /** The first sticky row's docking, 0 (below the top toolbar) to 1 (pinned under it). */
-  fun docked(): Float = dock?.invoke() ?: 0f
-
-  /** The screen's videos, by their player: each one's top and bottom in the window, in px (`Video`). A toolbar over media reads whether one is under its row. */
-  internal val media = androidx.compose.runtime.mutableStateMapOf<Any, Pair<Float, Float>>()
-
-  /** A `.titleDisplay(.large)` toolbar's large title, which the scroll that speaks for the screen draws as its first row ([LargeTitleRow]). */
-  internal var largeTitle: (@Composable () -> Unit)? by mutableStateOf(null)
-
-  /** The large title's own line, in px (its text, not its second line): the bar's title fades in over it. */
-  internal var largeTitleHeight by androidx.compose.runtime.mutableFloatStateOf(0f)
-}
-
-/**
  * The large title as the screen's first row (`.titleDisplay(.large)`): what the screen's speaking scroll ([ScrollView], [VirtualList]) draws
  * before its content, when its top toolbar gave one. Nothing for any other scroll.
  */
 @Composable @androidx.compose.ui.UiComposable
 internal fun LargeTitleRow(speaking: Boolean) {
   if (!speaking) return
-  LocalScreenScroll.current?.largeTitle?.invoke()
+  LocalChromeStack.current?.largeTitle?.invoke()
 }
 
 /**
@@ -337,7 +311,7 @@ internal fun LargeTitleRow(speaking: Boolean) {
  * display face, -0.5 tracking, the screen's heading; its second line 16 on 22 in the muted ink, 4 under it.
  */
 @Composable @androidx.compose.ui.UiComposable
-private fun LargeTitle(title: String, subtitle: String?, scroll: ScreenScroll) {
+private fun LargeTitle(title: String, subtitle: String?, scroll: ChromeStack) {
   Column(
     Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -359,11 +333,6 @@ private fun LargeTitle(title: String, subtitle: String?, scroll: ScreenScroll) {
   }
 }
 
-/** The screen's [ScreenScroll], provided by [ScreenChrome] to its content and its top toolbar. */
-val LocalScreenScroll = staticCompositionLocalOf<ScreenScroll?> { null }
-
-/** Bloom's `DEFAULT_THRESHOLD`: the scroll over which `ScrollEdge.auto` fades its scrim in. */
-private const val SCRIM_THRESHOLD = 20f
 
 /**
  * The chrome over the content in scope: a top toolbar at the top, the bar at the bottom. The runtime's
@@ -371,17 +340,6 @@ private const val SCRIM_THRESHOLD = 20f
  * clear of the chrome while the rows between scroll under it.
  */
 val LocalChromeInsets = staticCompositionLocalOf { ChromeInsets() }
-
-/**
- * A screen's top toolbar stretch, in px: how much taller the bar is drawn while a pull its own view draws (`.refreshable`'s `onPull`,
- * [PullToRefresh]) is out. [ScreenChrome] holds one for its toolbar and its content; the bar draws it in its layers only (its row moved half of it,
- * its fill grown by it), so nothing is measured again and the content stays where it is.
- */
-class PullStretch {
-  val px = androidx.compose.animation.core.Animatable(0f)
-}
-
-val LocalPullStretch = staticCompositionLocalOf<PullStretch?> { null }
 
 /**
  * Counts how often a runtime composable's body runs, for the performance checks (`perf-chrome-device.mjs`): off unless the device's
@@ -1265,8 +1223,9 @@ fun TopToolbar(
   tone: TopToolbarTone = TopToolbarTone.default,
   accessory: (@Composable () -> Unit)? = null,
 ) {
-  // The screen's pull stretch (`LocalPullStretch`), read where the bar draws, never while it composes.
-  val pullStretch = LocalPullStretch.current
+  // The screen's top chrome stack (ADR 0020): the toolbar's fill, edge and dock, and a pull's stretch, are its state, read where the bar
+  // lays out and draws, never while it composes.
+  val stack = LocalChromeStack.current
   // A section's toolbar speaks for no screen: it touches none of the screen's chrome (its edge, its status bar, its Back, its sheet's close).
   if (presentation == TopToolbarPresentation.section) {
     SectionToolbar(title, titleView, titleWeight, leading, toolbar, modifier)
@@ -1289,10 +1248,11 @@ fun TopToolbar(
   val sheetClose = LocalSheetDismiss.current
   val lift = if (pushed) m.pushedLift else 0.dp
   val foot = if (pushed) m.pushedFoot else 0.dp
-  val scroll = LocalScreenScroll.current
+  val scroll = stack
+  val density = LocalDensity.current
   // Over media (`.tone(.onImage)`): whether a video of the screen covers the line of the row's foot, and the toolbar's own look (1) or the glyphs alone (0).
   val rowFoot = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
-  val overMedia by remember(tone, scroll) {
+  val overMedia by remember(tone, scroll, density) {
     androidx.compose.runtime.derivedStateOf {
       val line = rowFoot.floatValue
       when {
@@ -1300,21 +1260,20 @@ fun TopToolbar(
         // A video of the screen under the row's foot.
         scroll.media.isNotEmpty() -> scroll.media.values.any { (top, bottom) -> top < line && bottom > line }
         // A cover at the screen's top (a profile's banner, drawn from the window's top under an overlaid toolbar over media): under the row
-        // until the screen's sticky row docks under the toolbar, or, with none, until the page has scrolled the row's height.
-        scroll.dock != null -> scroll.docked() < 0.5f
-        else -> scroll.offsetPx() < line
+        // until content lies under the row the stack holds under the toolbar, or, with none live, until the page has scrolled the row's height.
+        else -> scroll.state(density).let { state -> if (state.live >= 0) state.stuck < 0.5f else scroll.offsetPx() < line }
       }
     }
   }
   // The status bar's glyphs light over the media, the theme's again once the toolbar has its own look (Android draws the window edge to edge).
   StatusBarOverMedia(tone == TopToolbarTone.onImage && overMedia)
   val ownLook = androidx.compose.animation.core.animateFloatAsState(if (overMedia) 0f else 1f, tween(200), label = "toolbar over media")
-  // The screen's first sticky row docks under the top toolbar (Bloom's `ToolbarDockProvider`): the
-  // top toolbar's opaque fill follows it whatever `titleReveal` says, as `TopToolbar.tsx` draws its
-  // dock fill; `titleReveal` drives the title alone.
-  val docking = scroll?.dock != null
+  // A row the screen's list pins under the top toolbar (a feed's tab strip): the top toolbar's opaque fill follows the stack whatever
+  // `titleReveal` says, as `TopToolbar.tsx` draws its fill; `titleReveal` drives the title alone. Read while composing only to know whether
+  // there is a fill to draw: it changes as pinned rows come and go, never as they scroll.
+  val docking = scroll?.pins() == true
   // Behind the islands, from the window's top (over the status bar) to the top toolbar's foot: the
-  // scrim (`.scrollEdge`), fading out as the top toolbar docks, and the docked top toolbar's opaque fill.
+  // scrim (`.scrollEdge`), fading out as content goes under the stack's pinned row, and the toolbar's opaque fill over that content.
   val floating = presentation == TopToolbarPresentation.floating
   // A bar that is the view's own (`.presentation(.content)`): no islands, no title, no veil; its edge is the soft fade or none.
   val free = presentation == TopToolbarPresentation.content
@@ -1327,6 +1286,30 @@ fun TopToolbar(
   }
   // A top toolbar over an overlay screen fades the content into the page by default (`soft`); the others keep the veil (`auto`).
   val edge = scrollEdge ?: if (free) ScrollEdge.none else if (LocalTopToolbarPlacement.current == ChromePlacement.overlay) ScrollEdge.soft else ScrollEdge.auto
+  // The toolbar is the stack's first member: its presentation and edge are what the stack's fill and edge are derived for.
+  val stackToolbar = when (presentation) {
+    TopToolbarPresentation.floating -> StackToolbar.floating
+    TopToolbarPresentation.content -> StackToolbar.content
+    else -> StackToolbar.bar
+  }
+  val stackEdge = when (edge) {
+    ScrollEdge.auto -> StackEdge.auto
+    ScrollEdge.always -> StackEdge.always
+    ScrollEdge.soft, ScrollEdge.softToolbar -> StackEdge.soft
+    ScrollEdge.none -> StackEdge.none
+  }
+  if (stack != null) {
+    androidx.compose.runtime.DisposableEffect(stack, stackToolbar, stackEdge) {
+      stack.toolbar = stackToolbar
+      stack.edge = stackEdge
+      onDispose {
+        if (stack.toolbar == stackToolbar && stack.edge == stackEdge) {
+          stack.toolbar = StackToolbar.none
+          stack.edge = StackEdge.none
+        }
+      }
+    }
+  }
   val softEdge = LocalSoftEdge.current
   androidx.compose.runtime.DisposableEffect(softEdge, edge, floating, free) {
     softEdge?.value = if ((floating || free) && (edge == ScrollEdge.soft || edge == ScrollEdge.softToolbar)) edge else null
@@ -1335,7 +1318,6 @@ fun TopToolbar(
   if (free) {
     // The view across the row, as it is: the bar's room is what it measures (told to the screen, whose content starts below it).
     val room = LocalTopToolbarContentHeight.current
-    val density = LocalDensity.current
     androidx.compose.runtime.DisposableEffect(room) { onDispose { room?.value = 0.dp } }
     Box(
       modifier.fillMaxWidth().onSizeChanged { size -> room?.value = with(density) { size.height.toDp() } },
@@ -1368,21 +1350,12 @@ fun TopToolbar(
     // no tail past it, as the web's spans its row (12 above and below its controls). Its ramp is `min(48, this box)`. It ended at
     // the controls' foot, so the ramp ran through the title row and a title over a scrolled page was half veiled, unreadable.
     val edgeBox = status + lift + m.topToolbarBand + foot + accessoryExtra
-    // The container is as tall as the tallest thing drawn in it: the edge, or the opaque fill of a bar or a docked row.
-    val fillBox = if (!floating || docking) status + lift + m.topToolbarBand + foot + accessoryExtra else 0.dp
     Box(
-      Modifier.fillMaxWidth().graphicsLayer {
-        // A pull drawn by the toolbar's own view stretches the bar's fill and edge down from its top (`LocalPullStretch`).
-        val stretch = pullStretch?.px?.value ?: 0f
-        if (stretch > 0f && size.height > 0f) {
-          transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
-          scaleY = (size.height + stretch) / size.height
-        } else {
-          scaleY = 1f
-        }
-      }.layout { measurable, constraints ->
+      Modifier.fillMaxWidth().layout { measurable, constraints ->
         val up = status.roundToPx()
-        val tall = maxOf(edgeBox.roundToPx(), fillBox.roundToPx())
+        // The edge, a bar's fill and the stuck fill span the band to the toolbar's foot, which a pull's stretch moves down (the stack's
+        // [ChromeStack.stretch], read as it is laid out): the band grows with it, as the content under it flows down by as much.
+        val tall = edgeBox.roundToPx() + scroll.stretchPx()
         val placeable = measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
         layout(placeable.width, 0) { placeable.place(0, -up) }
       }
@@ -1393,29 +1366,26 @@ fun TopToolbar(
         .graphicsLayer { alpha = ownLook.value },
     ) {
       if (!floating) {
-        Box(Modifier.fillMaxWidth().height(status + lift + m.topToolbarBand + foot + accessoryExtra).background(fill))
+        Box(Modifier.fillMaxSize().background(fill))
       } else if (progressive || edge == ScrollEdge.always) {
         // The edge is a plain gradient of the surface it sits on (ADR 0015, the web's `--bl-edge-fade`), no blur: solid from the window's
         // top to where the ramp starts, fading to nothing at the toolbar's foot on the smoothstep over `min(48, the box)`, never past it.
-        // `auto` arrives with the scroll (the first `SCRIM_THRESHOLD` of it); a docked row takes it over.
+        // The stack's edge: `auto` arrives with the scroll (its first `STACK_EDGE_SCROLL`), and the stuck fill takes it over.
         val ramp = minOf(ProgressiveEdgeRamp.lengthDp.dp, edgeBox)
         Column(
-          Modifier.fillMaxWidth().height(edgeBox).graphicsLayer {
-            val arrived = if (progressive) (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f) else 1f
-            alpha = arrived * (if (docking) 1f - scroll.docked() else 1f)
-          },
+          Modifier.fillMaxSize().graphicsLayer { alpha = scroll.state(this).edge },
         ) {
-          Box(Modifier.fillMaxWidth().height(edgeBox - ramp).background(fill))
+          Box(Modifier.fillMaxWidth().weight(1f).background(fill))
           EdgeScrim(color = fill, modifier = Modifier.height(ramp))
         }
       }
-      if (docking) {
-        // Bloom's docked fill: the top toolbar's own band, opaque once the row has docked.
+      if (floating && docking) {
+        // The stack's fill: the top toolbar's own band, filled exactly when scrolled content lies under the row held at its foot, and
+        // transparent at rest (a strip resting at the foot, or folded away, has nothing under it).
         Box(
           Modifier
-            .fillMaxWidth()
-            .height(status + lift + m.topToolbarBand + foot + accessoryExtra)
-            .graphicsLayer { alpha = scroll.docked() }
+            .fillMaxSize()
+            .graphicsLayer { alpha = scroll.state(this).fill }
             .background(fill),
         )
       }
@@ -1433,11 +1403,11 @@ fun TopToolbar(
             val line = scroll.largeTitleHeight.takeIf { it > 0f } ?: 44.dp.toPx()
             alpha = ((scroll.offsetPx() - line * 0.35f) / (line * 0.55f)).coerceIn(0f, 1f)
           }
-          titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.docked() }
+          titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.state(this).stuck }
           // Over media: the title comes as the video leaves the row.
           titleReveal == TitleReveal.onScroll && tone == TopToolbarTone.onImage -> Modifier.graphicsLayer { alpha = ownLook.value }
           titleReveal == TitleReveal.onScroll && scroll != null ->
-            Modifier.graphicsLayer { alpha = (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f) }
+            Modifier.graphicsLayer { alpha = (scroll.offsetPx() / STACK_EDGE_SCROLL.dp.toPx()).coerceIn(0f, 1f) }
           else -> Modifier
         }
         val titleBlock: @Composable () -> Unit = {
@@ -1474,9 +1444,15 @@ fun TopToolbar(
         val hasTrailing = toolbar != null || search != null || sheetClose != null
         Row(
           // A bar with a width of its own (`.frame(maxWidth:)`: the column's) sits in the middle of the room it is given; without one the line changes nothing.
-          modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth().padding(top = lift + m.topToolbarTop).height(m.control)
-            // The row stays in the middle of a bar a pull stretches: moved half the stretch, as it is drawn (no new layout).
-            .graphicsLayer { translationY = (pullStretch?.px?.value ?: 0f) / 2f }
+          modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth()
+            // The row stays in the middle of a band a pull stretches (the stack's stretch, read as it is laid out): the band grows by it and
+            // the row sits half of it lower, so the accessory under it and the content keep to the band's foot.
+            .layout { measurable, constraints ->
+              val grown = stack?.stretchPx() ?: 0
+              val placeable = measurable.measure(constraints)
+              layout(placeable.width, placeable.height + grown) { placeable.place(0, grown / 2) }
+            }
+            .padding(top = lift + m.topToolbarTop).height(m.control)
             .then(
             // The insets belong to the sides' slots when the title is symmetric: the slots then cover the whole width and weigh the same.
             if (symmetric) Modifier else Modifier.padding(start = m.topToolbarStart, end = m.topToolbarEnd),
@@ -1514,7 +1490,6 @@ fun TopToolbar(
         }
       }
       if (accessory != null) {
-        val density = LocalDensity.current
         // Its insets round what it draws, and none while it draws nothing (`.accessory { if filters { … } }`): the bar is then as it is without one.
         Box(
           Modifier
@@ -2039,16 +2014,11 @@ fun ScreenChrome(
   content: @Composable () -> Unit,
 ) {
   val hide = backHidden || LocalBackHidden.current
-  // One stretch for the screen: its list's pull writes it, its top toolbar draws it.
-  val pullStretch = remember { PullStretch() }
   val reaching: @Composable () -> Unit = {
-    CompositionLocalProvider(LocalBackHidden provides hide, LocalPullStretch provides pullStretch, content = content)
-  }
-  val stretchedBar: (@Composable () -> Unit)? = remember(topToolbar, pullStretch) {
-    topToolbar?.let { bar -> @Composable { CompositionLocalProvider(LocalPullStretch provides pullStretch) { bar() } } }
+    CompositionLocalProvider(LocalBackHidden provides hide, content = content)
   }
   if (underlay == null) {
-    ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
     return
   }
   val host = LocalScreenUnderlay.current
@@ -2058,11 +2028,11 @@ fun ScreenChrome(
       host.value = { latest() }
       onDispose { host.value = null }
     }
-    ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
   } else {
     Box(Modifier.fillMaxSize()) {
       ScreenUnderlay(underlay)
-      ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
+      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
     }
   }
 }
@@ -2221,8 +2191,10 @@ private fun ScreenChromeLayers(
   val overlaysBottomToolbar = showsBottomToolbar && bottomToolbarPlacement == ChromePlacement.overlay
   val bottomSystem = if (inSheet) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
   val bottomToolbarInsets = if (keyboardPolicy == BottomToolbarKeyboard.follow && !inSheet) bottomSystem.union(ime) else bottomSystem
-  // What the top toolbar reads of the page: its scroll and its first sticky row's docking.
-  val scroll = remember { ScreenScroll() }
+  // The screen's top chrome stack (ADR 0020): its toolbar, the scrollers that can be its page, the rows they pin under the toolbar and a pull's
+  // stretch. The toolbar reads its fill, edge and dock from it, nothing else. Measured by its tab alone while the screen itself is out of sight.
+  val scroll = remember { ChromeStack() }
+  scroll.screenShown = LocalLayerVisible.current
   // The screen's room starts below the status bar (the stack's `Screen`): the top toolbar's band.
   // A pushed screen's band is lower and deeper (React Native's stack top toolbar): its sticky row docks there.
   val pushed = LocalPushedScreen.current
@@ -2242,8 +2214,18 @@ private fun ScreenChromeLayers(
   // in its first frame. Under an overlaid toolbar the content rises under all of it, so it keeps none.
   val controlPx = with(density) { ChromeMetrics.control.roundToPx() }
   val outerReserve = outer.topReserve
-  val topReserve: (() -> Int)? = if (topToolbar == null || topToolbarPlacement == ChromePlacement.overlay) outerReserve else remember(controlPx, outerReserve) {
-    { (outerReserve?.invoke() ?: 0) + topToolbarReserve(controlPx, titleBand.intValue, accessoryBand.intValue) }
+  // A pull's stretch is part of the toolbar's foot (the stack's [ChromeStack.stretch]): the content's first row flows down with it, in the
+  // frame the band grows, read as the content is laid out.
+  val topReserve: (() -> Int)? = when {
+    topToolbar == null -> outerReserve
+    topToolbarPlacement == ChromePlacement.overlay -> remember(outerReserve, scroll) { { (outerReserve?.invoke() ?: 0) + scroll.stretchPx() } }
+    else -> remember(controlPx, outerReserve, scroll) {
+      { (outerReserve?.invoke() ?: 0) + topToolbarReserve(controlPx, titleBand.intValue, accessoryBand.intValue) + scroll.stretchPx() }
+    }
+  }
+  // The toolbar's foot from the screen's top, for the stack's height.
+  scroll.foot = remember(top, controlPx, density, scroll) {
+    { with(density) { top.roundToPx() } + topToolbarReserve(controlPx, titleBand.intValue, accessoryBand.intValue) + scroll.stretchPx() }
   }
   // The edges are drawn to the toolbar's foot (read while composing: a picture, it follows a frame later).
   val drawnTop = top + with(density) { topToolbarReserve(controlPx, titleBand.intValue, accessoryBand.intValue).toDp() }
@@ -2322,7 +2304,9 @@ private fun ScreenChromeLayers(
       ),
       LocalScreenBackdrop provides null,
       LocalContentBackdrop provides backdrop,
-      LocalScreenScroll provides scroll,
+      LocalChromeStack provides scroll,
+      // The screen's content is shown in it until a tab narrows it ([TabContent]).
+      LocalStackShown provides StackShownInScreen,
     ) {
       // One place for the content whatever the bottom toolbar does: it hides while the keyboard is up, and a content moved to
       // another branch was composed anew (its fields, their `.autoFocus()` and saved state, its lists' scroll). A search whose
@@ -2333,7 +2317,7 @@ private fun ScreenChromeLayers(
         ContentGlassHost(backdrop, Modifier.matchParentSize())
       }
     }
-    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand, LocalTopToolbarAccessoryHeight provides accessoryBand, LocalTopToolbarTitleHeight provides titleBand) {
+    CompositionLocalProvider(LocalChromeStack provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand, LocalTopToolbarAccessoryHeight provides accessoryBand, LocalTopToolbarTitleHeight provides titleBand) {
       // In a slot of its own, measured before the content: what it measures (a stacked title, an accessory) is the content's room.
       if (drawnTopToolbar != null && (behindStatus || padsSafeArea)) {
         Box(Modifier.layoutId(TopToolbarSlot).windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { drawnTopToolbar() }

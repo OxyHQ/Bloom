@@ -1134,6 +1134,9 @@ fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
   val inFront = LocalBackInFront.current
   val routeInFront = LocalRouteInFront.current
   val layerVisible = LocalLayerVisible.current
+  // Shown in its screen (the screen's top chrome stack, [LocalStackShown]): a tab kept behind the one in front is never, so its list never
+  // speaks for the screen and its pinned strip never docks the toolbar, whichever tab was composed first.
+  val inScreen = LocalStackShown.current
   val frontNow = androidx.compose.runtime.rememberUpdatedState(front)
   Box {
     for (tab in visited) {
@@ -1142,6 +1145,7 @@ fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
         val shown = key == front
         val placed = shown || key == under.value
         val visible = remember(layerVisible) { { layerVisible() && key == frontNow.value } }
+        val shownInScreen = remember(inScreen) { { inScreen() && key == frontNow.value } }
         Box(
           Modifier
             .layout { measurable, constraints ->
@@ -1159,6 +1163,7 @@ fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
             LocalBackInFront provides (inFront && shown),
             LocalRouteInFront provides (routeInFront && shown),
             LocalLayerVisible provides visible,
+            LocalStackShown provides shownInScreen,
           ) {
             if (tabScreenOf(tab) == screen) content(tab)
           }
