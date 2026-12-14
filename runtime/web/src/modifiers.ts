@@ -2254,6 +2254,16 @@ function warnUnused(name: string, e: BloomElement): void {
   console.warn(`Bloom DOM: .${name}() does nothing on this node (${kind})`);
 }
 
+/** The page's heading elements by level, `h1` first. */
+const HEADING_TAGS = [
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+] as const satisfies readonly (keyof HTMLElementTagNameMap)[];
+
 /**
  * A text that is a heading has its words in the page's own `<h1>` to `<h6>` too (`.bl-text-heading`, which draws nothing): the
  * document's outline is its tags, which a search engine reads where it reads no role. The text keeps the heading's role, so
@@ -2264,8 +2274,10 @@ function outlineHeading(e: BloomElement, level: number | null | undefined): void
   const held = e.querySelector(':scope > .bl-text-heading');
   if (held) held.replaceWith(...held.childNodes);
   if (level == null) return;
-  const rank = Math.min(6, Math.max(1, Math.round(level)));
-  const heading = el(`h${rank}`, 'bl-text-heading');
+  const heading = el(
+    HEADING_TAGS[Math.min(6, Math.max(1, Math.round(level))) - 1]!,
+    'bl-text-heading',
+  );
   heading.setAttribute('role', 'presentation');
   heading.append(...e.childNodes);
   e.appendChild(heading);
