@@ -153,6 +153,8 @@ bash "$HERE/scripts/refresh-placement-conformance.sh" || status=1
 bash "$HERE/scripts/top-toolbar-room-conformance.sh" || status=1
 # The tab pager's gestures: who a swipe over a page belongs to, when a settle ticks, the bar's plate, a tab's other addresses.
 bash "$HERE/scripts/pager-gestures-conformance.sh" || status=1
+# The bottom toolbar's modes (the toolbar contract §10): the mode in front, the reply composer, the pill, the foot, the inset, the crossfade.
+bash "$HERE/scripts/bottom-toolbar-motion-conformance.sh" || status=1
 # A video view's first frame: the poster until it, never again after it (a pause, a loop, the decoder lent elsewhere and back).
 bash "$HERE/scripts/video-first-frame-conformance.sh" || status=1
 # BloomGO's loader (ADR 0005) against a local dev server: manifest, hashes, ETags, long poll, token.

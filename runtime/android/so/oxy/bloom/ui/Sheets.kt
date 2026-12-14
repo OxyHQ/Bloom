@@ -262,6 +262,9 @@ fun BloomSheet(
     dismissed?.invoke()
     Unit
   }
+  // A full-screen sheet (the stories viewer) hides the app's toolbar while it is open and gives it back as it closes: its window is the
+  // whole screen, and a transparent one (`.presentationBackground(.transparent)`) shows the app's window through it, toolbar and all.
+  HidesBottomToolbar(fullScreen && open)
   Dialog(
     onDismissRequest = { close() },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -575,7 +578,8 @@ fun BloomSheet(
               LocalScreenScroll provides null,
               LocalScreenBackdrop provides null,
               LocalContentBackdrop provides cardSource,
-              LocalBarReplaced provides null,
+              // A screen in the sheet does not speak for the app's toolbar under it.
+              LocalScreenToolbarRequest provides null,
               LocalOwnScreen provides null,
               // The sheet sits below the status bar and above the navigation bar and the keyboard: a toolbar in it owes them nothing. A
               // full-screen sheet is under them, and its content keeps clear of them itself.

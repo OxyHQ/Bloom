@@ -313,6 +313,8 @@ fun GalleryCover(
     }
   }
   DisposableEffect(state) { onDispose { state.sources?.hidden = null } }
+  // The viewer is full screen over a transparent window: the app's toolbar steps aside while it is up (the toolbar contract §10).
+  HidesBottomToolbar(up = true)
   Dialog(
     onDismissRequest = { state.dismiss() },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),

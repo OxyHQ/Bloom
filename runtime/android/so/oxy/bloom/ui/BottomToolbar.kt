@@ -1,0 +1,422 @@
+// The app's one bottom toolbar and its modes on Compose (the toolbar contract §10): the standard library's `BottomToolbarMode` (Navigation.bloom,
+// which the runtime answers for, as it does for `Tab`), the channel a screen tells its mode by and the stack reads (`BottomToolbarHost`,
+// one request per route), the live inset the toolbar publishes (`LocalBottomToolbarInset`), the full-screen presentations that hide it,
+// and the island's field faces (search, the reply composer) that `FloatingBottomBar` (`Chrome.kt`) morphs between. The numbers and the
+// rules are `BottomToolbarMotion.kt`'s.
+package so.oxy.bloom.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** The standard library's `BottomToolbarAction`: one of a reply composer's actions at rest (Gallery, GIF), a Bloom icon name, its name and its press. */
+class BottomToolbarAction(val icon: String, val label: String, val press: () -> Unit)
+
+/**
+ * The standard library's `BottomToolbarMode`: what a screen asks of the app's bottom toolbar (`.bottomToolbar(.reply(…))`). Its builders
+ * (`.avatar`, `.action`, `.onSubmit`, `.onExpand`, `.sending`) return a new mode, as the Bloom struct's do; the statics are top-level
+ * (`BottomToolbarMode__reply`), as the standard library's static members are here.
+ */
+@Stable
+class BottomToolbarMode(
+  val kind: BottomToolbarKind,
+  val prompt: String = "",
+  val text: String = "",
+  val onText: ((String) -> Unit)? = null,
+  /** The reader's picture at the reply's start, at rest. */
+  val picture: DestinationAvatar? = null,
+  val actions: List<BottomToolbarAction> = emptyList(),
+  val submit: ((String) -> Unit)? = null,
+  val expand: ((String) -> Unit)? = null,
+  /** A send under way. */
+  val busy: Boolean = false,
+) {
+  /** The reader's picture at the reply's start. */
+  fun avatar(picture: DestinationAvatar?): BottomToolbarMode = copy(picture = picture)
+
+  /** One more action at rest. */
+  fun action(icon: String, label: String, press: () -> Unit): BottomToolbarMode = copy(actions = actions + BottomToolbarAction(icon, label, press))
+
+  /** What a submit does: search's, the reply's Send. */
+  fun onSubmit(action: (String) -> Unit): BottomToolbarMode = copy(submit = action)
+
+  /** What the reply's Expand (↗) does. */
+  fun onExpand(action: (String) -> Unit): BottomToolbarMode = copy(expand = action)
+
+  /** A send under way: Send waits and the field keeps its words. */
+  fun sending(busy: Boolean): BottomToolbarMode = copy(busy = busy)
+
+  private fun copy(
+    picture: DestinationAvatar? = this.picture,
+    actions: List<BottomToolbarAction> = this.actions,
+    submit: ((String) -> Unit)? = this.submit,
+    expand: ((String) -> Unit)? = this.expand,
+    busy: Boolean = this.busy,
+  ) = BottomToolbarMode(kind, prompt, text, onText, picture, actions, submit, expand, busy)
+}
+
+/** `BottomToolbarMode.tabs`: the tabs on the island, the companion button beside it. */
+val BottomToolbarMode__tabs: BottomToolbarMode get() = BottomToolbarMode(BottomToolbarKind.tabs)
+
+/** `BottomToolbarMode.hidden`: no toolbar. */
+val BottomToolbarMode__hidden: BottomToolbarMode get() = BottomToolbarMode(BottomToolbarKind.hidden)
+
+/** `BottomToolbarMode.overlay`: the tabs over a full-bleed page. */
+val BottomToolbarMode__overlay: BottomToolbarMode get() = BottomToolbarMode(BottomToolbarKind.overlay)
+
+/** `BottomToolbarMode.search(prompt, text:, onText:)`: the island as a search field. */
+fun BottomToolbarMode__search(prompt: String, text: String, onText: (String) -> Unit): BottomToolbarMode =
+  BottomToolbarMode(BottomToolbarKind.search, prompt, text, onText)
+
+/** `BottomToolbarMode.reply(placeholder, text:, onText:)`: the island as a reply composer. */
+fun BottomToolbarMode__reply(placeholder: String, text: String, onText: (String) -> Unit): BottomToolbarMode =
+  BottomToolbarMode(BottomToolbarKind.reply, placeholder, text, onText)
+
+/**
+ * The toolbar's live inset (`LocalBottomToolbarInset`): its height and its foot above the window's bottom edge as drawn, folding, morphing
+ * and hiding included, and the accessory's room above it. Read it where the room is used ([px] in a layout or a draw block): the motion
+ * moves it each frame, and what reads it there is laid out again in the same frame, with nothing composed again.
+ */
+@Stable
+class BottomToolbarInset internal constructor() {
+  /** The room the toolbar rests at for the mode the stack has now, before the toolbar has drawn it (set by the stack as it composes). */
+  internal var resting: Density.() -> Int = { 0 }
+
+  /** The room as the toolbar draws it, its motion included (set by the toolbar once it is composed). */
+  internal var drawn: (Density.() -> Int)? = null
+
+  /**
+   * The inset in px, as of the call. In the frame the stack first lays out its screens the toolbar is not composed yet (it is composed after
+   * them, to read the mode they tell): their room is then the one it will rest at.
+   */
+  fun px(density: Density): Int = (drawn ?: resting).invoke(density)
+
+  /** The inset in dp, read while composing (what reads it composes again as it moves). */
+  val dp: Dp
+    @Composable get() = with(LocalDensity.current) { px(this).toDp() }
+}
+
+/** The app's bottom toolbar's live inset ([BottomToolbarInset]); outside a stack, none. */
+val LocalBottomToolbarInset = staticCompositionLocalOf { BottomToolbarInset() }
+
+/**
+ * What a route's screen asks of the toolbar (its chrome claims it, [claim]): its mode, and whether it draws a bar of its own in the tabs'
+ * place. The latest chrome composed that asks something owns it until it leaves; a chrome that asks nothing writes nothing, so a screen
+ * drawn inside another never clears what the outer one asked.
+ */
+@Stable
+internal class ScreenToolbarRequest {
+  var mode by mutableStateOf<BottomToolbarMode?>(null)
+    private set
+  var ownBar by mutableStateOf(false)
+    private set
+  var keepsTabs by mutableStateOf(false)
+    private set
+
+  /** The search's close was pressed: the route's `.search` gives way to the mode under it until it asks for search again. */
+  var searchClosed by mutableStateOf(false)
+  private var owner: Any? = null
+
+  fun claim(by: Any, mode: BottomToolbarMode?, ownBar: Boolean, keepsTabs: Boolean) {
+    owner = by
+    if (mode?.kind != BottomToolbarKind.search && searchClosed) searchClosed = false
+    if (this.mode !== mode) this.mode = mode
+    if (this.ownBar != ownBar) this.ownBar = ownBar
+    if (this.keepsTabs != keepsTabs) this.keepsTabs = keepsTabs
+  }
+
+  fun release(by: Any) {
+    if (owner !== by) return
+    owner = null
+    mode = null
+    ownBar = false
+    keepsTabs = false
+    searchClosed = false
+  }
+}
+
+/** The request of the route the views in scope are drawn in; none where a screen does not speak for the app's toolbar (a sheet's). */
+internal val LocalScreenToolbarRequest = staticCompositionLocalOf<ScreenToolbarRequest?> { BottomToolbarHost.App.loose }
+
+/** The route in front as the toolbar reads it: its request's key, whether it was pushed over the stack's base, whether it is a sheet. */
+internal class ToolbarFront(val key: Any?, val pushed: Boolean, val sheet: Boolean)
+
+/**
+ * The channel between the screens and the one toolbar (no app glue, the contract's "Who negotiates what"): each route's request, the
+ * route in front ([front], set by the stack), the full-screen presentations up, and the toolbar's live [inset]. A `NavigationStack` owns
+ * one ([stack]); a stack within a screen of another, with no tabs of its own, speaks through the outer one. [App] is the app's, for a
+ * screen and a `BottomBar` drawn outside any stack.
+ */
+@Stable
+class BottomToolbarHost internal constructor(internal val stack: Boolean) {
+  private val requests = mutableStateMapOf<Any, ScreenToolbarRequest>()
+
+  /** The request of a screen outside any stack ([App]'s). */
+  internal val loose = ScreenToolbarRequest()
+
+  /** How many full-screen presentations are up ([HidesBottomToolbar]). */
+  internal var presentations by mutableIntStateOf(0)
+
+  /** How many bars the app draws itself (`BottomBar`) under this host: a stack with no tabs then draws none of its own. */
+  internal var appBars by mutableIntStateOf(0)
+
+  internal var front: () -> ToolbarFront = { ToolbarFront(null, pushed = false, sheet = false) }
+
+  /** The toolbar's live inset. */
+  val inset = BottomToolbarInset()
+
+  internal fun request(key: Any): ScreenToolbarRequest = requests.getOrPut(key) { ScreenToolbarRequest() }
+
+  internal fun forget(key: Any) {
+    requests.remove(key)
+  }
+
+  /** The request of the route in front. */
+  internal fun frontRequest(): ScreenToolbarRequest? = front().key?.let { requests[it] } ?: if (stack) null else loose
+
+  /** The mode the toolbar takes now ([resolveBottomToolbarKind]): the declared mode itself when it holds, else the kind it gives way to. */
+  internal fun mode(): BottomToolbarMode {
+    val at = front()
+    val request = at.key?.let { requests[it] } ?: if (stack) null else loose
+    val declared = request?.mode
+    val kind = resolveBottomToolbarKind(
+      declared?.kind, request?.ownBar == true, request?.keepsTabs == true, at.pushed, at.sheet, presentations, request?.searchClosed == true,
+    )
+    return if (declared != null && declared.kind == kind) declared else BottomToolbarMode(kind)
+  }
+
+  companion object {
+    /** The app's own channel, outside any stack. */
+    val App = BottomToolbarHost(stack = false)
+  }
+}
+
+/** The channel of the toolbar the views in scope belong to. */
+val LocalBottomToolbarHost = staticCompositionLocalOf { BottomToolbarHost.App }
+
+/**
+ * A full-screen presentation (`.fullScreenCover`, `Gallery`, a `BottomSheet` sized `.fullScreen`, a video in full screen) hides the app's
+ * toolbar while [up], through the same motion as `.hidden`, and gives it back as it closes. Called where the presentation is declared
+ * (the composition that presents it), never inside its window: the toolbar belongs to the window under it, which a transparent
+ * presentation (the stories viewer's) shows through.
+ */
+@Composable @androidx.compose.ui.UiComposable
+internal fun HidesBottomToolbar(up: Boolean) {
+  val host = LocalBottomToolbarHost.current
+  DisposableEffect(host, up) {
+    if (up) host.presentations++
+    onDispose { if (up) host.presentations-- }
+  }
+}
+
+/**
+ * A screen's claim on the toolbar, from its chrome ([ScreenChrome]): its mode, or its own bar in the tabs' place (`keepsTabs`: over
+ * them). Written while composing, so the toolbar (composed after the screens at the stack's root) takes it in the same frame.
+ */
+@Composable @androidx.compose.ui.UiComposable
+internal fun ClaimBottomToolbar(mode: BottomToolbarMode?, ownBar: Boolean, keepsTabs: Boolean) {
+  val request = LocalScreenToolbarRequest.current ?: return
+  if (mode == null && !ownBar) return
+  val owner = remember { Any() }
+  request.claim(owner, mode, ownBar, keepsTabs)
+  DisposableEffect(request, owner) { onDispose { request.release(owner) } }
+}
+
+/** The typography of a field's words in the island: 15 on 17, so one line stands in the 48 pill and four make it 92. */
+@Composable @androidx.compose.ui.UiComposable
+private fun islandWords(color: androidx.compose.ui.graphics.Color) =
+  Font.body.copy(fontSize = 15.sp, lineHeight = BottomToolbarMetrics.LINE.sp, color = color, fontFamily = BloomFonts.sans())
+
+/** A glyph-only Button of the island (an action, Expand): Bloom's Button, plain and neutral, round. */
+@Composable @androidx.compose.ui.UiComposable
+private fun IslandGlyph(icon: IconData, label: String, onPress: () -> Unit) {
+  Button(
+    content = { Icon(icon, IconSize.md) },
+    onPress = onPress,
+    style = ButtonStyle.plain,
+    tint = Tone.neutral,
+    iconOnly = true,
+    shape = ButtonShape.circle,
+    label = label,
+  )
+}
+
+/**
+ * The reply composer's face (§10): at rest the reader's avatar (24, 12 in), the placeholder, the actions and Expand; [focused] in place
+ * (a tap), the avatar gone and the words from the inner edge; with words the actions give way. The words grow the pill upward to four
+ * lines, then scroll; their height is told to [onWordsHeight] (px) for the pill's. Back with no words gives the focus up, and so does
+ * the keyboard leaving with none.
+ */
+@Composable @androidx.compose.ui.UiComposable
+internal fun ReplyFace(mode: BottomToolbarMode, focused: MutableState<Boolean>, onWordsHeight: (Int) -> Unit, modifier: Modifier = Modifier) {
+  val m = BottomToolbarMetrics
+  val palette = fieldPalette()
+  val words = mode.text
+  val parts = replyParts(focused.value, words.isNotEmpty(), mode.picture != null, mode.actions.isNotEmpty(), mode.expand != null, mode.submit != null)
+  val focusManager = LocalFocusManager.current
+  val requester = remember { FocusRequester() }
+  // The keyboard put away (the platform's Back takes it first) with no words: the pill goes back to rest.
+  val density = LocalDensity.current
+  val ime = WindowInsets.ime
+  val latestWords by rememberUpdatedState(words)
+  LaunchedEffect(ime, density) {
+    var up = false
+    snapshotFlow { ime.getBottom(density) > 0 }.collect { now ->
+      if (up && !now && focused.value && replyBackDropsFocus(true, latestWords.isNotEmpty())) focusManager.clearFocus()
+      up = now
+    }
+  }
+  androidx.activity.compose.BackHandler(enabled = replyBackDropsFocus(focused.value, words.isNotEmpty())) { focusManager.clearFocus() }
+  Row(modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
+    if (parts.avatar) {
+      Box(Modifier.padding(start = m.AVATAR_INSET.dp).size(m.AVATAR.dp, m.PILL.dp), contentAlignment = Alignment.Center) {
+        DestinationAvatarGlyph(mode.picture!!, Modifier.size(m.AVATAR.dp))
+      }
+    }
+    Box(
+      Modifier
+        .weight(1f)
+        .heightIn(min = m.PILL.dp)
+        .padding(start = if (parts.avatar) 8.dp else 16.dp, end = 4.dp, top = m.TEXT_PAD.dp, bottom = m.TEXT_PAD.dp),
+      contentAlignment = Alignment.CenterStart,
+    ) {
+      if (words.isEmpty()) BasicText(mode.prompt, style = islandWords(palette.placeholder), maxLines = 1)
+      BasicTextField(
+        value = words,
+        onValueChange = { mode.onText?.invoke(it) },
+        readOnly = mode.busy,
+        textStyle = islandWords(palette.text),
+        maxLines = m.MAX_LINES,
+        cursorBrush = SolidColor(palette.ringFocus),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        // Its own height (one line to four), not the pill's: the pill is sized from it.
+        modifier = Modifier
+          .fillMaxWidth()
+          .wrapContentHeight(unbounded = true)
+          .onSizeChanged { onWordsHeight(it.height) }
+          .focusRequester(requester)
+          .onFocusChanged { if (focused.value != it.isFocused) focused.value = it.isFocused }
+          .semantics { contentDescription = mode.prompt },
+      )
+    }
+    if (parts.actions) {
+      for (action in mode.actions) {
+        Box(Modifier.size(40.dp, m.PILL.dp), contentAlignment = Alignment.Center) {
+          IslandGlyph(Icons.named(action.icon).first, action.label, action.press)
+        }
+      }
+    }
+    if (parts.expand) {
+      val expand = mode.expand!!
+      Box(Modifier.padding(end = 4.dp).size(40.dp, m.PILL.dp), contentAlignment = Alignment.Center) {
+        IslandGlyph(Icons.named("arrowRightUp").first, "Expand") { expand(words) }
+      }
+    }
+  }
+}
+
+/**
+ * The search face: the search glyph and a field with the mode's prompt, focused as it comes (the mode is a search being typed); the
+ * keyboard's search key runs `.onSubmit` with the words. Its close is the companion button ([IslandClose]).
+ */
+@Composable @androidx.compose.ui.UiComposable
+internal fun SearchFace(mode: BottomToolbarMode, focused: MutableState<Boolean>, modifier: Modifier = Modifier) {
+  val palette = fieldPalette()
+  val requester = remember { FocusRequester() }
+  LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+  Row(modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    GlyphOf(Icons.named("search").first, ChromeMetrics.searchIcon, palette.icon)
+    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+      if (mode.text.isEmpty()) BasicText(mode.prompt, style = islandWords(palette.placeholder), maxLines = 1)
+      BasicTextField(
+        value = mode.text,
+        onValueChange = { mode.onText?.invoke(it) },
+        singleLine = true,
+        textStyle = islandWords(palette.text),
+        cursorBrush = SolidColor(palette.ringFocus),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
+        keyboardActions = KeyboardActions(onSearch = { mode.submit?.invoke(mode.text) }),
+        modifier = Modifier
+          .padding(vertical = 4.dp)
+          .focusRequester(requester)
+          .onFocusChanged { if (focused.value != it.isFocused) focused.value = it.isFocused }
+          .semantics { contentDescription = mode.prompt },
+      )
+    }
+  }
+}
+
+/** The companion button of a field: Bloom's Button, a 48 circle on the toolbar's glass. */
+@Composable @androidx.compose.ui.UiComposable
+internal fun IslandClose(onPress: () -> Unit) {
+  Button(
+    content = { Icon(Icons.close, IconSize.md) },
+    onPress = onPress,
+    style = ButtonStyle.glass,
+    tint = Tone.neutral,
+    iconOnly = true,
+    shape = ButtonShape.circle,
+    label = "Close",
+    modifier = Modifier.size(BottomToolbarMetrics.COMPANION.dp),
+  )
+}
+
+/** Send, in the companion slot while the reply has words: a 48 circle in the accent, an up arrow; it waits while [BottomToolbarMode.busy]. */
+@Composable @androidx.compose.ui.UiComposable
+internal fun IslandSend(mode: BottomToolbarMode) {
+  Button(
+    content = { Icon(Icons.named("arrowUp").first, IconSize.md) },
+    onPress = { mode.submit?.invoke(mode.text) },
+    style = ButtonStyle.glassProminent,
+    tint = Tone.primary,
+    loading = mode.busy,
+    iconOnly = true,
+    shape = ButtonShape.circle,
+    label = "Send",
+    modifier = Modifier.size(BottomToolbarMetrics.COMPANION.dp),
+  )
+}

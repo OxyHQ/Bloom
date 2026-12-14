@@ -8,7 +8,7 @@
 // The DOM build gives the entry the route table (`installRoutes`, from the enum), as the Android build
 // gives its router its own. A route is the value the compiler emits for a case: `{ kind: "detail", id }`.
 import { bind, el, insert, type Node } from './core';
-import { $provide, type EnvironmentKey, environmentValues } from './environment';
+import { $provide, type EnvironmentKey, environmentValues, ownCall } from './environment';
 import {
   freshKey,
   type HistoryEntry,
@@ -59,11 +59,19 @@ import { openURLAction } from './open-url';
 import {
   barTab,
   bareTabBar,
+  type BarModeSource,
   BottomBar,
   installTabGlyphs,
   type DestinationAvatarValue,
   type TabBadgeValue,
 } from './bottom-bar';
+import {
+  HIDDEN,
+  publishStackMode,
+  TABS,
+  toolbarSlot,
+  type ToolbarSlot,
+} from './bottom-toolbar-mode';
 import type { BloomElement } from './nodes';
 import {
   $derive,
@@ -323,10 +331,7 @@ const navigatorKey = Object.freeze({
  * `.onScreenFocus`'s question: whether the screen a view is drawn in is the one in front (a getter). A stack's screens read it from their environment, and a tab kept
  * by `TabContent` reads its own: its screen in front and the tab shown. Outside any stack there is none, and a view is in front.
  */
-export const screenActiveKey = Object.freeze({
-  name: 'screenActive',
-  defaultValue: undefined,
-}) as EnvironmentKey<Getter<boolean> | undefined>;
+export const screenActiveKey = environmentValues.screenActive;
 
 /**
  * A subtree kept alive while it is out of sight: Bloom's one retention, for a stack's screens (`navigationRoot`) and for any view that keeps a child while
@@ -335,7 +340,7 @@ export const screenActiveKey = Object.freeze({
 export interface Kept {
   /** Its own box (`display: contents`): out of the page's layout while it is covered. */
   readonly box: HTMLElement;
-  /** What it drew (the node `.replacesBottomBar()` marks on a screen). */
+  /** What it drew. */
   readonly node: Node;
   /** Whether it is in sight: what `.onScreenFocus` in it reads (`screenActive`). */
   readonly active: Getter<boolean>;
@@ -1337,12 +1342,14 @@ export function navigationRoot<R>(
     follows.clear();
   });
 
-  // Whether the screen in front takes the tab bar's place (`.replacesBottomBar()`): the bar steps aside while it is.
-  const [barReplaced, setBarReplaced] = $signal(false);
-  const replacing = (screen: Node) =>
-    setBarReplaced(
-      screen instanceof HTMLElement && screen.hasAttribute('data-replaces-bottom-bar'),
-    );
+  // What each screen asks of the app's bottom toolbar (`.bottomToolbar(mode)`, its own bar: `bottom-toolbar-mode.ts`), by `screensOf`, and the
+  // slot of the screen in front: what the stack's tab bar follows, and what it publishes for a bar the app draws itself (a panel's stack
+  // speaks for its panel only, never for the app's toolbar).
+  const slots = new Map<string, ToolbarSlot>();
+  const [frontSlot, setFrontSlot] = $signal<ToolbarSlot | undefined>(undefined);
+  const declared = $r(() => frontSlot()?.current());
+  const closeSearch = () => untrack(frontSlot)?.closeSearch();
+  if (!panel) onCleanup(publishStackMode(declared, closeSearch));
   const made = context();
   let placeBefore = untrack(() => state().index);
   let first = true;
@@ -1367,8 +1374,11 @@ export function navigationRoot<R>(
     // A screen with a screen under it gets Back, and so does one at the foot that is not the stack's root (`awayFromRoot`): every top toolbar drawn
     // in it takes it, so the one that is drawn has it, whichever level of the screen's own view declared that toolbar. Every view in it reads its
     // stack from the environment (`NavigationLink`), and whether its screen is the one in front (`.onScreenFocus`, `keepAlive`).
+    const slot = toolbarSlot();
+    slots.set(id, slot);
     const given: (readonly [EnvironmentKey<unknown>, Value<unknown>])[] = [
       [navigatorKey as EnvironmentKey<unknown>, navigator],
+      [environmentValues.bottomToolbarSlot, slot],
     ];
     // The root and a tab's page take none, even pushed again over other screens (a sidebar's Home pressed from a post): the browser's own Back still goes there.
     if ((index > 0 && !isTop(entries[index]!)) || awayFromRoot({ entries, index }))
@@ -1401,6 +1411,7 @@ export function navigationRoot<R>(
       if (!stays.has(held) && !held.startsWith('foot:')) {
         kept.delete(held);
         follows.delete(held);
+        slots.delete(held);
         if (shown === held) shown = undefined;
         screen.dispose();
       }
@@ -1442,7 +1453,7 @@ export function navigationRoot<R>(
       kept.set(id, screen);
       places.enter(screen.box, drawn);
     }
-    replacing(screen.node);
+    setFrontSlot(slots.get(id));
     if (!first) arrived(host, announcer, screen.box, screen.focus);
     first = false;
   };
@@ -1473,15 +1484,18 @@ export function navigationRoot<R>(
       if (tabsOf().length === 0) return;
       const made = tabBar(tabsOf, actionOf, navigator, frontBox);
       if (look) (made.$own?.style as ((style: string) => void) | undefined)?.(look);
+      // The one toolbar follows the screen in front: what it asks, else the tabs on a tab's page and nothing on a screen pushed over it.
+      ownCall(made, 'mode', [
+        {
+          declared,
+          fallback: () => (state().index > 0 ? HIDDEN : TABS),
+          closeSearch,
+        } satisfies BarModeSource,
+      ]);
       host.classList.add('bl-navigation-tabs');
       host.appendChild(made);
+      bareTabBar(made);
       bar = made;
-    });
-    if (!bar) return;
-    const shown = bar;
-    effect(() => {
-      shown.hidden = state().index > 0 || barReplaced();
-      bareTabBar(shown);
     });
   });
   return host;

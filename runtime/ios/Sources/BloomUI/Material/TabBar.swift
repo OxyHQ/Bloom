@@ -1,10 +1,8 @@
-// Bloom's tab bar on iOS: the floating capsule on the one material, scrubbable as today's
-// (src/tab-bar/TabBarBase.tsx, shared.ts, context.tsx). A drag along the bar moves its
-// highlight with the finger 1:1, a light haptic at each tab boundary it crosses, and the release
-// springs to the nearest tab (`select`) and selects it; a tap selects. Scrolling down minimizes
-// the bar (62 → 44 tall, the labels fading, the sides drawn in), scrolling up or near the top
-// expands it (`expand`). The capsule is glass (system Liquid Glass on iOS 26, the fallback
-// before); the highlight is the shadow tone on it.
+// Bloom's tab bar on iOS: the tabs on the bottom toolbar's island (BottomToolbarModes.swift draws the island's glass and morphs it
+// between the modes), scrubbable as today's (src/tab-bar/TabBarBase.tsx, shared.ts, context.tsx). A drag along the bar moves its
+// highlight with the finger 1:1, a light haptic at each tab boundary it crosses, and the release springs to the nearest tab
+// (`select`) and selects it; a tap selects. Scrolling down minimizes the bar (62 → 44 tall, the labels fading, the sides drawn in),
+// scrolling up or near the top expands it (`expand`). The highlight is the shadow tone on the island.
 #if canImport(SwiftUI)
 import SwiftUI
 import Bloom
@@ -51,6 +49,21 @@ public enum BloomTabBarMetrics {
   public static let dragStart = 6.0
   public static let dragFail = 14.0
   public static let tapSlop = 16.0
+
+  /// The island's height: the rail's (62, the bare bar's 50) drawn in to 44 as it minimizes (0 open, 1 folded).
+  public static func islandHeight(minimized: Double, bare: Bool) -> Double {
+    let rail = bare ? bareRailHeight : height
+    return rail - (rail - minimizedHeight) * minimized
+  }
+
+  /// The island's width in `available` points for `count` tabs: a cell each (88, the bare bar's 108) and the row's padding, at most what
+  /// is there, its sides drawn in by up to 34 as it minimizes.
+  public static func islandWidth(available: Double, count: Int, minimized: Double, bare: Bool) -> Double {
+    let tabs = Double(max(count, 1))
+    let outer = min(available, tabs * (bare ? bareCellWidth : maxItemWidth) + 2 * rowPadding)
+    let inset = min(minimizedInset, max(0, (available - tabs * minimizedItemWidth - 2 * rowPadding) / 2)) * minimized
+    return max(0, outer - 2 * inset)
+  }
 }
 
 /// Whether the bar minimizes as its screen scrolls (context.tsx): near the top it expands, a step
@@ -72,14 +85,16 @@ public struct BloomTabBarMinimizer: Sendable, Equatable {
   }
 }
 
+/// The tabs on the island, at the island's `width` and `height` (the bottom toolbar's host sizes and paints the island).
 public struct BloomTabBar: View {
   let items: [BloomTabItem]
   @Binding var selection: Int
   /// 0 expanded, 1 minimized.
   let minimized: Double
   let haptics: Bool
-  let maxWidth: Double
   let appearance: Tokens.BottomBarStyle
+  let width: Double
+  let height: Double
 
   /// The highlight's position, in tabs (fractional while dragged).
   @State private var slide: Double? = nil
@@ -90,42 +105,29 @@ public struct BloomTabBar: View {
   @Environment(\.bloomPalette) private var palette
   @Environment(\.layoutDirection) private var direction
 
-  public init(_ items: [BloomTabItem], selection: Binding<Int>, minimized: Double = 0, haptics: Bool = true, maxWidth: Double = .infinity, appearance: Tokens.BottomBarStyle = .glass) {
+  public init(_ items: [BloomTabItem], selection: Binding<Int>, minimized: Double = 0, haptics: Bool = true,
+              appearance: Tokens.BottomBarStyle = .glass, width: Double, height: Double) {
     self.appearance = appearance
     self.items = items
     self._selection = selection
     self.minimized = minimized
     self.haptics = haptics
-    self.maxWidth = maxWidth
+    self.width = width
+    self.height = height
   }
 
   typealias M = BloomTabBarMetrics
 
   private var bare: Bool { appearance == .bare }
-  private var railHeight: Double { bare ? M.bareRailHeight : M.height }
 
   public var body: some View {
-    GeometryReader { proxy in
-      let available = Double(proxy.size.width) - 2 * M.margin
-      let count = Double(max(items.count, 1))
-      let outer = min(available, count * (bare ? M.bareCellWidth : M.maxItemWidth) + 2 * M.rowPadding, maxWidth)
-      let inset = min(M.minimizedInset, max(0, (available - count * M.minimizedItemWidth - 2 * M.rowPadding) / 2)) * minimized
-      let width = outer - 2 * inset
-      let height = railHeight - (railHeight - M.minimizedHeight) * minimized
-      let itemWidth = (width - 2 * M.rowPadding) / count
-      let position = slide ?? Double(selection)
-      bar(width: width, height: height, itemWidth: itemWidth, position: position)
-        .frame(width: CGFloat(width), height: CGFloat(height))
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-    }
-    .frame(height: CGFloat(railHeight))
-    .padding(.bottom, bare ? CGFloat(M.bareBottomGap) : 0)
-    .padding(.horizontal, CGFloat(M.margin))
-    .bloomHaptic(haptics ? .tap : nil, trigger: ticks)
-    .onChange(of: selection) { now in
-      // Selected elsewhere (a route, a reselect): the highlight springs there.
-      if !dragging { withAnimation(BloomMotion.select) { slide = Double(now) } }
-    }
+    let itemWidth = (width - 2 * M.rowPadding) / Double(max(items.count, 1))
+    bar(width: width, height: height, itemWidth: itemWidth, position: slide ?? Double(selection))
+      .bloomHaptic(haptics ? .tap : nil, trigger: ticks)
+      .onChange(of: selection) { now in
+        // Selected elsewhere (a route, a reselect): the highlight springs there.
+        if !dragging { withAnimation(BloomMotion.select) { slide = Double(now) } }
+      }
   }
 
   private func bar(width: Double, height: Double, itemWidth: Double, position: Double) -> some View {
@@ -151,7 +153,6 @@ public struct BloomTabBar: View {
       .padding(.horizontal, CGFloat(M.rowPadding))
     }
     .frame(width: CGFloat(width), height: CGFloat(height), alignment: .topLeading)
-    .modifier(TabRailMaterial(appearance: appearance))
     .contentShape(Capsule())
     .gesture(scrub(itemWidth: itemWidth, width: width))
   }
@@ -254,13 +255,6 @@ public struct BloomTabBar: View {
         }
         selection = target
       }
-  }
-}
-private struct TabRailMaterial: ViewModifier {
-  let appearance: Tokens.BottomBarStyle
-  @ViewBuilder func body(content: Content) -> some View {
-    if appearance == .bare { content }
-    else { content.bloomMaterial(.glass(.regular, tint: .card, opacity: MaterialTokens.floatingTint, interactive: true), in: Capsule()) }
   }
 }
 #endif

@@ -685,6 +685,8 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let mut derived = crate::codable::lower(file, &mut out.diagnostics);
     derived.extend(crate::model::query_names(file));
     derived.extend(crate::extensions::actor_runners(file));
+    // What the deprecated chains' lowering wrote (`.bottomToolbar(.hidden)` for `.replacesBottomBar()`): names no word of the file says.
+    derived.extend(crate::deprecated_chains::implied(file));
     let path = absolute(Path::new(filename));
     let tests_allowed = in_tests(&path, options);
     out.diagnostics.extend(crate::testing::lower(file, source, tests_allowed));
@@ -1276,6 +1278,14 @@ fn import_uses(
         && offered.contains_key("PresentationDetent")
     {
         uses.push(("PresentationDetent".to_string(), crate::codable::synthetic(*span)));
+    }
+    // `.bottomToolbar(.reply("Reply to @nate", text: draft, onText: { … }))`: the standard library's `BottomToolbarMode`, named by no
+    // word of the file; the checker types the argument as one when it is written from a member (`docs/toolbar-contract.md` §10).
+    if let Some(span) = members.get("bottomToolbar")
+        && !own.contains("BottomToolbarMode")
+        && offered.contains_key("BottomToolbarMode")
+    {
+        uses.push(("BottomToolbarMode".to_string(), crate::codable::synthetic(*span)));
     }
     // `@Environment(\.screensaver)`: the standard library's `ScreensaverContext` and its `ScreensaverHost`, named by no word of the file
     // (`screensaver?.host == .system`); the checker types the value as one.

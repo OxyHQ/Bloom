@@ -143,7 +143,7 @@ describe('a paging list', () => {
 
     const sheet = css();
     expect(sheet).toMatch(
-      /\.bl-vlist\[data-paging\] \{\s*overflow: visible;[^}]*--bl-page-top: var\(--bl-chrome-top, var\(--bl-frame-top, 0px\)\);\s*--bl-page: calc\(var\(--bl-page-room, 100dvh\) - var\(--bl-page-top\) - var\(--bl-chrome-bottom, var\(--bl-frame-bottom, 0px\)\) - var\(--bl-bottom-bar, 0px\)\);/,
+      /\.bl-vlist\[data-paging\] \{\s*overflow: visible;[^}]*--bl-page-top: var\(--bl-chrome-top, var\(--bl-frame-top, 0px\)\);\s*--bl-page: calc\(var\(--bl-page-room, 100dvh\) - var\(--bl-page-top\) - var\(--bl-chrome-bottom, var\(--bl-frame-bottom, 0px\)\) - var\(--bl-bottom-bar-inset, 0px\)\);/,
     );
     // Under a toolbar that floats over the content the page starts at the frame's edge, under the toolbar.
     expect(sheet).toMatch(
@@ -155,7 +155,7 @@ describe('a paging list', () => {
     expect(sheet).toMatch(/\[data-bl-paging\] \{\s*scroll-snap-type: y mandatory;\s*\}/);
     // A pane or a sheet's body measures its pages against its own box, and the page's bottom bar is not in it.
     expect(sheet).toMatch(
-      /\[data-bl-paging\]:not\(html\) \{\s*container-type: size;\s*--bl-page-room: 100cqb;\s*--bl-bottom-bar: 0px;/,
+      /\[data-bl-paging\]:not\(html\) \{\s*container-type: size;\s*--bl-page-room: 100cqb;\s*--bl-bottom-bar-inset: 0px;/,
     );
     expect(sheet).not.toMatch(/100cqb;\s*scroll-snap-align/);
   });

@@ -44,9 +44,8 @@ public struct Chat: View {
       }
       .padding(.horizontal, .md)
       .frame(height: "5xl"),
-      { placement: "overlay", scrollEdge: "none", keyboard: "follow" },
+      { placement: "overlay", scrollEdge: "none", keyboard: "follow", tabs: true },
     )
-      .replacesBottomBar(false)
     }
     .navigationBarBackButtonHidden(false)
   }

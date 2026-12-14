@@ -187,6 +187,94 @@ public struct DestinationAvatar: Equatable, Hashable, Sendable {
   }
 }
 
+/// What a screen asks of the app's bottom toolbar (`docs/toolbar-contract.md` §10): the tabs, none, the tabs over a full-bleed page, a
+/// search field or a reply composer on the island.
+public enum BottomToolbarKind: Sendable, Equatable, Hashable {
+  case tabs, hidden, overlay, search, reply
+}
+
+/// One of a reply composer's actions at rest (Gallery, GIF): a Bloom icon name, its name for assistive technology and its press.
+public struct BottomToolbarAction {
+  public let icon: String
+  public let label: String
+  public let press: @MainActor () -> Void
+
+  public init(icon: String, label: String, press: @escaping @MainActor () -> Void) {
+    self.icon = icon
+    self.label = label
+    self.press = press
+  }
+}
+
+/// `.bottomToolbar(mode)`: what the screen asks of the app's bottom toolbar (the standard library's `BottomToolbarMode`). The screen keeps
+/// the field's words (`text`, `onText`); the toolbar draws the field. Its stored picture and send state are `picture` and `busy`, so the
+/// builders `avatar(_:)` and `sending(_:)` keep their names (Swift names a method and a property apart).
+public struct BottomToolbarMode {
+  public let kind: BottomToolbarKind
+  /// The search field's prompt, the reply's placeholder.
+  public var prompt: String
+  /// The field's words: the screen's own state, given back through `onText`.
+  public var text: String
+  public var onText: (@MainActor (String) -> Void)?
+  /// The reader's picture at the reply's start, at rest.
+  public var picture: DestinationAvatar?
+  /// The reply's actions at rest; they give way once there are words.
+  public var actions: [BottomToolbarAction]
+  /// Search's submit, the reply's Send.
+  public var submit: (@MainActor (String) -> Void)?
+  /// The reply's Expand (↗).
+  public var expand: (@MainActor (String) -> Void)?
+  /// A send under way: Send waits and the field keeps its words.
+  public var busy: Bool
+
+  public init(
+    kind: BottomToolbarKind, prompt: String = "", text: String = "", onText: (@MainActor (String) -> Void)? = nil,
+    picture: DestinationAvatar? = nil, actions: [BottomToolbarAction] = [], submit: (@MainActor (String) -> Void)? = nil,
+    expand: (@MainActor (String) -> Void)? = nil, busy: Bool = false
+  ) {
+    self.kind = kind
+    self.prompt = prompt
+    self.text = text
+    self.onText = onText
+    self.picture = picture
+    self.actions = actions
+    self.submit = submit
+    self.expand = expand
+    self.busy = busy
+  }
+
+  /// The tabs on the island, the companion button beside it.
+  public static var tabs: BottomToolbarMode { BottomToolbarMode(kind: .tabs) }
+  /// No toolbar.
+  public static var hidden: BottomToolbarMode { BottomToolbarMode(kind: .hidden) }
+  /// The tabs over a full-bleed page.
+  public static var overlay: BottomToolbarMode { BottomToolbarMode(kind: .overlay) }
+  /// The island as a search field.
+  public static func search(_ prompt: String, text: String, onText: @escaping @MainActor (String) -> Void) -> BottomToolbarMode {
+    BottomToolbarMode(kind: .search, prompt: prompt, text: text, onText: onText)
+  }
+  /// The island as a reply composer.
+  public static func reply(_ placeholder: String, text: String, onText: @escaping @MainActor (String) -> Void) -> BottomToolbarMode {
+    BottomToolbarMode(kind: .reply, prompt: placeholder, text: text, onText: onText)
+  }
+
+  /// The reader's picture at the reply's start.
+  public func avatar(_ picture: DestinationAvatar?) -> BottomToolbarMode { var m = self; m.picture = picture; return m }
+  /// One more action at rest (`icon`, a Bloom icon name; `label`, its name).
+  public func action(_ icon: String, _ label: String, _ press: @escaping @MainActor () -> Void) -> BottomToolbarMode {
+    var m = self; m.actions.append(BottomToolbarAction(icon: icon, label: label, press: press)); return m
+  }
+  /// What a submit does: search's, the reply's Send.
+  public func onSubmit(_ action: @escaping @MainActor (String) -> Void) -> BottomToolbarMode { var m = self; m.submit = action; return m }
+  /// What the reply's Expand (↗) does.
+  public func onExpand(_ action: @escaping @MainActor (String) -> Void) -> BottomToolbarMode { var m = self; m.expand = action; return m }
+  /// A send under way.
+  public func sending(_ busy: Bool) -> BottomToolbarMode { var m = self; m.busy = busy; return m }
+}
+
+extension BottomToolbarAction: @unchecked Sendable {}
+extension BottomToolbarMode: @unchecked Sendable {}
+
 /// The router's state (`router.ts`'s `RouterStore`, as a value): the stack's entries (the root
 /// first) and the tab in front. `push` of a tab or the root selects it; a `sheets:` route is
 /// presented as a sheet; a deep link opens its route over the root.

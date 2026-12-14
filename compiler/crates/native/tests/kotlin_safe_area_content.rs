@@ -27,7 +27,8 @@ fn the_content_safe_area_is_the_chromes_room_as_well_as_the_devices() {
     assert!(text.contains(".bloomSafeAreaPadding(\"bottom\"))"), "{text}");
 }
 
-/// The runtime's content safe area reads the chrome's room, and the chrome's foot is never less than the app's bar under the screen.
+/// The runtime's content safe area reads the chrome's room, and the chrome's foot is never less than the app's toolbar under the screen (its
+/// live inset, read where the room is used, so it follows the toolbar's fold and morph).
 #[test]
 fn the_runtime_reads_the_chrome_for_the_content_safe_area() {
     let modifiers = include_str!("../../../../runtime/android/so/oxy/bloom/ui/Modifiers.kt");
@@ -38,7 +39,7 @@ fn the_runtime_reads_the_chrome_for_the_content_safe_area() {
     assert!(body.contains("LocalChromeInsets.current") && body.contains("chrome.footPx(this)"), "{body}");
     let chrome = include_str!("../../../../runtime/android/so/oxy/bloom/ui/Chrome.kt");
     assert!(
-        chrome.contains("maxOf(bottomToolbarRoom.intValue, barUnderPx) + clearancePx"),
+        chrome.contains("maxOf(bottomToolbarRoom.intValue, outer.footPx(density)) + clearancePx"),
         "the foot keeps the tab bar's room"
     );
 }

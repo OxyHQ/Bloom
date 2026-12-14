@@ -1,4 +1,5 @@
-//! A screen's own chrome on Kotlin: `.bottomToolbar`, `.replacesBottomBar` and `.topToolbarPlacement`.
+//! A screen's own chrome on Kotlin: `.bottomToolbar` (its own bar, in the tabs' place unless `{ tabs: … }` keeps them under it) and
+//! `.topToolbarPlacement`.
 
 #[test]
 fn a_screens_bottom_toolbar_replaces_the_bar_and_its_top_toolbar_overlays_the_content() {
@@ -16,10 +17,15 @@ fn a_screens_bottom_toolbar_replaces_the_bar_and_its_top_toolbar_overlays_the_co
          \x20 let signedIn: Bool\n\
          \x20 var body: some View {\n\
          \x20   Text(\"Feed\")\n\
+         \x20     .bottomToolbar(Text(\"Sign in\"), { tabs: signedIn })\n\
+         \x20 }\n\
+         }\n\
+         public struct Banner: View {\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Compose\")\n\
          \x20     .bottomToolbar {\n\
-         \x20       Text(\"Sign in\")\n\
+         \x20       Text(\"Publish\")\n\
          \x20     }\n\
-         \x20     .replacesBottomBar(!signedIn)\n\
          \x20 }\n\
          }\n\
          public struct Conversation: View {\n\
@@ -51,13 +57,17 @@ fn a_screens_bottom_toolbar_replaces_the_bar_and_its_top_toolbar_overlays_the_co
     let _ = std::fs::remove_dir_all(&root);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
-    // A bottom toolbar alone draws no top toolbar; it is the screen's own argument, as is its bar's replacement.
+    // A bottom toolbar alone draws no top toolbar; it is the screen's own argument (in the tabs' place), as is whether the tabs stay under it.
     assert!(text.contains("ScreenChrome(topToolbar = null, bottomToolbar = {"), "{text}");
+    assert!(
+        text.contains("ScreenChrome(topToolbar = null, bottomToolbarTabs = signedIn, bottomToolbar = {"),
+        "{text}"
+    );
     assert!(text.contains("bottomToolbarKeyboard = BottomToolbarKeyboard.follow"), "{text}");
     assert!(text.contains("bottomToolbarPlacement = ChromePlacement.overlay"), "{text}");
     assert!(text.contains("bottomToolbarScrollEdge = ScrollEdge.none"), "{text}");
     assert!(text.contains("PortableComposer(draft = Binding("), "{text}");
-    assert!(text.contains("replacesBottomBar = !signedIn"), "{text}");
+    assert!(!text.contains("replacesBottomBar"), "{text}");
     assert!(
         text.contains(
             "topToolbarPlacement = (if (banner) ChromePlacement.overlay else ChromePlacement.inset)"

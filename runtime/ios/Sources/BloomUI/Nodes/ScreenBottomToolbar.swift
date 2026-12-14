@@ -102,15 +102,18 @@ extension View {
 public enum BloomBottomToolbarPlacement { case inset, overlay }
 public enum BloomBottomToolbarKeyboard { case hide, visible, follow }
 
+/// A screen's own bottom toolbar (`.bottomToolbar(view, options)`, a composer's Publish row): it stands in the app toolbar's place, which
+/// gives way to it (`tabs: true`, `{ tabs: true }`, keeps the tabs under it, Gemies' chat composer over its tab bar).
 private struct ScreenBottomToolbarDock<Bar: View>: ViewModifier {
   let placement: BloomBottomToolbarPlacement
   let keyboard: BloomBottomToolbarKeyboard
   let scrollEdge: Tokens.ScrollEdge
+  let keepsTabs: Bool
   @ViewBuilder let bar: () -> Bar
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-  @State private var keyboardVisible = false
+  @State private var keyboardFrame = BloomKeyboardFrame()
   @ViewBuilder private var visibleBar: some View {
-    if keyboard != .hide || !keyboardVisible { bar() }
+    if keyboard != .hide || !keyboardFrame.up { bar() }
   }
 
   @ViewBuilder private func dock(_ content: Content) -> some View {
@@ -131,78 +134,29 @@ private struct ScreenBottomToolbarDock<Bar: View>: ViewModifier {
     }
   }
 
-  @ViewBuilder func body(content: Content) -> some View {
-    if keyboard == .visible {
-      dock(content).ignoresSafeArea(.keyboard, edges: .bottom)
-    } else {
-      #if canImport(UIKit)
-      if keyboard == .hide {
-        dock(content).background(BottomToolbarKeyboardVisibility(visible: $keyboardVisible))
-      } else { dock(content) }
-      #else
-      dock(content)
-      #endif
+  @ViewBuilder private func keyboarded(_ content: Content) -> some View {
+    switch keyboard {
+    case .visible: dock(content).ignoresSafeArea(.keyboard, edges: .bottom)
+    case .hide: dock(content).background(BloomKeyboardProbe(frame: $keyboardFrame, motion: nil))
+    case .follow: dock(content)
     }
+  }
+
+  func body(content: Content) -> some View {
+    keyboarded(content)
+      .transformPreference(BloomBottomToolbarKey.self) { request in
+        request.ownBar = true
+        request.keepsTabs = request.keepsTabs || keepsTabs
+      }
   }
 }
 
 extension View {
+  /// `.bottomToolbar(view, options)`: the screen's own bottom toolbar, in the app toolbar's place; `tabs: true` keeps the tabs under it.
   public func bloomScreenBottomToolbar<Bar: View>(placement: BloomBottomToolbarPlacement, keyboard: BloomBottomToolbarKeyboard,
-    scrollEdge: Tokens.ScrollEdge = .auto, @ViewBuilder content: @escaping () -> Bar) -> some View {
-    modifier(ScreenBottomToolbarDock(placement: placement, keyboard: keyboard, scrollEdge: scrollEdge, bar: content))
+    scrollEdge: Tokens.ScrollEdge = .auto, tabs: Bool = false, @ViewBuilder content: @escaping () -> Bar) -> some View {
+    modifier(ScreenBottomToolbarDock(placement: placement, keyboard: keyboard, scrollEdge: scrollEdge, keepsTabs: tabs, bar: content))
   }
 }
 
-#if canImport(UIKit)
-import UIKit
-
-private struct BottomToolbarKeyboardVisibility: UIViewRepresentable {
-  @Binding var visible: Bool
-  func makeUIView(context: Context) -> UIView {
-    let view = GuideProbe()
-    view.changed = { visible = $0 }
-    return view
-  }
-  func updateUIView(_ view: UIView, context: Context) {}
-  private final class GuideProbe: UIView {
-    var changed: ((Bool) -> Void)?
-    private let marker = KeyboardHeightMarker()
-    private var anchors: [NSLayoutConstraint] = []
-    override func didMoveToWindow() {
-      super.didMoveToWindow()
-      NSLayoutConstraint.deactivate(anchors)
-      anchors = []
-      marker.removeFromSuperview()
-      guard let window else { return }
-      marker.translatesAutoresizingMaskIntoConstraints = false
-      marker.isUserInteractionEnabled = false
-      marker.isAccessibilityElement = false
-      marker.changed = { [weak self] visible in self?.changed?(visible) }
-      addSubview(marker)
-      // The window keeps its physical extent while SwiftUI shrinks its content for the IME.
-      anchors = [
-        marker.leadingAnchor.constraint(equalTo: leadingAnchor),
-        marker.widthAnchor.constraint(equalToConstant: 1),
-        marker.topAnchor.constraint(equalTo: window.keyboardLayoutGuide.topAnchor),
-        marker.bottomAnchor.constraint(equalTo: window.bottomAnchor),
-      ]
-      NSLayoutConstraint.activate(anchors)
-    }
-  }
-  private final class KeyboardHeightMarker: UIView {
-    var changed: ((Bool) -> Void)?
-    private var visible: Bool?
-    override func layoutSubviews() {
-      super.layoutSubviews()
-      guard let window else { return }
-      let now = bounds.height > window.safeAreaInsets.bottom + 1
-      guard visible != now else { return }
-      visible = now
-      Task { @MainActor [weak self] in
-        if let self, self.visible == now, self.window != nil { self.changed?(now) }
-      }
-    }
-  }
-}
-#endif
 #endif

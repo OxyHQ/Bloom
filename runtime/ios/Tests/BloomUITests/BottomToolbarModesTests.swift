@@ -1,0 +1,280 @@
+// The bottom toolbar's modes (docs/toolbar-contract.md §10): which mode the stack's toolbar takes, the island's geometry in each, the
+// reply pill's states, the companion slot, and how the page is sized under `.tabs` and `.overlay`.
+#if canImport(SwiftUI)
+import Bloom
+import SwiftUI
+import Testing
+@testable import BloomUI
+
+@Suite @MainActor struct BottomToolbarModesTests {
+  /// An iPhone in portrait: 390 wide, the home indicator's 34, four tabs.
+  private func phone(_ kind: BottomToolbarKind, _ change: (inout BottomToolbarScene) -> Void = { _ in }) -> BottomToolbarLayout {
+    var scene = BottomToolbarScene()
+    scene.kind = kind
+    scene.shown = kind
+    scene.width = 390
+    scene.homeIndicator = 34
+    scene.keyboard = 34
+    scene.tabCount = 4
+    change(&scene)
+    return BottomToolbarGeometry.layout(scene)
+  }
+
+  private func request(_ mode: BottomToolbarMode? = nil, ownBar: Bool = false, keepsTabs: Bool = false, covered: Bool = false,
+                       depth: Int) -> BloomBottomToolbarRequest {
+    var request = BloomBottomToolbarRequest(mode: mode, ownBar: ownBar, keepsTabs: keepsTabs, covered: covered)
+    request.depth = depth
+    return request
+  }
+
+  // ---- which mode
+
+  @Test func aScreenThatSaysNothingIsTheTabs() {
+    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(), hasTabs: true) == .tabs)
+    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(mode: .overlay), hasTabs: true) == .overlay)
+  }
+
+  @Test func aScreensOwnBarTakesTheTabsPlaceUnlessItKeepsThem() {
+    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(ownBar: true), hasTabs: true) == .hidden)
+    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(ownBar: true, keepsTabs: true), hasTabs: true) == .tabs)
+  }
+
+  @Test func aFullScreenPresentationHidesEveryMode() {
+    let reply = BottomToolbarMode.reply("Reply", text: "", onText: { _ in })
+    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(mode: reply, covered: true), hasTabs: true) == .hidden)
+    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(covered: true), hasTabs: true) == .hidden)
+  }
+
+  @Test func searchClosedByItsCloseIsTheTabsAgain() {
+    let search = BloomBottomToolbarRequest(mode: .search("Find", text: "", onText: { _ in }))
+    #expect(BottomToolbarGeometry.kind(for: search, hasTabs: true) == .search)
+    #expect(BottomToolbarGeometry.kind(for: search, hasTabs: true, searchClosed: true) == .tabs)
+  }
+
+  @Test func aStackWithoutTabsStillDrawsAFieldMode() {
+    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(), hasTabs: false) == .hidden)
+    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(mode: .overlay), hasTabs: false) == .hidden)
+    let reply = BloomBottomToolbarRequest(mode: .reply("Reply", text: "", onText: { _ in }))
+    #expect(BottomToolbarGeometry.kind(for: reply, hasTabs: false) == .reply)
+  }
+
+  @Test func theScreenInFrontSpeaksAndAPresentationAnywhereCovers() {
+    // Every screen of a stack publishes its request (the root under a pushed one too): the deepest wins.
+    var value = request(.reply("Reply", text: "", onText: { _ in }), depth: 0)
+    BloomBottomToolbarKey.reduce(value: &value) { request(depth: 1) }
+    #expect(value.mode == nil)
+    #expect(value.depth == 1)
+    BloomBottomToolbarKey.reduce(value: &value) { request(.hidden, depth: 0) }
+    #expect(value.mode == nil)
+    // A presentation held up by a screen under the one in front still covers the toolbar.
+    BloomBottomToolbarKey.reduce(value: &value) { request(covered: true, depth: 0) }
+    #expect(value.covered)
+    // Views of one screen: its mode and its own bar together.
+    var screen = request(.overlay, depth: 2)
+    BloomBottomToolbarKey.reduce(value: &screen) { request(ownBar: true, keepsTabs: true, depth: 2) }
+    #expect(screen.mode?.kind == .overlay)
+    #expect(screen.ownBar && screen.keepsTabs)
+  }
+
+  @Test func requestsAreEqualByWhatTheToolbarDraws() {
+    let a = BloomBottomToolbarRequest(mode: .reply("Reply", text: "Hi", onText: { _ in }))
+    let b = BloomBottomToolbarRequest(mode: .reply("Reply", text: "Hi", onText: { _ in }))
+    let c = BloomBottomToolbarRequest(mode: .reply("Reply", text: "Hi!", onText: { _ in }))
+    #expect(a == b)
+    #expect(a != c)
+    #expect(BloomBottomToolbarRequest(mode: .tabs) != BloomBottomToolbarRequest())
+  }
+
+  // ---- the tabs, folded and over the page
+
+  @Test func theTabsIslandStandsAtTheHomeIndicatorAndThePageEndsWhereItStarts() {
+    let open = phone(.tabs)
+    #expect(open.islandWidth == 360)
+    #expect(open.islandHeight == 62)
+    #expect(open.corner == 31)
+    #expect(open.bottom == 34)
+    #expect(open.inset == 62)
+    #expect(open.pageInset == 62)
+    #expect(open.companion == .none)
+    #expect(open.band)
+  }
+
+  @Test func foldingResizesThePageUnderTheTabsButNotUnderOverlay() {
+    let folded = phone(.tabs) { $0.minimized = 1 }
+    #expect(folded.islandHeight == 44)
+    #expect(folded.islandWidth == 360 - 68)
+    #expect(folded.pageInset == 44)
+    let overlay = phone(.overlay)
+    let overlayFolded = phone(.overlay) { $0.minimized = 1 }
+    // Full-bleed: folding never changes the page's size; the inset still says where the toolbar is.
+    #expect(overlay.pageInset == 0)
+    #expect(overlayFolded.pageInset == 0)
+    #expect(overlay.inset == 62)
+    #expect(overlayFolded.inset == 44)
+    #expect(!overlay.band)
+  }
+
+  @Test func withoutAHomeIndicatorTheTabsStand16Up() {
+    let layout = phone(.tabs) { $0.homeIndicator = 0; $0.keyboard = 0 }
+    #expect(layout.bottom == 16)
+    #expect(layout.inset == 78)
+    #expect(phone(.tabs) { $0.bare = true }.bottom == 40)
+  }
+
+  @Test func theKeyboardOfAPageFieldCoversTheTabsWhichGiveTheirRoomBack() {
+    let layout = phone(.tabs) { $0.keyboard = 336 }
+    #expect(layout.bottom == 34)
+    #expect(layout.inset == 0)
+  }
+
+  @Test func hiddenSlidesTheToolbarBelowTheFootAndGivesThePageItsFoot() {
+    let layout = phone(.hidden) { $0.shown = .tabs }
+    #expect(layout.drop == 34 + 62)
+    #expect(layout.opacity == 0)
+    #expect(layout.inset == 0)
+    #expect(layout.pageInset == 0)
+    // The island slides away as it was.
+    #expect(layout.islandWidth == 360)
+  }
+
+  // ---- the companion slot
+
+  @Test func searchBesideTheTabsIsAsTallAsTheIslandAndFoldsWithIt() {
+    let open = phone(.tabs) { $0.tabsCompanion = .search }
+    #expect(open.companion == .search)
+    #expect(open.companionSide == 62)
+    // The sides' 12 each, search's 62 and the gap's 8 off the window: the island takes what is left.
+    #expect(open.islandWidth == 390 - 24 - 70)
+    let folded = phone(.tabs) { $0.tabsCompanion = .search; $0.minimized = 1 }
+    #expect(folded.companionSide == 44)
+    #expect(folded.companionPresence == 1)
+  }
+
+  @Test func theFABFoldsAwayGivingBackItsRoomAndTheGap() {
+    let open = phone(.tabs) { $0.tabsCompanion = .action; $0.actionWidth = 56 }
+    #expect(open.companionPresence == 1)
+    #expect(open.islandWidth == 390 - 24 - 64)
+    let folded = phone(.tabs) { $0.tabsCompanion = .action; $0.actionWidth = 56; $0.minimized = 1 }
+    #expect(folded.companionPresence == 0)
+    #expect(folded.islandWidth == BloomTabBarMetrics.islandWidth(available: 366, count: 4, minimized: 1, bare: false))
+  }
+
+  @Test func searchModeIsAFieldWithItsClose() {
+    let layout = phone(.search)
+    #expect(layout.companion == .close)
+    #expect(layout.companionSide == 48)
+    #expect(layout.islandHeight == 48)
+    #expect(layout.corner == 24)
+    #expect(layout.islandWidth == 390 - 24 - 56)
+    #expect(layout.pageInset == layout.inset)
+  }
+
+  @Test func aFocusedSearchRidesTheKeyboardAndThePageEndsAboveIt() {
+    let layout = phone(.search) { $0.focused = true; $0.keyboard = 336 }
+    #expect(layout.bottom == 348)
+    #expect(layout.inset == 12 + 48)
+    #expect(!layout.pageIgnoresKeyboard)
+  }
+
+  // ---- the reply
+
+  @Test func theReplyAtRestIsA48PillEightInAndTwentyTwoUp() {
+    let layout = phone(.reply)
+    #expect(layout.side == 8)
+    #expect(layout.islandWidth == 374)
+    #expect(layout.islandHeight == 48)
+    #expect(layout.corner == 24)
+    #expect(layout.bottom == 34 + 22)
+    #expect(layout.companion == .none)
+    #expect(layout.inset == 22 + 48)
+    #expect(layout.band)
+  }
+
+  @Test func wordsBringSendIntoTheCompanionSlot() {
+    let layout = phone(.reply) { $0.hasWords = true }
+    #expect(layout.companion == .send)
+    #expect(layout.companionSide == 48)
+    #expect(layout.islandWidth == 374 - 56)
+  }
+
+  @Test func aFocusedReplyRidesTheKeyboardAndThePageDoesNotReflow() {
+    let rest = phone(.reply)
+    let focused = phone(.reply) { $0.focused = true; $0.keyboard = 336 }
+    #expect(focused.bottom == 336 + 12)
+    #expect(focused.islandHeight == rest.islandHeight)
+    #expect(focused.inset == rest.inset)
+    #expect(focused.pageInset == rest.pageInset)
+    #expect(focused.pageIgnoresKeyboard)
+    // The band behind the toolbar goes: the pill floats over the page.
+    #expect(!focused.band)
+  }
+
+  @Test func theReplyPillsStates() {
+    let rest = BottomToolbarReplyState(focused: false, words: "", hasPicture: true, actions: 2, expands: true)
+    #expect(rest.showsAvatar && rest.showsActions && rest.showsExpand && !rest.showsSend)
+    let focused = BottomToolbarReplyState(focused: true, words: "", hasPicture: true, actions: 2, expands: true)
+    #expect(!focused.showsAvatar && focused.showsActions && !focused.showsSend)
+    let words = BottomToolbarReplyState(focused: true, words: "Nice", hasPicture: true, actions: 2, expands: true)
+    #expect(!words.showsAvatar && !words.showsActions && words.showsExpand && words.showsSend)
+    let spaces = BottomToolbarReplyState(focused: true, words: "  \n", hasPicture: true, actions: 2, expands: true)
+    #expect(!spaces.showsSend && spaces.showsActions)
+    let noPicture = BottomToolbarReplyState(focused: false, words: "", hasPicture: false, actions: 0, expands: false)
+    #expect(!noPicture.showsAvatar && !noPicture.showsActions && !noPicture.showsExpand)
+  }
+
+  @Test func theModeBuildersKeepWhatTheyWereGiven() {
+    var said: [String] = []
+    let mode = BottomToolbarMode.reply("Reply to @nate", text: "Hi", onText: { said.append($0) })
+      .avatar(DestinationAvatar(url: nil, name: "Nate"))
+      .action("image", "Gallery") {}
+      .action("gif", "GIF") {}
+      .onExpand { said.append("expand " + $0) }
+      .onSubmit { said.append("send " + $0) }
+      .sending(true)
+    #expect(mode.kind == .reply)
+    #expect(mode.prompt == "Reply to @nate")
+    #expect(mode.picture?.name == "Nate")
+    #expect(mode.actions.map(\.label) == ["Gallery", "GIF"])
+    #expect(mode.busy)
+    mode.onText?("Hey")
+    mode.expand?(mode.text)
+    mode.submit?(mode.text)
+    #expect(said == ["Hey", "expand Hi", "send Hi"])
+  }
+
+  // ---- the host
+
+  #if canImport(AppKit)
+  @Test func theScreensModeReachesTheStacksIsland() throws {
+    final class Words: ObservableObject { @Published var text = "" }
+    struct Fixture: View {
+      @ObservedObject var words: Words
+      @State var selection = 0
+      var body: some View {
+        BottomToolbarHost(
+          items: [BloomTabItem("Home", glyph: .home), BloomTabItem("Search", glyph: .search)],
+          selection: $selection, action: nil,
+          pages: SwiftUI.Text("Page").frame(maxWidth: .infinity, maxHeight: .infinity)
+            .bloomBottomToolbar(.search("Find posts", text: words.text, onText: { words.text = $0 })))
+      }
+    }
+    let words = Words()
+    let host = NSHostingView(rootView: Fixture(words: words))
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 600), styleMask: [.titled], backing: .buffered,
+                          defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.close() }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+    host.layoutSubtreeIfNeeded()
+    func field(in view: NSView) -> NSTextField? {
+      if let field = view as? NSTextField, field.isEditable { return field }
+      return view.subviews.lazy.compactMap { field(in: $0) }.first
+    }
+    let found = try #require(field(in: host))
+    #expect(found.placeholderString == "Find posts" || found.placeholderAttributedString?.string == "Find posts")
+  }
+  #endif
+}
+#endif

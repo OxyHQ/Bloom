@@ -11,7 +11,7 @@ import {
   m$frame,
   m$lines,
   m$onBack,
-  m$replacesBottomBar,
+  m$bottomToolbar,
   m$tabBarStyle,
   m$title,
   m$titleAction,
@@ -110,23 +110,41 @@ describe('the tab bar', () => {
     dispose();
   });
 
-  it('steps aside while the screen in front replaces it, and returns with the next one', async () => {
+  it('gives way to the screen’s own bar while that screen is in front, the same bar, and comes back with the next one', async () => {
     const dispose = mount(
       (() =>
         navigationRoot(tabs, [], undefined, (route: string) =>
-          route === 'chat' ? m$replacesBottomBar(VStack(Text('chat'))) : VStack(Text(route)),
+          route === 'chat'
+            ? m$bottomToolbar(VStack(Text('chat')), Text('composer'))
+            : VStack(Text(route)),
         )) as never,
       document.body,
     );
     await settle();
     const bar = document.querySelector('.bl-bottom-bar') as HTMLElement;
-    expect(bar.hidden).toBe(false);
+    expect(bar.dataset.mode).toBe('tabs');
     document.querySelectorAll<HTMLElement>('.bl-bottom-tab')[1]?.click();
     await painted();
-    expect(bar.hidden).toBe(true);
+    expect(bar.dataset.mode).toBe('hidden');
+    expect(bar.inert).toBe(true);
     document.querySelectorAll<HTMLElement>('.bl-bottom-tab')[0]?.click();
     await painted();
-    expect(bar.hidden).toBe(false);
+    expect(document.querySelector('.bl-bottom-bar')).toBe(bar);
+    expect(bar.dataset.mode).toBe('tabs');
+    expect(bar.inert).toBe(false);
+    dispose();
+  });
+
+  it('keeps the tabs under a screen’s own bar that asks for them ({ tabs: true })', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, (route: string) =>
+          m$bottomToolbar(VStack(Text(route)), Text('composer'), { tabs: true }),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    expect(document.querySelector<HTMLElement>('.bl-bottom-bar')?.dataset.mode).toBe('tabs');
     dispose();
   });
 });

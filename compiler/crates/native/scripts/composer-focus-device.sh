@@ -26,8 +26,7 @@ public struct App: View {
   public var body: some View {
     VirtualList(rows, { r in Text(r.item.id).padding(.md) })
       .title("Focus")
-      .bottomToolbar { ChatComposer($draft, { onSend: send }) }
-      .replacesBottomBar(false)
+      .bottomToolbar(ChatComposer($draft, { onSend: send }), { tabs: true })
   }
 }
 BLOOM

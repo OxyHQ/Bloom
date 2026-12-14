@@ -48,6 +48,12 @@ export {
 } from './app-nodes';
 export { barTab, barTabs, BottomBar, FAB, m$glyphBadge } from './bottom-bar';
 export { bottomToolbarControlEnvironment, BottomToolbar, ToolbarGroup } from './bottom-toolbar';
+export {
+  coverBottomToolbar,
+  frontToolbarMode,
+  m$bottomToolbarMode,
+  type BottomToolbarModeValue,
+} from './bottom-toolbar-mode';
 export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
 export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';
 export { openURLAction, REFUSED_LINK_SCHEMES, refusedLink } from './open-url';

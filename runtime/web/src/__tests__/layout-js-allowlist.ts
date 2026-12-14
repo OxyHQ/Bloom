@@ -33,10 +33,10 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     why: 'a row of chips that drags to scroll (gesture); the tabs indicator glides between measured tabs (its stretch keyframes need both boxes); the suggestion deck snaps on its scroller and reports the card in front (data); a context menu opens where the press was',
   },
   'bottom-bar.ts': {
-    scroll: 1,
-    resize: 2,
+    scroll: 2,
+    resize: 3,
     read: 4,
-    why: "the bar folds on the scroll's direction (no CSS reads a direction in every browser: scroll-state(scrolled) is Chrome's alone); its height is published once per resize for pages measured against the window; arrow keys read the direction",
+    why: "the bar folds on the scroll's direction (no CSS reads a direction in every browser: scroll-state(scrolled) is Chrome's alone); its room is published once per resize (`--bl-bottom-bar-inset`) for pages measured against the window; a focused field mode rides the keyboard, whose height only the visual viewport says (as the sheet's); arrow keys read the direction",
   },
   'breadcrumb.ts': {
     resize: 1,

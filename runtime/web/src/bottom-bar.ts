@@ -1,13 +1,23 @@
 // An embedded navigation bar, using the named routes and the action the screen supplied.
 import { glass as makeGlass } from './glass';
-import { GlyphRemixSearch } from './glyphs';
+import { GlyphArrowUpward, GlyphMetaFbCross, GlyphNorthEast, GlyphRemixSearch } from './glyphs';
 import { bind, el, insert, type Child } from './core';
 import { Avatar, Skeleton } from './display';
 import { ownCall } from './environment';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$shape, m$size, m$style } from './modifiers';
 import { choice } from './choice';
-import { $r, $signal, $v, callback, effect, untrack, type Value } from './reactive';
+import { $derive, $r, $signal, $v, callback, effect, untrack, type Value } from './reactive';
+import { keyboardInset } from './sheet-detents';
+import {
+  type BottomToolbarKind,
+  type BottomToolbarModeValue,
+  closeFrontSearch,
+  frontToolbarMode,
+  fullScreenPresented,
+  HIDDEN,
+  TABS,
+} from './bottom-toolbar-mode';
 
 /** The bar folds once the page has scrolled past this (`TOP_ZONE` of the kit's minimize context, in px): above it the bar is always open. */
 const TOP_ZONE = 24;
@@ -75,24 +85,14 @@ function foldOnScroll(fold: (on: boolean) => void): () => void {
 }
 
 /**
- * The room the bar keeps at the page's foot, for what is measured against the page's height (a paging list's pages, `nodes.css`'s `--bl-bottom-bar`): an
- * observer says it as it changes (0 while the bar is not drawn), nothing reads it; a bar taken out of the page takes it back.
+ * The tabs a bare bar is shown in hold their room for it (`nodes.css`'s `--bl-tab-bar`): the bar says so to them, as it changes; a bar
+ * that takes no room (`.overlay`, `.hidden`) holds none.
  */
-function publishRoom(bar: HTMLElement): void {
-  if (typeof ResizeObserver !== 'function') return;
-  const root = bar.ownerDocument.documentElement.style;
-  new ResizeObserver(([entry]) => {
-    if (entry && bar.isConnected)
-      root.setProperty('--bl-bottom-bar', `${entry.borderBoxSize[0]?.blockSize ?? 0}px`);
-    else root.removeProperty('--bl-bottom-bar');
-  }).observe(bar);
-}
-
-/** The tabs a bare bar is shown in hold their room for it (`nodes.css`'s `--bl-tab-bar`): the bar says so to them, as it changes. */
 export function bareTabBar(bar: HTMLElement): void {
   const tabs = bar.parentElement;
+  const room = bar.dataset.mode !== 'overlay' && bar.dataset.mode !== 'hidden';
   if (tabs?.classList.contains('bl-navigation-tabs'))
-    tabs.classList.toggle('bl-tabs-bare', bar.dataset.appearance === 'bare' && !bar.hidden);
+    tabs.classList.toggle('bl-tabs-bare', bar.dataset.appearance === 'bare' && !bar.hidden && room);
 }
 
 /** A mark on a tab (`Tab(...).badge(.dot)`): a dot when `count` is 0, else a number; `tone` is the colour's role (the accent by default). */
@@ -251,34 +251,273 @@ export function FAB(...content: Child[]): BloomElement {
   return button;
 }
 
+/** Where the bar reads its mode: what the screen in front asks (`undefined`: the default), the default, and the search's close there. */
+export interface BarModeSource {
+  readonly declared: () => BottomToolbarModeValue | undefined;
+  readonly fallback: () => BottomToolbarModeValue;
+  readonly closeSearch: () => void;
+}
+
+/** A bar the app draws itself follows the channel: the screen in front of the app, the tabs when it asks nothing. */
+const CHANNEL: BarModeSource = {
+  declared: frontToolbarMode,
+  fallback: () => TABS,
+  closeSearch: closeFrontSearch,
+};
+
+/** The island's layer for a mode that draws one (the tabs for `.tabs`, `.overlay`). */
+const LAYER_OF: Record<BottomToolbarKind, 'tabs' | 'search' | 'reply' | undefined> = {
+  tabs: 'tabs',
+  overlay: 'tabs',
+  search: 'search',
+  reply: 'reply',
+  hidden: undefined,
+};
+
+/** A layer of the island's one cell, or of the companion slot: shown, or crossfaded out and out of reach. */
+function showLayer(layer: HTMLElement, on: boolean): void {
+  layer.toggleAttribute('data-shown', on);
+  layer.inert = !on;
+}
+
+/** A Button of the bar: Bloom's one Button, a glyph alone in a circle, named for assistive technology. */
+function glyphButton(glyph: Value<string>, style: string, label: Value<string>): BloomElement {
+  const button = m$shape(m$style(Button(Icon(glyph)), style), 'circle');
+  button.classList.add('bl-button-icon-only');
+  bind(label, (name) => button.setAttribute('aria-label', name));
+  return button;
+}
+
+/** The glyph of a Bloom icon name the build installed (`installTabGlyphs`: the tabs' and the reply's actions'), else the info glyph. */
+export function namedGlyph(name: string): string {
+  return (namedGlyphs[name] ?? namedGlyphs.info)?.[0] ?? '';
+}
+
 /**
- * The app's bottom bar, ONE component in every composition (`BottomBar(Tab(...)...)` with its modifiers):
+ * The field modes' text: the screen's words (`text`), written back through `onText` as they change, the field's own until the screen's
+ * value catches up (no caret jump while it does).
+ */
+function followText(
+  field: HTMLInputElement | HTMLTextAreaElement,
+  mode: () => BottomToolbarModeValue,
+  setWords: (words: string) => void,
+): void {
+  effect(() => {
+    const given = mode().text ?? '';
+    if (field.value !== given) field.value = given;
+    setWords(given);
+  });
+  field.addEventListener('input', () => {
+    setWords(field.value);
+    untrack(mode).onText?.(field.value);
+  });
+}
+
+/**
+ * The reply composer on the island (`.reply(placeholder, text:, onText:)`, `docs/toolbar-contract.md` §10): at rest the reader's avatar
+ * (24, 12 in), the placeholder, the actions and Expand (↗); focused the avatar goes; with words the actions go and Send comes in the
+ * companion slot. The field grows upward to 4 lines (`field-sizing: content`, CSS).
+ */
+function replyLayer(
+  mode: () => BottomToolbarModeValue,
+  words: () => string,
+  setWords: (words: string) => void,
+): HTMLElement {
+  const layer = el('div', 'bl-bottom-layer bl-bottom-reply');
+  const avatar = el('span', 'bl-bottom-reply-avatar');
+  avatar.setAttribute('aria-hidden', 'true');
+  effect(() => {
+    const given = mode().picture;
+    avatar.hidden = !given;
+    if (!given) return avatar.replaceChildren();
+    if (given.loading) return avatar.replaceChildren(Skeleton('circle'));
+    const picture = Avatar(given.url ?? '', { name: given.name ?? '' });
+    ownCall(picture, 'size', [24]);
+    avatar.replaceChildren(picture);
+  });
+  const field = el('textarea', 'bl-bottom-reply-field') as HTMLTextAreaElement;
+  field.rows = 1;
+  field.enterKeyHint = 'send';
+  effect(() => {
+    const prompt = mode().prompt ?? '';
+    field.placeholder = prompt;
+    field.setAttribute('aria-label', prompt);
+  });
+  followText(field, mode, setWords);
+  field.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      sendReply(mode, words);
+    } else if (event.key === 'Escape' && !words().trim()) {
+      // Back with no words: the keyboard closes and the pill goes back to rest.
+      event.preventDefault();
+      field.blur();
+    }
+  });
+  // The actions at rest (Gallery, GIF), built again only when their glyphs or names change; a press runs the mode's own.
+  const actions = el('div', 'bl-bottom-reply-actions');
+  let shape = '';
+  effect(() => {
+    const given = mode().actions ?? [];
+    const next = given.map((one) => `${one.icon}\u0000${one.label}`).join('\u0001');
+    if (next === shape) return;
+    shape = next;
+    actions.replaceChildren(
+      ...given.map((one, i) => {
+        const button = glyphButton(namedGlyph(one.icon), 'plain', one.label);
+        button.addEventListener('click', () => void untrack(mode).actions?.[i]?.press());
+        return button;
+      }),
+    );
+  });
+  const expand = glyphButton(GlyphNorthEast, 'plain', 'Expand');
+  expand.classList.add('bl-bottom-reply-expand');
+  effect(() => {
+    expand.hidden = !mode().expand;
+  });
+  expand.addEventListener('click', () => void untrack(mode).expand?.(untrack(words)));
+  layer.append(avatar, field, actions, expand);
+  return layer;
+}
+
+/** Send: the mode's submit with the words, once there are words and no send is under way. */
+function sendReply(mode: () => BottomToolbarModeValue, words: () => string): void {
+  const now = untrack(mode);
+  const text = untrack(words);
+  if (!text.trim() || now.busy) return;
+  now.submit?.(text);
+}
+
+/** The search field on the island (`.search(prompt, text:, onText:)`): its glyph, the prompt and the words, focused as it comes. */
+function searchLayer(
+  mode: () => BottomToolbarModeValue,
+  setWords: (words: string) => void,
+  close: () => void,
+): { layer: HTMLElement; field: HTMLInputElement } {
+  const layer = el('div', 'bl-bottom-layer bl-bottom-search-field');
+  const field = el('input', 'bl-bottom-search-input') as HTMLInputElement;
+  field.type = 'search';
+  field.enterKeyHint = 'search';
+  effect(() => {
+    const prompt = mode().prompt ?? '';
+    field.placeholder = prompt;
+    field.setAttribute('aria-label', prompt);
+  });
+  followText(field, mode, setWords);
+  field.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      untrack(mode).submit?.(field.value);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+    }
+  });
+  layer.append(Icon(GlyphRemixSearch), field);
+  return { layer, field };
+}
+
+/**
+ * The live room the bar takes at the page's foot (`--bl-bottom-bar-inset` on the document): its height as drawn and its gap to the
+ * window's foot, the fold and the morph included, 0 while it takes none (`.overlay`, `.hidden`, a wide window's shell). A full-height
+ * page or a pager sizes from it in CSS (`nodes.css`), in the frame the bar moves; nothing else measures it. A bar taken out of the page
+ * takes it back.
+ */
+function publishInset(bar: HTMLElement): void {
+  if (typeof ResizeObserver !== 'function') return;
+  const root = bar.ownerDocument.documentElement.style;
+  new ResizeObserver(([entry]) => {
+    if (entry && bar.isConnected)
+      root.setProperty('--bl-bottom-bar-inset', `${entry.borderBoxSize[0]?.blockSize ?? 0}px`);
+    else root.removeProperty('--bl-bottom-bar-inset');
+  }).observe(bar);
+}
+
+/**
+ * While a field of the bar has the focus, the keyboard's height (`--bl-keyboard-inset` on the bar): the focused field mode rides 12 above
+ * it (`nodes.css`), the island at its height and the page as it is.
+ */
+function rideKeyboard(bar: HTMLElement, dock: HTMLElement): void {
+  const win = bar.ownerDocument.defaultView;
+  const viewport = win?.visualViewport;
+  const follow = () => {
+    if (win) bar.style.setProperty('--bl-keyboard-inset', `${keyboardInset(win)}px`);
+  };
+  dock.addEventListener('focusin', (event) => {
+    if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement))
+      return;
+    bar.setAttribute('data-focused', '');
+    follow();
+    viewport?.addEventListener('resize', follow);
+    viewport?.addEventListener('scroll', follow);
+  });
+  dock.addEventListener('focusout', (event) => {
+    const next = event.relatedTarget;
+    if (next instanceof Node && dock.contains(next)) return;
+    bar.removeAttribute('data-focused');
+    bar.style.removeProperty('--bl-keyboard-inset');
+    viewport?.removeEventListener('resize', follow);
+    viewport?.removeEventListener('scroll', follow);
+  });
+}
+
+/**
+ * The app's bottom toolbar, ONE component in every composition (`BottomBar(Tab(...)...)` with its modifiers), and ONE toolbar for the
+ * whole app (`docs/toolbar-contract.md` §10): built once, it morphs as the screen in front asks (`.bottomToolbar(mode)`) and is never
+ * mounted again. The stack's tab bar is one (`navigator.ts` gives it its stack's screen in front); a bar the app draws itself follows the
+ * channel (`frontToolbarMode`).
  *
- * - `.style(.glass)` (the default): the tabs in one floating glass capsule, each its glyph over its label, the tab in front on a pill 4 in from the capsule's walls
- *   (Bloom's `TabBar`: 62 high, a tab 88 at most, the label 9.5/13 semibold); as the page scrolls down the capsule folds to its glyphs (44 high) and opens again
- *   when it scrolls up (`.minimize(progress)` drives it instead).
- * - `.style(.bare)`: no capsule and no labels, a plate on the tab in front (Gemies', ChatGPT's bar).
- * - `.action(FAB(...))`: the primary action beside the tabs, a squircle of the bar's height (Mention's compose); it steps aside while the capsule is folded.
- * - `.onSearch(action, label)`: search beside the tabs, the one Button round on the toolbar's glass in the neutral tone, as tall as the capsule (folding with it);
- *   it stays while the capsule is folded.
- * - `.accessory(view)`: a view on its own glass capsule above the tabs, the bar's width (a mini player); it stays while the capsule is folded.
+ * - The island (`.bl-bottom-island`), Bloom's one glass: each mode's content is a layer of its one cell, crossfading (out over 120 ms, in
+ *   over 180 ms after 70), while its width, height and corners move together on the bar's motion (250 ms, `cubic-bezier(0.2, 0.8, 0.2, 1)`).
+ *   `.tabs`: the tabs, each its glyph over its label, the tab in front on a pill (Bloom's `TabBar`: 62 high, a tab 88 at most); as the page
+ *   scrolls down the island folds to its glyphs (44 high) and opens again when it scrolls up (`.minimize(progress)` drives it instead).
+ *   `.overlay`: the same over a full-bleed page. `.search(…)`: a search field. `.reply(…)`: the reply composer. `.hidden`: gone, sliding
+ *   down and fading.
+ * - The companion slot (`.bl-bottom-companion`): ONE slot beside the island, growing or shrinking as the island gives or takes its room.
+ *   In `.tabs` the app's search (`.onSearch(action, label)`: the one Button, round, on the toolbar's glass, as tall as the island, folding
+ *   with it) or its primary action (`.action(FAB(...))`: a squircle of the bar's height, stepping aside while the island is folded); in
+ *   `.reply` Send (48, an up arrow, only while there are words); in `.search` its close (×).
+ * - `.style(.bare)`: no glass under the tabs and no labels, a plate on the tab in front (Gemies', ChatGPT's bar).
+ * - `.accessory(view)`: a view on its own glass capsule above the island, the bar's width (a mini player), in every mode but `.hidden`.
  *
- * The bar is a row in the flow of whatever holds it (the shell holds it sticky at the window's foot), the tabs and the action centred in it, 12 from the window's
- * sides; the room around them lets a press through to the page under the bar.
+ * The bar is the room it takes in the flow of whatever holds it (the shell holds it sticky at the window's foot); the drawn toolbar
+ * (`.bl-bottom-dock`) stands on the room's foot, 12 from the window's sides, and the room around the island lets a press through to the
+ * page under the bar. `.overlay` and `.hidden` take no room: the page runs to the window's foot.
  */
 export function BottomBar(...tabs: Destination[]): BloomElement {
   const bar: BloomElement = el('nav', 'bl-bottom-bar');
-  const rail = el('div', 'bl-bottom-tabs');
-  const action = el('div', 'bl-bottom-action');
-  const search = el('div', 'bl-bottom-search');
+  const dock = el('div', 'bl-bottom-dock');
   const accessory = el('div', 'bl-bottom-accessory');
+  const island = el('div', 'bl-bottom-island');
+  const rail = el('div', 'bl-bottom-tabs bl-bottom-layer');
+  const companion = el('div', 'bl-bottom-companion');
+  const tabsCompanion = el('div', 'bl-bottom-companion-layer');
+  tabsCompanion.dataset.for = 'tabs';
+  const search = el('div', 'bl-bottom-search');
+  const action = el('div', 'bl-bottom-action');
+  tabsCompanion.append(search, action);
+  companion.append(tabsCompanion);
+  island.append(rail);
   rail.setAttribute('role', 'tablist');
-  // The capsule's comfortable width: 88 a tab and its ends; it gives way when the row is narrower (`flex-shrink`), never wider.
-  rail.style.setProperty('--bl-bottom-tabs-width', `${tabs.length * MAX_TAB + ROW_PAD * 2}px`);
-  // The capsule is Bloom's glass (`glass.ts`: its rim bends what is behind it); the bare bar has none.
-  const glass = (on: boolean) => makeGlass(rail, on);
-  glass(true);
+  // The island's comfortable width in the tabs: 88 a tab and its ends; it gives way when the row is narrower (`flex-shrink`), never wider.
+  island.style.setProperty('--bl-bottom-tabs-width', `${tabs.length * MAX_TAB + ROW_PAD * 2}px`);
+  const [appearance, setAppearance] = $signal<keyof typeof GLYPH>('glass');
+  const [source, setSource] = $signal<BarModeSource>(CHANNEL);
+  // What is drawn: the mode the screen in front asks for (the source's default when it asks nothing), `.hidden` while a full-screen
+  // presentation is up.
+  const mode = $r((): BottomToolbarModeValue => {
+    if (fullScreenPresented()) return HIDDEN;
+    const from = source();
+    return from.declared() ?? from.fallback();
+  });
+  const kind = $derive(() => mode().kind);
   let driven = false;
+  const folds = () => {
+    const now = untrack(kind);
+    return now === 'tabs' || now === 'overlay';
+  };
   const fold = (on: boolean) => {
     if (bar.hasAttribute('data-minimized') === on) return;
     bar.toggleAttribute('data-minimized', on);
@@ -287,7 +526,8 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     if (on && action.contains(document.activeElement))
       (document.activeElement as HTMLElement | null)?.blur?.();
   };
-  publishRoom(bar);
+  publishInset(bar);
+  rideKeyboard(bar, dock);
   // The page's scroll is read for as long as the bar is on the page: a bar the page has let go of stops at the next scroll. (Not the reactive owner's
   // cleanup: a slot's view is built by a computation that may run again while the bar it built stays where it was put.)
   const stopFolding = foldOnScroll((on) => {
@@ -295,11 +535,10 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       stopFolding();
       return;
     }
-    if (!driven && bar.dataset.appearance !== 'bare') fold(on);
+    if (!driven && bar.dataset.appearance !== 'bare' && folds()) fold(on);
   });
   const [selection, bindSelection] = $signal<Selection | undefined>(undefined);
   const [local, select] = $signal('');
-  const [appearance, setAppearance] = $signal<keyof typeof GLYPH>('glass');
   // The tab in front: the app's binding once it gives one, the bar's own until then. A press marks its tab in the frame after it, and the app has
   // it once that is painted (`choice.ts`): building the tab's page, or writing its address, never holds the mark back.
   const pick = choice<string>([
@@ -313,7 +552,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       else select(route);
     },
   ]);
-  // The selected paint is the bar's, one pill under the tabs that slides to the tab in front (the capsule's `.wash`, the bare bar's plate):
+  // The selected paint is the bar's, one pill under the tabs that slides to the tab in front (the island's `.wash`, the bare bar's plate):
   // a tab, Bloom's Button, draws no selected fill of its own.
   const pill = el('span', 'bl-bottom-pill');
   pill.setAttribute('aria-hidden', 'true');
@@ -328,7 +567,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   const buttons = tabs.map((tab, i) => {
     const current = () => pick.shown() === $v(tab.route);
     // Its glyph, or a person's picture in the glyph's place (`.avatar(…)`; the name `"avatar"` alone: Bloom's empty one), as big as the glyph:
-    // the skeleton disc while the person loads. Selected it stays as it is: the capsule's pill (the bare bar's plate) says so.
+    // the skeleton disc while the person loads. Selected it stays as it is: the island's pill (the bare bar's plate) says so.
     let mark: Node;
     if (tab.avatar !== undefined || tab.glyph === AVATAR_TAB) {
       const slot = el('span', 'bl-bottom-avatar');
@@ -348,7 +587,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     } else {
       mark = Icon($r(() => (current() ? tab.active : tab.glyph)));
     }
-    // The tab's name under its glyph (the glass capsule's label; the bare bar draws none). The button's own name is its `aria-label`.
+    // The tab's name under its glyph (the glass island's label; the bare bar draws none). The button's own name is its `aria-label`.
     // The glyph's cell, there from the first frame, badge or not: the glyph, and the badge as a layer of it at its top end (`.bl-glyph-badge`,
     // the same seat as `.glyphBadge`'s), in flow; it hangs into the tab's own room, which clips nothing of it.
     const cell = el('span', 'bl-glyph-badged');
@@ -358,7 +597,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     bind(tab.title, (name) => {
       label.textContent = name;
     });
-    // The tab is Bloom's Button (ADR 0015): plain, a pill, its glyph over its name; the tab in front stands on the capsule's pill (`.wash`).
+    // The tab is Bloom's Button (ADR 0015): plain, a pill, its glyph over its name; the tab in front stands on the island's pill (`.wash`).
     const button = m$shape(m$style(Button(cell, label), 'plain'), 'pill');
     button.classList.add('bl-bottom-tab');
     button.setAttribute('role', 'tab');
@@ -405,7 +644,81 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     rail.appendChild(button);
     return button;
   });
-  bar.append(accessory, rail, search, action);
+
+  // The field modes' words: the field's, as they are typed; Send comes with them.
+  const [words, setWords] = $signal('');
+  const fieldMode = (): BottomToolbarModeValue => {
+    const now = mode();
+    return now.kind === 'search' || now.kind === 'reply' ? now : TABS;
+  };
+  const closeSearch = () => {
+    untrack(mode).onText?.('');
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    untrack(source).closeSearch();
+  };
+  // Each field mode's layer and its companion button, built with the bar (so a screen that opens in `.reply` paints the pill in its first
+  // frame) and kept, out of sight and of reach while their mode is not the one drawn.
+  const companionLayer = (forKind: string, button: HTMLElement) => {
+    const layer = el('div', 'bl-bottom-companion-layer');
+    layer.dataset.for = forKind;
+    layer.appendChild(button);
+    companion.appendChild(layer);
+    return layer;
+  };
+  const reply = replyLayer(fieldMode, words, setWords);
+  const sendButton = glyphButton(GlyphArrowUpward, 'glassProminent', 'Send');
+  sendButton.classList.add('bl-bottom-send');
+  effect(() => {
+    const busy = !!fieldMode().busy;
+    sendButton.toggleAttribute('aria-busy', busy);
+    sendButton.setAttribute('aria-disabled', String(busy));
+  });
+  sendButton.addEventListener('click', () => sendReply(fieldMode, words));
+  const send = companionLayer('reply', sendButton);
+  const searching = searchLayer(fieldMode, setWords, closeSearch);
+  const closeButton = glyphButton(GlyphMetaFbCross, 'glass', 'Close');
+  closeButton.classList.add('bl-bottom-close');
+  closeButton.addEventListener('click', closeSearch);
+  const close = companionLayer('search', closeButton);
+  island.append(searching.layer, reply);
+  // The island's geometry follows the last mode that draws it, so `.hidden` slides out the island as it was.
+  let shape: 'tabs' | 'search' | 'reply' = 'tabs';
+  effect(() => {
+    const now = kind();
+    const hasWords = words().trim().length > 0;
+    untrack(() => {
+      const layer = LAYER_OF[now];
+      if (layer) shape = layer;
+      bar.dataset.mode = now;
+      bar.dataset.shape = shape;
+      bar.toggleAttribute('data-words', hasWords);
+      // The tabs fold only as tabs; a field mode is the island open.
+      if (shape !== 'tabs') fold(false);
+      showLayer(rail, shape === 'tabs');
+      showLayer(reply, shape === 'reply');
+      showLayer(searching.layer, shape === 'search');
+      const companionFor =
+        shape === 'tabs' ? 'tabs' : shape === 'search' ? 'search' : hasWords ? 'reply' : '';
+      showLayer(tabsCompanion, companionFor === 'tabs');
+      showLayer(send, companionFor === 'reply');
+      showLayer(close, companionFor === 'search');
+      bar.dataset.companion = companionFor || 'none';
+      // The island is Bloom's glass (`glass.ts`): the bare bar's tabs stand on none; a field is always on it.
+      makeGlass(island, appearance() !== 'bare' || shape !== 'tabs');
+      // Gone, it is out of reach and of the accessibility tree.
+      bar.inert = now === 'hidden';
+      bareTabBar(bar);
+    });
+  });
+  // The search is focused as it comes (`.search(…)`: a field, focused).
+  effect(() => {
+    if (kind() !== 'search') return;
+    queueMicrotask(() => {
+      if (searching.field.isConnected) searching.field.focus({ preventScroll: true });
+    });
+  });
+  dock.append(accessory, island, companion);
+  bar.append(dock);
   bar.$own = {
     selection: (binding: Selection) => bindSelection(binding),
     style: (value: Value<string>) =>
@@ -413,9 +726,11 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
         bar.dataset.appearance = style;
         setAppearance(style === 'bare' ? 'bare' : 'glass');
         bareTabBar(bar);
-        glass(style !== 'bare');
+        makeGlass(island, style !== 'bare' || shape !== 'tabs');
         if (style === 'bare') fold(false);
       }),
+    // The mode's source: the stack's screen in front (`navigator.ts`) in place of the channel.
+    mode: (given: BarModeSource) => setSource(given),
     action: (content: Child) => {
       action.replaceChildren();
       insert(action, content);
@@ -423,13 +738,16 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     // `.onSearch(action, label)`: Bloom's one Button, round, on the toolbar's glass in the neutral tone (a glass Button's own tone).
     onSearch: (given: () => unknown, label?: Value<string>) => {
       const run = callback(given) ?? (() => undefined);
-      const button = m$shape(m$style(Button(Icon(GlyphRemixSearch)), 'glass'), 'circle');
-      button.classList.add('bl-bottom-search-button', 'bl-button-icon-only');
-      bind(label ?? 'Search', (name) => button.setAttribute('aria-label', name || 'Search'));
+      const button = glyphButton(
+        GlyphRemixSearch,
+        'glass',
+        $r(() => $v(label ?? 'Search') || 'Search'),
+      );
+      button.classList.add('bl-bottom-search-button');
       button.addEventListener('click', () => void run());
       search.replaceChildren(button);
     },
-    // `.accessory(view)`: the view on its own capsule of the toolbar's glass, above the tabs (the bar wraps it onto its own row).
+    // `.accessory(view)`: the view on its own capsule of the toolbar's glass, above the island (the bar wraps it onto its own row).
     accessory: (...content: Child[]) => {
       accessory.replaceChildren();
       for (const child of content) insert(accessory, child);
@@ -439,7 +757,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     minimize: (value: Value<number | boolean | undefined>) =>
       bind(value, (progress) => {
         driven = progress !== undefined && progress !== null;
-        if (driven) fold(Number(progress) > 0.5);
+        if (driven && folds()) fold(Number(progress) > 0.5);
       }),
   };
   return bar;

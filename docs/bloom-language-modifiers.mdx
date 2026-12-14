@@ -1481,7 +1481,21 @@ What its tagged rows do: an `actions()` view, whose body (it may call hooks) run
 
 ### `bottomToolbar`
 
-The screen's own bar at its foot (a reply composer), over or under its content.
+Two forms ([toolbar contract §10](toolbar-contract.md#10-the-bottom-toolbars-modes-one-island-that-morphs)):
+
+- `.bottomToolbar(mode)`: what the screen asks of the app's one bottom toolbar, a `BottomToolbarMode` of the standard library. `.tabs` (a tab's page says nothing: it is the default), `.overlay` (the tabs over a full-bleed page, a reel), `.hidden` (no toolbar: a camera, a composer), `.search(prompt, text:, onText:)` (the island is a search field, its companion button the close) and `.reply(placeholder, text:, onText:)` (the island is a reply composer: `.avatar(…)`, `.action(icon, label) { }`, `.onExpand { words in }`, `.onSubmit { words in }`, `.sending(busy)`). The shell's toolbar morphs to it while the screen is in front, never mounting another, and a bar the app draws itself (`BottomBar`) follows it too. A full-screen presentation (a `Gallery`, a `BottomSheet` sized `.fullScreen`) hides the toolbar while it is up.
+- `.bottomToolbar(view, options)`: the screen's own bar at its foot (a compose screen's Publish row), over or under its content. It always takes the tabs' place: the app's toolbar goes while the screen is in front. `{ tabs: true }` keeps the tabs under it (a chat's composer over its tab bar); a panel's bar (`{ scope: "panel" }`, a shell's footer) asks nothing of the toolbar.
+
+```bloom
+PostScreen(post: post)
+  .bottomToolbar(
+    .reply("Reply to @\(post.author)", text: draft, onText: { words in draft = words })
+      .avatar(me)
+      .action("image", "Gallery") { pickPicture() }
+      .onExpand { words in compose(words) }
+      .onSubmit { words in send(words) }
+  )
+```
 
 - Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value; a value (optional)
@@ -4229,7 +4243,7 @@ Whether the screen is in front (Bloom `Screen`'s `active`): a retained screen (`
 
 ### `replacesBottomBar`
 
-The screen's own bar takes the place of the app's bottom bar (Bloom `Screen`'s `replacesBottomBar`): a post's reply prompt with the tabs docked beside it. While the screen is in front the app's bar steps aside in one cut, on the UI thread, from the screen's first frame (before a bottom toolbar that waits for the push to end mounts). `true` by default.
+Deprecated: say what the screen asks of the app's bottom toolbar instead ([`.bottomToolbar`](#bottomtoolbar), [toolbar contract §10](toolbar-contract.md#10-the-bottom-toolbars-modes-one-island-that-morphs)). It still compiles, with a warning (B0951) that says what to write, and is lowered before checking onto the new form, the same on every platform: beside a screen's own bar (`.bottomToolbar(view, options)`) it is that bar's `tabs` (`.replacesBottomBar()` or `(true)`: nothing, the bar takes the tabs' place; `(false)`: `{ tabs: true }`; `(v)`: `{ tabs: !(v) }`); with no own bar, `.replacesBottomBar()` is `.bottomToolbar(.hidden)`, `(false)` nothing and `(v)` `.bottomToolbar(v ? .hidden : .tabs)`.
 
 - Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value (optional)

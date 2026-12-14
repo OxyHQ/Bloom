@@ -12,6 +12,7 @@ import { bind, type Child, el, insert, mount, type Node } from './core';
 import { sheetGlassMotion, type GlassIdentity } from './glass-presentation';
 import { $provide, environmentValues, ownCall } from './environment';
 import { TopToolbar } from './top-toolbar';
+import { coverBottomToolbar } from './bottom-toolbar-mode';
 import { color } from './modifiers';
 import { type BloomElement, dialogSurface } from './nodes';
 import { deferredLoad } from './route-views';
@@ -197,6 +198,8 @@ export function m$sheet(
             [
               [environmentValues.sheetDismiss, dismiss],
               [environmentValues.navigationBack, undefined],
+              // What the sheet holds asks nothing of the app's bottom toolbar: it is not a screen of the stack.
+              [environmentValues.bottomToolbarSlot, null],
             ],
             () => build(root, panel),
           ),
@@ -248,6 +251,18 @@ export function m$sheet(
         // `.sizing(.fullScreen)`: the window, edge to edge (SwiftUI's full-screen cover), its content padding the safe area itself.
         root.classList.toggle('bl-sheet-full', value === 'full-screen');
       });
+      // A full-screen sheet (the stories viewer) hides the app's bottom toolbar while it is up, through `.hidden`'s motion, and gives it back
+      // as it closes (`docs/toolbar-contract.md` §10).
+      let cover: (() => void) | undefined;
+      const uncover = () => {
+        cover?.();
+        cover = undefined;
+      };
+      effect(() => {
+        if ($v(open) && $v(descriptor.sizing) === 'full-screen') cover ??= coverBottomToolbar();
+        else uncover();
+      });
+      onCleanup(uncover);
       // `.presentationCornerRadius(34)`: the panel's corner (its top ones, or all four when it is detached).
       bind(descriptor.presentationCornerRadius, (value) => {
         if (value == null) root.style.removeProperty('--bl-sheet-radius');

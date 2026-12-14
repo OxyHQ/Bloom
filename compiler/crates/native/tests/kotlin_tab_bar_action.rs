@@ -26,10 +26,15 @@ fn the_floating_bar_draws_the_given_action() {
     let chrome = std::fs::read_to_string(path.join("Chrome.kt")).unwrap();
     let navigation = std::fs::read_to_string(path.join("Navigation.kt")).unwrap();
     assert!(chrome.contains("  action: (@Composable () -> Unit)? = null,\n  modifier: Modifier = Modifier,\n  appearance: BottomBarStyle"), "FloatingBottomBar takes no view");
-    assert!(chrome.contains(") { action() }"), "the floating bar does not draw the given action");
+    // The action is the companion beside the tabs (the toolbar contract §10's one slot), else the app's search.
+    assert!(
+        chrome.contains("val tabsCompanion: (@Composable () -> Unit)? = action ?: onSearch"),
+        "the floating bar does not take the given action as its companion"
+    );
+    assert!(chrome.contains("{ tabsCompanion() }"), "the floating bar does not draw the given action");
     assert!(!chrome.contains("class BarAction"), "a second description of the bar's action is back");
     assert!(
-        navigation.contains("        action = action,\n        appearance = tabBarStyle,"),
+        navigation.contains("    action = action,\n    appearance = tabBarStyle,"),
         "the stack does not hand its action to the bar"
     );
     // The glass capsule 12 in from the window's sides, as the DOM's (`nodes.css`' `padding: 0 12px`): the same capsule and FAB on both.

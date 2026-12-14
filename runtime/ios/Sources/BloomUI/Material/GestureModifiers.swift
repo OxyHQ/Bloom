@@ -365,12 +365,13 @@ extension View {
     popover(isPresented: isPresented, arrowEdge: panel.arrowEdge) { panel.presentationCompactAdaptation(.popover) }
   }
 
-  /// `.fullScreenCover($open, view)`: a screen over the whole app (the media viewer).
+  /// `.fullScreenCover($open, view)`: a screen over the whole app (the media viewer, `Gallery`); the app's bottom toolbar goes while it is
+  /// up and comes back as it closes, on the toolbar's motion.
   public func bloomFullScreenCover<Cover: View>(_ isPresented: Binding<Bool>, _ cover: Cover) -> some View {
     #if os(iOS)
-    fullScreenCover(isPresented: isPresented) { cover }
+    fullScreenCover(isPresented: isPresented) { cover }.bloomCoversBottomToolbar(isPresented.wrappedValue)
     #else
-    sheet(isPresented: isPresented) { cover }
+    sheet(isPresented: isPresented) { cover }.bloomCoversBottomToolbar(isPresented.wrappedValue)
     #endif
   }
 }

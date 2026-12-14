@@ -432,16 +432,19 @@ describe('the tab bar', () => {
       expect(shown()).toContain('search:');
       expect(tabButtons().map((b) => b.getAttribute('aria-selected'))).toEqual(['false', 'true']);
       expect(navigationCanGoBack()).toBe(false);
-      // The bar's action goes to its route over the page, and the bar is covered.
+      // The bar's action goes to its route over the page, and the bar goes (`.hidden`: a pushed screen that asks for nothing).
+      const one = bar()!;
       document.querySelector<HTMLElement>('.bl-fab')!.click();
       await settle();
       expect(shown()).toContain('compose:');
-      expect(bar()!.hidden).toBe(true);
+      expect(bar()!.dataset.mode).toBe('hidden');
       expect(document.querySelector('.bl-fab')!.getAttribute('aria-label')).toBe('Compose');
       navigationBack();
       await traversed(20);
       expect(shown()).toContain('search:');
-      expect(bar()!.hidden).toBe(false);
+      // The same bar, the tabs again.
+      expect(bar()).toBe(one);
+      expect(bar()!.dataset.mode).toBe('tabs');
     } finally {
       dispose();
     }

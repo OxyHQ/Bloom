@@ -1024,6 +1024,17 @@ impl Emitter<'_> {
         if name.name == "when" && !own {
             return self.when_modifier(call, span, indent);
         }
+        // `.bottomToolbar(mode)`: what the screen asks of the app's one bottom toolbar (a `BottomToolbarMode`: `.tabs`, `.hidden`,
+        // `.overlay`, `.search(…)`, `.reply(…)`), which the stack's toolbar reads and morphs to (docs/toolbar-contract.md §10).
+        if name.name == "bottomToolbar"
+            && !own
+            && call.trailing.is_none()
+            && let [mode] = call.args.as_slice()
+            && mode.label.is_none()
+            && self.is_bottom_toolbar_mode(&mode.value)
+        {
+            return format!("\n{}.bloomBottomToolbar({})", pad(indent), self.expr(&mode.value));
+        }
         if name.name == "bottomToolbar" && !own && call.args.len() < 2 {
             let bar = if let Some(content) = &call.trailing {
                 self.view_closure(content, indent)
@@ -1044,6 +1055,7 @@ impl Emitter<'_> {
             let mut placement = "inset";
             let mut keyboard = "hide";
             let mut scroll_edge = "";
+            let mut tabs = String::new();
             for option in options {
                 let RecordEntry::Field { key, value } = option else {
                     return self.unsupported(span, "spread screen bottom toolbar options");
@@ -1051,6 +1063,11 @@ impl Emitter<'_> {
                 // `scope: panel` (a phone's panel is its screen) and `role: bar` (the web shell's reservation) change nothing here,
                 // whatever they are computed from.
                 if matches!(key.name.as_str(), "scope" | "role") {
+                    continue;
+                }
+                // The screen's own bar takes the tabs' place; `tabs: true` keeps the tabs under it.
+                if key.name == "tabs" {
+                    tabs = format!(", tabs: {}", self.expr(value));
                     continue;
                 }
                 let choice = match &value.kind {
@@ -1084,7 +1101,7 @@ impl Emitter<'_> {
             }
             let bottom_toolbar = self.view_arg(&call.args[0].value, indent + 1);
             return format!(
-                "\n{}.bloomScreenBottomToolbar(placement: .{placement}, keyboard: .{keyboard}{scroll_edge}) {{\n{}{bottom_toolbar}\n{}}}",
+                "\n{}.bloomScreenBottomToolbar(placement: .{placement}, keyboard: .{keyboard}{scroll_edge}{tabs}) {{\n{}{bottom_toolbar}\n{}}}",
                 pad(indent),
                 pad(indent + 1),
                 pad(indent)
@@ -1273,6 +1290,18 @@ impl Emitter<'_> {
             format!("({})", args.join(", "))
         };
         format!("\n{}.{}{parens}{trailing}", pad(indent), swift_modifier(&name.name, own))
+    }
+
+    /// Whether `e` is the standard library's `BottomToolbarMode` (`.bottomToolbar(mode)`, not a screen's own bar).
+    fn is_bottom_toolbar_mode(&self, e: &Expr) -> bool {
+        let Some(bloom_lang::backend::Ty::Adt(def, _)) = self.file.checked.types.get(&e.id) else {
+            return false;
+        };
+        self.file.checked.defs.get(*def).is_some_and(|d| {
+            d.name == "BottomToolbarMode"
+                && matches!(&d.origin, bloom_lang::backend::Origin::Bloom { specifier }
+                    if bloom_lang::stdlib::contains(std::path::Path::new(specifier)))
+        })
     }
 
     fn when_modifier(&mut self, call: &Call, span: Span, indent: usize) -> String {

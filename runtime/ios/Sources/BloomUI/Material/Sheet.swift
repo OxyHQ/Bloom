@@ -462,6 +462,8 @@ private struct SheetBodyViewport<Content: View>: View {
           SwiftUI.Color.clear.preference(key: SheetScrolled.self, value: y > 0.5)
         }
         .transformPreference(BloomScrollOffsetKey.self) { $0 = 0 }
+        // A screen in the sheet is the sheet's: it asks nothing of the app's bottom toolbar.
+        .bloomBottomToolbarSilenced()
     }
     .coordinateSpace(name: space)
     .frame(height: min(measured ?? maxHeight, maxHeight))
@@ -638,14 +640,16 @@ private struct BloomSheetChoice<Base: View, Detached: View, Content: View>: View
       }
     } else if fullScreen {
       #if os(iOS)
-      // The cover's own `onDismiss` runs once it has gone.
+      // The cover's own `onDismiss` runs once it has gone. While it is up (the stories viewer) the app's bottom toolbar goes.
       base.fullScreenCover(isPresented: $isPresented, onDismiss: onDismissed) {
         content().ignoresSafeArea().accessibilityLabel(label ?? "").environment(\.bloomSheetDismiss, dismiss)
       }
+      .bloomCoversBottomToolbar(isPresented)
       #else
       base.sheet(isPresented: $isPresented, onDismiss: onDismissed) {
         content().accessibilityLabel(label ?? "").environment(\.bloomSheetDismiss, dismiss)
       }
+      .bloomCoversBottomToolbar(isPresented)
       #endif
     } else {
       detached

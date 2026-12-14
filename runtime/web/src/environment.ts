@@ -10,6 +10,7 @@
 
 import { bind, insert, type Region } from './core';
 import type { BloomElement } from './nodes';
+import type { ToolbarSlot } from './bottom-toolbar-mode';
 import {
   $derive,
   $r,
@@ -61,6 +62,22 @@ export const environmentValues = Object.freeze({
     name: 'navigationBack',
     defaultValue: undefined,
   }) as EnvironmentKey<(() => void) | undefined>,
+  /**
+   * Whether the screen a view is drawn in is the one in front (`.onScreenFocus`'s question): a stack's screens read it from their
+   * environment (`navigator.ts`'s `keepAlive`), and a tab kept by `TabContent` reads its own. Outside any stack there is none, and a view is in front.
+   */
+  screenActive: Object.freeze({
+    name: 'screenActive',
+    defaultValue: undefined,
+  }) as EnvironmentKey<boolean | undefined>,
+  /**
+   * Where a view's `.bottomToolbar(mode)` (or a screen's own bar) is declared (`bottom-toolbar-mode.ts`): the stack gives each screen its
+   * own; a sheet or a dialog gives `null` (what is drawn there asks nothing of the app's toolbar); with none set, the app's.
+   */
+  bottomToolbarSlot: Object.freeze({
+    name: 'bottomToolbarSlot',
+    defaultValue: undefined,
+  }) as EnvironmentKey<ToolbarSlot | null | undefined>,
   /** What closes the sheet a view is in: the sheet gives it to its content, and a top toolbar drawn there ends with its close (`sheet.ts`). */
   sheetDismiss: Object.freeze({
     name: 'sheetDismiss',

@@ -62,8 +62,8 @@ direction. The motion is 250 ms on `cubic-bezier(0.2, 0.8, 0.2, 1)`; the bare ba
 | Folding | `bottom-bar.ts` (`foldOnScroll`, `data-minimized`), the document's scroll and a bounded host's main scroller; `.minimize(progress)` drives it instead | `BarFold` (`Chrome.kt`), a nested-scroll connection on the tab pages (`TabPages`): every vertical scroll of the page in front; a tab chosen opens it |
 | The FAB | out of reach (`inert`) while folded | out of reach and of the accessibility tree while folded |
 
-A screen that replaces the bottom bar (`.replacesBottomBar()`, a composer's own toolbar) hides both while it is in front; the original listed
-those routes by hand (`/compose`), Bloom reads them from the screen.
+A screen whose own bar takes the tabs' place (`.bottomToolbar(view)`, a composer's own toolbar, §10) or that asks for `.hidden` hides both while
+it is in front; the original listed those routes by hand (`/compose`), Bloom reads them from the screen.
 
 ## 4. The top toolbar and a docked strip are one bar
 
@@ -200,7 +200,59 @@ viewfinder`. It covers that file's findings of those codes, and fails (B0528) on
 controls over its viewfinder, a sidebar's slot that is no screen, an alert drawn as a `Dialog` until the DOM draws `.alert`, and BloomUI's own
 dock and Deck panel, which draw the chrome.
 
-## 10. What is not done
+## 10. The bottom toolbar's modes: one island that morphs
+
+**A screen declares what it wants of the app's bottom toolbar; it never draws one of its own in its place.** The shell (the stack's tab bar, or
+the bar an app draws itself with `BottomBar`) owns one toolbar for the whole app, built once and never mounted again, and morphs it as the
+screen in front changes: `.bottomToolbar(mode)` with a `BottomToolbarMode` (`stdlib/Bloom/Navigation.bloom`). A screen that says nothing is
+`.tabs` on a tab's page and `.hidden` on a pushed screen that the app lists as full screen (the route list stays the app's, written once).
+
+| Mode | The island | The companion button (one slot beside it) | The page |
+| --- | --- | --- | --- |
+| `.tabs` | the tabs, the selected capsule; folds on scroll (§3) | the app's search (`.onSearch`) or FAB (`.action`) | ends where the toolbar starts (§8), resized live as it folds |
+| `.overlay` | the tabs, over the page; folds on scroll | as `.tabs` | full-bleed under the toolbar: folding never changes its size (a reel) |
+| `.search(prompt, text:, onText:)` | a search field, focused, its prompt and words | close (×): back to the mode under it | as `.tabs` |
+| `.reply(placeholder, text:, onText:)` | the reply composer (below) | Send, only while there are words | as `.tabs`; focused, the pill floats over it (no reflow) |
+| `.hidden` | gone, sliding down and fading on the bar's motion | gone | takes the window's foot |
+
+`.bottomToolbar(view, options)` (a screen's own bar: a compose screen's Publish row) stays, and is always in the tabs' place: the island gives
+way to it (it was `.replacesBottomBar()`, removed; `{ tabs: true }` keeps the tabs under it, Gemies' chat composer over its tab bar).
+
+**The morph.** One glass surface (Bloom's `.glass`, no shadow), one Button for every control. Between two modes the island's width, height and
+corners move together and its content crossfades in the same cell (out over 120 ms, in over 180 ms after 70), on the bar's motion: 250 ms on
+`cubic-bezier(0.2, 0.8, 0.2, 1)`, or at once under reduced motion. The companion button grows or shrinks in its slot as the island gives or
+takes its room (8 apart). Laid out in flow from the first frame: a screen that opens in `.reply` shows the pill in its first paint, never the
+tabs first.
+
+| | DOM | Android | SwiftUI |
+| --- | --- | --- | --- |
+| The one toolbar | `.bl-bottom-bar` kept by the navigator (or the app's `BottomBar`), `data-mode` | `FloatingBottomBar` at the stack's root | `TabBarHost` at the stack's root |
+| The morph | CSS transitions on its size and corners; the modes' content as layers of one grid cell | `updateTransition(mode)` | iOS 26: `GlassEffectContainer`, `glassEffectID` (the system's glass morph); before: `matchedGeometryEffect` |
+
+**Who negotiates what.** No app glue: each part reads Bloom's channel and the others follow.
+
+- The screen in front publishes its mode to the shell (the DOM navigator's signal, Android's per-route state, SwiftUI's preference); a bar
+  the app draws itself (`BottomBar`) reads the same channel.
+- The toolbar publishes its live inset (its height and gap as drawn, folding and morphing included): the DOM's `--bl-bottom-bar-inset` on
+  the document, Android's `LocalBottomToolbarInset`, SwiftUI's `\.bloomBottomToolbarInset`. A full-height page or pager sizes from the
+  content area it is given (flex, never a measure in script), so it follows the fold in the same frame; under `.overlay` it is full-bleed.
+- The keyboard's inset lifts a focused field mode (search, reply) 12 above the keyboard; the island keeps its height.
+- A full-screen presentation (`.fullScreenCover`, `Gallery`, a `BottomSheet` sized `.fullScreen` such as the stories viewer, a video in
+  full screen) hides the toolbar while it is up, through the same motion as `.hidden`, and gives it back as it closes.
+- The accessory (`.accessory`, a mini player) docks above the island in every mode but `.hidden`, and moves with it.
+
+**The reply composer** (measured on Threads, drawn with Bloom's glass and Button, the theme's tokens):
+
+- At rest: a pill 48 high, fully round, 8 in from the window's sides, 22 above the gesture area; inside, the reader's avatar (24, 12 in from the
+  pill's start), the placeholder, then the actions (`.action(icon, label) { }`, Gallery and GIF) and Expand (↗, `.onExpand`) at its end.
+- Focused (a tap: in place, no sheet, no push): the avatar goes and the words start at the inner edge, the band behind the toolbar goes so the
+  pill floats over the page (which does not reflow), the keyboard rises and the pill rides 12 above it at the same height.
+- With words: the actions go and Expand stays; Send comes in the companion slot (a 48 circle, an up arrow, 8 from the pill), the pill giving it
+  its room. Several lines grow the pill upward from its foot, to 4 lines (about 92), its corners 24 once it is more than one line; Send stays
+  centred on it. Empty again, Send goes.
+- Expand runs `.onExpand` with the words (the app's full composer). Back with no words closes the keyboard and the pill goes back to rest.
+
+## 11. What is not done
 
 - The islands' pieces of §7 are the runtimes' own: the language has no `.badge` on a `Button` nor `.thumbIcon` on a `Toggle` yet.
 - The sheet's close is labelled "Close" on both runtimes (the Dialog's own close is too): there is no modifier to name it in the reader's language yet.

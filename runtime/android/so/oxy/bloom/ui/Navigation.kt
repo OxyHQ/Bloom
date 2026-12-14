@@ -997,11 +997,36 @@ fun <T : Any> NavigationStack(
     }
   }
   val baseLayer = remember(nav) { SharedLayer(SharedElements.BASE, { 0f }) }
+  // The app's one bottom toolbar (the toolbar contract §10): the stack owns it and its channel, each route's screen tells its mode, and the
+  // toolbar morphs to the mode of the route in front. A stack drawn in a screen of another, with no tabs of its own, speaks through the outer
+  // one: its screens are that route's.
+  val outerToolbar = LocalBottomToolbarHost.current
+  val ownsToolbar = !(outerToolbar.stack && tabs.isEmpty())
+  val toolbar = if (ownsToolbar) remember(nav) { BottomToolbarHost(stack = true) } else outerToolbar
+  if (ownsToolbar) {
+    toolbar.front = remember(nav, tabs.isEmpty()) {
+      {
+        val top = nav.top()
+        when {
+          top != null -> ToolbarFront(top.key, pushed = true, sheet = top.sheet)
+          tabs.isEmpty() -> ToolbarFront(ROOT_TOOLBAR, pushed = false, sheet = false)
+          else -> ToolbarFront(tabToolbar(nav.selected), pushed = false, sheet = false)
+        }
+      }
+    }
+  }
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val tabsChrome = remember(nav, density.density) { TabsChrome(density.density) }
   // The layer that hides everything under it: the top pushed screen at rest.
   val cover by remember(nav) {
     derivedStateOf { nav.entries.indexOfLast { !it.sheet && !it.leaving && it.out.value == 0f } }
   }
-  CompositionLocalProvider(LocalStackNavigator provides nav, LocalSharedElements provides shared) {
+  CompositionLocalProvider(
+    LocalStackNavigator provides nav,
+    LocalSharedElements provides shared,
+    LocalBottomToolbarHost provides toolbar,
+    LocalBottomToolbarInset provides toolbar.inset,
+  ) {
   Box(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize().background(Colors.page)) {
     // The base: the root, or the tab bar's pages.
     // Keyed by the base: a TV's rail destination that becomes the base takes the focus as a screen brought in front does.
@@ -1016,9 +1041,17 @@ fun <T : Any> NavigationStack(
         LocalSharedLayer provides baseLayer,
       ) {
         if (tabs.isEmpty()) {
-          holder.SaveableStateProvider("root") { Screen { draw(nav.shown(nav.base)) } }
+          // The root's page ends where the toolbar starts (its live inset; nothing while it draws nothing).
+          val base = LocalChromeInsets.current
+          val request = if (ownsToolbar) toolbar.request(ROOT_TOOLBAR) else LocalScreenToolbarRequest.current
+          val rootInsets = if (!ownsToolbar) base else remember(base, density) {
+            base.copy(reserve = { (base.reserve?.invoke() ?: 0) + toolbar.inset.px(density) })
+          }
+          CompositionLocalProvider(LocalChromeInsets provides rootInsets, LocalScreenToolbarRequest provides request) {
+            holder.SaveableStateProvider("root") { Screen { draw(nav.shown(nav.base)) } }
+          }
         } else {
-          TabPages(nav, tabs, action, tabBarStyle, saved, draw, leading, leadingOpen)
+          TabPages(nav, tabs, tabBarStyle, saved, draw, leading, leadingOpen, toolbar, tabsChrome)
         }
       }
     }
@@ -1028,12 +1061,20 @@ fun <T : Any> NavigationStack(
           val visible = remember(entry) { { nav.entries.lastOrNull() === entry || nav.entries.indexOf(entry) == nav.entries.size - 2 && nav.entries.last().leaving } }
           val back = remember(nav, entry) { ScreenBack(nav, entry) }
           val sharedLayer = remember(entry) { SharedLayer(entry.key, { entry.out.value }, entry.sheet) }
+          // A pushed screen tells its mode to its own request; a sheet of the stack speaks for none (the toolbar gives way under it).
+          val request = when {
+            entry.sheet -> null
+            ownsToolbar -> toolbar.request(entry.key)
+            else -> LocalScreenToolbarRequest.current
+          }
+          if (ownsToolbar) DisposableEffect(entry.key) { onDispose { toolbar.forget(entry.key) } }
           CompositionLocalProvider(
             LocalRouteInFront provides (index == nav.entries.lastIndex),
             LocalBackInFront provides (nav.top() === entry),
             LocalScreenBack provides back,
             LocalLayerVisible provides visible,
             LocalSharedLayer provides sharedLayer,
+            LocalScreenToolbarRequest provides request,
           ) {
             holder.SaveableStateProvider(entry.key) {
               if (entry.sheet) SheetLayer(nav, entry, draw) else PushedLayer(entry, draw, shared)
@@ -1044,6 +1085,11 @@ fun <T : Any> NavigationStack(
     }
     // The shared views moving between two screens, above both.
     SharedElementOverlay(shared, Modifier.fillMaxSize())
+    // The one toolbar, over every layer of the stack and composed after them all, so the mode a screen tells as it composes is read in the
+    // same frame. A stack with no tabs leaves it to a bar the app draws itself (`BottomBar`).
+    if (ownsToolbar && (tabs.isNotEmpty() || toolbar.appBars == 0)) {
+      StackToolbar(nav, tabs, action, tabBarStyle, toolbar, tabsChrome, Modifier.align(Alignment.BottomCenter))
+    }
   }
   }
 }
@@ -1170,13 +1216,6 @@ internal val LocalOwnScreen = staticCompositionLocalOf<androidx.compose.runtime.
 internal val LocalScreenEdge = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
 
 /**
- * Whether a tab page's screen draws its own bar in place of the app's (`.replacesBottomBar()`, set
- * by its [ScreenChrome]): the page then keeps no room for the bar, and the bar is not drawn while
- * the page is in front.
- */
-internal val LocalBarReplaced = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
-
-/**
  * A screen's room: the status bar's inset kept clear, as SwiftUI's safe area is, unless the screen
  * is a surface of its own (a reel's player, a story viewer), which runs edge to edge.
  */
@@ -1223,10 +1262,19 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shar
       .background(Colors.page),
   ) {
     // Edge to edge, as a tab's page is: the content runs under the system's navigation bar and a scroll keeps its
-    // last row clear of it ([LocalChromeInsets]); a screen's own bottom toolbar clears the bar itself.
+    // last row clear of it ([LocalChromeInsets]); a screen's own bottom toolbar clears the bar itself. Where the screen asks for the app's
+    // toolbar (`.bottomToolbar(.reply(…))`), its foot is the toolbar's live inset, read where it is used.
     val base = LocalChromeInsets.current
     val bar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val insets = if (bar > base.bottom) base.copy(bottom = bar) else base
+    val floored = if (bar > base.bottom) base.copy(bottom = bar) else base
+    val toolbar = LocalBottomToolbarInset.current
+    val request = LocalScreenToolbarRequest.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val overlayRest = with(density) { barFootprint().roundToPx() }
+    val insets = remember(floored, toolbar, request, density, overlayRest) {
+      val floor = with(density) { floored.bottom.roundToPx() }
+      floored.copy(reserve = { (floored.reserve?.invoke() ?: 0) + (pageFoot(toolbar, request, density, overlayRest) - floor).coerceAtLeast(0) })
+    }
     CompositionLocalProvider(LocalPushedScreen provides true, LocalChromeInsets provides insets) {
       Screen { draw(entry.route) }
     }
@@ -1268,31 +1316,28 @@ private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any
 }
 
 /**
- * The tab bar's pages (each visited one kept composed), edge to edge, under Bloom's floating
- * bottom bar ([FloatingBottomBar]) and its action: a page's scroll runs under the bar, its last row
- * resting clear of it ([LocalChromeInsets]).
+ * The tab bar's pages (each visited one kept composed), edge to edge, under the stack's one toolbar ([StackToolbar]): a page's scroll runs
+ * under it, its last row resting clear of its live inset ([LocalChromeInsets], [pageFoot]). Each page tells its mode to its own request.
  */
 @Composable @androidx.compose.ui.UiComposable
 private fun <T : Any> TabPages(
   nav: Navigator,
   tabs: List<Tab<T>>,
-  action: (@Composable () -> Unit)?,
   tabBarStyle: BottomBarStyle,
   saved: @Composable (Any, @Composable () -> Unit) -> Unit,
   draw: @Composable (Any) -> Unit,
   leading: (@Composable () -> Unit)? = null,
   leadingOpen: so.oxy.bloom.std.Binding<Boolean>? = null,
+  toolbar: BottomToolbarHost,
+  chrome: TabsChrome,
 ) {
-  // Each page's `.replacesBottomBar()`, kept by route.
-  val replaced = remember { mutableMapOf<Any, androidx.compose.runtime.MutableState<Boolean>>() }
-  // What each page scrolls, by route: a tab pressed again goes back to its top first (`TabScrollTargets`).
-  val scrolls = remember { mutableMapOf<Any, TabScrollTargets>() }
-  val reselectScope = rememberCoroutineScope()
+  val scrolls = chrome.scrolls
   val base = LocalChromeInsets.current
-  val insets = base.copy(bottom = base.bottom + barFootprint(tabBarStyle))
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  // A page under `.overlay` keeps the toolbar's resting room at its foot, whatever the fold.
+  val overlayRest = with(density) { barFootprint(tabBarStyle).roundToPx() }
   // The bar folds as the page in front scrolls (the toolbar contract §3); a tab chosen opens it.
-  val density = androidx.compose.ui.platform.LocalDensity.current.density
-  val fold = remember(density) { BarFold(density) }
+  val fold = chrome.fold
   LaunchedEffect(nav.selected) { fold.open() }
   // The tabs are pages a horizontal swipe moves between, the content following the finger (a tab with an action of its own, the signed-out
   // Profile's sign-in, is reached by its press only). Each page is composed the first time it is shown or comes beside the one in front, and is
@@ -1364,6 +1409,11 @@ private fun <T : Any> TabPages(
   // Resting on the leading page (read where it changes, not at each frame of a swipe): Back there returns to the first tab, and no bar is
   // drawn over it.
   val restingOnLead by remember(pager, lead) { derivedStateOf { lead > 0 && pager.settledPage == 0 && !pager.isScrollInProgress } }
+  // What the stack's toolbar reads of the pages, written as they compose (the toolbar is composed after them).
+  chrome.pager = pager
+  chrome.lead = lead
+  if (chrome.paged.size != paged.size || chrome.paged.indices.any { chrome.paged[it] != paged[it].route }) chrome.paged = paged.map { it.route!! }
+  chrome.restingOnLead = restingOnLead
   // The leading page settled open: the tabs' pages are not in front under it.
   val leadOpen by remember(pager, lead) { derivedStateOf { LeadingPages.isOpen(pager.settledPage, lead) } }
   // Back on the leading page returns to the first tab (the page the stack's own Back would not know).
@@ -1468,12 +1518,17 @@ private fun <T : Any> TabPages(
         // A tab is not in front while the leading page is open over it (its videos pause, as under a screen pushed over it).
         val inFront = route == nav.selected && !leadOpen
         val visible = remember(route, outer) { { outer() && nav.selected == route } }
-        val own = replaced.getOrPut(route) { mutableStateOf(false) }
+        // The page tells its mode to its own request, and its foot is the toolbar's live inset (the resting room under `.overlay`).
+        val request = toolbar.request(tabToolbar(route))
+        val inset = toolbar.inset
+        val insets = remember(base, request, inset, density, overlayRest) {
+          base.copy(reserve = { (base.reserve?.invoke() ?: 0) + pageFoot(inset, request, density, overlayRest) })
+        }
         CompositionLocalProvider(
           LocalRouteInFront provides (LocalRouteInFront.current && inFront),
-          LocalChromeInsets provides (if (own.value) base else insets),
+          LocalChromeInsets provides insets,
           LocalLayerVisible provides visible,
-          LocalBarReplaced provides own,
+          LocalScreenToolbarRequest provides request,
           LocalTabScroll provides scrolls.getOrPut(route) { TabScrollTargets() },
         ) {
           Box(asleep.fillMaxSize().nestedScroll(handoff)) { saved("tab:$route") { Screen { draw(nav.shown(route)) } } }
@@ -1481,42 +1536,6 @@ private fun <T : Any> TabPages(
       } else {
         Box(Modifier.fillMaxSize())
       }
-    }
-    val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon, tab.marker, tab.picture) } }
-    // Over the leading page no bar is drawn; while it is uncovered the bar fades with the first tab.
-    val barShown = !restingOnLead
-    if (replaced[nav.selected]?.value != true && barShown) {
-      FloatingBottomBar(
-        items = items,
-        selected = tabs.indexOfFirst { it.route == nav.selected },
-        onSelect = { index ->
-          val tab = tabs[index]
-          val action = tab.action
-          val reselect = tab.reselect
-          // The tab in front pressed again at its root: a page scrolled down goes back to its top, and at the top it is the screen's
-          // reselect (`Tab.onReselect`), never a push that changes nothing.
-          val again = tab.route == nav.selected && nav.top() == null
-          val page = scrolls[tab.route]
-          when {
-            action != null -> action()
-            again && page != null && !page.atTop() -> page.main?.let { target -> reselectScope.launch { target.toTop() } }
-            again && reselect != null -> reselect()
-            else -> nav.push(tab.route)
-          }
-        },
-        action = action,
-        appearance = tabBarStyle,
-        modifier = Modifier.align(Alignment.BottomCenter).then(
-          if (lead == 0) Modifier
-          else Modifier.graphicsLayer { alpha = LeadingPages.firstTabShown(pager.currentPage + pager.currentPageOffsetFraction, lead) },
-        ),
-        folded = fold.folded,
-        // While the pages move under a finger, the plate follows them (the bar's index of the page, and how far the next has come).
-        tracking = {
-          if (!pager.isScrollInProgress) null
-          else BarPlate.at(pager.currentPage + pager.currentPageOffsetFraction, lead, paged.size) { i -> tabs.indexOfFirst { it.route == paged[i].route } }
-        },
-      )
     }
   }
 }
@@ -1535,10 +1554,12 @@ private fun barItem(title: String, icon: String, badge: TabBadge? = null, pictur
 }
 
 /**
- * An embedded navigation bar sharing the capsule, gesture and tab descriptors of NavigationStack. [action] stands beside the tabs (a FAB);
- * [onSearch] is search beside them, the one Button, round, on the toolbar's glass in the neutral tone, as tall as the capsule (the DOM's
- * `.bl-bottom-search-button`), named [searchLabel]; [accessory] is a view on its own glass capsule above the tabs, the bar's width (a mini
- * player, the DOM's `.bl-bottom-accessory`).
+ * A bar the app draws itself (`BottomBar(…)`), the stack's one toolbar ([FloatingBottomBar]) where the app places it: the same island, the
+ * same modes and the same companion slot. [action] (a FAB) is the companion beside the tabs, else [onSearch] (search, the one Button,
+ * round, on the toolbar's glass in the neutral tone, as tall as the island, the DOM's `.bl-bottom-search-button`, named [searchLabel]);
+ * [accessory] is a view on its own glass capsule above the island (a mini player, the DOM's `.bl-bottom-accessory`), in every mode but
+ * `.hidden`. It reads the channel of the toolbar it stands for ([LocalBottomToolbarHost]): the mode of the screen in front, and the
+ * full-screen presentations that hide it. A stack with no tabs that draws it draws no toolbar of its own.
  */
 @Composable @androidx.compose.ui.UiComposable
 fun BottomBar(
@@ -1552,53 +1573,123 @@ fun BottomBar(
   accessory: (@Composable () -> Unit)? = null,
 ) {
   val items = remember(tabs) { tabs.map { barItem(it.title, it.icon, it.marker, it.picture) } }
-  if (items.isEmpty() && action == null && onSearch == null && accessory == null) return
-  val selected = tabs.indexOfFirst { it.route == selection?.value }
-  val bare = appearance == BottomBarStyle.bare
-  val cellWidth = if (bare) ChromeMetrics.bareCellWidth else ChromeMetrics.maxItem
-  val width = cellWidth * tabs.size + ChromeMetrics.rowPad * 2
-  Column(
-    modifier.fillMaxWidth().padding(bottom = if (bare) ChromeMetrics.bareBottomGap else 0.dp),
-    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(ChromeMetrics.accessoryGap),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    if (accessory != null) {
-      Row(
-        Modifier
-          .widthIn(max = ChromeMetrics.barMaxWidth)
-          .fillMaxWidth()
-          .padding(horizontal = ChromeMetrics.barInset)
-          .heightIn(min = ChromeMetrics.accessoryHeight)
-          .bloomGlass(GlassValue.regular)
-          .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) { accessory() }
-    }
-    Row(
-      Modifier.fillMaxWidth(),
-      horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(ChromeMetrics.actionGap, Alignment.CenterHorizontally),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      if (items.isNotEmpty()) {
-        Box(Modifier.weight(1f, fill = false)) {
-          TabCapsule(items, selected, { selection?.set(tabs[it].route) }, Modifier.widthIn(max = width).fillMaxWidth(), appearance)
-        }
-      }
-      if (onSearch != null) {
-        Button(
-          content = { GlyphOf(Icons.named("search").first, ChromeMetrics.searchIcon, currentForeground) },
-          onPress = onSearch,
-          style = ButtonStyle.glass,
-          tint = Tone.neutral,
-          label = searchLabel,
-          iconOnly = true,
-          shape = ButtonShape.circle,
-          modifier = Modifier.size(ChromeMetrics.barHeight),
-        )
-      }
-      action?.invoke()
+  val host = LocalBottomToolbarHost.current
+  DisposableEffect(host) {
+    host.appBars++
+    onDispose { host.appBars-- }
+  }
+  FloatingBottomBar(
+    items = items,
+    selected = tabs.indexOfFirst { it.route == selection?.value },
+    onSelect = { selection?.set(tabs[it].route) },
+    action = action,
+    modifier = modifier,
+    appearance = appearance,
+    mode = host.mode(),
+    onSearch = onSearch,
+    searchLabel = searchLabel,
+    accessory = accessory,
+    windowFoot = false,
+    onCloseSearch = { host.frontRequest()?.searchClosed = true },
+  )
+}
+
+/**
+ * Where a route's page ends under the app's toolbar, in px (the toolbar contract §8 and §10): the toolbar's live inset, so the page follows
+ * its fold and its morph in the same frame; under `.overlay` the toolbar's resting room ([overlayRest]), so folding never changes it (a reel).
+ * Read where the room is used.
+ */
+internal fun pageFoot(inset: BottomToolbarInset, request: ScreenToolbarRequest?, density: androidx.compose.ui.unit.Density, overlayRest: Int): Int =
+  if (request?.mode?.kind == BottomToolbarKind.overlay) overlayRest else inset.px(density)
+
+/** The key of the root's request (a stack with no tabs), and of a tab's page. */
+internal const val ROOT_TOOLBAR = "root"
+
+internal fun tabToolbar(route: Any): String = "tab:$route"
+
+/**
+ * What the stack's toolbar reads of its tab pages ([TabPages] writes it as it composes): the fold, what each page scrolls, the pager and the
+ * leading page.
+ */
+@Stable
+internal class TabsChrome(density: Float) {
+  /** The bar folds as the page in front scrolls (the toolbar contract §3); a tab chosen opens it. */
+  val fold = BarFold(density)
+
+  /** What each page scrolls, by route: a tab pressed again goes back to its top first (`TabScrollTargets`). */
+  val scrolls = mutableMapOf<Any, TabScrollTargets>()
+  var pager by mutableStateOf<androidx.compose.foundation.pager.PagerState?>(null)
+  var lead by mutableStateOf(0)
+  var paged by mutableStateOf<List<Any>>(emptyList())
+
+  /** Resting on the leading page: the toolbar is not drawn over it. */
+  var restingOnLead by mutableStateOf(false)
+}
+
+/**
+ * The stack's one toolbar ([FloatingBottomBar]): the tabs, the app's action, and the mode the route in front asks for ([BottomToolbarHost]),
+ * hidden while the stack rests on its leading page and fading with the first tab as that is uncovered.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun <T : Any> StackToolbar(
+  nav: Navigator,
+  tabs: List<Tab<T>>,
+  action: (@Composable () -> Unit)?,
+  tabBarStyle: BottomBarStyle,
+  host: BottomToolbarHost,
+  chrome: TabsChrome,
+  modifier: Modifier,
+) {
+  val reselectScope = rememberCoroutineScope()
+  val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon, tab.marker, tab.picture) } }
+  val pager = chrome.pager
+  val lead = chrome.lead
+  val live = remember(host, chrome) { { if (chrome.restingOnLead) BottomToolbarMode__hidden else host.mode() } }
+  // The room the toolbar rests at for the mode in front, read by the screens laid out before the toolbar is composed (its first frame).
+  val tabsRest = barFootprint(tabBarStyle)
+  val navigation = WindowInsets.navigationBars
+  val empty = tabs.isEmpty() && action == null
+  SideEffect {
+    host.inset.resting = {
+      restingToolbarInset(live().kind, tabsRest.roundToPx(), navigation.getBottom(this), BottomToolbarMetrics.PILL.dp.roundToPx(), BottomToolbarMetrics.PILL_LIFT.dp.roundToPx(), empty)
     }
   }
+  FloatingBottomBar(
+    items = items,
+    selected = tabs.indexOfFirst { it.route == nav.selected },
+    onSelect = { index ->
+      val tab = tabs[index]
+      val action = tab.action
+      val reselect = tab.reselect
+      // The tab in front pressed again at its root: a page scrolled down goes back to its top, and at the top it is the screen's
+      // reselect (`Tab.onReselect`), never a push that changes nothing.
+      val again = tab.route == nav.selected && nav.top() == null
+      val page = chrome.scrolls[tab.route]
+      when {
+        action != null -> action()
+        again && page != null && !page.atTop() -> page.main?.let { target -> reselectScope.launch { target.toTop() } }
+        again && reselect != null -> reselect()
+        else -> nav.push(tab.route)
+      }
+    },
+    action = action,
+    appearance = tabBarStyle,
+    modifier = modifier.then(
+      if (lead == 0 || pager == null) Modifier
+      else Modifier.graphicsLayer { alpha = LeadingPages.firstTabShown(pager.currentPage + pager.currentPageOffsetFraction, lead) },
+    ),
+    folded = chrome.fold.folded,
+    // While the pages move under a finger, the plate follows them (the bar's index of the page, and how far the next has come).
+    tracking = {
+      val moving = chrome.pager
+      if (moving == null || !moving.isScrollInProgress) null
+      else BarPlate.at(moving.currentPage + moving.currentPageOffsetFraction, chrome.lead, chrome.paged.size) { i -> tabs.indexOfFirst { it.route == chrome.paged[i] } }
+    },
+    mode = live(),
+    inset = host.inset,
+    liveMode = live,
+    onCloseSearch = { host.frontRequest()?.searchClosed = true },
+  )
 }
 
 /**

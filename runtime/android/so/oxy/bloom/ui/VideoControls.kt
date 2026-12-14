@@ -1806,6 +1806,8 @@ internal fun VideoFullScreen(
   onExit: () -> Unit,
 ) {
   val activity = LocalContext.current.activity()
+  // The app's toolbar steps aside while the video is full screen (the toolbar contract §10).
+  HidesBottomToolbar(up = true)
   // The next video swapped in has no shape until its first frame: the turn the one before asked for holds until then.
   var lastWide by remember { mutableStateOf(false) }
   if (slot.ratio > 0f) lastWide = slot.ratio > 1f

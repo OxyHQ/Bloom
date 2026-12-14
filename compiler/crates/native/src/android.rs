@@ -658,6 +658,14 @@ const RUNTIME: &[(&str, &str)] = &[
     ),
     ("so/oxy/bloom/ui/Chrome.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Chrome.kt")),
     (
+        "so/oxy/bloom/ui/BottomToolbar.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/BottomToolbar.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/BottomToolbarMotion.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/BottomToolbarMotion.kt"),
+    ),
+    (
         "so/oxy/bloom/ui/BadgePlacement.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/BadgePlacement.kt"),
     ),
