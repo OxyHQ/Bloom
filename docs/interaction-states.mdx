@@ -22,7 +22,7 @@ lighter or darker by the same step. It eases in and out on the motion tokens: th
 
 ```swift
 // A widget's row: hover, press and focus are Bloom's.
-HStack(spacing: .md) { Avatar(person.picture); Text(person.name) }
+HStack(spacing: .md) { Avatar(person.picture, { name: person.name }); Text(person.name) }
   .padding(.md)
   .corner(.lg)
   .onPress { open(person) }

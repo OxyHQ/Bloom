@@ -10,7 +10,7 @@ import { loadPicture } from './media-first-paint';
 import { bind, bindClass, type Child, doc, el, insert, variant } from './core';
 import { pinFrame } from './card-frame';
 import { AVATAR_SIZES } from './agent-avatar';
-import { GlyphMetaFbCross, GlyphMetaVerified } from './glyphs';
+import { GlyphMetaFbCross, GlyphMetaVerified, GlyphPerson } from './glyphs';
 import { Button, Icon, own, type BloomElement } from './nodes';
 import { color, m$onPress, m$shape, m$size, m$style, m$tint } from './modifiers';
 import { $v, type Value, callback } from './reactive';
@@ -335,7 +335,7 @@ interface AvatarOptions {
 /**
  * `Avatar(source, { name: n, initials: i })`: a picture (an `https:`, `data:` or `blob:` address, or a path;
  * an id of an Oxy file needs the app's resolver, which the page has none), or with none the initials disc
- * of the name (tinted by it unless `.tint` says), else the plain fill. `.size` is a rung or a diameter,
+ * of the name (tinted by it unless `.tint` says), else Bloom's person glyph in the muted disc: one rule on the web, Android and iOS. `.size` is a rung or a diameter,
  * `.shape` one of Bloom's silhouettes (`shapes.ts`, the circle by default), `.verified()` Bloom's tick at the corner and `.presence(…)` its dot.
  */
 export function Avatar(
@@ -384,8 +384,11 @@ export function Avatar(
       disc.style.fontSize = initialsSize(diameter);
       return;
     }
+    // Neither a picture nor a name: Bloom's person glyph in the muted disc, the same on Android and iOS. Its side is the disc's
+    // (`nodes.css`'s `.bl-avatar-empty`), so `.size` needs no redraw for it.
     disc.className = 'bl-avatar-disc bl-avatar-empty';
-    disc.replaceChildren();
+    disc.style.fontSize = '';
+    disc.replaceChildren(Icon(GlyphPerson));
   };
   bind(source as Value<string | null | undefined>, draw);
   bind(options as Value<AvatarOptions | null | undefined>, draw);

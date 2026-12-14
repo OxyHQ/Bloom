@@ -169,7 +169,7 @@ class Tab<out T>(
 
 /**
  * A person's picture in a destination's glyph place (the standard library's `DestinationAvatar`: an app's Profile, the reader's own avatar), a tab's or a
- * sidebar row's: Bloom's [Avatar], round, as big as the glyph. [url] is the picture; without one the initial of [name]; with neither Bloom's default avatar.
+ * sidebar row's: Bloom's [Avatar], round, as big as the glyph. [url] is the picture; without one the initial of [name]; with neither Bloom's person glyph.
  * [loading] while the person is still being read: a skeleton disc.
  */
 data class DestinationAvatar(val url: String?, val name: String? = null, val loading: Boolean = false)
@@ -1542,7 +1542,7 @@ private fun <T : Any> TabPages(
 
 /**
  * A tab's item: its glyph by name (its filled form when selected), or a person's picture in the glyph's place (`Tab(…).avatar(…)`:
- * Mention's Profile, the reader's own avatar); the name `"avatar"` alone is Bloom's default avatar there.
+ * Mention's Profile, the reader's own avatar); the name `"avatar"` alone is Bloom's avatar with no picture there (its person glyph).
  */
 private fun barItem(title: String, icon: String, badge: TabBadge? = null, picture: DestinationAvatar? = null): BarItem {
   val avatar = picture ?: if (icon == "avatar") DestinationAvatar(null) else null

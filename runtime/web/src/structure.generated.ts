@@ -1133,6 +1133,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-avatar{--bl-avatar: 40px;position:relative;display:inline-flex;flex:none;width:var(--bl-avatar);height:var(--bl-avatar);box-sizing:border-box}
 .bl-avatar-disc{display:flex;align-items:center;justify-content:center;width:100%;height:100%;overflow:hidden;border-radius:9999px;background:var(--surface);color:var(--muted-foreground);font-weight:600;line-height:1;user-select:none}
 .bl-avatar-disc>img{width:100%;height:100%;object-fit:cover;display:block}
+.bl-avatar-empty>.bl-icon{--bl-icon: calc(var(--bl-avatar) * 0.6)}
 .bl-shape{display:inline-flex;flex:none}
 .bl-shape>svg{display:block}
 .bl-avatar-shaped .bl-avatar-disc{border-radius:var(--bl-avatar-radius, 0)}

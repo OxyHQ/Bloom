@@ -3335,6 +3335,23 @@ impl Checker<'_> {
             self.out.pager_pages.insert(pages.span);
             return Ty::View(Some(kind));
         }
+        // `Avatar(url)` with no options: with no picture it can only draw Bloom's person glyph, never the person's letter, so the
+        // same person drew two fallbacks where one call passed the name and another did not (Mention's post rows and its profile).
+        // A warning, not an error: a cover that is not a person (a feed's, a list's) is written so too, and is an `Image`.
+        if ctor == "Avatar"
+            && call.trailing.is_none()
+            && matches!(call.args.as_slice(), [arg] if arg.label.is_none())
+        {
+            self.report(
+                Diagnostic::warning("B0532", call.callee.span, "an `Avatar` with no name")
+                    .label("no `{ name: … }`: with no picture it draws no letter")
+                    .help(
+                        "give it the person's name, `Avatar(url, { name: name })`, so a person with no picture shows their letter; \
+                         a cover that is not a person (a feed's, a list's) is an `Image`",
+                    )
+                    .docs(ui::node_docs(kind)),
+            );
+        }
         // A shell's builder is checked for its one page below (B0507).
         if !row && !(ctor == "AppLayout" && call.trailing.is_some()) {
             self.node_arity(call, ctor, kind, params);

@@ -6,7 +6,7 @@ public struct PostRow: View, Equatable {
 
   var body: some View {
     HStack(alignment: .start, spacing: .sm) {
-      Avatar(post.author.initials)
+      Avatar("", { name: post.author.name, initials: post.author.initials })
       VStack(spacing: .xs) {
         HStack(spacing: .xs) {
           Text(post.author.name).font(.headline)
