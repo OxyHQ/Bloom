@@ -564,7 +564,11 @@ Modifiers:
 - [`.presence()`](bloom-language-modifiers.mdx#presence) `(value: Presence)`: A presence dot on its edge (Bloom `AvatarPresence`), sized from the avatar.
 - [`.cornerRadius()`](bloom-language-modifiers.mdx#cornerradius) `(value: Exclude<CornerName, 'concentric'>)`: The radius of its corners (Bloom's Avatar `style.borderRadius`): a rounded square of an avatar a shape name does not draw (a list's 12pt corners on a 58pt cover). `.corner()` is a box around it instead.
 
-And every universal modifier.
+And every universal modifier. What it draws is one rule on the web, Android and iOS: the picture when
+`source` names one; else the initials disc (`initials`, else the name's first letter, tinted by the name unless `.tint` says);
+else Bloom's person glyph (`GlyphPerson`, `Icon(.user)`) at 0.6 of the disc, in the muted ink on the disc's fill. A person's avatar
+takes their name, `Avatar(url, { name: name })`, so it shows their letter when they have no picture; `Avatar(url)` alone is
+`bloom check`'s warning B0532. A cover that is not a person (a feed's, a list's) is an `Image`.
 
 ### `avatarGroup`
 

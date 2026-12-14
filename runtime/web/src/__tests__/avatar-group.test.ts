@@ -19,6 +19,7 @@ import {
   mount,
 } from '../index';
 import { clusterLayout, conversationLayout } from '../avatar-group';
+import { GlyphPerson } from '../glyphs';
 // The React kit's `computeConversationLayout` for each count and size below (its layout, kept as data now the kit is gone).
 import GOLDEN from './conversation-layout.golden.json';
 // The kit's `computeClusterLayout` for one to eight bubbles.
@@ -253,6 +254,21 @@ describe('stack and row', () => {
     );
     await settle();
     expect(el.textContent).toBe('ABO');
+  });
+
+  // A member is Bloom's `Avatar`: with no picture and no letter (no name, or `.initials` off), the person glyph, as alone.
+  it('draws the person glyph for a member with no picture and no letter', async () => {
+    const el = host(() =>
+      AvatarGroup([
+        { id: 'a', name: 'Ada' },
+        { id: 'b', uri: 'https://example.com/b.png' },
+      ]),
+    );
+    await settle();
+    const empty = el.querySelectorAll('.bl-avatar-empty');
+    expect(empty).toHaveLength(1);
+    expect(empty[0]?.querySelector('path')?.getAttribute('d')).toBe(GlyphPerson);
+    expect(el.querySelectorAll('img')).toHaveLength(1);
   });
 });
 

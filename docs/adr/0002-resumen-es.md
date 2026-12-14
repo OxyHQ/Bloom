@@ -120,7 +120,7 @@ struct PostRow: View, Equatable {
 
   var body: some View {
     HStack(alignment: .top, spacing: .sm) {
-      Avatar(post.author.avatar).size(.md)
+      Avatar(post.author.avatar, { name: post.author.name }).size(.md)
       VStack(alignment: .leading, spacing: .xs) {
         HStack(spacing: .xs) {
           Text(post.author.name).weight(.semibold).lineLimit(1)

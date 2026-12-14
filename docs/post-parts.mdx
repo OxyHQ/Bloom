@@ -41,7 +41,7 @@ import PostParts
 let metrics = ThreadMetrics(inset: 12.0, avatar: 36.0, gap: 12.0, top: 12.0, lineGap: 4.0)
 
 VStack(alignment: .leading, spacing: .none) {
-  ThreadHead(avatar: Avatar(post.avatar).size(.lg), continues: replyBelow, metrics: metrics) {
+  ThreadHead(avatar: Avatar(post.avatar, { name: post.name }).size(.lg), continues: replyBelow, metrics: metrics) {
     NameLine(post)
     Text(post.text)
   }

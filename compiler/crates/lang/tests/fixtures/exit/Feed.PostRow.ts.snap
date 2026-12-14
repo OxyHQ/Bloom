@@ -13,7 +13,7 @@ export interface PostRowProps {
   readonly onLike: () => Promise<void>;
 }
 export function PostRow(props: PostRowProps): Node {
-const $view = m$padding(m$spacing(m$align(HStack(m$size(Avatar($r(() => props.post.author.avatar)), "md"), m$spacing(m$align(VStack(m$spacing(HStack(m$lines(m$weight(Text($r(() => props.post.author.name)), "semibold"), 1), $switch(() => (props.post.author.isVerified) ? 0 : 1, [() => m$foreground(Icon(GlyphRemixVerifiedBadge), "primary")]), Spacer(), m$foreground(Text($r(() => Date$formatted(props.post.createdAt, DateFormat$$get$relative()))), "muted")), "xs"), Text($r(() => props.post.text)), m$tint(m$onPress(m$size(m$style(Button(Icon($r(() => props.post.isLiked ? GlyphMetaHeartpanoFill : GlyphMetaHeartpano)), Text($r(() => `${props.post.likes}`))), "plain"), "sm"), () => void (async () => {
+const $view = m$padding(m$spacing(m$align(HStack(m$size(Avatar($r(() => props.post.author.avatar), $r(() => ({ name: props.post.author.name }))), "md"), m$spacing(m$align(VStack(m$spacing(HStack(m$lines(m$weight(Text($r(() => props.post.author.name)), "semibold"), 1), $switch(() => (props.post.author.isVerified) ? 0 : 1, [() => m$foreground(Icon(GlyphRemixVerifiedBadge), "primary")]), Spacer(), m$foreground(Text($r(() => Date$formatted(props.post.createdAt, DateFormat$$get$relative()))), "muted")), "xs"), Text($r(() => props.post.text)), m$tint(m$onPress(m$size(m$style(Button(Icon($r(() => props.post.isLiked ? GlyphMetaHeartpanoFill : GlyphMetaHeartpano)), Text($r(() => `${props.post.likes}`))), "plain"), "sm"), () => void (async () => {
 await (props.onLike());
 })()), $r(() => props.post.isLiked ? ("danger") : ("neutral")))), "start"), "xs")), "start"), "sm"), "md");
 return $view;
