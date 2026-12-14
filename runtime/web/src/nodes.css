@@ -88,6 +88,11 @@
 .bl-z > * {
   grid-area: 1 / 1;
 }
+/* A Grid's cell is never wider than its track (`Grid`, `nodes.ts`): a grid item's least width is otherwise its content's, so a card whose
+   one-line title is long (ellipsized only past the card's width) pushed its column, and the grid, past the window on a phone. */
+.bl-grid > * {
+  min-width: 0;
+}
 /* A ZStack that holds a scroll region is bounded by the cell it is in, as the region is (`min-height: 0`, `max-height: 100%` below): its one grid track is the cell's, not the length of
    the region's content, or a screen drawn in a panel (a feed over its overlay) would grow to its list and never scroll. */
 .bl-z.bl-z-scroller {

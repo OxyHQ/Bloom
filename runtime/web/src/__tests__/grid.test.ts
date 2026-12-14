@@ -15,6 +15,8 @@ import {
   m$stretchItems,
   Text,
 } from '../index';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 test('a grid is two columns of at least 320 points, 16 apart, by default', () => {
   const grid = Grid(Text('a'), Text('b'), Text('c'));
@@ -76,4 +78,9 @@ test('a button with stopPropagation still runs its own press', () => {
   chat.click();
   expect(pressed).toEqual(['chat']);
   row.remove();
+});
+
+test("a grid's cell is never wider than its track, however long its content's least width", () => {
+  const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+  expect(css).toContain('.bl-grid > * { min-width: 0; }');
 });
