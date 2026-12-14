@@ -1,0 +1,45 @@
+import Mail
+
+func rowStrings() -> MailRowStrings {
+  MailRowStrings(
+    draft: "Draft",
+    unread: "Unread",
+    starred: "Starred",
+    attachment: "Has attachment",
+    threadCount: { count in "\(count) messages" },
+    moreLabels: { count in "\(count) more labels" },
+  )
+}
+
+test("a row's labels show while they fit, and one chip counts the rest") {
+  let labels = [MailRowLabel(id: "a", name: "A"), MailRowLabel(id: "b", name: "B"), MailRowLabel(id: "c", name: "C")]
+  let (all, none0) = mailVisibleLabels(Array(labels.prefix(2)), 2)
+  #expect(all.count == 2)
+  #expect(none0 == 0)
+  let (shown, overflow) = mailVisibleLabels(labels, 2)
+  #expect(shown.map { $0.id } == ["a"])
+  #expect(overflow == 2)
+  let (hidden, counted) = mailVisibleLabels(labels, 0)
+  #expect(hidden.isEmpty)
+  #expect(counted == 3)
+}
+
+test("a row is read as one sentence, every part in order") {
+  let data = MailRowData(
+    sender: "Ada",
+    subject: "Lunch",
+    snippet: "Shall we?",
+    time: "09:41",
+    unread: true,
+    starred: true,
+    hasAttachment: true,
+    threadCount: 3,
+    labels: [MailRowLabel(id: "w", name: "Work")],
+  )
+  #expect(mailRowName(data, rowStrings()) == "Ada, Lunch, Shall we?, 09:41, Unread, Starred, Has attachment, 3 messages, Work")
+}
+
+test("a draft says so before its snippet, and a conversation of one says no count") {
+  let data = MailRowData(sender: "To Ada", subject: "Plans", snippet: "Hi", draft: true, threadCount: 1)
+  #expect(mailRowName(data, rowStrings()) == "To Ada, Plans, Draft Hi")
+}

@@ -1,0 +1,191 @@
+// MailRow: an inbox's row, the kit's `ListItem` mail recipe (`src/list/ListMail.tsx`, `src/mail-list/{parts,shared}.ts`, 24.5.0) on
+// Bloom's one `ListItem`: the sender's picture (36), the sender over the subject and its snippet, and the time over the row's states
+// (a paperclip, the conversation's count, the star). Unread mail is semibold in the text colour and its time in the accent; read mail
+// is regular in the secondary text. The app gives plain values (`MailRowData`) and its words (`MailRowStrings`); the row owns its
+// layout, its name for assistive technology (every part read in one sentence) and the room under it for the app's own lines (`footer`:
+// label chips, a sentiment) and attachments (`attachments`: the files and the card, a rail of their own).
+//
+//     MailRow(
+//       data: MailRowData(sender: "Ada", subject: "Lunch", snippet: "Shall we?", time: "09:41", unread: true),
+//       strings: MailRowStrings(...),
+//       active: open == message.id,
+//       onPress: { open(message) },
+//     )
+
+/// A label a row shows: its name, and its tint (a tone of the theme) when it has one.
+public struct MailRowLabel: Equatable, Identifiable {
+  public let id: String
+  public let name: String
+  public var tone: Tone? = none
+
+}
+
+/// What a row says (`ListMailData`).
+public struct MailRowData: Equatable {
+  public let sender: String
+  /// The sender's picture; none draws their initial.
+  public var avatar: String? = none
+  public let subject: String
+  /// The body's first words after the subject; none for no preview.
+  public var snippet: String? = none
+  public var time: String? = none
+  public var unread: Bool = false
+  public var starred: Bool = false
+  public var hasAttachment: Bool = false
+  /// How many messages the conversation holds; the count shows from 2.
+  public var threadCount: Int? = none
+  /// A draft: "Draft" in the negative ink before the snippet.
+  public var draft: Bool = false
+  public var labels: [MailRowLabel] = []
+  /// How many label chips show before a `+n` chip takes the rest.
+  public var maxLabels: Int = 2
+
+}
+
+/// The row's words, in the app's language (`MailStrings`).
+public struct MailRowStrings {
+  public let draft: String
+  public let unread: String
+  public let starred: String
+  public let attachment: String
+  /// "3 messages".
+  public let threadCount: (Int) -> String
+  /// "2 more labels".
+  public let moreLabels: (Int) -> String
+
+}
+
+/// The labels a one-line row shows as chips, and how many a `+n` chip stands for (`visibleLabels`): all of them when they fit, else
+/// `max - 1` and the rest counted.
+public func mailVisibleLabels(_ labels: [MailRowLabel], _ max: Int) -> ([MailRowLabel], Int) {
+  if labels.isEmpty { return ([], 0) }
+  if max <= 0 { return ([], labels.count) }
+  if labels.count <= max { return (labels, 0) }
+  var shown: [MailRowLabel] = []
+  for label in labels where shown.count < max - 1 { shown.append(label) }
+  return (shown, labels.count - (max - 1))
+}
+
+/// The row's name for assistive technology, every part in one sentence (`composeMailRowName`): the sender, the subject, the snippet
+/// (after "Draft" for a draft), the time, unread, starred, the attachment, the conversation's count and each label.
+public func mailRowName(_ data: MailRowData, _ strings: MailRowStrings) -> String {
+  var parts: [String] = [data.sender, data.subject]
+  if data.draft {
+    parts.append([strings.draft, data.snippet ?? ""].filter { p in !p.isEmpty }.joined(separator: " "))
+  } else if let snippet = data.snippet {
+    parts.append(snippet)
+  }
+  if let time = data.time { parts.append(time) }
+  if data.unread { parts.append(strings.unread) }
+  if data.starred { parts.append(strings.starred) }
+  if data.hasAttachment { parts.append(strings.attachment) }
+  if let count = data.threadCount, count > 1 { parts.append(strings.threadCount(count)) }
+  for label in data.labels { parts.append(label.name) }
+  return parts.filter { p in !p.isEmpty }.joined(separator: ", ")
+}
+
+/// An inbox's row.
+public struct MailRow: View {
+  public let data: MailRowData
+  public let strings: MailRowStrings
+  /// The row of the conversation open beside the list.
+  public var active: Bool = false
+  public var onPress: (() -> Unit)? = none
+  /// A hold on the row (a touch's way into choosing rows).
+  public var onLongPress: (() -> Unit)? = none
+  /// The app's own lines under the text (label chips, a sentiment), in the text's column.
+  public var footer: View? = none
+  /// The files and the card, under the text.
+  public var attachments: View? = none
+
+
+  /// The subject, and after it the snippet (" · Draft …"), one run of text.
+  func subjectLine() -> View {
+    let unread = data.unread
+    if data.snippet != none || data.draft {
+      let rest: Color = unread ? .secondaryText : .tertiaryText
+      if data.draft {
+        Text(
+          Text(data.subject),
+          Text(" · ").weight(.regular).foregroundStyle(rest),
+          Text("\(strings.draft) ").weight(.regular).foregroundStyle(.error),
+          Text(data.snippet ?? "").weight(.regular).foregroundStyle(rest),
+        )
+        .font(.caption1)
+        .weight(unread ? .semibold : .regular)
+        .foregroundStyle(unread ? .foreground : .secondaryText)
+        .lines(1)
+      } else {
+        Text(
+          Text(data.subject),
+          Text(" · \(data.snippet ?? "")").weight(.regular).foregroundStyle(rest),
+        )
+        .font(.caption1)
+        .weight(unread ? .semibold : .regular)
+        .foregroundStyle(unread ? .foreground : .secondaryText)
+        .lines(1)
+      }
+    } else {
+      Text(data.subject)
+        .font(.caption1)
+        .weight(unread ? .semibold : .regular)
+        .foregroundStyle(unread ? .foreground : .secondaryText)
+        .lines(1)
+    }
+  }
+
+  /// The label chips (`MailLabelChips`): the ones that fit, then `+n`.
+  func labelChips() -> View {
+    let (shown, overflow) = mailVisibleLabels(data.labels, data.maxLabels)
+    HStack(alignment: .center, spacing: .xs) {
+      for label in shown {
+        Chip(Text(label.name)).style(.subtle).tint(label.tone).size(.sm).id(label.id)
+      }
+      if overflow > 0 {
+        Chip(Text("+\(overflow)")).style(.subtle).size(.sm).label(strings.moreLabels(overflow))
+      }
+    }
+  }
+
+  /// The text's column: the sender, the subject line, the labels and the app's lines.
+  func content() -> View {
+    VStack(alignment: .leading, spacing: .xxs) {
+      Text(data.sender)
+        .font(.body)
+        .weight(data.unread ? .semibold : .regular)
+        .foregroundStyle(data.unread ? .foreground : .secondaryText)
+        .lines(1)
+      subjectLine()
+      if !data.labels.isEmpty { labelChips() }
+      if let footer { footer }
+      if let attachments { attachments }
+    }
+    .accessibilityHidden(true)
+  }
+
+  /// The time over the row's states: the paperclip, the conversation's count, the star.
+  func trailing() -> View {
+    VStack(alignment: .trailing, spacing: .xxs) {
+      if let time = data.time {
+        Text(time).font(.caption2).foregroundStyle(data.unread ? .primaryText : .tertiaryText).lines(1)
+      }
+      HStack(alignment: .center, spacing: .xs) {
+        if data.hasAttachment { Icon(.attachment).size(.xs).foregroundStyle(.tertiaryText) }
+        if let count = data.threadCount, count > 1 { Badge("\(count)").size(.sm).style(.subtle) }
+        if data.starred { Icon(.starFill).size(.xs).foregroundStyle(.primaryText) }
+      }
+    }
+    .accessibilityHidden(true)
+  }
+
+  public var body: some View {
+    ListItem(data.sender)
+      .prefix(Avatar(data.avatar ?? "", { name: data.sender }).size(36).accessibilityHidden(true))
+      .content(content())
+      .trailing(trailing())
+      .active(active)
+      .label(mailRowName(data, strings))
+      .onPress { if let press = onPress { press() } }
+      .onLongPress { if let hold = onLongPress { hold() } }
+  }
+}

@@ -1,0 +1,42 @@
+---
+title: Mail
+description: BloomUI's mail parts, ported from the kit's mail family — an inbox's row (MailRow) on the web, Android and iOS from one source.
+order: 99
+---
+
+# Mail
+
+`Mail` (`ui/Sources/Mail`, `import Mail`) holds a mail client's parts, ported from the kit's mail family (`src/list/ListMail.tsx`,
+`src/mail-list`), so every Oxy app that shows mail draws it the same way. It is ordinary Bloom, so the DOM, Compose and SwiftUI
+draw the same source. The app owns the mail, its words and what a press does; the parts own the layout and the reading.
+
+## MailRow
+
+An inbox's row, on Bloom's one `ListItem`: the sender's picture (36), the sender over the subject and its snippet, and the time over
+the row's states (a paperclip, the conversation's count, the star).
+
+```swift
+import Mail
+
+MailRow(
+  data: MailRowData(sender: "Ada", subject: "Lunch", snippet: "Shall we?", time: "09:41", unread: true, threadCount: 3),
+  strings: MailRowStrings(
+    draft: "Draft", unread: "Unread", starred: "Starred", attachment: "Has attachment",
+    threadCount: { count in "\(count) messages" }, moreLabels: { count in "\(count) more labels" },
+  ),
+  active: openId == message.id,
+  onPress: { open(message) },
+)
+```
+
+- **Unread and read.** Unread mail is semibold in the text colour, its time in the accent; read mail is regular in the secondary
+  text, its snippet in the tertiary.
+- **The subject line** is one run of text: the subject, then ` · ` and the snippet (after "Draft", in the negative ink, for a draft).
+- **Labels** (`labels`, `maxLabels` 2): the chips that fit, then one `+n` chip named by `moreLabels`.
+- **The states** under the time: a paperclip (`hasAttachment`), the conversation's count from 2 (`threadCount`) and a filled star
+  (`starred`).
+- **Its name** for assistive technology is every part in one sentence (`mailRowName`): the sender, the subject, the snippet, the
+  time, unread, starred, the attachment, the count and each label.
+- **The app's room**: `footer` (its own lines in the text's column: label chips with their colours, a sentiment) and `attachments`
+  (the files and a card, under the text). `active` marks the row of the conversation open beside the list; `onLongPress` is a touch's
+  way into choosing rows.
