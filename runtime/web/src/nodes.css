@@ -9492,6 +9492,11 @@ html:not(.bl-bounded, #root.bl-bounded)
   height: 100%;
   object-fit: cover;
 }
+/* The app's own view as the cover (its picture per colour scheme, say) fills the band as a picture does. */
+.bl-user-card-cover > :not(img) {
+  width: 100%;
+  height: 100%;
+}
 .bl-user-card-covered .bl-user-card-avatar {
   grid-area: 2 / 2 / 4 / 3;
   align-self: start;

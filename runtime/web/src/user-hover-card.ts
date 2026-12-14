@@ -12,7 +12,7 @@
 // ```
 //
 // - **What it draws**, top to bottom and 12px apart in the flow: with a `cover`, the account's banner across the top (88px, to the card's
-//   edges, clipped to its top corners; `""` is the popover fill) with the avatar overlapping its bottom edge, cut out of the band with a 3px gap the card shows through and the action on the right under it; a row with the 64px avatar at the start and `action` at the far end, the name
+//   edges, clipped to its top corners; `""` is the popover fill; a view, the app's own, fills it) with the avatar overlapping its bottom edge, cut out of the band with a 3px gap the card shows through and the action on the right under it; a row with the 64px avatar at the start and `action` at the far end, the name
 //   (18, bold) with the verified tick and `badge` after it, `@username` (muted) under it, the bio (a string, clamped to three lines, or the
 //   app's own view: links, mentions and tags as the app draws them), the counts in one row ("461 Following   11M Followers": the value bold,
 //   the label muted, 16 apart) and the `footer` (a "Followed by" row, say).
@@ -48,8 +48,11 @@ export interface UserHoverCardOptions {
   readonly avatar?: string | null;
   /** The rendition the app's image resolver picks for a bare file id: the app resolves the address, so the page ignores it. */
   readonly variant?: string;
-  /** The banner across the top (an address); `""` draws the band in the popover fill; none: no band. */
-  readonly cover?: string | null;
+  /**
+   * The banner across the top: an address, or the app's own view (a picture per colour scheme, say), which fills the band; `""` draws the
+   * band in the popover fill; none: no band.
+   */
+  readonly cover?: string | Child | null;
   /** The avatar's silhouette (`Avatar`'s `.shape`: `circle`, `squircle`…); none: the circle. */
   readonly avatarShape?: string | null;
   /** The handle without its `@`. */
@@ -87,11 +90,13 @@ function bar(width: string, height: number): HTMLElement {
 const drawn = (child: Child | undefined): child is Child =>
   child != null && child !== false && child !== '';
 
-/** The banner band: its picture over the popover fill, or the fill alone. */
-function band(cover: string): HTMLElement {
+/** The banner band: its picture (or the app's view) over the popover fill, or the fill alone. */
+function band(cover: string | Child): HTMLElement {
   // The avatar is cut out of it with its gap (`.bl-cutout`, the geometry `nodes.css` declares for the card).
   const b = el('div', 'bl-user-card-cover bl-cutout');
-  if (cover) {
+  if (typeof cover !== 'string') {
+    insert(b, cover);
+  } else if (cover) {
     const img = el('img');
     img.alt = '';
     img.src = cover;
@@ -102,7 +107,7 @@ function band(cover: string): HTMLElement {
 }
 
 /** The skeleton: the card's geometry, drawn while the person loads. */
-function skeleton(card: HTMLElement, cover: string | null): void {
+function skeleton(card: HTMLElement, cover: string | Child | null): void {
   card.setAttribute('aria-busy', 'true');
   const head = el('div', 'bl-user-card-head');
   if (cover !== null) head.appendChild(band(cover));

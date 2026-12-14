@@ -1917,6 +1917,7 @@ html:not(.bl-bounded,#root.bl-bounded) .bl-suggestion-deck[data-has-items]:not(.
 .bl-user-card-covered>.bl-user-card-head{display:grid;grid-template-columns:16px auto minmax(0,1fr) auto 16px;grid-template-rows:53px 35px auto;gap:0}
 .bl-user-card-cover{grid-area:1 / 1 / 3 / -1;height:88px;overflow:hidden;border-radius:15px 15px 0 0;background:var(--popover);--bl-cut-d: 70px;--bl-cut-x: 51px;--bl-cut-y: 88px}
 .bl-user-card-cover>img{display:block;width:100%;height:100%;object-fit:cover}
+.bl-user-card-cover>:not(img){width:100%;height:100%}
 .bl-user-card-covered .bl-user-card-avatar{grid-area:2 / 2 / 4 / 3;align-self:start;padding:3px}
 .bl-user-card-covered .bl-user-card-action{grid-area:3 / 4 / 4 / 5;align-self:start;padding-top:8px}
 .bl-user-card-pressable{cursor:pointer}
