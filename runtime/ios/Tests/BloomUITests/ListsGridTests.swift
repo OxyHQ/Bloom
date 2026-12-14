@@ -78,31 +78,43 @@ import Bloom
     #expect(bloomStickySegments(count: 3, sticky: []).lead == 0..<3)
   }
 
-  /// `.floatingContent(v)`: the view hangs from the foot of the first sticky row wherever it is (a profile's strip under its summary,
-  /// or pinned under the navigation bar), never over it and never above the bar's foot; the cases Android's FloatingLineConformance holds.
+  /// The floating line of the screen's chrome stack (ADR 0020) for a sticky row of `pinnedHeight` with its flow place at `pinned` (from the
+  /// navigation bar's foot; `nil`: none) and a view of top content of `anchorHeight` at `anchor`.
+  private func floatingLine(pinned: Double?, pinnedHeight: Double = 0, anchor: Double? = nil, anchorHeight: Double = 0) -> Double {
+    let members = pinned.map { [BloomStackMember(flow: $0, height: pinnedHeight, shown: true)] } ?? []
+    let content = anchor.map { [BloomStackMember(flow: $0, height: anchorHeight, shown: true)] } ?? []
+    return bloomChromeStackState(
+      BloomStackInput(toolbar: .floating, edge: .auto, foot: 80, offset: 0, members: members, content: content)
+    ).line
+  }
+
+  /// `.floatingContent(v)`: the view hangs from the foot of the first sticky row wherever it is drawn (a profile's strip under its summary,
+  /// or held under the navigation bar), never over it and never above the bar's foot; the stack's line on the three platforms.
   @Test func floatingLineHangsUnderThePinnedRow() {
-    #expect(bloomFloatingLineTop(pinnedOffset: nil, pinnedSize: 0) == 0)
-    #expect(bloomFloatingLineTop(pinnedOffset: 0, pinnedSize: 48) == 48)
-    #expect(bloomFloatingLineTop(pinnedOffset: 320, pinnedSize: 48) == 368)
-    #expect(bloomFloatingLineTop(pinnedOffset: -20, pinnedSize: 48) == 28)
-    #expect(bloomFloatingLineTop(pinnedOffset: -80, pinnedSize: 48) == 0)
-    for offset in stride(from: -100.0, through: 400.0, by: 7.0) {
-      let top = bloomFloatingLineTop(pinnedOffset: offset, pinnedSize: 48)
-      #expect(top >= 0)
-      #expect(offset + 48 <= 0 || top >= offset + 48)
+    #expect(floatingLine(pinned: nil) == 0)
+    #expect(floatingLine(pinned: 0, pinnedHeight: 48) == 48)
+    #expect(floatingLine(pinned: 320, pinnedHeight: 48) == 368)
+    // Content gone up under it: the row is held at the foot, the view under it.
+    #expect(floatingLine(pinned: -20, pinnedHeight: 48) == 48)
+    #expect(floatingLine(pinned: -400, pinnedHeight: 48) == 48)
+    for flow in stride(from: -100.0, through: 400.0, by: 7.0) {
+      let top = floatingLine(pinned: flow, pinnedHeight: 48)
+      #expect(top >= 48)
+      #expect(top >= flow + 48)
     }
   }
 
   /// `.floatingContentAnchor()`: with a composer under the strip (38 high; the composer 80), the view is under the composer while it is
-  /// on screen and under the stuck strip once the composer has gone up under it; the cases Android's FloatingLineConformance holds.
+  /// on screen and under the held strip once the composer has gone up under it; the stack's line on the three platforms.
   @Test func floatingLineHangsUnderTheChromeAnchor() {
-    #expect(bloomFloatingLineTop(pinnedOffset: 120, pinnedSize: 38, anchorOffset: 158, anchorSize: 80) == 238)
-    #expect(bloomFloatingLineTop(pinnedOffset: 0, pinnedSize: 38, anchorOffset: 60, anchorSize: 80) == 140)
-    #expect(bloomFloatingLineTop(pinnedOffset: 0, pinnedSize: 38, anchorOffset: -20, anchorSize: 80) == 60)
-    #expect(bloomFloatingLineTop(pinnedOffset: 0, pinnedSize: 38, anchorOffset: -60, anchorSize: 80) == 38)
-    #expect(bloomFloatingLineTop(pinnedOffset: 0, pinnedSize: 38, anchorOffset: nil, anchorSize: 0) == 38)
-    #expect(bloomFloatingLineTop(pinnedOffset: nil, pinnedSize: 0, anchorOffset: 40, anchorSize: 80) == 120)
-    #expect(bloomFloatingLineTop(pinnedOffset: nil, pinnedSize: 0, anchorOffset: -100, anchorSize: 80) == 0)
+    #expect(floatingLine(pinned: 120, pinnedHeight: 38, anchor: 158, anchorHeight: 80) == 238)
+    #expect(floatingLine(pinned: 0, pinnedHeight: 38, anchor: 60, anchorHeight: 80) == 140)
+    #expect(floatingLine(pinned: -20, pinnedHeight: 38, anchor: 60, anchorHeight: 80) == 140)
+    #expect(floatingLine(pinned: -80, pinnedHeight: 38, anchor: -20, anchorHeight: 80) == 60)
+    #expect(floatingLine(pinned: -120, pinnedHeight: 38, anchor: -60, anchorHeight: 80) == 38)
+    #expect(floatingLine(pinned: 0, pinnedHeight: 38) == 38)
+    #expect(floatingLine(pinned: nil, anchor: 40, anchorHeight: 80) == 120)
+    #expect(floatingLine(pinned: nil, anchor: -100, anchorHeight: 80) == 0)
   }
 
   /// `.refreshable({ …, onPull })`: the overscroll past the top over 64 points is the progress, 0 to 1; `.trace` cuts a mark into its
