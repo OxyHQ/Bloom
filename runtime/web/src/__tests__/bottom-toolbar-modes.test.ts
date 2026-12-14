@@ -29,6 +29,12 @@ import { Gallery, m$fullScreenCover } from '../gallery';
 import { navigationRoot } from '../navigator';
 import { m$sheet } from '../sheet';
 
+// jsdom has no `scrollTo` on an element: a box takes the place it is given, as the DOM's restoration writes it (`scroll-restoration.ts`, which
+// runs a frame after a screen comes back; the test's navigations reached it whenever the machine was slow enough).
+Element.prototype.scrollTo = function (this: Element, place?: ScrollToOptions | number) {
+  if (typeof place === 'object' && place.top !== undefined) this.scrollTop = place.top;
+} as typeof Element.prototype.scrollTo;
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** Until `ready` holds (the press reaches the app a frame later, which a loaded machine delays), at most 2 s. */
 async function until(ready: () => boolean): Promise<void> {
