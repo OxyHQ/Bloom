@@ -2342,11 +2342,17 @@ impl<'a> Emitter<'a> {
 
     fn file(&mut self, package: &str, packages: &[String]) -> String {
         self.package = package.to_string();
+        // What a public inline view may not draw (Kotlin's "public-API inline function cannot access non-public-API function"): the
+        // file's private items, and an extern module's functions, whose Kotlin is `internal` (`HTMLContent` calls its surface).
         self.private_names = self
             .file
             .ast
             .items
             .iter()
+            .flat_map(|i| match &i.kind {
+                ItemKind::Extern(e) => e.items.iter().collect::<Vec<_>>(),
+                _ => vec![i],
+            })
             .filter(|i| i.visibility == Visibility::Private)
             .filter_map(|i| match &i.kind {
                 ItemKind::View(v) => Some(v.name.name.clone()),

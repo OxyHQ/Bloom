@@ -1932,6 +1932,120 @@ A third party's page, drawn in the app's layout: it fills the width it is given 
 - `var referrer: String`: The address the page is asked from (its `Referer`), on Android: a provider that names who embeds it (YouTube's player refuses a page asked with none) is given the app's site there, as the web gives its own origin (`strict-origin-when-cross-origin`). Empty: none, as before. The web ignores it: a frame's referrer is the page's.
 - `var body: some View`
 
+## HTML
+
+Bloom (data): HTML from a stranger (a mail's body, a newsletter, a pasted snippet) read into a tree and made safe to draw, the same on every
+platform. `sanitizeHTML` parses the markup (a tolerant HTML tokenizer and tree builder written here, in Bloom, so the web, Android and iOS
+read the same tree), keeps only an allowlist of elements and attributes, drops every script and active element with what is inside it,
+lets links be only http(s), mailto and tel (or a `#` jump inside the document), routes every remote picture through the app's image proxy
+and drops what cannot be routed, and keeps a stylesheet only when it can load nothing but routed pictures. What comes out is a `SafeHTML`,
+which only this module makes, so nothing unsanitised ever reaches `HTMLContent` (the view that draws it).
+
+```swift
+let body = sanitizeHTML(message.html, policy: HTMLPolicy(imageProxy: "https://api.oxy.so/email/proxy", internalHosts: ["oxy.so"]))
+HTMLContent(content: body, label: "Email content")
+
+```
+
+The view is the second wall (`HTMLContent`, at the end of this file): the web builds the tree's own nodes in a shadow root (never re-parsing text), under the page's Content
+Security Policy; Android and iOS draw it in a web view with JavaScript off whose every request outside the proxy is refused.
+
+### `struct HTMLAttribute: Equatable`
+
+One attribute of an element, as written (its name lower-cased, its value with character references decoded).
+
+- `let name: String`
+- `let value: String`
+
+### `struct HTMLElement: Equatable`
+
+An element: its tag (lower-cased), its attributes and what is inside it.
+
+- `let name: String`
+- `let attributes: [HTMLAttribute]`
+- `let children: [HTMLNode]`
+- `func attribute(_ name: String) -> String?`: The value of the attribute `name`, if the element has it.
+
+### `enum HTMLNode: Equatable`
+
+A node of a document: an element or a run of text.
+
+- `case element(HTMLElement)`
+- `case text(String)`
+
+### `func htmlText(_ node: HTMLNode) -> String`
+
+The text a node holds, its elements' text in order (`textContent`).
+
+### `func decodeHTMLEntities(_ text: String) -> String`
+
+`text` with its character references decoded (`&amp;`, `&#233;`, `&#xe9;`); a reference that names nothing stays as written.
+
+### `func parseHTML(_ html: String) -> [HTMLNode]`
+
+`html` read into a tree, as a browser would read it for display (tolerantly: an unclosed element closes at its parent's end, a stray end tag is ignored, a `p` closes before a block). Comments, doctypes and processing instructions are dropped; the raw text of `script`, `style` and their like is kept as one text node of their element.
+
+### `func serializeHTML(_ nodes: [HTMLNode]) -> String`
+
+Nodes written back as HTML: every text and attribute escaped, so the markup a browser reads again is exactly this tree; a `style`'s text is written as it is (a safe stylesheet holds no `<`).
+
+### `struct HTMLPolicy`
+
+How `sanitizeHTML` routes what a document would load.
+
+- `var imageProxy: String?`: The image proxy every remote picture goes through (`<proxy>?url=<base64 of the URL>`); none drops every remote picture.
+- `var internalHosts: [String]`: Hosts whose pictures load as they are (the app's own, and their subdomains).
+- `var inlineImages: [String: String]`: Pictures the document names by `cid:` (a mail's inline images), by their Content-ID, already resolved to URLs the app may load.
+- `var videoLinkLabel: String`: The words of the link that stands for a video or a sound the document embeds (the link to the file; it cannot play here).
+- `var audioLinkLabel: String`
+
+### `struct SafeHTML: Equatable`
+
+A document made safe to draw: only `sanitizeHTML` makes one.
+
+- `let nodes: [HTMLNode]`: Its nodes, every one allowed.
+- `var isEmpty: Bool`: Whether it draws nothing (no text but spaces, no picture).
+
+### `func safeLinkURL(_ value: String) -> String?`
+
+A link's address, or none when it may not be opened: http(s), mailto and tel, or a `#` jump inside the document.
+
+### `func normalizeContentId(_ value: String) -> String`
+
+The form a Content-ID is compared in: no `cid:`, percent-decoded, no angle brackets, lower-cased.
+
+### `func routedImageURL(_ value: String, _ policy: HTMLPolicy) -> String?`
+
+What a picture loads instead of `value`: an inline image by its Content-ID, an http(s) picture through the proxy (the app's own hosts as they are), none for anything else (a `data:`, `javascript:`, a relative or a broken reference loads nothing).
+
+### `func sanitizeCSS(_ css: String, _ policy: HTMLPolicy) -> String?`
+
+A stylesheet or a `style` attribute made safe, or none when it is dropped whole: comments removed; one holding an escape, a `<` or anything in `CSS_FORBIDDEN` dropped (losing a mail's styling is the recoverable failure, loading a tracker is not); every `url(…)` routed as a picture, and the sheet dropped when one cannot be.
+
+### `func sanitizeHTML(_ html: String, policy: HTMLPolicy = HTMLPolicy()) -> SafeHTML`
+
+`html` made safe to draw by `policy` (see the top of this file).
+
+### `func sanitizeHTMLNodes(_ nodes: [HTMLNode], policy: HTMLPolicy = HTMLPolicy()) -> SafeHTML`
+
+Nodes already read (a part of a document an app split off, as a mail's quote) made safe to draw by `policy`.
+
+### `func htmlTreeJSON(_ nodes: [HTMLNode]) -> JSONValue`
+
+Nodes as the web's renderer builds them: a text is a string, an element `[name, {attributes}, [children]]`.
+
+### `func htmlLoadedHosts(_ nodes: [HTMLNode]) -> [String]`
+
+The hosts a sanitised document loads pictures from (its `src`, `srcset`, `background` and stylesheet `url(…)`s): what a web view that draws it may fetch, and nothing else.
+
+### `struct HTMLContent: View`
+
+A document from a stranger, drawn safely in the theme (a mail's body). It takes only a `SafeHTML`, so what it draws has been through `sanitizeHTML`. It is as tall as its content and as wide as its column; a wider table scrolls across inside it. Its text is in the theme's ink and its links in the accent, unless the document says otherwise; a link opens outside the app (the browser, the mail app, the phone) and a `#` link jumps inside the document. Nothing in it runs, and it loads nothing but what the sanitizer routed:  - the web builds the tree's own nodes (never re-reading text as markup) in a shadow root, whose styles reach nothing outside it and whose layout is contained (a `position: fixed` stays inside), under the page's Content Security Policy; - Android draws it in a `WebView` with JavaScript, file and content access off, every request but the document's routed pictures refused, and every navigation opened outside instead.
+
+- `let content: SafeHTML`
+- `var label: String`: What it is, for a screen reader ("Email content").
+- `var body: some View`
+
 ## PasteboardNative
 
 Bloom (I/O): the native side of `Pasteboard` (Pasteboard.bloom), its own file so that no module
