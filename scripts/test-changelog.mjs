@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 
-import { bumpVersion, check, plan, readFragments, release } from './changelog.mjs';
+import { bumpVersion, check, newBesideOld, plan, readFragments, release } from './changelog.mjs';
 
 let root;
 const write = (path, text) => {
@@ -18,6 +18,12 @@ const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
 const fragment = (pkg, bump, section, body) =>
   `---\npackage: '${pkg}'\nbump: ${bump}\nsection: ${section}\n---\n\n${body}\n`;
+const said = (pkg, bump, section, existing, optIn, body = '- X.', approved = undefined) =>
+  `---\npackage: '${pkg}'\nbump: ${bump}\nsection: ${section}\n${existing ? `existing: ${existing}\n` : ''}${optIn === undefined ? '' : `opt-in: ${optIn}\n`}${approved === undefined ? '' : `approved: ${approved}\n`}---\n\n${body}\n`;
+const OWNER = "'the owner, 2026-12-14: one send glyph in every app'";
+const stage = () => git('add', '-A');
+const commit = (message) =>
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-a', '-m', message);
 const setVersion = (dir, version) => {
   const path = join(dir, 'package.json');
   write(path, json({ ...JSON.parse(read(path)), version }));
@@ -209,4 +215,129 @@ test('check: moving an old entry out of a CHANGELOG into a fragment passes', () 
 
 test('check: a base it cannot diff against is an error, not a pass', () => {
   assert.match(check(root, 'HEAD~5').errors.join('\n'), /cannot diff against HEAD~5/);
+});
+
+test('existing and opt-in are read; a wrong value or an empty opt-in is an error', () => {
+  write(
+    'changes/good.md',
+    said('@oxy.so/bloom', 'minor', 'Added', 'changed', "'`.bottomToolbar(.docked)`'"),
+  );
+  write('changes/wrong.md', said('@oxy.so/bloom', 'patch', 'Fixed', 'maybe'));
+  write('changes/empty.md', said('@oxy.so/bloom', 'patch', 'Fixed', 'changed', ''));
+  const { fragments, errors } = readFragments(root);
+  assert.deepEqual(
+    fragments.map((f) => [f.existing, f.optIn]),
+    [['changed', '`.bottomToolbar(.docked)`']],
+  );
+  assert.match(errors.join('\n'), /wrong\.md: existing "maybe" is none of unchanged, changed/);
+  assert.match(errors.join('\n'), /empty\.md: opt-in is empty/);
+});
+
+test('check: a fragment the change adds names existing; one already on main need not', () => {
+  write('changes/old.md', fragment('@oxy.so/bloom', 'patch', 'Fixed', '- Old, before the field.'));
+  stage();
+  commit('an old fragment');
+  write('changes/new.md', fragment('@oxy.so/bloom', 'patch', 'Fixed', '- New.'));
+  stage();
+  const errors = check(root, 'HEAD').errors.join('\n');
+  assert.match(errors, /new\.md: names no "existing: unchanged \| changed"/);
+  assert.doesNotMatch(errors, /old\.md/);
+
+  write('changes/new.md', said('@oxy.so/bloom', 'patch', 'Fixed', 'unchanged'));
+  assert.deepEqual(check(root, 'HEAD').errors, []);
+
+  // Editing an old fragment makes it the change's own.
+  write('changes/old.md', fragment('@oxy.so/bloom', 'patch', 'Fixed', '- Old, edited.'));
+  assert.match(check(root, 'HEAD').errors.join('\n'), /old\.md: names no "existing/);
+});
+
+test('check: in runtime/, ui/ or stdlib/, existing: changed needs its opt-in', () => {
+  for (const dir of ['runtime/web/src', 'ui/AppShell', 'stdlib/Bloom']) {
+    write(`${dir}/x.bloom`, `// ${dir}\n`);
+    write('changes/bar.md', said('@oxy.so/bloom', 'minor', 'Added', 'changed'));
+    stage();
+    assert.match(
+      check(root, 'HEAD').errors.join('\n'),
+      /bar\.md: "existing: changed" in a change to runtime\/, ui\/, stdlib\/ needs "opt-in:/,
+      dir,
+    );
+    write(
+      'changes/bar.md',
+      said('@oxy.so/bloom', 'minor', 'Added', 'changed', '`.bottomToolbar(.docked)`'),
+    );
+    assert.deepEqual(check(root, 'HEAD').errors, [], dir);
+    git('reset', '-q', '--hard', 'HEAD');
+    git('clean', '-qfd');
+  }
+});
+
+test('check: in runtime/, ui/ or stdlib/, existing: changed may instead name who approved it, global by design', () => {
+  write('ui/Send.bloom', '// one glyph everywhere\n');
+  write(
+    'changes/send.md',
+    said('@oxy.so/bloom', 'minor', 'Changed', 'changed', undefined, '- Send.', OWNER),
+  );
+  stage();
+  assert.deepEqual(check(root, 'HEAD').errors, []);
+  const [send] = readFragments(root).fragments.filter((f) => f.file.endsWith('send.md'));
+  assert.equal(send.approved, 'the owner, 2026-12-14: one send glyph in every app');
+  // Neither an opt-in nor an approval: the error names both ways.
+  write('changes/send.md', said('@oxy.so/bloom', 'minor', 'Changed', 'changed'));
+  assert.match(
+    check(root, 'HEAD').errors.join('\n'),
+    /send\.md: .*needs "opt-in:.*or, for a change global by design, "approved:/,
+  );
+});
+
+test('an empty approved is an error', () => {
+  write(
+    'changes/blank.md',
+    said('@oxy.so/bloom', 'patch', 'Fixed', 'changed', undefined, '- X.', ''),
+  );
+  assert.match(readFragments(root).errors.join('\n'), /blank\.md: approved is empty/);
+});
+
+test('check: in runtime/, ui/ or stdlib/, a Changed or Breaking entry says existing: changed', () => {
+  write('ui/BottomBar.bloom', '// changed in place\n');
+  write('changes/changed.md', said('@oxy.so/bloom', 'minor', 'Changed', 'unchanged'));
+  write('changes/breaking.md', said('@oxy.so/bloom', 'major', 'Breaking', 'unchanged'));
+  write('changes/added.md', said('@oxy.so/bloom', 'minor', 'Added', 'unchanged'));
+  stage();
+  const errors = check(root, 'HEAD').errors;
+  assert.equal(errors.length, 2, errors.join('\n'));
+  assert.match(errors.join('\n'), /changed\.md: a Changed entry in a change to/);
+  assert.match(errors.join('\n'), /breaking\.md: a Breaking entry in a change to/);
+  write('changes/changed.md', said('@oxy.so/bloom', 'minor', 'Changed', 'changed', '`.docked`'));
+  write('changes/breaking.md', said('@oxy.so/bloom', 'major', 'Breaking', 'changed', '`.docked`'));
+  assert.deepEqual(check(root, 'HEAD').errors, []);
+});
+
+test('check: outside runtime/, ui/ and stdlib/ a changed fragment needs no opt-in', () => {
+  write('compiler/x.rs', '// a diagnostic\n');
+  write('changes/diag.md', said('@oxy.so/bloom', 'minor', 'Changed', 'changed'));
+  stage();
+  assert.deepEqual(check(root, 'HEAD').errors, []);
+});
+
+test('newBesideOld reads only the fragments the change touched', () => {
+  const fragments = [
+    { file: 'changes/a.md', section: 'Changed', existing: 'unchanged' },
+    { file: 'changes/b.md', section: 'Changed' },
+  ];
+  assert.deepEqual(newBesideOld(fragments, [], ['ui/x.bloom']), []);
+  assert.equal(newBesideOld(fragments, ['changes/a.md'], ['ui/x.bloom']).length, 1);
+  assert.deepEqual(newBesideOld(fragments, ['changes/a.md'], ['compiler/x.rs']), []);
+});
+
+test('a release compiles only the body: existing, opt-in and approved never reach the CHANGELOG', () => {
+  write(
+    'changes/bar.md',
+    said('@oxy.so/bloom', 'patch', 'Fixed', 'changed', '`.docked`', '- Bar.', OWNER),
+  );
+  setVersion('.', '23.9.2');
+  assert.deepEqual(release(root).errors, []);
+  assert.equal(
+    read('CHANGELOG.md'),
+    '# Changelog\n\n## 23.9.2\n\n### Fixed\n\n- Bar.\n\n## 23.9.1\n\n### Fixed\n\n- Old.\n',
+  );
 });

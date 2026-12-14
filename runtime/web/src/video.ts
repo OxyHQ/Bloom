@@ -53,6 +53,7 @@ import {
   playsHlsNatively,
   type VideoLevel,
 } from './video-hls';
+import { hoverPreview } from './video-preview';
 import {
   type AutoplayBinding,
   type ChromeHost,
@@ -219,7 +220,7 @@ const spare: HTMLVideoElement[] = [];
  * play itself goes through hls.js. A position set before the media's length is known is kept and applied once it is (a seek, a start at
  * `t`), so it is never lost to the load.
  */
-function domPlayer(url: string, start: number, hooks: PlayerHooks): PooledPlayer {
+function domPlayer(url: string, start: number, hooks: PlayerHooks, lightest = false): PooledPlayer {
   const element = spare.pop() ?? document.createElement('video');
   element.playsInline = true;
   // No cast button of the browser's own over the picture: the controls are Bloom's (or none).
@@ -245,7 +246,7 @@ function domPlayer(url: string, start: number, hooks: PlayerHooks): PooledPlayer
   let pending: number | null = start > 0 ? start : null;
   const hls =
     isHlsUrl(url) && !playsHlsNatively(element)
-      ? attachHls(element, url, start, { fail, levels: hooks.levels })
+      ? attachHls(element, url, start, { fail, levels: hooks.levels }, lightest)
       : null;
   if (!hls) element.src = url;
   const known = () => {
@@ -359,6 +360,8 @@ interface Lease {
   played: boolean;
   /** While a warm player puts its first frame on screen ahead of its page (`prime`): what ends that, else null. */
   priming: (() => void) | null;
+  /** A card's preview (`.hoverPreview`): its playlist plays its lightest rendition. */
+  lightest: boolean;
 }
 
 const leases = new WeakMap<object, Lease>();
@@ -467,6 +470,7 @@ export function videoAttach(model: VideoModel, url?: string): void {
     superseded: null,
     played: false,
     priming: null,
+    lightest: false,
   });
 }
 
@@ -616,12 +620,17 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
     detach(from);
   }
   const { model } = lease;
-  const player: PooledPlayer = domPlayer(sourceOf(lease), lease.resume, {
-    fail: () => failed(lease, player),
-    levels: () => {
-      for (const view of [...lease.levelViews]) view();
+  const player: PooledPlayer = domPlayer(
+    sourceOf(lease),
+    lease.resume,
+    {
+      fail: () => failed(lease, player),
+      levels: () => {
+        for (const view of [...lease.levelViews]) view();
+      },
     },
-  });
+    lease.lightest,
+  );
   player.muted = videoSilent(model);
   player.loop = model.loops;
   player.element.toggleAttribute(VIDEO_KEPT, lease.kept);
@@ -790,6 +799,11 @@ export function videoSeek(model: VideoModel, seconds: number): void {
   model.$set('currentTime', seconds);
 }
 
+/** `.hoverPreview`: the model's playlist plays its lightest rendition, from the next time it takes a decoder. */
+export function videoLightest(model: VideoModel, on: boolean): void {
+  leaseOf(model).lightest = on;
+}
+
 /** Frees the model's decoder (a `Video(url:)`'s own player, when its view goes). */
 export function videoRelease(model: VideoModel): void {
   const lease = leases.get(model);
@@ -946,6 +960,9 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let fallback: string | null = null;
   // Whether a paging list holds this page near its front (`$warm`).
   let near = false;
+  // `.hoverPreview(delay)`: a card's preview (`video-preview.ts`), and what lets its pointer go.
+  let previewDelay: number | null = null;
+  let unhover: (() => void) | null = null;
   // Where the video starts (`.startAt`), given to each player drawn that has not played yet.
   let startAt = 0;
   // The caption tracks (`.captions`), given to each element drawn.
@@ -1036,7 +1053,10 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   // decoder yet or one given up) and under a failure's message, so the box never shows empty between the two.
   let framed = false;
   const showPoster = () => {
-    image.hidden = !image.getAttribute('src') || (element !== null && framed && !failed);
+    const moving = element !== null && framed && !failed;
+    image.hidden = !image.getAttribute('src') || moving;
+    // The picture is the video's: a card's preview is drawn from here on (`video.css`).
+    e.toggleAttribute('data-bl-framed', moving);
   };
   const frame = () => {
     if (framed || !element || !videoPainted(element)) return;
@@ -1239,6 +1259,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       autoplayers.add(autoplaysNow);
       // A page near a paging list's front holds the player drawn now warm, whichever it is.
       if (near) videoWarm(next, true);
+      // A card's preview plays the lightest rendition of whichever source it is given.
+      if (previewDelay !== null) videoLightest(next, true);
       const unsubscribe = next.$subscribe(['isPlaying'], () => {
         // Played while its element already runs (a warm page's, `prime`): no `playing` comes, so the screen is held here.
         if (next.isPlaying && element && !element.paused) awake.set(true);
@@ -1355,6 +1377,26 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     if (pager) videoPager(false);
   });
   let observer: IntersectionObserver | undefined;
+  const setPreview = (delay: number | null) => {
+    unhover?.();
+    unhover = null;
+    previewDelay = delay;
+    e.toggleAttribute('data-bl-preview', delay !== null);
+    videoLightest(model, delay !== null);
+    if (delay === null) return;
+    // A preview never sounds: whatever the app's audio session says, it plays muted.
+    muted = true;
+    if (!model.isMuted) model.$set('isMuted', true);
+    unhover = hoverPreview(e, delay, {
+      start: () => videoPlay(model),
+      // Left, it stops and goes back to its start: its decoder and its download let go.
+      stop: () => {
+        videoRelease(model);
+        videoSeek(model, 0);
+      },
+    });
+  };
+  onCleanup(() => unhover?.());
   e.$own = {
     muted: (v: Value<boolean> = true) =>
       bind(v, (on) => {
@@ -1431,6 +1473,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       onNextVideo = f ?? undefined;
     },
     poster: (v: Value<UrlLike>) => bind(v, setPoster),
+    hoverPreview: (v: Value<number | null | undefined>) =>
+      bind(v, (ms) => setPreview(typeof ms === 'number' && Number.isFinite(ms) ? ms : null)),
     // `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while this video does.
     nowPlaying: (v: Value<VideoNowPlaying | null | undefined>) =>
       bind(v, (now) => {

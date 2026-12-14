@@ -828,6 +828,8 @@ public struct Video: View {
     v.authorCard = AnyView(content())
     return v
   }
+  /// A card's preview while a pointer rests on it (`.hoverPreview(delay)`, the web's): kept; a phone has no pointer to rest.
+  public func hoverPreview(_ delay: Double) -> Video { self }
   public func contentFit(_ fit: Tokens.ContentFit) -> Video { var v = self; v.fit = fit; return v }
   public func videoGravity(_ gravity: Tokens.VideoGravity) -> Video { var v = self; v.gravity = gravity; return v }
   public func controls(_ mode: Tokens.VideoControls) -> Video { var v = self; v.controlsMode = mode; return v }

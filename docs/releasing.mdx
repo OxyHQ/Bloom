@@ -13,8 +13,8 @@ Nothing is ever published from a laptop.
 ## A change: a fragment, not the CHANGELOG
 
 A feature or fix PR bumps no version and never edits a `CHANGELOG.md`. It adds a fragment for
-each package it changes, `changes/<topic>.md`, with the package, the bump it asks for and the
-section, then the entry ([changes/README.md](../changes/README.md) has the format). Every PR
+each package it changes, `changes/<topic>.md`, with the package, the bump it asks for, the
+section and whether what apps already see changes (`existing`), then the entry ([changes/README.md](../changes/README.md) has the format). Every PR
 editing the same `## Unreleased` lines made the PRs in the merge queue conflict with each other.
 A file of its own conflicts with nothing.
 
@@ -24,7 +24,13 @@ CI (`bun run changelog:check`, in the build job) fails a PR that:
   is, outside a release), or adds an `## Unreleased` section. A change that only removes lines
   passes, because it moves an old entry out into a fragment;
 - has a fragment it cannot read: an unknown package, bump or section, or an entry that is not a
-  list item.
+  list item;
+- adds or edits a fragment that does not say `existing: unchanged` or `existing: changed`;
+- touches `runtime/`, `ui/` or `stdlib/` with a fragment that says `existing: changed` but names
+  neither `opt-in:` (the new modifier, parameter or mode apps use to get the new behaviour) nor,
+  for a change global by design, `approved:` (who approved it, and why it is global), or with a
+  `Changed` or `Breaking` fragment that does not say `existing: changed`. New behaviour lands
+  beside the old: an app sees it only once it asks for it.
 
 ## A release
 

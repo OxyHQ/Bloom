@@ -118,12 +118,15 @@ if [ -n "${ANDROID_CHECK_LOCK:-}" ] || [ -d "$tools" ]; then
   lock_take "${ANDROID_CHECK_LOCK:-$tools/android-check.lock}" "Bloom $(git -C "$C" rev-parse --short HEAD): compile-apps.sh ($APPS)"
   work=$tools/android-check/Bloom-apps
   mkdir -p "$work"
-  export GRADLE_OPTS="${GRADLE_OPTS:+$GRADLE_OPTS }-Dorg.gradle.jvmargs=-Xmx${ANDROID_CHECK_GRADLE_HEAP:-4g} -Dorg.gradle.project.kotlin.daemon.jvmargs=-Xmx${ANDROID_CHECK_KOTLIN_HEAP:-6g}"
-  daemon=()
+  export GRADLE_OPTS="${GRADLE_OPTS:+$GRADLE_OPTS }-Dorg.gradle.jvmargs=-Xmx${ANDROID_CHECK_GRADLE_HEAP:-4g}"
+  # The Kotlin daemon's heap as a Gradle argument, with the generated project's 8 MB thread stack kept: a project property set in
+  # GRADLE_OPTS replaces gradle.properties' whole `kotlin.daemon.jvmargs` and cannot hold a space, so -Xss8m was lost and Linux's 1 MB
+  # default stack overflowed in Compose's compiler (a StackOverflowError on BloomUI's Icons, 2026-12-14; macOS's default is 2 MB).
+  gradle_args=("-Pkotlin.daemon.jvmargs=-Xmx${ANDROID_CHECK_KOTLIN_HEAP:-6g} -Xss8m")
 else
   work=$(mktemp -d "${TMPDIR:-/tmp}/bloom-compile-apps.XXXXXX")
   trap 'rm -rf "$work"; [[ $finished == true ]] || exit 1' EXIT
-  daemon=(--no-daemon)
+  gradle_args=(--no-daemon)
 fi
 # The app of every BloomUI and BloomSocial module: each is imported, so each is compiled into it (the modules an app imports are
 # its program). The module lists are read from their manifests, so a module added there is held here too. It is built as the TV
@@ -229,7 +232,7 @@ for app in $APPS; do
     status=1
     continue
   fi
-  if (cd "$dir/.bloom/native/$project" && $GRADLE ${daemon[@]+"${daemon[@]}"} -q :app:compileDebugKotlin -PbloomArchitectures=arm64-v8a "$@"); then
+  if (cd "$dir/.bloom/native/$project" && $GRADLE ${gradle_args[@]+"${gradle_args[@]}"} -q :app:compileDebugKotlin -PbloomArchitectures=arm64-v8a "$@"); then
     echo "compile-apps: $app compiles ($(($(date +%s) - started)) s)"
   else
     echo "compile-apps: $app: kotlinc rejects its generated Kotlin (above)" >&2

@@ -657,6 +657,7 @@
   "onPlayerAction": ["value: (Int) -> Void"],
   "playerShelf": ["content"],
   "skipRanges": ["value: [VideoSkipRange]"],
+  "hoverPreview": ["delay: Double"],
   "playerAuthorCard": ["content"],
   "characters": ["value"],
   "onComplete": ["value: (String) -> Void"],

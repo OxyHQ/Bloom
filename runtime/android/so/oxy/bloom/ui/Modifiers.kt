@@ -546,7 +546,8 @@ fun Modifier.bloomAspectRatio(ratio: Double): Modifier =
  * …"), Android's nearest to React Native's `accessibilityHint`.
  * The press lights the view with Bloom's state layer ([BloomStateLayer], `docs/interaction-states.mdx`): the wash under a mouse, the
  * pressed wash while a finger is down, in `stateShape` (the view's corner, which the compiler passes). `states = false`
- * (`.interactionStates(false)`) draws none; a `.pressFade(…)` is the press's own look, so it keeps the hover alone. A press on a control
+ * (`.interactionStates(false)`), a tab (`.role(.tab)`, the compiler passes `states = false`) and a `.pressFade(…)` (the fade is its
+ * feedback) draw none. A press on a control
  * inside the view is the control's (Compose's nested press), and the view does not light.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -561,9 +562,10 @@ fun Modifier.bloomOnPress(
   stateShape: Shape = androidx.compose.ui.graphics.RectangleShape,
 ): Modifier = if (action == null && onLongPress == null && onDoubleTap == null && onDoubleTapAt == null) this else composed {
   val tick = rememberLongPressTick()
-  val layer = if (states) {
+  // `.pressFade(…)` is TouchableOpacity: the fade is its whole feedback, no layer.
+  val layer = if (states && pressFade == null) {
     val wash = Colors.foreground
-    remember(wash, pressFade == null, stateShape) { BloomStateLayer(wash, pressed = pressFade == null, shape = stateShape) }
+    remember(wash, stateShape) { BloomStateLayer(wash, pressed = true, shape = stateShape) }
   } else null
   // `.pressFade(…)`: React Native's TouchableOpacity, the view at that opacity while pressed (in
   // 150 ms, back in 250 ms).

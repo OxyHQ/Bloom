@@ -236,67 +236,77 @@
   pointer-events: none;
 }
 /* Interaction states (`docs/interaction-states.mdx`): every pressable surface (a view with `.onPress`, a list row, a link's view, a
-   `NavigationLink`'s, a tab, a composer's suggestion, a `.hoverHighlight()` stack) is lit by one layer of the text colour in scope over what it is, in its own
-   shape (its corner, concentric where it sits), never a shadow: the wash under a mouse (`--wash`, `spec.glass.wash`), a stronger one
-   while it is pressed (`--wash-pressed`), eased on the motion tokens (`--motion-fade`, a press `--motion-press`). The layer is the
-   view's background image, over its own fill and under its content; a material or a glass view, whose fill is its `::before`, takes
-   it there. A control inside it (a row's Follow button, its ⋯, an avatar's link) shows its own state and the view stays as it is, as a
-   press on it is the control's (`inner-press.ts`). A finger hovers nothing (`hover: hover`); the keyboard's ring is the outline below.
-   `.interactionStates(false)` takes the layer away (a media tile with its own preview), never the ring; `.pressFade()` is a press of
-   its own (the view fades), so it keeps the hover alone. Buttons, menus, a select's options and fields draw their own states. */
+   `NavigationLink`'s, a plain button, a composer's suggestion, a `.hoverHighlight()` stack) is lit by one layer over what it is, in
+   its own shape: the layer is the view's background image (its `::before` on a material or a glass view, `border-radius: inherit`),
+   so it has the view's own corner and bounds by construction, never a shadow. Its tone is the surface's (`--bl-hover`, `--bl-pressed`,
+   set by the kind of surface: a list row its selected fill, a sidebar row the popover, a plain button its ink at 13%, as the original
+   kit's), or the theme's wash (`--wash`, `--wash-pressed`); it eases on the motion tokens. A tab takes none (its selection is its
+   state; the owner's rule), nor a picture (an avatar: the picture covers it and its box is not its disc). A control inside a surface
+   (a row's Follow button, its ⋯, an avatar or a name that opens a profile) shows its own state and the surface stays as it is, as a
+   press on it is the control's (`inner-press.ts`). A finger hovers nothing (`hover: hover`); the keyboard's ring is the outline above.
+   `.interactionStates(false)` takes the layer away (a media tile with its own preview), never the ring; `.pressFade()` is React
+   Native's `TouchableOpacity`, whose feedback is the fade alone (the original's trend rows), so it takes no layer. Glass buttons, menus, a select's options and fields draw their own states. */
+@property --bl-hover {
+  syntax: "*";
+  inherits: false;
+}
+@property --bl-pressed {
+  syntax: "*";
+  inherits: false;
+}
 @property --bl-state {
   syntax: "<color>";
   inherits: false;
   initial-value: transparent;
 }
 :is(
-  .bl-pressable:not(.bl-text),
+  .bl-pressable:not(.bl-text, .bl-avatar, .bl-fade, [role="tab"]),
   .bl-li-pressable,
   .bl-hover-wash,
   .bl-hover-wash-driven,
-  .bl-tabitem,
   .bl-composer-suggestion,
-  .bl-link[href] > :not(.bl-text),
-  .bl-nav-link > :not(.bl-text)
+  .bl-button-plain,
+  .bl-link[href] > :not(.bl-text, .bl-avatar, [role="tab"]),
+  .bl-nav-link > :not(.bl-text, .bl-avatar, [role="tab"])
 ):not(.bl-no-states) {
   background-image: linear-gradient(var(--bl-state), var(--bl-state));
 }
 :is(.bl-material, .bl-glass):is(
-  .bl-pressable:not(.bl-text),
+  .bl-pressable:not(.bl-text, .bl-avatar, .bl-fade, [role="tab"]),
   .bl-li-pressable,
   .bl-hover-wash,
   .bl-hover-wash-driven,
-  .bl-tabitem,
   .bl-composer-suggestion,
-  .bl-link[href] > :not(.bl-text),
-  .bl-nav-link > :not(.bl-text)
+  .bl-button-plain,
+  .bl-link[href] > :not(.bl-text, .bl-avatar, [role="tab"]),
+  .bl-nav-link > :not(.bl-text, .bl-avatar, [role="tab"])
 ):not(.bl-no-states)::before {
   --bl-state: inherit;
   background-image: linear-gradient(var(--bl-state), var(--bl-state));
 }
 /* No specificity of its own: a view whose own rule eases something else keeps it (its state then changes at once). */
 :where(
-  .bl-pressable:not(.bl-text),
+  .bl-pressable:not(.bl-text, .bl-avatar, .bl-fade, [role="tab"]),
   .bl-li-pressable,
   .bl-hover-wash,
   .bl-hover-wash-driven,
-  .bl-tabitem,
   .bl-composer-suggestion,
-  .bl-link[href] > :not(.bl-text),
-  .bl-nav-link > :not(.bl-text)
+  .bl-button-plain,
+  .bl-link[href] > :not(.bl-text, .bl-avatar, [role="tab"]),
+  .bl-nav-link > :not(.bl-text, .bl-avatar, [role="tab"])
 ) {
   transition: --bl-state var(--motion-fade);
 }
 @media (hover: hover) {
   :is(
-    .bl-pressable:not(.bl-text),
+    .bl-pressable:not(.bl-text, .bl-avatar, .bl-fade, [role="tab"]),
     .bl-li-pressable,
     .bl-hover-wash,
     .bl-hover-wash-driven,
-    .bl-tabitem,
     .bl-composer-suggestion,
-    .bl-link[href] > :not(.bl-text),
-    .bl-nav-link > :not(.bl-text)
+    .bl-button-plain,
+    .bl-link[href] > :not(.bl-text, .bl-avatar, [role="tab"]),
+    .bl-nav-link > :not(.bl-text, .bl-avatar, [role="tab"])
   ):hover:not(
     [aria-disabled="true"],
     :has(
@@ -316,25 +326,27 @@
           [role="switch"],
           [role="tab"],
           [role="option"],
-          [role="slider"]
+          [role="slider"],
+          .bl-pressable,
+          .bl-li-pressable
         ):hover
     )
   ) {
-    --bl-state: var(--wash);
+    --bl-state: var(--bl-hover, var(--wash));
   }
 }
 .bl-hover-wash-driven[data-bl-washed] {
-  --bl-state: var(--wash);
+  --bl-state: var(--bl-hover, var(--wash));
 }
 :is(
-  .bl-pressable:not(.bl-text),
+  .bl-pressable:not(.bl-text, .bl-avatar, .bl-fade, [role="tab"]),
   .bl-li-pressable,
   .bl-hover-wash,
   .bl-hover-wash-driven,
-  .bl-tabitem,
   .bl-composer-suggestion,
-  .bl-link[href] > :not(.bl-text),
-  .bl-nav-link > :not(.bl-text)
+  .bl-button-plain,
+  .bl-link[href] > :not(.bl-text, .bl-avatar, [role="tab"]),
+  .bl-nav-link > :not(.bl-text, .bl-avatar, [role="tab"])
 ):not(.bl-fade):active:not(
   [aria-disabled="true"],
   :has(
@@ -354,37 +366,55 @@
         [role="switch"],
         [role="tab"],
         [role="option"],
-        [role="slider"]
+        [role="slider"],
+        .bl-pressable,
+        .bl-li-pressable
       ):active
   )
 ) {
-  --bl-state: var(--wash-pressed);
+  --bl-state: var(--bl-pressed, var(--wash-pressed));
 }
 :where(
-  .bl-pressable:not(.bl-text),
+  .bl-pressable:not(.bl-text, .bl-avatar, .bl-fade, [role="tab"]),
   .bl-li-pressable,
   .bl-hover-wash,
   .bl-hover-wash-driven,
-  .bl-tabitem,
   .bl-composer-suggestion,
-  .bl-link[href] > :not(.bl-text),
-  .bl-nav-link > :not(.bl-text)
+  .bl-button-plain,
+  .bl-link[href] > :not(.bl-text, .bl-avatar, [role="tab"]),
+  .bl-nav-link > :not(.bl-text, .bl-avatar, [role="tab"])
 ):active {
   transition: --bl-state var(--motion-press);
 }
 @media (prefers-reduced-motion: reduce) {
   :where(
-    .bl-pressable:not(.bl-text),
+    .bl-pressable:not(.bl-text, .bl-avatar, .bl-fade, [role="tab"]),
     .bl-li-pressable,
     .bl-hover-wash,
     .bl-hover-wash-driven,
-    .bl-tabitem,
     .bl-composer-suggestion,
-    .bl-link[href] > :not(.bl-text),
-    .bl-nav-link > :not(.bl-text)
+    .bl-button-plain,
+    .bl-link[href] > :not(.bl-text, .bl-avatar, [role="tab"]),
+    .bl-nav-link > :not(.bl-text, .bl-avatar, [role="tab"])
   ) {
     transition: none;
   }
+}
+/* The surfaces whose hover the original kit drew in a tone of their own (`--bl-hover`, `--bl-pressed`): a plain button, its ink at 13%
+   (`Button.tsx`'s plain hover, in the tone's colour); a list row, its selected fill (`list-style.ts`). */
+.bl-button-plain {
+  --bl-hover: color-mix(in srgb, currentColor 13%, transparent);
+  --bl-pressed: color-mix(in srgb, currentColor 20%, transparent);
+}
+/* An engagement action (`ActionBar`'s like, repost…) is lit in its tone, the colour it takes when on (`--bl-action-tone`, `actions.ts`):
+   the original's like turns red under the pointer. */
+.bl-action {
+  --bl-hover: color-mix(in srgb, var(--bl-action-tone, currentColor) 13%, transparent);
+  --bl-pressed: color-mix(in srgb, var(--bl-action-tone, currentColor) 20%, transparent);
+}
+.bl-li-pressable {
+  --bl-hover: var(--bl-li-selected);
+  --bl-pressed: color-mix(in srgb, var(--bl-li-selected), var(--foreground) 6%);
 }
 /* A tab and a suggestion row are buttons with no ring of their own: the ring inside their edge, where a scroller does not cut it. */
 :is(.bl-tabitem, .bl-composer-suggestion):focus-visible {
@@ -7684,6 +7714,14 @@ html.bl-root-chat > body {
     border-color 150ms ease,
     box-shadow 150ms ease,
     --bl-state var(--motion-fade);
+}
+/* A row's hover is the popover fill, the original's (`backgroundTertiary`), on the shared layer; the chosen row keeps its own fill. */
+[data-bl-id="sidebar-item"] {
+  --bl-hover: var(--popover);
+  --bl-pressed: color-mix(in srgb, var(--popover), var(--foreground) 6%);
+}
+[data-bl-id="sidebar-item"][aria-selected="true"] {
+  --bl-hover: transparent;
 }
 [data-bl-id="sidebar-item"]:focus-visible,
 [data-bl-id="sidebar-logo"]:focus-visible,
