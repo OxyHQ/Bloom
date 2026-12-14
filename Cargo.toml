@@ -41,8 +41,12 @@ png = "=0.18.1"
 # opt-level 2 and their dependencies at 3. Unoptimized, a cold `bloom check` of Gemies took 73 s and `bloom build web` of
 # Mention 55 s; optimized, 19 s and 14 s. A dependency is built once; an edit of the compiler relinks in about 3 s either
 # way, and a cold build takes 54 s instead of 27. The release (CI's binaries) adds LTO and one codegen unit.
+# Debug info is line tables only: a panic's backtrace keeps its files and lines, and a target directory drops from about
+# 70 GB with full debug info (one per worktree filled a 1 TB disk); at opt-level 2 a debugger shows few locals anyway.
+# The test profile inherits it. CI sets none (`CARGO_PROFILE_*_DEBUG: '0'`).
 [profile.dev]
 opt-level = 2
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 3
