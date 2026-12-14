@@ -2014,7 +2014,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 /*end*/
 
 /*needs:data-sticky*/[data-sticky=top]{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));z-index:1}
-[data-sticky=bottom]{position:sticky;bottom:var(--bl-chrome-bottom, var(--bl-frame-bottom, 0px))}
+[data-sticky=bottom]{position:sticky;bottom:var(--bl-chrome-bottom, var(--bl-frame-bottom, 0px));z-index:1}
 .bl-top-toolbar-viewport [data-sticky=top]{background-color:var(--bloom-surface, var(--background))}
 /*end*/
 .bl-overlaid{display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);flex:0 0 auto;min-height:0;min-width:0;box-sizing:border-box}

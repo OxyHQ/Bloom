@@ -1,0 +1,17 @@
+// "Scan to get the app" on a native app: nothing, since the reader already has the app. `GetTheAppQR.web.bloom` is the web's card.
+
+/// "Scan to get the app" (`GetTheAppQR.web.bloom`): nothing on a native app.
+public struct GetTheAppQR: View {
+  /// The app's one smart link (Mention's `https://mention.org/app`): it sends a phone to its store, and anything else to the app's page.
+  public let link: String
+  /// The words above the card.
+  public var label: String = "Scan to get the app"
+  /// The words under the code in the dialog, and the card's and the dialog's name.
+  public var title: String = "Get the app"
+  /// Only from `lg` (1024): an app whose main panel holds its own call to action at its foot below that keeps the corner free there.
+  public var wideOnly: Bool = false
+
+  public var body: some View {
+    VStack(spacing: .none) {}
+  }
+}

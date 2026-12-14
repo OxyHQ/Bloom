@@ -1,0 +1,22 @@
+import GetTheApp
+
+test("the card and its code grow with the window in four steps, 24 then 32 from its edges") {
+  #expect(getTheAppSize({ width in width <= 800.0 }) == GetTheAppSize(card: 120.0, code: 86.0, edge: 24.0))
+  #expect(getTheAppSize({ width in width <= 1000.0 }) == GetTheAppSize(card: 140.0, code: 106.0, edge: 24.0))
+  #expect(getTheAppSize({ width in width <= 1150.0 }) == GetTheAppSize(card: 157.0, code: 123.0, edge: 32.0))
+  #expect(getTheAppSize({ _ in true }) == GetTheAppSize(card: 174.0, code: 141.0, edge: 32.0))
+}
+
+test("the corner's room is the widest window's: its edge and the card, the label over the code") {
+  #expect(getTheAppRoom() == 225.0)
+}
+
+test("the dialog's code is drawn on a card with room around it") {
+  #expect(GET_THE_APP_DIALOG_CARD > GET_THE_APP_DIALOG_CODE)
+}
+
+test("the smart link encodes as a small code the cards draw in dots") {
+  let code = QRCode.encode("https://mention.org/app", correction: .medium)
+  #expect(code != none)
+  #expect((code?.size ?? 0) <= 29)
+}

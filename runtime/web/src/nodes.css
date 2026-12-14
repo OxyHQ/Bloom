@@ -5025,7 +5025,9 @@ html.bl-root-chat > body {
 /* Held at the toolbar's foot (`--bl-chrome-top`) in whatever scrolls the screen: ONE rule for what the list pins (`.stickyIndices`) and what a view pins (`.sticky(.top)`, `.sticky(.bottom)`), the same in the document and in
    a panel. A view pinned at the top of a screen's content is the screen's strip under its toolbar: it is drawn on the surface unless it says otherwise, so the rows that scroll
    under it never show through, and the toolbar becomes that surface when they meet (`dock.ts`). A sticky view outside a screen's content (a column of the shell) is not painted.
-   Kept for every page that sets `data-sticky` (`.sticky()`, a list's pins), not only one with a dock mark: the shell's sticky side columns scrolled away with the page without it. */
+   Kept for every page that sets `data-sticky` (`.sticky()`, a list's pins), not only one with a dock mark: the shell's sticky side columns scrolled away with the page without it.
+   Held at either edge it is over what scrolls past it, at one level for both edges: a view held at the foot (AppShell's corner, its media dock) is over a sticky column beside it
+   by order, never under it (the corner's card was drawn under the right rail's widgets while the foot's level was the page's own). */
 [data-sticky="top"] {
   position: sticky;
   top: var(--bl-chrome-top, var(--bl-frame-top, 0px));
@@ -5034,6 +5036,7 @@ html.bl-root-chat > body {
 [data-sticky="bottom"] {
   position: sticky;
   bottom: var(--bl-chrome-bottom, var(--bl-frame-bottom, 0px));
+  z-index: 1;
 }
 .bl-top-toolbar-viewport [data-sticky="top"] {
   background-color: var(--bloom-surface, var(--background));

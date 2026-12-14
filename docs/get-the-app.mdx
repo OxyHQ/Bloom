@@ -1,0 +1,38 @@
+---
+title: GetTheAppQR
+description: BloomUI's "Scan to get the app" — the QR of an app's one smart link in the shell's corner of a wide web page, a press opening it large in a dialog; nothing on the native apps.
+order: 99
+---
+
+# GetTheAppQR
+
+`GetTheAppQR` (`ui/Sources/GetTheApp`, `import GetTheApp`) shows a reader on a computer the code to open the app on their phone: one card
+in the window's bottom-trailing corner with "Scan to get the app" over a QR of the app's smart link. It goes in `AppShell`'s `corner` slot,
+which holds it at the window's foot over the page with flow alone (no fixed box, offset or z-index, see
+[screen and chrome](dom-web-app/screen-and-chrome.md)).
+
+```swift
+import AppShell
+import GetTheApp
+
+AppShell(
+  // …
+  corner: GetTheAppQR(link: "https://mention.org/app", label: "Scan to get the app", title: "Get the app"),
+  cornerRoom: getTheAppRoom(),
+)
+```
+
+- **Where.** The web from `md` (768); a phone, a narrow window and the native apps (`GetTheAppQR.bloom`, which draws nothing) have none.
+  `wideOnly: true` shows it from `lg` (1024) only, for an app whose main panel holds its own call to action at its foot below that (Mention's
+  sign-in band). Which pages show it is the app's: give the corner a view that draws the card only then (Mention: a signed-out reader).
+- **What.** One `Card` (the theme's raised fill, a hairline, 16 round, no lift) with `label` over the code. It grows with the window in four
+  steps (`getTheAppSize`): 120, 140, 157 and 174 wide with a code of 86, 106, 123 and 141, from 768, 956, 1100 and 1200, 24 from the window's
+  edges and 32 from 1100. The code is the standard library's `QRCodeView` in the `dots` style: round dots and rounded finders in the theme's
+  text colour on the card, light on dark in dark mode.
+- **A press** opens a `Dialog` over Bloom's frosted backdrop with the code at 244 (`GET_THE_APP_DIALOG_CODE`) on a card of its own and
+  `title` under it; its close, Escape or a press on the backdrop closes it. The card grows to 1.07 under the pointer and gives to 0.93 under
+  the press (CSS variants).
+- **The context column.** `cornerRoom` is the room the corner takes up from the window's foot; `getTheAppRoom()` is the widest window's.
+  The shell keeps it under the context column, so the column's last row (a footer) ends above the card when the page has scrolled to its end.
+- **The link** is the app's, one address with no query: it decides on the server where a phone goes (Mention's `/app`: Play for Android, the
+  web's home for anything else), so the card never changes when a store does.
