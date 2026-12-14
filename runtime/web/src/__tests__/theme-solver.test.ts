@@ -170,3 +170,58 @@ it('takes several palettes at once', () => {
   ])
     expect(view.hasAttribute('data-bloom-colour-pending')).toBe(false);
 });
+
+it("keeps the shell and the page in the colour they wear while a screen's claim is solved, never hiding them", async () => {
+  jest.doMock('../baked-palette', () => ({ BAKED_PALETTE: data('blue') }));
+  load();
+  const { root } = require('../reactive') as typeof import('../reactive');
+  const app = api.m$colorPreset(api.VStack(api.Text('shell')), 'blue') as HTMLElement;
+  document.getElementById('root')?.appendChild(app);
+  const own = app.getAttribute('data-bloom-scope');
+  const host = document.createElement('div');
+  host.className = 'bl-top-toolbar-screen';
+  app.appendChild(host);
+  await settle();
+  // Every time the shell or the page is hidden for a colour being solved: a profile opened before the solver came blanked the whole page.
+  const hidden: string[] = [];
+  const watcher = new MutationObserver((records) => {
+    for (const r of records)
+      if ((r.target as Element).hasAttribute('data-bloom-colour-pending'))
+        hidden.push((r.target as Element).tagName);
+  });
+  for (const target of [app, document.documentElement])
+    watcher.observe(target, { attributes: true, attributeFilter: ['data-bloom-colour-pending'] });
+  const screen = document.createElement('div');
+  root(() => {
+    host.appendChild(screen);
+    screen.appendChild(api.m$seed(api.Text('profile'), '#ff5500'));
+  });
+  expect(app.getAttribute('data-bloom-scope')).toBe(own);
+  await settle();
+  await settle();
+  watcher.disconnect();
+  expect(hidden).toEqual([]);
+  // The solver came: the shell and the page wear the screen's colour.
+  expect(app.getAttribute('data-bloom-scope')).not.toBe(own);
+  expect(document.documentElement.getAttribute('data-bloom-scope')).toBe(
+    app.getAttribute('data-bloom-scope'),
+  );
+});
+
+it("asks for the solver at the reader's first press, before the first screen has settled", async () => {
+  jest.doMock('../baked-palette', () => ({ BAKED_PALETTE: data('blue') }));
+  jest.doMock('../route-views', () => ({
+    ...jest.requireActual('../route-views'),
+    // A first screen that does not settle (a feed whose video keeps loading).
+    afterFirstScreen: () => {},
+  }));
+  load();
+  api.m$colorPreset(api.VStack(api.Text('shell')), 'blue');
+  document.dispatchEvent(new Event('pointerdown'));
+  await settle();
+  await settle();
+  // The person a press opens is drawn in their colour at once.
+  const profile = api.m$seed(api.VStack(api.Text('profile')), '#ff5500');
+  expect(profile.hasAttribute('data-bloom-colour-pending')).toBe(false);
+  expect(profile.getAttribute('data-bloom-scope')).toMatch(/^scope-/);
+});

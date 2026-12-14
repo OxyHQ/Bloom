@@ -271,11 +271,24 @@ export function themeReady(): Promise<void> {
 }
 
 let prefetching = false;
-/** A page that names colours may name another later (a profile's colour): the solver is asked for once the first screen has settled. */
+/**
+ * A page that names colours may name another later (a profile's colour): the solver is asked for once the first screen has settled, or at the
+ * reader's first press or key, whichever comes first. A press is what opens a screen of another colour (a person from a post), and the first
+ * screen of a page whose feed plays a video may not settle for seconds: the profile opened then would wait for the solver.
+ */
 function prefetchSolver(): void {
   if (prefetching || solver) return;
   prefetching = true;
   afterFirstScreen(() => void loadSolver());
+  const doc = globalThis.document;
+  if (!doc) return;
+  const press = () => {
+    doc.removeEventListener('pointerdown', press, true);
+    doc.removeEventListener('keydown', press, true);
+    void loadSolver();
+  };
+  doc.addEventListener('pointerdown', press, true);
+  doc.addEventListener('keydown', press, true);
 }
 
 /**
@@ -610,9 +623,12 @@ function applyColour(target: HTMLElement): void {
   const stack = claimsOn.get(target);
   const own = stack?.length ? stack[stack.length - 1] : ownColour.get(target);
   const recipe = effective(target, own);
-  // A colour still being solved: the view is not shown until it is, and is drawn in it then.
-  if (awaitsSolver(recipe, redraw(target))) target.setAttribute('data-bloom-colour-pending', '');
-  else {
+  // A colour still being solved: the view is not shown until it is, and is drawn in it then. A screen's claim laid on this view (its panel,
+  // the shell, the page) is not the view's own: the view keeps the colour it wears until the claim's palette is there, never hidden, which
+  // for a claim on the page hid the whole page (a profile opened before the solver came blanked the app for the time it took to load).
+  if (awaitsSolver(recipe, redraw(target))) {
+    if (!stack?.length) target.setAttribute('data-bloom-colour-pending', '');
+  } else {
     target.removeAttribute('data-bloom-colour-pending');
     const palette = recipe && paletteOf(recipe);
     if (recipe && palette) target.setAttribute('data-bloom-scope', scopeOf(recipe, palette));
