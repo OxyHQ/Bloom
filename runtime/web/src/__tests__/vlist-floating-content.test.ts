@@ -5,7 +5,16 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { m$floatingContent, m$stickyIndices, mount, Text, VirtualList } from '../index';
+import {
+  $signal,
+  $switch,
+  m$floatingContent,
+  m$floatingContentAnchor,
+  m$stickyIndices,
+  mount,
+  Text,
+  VirtualList,
+} from '../index';
 import { STYLESHEET } from '../styles.generated';
 import { parseSheet, resolve } from './cascade';
 
@@ -39,8 +48,10 @@ describe('VirtualList(…).floatingContent', () => {
     expect(floating.hidden).toBe(false);
     expect(floating.textContent).toBe('3 new posts');
     // Before the rows, after the header; the rows are the body's alone.
+    // The rail a row's `.floatingContentAnchor()` uses goes before the line; the stylesheet shows it only where a row says so.
     expect([...list.children].map((c) => c.className)).toEqual([
       'bl-vlist-header',
+      'bl-vlist-rail',
       'bl-vlist-floating',
       'bl-vlist-body',
       'bl-vlist-empty',
@@ -146,7 +157,7 @@ describe('VirtualList(…).floatingContent', () => {
     expect(list.hasAttribute('data-pins')).toBe(true);
     // The strip names itself the anchor, scoped to its own list (another list's strip is never this pill's).
     expect(resolve(anchored, strip, 'anchor-name')).toBe('--bl-vlist-pin');
-    expect(resolve(anchored, list, 'anchor-scope')).toBe('--bl-vlist-pin');
+    expect(resolve(anchored, list, 'anchor-scope')).toContain('--bl-vlist-pin');
     // The line is placed at the strip's bottom edge, as wide as it: under it where it sits in the flow, under it once it is stuck.
     expect(resolve(anchored, floating, 'position')).toBe('absolute');
     expect(resolve(anchored, floating, 'position-anchor')).toBe('--bl-vlist-pin');
@@ -185,5 +196,161 @@ describe('VirtualList(…).floatingContent', () => {
       'var(--bl-chrome-top, var(--bl-frame-top, 0px))',
     );
     pinned.dispose();
+  });
+});
+
+// Home: the stories above, the feed tabs pinned (row 0), the "What's new?" composer under them (row 1, `.floatingContentAnchor()`), then the posts.
+describe('VirtualList(…).floatingContent under a row that is top chrome (`.floatingContentAnchor()`)', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+  const anchored = parseSheet(STYLESHEET, { supports: () => true, media: () => false });
+  const home = async (pins: number[] | null, composer = true) => {
+    const host = document.createElement('div');
+    host.className = 'bl-top-toolbar-viewport';
+    document.body.append(host);
+    const dispose = mount(
+      () =>
+        m$floatingContent(
+          m$stickyIndices(
+            VirtualList(['tabs', 'composer', 'a', 'b'], ({ item }) =>
+              item === 'composer' && composer ? m$floatingContentAnchor(Text(item)) : Text(item),
+            ),
+            pins,
+          ),
+          Text('3 new posts'),
+        ),
+      host,
+    );
+    await flush();
+    await flush();
+    const list = host.querySelector('.bl-vlist') as HTMLElement;
+    const slot = (text: string) =>
+      [...list.querySelectorAll('.bl-vlist-row')].find(
+        (r) => r.textContent === text,
+      ) as HTMLElement;
+    return {
+      list,
+      rail: list.querySelector(':scope > .bl-vlist-rail') as HTMLElement,
+      line: list.querySelector(':scope > .bl-vlist-rail > .bl-vlist-line') as HTMLElement,
+      floating: list.querySelector(':scope > .bl-vlist-floating') as HTMLElement,
+      slot,
+      dispose,
+    };
+  };
+
+  it('the view says so with one attribute, and its row is the list’s chrome anchor', async () => {
+    const { slot, dispose } = await home([0]);
+    expect(slot('composer').querySelector('[data-floating-anchor]')).not.toBeNull();
+    // The runtime marks the row and the list once the view is in its row: facts it has, no `:has()` over the rows (`marks.ts`).
+    expect(slot('composer').hasAttribute('data-chrome')).toBe(true);
+    expect(slot('a').hasAttribute('data-chrome')).toBe(false);
+    expect(slot('composer').closest('.bl-vlist')?.hasAttribute('data-chrome')).toBe(true);
+    expect(resolve(anchored, slot('composer'), 'anchor-name')).toBe('--bl-vlist-anchor');
+    // The other rows are not.
+    expect(resolve(anchored, slot('a'), 'anchor-name')).toBeUndefined();
+    dispose();
+  });
+
+  it('while the composer is on screen the pill is under it: the rail starts the pinned row’s height above the composer’s foot, its line sticky at the chrome’s foot', async () => {
+    const { list, rail, line, floating, dispose } = await home([0]);
+    // The list holds the rail, so it scrolls with the rows wherever they scroll.
+    expect(resolve(anchored, list, 'position')).toBe('relative');
+    expect(resolve(anchored, list, 'anchor-scope')).toBe(
+      '--bl-vlist-pin,--bl-vlist-anchor,--bl-vlist-body,--bl-vlist-line',
+    );
+    expect(resolve(anchored, rail, 'display')).toBe('block');
+    expect(resolve(anchored, rail, 'position')).toBe('absolute');
+    expect(resolve(anchored, rail, 'position-anchor')).toBe('--bl-vlist-anchor');
+    expect(resolve(anchored, rail, 'top')).toBe(
+      'calc(anchor(bottom) - anchor-size(--bl-vlist-pin height,0px))',
+    );
+    expect(resolve(anchored, rail, 'bottom')).toBe('anchor(--bl-vlist-body bottom)');
+    expect(resolve(anchored, rail, 'pointer-events')).toBe('none');
+    expect(resolve(anchored, line, 'position')).toBe('sticky');
+    expect(resolve(anchored, line, 'top')).toBe('var(--bl-chrome-top, var(--bl-frame-top, 0px))');
+    expect(resolve(anchored, line, 'height')).toBe('0');
+    expect(resolve(anchored, line, 'anchor-name')).toBe('--bl-vlist-line');
+    // The pill's line hangs the pinned row's height under the sticky line: at the composer's foot while it is below the stuck tabs.
+    expect(resolve(anchored, floating, 'position')).toBe('absolute');
+    expect(resolve(anchored, floating, 'position-anchor')).toBe('--bl-vlist-line');
+    expect(resolve(anchored, floating, 'top')).toBe(
+      'calc(anchor(top) + anchor-size(--bl-vlist-pin height,0px))',
+    );
+    expect(resolve(anchored, floating, 'left')).toBe('anchor(left)');
+    expect(resolve(anchored, floating, 'right')).toBe('anchor(right)');
+    // Nothing measured: no script's number anywhere.
+    for (const node of [list, rail, line, floating]) expect(node.style.cssText).toBe('');
+    dispose();
+  });
+
+  it('once the composer has scrolled away the pill is under the stuck tabs: the same sticky line, held at the chrome’s foot, plus the tabs’ height', () => {
+    // max(composer's foot, chrome's foot + tabs' height): the line's place on screen is max(composer's foot − tabs' height, chrome's foot), the pill the tabs' height under it.
+    const place = (composerFoot: number, chromeFoot: number, tabs: number) =>
+      Math.max(composerFoot - tabs, chromeFoot) + tabs;
+    // At the top: the composer under the tabs (the toolbar's foot at 56, the tabs 38, the composer's foot at 56 + 120 + 38 + 80).
+    expect(place(294, 56, 38)).toBe(294);
+    // Scrolled until the tabs stick and the composer's foot is still below them.
+    expect(place(130, 56, 38)).toBe(130);
+    // The composer gone up under the tabs, and long gone.
+    expect(place(80, 56, 38)).toBe(94);
+    expect(place(-900, 56, 38)).toBe(94);
+  });
+
+  it('with no pinned row the pill is under the composer, then at the chrome’s foot', async () => {
+    const { floating, rail, dispose } = await home(null);
+    expect(resolve(anchored, floating, 'position-anchor')).toBe('--bl-vlist-line');
+    // The pinned row's height falls back to 0.
+    expect(resolve(anchored, rail, 'top')).toContain('anchor-size(--bl-vlist-pin height,0px)');
+    dispose();
+  });
+
+  it('a list with no such row, or a browser without anchor-size() in insets, keeps the pinned row’s rule and shows no rail', async () => {
+    const plain = await home([0], false);
+    expect(plain.list.hasAttribute('data-chrome')).toBe(false);
+    expect(resolve(anchored, plain.rail, 'display')).toBe('none');
+    expect(resolve(anchored, plain.list, 'position')).toBeUndefined();
+    expect(resolve(anchored, plain.floating, 'position-anchor')).toBe('--bl-vlist-pin');
+    expect(resolve(anchored, plain.floating, 'top')).toBe('anchor(bottom)');
+    plain.dispose();
+    const older = parseSheet(STYLESHEET, {
+      supports: (condition) => !condition.includes('anchor-size'),
+      media: () => false,
+    });
+    const home2 = await home([0]);
+    expect(resolve(older, home2.rail, 'display')).toBe('none');
+    expect(resolve(older, home2.floating, 'position-anchor')).toBe('--bl-vlist-pin');
+    home2.dispose();
+  });
+
+  it('the list stops saying so once the view is gone', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const [shown, setShown] = $signal(true);
+    const dispose = mount(
+      () =>
+        m$floatingContent(
+          VirtualList(['composer', 'a'], ({ item }) =>
+            item === 'composer'
+              ? $switch(
+                  () => (shown() ? 0 : 1),
+                  [() => m$floatingContentAnchor(Text(item)), () => Text('signed out')],
+                )
+              : Text(item),
+          ),
+          Text('3 new posts'),
+        ),
+      host,
+    );
+    // A branch's arm is put in its row a microtask after it is built: the mark follows it.
+    for (let i = 0; i < 4; i++) await flush();
+    const list = host.querySelector('.bl-vlist') as HTMLElement;
+    expect(list.hasAttribute('data-chrome')).toBe(true);
+    setShown(false);
+    await flush();
+    await flush();
+    expect(list.hasAttribute('data-chrome')).toBe(false);
+    expect(list.querySelector('.bl-vlist-row[data-chrome]')).toBeNull();
+    dispose();
   });
 });

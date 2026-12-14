@@ -1,0 +1,50 @@
+import Bloom
+import AppShell
+
+/// Mention's Home: the stories above, the feed tabs pinned under the screen's top toolbar (`.stickyIndices([0])`), the "What's new?" composer under them
+/// saying it is top chrome for the list's floating view (`.floatingContentAnchor()`), then the posts, and an "N new posts" pill over the rows (`.floatingContent`).
+struct Home: View {
+  let rows: [String] = ["Tabs", "Composer"] + (0..<80).map { "Post \($0)" }
+
+  var body: some View {
+    VirtualList(rows, { row in
+      if row.item == "Tabs" {
+        HStack(spacing: .lg) {
+          Text("For you")
+          Text("Following")
+        }
+        .padding(.md)
+        .frame(width: .full)
+        .background(.surface)
+      } else if row.item == "Composer" {
+        VStack(spacing: .none) {
+          Text("What's new?").frame(width: .full, height: "56").background(.surface).corner(.full)
+        }
+        .padding(.md)
+        .floatingContentAnchor()
+      } else {
+        Text(row.item).frame(width: .full, height: .xl)
+      }
+    })
+    .stickyIndices([0])
+    .headerContent(VStack(spacing: .md) {
+      Text("Stories").frame(width: .full, height: .xl).background(.primary)
+      Text("Stories two").frame(width: .full, height: .xl)
+    })
+    .floatingContent(Text("3 new posts").padding(.sm).background(.primary))
+    .topToolbar(TopToolbar("Home"))
+  }
+}
+
+public struct App: View {
+  @State private var open = false
+  public var body: some View {
+    AppShell(
+      style: .centered,
+      presentation: .framed,
+      sidebar: VStack(spacing: .sm) { Text("Nav one") }.padding(.md),
+      main: Home(),
+      drawerOpen: $open
+    )
+  }
+}

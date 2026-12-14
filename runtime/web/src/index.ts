@@ -228,7 +228,7 @@ export { SubscriptionPlans } from './subscription-plans';
 export { AgentAvatarSelection } from './agent-avatar-selection';
 export { ImageMessage, MessageBubble, TypingBubble } from './chat';
 export { InlineMarkdown, Markdown } from './markdown';
-export { VirtualList } from './list';
+export { m$floatingContentAnchor, VirtualList } from './list';
 export { Observable } from './observable';
 export {
   $derive,

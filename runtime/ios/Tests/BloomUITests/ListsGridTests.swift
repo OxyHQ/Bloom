@@ -93,6 +93,18 @@ import Bloom
     }
   }
 
+  /// `.floatingContentAnchor()`: with a composer under the strip (38 high; the composer 80), the view is under the composer while it is
+  /// on screen and under the stuck strip once the composer has gone up under it; the cases Android's FloatingLineConformance holds.
+  @Test func floatingLineHangsUnderTheChromeAnchor() {
+    #expect(bloomFloatingLineTop(pinnedOffset: 120, pinnedSize: 38, anchorOffset: 158, anchorSize: 80) == 238)
+    #expect(bloomFloatingLineTop(pinnedOffset: 0, pinnedSize: 38, anchorOffset: 60, anchorSize: 80) == 140)
+    #expect(bloomFloatingLineTop(pinnedOffset: 0, pinnedSize: 38, anchorOffset: -20, anchorSize: 80) == 60)
+    #expect(bloomFloatingLineTop(pinnedOffset: 0, pinnedSize: 38, anchorOffset: -60, anchorSize: 80) == 38)
+    #expect(bloomFloatingLineTop(pinnedOffset: 0, pinnedSize: 38, anchorOffset: nil, anchorSize: 0) == 38)
+    #expect(bloomFloatingLineTop(pinnedOffset: nil, pinnedSize: 0, anchorOffset: 40, anchorSize: 80) == 120)
+    #expect(bloomFloatingLineTop(pinnedOffset: nil, pinnedSize: 0, anchorOffset: -100, anchorSize: 80) == 0)
+  }
+
   /// `.refreshable({ …, onPull })`: the overscroll past the top over 64 points is the progress, 0 to 1; `.trace` cuts a mark into its
   /// outlines at each move; `.traceLoop`'s phase runs 0 to 2 a cycle.
   @Test func pullIndicatorAndTrace() {

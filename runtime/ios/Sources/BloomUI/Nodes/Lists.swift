@@ -334,6 +334,8 @@ public struct VirtualList<Item, Row: View>: View {
   @State private var viewport: CGFloat = 0
   /// The first sticky row's frame on screen (global), while the list has a floating view.
   @State private var pinnedFrame: CGRect?
+  /// The frame on screen (global) of a view in a row that is top chrome for the floating view (`.floatingContentAnchor()`), while laid out.
+  @State private var anchorFrame: CGRect?
   @Namespace private var listSpace
 
   private var legacyOffset: Bool {
@@ -355,14 +357,25 @@ public struct VirtualList<Item, Row: View>: View {
     // `.floatingContent(v)`: over the list, at the top of its safe area (under the navigation bar), or at the foot of the list's first
     // sticky row wherever it is on screen (a profile's tab strip: under it in the flow, under it once it is pinned), never over it
     // (`bloomFloatingLineTop`, the web's and Android's rule), centred; no room, no fill.
+    // A view that is top chrome for it (`.floatingContentAnchor()`, a composer under the strip): under that view's foot while it is on
+    // screen, under the strip's once it has gone up under it.
     .onPreferenceChange(FirstPinnedFrame.self) { frame in pinnedFrame = frame }
+    .onPreferenceChange(BloomFloatingAnchorFrame.self) { frame in anchorFrame = frame }
     .overlay(alignment: .top) {
       if let floating {
         GeometryReader { box in
           let line = box.frame(in: .global).minY
           floating
             .frame(maxWidth: .infinity)
-            .padding(.top, bloomFloatingLineTop(pinnedOffset: pinnedFrame.map { $0.minY - line }, pinnedSize: pinnedFrame?.height ?? 0))
+            .padding(
+              .top,
+              bloomFloatingLineTop(
+                pinnedOffset: pinnedFrame.map { $0.minY - line },
+                pinnedSize: pinnedFrame?.height ?? 0,
+                anchorOffset: anchorFrame.map { $0.minY - line },
+                anchorSize: anchorFrame?.height ?? 0
+              )
+            )
         }
       }
     }
@@ -566,6 +579,35 @@ func bloomEndLookahead(threshold: Double, viewport: Double, rowSize: Double?) ->
 func bloomFloatingLineTop(pinnedOffset: CGFloat?, pinnedSize: CGFloat) -> CGFloat {
   guard let pinnedOffset else { return 0 }
   return max(0, pinnedOffset + pinnedSize)
+}
+
+/// With a view that is top chrome for the floating view (`.floatingContentAnchor()`, `anchorOffset` its top from the same line, none while
+/// it is not laid out, and `anchorSize` its height): the lower of the sticky row's foot and that view's foot, so the floating view is under
+/// a composer while it is on screen and under the stuck strip once the composer has gone up under it. Android's `floatingLineTop` and the
+/// web's anchor geometry are the same rule.
+func bloomFloatingLineTop(pinnedOffset: CGFloat?, pinnedSize: CGFloat, anchorOffset: CGFloat?, anchorSize: CGFloat) -> CGFloat {
+  let under = bloomFloatingLineTop(pinnedOffset: pinnedOffset, pinnedSize: pinnedSize)
+  guard let anchorOffset else { return under }
+  return max(under, anchorOffset + anchorSize)
+}
+
+/// The frame on screen (global) of the first laid-out view that is top chrome for its list's floating view (`.floatingContentAnchor()`).
+struct BloomFloatingAnchorFrame: PreferenceKey {
+  static let defaultValue: CGRect? = nil
+  static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) { value = value ?? nextValue() }
+}
+
+extension View {
+  /// `.floatingContentAnchor()`: the view is top chrome for the floating view of the list it is in (`.floatingContent`, an "N new posts"
+  /// pill): the pill hangs from the view's foot while it is on screen, never over it, and from the sticky row's foot once the view has gone
+  /// up under it (`bloomFloatingLineTop`). Outside such a list it does nothing.
+  public func bloomFloatingContentAnchor() -> some View {
+    background {
+      GeometryReader { proxy in
+        SwiftUI.Color.clear.preference(key: BloomFloatingAnchorFrame.self, value: proxy.frame(in: .global))
+      }
+    }
+  }
 }
 
 /// A list's rows cut at its sticky rows: the rows before the first (`lead`), then each sticky row (`head`) with the rows up to the

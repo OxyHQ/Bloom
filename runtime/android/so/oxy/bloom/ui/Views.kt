@@ -66,6 +66,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -997,7 +998,9 @@ private fun <T : Identifiable> LazyVirtualList(
   val chromePadding = remember(chrome, listDensity, headerContent == null) {
     ChromePadding(if (headerContent == null) chrome.top - chrome.underlay else chrome.top, chrome, listDensity)
   }
-  FloatingOverList(floatingContent, state, firstSticky) {
+  // The rows that are top chrome for the floating view (`.floatingContentAnchor()` in them), by key: told by the rows as they are composed.
+  val anchors = remember { FloatingAnchors() }
+  FloatingOverList(floatingContent, state, firstSticky, anchors) {
   LazyColumn(
     modifier.fillMaxSize().then(prefetch?.viewportModifier() ?: Modifier),
     state = state,
@@ -1042,7 +1045,11 @@ private fun <T : Identifiable> LazyVirtualList(
       if (at > from) {
         val start = from
         itemsIndexed(items.subList(from, at), key = { _, item -> item.id }, contentType = { i, item -> contentType?.invoke(start + i, item) ?: 0 }) { i, item ->
-          row(VirtualListRow(item, (start + i).toLong()))
+          // A row a view in which says it is top chrome for the floating view (`.floatingContentAnchor()`) is known by its key.
+          if (floatingContent == null) row(VirtualListRow(item, (start + i).toLong()))
+          else androidx.compose.runtime.CompositionLocalProvider(LocalFloatingAnchorRow provides remember(anchors, item.id) { FloatingAnchorRow(anchors, item.id) }) {
+            row(VirtualListRow(item, (start + i).toLong()))
+          }
         }
       }
       if (at < items.size) {
@@ -1099,6 +1106,41 @@ private fun <T : Identifiable> LazyVirtualList(
   }
 }
 
+/** The rows of a lazy list that are top chrome for its floating view (`.floatingContentAnchor()` in them), by key, with how many views in each say so. */
+internal class FloatingAnchors {
+  private val rows = HashMap<Any, Int>()
+  fun isEmpty(): Boolean = rows.isEmpty()
+  fun holds(key: Any): Boolean = rows.containsKey(key)
+  fun add(key: Any) { rows[key] = (rows[key] ?: 0) + 1 }
+  fun remove(key: Any) {
+    val left = (rows[key] ?: 0) - 1
+    if (left > 0) rows[key] = left else rows.remove(key)
+  }
+}
+
+/** The row of a lazy list a view is in, for `.floatingContentAnchor()` to say the row is top chrome ([FloatingAnchors]). */
+internal class FloatingAnchorRow(val anchors: FloatingAnchors, val key: Any)
+
+/** The row of the list with a floating view a view is drawn in (none outside such a list). */
+internal val LocalFloatingAnchorRow = staticCompositionLocalOf<FloatingAnchorRow?> { null }
+
+/**
+ * `.floatingContentAnchor()`: the view is top chrome for the floating view of the list its row is in (`.floatingContent`, an "N new posts"
+ * pill): the pill hangs from the row's foot while the row is on screen, never over it, and from the pinned row's foot once the row has gone up
+ * under it ([floatingLineTop]). The row is known as it is composed, in the frame the list is measured in, so the first frame has the pill there.
+ * Outside such a list it does nothing.
+ */
+fun Modifier.bloomFloatingContentAnchor(): Modifier = composed {
+  val row = LocalFloatingAnchorRow.current
+  if (row != null) {
+    DisposableEffect(row) {
+      row.anchors.add(row.key)
+      onDispose { row.anchors.remove(row.key) }
+    }
+  }
+  Modifier
+}
+
 /**
  * `.floatingContent(v)` over a lazy list: [floating] hangs from the line where a sticky row pins (the list's top padding, the top toolbar's
  * foot), or from the foot of the list's first sticky row wherever it is on screen (a profile's tab strip: under it where it sits in the flow,
@@ -1112,6 +1154,7 @@ private fun FloatingOverList(
   floating: (@Composable () -> Unit)?,
   state: androidx.compose.foundation.lazy.LazyListState,
   firstSticky: String?,
+  anchors: FloatingAnchors,
   list: @Composable () -> Unit,
 ) {
   if (floating == null) {
@@ -1125,7 +1168,9 @@ private fun FloatingOverList(
         val placeable = measurable.measure(constraints.copy(minHeight = 0))
         val info = state.layoutInfo
         val pinned = firstSticky?.let { key -> info.visibleItemsInfo.firstOrNull { it.key == key } }
-        val top = floatingLineTop(pinned?.offset, pinned?.size ?: 0)
+        // A row that is top chrome (`.floatingContentAnchor()`): the line is under it while it is laid out, under the pinned row once lower.
+        val chrome = if (anchors.isEmpty()) null else info.visibleItemsInfo.firstOrNull { anchors.holds(it.key) }
+        val top = floatingLineTop(pinned?.offset, pinned?.size ?: 0, chrome?.offset, chrome?.size ?: 0)
         layout(placeable.width, placeable.height) { placeable.place(0, info.beforeContentPadding + top) }
       },
       contentAlignment = Alignment.TopCenter,
