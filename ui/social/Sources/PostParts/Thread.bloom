@@ -1,0 +1,190 @@
+// PostParts: a post row's thread line, as Threads draws it. The row's leading column holds the avatar and, when the thread goes on
+// under the post (a self-thread's next part, a reply below it, Post detail's ancestors), the line: 2 wide, the border's colour, down
+// the avatar's middle from `lineGap` under it to the row's foot, its top rounded. Nothing is drawn above the next post's avatar: the
+// next row's own room above its avatar is the gap. The line passes beside everything under the head (the text, a picture, a poll,
+// the actions); a strip of media scrolls beside it (under the avatar's column once the thread ends at the post).
+//
+// A row is a column of parts with no room between them, so the line runs through all of them: `ThreadHead` (the avatar's column and
+// the column beside it), then each block under it as a `ThreadBlock` (in the text's column, the line beside it) or a `ThreadBleed`
+// (a block that places itself: a media strip whose first item sits at the text's column, `threadBleedInset`). The room between
+// blocks is each block's own padding, inside its part. Pure flow: every part is a row whose line column stretches with it, on the
+// web, Android and SwiftUI alike; no layers, margins, offsets or z-index.
+//
+//     VStack(alignment: .leading, spacing: .none) {
+//       ThreadHead(avatar: Avatar(post.avatar).size(.lg), continues: hasReplyBelow) { NameLine(post); Text(post.text) }
+//       ThreadBleed(continues: hasReplyBelow) {
+//         MediaStrip(inset: threadBleedInset(metrics, inset: threadColumn(metrics), continues: hasReplyBelow)) { … }.padding(.top, .md)
+//       }
+//       ThreadBlock(continues: hasReplyBelow) { Actions(post).padding(.vertical, .md) }
+//     }
+
+/// The line's width.
+public let THREAD_LINE_WIDTH = 2.0
+
+/// A thread row's geometry, in points from its leading edge.
+public struct ThreadMetrics: Equatable {
+  /// From the row's leading edge to the avatar.
+  public var inset: Double = 12.0
+  /// The avatar's diameter.
+  public var avatar: Double = 36.0
+  /// From the avatar to the column beside it.
+  public var gap: Double = 12.0
+  /// Above the avatar (and the column beside it).
+  public var top: Double = 12.0
+  /// From the avatar's foot to the line's top.
+  public var lineGap: Double = 4.0
+}
+
+/// Where the column beside the avatar starts (the text's column), from the row's leading edge.
+public func threadColumn(_ metrics: ThreadMetrics) -> Double {
+  metrics.inset + metrics.avatar + metrics.gap
+}
+
+/// The line's leading edge from the row's leading edge (`indent` in): down the avatar's middle.
+public func threadLineStart(_ metrics: ThreadMetrics, indent: Double = 0.0) -> Double {
+  indent + metrics.inset + metrics.avatar / 2.0 - THREAD_LINE_WIDTH / 2.0
+}
+
+/// A nested reply's elbow: from the line of the row it answers (`step` to the leading side) down to this avatar's middle and across,
+/// `lineGap` short of the avatar. Its width.
+public func threadElbowWidth(_ metrics: ThreadMetrics, step: Double) -> Double {
+  max(step - metrics.avatar / 2.0 + THREAD_LINE_WIDTH / 2.0 - metrics.lineGap, 0.0)
+}
+
+/// Where a head's leading column starts from the row's edge: the avatar's place, or the elbow's (the line it comes from).
+public func threadRailStart(_ metrics: ThreadMetrics, indent: Double = 0.0, branch: Double? = none) -> Double {
+  guard let step = branch else { return indent + metrics.inset }
+  return max(threadLineStart(metrics, indent: indent) - step, 0.0)
+}
+
+/// The line: `THREAD_LINE_WIDTH` wide in the border's colour, `length` long, or as long as its column gives it when the caller grows
+/// it (`ThreadLine().grow()` in a column that stretches), its top rounded where it starts (`cap`) and square where it goes on into the
+/// next part.
+public struct ThreadLine: View {
+  /// The line starts here (under an avatar): its top is round.
+  public var cap: Bool = false
+  /// A fixed length; none: the room its column gives it.
+  public var length: Double? = none
+
+  public var body: some View {
+    if let fixed = length {
+      VStack(spacing: .none) {}
+      .frame(width: THREAD_LINE_WIDTH, height: fixed)
+      .background(.border)
+      .corner(cap ? .full : .none, .top)
+    } else {
+      VStack(spacing: .none) {}
+      .frame(width: THREAD_LINE_WIDTH)
+      // It fills what its caller gives it: the caller grows it in its column (`ThreadLine().grow()`), and on the web, where the
+      // caller's modifiers wrap it, it grows inside that wrapper too.
+      .grow()
+      .background(.border)
+      .corner(cap ? .full : .none, .top)
+    }
+  }
+}
+
+/// A row's head: its leading column (the avatar, and the line from under it to the head's foot when the thread `continues`), and the
+/// column beside it (the name, the text) from `threadColumn`. A nested reply's head draws its `branch` elbow first, from the line of
+/// the row it answers. The avatar's press, its hover and its size are the caller's (`avatar` is drawn as given, `metrics.avatar` wide).
+public struct ThreadHead: View {
+  public let avatar: View
+  /// The thread goes on under this post: the line runs from under the avatar to the row's foot.
+  public var continues: Bool = false
+  public var metrics: ThreadMetrics = ThreadMetrics()
+  /// How far in the row is (a nested reply's depth).
+  public var indent: Double = 0.0
+  /// A nested reply's elbow from the line `branch` to the leading side (the step between depths); none: no elbow.
+  public var branch: Double? = none
+  public let content: View
+
+  public var body: some View {
+    HStack(alignment: .top, spacing: .none) {
+      if let step = branch {
+        VStack(spacing: .none) {}
+        .frame(width: threadElbowWidth(metrics, step: step), height: metrics.top + metrics.avatar / 2.0)
+        .border(.border, .thin, .leading)
+        .border(.border, .thin, .bottom)
+        .corner(.sm, .bottomLeading)
+        .padding(.trailing, metrics.lineGap)
+        .shrink(.never)
+      }
+      VStack(alignment: .center, spacing: .none) {
+        avatar
+        // The line takes the column's room under the avatar (its gap is its padding, so the padded line is what grows).
+        if continues { ThreadLine(cap: true).padding(.top, metrics.lineGap).grow() }
+      }
+      .frame(width: metrics.avatar)
+      .padding(.top, metrics.top)
+      // The leading column is as tall as its row, so the line reaches the row's foot.
+      .alignSelf(.stretch)
+      .shrink(.never)
+      VStack(alignment: .leading, spacing: .none) { content }
+      .padding(.top, metrics.top)
+      .padding(.leading, metrics.gap)
+      // `flex-1 min-w-0`: a long unbroken word wraps in the column instead of widening it.
+      .flex("1")
+    }
+    .padding(.leading, threadRailStart(metrics, indent: indent, branch: branch))
+    .frame(width: .full)
+  }
+}
+
+/// A block under a row's head, `inset` from the row's edge (none: the text's column), with the thread's line beside it while the
+/// thread `continues`: the part is a row whose line column stretches with it. The room above and below the block is its own
+/// padding, so the line runs through it.
+public struct ThreadBlock: View {
+  public var continues: Bool = false
+  public var metrics: ThreadMetrics = ThreadMetrics()
+  public var indent: Double = 0.0
+  /// Where the block starts from the row's edge (past `indent`); none: `threadColumn(metrics)`.
+  public var inset: Double? = none
+  public let content: View
+
+  public var body: some View {
+    let start = inset ?? threadColumn(metrics)
+    ThreadBleed(
+      continues: continues,
+      metrics: metrics,
+      indent: indent,
+      content: VStack(alignment: .leading, spacing: .none) { content }
+      .padding(.leading, threadBleedInset(metrics, indent: indent, inset: start, continues: continues))
+      .frame(width: .full),
+    )
+  }
+}
+
+/// Where a bleed's block starts its own content (a strip's first item), from the part's leading edge, to sit `inset` from the row's
+/// edge: past the line column while the thread `continues`, else from the row's edge (`indent` in).
+public func threadBleedInset(_ metrics: ThreadMetrics, indent: Double = 0.0, inset: Double, continues: Bool) -> Double {
+  continues ? max(inset - metrics.inset - metrics.avatar, 0.0) : indent + inset
+}
+
+/// A block that places its own content (a media strip, its first item at the text's column by `threadBleedInset`): across the whole
+/// row when the thread ends here, so a strip scrolls under the avatar's column; beside the line while the thread `continues`, the
+/// part a row whose line column stretches with it.
+public struct ThreadBleed: View {
+  public var continues: Bool = false
+  public var metrics: ThreadMetrics = ThreadMetrics()
+  public var indent: Double = 0.0
+  public let content: View
+
+  public var body: some View {
+    if continues {
+      HStack(alignment: .top, spacing: .none) {
+        VStack(alignment: .center, spacing: .none) { ThreadLine().grow() }
+        .frame(width: metrics.avatar)
+        .alignSelf(.stretch)
+        .shrink(.never)
+        VStack(alignment: .leading, spacing: .none) { content }
+        // `flex-1 min-w-0`: a strip scrolls inside the column, never widening it.
+        .flex("1")
+      }
+      .padding(.leading, indent + metrics.inset)
+      .frame(width: .full)
+    } else {
+      VStack(alignment: .leading, spacing: .none) { content }
+      .frame(width: .full)
+    }
+  }
+}

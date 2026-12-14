@@ -1,0 +1,77 @@
+import PostParts
+
+// The thread line's geometry: Threads' structure (the line down the avatar's middle, the column past it, a nested reply's elbow from
+// its parent's line into its avatar) on the row's own metrics.
+
+test("the text's column starts past the avatar and its gap") {
+  #expect(threadColumn(ThreadMetrics()) == 60.0)
+  #expect(threadColumn(ThreadMetrics(inset: 8.0, avatar: 44.0, gap: 8.0)) == 60.0)
+}
+
+test("the line runs down the avatar's middle, indented with its row") {
+  let metrics = ThreadMetrics()
+  #expect(threadLineStart(metrics) == 12.0 + 18.0 - 1.0)
+  #expect(threadLineStart(metrics, indent: 32.0) == 32.0 + 29.0)
+  // Its centre is the avatar's centre.
+  #expect(threadLineStart(metrics) + THREAD_LINE_WIDTH / 2.0 == metrics.inset + metrics.avatar / 2.0)
+}
+
+test("a head's leading column starts at the avatar, or at its parent's line for a nested reply") {
+  let metrics = ThreadMetrics()
+  #expect(threadRailStart(metrics) == 12.0)
+  #expect(threadRailStart(metrics, indent: 64.0) == 76.0)
+  // The elbow starts on the line of the row one step out, and with the gap after it ends at the avatar.
+  let step = 32.0
+  let start = threadRailStart(metrics, indent: step, branch: step)
+  #expect(start == threadLineStart(metrics, indent: 0.0))
+  #expect(start + threadElbowWidth(metrics, step: step) + metrics.lineGap == step + metrics.inset)
+}
+
+test("an elbow never has a negative width, nor a rail a negative start") {
+  let metrics = ThreadMetrics(avatar: 80.0)
+  #expect(threadElbowWidth(metrics, step: 10.0) == 0.0)
+  #expect(threadRailStart(metrics, indent: 0.0, branch: 200.0) == 0.0)
+}
+
+// The poll's shares, leaders and words.
+
+func choices(_ votes: [Int]) -> [PollChoice] {
+  votes.enumerated().map { (i, v) in PollChoice(id: "o\(i)", label: "Option \(i)", votes: v) }
+}
+
+test("the shares are each answer's votes over all of them, written as whole percents") {
+  let poll = choices([5, 2, 0, 1])
+  #expect(pollTotal(poll) == 8)
+  #expect(pollShare(5, of: 8) == 0.625)
+  #expect(pollPercent(5, of: 8) == 63)
+  #expect(pollPercent(2, of: 8) == 25)
+  #expect(pollPercent(0, of: 8) == 0)
+  #expect(pollPercent(1, of: 8) == 13)
+}
+
+test("nobody voted: every share is 0 and nobody leads") {
+  let poll = choices([0, 0, 0])
+  #expect(pollTotal(poll) == 0)
+  #expect(pollShare(0, of: 0) == 0.0)
+  #expect(pollLeaders(poll).isEmpty)
+}
+
+test("the leader has the most votes, and a tie leads together") {
+  #expect(pollLeaders(choices([5, 2, 0, 1])) == ["o0"])
+  #expect(pollLeaders(choices([3, 3, 1])) == ["o0", "o1"])
+}
+
+test("a negative count is no votes") {
+  #expect(pollTotal(choices([-4, 2])) == 2)
+  #expect(pollShare(-4, of: 2) == 0.0)
+}
+
+test("a bleed's own content starts at its inset: past the line's column while the thread goes on, else from the row's edge") {
+  let metrics = ThreadMetrics()
+  // Beside the line (its column ends at 12 + 36), a strip at the row's 64 starts 16 into its part.
+  #expect(threadBleedInset(metrics, inset: 64.0, continues: true) == 16.0)
+  // Alone across the row, it starts at the row's 64, its indent in.
+  #expect(threadBleedInset(metrics, indent: 32.0, inset: 64.0, continues: false) == 96.0)
+  // Never before the line's column ends.
+  #expect(threadBleedInset(metrics, inset: 20.0, continues: true) == 0.0)
+}
