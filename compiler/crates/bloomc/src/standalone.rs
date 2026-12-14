@@ -318,15 +318,33 @@ fn android_kotlin(dir: &Path) -> Result<(), String> {
 
 /// A release or store build of an app that uses `Notifications` with no Firebase for its id
 /// (`bloom_native::android::release_push_without_firebase`) installs, runs and never gets a push token: Mention's first Play
-/// releases shipped that way and no push reached anyone (OxyHQ/Mention#2930). Said loudly here, on every such build.
+/// releases shipped that way and no push reached anyone (OxyHQ/Mention#2930). A store release (what reaches people) fails;
+/// a local `--release` build says so loudly.
 fn release_push(package: &Package, dir: &Path, mode: &Mode) -> Result<(), String> {
-    if !(mode.release || mode.store) {
-        return Ok(());
+    match release_push_verdict(
+        mode,
+        bloom_native::android::release_push_without_firebase(dir, &application_id(package)),
+    ) {
+        Ok(Some(warning)) => {
+            eprintln!("{warning}");
+            Ok(())
+        }
+        Ok(None) => Ok(()),
+        Err(error) => Err(error),
     }
-    if let Some(why) = bloom_native::android::release_push_without_firebase(dir, &application_id(package)) {
-        eprintln!("bloom: WARNING: this release takes no push notifications: {why}");
+}
+
+/// What a build of `mode` does about `missing` (why its release takes no push, if it takes none): a store release fails, a
+/// `--release` build warns (the `Ok(Some)` line), and a development build, whose Firebase is `<id>.dev`'s, says nothing.
+fn release_push_verdict(mode: &Mode, missing: Option<String>) -> Result<Option<String>, String> {
+    let Some(why) = missing else { return Ok(None) };
+    if mode.store {
+        return Err(format!("this store release would take no push notifications: {why}"));
     }
-    Ok(())
+    if mode.release {
+        return Ok(Some(format!("bloom: WARNING: this release takes no push notifications: {why}")));
+    }
+    Ok(None)
 }
 
 fn android(package: &Package, dir: &Path, dist: &Path, mode: &Mode) -> Result<PathBuf, String> {
@@ -843,5 +861,37 @@ mod mapping_tests {
         assert_eq!(fs::read_to_string(&kept).unwrap(), text);
         assert_eq!(fs::read_to_string(dist.join("Shop.mapping.txt")).unwrap(), text);
         let _ = fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod release_push_tests {
+    use super::release_push_verdict;
+    use crate::platform::Mode;
+
+    fn mode(release: bool, store: bool) -> Mode {
+        Mode {
+            release,
+            generate: false,
+            check_only: false,
+            store,
+            tv: false,
+            dev: false,
+            device: None,
+            jobs: 1,
+            allow_ts_imports: false,
+        }
+    }
+
+    /// OxyHQ/Mention#2930: Play's `org.mention.app` shipped with no Firebase for its id, and no push reached anyone.
+    #[test]
+    fn a_store_release_without_firebase_for_its_id_fails() {
+        let why = || Some("no Firebase for `org.mention.app`".to_string());
+        let error = release_push_verdict(&mode(true, true), why()).expect_err("a store release fails");
+        assert!(error.contains("store release") && error.contains("`org.mention.app`"), "{error}");
+        let warning = release_push_verdict(&mode(true, false), why()).expect("a release build warns");
+        assert!(warning.is_some_and(|w| w.contains("WARNING")));
+        assert_eq!(release_push_verdict(&mode(false, false), why()), Ok(None));
+        assert_eq!(release_push_verdict(&mode(true, true), None), Ok(None));
     }
 }
