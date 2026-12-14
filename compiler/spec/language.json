@@ -673,6 +673,7 @@
     "textAlign": ["start", "center", "end", "justify", "left", "right"],
     "textCase": ["uppercase", "lowercase", "capitalize"],
     "wordBreak": ["all", "words"],
+    "textBoxTrim": ["cap"],
     "listMarker": ["disc", "decimal"],
     "fontFamily": ["mono", "display", "system-mono"],
     "cornerExtra": ["concentric", "infinite"],
@@ -1919,6 +1920,7 @@
     "textCase": ["textCase"],
     "monospacedDigit": [],
     "wordBreak": ["wordBreak"],
+    "textBoxTrim": ["textBoxTrim"],
     "textShadow": ["textShadow"],
     "listMarker": ["listMarker"],
     "cornerCurve": ["cornerCurve"],
@@ -2978,6 +2980,7 @@
         "textCase",
         "monospacedDigit",
         "wordBreak",
+        "textBoxTrim",
         "textShadow",
         "contentTransition"
       ]

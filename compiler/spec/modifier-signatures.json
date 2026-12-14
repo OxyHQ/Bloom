@@ -164,6 +164,7 @@
   "textCase": ["value"],
   "monospacedDigit": [],
   "wordBreak": ["value"],
+  "textBoxTrim": ["value"],
   "textShadow": ["value"],
   "listMarker": ["value"],
   "cornerCurve": ["value"],

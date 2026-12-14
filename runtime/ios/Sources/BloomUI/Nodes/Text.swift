@@ -78,6 +78,8 @@ public struct Text: View, TextRunConvertible {
   /// `.contentTransition(.numeric, value)`: how a change of the text plays inside an animation (`TextRoll`).
   var transition: Tokens.ContentTransition? = nil
   var transitionValue: Double? = nil
+  /// `.textBoxTrim(.cap)`: the text's box from its capitals' top to its baseline (`CapTrim`).
+  var boxTrim: Tokens.TextBoxTrim? = nil
   @Environment(\.bloomLiveRegion) private var liveRegion
   @Environment(\.bloomInk) private var ink
   @Environment(\.bloomPalette) private var palette
@@ -176,6 +178,7 @@ public struct Text: View, TextRunConvertible {
       .padding(.vertical, CGFloat(leading.around))
       .lineLimit(maxLines)
       .truncationMode(truncation)
+      .modifier(CapTrim(capHeight: boxTrim == .cap ? base.capHeight : nil))
       .modifier(BloomTextBehaviour(selectable: isSelectable, href: href))
       .modifier(TextShadowModifier(paint: textShadow))
       .modifier(TextRoll(kind: transition, value: transitionValue))
@@ -219,6 +222,9 @@ public struct Text: View, TextRunConvertible {
 
   public func textAlign(_ value: BloomTextAlignment) -> Text { var t = self; t.alignment = value; return t }
   public func monospacedDigit(_ enabled: Bool = true) -> Text { var t = self; t.tabularDigits = enabled; return t }
+  /// `.textBoxTrim(.cap)`: CSS's `text-box: trim-both cap alphabetic`, the box of a one-line label (a badge, a pill) from its
+  /// capitals' top to its baseline, so the padding round it spaces the glyphs evenly.
+  public func textBoxTrim(_ value: Tokens.TextBoxTrim) -> Text { var t = self; t.boxTrim = value; return t }
   /// `.contentTransition(.numeric, price)`: a change of the text, inside an animation (`.animation(.roll, price)`), rolls each
   /// character that changed (SwiftUI's `numericText(value:)`) or the whole text (`.roll`, moved in from below when `value` rose,
   /// from above when it fell), as the web's `content-transition.ts` and Android's rolling text do.
@@ -277,6 +283,39 @@ public struct Text: View, TextRunConvertible {
   public func bloomLeading(_ token: Tokens.Leading) -> Text { var t = self; t.own.leading = .multiple(token.value); return t }
 
   public func bloomLeading(_ points: Double) -> Text { var t = self; t.own.leading = .points(points); return t }
+}
+
+/// `.textBoxTrim(.cap)`: the text laid out at its own height and placed so its first baseline is the face's cap height below the
+/// box's top, the box ending at its last baseline (CSS's `text-box: trim-both cap alphabetic`). The line's leading and the face's
+/// ascent above the capitals and descent below the baseline are outside the box: a descender draws over the padding, as on the
+/// web. No cap height (a face that is not loaded): the text's own box.
+private struct CapTrim: ViewModifier {
+  let capHeight: Double?
+
+  @ViewBuilder func body(content: Content) -> some View {
+    if let capHeight, capHeight > 0 {
+      CapTrimLayout(capHeight: CGFloat(capHeight)) { content }
+    } else {
+      content
+    }
+  }
+}
+
+private struct CapTrimLayout: Layout {
+  let capHeight: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let text = subviews.first else { return .zero }
+    let d = text.dimensions(in: ProposedViewSize(width: proposal.width, height: nil))
+    return CGSize(width: d.width, height: max(0, d[.lastTextBaseline] - d[.firstTextBaseline] + capHeight))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard let text = subviews.first else { return }
+    let own = ProposedViewSize(width: bounds.width, height: nil)
+    let d = text.dimensions(in: own)
+    text.place(at: CGPoint(x: bounds.minX, y: bounds.minY + capHeight - d[.firstTextBaseline]), anchor: .topLeading, proposal: own)
+  }
 }
 
 /// A text's `.selectable()` and `.link(href)`.

@@ -121,6 +121,13 @@ enum class WordBreak {
     if (this == all) style.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Simple) else style
 }
 
+/**
+ * `.textBoxTrim(.cap)`: a text's box from its capitals' top to its alphabetic baseline (CSS's `text-box: trim-both cap
+ * alphabetic`), so the padding round a one-line label spaces its glyphs evenly. `Text` measures it from the face it draws in
+ * ([capTrimmed]): the face's cap height and the laid-out text's baselines.
+ */
+enum class TextBoxTrim { cap }
+
 /** `.textCase(…)`: the text upper- or lower-cased, or each word capitalised (CSS's `text-transform`). */
 enum class TextCase {
   uppercase, lowercase, capitalize;

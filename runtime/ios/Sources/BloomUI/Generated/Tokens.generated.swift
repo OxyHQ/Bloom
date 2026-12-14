@@ -3715,6 +3715,14 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
   }
 
+  /// `textBoxTrim`: 1 token(s).
+  public enum TextBoxTrim: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case cap = "cap"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .cap }
+  }
+
   /// `textCase`: 3 token(s).
   public enum TextCase: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case uppercase = "uppercase"

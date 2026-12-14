@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (781). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (782). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -1643,6 +1643,16 @@ Where a line may break inside a word: `all` between any two letters (the web's `
 - Signature: `.wordBreak(_ value: WordBreak)`
 - Taken by: [text](bloom-language-nodes.mdx#text)
 - `wordBreak` tokens: `'all'`, `'words'`
+
+### `textBoxTrim`
+
+The text's box trimmed to its glyphs: `cap` from its capitals' top to its alphabetic baseline (CSS's `text-box: trim-both cap alphabetic`), the line's room above the capitals and below the baseline left out, so the padding round a one-line label (a badge, a pill) spaces its glyphs evenly. The web sets `text-box` (a browser without it keeps the line's box); Android places the laid-out text so its first baseline is the face's cap height (its "H"'s outline) below the box's top and ends the box at its last baseline, so neither the line height nor the font padding moves the glyphs; SwiftUI does the same with the font's `capHeight` and the text's baselines. A descender draws over the padding.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: [textBoxTrim](bloom-language-tokens.mdx#textboxtrim)
+- Signature: `.textBoxTrim(_ value: TextBoxTrim)`
+- Taken by: [text](bloom-language-nodes.mdx#text)
+- `textBoxTrim` tokens: `'cap'`
 
 ### `textShadow`
 

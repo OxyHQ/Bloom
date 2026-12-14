@@ -300,6 +300,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "textAlign",
     "monospacedDigit",
     "wordBreak",
+    // A text's box trimmed to its capitals' top and its baseline (`text-box`).
+    "textBoxTrim",
     "lines",
     "tracking",
     "textCase",

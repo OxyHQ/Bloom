@@ -110,6 +110,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "text.textAlign(textAlign)", constructor: "Text", call: "Text().textAlign(@)", sets: &["textAlign"], tokens: &[], opacity: false },
     TokenParam { label: "text.textCase(textCase)", constructor: "Text", call: "Text().textCase(@)", sets: &["textCase"], tokens: &[], opacity: false },
     TokenParam { label: "text.wordBreak(wordBreak)", constructor: "Text", call: "Text().wordBreak(@)", sets: &["wordBreak"], tokens: &[], opacity: false },
+    TokenParam { label: "text.textBoxTrim(textBoxTrim)", constructor: "Text", call: "Text().textBoxTrim(@)", sets: &["textBoxTrim"], tokens: &[], opacity: false },
     TokenParam { label: "text.textShadow(textShadow)", constructor: "Text", call: "Text().textShadow(@)", sets: &["textShadow"], tokens: &[], opacity: false },
     TokenParam { label: "text.contentTransition(contentTransition)", constructor: "Text", call: "Text().contentTransition(@)", sets: &["contentTransition"], tokens: &[], opacity: false },
     TokenParam { label: "icon.size(size: iconSize)", constructor: "Icon", call: "Icon().size(@)", sets: &["iconSize"], tokens: &[], opacity: false },
