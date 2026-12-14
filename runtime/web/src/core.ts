@@ -3,6 +3,7 @@
 // a list); a child is either, a text, or a list of children.
 
 import {
+  $derive,
   $signal,
   $v,
   type Context,
@@ -337,6 +338,21 @@ export function $switch(index: number | (() => number), arms: readonly (() => Ch
       });
     },
   };
+}
+
+/**
+ * A function whose view is a branch (`func tabList(_ key: String) -> View { if let shown = name() { … } else { … } }`): the arm `index` picks,
+ * which the computation around the call (the region a view draws the call in) builds again only when the index changes, as `$switch` does in a
+ * body. What the tests read is read by the index's own computation, and the arm is built untracked, its views following what they draw through
+ * their getters: a write the tests read that picks the same arm (a store of every person read, written by a read of anyone) leaves the arm
+ * drawn as it is. The arm's node is the call's own, so a modifier on the call (`tabList(key).frame(width: .full)`) is on it, as it was.
+ */
+export function $choose(index: () => number, arms: readonly (() => Child)[]): Node {
+  const at = $derive(index)();
+  const drawn = untrack(() => arms[at]?.() ?? null);
+  // An arm that is a region of its own (a function's view that reads state, `$r(() => summary(account))`) is read where the call is, as the
+  // call drew it before: it is built again for what it reads.
+  return (isGetter(drawn as Value<Node>) ? (drawn as Getter<Node>)() : drawn) as Node;
 }
 
 interface Row {

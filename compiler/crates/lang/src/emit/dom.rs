@@ -2042,44 +2042,133 @@ impl Emitter<'_> {
         Self::dom_thunk(prelude, value)
     }
 
+    /// `if a { … } else if b { … } else { … }`'s tests and arms, each arm a builder (`dom_branch`), and whether a test reads state;
+    /// none for a test the DOM cannot switch on (`if case`, an `if let` that destructures).
+    fn dom_if_arms(&mut self, if_expr: &IfExpr) -> Option<(Vec<Frag>, Vec<Frag>, bool)> {
+        let mut tests = Vec::new();
+        let mut arms = Vec::new();
+        let mut at = if_expr;
+        let mut reactive = false;
+        loop {
+            let (test, test_reactive) = self.dom_condition(&at.cond)?;
+            reactive |= test_reactive;
+            tests.push(test);
+            arms.push(self.dom_branch(&at.then.stmts));
+            match at.otherwise.as_deref() {
+                Some(Else::If(next)) => {
+                    let ExprKind::If(next) = &next.kind else {
+                        arms.push(self.dom_branch(std::slice::from_ref(&Stmt {
+                            kind: StmtKind::Expr(next.clone()),
+                            span: next.span,
+                        })));
+                        break;
+                    };
+                    at = next;
+                }
+                Some(Else::Block(block)) => {
+                    arms.push(self.dom_branch(&block.stmts));
+                    break;
+                }
+                None => break,
+            }
+        }
+        Some((tests, arms, reactive))
+    }
+
+    /// The body of a function that returns a view (a view's `func tabList(_ key: String) -> View`, or a module's) when the whole of it is an
+    /// `if … else if … else` whose arms are each one view (after `let`s): the arm the tests pick, kept while they pick it (`$choose`), as a
+    /// body's branch is kept and as SwiftUI and Compose keep a view by its place. Run as plain code, its tests were read by the region the
+    /// call is drawn in, which built the arm again on every write they read, though it picked the same arm: Mention's profile drew its whole
+    /// tab list again (its Feed, its rows, its pictures) on each read of anyone into its store of people. None for any other body, which
+    /// is emitted as it was.
+    pub(super) fn dom_view_branch_body(&mut self, f: &FnDecl, ret: &Ty) -> Option<Frag> {
+        if self.dom.is_none() || f.is_async || !matches!(ret, Ty::View(_)) {
+            return None;
+        }
+        let [Stmt { kind: StmtKind::Expr(expr), .. }] = f.body.stmts.as_slice() else {
+            return None;
+        };
+        let ExprKind::If(if_expr) = &expr.kind else {
+            return None;
+        };
+        if !self.dom_view_chain(if_expr) {
+            return None;
+        }
+        // Built as a body's branch is: its reads are the arm's views' own.
+        let depth = std::mem::replace(&mut self.handler_depth, 0);
+        self.bufs.push(Vec::new());
+        let chosen = self.dom_if_arms(if_expr);
+        let lines = self.bufs.pop().expect("the branch's buffer");
+        self.handler_depth = depth;
+        let (tests, arms, _) = chosen?;
+        let mut index = Frag::default();
+        for (i, test) in tests.iter().enumerate() {
+            index.f(test.clone().wrap("(", ")")).s(&format!(" ? {i} : "));
+        }
+        index.s(&format!("{}", tests.len()));
+        let choose = self.dom_import("$choose");
+        let mut out = Frag::of("{\n");
+        for line in lines {
+            out.f(line).s("\n");
+        }
+        out.s(&format!("return {choose}(() => ")).f(index).s(", ");
+        out.f(Frag::join(arms, ", ").wrap("[", "]")).s(");\n}");
+        Some(out)
+    }
+
+    /// Whether an `if` chain is one `$choose` draws: each test one it switches on (an expression, an `if let` of a plain name), each arm
+    /// `let`s then one view that is no branch of its own (an `if`, a ternary or a `switch` there is a region, not the call's node).
+    fn dom_view_chain(&self, if_expr: &IfExpr) -> bool {
+        let clause = |c: &Cond| match c {
+            Cond::Expr(_) => true,
+            Cond::Let(pattern, value) => {
+                matches!(pattern.kind, PatternKind::Bind(_))
+                    && super::unwrapped(&self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown))
+            }
+            _ => false,
+        };
+        let tests = match &if_expr.cond {
+            Cond::List(clauses) => clauses.iter().all(clause),
+            other => clause(other),
+        };
+        let arm = |stmts: &[Stmt]| -> bool {
+            let Some((last, lets)) = stmts.split_last() else { return false };
+            let one_view = match &last.kind {
+                StmtKind::Expr(e) => !matches!(
+                    e.kind,
+                    ExprKind::If(_) | ExprKind::Ternary(..) | ExprKind::Match(_) | ExprKind::Paren(_)
+                ),
+                _ => false,
+            };
+            one_view
+                && lets.iter().all(|s| {
+                    matches!(&s.kind, StmtKind::Let(l) if !l.is_async && matches!(l.pattern.kind, PatternKind::Bind(_)))
+                })
+        };
+        tests
+            && arm(&if_expr.then.stmts)
+            && match if_expr.otherwise.as_deref() {
+                None => true,
+                Some(Else::Block(block)) => arm(&block.stmts),
+                Some(Else::If(next)) => match &next.kind {
+                    ExprKind::If(next) => self.dom_view_chain(next),
+                    _ => false,
+                },
+            }
+    }
+
     /// One child: a node, a view, or a branch.
     pub(super) fn dom_child(&mut self, expr: &Expr) -> Frag {
         match &expr.kind {
             ExprKind::Paren(inner) => self.dom_child(inner),
             ExprKind::If(if_expr) => {
                 // `if a { … } else if b { … } else { … }`: one switch on the first that holds.
-                let mut tests = Vec::new();
-                let mut arms = Vec::new();
-                let mut at = if_expr;
-                let mut reactive = false;
-                loop {
-                    let Some((test, test_reactive)) = self.dom_condition(&at.cond) else {
-                        return self.dom_unsupported(
-                            expr.span,
-                            "`if case`, and an `if let` that destructures, in a view's body",
-                        );
-                    };
-                    reactive |= test_reactive;
-                    tests.push(test);
-                    arms.push(self.dom_branch(&at.then.stmts));
-                    match at.otherwise.as_deref() {
-                        Some(Else::If(next)) => {
-                            let ExprKind::If(next) = &next.kind else {
-                                arms.push(self.dom_branch(std::slice::from_ref(&Stmt {
-                                    kind: StmtKind::Expr(next.clone()),
-                                    span: next.span,
-                                })));
-                                break;
-                            };
-                            at = next;
-                        }
-                        Some(Else::Block(block)) => {
-                            arms.push(self.dom_branch(&block.stmts));
-                            break;
-                        }
-                        None => break,
-                    }
-                }
+                let Some((tests, arms, reactive)) = self.dom_if_arms(if_expr) else {
+                    return self.dom_unsupported(
+                        expr.span,
+                        "`if case`, and an `if let` that destructures, in a view's body",
+                    );
+                };
                 self.dom_select(expr.span, tests, arms, reactive)
             }
             // `c ? Text("a") : Text("b")`: the branch `if c { … } else { … }` is, switched when `c`

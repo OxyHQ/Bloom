@@ -4,6 +4,7 @@
 // page, so the two are always the same release.
 
 export {
+  $choose,
   $each,
   $nodes,
   $switch,
