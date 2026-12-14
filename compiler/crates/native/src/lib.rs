@@ -1280,14 +1280,28 @@ fn root_name(body: &Block) -> Option<String> {
 }
 
 /// Whether a view's body is one view whose own chain has `.grow()` (`VStack { … }.grow()
-/// .padding(…)`): its root takes the room left in the caller's stack.
+/// .padding(…)`): its root takes the room left in the caller's stack. A body that is one `if` (or
+/// `if let`, `else if`) grows when every branch's root grows, so the call passes the weight in
+/// whichever branch draws; a branch that does not grow, or a missing `else`, passes none.
 fn root_grows(body: &Block) -> bool {
     let [stmt] = body.stmts.as_slice() else { return false };
     let StmtKind::Expr(root) = &stmt.kind else { return false };
+    expr_grows(root)
+}
+
+fn expr_grows(root: &Expr) -> bool {
     let mut at = root;
     loop {
         match &at.kind {
             ExprKind::Paren(inner) => at = inner,
+            ExprKind::If(branch) => {
+                return root_grows(&branch.then)
+                    && match branch.otherwise.as_deref() {
+                        Some(Else::Block(block)) => root_grows(block),
+                        Some(Else::If(next)) => expr_grows(next),
+                        None => false,
+                    };
+            }
             ExprKind::Call(call) => match &call.callee.kind {
                 ExprKind::Field(_, name) if name.name == "grow" => return true,
                 ExprKind::Field(inner, _) => at = inner,
