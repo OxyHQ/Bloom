@@ -86,7 +86,11 @@ test('the glass bar labels each tab and folds as the page scrolls down, the acti
   expect(glass.querySelector('.bl-bottom-island')?.classList.contains('bl-glass')).toBe(true);
   expect(bare.querySelector('.bl-bottom-island')?.classList.contains('bl-glass')).toBe(false);
   const scroll = (y: number) => {
-    Object.defineProperty(document.documentElement, 'scrollTop', { value: y, configurable: true });
+    Object.defineProperty(document.documentElement, 'scrollTop', {
+      value: y,
+      configurable: true,
+      writable: true,
+    });
     document.dispatchEvent(new Event('scroll'));
   };
   scroll(0);
