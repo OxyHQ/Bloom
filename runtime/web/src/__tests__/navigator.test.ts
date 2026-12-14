@@ -422,7 +422,7 @@ describe('the tab bar', () => {
 
   it('one request takes the screen back to its very top: the tab pressed again away from the top, and @Environment(\\.scrollToTop)', async () => {
     let reselected = 0;
-    let scrollToTop: (() => void) | undefined;
+    let scrollToTop: (() => boolean) | undefined;
     const withReselect = [{ ...tabs[0]!, reselect: () => (reselected += 1) }, tabs[1]!];
     // A screen whose view reads the action where it is built, as a compiled `@Environment(\.scrollToTop) var scrollToTop` does.
     const reading = (route: { kind: string; [label: string]: unknown }) => {
@@ -450,11 +450,11 @@ describe('the tab bar', () => {
       await settle();
       // Read down the page: the screen's own request takes it back to the top (its header included), and reselects nothing.
       top = 640;
-      scrollToTop!();
+      expect(scrollToTop!()).toBe(true);
       expect(scrolls).toEqual([0]);
       expect(reselected).toBe(0);
       // At the top it has nothing to do.
-      scrollToTop!();
+      expect(scrollToTop!()).toBe(false);
       expect(scrolls).toEqual([0]);
       // The tab pressed again makes the same request first: down the page it goes to the top, at the top it is the reselect.
       await painted();

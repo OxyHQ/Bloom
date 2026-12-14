@@ -61,7 +61,8 @@ final class BloomScrollPages {
 public struct BloomScrollToTopAction {
   let page: BloomScrollTargets?
 
-  @MainActor public func callAsFunction() { page?.toTop() }
+  /// Whether the page was away from its top (`false`: it was there, nothing moved).
+  @MainActor @discardableResult public func callAsFunction() -> Bool { page?.toTop() ?? false }
 }
 
 private struct BloomScrollTargetsKey: EnvironmentKey {

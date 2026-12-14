@@ -4103,10 +4103,11 @@ impl<'o> Checker<'o> {
             "pathname" => Some(Ty::Str),
             // The action that takes the screen the view is in back to its very top, its header and tabs above the first row
             // included, animated: the one request the tab pressed again makes before its reselect (iOS's status-bar tap goes to
-            // the same top). `scrollToTop()`; nothing when the screen is at its top.
+            // the same top). `scrollToTop()` says whether the screen was away from its top (`false`: it was there, nothing moved),
+            // so a control does one thing away from the top and another at it, as the tab does.
             "scrollToTop" => Some(Ty::Fn(Rc::new(FnTy {
                 params: Vec::new(),
-                ret: Ty::Unit,
+                ret: Ty::Bool,
                 is_async: false,
                 generics: 0,
                 ts: false,

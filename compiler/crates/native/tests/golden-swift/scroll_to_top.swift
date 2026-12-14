@@ -21,17 +21,21 @@ import struct SwiftUI.Spacer
 
 public struct Mark: View {
   @Environment(\.bloomScrollToTop) private var scrollToTop
+  let onToggle: () -> Void
   let onRefresh: () -> Void
 
   public var body: some View {
     Text("mark")
-    .bloomOnDoubleTap {
-      scrollToTop()
-      onRefresh()
+    .bloomOnPress {
+      if !scrollToTop() {
+        onToggle()
+      }
     }
+    .bloomOnDoubleTap { onRefresh() }
   }
 
-  public init(onRefresh: @escaping () -> Void) {
+  public init(onToggle: @escaping () -> Void, onRefresh: @escaping () -> Void) {
+    self.onToggle = onToggle
     self.onRefresh = onRefresh
   }
 }
