@@ -2,6 +2,8 @@
 package: '@oxy.so/bloom-language'
 bump: minor
 section: Added
+existing: changed
+approved: "the owner, 2026-12-14: the bottom toolbar's modes (#2066): one toolbar every app shares"
 ---
 
 - The DOM's bottom toolbar is one toolbar for the app that morphs between the modes the screen in front asks for

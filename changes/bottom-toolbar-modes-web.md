@@ -2,6 +2,7 @@
 package: '@oxy.so/bloom-language-compiler'
 bump: minor
 section: Added
+existing: unchanged
 ---
 
 - `.bottomToolbar(mode)` takes the standard library's `BottomToolbarMode` (`.tabs`, `.docked`, `.hidden`, `.search(…)`,

@@ -2,6 +2,8 @@
 package: '@oxy.so/bloom-language'
 bump: minor
 section: Changed
+existing: changed
+approved: "the owner, 2026-12-14: a pushed screen keeps the tabs and the bar says Bloom's words in the reader's language, in every app (one bottom toolbar)"
 ---
 
 - The web and Android: a screen pushed over a tab's page that declares no bottom toolbar mode keeps the tabs (`.tabs`), as a post's

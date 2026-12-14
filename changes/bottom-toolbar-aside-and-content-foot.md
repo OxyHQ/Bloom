@@ -2,6 +2,8 @@
 package: '@oxy.so/bloom-language'
 bump: minor
 section: Added
+existing: changed
+approved: "the owner, 2026-12-14: the app's bars step aside with the one bottom toolbar and the page's foot is never padded twice, in every app"
 ---
 
 - A bar that holds a full-screen route steps aside with the bottom toolbar, on the web, Android and SwiftUI: a screen's own bar

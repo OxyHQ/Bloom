@@ -2,6 +2,8 @@
 package: '@oxy.so/bloom-language'
 bump: minor
 section: Added
+existing: changed
+approved: "the owner, 2026-12-14: the bottom toolbar's modes (#2066): one toolbar every app shares"
 ---
 
 - Android: `.bottomToolbar(mode)` (`.tabs`, `.docked`, `.search(…)`, `.reply(…)`, `.hidden`). The stack owns one toolbar

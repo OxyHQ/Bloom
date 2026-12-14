@@ -2,6 +2,8 @@
 package: '@oxy.so/bloom-language-compiler'
 bump: minor
 section: Added
+existing: changed
+approved: "the owner, 2026-12-14: the bottom toolbar's modes (#2066): one toolbar every app shares"
 ---
 
 - iOS: the bottom toolbar's modes ([toolbar contract](../docs/toolbar-contract.md) §10). `.bottomToolbar(mode)` asks the stack's one

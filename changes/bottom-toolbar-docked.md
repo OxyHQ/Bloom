@@ -2,6 +2,7 @@
 package: '@oxy.so/bloom-language'
 bump: minor
 section: Added
+existing: unchanged
 ---
 
 - `.bottomToolbar(.docked)` in place of `.overlay` (never released), on the web, Android and SwiftUI: the tabs as in `.tabs`, on the
