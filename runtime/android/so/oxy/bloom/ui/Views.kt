@@ -1054,14 +1054,17 @@ private fun <T : Identifiable> LazyVirtualList(
           // floating header, as Bloom's sticky rows do (read in the layer: no recomposition). A pinned row is the screen's strip: drawn on the surface it sits on, as
           // the DOM draws it, so the rows that scroll under it never show through and no screen paints its own.
           // Above the rows that scroll under it: moved down in its layer, it covers the rows laid out after it, which Compose draws after
-          // it (a pinned post's "Pinned" line showed over a profile's tab strip). The strip is the list's own layer, as the DOM's sticky row is.
+          // it (a pinned post's "Pinned" line showed over a profile's tab strip). The strip is the list's own layer, as the DOM's sticky row is:
+          // over every row whatever level a row asks for (`.zIndex(n)`, a focused row's 1, which tied with the strip's and drew over it), and
+          // over the content's glass, which the screen's host draws after the content and cuts where the strip is ([pinnedOverContent]).
+          val pin = remember { PinnedRow() }
           Box(
-            Modifier.zIndex(1f).graphicsLayer {
+            Modifier.zIndex(PINNED_ROW_LAYER).graphicsLayer {
               val info = state.layoutInfo
               val offset = info.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: 0
               translationY = (-offset).coerceIn(0, info.beforeContentPadding).toFloat()
-            }.background(LocalBacking.current ?: Colors.page),
-          ) { row(VirtualListRow(item, at.toLong())) }
+            }.pinnedOverContent(LocalContentBackdrop.current, pin).background(LocalBacking.current ?: Colors.page),
+          ) { CompositionLocalProvider(LocalPinnedRow provides pin) { row(VirtualListRow(item, at.toLong())) } }
         }
       }
       from = at + 1
@@ -1214,6 +1217,8 @@ private const val LIST_LARGE_TITLE = "\u0000bloom:largeTitle"
 private const val LIST_FOOTER = "\u0000bloom:footer"
 private const val LIST_EMPTY = "\u0000bloom:empty"
 private const val LIST_STICKY = "\u0000bloom:sticky"
+/** A pinned row's level among the list's rows: over any a row asks for, as the DOM's rows are each their own stacking context under it. */
+private const val PINNED_ROW_LAYER = Float.MAX_VALUE
 
 /**
  * What a list's row is handed: the item and its index (as the TypeScript runtime's FlashList row). Equal when both are, and stable, so a

@@ -299,51 +299,77 @@ private fun rememberScreenLensPlacement(): ScreenLensPlacement? {
   // The chrome of the screen in scope, in that screen's window (a sheet's screen is its own; a popover's content is not the page's chrome).
   val view = LocalView.current
   val source = LocalScreenBackdrop.current?.takeIf { it.view == null || it.view === view } ?: return null
-  val placement = remember(source) { ScreenLensPlacement(source) }
+  val placement = remember(source) { ScreenLensPlacement(source, chrome = true) }
   DisposableEffect(placement) { onDispose { placement.release() } }
   return placement
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private class ScreenLensPlacement(private val source: ScreenBackdrop) {
+private class ScreenLensPlacement(private val source: ScreenBackdrop, private val chrome: Boolean) {
   var coordinates: LayoutCoordinates? = null
     private set
   val modifier = Modifier.onGloballyPositioned { coordinates = it }
   private val matrix = Matrix()
-  private val recorded = Matrix()
+  private val backingMatrices = ArrayList<Matrix>()
+  private var recordedKey: List<Any>? = null
   private val region = Rect()
   private val scope = CanvasDrawScope()
   private var node: RenderNode? = null
 
-  // An Android display-list reference to the sibling layer, clipped to the optical footprint.
-  // GPU changes to the layer remain live without recording the scroller a second time.
+  // An Android display-list reference to the sibling layer, clipped to the optical footprint, and over it what the chrome paints
+  // under its glass ([ScreenBackdrop.backings]: the toolbar's fill, its edge), each where it is: the glass composites over whatever is
+  // directly beneath it on screen, its toolbar's fill included. GPU changes to those layers (the scroller, the docked fill's alpha)
+  // remain live without recording them a second time.
   fun sample(draw: DrawScope, bounds: Rect): RenderNode? {
     val plate = coordinates?.takeIf { it.isAttached } ?: return null
     val scene = source.coordinates?.takeIf { it.isAttached } ?: return null
     val sample = node ?: RenderNode("BloomMaterial.screenSample").also { node = it }
-    matrix.reset()
-    if (plate.findRootCoordinates() === scene.findRootCoordinates()) {
-      plate.transformFrom(scene, matrix)
-    } else {
-      // A plate in a composition of its own (a menu's trigger, hosted in a view the glass menu anchors to) shares no hierarchy
-      // with the screen: where the screen sits relative to it is read in the window, which they share.
-      val shift = scene.positionInWindow() - plate.positionInWindow()
-      matrix.translate(shift.x, shift.y)
+    // Read in the glass's draw: a fill that arrives or leaves draws the glass again.
+    val backings = if (!chrome) emptyList() else source.backings.mapNotNull { b -> b.coordinates?.takeIf { it.isAttached }?.let { b to it } }
+    while (backingMatrices.size < backings.size) backingMatrices.add(Matrix())
+    placeOn(plate, scene, matrix)
+    for ((i, entry) in backings.withIndex()) placeOn(plate, entry.second, backingMatrices[i])
+    val key = ArrayList<Any>(backings.size + 1).apply {
+      add(matrix.values.toList())
+      for ((i, entry) in backings.withIndex()) { add(entry.first); add(backingMatrices[i].values.toList()) }
     }
-    if (bounds != region || !matrix.values.contentEquals(recorded.values) || !sample.hasDisplayList()) {
+    if (bounds != region || key != recordedKey || !sample.hasDisplayList()) {
       region.set(bounds)
-      matrix.values.copyInto(recorded.values)
+      recordedKey = key
       sample.setPosition(bounds)
       val canvas = sample.beginRecording(bounds.width(), bounds.height())
       try {
         canvas.drawColor(source.background.toArgb())
         canvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
         val graphics = androidx.compose.ui.graphics.Canvas(canvas)
-        graphics.concat(matrix)
-        scope.draw(draw, draw.layoutDirection, graphics, draw.size) { drawLayer(source.layer) }
+        scope.draw(draw, draw.layoutDirection, graphics, draw.size) {
+          graphics.save()
+          graphics.concat(matrix)
+          drawLayer(source.layer)
+          graphics.restore()
+          for ((i, entry) in backings.withIndex()) {
+            graphics.save()
+            graphics.concat(backingMatrices[i])
+            drawLayer(entry.first.layer)
+            graphics.restore()
+          }
+        }
       } finally { sample.endRecording() }
     }
     return sample
+  }
+
+  /** [into]: from [from]'s coordinates to the plate's. */
+  private fun placeOn(plate: LayoutCoordinates, from: LayoutCoordinates, into: Matrix) {
+    into.reset()
+    if (plate.findRootCoordinates() === from.findRootCoordinates()) {
+      plate.transformFrom(from, into)
+    } else {
+      // A plate in a composition of its own (a menu's trigger, hosted in a view the glass menu anchors to) shares no hierarchy
+      // with the screen: where the screen sits relative to it is read in the window, which they share.
+      val shift = from.positionInWindow() - plate.positionInWindow()
+      into.translate(shift.x, shift.y)
+    }
   }
 
   fun release() { node?.discardDisplayList() }
@@ -391,6 +417,7 @@ private fun Modifier.bloomContentLens(source: ScreenBackdrop, value: GlassValue,
   surface.backing = (LocalBacking.current ?: source.background).toArgb()
   surface.trigger = rememberLensTrigger(value)
   surface.corner = if (corner == Dp.Infinity) null else corner.value * density
+  surface.pinnedIn = LocalPinnedRow.current
   // Read by the content's draw below: a change records the content again ([ContentSurface.record]).
   var recordings by remember { mutableIntStateOf(0) }
   surface.record = { recordings++ }
@@ -434,8 +461,9 @@ private fun Modifier.bloomContentLens(source: ScreenBackdrop, value: GlassValue,
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private class ContentSurface(source: ScreenBackdrop, private val density: Float, context: android.content.Context) : ContentGlass {
-  val placement = ScreenLensPlacement(source)
+private class ContentSurface(private val source: ScreenBackdrop, private val density: Float, context: android.content.Context) : ContentGlass {
+  // Under the chrome: it samples the content alone, never the toolbars' fills that pass over it.
+  val placement = ScreenLensPlacement(source, chrome = false)
   val lens = PageLens(density, context) { source.redraw() }
   val content = RenderNode("BloomMaterial.contentGlass").apply { clipToBounds = false }
   private val shape = RectF()
@@ -444,6 +472,8 @@ private class ContentSurface(source: ScreenBackdrop, private val density: Float,
   var backing = android.graphics.Color.BLACK
   var trigger = GlassTriggerConfigRecord()
   var corner: Float? = null
+  /** The pinned row this glass is in, if any: it is drawn over that row, and cut by every other ([ScreenBackdrop.pinned]). */
+  var pinnedIn: PinnedRow? = null
   /**
    * Asks the view to record its content again. [content] is a node of the surface's own, outside the view tree: when its display list is
    * gone (the platform freeing the window's hardware resources on a fullscreen, a rotation or a trim) and the view has nothing new to
@@ -466,6 +496,15 @@ private class ContentSurface(source: ScreenBackdrop, private val density: Float,
     val saved = canvas.save()
     try {
       if (seen != full) canvas.clipRect(seen.left, seen.top, seen.right, seen.bottom)
+      // The host draws the content's glass after the whole content: a glass in a row that scrolls under a pinned row (a profile's tab
+      // strip held under the toolbar) is cut where that row is, so it passes under the stuck chrome as its row does. The list is read
+      // in the host's draw: a row that pins or lets go draws the glass again.
+      for (row in source.pinned) {
+        if (row === pinnedIn) continue
+        val pin = row.coordinates?.takeIf { it.isAttached } ?: continue
+        val over = host.localBoundingBoxOf(pin, clipBounds = true)
+        if (over.width > 0f && over.height > 0f) canvas.clipOutRect(over.left, over.top, over.right, over.bottom)
+      }
       canvas.translate(at.x, at.y)
       val size = androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())
       this.scope.draw(scope, scope.layoutDirection, androidx.compose.ui.graphics.Canvas(canvas), size) {

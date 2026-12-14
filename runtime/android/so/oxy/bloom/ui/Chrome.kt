@@ -1372,7 +1372,6 @@ fun TopToolbar(
     val fillBox = if (!floating || docking) status + lift + m.topToolbarBand + foot + accessoryExtra else 0.dp
     Box(
       Modifier.fillMaxWidth().graphicsLayer {
-        alpha = ownLook.value
         // A pull drawn by the toolbar's own view stretches the bar's fill and edge down from its top (`LocalPullStretch`).
         val stretch = pullStretch?.px?.value ?: 0f
         if (stretch > 0f && size.height > 0f) {
@@ -1386,7 +1385,12 @@ fun TopToolbar(
         val tall = maxOf(edgeBox.roundToPx(), fillBox.roundToPx())
         val placeable = measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
         layout(placeable.width, 0) { placeable.place(0, -up) }
-      },
+      }
+        // What the toolbar paints (its edge, a bar's fill, the docked fill) is what its glass buttons sit on: told to the screen's glass,
+        // which composites over it ([chromeBacking]), so a button on the docked fill is glass on that fill, never a hole to the content.
+        // Its look over media is a layer inside the recording: the glass reads the fill as it is drawn.
+        .chromeBacking(LocalScreenBackdrop.current)
+        .graphicsLayer { alpha = ownLook.value },
     ) {
       if (!floating) {
         Box(Modifier.fillMaxWidth().height(status + lift + m.topToolbarBand + foot + accessoryExtra).background(fill))
@@ -2344,7 +2348,8 @@ private fun ScreenChromeLayers(
       Box(Modifier.layoutId(BottomToolbarSlot).fillMaxWidth()) {
         if (opticalBottomToolbar) {
           val edgeFill = Colors.surfaceFill
-          Box(Modifier.matchParentSize().then(if (followsIme) Modifier.windowInsetsPadding(ime) else Modifier)) {
+          // The edge is what the bottom toolbar's glass sits on ([chromeBacking]), as the top toolbar's fill is.
+          Box(Modifier.matchParentSize().then(if (followsIme) Modifier.windowInsetsPadding(ime) else Modifier).chromeBacking(backdrop)) {
             // The bottom toolbar's edge: a plain gradient of the surface it sits on (ADR 0015, the web's `--bl-edge-fade`), no blur:
             // solid under the whole measured bottom toolbar (the system inset too while the IME leaves it uncovered) and fading to
             // nothing over [ProgressiveEdgeRamp.bottomLengthDp] above it, past its slot without growing the keyboard or scroll inset.

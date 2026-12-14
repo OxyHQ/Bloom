@@ -1356,6 +1356,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-refresh-disc{flex:none;width:40px;height:40px;box-sizing:border-box;border-radius:50%;border:1px solid var(--surface-hairline, var(--border));background:var(--card, var(--background));color:var(--primary);display:flex;align-items:center;justify-content:center;pointer-events:none;will-change:transform,opacity}
 .bl-vlist-body>*,.bl-vlist-body>.bl-vlist-row>*,.bl-vlist-body>.bl-vlist-row>.bl-context-menu>*{width:100%;max-width:var(--bl-vlist-column, none);margin-inline:auto;box-sizing:border-box}
 .bl-vlist-row{display:block;min-width:0}
+.bl-vlist-row:not([data-pinned]){isolation:isolate}
 .bl-vlist-body>:nth-child(n+13){content-visibility:auto;contain-intrinsic-size:auto var(--bl-vlist-item, 64px)}
 .bl-vlist-body>.bl-vlist-row[data-pinned]{display:contents}
 .bl-vlist [hidden]{display:none}
