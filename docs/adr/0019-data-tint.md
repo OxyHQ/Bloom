@@ -1,6 +1,6 @@
 # ADR 0019: A colour that comes as data
 
-- **Status:** proposed 2026-12-14 (Inbosh's port to Bloom; the owner's coordinator asked for it as a Bloom change of its own, not an app
+- **Status:** accepted 2026-12-14 by the owner; proposed the same day (Inbosh's port to Bloom; the owner's coordinator asked for it as a Bloom change of its own, not an app
   literal).
 - **Builds on:** [ADR 0015](0015-one-surface-one-glass.md) (one surface), the theme's colour roles (`compiler/spec/language.json`, `colors`),
   `IllustrationColor` (a drawing's colour bound to a role and a strength).
@@ -13,7 +13,7 @@ on the label's glyph and chip). Bloom has no way to: `.foregroundStyle` and `.ti
 literal colour in an app. So the port either drops the person's colour (a parity loss) or reaches for a literal (which breaks in the dark
 theme and fails contrast: `#fbbc04` on white is 1.6:1).
 
-## Decision (proposed)
+## Decision
 
 **`Color.data(_ value: String)`, a colour the theme resolves.** Wherever a colour role is taken (`.foregroundStyle`, `.tint`, a `Chip`'s and
 an `Icon`'s ink, a `Badge`'s fill), an app may give a colour that came as data: a `#RRGGBB` string, or a name of the colour presets
