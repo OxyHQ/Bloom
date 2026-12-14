@@ -12,7 +12,7 @@ import { pinFrame } from './card-frame';
 import { AVATAR_SIZES } from './agent-avatar';
 import { GlyphMetaFbCross, GlyphMetaVerified } from './glyphs';
 import { Button, Icon, own, type BloomElement } from './nodes';
-import { color, m$shape, m$size, m$style, m$tint } from './modifiers';
+import { color, m$onPress, m$shape, m$size, m$style, m$tint } from './modifiers';
 import { $v, type Value, callback } from './reactive';
 import { applyShapeMask, SHAPE_VIEW_BOX, shapeOutline } from './shapes';
 import * as tokens from './tokens.generated';
@@ -136,7 +136,7 @@ export function Badge(content?: Value<unknown>): BloomElement {
 /**
  * `Chip("Swift")`, `Chip(Text("Swift")).toggle($on)`: Bloom's Button as a chip (ADR 0015), a compact pill, `.subtle` unless it says; chosen
  * (`.selected`, or on through `.toggle`'s binding) it is the solid pill of its tint. `.onClose` adds a second Button, a compact circle that
- * removes it. The chip draws nothing of its own: its sizes, palettes and states are the Button's.
+ * removes it. `.onPress` is its Button's press. The chip draws nothing of its own: its sizes, palettes and states are the Button's.
  */
 export function Chip(...children: Child[]): BloomElement {
   const e: BloomElement = el('span', 'bl-chip');
@@ -188,6 +188,11 @@ export function Chip(...children: Child[]): BloomElement {
       main.addEventListener('click', () => {
         if (!(main as HTMLButtonElement).disabled) void binding[1](!on);
       });
+    },
+    // The chip's press is its Button's: the Button is the control a click lands in, and the nested-press rule (`inner-press.ts`) gives
+    // a click inside a control to that control, so a press on the pill around it never ran (a profile's link pills opened nothing).
+    onPress: (action: (() => unknown) | null | undefined) => {
+      m$onPress(main, action);
     },
     onClose: (given: () => unknown) => {
       const action = callback(given) ?? (() => undefined);

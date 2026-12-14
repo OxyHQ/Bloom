@@ -1,0 +1,25 @@
+// A chip's press and hold are its Button's (`Display.kt`'s `Chip`): the Button takes every tap on the pill, so a press on the row
+// around it never ran (a profile's link pills opened nothing). A toggle chip's press runs after its binding flips.
+
+public struct LinkPill: View {
+  let label: String
+  let onOpen: () -> Void
+  let onHold: () -> Void
+  @State private var on: Bool = false
+
+  var body: some View {
+    HStack(spacing: .sm) {
+      Chip {
+        Text(label)
+      }
+      .size(.md)
+      .style(.subtle)
+      .label(label)
+      .onPress { onOpen() }
+      .onLongPress { onHold() }
+      Chip("Topic")
+      .toggle($on)
+      .onPress { onOpen() }
+    }
+  }
+}
