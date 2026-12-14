@@ -73,7 +73,7 @@ profile's name by Back once its banner has scrolled away).
 
 | | DOM | Kotlin |
 | --- | --- | --- |
-| The dock | the row pinned at `--bl-chrome-top` right under the toolbar (`m$sticky`, `.stickyIndices`), `design-tokens/toolbar-dock.ts` | `ToolbarDock` in `ScreenChrome` (`Chrome.kt`): the toolbar's fill follows the docked row |
+| The top chrome stack (ADR 0020) | the toolbar, the row pinned at `--bl-chrome-top` right under it (`.stickyIndices`) and top content (`.floatingContentAnchor()`), one per screen (`chrome-stack.ts`, `design-tokens/chrome-stack.ts`): filled exactly when scrolled content lies beneath, transparent at rest; `--bl-chrome-stack` is its height | `ChromeStack` in `ScreenChrome` (`ChromeStack.kt`), the same derivation and cases (`runtime/conformance/chrome-stack.cases`) |
 | `.titleReveal(.onDock)` | the title shows once the row docks | the same (`TitleReveal.onDock`) |
 
 ## 5. A screen in a sheet: the host draws its own control

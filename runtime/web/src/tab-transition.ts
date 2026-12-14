@@ -17,28 +17,6 @@ export function scrollerOf(from: Element): HTMLElement {
   return (doc.scrollingElement ?? doc.documentElement) as HTMLElement;
 }
 
-/**
- * Where `scroller` is scrolled when the strip pinned in `page` docks (its dock mark, `dock.ts`, sits in the flow where the strip is before it is held, and
- * the strip holds `top` px under the scroller's edge); none for a tab with nothing pinned.
- */
-export function dockAt(page: Element, scroller: HTMLElement): number | undefined {
-  const mark = [...page.querySelectorAll<HTMLElement>('.bl-dock-mark')].find(
-    (m) => !m.hidden && m.getClientRects().length > 0,
-  );
-  if (!mark) return undefined;
-  const pinned = mark.nextElementSibling;
-  const held = pinned ? Number.parseFloat(getComputedStyle(pinned).top) || 0 : 0;
-  const doc = scroller.ownerDocument;
-  const edge =
-    scroller === (doc.scrollingElement ?? doc.documentElement)
-      ? 0
-      : scroller.getBoundingClientRect().top;
-  return Math.max(
-    0,
-    Math.round(mark.getBoundingClientRect().top - edge + scroller.scrollTop - held),
-  );
-}
-
 /** Writes a place at once, whatever the scroller's `scroll-behavior`. */
 export function scrollTo(scroller: HTMLElement, top: number): void {
   if (Math.abs(scroller.scrollTop - top) < 1) return;

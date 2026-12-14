@@ -52,6 +52,11 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     read: 5,
     why: "a plot's paths are computed in its pixel box (SVG scales strokes otherwise) and a scrub maps the pointer to a value (data)",
   },
+  'chrome-stack.ts': {
+    resize: 1,
+    read: 15,
+    why: "the top chrome stack (ADR 0020) knows what CSS cannot: which pinned member is live (shown, not folded, its height, one ResizeObserver, answered in the frame), where a tab's strip is held, and the stack's state read back for tests and the few script readers; the fill itself runs on the compositor",
+  },
   'composer-states.ts': {
     resize: 1,
     read: 3,
@@ -69,10 +74,6 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     resize: 1,
     read: 7,
     why: 'a progress ring traces its path in its box; a meter maps a scrub to a value (data); a row of pills folds the ones that do not fit into "+N" (a count CSS cannot give)',
-  },
-  'dock.ts': {
-    read: 2,
-    why: 'the fallback of the toolbar dock for a browser without scroll timelines (Firefox): an observer where the row holds',
   },
   'floating.ts': {
     scroll: 1,
@@ -117,7 +118,7 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     why: "the on-screen keyboard's height is only in the visual viewport (no CSS unit for it in every browser)",
   },
   'list-keys.ts': {
-    read: 10,
+    read: 9,
     why: "j/k move between rows and bring the row under the chrome; a row's tab stop is the control that is most of it (focus data, read as rows are drawn)",
   },
   'list.ts': {
@@ -201,7 +202,7 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     why: "the sweep is a WebGL effect drawn from a control's box to the window; the input that stops it is heard",
   },
   'tab-transition.ts': {
-    read: 5,
+    read: 1,
     why: 'a tab change keeps the reading position: read once as the tab changes',
   },
   'timing.ts': {

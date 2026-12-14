@@ -56,7 +56,9 @@ describe('the top chrome stack', () => {
     expect(chromeStackState(c.input)).toEqual(c.want);
   });
   it('is transparent at rest whatever is under the toolbar', () => {
-    for (const c of cases.filter((k) => k.input.offset === 0 && k.input.toolbar === 'floating' && k.input.edge === 'auto'))
+    for (const c of cases.filter(
+      (k) => k.input.offset === 0 && k.input.toolbar === 'floating' && k.input.edge === 'auto',
+    ))
       expect([c.name, c.want.fill, c.want.edge, c.want.memberFill]).toEqual([c.name, 0, 0, 0]);
   });
 });

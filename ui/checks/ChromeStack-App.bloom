@@ -1,0 +1,104 @@
+import Bloom
+import AppShell
+
+/// The top chrome stack's combinations (ADR 0020), each a screen the check opens by its toolbar's buttons: the toolbar alone; the toolbar and a tab strip pinned at its
+/// foot (Explore's), which its title folds and unfolds (Home's logo); the toolbar, content above the strip and a composer under it (Home with its stories); a sheet with a
+/// screen of its own (the grabber in the toolbar's chrome); and a pull its toolbar's own view draws (Home's mark).
+enum Scenario: Equatable {
+  case toolbar
+  case tabs
+  case content
+}
+
+struct Switcher: View {
+  @Binding var scenario: Scenario
+
+  var body: some View {
+    HStack(spacing: .xs) {
+      Button("T").label("go-toolbar").onPress { scenario = .toolbar }
+      Button("S").label("go-tabs").onPress { scenario = .tabs }
+      Button("C").label("go-content").onPress { scenario = .content }
+    }
+  }
+}
+
+struct Strip: View {
+  let open: Bool
+
+  var body: some View {
+    Collapsible(open) {
+      HStack(spacing: .lg) {
+        Text("For you")
+        Text("Following")
+      }
+      .padding(.md)
+      .frame(width: .full, height: "38")
+    }
+  }
+}
+
+struct Screen: View {
+  @Binding var scenario: Scenario
+  @State private var open = true
+  @State private var sheetOpen = false
+  @State private var pull = 0.0
+  @State private var refreshing = false
+  let rows: [String] = ["Strip", "Composer"] + (0..<80).map { "Post \($0)" }
+
+  var body: some View {
+    VirtualList(scenario == .toolbar ? (0..<80).map { "Post \($0)" } : rows, { row in
+      if row.item == "Strip" {
+        Strip(open: open)
+      } else if row.item == "Composer" {
+        VStack(spacing: .none) {
+          Text("What's new?").frame(width: .full, height: "56")
+        }
+        .padding(.md)
+        .floatingContentAnchor()
+      } else {
+        Text(row.item).frame(width: .full, height: .xl)
+      }
+    })
+    .stickyIndices(scenario == .toolbar ? none : [0])
+    .headerContent(scenario == .content ? VStack(spacing: .md) {
+      Text("Stories").frame(width: .full, height: "120")
+    } : VStack(spacing: .none) {})
+    .floatingContent(Text("3 new posts").padding(.sm).background(.primary))
+    .refreshable({ refreshing: refreshing, onRefresh: { refreshing = false }, onPull: { progress in pull = progress } })
+    .topToolbar(
+      TopToolbar("Home")
+        .titleAction("fold") { open = !open }
+        .toolbarLeading(Switcher(scenario: $scenario))
+        .toolbar(Button("Sheet").label("open-sheet").onPress { sheetOpen = true }),
+    )
+    .sheet(
+      sheetOpen,
+      {
+        BottomSheet(
+          VStack(spacing: .none) {
+            for i in 0..<60 {
+              Text("Sheet row \(i)").frame(width: .full, height: .xl)
+            }
+          }
+          .topToolbar(TopToolbar("Replies")),
+        )
+      },
+      { onDismiss: { sheetOpen = false } },
+    )
+  }
+}
+
+public struct App: View {
+  @State private var scenario = Scenario.tabs
+  @State private var drawer = false
+
+  public var body: some View {
+    AppShell(
+      style: .centered,
+      presentation: .framed,
+      sidebar: VStack(spacing: .sm) { Text("Nav one") }.padding(.md),
+      main: Screen(scenario: $scenario),
+      drawerOpen: $drawer
+    )
+  }
+}

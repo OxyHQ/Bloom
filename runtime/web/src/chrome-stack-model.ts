@@ -86,11 +86,7 @@ export function chromeStackState(input: StackInput): StackState {
   const stuck = member ? clamp01(under / STACK_RAMP) : 0;
   const offset = Math.max(0, input.offset);
   const covered =
-    input.edge === 'always'
-      ? 1
-      : input.edge === 'auto'
-        ? clamp01(offset / STACK_EDGE_SCROLL)
-        : 0;
+    input.edge === 'always' ? 1 : input.edge === 'auto' ? clamp01(offset / STACK_EDGE_SCROLL) : 0;
   const floating = input.toolbar === 'floating';
   const fill = input.toolbar === 'bar' ? 1 : floating ? stuck : 0;
   const edge = floating ? covered * (1 - stuck) : 0;

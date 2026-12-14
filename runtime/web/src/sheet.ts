@@ -283,11 +283,12 @@ export function m$sheet(
       bind(descriptor.scrollable ?? true, (value) =>
         root.classList.toggle('bl-sheet-own-scroll', !value),
       );
-      // The sheet's header is Bloom's TopToolbar (toolbar contract §5, ADR 0018). Its first row is the sheet's own toolbar (`.bl-sheet-toolbar`): the
-      // grabber's strip, the panel's first row above the body, so nothing scrolls under the grabber (it shows the sheet's own surface). The toolbar
-      // of the screen the sheet holds (its title, its actions, the sheet's close) is the row right under it, sticky in the body, its edge fading the
-      // content from its own top. Both are the sheet's handle (`data-sheet-header`, `sheet-drag.ts`). The sheet's toolbar is built with nothing of
-      // the sheet's (no close, no Back): its title and close are the screen's.
+      // The sheet's header is Bloom's TopToolbar (toolbar contract §5, ADR 0018), and the grabber is the first member of the top chrome stack the sheet's chrome is
+      // (ADR 0020): it is in the box of the toolbar that speaks for the sheet, its first row, so the grabber, the toolbar's row and what the toolbar holds under it are one
+      // chrome with one fill and one edge, the edge fading the content from the foot of the whole, never from under the grabber. That toolbar is the screen's the sheet
+      // holds (its title, its actions, the sheet's close), sticky in the body; a sheet that holds no screen with a toolbar keeps the grabber in its own bare toolbar
+      // (`.bl-sheet-toolbar`), the panel's first row above the body, where nothing scrolls under it. Both are the sheet's handle (`data-sheet-header`,
+      // `sheet-drag.ts`). The sheet's toolbar is built with nothing of the sheet's (no close, no Back): its title and close are the screen's.
       const grabber = el('div', 'bl-top-toolbar-grabber');
       grabber.setAttribute('aria-hidden', 'true');
       const bare = $provide(
@@ -306,6 +307,20 @@ export function m$sheet(
       insert(children, descriptor.children);
       /** The toolbar of the screen the sheet holds: the first one of its content that is not inside another screen's. */
       let speaker: BloomElement | undefined;
+      /** No grabber where the sheet says so, nor on a full-screen sheet (the window has no edge to pull). */
+      let grabberHidden = false;
+      const hostGrabber = (bar: BloomElement | undefined, g: HTMLElement | null) =>
+        (bar?.$own?.hostGrabber as ((g: HTMLElement | null) => void) | undefined)?.(g);
+      // The grabber goes to the toolbar that speaks for the sheet, else to the bare one. A hidden one is given back and the bare toolbar is hidden, so it is an empty
+      // toolbar (not drawn, `nodes.css`) and reserves no strip: a toolbar that holds the grabber is drawn though it is empty (`dialog.css`), and that rule outranked
+      // `[hidden]` (a grabber over Mention's stories viewer).
+      const placeGrabber = () => {
+        const holder = grabberHidden ? undefined : (speaker ?? bare);
+        if (holder !== bare) hostGrabber(bare, null);
+        if (speaker && holder !== speaker) hostGrabber(speaker, null);
+        if (holder) hostGrabber(holder, grabber);
+        bare.hidden = holder !== bare;
+      };
       const markSpeaker = () => {
         // One that still speaks for the sheet keeps it: a conversation streaming its rows looks no further.
         if (speaker && children.contains(speaker)) return;
@@ -316,21 +331,20 @@ export function m$sheet(
           own = bar;
           break;
         }
+        if (speaker && speaker !== own) hostGrabber(speaker, null);
         speaker?.removeAttribute('data-sheet-header');
         own?.setAttribute('data-sheet-header', '');
         speaker = own;
+        placeGrabber();
       };
-      // No grabber where the sheet says so, nor on a full-screen sheet (the window has no edge to pull): the bare toolbar gives the grabber back and
-      // is hidden, so it is an empty toolbar (not drawn, `nodes.css`) and reserves no strip. Keeping the grabber in it would draw it: a toolbar that
-      // holds the grabber is drawn though it is empty (`dialog.css`), and that rule outranked `[hidden]` (a grabber over Mention's stories viewer).
       bind(
         $r(
           () =>
             $v(descriptor.dragIndicator) === 'hidden' || $v(descriptor.sizing) === 'full-screen',
         ),
         (hidden) => {
-          (bare.$own?.hostGrabber as (g: HTMLElement | null) => void)(hidden ? null : grabber);
-          bare.hidden = hidden;
+          grabberHidden = hidden;
+          placeGrabber();
         },
       );
       // Found before the sheet is painted (its content is built by now), and again when a screen comes in later (a deferred one, a step).

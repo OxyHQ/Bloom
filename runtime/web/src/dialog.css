@@ -303,13 +303,17 @@
   scroll-snap-type: y mandatory;
   scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
 }
-/* The sheet's header is Bloom's TopToolbar and the grabber is its first row (`sheet.ts`, toolbar contract §5, ADR 0018): the sheet's own toolbar
-   (`.bl-sheet-toolbar`, the grabber's strip alone, no title, close or row), the panel's first row above the body, so nothing scrolls under the grabber
-   and it shows the sheet's own surface; the toolbar of the screen the sheet holds is the row right under it, sticky in the body, its edge fading the
-   content from its own top. The strip is the toolbar's own row (a column: the strip, then the row), not a margin, a gap or a padding. Both toolbars
-   are the sheet's handle (`sheet-drag.ts`). */
+/* The sheet's header is Bloom's TopToolbar and the grabber is its first row (`sheet.ts`, toolbar contract §5, ADR 0018): the first member of the top chrome stack
+   of the toolbar that speaks for the sheet (ADR 0020), so the grabber, the toolbar's row and what it holds are one chrome, one fill and one edge, the edge fading the
+   content from the foot of the whole and never from under the grabber. That toolbar is the screen's the sheet holds, sticky in the body (its room grows by the strip,
+   `--bl-stack-grabber`); a sheet with no such screen keeps the grabber in its own toolbar (`.bl-sheet-toolbar`, the grabber's strip alone, no title, close or row),
+   the panel's first row above the body, where nothing scrolls under it. The strip is the toolbar's own row (a column: the strip, then the row), not a margin, a gap or
+   a padding. Both toolbars are the sheet's handle (`sheet-drag.ts`). */
 .bl-sheet-root {
   --bl-toolbar-grabber: 16px;
+}
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-grabber]) {
+  --bl-stack-grabber: var(--bl-toolbar-grabber, 16px);
 }
 .bl-top-toolbar[data-grabber] {
   display: flex;
