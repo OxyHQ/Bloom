@@ -501,11 +501,11 @@ export function $pathname(): Getter<string> {
  * `@Environment(\.scrollToTop)`: the action that takes the screen the view is in back to its very top (`Navigator.scrollToTop`), the same the
  * tab pressed again does before its reselect. Read where the view is built, so it is the view's own stack (a Deck's panel), else the one in front.
  */
-export function scrollToTopAction(): () => void {
+export function scrollToTopAction(): () => boolean {
   const own = viewNavigator();
   return () => {
     const navigator = own ?? (navigators.length > 0 ? front() : undefined);
-    navigator?.scrollToTop();
+    return navigator?.scrollToTop() ?? false;
   };
 }
 

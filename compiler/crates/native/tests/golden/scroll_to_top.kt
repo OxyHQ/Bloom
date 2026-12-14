@@ -10,11 +10,12 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 @Composable @androidx.compose.ui.UiComposable
-fun Mark(onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+fun Mark(onToggle: () -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
   val scrollToTop = Environment.scrollToTop
-  Text("mark", modifier = modifier.bloomOnDoubleTap({ 
-    scrollToTop()
-    onRefresh()
-}))
+  Text("mark", modifier = modifier.bloomFocusLook().bloomOnPress({ 
+    if (!scrollToTop()) {
+      onToggle()
+    }
+}, onDoubleTap = { onRefresh() }))
 }
 

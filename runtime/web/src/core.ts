@@ -18,6 +18,7 @@ import {
 import type { BloomElement } from './nodes';
 import { releasePrepaint } from './theme-prepaint';
 import { installRenditionFallback } from './rendition-fallback';
+import { installInputModality } from './input-modality';
 import { childrenChanged } from './marks';
 import { keepSame } from './kept-values';
 
@@ -575,6 +576,7 @@ export function mount<P>(
   given?: Context,
 ): () => void {
   installRenditionFallback();
+  installInputModality();
   // The page's boot guard said the app could not start (an error before anything was drawn, `dom.rs`' BOOT_GUARD): it drew after all, so the line goes.
   for (const failure of Array.from(parent.children)) {
     if (failure.hasAttribute('data-bloom-boot-failure')) failure.remove();

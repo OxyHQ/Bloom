@@ -600,9 +600,11 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 :is(.bl-text,.bl-raw) .bl-text,:is(.bl-text,.bl-raw) .bl-raw{text-align:inherit;white-space:inherit;overflow-wrap:inherit}
 .bl-text{font-size:var(--bl-text-size, 13px);line-height:var(--bl-text-leading, var(--bl-type-leading, normal))}
 .bl-raw{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-.bl-pressable{cursor:pointer}
+.bl-pressable{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .bl-hidden{display:none!important}
 .bl-pressable:focus-visible,.bl-switch:focus-visible,.bl-button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+:root[data-bl-input=pointer] :focus-visible:not(input,textarea,select,[contenteditable]:not([contenteditable=false])){outline:none}
+:focus:not(:focus-visible){outline:none}
 .bl-disabled{opacity:0.5;pointer-events:none}
 @property --bl-state{syntax: "<color>"; inherits: false; initial-value: transparent;}
 :is(.bl-pressable:not(.bl-text),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-tabitem,.bl-composer-suggestion,.bl-link[href]>:not(.bl-text),.bl-nav-link>:not(.bl-text)):not(.bl-no-states){background-image:linear-gradient(var(--bl-state),var(--bl-state))}

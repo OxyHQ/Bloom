@@ -999,13 +999,21 @@ object Environment {
 
   /**
    * `@Environment(\.scrollToTop)`: the screen's page back at its very top, animated, its header and tabs above the first row included: the
-   * one request the tab pressed again makes before its reselect ([TabScrollTargets.toTop]). Nothing at the top, nor outside a tab's page.
+   * one request the tab pressed again makes before its reselect ([TabScrollTargets.toTop]). Nothing at the top, nor outside a tab's page;
+   * it says whether the page was away from its top.
    */
-  val scrollToTop: () -> Unit
+  val scrollToTop: () -> Boolean
     @androidx.compose.runtime.Composable get() {
       val page = LocalTabScroll.current
       val scope = androidx.compose.runtime.rememberCoroutineScope()
-      return remember(page, scope) { { if (page != null) scope.launch { page.toTop() } } }
+      return remember(page, scope) {
+        {
+          // Whether the page was away from its top, known now; the scroll there runs on.
+          val away = page != null && !page.atTop()
+          if (away) scope.launch { page!!.toTop() }
+          away
+        }
+      }
     }
 
   /**

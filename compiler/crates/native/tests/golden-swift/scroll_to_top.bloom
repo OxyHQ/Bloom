@@ -1,14 +1,17 @@
 // A screen's own view asks for its page's very top (`@Environment(\.scrollToTop)`): the one request the tab pressed again makes
-// before its reselect, the header and tabs above the first row back in sight (Home's mark tapped twice, before the feed reads again).
+// before its reselect, the header and tabs above the first row back in sight. It says whether the page was away from its top, so
+// Home's mark tapped goes back there when the feed is scrolled, and folds its tabs when it is already at the top.
 
 public struct Mark: View {
   @Environment(\.scrollToTop) private var scrollToTop
+  let onToggle: () -> Void
   let onRefresh: () -> Void
 
   public var body: some View {
-    Text("mark").onDoubleTap {
-      scrollToTop()
-      onRefresh()
-    }
+    Text("mark")
+      .onPress {
+        if !scrollToTop() { onToggle() }
+      }
+      .onDoubleTap { onRefresh() }
   }
 }

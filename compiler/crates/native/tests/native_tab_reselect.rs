@@ -50,9 +50,9 @@ fn a_tab_pressed_again_scrolls_its_page_to_the_top_before_its_reselect() {
     assert!(tabs.contains("targets.firstOrNull { it.visible() }"), "the page's list is the first in sight");
     assert!(views.contains("visible = inSight"), "a list kept out of sight says so");
     let modifiers = text("Modifiers.kt");
-    assert!(modifiers.contains("val scrollToTop: () -> Unit"), "Environment.scrollToTop");
+    assert!(modifiers.contains("val scrollToTop: () -> Boolean"), "Environment.scrollToTop");
     assert!(
-        modifiers.contains("scope.launch { page.toTop() }"),
+        modifiers.contains("if (away) scope.launch { page!!.toTop() }"),
         "the environment's action makes the same request"
     );
 }

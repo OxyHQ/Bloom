@@ -199,6 +199,8 @@
 }
 .bl-pressable {
   cursor: pointer;
+  /* A tap paints no rectangle of the browser's over the view (Android's Chrome): the view's own press state is its feedback. */
+  -webkit-tap-highlight-color: transparent;
 }
 /* `.hidden()`: no box at all, whatever the view's own display is (a stack's flex). */
 .bl-hidden {
@@ -209,6 +211,18 @@
 .bl-button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+/* The ring is the keyboard's alone (`input-modality.ts`): after a tap or a click no view is ringed, whatever the browser decided (an SVG
+   focused by a tap, a view focused by the app's code after one), and the first key brings it back. A text field keeps its own. Any ring
+   follows the view's corners (an outline follows `border-radius`). */
+:root[data-bl-input="pointer"]
+  :focus-visible:not(input, textarea, select, [contenteditable]:not([contenteditable="false"])) {
+  outline: none;
+}
+/* A ring the browser draws for focus alone, with no `:focus-visible` (Chrome rings a focused SVG, Home's mark tapped, with
+   `outline: auto`): none. The keyboard's ring is the rule above. */
+:focus:not(:focus-visible) {
+  outline: none;
 }
 .bl-disabled {
   opacity: 0.5;
