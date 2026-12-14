@@ -12,6 +12,7 @@ import {
   navigationRoot,
   routeOfPath,
   routePath,
+  scrollToTopAction,
 } from '../navigator';
 import { FAB } from '../bottom-bar';
 import { Icon } from '../nodes';
@@ -416,6 +417,62 @@ describe('the tab bar', () => {
       expect(reselected).toBe(1);
     } finally {
       dispose();
+    }
+  });
+
+  it('one request takes the screen back to its very top: the tab pressed again away from the top, and @Environment(\\.scrollToTop)', async () => {
+    let reselected = 0;
+    let scrollToTop: (() => void) | undefined;
+    const withReselect = [{ ...tabs[0]!, reselect: () => (reselected += 1) }, tabs[1]!];
+    // A screen whose view reads the action where it is built, as a compiled `@Environment(\.scrollToTop) var scrollToTop` does.
+    const reading = (route: { kind: string; [label: string]: unknown }) => {
+      scrollToTop = scrollToTopAction();
+      return screen(route);
+    };
+    const page = (document.scrollingElement ?? document.documentElement) as HTMLElement;
+    let top = 0;
+    const scrolls: number[] = [];
+    Object.defineProperty(page, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (v: number) => (top = v),
+    });
+    const scrollTo = jest.fn((options: ScrollToOptions) => {
+      scrolls.push(options.top ?? 0);
+      top = options.top ?? 0;
+    });
+    Object.defineProperty(page, 'scrollTo', { configurable: true, value: scrollTo });
+    const dispose = mount(
+      () => navigationRoot(withReselect, [], undefined, reading),
+      document.body,
+    );
+    try {
+      await settle();
+      // Read down the page: the screen's own request takes it back to the top (its header included), and reselects nothing.
+      top = 640;
+      scrollToTop!();
+      expect(scrolls).toEqual([0]);
+      expect(reselected).toBe(0);
+      // At the top it has nothing to do.
+      scrollToTop!();
+      expect(scrolls).toEqual([0]);
+      // The tab pressed again makes the same request first: down the page it goes to the top, at the top it is the reselect.
+      await painted();
+      top = 300;
+      document.dispatchEvent(new Event('scroll'));
+      window.dispatchEvent(new Event('scroll'));
+      await painted();
+      tabButtons()[0]!.click();
+      await painted();
+      expect(scrolls).toEqual([0, 0]);
+      expect(reselected).toBe(0);
+      tabButtons()[0]!.click();
+      await painted();
+      expect(reselected).toBe(1);
+    } finally {
+      dispose();
+      delete (page as unknown as Record<string, unknown>).scrollTop;
+      delete (page as unknown as Record<string, unknown>).scrollTo;
     }
   });
 

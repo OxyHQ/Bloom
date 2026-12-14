@@ -1578,6 +1578,12 @@ impl Emitter<'_> {
                         let action = self.dom_import("openURLAction");
                         self.push_stmt(Frag::at(state.span, format!("const {name} = {action};")));
                     }
+                    // `@Environment(\.scrollToTop)`: the screen's stack's action (`scrollToTopAction`), read where the view is
+                    // built so it is the view's own stack; a function, the same for the view's life, read `scrollToTop()`.
+                    StateAttr::Env if self.scroll_to_top(state) => {
+                        let action = self.dom_import("scrollToTopAction");
+                        self.push_stmt(Frag::at(state.span, format!("const {name} = {action}();")));
+                    }
                     // `@Environment(\.safeAreaInsets)` and `\.contentInsets`: the runtime's getters of
                     // the std's `EdgeInsets`, the device's safe area (and the screen's chrome around
                     // the view), as the React path reads them with hooks.

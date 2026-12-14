@@ -998,6 +998,17 @@ object Environment {
     @androidx.compose.runtime.Composable get() = LocalDisabled.current
 
   /**
+   * `@Environment(\.scrollToTop)`: the screen's page back at its very top, animated, its header and tabs above the first row included: the
+   * one request the tab pressed again makes before its reselect ([TabScrollTargets.toTop]). Nothing at the top, nor outside a tab's page.
+   */
+  val scrollToTop: () -> Unit
+    @androidx.compose.runtime.Composable get() {
+      val page = LocalTabScroll.current
+      val scope = androidx.compose.runtime.rememberCoroutineScope()
+      return remember(page, scope) { { if (page != null) scope.launch { page.toTop() } } }
+    }
+
+  /**
    * `@Environment(\.accessibilityReduceMotion)`: the person turned the system's animations off (Settings, Accessibility, Remove
    * animations: the animator duration scale at 0), as the runtime's own motion reads it. Read again as the view is drawn.
    */

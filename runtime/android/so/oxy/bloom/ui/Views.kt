@@ -946,15 +946,18 @@ private fun <T : Identifiable> LazyVirtualList(
   }
   // The tab's page this list scrolls (`TabScrollTargets`): a tab pressed again takes it back to its top before its reselect.
   val tabScroll = LocalTabScroll.current
+  val inSight = LocalLayerVisible.current
   if (tabScroll != null) {
-    DisposableEffect(state, tabScroll) {
+    DisposableEffect(state, tabScroll, inSight) {
       val target = TabScrollTargets.Target(
         atTop = { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 },
-        // Far down, a jump near the top first, so the animation is a short one.
+        // Far down, a jump near the top first, so the animation is a short one. Item 0 is the list's first: its large title or its
+        // header when it has one, so the header and the tabs above the first row come back into sight.
         toTop = {
           if (state.firstVisibleItemIndex > 8) state.scrollToItem(8)
           state.animateScrollToItem(0)
         },
+        visible = inSight,
       )
       tabScroll.add(target)
       onDispose { tabScroll.remove(target) }

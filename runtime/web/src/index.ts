@@ -67,6 +67,7 @@ export {
   installRoutes,
   navigationAddress,
   type RouteTable,
+  scrollToTopAction,
 } from './navigator';
 export { Command, CommandGroup, CommandItem, type CommandRecord } from './command';
 export { Item, Menu, Section, Submenu } from './menu';

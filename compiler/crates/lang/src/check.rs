@@ -4066,7 +4066,7 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
-    /// `buttonStyle`, `isInButtonGroup`, `locale`, `pathname`, `safeAreaInsets`, `contentInsets`, `screensaver`, `accessibilityReduceMotion`), or the environment key named `k` in scope (an
+    /// `buttonStyle`, `isInButtonGroup`, `locale`, `pathname`, `scrollToTop`, `safeAreaInsets`, `contentInsets`, `screensaver`, `accessibilityReduceMotion`), or the environment key named `k` in scope (an
     /// app's own value).
     /// The type of the value an environment key in scope holds: a key of this file, the type of its
     /// default; another module's, its TS type's.
@@ -4101,6 +4101,21 @@ impl<'o> Checker<'o> {
             // The path of the route on screen (`/post/42`, expo-router's `usePathname()`): drawn
             // again when the route changes.
             "pathname" => Some(Ty::Str),
+            // The action that takes the screen the view is in back to its very top, its header and tabs above the first row
+            // included, animated: the one request the tab pressed again makes before its reselect (iOS's status-bar tap goes to
+            // the same top). `scrollToTop()`; nothing when the screen is at its top.
+            "scrollToTop" => Some(Ty::Fn(Rc::new(FnTy {
+                params: Vec::new(),
+                ret: Ty::Unit,
+                is_async: false,
+                generics: 0,
+                ts: false,
+                options: false,
+                throws: false,
+                bounds: Vec::new(),
+                shapes: Vec::new(),
+                ret_null: false,
+            }))),
             // The action a view opens a link with (SwiftUI's `OpenURLAction`): `openURL(url)`, and
             // `openURL(url) { accepted in … }` (`callAsFunction(_:completion:)`), told whether the
             // system opened it.

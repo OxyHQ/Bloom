@@ -476,6 +476,11 @@ interface Navigator extends UrlClient {
   settle(): void;
   /** Opens `path` in a new panel when the host has a way to; false when it has none. */
   openPanel(path: string): boolean;
+  /**
+   * The screen in front back at its very top, smoothly, its header and tabs above the first row included: the one request the tab pressed
+   * again makes before its reselect and `@Environment(\.scrollToTop)` makes. Whether it was away from the top.
+   */
+  scrollToTop(): boolean;
 }
 
 const navigators: Navigator[] = [];
@@ -492,6 +497,18 @@ const syncPathname = (): void => {
 export function $pathname(): Getter<string> {
   return pathname;
 }
+/**
+ * `@Environment(\.scrollToTop)`: the action that takes the screen the view is in back to its very top (`Navigator.scrollToTop`), the same the
+ * tab pressed again does before its reselect. Read where the view is built, so it is the view's own stack (a Deck's panel), else the one in front.
+ */
+export function scrollToTopAction(): () => void {
+  const own = viewNavigator();
+  return () => {
+    const navigator = own ?? (navigators.length > 0 ? front() : undefined);
+    navigator?.scrollToTop();
+  };
+}
+
 /** Each stack's host element, to find the navigator a touch belongs to. */
 const hosts = new WeakMap<Element, Navigator>();
 /** The navigator the person last used (touched, typed in, focused): the one a bare `push(…)` of a handler goes to. */
@@ -1222,6 +1239,7 @@ export function navigationRoot<R>(
       return entries.slice(0, index + 1).map(routeOfEntry);
     },
     leave: () => places.leave(frontBox(), drawn),
+    scrollToTop: () => scrollScreenToTop(frontBox()),
     settle: () => {
       const box = frontBox();
       if (box && drawn !== undefined) places.enter(box, drawn, true);
@@ -1482,7 +1500,7 @@ export function navigationRoot<R>(
       bar = undefined;
       host.classList.remove('bl-navigation-tabs', 'bl-tabs-bare');
       if (tabsOf().length === 0) return;
-      const made = tabBar(tabsOf, actionOf, navigator, frontBox);
+      const made = tabBar(tabsOf, actionOf, navigator);
       if (look) (made.$own?.style as ((style: string) => void) | undefined)?.(look);
       // The one toolbar follows the screen in front: what it asks, else the tabs on a tab's page and nothing on a screen pushed over it.
       ownCall(made, 'mode', [
@@ -1811,7 +1829,6 @@ function tabBar(
   tabs: Getter<readonly TabValue[]>,
   action: () => Node | undefined,
   navigator: Navigator,
-  frontBox: () => HTMLElement | null = () => null,
 ): BloomElement {
   const icon = (name: string) => glyphs[name] ?? glyphs.info ?? ['', undefined];
   const bar = BottomBar(
@@ -1848,7 +1865,7 @@ function tabBar(
       // (`Tab.onReselect`: read again), never a reset that changes nothing. Pressed over a screen pushed on its page, it pops to that page (the reset).
       const stack = untrack(() => navigator.stack());
       if (stack[stack.length - 1]?.kind === kind) {
-        if (scrollScreenToTop(frontBox())) return;
+        if (navigator.scrollToTop()) return;
         if (tab.reselect) {
           tab.reselect();
           return;

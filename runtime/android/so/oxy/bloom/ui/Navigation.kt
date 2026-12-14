@@ -1667,7 +1667,7 @@ private fun <T : Any> StackToolbar(
       val page = chrome.scrolls[tab.route]
       when {
         action != null -> action()
-        again && page != null && !page.atTop() -> page.main?.let { target -> reselectScope.launch { target.toTop() } }
+        again && page != null && !page.atTop() -> reselectScope.launch { page.toTop() }
         again && reselect != null -> reselect()
         else -> nav.push(tab.route)
       }

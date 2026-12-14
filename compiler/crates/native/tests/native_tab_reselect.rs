@@ -1,4 +1,4 @@
-//! A tab pressed again on Kotlin, as on the web (`Browser.scrollPageToTop()` before `Tab.onReselect`): a page scrolled down goes back to
+//! A tab pressed again on Kotlin, as on the web (`Navigator.scrollToTop()` before `Tab.onReselect`): a page scrolled down goes back to
 //! its top, and only a page already at its top runs the screen's reselect (Home's refresh).
 
 #[test]
@@ -32,7 +32,7 @@ fn a_tab_pressed_again_scrolls_its_page_to_the_top_before_its_reselect() {
     for want in [
         "LocalTabScroll provides scrolls.getOrPut(route) { TabScrollTargets() }",
         "val again = tab.route == nav.selected && nav.top() == null",
-        "again && page != null && !page.atTop() -> page.main?.let { target -> reselectScope.launch { target.toTop() } }",
+        "again && page != null && !page.atTop() -> reselectScope.launch { page.toTop() }",
         "again && reselect != null -> reselect()",
     ] {
         assert!(navigation.contains(want), "{want}");
@@ -45,4 +45,14 @@ fn a_tab_pressed_again_scrolls_its_page_to_the_top_before_its_reselect() {
         assert!(views.contains(want), "{want}");
     }
     assert!(tabs.contains("class TabScrollTargets") && tabs.contains("val LocalTabScroll"));
+    // One request for the tab pressed again and `@Environment(\.scrollToTop)`: the page's list in sight, to its item 0 (its header).
+    assert!(tabs.contains("suspend fun toTop(): Boolean"), "TabScrollTargets.toTop");
+    assert!(tabs.contains("targets.firstOrNull { it.visible() }"), "the page's list is the first in sight");
+    assert!(views.contains("visible = inSight"), "a list kept out of sight says so");
+    let modifiers = text("Modifiers.kt");
+    assert!(modifiers.contains("val scrollToTop: () -> Unit"), "Environment.scrollToTop");
+    assert!(
+        modifiers.contains("scope.launch { page.toTop() }"),
+        "the environment's action makes the same request"
+    );
 }
