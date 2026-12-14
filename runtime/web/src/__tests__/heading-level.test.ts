@@ -2,7 +2,18 @@
 // `.headingLevel(n)` on any view is a heading for assistive technology and nothing it draws, and a modifier a node does not
 // take warns once for its kind, never once a build: a view built again and again cannot flood the console.
 
-import { $provide, $r, $signal, defineEnvironment, m$count, m$headingLevel, mount, Text, TopToolbar, VStack } from '../index';
+import {
+  $provide,
+  $r,
+  $signal,
+  defineEnvironment,
+  m$count,
+  m$headingLevel,
+  mount,
+  Text,
+  TopToolbar,
+  VStack,
+} from '../index';
 
 function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void } {
   const host = document.createElement('div');
