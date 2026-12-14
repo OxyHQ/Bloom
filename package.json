@@ -7,7 +7,7 @@
     "type": "git",
     "url": "https://github.com/OxyHQ/Bloom.git"
   },
-  "packageManager": "bun@1.4.3",
+  "packageManager": "bun@1.4.5",
   "workspaces": [
     "compiler",
     "compiler/npm/*",
@@ -19,15 +19,25 @@
   "scripts": {
     "prepare": "node scripts/install-git-hooks.mjs || true",
     "verify": "bun scripts/pre-push.mjs --all",
-    "lint": "biome check .",
+    "lint": "bun run lint:biome && bun run lint:rust",
+    "lint:biome": "biome check .",
+    "lint:rust": "cd compiler && bun run lint:rust",
     "lint:fix": "biome check --write .",
-    "format": "biome format --write .",
+    "format": "biome format --write . && cargo fmt --all",
+    "typecheck": "cd compiler && bun run typescript && cd ../runtime/editor-model && bun run typescript && cd ../../tools/codemod && bun run typescript",
+    "test": "bun run test:compiler && bun run test:runtime && bun run test:tools",
+    "test:compiler": "cd compiler && bun run build:addon && bun run test",
+    "test:runtime": "cd runtime/web && bun run generate:dom --check && bun run test && cd ../editor-model && bun run test",
+    "test:tools": "cd tools/codemod && bun run test && bun run build && rm -rf lib && cd ../vscode && bun run test && cd ../tree-sitter-bloom && bun run generate && bun run test && cd ../tmlanguage && bun run test && cd ../highlightjs && bun run test && cd ../prism && bun run test",
+    "validate:repo": "node --test scripts/test-changelog.mjs scripts/test-check-generated.mjs scripts/test-ship.mjs scripts/test-check-release-age-excludes.mjs scripts/test-check-dependency-audit.mjs && node scripts/changelog.mjs check && node scripts/check-generated.mjs --edited HEAD^ && bash scripts/test-update-mirrors.sh && node scripts/check-release-age-excludes.mjs && node scripts/check-dependency-audit.mjs",
+    "validate:language": "cd compiler && bun run audit:crates && cd .. && node scripts/check-generated.mjs --all",
+    "check": "bun run validate:repo && bun run lint && bun run validate:language && bun run typecheck && bun run test",
     "changelog:check": "node scripts/changelog.mjs check",
     "changelog:plan": "node scripts/changelog.mjs plan",
     "changelog:release": "node scripts/changelog.mjs release"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.3",
+    "@biomejs/biome": "2.6.11",
     "@types/jest": "^30.0.0",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
