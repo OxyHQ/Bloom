@@ -66,6 +66,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1126,7 +1127,7 @@ internal val LocalFloatingAnchorRow = staticCompositionLocalOf<FloatingAnchorRow
  * under it ([floatingLineTop]). The row is known as it is composed, in the frame the list is measured in, so the first frame has the pill there.
  * Outside such a list it does nothing.
  */
-fun Modifier.bloomFloatingContentAnchor(): Modifier = androidx.compose.ui.composed {
+fun Modifier.bloomFloatingContentAnchor(): Modifier = composed {
   val row = LocalFloatingAnchorRow.current
   if (row != null) {
     DisposableEffect(row) {
