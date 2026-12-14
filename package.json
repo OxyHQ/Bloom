@@ -38,6 +38,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@oxy.so/doctor": "1.11.0",
     "@types/jest": "^30.0.0",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
