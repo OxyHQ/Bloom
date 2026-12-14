@@ -485,6 +485,26 @@ interface Navigator extends UrlClient {
 
 const navigators: Navigator[] = [];
 
+/**
+ * What a web build whose route screens are split (`route-views.ts`) still loads before a route's screen can be drawn: none when its views are
+ * all here, and always none in `bloom dev web` and a build that splits nothing.
+ */
+let routeViewsLoading: (kind: string) => Promise<unknown> | undefined = () => undefined;
+
+/** `route-views.ts` hands the stack the loads a route's screen waits for, once it knows each route's views. */
+export function setRouteViewsLoading(
+  loading: (kind: string) => Promise<unknown> | undefined,
+): void {
+  routeViewsLoading = loading;
+}
+
+/**
+ * The longest a change of screen waits for the code of the screen it opens. A screen drawn before its code is there was drawn empty and
+ * filled in a moment later, its toolbars and content jumping in under the transition, the first time each screen was opened after a load
+ * (mention.org, 2026-12-14); a link stalled past this opens the screen anyway, which then draws itself in place once its code comes.
+ */
+const VIEWS_WAIT_MS = 4000;
+
 /** The path of the screen in front of the navigator that owns the address (the active panel of a Deck, else the page's stack), without the app's base. */
 const [pathname, setPathname] = $signal<string>('/');
 const syncPathname = (): void => {
@@ -1191,9 +1211,34 @@ export function navigationRoot<R>(
     asked = undefined;
     const change = sameScreen ? apply : () => morph(apply);
     if (sameScreen) drawn = after.key;
-    if (turn) sweepOr(apply, turn, change, () => latest === next);
-    else change();
+    const show = () => {
+      if (turn) sweepOr(apply, turn, change, () => latest === next);
+      else change();
+    };
+    // The screen it opens is drawn whole from its first frame: a split web build's screen whose code has not come yet is waited for (the
+    // screen in front stays, the stack `aria-busy`), and a later change of screen in the meantime is the one drawn.
+    const mine = ++commits;
+    host.removeAttribute('aria-busy');
+    const loading = after === undefined ? undefined : routeViewsLoading(routeOfEntry(after).kind);
+    if (!loading) {
+      show();
+      return;
+    }
+    host.setAttribute('aria-busy', 'true');
+    let waited = false;
+    const ready = () => {
+      if (waited) return;
+      waited = true;
+      clearTimeout(limit);
+      if (mine !== commits) return;
+      host.removeAttribute('aria-busy');
+      show();
+    };
+    const limit = setTimeout(ready, VIEWS_WAIT_MS);
+    loading.then(ready, ready);
   };
+  /** The changes of screen asked for: a change waiting for its screen's code is drawn only if none came after it. */
+  let commits = 0;
 
   const screens = el('div', 'bl-navigation-screens');
   defineStackHost();
