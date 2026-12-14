@@ -91,6 +91,9 @@ public enum ShellScroll {
 /// A screen's primary action (`ScreenPrimaryAction`, PrimaryAction.bloom) is at the same foot where the shell has no bar to hold it: the FAB at the trailing end, floating
 /// over the content. Alone it draws no edge (`scrollEdge: "none"`: a FAB sits over the content, never above a band, as the original's action-only footer); with the footer it
 /// stands on it. `actionFrom`: where the app's bar is drawn (below `md` in the compact page, below `lg` beside the columns) its FAB holds the action, so the row shows only past it.
+///
+/// A screen's reply (`.bottomToolbar(.reply(…))`) has the same reach: the app's bar holds it where it is drawn, and past it the reply stands at this foot (`PanelReply`,
+/// docs/toolbar-contract.md §10), as the original Mention's post page held its composer at the main column's foot on a computer.
 struct ShellMain: View {
   let main: View
   var footer: View? = none
@@ -100,9 +103,11 @@ struct ShellMain: View {
   var actionFrom: ShellActionReach = .always
 
   var body: some View {
+    // The reply a screen declares stands first at the foot where the app's bar is not drawn (`PanelReply`, the same reach as the action).
     if let footer, let action {
       main.bottomToolbar(
         VStack(spacing: .none) {
+          PanelReply(from: actionFrom)
           ShellActionRow(action: action, from: actionFrom)
           footer
         },
@@ -110,17 +115,26 @@ struct ShellMain: View {
       )
       .grow()
     } else if let footer {
-      main.bottomToolbar(footer, { placement: "overlay", foot: "bleed", scope: "panel", role: footerBar ? "bar" : "toolbar" }).grow()
+      main.bottomToolbar(
+        VStack(spacing: .none) {
+          PanelReply(from: actionFrom)
+          footer
+        },
+        { placement: "overlay", foot: "bleed", scope: "panel", role: footerBar ? "bar" : "toolbar" },
+      )
+      .grow()
     } else if let action {
       main.bottomToolbar(
-        ShellActionRow(action: action, from: actionFrom),
+        VStack(spacing: .none) {
+          PanelReply(from: actionFrom)
+          ShellActionRow(action: action, from: actionFrom)
+        },
         { placement: "overlay", foot: "bleed", scope: "panel", scrollEdge: "none" },
       )
       .grow()
     } else {
-      VStack(spacing: .none) { main.grow() }
-        // The body fills the panel, however little the screen has yet (a feed still loading), so the footer is at the panel's foot from the first frame.
-        .grow()
+      // No footer and no action: the foot holds only the reply on the web (`ShellBareMain`), and nothing on a native app.
+      ShellBareMain(main: main, from: actionFrom)
     }
   }
 }

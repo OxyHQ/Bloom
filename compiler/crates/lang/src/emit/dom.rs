@@ -488,6 +488,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "action",
     // A bottom bar's fold driven by the app, and a dialog's room from the window's sides and its tallest.
     "minimize",
+    // A bottom bar at a panel's foot that draws only the declared reply (`bottom-bar.ts`).
+    "inPanel",
     "sideGutter",
     "maxHeightRatio",
     // Where a dialog presents: a card, a bottom sheet or a side sheet, from each breakpoint up (`dialog-placement.ts`).

@@ -1,0 +1,33 @@
+// The reply at the main panel's foot on the web (docs/toolbar-contract.md §10): where the shell draws no bar (from `md` in the compact page,
+// from `lg` beside the columns, or an app that gives `AppShell` no `bar`), a screen's `.bottomToolbar(.reply(…))` stands at the foot of the
+// main panel, as the original Mention's post page held its composer at the main column's foot at every width. It is Bloom's one bar in its
+// panel form (`BottomBar().inPanel()`): the same pill, its avatar, Expand and Send, reading the same channel as the app's bar, drawn only
+// while the screen in front declares `.reply`; in every other mode it is none and takes no room. Below the reach the app's bar holds the
+// reply, so this one is hidden there (the same rule as the panel's action, `ShellActionRow`).
+
+/// The reply composer at the main panel's foot, where the app's bar is not drawn.
+struct PanelReply: View {
+  var from: ShellActionReach = .always
+
+  var body: some View {
+    if from == .fromLg {
+      VStack(spacing: .none) { BottomBar().inPanel() }.hidden().when(.lg) { v in v.hidden(false) }
+    } else if from == .fromMd {
+      VStack(spacing: .none) { BottomBar().inPanel() }.hidden().when(.md) { v in v.hidden(false) }
+    } else {
+      BottomBar().inPanel()
+    }
+  }
+}
+
+/// The main panel with no footer and no action on the web: its foot holds only the reply, none and no room until the screen in front declares
+/// one. The body fills the panel, however little the screen has yet (a feed still loading), so the reply is at the panel's foot from the
+/// first frame.
+struct ShellBareMain: View {
+  let main: View
+  var from: ShellActionReach = .always
+
+  var body: some View {
+    main.bottomToolbar(PanelReply(from: from), { placement: "overlay", foot: "bleed", scope: "panel", scrollEdge: "none" }).grow()
+  }
+}

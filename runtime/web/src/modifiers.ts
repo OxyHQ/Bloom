@@ -2774,6 +2774,8 @@ export const m$tag = /* @__PURE__ */ ownModifier('tag');
 export const m$action = /* @__PURE__ */ ownModifier('action');
 // A bottom bar's fold driven by the app (`bottom-bar.ts`), and a dialog's room from the window's sides and its tallest (`nodes.ts`).
 export const m$minimize = /* @__PURE__ */ ownModifier('minimize');
+// A bottom bar at a panel's foot that draws only the declared reply (`bottom-bar.ts`).
+export const m$inPanel = /* @__PURE__ */ ownModifier('inPanel');
 export const m$sideGutter = /* @__PURE__ */ ownModifier('sideGutter');
 export const m$maxHeightRatio = /* @__PURE__ */ ownModifier('maxHeightRatio');
 // Where a dialog presents, from each breakpoint up (`nodes.ts`, `dialog-placement.ts`).
