@@ -14492,13 +14492,24 @@ impl<'a> Emitter<'a> {
             t => t,
         }) && set.token
         {
+            // The spec's token the Swift-style name stands for (`.xxs` is "2xs", `.caption1` "caption-1"), as an argument's is
+            // read (`token_or_expr`): a token returned from a function, held in a `let` or chosen by a ternary is the runtime's
+            // same constant (`Corner._2xs`), never the written name (`Corner.xxs`, which no runtime class has).
+            let token = self
+                .file
+                .checked
+                .swift_tokens
+                .get(&e.id)
+                .cloned()
+                .or_else(|| bloom_lang::backend::swift_token(&set.name, &name.name).map(str::to_string))
+                .unwrap_or_else(|| name.name.clone());
             // An avatar's size as a value (`let size: AvatarSize`) is its diameter, as an app's own token is (`Dp`).
             if set.name == "avatarSize" {
-                return format!("AvatarSize.{}.dp", token_name(&name.name));
+                return format!("AvatarSize.{}.dp", token_name(&token));
             }
             let class =
                 if set.name == "colorRole" { "ColorRole".to_string() } else { token_set_class(&set.name) };
-            return format!("{class}.{}", token_name(&name.name));
+            return format!("{class}.{}", token_name(&token));
         }
         let ty = self.ty_of(e).map(|t| self.bloom_name(t)).or_else(|| self.type_at(e.span).map(String::from));
         match ty.map(|t| strip_type_args(t.trim_end_matches('?'))) {
