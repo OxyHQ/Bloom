@@ -3115,7 +3115,8 @@
         "iconOnly",
         "badge",
         "selected",
-        "fullWidth"
+        "fullWidth",
+        "popOnActivate"
       ],
       "densities": ["default", "compact"],
       "size": "buttonSize",

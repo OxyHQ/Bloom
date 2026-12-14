@@ -345,6 +345,10 @@ export function LinkButton(...content: Child[]): BloomElement {
   return buttonNode(el('a', 'bl-button'), content);
 }
 
+function reducedMotion(): boolean {
+  return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+}
+
 function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
   const anchor = e instanceof HTMLAnchorElement;
   if (!anchor) (e as HTMLButtonElement).type = 'button';
@@ -411,10 +415,29 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
   // `compact`, `regular` (every button's unless it says) or `large` (ADR 0015); glass never changes it. The older rungs (`xs` … `xl`) still draw.
   setSize('regular');
   setStyle('solid');
+  // `.popOnActivate()`: a toggle's glyph pops when a press turns it on (the like's pop, `nodes.css`'s `.bl-button-pop`), never when its
+  // state arrives on (a liked post's first render, a refetch) nor under reduced motion; turned off (an unlike, a like the server refused
+  // and the write rolled back) it stops at rest.
+  let pops = false;
+  /** A press is waiting for what it brings: it found the toggle off. */
+  let pressedOff = false;
+  let selectedOn = false;
+  e.addEventListener('click', () => {
+    pressedOff = pops && !selectedOn;
+  });
   const setSelected = (v: Value<boolean> = true) =>
     bind(v, (on) => {
+      const was = selectedOn;
+      selectedOn = !!on;
       e.setAttribute('aria-pressed', on ? 'true' : 'false');
       e.classList.toggle('bl-pressed', !!on);
+      // No layout read restarts it: the class left when the toggle last turned off, so adding it starts the animation again.
+      if (pops && on && !was && pressedOff && !reducedMotion()) {
+        e.classList.add('bl-button-pop');
+      } else if (!on) {
+        e.classList.remove('bl-button-pop');
+      }
+      if (on !== was) pressedOff = false;
     });
   let stops = false;
   let stopping = false;
@@ -501,6 +524,10 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
       // `.pressed(on)` is its older name.
       selected: setSelected,
       pressed: setSelected,
+      popOnActivate: (v: Value<boolean> = true) =>
+        bind(v, (on) => {
+          pops = !!on;
+        }),
       // `.fullWidth()`: as wide as the stack it is in (`.frame(width: .full)`'s rule).
       fullWidth: (v: Value<boolean> = true) => {
         if ($v(v) !== false) m$frame(e, 'full');

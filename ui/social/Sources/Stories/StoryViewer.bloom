@@ -796,6 +796,8 @@ struct StoryBottomBar: View {
             .style(.plain)
             .tint(.neutral)
             .pressed(liked)
+            // The like's pop as a press turns the heart on, as a post's.
+            .popOnActivate()
             .label(
               liked ? String(localized: "stories.unlike", defaultValue: "Unlike") : String(
                 localized: "stories.like",

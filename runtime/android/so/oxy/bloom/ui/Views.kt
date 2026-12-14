@@ -2186,12 +2186,14 @@ fun Button(
   weight: FontWeight? = null,
   // `.disabled(on)`: no press, the palette's disabled tint on the glass and the quiet text (no dimming).
   disabled: Boolean = false,
+  // `.popOnActivate()`: its content pops as a press turns the toggle on (the like's pop).
+  popOnActivate: Boolean = false,
 ) {
   val (font, rungWeight) = buttonType(size)
   Button(
     content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight ?: rungWeight))) },
     onPress, size, style, tint, loading = loading, pressed = pressed, selected = selected, fullWidth = fullWidth, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
-    colors = colors, onLongPress = onLongPress, disabled = disabled,
+    colors = colors, onLongPress = onLongPress, disabled = disabled, popOnActivate = popOnActivate,
   )
 }
 
@@ -2273,10 +2275,26 @@ fun Button(
   // `.disabled(on)`: no press and the original's disabled paint: the glass in the palette's disabled tint (one surface step), the label
   // the quiet text, no dimming; a plain one only its quiet text.
   disabled: Boolean = false,
+  // `.popOnActivate()`: a toggle's content pops as a press turns it on (the like's pop, `EngagementMotion.pop`): never when `.selected`
+  // arrives on (a liked post's first frame, a refetch) nor with the system's animations off; turned off while it plays (an unlike, a like
+  // the server refused and the write rolled back), it stops at rest.
+  popOnActivate: Boolean = false,
 ) {
   // `.selected` is `.pressed`; `.fullWidth()` the stack's width.
   @Suppress("NAME_SHADOWING")
   val pressed = pressed ?: selected
+  val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+  var pressedOn by remember { mutableStateOf(false) }
+  val reduceMotion = Environment.accessibilityReduceMotion
+  androidx.compose.runtime.LaunchedEffect(pressed == true) {
+    if (popOnActivate && pressed == true && pressedOn && !reduceMotion) {
+      pop.snapTo(0f)
+      pop.animateTo(1f, EngagementMotion.pop)
+    } else if (pop.value < 1f) {
+      pop.snapTo(1f)
+    }
+    pressedOn = false
+  }
   @Suppress("NAME_SHADOWING")
   val modifier = if (fullWidth) modifier.fillMaxWidth() else modifier
   // A label-only button lets the menu own the hit target and its accessibility action; on a TV it is the menu's control itself, the
@@ -2285,6 +2303,7 @@ fun Button(
   val uri = androidx.compose.ui.platform.LocalUriHandler.current
   val press: (() -> Unit)? = if (onPress == null && link == null && trigger != null && !LocalTv.current) null else {
     {
+      if (popOnActivate) pressedOn = pressed != true
       if (onPress != null) onPress() else if (link != null) runCatching { uri.openUri(link) }
       trigger?.invoke()
     }
@@ -2404,7 +2423,10 @@ fun Button(
     // The label's box clips nothing, as the DOM's `.bl-button-label`: what hangs past it (a tab's badge from its glyph's corner) is drawn in the
     // button's own room. (It clipped to the button's outline at the label's own height, a pill 36 high in a 62 tab, and cut off the badge.)
     Box(Modifier.padding(horizontal = if (square) 0.dp else padX), contentAlignment = Alignment.Center) {
-      Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
+      Box(
+        (if (loading) Modifier.alpha(0f) else Modifier).then(if (popOnActivate) Modifier.togglePop({ pop.value }, color) else Modifier),
+        contentAlignment = Alignment.Center,
+      ) {
         if (iconOnly) {
           CompositionLocalProvider(LocalForeground provides color, LocalIconSize provides iconButtonGlyph(size)) { content() }
         } else if (bare) {
@@ -2892,6 +2914,23 @@ private fun popScale(t: Float): Float {
     else -> swell - (swell - 1f) * ((t - 0.4f) / 0.6f)
   }
 }
+
+/**
+ * The pop a press that turns a toggle on plays (`Button(…).popOnActivate()`), at `t()` (1 at rest, read as it is drawn): the content dips,
+ * swells and settles ([popScale]) while a 2 dp ring of `ring` bursts from 0.4 to 1.6 of it and fades from 0.6, as the web's `bl-pop`.
+ */
+internal fun Modifier.togglePop(t: () -> Float, ring: Color): Modifier =
+  drawBehind {
+    val v = t()
+    if (v < 1f) {
+      drawCircle(ring, radius = size.minDimension / 2 * (0.4f + 1.2f * v), alpha = 0.6f * (1f - v), style = Stroke(width = 2.dp.toPx()))
+    }
+  }.graphicsLayer {
+    val v = t()
+    val scale = if (v < 1f) popScale(v) else 1f
+    scaleX = scale
+    scaleY = scale
+  }
 
 /**
  * One engagement action (Bloom's `EngagementAction`): a glyph, its count, its active state and tone.

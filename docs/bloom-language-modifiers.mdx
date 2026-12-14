@@ -7258,11 +7258,12 @@ A hardware ArrowUp, ArrowDown, Enter, Tab or Escape before the field's default, 
 
 ### `popOnActivate`
 
-An action's glyph pops when a press turns it on: it dips, swells past full size and settles while a ring of its colour bursts outward (`EngagementAction`'s like). Nothing under reduced motion.
+A toggle's glyph pops when a press turns it on: it dips, swells past full size and settles while a ring of its colour bursts outward (`EngagementAction`'s like), on the `pop` motion. On an `Action`, when a press turns `.active` on; on a `Button`, when a press turns `.selected` (`.pressed`) on: a story's heart, a reply's like. Never when the state arrives on with no press (a liked post's first render, a refetch), and never under reduced motion; turned off while it plays (an unlike, or a write the server refused and rolled back), the glyph is at rest.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.popOnActivate(_ value: Bool? = none)`
+- Taken by: [action](bloom-language-nodes.mdx#action), [button](bloom-language-nodes.mdx#button)
 
 ### `rollCount`
 

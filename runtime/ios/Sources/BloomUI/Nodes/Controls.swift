@@ -135,6 +135,12 @@ public struct Button<Label: View>: View {
   var badgeMark: TabBadge?
   /// `.link(href)`: the address its press opens (a press of its own wins).
   var href: String?
+  /// `.popOnActivate()`: its label pops as a press turns the toggle on (the like's pop, `PopEffect`).
+  var pops = false
+  /// The pop's progress (1 at rest), and whether the press that is waiting found the toggle off.
+  @State private var pop = 1.0
+  @State private var pressedOn = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.bloomPalette) private var palette
   @Environment(\.openURL) private var openURL
 
@@ -219,6 +225,7 @@ public struct Button<Label: View>: View {
     let button = coloredLabel
       .bloomFont(m.font)
       .bloomWeight(m.weight)
+      .modifier(PopEffect(t: pops ? pop : 1, ring: inkOverride.map { palette.color($0) } ?? palette.color(inkKey)))
       .opacity(isLoading ? 0 : 1)
       .overlay {
         if isLoading {
@@ -244,7 +251,24 @@ public struct Button<Label: View>: View {
       }
       .overlay(alignment: .topTrailing) { if let badgeMark { ButtonBadge(badge: badgeMark) } }
       .bloomPress(material, in: shape, pressedFill: appearance == .plain ? "primarySubtle" : nil) {
+        if pops { pressedOn = !isPressed }
         if let action { action() } else if let href, let url = URL(string: href) { openURL(url) }
+      }
+      .onChange(of: isPressed) { on in
+        // The pop: a press that turned the toggle on (not `.selected` arriving on: a liked post's first frame, a refetch), on
+        // `EngagementMotion.pop`, never under Reduce Motion. Turned off while it plays (an unlike, a like the server refused and the
+        // write rolled back), the label is at rest.
+        if pops && on && pressedOn && !reduceMotion {
+          var t = Transaction()
+          t.disablesAnimations = true
+          withTransaction(t) { pop = 0 }
+          withAnimation(Action.timing(EngagementMotion.pop)) { pop = 1 }
+        } else if pop < 1 {
+          var t = Transaction()
+          t.disablesAnimations = true
+          withTransaction(t) { pop = 1 }
+        }
+        pressedOn = false
       }
       // Disabled is its own paint (the material's disabled tint, the quiet text), not a dimming. Disabled or busy, it is still the
       // control the person pressed: the row around it does not take the tap (`bloomInertControl`, `NestedPress.swift`).
@@ -300,6 +324,8 @@ public struct Button<Label: View>: View {
   /// `.selected(on)`: chosen (`.pressed`'s name in ADR 0015): a plain or glass Button on the wash, announced as selected.
   public func selected(_ value: Bool = true) -> Self { pressed(value) }
   public func fullWidth(_ value: Bool = true) -> Self { var b = self; b.spansWidth = value; return b }
+  /// `.popOnActivate()`: a toggle's label pops as a press turns it on (`.selected`), as an engagement action's does.
+  public func popOnActivate(_ value: Bool = true) -> Self { var b = self; b.pops = value; return b }
   public func iconOnly(_ value: Bool = true) -> Self { var b = self; b.iconOnlyFlag = value; return b }
   public func inverted(_ value: Bool = true) -> Self { value ? tint(.inverse) : self }
   /// `.colors(fill, label)`: a fill and a label of the app's own over the style's.

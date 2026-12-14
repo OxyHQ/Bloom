@@ -743,6 +743,7 @@ Modifiers:
 - [`.decoration()`](bloom-language-modifiers.mdx#decoration) `(value: ViewNode)`: A noninteractive layer behind the label, sized by and moving with the button.
 - [`.hoverForeground()`](bloom-language-modifiers.mdx#hoverforeground) `(value: ColorToken | undefined)`: Its ink under the pointer, a colour role (Bloom's `hoverColor`); its ink at rest is `.foreground(role)` (Bloom's `color`); `undefined` is Bloom's own.
 - [`.iconOnly()`](bloom-language-modifiers.mdx#icononly) `(value?: boolean)`: Its content is one glyph: a circle or square the size's own, the glyph sized by the size table (a label-less button says so, never by guess).
+- [`.popOnActivate()`](bloom-language-modifiers.mdx#poponactivate) `(value?: boolean)`: A toggle's glyph pops as a press turns `.selected` on (a story's heart, a reply's like), as an engagement action's does; never when the state arrives on with no press, nor under reduced motion.
 
 And every universal modifier.
 
