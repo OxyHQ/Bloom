@@ -432,9 +432,11 @@ describe('the page under it', () => {
     expect(bar().dataset.mode).toBe('overlay');
     expect(layer('.bl-bottom-tabs')?.hasAttribute('data-shown')).toBe(true);
     const scroll = (y: number) => {
+      // Writable: the stack's scroll restoration (`scrollTo`, a frame after a change) writes it too.
       Object.defineProperty(document.documentElement, 'scrollTop', {
         value: y,
         configurable: true,
+        writable: true,
       });
       document.dispatchEvent(new Event('scroll'));
     };
@@ -466,9 +468,11 @@ describe('the page under it', () => {
     );
     await settle();
     const scroll = (y: number) => {
+      // Writable: the stack's scroll restoration (`scrollTo`, a frame after a change) writes it too.
       Object.defineProperty(document.documentElement, 'scrollTop', {
         value: y,
         configurable: true,
+        writable: true,
       });
       document.dispatchEvent(new Event('scroll'));
     };
