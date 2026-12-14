@@ -2033,6 +2033,11 @@
 .bl-bottom-bar:is([data-mode="overlay"], [data-mode="hidden"]) {
   block-size: 0;
 }
+/* A bar that steps aside with the toolbar while what it holds declares `.hidden` (a full-screen route inside an app's foot bar, the screen in
+   front under a shell's footer, `modifiers.ts`): out of sight, of reach and of the layout, so the page takes its room. */
+[data-bottom-toolbar-aside] > .bl-screen-bottom-toolbar {
+  display: none;
+}
 .bl-bottom-dock {
   display: flex;
   align-items: center;

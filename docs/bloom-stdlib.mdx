@@ -3686,6 +3686,7 @@ A word every app's controls say, in every language Bloom ships (`runtime/assets/
 - `case failed`
 - `case noResults`
 - `case loadMore`
+- `case expand`
 
 ### `extension String`
 
@@ -3711,6 +3712,7 @@ A word every app's controls say, in every language Bloom ships (`runtime/assets/
 - `case .failed: return localize("bloom.failed", [:], none, none, "Something went wrong")`
 - `case .noResults: return localize("bloom.noResults", [:], none, none, "No results")`
 - `case .loadMore: return localize("bloom.loadMore", [:], none, none, "Load more")`
+- `case .expand: return localize("bloom.expand", [:], none, none, "Expand")`
 
 ### `func registerLocalizations(_ locale: String, _ catalog: JSONValue)`
 
@@ -3911,7 +3913,7 @@ One of a reply composer's actions at rest (Gallery, GIF): a Bloom icon name, its
 
 ### `struct BottomToolbarMode`
 
-`.bottomToolbar(mode)`: what the screen asks of the app's bottom toolbar. `.tabs`, `.hidden` and `.overlay` say where the tabs are; `.search(…)` and `.reply(…)` turn the island into a field the toolbar draws (Bloom's one glass and one Button), the screen keeping the words (`text`, `onText`) and saying what a submit does.  .bottomToolbar(.reply("Reply to @nate", text: draft, onText: { words in draft = words }) .avatar(me).action("image", "Gallery") { pick() }.onExpand { words in compose(words) }.onSubmit { words in send(words) })
+`.bottomToolbar(mode)`: what the screen asks of the app's bottom toolbar. `.tabs`, `.hidden` and `.overlay` say where the tabs are (a screen that declares nothing, pushed or not, is `.tabs`; a full-screen route declares `.hidden`); `.search(…)` and `.reply(…)` turn the island into a field the toolbar draws (Bloom's one glass and one Button), the screen keeping the words (`text`, `onText`) and saying what a submit, and search's close, do.  .bottomToolbar(.reply("Reply to @nate", text: draft, onText: { words in draft = words }) .avatar(me).action("image", "Gallery") { pick() }.onExpand { words in compose(words) }.onSubmit { words in send(words) }) .bottomToolbar(searching ? .search("Search", text: query, onText: { words in query = words }).onClose { searching = false } : .tabs)
 
 - `let kind: BottomToolbarKind`
 - `var prompt: String`: The search field's prompt, the reply's placeholder.
@@ -3922,8 +3924,9 @@ One of a reply composer's actions at rest (Gallery, GIF): a Bloom icon name, its
 - `var submit: ((String) -> Void)?`: Search's submit, the reply's Send (the companion button, there while there are words).
 - `var expand: ((String) -> Void)?`: The reply's Expand (↗): the screen's full composer, with the words so far.
 - `var busy: Bool`: A send under way: Send waits and the field keeps its words.
-- `static var tabs: BottomToolbarMode`: The tabs on the island, the companion button beside it.
-- `static var hidden: BottomToolbarMode`: No toolbar.
+- `var close: (() -> Void)?`: What search's close (×) does: the screen's own (it usually sets its mode back to `.tabs`). None: × clears the words through `onText("")` and the toolbar goes back to the mode under the search until the screen asks for search again.
+- `static var tabs: BottomToolbarMode`: The tabs on the island, the companion button beside it: what a screen that declares nothing gets, a pushed one too (a post's detail, a profile keep the tabs).
+- `static var hidden: BottomToolbarMode`: No toolbar: what a full-screen or immersive route declares (a reel's viewer, a camera, a compose screen).
 - `static var overlay: BottomToolbarMode`: The tabs over a full-bleed page.
 - `static func search(_ prompt: String, text: String, onText: (String) -> Void) -> BottomToolbarMode`: The island as a search field.
 - `static func reply(_ placeholder: String, text: String, onText: (String) -> Void) -> BottomToolbarMode`: The island as a reply composer.
@@ -3932,6 +3935,7 @@ One of a reply composer's actions at rest (Gallery, GIF): a Bloom icon name, its
 - `func onSubmit(_ action: (String) -> Void) -> BottomToolbarMode`: What a submit does: search's, the reply's Send.
 - `func onExpand(_ action: (String) -> Void) -> BottomToolbarMode`: What the reply's Expand (↗) does.
 - `func sending(_ busy: Bool) -> BottomToolbarMode`: A send under way.
+- `func onClose(_ action: () -> Void) -> BottomToolbarMode`: What search's close (×) does in place of Bloom's: the screen decides what comes next (`mode = .tabs`).
 
 ### `func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], destinations: [R] = [], action: View? = none, leading: View? = none, leadingOpen: Binding<Bool>? = none, destination: (R) -> View) -> View`
 

@@ -226,11 +226,14 @@ public struct BottomToolbarMode {
   public var expand: (@MainActor (String) -> Void)?
   /// A send under way: Send waits and the field keeps its words.
   public var busy: Bool
+  /// What search's close (×) does in place of Bloom's (`onClose(_:)`): the screen decides what comes next. None: × clears the words
+  /// through `onText("")` and the toolbar goes back to the tabs until the screen asks for search again.
+  public var close: (@MainActor () -> Void)?
 
   public init(
     kind: BottomToolbarKind, prompt: String = "", text: String = "", onText: (@MainActor (String) -> Void)? = nil,
     picture: DestinationAvatar? = nil, actions: [BottomToolbarAction] = [], submit: (@MainActor (String) -> Void)? = nil,
-    expand: (@MainActor (String) -> Void)? = nil, busy: Bool = false
+    expand: (@MainActor (String) -> Void)? = nil, busy: Bool = false, close: (@MainActor () -> Void)? = nil
   ) {
     self.kind = kind
     self.prompt = prompt
@@ -241,6 +244,7 @@ public struct BottomToolbarMode {
     self.submit = submit
     self.expand = expand
     self.busy = busy
+    self.close = close
   }
 
   /// The tabs on the island, the companion button beside it.
@@ -270,6 +274,8 @@ public struct BottomToolbarMode {
   public func onExpand(_ action: @escaping @MainActor (String) -> Void) -> BottomToolbarMode { var m = self; m.expand = action; return m }
   /// A send under way.
   public func sending(_ busy: Bool) -> BottomToolbarMode { var m = self; m.busy = busy; return m }
+  /// What search's close (×) does in place of Bloom's: the screen decides what comes next (`mode = .tabs`).
+  public func onClose(_ action: @escaping @MainActor () -> Void) -> BottomToolbarMode { var m = self; m.close = action; return m }
 }
 
 extension BottomToolbarAction: @unchecked Sendable {}

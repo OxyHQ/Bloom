@@ -15,18 +15,21 @@ import {
   barTab,
   coverBottomToolbar,
   installRoutes,
+  localeChanged,
   m$bottomToolbar,
   m$bottomToolbarMode,
   m$onSearch,
+  m$safeAreaPadding,
   m$sizing,
   mount,
+  provideCatalogLookup,
   Text,
   VStack,
 } from '../index';
 import type { BottomToolbarModeValue } from '../bottom-toolbar-mode';
 import type { Getter } from '../reactive';
 import { Gallery, m$fullScreenCover } from '../gallery';
-import { navigationRoot } from '../navigator';
+import { navigationPush, navigationRoot } from '../navigator';
 import { m$sheet } from '../sheet';
 
 // jsdom has no `scrollTo` on an element: a box takes the place it is given, as the DOM's restoration writes it (`scroll-restoration.ts`, which
@@ -313,6 +316,103 @@ describe('the companion slot', () => {
   });
 });
 
+describe('search’s close', () => {
+  const searchScreen = (
+    searching: () => boolean,
+    query: () => string,
+    setQuery: (words: string) => void,
+    close?: () => void,
+  ) =>
+    navigationRoot(tabs, [], undefined, () =>
+      m$bottomToolbarMode(
+        VStack(Text('explore')),
+        $r(
+          (): BottomToolbarModeValue =>
+            searching()
+              ? { kind: 'search', prompt: 'Search', text: query(), onText: setQuery, close }
+              : { kind: 'tabs' },
+        ),
+      ),
+    );
+
+  it('`.onClose { }`: × runs the screen’s own, which decides what comes next; the words and the mode are the screen’s', async () => {
+    const [query, setQuery] = $signal('bloom');
+    const [searching, setSearching] = $signal(true);
+    const closed = jest.fn(() => setSearching(false));
+    const dispose = mount(
+      (() => searchScreen(searching, query, setQuery, closed)) as never,
+      document.body,
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('search');
+    companion('search')!.querySelector<HTMLElement>('.bl-bottom-close')!.click();
+    await settle();
+    expect(closed).toHaveBeenCalledTimes(1);
+    // Bloom clears nothing and sets nothing aside: the screen set its mode back to the tabs.
+    expect(query()).toBe('bloom');
+    expect(bar().dataset.mode).toBe('tabs');
+    setSearching(true);
+    await settle();
+    expect(bar().dataset.mode).toBe('search');
+    dispose();
+  });
+
+  it('`.onClose { }` that keeps the search: the island stays a search (nothing set aside); Escape is the same close', async () => {
+    const [query, setQuery] = $signal('');
+    const closed = jest.fn();
+    const dispose = mount(
+      (() => searchScreen(() => true, query, setQuery, closed)) as never,
+      document.body,
+    );
+    await settle();
+    companion('search')!.querySelector<HTMLElement>('.bl-bottom-close')!.click();
+    await settle();
+    expect(bar().dataset.mode).toBe('search');
+    const input = layer('.bl-bottom-search-field')!.querySelector('input')!;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(closed).toHaveBeenCalledTimes(2);
+    expect(bar().dataset.mode).toBe('search');
+    dispose();
+  });
+});
+
+describe('the toolbar’s own words', () => {
+  it('say Bloom’s words from the catalogs in the reader’s language, and English before any catalog', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, () =>
+          m$bottomToolbarMode(
+            VStack(Text('post')),
+            reply(
+              () => 'hola',
+              () => {},
+              { expand: () => {}, submit: () => {} },
+            ),
+          ),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    const send = () => bar().querySelector('.bl-bottom-send')!.getAttribute('aria-label');
+    const expand = () => bar().querySelector('.bl-bottom-reply-expand')!.getAttribute('aria-label');
+    const close = () => bar().querySelector('.bl-bottom-close')!.getAttribute('aria-label');
+    expect([send(), expand(), close()]).toEqual(['Send', 'Expand', 'Close']);
+    // The standard library hands its catalogs' lookup (`runtime.ts`); a catalog in Spanish says Bloom's words in Spanish.
+    const spanish: Record<string, string> = {
+      'bloom.send': 'Enviar',
+      'bloom.expand': 'Expandir',
+      'bloom.close': 'Cerrar',
+    };
+    provideCatalogLookup((key, _args, _count, _locale, english) => spanish[key] ?? english ?? key);
+    localeChanged('es');
+    await settle();
+    expect([send(), expand(), close()]).toEqual(['Enviar', 'Expandir', 'Cerrar']);
+    provideCatalogLookup((_key, _args, _count, _locale, english) => english ?? '');
+    localeChanged('en');
+    dispose();
+  });
+});
+
 describe('the modes that take the toolbar away', () => {
   it('`.hidden`: the bar takes no room and is out of reach; its dock slides down and fades on the bar’s motion', async () => {
     const dispose = mount(
@@ -414,6 +514,131 @@ describe('the modes that take the toolbar away', () => {
     await settle();
     expect(bar().dataset.mode).toBe('hidden');
     panel();
+    dispose();
+  });
+});
+
+describe('a screen inside an app’s foot bar', () => {
+  // Mention's layout: every screen in its foot bar (`.bottomToolbar(AppFoot, { tabs: … })`), each declaring its own mode inside it.
+  const footed = (inner: Getter<BottomToolbarModeValue>, tabs: () => boolean) =>
+    navigationRoot(tabs_ as never, [], undefined, () =>
+      m$bottomToolbar(
+        m$bottomToolbarMode(VStack(Text('screen')), inner),
+        Text('foot'),
+        $r(() => ({ placement: 'overlay', foot: 'bleed', tabs: tabs() })),
+      ),
+    );
+  const tabs_ = tabs;
+  const foot = () =>
+    [...document.querySelectorAll<HTMLElement>('.bl-screen-bottom-toolbar')].find(
+      (one) => one.textContent === 'foot',
+    )!;
+
+  it('keeps the inner mode whatever the foot bar says, and the foot bar composed again never takes it', async () => {
+    const [keeps, setKeeps] = $signal(true);
+    const dispose = mount(
+      (() =>
+        footed(
+          reply(
+            () => '',
+            () => {},
+          ),
+          keeps,
+        )) as never,
+      document.body,
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('reply');
+    setKeeps(false);
+    await settle();
+    expect(bar().dataset.mode).toBe('reply');
+    dispose();
+  });
+
+  it('steps the foot bar aside, with the toolbar, while the screen inside declares `.hidden`', async () => {
+    const [hidden, setHidden] = $signal(false);
+    const dispose = mount(
+      (() =>
+        footed(
+          $r((): BottomToolbarModeValue => ({ kind: hidden() ? 'hidden' : 'tabs' })),
+          () => true,
+        )) as never,
+      document.body,
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('tabs');
+    expect(
+      foot().closest('.bl-bottom-toolbar-screen')!.hasAttribute('data-bottom-toolbar-aside'),
+    ).toBe(false);
+    setHidden(true);
+    await settle();
+    expect(bar().dataset.mode).toBe('hidden');
+    expect(
+      foot().closest('.bl-bottom-toolbar-screen')!.hasAttribute('data-bottom-toolbar-aside'),
+    ).toBe(true);
+    dispose();
+  });
+
+  it('a shell’s footer (`scope: "panel"`) steps aside while the screen in front declares `.hidden`, and not for a screen’s own bar', async () => {
+    const dispose = mount(
+      (() =>
+        m$bottomToolbar(
+          navigationRoot(tabs, [], undefined, (route: string) => {
+            const page = VStack(Text(route));
+            return route === 'detail'
+              ? m$bottomToolbarMode(page, { kind: 'hidden' })
+              : route === 'chat'
+                ? m$bottomToolbar(page, Text('publish'))
+                : page;
+          }),
+          Text('sign in'),
+          { placement: 'overlay', foot: 'bleed', scope: 'panel', role: 'bar' },
+        )) as never,
+      document.body,
+    );
+    const shell = () => document.querySelector<HTMLElement>('[data-bottom-toolbar-scope="panel"]')!;
+    await settle();
+    expect(shell().hasAttribute('data-bottom-toolbar-aside')).toBe(false);
+    navigationPush({ kind: 'detail' });
+    await until(() => shell().hasAttribute('data-bottom-toolbar-aside'));
+    expect(shell().hasAttribute('data-bottom-toolbar-aside')).toBe(true);
+    navigationPush({ kind: 'chat' });
+    await until(() => !shell().hasAttribute('data-bottom-toolbar-aside'));
+    expect(shell().hasAttribute('data-bottom-toolbar-aside')).toBe(false);
+    dispose();
+  });
+});
+
+describe('the content over a full-bleed page', () => {
+  it('`.safeAreaPadding(.bottom, .content)` keeps the tabs’ resting room under `.overlay`, the device’s alone otherwise', () => {
+    const view = m$safeAreaPadding(VStack(Text('caption')), 'bottom', 'content');
+    expect(view.style.paddingBottom).toContain('var(--bl-content-foot, 0px)');
+    expect(m$safeAreaPadding(VStack(Text('x')), 'bottom').style.paddingBottom).not.toContain(
+      '--bl-content-foot',
+    );
+  });
+
+  it('the content’s foot is the tabs’ resting room under `.overlay` alone, whatever the fold', async () => {
+    const [reel, setReel] = $signal(false);
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, () =>
+          m$bottomToolbarMode(
+            VStack(Text('clips')),
+            $r((): BottomToolbarModeValue => (reel() ? { kind: 'overlay' } : { kind: 'tabs' })),
+          ),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    const foot = () => document.documentElement.style.getPropertyValue('--bl-content-foot');
+    expect(foot()).toBe('0px');
+    setReel(true);
+    await settle();
+    expect(foot()).toBe('var(--bl-bottom-bar-rest, 0px)');
+    setReel(false);
+    await settle();
+    expect(foot()).toBe('0px');
     dispose();
   });
 });

@@ -117,6 +117,7 @@ public enum CommonString: String, Sendable, Hashable, CaseIterable {
   case failed
   case noResults
   case loadMore
+  case expand
 
   /// Its English, where no catalog has it.
   var english: String {
@@ -142,6 +143,7 @@ public enum CommonString: String, Sendable, Hashable, CaseIterable {
     case .failed: return "Something went wrong"
     case .noResults: return "No results"
     case .loadMore: return "Load more"
+    case .expand: return "Expand"
     }
   }
 }

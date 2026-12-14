@@ -998,10 +998,11 @@ type Given<T> = T | (() => T);
  * The stack: the front screen is drawn by `destination`, and drawn again only when the stack's front entry
  * changes. A screen pushed over another gets Back in its top toolbar (its `.title` made one) unless it
  * has its own (`.onBack`). With `tabs`, the stack's first screen is a tab's page, with the tab bar
- * (and `action`, the bar's primary action: the app's view, Bloom's FAB) under it; a pushed screen covers the bar, as it does on Android.
- * `sheets` are screens of the stack on the web, in place of the one under it (kept, out of sight), at their address, with Back: as Expo Router's
- * web stack draws a `presentation: 'modal'` screen (its web `NativeStackView` shows the screen in front only; a transparent modal alone keeps
- * the one under it in sight). Android and iOS present them as their sheet.
+ * (and `action`, the bar's primary action: the app's view, Bloom's FAB) under it; a pushed screen keeps the bar unless it asks for another mode
+ * (`.bottomToolbar(.hidden)`, a full-screen route), as on Android and iOS. `sheets` are screens of the stack on the web, in place of the one
+ * under it (kept, out of sight), at their address, with Back: as Expo Router's web stack draws a `presentation: 'modal'` screen (its web
+ * `NativeStackView` shows the screen in front only; a transparent modal alone keeps the one under it in sight). Android and iOS present them
+ * as their sheet; here, as there, the bar gives way while one is in front.
  *
  * `tabs` and `action` are read where they are drawn (the standard library hands functions that read them): a badge, a title, a picture or a
  * tab's route that changes (an unread count, the reader's language) changes that tab of the bar alone, and the stack, its screens and what
@@ -1013,7 +1014,7 @@ type Given<T> = T | (() => T);
  */
 export function navigationRoot<R>(
   givenTabs: Given<readonly TabValue[]>,
-  _sheets: Given<readonly R[]>,
+  givenSheets: Given<readonly R[]>,
   givenAction: Given<Node | null | undefined>,
   destination: (route: R) => Node,
   givenDestinations: Given<readonly R[]> = [],
@@ -1098,6 +1099,15 @@ export function navigationRoot<R>(
   effect(() => {
     latest = state();
   });
+  /** Whether the screen in front is one of the stack's `sheets:` (a case is a sheet with any of its values). */
+  const sheetInFront = (): boolean => {
+    const { entries, index } = state();
+    const front = entries[index];
+    if (!front || index === 0) return false;
+    const kind = routeOfEntry(front).kind;
+    const sheets = typeof givenSheets === 'function' ? givenSheets() : givenSheets;
+    return sheets.some((sheet) => asRoute(sheet).kind === kind);
+  };
   /**
    * The kept screen of a place of the stack, wherever its entry is: a tab bar's page (by its case, whose values may change: the reader's own profile), the
    * stack's root and each of its `destinations` (by their address); none for any other route.
@@ -1502,11 +1512,13 @@ export function navigationRoot<R>(
       if (tabsOf().length === 0) return;
       const made = tabBar(tabsOf, actionOf, navigator);
       if (look) (made.$own?.style as ((style: string) => void) | undefined)?.(look);
-      // The one toolbar follows the screen in front: what it asks, else the tabs on a tab's page and nothing on a screen pushed over it.
+      // The one toolbar follows the screen in front: what it asks, else the tabs, on a screen pushed over a tab's page as on the page (a
+      // post's detail, a profile); a full-screen route asks for `.hidden` itself. A sheet of the stack in front hides it, as Android's
+      // and iOS's sheet covers it.
       ownCall(made, 'mode', [
         {
           declared,
-          fallback: () => (state().index > 0 ? HIDDEN : TABS),
+          fallback: () => (sheetInFront() ? HIDDEN : TABS),
           closeSearch,
         } satisfies BarModeSource,
       ]);

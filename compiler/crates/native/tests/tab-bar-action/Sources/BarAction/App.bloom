@@ -39,7 +39,8 @@ public struct App: View {
       switch route {
       case .home: Text("Home page")
       case .clips: Text("Clips page")
-      case .compose: Text("Compose page")
+      // A full-screen route: the composer asks for no toolbar (a pushed screen that says nothing keeps the tabs).
+      case .compose: Text("Compose page").bottomToolbar(.hidden)
       }
     }
   }

@@ -6,7 +6,15 @@
 // section) is that element's `$own` handler.
 
 import { glass } from './glass';
-import { declareToolbarMode, HIDDEN, TABS } from './bottom-toolbar-mode';
+import {
+  declareToolbarMode,
+  declaresHidden,
+  frontToolbarMode,
+  fullScreenPresented,
+  OWN_BAR,
+  OWN_BAR_OVER_TABS,
+  screenToolbarMode,
+} from './bottom-toolbar-mode';
 import { innerControl, innerLink } from './inner-press';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
@@ -2008,13 +2016,18 @@ export function m$overlay(
 
 /**
  * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
- * page's `env(safe-area-inset-*)`, which is 0 where the page has none.
+ * page's `env(safe-area-inset-*)`, which is 0 where the page has none. `.safeAreaPadding(.bottom, .content)`, the content's safe area: at
+ * the foot, the device's or the room the app's bottom toolbar keeps over a full-bleed page (`--bl-content-foot`, `bottom-bar.ts`: the
+ * tabs' resting room under `.overlay`), whichever is larger, so a reel's caption and actions stand clear of the floating tabs; the page's
+ * own size never changes for it.
  */
 export function m$safeAreaPadding<N extends Node>(
   node: N,
   edge: Value<string> = 'all',
+  source?: Value<string>,
 ): BloomElement {
   const e = element(node);
+  const content = $v(source) === 'content';
   bind(edge, (side) => {
     const sides =
       side === 'horizontal'
@@ -2025,7 +2038,10 @@ export function m$safeAreaPadding<N extends Node>(
             ? ['top', 'right', 'bottom', 'left']
             : [side];
     for (const s of sides) {
-      const inset = `env(safe-area-inset-${s}, 0px)`;
+      const inset =
+        content && s === 'bottom'
+          ? 'max(env(safe-area-inset-bottom, 0px), var(--bl-content-foot, 0px))'
+          : `env(safe-area-inset-${s}, 0px)`;
       e.style.setProperty(
         `padding-${s}`,
         `calc(${e.style.getPropertyValue(`padding-${s}`) || '0px'} + ${inset})`,
@@ -2919,8 +2935,11 @@ function fieldCaretBottom(field: HTMLTextAreaElement | HTMLInputElement): number
 /**
  * `.bottomToolbar(view, options)`: the screen's own bar (a compose screen's Publish row) at the foot of the panel holding its scrolling
  * viewport. It is always in the tabs' place (`docs/toolbar-contract.md` §10): while the screen is in front the app's one bottom toolbar goes
- * (`.hidden`), unless `{ tabs: true }` keeps the tabs under it (a chat's composer over its tab bar). A panel's bar (`scope: "panel"`, the
- * shell's footer) belongs to no screen and asks nothing of the toolbar.
+ * (`.hidden`), unless `{ tabs: true }` keeps the tabs under it (a chat's composer over its tab bar); a mode a view inside declares
+ * (`.reply(…)`) is the screen's still. A panel's bar (`scope: "panel"`, the shell's footer) belongs to no screen and asks nothing of the
+ * toolbar. Either steps aside with the toolbar (`data-bottom-toolbar-aside`, `nodes.css`) while what it holds declares `.hidden` (a
+ * full-screen route): a screen's own bar for a view inside it (an app's foot bar around every screen), a panel's for the screen in front
+ * of the app (or a full-screen presentation up), so an app keeps no list of such routes.
  */
 export function m$bottomToolbar(
   node: Node,
@@ -2939,10 +2958,18 @@ export function m$bottomToolbar(
     $r(() => {
       const given = $v(options);
       if (given?.scope === 'panel') return undefined;
-      return given?.tabs ? TABS : HIDDEN;
+      return given?.tabs ? OWN_BAR_OVER_TABS : OWN_BAR;
     }),
   );
   const host = el('div', 'bl-bottom-toolbar-screen');
+  const inScreen = screenToolbarMode();
+  effect(() => {
+    const aside =
+      $v(options)?.scope === 'panel'
+        ? fullScreenPresented() || declaresHidden(frontToolbarMode())
+        : declaresHidden(inScreen());
+    host.toggleAttribute('data-bottom-toolbar-aside', aside);
+  });
   const viewport = el('div', 'bl-bottom-toolbar-viewport');
   const bottomToolbar = el('div', 'bl-screen-bottom-toolbar');
   insert(viewport, node);

@@ -596,7 +596,7 @@ fun FloatingBottomBar(
   tracking: (() -> Float?)? = null,
   mode: BottomToolbarMode = BottomToolbarMode__tabs,
   onSearch: (() -> Unit)? = null,
-  searchLabel: String = "Search",
+  searchLabel: String = so.oxy.bloom.std.BloomWords.search,
   accessory: (@Composable () -> Unit)? = null,
   inset: BottomToolbarInset? = null,
   liveMode: (() -> BottomToolbarMode)? = null,
@@ -2158,7 +2158,8 @@ private fun ScreenChromeLayers(
   }
   // The screen's claim on the app's toolbar (§10): its mode, or its own bar in the tabs' place (over them with `bottomToolbarTabs`), told to
   // its route as it composes, so the toolbar takes it in the screen's first frame.
-  ClaimBottomToolbar(bottomToolbarMode, ownBar = bottomToolbar != null, keepsTabs = bottomToolbarTabs)
+  // Its own bar steps aside while a screen inside it declares `.hidden` (a full-screen route inside an app's foot bar).
+  val barAside = ClaimBottomToolbar(bottomToolbarMode, ownBar = bottomToolbar != null, keepsTabs = bottomToolbarTabs)
   // `.screenBackground(…)`: the screen's own fill, behind its top toolbar and content (a reel's black).
   val filled = if (background != null) modifier.background(background) else modifier
   val safeTop = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
@@ -2211,7 +2212,7 @@ private fun ScreenChromeLayers(
   val keyboardPolicy =
     if (typingInBottomToolbar && bottomToolbarKeyboard == BottomToolbarKeyboard.hide) BottomToolbarKeyboard.follow
     else bottomToolbarKeyboard
-  val showsBottomToolbar = bottomToolbar != null && (keyboardPolicy != BottomToolbarKeyboard.hide || !keyboardUp)
+  val showsBottomToolbar = bottomToolbar != null && !barAside && (keyboardPolicy != BottomToolbarKeyboard.hide || !keyboardUp)
   val overlaysBottomToolbar = showsBottomToolbar && bottomToolbarPlacement == ChromePlacement.overlay
   val bottomSystem = if (inSheet) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
   val bottomToolbarInsets = if (keyboardPolicy == BottomToolbarKeyboard.follow && !inSheet) bottomSystem.union(ime) else bottomSystem

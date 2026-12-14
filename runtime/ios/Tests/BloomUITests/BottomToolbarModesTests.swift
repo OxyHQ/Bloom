@@ -34,6 +34,51 @@ import Testing
     #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(mode: .overlay), hasTabs: true) == .overlay)
   }
 
+  @Test func aPushedScreenThatSaysNothingKeepsTheTabsAndAFullScreenRouteSaysHidden() {
+    // The tab's page under a post's detail pushed over it: the detail speaks, and says nothing.
+    var value = request(depth: 0)
+    BloomBottomToolbarKey.reduce(value: &value) { request(depth: 1) }
+    #expect(BottomToolbarGeometry.kind(for: value, hasTabs: true) == .tabs)
+    BloomBottomToolbarKey.reduce(value: &value) { request(.hidden, depth: 2) }
+    #expect(BottomToolbarGeometry.kind(for: value, hasTabs: true) == .hidden)
+  }
+
+  @Test func underOverlayTheContentKeepsTheTabsRestingRoomWhateverTheFold() {
+    let open = BottomToolbarGeometry.contentFoot({ var s = BottomToolbarScene(); s.kind = .overlay; s.shown = .overlay; s.width = 390
+      s.homeIndicator = 34; s.keyboard = 34; s.tabCount = 4; return s }())
+    #expect(open > 34)
+    var folded = BottomToolbarScene()
+    folded.kind = .overlay; folded.shown = .overlay; folded.width = 390; folded.homeIndicator = 34; folded.keyboard = 34
+    folded.tabCount = 4; folded.minimized = 1
+    #expect(BottomToolbarGeometry.contentFoot(folded) == open)
+    #expect(open == phone(.tabs).inset)
+    // In every other mode the page already ends where the toolbar starts.
+    var tabs = folded
+    tabs.kind = .tabs
+    #expect(BottomToolbarGeometry.contentFoot(tabs) == 0)
+  }
+
+  @Test func searchsCloseIsTheScreensWhenItSaysOne() {
+    var words = "bloom"
+    var closed = 0
+    // No `.onClose`: the words are cleared and the search is set aside.
+    #expect(BottomToolbarGeometry.closeSearch(.search("Find", text: words, onText: { words = $0 })))
+    #expect(words == "")
+    // `.onClose`: the screen's own runs; Bloom clears nothing and sets nothing aside.
+    words = "bloom"
+    let own = BottomToolbarMode.search("Find", text: words, onText: { words = $0 }).onClose { closed += 1 }.onSubmit { _ in }
+    #expect(!BottomToolbarGeometry.closeSearch(own))
+    #expect(closed == 1)
+    #expect(words == "bloom")
+  }
+
+  @Test func theToolbarsWordsAreBloomsFromTheCatalogs() {
+    #expect(String.common(.expand) == "Expand")
+    registerLocalizations("en", .object(["bloom.expand": .string("Open composer")]))
+    defer { registerLocalizations("en", .object([:])) }
+    #expect(String.common(.expand) == "Open composer")
+  }
+
   @Test func aScreensOwnBarTakesTheTabsPlaceUnlessItKeepsThem() {
     #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(ownBar: true), hasTabs: true) == .hidden)
     #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(ownBar: true, keepsTabs: true), hasTabs: true) == .tabs)

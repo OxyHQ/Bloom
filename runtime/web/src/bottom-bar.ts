@@ -1,4 +1,5 @@
 // An embedded navigation bar, using the named routes and the action the screen supplied.
+import { bloomWord } from './bloom-words';
 import { glass as makeGlass } from './glass';
 import { GlyphArrowUpward, GlyphMetaFbCross, GlyphNorthEast, GlyphRemixSearch } from './glyphs';
 import { bind, el, insert, type Child } from './core';
@@ -371,7 +372,11 @@ function replyLayer(
       }),
     );
   });
-  const expand = glyphButton(GlyphNorthEast, 'plain', 'Expand');
+  const expand = glyphButton(
+    GlyphNorthEast,
+    'plain',
+    $r(() => bloomWord('expand')),
+  );
   expand.classList.add('bl-bottom-reply-expand');
   effect(() => {
     expand.hidden = !mode().expand;
@@ -422,17 +427,30 @@ function searchLayer(
 /**
  * The live room the bar takes at the page's foot (`--bl-bottom-bar-inset` on the document): its height as drawn and its gap to the
  * window's foot, the fold and the morph included, 0 while it takes none (`.overlay`, `.hidden`, a wide window's shell). A full-height
- * page or a pager sizes from it in CSS (`nodes.css`), in the frame the bar moves; nothing else measures it. A bar taken out of the page
- * takes it back.
+ * page or a pager sizes from it in CSS (`nodes.css`), in the frame the bar moves; nothing else measures it. And the room the tabs take at
+ * rest (`--bl-bottom-bar-rest`): the dock's height while it is the tabs, open, kept while it folds or morphs. Under `.overlay` the page runs
+ * full-bleed under the tabs, so what lies over its foot keeps clear of them by this (`--bl-content-foot`, `.safeAreaPadding(.bottom,
+ * .content)`), never by the live fold, as Android's resting room and SwiftUI's `bloomBottomToolbarContentFoot` do. One observer for both;
+ * a bar taken out of the page takes them back.
  */
-function publishInset(bar: HTMLElement): void {
+function publishInset(bar: HTMLElement, dock: HTMLElement): void {
   if (typeof ResizeObserver !== 'function') return;
   const root = bar.ownerDocument.documentElement.style;
-  new ResizeObserver(([entry]) => {
-    if (entry && bar.isConnected)
-      root.setProperty('--bl-bottom-bar-inset', `${entry.borderBoxSize[0]?.blockSize ?? 0}px`);
-    else root.removeProperty('--bl-bottom-bar-inset');
-  }).observe(bar);
+  const observer = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      if (!bar.isConnected) {
+        for (const name of ['--bl-bottom-bar-inset', '--bl-bottom-bar-rest', '--bl-content-foot'])
+          root.removeProperty(name);
+        return;
+      }
+      const size = `${entry.borderBoxSize[0]?.blockSize ?? 0}px`;
+      if (entry.target !== dock) root.setProperty('--bl-bottom-bar-inset', size);
+      else if (bar.dataset.shape === 'tabs' && !bar.hasAttribute('data-minimized'))
+        root.setProperty('--bl-bottom-bar-rest', size);
+    }
+  });
+  observer.observe(bar);
+  observer.observe(dock);
 }
 
 /**
@@ -526,7 +544,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     if (on && action.contains(document.activeElement))
       (document.activeElement as HTMLElement | null)?.blur?.();
   };
-  publishInset(bar);
+  publishInset(bar, dock);
   rideKeyboard(bar, dock);
   // The page's scroll is read for as long as the bar is on the page: a bar the page has let go of stops at the next scroll. (Not the reactive owner's
   // cleanup: a slot's view is built by a computation that may run again while the bar it built stays where it was put.)
@@ -651,9 +669,16 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     const now = mode();
     return now.kind === 'search' || now.kind === 'reply' ? now : TABS;
   };
+  // Search's close (×, Escape): the screen's own (`.onClose`), which decides what comes next; else the words cleared and the mode under
+  // the search until the screen asks for it again.
   const closeSearch = () => {
-    untrack(mode).onText?.('');
+    const now = untrack(mode);
     (document.activeElement as HTMLElement | null)?.blur?.();
+    if (now.close) {
+      now.close();
+      return;
+    }
+    now.onText?.('');
     untrack(source).closeSearch();
   };
   // Each field mode's layer and its companion button, built with the bar (so a screen that opens in `.reply` paints the pill in its first
@@ -666,7 +691,11 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     return layer;
   };
   const reply = replyLayer(fieldMode, words, setWords);
-  const sendButton = glyphButton(GlyphArrowUpward, 'glassProminent', 'Send');
+  const sendButton = glyphButton(
+    GlyphArrowUpward,
+    'glassProminent',
+    $r(() => bloomWord('send')),
+  );
   sendButton.classList.add('bl-bottom-send');
   effect(() => {
     const busy = !!fieldMode().busy;
@@ -676,7 +705,11 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   sendButton.addEventListener('click', () => sendReply(fieldMode, words));
   const send = companionLayer('reply', sendButton);
   const searching = searchLayer(fieldMode, setWords, closeSearch);
-  const closeButton = glyphButton(GlyphMetaFbCross, 'glass', 'Close');
+  const closeButton = glyphButton(
+    GlyphMetaFbCross,
+    'glass',
+    $r(() => bloomWord('close')),
+  );
   closeButton.classList.add('bl-bottom-close');
   closeButton.addEventListener('click', closeSearch);
   const close = companionLayer('search', closeButton);
@@ -691,6 +724,11 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       if (layer) shape = layer;
       bar.dataset.mode = now;
       bar.dataset.shape = shape;
+      // What lies over a full-bleed page's foot keeps the tabs' resting room under `.overlay` (`publishInset`), the device's alone else.
+      bar.ownerDocument.documentElement.style.setProperty(
+        '--bl-content-foot',
+        now === 'overlay' ? 'var(--bl-bottom-bar-rest, 0px)' : '0px',
+      );
       bar.toggleAttribute('data-words', hasWords);
       // The tabs fold only as tabs; a field mode is the island open.
       if (shape !== 'tabs') fold(false);
@@ -741,7 +779,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       const button = glyphButton(
         GlyphRemixSearch,
         'glass',
-        $r(() => $v(label ?? 'Search') || 'Search'),
+        $r(() => (label === undefined ? '' : $v(label)) || bloomWord('search')),
       );
       button.classList.add('bl-bottom-search-button');
       button.addEventListener('click', () => void run());

@@ -86,9 +86,12 @@ extension View {
     if clipped { self.clipped() } else { self }
   }
 
-  /// `.safeAreaPadding(.bottom)`: room for the device's own (the home indicator, the notch) on that edge.
+  /// `.safeAreaPadding(.bottom)`: room for the device's own (the home indicator, the notch) on that edge. `.safeAreaPadding(.bottom,
+  /// .content)`, the content's: at the foot, the device's or the room the app's bottom toolbar keeps over a full-bleed page
+  /// (`\.bloomBottomToolbarContentFoot`, the tabs' resting room under `.overlay`), whichever is larger: a reel's caption and actions stand
+  /// clear of the floating tabs, and the page's size never changes for it.
   public func bloomSafeAreaPadding(_ edge: Tokens.PhysicalEdge = .all, _ area: Tokens.SafeArea? = nil) -> some View {
-    modifier(DeviceInsetPadding(edge: edge))
+    modifier(DeviceInsetPadding(edge: edge, content: area == .content))
   }
 
   /// `.onLayout { e in width = e.nativeEvent.layout.width }`: the view's frame each time it changes, in its parent's space.
@@ -172,12 +175,16 @@ public struct BloomLayoutEvent: Sendable {
 
 private struct DeviceInsetPadding: ViewModifier {
   let edge: Tokens.PhysicalEdge
-  func body(content: Content) -> some View {
+  /// The content's safe area (`.content`): the toolbar's room over a full-bleed page counts at the foot.
+  var content = false
+  @Environment(\.bloomBottomToolbarContentFoot) private var toolbarFoot
+  func body(content view: Content) -> some View {
     let i = bloomDeviceInsets()
-    content.padding(EdgeInsets(
+    let foot = content ? max(Double(i.bottom), toolbarFoot) : Double(i.bottom)
+    view.padding(EdgeInsets(
       top: [.all, .top, .vertical].contains(edge) ? i.top : 0,
       leading: [.all, .left, .horizontal].contains(edge) ? i.leading : 0,
-      bottom: [.all, .bottom, .vertical].contains(edge) ? i.bottom : 0,
+      bottom: [.all, .bottom, .vertical].contains(edge) ? CGFloat(foot) : 0,
       trailing: [.all, .right, .horizontal].contains(edge) ? i.trailing : 0))
   }
 }

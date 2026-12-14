@@ -32,22 +32,23 @@ fun main() {
   fun same(what: String, got: Float, want: Float) = check("$what: got $got, want $want", abs(got - want) < 0.001f)
   fun <T> same(what: String, got: T, want: T) = check("$what: got $got, want $want", got == want)
 
-  // The mode in front: declared, pushed, sheets, full-screen presentations, a screen's own bar, a closed search.
+  // The mode in front: declared (none on a tab's page or a pushed screen alike: the tabs), sheets, full-screen presentations, a screen's own
+  // bar, a closed search.
   val tabs = BottomToolbarKind.tabs
   val hidden = BottomToolbarKind.hidden
-  fun resolve(declared: BottomToolbarKind? = null, ownBar: Boolean = false, keepsTabs: Boolean = false, pushed: Boolean = false,
+  fun resolve(declared: BottomToolbarKind? = null, ownBar: Boolean = false, keepsTabs: Boolean = false,
               sheet: Boolean = false, presentations: Int = 0, searchClosed: Boolean = false) =
-    resolveBottomToolbarKind(declared, ownBar, keepsTabs, pushed, sheet, presentations, searchClosed)
-  same("a tab's page that says nothing", resolve(), tabs)
-  same("a pushed screen that says nothing", resolve(pushed = true), hidden)
-  same("a pushed screen that asks for a reply", resolve(BottomToolbarKind.reply, pushed = true), BottomToolbarKind.reply)
+    resolveBottomToolbarKind(declared, ownBar, keepsTabs, sheet, presentations, searchClosed)
+  same("a screen that says nothing (a tab's page, a post's detail pushed over it)", resolve(), tabs)
+  same("a full-screen route", resolve(hidden), hidden)
+  same("a screen that asks for a reply", resolve(BottomToolbarKind.reply), BottomToolbarKind.reply)
   same("a reel", resolve(BottomToolbarKind.overlay), BottomToolbarKind.overlay)
   same("a full-screen presentation over a reply", resolve(BottomToolbarKind.reply, presentations = 1), hidden)
   same("a sheet of the stack in front", resolve(BottomToolbarKind.tabs, sheet = true), hidden)
+  same("a sheet of the stack that says nothing", resolve(sheet = true), hidden)
   same("a screen's own bar takes the tabs' place", resolve(ownBar = true), hidden)
   same("a screen's own bar over the tabs", resolve(ownBar = true, keepsTabs = true), tabs)
-  same("a closed search on a tab's page", resolve(BottomToolbarKind.search, searchClosed = true), tabs)
-  same("a closed search on a pushed screen", resolve(BottomToolbarKind.search, pushed = true, searchClosed = true), hidden)
+  same("a closed search", resolve(BottomToolbarKind.search, searchClosed = true), tabs)
   same("an open search", resolve(BottomToolbarKind.search), BottomToolbarKind.search)
 
   // The faces: `.overlay` is the tabs' island, `.hidden` has none of its own.

@@ -97,6 +97,23 @@ internal fun localize(
 internal fun pluralCategoryOf(n: Double, locale: String): String = pluralRules(locale).select(n)
 
 /**
+ * Bloom's own words in the runtime's controls (the bottom toolbar's Close, Send, Expand, its search's name): the words every app's
+ * controls say (`runtime/assets/strings.json`), which a build registers under `bloom.` in each language the app ships, after the app's
+ * own catalogs. Read through [localize] as the standard library's `String.common(_:)` reads them, which is compiled only into an app that
+ * names it, so the runtime looks them up itself; the web's runtime reads the same keys (`bloom-words.ts`), SwiftUI's through
+ * `String.common(_:)`. Read in composition, a word is said again when the language changes ([preferredLocale] is snapshot state).
+ */
+object BloomWords {
+  val close: String get() = word("bloom.close", "Close")
+  val expand: String get() = word("bloom.expand", "Expand")
+  val search: String get() = word("bloom.search", "Search")
+  val send: String get() = word("bloom.send", "Send")
+
+  /** [key]'s string in the reader's language, its English where no catalog has it. */
+  private fun word(key: String, english: String): String = localize(key, emptyMap(), null, null, english)
+}
+
+/**
  * The name of the region `code` in `locale`'s language (`Intl.DisplayNames`' region names on the web, Swift's
  * `Locale.localizedString(forRegionCode:)`): the JDK's `getDisplayCountry`, which answers the code itself for one that
  * names no region (the web's `fallback: "none"`: null, the caller shows the code).

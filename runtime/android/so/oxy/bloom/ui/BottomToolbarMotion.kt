@@ -49,29 +49,24 @@ object BottomToolbarMetrics {
 }
 
 /**
- * The mode the toolbar takes for the screen in front. [declared]: the screen's `.bottomToolbar(mode)` kind (none when it says nothing);
+ * The mode the toolbar takes for the screen in front. [declared]: the screen's `.bottomToolbar(mode)` kind (none when it says nothing:
+ * `.tabs`, a pushed screen's as a tab's page's, so a post's detail or a profile keeps the tabs; a full-screen route says `.hidden`);
  * [ownBar]: it draws a bar of its own (`.bottomToolbar(view)`), which takes the tabs' place unless [ownBarKeepsTabs] (`{ tabs: true }`);
- * [pushed]: it was pushed over the stack's base, whose screens say nothing are `.hidden` (a tab's page or the root is `.tabs`); [sheet]: a
- * sheet of the stack is in front; [presentations]: full-screen presentations up (a cover, the media viewer, a full-screen sheet or video),
- * which hide the toolbar; [searchClosed]: the search's close was pressed, so a `.search` falls back to the mode under it.
+ * [sheet]: a sheet of the stack is in front; [presentations]: full-screen presentations up (a cover, the media viewer, a full-screen sheet
+ * or video), which hide the toolbar; [searchClosed]: the search's close was pressed, so a `.search` falls back to the tabs.
  */
 fun resolveBottomToolbarKind(
   declared: BottomToolbarKind?,
   ownBar: Boolean,
   ownBarKeepsTabs: Boolean,
-  pushed: Boolean,
   sheet: Boolean,
   presentations: Int,
   searchClosed: Boolean,
-): BottomToolbarKind {
-  val under = if (pushed) BottomToolbarKind.hidden else BottomToolbarKind.tabs
-  return when {
-    presentations > 0 || sheet -> BottomToolbarKind.hidden
-    ownBar && !ownBarKeepsTabs -> BottomToolbarKind.hidden
-    declared == BottomToolbarKind.search && searchClosed -> under
-    declared != null -> declared
-    else -> under
-  }
+): BottomToolbarKind = when {
+  presentations > 0 || sheet -> BottomToolbarKind.hidden
+  ownBar && !ownBarKeepsTabs -> BottomToolbarKind.hidden
+  declared == BottomToolbarKind.search && searchClosed -> BottomToolbarKind.tabs
+  else -> declared ?: BottomToolbarKind.tabs
 }
 
 /** The reply composer's parts as its state asks: the avatar, the actions, Expand (↗) and Send in the companion slot. */

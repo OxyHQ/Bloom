@@ -1003,14 +1003,21 @@ fun <T : Any> NavigationStack(
   val outerToolbar = LocalBottomToolbarHost.current
   val ownsToolbar = !(outerToolbar.stack && tabs.isEmpty())
   val toolbar = if (ownsToolbar) remember(nav) { BottomToolbarHost(stack = true) } else outerToolbar
+  // The host around it hears what its screen in front asks (a shell's footer around the stack steps aside for a full-screen route).
+  if (ownsToolbar) {
+    DisposableEffect(outerToolbar, toolbar) {
+      outerToolbar.inner.add(toolbar)
+      onDispose { outerToolbar.inner.remove(toolbar) }
+    }
+  }
   if (ownsToolbar) {
     toolbar.front = remember(nav, tabs.isEmpty()) {
       {
         val top = nav.top()
         when {
-          top != null -> ToolbarFront(top.key, pushed = true, sheet = top.sheet)
-          tabs.isEmpty() -> ToolbarFront(ROOT_TOOLBAR, pushed = false, sheet = false)
-          else -> ToolbarFront(tabToolbar(nav.selected), pushed = false, sheet = false)
+          top != null -> ToolbarFront(top.key, sheet = top.sheet)
+          tabs.isEmpty() -> ToolbarFront(ROOT_TOOLBAR, sheet = false)
+          else -> ToolbarFront(tabToolbar(nav.selected), sheet = false)
         }
       }
     }
@@ -1569,7 +1576,7 @@ fun BottomBar(
   modifier: Modifier = Modifier,
   action: (@Composable () -> Unit)? = null,
   onSearch: (() -> Unit)? = null,
-  searchLabel: String = "Search",
+  searchLabel: String = so.oxy.bloom.std.BloomWords.search,
   accessory: (@Composable () -> Unit)? = null,
 ) {
   val items = remember(tabs) { tabs.map { barItem(it.title, it.icon, it.marker, it.picture) } }
@@ -1590,7 +1597,7 @@ fun BottomBar(
     searchLabel = searchLabel,
     accessory = accessory,
     windowFoot = false,
-    onCloseSearch = { host.frontRequest()?.searchClosed = true },
+    onCloseSearch = host::closeSearch,
   )
 }
 
@@ -1688,7 +1695,7 @@ private fun <T : Any> StackToolbar(
     mode = live(),
     inset = host.inset,
     liveMode = live,
-    onCloseSearch = { host.frontRequest()?.searchClosed = true },
+    onCloseSearch = host::closeSearch,
   )
 }
 

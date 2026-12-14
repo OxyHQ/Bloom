@@ -16,7 +16,7 @@ import { characterCount, characterOffset, characters as segment, utf16Offset } f
 // helpers' own, the same rules and table Android and iOS read.
 export { emojiOnlyCount } from './text';
 // Who hears the preferred locale change: the DOM runtime's signal on the web (`locale-signal.web.ts`), no one on Node.
-import { localeChanged, trackLocale } from './locale-signal';
+import { localeChanged, provideCatalogLookup, trackLocale } from './locale-signal';
 
 // ---- strings ----------------------------------------------------------------
 //
@@ -1710,6 +1710,9 @@ export function localize(
       args[name] ?? (name === 'count' && count !== undefined ? String(count) : whole),
   );
 }
+
+// The renderer's own controls (the web's bottom toolbar: Close, Send, Expand) say Bloom's words (`bloom.close`…) through this lookup.
+provideCatalogLookup(localize);
 
 /**
  * Each locale's plural rules, made once. A JS engine without `Intl.PluralRules` (React Native's

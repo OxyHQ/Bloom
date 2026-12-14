@@ -146,19 +146,125 @@ class BottomToolbarModesTest {
     assertTrue("the toolbar did not come back as the presentation closed", px(inset) > 0)
   }
 
-  /** The stack's front: a pushed screen that says nothing hides the toolbar; one that asks for a reply gets it. */
+  /**
+   * The stack's front: a pushed screen that says nothing keeps the tabs (a post's detail, a profile); a full-screen route says `.hidden`;
+   * one that asks for a reply gets it; a sheet of the stack in front hides the toolbar.
+   */
   @Test fun thePushedScreensModeIsTheToolbars() {
     val host = BottomToolbarHost(stack = true)
-    var pushed by mutableStateOf(false)
-    host.front = { if (pushed) ToolbarFront(1L, pushed = true, sheet = false) else ToolbarFront("tab:home", pushed = false, sheet = false) }
+    var front by mutableStateOf<ToolbarFront>(ToolbarFront("tab:home", sheet = false))
+    host.front = { front }
     host.request("tab:home")
     val post = host.request(1L)
     assertEquals(BottomToolbarKind.tabs, host.mode().kind)
-    pushed = true
+    front = ToolbarFront(1L, sheet = false)
+    assertEquals(BottomToolbarKind.tabs, host.mode().kind)
+    post.claim(this, BottomToolbarMode__hidden, ownBar = false, keepsTabs = false)
     assertEquals(BottomToolbarKind.hidden, host.mode().kind)
     post.claim(this, BottomToolbarMode__reply("Reply", "", {}), ownBar = false, keepsTabs = false)
     assertEquals(BottomToolbarKind.reply, host.mode().kind)
     post.release(this)
+    assertEquals(BottomToolbarKind.tabs, host.mode().kind)
+    front = ToolbarFront(2L, sheet = true)
     assertEquals(BottomToolbarKind.hidden, host.mode().kind)
+  }
+
+  /**
+   * Search's close: without `.onClose` it clears the words and sets the route's search aside (the tabs again until the screen asks for
+   * search again); with it, the screen's own runs and Bloom clears and sets aside nothing.
+   */
+  @Test fun searchsCloseIsTheScreensWhenItSaysOne() {
+    val host = BottomToolbarHost(stack = true)
+    host.front = { ToolbarFront("tab:home", sheet = false) }
+    val page = host.request("tab:home")
+    var words = "bloom"
+    page.claim(this, BottomToolbarMode__search("Search", words, { words = it }), ownBar = false, keepsTabs = false)
+    assertEquals(BottomToolbarKind.search, host.mode().kind)
+    host.closeSearch()
+    assertEquals("", words)
+    assertEquals(BottomToolbarKind.tabs, host.mode().kind)
+
+    var closed = 0
+    words = "bloom"
+    page.claim(this, BottomToolbarMode__tabs, ownBar = false, keepsTabs = false)
+    page.claim(this, BottomToolbarMode__search("Search", words, { words = it }).onClose { closed++ }, ownBar = false, keepsTabs = false)
+    assertEquals(BottomToolbarKind.search, host.mode().kind)
+    host.closeSearch()
+    assertEquals(1, closed)
+    assertEquals("bloom", words)
+    assertEquals(BottomToolbarKind.search, host.mode().kind)
+  }
+
+  /**
+   * A route's chromes, one inside another (an app's foot bar around every screen, the screen's own mode inside it): their claims merge, so
+   * the outer one claimed again (composed again on a sign-in change) never takes the inner mode away.
+   */
+  @Test fun aRoutesClaimsMerge() {
+    val request = ScreenToolbarRequest()
+    val foot = Any()
+    val screen = Any()
+    request.claim(foot, null, ownBar = true, keepsTabs = true)
+    val reply = BottomToolbarMode__reply("Reply", "", {})
+    request.claim(screen, reply, ownBar = false, keepsTabs = false)
+    assertSame(reply, request.mode)
+    assertTrue(request.ownBar && request.keepsTabs)
+    // The foot bar composed again: the screen's mode stays.
+    request.claim(foot, null, ownBar = true, keepsTabs = false)
+    assertSame(reply, request.mode)
+    assertTrue(request.ownBar && !request.keepsTabs)
+    request.claim(foot, null, ownBar = true, keepsTabs = true)
+    // An inner mode wins over an outer one; the inner leaving gives the outer one back.
+    request.claim(foot, BottomToolbarMode__tabs, ownBar = true, keepsTabs = true)
+    assertSame(reply, request.mode)
+    request.release(screen)
+    assertEquals(BottomToolbarKind.tabs, request.mode?.kind)
+    request.release(foot)
+    assertEquals(null, request.mode)
+    assertTrue(!request.ownBar)
+  }
+
+  /**
+   * A bar that holds a full-screen route steps aside: an app's foot bar while the screen inside it declares `.hidden`, and a shell's footer
+   * around a stack while that stack's screen in front does (or a full-screen presentation is up there).
+   */
+  @Test fun aBarAroundAFullScreenRouteStepsAside() {
+    val request = ScreenToolbarRequest()
+    val foot = Any()
+    val screen = Any()
+    request.claim(foot, null, ownBar = true, keepsTabs = true)
+    request.claim(screen, BottomToolbarMode__tabs, ownBar = false, keepsTabs = false)
+    assertTrue(!request.hiddenByAnother(foot))
+    request.claim(screen, BottomToolbarMode__hidden, ownBar = false, keepsTabs = false)
+    assertTrue(request.hiddenByAnother(foot))
+    // The screen's own `.hidden` beside its own bar in one chrome is that chrome's: it never hides its own bar.
+    assertTrue(!request.hiddenByAnother(screen))
+
+    val shell = BottomToolbarHost(stack = false)
+    val stack = BottomToolbarHost(stack = true)
+    stack.front = { ToolbarFront(1L, sheet = false) }
+    val compose = stack.request(1L)
+    shell.inner.add(stack)
+    assertTrue(!shell.innerAsksNone())
+    compose.claim(this, BottomToolbarMode__hidden, ownBar = false, keepsTabs = false)
+    assertTrue(shell.innerAsksNone())
+    compose.release(this)
+    stack.presentations++
+    assertTrue(shell.innerAsksNone())
+  }
+
+  /** The toolbar's own controls say Bloom's words (`bloom.send`, `bloom.close`, `bloom.expand`) from the app's catalogs. */
+  @Test fun theToolbarsWordsComeFromTheCatalogs() {
+    so.oxy.bloom.std.registerCatalog("en", mapOf("bloom.send" to "Post it", "bloom.expand" to "Open composer"))
+    try {
+      show {
+        val reply = BottomToolbarMode__reply("Reply", "Nice", {}).onExpand {}.onSubmit {}
+        FloatingBottomBar(items, selected = 0, onSelect = {}, mode = reply)
+      }
+      compose.onNodeWithContentDescription("Post it").assertExists()
+      compose.onNodeWithContentDescription("Open composer").assertExists()
+      compose.onNodeWithContentDescription("Send").assertDoesNotExist()
+    } finally {
+      so.oxy.bloom.std.registerCatalog("en", emptyMap<String, Any?>())
+    }
   }
 }

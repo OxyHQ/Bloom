@@ -10,7 +10,8 @@ jest.mock('../../../../stdlib/Bloom/text', () => jest.requireActual('../../text/
 });
 jest.mock('../../../../stdlib/Bloom/locale-signal', () => {
   const { localeChanged, localeRead } = jest.requireActual('../locale');
-  return { localeChanged, trackLocale: localeRead };
+  const { provideCatalogLookup } = jest.requireActual('../bloom-words');
+  return { localeChanged, trackLocale: localeRead, provideCatalogLookup };
 });
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports

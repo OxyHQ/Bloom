@@ -35,16 +35,33 @@ export interface BottomToolbarModeValue {
   readonly submit?: ((words: string) => unknown) | null;
   readonly expand?: ((words: string) => unknown) | null;
   readonly busy?: boolean;
+  /** `.onClose { }`: what search's close (×) does in place of Bloom's (the screen decides what comes next). */
+  readonly close?: (() => unknown) | null;
+  /** The runtime's own: what a screen's own bar asks (`.bottomToolbar(view)`), which a mode the screen declares overrides. */
+  readonly ownBar?: boolean;
 }
 
 /** The modes that carry nothing but where the tabs are. */
 export const TABS: BottomToolbarModeValue = Object.freeze({ kind: 'tabs' });
 export const HIDDEN: BottomToolbarModeValue = Object.freeze({ kind: 'hidden' });
+/** What a screen's own bar asks: the tabs' place (`.bottomToolbar(view)`), or the tabs kept under it (`{ tabs: true }`). */
+export const OWN_BAR: BottomToolbarModeValue = Object.freeze({ kind: 'hidden', ownBar: true });
+export const OWN_BAR_OVER_TABS: BottomToolbarModeValue = Object.freeze({
+  kind: 'tabs',
+  ownBar: true,
+});
+
+/** Whether `mode` is a screen's own `.hidden` (a full-screen route), not the room its own bar takes. */
+export function declaresHidden(mode: BottomToolbarModeValue | undefined): boolean {
+  return mode?.kind === 'hidden' && !mode.ownBar;
+}
 
 /**
  * Where a screen's declarations go (`.bottomToolbar(mode)`, a screen's own bar): the stack gives each screen its own, in its environment
- * (`environmentValues.bottomToolbarSlot`); outside any stack they are the app's. The last declaration still drawn is the screen's mode; a
- * view that leaves (a branch drawn again) takes its declaration with it.
+ * (`environmentValues.bottomToolbarSlot`); outside any stack they are the app's. They merge, as SwiftUI's preference and Android's claims
+ * do: the mode is the last declaration still drawn that declares one, whatever bars of its own the screen's views draw around it (an app's
+ * foot bar around every screen, Mention's), and a bar of its own takes the tabs' place under it (`.tabs`, `.overlay`) unless every such bar
+ * keeps them; with no mode declared, the bars alone say it. A view that leaves (a branch drawn again) takes its declaration with it.
  */
 export interface ToolbarSlot {
   /** Adds what the view asks for (`undefined` while it asks nothing: a kept tab not shown); the returned function takes it back. */
@@ -52,8 +69,9 @@ export interface ToolbarSlot {
   /** What the screen asks for now: its last declaration that asks something, or `undefined` for none. */
   readonly current: Getter<BottomToolbarModeValue | undefined>;
   /**
-   * The search's close (×): back to the mode under it. The search the screen declares steps aside until it asks for something else (the
-   * screen's own state moves on), and the declaration under it, or the toolbar's default, is the mode again.
+   * The search's close (×) where the screen says nothing of it (no `.onClose`): back to the mode under it. The search the screen declares
+   * steps aside until it asks for something else (the screen's own state moves on), and the declaration under it, or the toolbar's default,
+   * is the mode again.
    */
   closeSearch(): void;
 }
@@ -82,18 +100,26 @@ export function toolbarSlot(): ToolbarSlot {
       return () => setDeclared(untrack(declared).filter((each) => each !== one));
     },
     current: $r(() => {
-      const list = declared();
-      for (let i = list.length - 1; i >= 0; i--) {
-        const mode = asks(list[i]!);
-        if (mode) return mode;
+      let mode: BottomToolbarModeValue | undefined;
+      let bars = 0;
+      let takesTabs = false;
+      for (const one of declared()) {
+        const asked = asks(one);
+        if (!asked) continue;
+        if (asked.ownBar) {
+          bars += 1;
+          if (asked.kind === 'hidden') takesTabs = true;
+        } else mode = asked;
       }
-      return undefined;
+      if (mode && !(takesTabs && (mode.kind === 'tabs' || mode.kind === 'overlay'))) return mode;
+      if (bars === 0) return undefined;
+      return takesTabs ? OWN_BAR : OWN_BAR_OVER_TABS;
     }),
     closeSearch() {
       const list = untrack(declared);
       for (let i = list.length - 1; i >= 0; i--) {
         const mode = untrack(() => asks(list[i]!));
-        if (!mode) continue;
+        if (!mode || mode.ownBar) continue;
         if (mode.kind === 'search') list[i]!.close(true);
         return;
       }
@@ -162,6 +188,15 @@ export function coverBottomToolbar(): () => void {
     held = false;
     setCovers(untrack(covers) - 1);
   };
+}
+
+/**
+ * What the screen the view is drawn in asks of the toolbar now (its slot's merged mode), `undefined` in a sheet or a dialog: a screen's
+ * own bar steps aside while a view inside declares `.hidden` (`m$bottomToolbar`).
+ */
+export function screenToolbarMode(): Getter<BottomToolbarModeValue | undefined> {
+  const slot = slotHere();
+  return slot ? slot.current : () => undefined;
 }
 
 /** The slot a view declares into: the screen's (its stack gives it), none in a sheet or a dialog (`null`), else the app's. */

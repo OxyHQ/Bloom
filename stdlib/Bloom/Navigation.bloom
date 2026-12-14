@@ -204,12 +204,14 @@ public struct BottomToolbarAction {
   public let press: () -> Void
 }
 
-/// `.bottomToolbar(mode)`: what the screen asks of the app's bottom toolbar. `.tabs`, `.hidden` and `.overlay` say where the tabs are;
-/// `.search(…)` and `.reply(…)` turn the island into a field the toolbar draws (Bloom's one glass and one Button), the screen keeping the
-/// words (`text`, `onText`) and saying what a submit does.
+/// `.bottomToolbar(mode)`: what the screen asks of the app's bottom toolbar. `.tabs`, `.hidden` and `.overlay` say where the tabs are
+/// (a screen that declares nothing, pushed or not, is `.tabs`; a full-screen route declares `.hidden`); `.search(…)` and `.reply(…)` turn
+/// the island into a field the toolbar draws (Bloom's one glass and one Button), the screen keeping the words (`text`, `onText`) and saying
+/// what a submit, and search's close, do.
 ///
 ///     .bottomToolbar(.reply("Reply to @nate", text: draft, onText: { words in draft = words })
 ///       .avatar(me).action("image", "Gallery") { pick() }.onExpand { words in compose(words) }.onSubmit { words in send(words) })
+///     .bottomToolbar(searching ? .search("Search", text: query, onText: { words in query = words }).onClose { searching = false } : .tabs)
 public struct BottomToolbarMode {
   public let kind: BottomToolbarKind
   /// The search field's prompt, the reply's placeholder.
@@ -227,10 +229,14 @@ public struct BottomToolbarMode {
   public var expand: ((String) -> Void)? = none
   /// A send under way: Send waits and the field keeps its words.
   public var busy: Bool = false
+  /// What search's close (×) does: the screen's own (it usually sets its mode back to `.tabs`). None: × clears the words through
+  /// `onText("")` and the toolbar goes back to the mode under the search until the screen asks for search again.
+  public var close: (() -> Void)? = none
 
-  /// The tabs on the island, the companion button beside it.
+  /// The tabs on the island, the companion button beside it: what a screen that declares nothing gets, a pushed one too (a post's detail,
+  /// a profile keep the tabs).
   public static var tabs: BottomToolbarMode { BottomToolbarMode(kind: .tabs) }
-  /// No toolbar.
+  /// No toolbar: what a full-screen or immersive route declares (a reel's viewer, a camera, a compose screen).
   public static var hidden: BottomToolbarMode { BottomToolbarMode(kind: .hidden) }
   /// The tabs over a full-bleed page.
   public static var overlay: BottomToolbarMode { BottomToolbarMode(kind: .overlay) }
@@ -245,23 +251,27 @@ public struct BottomToolbarMode {
 
   /// The reader's picture at the reply's start.
   public func avatar(_ picture: DestinationAvatar?) -> BottomToolbarMode {
-    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: expand, busy: busy)
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: expand, busy: busy, close: close)
   }
   /// One more action at rest (`icon`, a Bloom icon name; `label`, its name).
   public func action(_ icon: String, _ label: String, _ press: () -> Void) -> BottomToolbarMode {
-    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions + [BottomToolbarAction(icon: icon, label: label, press: press)], submit: submit, expand: expand, busy: busy)
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions + [BottomToolbarAction(icon: icon, label: label, press: press)], submit: submit, expand: expand, busy: busy, close: close)
   }
   /// What a submit does: search's, the reply's Send.
   public func onSubmit(_ action: (String) -> Void) -> BottomToolbarMode {
-    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: action, expand: expand, busy: busy)
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: action, expand: expand, busy: busy, close: close)
   }
   /// What the reply's Expand (↗) does.
   public func onExpand(_ action: (String) -> Void) -> BottomToolbarMode {
-    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: action, busy: busy)
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: action, busy: busy, close: close)
   }
   /// A send under way.
   public func sending(_ busy: Bool) -> BottomToolbarMode {
-    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: expand, busy: busy)
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: expand, busy: busy, close: close)
+  }
+  /// What search's close (×) does in place of Bloom's: the screen decides what comes next (`mode = .tabs`).
+  public func onClose(_ action: () -> Void) -> BottomToolbarMode {
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: expand, busy: busy, close: action)
   }
 }
 

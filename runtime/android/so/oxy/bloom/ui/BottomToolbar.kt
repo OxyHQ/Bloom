@@ -28,6 +28,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +59,7 @@ class BottomToolbarAction(val icon: String, val label: String, val press: () -> 
 
 /**
  * The standard library's `BottomToolbarMode`: what a screen asks of the app's bottom toolbar (`.bottomToolbar(.reply(…))`). Its builders
- * (`.avatar`, `.action`, `.onSubmit`, `.onExpand`, `.sending`) return a new mode, as the Bloom struct's do; the statics are top-level
+ * (`.avatar`, `.action`, `.onSubmit`, `.onExpand`, `.sending`, `.onClose`) return a new mode, as the Bloom struct's do; the statics are top-level
  * (`BottomToolbarMode__reply`), as the standard library's static members are here.
  */
 @Stable
@@ -74,6 +75,8 @@ class BottomToolbarMode(
   val expand: ((String) -> Unit)? = null,
   /** A send under way. */
   val busy: Boolean = false,
+  /** What search's close (×) does in place of Bloom's (`.onClose`): the screen decides what comes next. */
+  val close: (() -> Unit)? = null,
 ) {
   /** The reader's picture at the reply's start. */
   fun avatar(picture: DestinationAvatar?): BottomToolbarMode = copy(picture = picture)
@@ -90,13 +93,17 @@ class BottomToolbarMode(
   /** A send under way: Send waits and the field keeps its words. */
   fun sending(busy: Boolean): BottomToolbarMode = copy(busy = busy)
 
+  /** What search's close (×) does in place of Bloom's: the screen decides what comes next (`mode = .tabs`). */
+  fun onClose(action: () -> Unit): BottomToolbarMode = copy(close = action)
+
   private fun copy(
     picture: DestinationAvatar? = this.picture,
     actions: List<BottomToolbarAction> = this.actions,
     submit: ((String) -> Unit)? = this.submit,
     expand: ((String) -> Unit)? = this.expand,
     busy: Boolean = this.busy,
-  ) = BottomToolbarMode(kind, prompt, text, onText, picture, actions, submit, expand, busy)
+    close: (() -> Unit)? = this.close,
+  ) = BottomToolbarMode(kind, prompt, text, onText, picture, actions, submit, expand, busy, close)
 }
 
 /** `BottomToolbarMode.tabs`: the tabs on the island, the companion button beside it. */
@@ -144,46 +151,58 @@ class BottomToolbarInset internal constructor() {
 val LocalBottomToolbarInset = staticCompositionLocalOf { BottomToolbarInset() }
 
 /**
- * What a route's screen asks of the toolbar (its chrome claims it, [claim]): its mode, and whether it draws a bar of its own in the tabs'
- * place. The latest chrome composed that asks something owns it until it leaves; a chrome that asks nothing writes nothing, so a screen
- * drawn inside another never clears what the outer one asked.
+ * What a route's screen asks of the toolbar (its chromes claim it, [claim]): its mode, and whether it draws a bar of its own in the tabs'
+ * place. A route may have several chromes, one inside another (an app's foot bar around each screen, `.bottomToolbar(AppFoot, …)`, and the
+ * screen's own `.bottomToolbar(.reply(…))` inside it): their claims are merged, as SwiftUI's preference merges a screen's views, so one
+ * chrome composed again never takes what another asked. The mode is the innermost claim's that declares one (the last chrome first
+ * composed); a bar of its own is any claim's, and keeps the tabs only when every such bar does. A chrome that asks nothing claims nothing.
  */
 @Stable
 internal class ScreenToolbarRequest {
-  var mode by mutableStateOf<BottomToolbarMode?>(null)
-    private set
-  var ownBar by mutableStateOf(false)
-    private set
-  var keepsTabs by mutableStateOf(false)
-    private set
+  /** One chrome's claim. */
+  private class Claim(val mode: BottomToolbarMode?, val ownBar: Boolean, val keepsTabs: Boolean)
+
+  /** The claims by their chrome, in the order the chromes first claimed (outer first). */
+  private val claims = mutableStateListOf<Pair<Any, Claim>>()
+
+  val mode: BottomToolbarMode?
+    get() = claims.lastOrNull { it.second.mode != null }?.second?.mode
+  val ownBar: Boolean
+    get() = claims.any { it.second.ownBar }
+  val keepsTabs: Boolean
+    get() = claims.any { it.second.ownBar } && claims.all { !it.second.ownBar || it.second.keepsTabs }
 
   /** The search's close was pressed: the route's `.search` gives way to the mode under it until it asks for search again. */
   var searchClosed by mutableStateOf(false)
-  private var owner: Any? = null
 
   fun claim(by: Any, mode: BottomToolbarMode?, ownBar: Boolean, keepsTabs: Boolean) {
-    owner = by
-    if (mode?.kind != BottomToolbarKind.search && searchClosed) searchClosed = false
-    if (this.mode !== mode) this.mode = mode
-    if (this.ownBar != ownBar) this.ownBar = ownBar
-    if (this.keepsTabs != keepsTabs) this.keepsTabs = keepsTabs
+    val at = claims.indexOfFirst { it.first === by }
+    val held = if (at < 0) null else claims[at].second
+    if (held != null && held.mode === mode && held.ownBar == ownBar && held.keepsTabs == keepsTabs) return
+    val next = by to Claim(mode, ownBar, keepsTabs)
+    if (at < 0) claims.add(next) else claims[at] = next
+    if (this.mode?.kind != BottomToolbarKind.search && searchClosed) searchClosed = false
   }
 
+  /**
+   * Whether another chrome of the route declares `.hidden` (a full-screen route inside an app's foot bar): the bar [by] draws steps aside
+   * with the toolbar, so the app keeps no list of such routes.
+   */
+  fun hiddenByAnother(by: Any): Boolean = claims.any { it.first !== by && it.second.mode?.kind == BottomToolbarKind.hidden }
+
   fun release(by: Any) {
-    if (owner !== by) return
-    owner = null
-    mode = null
-    ownBar = false
-    keepsTabs = false
-    searchClosed = false
+    val at = claims.indexOfFirst { it.first === by }
+    if (at < 0) return
+    claims.removeAt(at)
+    if (this.mode?.kind != BottomToolbarKind.search) searchClosed = false
   }
 }
 
 /** The request of the route the views in scope are drawn in; none where a screen does not speak for the app's toolbar (a sheet's). */
 internal val LocalScreenToolbarRequest = staticCompositionLocalOf<ScreenToolbarRequest?> { BottomToolbarHost.App.loose }
 
-/** The route in front as the toolbar reads it: its request's key, whether it was pushed over the stack's base, whether it is a sheet. */
-internal class ToolbarFront(val key: Any?, val pushed: Boolean, val sheet: Boolean)
+/** The route in front as the toolbar reads it: its request's key, and whether it is a sheet. */
+internal class ToolbarFront(val key: Any?, val sheet: Boolean)
 
 /**
  * The channel between the screens and the one toolbar (no app glue, the contract's "Who negotiates what"): each route's request, the
@@ -204,7 +223,7 @@ class BottomToolbarHost internal constructor(internal val stack: Boolean) {
   /** How many bars the app draws itself (`BottomBar`) under this host: a stack with no tabs then draws none of its own. */
   internal var appBars by mutableIntStateOf(0)
 
-  internal var front: () -> ToolbarFront = { ToolbarFront(null, pushed = false, sheet = false) }
+  internal var front: () -> ToolbarFront = { ToolbarFront(null, sheet = false) }
 
   /** The toolbar's live inset. */
   val inset = BottomToolbarInset()
@@ -215,8 +234,31 @@ class BottomToolbarHost internal constructor(internal val stack: Boolean) {
     requests.remove(key)
   }
 
+  /** The stacks drawn inside this host's views that own a toolbar of their own (a shell's stack inside its footer's chrome). */
+  internal val inner = androidx.compose.runtime.mutableStateListOf<BottomToolbarHost>()
+
+  /**
+   * Whether a stack drawn inside asks for no toolbar: its screen in front declares `.hidden` (a full-screen route) or a full-screen
+   * presentation is up there. A shell's footer around the stack (`AppShell`'s, `scope: "panel"`) steps aside with it.
+   */
+  internal fun innerAsksNone(): Boolean =
+    inner.any { it.presentations > 0 || it.frontRequest()?.mode?.kind == BottomToolbarKind.hidden || it.innerAsksNone() }
+
   /** The request of the route in front. */
   internal fun frontRequest(): ScreenToolbarRequest? = front().key?.let { requests[it] } ?: if (stack) null else loose
+
+  /**
+   * Search's close (×): the screen's own (`.onClose`), which decides what comes next; else the words cleared (`onText("")`) and the
+   * route's search set aside, the mode under it again until the screen asks for search again.
+   */
+  internal fun closeSearch() {
+    val request = frontRequest() ?: return
+    val declared = request.mode
+    val close = declared?.close
+    if (close != null) return close()
+    declared?.onText?.invoke("")
+    request.searchClosed = true
+  }
 
   /** The mode the toolbar takes now ([resolveBottomToolbarKind]): the declared mode itself when it holds, else the kind it gives way to. */
   internal fun mode(): BottomToolbarMode {
@@ -224,7 +266,7 @@ class BottomToolbarHost internal constructor(internal val stack: Boolean) {
     val request = at.key?.let { requests[it] } ?: if (stack) null else loose
     val declared = request?.mode
     val kind = resolveBottomToolbarKind(
-      declared?.kind, request?.ownBar == true, request?.keepsTabs == true, at.pushed, at.sheet, presentations, request?.searchClosed == true,
+      declared?.kind, request?.ownBar == true, request?.keepsTabs == true, at.sheet, presentations, request?.searchClosed == true,
     )
     return if (declared != null && declared.kind == kind) declared else BottomToolbarMode(kind)
   }
@@ -255,15 +297,19 @@ internal fun HidesBottomToolbar(up: Boolean) {
 
 /**
  * A screen's claim on the toolbar, from its chrome ([ScreenChrome]): its mode, or its own bar in the tabs' place (`keepsTabs`: over
- * them). Written while composing, so the toolbar (composed after the screens at the stack's root) takes it in the same frame.
+ * them). Written while composing, so the toolbar (composed after the screens at the stack's root) takes it in the same frame. Answers
+ * whether the chrome's own bar steps aside: another chrome of the route (a screen inside it) declares `.hidden`, or a stack drawn inside
+ * it (a shell's footer around the app's stack) asks for no toolbar ([BottomToolbarHost.innerAsksNone]).
  */
 @Composable @androidx.compose.ui.UiComposable
-internal fun ClaimBottomToolbar(mode: BottomToolbarMode?, ownBar: Boolean, keepsTabs: Boolean) {
-  val request = LocalScreenToolbarRequest.current ?: return
-  if (mode == null && !ownBar) return
+internal fun ClaimBottomToolbar(mode: BottomToolbarMode?, ownBar: Boolean, keepsTabs: Boolean): Boolean {
+  val request = LocalScreenToolbarRequest.current ?: return false
+  val host = LocalBottomToolbarHost.current
   val owner = remember { Any() }
+  if (mode == null && !ownBar) return false
   request.claim(owner, mode, ownBar, keepsTabs)
   DisposableEffect(request, owner) { onDispose { request.release(owner) } }
+  return ownBar && (request.hiddenByAnother(owner) || host.innerAsksNone())
 }
 
 /** The typography of a field's words in the island: 15 on 17, so one line stands in the 48 pill and four make it 92. */
@@ -353,7 +399,7 @@ internal fun ReplyFace(mode: BottomToolbarMode, focused: MutableState<Boolean>, 
     if (parts.expand) {
       val expand = mode.expand!!
       Box(Modifier.padding(end = 4.dp).size(40.dp, m.PILL.dp), contentAlignment = Alignment.Center) {
-        IslandGlyph(Icons.named("arrowRightUp").first, "Expand") { expand(words) }
+        IslandGlyph(Icons.named("arrowRightUp").first, so.oxy.bloom.std.BloomWords.expand) { expand(words) }
       }
     }
   }
@@ -400,7 +446,7 @@ internal fun IslandClose(onPress: () -> Unit) {
     tint = Tone.neutral,
     iconOnly = true,
     shape = ButtonShape.circle,
-    label = "Close",
+    label = so.oxy.bloom.std.BloomWords.close,
     modifier = Modifier.size(BottomToolbarMetrics.COMPANION.dp),
   )
 }
@@ -416,7 +462,7 @@ internal fun IslandSend(mode: BottomToolbarMode) {
     loading = mode.busy,
     iconOnly = true,
     shape = ButtonShape.circle,
-    label = "Send",
+    label = so.oxy.bloom.std.BloomWords.send,
     modifier = Modifier.size(BottomToolbarMetrics.COMPANION.dp),
   )
 }
