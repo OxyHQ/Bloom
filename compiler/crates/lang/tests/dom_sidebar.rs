@@ -7,9 +7,15 @@ use bloom_lang::{Options, compile};
 
 const SIDEBAR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources/Sidebar");
 
-/// The Sidebar module as BloomUI declares it, copied into a package of its own (one for each file: the tests run side by side).
+/// The Sidebar module as BloomUI declares it, copied into a package of its own for each call: the tests run side by side, and two
+/// of them compile the same file (one named after the file alone had a test delete the other's copy as it compiled it: `cannot find
+/// type SidebarNavItem` in CI).
 fn package(file: &str) -> PathBuf {
-    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-sidebar").join(file);
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR"))
+        .join("dom-sidebar")
+        .join(format!("{file}-{next}"));
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/Sidebar");
     std::fs::create_dir_all(&module).unwrap();
