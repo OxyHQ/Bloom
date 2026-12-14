@@ -579,6 +579,32 @@ describe('a screen inside an app’s foot bar', () => {
     dispose();
   });
 
+  it('a screen’s own `.hidden` beside its own bar (the compiler applies it outside the bar) keeps the bar; the shell’s footer steps aside', async () => {
+    const dispose = mount(
+      (() =>
+        m$bottomToolbar(
+          navigationRoot(tabs, [], undefined, () =>
+            // `Draft().bottomToolbar(.hidden).bottomToolbar(Publish)`, as the compiler writes it.
+            m$bottomToolbarMode(m$bottomToolbar(VStack(Text('draft')), Text('publish')), {
+              kind: 'hidden',
+            }),
+          ),
+          Text('sign in'),
+          { placement: 'overlay', foot: 'bleed', scope: 'panel', role: 'bar' },
+        )) as never,
+      document.body,
+    );
+    await settle();
+    const hostOf = (words: string) =>
+      [...document.querySelectorAll<HTMLElement>('.bl-screen-bottom-toolbar')]
+        .find((one) => one.textContent === words)!
+        .closest('.bl-bottom-toolbar-screen')!;
+    expect(bar().dataset.mode).toBe('hidden');
+    expect(hostOf('publish').hasAttribute('data-bottom-toolbar-aside')).toBe(false);
+    expect(hostOf('sign in').hasAttribute('data-bottom-toolbar-aside')).toBe(true);
+    dispose();
+  });
+
   it('a shell’s footer (`scope: "panel"`) steps aside while the screen in front declares `.hidden`, and not for a screen’s own bar', async () => {
     const dispose = mount(
       (() =>

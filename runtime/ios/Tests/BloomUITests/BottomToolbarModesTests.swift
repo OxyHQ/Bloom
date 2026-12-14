@@ -290,6 +290,40 @@ import Testing
   // ---- the host
 
   #if canImport(AppKit)
+  /// Whether a screen's own bar is drawn, in a window, for `screen`, once the window has settled.
+  private final class BarSeen { var bar = false }
+
+  private func barShown<Screen: View>(_ screen: (AnyView) -> Screen) -> Bool {
+    let seen = BarSeen()
+    let bar = AnyView(SwiftUI.Color.clear.frame(width: 10, height: 10).onAppear { seen.bar = true }.onDisappear { seen.bar = false })
+    let host = NSHostingView(rootView: screen(bar).frame(width: 390, height: 600))
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 600), styleMask: [.titled], backing: .buffered,
+                          defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.close() }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    host.layoutSubtreeIfNeeded()
+    return seen.bar
+  }
+
+  @Test func aScreensOwnBarStepsAsideForAHiddenRouteInsideItNeverForItsOwn() {
+    // A compose screen's `.bottomToolbar(.hidden)` beside its Publish row (the compiler writes the mode outside the bar, whatever the order
+    // in the source): the Publish row stays.
+    #expect(barShown { bar in
+      SwiftUI.Text("compose").bloomScreenBottomToolbar(placement: .inset, keyboard: .visible) { bar }.bloomBottomToolbar(.hidden)
+    })
+    // An app's foot bar around a full-screen route: the route inside declares `.hidden`, and the foot bar steps aside.
+    #expect(!barShown { bar in
+      SwiftUI.Text("composer").bloomBottomToolbar(.hidden).bloomScreenBottomToolbar(placement: .inset, keyboard: .visible) { bar }
+    })
+    // A route inside that keeps the tabs: the foot bar stays.
+    #expect(barShown { bar in
+      SwiftUI.Text("post").bloomBottomToolbar(.tabs).bloomScreenBottomToolbar(placement: .inset, keyboard: .visible) { bar }
+    })
+  }
+
   @Test func theScreensModeReachesTheStacksIsland() throws {
     final class Words: ObservableObject { @Published var text = "" }
     struct Fixture: View {

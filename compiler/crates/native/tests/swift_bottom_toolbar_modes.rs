@@ -71,6 +71,30 @@ fn a_screens_own_bar_keeps_the_tabs_only_when_asked() {
     assert!(text.contains(".bloomScreenBottomToolbar(placement: .inset, keyboard: .hide) {"), "{text}");
 }
 
+/// A chain's own `.bottomToolbar(.hidden)` beside its own bar (a compose screen's Publish row) is written outside the bar, in either order:
+/// the bar (`ScreenBottomToolbarDock`) steps aside only for a `.hidden` a view inside it declares, as Android's chrome and the DOM read it.
+#[test]
+fn a_chains_own_mode_is_written_outside_its_own_bar() {
+    let text = emit(
+        "beside",
+        "public struct Compose: View {\n  var body: some View {\n    VStack { Text(\"Draft\") }\n      \
+         .bottomToolbar(.hidden)\n      .padding(.md)\n      .bottomToolbar(Text(\"Publish\"), { placement: \"inset\" })\n  }\n}\n\
+         public struct Write: View {\n  var body: some View {\n    VStack { Text(\"Draft\") }\n      \
+         .bottomToolbar(Text(\"Publish\"), { placement: \"inset\" })\n      .bottomToolbar(.hidden)\n  }\n}\n",
+    );
+    for screen in ["struct Compose", "struct Write"] {
+        let body = &text[text.find(screen).unwrap_or_else(|| panic!("{screen}:\n{text}"))..];
+        let bar = body.find(".bloomScreenBottomToolbar(").expect("the bar");
+        let mode = body
+            .find(".bloomBottomToolbar(BottomToolbarMode.hidden)")
+            .or_else(|| body.find(".bloomBottomToolbar(.hidden)"));
+        let mode = mode.unwrap_or_else(|| panic!("the mode:\n{body}"));
+        assert!(bar < mode, "{screen}'s own `.hidden` is inside its own bar:\n{body}");
+    }
+    // The other modifiers keep their place.
+    assert!(text.contains(".bloomPadding("), "{text}");
+}
+
 #[test]
 fn the_runtime_keeps_no_replaces_bottom_bar() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/ios/Sources");

@@ -692,6 +692,37 @@ impl Emitter<'_> {
                 mods.swap(i - 1, i);
             }
         }
+        // A chain's own `.bottomToolbar(mode)` beside its own bar (`.bottomToolbar(view)`) is drawn outside that bar, whatever the order it is
+        // written in: the bar steps aside only for a `.hidden` a view inside it declares (an app's foot bar around a full-screen route),
+        // never for its own screen's (a compose screen's `.bottomToolbar(.hidden)` beside its Publish row), as Android's chrome and the
+        // DOM's slot read it (docs/toolbar-contract.md §10).
+        let is_mode = |this: &Self, call: &Call| {
+            call.trailing.is_none()
+                && matches!(call.args.as_slice(), [mode] if mode.label.is_none() && this.is_bottom_toolbar_mode(&mode.value))
+        };
+        let toolbar = |this: &Self, (name, call, _): &(&Ident, &Call, Span)| {
+            (name.name == "bottomToolbar").then(|| is_mode(this, call))
+        };
+        if mods.iter().any(|m| toolbar(self, m) == Some(true))
+            && mods.iter().any(|m| toolbar(self, m) == Some(false))
+        {
+            // Each mode goes out past the nearest bar of its own after it (a mode further in than one bar is that bar's, as the DOM writes it).
+            let mut ordered = Vec::with_capacity(mods.len());
+            let mut pending = Vec::new();
+            for (i, m) in mods.iter().enumerate() {
+                match toolbar(self, m) {
+                    Some(true) if mods[i + 1..].iter().any(|later| toolbar(self, later) == Some(false)) => {
+                        pending.push(*m)
+                    }
+                    Some(false) => {
+                        ordered.push(*m);
+                        ordered.append(&mut pending);
+                    }
+                    _ => ordered.push(*m),
+                }
+            }
+            mods = ordered;
+        }
         // The colour modifiers (`.colorPreset`, `.seed`, `.secondarySeed`, `.tertiarySeed`, `.colorVariant`, `.contrast`, `.colorScope`, `.imageSeed`) are one recipe and one
         // scheme: one `.bloomColorScope(…)` at the first of them, whatever the order they are written in (as Kotlin's `ColorScope` is one).
         let mut colour: Vec<(usize, String)> = Vec::new();

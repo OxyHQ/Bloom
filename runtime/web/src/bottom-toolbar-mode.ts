@@ -64,8 +64,11 @@ export function declaresHidden(mode: BottomToolbarModeValue | undefined): boolea
  * keeps them; with no mode declared, the bars alone say it. A view that leaves (a branch drawn again) takes its declaration with it.
  */
 export interface ToolbarSlot {
-  /** Adds what the view asks for (`undefined` while it asks nothing: a kept tab not shown); the returned function takes it back. */
-  declare(mode: Getter<BottomToolbarModeValue | undefined>): () => void;
+  /**
+   * Adds what the view asks for (`undefined` while it asks nothing: a kept tab not shown), declared on the element `at` (the view's chain);
+   * the returned function takes it back.
+   */
+  declare(mode: Getter<BottomToolbarModeValue | undefined>, at?: Element): () => void;
   /** What the screen asks for now: its last declaration that asks something, or `undefined` for none. */
   readonly current: Getter<BottomToolbarModeValue | undefined>;
   /**
@@ -74,10 +77,13 @@ export interface ToolbarSlot {
    * is the mode again.
    */
   closeSearch(): void;
+  /** Whether a view inside `container` declares `.hidden` now (a full-screen route inside an app's foot bar). */
+  hiddenWithin(container: Element): boolean;
 }
 
 interface Declaration {
   readonly mode: Getter<BottomToolbarModeValue | undefined>;
+  readonly at: Element | undefined;
   readonly closed: Getter<boolean>;
   readonly close: (on: boolean) => void;
 }
@@ -89,9 +95,9 @@ export function toolbarSlot(): ToolbarSlot {
     return mode && !(mode.kind === 'search' && one.closed()) ? mode : undefined;
   };
   return {
-    declare(mode) {
+    declare(mode, at) {
       const [closed, close] = $signal(false);
-      const one: Declaration = { mode, closed, close };
+      const one: Declaration = { mode, at, closed, close };
       // A closed search is open again once the declaration asks for something else.
       effect(() => {
         if (mode()?.kind !== 'search') close(false);
@@ -123,6 +129,11 @@ export function toolbarSlot(): ToolbarSlot {
         if (mode.kind === 'search') list[i]!.close(true);
         return;
       }
+    },
+    hiddenWithin(container) {
+      return declared().some(
+        (one) => one.at !== undefined && container.contains(one.at) && declaresHidden(asks(one)),
+      );
     },
   };
 }
@@ -191,12 +202,13 @@ export function coverBottomToolbar(): () => void {
 }
 
 /**
- * What the screen the view is drawn in asks of the toolbar now (its slot's merged mode), `undefined` in a sheet or a dialog: a screen's
- * own bar steps aside while a view inside declares `.hidden` (`m$bottomToolbar`).
+ * Whether a view inside `container` declares `.hidden` in the screen the caller is drawn in: a screen's own bar steps aside for a
+ * full-screen route inside it (`m$bottomToolbar`). Its own chain's `.hidden` is not inside it: the compiler applies a chain's modes outside
+ * its own bar, whatever the order they are written in. None in a sheet or a dialog.
  */
-export function screenToolbarMode(): Getter<BottomToolbarModeValue | undefined> {
+export function hiddenWithin(container: Element): Getter<boolean> {
   const slot = slotHere();
-  return slot ? slot.current : () => undefined;
+  return () => slot?.hiddenWithin(container) ?? false;
 }
 
 /** The slot a view declares into: the screen's (its stack gives it), none in a sheet or a dialog (`null`), else the app's. */
@@ -215,11 +227,17 @@ function inSight(): Getter<boolean> {
  * Declares `mode` for the screen the view is drawn in, for as long as the view is drawn (the computation that builds it lives).
  * `mode` reads `undefined` while the view asks nothing.
  */
-export function declareToolbarMode(mode: Getter<BottomToolbarModeValue | undefined>): void {
+export function declareToolbarMode(
+  mode: Getter<BottomToolbarModeValue | undefined>,
+  at?: Element,
+): void {
   const slot = slotHere();
   if (!slot) return;
   const shown = inSight();
-  const withdraw = slot.declare($r(() => (shown() ? mode() : undefined)));
+  const withdraw = slot.declare(
+    $r(() => (shown() ? mode() : undefined)),
+    at,
+  );
   onCleanup(withdraw);
 }
 
@@ -232,6 +250,9 @@ export function m$bottomToolbarMode(
   mode: Value<BottomToolbarModeValue | null | undefined>,
 ): BloomElement {
   const e = element(node);
-  declareToolbarMode($r(() => $v(mode) ?? undefined));
+  declareToolbarMode(
+    $r(() => $v(mode) ?? undefined),
+    e,
+  );
   return e;
 }

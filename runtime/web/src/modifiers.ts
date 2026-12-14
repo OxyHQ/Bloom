@@ -12,8 +12,8 @@ import {
   frontToolbarMode,
   fullScreenPresented,
   OWN_BAR,
+  hiddenWithin,
   OWN_BAR_OVER_TABS,
-  screenToolbarMode,
 } from './bottom-toolbar-mode';
 import { innerControl, innerLink } from './inner-press';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
@@ -2938,8 +2938,9 @@ function fieldCaretBottom(field: HTMLTextAreaElement | HTMLInputElement): number
  * (`.hidden`), unless `{ tabs: true }` keeps the tabs under it (a chat's composer over its tab bar); a mode a view inside declares
  * (`.reply(…)`) is the screen's still. A panel's bar (`scope: "panel"`, the shell's footer) belongs to no screen and asks nothing of the
  * toolbar. Either steps aside with the toolbar (`data-bottom-toolbar-aside`, `nodes.css`) while what it holds declares `.hidden` (a
- * full-screen route): a screen's own bar for a view inside it (an app's foot bar around every screen), a panel's for the screen in front
- * of the app (or a full-screen presentation up), so an app keeps no list of such routes.
+ * full-screen route): a screen's own bar for a view inside it (an app's foot bar around every screen), never for its own chain's `.hidden`
+ * (a compose screen's beside its Publish row); a panel's for the screen in front of the app (or a full-screen presentation up). An app
+ * keeps no list of such routes.
  */
 export function m$bottomToolbar(
   node: Node,
@@ -2962,14 +2963,6 @@ export function m$bottomToolbar(
     }),
   );
   const host = el('div', 'bl-bottom-toolbar-screen');
-  const inScreen = screenToolbarMode();
-  effect(() => {
-    const aside =
-      $v(options)?.scope === 'panel'
-        ? fullScreenPresented() || declaresHidden(frontToolbarMode())
-        : declaresHidden(inScreen());
-    host.toggleAttribute('data-bottom-toolbar-aside', aside);
-  });
   const viewport = el('div', 'bl-bottom-toolbar-viewport');
   const bottomToolbar = el('div', 'bl-screen-bottom-toolbar');
   insert(viewport, node);
@@ -2981,6 +2974,17 @@ export function m$bottomToolbar(
       : (content as Child),
   );
   host.append(viewport, bottomToolbar);
+  // Steps aside with the toolbar for a full-screen route: a panel's bar for the screen in front of the app (or a full-screen presentation),
+  // a screen's own for a view inside it that declares `.hidden`, never for its own chain's (a compose screen's beside its Publish row,
+  // which the compiler applies outside the bar, on `host`, whatever the order it is written in).
+  const inside = hiddenWithin(viewport);
+  effect(() => {
+    const aside =
+      $v(options)?.scope === 'panel'
+        ? fullScreenPresented() || declaresHidden(frontToolbarMode())
+        : inside();
+    host.toggleAttribute('data-bottom-toolbar-aside', aside);
+  });
   measureReadingEdge(bottomToolbar, 'bottom');
   keepCaretClear(viewport, bottomToolbar);
   bind(options, (value) => {

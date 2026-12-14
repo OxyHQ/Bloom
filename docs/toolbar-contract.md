@@ -256,6 +256,10 @@ tabs first.
   (DOM `data-bottom-toolbar-aside`, Android `ScreenToolbarRequest.hiddenByAnother` and `BottomToolbarHost.innerAsksNone`, SwiftUI's
   `ScreenBottomToolbarDock`). A screen's own bar in the tabs' place is not `.hidden`: the footer stays over a compose screen's Publish
   row unless that screen declares `.hidden`.
+- A bar never steps aside for its own screen's `.hidden`: a compose screen that declares `.bottomToolbar(.hidden)` beside its Publish row
+  keeps the row (the toolbar and the shell's footer go), in whatever order the two are written. The same on every platform: Android's
+  chrome holds the chain's mode and its bar together, and the DOM's and SwiftUI's compilers apply a chain's own modes outside its own bar
+  (the nearest one after them), so only a view inside the bar (another screen, an app's foot bar's content) declares what is inside it.
 - The toolbar publishes its live inset (its height and gap as drawn, folding and morphing included): the DOM's `--bl-bottom-bar-inset` on
   the document, Android's `LocalBottomToolbarInset`, SwiftUI's `\.bloomBottomToolbarInset`. A full-height page or pager sizes from the
   content area it is given (flex, never a measure in script), so it follows the fold in the same frame; under `.overlay` it is full-bleed.
