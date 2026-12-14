@@ -1378,7 +1378,7 @@ fun Video(
     slot.onNext = onNextVideo
   }
   // Where it is in its screen's window, for a top toolbar over media (`TopToolbarTone.onImage`): it reads whether a video is under its row.
-  val screen = LocalScreenScroll.current
+  val screen = LocalChromeStack.current
   val placed = if (screen == null) Modifier else Modifier.onGloballyPositioned { c ->
     val top = c.positionInWindow().y
     val span = top to top + c.size.height

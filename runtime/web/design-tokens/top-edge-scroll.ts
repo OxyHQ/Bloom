@@ -4,8 +4,8 @@
  * toolbar; a screen whose first thing under it is a hero (a profile's banner, a photo) at rest is not content under a toolbar, and the toolbar there
  * is its buttons and nothing else. The original is the React kit's `scrim="auto"` (`TopToolbarBase`: the scrim is `interpolate(scrollY, [0, threshold], [0, 1])`,
  * `scrim="always"` is the one that "keeps the gradient visible at rest", `docs/top-toolbar.mdx`), whose threshold is `scrollThreshold`, 20 (`DEFAULT_THRESHOLD`),
- * and the language says the same of its value (`.scrollEdge(.auto)`: "fades in as it scrolls"). A toolbar that docks with a pinned row (a profile's tab strip) goes
- * on to hand the effect over to the row's surface (`toolbar-dock.ts`): at every frame the edge is what the scroll has brought in times what the dock has not taken.
+ * and the language says the same of its value (`.scrollEdge(.auto)`: "fades in as it scrolls"). A toolbar whose top chrome stack holds a member (a profile's tab strip)
+ * goes on to hand the effect over to the stack's fill (`chrome-stack.ts`): at every frame the edge is what the scroll has brought in times what the stack has not filled.
  *
  * One number says how much of the effect there is, `--bl-edge-progress` (0 at rest, 1 from `TOP_EDGE_SCROLL` px of scroll on), and a scroll-driven animation moves it,
  * on the compositor's schedule, linked to the scroll with no time in it, in both directions. What reads it:

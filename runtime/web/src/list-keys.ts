@@ -89,41 +89,28 @@ function shown(group: Group): boolean {
   );
 }
 
-/** The room the chrome takes at the top of the screen, as the rows' scroll margin says (`nodes.css`). */
+/** The room the top chrome stack takes at the top of the screen (its toolbar and the strip it holds), as the rows' scroll margin says (`nodes.css`: `--bl-chrome-stack`). */
 function chromeTop(row: HTMLElement): number {
   return parseFloat(getComputedStyle(row).scrollMarginTop) || 0;
 }
 
-/** How tall the rows the list holds at the chrome's foot are (`.stickyIndices`, a profile's tab strip): a focused row rests under them. */
-function pinnedHeight(group: Group): number {
-  let height = 0;
-  for (const sticky of group.body.querySelectorAll(':scope > [data-pinned] > [data-sticky]'))
-    height += sticky.getBoundingClientRect().height;
-  return height;
-}
-
 /**
- * Focuses `row`: drawn first if the window gave its content back, then brought to the top of the screen, under the chrome (the rows'
- * scroll margin, `nodes.css`) and the list's pinned rows.
+ * Focuses `row`: drawn first if the window gave its content back, then brought to the top of the screen, under the top chrome stack (the rows'
+ * scroll margin, `nodes.css`: the toolbar and the strip it holds).
  */
 function focusRow(group: Group, row: HTMLElement): void {
   if (!row.firstElementChild) group.draw(row);
   rove(group, row);
   const target = group.tabbed ?? row;
   target.focus({ preventScroll: true });
-  const pinned = pinnedHeight(group);
-  const top = chromeTop(row) + pinned;
-  if (pinned > 0) row.style.scrollMarginTop = `${top}px`;
+  const top = chromeTop(row);
   const go = () => row.scrollIntoView({ block: 'start' });
   go();
   // The rows above it that were never drawn hold an estimate, and draw as the scroll reaches them: go again over the next frames
   // while the row has moved off its place and still holds the focus.
   let frames = 0;
   const settle = () => {
-    if (frames++ >= 3 || !row.contains(row.ownerDocument.activeElement)) {
-      if (pinned > 0) row.style.removeProperty('scroll-margin-top');
-      return;
-    }
+    if (frames++ >= 3 || !row.contains(row.ownerDocument.activeElement)) return;
     if (Math.abs(row.getBoundingClientRect().top - top) > 1) go();
     requestAnimationFrame(settle);
   };

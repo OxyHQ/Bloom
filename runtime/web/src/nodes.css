@@ -1968,11 +1968,18 @@
    36 one under a fine pointer, at least 56. One whose middle is a visual and whose controls are its own groups (Mention's Home: the mark between them) stays 56, as the
    original's is. Each screen says its own, so a screen inside another does not take the outer one's. Back counts only where it is drawn: a pushed screen (or its
    toolbar) that asks for none (`.navigationBarBackButtonHidden()`, `[data-no-back]`) still holds the navigator's Back in its row, undrawn, and its bar is the one it draws
-   (a page under a visual and its groups stays 56; counted, its content started 12 lower than the root's, as accounts' pages did). */
+   (a page under a visual and its groups stays 56; counted, its content started 12 lower than the root's, as accounts' pages did). The room also holds a pull's stretch (`refresh.ts`) and a
+   sheet's grabber held in the toolbar (`--bl-stack-grabber`, `dialog.css`): members of the top chrome stack inside the toolbar's box (ADR 0020). */
 .bl-top-toolbar-screen {
   --bl-top-toolbar-row: 56px;
-  --bl-top-toolbar-inset: calc(var(--bl-top-toolbar-row) + var(--bl-top-inset, 0px));
+  --bl-top-toolbar-inset: calc(
+    var(--bl-top-toolbar-row) +
+    var(--bl-pull-stretch, 0px) +
+    var(--bl-stack-grabber) +
+    var(--bl-top-inset, 0px)
+  );
   --bl-reading-top: var(--bl-top-toolbar-inset);
+  --bl-stack-grabber: 0px;
 }
 .bl-top-toolbar-screen:has(
   > .bl-top-toolbar:not(
@@ -1999,10 +2006,19 @@
   --bl-reading-top: 0px;
 }
 .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="on"]) {
-  --bl-top-toolbar-inset: calc(var(--bl-top-toolbar-row) + var(--bl-safe-top, 0px));
+  --bl-top-toolbar-inset: calc(
+    var(--bl-top-toolbar-row) +
+    var(--bl-pull-stretch, 0px) +
+    var(--bl-stack-grabber) +
+    var(--bl-safe-top, 0px)
+  );
 }
 .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="off"]) {
-  --bl-top-toolbar-inset: var(--bl-top-toolbar-row);
+  --bl-top-toolbar-inset: calc(
+    var(--bl-top-toolbar-row) +
+    var(--bl-pull-stretch, 0px) +
+    var(--bl-stack-grabber)
+  );
 }
 /* An underlaid page is the window less the chrome that follows it in the flow (`.bl-underlaid::before`): the bottom toolbar's room and the tab bar's, and the
    top toolbar's room where the page is under it (the default placement; a page the toolbar is laid over, `.overlay`, starts at the window's top), so a page
@@ -2013,13 +2029,17 @@
 .bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] {
   --bl-underlay-top: 0px;
 }
-/* The toolbar's foot in the coordinates of whatever scrolls the screen: where a row pinned in the screen holds (`.stickyIndices`, `.sticky`) and what its dock is measured
-   from (`dock.ts`, `design-tokens/toolbar-dock.ts`): the frame's gap the toolbar is held at (the document's card; 0 in a bounded host's pane) and the toolbar's own row. */
+/* The toolbar's foot in the coordinates of whatever scrolls the screen: where a row pinned in the screen holds (`.stickyIndices`, `.sticky`) and what the top chrome
+   stack's ramp is measured from (`chrome-stack.ts`, `design-tokens/chrome-stack.ts`): the frame's gap the toolbar is held at (the document's card; 0 in a bounded host's
+   pane) and the toolbar's own row. `--bl-chrome-stack` is the stack's foot while its live member (Home's tab strip) is held under the toolbar: the toolbar's foot and the
+   member's height, which the runtime knows (`--bl-stack-pinned`: none while no member draws, a folded strip included). What sits under the chrome reads it: a list's
+   floating line, a row's scroll margin. */
 :where(.bl-top-toolbar-screen:has(> .bl-top-toolbar)) {
   --bl-chrome-top: calc(
     var(--bl-frame-top, 0px) +
     var(--bl-reading-top, var(--bl-top-toolbar-inset, 56px))
   );
+  --bl-chrome-stack: calc(var(--bl-chrome-top) + var(--bl-stack-pinned, 0px));
 }
 
 /* The one bottom toolbar (`bottom-bar.ts`, docs/toolbar-contract.md §10). The bar is the room it takes at the page's foot, a column whose drawn
@@ -2730,9 +2750,11 @@
   min-height: 56px;
   padding-inline: 12px 20px;
 }
-/* A bar's row is one row, 56 high (a floating one 68 under a finger, above): the room it reserves is a number CSS knows (`--bl-reading-top`), not a size to ask the browser for. */
+/* A bar's row is one row, 56 high (a floating one 68 under a finger, above): the room it reserves is a number CSS knows (`--bl-reading-top`), not a size to ask the browser for.
+   A pull its own view draws (`refresh.ts`: `--bl-pull-stretch`, set on the screen only while a pull is out) is part of the stack's foot: the row is that much taller, its
+   items centred in it, and the content, which follows the toolbar in the flow, goes down with it in the same frame and comes back as it is let go. */
 .bl-top-toolbar:not([data-presentation="content"]) > .bl-top-toolbar-row {
-  height: var(--bl-top-toolbar-row, 56px);
+  height: calc(var(--bl-top-toolbar-row, 56px) + var(--bl-pull-stretch, 0px));
   min-height: 0;
 }
 /* A stacked title (`.titleLayout(.stacked)`: a portrait over the name's capsule) is taller than one row: the row is as tall as the title it holds, at
@@ -2741,7 +2763,7 @@
 .bl-top-toolbar[data-title-layout="stacked"]:not([data-presentation="content"])
   > .bl-top-toolbar-row {
   height: auto;
-  min-height: var(--bl-top-toolbar-row, 56px);
+  min-height: calc(var(--bl-top-toolbar-row, 56px) + var(--bl-pull-stretch, 0px));
 }
 /* `.accessory { … }` (the old kit's `accessory`): a row under the bar's row, across the bar (a page's tabs), in the toolbar's box, so the bar's edge,
    veil and border cover it and the content starts under it (`top-toolbar.ts` measures the bar's room). 12 in from each side and 12 above the bar's
@@ -2758,7 +2780,7 @@
 .bl-top-toolbar[data-accessory]:not([data-presentation="content"], [data-title-layout="stacked"])
   > .bl-top-toolbar-row {
   box-sizing: border-box;
-  height: calc(var(--bl-top-toolbar-row, 56px) - 4px);
+  height: calc(var(--bl-top-toolbar-row, 56px) + var(--bl-pull-stretch, 0px) - 4px);
   padding-top: 4px;
 }
 .bl-top-toolbar-leading,
@@ -2771,15 +2793,6 @@
 .bl-top-toolbar-search {
   min-width: 0;
   pointer-events: auto;
-}
-/* A pull drawn by the toolbar's own view (`.refreshable`'s `onPull`, `refresh.ts`): the screen's top toolbar stretches with it, its row's items centred in the
-   taller bar (moved half the stretch) and its edge grown by the whole of it. `--bl-pull-stretch` is set on the screen only while a pull is out, and only
-   transforms and the edge's own absolute box follow it: nothing in the flow moves, the content stays where it is. */
-.bl-top-toolbar-screen[style*="--bl-pull-stretch"] > .bl-top-toolbar > .bl-top-toolbar-row {
-  transform: translateY(calc(var(--bl-pull-stretch) / 2));
-}
-.bl-top-toolbar-screen[style*="--bl-pull-stretch"] > .bl-top-toolbar::before {
-  inset-block-end: calc(-1 * (var(--bl-reading-transition, 0px) + var(--bl-pull-stretch)));
 }
 .bl-top-toolbar-row:has(.bl-top-toolbar-search [data-search-open]) > :not(.bl-top-toolbar-search) {
   display: none;
@@ -5270,12 +5283,12 @@ html.bl-root-chat > body {
   /* biome-ignore lint/correctness/noUnknownProperty: CSS Scroll Snap 2, which Chrome ships and Biome does not know yet */
   scroll-initial-target: nearest;
 }
-/* `.floatingContent(view)`: a view over the rows (an "N new posts" pill), held at the chrome's foot (`--bl-chrome-top`, under the screen's top toolbar), from where the
-   rows start. Its line is 0 high, so it takes no room and the view hangs from it, centred; it paints nothing and docks nothing (no surface fill, no dock mark: the toolbar
+/* `.floatingContent(view)`: a view over the rows (an "N new posts" pill), held at the top chrome stack's foot (`--bl-chrome-stack`: under the screen's top toolbar and the
+   strip it holds), from where the rows start. Its line is 0 high, so it takes no room and the view hangs from it, centred; it paints nothing and docks nothing (no surface fill, no dock mark: the toolbar
    keeps its floating look), so only the view's own surface shows. It is over the rows and the pinned rows, under the toolbar, which comes after the screen's content. */
 .bl-vlist-floating {
   position: sticky;
-  top: var(--bl-chrome-top, var(--bl-frame-top, 0px));
+  top: var(--bl-chrome-stack, var(--bl-chrome-top, var(--bl-frame-top, 0px)));
   z-index: 2;
   flex: none;
   height: 0;
@@ -5310,20 +5323,19 @@ html.bl-root-chat > body {
     right: anchor(right);
   }
 }
-/* `.floatingContentAnchor()`: a row that holds a view saying so (Mention's "What's new?" composer under Home's tabs) is top chrome for the list's floating view, which hangs
-   from that row's foot while the row is on screen and, once it has gone up under the pinned row, from the pinned row's foot as above: the lower of the two, never over either.
-   Anchor positioning follows one moving anchor (the default one, by the scroll and sticky offsets it takes) and lays the others out once, so the line hangs from a line of its
-   own that the browser holds: the rail (`.bl-vlist-rail`, before the floating line in the list) starts the pinned row's height above the anchor row's foot and runs to the end
-   of the rows, and its line (`.bl-vlist-line`) is sticky at the chrome's foot inside it; the floating line hangs the pinned row's height under that line. So the line is at the
-   anchor row's foot while that foot is below the stuck pinned row, and at the stuck pinned row's foot after: max(anchor row's foot, chrome's foot + pinned row's height), the
-   sticky line moved by the browser as it scrolls, nothing measured by a script. With no pinned row the height is 0 and the line is under the anchor row, then at the chrome's
-   foot. The runtime marks the row and the list (`data-chrome`, `list.ts`: no `:has()` over a list's rows, `marks.ts`). The list holds them (`position: relative`) so the rail scrolls with the rows wherever they scroll. A browser without anchor-size() in insets keeps the rules above. */
+/* `.floatingContentAnchor()`: a row that holds a view saying so (Mention's "What's new?" composer under Home's tabs) is top content of the screen's top chrome stack
+   (`chrome-stack.ts`), and the list's floating view hangs from that row's foot while the row is on screen and, once it has gone up under the stack's held member, from the
+   stack's foot: the lower of the two, never over either. Anchor positioning follows one moving anchor (the default one, by the scroll and sticky offsets it takes) and lays
+   the others out once, so the line hangs from a line of its own that the browser holds: the rail (`.bl-vlist-rail`, before the floating line in the list) starts the stack's
+   held height (`--bl-stack-pinned`, the live member's: none while the strip is folded) above the anchor row's foot and runs to the end of the rows, and its line
+   (`.bl-vlist-line`) is sticky at the toolbar's foot inside it; the floating line hangs that height under that line. So the line is at the anchor row's foot while that foot
+   is below the held member, and at the stack's foot after: max(anchor row's foot, `--bl-chrome-stack`), the sticky line moved by the browser as it scrolls. The stack marks
+   the row and the list (`data-chrome`: no `:has()` over a list's rows, `marks.ts`). The list holds them (`position: relative`) so the rail scrolls with the rows wherever
+   they scroll. A browser without anchor positioning keeps the rules above. */
 .bl-vlist-rail {
   display: none;
 }
-@supports (position-anchor: --bl-vlist-pin) and
-  (anchor-scope: --bl-vlist-pin) and
-  (top: calc(anchor(bottom) - anchor-size(height))) {
+@supports (position-anchor: --bl-vlist-pin) and (anchor-scope: --bl-vlist-pin) {
   .bl-vlist-body {
     anchor-name: --bl-vlist-body;
   }
@@ -5337,7 +5349,7 @@ html.bl-root-chat > body {
     display: block;
     position: absolute;
     position-anchor: --bl-vlist-anchor;
-    top: calc(anchor(bottom) - anchor-size(--bl-vlist-pin height, 0px));
+    top: calc(anchor(bottom) - var(--bl-stack-pinned, 0px));
     bottom: anchor(--bl-vlist-body bottom);
     left: anchor(left);
     right: anchor(right);
@@ -5352,7 +5364,7 @@ html.bl-root-chat > body {
   .bl-vlist[data-chrome] > .bl-vlist-floating {
     position: absolute;
     position-anchor: --bl-vlist-line;
-    top: calc(anchor(top) + anchor-size(--bl-vlist-pin height, 0px));
+    top: calc(anchor(top) + var(--bl-stack-pinned, 0px));
     left: anchor(left);
     right: anchor(right);
   }
@@ -5417,7 +5429,7 @@ html.bl-root-chat > body {
 /* `.stickyIndices([0])`: a pinned row (a profile's tab strip) is held where the chrome ends, right under the toolbar, while the rows after it scroll: the same rule in the
    document and in a panel, `--bl-chrome-top` being the toolbar's foot in the coordinates of the scroller the row sticks in (the window's, a panel's column), and only the
    frame's gap where the screen has no bar. It sits above the rows that scroll under it. The row's block is `display: contents`: its content is what sticks, in the body's
-   flow, and the mark that docks the toolbar (`dock.ts`) is the content's sibling before it, so it scrolls away with the rows as the row is reached instead of sticking with it. */
+   flow, and its top chrome stack mark (`chrome-stack.ts`) is the content's sibling before it, so it scrolls away with the rows as the row is reached instead of sticking with it. */
 .bl-vlist-body > .bl-vlist-row[data-pinned] {
   display: contents;
 }
@@ -5428,7 +5440,8 @@ html.bl-root-chat > body {
 /*needs:data-sticky*/
 /* Held at the toolbar's foot (`--bl-chrome-top`) in whatever scrolls the screen: ONE rule for what the list pins (`.stickyIndices`) and what a view pins (`.sticky(.top)`, `.sticky(.bottom)`), the same in the document and in
    a panel. A view pinned at the top of a screen's content is the screen's strip under its toolbar: it is drawn on the surface unless it says otherwise, so the rows that scroll
-   under it never show through, and the toolbar becomes that surface when they meet (`dock.ts`). A sticky view outside a screen's content (a column of the shell) is not painted.
+   under it never show through; the live member of the top chrome stack is transparent at rest and fills with the toolbar as content goes under them
+   (`design-tokens/chrome-stack.ts`). A sticky view outside a screen's content (a column of the shell) is not painted.
    Kept for every page that sets `data-sticky` (`.sticky()`, a list's pins), not only one with a dock mark: the shell's sticky side columns scrolled away with the page without it.
    Held at either edge it is over what scrolls past it, at one level for both edges: a view held at the foot (AppShell's corner, its media dock) is over a sticky column beside it
    by order, never under it (the corner's card was drawn under the right rail's widgets while the foot's level was the page's own). */
@@ -8404,13 +8417,15 @@ a.bl-button[aria-disabled="true"] {
 }
 .bl-chat-shell {
   --bl-chrome-top: var(--bl-frame-top, 0px);
+  --bl-chrome-stack: var(--bl-frame-top, 0px);
   --bl-chrome-bottom: var(--bl-frame-bottom, 0px);
 }
 .bl-bottom-toolbar-screen {
   --bl-chrome-bottom: calc(var(--bl-frame-bottom, 0px) + var(--bl-reading-bottom, 0px));
 }
 .bl-navigation-screens :is([id], [data-bl-id], .bl-vlist-row) {
-  scroll-margin-block: var(--bl-chrome-top, 0px) var(--bl-chrome-bottom, 0px);
+  scroll-margin-block: var(--bl-chrome-stack, var(--bl-chrome-top, 0px))
+    var(--bl-chrome-bottom, 0px);
 }
 /* A bare tab bar is the column's last row too, its plate over the content that passes under it. */
 .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"][data-shape="tabs"] > .bl-bottom-dock {

@@ -470,10 +470,11 @@ fun ScrollArea(
   } else {
     // On a TV, the sections it scrolls read its box to dim the ones its edges cut ([PageViewport]).
     val page = if (LocalTv.current) remember { PageViewport() } else null
-    // The screen's top toolbar reads the page's scroll (its `.scrollEdge`) as a [ScrollView]'s: the first scroll claims it, and what it
-    // holds reads it (`.scrollLinked`). A screen whose page was a `ScrollArea` (a post, Explore, Settings) had no edge under its title.
+    // A scroller of the screen's top chrome stack, as a [ScrollView] is: the first one shown is the screen's page, whose scroll the top toolbar's
+    // edge reads (its `.scrollEdge`), and what it holds reads it (`.scrollLinked`). A screen whose page was a `ScrollArea` (a post, Explore,
+    // Settings) had no edge under its title.
     val offset = remember(state) { ScrollOffset { state.value.toFloat() } }
-    SpeakForScreen(offset, null)
+    rememberStackSource(offset)
     // Its own anchor for the focus ([focusAnchorSpec]); its content reads the page's again.
     val outer = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
     androidx.compose.runtime.CompositionLocalProvider(
@@ -601,11 +602,12 @@ fun ScrollView(
       }
     }
   }
-  // The screen's top toolbar reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
+  // A scroller of the screen's top chrome stack: the first one shown is the screen's page, whose scroll the top toolbar's edge reads.
   val offset = remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }
-  SpeakForScreen(offset, null)
+  val source = rememberStackSource(offset)
+  val speaks = LocalChromeStack.current?.speaks(source) == true
   val previousInset = remember(scrolled) { intArrayOf(-1) }
-  val followEnd = if (chrome.followBottomToolbar && LocalScreenScroll.current?.offset === offset) Modifier.layout { measurable, constraints ->
+  val followEnd = if (chrome.followBottomToolbar && speaks) Modifier.layout { measurable, constraints ->
     val inset = chrome.footPx(this)
     val changed = previousInset[0] >= 0 && previousInset[0] != inset
     val wasAtEnd = scrolled.maxValue != Int.MAX_VALUE && scrolled.value >= scrolled.maxValue - 1
@@ -638,7 +640,7 @@ fun ScrollView(
           Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + chrome.topReservePx() + if (insetEdge == InsetEdge.top) room() else 0 },
         )
         // The screen's large title (`.titleDisplay(.large)`), its first row, when this scroll speaks for the screen.
-        LargeTitleRow(LocalScreenScroll.current?.offset === offset)
+        LargeTitleRow(speaks)
         // The box's height is the floor of the content's: the constraint says it, nothing is measured after the fact.
         // On a TV, the sections it scrolls read its box ([PageViewport]); a row around the scroll is not theirs.
         androidx.compose.runtime.CompositionLocalProvider(
@@ -966,27 +968,19 @@ private fun <T : Identifiable> LazyVirtualList(
   }
   // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
   val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
-  // The screen's top toolbar reads the page's scroll, and how far the first sticky row has docked under
-  // it (`.titleReveal(.onDock)`): 0 until the row is 12 from the top toolbar's foot, 1 once it is there
-  // (Bloom's `ToolbarDockProvider`). The lazy list's offsets start at its content's start, the
-  // top toolbar's foot.
-  val firstSticky = sticky.firstOrNull()?.let { items[it].id }
-  val ramp = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
-  val dock = remember(state, firstSticky, ramp) {
-    firstSticky?.let { key ->
-      {
-        val at = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
-        if (at == null) 0f else ((ramp - at.offset) / ramp).coerceIn(0f, 1f)
-      }
-    }
-  }
-  SpeakForScreen(offset, dock)
-  // The screen's large title (`.titleDisplay(.large)`) is the list's first item while the list speaks for the screen.
-  val screenScroll = LocalScreenScroll.current
-  val largeTitle = if (screenScroll?.offset === offset) screenScroll.largeTitle else null
+  // A scroller of the screen's top chrome stack (ADR 0020): the first one shown is the screen's page. Its pinned rows join the stack as they are
+  // composed (below), each where it is in the list's flow; the stack derives the toolbar's fill, edge and dock from them. The lazy list's
+  // offsets start at its content's start, the top toolbar's foot.
+  val source = rememberStackSource(offset)
+  // The screen's large title (`.titleDisplay(.large)`) is the list's first item while the list is the screen's page.
+  val screenStack = LocalChromeStack.current
+  val largeTitle = if (screenStack?.speaks(source) == true) screenStack.largeTitle else null
   titled[0] = largeTitle != null
   // A keyboard-navigable row not composed yet is scrolled to ([KeyboardRow]): its place among the lazy list's items, after the title and the header.
   val leading = (if (largeTitle != null) 1 else 0) + (if (headerContent != null) 1 else 0)
+  // The lazy list's items before the rows, read where a pinned row's place is (its row's index plus these).
+  val before = remember { intArrayOf(0) }
+  before[0] = leading
   val rowScroll: suspend (Int) -> Unit = remember(state, leading) { { index -> state.scrollToItem(index + leading) } }
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset, LocalRowScroll provides rowScroll) {
   // The chrome floating over the list (a top toolbar, the bar): its first and last rows rest clear of it.
@@ -998,9 +992,8 @@ private fun <T : Identifiable> LazyVirtualList(
   val chromePadding = remember(chrome, listDensity, headerContent == null) {
     ChromePadding(if (headerContent == null) chrome.top - chrome.underlay else chrome.top, chrome, listDensity)
   }
-  // The rows that are top chrome for the floating view (`.floatingContentAnchor()` in them), by key: told by the rows as they are composed.
-  val anchors = remember { FloatingAnchors() }
-  FloatingOverList(floatingContent, state, firstSticky, anchors) {
+  // The floating view hangs at the stack's line for this list ([StackState.line]): under its pinned row, under a row that is top content.
+  FloatingOverList(floatingContent, state, source) {
   LazyColumn(
     modifier.fillMaxSize().then(prefetch?.viewportModifier() ?: Modifier),
     state = state,
@@ -1045,9 +1038,11 @@ private fun <T : Identifiable> LazyVirtualList(
       if (at > from) {
         val start = from
         itemsIndexed(items.subList(from, at), key = { _, item -> item.id }, contentType = { i, item -> contentType?.invoke(start + i, item) ?: 0 }) { i, item ->
-          // A row a view in which says it is top chrome for the floating view (`.floatingContentAnchor()`) is known by its key.
+          // A row a view in which says it is top content for the floating view (`.floatingContentAnchor()`) joins the stack by its key.
           if (floatingContent == null) row(VirtualListRow(item, (start + i).toLong()))
-          else androidx.compose.runtime.CompositionLocalProvider(LocalFloatingAnchorRow provides remember(anchors, item.id) { FloatingAnchorRow(anchors, item.id) }) {
+          else androidx.compose.runtime.CompositionLocalProvider(
+            LocalFloatingAnchorRow provides remember(source, state, item.id) { FloatingAnchorRow(source, state, item.id, start + i) },
+          ) {
             row(VirtualListRow(item, (start + i).toLong()))
           }
         }
@@ -1064,14 +1059,32 @@ private fun <T : Identifiable> LazyVirtualList(
           // it (a pinned post's "Pinned" line showed over a profile's tab strip). The strip is the list's own layer, as the DOM's sticky row is:
           // over every row whatever level a row asks for (`.zIndex(n)`, a focused row's 1, which tied with the strip's and drew over it), and
           // over the content's glass, which the screen's host draws after the content and cuts where the strip is ([pinnedOverContent]).
+          // The row is a member of the screen's top chrome stack, where it is in the list's flow (its natural top, also once Compose holds
+          // it): its own fill is the stack's while it is the live one (transparent at rest, the surface once rows lie under it, as the toolbar's
+          // fill), its surface otherwise; a `Collapsible` that is the row folds it at once ([LocalStackPin]).
           val pin = remember { PinnedRow() }
+          val member = remember(source, state, at) {
+            val size = intArrayOf(0)
+            StackPin(
+              order = at,
+              flow = { lazyPinFlow(state.layoutInfo, before[0] + at) },
+              height = {
+                state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == before[0] + at }?.let { size[0] = it.size }
+                size[0]
+              },
+            )
+          }
+          JoinStack(source, member, content = false)
+          val surface = LocalBacking.current ?: Colors.page
           Box(
             Modifier.zIndex(PINNED_ROW_LAYER).graphicsLayer {
               val info = state.layoutInfo
               val offset = info.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: 0
               translationY = (-offset).coerceIn(0, info.beforeContentPadding).toFloat()
-            }.pinnedOverContent(LocalContentBackdrop.current, pin).background(LocalBacking.current ?: Colors.page),
-          ) { CompositionLocalProvider(LocalPinnedRow provides pin) { row(VirtualListRow(item, at.toLong())) } }
+            }.pinnedOverContent(LocalContentBackdrop.current, pin).drawBehind {
+              drawRect(surface, alpha = screenStack.pinFill(source, member, this))
+            },
+          ) { CompositionLocalProvider(LocalPinnedRow provides pin, LocalStackPin provides member) { row(VirtualListRow(item, at.toLong())) } }
         }
       }
       from = at + 1
@@ -1106,72 +1119,65 @@ private fun <T : Identifiable> LazyVirtualList(
   }
 }
 
-/** The rows of a lazy list that are top chrome for its floating view (`.floatingContentAnchor()` in them), by key, with how many views in each say so. */
-internal class FloatingAnchors {
-  private val rows = HashMap<Any, Int>()
-  fun isEmpty(): Boolean = rows.isEmpty()
-  fun holds(key: Any): Boolean = rows.containsKey(key)
-  fun add(key: Any) { rows[key] = (rows[key] ?: 0) + 1 }
-  fun remove(key: Any) {
-    val left = (rows[key] ?: 0) - 1
-    if (left > 0) rows[key] = left else rows.remove(key)
-  }
-}
-
-/** The row of a lazy list a view is in, for `.floatingContentAnchor()` to say the row is top chrome ([FloatingAnchors]). */
-internal class FloatingAnchorRow(val anchors: FloatingAnchors, val key: Any)
+/** The row of a lazy list a view is in, for `.floatingContentAnchor()` to say the row is top content of the list's stack ([StackSource.content]). */
+internal class FloatingAnchorRow(
+  val source: StackSource,
+  val state: androidx.compose.foundation.lazy.LazyListState,
+  val key: Any,
+  val index: Int,
+)
 
 /** The row of the list with a floating view a view is drawn in (none outside such a list). */
 internal val LocalFloatingAnchorRow = staticCompositionLocalOf<FloatingAnchorRow?> { null }
 
 /**
- * `.floatingContentAnchor()`: the view is top chrome for the floating view of the list its row is in (`.floatingContent`, an "N new posts"
- * pill): the pill hangs from the row's foot while the row is on screen, never over it, and from the pinned row's foot once the row has gone up
- * under it ([floatingLineTop]). The row is known as it is composed, in the frame the list is measured in, so the first frame has the pill there.
- * Outside such a list it does nothing.
+ * `.floatingContentAnchor()`: the view's row is top content of the screen's top chrome stack, for the floating view of the list it is in
+ * (`.floatingContent`, an "N new posts" pill): the pill hangs from the row's foot while the row is on screen, never over it, and from the
+ * pinned row's foot once the row has gone up under it ([StackState.line]). The row joins as it is composed, in the frame the list is measured
+ * in, so the first frame has the pill there. Outside such a list it does nothing.
  */
 fun Modifier.bloomFloatingContentAnchor(): Modifier = composed {
   val row = LocalFloatingAnchorRow.current
   if (row != null) {
-    DisposableEffect(row) {
-      row.anchors.add(row.key)
-      onDispose { row.anchors.remove(row.key) }
+    val pin = remember(row) {
+      StackPin(
+        order = row.index,
+        flow = { row.state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == row.key }?.offset },
+        height = { row.state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == row.key }?.size ?: 0 },
+      )
     }
+    JoinStack(row.source, pin, content = true)
   }
   Modifier
 }
 
 /**
- * `.floatingContent(v)` over a lazy list: [floating] hangs from the line where a sticky row pins (the list's top padding, the top toolbar's
- * foot), or from the foot of the list's first sticky row wherever it is on screen (a profile's tab strip: under it where it sits in the flow,
- * under it once it is docked), never over it ([floatingLineTop], the web's and iOS's rule), centred. It is no item of the list: it takes no
- * room, has no fill and docks nothing, so the toolbar keeps its floating look and only the view's own surface shows (an "N new posts" pill).
- * Where it rests is read when it is placed, from the layout the list already has, so the scroll recomposes nothing. Without [floating] the
- * list is drawn alone.
+ * `.floatingContent(v)` over a lazy list: [floating] hangs at the stack's line for the list ([StackState.line], the web's and iOS's rule): from
+ * the line where a sticky row pins (the list's top padding, the top toolbar's foot), under the list's live pinned row wherever it is on screen
+ * (a profile's tab strip: under it where it sits in the flow, under it once it is held), never over it, and under a row that is top content
+ * while that row is on screen; centred. It is no item of the list: it takes no room, has no fill and docks nothing, so the toolbar keeps its
+ * floating look and only the view's own surface shows (an "N new posts" pill). Where it rests is read when it is placed, from the layout the
+ * list already has, so the scroll recomposes nothing. Without [floating] the list is drawn alone.
  */
 @Composable @androidx.compose.ui.UiComposable
 private fun FloatingOverList(
   floating: (@Composable () -> Unit)?,
   state: androidx.compose.foundation.lazy.LazyListState,
-  firstSticky: String?,
-  anchors: FloatingAnchors,
+  source: StackSource,
   list: @Composable () -> Unit,
 ) {
   if (floating == null) {
     list()
     return
   }
+  val stack = LocalChromeStack.current
   Box(Modifier.fillMaxSize()) {
     list()
     Box(
       Modifier.fillMaxWidth().layout { measurable, constraints ->
         val placeable = measurable.measure(constraints.copy(minHeight = 0))
-        val info = state.layoutInfo
-        val pinned = firstSticky?.let { key -> info.visibleItemsInfo.firstOrNull { it.key == key } }
-        // A row that is top chrome (`.floatingContentAnchor()`): the line is under it while it is laid out, under the pinned row once lower.
-        val chrome = if (anchors.isEmpty()) null else info.visibleItemsInfo.firstOrNull { anchors.holds(it.key) }
-        val top = floatingLineTop(pinned?.offset, pinned?.size ?: 0, chrome?.offset, chrome?.size ?: 0)
-        layout(placeable.width, placeable.height) { placeable.place(0, info.beforeContentPadding + top) }
+        val line = stackState(stack, source, this).line.let { kotlin.math.round(it).toInt() }
+        layout(placeable.width, placeable.height) { placeable.place(0, state.layoutInfo.beforeContentPadding + line) }
       },
       contentAlignment = Alignment.TopCenter,
     ) { floating() }
@@ -3161,28 +3167,6 @@ fun LinearGradient(
       drawRect(androidx.compose.ui.graphics.Brush.linearGradient(*drawn.toTypedArray(), start = start, end = end))
     },
   )
-}
-
-/**
- * The screen's page: the first vertical scroll of a screen ([ScreenChrome]) gives its top toolbar the
- * page's offset and its docking row, while it is composed; a scroll inside it does not.
- */
-@Composable @androidx.compose.ui.UiComposable
-private fun SpeakForScreen(offset: ScrollOffset, dock: (() -> Float)?) {
-  val screen = LocalScreenScroll.current ?: return
-  DisposableEffect(screen, offset, dock) {
-    val claimed = screen.offset == null || screen.offset === offset
-    if (claimed) {
-      screen.offset = offset
-      screen.dock = dock
-    }
-    onDispose {
-      if (claimed && screen.offset === offset) {
-        screen.offset = null
-        screen.dock = null
-      }
-    }
-  }
 }
 
 /**

@@ -2,7 +2,9 @@
 // `overscroll-behavior: none`, so the browser's own pull to refresh is off), and the list's own gesture is the pull: a finger dragged down while
 // the scroller the list is in (the window, a pane, a sheet's body) is at its top, or a trackpad's scroll up past that top. The pull is the
 // finger's travel at `DRAG_RATE`, up to `PULL_MAX`; let go past `PULL_REST` it runs `onRefresh` and the list is refreshing until the app's
-// `refreshing` is false again, as Android's (`Refresh.kt`). Nothing in the list moves for it: the rows stay where they are.
+// `refreshing` is false again, as Android's (`Refresh.kt`). The standard disc moves nothing; a pull the toolbar's own view draws stretches the top chrome
+// stack (`--bl-pull-stretch`: the toolbar's row grows, `nodes.css`), and the content, which follows the toolbar in the flow, goes down with it and comes back
+// as it is let go, the whole screen as one rubber band.
 //
 // What shows the pull is the app's when it gives `onPull`: its own view (a toolbar's logo) is told the pull's progress, 0 to 1 at the threshold,
 // as it changes, held at 1 from a release past it until the app says it is refreshing, and 0 then and after; the app draws `refreshing` itself.
@@ -190,7 +192,8 @@ export function pullToRefresh(
     view ??= current.onPull ? appIndicator(() => current.onPull) : standardIndicator(list);
     return view;
   };
-  // The screen's top toolbar stretches with a pull its own view draws (`--bl-pull-stretch`, `nodes.css`), and goes back once it is let go.
+  // The screen's top chrome stack stretches with a pull its own view draws (`--bl-pull-stretch`, `nodes.css`: part of the toolbar's foot, so the content flows down with
+  // it in the same frame), and goes back once it is let go.
   // The screen is known once the list is in it (at the first pull, never at build).
   const screenOf = () => list.closest<HTMLElement>('.bl-top-toolbar-screen');
   let screen: HTMLElement | null = null;

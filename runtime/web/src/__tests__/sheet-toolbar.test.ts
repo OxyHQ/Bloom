@@ -44,7 +44,7 @@ function present(content: () => Node) {
   return { open, panel, dispose: () => (dispose(), app.remove()) };
 }
 
-test("a sheet that holds a screen: the grabber is the sheet toolbar's row above the body, the screen's toolbar the row right under it", async () => {
+test("a sheet that holds a screen: the grabber is the first member of that screen's top chrome stack, in its toolbar's box, one chrome with one edge", async () => {
   const sheet = present(() =>
     BottomSheet(
       m$topToolbar(VStack(Text('Rows')), m$toolbar(TopToolbar('Replies'), Button(Text('Sort')))),
@@ -53,18 +53,21 @@ test("a sheet that holds a screen: the grabber is the sheet toolbar's row above 
   try {
     await flush();
     const panel = sheet.panel();
-    // The panel's first row: the sheet's own toolbar, the grabber's strip alone, out of the body, so nothing scrolls under the grabber.
+    // The sheet's own bare toolbar holds nothing and is not drawn: the screen's toolbar speaks for the sheet.
     const bare = panel.firstElementChild as HTMLElement;
     expect(bare.classList.contains('bl-sheet-toolbar')).toBe(true);
-    expect(bare.hidden).toBe(false);
-    expect(bare.firstElementChild?.classList.contains('bl-top-toolbar-grabber')).toBe(true);
-    expect(bare.nextElementSibling?.classList.contains('bl-dialog-body')).toBe(true);
-    // Right under it, the screen's toolbar: the first row of the body (nothing between them), its title, its action and the sheet's close.
+    expect(bare.hidden).toBe(true);
+    expect(bare.hasAttribute('data-grabber')).toBe(false);
+    // The screen's toolbar: the grabber its first row, then its row (its title, its action and the sheet's close), one box.
     const toolbar = panel.querySelector<HTMLElement>(
       '.bl-sheet-content .bl-top-toolbar-screen > .bl-top-toolbar',
     )!;
     expect(toolbar.hasAttribute('data-sheet-header')).toBe(true);
-    expect(toolbar.querySelector('.bl-top-toolbar-grabber')).toBeNull();
+    expect(toolbar.hasAttribute('data-grabber')).toBe(true);
+    expect(toolbar.firstElementChild?.classList.contains('bl-top-toolbar-grabber')).toBe(true);
+    expect(
+      toolbar.firstElementChild?.nextElementSibling?.classList.contains('bl-top-toolbar-row'),
+    ).toBe(true);
     expect(toolbar.querySelector('.bl-top-toolbar-title-name')?.textContent).toBe('Replies');
     expect(
       [...toolbar.querySelectorAll('.bl-top-toolbar-trailing > button')].map(
@@ -73,7 +76,13 @@ test("a sheet that holds a screen: the grabber is the sheet toolbar's row above 
     ).toEqual(['Sort', 'Close']);
     expect(panel.querySelectorAll('.bl-top-toolbar-grabber')).toHaveLength(1);
     expect(panel.querySelector('.bl-sheet-grip')).toBeNull();
-    // A screen's content pads itself in a sheet: nothing of the sheet's between the strip and the screen's toolbar.
+    // One chrome: the toolbar's edge and fill are its own box's layers (from its top, the grabber's, to its foot), so the fade starts at the chrome's foot and never
+    // under the grabber; the room the toolbar reserves counts the grabber's strip, so the content starts under the whole.
+    expect(STYLESHEET).toContain('inset:0 0 calc(-1 * var(--bl-reading-transition))');
+    expect(STYLESHEET).toContain(
+      '.bl-top-toolbar-screen:has(>.bl-top-toolbar[data-grabber]){--bl-stack-grabber: var(--bl-toolbar-grabber, 16px)}',
+    );
+    // A screen's content pads itself in a sheet: nothing of the sheet's between the panel's top and the screen's toolbar.
     expect(STYLESHEET).toContain(
       '.bl-sheet-root:has(.bl-sheet-content :is(.bl-top-toolbar-screen,.bl-bottom-toolbar-screen)) .bl-dialog-body>.bl-dialog-content{flex:1 0 auto;padding:0}',
     );
@@ -169,10 +178,14 @@ test('a hidden drag indicator and a full-screen sheet draw no grabber, and a scr
     expect(panel.querySelector('.bl-sheet-toolbar > .bl-top-toolbar-grabber')).not.toBeNull();
     holder.replaceChildren(m$topToolbar(VStack(Text('Rows')), TopToolbar('Share')));
     await flush();
+    // The screen that came in speaks for the sheet: the grabber moves into its toolbar, and the bare one is no longer drawn.
     expect(
-      panel.querySelector('.bl-top-toolbar-screen > .bl-top-toolbar[data-sheet-header]'),
+      panel.querySelector(
+        '.bl-top-toolbar-screen > .bl-top-toolbar[data-sheet-header][data-grabber] > .bl-top-toolbar-grabber',
+      ),
     ).not.toBeNull();
-    expect(panel.querySelector<HTMLElement>(':scope > .bl-sheet-toolbar')!.hidden).toBe(false);
+    expect(panel.querySelector<HTMLElement>(':scope > .bl-sheet-toolbar')!.hidden).toBe(true);
+    expect(panel.querySelectorAll('.bl-top-toolbar-grabber')).toHaveLength(1);
   } finally {
     later.dispose();
   }

@@ -1,0 +1,32 @@
+# The top chrome stack's cases (ADR 0020): one function, chromeStackState, on the web (runtime/web/src/chrome-stack-model.ts), Android
+# (runtime/android/so/oxy/bloom/ui/ChromeStack.kt) and iOS (runtime/ios/Sources/BloomUI/Material/ChromeStack.swift), each held to every line.
+#
+# name | toolbar edge foot offset | members | content | live stuck fill edge memberFill hairline height line
+# A member is flow:height:shown:folded (flow `-`: not laid out; shown and folded 1 or 0), several apart with `,`; `-` for none.
+# The foot is the toolbar's foot (56 row + 24 inset = 80; plus a pull's stretch); flow is a member's top in the flow from that foot.
+toolbar only, at rest | floating auto 80 0 | - | - | -1 0 0 0 0 0 80 0
+toolbar only, scrolled 10 | floating auto 80 10 | - | - | -1 0 0 0.5 0 0 80 0
+toolbar only, scrolled | floating auto 80 400 | - | - | -1 0 0 1 0 0 80 0
+toolbar only, edge always, at rest | floating always 80 0 | - | - | -1 0 0 1 0 0 80 0
+toolbar only, edge none, scrolled | floating none 80 400 | - | - | -1 0 0 0 0 0 80 0
+bar toolbar, at rest | bar auto 80 0 | - | - | -1 0 1 0 0 1 80 0
+toolbar and tabs, at rest at its foot | floating auto 80 0 | 0:38:1:0 | - | 0 0 0 0 0 0 118 38
+toolbar and tabs, 6 under them | floating auto 80 6 | -6:38:1:0 | - | 0 0.5 0.5 0.15 0.5 0 118 38
+toolbar and tabs, scrolled | floating auto 80 400 | -400:38:1:0 | - | 0 1 1 0 1 0 118 38
+toolbar and tabs scrolled far, the strip's place gone | floating auto 80 4000 | -:38:1:0 | - | 0 1 1 0 1 0 118 38
+bar and tabs, scrolled: the bar's hairline gives way | bar auto 80 400 | -400:38:1:0 | - | 0 1 1 0 1 0 118 38
+toolbar, content and tabs, at rest | floating auto 80 0 | 120:38:1:0 | - | 0 0 0 0 0 0 80 158
+toolbar, content and tabs, the content under the toolbar | floating auto 80 60 | 60:38:1:0 | - | 0 0 0 1 0 0 80 98
+toolbar, content and tabs, the tabs held | floating auto 80 200 | -80:38:1:0 | - | 0 1 1 0 1 0 118 38
+toolbar, tabs and composer, at rest | floating auto 80 0 | 120:38:1:0 | 158:80:1:0 | 0 0 0 0 0 0 80 238
+toolbar, tabs and composer, the tabs held, the composer below | floating auto 80 140 | -20:38:1:0 | 60:80:1:0 | 0 1 1 0 1 0 118 140
+toolbar, tabs and composer, the composer under the tabs | floating auto 80 240 | -120:38:1:0 | -60:80:1:0 | 0 1 1 0 1 0 118 38
+tabs folded, at rest (Home's logo tap) | floating auto 80 0 | 0:0:1:1 | - | -1 0 0 0 0 0 80 0
+tabs folding, still 20 high, at rest | floating auto 80 0 | 0:20:1:1 | - | -1 0 0 0 0 0 80 0
+tabs folded, scrolled: the edge, never the opaque fill | floating auto 80 400 | -400:0:1:1 | - | -1 0 0 1 0 0 80 0
+tabs unfolded again, scrolled | floating auto 80 400 | -400:38:1:0 | - | 0 1 1 0 1 0 118 38
+folded tabs, composer on screen | floating auto 80 0 | 0:0:1:1 | 0:80:1:0 | -1 0 0 0 0 0 80 80
+kept tab behind (hidden) and the tab in front held | floating auto 80 300 | 0:38:0:0,-300:38:1:0 | - | 1 1 1 0 1 0 118 38
+kept tab behind (hidden) held, the tab in front at rest | floating auto 80 0 | -300:38:0:0,0:38:1:0 | - | 1 0 0 0 0 0 118 38
+the content's own view as the toolbar | content none 80 400 | -400:38:1:0 | - | 0 1 0 0 1 0 118 38
+a pull's stretch: the foot moves down, the content with it | floating auto 104 0 | 0:38:1:0 | - | 0 0 0 0 0 0 142 38

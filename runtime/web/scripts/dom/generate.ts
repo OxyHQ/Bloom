@@ -28,7 +28,7 @@ import {
   bottomEdgeFade,
   topEdgeFade,
 } from '../../design-tokens/progressive-edge';
-import { toolbarDockRules } from '../../design-tokens/toolbar-dock';
+import { chromeStackRules } from '../../design-tokens/chrome-stack';
 import { toolbarMediaRules } from '../../design-tokens/toolbar-media';
 import { topInsetRules } from '../../design-tokens/top-edge-inset';
 import { topEdgeScrollRules } from '../../design-tokens/top-edge-scroll';
@@ -383,8 +383,8 @@ const componentRules = (structureOnly = false) =>
     minify(bottomEdgeEndRules()),
     // A top toolbar's `auto` edge arrives with the scroll: whole effect only once the page has scrolled 20px.
     minify(topEdgeScrollRules()),
-    // A top toolbar docks with the row pinned under it (its fill and its edge effect), a page that pins a row (the runtime's `bl-dock-mark`).
-    `/*needs:bl-dock-mark*/${minify(toolbarDockRules())}/*end*/`,
+    // The top chrome stack's fill: the toolbar and the member held under it fill as content goes under them, a page that pins a row (the runtime's `bl-dock-mark`).
+    `/*needs:bl-dock-mark*/${minify(chromeStackRules())}/*end*/`,
     // A top toolbar over media (`.tone(.onImage)`): no edge while a video is under its row, its controls' glass kept; a title that waits for the scroll.
     `/*needs:bl-top-toolbar*/${minify(toolbarMediaRules())}/*end*/`,
     ...styleParts(structureOnly),

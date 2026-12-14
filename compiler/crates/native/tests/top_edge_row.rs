@@ -22,24 +22,24 @@ fn the_top_edge_has_no_tail_past_the_row() {
     // the accessory's measured room). It was the controls' foot, and the ramp ran through the title row: a title over a scrolled page was
     // half veiled.
     assert!(
-        chrome.contains("val edgeBox = status + lift + m.topToolbarBand + foot + accessoryExtra\n"),
-        "the band is the status inset plus the toolbar's band (and its accessory), and nothing more"
+        chrome.contains(
+            "val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + accessoryExtra\n"
+        ),
+        "the band is the status inset plus the toolbar's band (its sheet's grabber, its accessory), and nothing more"
     );
     // The container never takes the ramp's length as a tail again.
     let band = &chrome[chrome.find("val edgeBox").unwrap()..];
-    let band = &band[..band.find("if (docking) {").unwrap()];
+    let band = &band[..band.find("if (floating && docking) {").unwrap()];
     assert!(!band.contains("lengthDp.dp)\n      },"), "{band}");
-    assert!(band.contains("val tall = maxOf(edgeBox.roundToPx(), fillBox.roundToPx())"), "{band}");
-    assert!(
-        band.contains("Modifier.fillMaxWidth().height(edgeBox).graphicsLayer"),
-        "the edge's band is the box"
-    );
-    // `auto` and `always` are the same gradient; `auto` arrives with the first 20 of the scroll.
+    // The box is the band to the toolbar's foot, and a pull's stretch grows it (the stack's foot), read as it is laid out.
+    assert!(band.contains("val tall = edgeBox.roundToPx() + scroll.stretchPx()"), "{band}");
+    assert!(band.contains("Modifier.fillMaxSize().graphicsLayer"), "the edge's band is the box");
+    // `auto` and `always` are the same gradient; the stack's edge brings `auto` with the first 20 of the scroll (`chromeStackState`).
     assert!(band.contains("} else if (progressive || edge == ScrollEdge.always) {"), "{band}");
-    assert!(band.contains("(scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f)"), "{band}");
+    assert!(band.contains(".graphicsLayer { alpha = scroll.state(this).edge }"), "{band}");
     // The scrim: solid to where the ramp starts, the ramp `min(48, box)` ending on the row's foot.
     assert!(band.contains("val ramp = minOf(ProgressiveEdgeRamp.lengthDp.dp, edgeBox)"), "{band}");
-    assert!(band.contains("height(edgeBox - ramp).background(fill)"), "{band}");
+    assert!(band.contains("Box(Modifier.fillMaxWidth().weight(1f).background(fill))"), "{band}");
     assert!(band.contains("EdgeScrim(color = fill, modifier = Modifier.height(ramp))"), "{band}");
 }
 
@@ -80,15 +80,15 @@ fn the_reading_edges_take_the_profile_for_the_top_band_only() {
     assert!(text.contains("(255f * (1f - opacity * covered[i])).toInt()"));
 }
 
-/// Every scroll that can be a screen's page speaks for it: a `ScrollArea` (a post's page, Explore, Settings) as a `ScrollView` and a list
-/// do, so the top toolbar's edge arrives with its scroll. It never claimed the screen, and those screens had no edge under their title.
+/// Every scroll that can be a screen's page joins the screen's top chrome stack: a `ScrollArea` (a post's page, Explore, Settings) as a
+/// `ScrollView` and a list do, so the top toolbar's edge arrives with its scroll. It never claimed the screen, and those screens had no edge under their title.
 #[test]
 fn a_scroll_area_speaks_for_its_screen() {
     let views = runtime("Views.kt");
     let area = views.split("\nfun ScrollArea(").nth(1).expect("ScrollArea");
     let area = area.split("\n}\n").next().unwrap();
     let vertical = area.split("} else {").last().unwrap();
-    assert!(vertical.contains("SpeakForScreen(offset, null)"), "{vertical}");
+    assert!(vertical.contains("rememberStackSource(offset)"), "{vertical}");
     assert!(
         vertical.contains("LocalScrollOffset provides offset"),
         "what it holds reads its scroll: {vertical}"

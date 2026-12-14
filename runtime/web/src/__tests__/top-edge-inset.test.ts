@@ -140,19 +140,19 @@ describe('the toolbar reads the tokens', () => {
   it('reserves the same room above the content that its box takes', () => {
     // The room the toolbar reserves over the content is that same number, so nothing measures a bar's row (an app's own view as the bar is the one that publishes it).
     expect(css).toContain(
-      '.bl-top-toolbar-screen { --bl-top-toolbar-row: 56px; --bl-top-toolbar-inset: calc(var(--bl-top-toolbar-row) + var(--bl-top-inset, 0px)); --bl-reading-top: var(--bl-top-toolbar-inset); }',
+      '.bl-top-toolbar-screen { --bl-top-toolbar-row: 56px; --bl-top-toolbar-inset: calc( var(--bl-top-toolbar-row) + var(--bl-pull-stretch, 0px) + var(--bl-stack-grabber) + var(--bl-top-inset, 0px) ); --bl-reading-top: var(--bl-top-toolbar-inset); --bl-stack-grabber: 0px; }',
     );
     expect(css).toContain(
       '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-empty]), .bl-top-toolbar-screen[data-toolbar="none"] { --bl-reading-top: 0px; }',
     );
     expect(css).toContain(
-      '.bl-top-toolbar:not([data-presentation="content"]) > .bl-top-toolbar-row { height: var(--bl-top-toolbar-row, 56px); min-height: 0; }',
+      '.bl-top-toolbar:not([data-presentation="content"]) > .bl-top-toolbar-row { height: calc(var(--bl-top-toolbar-row, 56px) + var(--bl-pull-stretch, 0px)); min-height: 0; }',
     );
     expect(css).toContain(
-      '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="on"]) { --bl-top-toolbar-inset: calc(var(--bl-top-toolbar-row) + var(--bl-safe-top, 0px)); }',
+      '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="on"]) { --bl-top-toolbar-inset: calc( var(--bl-top-toolbar-row) + var(--bl-pull-stretch, 0px) + var(--bl-stack-grabber) + var(--bl-safe-top, 0px) ); }',
     );
     expect(css).toContain(
-      '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="off"]) { --bl-top-toolbar-inset: var(--bl-top-toolbar-row); }',
+      '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="off"]) { --bl-top-toolbar-inset: calc( var(--bl-top-toolbar-row) + var(--bl-pull-stretch, 0px) + var(--bl-stack-grabber) ); }',
     );
     // A floating toolbar with a title or with Back is the original's: 12 above and below a control-high row (68 under a finger, 60 under a fine pointer),
     // at the root of its stack or pushed; one whose middle is a visual and whose controls are groups (Mention's Home) stays 56, as the original's.

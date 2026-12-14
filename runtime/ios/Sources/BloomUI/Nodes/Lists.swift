@@ -332,11 +332,24 @@ public struct VirtualList<Item, Row: View>: View {
   @State private var offset = 0.0
   @State private var reachedCount = -1
   @State private var viewport: CGFloat = 0
-  /// The first sticky row's frame on screen (global), while the list has a floating view.
-  @State private var pinnedFrame: CGRect?
-  /// The frame on screen (global) of a view in a row that is top chrome for the floating view (`.floatingContentAnchor()`), while laid out.
-  @State private var anchorFrame: CGRect?
+  /// The screen's top chrome stack (ADR 0020, ChromeStack.swift), made by its top toolbar.
+  @Environment(\.bloomChromeStack) private var screenStack
+  /// The list's own stack where no top toolbar made one for its screen: its foot is the top of the list's safe area.
+  @State private var ownStack = BloomChromeStack()
+  /// The first sticky row, a member of the stack pinned under the toolbar.
+  @State private var pinned = BloomChromeMember()
+  /// The list as a scroller of the screen.
+  @State private var scroller = BloomChromeScroll()
   @Namespace private var listSpace
+
+  private var stack: BloomChromeStack { screenStack ?? ownStack }
+
+  /// The app draws the pull (`onPull`, `BloomPullIndicator`): the overscroll is a stretch of the stack's foot.
+  private var drawsOwnPull: Bool {
+    guard let refresh, refresh.onRefresh != nil, refresh.onPull != nil else { return false }
+    if #available(iOS 18.0, macOS 15.0, *) { return true }
+    return false
+  }
 
   private var legacyOffset: Bool {
     if #available(iOS 18, macOS 15, *) { return false }
@@ -354,31 +367,16 @@ public struct VirtualList<Item, Row: View>: View {
       if paging { pages(entries) } else { list(entries) }
     }
     .modifier(BloomRefreshing(options: refresh))
-    // `.floatingContent(v)`: over the list, at the top of its safe area (under the navigation bar), or at the foot of the list's first
-    // sticky row wherever it is on screen (a profile's tab strip: under it in the flow, under it once it is pinned), never over it
-    // (`bloomFloatingLineTop`, the web's and Android's rule), centred; no room, no fill.
-    // A view that is top chrome for it (`.floatingContentAnchor()`, a composer under the strip): under that view's foot while it is on
-    // screen, under the strip's once it has gone up under it.
-    .onPreferenceChange(FirstPinnedFrame.self) { frame in pinnedFrame = frame }
-    .onPreferenceChange(BloomFloatingAnchorFrame.self) { frame in anchorFrame = frame }
+    // `.floatingContent(v)`: over the list, on the stack's floating line (`BloomStackState.line`, the web's and Android's): under the
+    // navigation bar, or at the foot of the list's first sticky row wherever it is on screen (a profile's tab strip: under it in the flow,
+    // under it once it is pinned), never over it, and under a view that is top content (`.floatingContentAnchor()`, a composer under the
+    // strip) while it is on screen; centred, no room, no fill.
     .overlay(alignment: .top) {
-      if let floating {
-        GeometryReader { box in
-          let line = box.frame(in: .global).minY
-          floating
-            .frame(maxWidth: .infinity)
-            .padding(
-              .top,
-              bloomFloatingLineTop(
-                pinnedOffset: pinnedFrame.map { $0.minY - line },
-                pinnedSize: pinnedFrame?.height ?? 0,
-                anchorOffset: anchorFrame.map { $0.minY - line },
-                anchorSize: anchorFrame?.height ?? 0
-              )
-            )
-        }
-      }
+      if let floating { BloomFloatingLine(view: floating, stack: stack) }
     }
+    // The list's own stack's foot: the top of its safe area (where its sticky rows are held).
+    .onGeometryChange(for: Double.self) { Double($0.frame(in: .global).minY + $0.safeAreaInsets.top) } action: { ownStack.foot = $0 }
+    .environment(\.bloomChromeStack, stack)
   }
 
   private func list(_ entries: [Entry]) -> some View {
@@ -396,18 +394,14 @@ public struct VirtualList<Item, Row: View>: View {
           }
           .listSectionSeparator(.hidden)
           ForEach(parts.sections, id: \.head) { part in
+            // The first sticky row is the stack's member: where it is drawn, and its flow place from the row under it.
+            let member = part.head == parts.sections.first?.head ? pinned : nil
             SwiftUI.Section {
-              ForEach(entries[part.rows]) { entryRow($0) }
+              ForEach(entries[part.rows]) { entry in
+                entryRow(entry).modifier(BloomChromeFollower(member: entry.index == part.rows.first ? member : nil))
+              }
             } header: {
-              entryRow(entries[part.head])
-                .background {
-                  // The first sticky row's frame on screen, for the floating view to hang under it.
-                  if floating != nil && part.head == parts.sections.first?.head {
-                    GeometryReader { proxy in
-                      SwiftUI.Color.clear.preference(key: FirstPinnedFrame.self, value: proxy.frame(in: .global))
-                    }
-                  }
-                }
+              entryRow(entries[part.head]).modifier(BloomChromePinnedRow(member: member))
             }
             .listSectionSeparator(.hidden)
           }
@@ -427,6 +421,9 @@ public struct VirtualList<Item, Row: View>: View {
       }
       .scrollContentBackground(.hidden)
       .bloomReportsScrollOffset($offset)
+      .onChange(of: offset, initial: true) { _, y in scroller.scrolled(to: y, pulls: drawsOwnPull) }
+      .modifier(BloomChromeScrollJoin(scroll: scroller))
+      .modifier(BloomChromeJoin(member: pinned, kind: .pinned))
       .background {
         GeometryReader { box in
           SwiftUI.Color.clear
@@ -573,39 +570,61 @@ func bloomEndLookahead(threshold: Double, viewport: Double, rowSize: Double?) ->
   return Int((threshold * viewport / size).rounded(.up))
 }
 
-/// How far below the top of the list's safe area (the navigation bar's foot) its floating view hangs: at the foot of the first sticky row
-/// wherever it is on screen (`pinnedOffset`, its top from that line, and `pinnedSize`, its height), never above the line; no sticky row
-/// on screen: at the line. Android's `floatingLineTop` and the web's anchor geometry are the same rule.
-func bloomFloatingLineTop(pinnedOffset: CGFloat?, pinnedSize: CGFloat) -> CGFloat {
-  guard let pinnedOffset else { return 0 }
-  return max(0, pinnedOffset + pinnedSize)
-}
-
-/// With a view that is top chrome for the floating view (`.floatingContentAnchor()`, `anchorOffset` its top from the same line, none while
-/// it is not laid out, and `anchorSize` its height): the lower of the sticky row's foot and that view's foot, so the floating view is under
-/// a composer while it is on screen and under the stuck strip once the composer has gone up under it. Android's `floatingLineTop` and the
-/// web's anchor geometry are the same rule.
-func bloomFloatingLineTop(pinnedOffset: CGFloat?, pinnedSize: CGFloat, anchorOffset: CGFloat?, anchorSize: CGFloat) -> CGFloat {
-  let under = bloomFloatingLineTop(pinnedOffset: pinnedOffset, pinnedSize: pinnedSize)
-  guard let anchorOffset else { return under }
-  return max(under, anchorOffset + anchorSize)
-}
-
-/// The frame on screen (global) of the first laid-out view that is top chrome for its list's floating view (`.floatingContentAnchor()`).
-struct BloomFloatingAnchorFrame: PreferenceKey {
-  static let defaultValue: CGRect? = nil
-  static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) { value = value ?? nextValue() }
-}
-
 extension View {
-  /// `.floatingContentAnchor()`: the view is top chrome for the floating view of the list it is in (`.floatingContent`, an "N new posts"
-  /// pill): the pill hangs from the view's foot while it is on screen, never over it, and from the sticky row's foot once the view has gone
-  /// up under it (`bloomFloatingLineTop`). Outside such a list it does nothing.
+  /// `.floatingContentAnchor()`: the view is top content of its screen's chrome stack (ADR 0020): the floating view of the list it is in
+  /// (`.floatingContent`, an "N new posts" pill) hangs from the view's foot while it is on screen, never over it, and from the sticky row's
+  /// foot once the view has gone up under it (`BloomStackState.line`).
   public func bloomFloatingContentAnchor() -> some View {
-    background {
-      GeometryReader { proxy in
-        SwiftUI.Color.clear.preference(key: BloomFloatingAnchorFrame.self, value: proxy.frame(in: .global))
-      }
+    modifier(BloomChromeContent())
+  }
+}
+
+/// A list's floating view, on its stack's floating line (where it is on screen, from the list's top).
+private struct BloomFloatingLine: View {
+  let view: AnyView
+  let stack: BloomChromeStack
+
+  var body: some View {
+    let line = stack.lineTop
+    GeometryReader { box in
+      view
+        .frame(maxWidth: .infinity)
+        .padding(.top, max(0, CGFloat(line) - box.frame(in: .global).minY))
+    }
+  }
+}
+
+/// The list's first sticky row as its screen's stack reads it: where it is drawn, the member a `Collapsible` that is the row folds, and the
+/// surface it paints as the stack fills (transparent at rest). Another sticky row is as it draws itself.
+private struct BloomChromePinnedRow: ViewModifier {
+  let member: BloomChromeMember?
+  @Environment(\.bloomChromeStack) private var stack
+  @Environment(\.bloomPalette) private var palette
+
+  func body(content: Content) -> some View {
+    if let member {
+      content
+        .environment(\.bloomChromeMember, member)
+        .background { palette.color(BloomColor(.surfaceFill)).opacity(stack?.fill(of: member) ?? 0) }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { member.drawn($0) }
+        .onDisappear { member.drawn(nil) }
+    } else {
+      content
+    }
+  }
+}
+
+/// The row right under the list's first sticky row: its top is where the sticky row's flow place ends.
+private struct BloomChromeFollower: ViewModifier {
+  let member: BloomChromeMember?
+
+  func body(content: Content) -> some View {
+    if let member {
+      content
+        .onGeometryChange(for: Double.self) { Double($0.frame(in: .global).minY) } action: { member.followed(at: $0) }
+        .onDisappear { member.followed(at: nil) }
+    } else {
+      content
     }
   }
 }
@@ -658,11 +677,6 @@ private struct BloomListColumn: ViewModifier {
 private struct FirstVisibleRowTop: PreferenceKey {
   static let defaultValue: CGFloat? = nil
   static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = value ?? nextValue() }
-}
-
-private struct FirstPinnedFrame: PreferenceKey {
-  static let defaultValue: CGRect? = nil
-  static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) { value = value ?? nextValue() }
 }
 #endif
 

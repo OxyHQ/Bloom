@@ -52,7 +52,8 @@ import { appBase } from './app-address';
 import { morph } from './morph';
 import { inSharedMove } from './shared-element';
 import type { NavigationTransitionValue } from './sweep';
-import { dockAt, scrollerOf, scrollTo } from './tab-transition';
+import { stackHeldAt } from './chrome-stack';
+import { scrollerOf, scrollTo } from './tab-transition';
 import { COVERED, coveredChanged } from './marks';
 import { followAppLink, navigateTo, setLinkFollower } from './navigation';
 import { openURLAction } from './open-url';
@@ -1742,7 +1743,7 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
     const leaving = current;
     const scroller = scrollerOf(box);
     const top = scroller.scrollTop;
-    const dock = dockAt(leaving.page.box, scroller);
+    const dock = stackHeldAt(leaving.page.box, scroller);
     const docked = dock !== undefined && top >= dock - 1;
     tops.set(leaving.path, top);
     const before = new WeakSet<Element>(leaving.page.box.querySelectorAll('*'));
@@ -1768,7 +1769,7 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
     const anchored = page.box.querySelector(".bl-vlist[data-anchor='bottom']");
     if (anchored) holdListEnd(anchored);
     else if (docked) {
-      const at = dockAt(page.box, scroller) ?? dock;
+      const at = stackHeldAt(page.box, scroller) ?? dock;
       scrollTo(scroller, Math.max(at, tops.get(path) ?? at));
     } else scrollTo(scroller, top);
     coveredChanged();

@@ -114,7 +114,7 @@ test('a screen is a column in the flow in every host: the bars are sticky and no
     /--bl-chrome-top: calc\(var\(--bl-frame-top, 0px\) \+ var\(--bl-reading-top/,
   );
   expect(sheet).toMatch(
-    /scroll-margin-block: var\(--bl-chrome-top, 0px\) var\(--bl-chrome-bottom, 0px\);/,
+    /scroll-margin-block: var\(--bl-chrome-stack, var\(--bl-chrome-top, 0px\)\) var\(--bl-chrome-bottom, 0px\);/,
   );
   // a row the list pins and a view `.sticky(.top)` pins hold right under the toolbar: ONE rule
   expect(sheet).toMatch(

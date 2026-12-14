@@ -72,7 +72,9 @@ describe('VirtualList(…).floatingContent', () => {
     const sheet = flat(readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8'));
     const own = rule(sheet, '.bl-vlist-floating');
     expect(own).toContain('position: sticky;');
-    expect(own).toContain('top: var(--bl-chrome-top, var(--bl-frame-top, 0px));');
+    expect(own).toContain(
+      'top: var(--bl-chrome-stack, var(--bl-chrome-top, var(--bl-frame-top, 0px)));',
+    );
     expect(own).toContain('height: 0;');
     expect(own).toContain('overflow: visible;');
     // Nothing paints it: no fill, no border, no shadow, no glass of its own; only the view it holds draws.
@@ -181,19 +183,19 @@ describe('VirtualList(…).floatingContent', () => {
     dispose();
   });
 
-  it('a list that pins nothing, or a browser without anchor positioning, holds the line at the chrome’s foot', async () => {
+  it('a list that pins nothing, or a browser without anchor positioning, holds the line at the top chrome stack’s foot', async () => {
     const plain = await profile(null);
     expect(plain.list.hasAttribute('data-pins')).toBe(false);
     expect(resolve(anchored, plain.floating, 'position')).toBe('sticky');
     expect(resolve(anchored, plain.floating, 'top')).toBe(
-      'var(--bl-chrome-top, var(--bl-frame-top, 0px))',
+      'var(--bl-chrome-stack, var(--bl-chrome-top, var(--bl-frame-top, 0px)))',
     );
     plain.dispose();
     const older = parseSheet(STYLESHEET, { supports: () => false, media: () => false });
     const pinned = await profile([0]);
     expect(resolve(older, pinned.floating, 'position')).toBe('sticky');
     expect(resolve(older, pinned.floating, 'top')).toBe(
-      'var(--bl-chrome-top, var(--bl-frame-top, 0px))',
+      'var(--bl-chrome-stack, var(--bl-chrome-top, var(--bl-frame-top, 0px)))',
     );
     pinned.dispose();
   });
@@ -252,7 +254,7 @@ describe('VirtualList(…).floatingContent under a row that is top chrome (`.flo
     dispose();
   });
 
-  it('while the composer is on screen the pill is under it: the rail starts the pinned row’s height above the composer’s foot, its line sticky at the chrome’s foot', async () => {
+  it('while the composer is on screen the pill is under it: the rail starts the stack’s held height above the composer’s foot, its line sticky at the toolbar’s foot', async () => {
     const { list, rail, line, floating, dispose } = await home([0]);
     // The list holds the rail, so it scrolls with the rows wherever they scroll.
     expect(resolve(anchored, list, 'position')).toBe('relative');
@@ -262,8 +264,9 @@ describe('VirtualList(…).floatingContent under a row that is top chrome (`.flo
     expect(resolve(anchored, rail, 'display')).toBe('block');
     expect(resolve(anchored, rail, 'position')).toBe('absolute');
     expect(resolve(anchored, rail, 'position-anchor')).toBe('--bl-vlist-anchor');
+    // The height is the top chrome stack's (`--bl-stack-pinned`, the live member's: none while the strip is folded), never a list's own measure.
     expect(resolve(anchored, rail, 'top')).toBe(
-      'calc(anchor(bottom) - anchor-size(--bl-vlist-pin height,0px))',
+      'calc(anchor(bottom) - var(--bl-stack-pinned, 0px))',
     );
     expect(resolve(anchored, rail, 'bottom')).toBe('anchor(--bl-vlist-body bottom)');
     expect(resolve(anchored, rail, 'pointer-events')).toBe('none');
@@ -275,11 +278,11 @@ describe('VirtualList(…).floatingContent under a row that is top chrome (`.flo
     expect(resolve(anchored, floating, 'position')).toBe('absolute');
     expect(resolve(anchored, floating, 'position-anchor')).toBe('--bl-vlist-line');
     expect(resolve(anchored, floating, 'top')).toBe(
-      'calc(anchor(top) + anchor-size(--bl-vlist-pin height,0px))',
+      'calc(anchor(top) + var(--bl-stack-pinned, 0px))',
     );
     expect(resolve(anchored, floating, 'left')).toBe('anchor(left)');
     expect(resolve(anchored, floating, 'right')).toBe('anchor(right)');
-    // Nothing measured: no script's number anywhere.
+    // Nothing measured on the list: the only number is the stack's, on the screen.
     for (const node of [list, rail, line, floating]) expect(node.style.cssText).toBe('');
     dispose();
   });
@@ -300,12 +303,12 @@ describe('VirtualList(…).floatingContent under a row that is top chrome (`.flo
   it('with no pinned row the pill is under the composer, then at the chrome’s foot', async () => {
     const { floating, rail, dispose } = await home(null);
     expect(resolve(anchored, floating, 'position-anchor')).toBe('--bl-vlist-line');
-    // The pinned row's height falls back to 0.
-    expect(resolve(anchored, rail, 'top')).toContain('anchor-size(--bl-vlist-pin height,0px)');
+    // The stack holds no member: its held height falls back to 0.
+    expect(resolve(anchored, rail, 'top')).toContain('var(--bl-stack-pinned, 0px)');
     dispose();
   });
 
-  it('a list with no such row, or a browser without anchor-size() in insets, keeps the pinned row’s rule and shows no rail', async () => {
+  it('a list with no such row, or a browser without anchor positioning, keeps the pinned row’s rule (or the stack’s sticky line) and shows no rail', async () => {
     const plain = await home([0], false);
     expect(plain.list.hasAttribute('data-chrome')).toBe(false);
     expect(resolve(anchored, plain.rail, 'display')).toBe('none');
@@ -314,12 +317,12 @@ describe('VirtualList(…).floatingContent under a row that is top chrome (`.flo
     expect(resolve(anchored, plain.floating, 'top')).toBe('anchor(bottom)');
     plain.dispose();
     const older = parseSheet(STYLESHEET, {
-      supports: (condition) => !condition.includes('anchor-size'),
+      supports: (condition) => !condition.includes('anchor'),
       media: () => false,
     });
     const home2 = await home([0]);
     expect(resolve(older, home2.rail, 'display')).toBe('none');
-    expect(resolve(older, home2.floating, 'position-anchor')).toBe('--bl-vlist-pin');
+    expect(resolve(older, home2.floating, 'position')).toBe('sticky');
     home2.dispose();
   });
 

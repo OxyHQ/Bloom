@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { TOOLBAR_DOCK_LEAD } from '../../design-tokens/toolbar-dock';
+import { STACK_RAMP } from '../../design-tokens/chrome-stack';
 import {
   EDGE_SCROLL_LINKED,
   TOP_EDGE_SCROLL,
@@ -185,6 +185,7 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
     });
 
     it('is linked to the scroll of whatever scrolls the screen: the window in the document, the pane in a bounded host, one rule set', async () => {
+      const restore = laidOut();
       const { screen, dispose } = around(host, profile());
       await settled();
       expect(resolve(sheet, toolbarOf(screen), 'animation-timeline')).toBe('scroll(nearest block)');
@@ -194,9 +195,11 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
         [...screen.querySelectorAll('*')].filter((e) => resolve(sheet, e, 'scroll-timeline')),
       ).toEqual([]);
       dispose();
+      restore();
     });
 
-    it("has a dock fill of 0 at rest: the toolbar is the row's surface only while the row is held, and the edge is what the dock has not taken", async () => {
+    it("has a stack fill of 0 at rest: the toolbar is the row's surface only while content lies beneath them, and the edge is what the stack has not filled", async () => {
+      const restore = laidOut();
       const { screen, dispose } = around(host, profile());
       await flush();
       await flush();
@@ -206,13 +209,14 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
       // the fill and the edge layer are animated by the dock's timeline over the pinned mark's exit, the fill to 1 and the edge to 0, so at rest (before the range) they are what the base says
       expect(resolve(sheet, bar, 'animation-timeline', 'after')).toBe('--bl-dock');
       expect(resolve(sheet, bar, 'animation-range', 'after')).toBe(
-        `cover calc(100% - ${TOOLBAR_DOCK_LEAD}px) cover 100%`,
+        `cover calc(100% - ${STACK_RAMP}px) cover 100%`,
       );
-      expect(resolve(sheet, bar, 'animation', 'after')).toBe('bl-dock-in linear both');
-      expect(resolve(sheet, bar, 'animation', 'before')).toBe('bl-dock-out linear both');
-      expect(sheet.keyframes.get('bl-dock-in')!.get('to')!.get('opacity')).toBe('1');
-      expect(sheet.keyframes.get('bl-dock-out')!.get('to')!.get('opacity')).toBe('0');
+      expect(resolve(sheet, bar, 'animation', 'after')).toBe('bl-stack-in linear both');
+      expect(resolve(sheet, bar, 'animation', 'before')).toBe('bl-stack-out linear both');
+      expect(sheet.keyframes.get('bl-stack-in')!.get('to')!.get('opacity')).toBe('1');
+      expect(sheet.keyframes.get('bl-stack-out')!.get('to')!.get('opacity')).toBe('0');
       dispose();
+      restore();
     });
 
     it("keeps the fill, the veil and the blur away from a toolbar over a hero: the layer is the toolbar's own box, behind the buttons, without a fill of its own", () => {
@@ -226,6 +230,28 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
     });
   },
 );
+
+/** jsdom lays nothing out: every element has a box 40 high, as the profile's pinned strip has in a browser, so the top chrome stack has a live member. */
+function laidOut(): () => void {
+  const rects = jest
+    .spyOn(Element.prototype, 'getClientRects')
+    .mockReturnValue([{}] as unknown as DOMRectList);
+  const boxes = jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+    top: 0,
+    bottom: 40,
+    height: 40,
+    left: 0,
+    right: 0,
+    width: 0,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+  return () => {
+    rects.mockRestore();
+    boxes.mockRestore();
+  };
+}
 
 describe('the edges that do not arrive with the scroll are left as they are', () => {
   const sheet = sheetFor(STYLESHEET);

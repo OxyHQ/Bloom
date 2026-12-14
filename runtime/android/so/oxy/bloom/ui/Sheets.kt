@@ -50,6 +50,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -93,8 +94,9 @@ internal object SheetGeometry {
   val bodyPadding = 20.dp
 
   /**
-   * The grabber: a 36 by 5 pill, the foreground at half, in the middle of a 16 strip: the sheet's toolbar, the card's first row, above what scrolls,
-   * so nothing passes under the grabber; a screen's toolbar is the row right under it. The DOM's `--bl-toolbar-grabber` is the same.
+   * The grabber: a 36 by 5 pill, the foreground at half, in the middle of a 16 strip: the card's first row, above what scrolls, so nothing
+   * passes under the grabber. A screen's top toolbar in the sheet takes it as the first row of its own band ([SheetGrabberSlot]), so the grabber,
+   * the toolbar's row and what sticks under it are one chrome with one fill and one edge. The DOM's `--bl-stack-grabber` is the same.
    */
   val grabberWidth = 36.dp
   val grabberHeight = 5.dp
@@ -180,6 +182,24 @@ internal val LocalSheetDismiss = staticCompositionLocalOf<(() -> Unit)?> { null 
 
 /** Set by a screen's chrome drawn in a sheet: the sheet is then that screen's host and pads nothing of its own. */
 internal val LocalSheetHostsScreen = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
+ * A sheet's grabber, for a screen's top toolbar in it to take (ADR 0020: the grabber is the first member of that screen's top chrome stack). Taken,
+ * the toolbar draws it as the first row of its band, in flow, and its edge and fill run from the grabber's top to the chrome's foot; the sheet's
+ * own strip is then 0 high and draws nothing (read where it is laid out and drawn, so the first frame has one grabber, in the toolbar).
+ */
+internal class SheetGrabberSlot {
+  /** Taken by the screen's chrome in the sheet, told as it composes (a SideEffect: before the frame is laid out). */
+  var taken by mutableStateOf(false)
+  var onPress: () -> Unit = {}
+  val strip: Dp get() = SheetGeometry.grabberStrip
+}
+
+/** The grabber of the sheet a screen is drawn in, while the sheet draws one; none inside that screen (a screen within it does not take it again). */
+internal val LocalSheetGrabber = staticCompositionLocalOf<SheetGrabberSlot?> { null }
+
+/** The sheet's grabber a top toolbar draws as its band's first row ([SheetGrabberSlot]); none outside a sheet's screen. */
+internal val LocalToolbarGrabber = staticCompositionLocalOf<SheetGrabberSlot?> { null }
 
 /** The grabber's pill, in the middle of the [strip] at the top of what it is drawn on ([SheetGrabber]). */
 internal fun Modifier.sheetGrabberMark(strip: Dp): Modifier = if (strip <= 0.dp) this else composed {
@@ -540,6 +560,9 @@ fun BloomSheet(
           // The grabber is the sheet's toolbar, the card's first row above what scrolls (nothing passes under it, it shows the card's own surface); a
           // screen's top toolbar is the row right under it, its edge from its own top.
           val grabber = if (showDragIndicator && !fullScreen) SheetGeometry.grabberStrip else 0.dp
+          // A screen's top toolbar in the sheet takes the grabber into its own band ([SheetGrabberSlot]).
+          val grabberSlot = remember { SheetGrabberSlot() }
+          grabberSlot.onPress = { close() }
           val padding = when {
             bleed || fullScreen || hostsScreen.value -> PaddingValues(0.dp)
             else -> bodyPadding
@@ -556,7 +579,7 @@ fun BloomSheet(
           Column(
             Modifier.recordScreenBackdrop(cardSource).fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.fillMaxHeight() else Modifier)
           ) {
-          if (grabber > 0.dp) SheetGrabber(onPress = { close() })
+          if (grabber > 0.dp && !grabberSlot.taken) SheetGrabber(onPress = { close() }, slot = grabberSlot)
           Column(
             Modifier.fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.weight(1f) else Modifier.weight(1f, fill = false))
               .then(if (detentMode) Modifier.footPadding { hiddenPx } else Modifier)
@@ -569,13 +592,14 @@ fun BloomSheet(
               LocalSheetPresented provides open,
               LocalSheetDismiss provides { close() },
               LocalSheetHostsScreen provides hostsScreen,
+              LocalSheetGrabber provides (if (grabber > 0.dp) grabberSlot else null),
               LocalScreenEdge provides null,
               LocalChromeInsets provides ChromeInsets(),
               LocalPushedScreen provides false,
               LocalBackHidden provides false,
               LocalInnerTopToolbar provides null,
               LocalScreenUnderlay provides null,
-              LocalScreenScroll provides null,
+              LocalChromeStack provides null,
               LocalScreenBackdrop provides null,
               LocalContentBackdrop provides cardSource,
               // A screen in the sheet does not speak for the app's toolbar under it.
@@ -740,15 +764,18 @@ class DialogButton(
 )
 
 /**
- * The sheet's toolbar: the grabber's strip, the card's first row above what scrolls (a screen's top toolbar is the row right under it). Pressed, it
- * closes the sheet.
+ * The grabber's strip: the card's first row above what scrolls, or the first row of the band of a screen's top toolbar in the sheet ([TopToolbar],
+ * [SheetGrabberSlot]). Pressed, it closes the sheet. [slot]: the sheet's own strip, 0 high and drawing nothing from the frame a screen's toolbar
+ * takes the grabber (read as it is laid out and drawn; it leaves the composition the frame after).
  */
 @Composable @androidx.compose.ui.UiComposable
-private fun SheetGrabber(onPress: () -> Unit) {
+internal fun SheetGrabber(onPress: () -> Unit, slot: SheetGrabberSlot? = null) {
   Box(
     Modifier
       .fillMaxWidth()
-      .height(SheetGeometry.grabberStrip)
+      .heightFrom { if (slot?.taken == true) 0 else SheetGeometry.grabberStrip.roundToPx() }
+      // The sheet's own strip draws nothing once a screen's toolbar has the grabber.
+      .then(if (slot == null) Modifier else Modifier.drawWithContent { if (!slot.taken) drawContent() })
       .sheetGrabberMark(SheetGeometry.grabberStrip)
       .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close") { onPress() },
   )

@@ -9,7 +9,7 @@
 
 import { $each, bind, type Child, el, element, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
-import { watchDock } from './dock';
+import { joinTopContent, pinStack } from './chrome-stack';
 import { keyboardRows } from './list-keys';
 import { marksAncestors } from './marks';
 import { length } from './modifiers';
@@ -196,51 +196,17 @@ function endMark(doc: Document): EndMark {
   return mark;
 }
 
-/** How many views in each row, and in each list's rows, say they are top chrome (`.floatingContentAnchor()`): each says so (`data-chrome`) while any does. */
-const chromeViews = new WeakMap<HTMLElement, number>();
-const holds = (target: HTMLElement, by: number) => {
-  const views = (chromeViews.get(target) ?? 0) + by;
-  chromeViews.set(target, Math.max(0, views));
-  target.toggleAttribute('data-chrome', views > 0);
-};
-
 /**
- * `.floatingContentAnchor()`: the view is top chrome for the floating view of the list its row is in (`.floatingContent`, an "N new posts" pill): while that row is on
- * screen the floating view hangs from the row's foot, never over it, and once the row has gone up under the row the list pins (or the toolbar), from that one's foot as
- * before. The runtime marks what it knows once the view is in its row (the row and the list, `data-chrome`: no `:has()` over a list's rows, `marks.ts`); the stylesheet
- * places the line from them (`nodes.css`, anchor positioning), nothing measured. Outside a list it does nothing.
+ * `.floatingContentAnchor()`: the view is top content of its screen's top chrome stack, for the floating view of the list its row is in (`.floatingContent`, an
+ * "N new posts" pill): while that row is on screen the floating view hangs from the row's foot, never over it, and once the row has gone up under the row the
+ * stack holds (or the toolbar), from the stack's foot. The stack marks its row and its list (`data-chrome`: no `:has()` over a list's rows, `marks.ts`); the
+ * stylesheet places the line from them (`nodes.css`, anchor positioning and the stack's held height), nothing measured. Outside a list it does nothing.
  */
 export function m$floatingContentAnchor(node: Node): BloomElement {
   const e = element(node);
   e.setAttribute('data-floating-anchor', '');
-  let marked: { row: HTMLElement; list: HTMLElement } | undefined;
-  let gone = false;
-  const mark = (): boolean => {
-    const row = e.closest<HTMLElement>('.bl-vlist-row');
-    const list = row?.parentElement?.parentElement;
-    if (!row || !list?.classList.contains('bl-vlist') || gone) return false;
-    marked = { row, list };
-    holds(row, 1);
-    holds(list, 1);
-    return true;
-  };
-  // In its row after the build that made it: a branch's arm is put in its slot after it is built, a row drawn in a later frame later still, so it
-  // looks again after the next microtasks and then once a frame, as long as `marks.ts`'s climbers wait (an element built and never shown gives up).
-  let tries = 0;
-  const look = () => {
-    if (gone || mark()) return;
-    tries++;
-    if (tries < 3) queueMicrotask(look);
-    else if (tries < 120 && typeof requestAnimationFrame === 'function')
-      requestAnimationFrame(look);
-  };
-  queueMicrotask(look);
-  onCleanup(() => {
-    gone = true;
-    if (!marked) return;
-    holds(marked.row, -1);
-    holds(marked.list, -1);
-  });
+  // A member of the screen's top chrome stack (ADR 0020): the stack is the one place that knows it, its row and its list (`chrome-stack.ts`).
+  onCleanup(joinTopContent(e));
   return e;
 }
 
@@ -400,8 +366,9 @@ export function VirtualList<T>(
       if (windowed) batch.push({ slot, content });
       if (batch.length === 1) queueMicrotask(settleBatch);
     }
-    // A pinned row is `display: contents` (`data-pinned`): the row's own content is what sticks (`data-sticky`), and the mark that docks the toolbar is its sibling in the flow,
-    // at the place the content has before it is held: a mark inside the sticky box would stick with it, and a view timeline never sees it leave.
+    // A pinned row is `display: contents` (`data-pinned`): the row's own content is what sticks (`data-sticky`), and it is a member of its screen's top chrome stack
+    // (`chrome-stack.ts`), whose mark is its sibling in the flow, at the place the content has before it is held: a mark inside the sticky box would stick with it, and a
+    // view timeline never sees it leave.
     if (!pin) return slot;
     effect(() => {
       if (!pin()) return;
@@ -410,7 +377,7 @@ export function VirtualList<T>(
       content?.setAttribute('data-sticky', 'top');
       // The list says it pins a row (`data-pins`): its floating view hangs from that row's foot (`nodes.css`).
       if (pinnedRows++ === 0) e.setAttribute('data-pins', '');
-      const unmark = watchDock(slot);
+      const unmark = pinStack(slot);
       onCleanup(() => {
         if (--pinnedRows === 0) e.removeAttribute('data-pins');
         unmark();

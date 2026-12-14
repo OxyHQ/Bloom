@@ -8,6 +8,7 @@
 // nothing (content that arrives while the person watches). `.keepsMounted(false)`: its content leaves the page once it has shut and comes
 // back when it opens (it stays, edits and selections with it, by default).
 
+import { chromeStackChanged } from './chrome-stack';
 import { bind, type Child, el, insert } from './core';
 import { own, type BloomElement } from './nodes';
 import { onCleanup, type Value } from './reactive';
@@ -90,6 +91,9 @@ export function collapsible(
     }
     root.toggleAttribute('data-open', on);
     root.toggleAttribute('inert', !on);
+    // A strip pinned under the toolbar that folds (Home's tabs under the logo's tap) leaves the top chrome stack now, not once its height has closed:
+    // the toolbar is transparent again in this frame when nothing is under it (`chrome-stack.ts`).
+    if (was !== on) chromeStackChanged(root);
     root.setAttribute('aria-hidden', String(!on));
     root.removeAttribute('data-settled');
     const ms = animate && !reducedMotion(root) ? duration : 0;
