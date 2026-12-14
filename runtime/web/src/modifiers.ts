@@ -1372,7 +1372,7 @@ export function m$onDoubleTap(
         if (!press) return;
         replaying = true;
         try {
-          e.click();
+          clickSelf(e);
         } finally {
           replaying = false;
         }
@@ -1465,11 +1465,20 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
       if (event.target !== e) return;
       if (event.key === 'Enter' || (event.key === ' ' && e.getAttribute('role') !== 'link')) {
         event.preventDefault();
-        e.click();
+        clickSelf(e);
       }
     });
   }
   return e;
+}
+
+/**
+ * A click the view makes itself (its held tap let through, Enter on it): `click()` on an HTML element, the event itself on one that has
+ * no `click()` (an `SVGIcon`, Home's mark), where `click()` threw and the press never ran.
+ */
+function clickSelf(e: Element): void {
+  if (e instanceof HTMLElement) e.click();
+  else e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 }
 
 /**

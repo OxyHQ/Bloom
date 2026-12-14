@@ -24,6 +24,7 @@ import {
   m$verticalSpacing,
   m$wrap,
   mount,
+  SVGIcon,
   Text,
   VStack,
 } from '../index';
@@ -283,6 +284,22 @@ describe('.onDoubleTap', () => {
     click(e, 0);
     expect(press).toHaveBeenCalledTimes(2);
     expect(double).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it("lets the held tap through on a vector that has no click() of its own (Home's mark)", () => {
+    const press = jest.fn();
+    const { host, dispose } = mounted(() =>
+      m$onDoubleTap(m$onPress(SVGIcon('M0,0 L10,10', '0 0 10 10'), press), () => {}),
+    );
+    const e = host.querySelector('svg') as unknown as HTMLElement;
+    click(e, 1);
+    jest.advanceTimersByTime(301);
+    expect(press).toHaveBeenCalledTimes(1);
+    e.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    expect(press).toHaveBeenCalledTimes(2);
     dispose();
   });
 
