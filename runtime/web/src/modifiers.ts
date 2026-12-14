@@ -1330,15 +1330,19 @@ export function m$inverted(node: Node, v: Value<boolean> = true): BloomElement {
 /**
  * `.onDoubleTap { }`: a second tap within the platform's double-tap window. With a `.onPress` on the same view
  * the two are one gesture: its tap waits out the window (as React Native's deferred single tap does) and runs when
- * no second one came; a double tap alone runs at once. The browser counts the taps (`click`'s `detail`).
- * `.onDoubleTap { point in … }` is given where the second tap was, from the view's top leading corner (`point.x`,
- * `point.y`, px): a heart drawn where a reel was liked.
+ * no second one came; a double tap alone runs at once. Bloom counts the taps on its own window, never the browser's
+ * (`click`'s `detail` follows the system's double-click time, longer than the window, and a phone's browser may not
+ * count taps at all), so a second tap is the double tap exactly while the single one waits, and never both. A click
+ * the keyboard or a screen reader makes (`detail` 0) is the press at once: a key has no double tap. The second press
+ * of a double click selects no text. `.onDoubleTap { point in … }` is given where the second tap was, from the view's
+ * top leading corner (`point.x`, `point.y`, px): a heart drawn where a reel was liked.
  */
 export function m$onDoubleTap(
   node: Node,
   action: Value<((point: readonly [x: number, y: number]) => unknown) | undefined | null>,
 ): BloomElement {
   const e = element(node);
+  /** The window a first tap opened: a tap while it is open is the second. */
   let timer: ReturnType<typeof setTimeout> | undefined;
   let replaying = false;
   e.addEventListener(
@@ -1347,7 +1351,8 @@ export function m$onDoubleTap(
       if (replaying || e.getAttribute('aria-disabled') === 'true') return;
       // A tap on a control inside the view is the control's, at once: no double tap of the view, no wait (`inner-press.ts`).
       if (innerControl(event, e)) return;
-      if (event.detail >= 2) {
+      if (event.detail === 0) return;
+      if (timer !== undefined) {
         clearTimeout(timer);
         timer = undefined;
         event.stopImmediatePropagation();
@@ -1358,15 +1363,16 @@ export function m$onDoubleTap(
         }
         return;
       }
-      // The first tap of a view that has a press waits for the window; one with none has nothing to wait for.
-      if (!e.$press) return;
-      event.stopImmediatePropagation();
-      clearTimeout(timer);
+      // The first tap opens the window. A view with a press holds it until the window closes with no second tap;
+      // one with none has nothing to hold.
+      const press = e.$press === true;
+      if (press) event.stopImmediatePropagation();
       timer = setTimeout(() => {
         timer = undefined;
+        if (!press) return;
         replaying = true;
         try {
-          e.click();
+          clickSelf(e);
         } finally {
           replaying = false;
         }
@@ -1374,6 +1380,9 @@ export function m$onDoubleTap(
     },
     { capture: true },
   );
+  e.addEventListener('mousedown', (event) => {
+    if (timer !== undefined && event.detail >= 2) event.preventDefault();
+  });
   onCleanup(() => clearTimeout(timer));
   return e;
 }
@@ -1456,11 +1465,20 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
       if (event.target !== e) return;
       if (event.key === 'Enter' || (event.key === ' ' && e.getAttribute('role') !== 'link')) {
         event.preventDefault();
-        e.click();
+        clickSelf(e);
       }
     });
   }
   return e;
+}
+
+/**
+ * A click the view makes itself (its held tap let through, Enter on it): `click()` on an HTML element, the event itself on one that has
+ * no `click()` (an `SVGIcon`, Home's mark), where `click()` threw and the press never ran.
+ */
+function clickSelf(e: Element): void {
+  if (e instanceof HTMLElement) e.click();
+  else e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 }
 
 /**
@@ -1859,10 +1877,40 @@ export function m$label(node: Node, v: Value<string | null | undefined>): BloomE
 
 export function m$hint(node: Node, v: Value<string | null | undefined>): BloomElement {
   const e = element(node);
-  bind(v, (h) =>
-    h == null ? e.removeAttribute('aria-description') : e.setAttribute('aria-description', h),
-  );
+  bind(v, (h) => {
+    e.$hint = h;
+    describe(e);
+  });
   return e;
+}
+
+/**
+ * `.accessibilityAction("Refresh") { … }`: an action a screen reader offers by its name, beside the view's press
+ * (SwiftUI's `accessibilityAction(named:)`, Android's custom actions). ARIA has no named actions: the web says them
+ * after the view's `.hint` in its description (`aria-description`), and the view's press stays its keyboard's action.
+ * Each one of a chain is one more name; a `none` name offers none.
+ */
+export function m$accessibilityAction(
+  node: Node,
+  name: Value<string | null | undefined>,
+  _action: Value<(() => unknown) | null | undefined>,
+): BloomElement {
+  const e = element(node);
+  const actions = (e.$actions ??= []);
+  const at = actions.length;
+  actions.push(null);
+  bind(name, (n) => {
+    actions[at] = n || null;
+    describe(e);
+  });
+  return e;
+}
+
+/** The view's description: its `.hint`, then the names of its `.accessibilityAction`s. */
+function describe(e: BloomElement): void {
+  const said = [e.$hint, ...(e.$actions ?? [])].filter((part): part is string => !!part);
+  if (said.length === 0) e.removeAttribute('aria-description');
+  else e.setAttribute('aria-description', said.join(', '));
 }
 
 export function m$liveRegion(node: Node, v: Value<string> = 'polite'): BloomElement {

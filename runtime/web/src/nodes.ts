@@ -47,6 +47,9 @@ export interface BloomElement extends HTMLElement {
   $inherited?: Record<string, () => void>;
   /** A `.onPress` of its own is on it (a `.onDoubleTap` then holds its single tap for the double-tap window). */
   $press?: boolean;
+  /** Its `.hint`, and the names of its `.accessibilityAction`s in its chain's order: its description, in that order. */
+  $hint?: string | null;
+  $actions?: (string | null)[];
   /** A run of its text changed (`Text`'s runs): a `.contentTransition` draws it (`content-transition.ts`). */
   $text?: () => void;
   /** Its width as a share of what it is in changed (`m$frame`): the layer it is placed in gives it its column again (`m$layerAlignment`). */

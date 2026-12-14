@@ -8181,6 +8181,29 @@ impl<'a> Emitter<'a> {
                 // Read with the view's `.onPress` (above); a node that takes its own press (`Button`)
                 // and a view with none say nothing more.
                 "hint" => {}
+                // `.accessibilityAction("Refresh") { … }`: every one of the chain, in its order, as ONE list of custom
+                // actions where the first is written (a second `customActions` on the node would replace the first).
+                "accessibilityAction" => {
+                    let first = chain.mods.iter().find(|(n, _)| *n == "accessibilityAction").map(|(_, c)| *c);
+                    if first.is_some_and(|c| std::ptr::eq(c, *call)) {
+                        let actions: Vec<String> = chain
+                            .mods
+                            .iter()
+                            .filter(|(n, _)| *n == "accessibilityAction")
+                            .filter_map(|(_, c)| {
+                                let name = self.expr(&c.args.first()?.value);
+                                let action = match c.trailing.as_deref() {
+                                    Some(closure) => self.closure(closure),
+                                    None => self.expr(&c.args.get(1)?.value),
+                                };
+                                Some(format!("({name}) to {action}"))
+                            })
+                            .collect();
+                        if !actions.is_empty() {
+                            layout.push(format!(".bloomAccessibilityActions({})", actions.join(", ")));
+                        }
+                    }
+                }
                 // `.liveRegion(.polite)`: a screen reader announces the view's changes; `.none`
                 // announces nothing, React Native's default.
                 "liveRegion"

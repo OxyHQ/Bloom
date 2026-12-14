@@ -362,6 +362,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "role",
     "label",
     "hint",
+    // An action a screen reader offers by its name, said in the view's description on the web (`modifiers.ts`).
+    "accessibilityAction",
     "liveRegion",
     "accessibilityHidden",
     "testID",
