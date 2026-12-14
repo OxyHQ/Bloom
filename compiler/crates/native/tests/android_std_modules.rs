@@ -527,6 +527,9 @@ fn the_firebase_config_of_the_apps_id_is_its_resources() {
         let read = |path: &str| std::fs::read_to_string(out.join(path)).ok();
         (read(release), read(debug))
     };
+    // What a release or store build says (`bloom build android --store`): the project just written, read back.
+    let without_firebase =
+        || bloom_native::android::release_push_without_firebase(&root.join("out"), "ai.gemies.app");
 
     std::fs::write(
         root.join("google-services.json"),
@@ -548,6 +551,7 @@ fn the_firebase_config_of_the_apps_id_is_its_resources() {
     );
     assert!(store.contains("<string name=\"project_id\" translatable=\"false\">gemies</string>"), "{store}");
     assert!(dev.contains("1:42:android:dd"), "{dev}");
+    assert_eq!(without_firebase(), None);
 
     // Another app's config (the id has no client): no Firebase, and the earlier build's resources are gone.
     std::fs::write(
@@ -556,10 +560,34 @@ fn the_firebase_config_of_the_apps_id_is_its_resources() {
     )
     .expect("config");
     assert_eq!(build(), (None, None));
+    // Its release takes no push (Mention#2930: Play's `org.mention.app` built from `earth.mention.app`'s config), and says why.
+    let why = without_firebase().expect("a release without Firebase is named");
+    assert!(why.contains("`ai.gemies.app`") && why.contains("app.googleServices"), "{why}");
 
     // No file at all builds the same way.
     std::fs::remove_file(root.join("google-services.json")).expect("removed");
     assert_eq!(build(), (None, None));
+    assert!(without_firebase().is_some());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// An app that never names `Notifications` takes no push, so its release is not short of Firebase.
+#[test]
+fn an_app_without_push_needs_no_firebase() {
+    let root: PathBuf = std::env::temp_dir().join(format!("bloom-native-no-push-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let module = root.join("Sources/Gemies");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Gemies\",\n  platforms: [.android(26)],\n  app: App(id: \"ai.gemies.app\"),\n  targets: [.app(\"Gemies\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(module.join("App.bloom"), PLAIN).expect("source");
+    let program = bloom_native::load_with_std(&root, &[]).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let out = root.join("out");
+    bloom_native::android::write_app_project(&out, &program, "ai.gemies.app", 26).expect("project");
+    assert_eq!(bloom_native::android::release_push_without_firebase(&out, "ai.gemies.app"), None);
     let _ = std::fs::remove_dir_all(&root);
 }
 
