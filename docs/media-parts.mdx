@@ -13,15 +13,15 @@ copy.
 
 ## MediaCard
 
-`MediaCard(label:onPress:preview:previewPoster:) { picture }` is the one way to build a media tile: a poster (a video's, a clip's, a
+`MediaCard(label:onPress:previewURL:previewPoster:) { picture }` is the one way to build a media tile: a poster (a video's, a clip's, a
 photo's) that opens what it shows. It is Bloom's `Card`, plain (the picture is its fill), in the radius scale's `sm` corner, pressed whole:
 
 - **On a phone or the web** it takes Bloom's press.
 - **On a TV** the D-pad's focus look is on the picture alone: it grows by the `focused` scale and rings inside its corner
   ([TV](./tv.mdx), §2), never on the text the caller puts under it.
 - **Its `label`** is what a screen reader says and what the focus names (the video's title).
-- **Its `preview`** (optional, `URL?`): the video it plays over the picture, muted and looping, the one way every tile previews. Without one
-  the picture stays.
+- **Its `previewURL`** (optional, `URL?`): the video it plays over the picture, muted and looping, the one way every tile previews.
+  Without one the picture stays.
   - **On the web** a pointer that rests on the picture for `MEDIA_CARD_PREVIEW_DELAY` (870 ms) plays it at its lightest rendition
     (`Video(…).hoverPreview`, [modifiers](./bloom-language-modifiers.mdx#hoverpreview)); the picture stays until the video's first frame
     is on screen, and leaving stops it and takes it back to its start. One plays at a time. A device that cannot hover (a phone, a TV), a
@@ -30,6 +30,9 @@ photo's) that opens what it shows. It is Bloom's `Card`, plain (the picture is i
   - **On a TV** it plays once the focus has rested on the card for `MEDIA_CARD_PREVIEW_DELAY`, from `previewPoster` (the picture's still)
     until its first frame, a hard cut, until the focus leaves; the remote's Centre held opens the card, as a press does
     ([TV](./tv.mdx), §2).
+- **Its `preview`** (deprecated, `View?`): the view a TV plays in the picture's place, as the card took its preview before it drew the
+  video itself. It still plays, on a TV only, until the apps that pass it (Mention's TV shelves) give `previewURL`; `previewURL` wins
+  when both are given.
 
 The caller gives the picture (the poster with its badges) and the card's width; the card clips the picture to its corner.
 
