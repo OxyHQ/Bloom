@@ -154,6 +154,27 @@ test("a page is the build's page with the origin's head, body and noscript in it
   assert.equal(response.headers.get('set-cookie'), null);
 });
 
+test('an interface language the origin asked for is marked on the root, and a content language alone is not one', async () => {
+  const files = assets();
+  origin((url) =>
+    url.includes('hl=ca')
+      ? parts({ document: 'page', head: POST_HEAD, lang: 'es', interfaceLang: 'ca' })
+      : parts({ document: 'page', head: POST_HEAD, lang: 'es' }),
+  );
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  // `?hl=ca` on a page whose content is Spanish: the interface is Catalan, the content stays Spanish.
+  const asked = await (await worker.fetch(get('/p/1?hl=ca'), files)).text();
+  assert.match(asked, /<html data-bloom-ui-lang="ca" data-bloom-lang="server" lang="es">/);
+  // A Spanish post's page with no such choice is not a reason for a Spanish interface.
+  const plain = await (await worker.fetch(get('/p/1'), files)).text();
+  assert.match(plain, /<html data-bloom-lang="server" lang="es">/);
+  assert.doesNotMatch(plain, /data-bloom-ui-lang/);
+  // Only a well-formed tag is written.
+  origin(() => parts({ document: 'page', head: POST_HEAD, interfaceLang: 'ca"><script>' }));
+  const bad = await (await worker.fetch(get('/p/2'), files)).text();
+  assert.doesNotMatch(bad, /data-bloom-ui-lang/);
+});
+
 test("the origin's own page keeps its status and robots: a post that is gone is a 404, a thin one noindex", async () => {
   origin((url) =>
     url.endsWith('/p/gone')

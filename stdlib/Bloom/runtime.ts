@@ -1466,6 +1466,12 @@ export function registerCatalog(locale: string, catalog: unknown): void {
   registered.add(locale);
   if (bootCatalog) return;
   bootCatalog = catalog as Catalog;
+  // The interface language the server asked for (`data-bloom-ui-lang`, an explicit choice such as `?hl=es`) is the locale shown from
+  // the first frame, its dates and numbers too, not only the strings the page started with.
+  const asked = (
+    globalThis as { document?: { documentElement?: { getAttribute(name: string): string | null } } }
+  ).document?.documentElement?.getAttribute('data-bloom-ui-lang');
+  if (asked && preferred === undefined) preferred = asked;
   // The page's first strings: its root says their language (`<html lang>`, `dir`) from the start.
   localeChanged(currentPreferred());
 }
@@ -1573,13 +1579,28 @@ function missingParts(name: string): string[] {
   return [...chunksShown].filter((chunk) => !partLoads.has(`${name}/${chunk}`));
 }
 
+/**
+ * Loads, in the catalog file's locale `name`, the strings of every chunk shown that has none yet, and again for the chunks shown
+ * while that ran, until none is left: a chunk that began loading while a language's catalog was on its way (and read the old
+ * language's strings, the language then shown) has its strings in the new one by the time it is applied. A part that fails to
+ * load is tried once, not again.
+ */
+async function loadShownParts(name: string): Promise<void> {
+  const tried = new Set<string>();
+  for (;;) {
+    const missing = missingParts(name).filter((chunk) => !tried.has(chunk));
+    if (missing.length === 0) return;
+    for (const chunk of missing) tried.add(chunk);
+    await Promise.all(missing.map((chunk) => loadPart(name, chunk)));
+  }
+}
+
 export function loadCatalog(locale: string): Promise<void> {
   const name = catalogFor(locale);
   if (name === undefined || typeof fetch !== 'function') return Promise.resolve();
   if (registered.has(name)) {
-    const missing = missingParts(name);
-    if (missing.length === 0) return Promise.resolve();
-    return Promise.all(missing.map((chunk) => loadPart(name, chunk))).then(() => {
+    if (missingParts(name).length === 0) return Promise.resolve();
+    return loadShownParts(name).then(() => {
       if (catalogFor(currentPreferred()) === name) announceLocale();
     });
   }
@@ -1589,11 +1610,16 @@ export function loadCatalog(locale: string): Promise<void> {
   const load = fetch(`${base}${catalogSources?.[name]}`)
     .then((reply) => (reply.ok ? reply.json() : Promise.reject(new Error(`${reply.status}`))))
     // With the strings of every chunk already shown, in this locale: the page changes language whole.
+    // With the strings of every chunk shown, in this locale: the page changes language whole.
     .then((catalog: unknown) =>
-      Promise.all([...chunksShown].map((chunk) => loadPart(name, chunk))).then(() => catalog),
+      missingParts(name).length > 0 ? loadShownParts(name).then(() => catalog) : catalog,
     )
     .then((catalog: unknown) => {
       registerCatalog(name, catalog);
+      // A chunk shown since: its strings come before the locale is applied.
+      return missingParts(name).length > 0 ? loadShownParts(name) : undefined;
+    })
+    .then(() => {
       // The strings of the locale shown: everything that read them draws again with them.
       if (catalogFor(currentPreferred()) === name) announceLocale();
     })
