@@ -18,6 +18,7 @@ import {
   m$link,
   m$onPress,
   m$pressFade,
+  m$role,
   mount,
 } from '../index';
 import { STYLESHEET } from '../styles.generated';
@@ -86,7 +87,7 @@ test('the layers are the theme’s text colour at the spec’s numbers, eased on
 test('one list of surfaces for every rule: the layer, its material form, its easing, the hover and the press', () => {
   const lists = [
     ...nodes.matchAll(
-      /:(?:is|where)\((\.bl-pressable:not\(\.bl-text\),[^{]*?\.bl-nav-link > :not\(\.bl-text\))\)/g,
+      /:(?:is|where)\((\.bl-pressable:not\([^{]*?\.bl-nav-link > :not\([^)]*\))\)/g,
     ),
   ].map((m) => m[1]);
   expect(lists.length).toBe(7);
@@ -95,10 +96,10 @@ test('one list of surfaces for every rule: the layer, its material form, its eas
 
 test('a hover is a pointer’s, a press is stronger, and a control inside keeps them both its own', () => {
   const hover =
-    /@media \(hover: hover\) \{ :is\([^{]*\):hover:not\(\[aria-disabled="true"\], :has\(:is\([^{]*\):hover\)\) \{ --bl-state: var\(--wash\); \} \}/;
+    /@media \(hover: hover\) \{ :is\([^{]*\):hover:not\(\[aria-disabled="true"\], :has\(:is\([^{]*\):hover\)\) \{ --bl-state: var\(--bl-hover, var\(--wash\)\); \} \}/;
   expect(nodes).toMatch(hover);
   const press =
-    /:is\([^{]*\):not\(\.bl-fade\):active:not\(\[aria-disabled="true"\], :has\(:is\([^{]*\):active\)\) \{ --bl-state: var\(--wash-pressed\); \}/;
+    /:is\([^{]*\):not\(\.bl-fade\):active:not\(\[aria-disabled="true"\], :has\(:is\([^{]*\):active\)\) \{ --bl-state: var\(--bl-pressed, var\(--wash-pressed\)\); \}/;
   expect(nodes).toMatch(press);
   // The controls a press resolves to (`inner-press.ts`) are the ones the states step aside for.
   for (const control of [
@@ -108,16 +109,18 @@ test('a hover is a pointer’s, a press is stronger, and a control inside keeps 
     '[role="link"]',
     '[role="tab"]',
     '[role="switch"]',
+    // A pressable with a role of its own (an avatar is an image) is a control too.
+    '.bl-pressable',
   ])
     expect(nodes).toContain(`${control},`);
   expect(nodes).toMatch(
-    /\.bl-hover-wash-driven\[data-bl-washed\] \{ --bl-state: var\(--wash\); \}/,
+    /\.bl-hover-wash-driven\[data-bl-washed\] \{ --bl-state: var\(--bl-hover, var\(--wash\)\); \}/,
   );
 });
 
 test('the layer is a fill, never a shadow, and the old per-node hovers are gone', () => {
   const start = nodes.indexOf('@property --bl-state');
-  const end = nodes.indexOf(':is(.bl-tabitem, .bl-composer-suggestion):focus-visible');
+  const end = nodes.indexOf('.bl-button-plain { --bl-hover');
   expect(start).toBeGreaterThan(0);
   expect(end).toBeGreaterThan(start);
   expect(nodes.slice(start, end)).not.toContain('box-shadow');
@@ -134,9 +137,7 @@ test('every pressable node is a surface; a text, a Button and an opted-out view 
     ['a Card with .onPress', () => m$onPress(Card(Text('Card')), press)],
     ['a ListItem with .onPress', () => m$onPress(ListItem('Nate'), press)],
     ['a GroupedSectionItem with .onPress', () => m$onPress(GroupedSectionItem('Privacy'), press)],
-    ['a tab', () => TabItem('all', 'All')],
     ['a .hoverHighlight() stack', () => m$hoverHighlight(VStack())],
-    ['a .pressFade() row', () => m$pressFade(m$onPress(VStack(Text('Trend')), press))],
   ];
   for (const [name, build] of pressables) {
     const e = draw(build);
@@ -152,6 +153,22 @@ test('every pressable node is a surface; a text, a Button and an opted-out view 
   host?.remove();
   // A word with a press is a word, not a surface; a view that opts out keeps the ring and loses the layer.
   expect(isSurface(draw(() => m$onPress(Text('Show more'), press)))).toBe(false);
+  dispose?.();
+  host?.remove();
+  // A tab takes no layer (the owner's rule): its selection is its state; the keyboard's ring stays.
+  expect(isSurface(draw(() => TabItem('all', 'All')))).toBe(false);
+  dispose?.();
+  host?.remove();
+  expect(isSurface(draw(() => m$role(m$onPress(VStack(Text('Following')), press), 'tab')))).toBe(
+    false,
+  );
+  dispose?.();
+  host?.remove();
+  expect(nodes).toMatch(
+    /:is\(\.bl-tabitem, \.bl-composer-suggestion\):focus-visible \{ outline: 2px solid var\(--ring\);/,
+  );
+  // `.pressFade()` is `TouchableOpacity`: the fade is its whole feedback (the original's trend rows).
+  expect(isSurface(draw(() => m$pressFade(m$onPress(VStack(Text('Trend')), press))))).toBe(false);
   dispose?.();
   host?.remove();
   const tile = draw(() => m$interactionStates(m$onPress(VStack(), press), false));
@@ -177,4 +194,52 @@ test('every class the runtime marks a press with is a surface', () => {
   for (const marker of markers)
     if (!PICTURES.has(marker))
       expect([marker, surfaceList.includes(`.${marker}`)]).toEqual([marker, true]);
+});
+
+test('the layer has its surface’s own shape: it is the surface’s background, or its fill’s `::before` that inherits its corner', () => {
+  // A layer whose radius could differ from its element's fails: the shared rule paints only the surface's own background image (its corner
+  // and bounds by construction), never a box, an inset, a size, a position or a radius of its own.
+  const layer = /:is\([^{]*\):not\(\.bl-no-states\) \{ ([^}]*) \}/.exec(nodes)![1]!;
+  expect(layer).toBe('background-image: linear-gradient(var(--bl-state), var(--bl-state));');
+  const before =
+    /:is\(\.bl-material, \.bl-glass\):is\([^{]*\):not\(\.bl-no-states\)::before \{ ([^}]*) \}/.exec(
+      nodes,
+    )![1]!;
+  expect(before).not.toMatch(/radius|inset|width|height|background-(size|position|clip)/);
+  for (const fill of ['.bl-material::before', '.bl-glass::before, .bl-glass::after'])
+    expect(nodes).toMatch(
+      new RegExp(`${fill.replace(/[.:()]/g, '\\$&')} \\{[^}]*border-radius: inherit;`),
+    );
+  // No surface rule moves its own corner on a hover or a press: the layer and the surface keep one shape in every state.
+  for (const m of nodes.matchAll(/([^{}]*:(?:hover|active)[^{}]*)\{([^}]*)\}/g))
+    if (
+      /bl-pressable|bl-li-pressable|bl-hover-wash|bl-link|bl-nav-link|bl-button-plain/.test(m[1]!)
+    )
+      expect([m[1]!.trim().slice(0, 80), /border-radius|corner-shape/.test(m[2]!)]).toEqual([
+        m[1]!.trim().slice(0, 80),
+        false,
+      ]);
+});
+
+test('a picture and a tab carry no layer; a surface’s tone is its kind’s, as the original kit drew it', () => {
+  // An avatar's box is square around its disc: a layer there would show square corners, and the picture covers it anyway.
+  expect(surfaceList).toMatch(/\.bl-pressable:not\([^)]*\.bl-avatar/);
+  expect(surfaceList).not.toContain('.bl-tabitem');
+  expect(surfaceList).toMatch(/\.bl-pressable:not\([^)]*\[role="tab"\]/);
+  // A list row's hover is its selected fill (`list-style.ts`), a sidebar row's the popover, a plain button its ink at 13%, an
+  // engagement action its tone's colour at 13%.
+  expect(nodes).toMatch(/\.bl-li-pressable \{ --bl-hover: var\(--bl-li-selected\);/);
+  expect(nodes).toMatch(/\[data-bl-id="sidebar-item"\] \{ --bl-hover: var\(--popover\);/);
+  expect(nodes).toMatch(
+    /\[data-bl-id="sidebar-item"\]\[aria-selected="true"\] \{ --bl-hover: transparent; \}/,
+  );
+  expect(nodes).toMatch(
+    /\.bl-button-plain \{ --bl-hover: color-mix\(in srgb, currentColor 13%, transparent\);/,
+  );
+  expect(nodes).toMatch(
+    /\.bl-action \{ --bl-hover: color-mix\(in srgb, var\(--bl-action-tone, currentColor\) 13%, transparent\);/,
+  );
+  // Not inherited: a row's tone never reaches a control inside it.
+  for (const name of ['--bl-hover', '--bl-pressed'])
+    expect(nodes).toMatch(new RegExp(`@property ${name} \\{ syntax: "\\*"; inherits: false; \\}`));
 });

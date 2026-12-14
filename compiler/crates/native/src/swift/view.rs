@@ -752,7 +752,13 @@ impl Emitter<'_> {
             let arguments: Vec<&str> = colour.iter().map(|(_, text)| text.as_str()).collect();
             rest[at] = format!("\n{}.bloomColorScope({})", pad(indent), arguments.join(", "));
         }
-        press_states(&mut rest, &corner_layers, indent);
+        // A tab (`.role(.tab)`, its selection is its state) and a `.pressFade` (TouchableOpacity: the fade is its feedback) take no layer.
+        let no_layer = mods.iter().any(|(name, call, _)| {
+            name.name == "pressFade"
+                || (name.name == "role"
+                    && matches!(call.args.first().map(|a| &a.value.kind), Some(ExprKind::ImplicitMember(m)) if m.name == "tab"))
+        });
+        press_states(&mut rest, &corner_layers, indent, no_layer);
         let mut out = base;
         // A long run of presentations (an app root's dozen sheets) is erased every fourth (`.bloomErased()`): each nests the view
         // before it in its type, and the whole type's metadata no longer fits the main thread's stack when SwiftUI asks for it.
@@ -2102,7 +2108,7 @@ fn is_token_arg(e: &Expr) -> bool {
 /// A press on a view of the app's (`.onPress`, the runtime's `BloomPressTarget`) lights it with Bloom's state layer
 /// (`docs/interaction-states.mdx`) in the view's corner, and `.interactionStates(…)` is its own, whatever the order they are written
 /// in: both go right after the press, where the target takes them (a corner, `bloomPressCorners`, as `BloomCornerLayer`s).
-fn press_states(rest: &mut Vec<String>, corner_layers: &[String], indent: usize) {
+fn press_states(rest: &mut Vec<String>, corner_layers: &[String], indent: usize, no_layer: bool) {
     let is_press = |m: &String| {
         let m = m.trim_start();
         m.starts_with(".bloomOnPress(") || m.starts_with(".bloomOnPress {")
@@ -2113,6 +2119,10 @@ fn press_states(rest: &mut Vec<String>, corner_layers: &[String], indent: usize)
     let mut after = Vec::new();
     if let Some(at) = rest.iter().position(|m| m.trim_start().starts_with(".bloomInteractionStates(")) {
         after.push(rest.remove(at));
+    }
+    if no_layer {
+        after.retain(|m| !m.trim_start().starts_with(".bloomInteractionStates("));
+        after.push(format!("\n{}.bloomInteractionStates(false)", pad(indent)));
     }
     let layers: Vec<String> = if corner_layers.is_empty() {
         rest.iter()

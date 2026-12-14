@@ -1254,15 +1254,20 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-hidden{display:none!important}
 .bl-pressable:focus-visible,.bl-switch:focus-visible,.bl-button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .bl-disabled{opacity:0.5;pointer-events:none}
+@property --bl-hover{syntax: "*"; inherits: false;}
+@property --bl-pressed{syntax: "*"; inherits: false;}
 @property --bl-state{syntax: "<color>"; inherits: false; initial-value: transparent;}
-:is(.bl-pressable:not(.bl-text),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-tabitem,.bl-composer-suggestion,.bl-link[href]>:not(.bl-text),.bl-nav-link>:not(.bl-text)):not(.bl-no-states){background-image:linear-gradient(var(--bl-state),var(--bl-state))}
-:is(.bl-material,.bl-glass):is(.bl-pressable:not(.bl-text),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-tabitem,.bl-composer-suggestion,.bl-link[href]>:not(.bl-text),.bl-nav-link>:not(.bl-text)):not(.bl-no-states)::before{--bl-state: inherit;background-image:linear-gradient(var(--bl-state),var(--bl-state))}
-:where(.bl-pressable:not(.bl-text),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-tabitem,.bl-composer-suggestion,.bl-link[href]>:not(.bl-text),.bl-nav-link>:not(.bl-text)){transition:--bl-state var(--motion-fade)}
-@media(hover:hover){:is(.bl-pressable:not(.bl-text),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-tabitem,.bl-composer-suggestion,.bl-link[href]>:not(.bl-text),.bl-nav-link>:not(.bl-text)):hover:not([aria-disabled=true],:has(:is(button,a[href],input,select,textarea,summary,label,[role=button],[role=link],[role=menuitem],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=option],[role=slider]):hover)){--bl-state: var(--wash)}}
-.bl-hover-wash-driven[data-bl-washed]{--bl-state: var(--wash)}
-:is(.bl-pressable:not(.bl-text),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-tabitem,.bl-composer-suggestion,.bl-link[href]>:not(.bl-text),.bl-nav-link>:not(.bl-text)):not(.bl-fade):active:not([aria-disabled=true],:has(:is(button,a[href],input,select,textarea,summary,label,[role=button],[role=link],[role=menuitem],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=option],[role=slider]):active)){--bl-state: var(--wash-pressed)}
-:where(.bl-pressable:not(.bl-text),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-tabitem,.bl-composer-suggestion,.bl-link[href]>:not(.bl-text),.bl-nav-link>:not(.bl-text)):active{transition:--bl-state var(--motion-press)}
-@media(prefers-reduced-motion:reduce){:where(.bl-pressable:not(.bl-text),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-tabitem,.bl-composer-suggestion,.bl-link[href]>:not(.bl-text),.bl-nav-link>:not(.bl-text)){transition:none}}
+:is(.bl-pressable:not(.bl-text,.bl-avatar,.bl-fade,[role=tab]),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-composer-suggestion,.bl-button-plain,.bl-link[href]>:not(.bl-text,.bl-avatar,[role=tab]),.bl-nav-link>:not(.bl-text,.bl-avatar,[role=tab])):not(.bl-no-states){background-image:linear-gradient(var(--bl-state),var(--bl-state))}
+:is(.bl-material,.bl-glass):is(.bl-pressable:not(.bl-text,.bl-avatar,.bl-fade,[role=tab]),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-composer-suggestion,.bl-button-plain,.bl-link[href]>:not(.bl-text,.bl-avatar,[role=tab]),.bl-nav-link>:not(.bl-text,.bl-avatar,[role=tab])):not(.bl-no-states)::before{--bl-state: inherit;background-image:linear-gradient(var(--bl-state),var(--bl-state))}
+:where(.bl-pressable:not(.bl-text,.bl-avatar,.bl-fade,[role=tab]),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-composer-suggestion,.bl-button-plain,.bl-link[href]>:not(.bl-text,.bl-avatar,[role=tab]),.bl-nav-link>:not(.bl-text,.bl-avatar,[role=tab])){transition:--bl-state var(--motion-fade)}
+@media(hover:hover){:is(.bl-pressable:not(.bl-text,.bl-avatar,.bl-fade,[role=tab]),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-composer-suggestion,.bl-button-plain,.bl-link[href]>:not(.bl-text,.bl-avatar,[role=tab]),.bl-nav-link>:not(.bl-text,.bl-avatar,[role=tab])):hover:not([aria-disabled=true],:has(:is(button,a[href],input,select,textarea,summary,label,[role=button],[role=link],[role=menuitem],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=option],[role=slider],.bl-pressable,.bl-li-pressable):hover)){--bl-state: var(--bl-hover, var(--wash))}}
+.bl-hover-wash-driven[data-bl-washed]{--bl-state: var(--bl-hover, var(--wash))}
+:is(.bl-pressable:not(.bl-text,.bl-avatar,.bl-fade,[role=tab]),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-composer-suggestion,.bl-button-plain,.bl-link[href]>:not(.bl-text,.bl-avatar,[role=tab]),.bl-nav-link>:not(.bl-text,.bl-avatar,[role=tab])):not(.bl-fade):active:not([aria-disabled=true],:has(:is(button,a[href],input,select,textarea,summary,label,[role=button],[role=link],[role=menuitem],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=option],[role=slider],.bl-pressable,.bl-li-pressable):active)){--bl-state: var(--bl-pressed, var(--wash-pressed))}
+:where(.bl-pressable:not(.bl-text,.bl-avatar,.bl-fade,[role=tab]),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-composer-suggestion,.bl-button-plain,.bl-link[href]>:not(.bl-text,.bl-avatar,[role=tab]),.bl-nav-link>:not(.bl-text,.bl-avatar,[role=tab])):active{transition:--bl-state var(--motion-press)}
+@media(prefers-reduced-motion:reduce){:where(.bl-pressable:not(.bl-text,.bl-avatar,.bl-fade,[role=tab]),.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-composer-suggestion,.bl-button-plain,.bl-link[href]>:not(.bl-text,.bl-avatar,[role=tab]),.bl-nav-link>:not(.bl-text,.bl-avatar,[role=tab])){transition:none}}
+.bl-button-plain{--bl-hover: color-mix(in srgb, currentColor 13%, transparent);--bl-pressed: color-mix(in srgb, currentColor 20%, transparent)}
+.bl-action{--bl-hover: color-mix(in srgb, var(--bl-action-tone, currentColor) 13%, transparent);--bl-pressed: color-mix(in srgb, var(--bl-action-tone, currentColor) 20%, transparent)}
+.bl-li-pressable{--bl-hover: var(--bl-li-selected);--bl-pressed: color-mix(in srgb, var(--bl-li-selected), var(--foreground) 6%)}
 :is(.bl-tabitem,.bl-composer-suggestion):focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .bl-material{position:relative;isolation:isolate;background-color:transparent}
 .bl-material::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;corner-shape:inherit;pointer-events:none;background-color:var(--bl-fill)}
@@ -2408,6 +2413,8 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 /*end*/
 
 /*needs:sidebar-item*/[data-bl-id=sidebar-item],[data-bl-id=sidebar-logo],[data-bl-id=sidebar-collapse]{cursor:pointer;outline:none;text-decoration:none;transition:background-color 300ms ease-in-out,border-color 150ms ease,box-shadow 150ms ease,--bl-state var(--motion-fade)}
+[data-bl-id=sidebar-item]{--bl-hover: var(--popover);--bl-pressed: color-mix(in srgb, var(--popover), var(--foreground) 6%)}
+[data-bl-id=sidebar-item][aria-selected=true]{--bl-hover: transparent}
 [data-bl-id=sidebar-item]:focus-visible,[data-bl-id=sidebar-logo]:focus-visible,[data-bl-id=sidebar-collapse]:focus-visible{outline:none}
 /*end*/
 

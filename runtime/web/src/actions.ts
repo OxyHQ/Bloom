@@ -10,6 +10,16 @@ import { Button, Icon, own, type BloomElement } from './nodes';
 import { spinnerGlyph } from './spinner';
 import { $r, $signal, $v, effect, type Value, callback } from './reactive';
 
+/** A tone's colour role (`spec.toneRole`); a tone that is a role already (`error`, `success`) is its own. */
+const TONE_ROLE: Record<string, string> = {
+  accent: 'primary',
+  vivid: 'primary',
+  support: 'secondary',
+  action: 'tertiary',
+  danger: 'error',
+  neutral: 'foreground',
+};
+
 type CountFormat = (count: number) => string;
 
 interface Bar extends BloomElement {
@@ -121,6 +131,8 @@ export function Action(
   button.size!('compact' as never);
   button.tint!($r(() => (active() ? tone() : 'neutral')) as never);
   button.selected!(active as never);
+  // Its hover is its tone's colour at the plain button's 13%, at rest too (the original's like turns red under the pointer): `nodes.css`.
+  bind(tone, (t) => e.style.setProperty('--bl-action-tone', `var(--${TONE_ROLE[t] ?? t})`));
   let busy = false;
   bind(label, (l) => e.setAttribute('aria-label', l));
   if (count !== undefined) bind(count, (c) => setAmount(c ?? null));
