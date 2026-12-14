@@ -1109,6 +1109,9 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
             | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "TimeField" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu" | "Checkbox" | "Slider" | "RadioIndicator", "disabled")
+            // A Button's disabled state is its own paint too: the one glass base in the palette's disabled tint, its label the quiet
+            // text, no dimming (the web's `.bl-button:disabled`, the original's disabled paint).
+            | ("Button", "disabled")
             // A field's focus is its own (the text input's, the keyboard's), the binding its parameter.
             | ("TextField" | "SecureField" | "TextEditor" | "Search", "focused")
             // A list row dims itself and takes no press.

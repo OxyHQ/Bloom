@@ -61,6 +61,10 @@ test('every Button but a plain one is the glass base the toolbar group stands on
     /\.bl-button\.bl-glass:is\(\.bl-button-solid,\.bl-button-glassProminent,\.bl-button-subtle\):not\(\.bl-tone-neutral,:disabled,\[aria-disabled="?true"?\]\)[^{]*\{--glass-tint: ?var\(--bl-btn-bg\); ?--glass-veil: ?var\(--glass-tinted-veil\)/,
   );
   expect(css).not.toMatch(/\.bl-button-outline[^{]*\{[^}]*--glass-tint/);
+  // Disabled is the original's disabled paint on the same base: the palette's disabled tint, not a fade.
+  expect(css).toMatch(
+    /\.bl-button\.bl-glass:is\(:disabled,\[aria-disabled="?true"?\]\)\{--glass-tint: ?var\(--bl-btn-d\); ?--glass-veil: ?var\(--glass-tinted-veil\)/,
+  );
   // The flat material's button rules are gone: no Button paints `--bl-fill` from its palette under a pseudo-element of its own.
   expect(css).not.toMatch(/\.bl-button:not\(\.bl-surface\)\{ ?--bl-fill/);
 });

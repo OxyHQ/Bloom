@@ -459,8 +459,8 @@
    the hairline, whatever its style; its style and tint choose only the veil's colour and the label's ink. A neutral one (`glass`, `outline`,
    any style in the neutral tone) is the glass as it is; a toned `solid`, `glassProminent` or `subtle`, an inverted one and one with
    `.colors` are veiled in their own colour (`--bl-btn-bg`: the tone's fill, its soft fill for `subtle`). Under a pointer a tinted one
-   takes its hover colour, and chosen (`.selected`) any takes its palette's active colour. Disabled, it is the neutral glass under the
-   disabled ink. */
+   takes its hover colour, and chosen (`.selected`) any takes its palette's active colour. Disabled, it takes the palette's disabled tint
+   under the disabled ink (below). */
 .bl-button.bl-glass:is(.bl-button-solid, .bl-button-glassProminent, .bl-button-subtle):not(
   .bl-tone-neutral,
   :disabled,
@@ -485,6 +485,13 @@
   ):hover {
     --glass-tint: var(--bl-btn-h);
   }
+}
+/* Disabled: the original's disabled paint, the glass in the palette's disabled tint (one surface step) under the quiet text, whatever the
+   style and tint; no dimming. */
+.bl-button.bl-glass:is(:disabled, [aria-disabled="true"]) {
+  --glass-tint: var(--bl-btn-d);
+  --glass-veil: var(--glass-tinted-veil);
+  --bl-fill: var(--bl-btn-d);
 }
 .bl-button.bl-glass.bl-pressed:not(:disabled, [aria-disabled="true"]) {
   --glass-tint: var(--bl-btn-a);

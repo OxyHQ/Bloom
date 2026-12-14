@@ -25,7 +25,7 @@ fun Shortcuts(locked: Boolean, modifier: Modifier = Modifier) {
     BloomShortcut("k", command = true, control = false, option = false, shift = false, global = false, textFields = true, enabled = true, action = ({ 
     count = Math.addExact(count, 10L)
 }))
-    Button("Pinned", modifier = Modifier.bloomDisabled(locked), onPress = { 
+    Button("Pinned", disabled = locked, onPress = { 
     count = Math.addExact(count, 100L)
 })
     BloomShortcut("g", command = true, control = false, option = false, shift = true, global = true, textFields = false, enabled = !(locked), action = ({ 

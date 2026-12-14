@@ -2133,12 +2133,14 @@ fun Button(
   onLongPress: (() -> Unit)? = null,
   // `.weight(.semibold)`: the label's weight over its size's (a follow toggle's semibold, the old kit's `FollowLabel`).
   weight: FontWeight? = null,
+  // `.disabled(on)`: no press, the palette's disabled tint on the glass and the quiet text (no dimming).
+  disabled: Boolean = false,
 ) {
   val (font, rungWeight) = buttonType(size)
   Button(
     content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight ?: rungWeight))) },
     onPress, size, style, tint, loading = loading, pressed = pressed, selected = selected, fullWidth = fullWidth, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
-    colors = colors, onLongPress = onLongPress,
+    colors = colors, onLongPress = onLongPress, disabled = disabled,
   )
 }
 
@@ -2217,6 +2219,9 @@ fun Button(
   padding: Dp? = null,
   // `.weight(.semibold)`: the weight its texts take when they name none (their size's type at that weight).
   weight: FontWeight? = null,
+  // `.disabled(on)`: no press and the original's disabled paint: the glass in the palette's disabled tint (one surface step), the label
+  // the quiet text, no dimming; a plain one only its quiet text.
+  disabled: Boolean = false,
 ) {
   // `.selected` is `.pressed`; `.fullWidth()` the stack's width.
   @Suppress("NAME_SHADOWING")
@@ -2314,6 +2319,7 @@ fun Button(
   val base = style != ButtonStyle.plain
   val glassTint: Color? = when {
     !base -> null
+    disabled -> Colors.popover
     on && linkInk == null -> bg
     colors != null || inverted -> rest
     neutral -> null
@@ -2343,14 +2349,15 @@ fun Button(
       .then(if (keyFocus) Modifier.background(Colors.foreground, outline) else Modifier)
       .then(Modifier.onFocusChanged { focusedState.value = it.isFocused })
       .then(
-        Modifier.bloomNodePress(press, onLongPress, enabled = !loading),
+        Modifier.bloomNodePress(press, onLongPress, enabled = !loading && !disabled),
       )
+      .then(if (disabled) Modifier.semantics { this.disabled() } else Modifier)
       .semantics { if (loading) stateDescription = "busy" }
       .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier),
     contentAlignment = Alignment.Center,
   ) {
     if (decoration != null) ButtonDecoration(Modifier.matchParentSize(), decoration)
-    val color = if (keyFocus) Colors.background else foreground ?: fg
+    val color = if (keyFocus) Colors.background else if (disabled) Colors.textTertiary else foreground ?: fg
     // The label's box clips nothing, as the DOM's `.bl-button-label`: what hangs past it (a tab's badge from its glyph's corner) is drawn in the
     // button's own room. (It clipped to the button's outline at the label's own height, a pill 36 high in a 62 tab, and cut off the badge.)
     Box(Modifier.padding(horizontal = if (square) 0.dp else padX), contentAlignment = Alignment.Center) {
@@ -3178,8 +3185,8 @@ fun FollowButton(
     tint = if (on) Tone.neutral else tint,
     loading = loading,
     weight = weight,
+    disabled = disabled,
     modifier = modifier
-      .bloomDisabled(disabled)
       .semantics(mergeDescendants = true) {
         contentDescription = describe
         role = Role.Switch

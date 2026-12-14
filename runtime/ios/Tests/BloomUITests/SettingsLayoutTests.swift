@@ -24,6 +24,8 @@ import Testing
     #expect(button.style(.glassProminent).material == .glassProminent(.tertiary))
     #expect(button.style(.glass).material == .glass(.regular, interactive: true))
     #expect(button.style(.plain).material == .flat)
+    // Disabled: the glass in one surface step under the quiet text, not a dimming.
+    #expect(button.bloomDisabled().material == .tinted(BloomColor(.popover)))
     #expect(BloomUI.Button(BloomUI.Text("Cancel")).tint(.neutral).material == .glass(.regular, interactive: true))
     #expect(button.inkKey == "tertiaryForeground")
     let ready = try #require(ImageRenderer(content: button).cgImage)

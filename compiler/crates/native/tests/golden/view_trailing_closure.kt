@@ -11,12 +11,12 @@ import so.oxy.bloom.std.*
 
 @Composable @androidx.compose.ui.UiComposable
 inline fun FlowAction(label: String, pending: Boolean, disabled: Boolean = false, noinline action: () -> Unit, modifier: Modifier = Modifier) {
-  Button(label, modifier = modifier.bloomDisabled(pending || disabled), onPress = { action() })
+  Button(label, disabled = pending || disabled, modifier = modifier, onPress = { action() })
 }
 
 @Composable @androidx.compose.ui.UiComposable
 inline fun SubtleLink(label: String, disabled: Boolean = false, noinline action: () -> Unit, modifier: Modifier = Modifier) {
-  Button(label, modifier = modifier.bloomDisabled(disabled), onPress = { action() })
+  Button(label, disabled = disabled, modifier = modifier, onPress = { action() })
 }
 
 @Composable @androidx.compose.ui.UiComposable
