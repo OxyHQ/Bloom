@@ -64,7 +64,7 @@ cameraSwitch         material:cameraswitch
 caretLeft            oxy-meta:meta_caretleft
 carousel             oxy-meta:carouselpano
 cast                 oxy-meta:casting,material:cast
-chat3                oxy-meta:directprism
+chat3                =sendPlane
 chatNew              material:add_comment
 chatSmile2           oxy-meta:reactionaddpano,material:add_reaction
 check                oxy-meta:checkpano
@@ -289,7 +289,7 @@ school               material:school
 sealCheck            oxy-meta:verified
 search               remix:search
 sendArrow            oxy-meta:fb_send
-sendPlane            remix:send_plane
+sendPlane            oxy-meta:directprism
 server               material:dns
 settings             remix:settings_3
 settings3            remix:settings_3
