@@ -2,8 +2,12 @@
 // `IconCircle`, `ButtonGroup` and `ListItem` on the DOM (Mention's G15).
 
 import {
+  $provide,
   Button,
   ButtonGroup,
+  environmentValues,
+  HStack,
+  Icon,
   IconCircle,
   ListItem,
   m$active,
@@ -48,6 +52,26 @@ describe('IconCircle', () => {
 });
 
 describe('ButtonGroup', () => {
+  it('takes the size of sibling controls across a view boundary, unless the group sets its own', () => {
+    const share = () => Button(Icon('M0 0h24v24H0z'));
+    const { host, dispose } = mounted(() =>
+      HStack(
+        ...$provide([[environmentValues.controlSize, 'lg']] as const, () => [
+          Button('Play'),
+          share(),
+          ButtonGroup(Button('Info'), share()),
+          m$size(ButtonGroup(Button('Save')), 'xl'),
+        ]),
+      ),
+    );
+    expect(host.querySelectorAll('.bl-h > .bl-button-lg')).toHaveLength(2);
+    const [inherited, explicit] = host.querySelectorAll('.bl-button-group');
+    expect(inherited!.classList.contains('bl-group-lg')).toBe(true);
+    expect(explicit!.classList.contains('bl-group-xl')).toBe(true);
+    expect(explicit!.classList.contains('bl-group-lg')).toBe(false);
+    dispose();
+  });
+
   it('is one capsule of glass holding its buttons, as a group', () => {
     const { host, dispose } = mounted(() =>
       ButtonGroup(Button(Text('Edit')), Button(Text('More'))),

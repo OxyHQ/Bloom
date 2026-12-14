@@ -35,6 +35,11 @@ public enum BloomButtonGroupMetrics {
     }
   }
 
+  static func resolvedSize(_ size: Tokens.ControlSize, grouped: Bool, explicit: Tokens.ButtonSize?) -> Tokens.ButtonSize {
+    if !grouped, let explicit { return explicit }
+    return buttonSize(size)
+  }
+
   /// The island's height (its width when vertical): the Button scale's height at that size.
   public static func height(_ size: Tokens.ControlSize) -> Double {
     Double(Button<EmptyView>.metrics(for: buttonSize(size)).height)

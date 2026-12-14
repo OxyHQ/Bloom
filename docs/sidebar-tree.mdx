@@ -8,6 +8,28 @@ order: 99
 
 Two parts of BloomUI's `Sidebar` module (`ui/Sources/Sidebar`, `import Sidebar`) that an app's own navigation puts in its sidebar: `TreeSection`, a labelled section of the sidebar's tree (the kit's `SidebarTreeSection`), and `SidebarTeam`, the active workspace's switcher at the sidebar's top (the kit's `team` with `teamPlacement="topToolbar"`). Both are composed in `.bloom` from nodes every backend draws: the web, Android and iOS draw them alike.
 
+## Logo above the controls
+
+Use `contentAlignment: .top` to keep the logo in its own row above the controls when the sidebar expands or collapses.
+Declare the main action on the sidebar so it can size the collapsed column. The account menu can stay in `footer`.
+
+```swift
+Sidebar(
+  state: sidebar, items: destinations, selected: current, onNavigate: go,
+  size: .md, contentAlignment: .top,
+  logo: SidebarLogo(icon: { AppMark() }, label: appName, onPress: home),
+  primaryAction: SidebarAction(
+    glyph: .add, label: newItem, onPress: create,
+    colors: SidebarFabColors(background: .primary, foreground: .onPrimary),
+  ),
+)
+```
+
+Use `sidebarWidth(.md, collapsed: sidebar.collapsed)` for the shell's column. At this size a collapsed
+sidebar with a primary action is 64 wide. Its 40-square destinations, mode toggle and expand control
+share the centre of the 50-wide action. Pass `glyph:` for its centred 28-point icon. The compact action uses a 20-point glyph. A custom `icon:` builder still works for a nonstandard mark. Without a primary action, pass `hasAction: false` to
+`sidebarWidth` for a 54-wide column. The existing `.start` and `.center` arrangements keep their sizing.
+
 ## TreeSection
 
 ```swift
@@ -75,4 +97,4 @@ The trigger is the team's picture (32; the squircle, or the circle for a person'
 
 ## Tests
 
-`bloom test` in `ui` runs `Tests/SidebarTests`: a row's name, when a section nests, the rows a section shows (`treeLines`: each row, then the rows it opens into while open, a level deeper), the tree's metrics, and the team menu's name.
+`bloom test` in `ui` runs `Tests/SidebarTests`. It checks control alignment with and without a primary action, the previous arrangements, row names, nested sections, tree metrics and the team menu's name.

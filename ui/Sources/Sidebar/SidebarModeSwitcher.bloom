@@ -20,17 +20,20 @@ public struct SidebarModeToggle: View {
   /// Whether the toggle shows only from `lg` (the window the shell docks its sidebar in: Mention's Deck is not available below it).
   public var fromLg: Bool = false
   public var messages: SidebarMessages = SidebarMessages()
+  /// A toggle in a column of square controls follows its destination rows.
+  public var row: SidebarMetrics? = none
 
   public var body: some View {
     let second = modes[1]
     let selected = value == second.id
     let next = selected ? modes[0] : second
-    Button(second.icon("17"))
+    let side = row?.rowSquare ?? SIDEBAR_TOGGLE_SIZE
+    Button(second.icon(row?.rowIconSize ?? "17"))
       .shape(.circle)
       .style(.outline)
       .tint(.neutral)
       .pressed(selected)
-      .frame(width: SIDEBAR_TOGGLE_SIZE, height: SIDEBAR_TOGGLE_SIZE)
+      .frame(width: side, height: side)
       .label(label)
       .hint(messages.switchMode(next.label))
       .hidden(fromLg)

@@ -152,6 +152,8 @@ public struct AppShell: View {
   /// The room the corner takes up from the window's foot, in points: the context column keeps it under its content, so the column's last row (a footer) is
   /// never under the corner when the page has scrolled to its end. 0 for none.
   public var cornerRoom: Double = 0.0
+  /// Keep one media dock in the shell's corner as screens add or remove a context column.
+  public var floatingMediaDock: Bool = false
   /// The compact tabs, at the bottom of a window narrower than `lg`; `none` for none.
   public var bar: View? = none
   /// BloomUI's `Deck`, as a builder: from `lg` the shell draws it in the room beside the sidebar, with `main` (and `footer`) as its first panel and its own panels after it;
@@ -218,12 +220,12 @@ public struct AppShell: View {
 
   /// A side column: out of the compact window, in flow from `lg`. Bounded, a cell the height of the window holding a screen;
   /// in the document, a sticky column at the top of the page beside the main panel.
-  func column(_ view: View, _ width: Double) -> View {
+  func column(_ view: View, _ width: Double, contextColumn: Bool = false) -> View {
     if bounded() {
       VStack(spacing: .none) { view.grow() }
         .frame(width: width)
         .shrink(.never)
-        .id("app-shell-column")
+        .id(contextColumn ? "app-shell-context-column" : "app-shell-column")
         .hidden()
         .when(.lg) { v in v.hidden(false) }
     } else {
@@ -248,15 +250,15 @@ public struct AppShell: View {
     if presentation == .framed && contextFramed && bounded() {
       Card {
         view.grow()
-        MediaDockSlot()
+        if !floatingMediaDock { MediaDockSlot() }
       }
-      .pinned(false).clipped().elevation(.none).frame(width: contextWidth).hidden().when(.lg) { v in v.hidden(false) }
+      .pinned(false).clipped().elevation(.none).frame(width: contextWidth).id("app-shell-context-column").hidden().when(.lg) { v in v.hidden(false) }
     } else if presentation == .framed && contextFramed {
       Card {
         view
-        MediaDockSlot()
+        if !floatingMediaDock { MediaDockSlot() }
       }
-      .pinned().elevation(.none).frame(width: contextWidth).sticky().alignSelf(.top).hidden().when(.lg) { v in v.hidden(false) }
+      .pinned().elevation(.none).frame(width: contextWidth).id("app-shell-context-column").sticky().alignSelf(.top).hidden().when(.lg) { v in v.hidden(false) }
     } else if presentation == .framed && !bounded() {
       // In the document the context column is a column of the page's flow, never a scroller of its own: as tall as what it holds, held at the
       // window's top as the page scrolls (sticky), and, taller than the window, carried by the page until its foot shows and held there (the
@@ -268,7 +270,7 @@ public struct AppShell: View {
         VStack(spacing: .none) {
           view
           // The media dock (`MediaDock`): the column's last item, under the widgets, held at the window's foot while the column runs past it.
-          MediaDockSlot()
+          if !floatingMediaDock { MediaDockSlot() }
         }
         .padding(.vertical, gutter)
         .id("app-shell-context-frame")
@@ -287,7 +289,7 @@ public struct AppShell: View {
       // The same column beside flat panels: no gutter, so no protected zone; what sticks in it is held at the window's top.
       VStack(spacing: .none) {
         view
-        MediaDockSlot()
+        if !floatingMediaDock { MediaDockSlot() }
       }
         .padding(.bottom, cornerRoom)
         .frame(width: contextWidth)
@@ -301,8 +303,8 @@ public struct AppShell: View {
     } else {
       column(VStack(spacing: .none) {
         view.grow()
-        MediaDockSlot()
-      }, contextWidth)
+        if !floatingMediaDock { MediaDockSlot() }
+      }, contextWidth, contextColumn: true)
     }
   }
 
@@ -311,16 +313,22 @@ public struct AppShell: View {
   func panel(_ screen: View) -> View {
     if presentation == .framed && bounded() && style == .centered {
       Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned(false).clipped().elevation(.none).frame(width: mainWidth).shrink(.normal)
+        .id("app-shell-main")
     } else if presentation == .framed && bounded() {
       Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned(false).clipped().elevation(.none).grow()
+        .id("app-shell-main")
     } else if presentation == .framed && style == .centered {
       Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned().elevation(.none).frame(width: mainWidth).shrink(.normal)
+        .id("app-shell-main")
     } else if presentation == .framed {
       Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned().elevation(.none).grow()
+        .id("app-shell-main")
     } else if style == .centered {
       VStack(spacing: .none) { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.frame(width: mainWidth).shrink(.normal)
+        .id("app-shell-main")
     } else {
       VStack(spacing: .none) { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.grow().shrink(.normal)
+        .id("app-shell-main")
     }
   }
 
@@ -363,6 +371,7 @@ public struct AppShell: View {
         panel(screen)
         if let context { aside(context) }
       }
+      .id("app-shell-row")
       .padding(.trailing, presentation == .framed ? gutter : .none)
       // As wide as the column the sidebar has now (its rail's while folded), so the group stays centred (the kit's alignment reads `--bloom-nav-width`).
       .frame(maxWidth: sideWidth() + mainWidth + contextRoom() + (presentation == .framed ? compactGutter : 16.0))
@@ -376,6 +385,7 @@ public struct AppShell: View {
         panel(screen)
         if let context { aside(context) }
       }
+      .id("app-shell-row")
       .frame(width: .full)
       .grow()
     }
@@ -481,7 +491,7 @@ public struct AppShell: View {
   public var body: some View {
     // The main screen is built once, here, whatever layout draws it: the shell moves it between layouts (standard, Deck, compact) and never builds it again.
     let screen = kept
-    if let corner {
+    if corner != none || floatingMediaDock {
       // The corner is a layer over the page in the stack's one cell (`.bl-z`): the cell is the page's height, so the corner, at the cell's bottom-trailing
       // corner and sticky at its foot, is held at the window's foot as the page scrolls. The page is the cell's width, as it is alone. The layouts are the
       // same three as below, written out in the view (a function that returns a view is a region, and the bounded shell's id would go on its wrapper).
@@ -495,12 +505,21 @@ public struct AppShell: View {
         }
         // It steps aside with the app's bottom toolbar for a full-screen route or presentation (a composer, the stories viewer): the
         // app keeps no list of such routes.
-        VStack(spacing: .none) { corner }
-          .sticky(.bottom)
-          .stepsAsideForFullScreen()
-          .id("app-shell-corner")
+        if let corner {
+          VStack(spacing: .none) { corner }
+            .sticky(.bottom)
+            .stepsAsideForFullScreen()
+            .id("app-shell-corner")
+        }
+        // Keep the slot in the same layer when the active page takes the space of the context column.
+        if floatingMediaDock && viewport.wide && !decked() {
+          MediaDockSlot(cornerRoom: cornerRoom)
+            .frame(width: contextWidth)
+            .stepsAsideForFullScreen()
+        }
       }
       .alignment(.bottomTrailing)
+      .id("app-shell-layer")
       .frame(width: .full)
       .grow()
     } else if revealed() {

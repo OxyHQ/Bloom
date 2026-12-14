@@ -135,17 +135,43 @@ picture) are built from the same pieces, drawn in the one glass material ([glass
 them, and nothing else. A Button in it is the Button it is alone (one implementation: its width, its square or circle, its padding, its label,
 its glyph, its states), at the control size the group stands at, and the island is exactly that high, with no inset or padding of its own:
 
-- the control size is the place's: in a top toolbar the bar's floating size (36 under a fine pointer, 44 under touch), the one its glass
-  buttons have; in the video's floating toolbar the same (`.size(.floating)`); elsewhere the control scale's `md` (36), or the group's `.size`;
+- a group defaults to the regular button height (36 under a fine pointer, 44 under touch). A floating toolbar keeps its own
+  control height. Elsewhere the group can set one `.size` or inherit the surrounding stack's `.controlSize`.
 - so a toolbar's islands, buttons alone and groups, are one outer height, and **a group of one is the button alone** (same size, same circle,
   same glass). A group of one is not an error: a group whose other segments the context leaves out (Ask Alia's recent chats and new chat)
   becomes one, and draws as the button would;
 - the group takes from a Button only what it shares: the body (one island for all, whatever the Button's style and tone) and the target's
   edges (segments side by side share them, so none reaches past the island). Never a width, a padding, a label inset or a font.
 
+Use one `ButtonGroup` when the controls should share a single surface. A group sizes its icon and label
+segments together, even when a child uses the compact icon preset. Set the size once on the group or
+omit it to use the surrounding control size.
+
+```swift
+ButtonGroup {
+  Button(playLabel).onPress { play() }
+  Button(infoLabel).onPress { showDetails() }
+  Button(icon: .shareForward, label: shareLabel).onPress { share() }
+}
+.size(.lg)
+```
+
+For separate fills use a stack. Its ordinary buttons inherit one size through child views. An explicit
+button size wins in a stack, including the compact preset from `Button(icon:label:)`. Use an icon as
+the button's content when its size should come from the stack.
+
+```swift
+HStack(alignment: .center, spacing: .sm) {
+  Button(playLabel).colors(.white, .black).onPress { play() }
+  Button(infoLabel).style(.glass).onPress { showDetails() }
+  Button(Icon(.shareForward)).shape(.circle).style(.glass).label(shareLabel).onPress { share() }
+}
+.controlSize(.lg)
+```
+
 | Rule | DOM | Kotlin |
 | --- | --- | --- |
-| The control size where it stands | `--bl-group-h` (`.bl-button-group`: `var(--bl-control-md)`; a top toolbar's and `.bl-group-floating`: `var(--bl-control-regular)`) | `chromeControl` (`Chrome.kt`: 44 with `LocalTopToolbarControls`, else 36) |
+| The control size where it stands | `--bl-group-h` defaults to `var(--bl-control-regular)` | `chromeControl` uses the group or stack size, defaulting to 44. A bottom toolbar's search plate uses 36. |
 | A Button in a group | `:root .bl-button-group > .bl-button.bl-button` (and a menu's button): the body's variables, `height: var(--bl-group-h)`, no target past the island | the same `ChromeButton` as alone, no glass of its own in a group |
 | Held to it | `__tests__/button-group-segment.test.ts` (a rule for a Button in a group sets only the island's shares) | `tests/kotlin_toolbar_islands.rs`, golden `toolbar_island_of_one` |
 

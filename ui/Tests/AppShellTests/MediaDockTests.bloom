@@ -1,0 +1,19 @@
+import AppShell
+
+test("moving between screens keeps a paused player's identity without starting playback") {
+  let dock = MediaDock()
+  let player = VideoPlayer(url: URL.parse("https://example.org/watch.mp4")!)
+  dock.setRoom(true)
+  dock.keep(player, key: "video", title: "Video", address: "/watch/video")
+  dock.leave("video")
+  #expect(!dock.onPage && dock.room)
+  #expect(dock.kept("video") != none)
+  #expect(!dock.docked())
+  dock.arrive("video")
+  #expect(dock.onPage && !player.isPlaying)
+  dock.leave("video")
+  dock.setRoom(false)
+  #expect(!dock.docked() && !player.isPlaying)
+  dock.close()
+  #expect(dock.kept("video") == none)
+}

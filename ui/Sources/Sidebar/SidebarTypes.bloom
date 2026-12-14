@@ -58,10 +58,15 @@ public struct SidebarTeam {
 
 /// The persistent primary action (`primaryAction`): a glyph and a label that collapses to the named glyph.
 public struct SidebarAction {
-  public let icon: () -> View
+  /// A custom mark, for actions whose icon is not a standard glyph.
+  public var icon: (() -> View)? = none
+  /// A standard glyph uses the sidebar's action size in each form.
+  public var glyph: Glyph = .add
   public let label: String
   public let onPress: () -> Unit
   public var disabled: Bool = false
+  /// An app's own fill and foreground for both forms of its action.
+  public var colors: SidebarFabColors? = none
 }
 
 /// The sidebar's collapse state, one model the shell and the sidebar both read (the kit's `userCollapsed`): the shell sizes its column from it (`sidebarWidth`), the sidebar draws

@@ -38,7 +38,7 @@ public final class MediaDock {
   /// Whether its page is in front, and whether that page shows its picture (scrolled away, it docks).
   public private(set) var onPage: Bool = false
   public private(set) var inSight: Bool = true
-  /// Whether the shell draws a context column now (the dock's room): set by the column's slot (`MediaDockSlot`).
+  /// Whether the shell has a visible dock slot in its context column or its corner.
   public private(set) var room: Bool = false
   /// Whether it was playing when its page let it go (covered, or scrolled away): only a video that played docks (the original's `started`).
   public private(set) var played: Bool = false
@@ -94,7 +94,7 @@ public final class MediaDock {
   /// The page of `key` may not let its video go on (a warning shown, a private video, Clips): the dock lets it go.
   public func drop(_ key: String) { if key == self.key { close() } }
 
-  /// Whether the shell draws a context column for the dock: without one, a video away from its page pauses.
+  /// Whether the shell can display the dock. Without a slot, a video away from its page pauses.
   public func setRoom(_ on: Bool) {
     if room == on { return }
     room = on
@@ -131,20 +131,22 @@ public final class MediaDock {
   }
 }
 
-/// The dock's place in the shell's context column: its last item, held at the window's foot while the column runs past it (sticky), and
-/// empty (no room taken) while nothing is docked. It says whether the column is drawn, which is the dock's room.
+/// The dock lives at the foot of the context column or in the shell’s corner. An empty slot takes no height.
 struct MediaDockSlot: View {
+  var cornerRoom: Double = 0.0
   private let dock = MediaDock.shared
   private let viewport = Viewport.shared
 
   var body: some View {
     VStack(spacing: .none) {
-      if dock.docked(), let player = dock.player { MediaDockView(dock: dock, player: player) }
+      if dock.docked(), let player = dock.player {
+        MediaDockView(dock: dock, player: player).padding(.bottom, cornerRoom)
+      }
     }
     .frame(width: .full)
     .sticky(.bottom)
     .id("app-shell-media-dock")
-    // The column is drawn (and the window wide enough to show it): the dock has room; gone, it has none.
+    // The host reports its own visibility, independently of which route is in front.
     .task(id: viewport.wide) { dock.setRoom(viewport.wide) }
     .onDisappear { dock.setRoom(false) }
   }

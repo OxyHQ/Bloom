@@ -5,7 +5,7 @@
 
 import { installRoutes, m$title, mount, ScrollView, Text, VStack } from '../index';
 import { navigationBack, navigationPush, navigationRoot } from '../navigator';
-import { MOVED, resetScrollPlaces, scrollPlaces } from '../scroll-restoration';
+import { keepPlace, MOVED, resetScrollPlaces, scrollPlaces } from '../scroll-restoration';
 import { traversed } from './traversal';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -717,6 +717,33 @@ describe('a stack the shell moves to another layout', () => {
     expect(box.scrollTop).toBe(340);
     style.remove();
     dispose();
+  });
+
+  it('moves the reading place once to the final host before the next frame, even with a deferred placeholder', async () => {
+    const page = documentScrolls({ max: 3000 });
+    const stack = document.createElement('div');
+    document.body.append(stack);
+    const release = keepPlace(stack);
+    try {
+      page.scrollTop = 740;
+      document.dispatchEvent(new Event('scroll'));
+      const placeholder = scroller({ max: 0 }).box;
+      placeholder.append(stack);
+      stack.dispatchEvent(new Event(MOVED));
+      const card = scroller({ max: 3000 }).box;
+      card.append(stack);
+      stack.dispatchEvent(new Event(MOVED));
+      await Promise.resolve();
+      expect(card.scrollTop).toBe(740);
+      expect(writes.filter((write) => write.box === placeholder)).toHaveLength(0);
+      // A user scroll in the new pane is never overwritten by a retry of the discarded move.
+      card.scrollTop = 860;
+      card.dispatchEvent(new Event('scroll'));
+      await frame();
+      expect(card.scrollTop).toBe(860);
+    } finally {
+      release();
+    }
   });
 
   it('says nothing when it is drawn for the first time', async () => {

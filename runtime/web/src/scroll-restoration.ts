@@ -508,11 +508,15 @@ export function keepPlace(host: HTMLElement): () => void {
     outer = { box, top: box.scrollTop };
   };
   document.addEventListener('scroll', around, { capture: true, passive: true });
+  // A deferred shell can put the same page into its placeholder and then the loaded
+  // column before the first frame. Only the final host should receive the saved place.
+  let move = 0;
   const moved = () => {
+    const mine = ++move;
     const kept = outer;
-    outer = undefined;
     let frames = 0;
     const write = () => {
+      if (mine !== move || !host.isConnected) return;
       let done = true;
       for (const box of boxesOf(host)) {
         const top = tops.get(box);
@@ -528,10 +532,13 @@ export function keepPlace(host: HTMLElement): () => void {
       }
       if (!done && frames++ < 6) requestAnimationFrame(write);
     };
-    requestAnimationFrame(write);
+    // Apply it in the same rendering turn, even if the stack moved inside an animation
+    // frame. Only content that cannot hold it yet needs to wait for the next frame.
+    queueMicrotask(write);
   };
   host.addEventListener(MOVED, moved);
   return () => {
+    move++;
     document.removeEventListener('scroll', around, { capture: true });
     host.removeEventListener(MOVED, moved);
   };

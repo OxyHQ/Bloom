@@ -110,9 +110,12 @@ public struct Button<Label: View>: View {
   private var explicitSize: Tokens.ButtonSize?
   private var explicitStyle: Tokens.ButtonStyle?
   @Environment(\.bloomControlSize) private var inheritedSize
+  @Environment(\.isInButtonGroup) private var grouped
   @Environment(\.bloomButtonStyle) private var inheritedStyle
-  /// The size it says, else the one around it (`.controlSize`), else `regular` (ADR 0015).
-  var side: Tokens.ButtonSize { explicitSize ?? Tokens.ButtonSize(rawValue: inheritedSize.rawValue).flatMap { $0 == .md ? .regular : $0 } ?? .regular }
+  /// A group owns the height of all its segments, including buttons with a compact icon preset.
+  var side: Tokens.ButtonSize {
+    BloomButtonGroupMetrics.resolvedSize(inheritedSize, grouped: grouped, explicit: explicitSize)
+  }
   var appearance: Tokens.ButtonStyle { explicitStyle ?? inheritedStyle }
   private var decorationView: AnyView?
   @Environment(\.bloomSourceDecorationVisible) private var bloomSourceDecorationVisible

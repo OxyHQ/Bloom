@@ -9,6 +9,9 @@
 // into the next one).
 
 /** Where the controls are that keep their identity from one screen to the next: the two sides of the top toolbar and the screen's bottom toolbar. */
+import { panelMotion } from './panel-layout';
+import { MOVED } from './scroll-restoration';
+import { motion } from './tokens.generated';
 import {
   flipShared,
   nameAfter,
@@ -53,7 +56,7 @@ function release(): void {
   globalThis.document?.documentElement.removeAttribute('data-bl-morphing');
 }
 
-/** Gives each part of every toolbar in the page its name, once: a name two parts claim goes to the first. */
+/** Name toolbar controls once. A name two parts claim goes to the first. */
 function nameToolbars(): void {
   const doc = globalThis.document;
   const used = new Set<string>();
@@ -112,7 +115,14 @@ const SHARED_WAIT = 300;
 function pauseLeft(before: readonly SharedEnd[], pairs: readonly [SharedEnd, SharedEnd][]): void {
   for (const old of before) {
     const video = old.video;
-    if (!video || video.paused || pairs.some(([, now]) => now.view.contains(video))) continue;
+    // A kept player belongs to the dock even when it has not moved there yet (navigator.ts's cover).
+    if (
+      !video ||
+      video.paused ||
+      video.hasAttribute('data-bl-kept') ||
+      pairs.some(([, now]) => now.view.contains(video))
+    )
+      continue;
     if (old.view.contains(video) && old.view.closest('[hidden]')) video.pause();
   }
 }
@@ -154,6 +164,7 @@ export function morph(update: () => void): void {
   }
   const doc = globalThis.document;
   const mine = ++generation;
+  const layout = panelMotion;
   release();
   nameToolbars();
   // The views the screens share (`.sharedElement`): named on the screen that leaves now, paired on the one that comes in the update.
@@ -190,10 +201,14 @@ export function morph(update: () => void): void {
             pairs = nameAfter(shared);
             styleShared(pairs, shared);
             pauseLeft(shared, pairs);
+            // A snapshot freezes the contents at one width. When a panel is
+            // moving, let the browser lay out the live page through the change.
+            if (layout !== panelMotion && !pairs.length) transition.skipTransition?.();
           }
           done();
         };
-        queueMicrotask(settle);
+        // A panel declaration is resolved after its screen has joined the row.
+        queueMicrotask(() => queueMicrotask(settle));
       }),
   );
   // A later change has taken the names over: it releases them itself.
@@ -208,4 +223,44 @@ export function morph(update: () => void): void {
     () => {},
   );
   transition.finished.then(finish, finish);
+}
+
+/**
+ * Switching mode moves the same stack between a normal row and the fixed
+ * column of a Deck. Use their declared widths, leaving the vertical scroll
+ * host and the document's reading place alone.
+ */
+export function keepPanelFrame(stack: HTMLElement): () => void {
+  let current: HTMLElement | null = null;
+  let live = true;
+  const width = (pane: HTMLElement) => pane.style.getPropertyValue('--bl-pw') || pane.style.width;
+  const frame = (size: string) => ({ flexBasis: size, maxWidth: size });
+  const settle = () => {
+    if (!live || !stack.isConnected) return;
+    const next = stack.closest<HTMLElement>(
+      '[data-bl-id="app-shell-main"], .bl-deck-panel[data-deck-fixed]',
+    );
+    if (next === current) return;
+    const previous = current;
+    current = next;
+    if (!next || !previous || !next.animate || reducedMotion()) return;
+    const start = width(previous);
+    const end = width(next);
+    const timing = { ...motion.expand, fill: 'backwards' as const };
+    if (start && end && start !== end) next.animate([frame(start), frame(end)], timing);
+    const peers = next.parentElement?.querySelectorAll<HTMLElement>(
+      ':scope > .bl-deck-panel:not([data-deck-fixed]), :scope > [data-bl-id="app-shell-context-column"]',
+    );
+    for (const peer of peers ?? []) {
+      const size = width(peer);
+      if (size) peer.animate([frame('0px'), frame(size)], timing);
+    }
+  };
+  const moved = () => queueMicrotask(settle);
+  moved();
+  stack.addEventListener(MOVED, moved);
+  return () => {
+    live = false;
+    stack.removeEventListener(MOVED, moved);
+  };
 }

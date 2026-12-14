@@ -1220,6 +1220,12 @@ internal val LocalBottomToolbarSearchControls = staticCompositionLocalOf { false
 /** Whether the views drawn are in a button group (one capsule: each button its segment). */
 internal val LocalButtonGroup = staticCompositionLocalOf { false }
 
+/** A surrounding stack's control size. A group can set its own for its whole island. */
+val LocalBloomControlSize = staticCompositionLocalOf<ControlSize?> { null }
+
+internal val inheritedButtonSize: ButtonSize
+  @Composable get() = LocalBloomControlSize.current?.let { ButtonSize.valueOf(it.name) } ?: ButtonSize.regular
+
 /**
  * The control size where a toolbar button stands, the one height of a button alone and of a group's island (`docs/toolbar-contract.md` §7):
  * the regular Button's ([buttonRung]: 44 on a touch screen, as the web's `--bl-control-regular` under touch and iOS's), so a group
@@ -1228,7 +1234,8 @@ internal val LocalButtonGroup = staticCompositionLocalOf { false }
  * exactly that high around its buttons, with no room of its own.
  */
 internal val chromeControl: Dp
-  @Composable get() = if (LocalBottomToolbarSearchControls.current) Space._36 else buttonRung(ButtonSize.regular).first
+  @Composable get() = if (!LocalTopToolbarControls.current && !LocalBottomToolbarSearchControls.current && LocalBloomControlSize.current != null) buttonRung(inheritedButtonSize).first
+    else if (LocalBottomToolbarSearchControls.current) Space._36 else buttonRung(ButtonSize.regular).first
 
 /**
  * Bloom's `TopToolbar`, its `floating` presentation: one row 6 below the screen's top (the status
@@ -1872,12 +1879,15 @@ fun BottomToolbar(
  * that high, so a group of one is the button alone.
  */
 @Composable @androidx.compose.ui.UiComposable
-fun ButtonGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  Row(
-    modifier.height(chromeControl).bloomGlass(GlassValue.regular),
-    verticalAlignment = Alignment.CenterVertically,
+fun ButtonGroup(modifier: Modifier = Modifier, size: ControlSize? = null, content: @Composable () -> Unit) {
+  CompositionLocalProvider(
+    LocalBloomControlSize provides (size ?: LocalBloomControlSize.current),
+    LocalButtonGroup provides true,
   ) {
-    CompositionLocalProvider(LocalButtonGroup provides true) {
+    Row(
+      modifier.height(chromeControl).bloomGlass(GlassValue.regular),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
       GroupSegments(content)
     }
   }
@@ -1937,7 +1947,7 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
       if (decoration != null) ButtonDecoration(Modifier, decoration)
       CompositionLocalProvider(
         LocalForeground provides Colors.foreground,
-        LocalIconSize provides 20.dp,
+        LocalIconSize provides iconButtonGlyph(inheritedButtonSize),
         LocalLabelType provides (Font.lg to FontWeight.Medium),
       ) {
         // `.badge("HD")`: a few words over the glyph's top trailing corner (the DOM's `.bl-button-badge`), out of the layout.

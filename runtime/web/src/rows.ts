@@ -49,7 +49,7 @@ export function GroupedSectionIcon(glyph: Value<string>): BloomElement {
 // ---- ButtonGroup ------------------------------------------------------------------------------------
 
 /** A Button's sizes (ADR 0015: `compact`, `regular`, `large`; the older rungs still drawn) and `floating`, the floating chrome's (`regular`). */
-const GROUP_SIZES = ['compact', 'regular', 'large', 'xs', 'sm', 'md', 'lg', 'floating'];
+const GROUP_SIZES = ['compact', 'regular', 'large', 'xs', 'sm', 'md', 'lg', 'xl', 'floating'];
 
 /**
  * `ButtonGroup { … }`: Bloom's `Button.Group`, Buttons side by side on one island of glass, a hairline between them. It only arranges:
@@ -67,15 +67,19 @@ export function ButtonGroup(...children: Child[]): BloomElement {
   e.$painted = true;
   insert(e, children);
   const setSize = variant(e, 'bl-group-', 'regular');
-  return own(e, {
-    axis: (v: Value<string>) =>
-      bind(v, (axis) => e.classList.toggle('bl-group-vertical', axis === 'vertical')),
-    dividers: (v: Value<boolean> = true) =>
-      bind(v, (on) => e.classList.toggle('bl-group-flush', !on)),
-    separated: (v: Value<boolean> = true) =>
-      bind(v, (on) => e.classList.toggle('bl-group-separated', !!on)),
-    size: (v: Value<string>) => bind(v, (s) => setSize(GROUP_SIZES.includes(s) ? s : 'regular')),
-  });
+  return own(
+    e,
+    {
+      axis: (v: Value<string>) =>
+        bind(v, (axis) => e.classList.toggle('bl-group-vertical', axis === 'vertical')),
+      dividers: (v: Value<boolean> = true) =>
+        bind(v, (on) => e.classList.toggle('bl-group-flush', !on)),
+      separated: (v: Value<boolean> = true) =>
+        bind(v, (on) => e.classList.toggle('bl-group-separated', !!on)),
+      size: (v: Value<string>) => bind(v, (s) => setSize(GROUP_SIZES.includes(s) ? s : 'regular')),
+    },
+    'buttonGroup',
+  );
 }
 
 // ---- ListItem ---------------------------------------------------------------------------------------

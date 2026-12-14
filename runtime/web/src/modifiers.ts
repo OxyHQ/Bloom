@@ -59,6 +59,7 @@ import { keyboardShortcut } from './shortcuts';
 import { focusedBinding, type FocusBinding } from './focus';
 import { drawConcentric, recordCornerRadii, recordCorners, recordEdges } from './concentric';
 import { boundedHost, childrenChanged, styleChanged } from './marks';
+import { panelRow, requestPanel } from './panel-layout';
 import { refusedLink } from './open-url';
 import { followAppLink } from './navigation';
 
@@ -1977,6 +1978,7 @@ export function m$id<N extends Node>(node: N, key: unknown): N {
     if (id != null) node.dataset.blId = String(id);
     // The shell's bounded host: its pane scrolls the screens, not the window (`marks.ts`, `nodes.css`'s hosts).
     if (id === 'app-shell-bounded') boundedHost();
+    if (id === 'app-shell-row' || id === 'app-shell-split') panelRow(node);
   }
   return node;
 }
@@ -2210,10 +2212,11 @@ export function m$imageSeed(node: Node, url: Value<string | null | undefined>): 
  * theme), so the view is drawn in it on its first frame with no solving on the page; an array gives each palette it holds. Anything that
  * is no palette (none) changes nothing.
  */
-export function m$colorPalette(node: Node, palette: Value<unknown>): BloomElement {
-  const e = element(node);
+export function m$colorPalette<T extends Node>(node: T, palette: Value<unknown>): T {
+  // A palette registers colours without styling a box. Keep a lazy view's region
+  // intact, so a bounded row still fills its parent when the view arrives.
   bind(palette, (value) => givePalette(value));
-  return e;
+  return node;
 }
 
 /** `.secondarySeed("#rrggbb")`: the secondary accent family is this colour, not the engine's rotation of the seed. */
@@ -2237,6 +2240,13 @@ export function m$colorVariant(
 /** `.contrast(0.5)`: the engine's contrast level, -1 (low) to 1 (high). */
 export function m$contrast(node: Node, level: Value<number | null | undefined>): BloomElement {
   return recipePart(node, 'contrast', level);
+}
+
+/** `.expandedPanel(.main)`: the front screen's request, scoped to its own row. */
+export function m$expandedPanel(node: Node, panel: Value<string>): BloomElement {
+  const view = element(node);
+  requestPanel(view, panel);
+  return view;
 }
 
 /**

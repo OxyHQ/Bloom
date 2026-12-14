@@ -2161,7 +2161,7 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
 fun Button(
   label: String,
   onPress: (() -> Unit)? = null,
-  size: ButtonSize = ButtonSize.regular,
+  size: ButtonSize = inheritedButtonSize,
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
   loading: Boolean = false,
@@ -2223,7 +2223,7 @@ internal val LocalButtonGap = staticCompositionLocalOf { 2.dp }
 fun Button(
   content: @Composable () -> Unit,
   onPress: (() -> Unit)? = null,
-  size: ButtonSize = ButtonSize.regular,
+  size: ButtonSize = inheritedButtonSize,
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
   // `.foreground(c)`: the label's colour over the style's.
@@ -2443,7 +2443,7 @@ internal fun ButtonDecoration(modifier: Modifier, content: @Composable () -> Uni
 }
 
 /** An icon button's glyph, Bloom's `ICON_BUTTON_ICON_SIZE`: 16 compact, 20 regular, 24 large (14, 16, 20, 20 and 24 on the older rungs). */
-private fun iconButtonGlyph(size: ButtonSize) = when (size) {
+internal fun iconButtonGlyph(size: ButtonSize) = when (size) {
   ButtonSize.xs -> 14.dp
   ButtonSize.compact, ButtonSize.sm -> 16.dp
   ButtonSize.regular, ButtonSize.md, ButtonSize.lg -> 20.dp

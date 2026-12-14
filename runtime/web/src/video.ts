@@ -782,11 +782,11 @@ export function videoPlay(model: VideoModel, preview = false): void {
   followPage();
   const lease = leaseOf(model);
   lease.wantsPlay = true;
-  lease.played = true;
-  lease.preview = preview;
+  lease.preview = preview && !lease.kept;
   // A warm player that was putting its first frame on screen plays on from there.
   lease.priming?.();
   const player = acquire(lease);
+  lease.played = true;
   player.muted = videoSilentBeside(lease);
   // Started with its sound, it holds the app's audio session: the source that held it yields (a kept player is superseded; a muted loop,
   // a feed's preview, takes nothing).
@@ -869,6 +869,60 @@ function holder(lease: Lease): (() => void) | undefined {
   let last: (() => void) | undefined;
   for (const view of lease.views) last = view;
   return last;
+}
+
+/** Keep the decoder running when a page gives its player to the dock or takes it back. */
+function placeVideo(
+  lease: Lease,
+  view: HTMLElement,
+  video: HTMLVideoElement,
+  before: Node,
+  draw: () => void,
+): void {
+  const player = lease.player;
+  if (!lease.kept || !lease.played || !player) {
+    view.insertBefore(video, before);
+    return;
+  }
+  const current = () => lease.player === player && holder(lease) === draw;
+  const moving = typeof view.moveBefore === 'function';
+  const playing =
+    lease.wantsPlay &&
+    !video.ended &&
+    (player.playing || lease.model.isPlaying || !video.isConnected);
+  const place = () => {
+    if (!current()) return;
+    if (
+      moving &&
+      view.isConnected &&
+      video.isConnected &&
+      view.ownerDocument === video.ownerDocument
+    ) {
+      view.moveBefore(video, before);
+      return;
+    }
+    // insertBefore removes the element briefly. Some browsers pause it as a result, even after insertion.
+    view.insertBefore(video, before);
+    if (!playing) return;
+    const resume = () => {
+      if (
+        current() &&
+        lease.kept &&
+        lease.wantsPlay &&
+        video.paused &&
+        !video.ended &&
+        video.isConnected &&
+        video.parentElement === view &&
+        !video.ownerDocument.hidden
+      )
+        videoPlay(lease.model);
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resume);
+    else setTimeout(resume, 0);
+  };
+  // A view is built before it is inserted. Wait for this render so both ends can participate in a state-preserving move.
+  if (moving && video.isConnected && !view.isConnected) queueMicrotask(place);
+  else place();
 }
 
 /** Where a kept element was last seen on screen before its screen was covered (`VIDEO_COVER`). */
@@ -1187,8 +1241,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       element.controls = nativeControls;
       element.disablePictureInPicture = !pip;
       setAutoPip(element);
-      // Moved in one step (never left out of the page), so a playing element plays on: the same decoder, its position and its buffer.
-      e.insertBefore(element, image);
+      placeVideo(leaseOf(model), e, element, image, draw);
       if (from) handOver(e, from);
       giveCaptions(element);
       element.textTracks?.addEventListener?.('change', captionsChanged);
@@ -1309,7 +1362,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       // video before's, and an autoplaying video on screen plays the new one at once.
       if (swapped) {
         held = false;
-        if (autoplaying && onScreen) videoPlay(next);
+        if (autoplaying && onScreen) videoPlay(next, true);
       }
       swapped = true;
       onCleanup(() => {

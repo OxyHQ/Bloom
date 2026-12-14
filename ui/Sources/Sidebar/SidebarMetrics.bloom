@@ -16,6 +16,8 @@ public enum SidebarSize {
 public enum SidebarAlignment {
   case start
   case center
+  /// Pin the logo above the controls. Collapsed controls and destinations share a square centred on the primary action.
+  case top
 }
 
 /// How the sidebar's modes are drawn (`modesPresentation`): the segmented control, or one icon button that toggles between two.
@@ -92,10 +94,15 @@ public struct SidebarGeometry {
   public let collapsedLane: Double
   /// The collapsed panel's width: the lane plus the panel's inset on both sides (no border: a `plain` surface).
   public let collapsedWidth: Double
+  /// In the top arrangement the row keeps its square even when the primary action makes the lane wider.
+  public var collapsedSquare: Double? = none
+  public var collapsedRowInset: Double = 0.0
 }
 
 /// The lane is shared by every collapsed control, independently of row height (`resolveSidebarGeometry`, for a `plain` surface: no border).
-public func sidebarGeometry(_ metrics: SidebarMetrics, hasAction: Bool, hasTree: Bool = false) -> SidebarGeometry {
+public func sidebarGeometry(
+  _ metrics: SidebarMetrics, hasAction: Bool, hasTree: Bool = false, contentAlignment: SidebarAlignment = .start,
+) -> SidebarGeometry {
   let inset: Double = hasTree ? 0.0 : 2.0
   let lane = max(metrics.rowSquare, hasAction ? SIDEBAR_ACTION_DIAMETER : 0.0)
   return SidebarGeometry(
@@ -103,6 +110,8 @@ public func sidebarGeometry(_ metrics: SidebarMetrics, hasAction: Bool, hasTree:
     expandedLane: metrics.rowSquare + inset * 2.0,
     collapsedLane: lane,
     collapsedWidth: lane + metrics.collapsedPaddingX * 2.0,
+    collapsedSquare: contentAlignment == .top ? metrics.rowSquare : none,
+    collapsedRowInset: contentAlignment == .top ? (lane - metrics.rowSquare) / 2.0 : 0.0,
   )
 }
 
