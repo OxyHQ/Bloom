@@ -2,6 +2,7 @@
 package: '@oxy.so/bloom-language'
 bump: minor
 section: Added
+existing: unchanged
 ---
 
 - `watchScreenFocus(fn, initial)`: the focus of the screen the current view is drawn in, watched until the returned end, for

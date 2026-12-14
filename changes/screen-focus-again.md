@@ -2,6 +2,7 @@
 package: '@oxy.so/bloom-language-compiler'
 bump: minor
 section: Added
+existing: unchanged
 ---
 
 - `.onScreenFocus(initial: false) { }`: a screen that became visible again. The body runs each time the screen is in front
