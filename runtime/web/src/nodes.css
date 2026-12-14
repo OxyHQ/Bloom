@@ -193,6 +193,13 @@
   font-size: var(--bl-text-size, 13px);
   line-height: var(--bl-text-leading, var(--bl-type-leading, normal));
 }
+/* A heading text's words in the page's own heading element (`.headingLevel`, `outlineHeading`): nothing of it drawn. */
+.bl-text-heading {
+  display: inline;
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}
 /* `RawText`: React Native's own text, in react-native-web's face, with no Bloom family. */
 .bl-raw {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;

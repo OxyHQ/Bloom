@@ -602,6 +602,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-text,.bl-raw{text-align:start}
 :is(.bl-text,.bl-raw) .bl-text,:is(.bl-text,.bl-raw) .bl-raw{text-align:inherit;white-space:inherit;overflow-wrap:inherit}
 .bl-text{font-size:var(--bl-text-size, 13px);line-height:var(--bl-text-leading, var(--bl-type-leading, normal))}
+.bl-text-heading{display:inline;margin:0;font:inherit;letter-spacing:inherit}
 .bl-raw{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 .bl-pressable{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .bl-hidden{display:none!important}

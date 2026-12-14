@@ -34,7 +34,7 @@ import { imageSeed, knownImageSeed } from './image-seed';
 import type { BloomElement, DialogAnchor } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
 import { disable, ownCall, stopInherited } from './environment';
-import { $r, $v, effect, isGetter, onCleanup, type Value } from './reactive';
+import { $r, $v, context, effect, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import {
   claimColour,
@@ -2274,9 +2274,40 @@ function warnUnused(name: string, e: BloomElement): void {
   console.warn(`Bloom DOM: .${name}() does nothing on this node (${kind})`);
 }
 
+/** The page's heading elements by level, `h1` first. */
+const HEADING_TAGS = [
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+] as const satisfies readonly (keyof HTMLElementTagNameMap)[];
+
+/**
+ * A text that is a heading has its words in the page's own `<h1>` to `<h6>` too (`.bl-text-heading`, which draws nothing), where the
+ * view is under `.environment(headingElements, true)`: the document's outline is its tags, which a search engine reads where it reads
+ * no role. The text keeps the heading's role, so assistive technology is told of one heading (the element is presentation). Anywhere
+ * else a heading text is the role alone, as it was.
+ */
+function outlineHeading(e: BloomElement, level: number | null | undefined): void {
+  if (!e.classList.contains('bl-text')) return;
+  if (!$v(context()?.env?.get('headingElements') as Value<boolean | undefined>)) return;
+  const held = e.querySelector(':scope > .bl-text-heading');
+  if (held) held.replaceWith(...held.childNodes);
+  if (level == null) return;
+  const heading = el(
+    HEADING_TAGS[Math.min(6, Math.max(1, Math.round(level))) - 1]!,
+    'bl-text-heading',
+  );
+  heading.setAttribute('role', 'presentation');
+  heading.append(...e.childNodes);
+  e.appendChild(heading);
+}
+
 /**
  * `.headingLevel(2)`: what level of heading the view is for assistive technology, and nothing it draws (Compose's
- * `semantics { heading() }`, SwiftUI's `.accessibilityHeading(.h2)`). A node with a heading of its own takes it (a top
+ * `semantics { heading() }`, SwiftUI's `.accessibilityHeading(.h2)`; a text is the page's `<h2>` too under `headingElements`, `outlineHeading`). A node with a heading of its own takes it (a top
  * toolbar's title), a screen gives it to its top toolbar, and any other view is the heading (`role="heading"`,
  * `aria-level`); `none` takes it off.
  */
@@ -2288,6 +2319,7 @@ export function m$headingLevel(node: Node, level: Value<number | null | undefine
     : null;
   if (topToolbar && ownCall(topToolbar, 'headingLevel', [level])) return e;
   bind(level, (n) => {
+    outlineHeading(e, n);
     if (n == null) {
       e.removeAttribute('aria-level');
       if (e.getAttribute('role') === 'heading') e.removeAttribute('role');

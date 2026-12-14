@@ -469,3 +469,13 @@ public func openInNewPanel<R>(_ route: R) -> Bool { navigationOpenPanel(route) }
 public func NavigationPanel(id: String, active: (() -> Bool)? = none, source: String? = none, state: (() -> NavigationHistory?)? = none, onChange: ((NavigationHistory) -> Unit)? = none, openPanel: ((String) -> Unit)? = none, scroll: (() -> [String: [Int]]?)? = none, onScroll: (([String: [Int]]) -> Unit)? = none, content: () -> View) -> View {
   navigationPanel(id, active, source, state, onChange, openPanel, scroll, onScroll, content)
 }
+
+/// Whether the headings drawn under a view are the page's own `<h1>` to `<h6>` too, on the web (`@Environment(\.headingElements)`): a text
+/// with `.headingLevel(n)` has its words in that element, which draws nothing and is announced once, for the outline a search engine
+/// reads. Off by default: a heading is its role alone, as it always was. Native apps have no page, so it changes nothing there.
+///
+///     VStack { Text(title).headingLevel(1) }.environment(headingElements, true)
+public let headingElements = EnvironmentKey(
+  "headingElements",
+  default: false,
+)

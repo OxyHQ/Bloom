@@ -2,7 +2,18 @@
 // `.headingLevel(n)` on any view is a heading for assistive technology and nothing it draws, and a modifier a node does not
 // take warns once for its kind, never once a build: a view built again and again cannot flood the console.
 
-import { $r, $signal, m$count, m$headingLevel, mount, Text, TopToolbar, VStack } from '../index';
+import {
+  $provide,
+  $r,
+  $signal,
+  defineEnvironment,
+  m$count,
+  m$headingLevel,
+  mount,
+  Text,
+  TopToolbar,
+  VStack,
+} from '../index';
 
 function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void } {
   const host = document.createElement('div');
@@ -27,8 +38,28 @@ describe('.headingLevel', () => {
     expect(text.getAttribute('role')).toBe('heading');
     expect(text.getAttribute('aria-level')).toBe('2');
     expect(text.getAttribute('style') ?? '').toBe('');
+    // A role alone, unless the app asks for the page's own elements (below).
+    expect(text.innerHTML).toBe('Clips');
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+    dispose();
+  });
+
+  it("draws the page's own element too under headingElements, and keeps it as its words and level change", async () => {
+    const [words, setWords] = $signal('Home');
+    const [level, setLevel] = $signal<number | undefined>(1);
+    const { host, dispose } = mounted(() =>
+      $provide([[defineEnvironment('headingElements', false), true]], () =>
+        m$headingLevel(Text($r(words)), $r(level)),
+      ),
+    );
+    const text = host.querySelector('.bl-text') as HTMLElement;
+    setWords('Inicio');
+    await flush();
+    expect(text.innerHTML).toBe('<h1 class="bl-text-heading" role="presentation">Inicio</h1>');
+    setLevel(undefined);
+    await flush();
+    expect(text.innerHTML).toBe('Inicio');
     dispose();
   });
 

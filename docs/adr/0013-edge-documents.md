@@ -199,7 +199,9 @@ pushed screen's chunks were asked for only once the entry ran; and at the first 
   owner saw a simplified, SEO version of Mention before the app, which breaks the experience. Withdrawn: the Worker asks for no
   frame to show, puts the origin's `body` in `<div data-bloom-origin-frame>` and hides it from every browser that runs scripts
   (a `<noscript>` style shows it to one that runs none), whatever the parts or the origin's own style say. The only first paint a
-  reader gets is the app's own.
+  reader gets is the app's own. A screen may draw what the frame says, in the app (Mention's signed-out Home, 2026-12-14): `Browser.servedLanguage`
+  is the language the frame was written in, `Browser.remembersSignedIn` holds it back for a returning reader while the session
+  is read, and `Browser.removeServedFrame()` takes the hidden copy out, so the page holds its words once.
 - **The strings come with the chunks that show them.** A key is a literal of the compiled code, so the build reads each chunk's literals and
   the pieces of the keys it builds (`dom/strings.rs`): the first load's file per locale has the keys the shell names or builds and every
   key no chunk names (never a missing string); each other chunk has a part per locale, which it waits for before it runs (`await

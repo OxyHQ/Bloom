@@ -14,6 +14,10 @@ import {
   pageClearFragment,
   pageFragment,
   pageOrigin,
+  pageRemembersSignedIn,
+  pageRemoveServedFrame,
+  pageServedLanguage,
+  pageSignedIn,
   popupClose,
   popupIsClosed,
   popupNavigate,
@@ -357,5 +361,40 @@ describe('SecureRandom', () => {
     } finally {
       if (saved) Object.defineProperty(globalThis, 'crypto', saved);
     }
+  });
+});
+
+describe("Browser's reads of a served page on the web", () => {
+  afterEach(() => {
+    delete (globalThis as { localStorage?: unknown }).localStorage;
+    delete (globalThis as { document?: unknown }).document;
+  });
+
+  it("reads the remembered sign-in and the server's language, and takes its frame out", () => {
+    const attributes = new Map<string, string>([['lang', 'es']]);
+    const remove = jest.fn();
+    Object.assign(globalThis, {
+      localStorage: fakeLocalStorage(),
+      document: {
+        documentElement: {
+          getAttribute: (name: string) => attributes.get(name) ?? null,
+          setAttribute: (name: string, value: string) => attributes.set(name, value),
+          removeAttribute: (name: string) => attributes.delete(name),
+        },
+        querySelector: () => ({ remove }),
+      },
+    });
+
+    expect(pageRemembersSignedIn()).toBe(false);
+    pageSignedIn(true);
+    expect(pageRemembersSignedIn()).toBe(true);
+
+    // A `lang` the server did not mark is the app's own.
+    expect(pageServedLanguage()).toBeUndefined();
+    attributes.set('data-bloom-lang', 'server');
+    expect(pageServedLanguage()).toBe('es');
+
+    pageRemoveServedFrame();
+    expect(remove).toHaveBeenCalledTimes(1);
   });
 });
