@@ -2161,14 +2161,12 @@ extension Glyph {
   public static var sendArrowFill: Glyph { .sendArrow }
   /// `GlyphMetaFbSend`.
   public static var sendArrowLine: Glyph { .sendArrow }
-  /// `GlyphRemixSendPlane`.
-  public static let sendPlane = Glyph(
-    name: "GlyphRemixSendPlane", paths: ["M21.73 2.96l-5.46 19.08c-.15.53-.47.56-.71.07l-4.56-9.11l-9.08-3.63c-.51-.2-.5-.51.04-.69l19.08-6.36c.53-.18.83.12.69.64zM19.04 5.1l-12.23 4.07l5.64 2.26l3.04 6.08l3.55-12.41z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
-  /// `GlyphRemixSendPlaneFill`.
-  public static let sendPlaneFill = Glyph(
-    name: "GlyphRemixSendPlaneFill", paths: ["M1.95 9.32c-.53-.18-.53-.46.01-.64l19.08-6.36c.53-.18.83.12.69.64l-5.46 19.08c-.15.53-.45.55-.68.05l-3.59-8.09l6-8l-8 6l-8.05-2.68z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
-  /// `GlyphRemixSendPlane`.
-  public static var sendPlaneLine: Glyph { .sendPlane }
+  /// `GlyphMetaDirectprism`.
+  public static var sendPlane: Glyph { .chat3 }
+  /// `GlyphMetaDirectprismFill`.
+  public static var sendPlaneFill: Glyph { .chat3Fill }
+  /// `GlyphMetaDirectprism`.
+  public static var sendPlaneLine: Glyph { .chat3 }
   /// `GlyphDns`.
   public static let server = Glyph(
     name: "GlyphDns", paths: ["M7.5 6q-.625 0-1.0625.4375T6 7.5q0 .625.4375 1.0625T7.5 9q.625 0 1.0625-.4375T9 7.5q0-.625-.4375-1.0625T7.5 6Zm0 10q-.625 0-1.0625.4375T6 17.5q0 .625.4375 1.0625T7.5 19q.625 0 1.0625-.4375T9 17.5q0-.625-.4375-1.0625T7.5 16ZM4 3h16q.425 0 .7125.2875T21 4v7q0 .425-.2875.7125T20 12H4q-.425 0-.7125-.2875T3 11v-7q0-.425.2875-.7125T4 3Zm1 2v5h14v-5H5Zm-1 8h16q.425 0 .7125.2875T21 14v7q0 .425-.2875.7125T20 22H4q-.425 0-.7125-.2875T3 21v-7q0-.425.2875-.7125T4 13Zm1 2v5h14v-5H5Zm0-10v5v-5Zm0 10v5v-5Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)

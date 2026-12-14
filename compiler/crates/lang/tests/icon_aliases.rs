@@ -83,6 +83,9 @@ fn the_post_actions_and_send_draw_distinct_glyphs() {
             assert_ne!(icon_component(a), icon_component(b), ".{a} and .{b} draw the same glyph");
         }
     }
+    // Send is the sidebar's Chat: one paper plane, one source (`chat3` is another name for `sendPlane`).
+    assert_eq!(icon_component("sendPlane"), icon_component("chat3"));
+    assert_eq!(icon_component("sendPlaneFill"), icon_component("chat3Fill"));
     for share in ["share", "share2", "shareForward"] {
         for send in ["sendPlane", "chat3"] {
             assert_ne!(icon_component(share), icon_component(send), ".{share} draws .{send}'s paper plane");

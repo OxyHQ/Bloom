@@ -7,7 +7,7 @@
 - oxy-meta/<name>.svg and <name>.fill.svg: Meta's icons from the Instagram app, used with Meta's permission (oxy-meta/NOTICE; not
   under Bloom's licence nor Apache), the primary look where they have the glyph; runtime/icons/import_svg.py reduced them to paths.
 - remix/<name>.svg and <name>.fill.svg: Remix Icon 4.5.0 (Apache-2.0, remix/LICENSE), the few glyphs Oxy's apps keep from it
-  (search, send, the fediverse, the quill), reduced to paths.
+  (search, share, the fediverse, the quill), reduced to paths.
 - oxy/<name>.svg (and <name>.fill.svg): Oxy's own drawings, for the marks no open set has (FairCoin's ⊜, the fediverse, Mention's Clips
   and Watch, live rooms, the verified badge, Mention's and Inbosh's marks).
 
