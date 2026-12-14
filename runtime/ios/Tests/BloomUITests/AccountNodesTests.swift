@@ -53,6 +53,22 @@ final class AccountNodesTests: XCTestCase {
     XCTAssertEqual(QRCodeView.side(code, moduleSize: 4), 116)
   }
 
+  /// QRCode.bloom's `dots`: a quiet zone of one module, the three finders drawn whole (no module of theirs is a dot), and the finders'
+  /// corner tokens for their radii.
+  func testDotsAreTheCodeWithAOneModuleZone() throws {
+    let code = try XCTUnwrap(QRCode.encode("hello"))
+    XCTAssertEqual(QRCodeView.side(code, moduleSize: 4, style: .dots), Double(code.size + 2) * 4)
+    XCTAssertTrue(QRCodeView.inFinder(code, row: 6, column: 6))
+    XCTAssertTrue(QRCodeView.inFinder(code, row: 0, column: code.size - 1))
+    XCTAssertTrue(QRCodeView.inFinder(code, row: code.size - 1, column: 0))
+    XCTAssertFalse(QRCodeView.inFinder(code, row: code.size - 1, column: code.size - 1))
+    XCTAssertFalse(QRCodeView.inFinder(code, row: 7, column: 7))
+    XCTAssertEqual(QRCodeView.finderCorner(4 * 2.2), 8)
+    XCTAssertEqual(QRCodeView.finderCorner(4 * 1.4), 4)
+    XCTAssertEqual(QRCodeView.finderCorner(4 * 0.8), 4)
+    XCTAssertEqual(QRCodeView.finderCorner(9 * 2.2), 20)
+  }
+
   // ---- FollowButton ----
 
   func testFollowButtonMapsOntoTheButton() {
