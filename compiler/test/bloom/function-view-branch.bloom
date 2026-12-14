@@ -1,0 +1,69 @@
+// A screen whose tab list the tab draws (a route's page), through a closure the screen hands down, as Mention's profile draws its
+// tabs (`RoutedTabs.list`, `ProfileScreen.tabList`): the list is a function whose body is an `if` on what the screen has read, and
+// what it reads is one store of every person read (`ProfileStore.users`), which a read of anyone writes (a hover card's).
+// `function-view-branch.test.ts` writes the store and reads whether the list in front is the one it was.
+
+@Observable
+public final class People {
+  public static let shared = People()
+  public private(set) var names: [String: String] = [:]
+
+  public init() {}
+
+  public func hold(_ id: String, _ name: String) {
+    var next = names
+    next[id] = name
+    names = next
+  }
+}
+
+/// A read of a person, as a hover card's read of anyone writes the store.
+public func holdPerson(_ id: String, _ name: String) {
+  People.shared.hold(id, name)
+}
+
+public struct TabLists {
+  public let list: (String) -> View
+}
+
+public let tabLists = EnvironmentKey("tabLists", default: TabLists(list: { _ in EmptyView() }))
+
+/// The tab's list (a feed): what it holds is its own while it is drawn.
+struct PersonRows: View {
+  let name: String
+  let key: String
+
+  var body: some View {
+    Text("\(key) of \(name)").testID("rows")
+  }
+}
+
+/// The routed page: the screen's list for its key.
+struct RoutedPage: View {
+  let key: String
+  @Environment(\.tabLists) private var lists
+
+  var body: some View {
+    ZStack { lists.list(key) }
+  }
+}
+
+public struct PersonScreen: View {
+  let id: String
+
+  func name() -> String? { People.shared.names[id] }
+
+  /// The list of tab `key`, or the skeleton while the person is read.
+  func tabList(_ key: String) -> View {
+    if let shown = name() {
+      PersonRows(name: shown, key: key)
+    } else {
+      Text("loading").testID("skeleton")
+    }
+  }
+
+  public var body: some View {
+    VStack { RoutedPage(key: "posts") }
+    .environment(tabLists, TabLists(list: { key in tabList(key) }))
+  }
+}

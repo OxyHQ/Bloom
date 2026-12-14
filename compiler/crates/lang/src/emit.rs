@@ -2677,6 +2677,12 @@ impl<'a> Emitter<'a> {
                 }
                 out.s("}");
                 out
+            } else if inouts.is_empty()
+                && !self.ck.js_null.contains(&f.span)
+                && let Some(branch) = self.dom_view_branch_body(f, &ret_ty)
+            {
+                // A function whose view is a branch keeps the arm it drew while its tests pick it (`$choose`).
+                branch
             } else {
                 self.block_body(&f.body.stmts, tail, None)
             }
