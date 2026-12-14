@@ -769,6 +769,12 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     inPanel: () => {
       bar.setAttribute('data-in-panel', '');
       setInPanel(true);
+      // It never draws the tabs, their companion (search, FAB) or search and its close: they leave the bar, so nothing of them is in
+      // the panel's tree (a panel's own Close is its own, one per panel).
+      rail.remove();
+      tabsCompanion.remove();
+      searching.layer.remove();
+      close.remove();
     },
     action: (content: Child) => {
       action.replaceChildren();

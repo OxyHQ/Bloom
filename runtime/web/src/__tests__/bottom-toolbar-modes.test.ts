@@ -857,6 +857,11 @@ describe('a pushed screen’s reply (a post’s detail)', () => {
     );
     await settle();
     expect(panel!.hasAttribute('data-in-panel')).toBe(true);
+    // Only the reply's pieces: no tabs, no search, no Close in the panel's tree (a Deck panel's own Close is the panel's one).
+    expect(panel!.querySelector('[role="tablist"]')).toBeNull();
+    expect(panel!.querySelector('.bl-bottom-search-field')).toBeNull();
+    expect(panel!.querySelector('.bl-bottom-close')).toBeNull();
+    expect(panel!.querySelector('.bl-bottom-companion-layer[data-for="tabs"]')).toBeNull();
     // The root asks for the tabs: the panel's bar is none (the sidebar holds the navigation there).
     expect(panel!.dataset.mode).toBe('hidden');
     expect(panel!.inert).toBe(true);
