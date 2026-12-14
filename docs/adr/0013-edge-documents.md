@@ -187,6 +187,10 @@ pushed screen's chunks were asked for only once the entry ran; and at the first 
   second: a screen's data is often several answers one after another), the tab bar's, the stack's and the page's links'
   routes are asked for, then the `import lazy` views. Each route is asked for with every chunk it imports
   (`route-chunks.<hash>.json`, named in the head), so none waits for the file that imports it. Saving data keeps only the first.
+- **A screen is opened once its code is there.** A change of screen whose screen's views have not loaded keeps the screen in front
+  (the stack `aria-busy`) until they have, at most 4 s, so the screen is drawn whole from its first frame. Drawn before its code
+  came, it was an empty box filled in a moment later, its toolbars and content jumping in under the transition: the first visit of
+  every screen after each load of mention.org (2026-12-14). A stalled link past the wait opens the screen, which draws itself in place.
 - **The page paints before its stylesheet.** Its colours, fonts and the roots' rules are in the head (`bloom-first-paint`); the
   stylesheet is asked for without holding the paint (`rel="preload"`), and the entry turns it on and draws once it has loaded. The
   display face's cuts are asked for behind the code (`fetchpriority="low"`).

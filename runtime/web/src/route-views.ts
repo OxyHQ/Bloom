@@ -6,7 +6,7 @@
 // those of the tab bar, of the stack under the screen and of the links on the page; never while the first screen is still loading, so
 // on a slow link no chunk takes the bandwidth of the screen's pictures. Each is asked for with every chunk it imports
 // (`route-chunks.<hash>.json`), so none waits for the file that imports it. A view drawn before its chunk is there draws nothing until it
-// arrives, in place. `bloom dev web` loads every module by itself and never goes through here.
+// arrives, in place; a change of screen waits for them instead (`viewsLoading`), so a screen opened is drawn whole from its first frame. `bloom dev web` loads every module by itself and never goes through here.
 //
 // The same loader is the language's `import lazy` of a view (`$lazy`): a view whose module loads when it is first drawn or
 // `preload(X)`ed, drawn inside `Deferred { X(…) } placeholder: { … }` (`$deferred`), which shows its placeholder until each lazy view it
@@ -14,7 +14,7 @@
 
 import { appAddress } from './app-address';
 import { $switch, type Node } from './core';
-import { routeKindOfHref, routesAtAddress, tabRouteKinds } from './navigator';
+import { routeKindOfHref, routesAtAddress, setRouteViewsLoading, tabRouteKinds } from './navigator';
 import { $signal } from './reactive';
 
 type View = (props: never) => Node;
@@ -164,11 +164,25 @@ export function loadRouteViews(
   table: Readonly<Record<string, readonly string[]>>,
 ): Promise<unknown> {
   byCase = table;
+  setRouteViewsLoading(viewsLoading);
   return loadViews(
     routesAtAddress()
       .slice(-1)
       .flatMap((kind) => byCase[kind] ?? []),
   );
+}
+
+/**
+ * What the route `kind`'s screen still waits for: the load of its views (asked for now, each chunk named at once), or none when they are all
+ * here. The stack opens the screen once they are (`navigator.ts`), so a screen opened before its code came is never drawn empty and filled
+ * in a moment later, its toolbars and content jumping in: the first time each screen was opened after a load (mention.org, 2026-12-14).
+ */
+function viewsLoading(kind: string): Promise<unknown> | undefined {
+  const names = byCase[kind];
+  if (!names?.some((name) => views.get(name)?.view === undefined && views.has(name)))
+    return undefined;
+  prefetchRoute(kind);
+  return loadViews(names);
 }
 
 /** The cases whose views have been asked for, and the chunks named in the page's head so far. */
@@ -215,7 +229,7 @@ export function prefetchRoute(kind: string): void {
 const strings = () =>
   (globalThis as { __bloomStrings?: (chunk: string) => Promise<void> }).__bloomStrings;
 
-/** A link pointed at, pressed or focused: the route it opens is asked for before the press ends. */
+/** A link pointed at, pressed (a press's start: `pointerdown`, `touchstart`) or focused: the route it opens is asked for before the press ends. */
 function onIntent(event: Event): void {
   const link = (event.target as Element | null)?.closest?.('a[href]');
   const href = link?.getAttribute('href');
@@ -321,7 +335,7 @@ export function preloadViews(): void {
   preloading = true;
   const doc = globalThis.document;
   if (!doc) return;
-  for (const type of ['pointerover', 'touchstart', 'focusin'])
+  for (const type of ['pointerover', 'pointerdown', 'touchstart', 'focusin'])
     doc.addEventListener(type, onIntent, { capture: true, passive: true });
   const connection = (globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)
     ?.connection;
