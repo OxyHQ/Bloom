@@ -224,8 +224,14 @@
 :focus:not(:focus-visible) {
   outline: none;
 }
+/* A disabled view takes no press, and what it holds takes none either; the view itself still takes the pointer, so a press on it is its
+   own and does nothing: a row around it does not run for it (`inner-press.ts`; under `pointer-events: none` the press fell through to
+   the row). */
 .bl-disabled {
   opacity: 0.5;
+  cursor: default;
+}
+.bl-disabled * {
   pointer-events: none;
 }
 /* Interaction states (`docs/interaction-states.mdx`): every pressable surface (a view with `.onPress`, a list row, a link's view, a
@@ -1000,11 +1006,13 @@
   --bl-icon: 24px;
 }
 /* A busy button (`.loading(true)`): its content stays, unseen, keeping the button's size, and Bloom's spinner (`spinner.ts`) takes its place in its ink,
-   at the size's glyph (14, 18, 20, 20 and 24 at `xl`; an icon-only button's own table, 16 at `sm`). Both are one cell of the button's grid. */
+   at the size's glyph (14, 18, 20, 20 and 24 at `xl`; an icon-only button's own table, 16 at `sm`). Both are one cell of the button's grid.
+   It still takes the pointer: a press on it is its own and does nothing (`m$onPress`), never the row's around it (`inner-press.ts`). Under
+   `pointer-events: none` a press on a busy Follow fell through to Search's person row and opened the profile. */
 .bl-button.bl-loading {
   display: inline-grid;
   place-items: center;
-  pointer-events: none;
+  cursor: default;
   --bl-btn-spinner: 20px;
 }
 .bl-button.bl-loading > .bl-button-label {
@@ -7663,7 +7671,9 @@ html.bl-root-chat > body {
         [role="switch"],
         [role="tab"],
         [role="option"],
-        [role="slider"]
+        [role="slider"],
+        .bl-pressable,
+        .bl-li-pressable
       ):active
   )
 ) {
@@ -8284,6 +8294,9 @@ a.bl-button[aria-disabled="true"] {
 }
 .bl-li-disabled {
   opacity: 0.5;
+  cursor: default;
+}
+.bl-li-disabled * {
   pointer-events: none;
 }
 /*end*/

@@ -62,13 +62,19 @@ public struct ListItem: View {
         BloomPressTarget(label: row, tap: press ?? {}, hold: hold)
           .modifier(BloomListItemName(name: accessibilityName ?? title))
       } else {
-        SwiftUI.Button(action: { press?() }) { row }
-          .buttonStyle(BloomListItemPress(shape: shape, fill: selected))
-          .modifier(BloomListItemName(name: accessibilityName ?? title))
+        // The row's controls (its trailing Follow, its ⋯) are presses inside the row's (`BloomPressScope`): the row's fill stays off
+        // while one is held, and a tap on one is that control's alone.
+        BloomPressScopeHost(label: row) { inner, innerHeld in
+          SwiftUI.Button(action: { press?() }) { inner }
+            .buttonStyle(BloomListItemPress(shape: shape, fill: selected, innerHeld: innerHeld))
+        }
+        .modifier(BloomListItemName(name: accessibilityName ?? title))
       }
     }
     .opacity(isDisabled ? 0.5 : 1)
     .disabled(isDisabled)
+    .bloomInertControl(isDisabled && (press != nil || hold != nil))
+    .bloomControlFrame(press != nil || hold != nil)
     .accessibilityAddTraits(isActive ? [.isSelected] : [])
   }
 
@@ -140,11 +146,14 @@ private struct BloomListItemName: ViewModifier {
 private struct BloomListItemPress<S: Shape>: ButtonStyle {
   let shape: S
   let fill: SwiftUI.Color
+  /// A control in the row is held: the press is the control's, and the row is not filled.
+  var innerHeld = false
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .background { if configuration.isPressed { shape.fill(fill) } }
+      .background { if configuration.isPressed && !innerHeld { shape.fill(fill) } }
       .contentShape(shape)
+      .modifier(BloomReportPress(pressed: configuration.isPressed))
   }
 }
 #endif

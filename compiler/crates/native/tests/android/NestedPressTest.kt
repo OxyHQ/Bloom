@@ -1,0 +1,150 @@
+package org.oxy.robolectric
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import so.oxy.bloom.std.Binding
+import so.oxy.bloom.std.BloomPlatform
+import so.oxy.bloom.ui.BloomThemeProvider
+import so.oxy.bloom.ui.Button
+import so.oxy.bloom.ui.FollowButton
+import so.oxy.bloom.ui.ListItem
+import so.oxy.bloom.ui.Text
+import so.oxy.bloom.ui.bloomOnPress
+
+/**
+ * The nested-press rule on Android: a press on a control inside a pressable row is the control's alone, busy or not, as Compose
+ * resolves nested `clickable`s (the control's consumes the touch before the row's sees it; a disabled one still keeps it from the
+ * row). Search's person row (Mention's `ProfileCard`: a list row that opens the profile, Oxy's Follow in its trailing slot) is drawn
+ * here as the compiler emits it, so a change to the runtime that lets a Follow's press reach the row fails here.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp")
+class NestedPressTest {
+  @get:Rule val compose = createEmptyComposeRule()
+
+  @Before fun installPlatform() = BloomPlatform.install(RuntimeEnvironment.getApplication())
+
+  private fun show(content: @Composable () -> Unit): ComposeView {
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    val view = ComposeView(activity)
+    activity.setContentView(view)
+    view.setContent { BloomThemeProvider { content() } }
+    compose.waitForIdle()
+    return view
+  }
+
+  private fun tap(tag: String) {
+    compose.onNodeWithTag(tag, useUnmergedTree = true).performTouchInput { down(center); advanceEventTime(60); up() }
+    compose.waitForIdle()
+  }
+
+  @Test fun followInAPersonRowFollowsAndNeverOpensTheProfileBusyOrNot() {
+    var opened = 0
+    var following by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+    show {
+      ListItem(
+        title = "Nate",
+        onPress = { opened++ },
+        trailing = {
+          FollowButton(
+            Binding({ following }, { on -> busy = true; following = on }),
+            disabled = busy,
+            loading = busy,
+            modifier = Modifier.testTag("follow"),
+          )
+        },
+        modifier = Modifier.testTag("row"),
+      )
+    }
+    tap("follow")
+    assertEquals(true, following)
+    assertEquals(0, opened)
+    // Busy (the follow in flight, or the status still read): the press is still Follow's, which does nothing with it.
+    tap("follow")
+    assertEquals(true, following)
+    assertEquals(0, opened)
+    busy = false
+    compose.waitForIdle()
+    tap("follow")
+    assertEquals(false, following)
+    assertEquals(0, opened)
+    // The row's own content still opens the profile.
+    compose.onNodeWithTag("row").performTouchInput { down(centerLeft.copy(x = 20f)); advanceEventTime(60); up() }
+    compose.waitForIdle()
+    assertEquals(1, opened)
+  }
+
+  /** Follow's pill is 28 high; Compose widens its target to 48, so a finger just off the pill still follows, never opens the row. */
+  @Test fun aTapJustOffFollowsPillIsStillFollows() {
+    var opened = 0
+    var following by mutableStateOf(false)
+    show {
+      ListItem(
+        title = "Nate",
+        onPress = { opened++ },
+        trailing = { FollowButton(Binding({ following }, { on -> following = on }), modifier = Modifier.testTag("follow")) },
+      )
+    }
+    compose.onNodeWithTag("follow", useUnmergedTree = true).performTouchInput {
+      down(androidx.compose.ui.geometry.Offset(width / 2f, -8f * density)); advanceEventTime(60); up()
+    }
+    compose.waitForIdle()
+    assertEquals(true, following)
+    assertEquals(0, opened)
+  }
+
+  @Test fun aDisabledButtonInAPressableRowTakesThePressAndTheRowDoesNotRun() {
+    var row = 0
+    var inner = 0
+    show {
+      Row(Modifier.bloomOnPress({ row++ }, onLongPress = { row += 100 }).testTag("card")) {
+        Box(Modifier.width(120.dp)) { Text("A post") }
+        Button(label = "Like", onPress = { inner++ }, disabled = true, modifier = Modifier.testTag("like"))
+      }
+    }
+    tap("like")
+    compose.onNodeWithTag("like", useUnmergedTree = true).performTouchInput { down(center); advanceEventTime(900); up() }
+    compose.waitForIdle()
+    assertEquals(0, inner)
+    assertEquals(0, row)
+  }
+
+  @Test fun anEnabledButtonInAPressableRowPressesAloneAndTheRowRunsForItsOwnContent() {
+    var row = 0
+    var liked = 0
+    show {
+      Row(Modifier.bloomOnPress({ row++ }).testTag("card")) {
+        Box(Modifier.width(120.dp).testTag("body")) { Text("A post") }
+        Button(label = "Like", onPress = { liked++ }, modifier = Modifier.testTag("like"))
+      }
+    }
+    tap("like")
+    tap("like")
+    assertEquals(2, liked)
+    assertEquals(0, row)
+    tap("body")
+    assertEquals(1, row)
+  }
+}

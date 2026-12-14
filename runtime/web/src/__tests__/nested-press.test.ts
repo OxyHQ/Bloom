@@ -14,6 +14,8 @@ import {
   ListItem,
   Menu,
   m$link,
+  m$loading,
+  m$onLongPress,
   m$active,
   m$count,
   m$onDoubleTap,
@@ -24,6 +26,8 @@ import {
   Text,
   VStack,
 } from '../index';
+import { navigationLink, navigationRoot } from '../navigator';
+import { installRoutes } from '../index';
 
 let dispose: (() => void) | undefined;
 let host: HTMLElement;
@@ -149,7 +153,7 @@ describe('a control inside a pressable row', () => {
     expect(row).toHaveBeenCalledTimes(3);
   });
 
-  it('a disabled control is no control: the press is the row’s, as Compose passes it on', () => {
+  it('a disabled control is still the control: it takes the press and does nothing, and the row does not run', () => {
     const row = jest.fn();
     const view = draw(() =>
       m$onPress(HStack(Text('Row'), m$role(VStack(Text('x')), 'button')), row),
@@ -159,7 +163,8 @@ describe('a control inside a pressable row', () => {
     )!;
     inner.setAttribute('aria-disabled', 'true');
     mouse(inner);
-    expect(row).toHaveBeenCalledTimes(1);
+    touch(inner);
+    expect(row).not.toHaveBeenCalled();
   });
 
   it('a linked row neither opens its link nor presses for its ⋯, and opens for its own content', () => {
@@ -328,5 +333,168 @@ describe("a post row's actions", () => {
     mouse(body);
     touch(body);
     expect(row).toHaveBeenCalledTimes(2);
+  });
+});
+
+/**
+ * A person's row in Mention's Search (`ProfileCard`): a list row that opens the profile, with Oxy's Follow (`OxyFollowButton`) in its
+ * trailing slot. Follow is busy (disabled, its spinner on) while its status is read and while a follow is sent; a press on it turned it
+ * busy before the row heard the click, and the row took the click for its own and opened the profile.
+ */
+function personRow(row: () => void, known = true) {
+  const [following, setFollowing] = $signal(false);
+  const [busy, setBusy] = $signal(!known);
+  const view = draw(() =>
+    m$onPress(
+      m$trailing(
+        ListItem('Nate'),
+        m$loading(
+          FollowButton(
+            [
+              following,
+              (on: boolean) => {
+                // `OxyFollows.toggle`: pending at once, the follow written at once.
+                setBusy(true);
+                setFollowing(on);
+              },
+            ],
+            () => ({ label: 'Follow', followingLabel: 'Following', disabled: busy() }),
+          ),
+          busy,
+        ),
+      ),
+      row,
+    ),
+  );
+  const follow = view.querySelector<HTMLButtonElement>('button.bl-follow-button')!;
+  return { view, follow, following, setBusy };
+}
+
+describe("a person's row in Search: Follow never opens the profile", () => {
+  it('a press on Follow follows, turns it busy under the press, and the row never runs, by pointer, finger and keyboard', async () => {
+    for (const press of [mouse, touch]) {
+      const row = jest.fn();
+      const { follow, following } = personRow(row);
+      // The browser's flush between the button's listener and the row's: Follow is drawn busy (disabled) before the row hears it.
+      pressRedrawing(
+        follow.querySelector('.bl-follow-label')!,
+        follow,
+        () => {
+          follow.disabled = true;
+          follow.setAttribute('aria-busy', 'true');
+        },
+        press,
+      );
+      await Promise.resolve();
+      expect(following()).toBe(true);
+      expect(follow.disabled).toBe(true);
+      expect(row).not.toHaveBeenCalled();
+      dispose?.();
+      host.remove();
+    }
+    const row = jest.fn();
+    const { follow, following } = personRow(row);
+    key(follow, 'Enter');
+    expect(following()).toBe(true);
+    expect(row).not.toHaveBeenCalled();
+  });
+
+  it('a busy Follow (its status still read, or a follow in flight) takes the press and does nothing; the row does not run', () => {
+    const row = jest.fn();
+    const { follow, following } = personRow(row, false);
+    expect(follow.disabled).toBe(true);
+    // A browser sends no click to a disabled button; its pointer events and a click on what it holds still reach the row.
+    follow.toggleAttribute('disabled', false);
+    follow.setAttribute('aria-disabled', 'true');
+    mouse(follow);
+    touch(follow.querySelector('.bl-follow-label')!);
+    expect(following()).toBe(false);
+    expect(row).not.toHaveBeenCalled();
+  });
+
+  it("the row's own content still opens the profile", () => {
+    const row = jest.fn();
+    const { view } = personRow(row);
+    mouse(view.querySelector('.bl-li-body')!);
+    expect(row).toHaveBeenCalledTimes(1);
+  });
+
+  it("a hold on Follow is Follow's: a row's hold (its menu) does not open", () => {
+    jest.useFakeTimers();
+    const hold = jest.fn();
+    const view = draw(() =>
+      m$onLongPress(
+        m$onPress(
+          HStack(
+            Text('Nate'),
+            m$onPress(Button('Follow'), () => undefined),
+          ),
+          () => undefined,
+        ),
+        hold,
+      ),
+    );
+    const button = view.querySelector('button')!;
+    const down = new MouseEvent('pointerdown', { bubbles: true, button: 0 });
+    Object.assign(down, { isPrimary: true, pointerId: 1 });
+    button.dispatchEvent(down);
+    jest.advanceTimersByTime(800);
+    button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(hold).not.toHaveBeenCalled();
+    const name = [...view.querySelectorAll<HTMLElement>('*')].find(
+      (n) => n.textContent === 'Nate',
+    )!;
+    const again = new MouseEvent('pointerdown', { bubbles: true, button: 0 });
+    Object.assign(again, { isPrimary: true, pointerId: 2 });
+    name.dispatchEvent(again);
+    jest.advanceTimersByTime(800);
+    expect(hold).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a NavigationLink around a row with controls', () => {
+  const table = {
+    root: 'home',
+    paths: {},
+    routes: { home: [], p: [{ label: 'id', type: 'String' }] },
+    tabs: [],
+  };
+
+  it('a Follow, a ⋯ and a plain button in the row take the click: the link neither pushes nor opens', async () => {
+    installRoutes(table, {});
+    history.replaceState(null, '', '/');
+    const pressed: string[] = [];
+    const [following, setFollowing] = $signal(false);
+    draw(() =>
+      navigationRoot([], [], undefined, () =>
+        navigationLink(
+          { kind: 'p', id: '1' },
+          HStack(
+            Text('A post'),
+            FollowButton([following, setFollowing], {
+              label: 'Follow',
+              followingLabel: 'Following',
+            }),
+            Menu(m$role(VStack(Text('⋯')), 'button'), Item('Mute')),
+            m$onPress(Button('Like'), () => pressed.push('Like')),
+          ),
+        ),
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const link = host.querySelector('a.bl-nav-link')!;
+    const follow = link.querySelector('button.bl-follow-button')!;
+    const like = [...link.querySelectorAll('button')].find((b) => b.textContent === 'Like')!;
+    const trigger = link.querySelector<HTMLElement>('.bl-menu-trigger > [role="button"]')!;
+    for (const target of [follow, like, trigger]) {
+      for (const press of [mouse, touch]) expect(press(target)).toBe(false);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(location.pathname).toBe('/');
+    expect(following()).toBe(true);
+    expect(pressed).toEqual(['Like', 'Like']);
+    mouse([...link.querySelectorAll<HTMLElement>('*')].find((n) => n.textContent === 'A post')!);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(location.pathname).toBe('/p/1');
   });
 });

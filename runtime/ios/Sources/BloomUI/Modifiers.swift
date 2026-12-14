@@ -531,6 +531,7 @@ public struct BloomPressTarget<Label: View>: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { tap() }
+        .bloomControlFrame()
     } else if let hold {
       // A tap and a hold are gestures of their own, not a Button's: the pointer's wash alone.
       interactiveLabel(hold: hold)
@@ -538,6 +539,7 @@ public struct BloomPressTarget<Label: View>: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { tap() }
+        .bloomControlFrame()
     } else {
       label.bloomPress(.flat, in: shape, stateLayer: states, action: tap)
     }
@@ -545,8 +547,12 @@ public struct BloomPressTarget<Label: View>: View {
 
   @ViewBuilder private func interactiveLabel(hold: @escaping @MainActor () -> Void) -> some View {
     #if os(iOS)
-    label.contentShape(Rectangle()).overlay {
-      BloomTouchPress(tap: tap, hold: hold)
+    // UIKit's recognizers lie over the label, so the controls inside it (a post's like, its ⋯, a Follow) say where they are and the
+    // press lets a touch on one through to it (`NestedPress.swift`): the row neither taps nor holds for it.
+    label.contentShape(Rectangle()).overlayPreferenceValue(BloomControlFrames.self) { anchors in
+      GeometryReader { proxy in
+        BloomTouchPress(tap: tap, hold: hold, controls: anchors.map { proxy[$0] })
+      }
     }
     #else
     label.contentShape(Rectangle())
@@ -566,9 +572,19 @@ public struct BloomPressTarget<Label: View>: View {
 private struct BloomTouchPress: UIViewRepresentable {
   let tap: @MainActor () -> Void
   let hold: @MainActor () -> Void
+  /// The Bloom controls inside the label, in this view's space: a touch on one is the control's (`NestedPress.swift`).
+  var controls: [CGRect] = []
 
-  func makeUIView(context: Context) -> UIView {
-    let view = UIView()
+  /// The press's surface: every point of the label but its controls', which UIKit then hands to the SwiftUI under it.
+  final class Surface: UIView {
+    var controls: [CGRect] = []
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+      super.point(inside: point, with: event) && !controls.contains { $0.contains(point) }
+    }
+  }
+
+  func makeUIView(context: Context) -> Surface {
+    let view = Surface()
     view.accessibilityElementsHidden = true
     let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.held(_:)))
     let click = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
@@ -578,7 +594,8 @@ private struct BloomTouchPress: UIViewRepresentable {
     return view
   }
 
-  func updateUIView(_ view: UIView, context: Context) {
+  func updateUIView(_ view: Surface, context: Context) {
+    view.controls = controls
     context.coordinator.actions = self
     view.isUserInteractionEnabled = context.environment.isEnabled
   }
