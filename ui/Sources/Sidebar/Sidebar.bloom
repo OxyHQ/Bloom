@@ -146,32 +146,41 @@ struct SidebarPanel: View {
   public var body: some View {
     let metrics = sidebarMetrics(size)
     // The app's own rows are a tree to the kit (`hasTree`): the destinations then sit flush with them, with no inset of their own.
-    let geometry = sidebarGeometry(metrics, hasAction: primaryAction != none, hasTree: content != none)
+    let geometry = sidebarGeometry(metrics, hasAction: primaryAction != none, hasTree: content != none, contentAlignment: contentAlignment)
     // The panel's inset: the size's 12 (or the app's `contentPadding`) across expanded, 7 collapsed (`scrollInsets`).
     let padding = contentPadding ?? metrics.padding
     let inset = collapsed ? metrics.collapsedPaddingX : padding
     // The drawer's identity is its header row's (`identityGrouped = !mobile && …`): only the docked panel groups the logo with the destinations.
     let grouped = contentAlignment == .center && !mobile
+    let top = contentAlignment == .top
+    let square = collapsed && geometry.collapsedSquare != none
     let compactModes = modesPresentation == .toggle && modes.count == 2
     let inlineModes = compactModes && !collapsed
     VStack(alignment: .leading, spacing: .none) {
       // The fixed top: the header row, then the modes when they are not inline.
       VStack(alignment: .leading, spacing: .md) {
+        if top, let logo {
+          SidebarLogoView(logo: logo, collapsed: collapsed, geometry: geometry, stretch: !square)
+            .alignSelf(square ? .center : .leading)
+        }
         if let contextual = contextualTopToolbar, !collapsed {
           contextual()
+        } else if square {
+          SidebarCollapseControl(state: state, collapsed: true, mobile: false, held: held, onClose: onClose, geometry: geometry, messages: messages, row: metrics)
+            .alignSelf(.center)
         } else {
           SidebarHeader(
-            state: state, size: size, mobile: mobile, collapsed: collapsed, held: held, onClose: onClose, logo: grouped ? none : logo, hasLogo: logo != none || team != none,
-            team: logo == none ? team : none, grouped: grouped, inlineModes: inlineModes,
+            state: state, size: size, mobile: mobile, collapsed: collapsed, held: held, onClose: onClose, logo: grouped || top ? none : logo, hasLogo: logo != none || team != none,
+            team: !top && logo == none ? team : none, grouped: grouped, inlineModes: inlineModes,
             modes: modes, mode: mode, modesLabel: modesLabel ?? messages.mode, modesFromLg: modesFromLg, onModeChange: onModeChange, geometry: geometry, messages: messages,
           )
         }
         // With a logo in the header row, the team is under it (the kit's identity under the row it does not lead).
-        if logo != none, let team { SidebarTeamSwitcher(team: team, collapsed: collapsed, geometry: geometry, messages: messages) }
+        if top || logo != none, let team { SidebarTeamSwitcher(team: team, collapsed: collapsed, geometry: geometry, messages: messages) }
         if let toolbar { toolbar(collapsed) }
         if modes.count > 0 && !inlineModes {
           if compactModes {
-            SidebarModeToggle(modes: modes, value: mode, label: modesLabel ?? messages.mode, onChange: onModeChange, fromLg: modesFromLg, messages: messages)
+            SidebarModeToggle(modes: modes, value: mode, label: modesLabel ?? messages.mode, onChange: onModeChange, fromLg: modesFromLg, messages: messages, row: square ? metrics : none)
               .alignSelf(collapsed ? .center : .leading)
           } else {
             SidebarSegmentedModes(modes: modes, value: mode, label: modesLabel ?? messages.mode, collapsed: collapsed, onChange: onModeChange)
@@ -201,13 +210,13 @@ struct SidebarPanel: View {
               for item in items {
                 if !item.secondary {
                   SidebarItem(
-                    item: item, selected: item.id == selected, collapsed: collapsed, size: size, onPress: { press(item) },
+                    item: item, selected: item.id == selected, collapsed: collapsed, size: size, onPress: { press(item) }, square: square,
                   )
                   .id(item.id)
                 }
               }
             }
-              .padding(.horizontal, collapsed ? 0.0 : geometry.expandedInset)
+              .padding(.horizontal, collapsed ? geometry.collapsedRowInset : geometry.expandedInset)
               .frame(width: .full)
             if let content, !collapsed { content() }
           }
@@ -230,10 +239,11 @@ struct SidebarPanel: View {
           VStack(alignment: .leading, spacing: .xs) {
             for item in items {
               if item.secondary {
-                SidebarItem(item: item, selected: item.id == selected, collapsed: collapsed, size: size, onPress: { press(item) }).id(item.id)
+                SidebarItem(item: item, selected: item.id == selected, collapsed: collapsed, size: size, onPress: { press(item) }, square: square).id(item.id)
               }
             }
           }
+            .padding(.horizontal, collapsed ? geometry.collapsedRowInset : 0.0)
             .frame(width: .full)
         }
         if let footer { footer(collapsed) }
@@ -323,6 +333,7 @@ struct SidebarCollapseControl: View {
   public let onClose: () -> Unit
   public let geometry: SidebarGeometry
   public let messages: SidebarMessages
+  public var row: SidebarMetrics? = none
 
   public var body: some View {
     if mobile {
@@ -337,11 +348,11 @@ struct SidebarCollapseControl: View {
         .id("sidebar-collapse")
         .onPress { onClose() }
     } else {
-      ZStack { Icon(.sideBarFill).size("md").rotation(collapsed ? .none : .half) }
+      ZStack { Icon(.sideBarFill).size(row?.rowIconSize ?? "md").rotation(collapsed ? .none : .half) }
         .foreground(.muted)
-        .frame(width: collapsed ? geometry.collapsedLane : SIDEBAR_CONTROL, height: SIDEBAR_CONTROL)
+        .frame(width: row?.rowSquare ?? (collapsed ? geometry.collapsedLane : SIDEBAR_CONTROL), height: row?.rowSquare ?? SIDEBAR_CONTROL)
         .shrink(.never)
-        .corner(.xsPlus)
+        .corner(row != none ? .full : .xsPlus)
         .when(.focused) { v in v.ring(.primary, .thick) }
         .role(.button)
         .accessibilityState(expanded: !collapsed, disabled: state.disabled || held)

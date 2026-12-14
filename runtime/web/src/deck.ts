@@ -8,12 +8,13 @@
 // - `DeckSeparator`, `DeckPartSeparator`: the handle between two columns, or between the two cards of one (`role="separator"`; a drag or the arrow keys resize).
 // - `DeckHandle`: the grip that moves a panel: a drag (the others make way), or the arrow keys, Home and End (`reorder.ts`, the gesture Bloom's lists share).
 //
-// Nothing is measured except while a gesture runs: the layout is the stylesheet's (widths are tokens, the row is a flex row), and a drag writes the one
+// The layout is the stylesheet's (a flex row). A wide panel also knows how much room the sidebar takes, and a drag writes the one
 // width it is changing. The result of a gesture is handed back (`onResize(width)`, `onMove(index)`) for the state to hold.
 
 import { bind, el, type Child, insert } from './core';
 import { Card } from './display';
 import type { BloomElement } from './nodes';
+import { revealDeckPanel } from './panel-layout';
 import { dragToReorder, moveToReorder, prefersReducedMotion, type ReorderList } from './reorder';
 import { followGrip, gripStrip, NUDGE } from './resize-handle';
 import { pathSvg } from './svg-icon';
@@ -161,16 +162,7 @@ export function DeckRow(...children: Child[]): BloomElement {
               (p) => p.dataset.deckId === panelId,
             );
             if (panel) {
-              // The panel is still coming in: it is brought into view once it has its size (its transitions are done), or it would be in view with no width.
-              const motion =
-                panel.getAnimations?.().map((a) => a.finished.catch(() => undefined)) ?? [];
-              void Promise.all(motion).then(() =>
-                panel.scrollIntoView?.({
-                  block: 'nearest',
-                  inline: 'nearest',
-                  behavior: prefersReducedMotion() ? 'instant' : 'smooth',
-                }),
-              );
+              revealDeckPanel(panel, () => request === revealed);
             } else if (tries > 0) requestAnimationFrame(() => show(tries - 1));
           };
           requestAnimationFrame(() => show(3));

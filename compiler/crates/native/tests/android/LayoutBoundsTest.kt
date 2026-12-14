@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
@@ -33,10 +34,12 @@ import so.oxy.bloom.ui.BloomThemeProvider
 import so.oxy.bloom.ui.Button
 import so.oxy.bloom.ui.ButtonGroup
 import so.oxy.bloom.ui.ButtonSize
+import so.oxy.bloom.ui.ControlSize
 import so.oxy.bloom.ui.Icon
 import so.oxy.bloom.ui.GroupedSection
 import so.oxy.bloom.ui.GroupedSectionItem
 import so.oxy.bloom.ui.Icons
+import so.oxy.bloom.ui.LocalBloomControlSize
 import so.oxy.bloom.ui.Meter
 import so.oxy.bloom.ui.Pager
 import so.oxy.bloom.ui.Table
@@ -164,5 +167,32 @@ class LayoutBoundsTest {
       }
     }
     assertEquals("Edit Profile vs the group", heightOf("alone"), heightOf("island"), 0.5f)
+  }
+
+  @Test fun oneControlSizeReachesSiblingButtonsAndTheWholeGroup() {
+    show {
+      CompositionLocalProvider(LocalBloomControlSize provides ControlSize.lg) {
+        Column {
+          Row {
+            Button("Play", modifier = Modifier.testTag("play"))
+            Button({ Icon(Icons.accessibility) }, iconOnly = true, label = "Share", modifier = Modifier.testTag("share"))
+            ButtonGroup(Modifier.testTag("inherited")) {
+              Button("Info", modifier = Modifier.testTag("info"))
+            }
+          }
+          ButtonGroup(Modifier.testTag("small"), size = ControlSize.sm) {
+            Button("Save", modifier = Modifier.testTag("save"))
+            Button({ Icon(Icons.accountCircle) }, size = ButtonSize.compact, iconOnly = true, label = "Profile", modifier = Modifier.testTag("profile"))
+          }
+        }
+      }
+    }
+    for (tag in listOf("share", "inherited", "info")) {
+      assertEquals("the surrounding size reaches $tag", heightOf("play"), heightOf(tag), 0.5f)
+    }
+    assertTrue("the group's own size wins", heightOf("small") < heightOf("inherited"))
+    for (tag in listOf("save", "profile")) {
+      assertEquals("the group sizes $tag", heightOf("small"), heightOf(tag), 0.5f)
+    }
   }
 }

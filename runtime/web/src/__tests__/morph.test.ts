@@ -3,7 +3,7 @@
 // change, scoped to their stack, and let go of after it; without the browser's View Transitions the change is applied at once.
 import { morph } from '../morph';
 
-type Doc = Document & { startViewTransition?: (update: () => Promise<void>) => unknown };
+type Doc = { startViewTransition?: (update: () => Promise<void>) => unknown };
 
 function page(): HTMLElement {
   document.body.innerHTML = `
@@ -43,7 +43,9 @@ describe('morph', () => {
     let finish!: () => void;
     (document as Doc).startViewTransition = (update) => {
       seen.push(names());
-      const done = update().then(() => seen.push(names()));
+      const done = update().then(() => {
+        seen.push(names());
+      });
       return {
         updateCallbackDone: done,
         ready: done,

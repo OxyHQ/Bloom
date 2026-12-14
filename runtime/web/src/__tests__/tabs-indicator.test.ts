@@ -87,6 +87,26 @@ describe('the underline indicator', () => {
     }
   });
 
+  it('centres a selected tab within the strip without moving an enclosing Deck', async () => {
+    const { host, tabs, choose, dispose } = await strip();
+    try {
+      const scroller = host.querySelector<HTMLElement>('.bl-tabs-scroll');
+      const selected = tabs[1];
+      if (!scroller || !selected) throw new Error('No tab strip');
+      Object.defineProperties(scroller, {
+        clientWidth: { value: 120 },
+        scrollWidth: { value: 195 },
+      });
+      selected.scrollIntoView = jest.fn();
+      choose('replies');
+      await settle();
+      expect(scroller.scrollLeft).toBe(36);
+      expect(selected.scrollIntoView).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
+  });
+
   it('slides to the tab chosen next and takes its width there, on the compositor', async () => {
     const { indicator, choose, dispose } = await strip();
     try {

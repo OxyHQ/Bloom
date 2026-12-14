@@ -35,3 +35,44 @@ AppShellPanels(
 
 The `ResizeHandle` it draws is the language's: a `separator` named by `resizeLabel`, the room between the panes as a flow item, the grip the Deck's separators
 draw too. iOS does not draw `ResizeHandle` yet.
+
+## Keeping playback across layouts
+
+For apps where the context column comes and goes as the reader navigates, set
+`AppShell(floatingMediaDock: true, …)`. The shell keeps one `MediaDock` in the bottom
+trailing corner on wide screens outside Deck. A page can fill the space previously used
+for recommendations while the video keeps its controls, playback position and sound.
+The default placement is at the foot of the context column. Both placements pause a
+video away from its page when the window becomes too narrow for a dock.
+
+## Giving a screen more room on the web
+
+A screen declares which panel will fill its row while the screen is in front. Keep
+the shell and its context content in place across routes. The same declaration
+works in a shared screen. On Android, on iOS and outside a supported web panel
+layout, the host keeps its usual layout.
+
+```swift
+Catalog().expandedPanel(.main)
+```
+
+From `lg` a main screen takes the space beside the sidebar. The context column
+and the corner step aside. Back restores them with their state. A context screen
+can request `.context` instead. Inside `AppShellPanels`, `.collection` and
+`.detail` select the corresponding pane and hide its neighbour and the handle.
+Compact windows retain their one-screen layout.
+
+In a Deck, `.main` widens just the screen’s own column to two panel widths and
+the intervening gap, up to the available window beside the sidebar. The row
+reveals that column and hides its resize grip during expansion. Saved widths,
+histories and other columns stay intact.
+
+While the context panel folds away, the main panel takes the space it releases
+on each frame. The centred row widens at the same time, so the sidebar moves
+with it. Navigating back midway reverses the movement. Deck columns move with
+their expanding neighbour. Reduced motion applies the final layout at once.
+
+When loading `Deck` lazily, use `Deferred { Deck(…) } placeholder: { DeckPlaceholder(state: deck) }`
+with the same `DeckState` as the loaded Deck. If you choose a different `gap` or
+`radius`, pass them to both. The first panel already has its card, width, scrolling
+surface and toolbar inset while the rest of the row loads.

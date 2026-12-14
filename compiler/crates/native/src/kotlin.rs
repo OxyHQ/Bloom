@@ -1047,6 +1047,7 @@ fn group_applies(name: &str) -> bool {
             | "dialog"
             | "fullScreenCover"
             | "environment"
+            | "controlSize"
             | "haptics"
             | "colorPreset"
             | "seed"
@@ -1067,6 +1068,7 @@ fn group_applies(name: &str) -> bool {
             | "cursor"
             | "sticky"
             | "panelGap"
+            | "expandedPanel"
             | "matchedGeometry"
     )
 }
@@ -7134,7 +7136,7 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 // Held at its scroll's edge on the web; drawn in place on Android, as a node's `.sticky` is.
-                "sticky" => {}
+                "sticky" | "expandedPanel" => {}
                 "hidden" => {
                     hidden_chain =
                         Some(call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value)));
@@ -8189,6 +8191,8 @@ impl<'a> Emitter<'a> {
                 // `.panelGap(g)`: the room the web's pinned panel frames keep inside it (`--bl-panel-gap`); Android's shell draws
                 // its own panes' room (`AiChatShell`'s `paneGap`).
                 "panelGap" => {}
+                // A request for room in the web shell. A single-panel host already gives the screen its whole width.
+                "expandedPanel" => {}
                 // What a screen reader says for the view and a UI test finds it by (React Native's
                 // `accessibilityLabel` and `testID`).
                 // A node whose runtime takes its own `label` (`EmptyState`'s) keeps it as its argument.
@@ -8292,6 +8296,18 @@ impl<'a> Emitter<'a> {
                 // `.haptics(false)`: the device does not vibrate for what is inside (an environment value).
                 "haptics" if let [a] = call.args.as_slice() => {
                     haptics = Some(self.expr(&a.value));
+                }
+                // A container sets the size of its controls, including controls a child view builds.
+                // A leaf's own size still belongs to that control.
+                "controlSize"
+                    if let [a] = call.args.as_slice()
+                        && (matches!(
+                            chain.name,
+                            "HStack" | "VStack" | "ZStack" | "Group" | "ButtonGroup"
+                        ) || self.decls.views.contains_key(chain.name)) =>
+                {
+                    let size = self.token_or_expr(chain.name, "controlSize", &a.value);
+                    env_provides.push(format!("LocalBloomControlSize provides {size}"));
                 }
                 // `.environment(\.k, v)` or `.environment(k, v)` (an app's `EnvironmentKey`): `v` is what
                 // `@Environment(\.k)` reads inside, Compose's `CompositionLocalProvider(k.local provides v)`.

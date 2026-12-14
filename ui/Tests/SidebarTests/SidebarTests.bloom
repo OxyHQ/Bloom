@@ -1,5 +1,51 @@
 import Sidebar
 
+test("a standard primary glyph uses the larger preset in the full-size button") {
+  let large: IconSize = .xl
+  let regular: IconSize = .md
+  #expect(sidebarActionIconSize(28.0) == large)
+  #expect(sidebarActionIconSize(20.0) == regular)
+}
+
+test("the top arrangement centres each square in the primary action's lane") {
+  let metrics = sidebarMetrics(.md)
+  let panel = sidebarGeometry(metrics, hasAction: true, contentAlignment: .top)
+  #expect(panel.collapsedWidth == sidebarWidth(.md, collapsed: true))
+  #expect(panel.collapsedWidth == 64.0)
+  #expect(panel.collapsedLane == SIDEBAR_ACTION_DIAMETER)
+  #expect(panel.collapsedSquare == 40.0)
+  #expect(panel.collapsedRowInset == 5.0)
+  let glyphCenter = metrics.collapsedPaddingX + panel.collapsedRowInset + metrics.rowPadding + metrics.rowIcon / 2.0
+  #expect(glyphCenter == panel.collapsedWidth / 2.0)
+}
+
+test("the top arrangement sizes rows independently of whether an action is present") {
+  let sizes: [SidebarSize] = [.sm, .md, .lg]
+  for size in sizes {
+    let metrics = sidebarMetrics(size)
+    let plain = sidebarGeometry(metrics, hasAction: false, contentAlignment: .top)
+    let action = sidebarGeometry(metrics, hasAction: true, contentAlignment: .top)
+    #expect(plain.collapsedWidth == sidebarWidth(size, collapsed: true, hasAction: false))
+    #expect(plain.collapsedRowInset == 0.0)
+    #expect(plain.collapsedSquare == metrics.rowSquare)
+    #expect(action.collapsedSquare == plain.collapsedSquare)
+    #expect(action.collapsedRowInset * 2.0 + metrics.rowSquare == action.collapsedLane)
+    #expect(action.collapsedLane > metrics.rowSquare)
+  }
+}
+
+test("existing alignments keep their full-width rows and compact controls") {
+  let metrics = sidebarMetrics(.md)
+  let start = sidebarGeometry(metrics, hasAction: true)
+  let center = sidebarGeometry(metrics, hasAction: true, contentAlignment: .center)
+  #expect(start.collapsedSquare == none)
+  #expect(center.collapsedSquare == none)
+  #expect(start.collapsedRowInset == 0.0)
+  #expect(center.collapsedRowInset == 0.0)
+  #expect(start.expandedLane == 44.0)
+  #expect(center.expandedLane == start.expandedLane)
+}
+
 func row(_ badge: TabBadge?) -> SidebarNavItem {
   SidebarNavItem(id: "activity", label: "Activity", icon: { _, size in Icon(.notification3).size(size) }, badge: badge)
 }

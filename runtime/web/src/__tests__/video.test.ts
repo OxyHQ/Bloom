@@ -1040,6 +1040,76 @@ test('one player in two views: the latest drawn shows its element, the same elem
   videoKeep(model, false);
 });
 
+test('a kept player moves to the dock once the new view is connected, without leaving the document', async () => {
+  const model = new Model('https://x/page.mp4');
+  videoKeep(model, true);
+  const page = mounted(() => Video(model));
+  videoPlay(model);
+  const element = page.host.querySelector('video');
+  if (!element) throw new Error('Missing page video');
+  const proto = Element.prototype as unknown as { moveBefore?: unknown };
+  const original = proto.moveBefore;
+  const move = jest.fn(function (this: Element, node: Node, before: Node | null) {
+    expect(node.isConnected && this.isConnected).toBe(true);
+    this.insertBefore(node, before);
+  });
+  proto.moveBefore = move;
+  try {
+    const dock = mounted(() => Video(model));
+    await Promise.resolve();
+    expect(dock.host.querySelector('video')).toBe(element);
+    expect(move).toHaveBeenCalledWith(element, expect.any(HTMLImageElement));
+    expect(played).toHaveLength(1);
+    dock.dispose();
+    await Promise.resolve();
+    expect(page.host.querySelector('video')).toBe(element);
+    expect(model.isPlaying).toBe(true);
+  } finally {
+    if (original === undefined) delete proto.moveBefore;
+    else proto.moveBefore = original;
+    videoPause(model);
+    videoKeep(model, false);
+    page.dispose();
+  }
+});
+
+test.each(['playing', 'paused before', 'paused during'])(
+  'a kept player interrupted by a DOM move resumes only if still wanted (%s)',
+  async (state) => {
+    const model = new Model('https://x/page.mp4');
+    videoKeep(model, true);
+    const page = mounted(() => Video(model));
+    videoPlay(model);
+    const element = page.host.querySelector('video');
+    if (!element) throw new Error('Missing page video');
+    let paused = false;
+    Object.defineProperty(element, 'paused', { configurable: true, get: () => paused });
+    const resumed = () => {
+      paused = false;
+    };
+    element.addEventListener('play', resumed);
+    element.currentTime = 15;
+    if (state === 'paused before') videoPause(model);
+    const dock = mounted(() => Video(model));
+    // An insertBefore move in a browser without state-preserving moves can interrupt the video after insertion.
+    paused = true;
+    element.dispatchEvent(new Event('pause'));
+    if (state === 'paused during') videoPause(model);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    element.removeEventListener('play', resumed);
+    Reflect.deleteProperty(element, 'paused');
+    expect(dock.host.querySelector('video')).toBe(element);
+    expect(element.currentTime).toBe(15);
+    expect(model.isPlaying).toBe(state === 'playing');
+    expect(played).toHaveLength(state === 'playing' ? 2 : 1);
+    expect(played.every((call) => call.element === element && call.connected)).toBe(true);
+    videoPause(model);
+    videoKeep(model, false);
+    dock.dispose();
+    page.dispose();
+  },
+);
+
 test('`.autoplay` does not start a video on its own for a reader who saves data, and a warm player loads nothing ahead', async () => {
   const seen: ((e: { isIntersecting: boolean }[]) => void)[] = [];
   const original = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
@@ -1280,7 +1350,15 @@ test('the dock keeps playing as a feed video autoplays into view: the preview pl
     expect(audioMuted()).toBe(false);
     // A feed video with its sound comes into view and autoplays.
     const preview = new Model('https://x/feed.mp4');
-    const feed = mounted(() => m$autoplay(Video(preview, 'https://x/feed.jpg')));
+    const [source, setSource] = $signal(preview);
+    const feed = mounted(() =>
+      m$autoplay(
+        Video(
+          $r(() => source()),
+          'https://x/feed.jpg',
+        ),
+      ),
+    );
     seen[seen.length - 1]?.([{ isIntersecting: true }]);
     await afterFirstLoad();
     await Promise.resolve();
@@ -1294,11 +1372,20 @@ test('the dock keeps playing as a feed video autoplays into view: the preview pl
     expect(dockElement?.muted).toBe(false);
     expect(dock.host.querySelector('video.bl-video-el')).toBe(dockElement);
     expect(superseded).not.toHaveBeenCalled();
+    // The visible row gets another source. Autoplay on a source change is still a preview.
+    const next = new Model('https://x/next.mp4');
+    setSource(next);
+    await Promise.resolve();
+    await Promise.resolve();
+    const nextElement = feed.host.querySelector<HTMLVideoElement>('video.bl-video-el');
+    expect(next.isPlaying).toBe(true);
+    expect(nextElement?.muted).toBe(true);
+    expect(superseded).not.toHaveBeenCalled();
     // The reader taps the feed video (its controls' play): that one is theirs now, with its sound, and the dock is told.
-    videoPlay(preview);
-    expect(feedElement?.muted).toBe(false);
+    videoPlay(next);
+    expect(nextElement?.muted).toBe(false);
     expect(superseded).toHaveBeenCalledTimes(1);
-    videoPause(preview);
+    videoPause(next);
     videoPause(docked);
     videoKeep(docked, false);
     feed.dispose();

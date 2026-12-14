@@ -378,6 +378,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "seed",
     // The room a framed panel keeps from the window (`--bl-panel-gap`).
     "panelGap",
+    // The front screen asks its own shell or Deck column for more room.
+    "expandedPanel",
     "secondarySeed",
     "tertiarySeed",
     "colorVariant",

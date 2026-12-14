@@ -7,6 +7,7 @@
   --bl-control-sm: 32px;
   --bl-control-md: 36px;
   --bl-control-lg: 44px;
+  --bl-control-xl: 56px;
   --bl-control-compact: 28px;
   --bl-control-regular: 36px;
   --bl-control-large: 44px;
@@ -4449,6 +4450,67 @@ html.bl-root-chat > body {
   color: inherit;
 }
 /*end*/
+/*needs:app-shell-row*/
+/* The row is still a flex row while it expands. Its width and the other pane's
+   basis animate together (panel-layout.ts). Keeping the pane in the flow until
+   the end lets the main panel and everything inside it lay out at each width. */
+@media (min-width: 1024px) {
+  [data-bl-id="app-shell-row"]:is([data-bl-expanded], [data-bl-folding]) {
+    max-width: none !important;
+  }
+  [data-bl-id="app-shell-row"]:is([data-bl-expanded="main"], [data-bl-folding="main"])
+    > [data-bl-id="app-shell-main"],
+  [data-bl-id="app-shell-row"]:is([data-bl-expanded="context"], [data-bl-folding="context"])
+    > [data-bl-id="app-shell-context-column"] {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  [data-bl-folding="main"] > [data-bl-id="app-shell-context-column"],
+  [data-bl-folding="context"] > [data-bl-id="app-shell-main"] {
+    flex-grow: 0;
+    min-width: 0;
+    overflow: clip;
+    pointer-events: none;
+  }
+  [data-bl-expanded="main"]:not([data-bl-folding]) > [data-bl-id="app-shell-context-column"],
+  [data-bl-expanded="context"]:not([data-bl-folding]) > [data-bl-id="app-shell-main"] {
+    display: none !important;
+  }
+  [data-bl-id="app-shell-layer"][data-bl-expanded] > [data-bl-id="app-shell-corner"] {
+    visibility: hidden;
+    translate: 100% 0;
+  }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  [data-bl-id="app-shell-layer"] > [data-bl-id="app-shell-corner"] {
+    transition:
+      translate 380ms cubic-bezier(0.4, 0, 0.2, 1),
+      visibility 380ms;
+  }
+}
+/*end*/
+/*needs:app-shell-split*/
+@media (min-width: 1024px) {
+  :is([data-bl-expanded="collection"], [data-bl-folding="collection"])
+    > [data-bl-id="app-shell-collection"] {
+    flex: 1 1 0;
+  }
+  [data-bl-folding="collection"] > [data-bl-id="app-shell-detail"],
+  [data-bl-folding="detail"] > [data-bl-id="app-shell-collection"],
+  [data-bl-id="app-shell-split"][data-bl-folding] > [data-bl-id="app-shell-resize"] {
+    flex-grow: 0 !important;
+    min-width: 0 !important;
+    overflow: clip;
+    pointer-events: none;
+  }
+  [data-bl-expanded="collection"]:not([data-bl-folding]) > [data-bl-id="app-shell-detail"],
+  [data-bl-expanded="detail"]:not([data-bl-folding]) > [data-bl-id="app-shell-collection"],
+  [data-bl-id="app-shell-split"][data-bl-expanded]:not([data-bl-folding])
+    > [data-bl-id="app-shell-resize"] {
+    display: none !important;
+  }
+}
+/*end*/
 /*needs:app-shell-bounded*/
 /* A bounded shell (a Deck, a split) is as tall as the window, whatever holds it: the views an app puts around the shell (a function's stack, a modifier's wrapper) are
    content-sized stacks that hand a percentage no height. */
@@ -4706,6 +4768,26 @@ html.bl-root-chat > body {
     max-width 380ms cubic-bezier(0.4, 0, 0.2, 1),
     margin 380ms cubic-bezier(0.4, 0, 0.2, 1),
     opacity 380ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* A screen can use two columns without changing the width saved for either one.
+   A panel wider than the remaining window stops at the sticky sidebar. */
+.bl-deck-panel[data-bl-expanded]:not([data-closing]) {
+  --bl-expanded-width: min(
+    calc(2 * var(--bl-pw, 390px) + var(--bl-panel-gap)),
+    calc(100vw - var(--bl-deck-sidebar, 0px) - var(--bl-panel-gap))
+  );
+  flex-basis: var(--bl-expanded-width);
+  max-width: var(--bl-expanded-width);
+  scroll-margin-inline-start: var(--bl-deck-sidebar, 0px);
+}
+/* The expanded width belongs to the screen, not to the saved column. */
+.bl-deck-panel[data-bl-expanded] + .bl-deck-separator {
+  display: none;
+}
+/* Only the initial row stands still. A navigation moves the actual columns
+   through their existing flex transitions, including when a screen widens. */
+.bl-deck-row:not([data-deck-ready]) > .bl-deck-panel {
+  transition: none;
 }
 .bl-deck-row > .bl-deck-panel:first-child {
   margin-inline-start: 0;
@@ -8120,6 +8202,9 @@ a.bl-button[aria-disabled="true"] {
 }
 .bl-group-lg {
   --bl-group-h: var(--bl-control-lg);
+}
+.bl-group-xl {
+  --bl-group-h: var(--bl-control-xl);
 }
 .bl-group-vertical {
   flex-direction: column;

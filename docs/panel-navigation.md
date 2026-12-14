@@ -30,6 +30,9 @@ was left, instantly.
   as the deck's snap). Its views, `@State`, models and what it read stay; its `.task`s do not run again; its observers see it off screen (a video that plays by itself waits, a
   list's end reads nothing more). With a tab bar, each tab's page is kept once shown, as a tab navigator keeps its tabs. On Android the stack keeps covered screens composed
   and each tab page composed (`Navigation.kt`, `SaveableStateHolder` per entry).
+- **Video in the media dock.** On the web, a player held by `VideoPlayer.keepAlive(true)` is exempt from the covered screen's pause, even when a shared element has
+  no matching destination. The dock and the page take turns displaying the same video element at its current position. A pause requested during that transfer still
+  takes effect. While the dock plays with sound, a feed's autoplay stays silent, including when a visible row switches to another video.
 - **What goes.** A screen that leaves the stack goes with everything it drew: Back takes the front one away, a replace does not keep the screen it replaces, a reset (a tab
   chosen) starts its tab alone. Forward to a screen Back took away draws it again (a native stack keeps no popped screen). The browser's Back and Forward (`popstate`) are the
   same moves.

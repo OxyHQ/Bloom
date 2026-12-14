@@ -184,6 +184,12 @@ test('a view with no twin on the screen that comes goes with its screen, at once
   document.body.append(feed, other);
   const alone = shared(feed, 'video-z', [16, 300, 368, 460]);
   alone.dataset.at = 'feed';
+  // The screen has left but the dock has yet to take the element. The transition must honour the same exception as cover().
+  const kept = document.createElement('video');
+  kept.setAttribute('data-bl-kept', '');
+  Object.defineProperty(kept, 'paused', { get: () => false });
+  kept.pause = jest.fn();
+  alone.append(kept);
   const { seen, finish } = viewTransitions();
   pressing(alone, () =>
     morph(() => {
@@ -194,6 +200,7 @@ test('a view with no twin on the screen that comes goes with its screen, at once
   finish();
   // It waits for a twin as long as a screen still being drawn may take, then plays without one.
   await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(kept.pause).not.toHaveBeenCalled();
   expect(seen.after).toEqual([]);
   expect(seen.style).toContain(
     '::view-transition-old(bl-shared-video-z) { animation: none; opacity: 0; }',

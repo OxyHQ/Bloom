@@ -53,7 +53,7 @@ describe('a ButtonGroup', () => {
     expect(ruleFor('.bl-top-toolbar .bl-button-group').get('--bl-group-h')).toBe(
       'var(--bl-control-regular)',
     );
-    for (const size of ['compact', 'regular', 'large', 'xs', 'sm', 'md', 'lg'])
+    for (const size of ['compact', 'regular', 'large', 'xs', 'sm', 'md', 'lg', 'xl'])
       expect(ruleFor(`.bl-group-${size}`).get('--bl-group-h')).toBe(`var(--bl-control-${size})`);
   });
 

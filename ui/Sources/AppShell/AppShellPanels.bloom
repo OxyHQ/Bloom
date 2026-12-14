@@ -88,6 +88,7 @@ public struct AppShellPanels: View {
     HStack(alignment: .top, spacing: .none) {
       VStack(alignment: .leading, spacing: .none) { list() }
         .frame(width: .full)
+        .id("app-shell-collection")
         .hidden(show == .detail)
         .when(.lg) { v in v.hidden(false).frame(width: listWidth, minWidth: minWidth) }
         .shrink(.normal)
@@ -102,15 +103,18 @@ public struct AppShellPanels: View {
           }
           .label(resizeLabel)
       }
+      .id("app-shell-resize")
       .alignSelf(.stretch)
       .hidden()
       .when(.lg) { v in v.hidden(false) }
       VStack(alignment: .leading, spacing: .none) { detail() }
+        .id("app-shell-detail")
         .hidden(show == .list)
         .when(.lg) { v in v.hidden(false).frame(minWidth: detailMinWidth) }
         .grow()
         .shrink(.normal)
     }
+    .id("app-shell-split")
     .frame(width: .full)
     .grow()
   }

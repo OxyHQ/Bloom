@@ -356,12 +356,12 @@ export function indicatorGlide(from: Stand, to: Stand): { frames: Keyframe[]; du
 }
 
 /** Where the indicator stands under a tab: half the width of its label's area (the tab less its padding), centred under it, from the row's start. */
-function indicatorUnder(tab: HTMLElement): { readonly x: number; readonly width: number } {
+function indicatorUnder(tab: HTMLElement, left: number, width: number): Stand {
   const style = getComputedStyle(tab);
   const start = Number.parseFloat(style.paddingLeft) || 0;
   const end = Number.parseFloat(style.paddingRight) || 0;
-  const label = Math.max(0, tab.offsetWidth - start - end);
-  return { x: tab.offsetLeft + start, width: label };
+  const label = Math.max(0, width - start - end);
+  return { x: left + start, width: label };
 }
 
 /**
@@ -409,11 +409,20 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
   const stand = () => {
     const tab = chosenTab;
     // A tab not laid out yet (a strip drawn before it is on the page) is stood under once it is: the observer says when.
-    if (!tab?.isConnected || tab.offsetWidth === 0 || !e.classList.contains('bl-tabs-underline'))
-      return;
+    if (!tab?.isConnected) return;
+    const width = tab.offsetWidth;
+    if (!width) return;
+    const left = tab.offsetLeft;
+    // Centre the chosen tab using its indicator geometry. The browser clamps the
+    // strip's scroll range. scrollIntoView would scroll the enclosing Deck too.
+    if (shown !== tab.dataset.tabId) {
+      shown = tab.dataset.tabId;
+      scroller.scrollLeft = left + (width - scroller.clientWidth) / 2;
+    }
+    if (!e.classList.contains('bl-tabs-underline')) return;
     const slide = standingUnder !== undefined && standingUnder !== tab.dataset.tabId;
     standingUnder = tab.dataset.tabId;
-    const to = indicatorUnder(tab);
+    const to = indicatorUnder(tab, left, width);
     if (standing && to.x === standing.x && to.width === standing.width) return;
     // A tab that changes size mid-glide (its label turning medium as it is chosen) retargets the glide from where it is, never a jump.
     const from = slide || gliding?.playState === 'running' ? drawnAt() : undefined;
@@ -451,15 +460,8 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
     stand();
     // A row that scrolls shows the tab that was chosen: centred where it can be, along the row only (the page does not move). A strip built
     // before it is on the page (a route opened on its third tab) shows it once it is: a detached tab has nowhere to scroll to.
-    if (found && shown !== chosen) {
-      if (!found.isConnected) {
-        if (typeof requestAnimationFrame !== 'undefined' && waits++ < 60)
-          requestAnimationFrame(mark);
-        return;
-      }
-      shown = chosen;
-      found.scrollIntoView?.({ block: 'nearest', inline: 'center' });
-    }
+    if (found && !found.isConnected && typeof requestAnimationFrame !== 'undefined' && waits++ < 60)
+      requestAnimationFrame(mark);
   };
   bind(pick.shown, mark);
   // Tabs drawn later (a `for`, a branch) are marked as they arrive.

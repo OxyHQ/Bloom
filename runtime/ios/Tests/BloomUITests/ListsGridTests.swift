@@ -152,6 +152,14 @@ import Bloom
     #expect(BloomButtonGroupMetrics.dividerOpacity(dark: false) == 0.14)
   }
 
+  @Test func aGroupOwnsTheHeightOfIconAndLabelSegments() {
+    #expect(BloomButtonGroupMetrics.resolvedSize(.md, grouped: true, explicit: .compact) == .regular)
+    #expect(BloomButtonGroupMetrics.resolvedSize(.lg, grouped: true, explicit: nil) == .lg)
+    #expect(BloomButtonGroupMetrics.resolvedSize(.lg, grouped: true, explicit: .compact) == .lg)
+    #expect(BloomButtonGroupMetrics.resolvedSize(.lg, grouped: false, explicit: .compact) == .compact)
+    #expect(BloomButtonGroupMetrics.resolvedSize(.sm, grouped: false, explicit: nil) == .sm)
+  }
+
   /// The apps' call shapes compile (Gemies' SidebarViews, CatalogueScreen, ChatThread, Notifications, ProfileLinksEditor).
   @Test func callShapesCompile() {
     struct Line: Identifiable { let id: String }

@@ -104,6 +104,12 @@ function settle(e: HTMLElement): void {
     only = c;
     if (SCREENS.some((s) => c.classList.contains(s))) screens = true;
   }
+  // The Deck shares its row with a sticky sidebar. Use AppShell's declared frame
+  // for the room it reserves, including when it is folded to a rail.
+  if (e.dataset.blId === 'app-shell-deck') {
+    const side = e.querySelector<HTMLElement>(':scope > [data-bl-id="app-shell-column"]');
+    e.style.setProperty('--bl-deck-sidebar', side?.style.width || '0px');
+  }
   const l = e.classList;
   if (l.contains('bl-z')) {
     // A ZStack with nothing of its own around one screen, one page with something under it, or one ZStack with nothing of its own gives way

@@ -2,11 +2,14 @@
 // expanded (the glyph and the label, the panel's whole width), the named glyph alone while it is collapsed (the lane's centre). 12 above it, unless it sits at the top (`placement:
 // top`), where the toolbar already spaces its children.
 
-/// A `Fab` of size `md` is 50 across with a 26 glyph, `xs` 40 with a 20 glyph (`FAB_METRICS`).
-let FAB_MD: Double = 50.0
-let FAB_MD_ICON: Double = 26.0
+/// A `Fab` of size `md` is 50 across with a 28 glyph, `xs` 40 with a 20 glyph (`FAB_METRICS`).
+let FAB_MD: Double = SIDEBAR_ACTION_DIAMETER
+let FAB_MD_ICON: Double = 28.0
 let FAB_XS: Double = 40.0
 let FAB_XS_ICON: Double = 20.0
+
+/// Standard glyphs match the action, including the collapsed top arrangement's full-size button.
+public func sidebarActionIconSize(_ side: Double) -> IconSize { side == FAB_MD_ICON ? .xl : .md }
 
 /// `Fab` (kit `src/fab`) as the sidebar draws it: a circle (`shape: 'circle'`), `md` extended across the panel with its label (`headline-medium`), `xs` the glyph alone, centred, once
 /// the panel is collapsed. The DOM draws it with the language's `Button`, at the Fab's own geometry. `colors` is the Fab's `colors` (a brand's fill and label); without them the
@@ -87,7 +90,24 @@ public struct SidebarPrimaryAction: View {
 
   public var body: some View {
     VStack(alignment: .center, spacing: .none) {
-      SidebarFab(icon: { side in action.icon().frame(width: side, height: side) }, label: action.label, collapsed: collapsed || rail, onPress: action.onPress, rail: rail)
+      SidebarFab(
+        icon: { side in
+          VStack(alignment: .center, spacing: .none) {
+            if let custom = action.icon {
+              custom()
+            } else {
+              Icon(action.glyph).size(sidebarActionIconSize(side))
+            }
+          }
+          .frame(width: side, height: side)
+          .justify(.center)
+        },
+        label: action.label,
+        collapsed: collapsed || rail,
+        onPress: action.onPress,
+        rail: rail || geometry.collapsedSquare != none,
+        colors: action.colors,
+      )
     }
     .frame(width: .full)
     .padding(.top, top || rail ? .none : .md)

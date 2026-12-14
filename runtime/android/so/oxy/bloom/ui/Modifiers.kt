@@ -1116,6 +1116,10 @@ object Environment {
   val isInButtonGroup: Boolean
     @androidx.compose.runtime.Composable get() = LocalButtonGroup.current
 
+  /** The size the enclosing control group or stack supplies. */
+  val controlSize: ControlSize
+    @androidx.compose.runtime.Composable get() = LocalBloomControlSize.current ?: ControlSize.md
+
   /** `Redirect(to:)`'s navigator: the one the view is drawn in (a no-op one outside any). */
   val navigator: BloomNavigator
     @androidx.compose.runtime.Composable get() = LocalNavigator.current

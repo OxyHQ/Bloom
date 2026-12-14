@@ -49,7 +49,7 @@ import {
   valueCount,
 } from './route-pattern';
 import { appBase } from './app-address';
-import { morph } from './morph';
+import { keepPanelFrame, morph } from './morph';
 import { inSharedMove } from './shared-element';
 import type { NavigationTransitionValue } from './sweep';
 import { stackHeldAt } from './chrome-stack';
@@ -1543,6 +1543,7 @@ export function navigationRoot<R>(
   host.appendChild(screens);
   // The shell may move this stack between layouts: it comes back where it was scrolled to.
   onCleanup(keepPlace(host));
+  if (!panel) onCleanup(keepPanelFrame(host));
   // The tab bar: built for the tabs' shape (how many, their glyphs, whether one is a picture, the action's), and only the bar again when that
   // changes; each tab's title, badge, picture and route follow the tabs where the bar draws them.
   const shape = $derive(() => {

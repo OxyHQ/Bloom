@@ -157,3 +157,34 @@ fn the_corner_is_a_sticky_layer_of_the_shells_cell() {
     assert!(!out.code.contains("fixed"), "{}", out.code);
     assert!(!out.code.contains("$nodes($r(() => m$frame(shell("), "{}", out.code);
 }
+
+#[test]
+fn a_screen_expands_its_own_panel_on_the_web() {
+    let root = package("expand");
+    let path = root.join("Sources/Shell/Catalog.bloom");
+    let source = r#"public struct Catalog: View {
+  public var body: some View {
+    Text("Collection").expandedPanel(.main)
+  }
+}
+"#;
+    std::fs::write(&path, source).unwrap();
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compile(source, &path.to_string_lossy(), &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains(r#"m$expandedPanel(Text("Collection"), "main")"#), "{}", out.code);
+}
+
+#[test]
+fn the_deferred_decks_placeholder_gives_its_screen_the_same_card_and_width() {
+    let root = package("placeholder");
+    let path = root.join("Sources/Deck/DeckPlaceholder.bloom");
+    let source = include_str!("../../../../ui/Sources/Deck/DeckPlaceholder.bloom");
+    std::fs::write(&path, source).unwrap();
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compile(source, &path.to_string_lossy(), &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for item in ["DeckRow(", "DeckPanel(", "DeckPart(", "m$panelWidth(", "m$panelGrow(", "m$deckGap("] {
+        assert!(out.code.contains(item), "{item} is missing: {}", out.code);
+    }
+}

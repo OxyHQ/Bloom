@@ -16,6 +16,7 @@ public struct SidebarItem: View {
   public let collapsed: Bool
   public var size: SidebarSize = .md
   public let onPress: () -> Unit
+  public var square: Bool = false
 
   public var body: some View {
     let metrics = sidebarMetrics(size)
@@ -31,8 +32,8 @@ public struct SidebarItem: View {
     }
     .foreground(selected ? .onPrimary : .muted)
     .padding(.horizontal, metrics.rowPadding)
-    .padding(.vertical, metrics.rowPaddingVertical)
-    .frame(width: .full, minHeight: metrics.rowMinHeight)
+    .padding(.vertical, square ? metrics.rowPadding : metrics.rowPaddingVertical)
+    .frame(width: .full, minHeight: square ? metrics.rowSquare : metrics.rowMinHeight)
     .background(selected ? .primary : .transparent)
     .corner(.full)
     .when(.focused) { v in v.ring(.primary, .thick) }

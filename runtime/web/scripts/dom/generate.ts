@@ -287,6 +287,7 @@ const DOM_CONSTRUCTORS = [
   'Text',
   'RawText',
   'Button',
+  'ButtonGroup',
   'Toggle',
   'ScrollView',
   'Loading',

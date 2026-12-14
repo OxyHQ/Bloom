@@ -220,6 +220,9 @@ extension View {
   /// `.panelGap(gutter)`: the gap between a wide window's panels; a phone has one panel.
   public func bloomPanelGap(_ gap: Tokens.Space) -> some View { self }
   public func bloomPanelGap(_ gap: Double) -> some View { self }
+
+  /// On a single-panel host the screen already has all the available space.
+  public func bloomExpandedPanel(_ panel: Tokens.PanelId) -> some View { self }
 }
 
 private struct ScreenFill: ViewModifier {
