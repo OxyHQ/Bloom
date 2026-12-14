@@ -126,62 +126,15 @@ fn a_mode_of_the_wrong_kind_is_refused() {
     assert!(!out.diagnostics.is_empty(), "a number is no reply's text");
 }
 
-/// The deprecated `.replacesBottomBar(…)` (`deprecated_chains.rs`): a warning (B0951) that says what to write, and the chain compiled as
-/// the new form is, byte for byte, in each of its four shapes.
+/// `.replacesBottomBar(…)`, deprecated by `.bottomToolbar(mode)` and its options, is removed: a screen that still writes it does not
+/// compile, so no app keeps the old form unseen.
 #[test]
-fn the_deprecated_replaces_bottom_bar_is_its_new_form() {
-    let shapes: [(&str, &str, &str); 7] = [
-        // An own bar, no argument (or `true`): the bar takes the tabs' place, the new default.
-        (
-            "own",
-            r#"Text("compose").bottomToolbar(Text("Publish")).replacesBottomBar()"#,
-            r#"Text("compose").bottomToolbar(Text("Publish"))"#,
-        ),
-        // An own bar, `false`: the tabs stay under it.
-        (
-            "own-false",
-            r#"Text("chat").bottomToolbar(Text("composer"), { placement: "overlay" }).replacesBottomBar(false)"#,
-            r#"Text("chat").bottomToolbar(Text("composer"), { placement: "overlay", tabs: true })"#,
-        ),
-        // An own bar, a value: the tabs stay under it while the value is false.
-        (
-            "own-value",
-            r#"Text("feed").bottomToolbar(Text("Sign in"), { placement: "overlay", foot: "bleed" }).replacesBottomBar(!signedIn)"#,
-            r#"Text("feed").bottomToolbar(Text("Sign in"), { placement: "overlay", foot: "bleed", tabs: !(!signedIn) })"#,
-        ),
-        // An own bar written as a builder: its builder in a `Group`, its options after it.
-        (
-            "own-builder",
-            r#"Text("draft").bottomToolbar { Text("composer") }.replacesBottomBar(false)"#,
-            r#"Text("draft").bottomToolbar(Group { Text("composer") }, { tabs: true })"#,
-        ),
-        // No own bar: the app's toolbar goes.
-        ("none", r#"Text("camera").replacesBottomBar()"#, r#"Text("camera").bottomToolbar(.hidden)"#),
-        // No own bar, `false`: nothing.
-        ("none-false", r#"Text("page").replacesBottomBar(false)"#, r#"Text("page")"#),
-        // No own bar, a value: the toolbar goes while it is true.
-        (
-            "none-value",
-            r#"Text("reel").replacesBottomBar(signedIn)"#,
-            r#"Text("reel").bottomToolbar(signedIn ? .hidden : .tabs)"#,
-        ),
-    ];
-    for (name, old, new) in shapes {
-        let view = |chain: &str| {
-            format!(
-                "public struct Screen: View {{\n  let signedIn: Bool\n\n  var body: some View {{\n    {chain}\n  }}\n}}\n"
-            )
-        };
-        let deprecated = web(&format!("{name}-old"), &view(old));
-        let current = web(&format!("{name}-new"), &view(new));
-        assert!(deprecated.diagnostics.is_empty(), "{name}: {:#?}", deprecated.diagnostics);
-        assert!(current.diagnostics.is_empty(), "{name}: {:#?}", current.diagnostics);
-        let warned: Vec<_> = deprecated.warnings.iter().filter(|w| w.code == "B0951").collect();
-        assert_eq!(warned.len(), 1, "{name}: {:#?}", deprecated.warnings);
-        assert!(warned[0].message.contains("`.replacesBottomBar` is deprecated"), "{name}");
-        assert!(current.warnings.iter().all(|w| w.code != "B0951"), "{name}: {:#?}", current.warnings);
-        assert_eq!(deprecated.code, current.code, "{name}");
-    }
+fn replaces_bottom_bar_is_removed() {
+    let output = web(
+        "removed",
+        "public struct Screen: View {\n  var body: some View {\n    Text(\"camera\").replacesBottomBar()\n  }\n}\n",
+    );
+    assert!(!output.diagnostics.is_empty(), "{:#?}", output.warnings);
 }
 
 /// A chain's own `.bottomToolbar(.hidden)` beside its own bar (a compose screen's Publish row) is applied outside the bar, in either order:
