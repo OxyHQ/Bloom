@@ -282,6 +282,17 @@ describe('the place of the document, in a single column', () => {
     expect(page.scrollTop).toBe(0);
   });
 
+  it("is not written for a screen that went before its frame: the document is the screen in front's", async () => {
+    const page = documentScrolls({ max: 4000 });
+    const { screen } = scroller({ max: 0 });
+    page.scrollTop = 800;
+    scrollPlaces().enter(screen, 'page-8');
+    screen.remove();
+    await frames(2);
+    expect(page.scrollTop).toBe(800);
+    expect(writes).toEqual([]);
+  });
+
   it('keeps a Deck wider than the window where it was across a reload, once the page is wide enough, and only that', async () => {
     const page = documentScrolls({ max: 0 });
     let room = 0;
