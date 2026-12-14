@@ -40,6 +40,9 @@ public struct BloomFlex: Sendable, Equatable {
   public var heightShare: Double? = nil
   /// `alignSelf`, overriding the parent's `align`.
   public var alignSelf: BloomCrossAlign? = nil
+  /// `.basis(length)`: the main length before the room left is shared, over a flex's basis (points, a share of the stack's
+  /// room, or `fit`: the content's).
+  public var basis: Tokens.Length? = nil
   public init() {}
 }
 
@@ -51,6 +54,8 @@ struct BloomFlexKey: LayoutValueKey {
 struct FlexGrowKey: LayoutValueKey { static let defaultValue = 0.0 }
 struct FlexShrinkKey: LayoutValueKey { static let defaultValue = 0.0 }
 struct FlexZeroBasisKey: LayoutValueKey { static let defaultValue = false }
+/// `.basis(length)`: the child's length along the stack's axis before the room left is shared (CSS's `flex-basis`), over a flex's.
+struct FlexBasisKey: LayoutValueKey { static let defaultValue: Tokens.Length? = nil }
 /// `.alignSelf(…)`, its own value so a frame or a flex set after it leaves it in place.
 struct FlexAlignSelfKey: LayoutValueKey { static let defaultValue: BloomCrossAlign? = nil }
 
@@ -61,6 +66,7 @@ private extension LayoutSubview {
     result.shrink = self[FlexShrinkKey.self]
     result.zeroBasis = self[FlexZeroBasisKey.self]
     if let align = self[FlexAlignSelfKey.self] { result.alignSelf = align }
+    result.basis = self[FlexBasisKey.self]
     return result
   }
 }
@@ -134,6 +140,19 @@ public struct BloomFlexLayout: Layout {
 
   /// The cross size a child is given: the whole room when it stretches (or is `100%`), its
   /// fit-content size otherwise.
+  /// A `.basis(length)`'s main length: its points, its share of the stack's room, or (`fit`) the content's; none for `auto`, or a
+  /// share with no room to take it from (the flex's own basis then).
+  private func explicitBasis(_ length: Tokens.Length, _ child: LayoutSubview, room: CGFloat?, crossRoom: CGFloat?) -> CGFloat? {
+    switch length.measure {
+    case .points(let p): return CGFloat(p)
+    case .fraction(let f): return room.map { $0 * CGFloat(f) }
+    case .fit:
+      let cross = crossProposal(child, room: crossRoom, main: nil)
+      return mainOf(child.sizeThatFits(propose(main: nil, cross: cross)))
+    case .auto: return nil
+    }
+  }
+
   private func crossProposal(_ child: LayoutSubview, room: CGFloat?, main: CGFloat?) -> CGFloat? {
     guard let room else { return nil }
     let flex = child.bloomFlex
@@ -156,7 +175,9 @@ public struct BloomFlexLayout: Layout {
       let flex = child.bloomFlex
       // `flex: 1` with no room to grow into (a scroll's content): the content's size, where Yoga
       // would collapse the child to 0 and let it overflow.
-      if flex.zeroBasis && mainRoom != nil {
+      if let length = flex.basis, let given = explicitBasis(length, child, room: shareMain, crossRoom: crossRoom) {
+        basis.append(given)
+      } else if flex.zeroBasis && mainRoom != nil {
         basis.append(0)
       } else if isFullMain(flex), let mainRoom {
         basis.append(mainRoom)
@@ -202,7 +223,7 @@ public struct BloomFlexLayout: Layout {
         c = room
       }
       // A child that did not grow or shrink keeps the main size it measured at its cross.
-      let m = mains[i] == basis[i] && !flex.zeroBasis && !isFullMain(flex) && !share ? mainOf(measured) : mains[i]
+      let m = mains[i] == basis[i] && !flex.zeroBasis && flex.basis == nil && !isFullMain(flex) && !share ? mainOf(measured) : mains[i]
       lines.append(Line(main: m, cross: c))
     }
     return lines

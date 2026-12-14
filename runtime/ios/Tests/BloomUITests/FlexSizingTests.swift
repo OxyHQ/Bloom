@@ -84,5 +84,25 @@ import Testing
     #expect(pixels[3] == 0)
     #expect(pixels[(image.width - 1)*4 + 3] == 255)
   }
+
+  /// `.flex("1").basis("64")` beside `.flex("1")` (oxy's account dialog): the basis is over the flex's 0, so the row's 160 minus 64
+  /// is shared equally: 48 and 112.
+  @Test func aBasisStartsTheShareFromItsLength() throws {
+    let row = BloomUI.HStack(alignment: .center, spacing: .none) {
+      SwiftUI.Color.red.frame(height: 4).bloomFlex("1")
+      SwiftUI.Color.green.frame(height: 4).bloomFlex("1").bloomBasis("64")
+    }.frame(width: 160)
+    let image = try #require(ImageRenderer(content: row).cgImage)
+    var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    try pixels.withUnsafeMutableBytes { bytes in
+      let context = try #require(CGContext(data: bytes.baseAddress, width: image.width, height: image.height,
+        bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    }
+    #expect(image.width == 160)
+    #expect(pixels[47 * 4] > pixels[47 * 4 + 1])
+    #expect(pixels[48 * 4 + 1] > pixels[48 * 4])
+  }
 }
 #endif

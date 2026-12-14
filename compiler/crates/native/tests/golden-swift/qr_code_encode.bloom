@@ -1,0 +1,16 @@
+// `QRCode.encode(text)` is a QR code's own, not a JSON codec: no `as JSONValue`. `String.encode(value)` still is one.
+public struct Code: View {
+  let link: String
+
+  public var body: some View {
+    VStack {
+      if let code = QRCode.encode(link) {
+        QRCodeView(code: code, moduleSize: 4)
+      }
+    }
+  }
+}
+
+public func linkBody(_ link: String) -> JSONValue {
+  jsonObject(["link": String.encode(link)])
+}

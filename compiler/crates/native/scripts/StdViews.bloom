@@ -1,6 +1,6 @@
 // Every view of the standard library, each in each of its forms, for the native backends' whole-app compiles: Android's UI bench
-// (compile-apps.sh, kotlinc; required) and iOS's NativeBench (.github/workflows/ios-apps.yml, Xcode; reported while iOS work is paused:
-// SwiftUI does not compile `if let code = QRCode.encode(…)` in a view nor `WebContent` yet). A standard library view is emitted only into
+// (compile-apps.sh, kotlinc; required) and iOS's NativeBench (.github/workflows/ios-apps.yml, Xcode; reported while iOS work is paused).
+// A standard library view is emitted only into
 // an app that draws it, and no BloomUI module draws some of them on a native platform: QRCodeView's dots style returned a corner token
 // from a function, which the Kotlin emitter named `Corner.xxs` (no runtime class has it), and every Android app with a QR failed after
 // Bloom#2057 while nothing here compiled it. A view added to the standard library is drawn here. `Island` is NativeBench's own (it needs

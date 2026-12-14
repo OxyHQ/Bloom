@@ -323,10 +323,12 @@ impl Emitter<'_> {
             ExprKind::Index(base, index) => format!("{}[{}]", self.postfix_base(base), self.expr(index)),
             ExprKind::OptIndex(base, index) => format!("{}?[{}]", self.postfix_base(base), self.expr(index)),
             // `T.encode(v)` (a derived codec): Swift also sees the curried `encode(to:)` of `T`; the result's type picks the static one.
+            // Only a codec's (its result a `JSONValue`): `QRCode.encode(text)` is a QR code's own, of another type.
             ExprKind::Call(call)
                 if matches!(&call.callee.kind, ExprKind::Field(base, f) if f.name == "encode"
                     && matches!(&base.kind, ExprKind::Name(n) if n.chars().next().is_some_and(char::is_uppercase)))
-                    && call.args.len() == 1 =>
+                    && call.args.len() == 1
+                    && matches!(self.file.checked.types.get(&e.id), Some(bloom_lang::backend::Ty::Foreign(t)) if &**t == "unknown") =>
             {
                 format!("({} as JSONValue)", self.call(e, call))
             }
