@@ -16,11 +16,8 @@
       "!tools/codemod/language"
     ]
   },
-  "yaml": {
-    "formatter": {
-      "quoteStyle": "single"
-    }
-  },
+  // Bloom formats its YAML (the base leaves YAML and Markdown unformatted from doctor 1.11.1).
+  "yaml": { "formatter": { "enabled": true, "quoteStyle": "single" } },
   "markdown": {
     "formatter": {
       "enabled": false
