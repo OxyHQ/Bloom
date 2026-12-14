@@ -14475,7 +14475,10 @@ impl<'a> Emitter<'a> {
             }
             let class =
                 if set.name == "colorRole" { "ColorRole".to_string() } else { token_set_class(&set.name) };
-            return format!("{class}.{}", token_name(&name.name));
+            // As a written token is read (the checker's token: `.xxs` is the scale's "2xs"), so a returned or held token names the
+            // runtime's constant (`Corner._2xs`), as the same token written in a modifier does.
+            let token = bloom_lang::backend::swift_token(&set.name, &name.name).unwrap_or(&name.name);
+            return format!("{class}.{}", token_name(token));
         }
         let ty = self.ty_of(e).map(|t| self.bloom_name(t)).or_else(|| self.type_at(e.span).map(String::from));
         match ty.map(|t| strip_type_args(t.trim_end_matches('?'))) {
