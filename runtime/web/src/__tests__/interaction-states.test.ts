@@ -206,10 +206,11 @@ test('the layer has its surface’s own shape: it is the surface’s background,
       nodes,
     )![1]!;
   expect(before).not.toMatch(/radius|inset|width|height|background-(size|position|clip)/);
-  for (const fill of ['.bl-material::before', '.bl-glass::before, .bl-glass::after'])
-    expect(nodes).toMatch(
-      new RegExp(`${fill.replace(/[.:()]/g, '\\$&')} \\{[^}]*border-radius: inherit;`),
-    );
+  for (const fill of ['.bl-material::before', '.bl-glass::before, .bl-glass::after']) {
+    const at = nodes.indexOf(`${fill} {`);
+    expect(at).toBeGreaterThan(0);
+    expect(nodes.slice(at, nodes.indexOf('}', at))).toContain('border-radius: inherit;');
+  }
   // No surface rule moves its own corner on a hover or a press: the layer and the surface keep one shape in every state.
   for (const m of nodes.matchAll(/([^{}]*:(?:hover|active)[^{}]*)\{([^}]*)\}/g))
     if (
