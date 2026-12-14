@@ -316,6 +316,19 @@ fn android_kotlin(dir: &Path) -> Result<(), String> {
     if status.success() { Ok(()) } else { Err(format!("{program} {} failed ({status})", args.join(" "))) }
 }
 
+/// A release or store build of an app that uses `Notifications` with no Firebase for its id
+/// (`bloom_native::android::release_push_without_firebase`) installs, runs and never gets a push token: Mention's first Play
+/// releases shipped that way and no push reached anyone (OxyHQ/Mention#2930). Said loudly here, on every such build.
+fn release_push(package: &Package, dir: &Path, mode: &Mode) -> Result<(), String> {
+    if !(mode.release || mode.store) {
+        return Ok(());
+    }
+    if let Some(why) = bloom_native::android::release_push_without_firebase(dir, &application_id(package)) {
+        eprintln!("bloom: WARNING: this release takes no push notifications: {why}");
+    }
+    Ok(())
+}
+
 fn android(package: &Package, dir: &Path, dist: &Path, mode: &Mode) -> Result<PathBuf, String> {
     let release = mode.release || mode.store;
     let key = if release { Some(crate::signing::release_key(package)?) } else { None };
@@ -496,6 +509,9 @@ fn product(package: &Package, platform: &str, mode: &Mode, run: bool) -> Result<
         android_kotlin(&dir)?;
         println!("bloom: android: the Kotlin of {} compiles", shown_rel(package, &dir));
         return Ok(None);
+    }
+    if platform == "android" {
+        release_push(package, &dir, mode)?;
     }
     let dist = package.dot().join("dist").join(folder);
     fs::create_dir_all(&dist).map_err(io)?;

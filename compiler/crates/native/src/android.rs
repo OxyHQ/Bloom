@@ -1522,6 +1522,23 @@ fn write_firebase_config(dir: &Path, program: &Program, id: &str, notifications:
     Ok(())
 }
 
+/// Why the release build of the project written in `dir` for `id` takes no push, or `None` when it does or the app has none: its
+/// manifest declares FCM's service (the app uses `Notifications`) but no Firebase resources were written for the release build
+/// ([write_firebase_config]: `app.googleServices` unnamed, missing, or without a client for `id`). Such a build installs and runs,
+/// and never gets a push token, so the server has nowhere to send its notifications: what a store release must not ship silently.
+pub fn release_push_without_firebase(dir: &Path, id: &str) -> Option<String> {
+    let manifest = std::fs::read_to_string(dir.join("app/src/main/AndroidManifest.xml")).ok()?;
+    if !manifest.contains("so.oxy.bloom.std.BloomMessagingService") {
+        return None;
+    }
+    if dir.join("app/src/release/res/values/bloom_firebase.xml").is_file() {
+        return None;
+    }
+    Some(format!(
+        "the app uses Notifications, but its release build has no Firebase for `{id}`: bloom.json's `app.googleServices` must name a google-services.json with a client whose package_name is `{id}` (Firebase console → the project → add an Android app `{id}`, then download the project's google-services.json). Without it the app never gets a push token and no push reaches it"
+    ))
+}
+
 /// The `<resources>` of `package`'s client in a `google-services.json`, or `None` without one.
 fn firebase_values(json: &bloom_lang::jsonc::Json, package: &str) -> Option<String> {
     use bloom_lang::jsonc::Kind;
