@@ -163,7 +163,7 @@ public struct QRCodeView: View {
 
 /// The corner rung nearest `radius` points, for a finder's parts: the code's size sets their curve.
 private func qrFinderCorner(_ radius: Double) -> Corner {
-  if radius < 3.0 { return .xxs }
+  if radius < 3.0 { return "2xs" }
   if radius < 6.0 { return .xs }
   if radius < 10.0 { return .sm }
   if radius < 14.0 { return .md }
