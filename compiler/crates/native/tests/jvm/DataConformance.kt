@@ -337,6 +337,7 @@ private fun runScenario(source: String): String {
           "retry" -> o.copy(retry = value.toDouble())
           "interval" -> o.copy(refetchInterval = value.toDouble())
           "focus" -> o.copy(refetchOnFocus = value != "false")
+          "screen" -> o.copy(refetchOnScreenFocus = value != "false")
           "enabled" -> o.copy(enabled = value != "false")
           "keep" -> o.copy(keepsPrevious = true)
           "select" -> o.copy(select = if (value == "count") ({ raw: Any? -> (raw as List<*>).size }) else ({ raw: Any? -> (raw as List<*>)[0] }))
@@ -406,6 +407,7 @@ private fun runScenario(source: String): String {
               gcTime = keyed.gcTime,
               retry = keyed.retry,
               refetchOnFocus = keyed.refetchOnFocus,
+              refetchOnScreenFocus = keyed.refetchOnScreenFocus,
             ),
           )
         val stop = observer.subscribe {}
@@ -429,6 +431,11 @@ private fun runScenario(source: String): String {
               (if (v.hasMore) " more" else " end") + (if (v.isLoadingMore) " loadingMore" else "") + flags(v.query),
           )
         }
+      }
+      "screen" -> {
+        val held = observers[args[0]]!!
+        held.keyed?.screenFocused()
+        held.paged?.screenFocused()
       }
       "drop" -> {
         val held = observers.remove(args[0])!!

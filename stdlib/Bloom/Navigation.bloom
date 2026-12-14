@@ -291,7 +291,9 @@ public struct BottomToolbarMode {
 /// again, no skeleton), where it was scrolled to (before the page is painted on the web) and with the focus where it was. A screen that leaves
 /// the stack (Back, a replace, a tab chosen) goes with everything it drew; Forward to a screen Back took away draws it again. Each page of the
 /// tab bar is kept once it has been shown, as a tab navigator keeps its tabs, and so are the root and `destinations:`. `.onScreenFocus` runs each time a screen is in front again, and its
-/// end each time the screen is covered.
+/// end each time the screen is covered. Since nothing is read again, a screen that shows what changes while it is covered reads it again in
+/// `.onScreenFocus(initial: false)` (each time it is in front again, never at its first appearance), or its keyed queries take
+/// `refetchOnScreenFocus: true`.
 ///
 /// The stack is built once: its tabs, sheets and action are read where they are drawn, so a tab's badge, title or picture that changes (an
 /// unread count, the reader's language) changes that tab alone, and the screens, what they hold and where they are scrolled stay.

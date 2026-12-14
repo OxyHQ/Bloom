@@ -563,6 +563,9 @@ pub struct EffectDecl {
     /// `.onScreenFocus { }` / `.onScreenBlur { }`: runs each time the screen comes into focus
     /// (its `defer`s when it loses it), not once per mount.
     pub focus: bool,
+    /// `.onScreenFocus(initial: false) { }`: only each time the screen comes into focus again,
+    /// never the first time (the screen's own load reads it then). True for every other effect.
+    pub initial: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

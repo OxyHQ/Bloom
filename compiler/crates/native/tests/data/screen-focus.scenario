@@ -1,0 +1,40 @@
+# refetchOnScreenFocus: the screen showing a reader in front again (`screen <id>`, what the view's binding says each time
+# its screen comes into focus again, never at its first appearance) reads a stale observed key again; nothing without the
+# option, for a fresh value, for a disabled key, while offline, or while a read is in flight. A paged key reads every page
+# it holds again, in order.
+fetcher f counter f
+observe on ["on"] f screen=true focus=false
+observe plain ["plain"] f focus=false
+observe fresh ["fresh"] f screen=true stale=100000 focus=false
+observe off ["off"] f screen=true enabled=false focus=false
+calls f
+screen on
+screen plain
+screen fresh
+screen off
+calls f
+offline
+screen on
+calls f
+online
+calls f
+fetcher m manual
+observe inflight ["inflight"] m screen=true
+screen inflight
+calls m
+resolve m "v"
+screen inflight
+calls m
+resolve m "w"
+fetcher p counter p
+paged feed ["paged"] p last=3 screen=true focus=false
+more m1 feed
+await m1
+screen feed
+calls p
+drop on
+drop plain
+drop fresh
+drop off
+drop inflight
+drop feed

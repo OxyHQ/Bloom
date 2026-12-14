@@ -21,6 +21,9 @@ import {
  * - `subscribe(listener)` hears every change of the key's state, and holds
  *   the key while subscribed (its fetch is cancelled when the last reader
  *   leaves, `QueryCache.observe`'s rule);
+ * - `screenFocused()` when the screen showing the reader is in front again
+ *   (the binding watches it, `models.ts`): with `refetchOnScreenFocus`, a
+ *   stale value is read again;
  * - `view()` is the state a view draws, read when it is told.
  */
 
@@ -39,6 +42,11 @@ export interface KeyedQueryOptions<R, T = R> {
   readonly refetchInterval?: number;
   /** Default true: coming to the front (or back online) reads a stale value again. */
   readonly refetchOnFocus?: boolean;
+  /**
+   * Default false: the screen showing the reader in front again (popped back to, its tab chosen again, the app back in front while it is the
+   * screen shown; never its first appearance) reads a stale value again (`screenFocused()`).
+   */
+  readonly refetchOnScreenFocus?: boolean;
   /** A pure projection of the raw value; the cache keeps the raw one. */
   readonly select?: (raw: R) => T;
   /** Shows the previous key's value while the new key's first read is in flight. */
@@ -192,6 +200,23 @@ export class KeyedQueryObserver<R, T = R> {
     if (this.listeners.size === 0) this.unobserve();
   }
 
+  /** Whether the binding watches the reader's screen for `screenFocused()` (`refetchOnScreenFocus`). */
+  get refetchesOnScreenFocus(): boolean {
+    return this.options.refetchOnScreenFocus ?? false;
+  }
+
+  /**
+   * The screen showing the reader is in front again (never its first appearance): with `refetchOnScreenFocus`, a stale value
+   * of an enabled key is read again, as coming to the front reads it (`refetchOnFocus`); a fresh one, or a read in flight, stays.
+   */
+  screenFocused(): void {
+    const now = this.applied;
+    if (!now || !now.enabled || !this.refetchesOnScreenFocus || !environment.online) return;
+    const key = this.options.key;
+    if (!now.cache.state(key).fetching && now.cache.isStale(key, now.staleTime))
+      void this.run(false).catch(() => {});
+  }
+
   /** What a view draws: the value (selected, or a placeholder) and the state of its reads. */
   view(): KeyedQueryView<T> {
     const options = this.options;
@@ -319,6 +344,7 @@ export interface PagedQueryOptions<T, P> {
   readonly gcTime?: number;
   readonly retry?: QueryRetry;
   readonly refetchOnFocus?: boolean;
+  readonly refetchOnScreenFocus?: boolean;
   readonly persists?: boolean;
   readonly cache?: QueryCache;
 }
@@ -371,6 +397,15 @@ export class PagedQueryObserver<T, P> {
     this.keyed.sync();
   }
 
+  get refetchesOnScreenFocus(): boolean {
+    return this.keyed.refetchesOnScreenFocus;
+  }
+
+  /** The screen showing the reader is in front again: with `refetchOnScreenFocus`, every page held is read again when stale. */
+  screenFocused(): void {
+    this.keyed.screenFocused();
+  }
+
   dispose(): void {
     this.keyed.dispose();
   }
@@ -400,10 +435,31 @@ export class PagedQueryObserver<T, P> {
 
   private keyedOptions(): KeyedQueryOptions<PagedValue<T, P>> {
     const options = this.options;
-    const { key, enabled, staleTime, gcTime, retry, refetchOnFocus, persists, cache } = options;
+    const {
+      key,
+      enabled,
+      staleTime,
+      gcTime,
+      retry,
+      refetchOnFocus,
+      refetchOnScreenFocus,
+      persists,
+      cache,
+    } = options;
     // Bound to these options' key: a refetch of this key never reads another's pages.
     const fetch: QueryFetch<PagedValue<T, P>> = (signal) => this.fetchAll(options, signal);
-    return { key, fetch, enabled, staleTime, gcTime, retry, refetchOnFocus, persists, cache };
+    return {
+      key,
+      fetch,
+      enabled,
+      staleTime,
+      gcTime,
+      retry,
+      refetchOnFocus,
+      refetchOnScreenFocus,
+      persists,
+      cache,
+    };
   }
 
   /** Every page held, read again in order (one page the first time). */

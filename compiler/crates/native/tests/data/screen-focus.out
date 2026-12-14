@@ -1,0 +1,54 @@
+> fetcher f counter f
+> observe on ["on"] f screen=true focus=false
+call f #1
+> observe plain ["plain"] f focus=false
+call f #2
+> observe fresh ["fresh"] f screen=true stale=100000 focus=false
+call f #3
+> observe off ["off"] f screen=true enabled=false focus=false
+> calls f
+f: 3 call(s); aborted: none; open: none
+> screen on
+call f #4
+> screen plain
+> screen fresh
+> screen off
+> calls f
+f: 4 call(s); aborted: none; open: none
+> offline
+> screen on
+> calls f
+f: 4 call(s); aborted: none; open: none
+> online
+> calls f
+f: 4 call(s); aborted: none; open: none
+> fetcher m manual
+> observe inflight ["inflight"] m screen=true
+call m #1
+> screen inflight
+> calls m
+m: 1 call(s); aborted: none; open: #1
+> resolve m "v"
+> screen inflight
+call m #2
+> calls m
+m: 2 call(s); aborted: none; open: #2
+> resolve m "w"
+> fetcher p counter p
+> paged feed ["paged"] p last=3 screen=true focus=false
+call p #1 page=0
+> more m1 feed
+call p #2 page=1
+> await m1
+m1: ok "p2"
+> screen feed
+call p #3 page=0
+call p #4 page=1
+> calls p
+p: 4 call(s); aborted: none; open: none
+> drop on
+> drop plain
+> drop fresh
+> drop off
+> drop inflight
+> drop feed

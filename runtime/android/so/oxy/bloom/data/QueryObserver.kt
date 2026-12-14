@@ -27,6 +27,11 @@ data class KeyedQueryOptions(
   val refetchInterval: Double? = null,
   /** Default true: coming to the front (or back online) reads a stale value again. */
   val refetchOnFocus: Boolean = true,
+  /**
+   * Default false: the screen showing the reader in front again (popped back to, its tab chosen again, the app resumed while it is
+   * the screen shown; never its first appearance) reads a stale value again ([KeyedQueryObserver.screenFocused]).
+   */
+  val refetchOnScreenFocus: Boolean = false,
   /** A pure projection of the raw value; the cache keeps the raw one. */
   val select: ((Any?) -> Any?)? = null,
   /** Shows the previous key's value while the new key's first read is in flight. */
@@ -162,6 +167,20 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
     if (listeners.isEmpty()) unobserve()
   }
 
+  /** Whether the binding watches the reader's screen for [screenFocused] (`refetchOnScreenFocus`). */
+  val refetchesOnScreenFocus: Boolean get() = options.refetchOnScreenFocus
+
+  /**
+   * The screen showing the reader is in front again (never its first appearance): with `refetchOnScreenFocus`, a stale value of
+   * an enabled key is read again, as coming to the front reads it (`refetchOnFocus`); a fresh one, or a read in flight, stays.
+   */
+  fun screenFocused() = locked {
+    val now = applied ?: return@locked
+    if (!now.enabled || !options.refetchOnScreenFocus || !DataEnvironment.online) return@locked
+    val key = options.key
+    if (!now.cache.state(key).fetching && now.cache.isStale(key, now.staleTime)) run(false)
+  }
+
   /** What a view draws: the value (selected, or a placeholder) and the state of its reads. */
   fun view(): KeyedQueryView = kotlin.run {
     val options = options
@@ -290,6 +309,7 @@ data class PagedQueryOptions(
   val gcTime: Double? = null,
   val retry: Double? = null,
   val refetchOnFocus: Boolean = true,
+  val refetchOnScreenFocus: Boolean = false,
   val cache: QueryCache? = null,
 )
 
@@ -332,6 +352,11 @@ class PagedQueryObserver(options: PagedQueryOptions) {
 
   fun sync() = keyed.sync()
 
+  val refetchesOnScreenFocus: Boolean get() = keyed.refetchesOnScreenFocus
+
+  /** The screen showing the reader is in front again: with `refetchOnScreenFocus`, every page held is read again when stale. */
+  fun screenFocused() = keyed.screenFocused()
+
   fun dispose() = keyed.dispose()
 
   fun view(): PagedQueryView = kotlin.run {
@@ -364,6 +389,7 @@ class PagedQueryObserver(options: PagedQueryOptions) {
       gcTime = options.gcTime,
       retry = options.retry,
       refetchOnFocus = options.refetchOnFocus,
+      refetchOnScreenFocus = options.refetchOnScreenFocus,
       cache = options.cache,
     )
   }

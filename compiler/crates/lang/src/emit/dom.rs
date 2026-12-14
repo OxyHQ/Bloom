@@ -3657,6 +3657,10 @@ impl Emitter<'_> {
         if let Some(deps) = deps {
             out.s(", ").f(deps);
         }
+        // `.onScreenFocus(initial: false)`: only when the screen comes into focus again.
+        if e.focus && !e.initial {
+            out.s(", false");
+        }
         out.s(");");
         self.push_stmt(out);
     }

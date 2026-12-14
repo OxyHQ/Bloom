@@ -17,7 +17,8 @@
  *   when its signal fires, as `fetch` does. `calls <name>` lists its calls, aborted and open.
  * - `observe <id> <key> <fetcher> [options]`, `options <id> …` (new options, then `sync`),
  *   `view <id>`, `drop <id>` (unsubscribe, dispose). Options: `stale=`, `gc=`, `retry=`,
- *   `interval=`, `focus=false`, `enabled=false`, `keep`, `select=count|first`, `placeholder=<v>`.
+ *   `interval=`, `focus=false`, `screen=true` (`refetchOnScreenFocus`), `enabled=false`, `keep`,
+ *   `select=count|first`, `placeholder=<v>`. `screen <id>`: the screen showing it is in front again.
  * - `paged <id> <key> <fetcher> last=<n> [options]` (pages numbered from 0), `more <op> <id>`,
  *   `refetch <op> <id>`.
  * - `updatewhere <prefix> (merge <object>|none)`: `update(where:)` of the keys starting with
@@ -273,6 +274,7 @@ async function runScenario(source: string): Promise<string> {
       else if (name === 'retry') o.retry = Number(value);
       else if (name === 'interval') o.refetchInterval = Number(value);
       else if (name === 'focus') o.refetchOnFocus = value !== 'false';
+      else if (name === 'screen') o.refetchOnScreenFocus = value !== 'false';
       else if (name === 'enabled') o.enabled = value !== 'false';
       else if (name === 'keep') o.keepsPrevious = true;
       else if (name === 'select')
@@ -391,6 +393,12 @@ async function runScenario(source: string): Promise<string> {
             `${args[0]}: pages=${JSON.stringify(v.pages)} params=${JSON.stringify(v.pageParams)}${v.hasMore ? ' more' : ' end'}${v.isLoadingMore ? ' loadingMore' : ''}${flags(v)}`,
           );
         }
+        break;
+      }
+      case 'screen': {
+        const held = observers.get(args[0] as string);
+        held?.keyed?.screenFocused();
+        held?.paged?.screenFocused();
         break;
       }
       case 'drop': {

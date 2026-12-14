@@ -479,6 +479,11 @@ impl Emitter<'_> {
             let inner = self.block(&e.body.stmts, 3, Mode::Unit);
             self.in_task = was;
             match &e.id {
+                // `.onScreenFocus(initial: false)`: the runtime's modifier, only when the screen is in front again.
+                _ if e.focus && !e.initial => {
+                    let _ =
+                        write!(body, "\n    .onScreenFocus(initial: false) {{ @MainActor in\n{inner}    }}");
+                }
                 Some(id) if !matches!(id.kind, ExprKind::Unit) => {
                     let _ =
                         write!(body, "\n    .task(id: {}) {{ @MainActor in\n{inner}    }}", self.expr(id));

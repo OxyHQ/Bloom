@@ -465,6 +465,37 @@ extension View {
 
   /// `.onScreenBlur { }`: each time the view's screen is covered or leaves.
   public func onScreenBlur(_ action: @escaping @MainActor () -> Void) -> some View { onDisappear { action() } }
+
+  /// `.onScreenFocus(initial: false) { }`: each time the view's screen is in front again (popped back to, its tab chosen again,
+  /// the app active again while it is shown), never at its first appearance; with `initial` true, at that one too. The work is
+  /// cancelled when the screen is covered, leaves or the app goes to the background.
+  public func onScreenFocus(initial: Bool, _ action: @escaping @MainActor () async -> Void) -> some View {
+    modifier(ScreenFocusAgain(initial: initial, action: action))
+  }
+}
+
+/// `.onScreenFocus(initial:)`: the screen is in focus while the view is on screen (between `onAppear` and `onDisappear`, which a
+/// navigation stack and a tab view send as its screen is covered and shown again) and the scene is active.
+struct ScreenFocusAgain: ViewModifier {
+  let initial: Bool
+  let action: @MainActor () async -> Void
+  @Environment(\.scenePhase) private var phase
+  @State private var shown = false
+  /// Whether the screen has had the focus since the view appeared the first time.
+  @State private var seen = false
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { shown = true }
+      .onDisappear { shown = false }
+      .task(id: shown && phase == .active) {
+        guard shown && phase == .active else { return }
+        let first = !seen
+        seen = true
+        if first && !initial { return }
+        await action()
+      }
+  }
 }
 #endif
 

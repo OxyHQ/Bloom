@@ -5210,7 +5210,13 @@ impl<'a> Emitter<'a> {
                     self.effect_body = outer;
                     self.return_label = saved;
                     if e.focus {
-                        let _ = writeln!(body, "  ScreenFocusEffect {{\n{inner}  }}");
+                        // `.onScreenFocus(initial: false)`: only each time the screen comes into focus again.
+                        let call = if e.initial {
+                            "ScreenFocusEffect"
+                        } else {
+                            "ScreenFocusEffect(initial = false)"
+                        };
+                        let _ = writeln!(body, "  {call} {{\n{inner}  }}");
                         continue;
                     }
                     let key = match &e.id {

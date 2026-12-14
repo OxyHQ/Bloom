@@ -470,43 +470,77 @@ export function $effect(fn: () => (() => void) | undefined, deps?: () => readonl
  * loses it (and when the screen goes). A screen is in focus while it is the one in front of its stack (the stack keeps the screens under it: one covered by a
  * push, or a tab's page while another tab is chosen, lost it, and is in focus again once it is in front), and while the page is visible: a hidden browser
  * tab is a screen that lost focus, and coming back to it brings the focus back. The stack says whether a screen is in front (`screenActive`, `navigator.ts`).
+ * `.onScreenFocus(initial: false) { }` passes `initial` false: the first focus is skipped, and `fn` runs only each time the screen comes into focus again.
  */
-export function $screenFocus(fn: () => (() => void) | undefined): void {
-  const given = context()?.env?.get('screenActive') as Value<boolean | undefined> | undefined;
-  const inFront = () => $v(given) !== false;
+export function $screenFocus(fn: () => (() => void) | undefined, initial = true): void {
+  const given = screenActiveHere();
   $effect(
-    () => {
-      let stop: (() => void) | undefined;
-      let focused = false;
-      const enter = () => {
-        if (focused) return;
-        focused = true;
-        stop = fn() ?? undefined;
-      };
-      const leave = () => {
-        if (!focused) return;
-        focused = false;
-        const cleanup = stop;
-        stop = undefined;
-        cleanup?.();
-      };
-      const visible = () => globalThis.document?.visibilityState !== 'hidden';
-      const change = () => (visible() && untrack(inFront) ? enter() : leave());
-      globalThis.document?.addEventListener('visibilitychange', change);
-      // The screen covered, or in front again (read here: this effect runs once, and what it makes lives as long as it).
-      if (isGetter(given))
-        effect(() => {
-          given();
-          untrack(change);
-        });
-      else change();
-      return () => {
-        globalThis.document?.removeEventListener('visibilitychange', change);
-        leave();
-      };
-    },
+    () => watchFocus(given, fn, initial),
     () => [],
   );
+}
+
+/**
+ * The focus of the screen the current view is drawn in (`.onScreenFocus`'s), watched until the returned end, for what a view builds that is no effect
+ * of its own (a keyed query's `refetchOnScreenFocus`, `models.ts`): `fn` each time the screen comes into focus and what it returns each time it loses it
+ * (and at the end). With `initial` false the first focus is skipped: `fn` runs only each time the screen is in front again (a pop back to it, its tab
+ * chosen again, the page shown again), never at its first appearance, whose own load reads what it shows, nor while it is covered or the page hidden.
+ * Called outside a view (or a stack), the screen is the page: in focus while it is visible.
+ */
+export function watchScreenFocus(
+  fn: () => (() => void) | undefined | void,
+  initial = true,
+): () => void {
+  return watchFocus(screenActiveHere(), fn, initial);
+}
+
+/** Whether the screen around the current computation is in front, as its stack gives it (`screenActive`); none outside a stack. */
+function screenActiveHere(): Value<boolean | undefined> | undefined {
+  return context()?.env?.get('screenActive') as Value<boolean | undefined> | undefined;
+}
+
+function watchFocus(
+  given: Value<boolean | undefined> | undefined,
+  fn: () => (() => void) | undefined | void,
+  initial: boolean,
+): () => void {
+  const inFront = () => $v(given) !== false;
+  let stop: (() => void) | undefined;
+  let focused = false;
+  let first = true;
+  const enter = () => {
+    if (focused) return;
+    focused = true;
+    const skip = first && !initial;
+    first = false;
+    if (!skip) stop = fn() ?? undefined;
+  };
+  const leave = () => {
+    if (!focused) return;
+    focused = false;
+    const cleanup = stop;
+    stop = undefined;
+    cleanup?.();
+  };
+  const visible = () => globalThis.document?.visibilityState !== 'hidden';
+  const change = () => (visible() && untrack(inFront) ? enter() : leave());
+  globalThis.document?.addEventListener('visibilitychange', change);
+  // The screen covered, or in front again: watched in a root of its own, which lives until the end.
+  let unwatch: (() => void) | undefined;
+  if (isGetter(given))
+    unwatch = root((dispose) => {
+      effect(() => {
+        given();
+        untrack(change);
+      });
+      return dispose;
+    }, true);
+  else change();
+  return () => {
+    globalThis.document?.removeEventListener('visibilitychange', change);
+    unwatch?.();
+    leave();
+  };
 }
 
 let uniqueIds = 0;

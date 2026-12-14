@@ -9,7 +9,9 @@
 //   `useEffect` with no deps), and is disposed when it leaves;
 // - a change the reader is told of bumps a state the composition reads, so the view recomposes;
 // - a `@Model` query listens to its list and to each record it shows, and recomposes when one of them
-//   changes, and only then.
+//   changes, and only then;
+// - a keyed reader with `refetchOnScreenFocus` is told each time its screen comes into focus again
+//   (`ScreenFocusEffect(initial = false)`, `.onScreenFocus(initial: false)`'s).
 //
 // The data layer calls a listener once its lock is released, on the thread that changed the data;
 // a snapshot state write is safe from any thread. The first hook installs Android's frame clock
@@ -32,6 +34,7 @@ import so.oxy.bloom.data.KeyedQueryOptions
 import so.oxy.bloom.data.PagedQueryObserver
 import so.oxy.bloom.data.Store
 import so.oxy.bloom.data.currentStore
+import so.oxy.bloom.ui.ScreenFocusEffect
 
 /** Installs the main thread's `Choreographer` as the data layer's frame clock, once (from a hook, on main). */
 private fun ensureFrames() {
@@ -73,7 +76,17 @@ private fun useKeyedObserver(options: KeyedQueryOptions): KeyedQueryObserver {
     })
   }
   SideEffect { observer.sync() }
+  ScreenRefetch(observer.refetchesOnScreenFocus) { observer.screenFocused() }
   return observer
+}
+
+/**
+ * `refetchOnScreenFocus`: each time the screen the view is drawn in comes into focus again (popped back to, its tab chosen again,
+ * the app resumed while it is the screen shown; never its first appearance, nor while it is covered), the reader is told.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun ScreenRefetch(enabled: Boolean, screenFocused: () -> Unit) {
+  if (enabled) ScreenFocusEffect(initial = false) { screenFocused() }
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -86,11 +99,12 @@ internal fun <T> useKeyedQueryState(
   retry: Double?,
   intervalMs: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
   keepsPrevious: Boolean,
   placeholder: ((T?, List<Any?>?) -> T?)?,
   @Suppress("UNUSED_PARAMETER") persists: Boolean,
 ): QueryState<T> =
-  stateOf(useKeyedObserver(keyedOptions(key, fetch, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious, placeholder)).view())
+  stateOf(useKeyedObserver(keyedOptions(key, fetch, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, refetchOnScreenFocus, keepsPrevious, placeholder)).view())
 
 @Composable @androidx.compose.ui.UiComposable
 internal fun <R, T> useSelectedQueryState(
@@ -103,10 +117,11 @@ internal fun <R, T> useSelectedQueryState(
   retry: Double?,
   intervalMs: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
   keepsPrevious: Boolean,
   @Suppress("UNUSED_PARAMETER") persists: Boolean,
 ): QueryState<T> =
-  stateOf(useKeyedObserver(selectedOptions(key, fetch, select, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious)).view())
+  stateOf(useKeyedObserver(selectedOptions(key, fetch, select, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, refetchOnScreenFocus, keepsPrevious)).view())
 
 @Composable @androidx.compose.ui.UiComposable
 internal fun <T, P> usePagedQueryState(
@@ -119,10 +134,11 @@ internal fun <T, P> usePagedQueryState(
   gcMs: Double?,
   retry: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
   @Suppress("UNUSED_PARAMETER") persists: Boolean,
 ): PagedQueryState<T> {
   ensureFrames()
-  val options = pagedOptions(key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retry, refetchOnFocus)
+  val options = pagedOptions(key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retry, refetchOnFocus, refetchOnScreenFocus)
   val observer = remember { PagedQueryObserver(options) }
   observer.setOptions(options)
   useSubscription(observer) { listener ->
@@ -133,6 +149,7 @@ internal fun <T, P> usePagedQueryState(
     })
   }
   SideEffect { observer.sync() }
+  ScreenRefetch(observer.refetchesOnScreenFocus) { observer.screenFocused() }
   return pagedStateOf(observer.view())
 }
 
