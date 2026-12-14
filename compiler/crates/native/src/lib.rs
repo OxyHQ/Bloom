@@ -170,9 +170,17 @@ fn is_closure_type(ty: &TypeExpr) -> bool {
 #[derive(Debug, Clone, Default)]
 pub struct EnumInfo {
     pub cases: Vec<(String, Vec<String>)>,
+    /// The names its own declaration writes as types or calls (`Message` in `case message(Message)`, a member's `-> Message?`):
+    /// a case class of one of them takes a `_` ([`EnumInfo::class`]).
+    pub names: BTreeSet<String>,
 }
 
 impl EnumInfo {
+    /// The case's class nested in the enum's `sealed interface` ([`case_class`]).
+    pub fn class(&self, case: &str) -> String {
+        case_class(case, &self.names)
+    }
+
     /// Whether any case carries a payload (a sealed hierarchy, not a plain enum).
     pub fn has_payload(&self) -> bool {
         self.cases.iter().any(|(_, p)| !p.is_empty())
@@ -440,7 +448,8 @@ impl Decls {
                             (v.name.name.clone(), names)
                         })
                         .collect();
-                    self.enums.insert(e.name.name.clone(), EnumInfo { cases });
+                    let names = enum_names(item, &all);
+                    self.enums.insert(e.name.name.clone(), EnumInfo { cases, names });
                     self.declared.insert(e.name.name.clone());
                     self.conformances(&e.name.name, &e.conformances);
                 }
@@ -1216,10 +1225,48 @@ pub(crate) fn escape(name: &str, keywords: &[&str]) -> String {
 /// interface a nested class hides any type of its name, so `case list(id: String)` as `List` turns
 /// every `List<String>` in the enum's members into the case, and `case string(s: String)` makes its
 /// own field a `Route.String`. A case named like a type Kotlin imports by default, or one the
-/// runtime's field types use, takes a `_` (`List_`).
-pub(crate) fn case_class(name: &str) -> String {
+/// runtime's field types use, takes a `_` (`List_`); so does one named like a type the enum's own
+/// declaration writes (`names`, [`enum_names`]): `case message(Message)` as `Message` was
+/// `data class Message(val _0: Message)`, a case holding itself, and no `.message(m)` compiled
+/// (Inbosh's thread entries).
+pub(crate) fn case_class(name: &str, names: &BTreeSet<String>) -> String {
     let class = upper_first(name);
-    if SHADOWED_TYPES.contains(&class.as_str()) { format!("{class}_") } else { class }
+    if SHADOWED_TYPES.contains(&class.as_str()) || names.contains(&class) {
+        format!("{class}_")
+    } else {
+        class
+    }
+}
+
+/// The names an enum's declaration writes as types (its payloads', its members' and its extensions' in its own file, which go in
+/// its class) or as values (`Message(id:)`, `Message.empty`): inside its `sealed interface` Kotlin resolves each one against the
+/// nested case classes first. Read from the enum's own file alone, so a case's class is the same in every program that compiles
+/// it (the standard library's in any app).
+fn enum_names(item: &Item, file: &[&Item]) -> BTreeSet<String> {
+    use bloom_lang::analysis::{Node, walk_item, walk_members};
+    let mut names = BTreeSet::new();
+    let mut note = |node: Node<'_>| match node {
+        Node::Type(TypeExpr { kind: TypeKind::Named { name, .. }, .. }) => {
+            // `Paged.Page`: its first name is the one Kotlin resolves here.
+            names.insert(name.name.split('.').next().unwrap_or_default().to_string());
+        }
+        Node::Expr(Expr { kind: ExprKind::Name(n), .. }) => {
+            names.insert(n.clone());
+        }
+        _ => {}
+    };
+    walk_item(item, &mut note);
+    let ItemKind::Enum(e) = &item.kind else { return names };
+    walk_members(&e.members, &mut note);
+    for other in file {
+        if let ItemKind::Extension(x) = &other.kind
+            && x.name.name == e.name.name
+            && x.constraints.is_empty()
+        {
+            walk_members(&x.body.members, &mut note);
+        }
+    }
+    names
 }
 
 /// The types the emitter writes unqualified in an enum's fields and members: Kotlin's default

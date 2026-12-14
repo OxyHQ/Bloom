@@ -1,0 +1,34 @@
+// A payload case named like a type of the program (`case message(Message)`, Inbosh's thread entries): its case class takes a `_`, so
+// inside the sealed interface `Message` still names the program's type, not the case (`data class Message(val _0: Message)` was the
+// case holding itself, and Kotlin refused every construction of it).
+public struct Message: Equatable {
+  public let id: String
+}
+
+public struct Gap: Equatable {
+  public let after: Int
+}
+
+public enum Entry: Equatable, Identifiable {
+  case message(Message)
+  case gap(Gap)
+  case note(String)
+
+  public var id: String {
+    switch self {
+    case let .message(m): return m.id
+    case let .gap(g): return "gap-\(g.after)"
+    case let .note(text): return text
+    }
+  }
+
+  func message() -> Message? {
+    if case let .message(m) = self { return m }
+    return none
+  }
+}
+
+public func entries(_ messages: [Message]) -> [Entry] {
+  let first: Entry = .gap(Gap(after: 0))
+  return [first] + messages.map { m in .message(m) } + [Entry.note("end"), Entry.message(Message(id: "last"))]
+}
