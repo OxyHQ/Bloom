@@ -2285,15 +2285,7 @@ fun Button(
   // Bloom's Button scale (ADR 0015): compact 28, regular 44 and large 52 on a touch screen (the web's under touch), then the older rungs
   // 24, 32, 36, 44, 56; each side's padding plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
   // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
-  val (rung, sidePad) = when (size) {
-    ButtonSize.xs -> 24.dp to 10.dp
-    ButtonSize.compact -> 28.dp to 10.dp
-    ButtonSize.sm -> 32.dp to 10.dp
-    ButtonSize.md -> 36.dp to 12.dp
-    ButtonSize.regular, ButtonSize.lg -> 44.dp to 12.dp
-    ButtonSize.large -> 52.dp to 16.dp
-    ButtonSize.xl -> 56.dp to 20.dp
-  }
+  val (rung, sidePad) = buttonRung(size)
   val h = height ?: rung
   // One base (ADR 0015's one Button, the owner's rule of 2026-12-13): every style but plain is the toolbar's glass, its light rim the
   // hairline; the style and tint choose only the glass's tint and the label's ink (the web's `.bl-button.bl-glass`, iOS's `bloomButtonBase`).
@@ -2408,6 +2400,21 @@ private fun iconButtonGlyph(size: ButtonSize) = when (size) {
   ButtonSize.compact, ButtonSize.sm -> 16.dp
   ButtonSize.regular, ButtonSize.md, ButtonSize.lg -> 20.dp
   ButtonSize.large, ButtonSize.xl -> 24.dp
+}
+
+/**
+ * A Button's height and side room at each size, on a touch screen (ADR 0015): compact 28, regular 44, large 52, then the older rungs.
+ * The one table every Button reads, a text Button and an icon Button alike, and a group's island and a toolbar's button too
+ * ([chromeControl]): two controls of one size are one height.
+ */
+internal fun buttonRung(size: ButtonSize): Pair<Dp, Dp> = when (size) {
+  ButtonSize.xs -> 24.dp to 10.dp
+  ButtonSize.compact -> 28.dp to 10.dp
+  ButtonSize.sm -> 32.dp to 10.dp
+  ButtonSize.md -> 36.dp to 12.dp
+  ButtonSize.regular, ButtonSize.lg -> 44.dp to 12.dp
+  ButtonSize.large -> 52.dp to 16.dp
+  ButtonSize.xl -> 56.dp to 20.dp
 }
 
 /** A rounded Button's corner, a share of its height: 17 of 62 (Mention's compose button), the web's `--bl-btn-rounded`. */
@@ -3146,10 +3153,11 @@ fun FollowButton(
     tween(180),
     label = "follow",
   )
+  // The Button's three sizes (ADR 0015), so a Follow stands as high as the Buttons beside it: sm compact, md regular, lg large.
   val rung = when (size) {
-    FollowButtonSize.sm -> ButtonSize.sm
-    FollowButtonSize.md -> ButtonSize.md
-    FollowButtonSize.lg -> ButtonSize.lg
+    FollowButtonSize.sm -> ButtonSize.compact
+    FollowButtonSize.md -> ButtonSize.regular
+    FollowButtonSize.lg -> ButtonSize.large
   }
   val inert = disabled || loading
   val describe = accessibilityLabel ?: label

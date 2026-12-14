@@ -1221,11 +1221,13 @@ internal val LocalButtonGroup = staticCompositionLocalOf { false }
 
 /**
  * The control size where a toolbar button stands, the one height of a button alone and of a group's island (`docs/toolbar-contract.md` §7):
- * the floating chrome's 44 in a top toolbar or a floating bottom toolbar, the control scale's `md` (36) elsewhere and in a search plate.
- * [ChromeButton] is that high alone or grouped, and [ButtonGroup] is exactly that high around its buttons, with no room of its own.
+ * the regular Button's ([buttonRung]: 44 on a touch screen, as the web's `--bl-control-regular` under touch and iOS's), so a group
+ * stands as high as a text Button of the same size beside it (Mention's profile: Edit Profile and Insights, Settings, "…"); the
+ * control scale's `md` (36) in a bottom toolbar's search plate. [ChromeButton] is that high alone or grouped, and [ButtonGroup] is
+ * exactly that high around its buttons, with no room of its own.
  */
 internal val chromeControl: Dp
-  @Composable get() = if (LocalTopToolbarControls.current && !LocalBottomToolbarSearchControls.current) ChromeMetrics.control else Space._36
+  @Composable get() = if (LocalBottomToolbarSearchControls.current) Space._36 else buttonRung(ButtonSize.regular).first
 
 /**
  * Bloom's `TopToolbar`, its `floating` presentation: one row 6 below the screen's top (the status

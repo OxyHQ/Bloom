@@ -68,6 +68,22 @@ import Testing
     #expect(title.width > 24)
   }
 
+  /// One Button at one size is one height, whatever it holds: a text Button and an icon Button at each of the three sizes, and a group's
+  /// island beside a regular Button (Mention's profile: Edit Profile and Insights, Settings, "…").
+  @Test func aTextButtonAndAnIconButtonOfOneSizeAreOneHigh() throws {
+    for size in [Tokens.ButtonSize.compact, .regular, .large] {
+      let text = try #require(ImageRenderer(content: BloomUI.Button(BloomUI.Text("Edit Profile")).size(size)).cgImage)
+      let icon = try #require(ImageRenderer(content: BloomUI.Button(BloomUI.Icon(.download)).iconOnly().size(size)).cgImage)
+      #expect(text.height == icon.height, "\(size)")
+    }
+    let alone = try #require(ImageRenderer(content: BloomUI.Button(BloomUI.Text("Edit Profile"))).cgImage)
+    let island = try #require(ImageRenderer(content: ButtonGroup {
+      BloomUI.Button(BloomUI.Icon(.download)).bloomLabel("Insights")
+      BloomUI.Button(BloomUI.Icon(.close)).bloomLabel("Settings")
+    }).cgImage)
+    #expect(alone.height == island.height)
+  }
+
   @Test func innerTextUsesItsOwnSizeAndLeading() throws {
     let content = BloomUI.Text("Details")
       .bloomFont(14).bloomLeading(20)

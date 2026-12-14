@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe('FollowButton', () => {
-  it('is a solid tertiary (action) switch at sm whose press writes the opposite and never reaches the row', async () => {
+  it('is a solid tertiary (action) switch at sm (the compact Button) whose press writes the opposite and never reaches the row', async () => {
     const [following, setFollowing] = $signal(false);
     let rowPresses = 0;
     const button = draw(() =>
@@ -39,7 +39,7 @@ describe('FollowButton', () => {
     expect(button.getAttribute('aria-checked')).toBe('false');
     expect(button.classList.contains('bl-button-solid')).toBe(true);
     expect(button.classList.contains('bl-tone-action')).toBe(true);
-    expect(button.classList.contains('bl-button-sm')).toBe(true);
+    expect(button.classList.contains('bl-button-compact')).toBe(true);
     expect([...button.querySelectorAll('.bl-follow-label')].map((l) => l.textContent)).toEqual([
       'Follow',
       'Following',
@@ -78,7 +78,7 @@ describe('FollowButton', () => {
     // The button's own label slot holds the words, at the button's padding (no override of `--bl-btn-label-pad`).
     expect(button.querySelector(':scope > .bl-button-label .bl-follow-labels')).not.toBeNull();
     expect(button.style.getPropertyValue('--bl-btn-label-pad')).toBe('');
-    // No type of their own: the size's label type (`.bl-button-md`) reaches them.
+    // No type of their own: the size's label type (`.bl-button-regular`: md is the Button's regular) reaches them.
     for (const label of button.querySelectorAll<HTMLElement>('.bl-follow-label')) {
       // Not a Bloom text, whose 13 default would stand over the Button's type.
       expect(label.classList.contains('bl-text')).toBe(false);
@@ -122,7 +122,7 @@ describe('FollowButton', () => {
     expect(button.getAttribute('aria-label')).toBe('Joined @fediverse');
     expect(button.getAttribute('aria-description')).toBe('Leaves @fediverse');
     expect(button.disabled).toBe(true);
-    expect(button.classList.contains('bl-button-md')).toBe(true);
+    expect(button.classList.contains('bl-button-regular')).toBe(true);
     button.click();
     expect(following()).toBe(true);
     const disabled = draw(() => FollowButton([following, setFollowing], { disabled: true }));
