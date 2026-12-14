@@ -20,8 +20,12 @@ fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/ios");
     let root = root.as_path();
     let mut files = vec!["Package.swift".to_owned()];
-    println!("cargo:rerun-if-changed={}", root.join("Package.swift").display());
-    println!("cargo:rerun-if-changed={}", root.join("Sources").display());
+    // Relative to this crate (Cargo reads a relative path from the package's root), never this checkout's absolute path:
+    // Cargo gives a workspace member the same build directory whatever its checkout, so an absolute path recorded in one
+    // worktree had another worktree on the same target directory check the first one's files. (A target directory shared
+    // between worktrees is still unsafe, as their OUT_DIR is one: give each worktree its own.)
+    println!("cargo:rerun-if-changed=../../../runtime/ios/Package.swift");
+    println!("cargo:rerun-if-changed=../../../runtime/ios/Sources");
     collect(root, &root.join("Sources"), &mut files);
     files.sort();
     let mut generated = String::from("&[\n");
