@@ -1,10 +1,7 @@
 // A stand-in for react-native-reanimated's hooks a fixture names (`emit/ts_generic_constraint.bloom`), as its declarations type them:
 // Reanimated is no dependency of Bloom, so CI installs none. `DefaultStyle` is React Native's view style, as far as the fixture writes.
 type TransformEntry =
-  | { scale?: number }
-  | { translateX?: number }
-  | { translateY?: number }
-  | { rotate?: string };
+  { scale?: number } | { translateX?: number } | { translateY?: number } | { rotate?: string };
 export interface DefaultStyle {
   opacity?: number;
   transform?: readonly TransformEntry[];

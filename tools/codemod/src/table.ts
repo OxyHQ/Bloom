@@ -69,14 +69,7 @@ export interface StyleMod {
 }
 
 export type Status =
-  | 'mapped'
-  | 'structure'
-  | 'drop'
-  | 'token'
-  | 'appToken'
-  | 'modifier'
-  | 'motion'
-  | 'app';
+  'mapped' | 'structure' | 'drop' | 'token' | 'appToken' | 'modifier' | 'motion' | 'app';
 
 export interface Entry {
   readonly status: Status;

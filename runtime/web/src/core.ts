@@ -35,14 +35,7 @@ export interface Region {
 
 /** What a view's body draws: an element, a region, a text, or a list of them. */
 export type Node =
-  | globalThis.Node
-  | Region
-  | string
-  | number
-  | false
-  | null
-  | undefined
-  | readonly Node[];
+  globalThis.Node | Region | string | number | false | null | undefined | readonly Node[];
 
 /** A child slot: a node, a getter of one, or a list of children. */
 export type Child = Value<Node> | readonly Child[];

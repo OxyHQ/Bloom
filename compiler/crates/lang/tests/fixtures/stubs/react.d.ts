@@ -1,13 +1,7 @@
 // A stand-in for the React types and hooks the fixtures and their stubs name: React is no dependency of Bloom since the React kit
 // left, so CI installs none, and the fixtures read whichever copy a machine happened to keep.
 export type ReactNode =
-  | ReactElement
-  | string
-  | number
-  | boolean
-  | null
-  | undefined
-  | readonly ReactNode[];
+  ReactElement | string | number | boolean | null | undefined | readonly ReactNode[];
 export interface ReactElement<P = unknown> {
   type: unknown;
   props: P;
