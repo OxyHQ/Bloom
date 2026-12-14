@@ -46,6 +46,7 @@ mirrors=(
   "Mention/.worktrees/bloom-migration-next-line main"
   "oxy main"
   "Allo main"
+  "Inbox main"
   "Gemies bloom"
   "Peable bloom"
   "FAIRWallet bloom"
