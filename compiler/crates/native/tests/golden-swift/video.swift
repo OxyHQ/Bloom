@@ -50,6 +50,21 @@ public struct Clips: View {
   }
 }
 
+/// A card's preview: played muted and at its lightest while a pointer rests on it (the web's; kept on Android and iOS).
+struct Preview: View {
+  let url: BloomURL
+
+  var body: some View {
+    Video(url: url)
+    .contentFit(.cover)
+    .hoverPreview(870)
+  }
+
+  init(url: BloomURL) {
+    self.url = url
+  }
+}
+
 struct Driven: View {
   @State var player = VideoPlayer(url: BloomURL.parse("https://example.com/a.mp4")!)
 

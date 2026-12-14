@@ -1,0 +1,11 @@
+// MediaParts: a media card's preview on the web (`MediaCard`). `MediaCardHover.bloom` is Android's and iOS's.
+
+/// The card's video over its picture, played muted and at its lightest while a pointer rests on it (`Video(…).hoverPreview`): nothing of
+/// it is drawn until its first frame is on screen, so the picture under it stays until then.
+struct MediaCardHover: View {
+  let url: URL
+
+  var body: some View {
+    Video(url: url).muted(true).loops().contentFit(.cover).hoverPreview(MEDIA_CARD_PREVIEW_DELAY).frame(width: .full, height: .full)
+  }
+}

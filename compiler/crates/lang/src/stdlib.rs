@@ -48,6 +48,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Browser.bloom", include_str!("../../../../stdlib/Bloom/Browser.bloom")),
     // A third party's page inside the app and its message line (`WebContent`, `WebContentChannel`).
     ("WebContent.bloom", include_str!("../../../../stdlib/Bloom/WebContent.bloom")),
+    // HTML from a stranger read and made safe to draw (`sanitizeHTML`, `SafeHTML`), pure Bloom; `HTMLContent` draws it.
+    ("HTML.bloom", include_str!("../../../../stdlib/Bloom/HTML.bloom")),
     // `Pasteboard`'s native interface, which no module imports (`system-clipboard.ts` calls its
     // bridge), so a web build carries no TurboModule.
     ("PasteboardNative.bloom", include_str!("../../../../stdlib/Bloom/PasteboardNative.bloom")),
@@ -150,6 +152,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("browser-window.ts", include_str!("../../../../stdlib/Bloom/browser-window.ts")),
     // `WebContent` on the web: a sandboxed `<iframe>` and its origin-checked `postMessage` line (no React).
     ("web-content.ts", include_str!("../../../../stdlib/Bloom/web-content.ts")),
+    // `HTMLContent` on the web: a sanitised document built node by node in a shadow root (no markup parsed, no React).
+    ("html-content.ts", include_str!("../../../../stdlib/Bloom/html-content.ts")),
     // `BigInt`'s arithmetic and formatting, the platform's `bigint` (not `bigint.ts`: a case-blind file system reads it as
     // `BigInt.ts`).
     ("big-integer.ts", include_str!("../../../../stdlib/Bloom/big-integer.ts")),

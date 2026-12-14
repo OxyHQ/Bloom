@@ -1,0 +1,22 @@
+// The standard library's `HTML` (sanitizeHTML, SafeHTML), read by this package's tests.
+
+/// The policy the tests draw mail with: Oxy's image proxy, Oxy's own hosts, one inline picture.
+public func mailPolicy() -> HTMLPolicy {
+  HTMLPolicy(
+    imageProxy: "https://api.oxy.so/email/proxy",
+    internalHosts: ["oxy.so"],
+    inlineImages: ["<logo@x>": "https://cloud.oxy.so/f/logo.png"],
+    videoLinkLabel: "Open video",
+    audioLinkLabel: "Open audio",
+  )
+}
+
+/// `html` sanitised for mail and written back.
+public func safe(_ html: String) -> String { serializeHTML(sanitizeHTML(html, policy: mailPolicy()).nodes) }
+
+/// A mail's body drawn as the reader draws it.
+public struct MailBody: View {
+  let html: String
+
+  public var body: some View { HTMLContent(content: sanitizeHTML(html, policy: mailPolicy()), label: "Email content") }
+}

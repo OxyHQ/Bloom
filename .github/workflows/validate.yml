@@ -309,6 +309,14 @@ jobs:
         run: |
           git diff --exit-code
           test -z "$(git ls-files --others --exclude-standard)"
+          # Nothing a .gitignore ignores is tracked: a test package's build output (format-app's `.bloom/`), committed by the
+          # 2.0.0 release, made every standard library change fail here until it also edited that copy.
+          ignored="$(git ls-files --cached --ignored --exclude-standard)"
+          if [ -n "$ignored" ]; then
+            echo "::error::Tracked files that a .gitignore ignores (git rm --cached them):"
+            echo "$ignored"
+            exit 1
+          fi
 
   # build's rescue: reruns it hosted when it failed on Seldon.
   build-rescue:
@@ -439,6 +447,14 @@ jobs:
         run: |
           git diff --exit-code
           test -z "$(git ls-files --others --exclude-standard)"
+          # Nothing a .gitignore ignores is tracked: a test package's build output (format-app's `.bloom/`), committed by the
+          # 2.0.0 release, made every standard library change fail here until it also edited that copy.
+          ignored="$(git ls-files --cached --ignored --exclude-standard)"
+          if [ -n "$ignored" ]; then
+            echo "::error::Tracked files that a .gitignore ignores (git rm --cached them):"
+            echo "$ignored"
+            exit 1
+          fi
 
   # language's rescue: reruns it hosted when it failed on Seldon.
   language-rescue:

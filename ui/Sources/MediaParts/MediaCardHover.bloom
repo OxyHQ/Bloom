@@ -1,0 +1,9 @@
+// MediaParts: a media card's preview on Android and iOS (`MediaCard`): none under a pointer, which a phone does not rest on a card, and a
+// TV previews on its focus (`MediaCard`). `MediaCardHover.web.bloom` is the web's.
+
+/// Nothing over the picture: no player is made for a card a pointer never rests on.
+struct MediaCardHover: View {
+  let url: URL
+
+  var body: some View { EmptyView() }
+}

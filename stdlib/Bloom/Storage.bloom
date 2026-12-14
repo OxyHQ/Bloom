@@ -50,6 +50,8 @@ extern module "./stores" {
   private func storageKeys(_ kind: String, _ name: String) -> [String]
   /// The native module holds `kind`: a native build, and no backend installed for it.
   private func storageIsNative(_ kind: String) -> Bool
+  /// `action` told the value at `key` each time another tab of the web origin writes it (the `storage` event); the call that stops it.
+  private func storageObserve(_ kind: String, _ name: String, _ key: String, _ action: (String?) -> Void) -> () -> Void
 }
 
 private func get(_ kind: String, _ name: String, _ key: String) -> String? {
@@ -135,6 +137,15 @@ public struct RawLocalStorage {
 extension KeyValueStore {
   /// The string at `key`, or `none`.
   public func string(_ key: String) -> String? { get("kv", self.name, key) }
+
+  /// Calls `action` with the value at `key` each time another tab of the same web origin writes it (`none`: it was removed), from now on;
+  /// returns the call that stops it. A tab keeps what it read when it was opened: state made from a store (a preference read into an
+  /// app's shell) follows the tab that changed it with this, instead of keeping its old copy and writing that back over the change.
+  /// Android and iOS run the app in one process whose writes are its own: nothing is told there.
+  public func onExternalChange(_ key: String, _ action: (String?) -> Void) -> () -> Void {
+    if storageIsNative("kv") { return {} }
+    return storageObserve("kv", self.name, key, action)
+  }
 
   /// The boolean at `key`, or `none`.
   public func bool(_ key: String) -> Bool? { self.string(key).map { $0 == "true" } }

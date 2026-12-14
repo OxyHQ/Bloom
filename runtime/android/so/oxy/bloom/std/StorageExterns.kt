@@ -62,3 +62,6 @@ internal fun storageGet(kind: String, name: String, key: String): String? = nati
 internal fun storageSet(kind: String, name: String, key: String, value: String?) = nativeSet(kind, name, key, value)
 
 internal fun storageKeys(kind: String, name: String): List<String> = nativeKeys(kind, name)
+
+// `KeyValueStore.onExternalChange`: one process writes the stores here, so no other tab ever changes a key under the app.
+internal fun storageObserve(kind: String, name: String, key: String, action: (String?) -> Unit): () -> Unit = {}

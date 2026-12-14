@@ -40,6 +40,11 @@ inline fun Clips(clips: List<Clip>, modifier: Modifier = Modifier) {
 }
 
 @Composable @androidx.compose.ui.UiComposable
+inline fun Preview(url: URL, modifier: Modifier = Modifier) {
+  Video(url = url.absoluteString, contentFit = ContentFit.cover, hoverPreview = 870L, modifier = modifier)
+}
+
+@Composable @androidx.compose.ui.UiComposable
 fun Driven(modifier: Modifier = Modifier) {
   var player by remember { mutableStateOf(VideoPlayer(URL__parse("https://example.com/a.mp4")!!.absoluteString)) }
   VStack(modifier = modifier) {

@@ -186,6 +186,7 @@ home5                oxy-meta:homeprism
 idCard               material:id_card
 image                material:image
 imageAdd             material:add_photo_alternate
+inbosh               oxy:inbosh
 inbox                material:inbox
 indeterminateCircle  material:do_not_disturb_on
 infinity             material:all_inclusive

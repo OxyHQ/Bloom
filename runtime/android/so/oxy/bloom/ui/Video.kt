@@ -1173,6 +1173,9 @@ fun Video(
   playerShelf: (@Composable () -> Unit)? = null,
   skipRanges: List<VideoSkipRange>? = null,
   playerAuthorCard: (@Composable () -> Unit)? = null,
+  // `.hoverPreview(delay)`: a card's preview while a pointer rests on it, the web's (`video-preview.ts`). Kept: a phone has no pointer to
+  // rest, and a TV's `MediaCard` previews on its focus.
+  @Suppress("UNUSED_PARAMETER") hoverPreview: Number? = null,
 ) {
   val context = LocalContext.current
   // The queue's previous and next as a vertical pager (`docs/tv.mdx` §4): the way the last one asked went (-1 up to the previous, 1 down to
@@ -1447,6 +1450,7 @@ fun Video(
   playerShelf: (@Composable () -> Unit)? = null,
   skipRanges: List<VideoSkipRange>? = null,
   playerAuthorCard: (@Composable () -> Unit)? = null,
+  hoverPreview: Number? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   // Its own player: paused with the view, and while another screen or tab covers it.
@@ -1459,5 +1463,6 @@ fun Video(
     endScreen, onEndScreen, startsPictureInPictureAutomatically, onPreviousVideo, onNextVideo, playerActions, onPlayerAction, playerShelf,
     skipRanges = skipRanges,
     playerAuthorCard = playerAuthorCard,
+    hoverPreview = hoverPreview,
   )
 }

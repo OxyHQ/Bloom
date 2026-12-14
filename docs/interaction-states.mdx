@@ -7,22 +7,43 @@ description: One hover, press and focus look for every pressable surface in Bloo
 
 Every pressable surface answers the pointer, the finger and the keyboard the same way, in every app: Bloom draws it, the app writes
 nothing. A view with `.onPress` (a widget's row, a post, a card), a `ListItem`, a `GroupedSectionItem`, the view inside a `.link(href)`
-or a `NavigationLink`, a tab, a sidebar row and a `.hoverHighlight()` stack all take it.
+or a `NavigationLink`, a sidebar row, a plain `Button` and a `.hoverHighlight()` stack all take it.
 
 | State | What it is | Token |
 | --- | --- | --- |
-| Hover | A layer of the text colour in scope over the view, under a mouse or a trackpad's pointer only (a finger hovers nothing). | `spec.glass.wash` (8%), the web's `--wash` |
-| Pressed | The same layer, stronger, while the view is held. | `spec.glass.washPressed` (12%), the web's `--wash-pressed` |
+| Hover | A layer over the view, under a mouse or a trackpad's pointer only (a finger hovers nothing). | the surface's tone, else `spec.glass.wash` (8% of the text colour), the web's `--wash` |
+| Pressed | The same layer, stronger, while the view is held. | the surface's, else `spec.glass.washPressed` (12%), the web's `--wash-pressed` |
 | Focus | A ring for the keyboard only (`:focus-visible`), never for a click or a tap. | the theme's `ring` |
 
-The layer is drawn in the view's own shape: its `.corner(…)`, concentric where it sits (a row in a grouped section is cut by the
-section's corner). It is never a shadow and never an opaque fill: over a selected row, a card or a picture it shows what is under it,
-lighter or darker by the same step. It eases in and out on the motion tokens: the hover on `fade` (160 ms), the press on `press`
-(100 ms); with reduced motion it changes at once.
+The layer has the view's own shape, by construction: it is the view's background (on the web its background image, its fill's
+`::before` on a material or a glass view, which inherits the corner), so its bounds are the view's box and its corners the view's
+`.corner(…)`, cut by a rounded group around it (a row in a grouped section takes the section's corners). Nothing draws it as a box of
+its own, a shadow or an inset. It eases in and out on the motion tokens: the hover on `fade` (160 ms), the press on `press` (100 ms);
+with reduced motion it changes at once.
+
+## The tone is the surface's
+
+Where the original kit drew a hover of its own tone, the surface keeps it, on the one layer:
+
+| Surface | Hover | Pressed |
+| --- | --- | --- |
+| A `ListItem` (a widget's person, a settings list) | its selected fill (the text colour over the surface at 6%, 9% in the dark), round at 28 | a step darker |
+| A sidebar row | the popover fill, a full pill; the chosen row keeps its own fill | a step darker |
+| A plain `Button` | its ink at 13%, a full pill | its ink at 20% |
+| An engagement action (`ActionBar`'s like, repost…) | its tone's colour at 13% (a like turns red), a full pill | at 20% |
+| Anything else (a post, a card, a grouped row) | the wash | the pressed wash |
+
+## No layer
+
+- **A tab** (the feed's For You and Following, a profile's tabs, Activity's, a segmented strip, the bottom bar's tabs): its selection
+  is its state. It keeps the keyboard's ring.
+- **A picture** (an avatar): the picture covers the layer, and its box is not its disc, so a layer would show square corners.
+- **`.pressFade(…)`**: React Native's `TouchableOpacity`, whose feedback is the fade alone (the original's trend rows).
+- **A `Text` with a press**: a word in a line, not a surface; it takes the pointer and the ring.
 
 ```swift
 // A widget's row: hover, press and focus are Bloom's.
-HStack(spacing: .md) { Avatar(person.picture); Text(person.name) }
+HStack(spacing: .md) { Avatar(person.picture, { name: person.name }); Text(person.name) }
   .padding(.md)
   .corner(.lg)
   .onPress { open(person) }
@@ -47,14 +68,12 @@ MediaTile(video)
 ```
 
 There is no other way out: a view does not add its own hover background beside the shared one (`.when(.hovered) { v in
-v.background(…) }` over a pressable view draws both). `.pressFade(…)` is a press look of its own (the view fades, as React Native's
-`TouchableOpacity`): such a view keeps the hover layer and takes no pressed layer.
+v.background(…) }` over a pressable view draws both).
 
 ## What draws its own
 
-Controls keep the states their kind has: a `Button` (every style, on the glass), a `Toggle`, a `Checkbox`, a field, a `Select`, a
-menu's rows and a select's options (the menu's layer, `spec.glass.state`, over the glass), a date picker's days. A `Text` with a press
-is a word in a line, not a surface: it takes the pointer and the ring, no layer.
+Controls keep the states their kind has: a `Button` on the glass (solid, subtle, glass), a `Toggle`, a `Checkbox`, a field, a
+`Select`, a menu's rows and a select's options (the menu's layer, `spec.glass.state`, over the glass), a date picker's days.
 
 ## On each platform
 

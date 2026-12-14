@@ -2342,11 +2342,17 @@ impl<'a> Emitter<'a> {
 
     fn file(&mut self, package: &str, packages: &[String]) -> String {
         self.package = package.to_string();
+        // What a public inline view may not draw (Kotlin's "public-API inline function cannot access non-public-API function"): the
+        // file's private items, and an extern module's functions, whose Kotlin is `internal` (`HTMLContent` calls its surface).
         self.private_names = self
             .file
             .ast
             .items
             .iter()
+            .flat_map(|i| match &i.kind {
+                ItemKind::Extern(e) => e.items.iter().collect::<Vec<_>>(),
+                _ => vec![i],
+            })
             .filter(|i| i.visibility == Visibility::Private)
             .filter_map(|i| match &i.kind {
                 ItemKind::View(v) => Some(v.name.name.clone()),
@@ -7740,10 +7746,18 @@ impl<'a> Emitter<'a> {
             call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
         });
         // `.interactionStates(false)`: the press draws no state layer (`docs/interaction-states.mdx`); none written is the layer.
-        let states =
+        // A tab (`.role(.tab)`) takes none: its selection is its state.
+        let tab = chain.mods.iter().any(|(name, call)| {
+            *name == "role"
+                && matches!(call.args.first().map(|a| &a.value.kind), Some(ExprKind::ImplicitMember(m)) if m.name == "tab")
+        });
+        let states = if tab {
+            Some("false".to_string())
+        } else {
             chain.mods.iter().find(|(name, _)| *name == "interactionStates").map(|(_, call)| {
                 call.args.first().map(|a| self.expr(&a.value)).unwrap_or_else(|| "true".into())
-            });
+            })
+        };
         // `.onBack(action)`: the platform's BACK (the button, the gesture) runs `action` while it is
         // set; `none` leaves BACK to what is under it: an outer view's `.onBack`, the navigation
         // host's Back, then the activity (it leaves the app). The runtime's `OnBack` goes before

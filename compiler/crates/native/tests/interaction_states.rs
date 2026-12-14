@@ -49,3 +49,26 @@ fn swiftui_puts_the_corner_and_the_states_on_the_press() {
     assert_eq!(lines.next(), Some(".bloomInteractionStates(false)"), "{view}");
     assert_eq!(lines.next(), Some(".bloomPressCorners([BloomCornerLayer(.sm)])"), "{view}");
 }
+
+const TABS: &str = "public struct Tabs: View {\n  let open: () -> Unit\n\n  var body: some View {\n    HStack {\n      HStack { Text(\"Following\") }\n        .role(.tab)\n        .onPress { open() }\n    }\n  }\n}\n";
+
+#[test]
+fn a_tab_takes_no_layer_on_either_backend() {
+    let root = package("tabs-kotlin", TABS);
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains(", states = false)"), "{text}");
+    let root = package("tabs-swift", TABS);
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::swift::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{problems:?}");
+    let view = &files.iter().find(|file| file.text.contains("struct Tabs:")).unwrap().text;
+    let press = view.find(".bloomOnPress").expect(view);
+    let mut lines = view[press..].lines().map(str::trim);
+    lines.next();
+    assert_eq!(lines.next(), Some(".bloomInteractionStates(false)"), "{view}");
+}

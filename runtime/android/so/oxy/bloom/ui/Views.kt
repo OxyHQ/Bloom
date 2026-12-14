@@ -1973,13 +1973,13 @@ fun Avatar(
   variant: String = "thumb",
 ) {
   // An id (an Oxy file id) loads through the app's resolver; with none (or `none`, or an empty
-  // URL), it is no picture: the initials disc, or the plain fill.
+  // URL), it is no picture: the initials disc, or Bloom's person glyph.
   val source = resolveImageSource(source.orEmpty(), variant)
   val clip = shape.shape
-  // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
-  // when it has a name or initials (Bloom's `Avatar` fallback), else Bloom's default avatar.
+  // One rule on every platform (the DOM's and SwiftUI's `Avatar` too): the picture, filled while it loads; with none, the initials
+  // disc when it has initials or a name (Bloom's `Avatar` fallback); with neither, Bloom's person glyph in the muted disc.
   if (source.isEmpty()) {
-    val text = initials?.trim()?.takeIf { it.isNotEmpty() } ?: name?.let(::avatarInitial)
+    val text = initials?.trim()?.takeIf { it.isNotEmpty() } ?: name?.takeIf { it.isNotBlank() }?.let(::avatarInitial)
     if (text != null) {
       val tint = avatarTint(if (initials.isNullOrBlank() && !name.isNullOrBlank()) avatarTintForName(name) else "neutral")
       // The initial's type follows the disc as drawn: a frame past the size rungs (Profile's 82)
@@ -1992,18 +1992,16 @@ fun Avatar(
     }
   }
   val box = modifier.size(size).clip(clip).background(Colors.surface)
-  // No picture, no name: Bloom's default avatar (its placeholder stage).
   if (source.isEmpty()) {
-    androidx.compose.foundation.Image(
-      DefaultAvatar.image,
-      contentDescription = null,
-      modifier = box,
-      contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-    )
+    // No picture, no name: Bloom's person glyph (`GlyphPerson`), 0.6 of the disc, in the muted ink.
+    Box(box, contentAlignment = Alignment.Center) { Icon(Icons.user, size * AVATAR_GLYPH, Colors.muted) }
   } else {
     BloomImage(source, ContentFit.cover, box, benchMark = false, failedState = false)
   }
 }
+
+/** The person glyph's side in an avatar with no picture and no name, as a share of the disc (the DOM's `.bl-avatar-empty`, SwiftUI's `Avatar`). */
+internal const val AVATAR_GLYPH = 0.6f
 
 /** The first code point of a name, upper-cased (`getInitial`); `?` for a blank name. */
 internal fun avatarInitial(name: String): String {

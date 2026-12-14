@@ -1,22 +1,26 @@
 // MediaParts: a media card, the one way to build a media tile (a video's poster, a clip's, a photo's) that opens what it shows.
 //
-// Bloom's Card, plain (the picture is its fill), in the radius scale's `sm` corner, pressed whole: on a phone Bloom's press, on a TV the
-// D-pad's focus look on the picture alone (it grows by the focused scale and rings in its corner; `docs/tv.mdx` §2), never on the text
-// a caller puts under it. Its label is what a screen reader says and what the focus names. The caller gives the picture (the poster with
+// Bloom's Card, plain (the picture is its fill), in the radius scale's `sm` corner (a TV app's; a page whose posters are rounder gives
+// theirs, `corner`), pressed whole: on a phone Bloom's press, on a TV the D-pad's focus look on the picture alone (it grows by the
+// focused scale and rings in its corner; `docs/tv.mdx` §2), never on the text a caller puts under it. Its label is what a screen reader says and what the focus names. The caller gives the picture (the poster with
 // its badges) and its width; the card clips it to its corner.
 //
-// On a TV, a TV app's: the remote's Centre held opens it as a press does, and a card the focus rests on for `MEDIA_CARD_PREVIEW_DELAY`
-// plays its `preview` (the video, muted) in the picture's place, a hard cut, until the focus leaves.
+// Its `previewURL` (the video's address) plays over the picture, muted, the one way every tile previews:
+// - On the web a pointer that rests on the picture for `MEDIA_CARD_PREVIEW_DELAY` plays it at its lightest rendition, the picture staying
+//   until its first frame is on screen, and leaving stops it and takes it back to its start (`Video(…).hoverPreview`,
+//   `MediaCardHover.web.bloom`). A device that cannot hover, a reader who asked for reduced motion or data, has none.
+// - On a TV, a TV app's: a card the focus rests on for `MEDIA_CARD_PREVIEW_DELAY` plays it, from `previewPoster` until its first frame, a
+//   hard cut, until the focus leaves; the remote's Centre held opens it as a press does.
 //
 //     VStack(alignment: .leading, spacing: .sm) {
-//       MediaCard(label: video.title, onPress: { open(video) }, preview: Video(url: video.url).muted(true).autoplay(true)) {
+//       MediaCard(label: video.title, onPress: { open(video) }, previewURL: video.previewURL, previewPoster: video.posterURL) {
 //         VideoThumbnail(video: video)
 //       }
 //       Text(video.title).lines(1)
 //     }
 //     .frame(width: 268.0)
 
-/// How long a TV's focus rests on a card before its preview plays, in milliseconds (a TV app's, measured: 870).
+/// How long a pointer (the web) or a TV's focus rests on a card before its preview plays, in milliseconds (a TV app's, measured: 870).
 public let MEDIA_CARD_PREVIEW_DELAY = 870.0
 
 /// A media tile: its picture in a pressable card.
@@ -25,7 +29,14 @@ public struct MediaCard: View {
   public let label: String
   /// What a press opens.
   public let onPress: () -> Void
-  /// What plays in the picture's place on a TV once the focus has rested on the card (the video, muted); none: the picture stays.
+  /// The video it previews over the picture, muted (its lightest stream: an HLS playlist); none: the picture stays.
+  public var previewURL: URL? = none
+  /// What a TV shows of the preview until its first frame is on screen (the picture's still); the web keeps the picture itself.
+  public var previewPoster: URL? = none
+  /// The corner the card clips the picture and its preview to: a TV's `sm`, else the picture's own (a web page's rounder posters).
+  public var corner: Corner = .sm
+  /// Deprecated, give `previewURL`: a view a TV plays in the picture's place once the focus has rested on the card (the card's preview
+  /// before it drew the video itself). Kept, TV only, until Mention's TV shelves pass `previewURL`; `previewURL` wins when both are given.
   public var preview: View? = none
   /// The picture: a poster with its badges.
   public let content: View
@@ -33,16 +44,30 @@ public struct MediaCard: View {
   @State private var focused = false
   @State private var previewing = false
 
-  public var body: some View {
-    Card {
-      if previewing, let preview {
-        preview
-      } else {
-        content
+  /// The preview over the picture: a TV's once the focus has rested on the card, a pointer's while it rests on the picture.
+  func previewLayer() -> View {
+    ZStack {
+      if let url = previewURL {
+        if Viewport.shared.tv {
+          if previewing {
+            Video(url: url, poster: previewPoster).muted(true).loops().autoplay().contentFit(.cover).frame(width: .full, height: .full)
+          }
+        } else {
+          MediaCardHover(url: url)
+        }
+      } else if Viewport.shared.tv && previewing, let view = preview {
+        view
       }
     }
+    .frame(width: .full, height: .full)
+  }
+
+  public var body: some View {
+    Card {
+      content.overlay(previewLayer())
+    }
       .style(.plain)
-      .corner(.sm)
+      .corner(corner)
       .label(label)
       .onPress { onPress() }
       // A TV's Centre held is a press too; a phone's hold is left to what is around the card.
@@ -52,7 +77,7 @@ public struct MediaCard: View {
         if !now { previewing = false }
       }
       .task(id: focused) {
-        if !focused || preview == none || !Viewport.shared.tv { return }
+        if !focused || (previewURL == none && preview == none) || !Viewport.shared.tv { return }
         try? await sleep(for: .milliseconds(MEDIA_CARD_PREVIEW_DELAY))
         if focused { previewing = true }
       }

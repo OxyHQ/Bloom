@@ -43,3 +43,8 @@ test("a draft says so before its snippet, and a conversation of one says no coun
   let data = MailRowData(sender: "To Ada", subject: "Plans", snippet: "Hi", draft: true, threadCount: 1)
   #expect(mailRowName(data, rowStrings()) == "To Ada, Plans, Draft Hi")
 }
+
+test("a person in a message is their name, else their address") {
+  #expect(mailPersonName(MailPerson(name: "Ada", address: "ada@x.com")) == "Ada")
+  #expect(mailPersonName(MailPerson(address: "bo@x.com")) == "bo@x.com")
+}

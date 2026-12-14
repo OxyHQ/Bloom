@@ -47,7 +47,7 @@ import {
   VStack,
 } from '../index';
 import { avatarInitial, avatarTintForName } from '../display';
-import { GlyphMetaCommentprism } from '../glyphs';
+import { GlyphMetaCommentprism, GlyphPerson } from '../glyphs';
 import { motion } from '../tokens.generated';
 
 /** The markup of a view mounted alone, its inline sizes of the clock (a skeleton's phase) left out. */
@@ -211,9 +211,51 @@ describe('Avatar', () => {
     expect(drawn(() => Avatar('', { name: 'Nate', initials: 'NX' }))).toContain('>NX<');
   });
 
-  it('draws a picture when it has an address, and the plain fill with nothing', () => {
-    expect(drawn(() => Avatar('https://example.com/a.png'))).toContain('<img');
-    expect(drawn(() => Avatar(''))).toContain('bl-avatar-empty');
+  // One rule on the web, Android and iOS: the picture, else the name's disc, else Bloom's person glyph (never an empty disc).
+  it('draws a picture when it has an address, the name’s letter without one, and the person glyph with neither', () => {
+    const picture = drawn(() => Avatar('https://example.com/a.png', { name: 'Ana' }));
+    expect(picture).toContain('<img');
+    expect(picture).not.toContain('bl-avatar-initials');
+    const named = drawn(() => Avatar('', { name: 'ana' }));
+    expect(named).toContain('bl-avatar-initials');
+    expect(named).toContain('>A<');
+    expect(named).not.toContain('<svg');
+    for (const nothing of [
+      () => Avatar(''),
+      () => Avatar(null),
+      () => Avatar(undefined, { name: '  ' }),
+    ]) {
+      const html = drawn(nothing);
+      expect(html).toContain('bl-avatar-empty');
+      expect(html).toContain(`d="${GlyphPerson}"`);
+      expect(html).not.toContain('bl-avatar-initials');
+    }
+  });
+
+  it('draws the person glyph again once a picture goes, and the picture once it comes', async () => {
+    const [src, setSrc] = $signal<string>('https://example.com/a.png');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => Avatar(src)) as never, host);
+    expect(host.querySelector('img')).not.toBeNull();
+    setSrc('');
+    await Promise.resolve();
+    expect(host.querySelector('img')).toBeNull();
+    expect(host.querySelector('.bl-avatar-empty path')?.getAttribute('d')).toBe(GlyphPerson);
+    setSrc('https://example.com/b.png');
+    await Promise.resolve();
+    expect(host.querySelector('.bl-avatar-empty')).toBeNull();
+    expect(host.querySelector('img')?.getAttribute('src')).toBe('https://example.com/b.png');
+    dispose();
+    host.remove();
+  });
+
+  it('sizes the person glyph from the disc, 0.6 of it, in the disc’s muted ink', () => {
+    const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
+    expect(css).toMatch(
+      /\.bl-avatar-empty > \.bl-icon \{\s*--bl-icon: calc\(var\(--bl-avatar\) \* 0\.6\);/,
+    );
+    expect(css).toMatch(/\.bl-avatar-disc \{[^}]*color: var\(--muted-foreground\);/);
   });
 
   it('takes a rung or a diameter, the tick and a presence dot', () => {
