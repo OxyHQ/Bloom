@@ -1,0 +1,143 @@
+// MailMessage: one message of a mail conversation, collapsed or open (the kit's `src/mail-thread/MailMessage.tsx`, 24.5.0). Collapsed it is
+// one line: the sender's picture, their name, the first words and when. Open it grows the addresses (To, Cc), the full date, the body, the
+// attachments and Reply, Reply all and Forward. Both states share one header row (the same picture at the same padding), so opening never
+// moves it. The body is a slot: a mail body is markup from a stranger, and drawing it safely is the app's (Bloom's mail body view), not
+// this card's. The disclosure is a button named "Expand message: <sender>" and says whether it is open; the star and the replies are its
+// siblings, never inside it. The card is the panel's (`radius: panel`), the solid surface, no border and no shadow.
+
+/// A sender or a recipient as a message shows them: the name, else the address.
+public struct MailPerson: Equatable {
+  public var name: String = ""
+  public let address: String
+  public var avatar: String? = none
+}
+
+/// What a person is called in a message (`addressName`).
+public func mailPersonName(_ person: MailPerson) -> String { person.name.isEmpty ? person.address : person.name }
+
+/// The words a message says, in the app's language (`MailThreadStrings`).
+public struct MailMessageStrings {
+  public let to: String
+  public let cc: String
+  public let reply: String
+  public let replyAll: String
+  public let forward: String
+  public let starred: String
+  public let star: String
+  public let expand: String
+  public let collapse: String
+}
+
+/// The header row's geometry (`MAIL_THREAD_GEOMETRY`): 16 across, 12 down, a 32 picture 12 from the text.
+let MAIL_MESSAGE_AVATAR = 32
+/// Where the body starts: under the name, not under the picture (`MAIL_BODY_INSET`: 16 + 32 + 12).
+let MAIL_BODY_INSET = 60.0
+
+/// One message of a conversation.
+public struct MailMessage: View {
+  public let sender: MailPerson
+  public let strings: MailMessageStrings
+  public var to: [MailPerson] = []
+  public var cc: [MailPerson] = []
+  /// The full date, open; `time` (the short one) collapsed.
+  public var date: String? = none
+  public var time: String? = none
+  /// The first words, collapsed.
+  public var preview: String = ""
+  /// Open: the app's binding (the conversation opens its newest message and the unread ones).
+  @Binding public var expanded: Bool
+  public var unread: Bool = false
+  public var starred: Bool = false
+  /// The star, a control; none draws no star.
+  public var onStarredChange: ((Bool) -> Unit)? = none
+  public var hasAttachments: Bool = false
+  /// The body, drawn open.
+  public var content: View? = none
+  /// The attachments, drawn open under the body.
+  public var attachments: View? = none
+  /// The app's own options beside the star (a menu).
+  public var menu: View? = none
+  public var onReply: (() -> Unit)? = none
+  public var onReplyAll: (() -> Unit)? = none
+  public var onForward: (() -> Unit)? = none
+
+  func addressLine(_ label: String, _ people: [MailPerson]) -> View {
+    Text("\(label) \(people.map { p in mailPersonName(p) }.joined(separator: ", "))")
+      .font(.caption1)
+      .foregroundStyle(.tertiaryText)
+      .lines(1)
+  }
+
+  /// The disclosure: the name, the first words (collapsed), the paperclip and when.
+  func toggle(_ open: Bool) -> View {
+    let name = mailPersonName(sender)
+    let stamp = open ? (date ?? time) : (time ?? date)
+    Button(
+      HStack(alignment: .center, spacing: .xsPlus) {
+        Text(name).font(.body).weight(unread ? .semibold : .medium).foregroundStyle(.foreground).lines(1).shrink(.normal)
+        if open {
+          VStack(spacing: .none) {}.grow()
+        } else {
+          Text(preview).font(.body2).foregroundStyle(.tertiaryText).lines(1).grow()
+        }
+        if hasAttachments { Icon(.attachment).size(.sm).foregroundStyle(.tertiaryText).accessibilityHidden(true) }
+        if let at = stamp { Text(at).font(.caption1).foregroundStyle(.tertiaryText).lines(1) }
+      },
+    )
+    .style(.plain)
+    .label("\(open ? strings.collapse : strings.expand): \(name)")
+    .accessibilityState(expanded: open)
+    .onPress { expanded = !open }
+  }
+
+  func replies() -> View {
+    ButtonGroup {
+      if let reply = onReply { Button(Icon(.replyLine), Text(strings.reply)).onPress { reply() } }
+      if let all = onReplyAll { Button(Icon(.group), Text(strings.replyAll)).onPress { all() } }
+      if let forward = onForward { Button(Icon(.shareForward), Text(strings.forward)).onPress { forward() } }
+    }
+  }
+
+  public var body: some View {
+    let open = expanded
+    Card {
+      VStack(alignment: .leading, spacing: .none) {
+        HStack(alignment: open ? .top : .center, spacing: .md) {
+          Avatar(sender.avatar ?? "", { name: mailPersonName(sender) }).size(MAIL_MESSAGE_AVATAR).accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: .xxs) {
+            toggle(open)
+            if open {
+              if !to.isEmpty { addressLine(strings.to, to) }
+              if !cc.isEmpty { addressLine(strings.cc, cc) }
+            }
+          }
+          .grow()
+          HStack(alignment: .center, spacing: .xxs) {
+            if let change = onStarredChange {
+              Button(Icon(starred ? .starFill : .star))
+                .style(.plain)
+                .shape(.circle)
+                .label(starred ? strings.starred : strings.star)
+                .pressed(starred)
+                .onPress { change(!starred) }
+            }
+            if let options = menu { options }
+          }
+        }
+        .padding(.horizontal, .lg)
+        .padding(.vertical, .md)
+        if open {
+          VStack(alignment: .leading, spacing: .md) {
+            if let message = content { message }
+            if let files = attachments { files }
+            if onReply != none || onReplyAll != none || onForward != none { replies() }
+          }
+          .padding(.leading, MAIL_BODY_INSET)
+          .padding(.trailing, .lg)
+          .padding(.bottom, .md)
+        }
+      }
+    }
+    .radius(.panel)
+  }
+}

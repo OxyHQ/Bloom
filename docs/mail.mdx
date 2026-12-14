@@ -40,3 +40,27 @@ MailRow(
 - **The app's room**: `footer` (its own lines in the text's column: label chips with their colours, a sentiment) and `attachments`
   (the files and a card, under the text). `active` marks the row of the conversation open beside the list; `onLongPress` is a touch's
   way into choosing rows.
+
+## MailMessage
+
+One message of a conversation, collapsed or open (the kit's `src/mail-thread/MailMessage.tsx`), a card of the panel's radius on the solid
+surface. Collapsed it is one line: the sender's picture (32), their name, the first words (`preview`), the paperclip and the short time.
+Open it adds the addresses (`to`, `cc`), the full `date`, the body (`content`), the `attachments` and Reply, Reply all and Forward (each
+drawn when its press is given). Both states share one header row, so opening never moves it; the body starts under the name.
+
+```swift
+MailMessage(
+  sender: MailPerson(name: "Ada", address: "ada@example.com"),
+  strings: MailMessageStrings(to: "To", cc: "Cc", reply: "Reply", replyAll: "Reply all", forward: "Forward",
+                              starred: "Starred", star: "Star", expand: "Expand message", collapse: "Collapse message"),
+  time: "09:41",
+  preview: "Shall we?",
+  expanded: $open,
+  content: MessageBody(message),
+  onReply: { reply(message) },
+)
+```
+
+- **The body is a slot.** A mail body is markup from a stranger: the card never renders HTML; the app draws it with a safe view.
+- **The disclosure** is a button named "Expand message: <sender>" (or Collapse) that says whether it is open; the star (`onStarredChange`,
+  a toggle that says it is pressed) and the app's `menu` are its siblings.
