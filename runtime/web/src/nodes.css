@@ -5342,9 +5342,16 @@ html.bl-root-chat > body {
   margin-inline: auto;
   box-sizing: border-box;
 }
+/* Each row is its own stacking context (`isolation`): what a row raises inside itself (an `.overlay()`'s layer, at level 1, a video, a transform, a glass's
+   `backdrop-filter`) is drawn at the row's own level, never past it, so the pinned strip (level 1) and the toolbar stay over every row that scrolls under them. Without it a
+   row of the first screenful (the later ones were already contained by `content-visibility`) whose overlay tied the strip's level was drawn over it, being later in the
+   page. `isolation` is no backdrop root: a glass in a row still reads the page under it. The pinned row is `display: contents` (below): its strip is the body's. */
 .bl-vlist-row {
   display: block;
   min-width: 0;
+}
+.bl-vlist-row:not([data-pinned]) {
+  isolation: isolate;
 }
 /* Rows far from the top skip their layout until they near the screen (`content-visibility`), held at an estimated height until the first time they are drawn.
    The first screenful is never skipped: a row in sight laid out at the estimate and then at its own height would move everything under it on the second frame. */

@@ -33,8 +33,9 @@ fn a_glass_in_the_content_is_drawn_by_its_host_over_the_recorded_content() {
     );
     let surface = function(&material, "private class ContentSurface(");
     assert!(
-        surface.contains("ScreenLensPlacement(source)") && surface.contains("PageLens(density, context)"),
-        "the content's glass is the one glass over the content's one recording"
+        surface.contains("ScreenLensPlacement(source, chrome = false)")
+            && surface.contains("PageLens(density, context)"),
+        "the content's glass is the one glass over the content's one recording, under the chrome: no toolbar fill in its sample"
     );
     let chrome = ui("Chrome.kt");
     assert!(
