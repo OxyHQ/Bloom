@@ -409,6 +409,37 @@
     transition: none;
   }
 }
+/* A media card (`.mediaCardHover()`, `docs/interaction-states.mdx`, YouTube's): under a mouse a soft fill in the theme's `muted` behind the
+   whole card (its picture, its title, its lines), bleeding `--bl-media-bleed` (8, the space scale's `sm`) out past its box on every side.
+   The bleed is the card's own outline, so it takes no room (nothing in the card moves, no padding changes), is never clipped by the card's
+   own `.corner` (which hides its overflow) and follows its corner outward: its radius is the card's plus the bleed, concentric (a card
+   with no corner of its own takes the corner scale's `xs`, 4, so 12 outside). Inside, the card's own background (its fill on a material
+   card) turns the same `muted`; the picture over it is never tinted, and a preview the card plays under the pointer plays as before.
+   It fades on the `fade` motion; a finger hovers nothing; the keyboard's ring (the focus outline) wins over it. No shadow. */
+.bl-media-card {
+  --bl-media-bleed: 8px;
+  outline: var(--bl-media-bleed) solid transparent;
+  outline-offset: 0px;
+  transition:
+    background-color var(--motion-fade),
+    outline-color var(--motion-fade);
+}
+:where(.bl-media-card) {
+  border-radius: 4px;
+}
+@media (hover: hover) {
+  /* Over `:focus:not(:focus-visible)` (no outline after a click, which focuses the card): the bleed is the pointer's, not a ring. */
+  :root .bl-media-card:hover:not(:focus-visible) {
+    background-color: var(--muted);
+    outline: var(--bl-media-bleed) solid var(--muted);
+    --bl-fill: var(--muted);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-media-card {
+    transition: none;
+  }
+}
 /* The surfaces whose hover the original kit drew in a tone of their own (`--bl-hover`, `--bl-pressed`): a plain button, its ink at 13%
    (`Button.tsx`'s plain hover, in the tone's colour); a list row, its selected fill (`list-style.ts`). */
 .bl-button-plain {

@@ -655,6 +655,10 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 :is(.bl-states,.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-composer-suggestion,.bl-button-plain:not(:has(.bl-image,.bl-avatar,.bl-video))):not(.bl-fade):active:not([aria-disabled=true],:has(:is(button,a[href],input,select,textarea,summary,label,[role=button],[role=link],[role=menuitem],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=option],[role=slider],.bl-pressable,.bl-li-pressable):active)){--bl-state: var(--bl-pressed, var(--wash-pressed))}
 :where(.bl-states,.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-composer-suggestion,.bl-button-plain:not(:has(.bl-image,.bl-avatar,.bl-video))):active{transition:--bl-state var(--motion-press)}
 @media(prefers-reduced-motion:reduce){:where(.bl-states,.bl-li-pressable,.bl-hover-wash,.bl-hover-wash-driven,.bl-composer-suggestion,.bl-button-plain:not(:has(.bl-image,.bl-avatar,.bl-video))){transition:none}}
+.bl-media-card{--bl-media-bleed: 8px;outline:var(--bl-media-bleed) solid transparent;outline-offset:0px;transition:background-color var(--motion-fade),outline-color var(--motion-fade)}
+:where(.bl-media-card){border-radius:4px}
+@media(hover:hover){:root .bl-media-card:hover:not(:focus-visible){background-color:var(--muted);outline:var(--bl-media-bleed) solid var(--muted);--bl-fill: var(--muted)}}
+@media(prefers-reduced-motion:reduce){.bl-media-card{transition:none}}
 .bl-button-plain{--bl-hover: color-mix(in srgb, currentColor 13%, transparent);--bl-pressed: color-mix(in srgb, currentColor 20%, transparent)}
 .bl-action{--bl-hover: color-mix(in srgb, var(--bl-action-tone, currentColor) 13%, transparent);--bl-pressed: color-mix(in srgb, var(--bl-action-tone, currentColor) 20%, transparent)}
 .bl-li-pressable{--bl-hover: var(--bl-li-selected);--bl-pressed: color-mix(in srgb, var(--bl-li-selected), var(--foreground) 6%)}

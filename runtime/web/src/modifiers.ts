@@ -1354,6 +1354,17 @@ export function m$interactionStates(node: Node, on: Value<boolean> = true): Bloo
 }
 
 /**
+ * `.mediaCardHover()`: the view is a media card (a video's or a clip's in a list of them): under a mouse a soft fill in the theme's
+ * `muted` behind the whole card, bleeding past its box on every side so nothing in it moves, its corner the card's plus the bleed
+ * (`nodes.css`, `.bl-media-card`; `docs/interaction-states.mdx`). `false` takes it away.
+ */
+export function m$mediaCardHover(node: Node, on: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(on, (o) => e.classList.toggle('bl-media-card', o !== false));
+  return e;
+}
+
+/**
  * `.inverted()`: the theme's text colour as the fill and its background as the label, a high-contrast action
  * (Bloom's `inverted`: a signed-out banner's "Create account"). The paint is `nodes.css`'s (`.bl-inverted`).
  */

@@ -351,6 +351,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "pressFade",
     // The shared hover and press layer asked for or taken away (`nodes.css`, `docs/interaction-states.mdx`).
     "interactionStates",
+    // A media card's hover: the muted fill bleeding past the card (`nodes.css`, `docs/interaction-states.mdx`).
+    "mediaCardHover",
     "cursor",
     "inverted",
     // A plain button drawn as a link (`Button`'s own).

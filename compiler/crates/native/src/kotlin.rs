@@ -7922,6 +7922,8 @@ impl<'a> Emitter<'a> {
                 "pressFade" if pressable => {}
                 // Read with the view's `.onPress` (above); a node that owns its press draws its own states.
                 "interactionStates" => {}
+                // A media card's hover is the web's (a mouse's, `docs/interaction-states.mdx`): Android draws none.
+                "mediaCardHover" => {}
                 // `.hitSlop(.md)`, `.hitSlop(.top, 12)`: Compose widens every press to 48 dp around its view
                 // (the minimum touch target, centred, which moves no layout), which is what a slop of the
                 // control scale asks for (a 24 dp control and the `lg` slop, 12 each side, are 48). A press

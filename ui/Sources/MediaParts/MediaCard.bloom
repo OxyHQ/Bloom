@@ -19,6 +19,10 @@
 //       Text(video.title).lines(1)
 //     }
 //     .frame(width: 268.0)
+//     .mediaCardHover()
+//
+// In a list of media on the web, the card around the picture and its text takes the media card's hover (`.mediaCardHover()`,
+// `docs/interaction-states.mdx`): a soft fill behind both, bleeding past them, the preview playing over the picture as before.
 
 /// How long a pointer (the web) or a TV's focus rests on a card before its preview plays, in milliseconds (a TV app's, measured: 870).
 public let MEDIA_CARD_PREVIEW_DELAY = 870.0

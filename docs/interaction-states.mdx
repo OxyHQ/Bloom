@@ -31,6 +31,7 @@ Measured against the original React Mention (`a8046ee32^1`) and its kit (`@oxy.s
 | An engagement action (`ActionBar`'s like, repost…) | its tone's colour at 13% (a like turns red), a full pill | at 20% |
 | A post (`.hoverHighlight()`, a thread lit together) | the wash | the pressed wash |
 | A custom row that asks (`.interactionStates(true)`) | the wash | the pressed wash |
+| A media card in a list of them (`.mediaCardHover()` on the card around its picture and text: a Watch grid, an "up next" column, search results, a channel's or a profile's videos, a clips grid) | a soft `muted` fill behind the whole card, bleeding 8 past it (below) | none |
 | A view with only `.onPress`: an image, an avatar, a story's ring, a logo or mark, a count, a highlight, a media tile, a card | none | none |
 | A view in a `.link(href)`, a `NavigationLink` | none (a `NavigationLink` scales and fades a little while pressed) | — |
 | A text link | its underline (a `Text` in a `.link` is underlined) | — |
@@ -46,6 +47,23 @@ The layer has the view's own shape, by construction: it is the view's background
 `::before` on a material or a glass view, which inherits the corner), so its bounds are the view's box and its corners the view's
 `.corner(…)`, cut by a rounded group around it. Nothing draws it as a box of its own, a shadow or an inset. It eases in and out on the
 motion tokens: the hover on `fade` (160 ms), the press on `press` (100 ms); with reduced motion it changes at once.
+
+## A media card
+
+A video's or a clip's card in a list of them (the stack around a `MediaCard` and its text, or a card the app builds) asks with
+`.mediaCardHover()` and lights as YouTube's does on the desktop:
+
+- under a mouse, a soft fill in the theme's `muted` appears behind the whole card, its picture, its title and its lines;
+- it bleeds 8 (the space scale's `sm`) out past the card's box on every side, so nothing in the card moves: no layout shift, no
+  padding changes. On the web it is the card's own outline, which takes no room and is not cut by the card's `.corner`;
+- its corner is concentric, the card's own plus the bleed: give the card its picture's `.corner`, or it takes the corner scale's `xs`
+  (4), so 12 outside;
+- it fades in on the `fade` motion; the picture is never tinted, and resting on it still plays the card's preview (`MediaCard`'s
+  `previewURL`);
+- a finger hovers nothing, the keyboard's ring wins over it, and nothing draws a shadow. Android and SwiftUI draw none.
+
+`runtime/web/src/__tests__/media-card-hover.test.ts` holds it: the hover rule changes colours only (no box moves), the bleed and the
+corner are the spec's.
 
 ## A custom row
 

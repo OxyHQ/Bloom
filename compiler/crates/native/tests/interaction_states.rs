@@ -111,3 +111,32 @@ fn a_view_with_only_a_press_takes_no_layer() {
         .expect("Modifiers.swift");
     assert!(swift.contains("  var states = false\n"), "BloomPressTarget draws a layer by default");
 }
+
+const MEDIA: &str = "public struct Shelf: View {\n  let open: () -> Unit\n\n  var body: some View {\n    VStack { Text(\"A video\") }\n      .corner(.lg)\n      .mediaCardHover()\n      .onPress { open() }\n  }\n}\n";
+
+/// A media card's hover (`.mediaCardHover()`) is a mouse's on the web: both native backends compile it and draw nothing of it.
+#[test]
+fn a_media_card_hover_compiles_and_draws_nothing_natively() {
+    let root = package("media-kotlin", MEDIA);
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(!text.contains("ediaCardHover"), "{text}");
+    assert!(!text.contains("states = true"), "{text}");
+    let root = package("media-swift", MEDIA);
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::swift::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{problems:?}");
+    let view = &files.iter().find(|file| file.text.contains("struct Shelf:")).unwrap().text;
+    if view.contains("ediaCardHover") {
+        let swift = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../runtime/ios/Sources/BloomUI/Modifiers.swift"),
+        )
+        .expect("Modifiers.swift");
+        assert!(swift.contains("func bloomMediaCardHover("), "{view}");
+    }
+}
