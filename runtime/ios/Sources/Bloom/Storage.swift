@@ -111,6 +111,10 @@ public struct KeyValueStore: Equatable, Hashable, Sendable {
   public func clear() {
     for key in keys { remove(key) }
   }
+
+  /// `onExternalChange(key) { value in … }`: told when another tab of the web origin writes `key`. The app runs in one process here,
+  /// whose writes are its own, so nothing is ever told; the call that stops it does nothing.
+  public func onExternalChange(_ key: String, _ action: @escaping (String?) -> Void) -> () -> Void { {} }
 }
 
 /// Secrets (tokens, keys): the Keychain on Apple platforms.

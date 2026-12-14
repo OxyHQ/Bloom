@@ -15,11 +15,14 @@ export type StorageBackend = {
   keys(name: string): readonly string[];
 };
 
+/** The backends that are a `localStorage` of the page, by the storage they keep their keys in and their prefix there. */
+const webBacked = new WeakMap<StorageBackend, { storage: Storage; prefix: string }>();
+
 function webStorage(prefix: string): StorageBackend | undefined {
   const ls = (globalThis as { localStorage?: Storage }).localStorage;
   if (!ls) return undefined;
   const full = (name: string, key: string) => `${prefix}:${name}:${key}`;
-  return {
+  const made: StorageBackend = {
     get: (name, key) => ls.getItem(full(name, key)) ?? undefined,
     set: (name, key, value) =>
       value === undefined ? ls.removeItem(full(name, key)) : ls.setItem(full(name, key), value),
@@ -33,6 +36,8 @@ function webStorage(prefix: string): StorageBackend | undefined {
       return out;
     },
   };
+  webBacked.set(made, { storage: ls, prefix });
+  return made;
 }
 
 /**
@@ -385,6 +390,33 @@ export function storageSet(
   value: string | undefined,
 ): void {
   backend(kind).set(name, key, value);
+}
+
+/**
+ * `KeyValueStore.onExternalChange`: `action` told the value at `key` each time another tab of the origin writes it, from the browser's
+ * `storage` event (which a tab never gets for its own writes; a `clear()` elsewhere is told as the value now there). Only a store kept in
+ * the page's `localStorage` has other tabs: one in memory or an app's own backend is told nothing. Returns the call that stops it.
+ */
+export function storageObserve(
+  kind: string,
+  name: string,
+  key: string,
+  action: (value: string | undefined) => unknown,
+): () => void {
+  const web = webBacked.get(backend(kind));
+  const target = globalThis as {
+    addEventListener?: Window['addEventListener'];
+    removeEventListener?: Window['removeEventListener'];
+  };
+  if (!web || typeof target.addEventListener !== 'function') return () => {};
+  const at = `${web.prefix}:${name}:${key}`;
+  const listener = (event: StorageEvent) => {
+    if (event.storageArea !== null && event.storageArea !== web.storage) return;
+    if (event.key === at) void action(event.newValue ?? undefined);
+    else if (event.key === null) void action(web.storage.getItem(at) ?? undefined);
+  };
+  target.addEventListener('storage', listener);
+  return () => target.removeEventListener?.('storage', listener);
 }
 
 export function storageKeys(kind: string, name: string): readonly string[] {
