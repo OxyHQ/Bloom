@@ -2,12 +2,13 @@
 //! `table.ts`, `breadcrumb.ts`, `fill.ts`), so a web build lowers each to its runtime node, its own modifiers included, and refuses
 //! none (B0960). A breadcrumb item's `.link` is its own (an anchor inside it), a list row's wraps it in one.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_forms_table_breadcrumb").join(name);
+    let root =
+        bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom_forms_table_breadcrumb").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

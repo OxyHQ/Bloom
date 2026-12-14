@@ -15,7 +15,7 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("stdlib").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("stdlib").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [("Package.bloom", MANIFEST)].iter().chain(files) {
         let path = root.join(path);
@@ -39,10 +39,12 @@ fn every_standard_library_file_compiles() {
         if !out.diagnostics.is_empty() {
             failures.push(format!("{}:\n{}", path.display(), rendered(&out)));
         }
-        // Beside its source, for `tests/tsc/check.sh` and for reading.
+        // Beside its source, for `tests/tsc/check-stdlib.sh` and for reading.
         let _ = std::fs::write(path.with_extension("ts"), &out.code);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+    // What `tests/tsc/check-stdlib.sh` and `check-exit.sh` type-check: `<CARGO_TARGET_TMPDIR>/stdlib-emitted`.
+    bloom_test_dir::publish(env!("CARGO_TARGET_TMPDIR"), "stdlib-emitted", &root.join(".bloom/std/Bloom"));
 }
 
 /// An actor's stored `var` read from outside it is awaited, as Swift's isolation has it: the

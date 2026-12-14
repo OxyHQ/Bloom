@@ -1,7 +1,7 @@
 //! `.popover($open, Popover { … })` on the DOM: the modifier and the node are the runtime's own (`popover.ts`), the binding reaches it as
 //! its getter and setter, and none of it is B0960.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -15,7 +15,7 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn build(name: &str, source: &str) -> bloom_lang::Output {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_popover").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom_popover").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [("Package.bloom", MANIFEST), ("Sources/Compose/Box.bloom", source)] {
         let path: PathBuf = root.join(path);

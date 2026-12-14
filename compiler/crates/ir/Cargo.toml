@@ -15,3 +15,6 @@ bloom_language_compiler = { path = "../compiler" }
 # zstd frames, pure Rust (it builds for every target bloomc ships, WASI included). Without its
 # default features it has no dependencies; the manifest's SHA-256 covers integrity.
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+bloom_test_dir = { path = "../test_dir" }

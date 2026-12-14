@@ -2,12 +2,12 @@
 //! named by its label), rewritten onto the language's `Button(Icon(…))` and its modifiers; a modifier written after it replaces the
 //! default it names.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_icon_button").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom_icon_button").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

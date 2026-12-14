@@ -3,7 +3,7 @@
 //! to one shared file made every pair of PRs conflict.) The drawing itself is
 //! `test/illustration.test.tsx`'s; the generator is bloomc's `gen_illustrations`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile, stdlib};
 
@@ -17,7 +17,7 @@ const BADGE_VIEW: &str =
     include_str!("../../../test/packages/illustrations/Sources/Art/BadgeMarkIllustration.bloom");
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("stdlib-illustration").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("stdlib-illustration").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [("Package.bloom", MANIFEST)].iter().chain(files) {
         let path = root.join(path);

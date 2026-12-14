@@ -4,8 +4,6 @@
 //! Core and Concurrency about 1500 times each (7570 reads) until `signatures` normalized its keys
 //! and kept the reads made in an import cycle; 226 after.
 
-use std::path::Path;
-
 use bloom_lang::{Options, compile, signature_reads, stdlib};
 
 const MANIFEST: &str =
@@ -18,7 +16,7 @@ fn file(n: usize) -> String {
 
 #[test]
 fn a_module_is_read_once_however_many_directories_import_it() {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("perf").join("once");
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("perf").join("once");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("Package.bloom"), MANIFEST).unwrap();

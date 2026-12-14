@@ -2,7 +2,7 @@
 //! error thrown while it is built and builds it again on a retry), its modifiers are the runtime's own `m$…`, and the fallback's closure
 //! is a closure of the failure.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -16,7 +16,7 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-error-boundary").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-error-boundary").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

@@ -1,7 +1,7 @@
 //! BloomUI's `Sidebar` (`ui/Sources/Sidebar`): a destination with an address (`SidebarNavItem.href`), in the docked panel and
 //! in the rail, and the logo's (`SidebarLogo.href`), are links on the DOM that say what a link says; one without an address is the button it was.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -9,7 +9,7 @@ const SIDEBAR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources/
 
 /// The Sidebar module as BloomUI declares it, copied into a package of its own (one for each file: the tests run side by side).
 fn package(file: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-sidebar").join(file);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-sidebar").join(file);
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/Sidebar");
     std::fs::create_dir_all(&module).unwrap();

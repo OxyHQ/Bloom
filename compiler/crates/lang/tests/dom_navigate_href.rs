@@ -1,7 +1,7 @@
 //! `push(href:)` and `replace(href:)` on the DOM (were B0960): the runtime's `navigationAddress`, in a view and in a free function, and
 //! `.blur(radius)` beside `.blur()`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -15,7 +15,8 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn build(name: &str, source: &str) -> bloom_lang::Output {
-    let root: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-navigate-href").join(name);
+    let root: PathBuf =
+        bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-navigate-href").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [("Package.bloom", MANIFEST), ("Sources/Moves/View.bloom", source)] {
         let path = root.join(path);

@@ -57,6 +57,7 @@ version = "0.0.0"
 dependencies = [
  "bloom_lang",
  "bloom_language_compiler",
+ "bloom_test_dir",
  "rustc-hash",
  "ruzstd",
 ]
@@ -66,6 +67,7 @@ name = "bloom_lang"
 version = "0.0.0"
 dependencies = [
  "bloom_language_compiler",
+ "bloom_test_dir",
  "oxc_allocator",
  "oxc_ast",
  "oxc_parser",
@@ -122,8 +124,13 @@ dependencies = [
  "bloom_android_res",
  "bloom_lang",
  "bloom_language_compiler",
+ "bloom_test_dir",
  "png",
 ]
+
+[[package]]
+name = "bloom_test_dir"
+version = "0.0.0"
 
 [[package]]
 name = "bloomc"
@@ -136,6 +143,7 @@ dependencies = [
  "bloom_language_compiler",
  "bloom_migrate",
  "bloom_native",
+ "bloom_test_dir",
  "getrandom",
  "oxc_allocator",
  "oxc_ast",

@@ -17,7 +17,7 @@ fn copy_package(name: &str) -> std::path::PathBuf {
 /// standard library cache left out: the build writes one beside the sources).
 fn copy_fixture(fixture: &str, name: &str) -> std::path::PathBuf {
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join(fixture);
-    let to = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let to = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&to);
     let mut dirs = vec![from.clone()];
     while let Some(dir) = dirs.pop() {
@@ -70,7 +70,7 @@ fn a_view_free_package_builds_as_a_library_node_and_tsc_consume() {
     }
     // A copy: the build writes the package's standard library beside its sources.
     let package = copy_package("lib-package-js");
-    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-package-out");
+    let out = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("lib-package-out");
     let _ = std::fs::remove_dir_all(&out);
     let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
         .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
@@ -178,8 +178,8 @@ fn a_view_free_package_builds_as_typescript_a_packages_tsc_compiles() {
         return;
     }
     let package = copy_package("lib-package-ts");
-    let src = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-package-ts-src");
-    let built = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-package-ts-built");
+    let src = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("lib-package-ts-src");
+    let built = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("lib-package-ts-built");
     let _ = std::fs::remove_dir_all(&src);
     let _ = std::fs::remove_dir_all(&built);
     let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
@@ -221,7 +221,7 @@ fn a_view_free_package_builds_as_typescript_a_packages_tsc_compiles() {
 
 /// Writes a package of `files` (path, source) under the target's temporary directory as `name`.
 fn write_package(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, source) in files {
         let path = root.join(path);
@@ -248,7 +248,8 @@ fn a_platform_alternative_is_the_file_of_the_builds_platform() {
         ],
     );
     let build = |platform: &str, emit: &str| {
-        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lib-platforms-{platform}-{emit}"));
+        let out = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("lib-platforms-{platform}-{emit}"));
         let _ = std::fs::remove_dir_all(&out);
         let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
             .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
@@ -285,7 +286,7 @@ fn a_platform_alternative_is_the_file_of_the_builds_platform() {
 /// writes every module under `--out`, never beside its source.
 #[test]
 fn a_package_named_through_a_parent_directory_builds_under_its_out() {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-dotdot");
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("lib-dotdot");
     let _ = std::fs::remove_dir_all(&root);
     let package = copy_package("lib-dotdot/Lib");
     let sibling = root.join("sibling");
@@ -310,7 +311,7 @@ fn a_package_named_through_a_parent_directory_builds_under_its_out() {
 #[test]
 fn an_out_whose_manifest_is_commonjs_is_refused() {
     let package = copy_package("lib-commonjs");
-    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-commonjs-out");
+    let out = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("lib-commonjs-out");
     let _ = std::fs::remove_dir_all(&out);
     std::fs::create_dir_all(&out).unwrap();
     std::fs::write(out.join("package.json"), "{ \"name\": \"x\", \"type\": \"commonjs\" }\n").unwrap();
@@ -342,7 +343,7 @@ fn oxy_cores_client_lane_builds_as_a_library_and_prints_its_conformance() {
         return;
     }
     let package = copy_fixture("oxy-core-package", "oxy-core-package");
-    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("oxy-core-out");
+    let out = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("oxy-core-out");
     let _ = std::fs::remove_dir_all(&out);
     let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
         .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
@@ -377,8 +378,8 @@ fn an_observable_class_in_a_library_brings_its_own_store() {
     );
     for renderer in ["dom"] {
         for emit in ["js", "ts"] {
-            let out =
-                Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lib-observable-{renderer}-{emit}"));
+            let out = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR"))
+                .join(format!("lib-observable-{renderer}-{emit}"));
             let _ = std::fs::remove_dir_all(&out);
             let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
                 .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
@@ -404,7 +405,7 @@ fn an_observable_class_in_a_library_brings_its_own_store() {
         eprintln!("skipped the Node run: no node");
         return;
     }
-    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-observable-dom-js");
+    let out = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("lib-observable-dom-js");
     let counter = format!("file://{}", out.join("Sources/Lib/Counter.js").display());
     let script = format!(
         "const m = await import({counter:?});\nconst c = m.Counter$$init();\nlet heard = 0;\nc.$subscribe(['n'], () => {{ heard += 1; }});\nm.Counter$bump(c);\nm.Counter$bump(c);\nconsole.log(`${{c.n}} ${{heard}}`);\n"
@@ -420,7 +421,7 @@ fn an_observable_class_in_a_library_brings_its_own_store() {
 /// compiled in. It stopped with "outside the package: a library's modules are its own".
 #[test]
 fn a_library_imports_a_module_of_a_path_dependency() {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-path-dependency");
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("lib-path-dependency");
     let _ = std::fs::remove_dir_all(&root);
     let write = |path: &str, text: &str| {
         let path = root.join(path);
@@ -564,7 +565,8 @@ fn a_whole_bloom_json_library_builds_without_its_tests_and_with_a_native_modules
         ],
     );
     let build = |platform: &str, emit: &str| {
-        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lib-layout-{platform}-{emit}"));
+        let out = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("lib-layout-{platform}-{emit}"));
         let _ = std::fs::remove_dir_all(&out);
         let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
             .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
@@ -614,7 +616,8 @@ fn a_whole_bloom_json_library_builds_without_its_tests_and_with_a_native_modules
     for (platform, expected) in
         [("web", "hi web|confirm 1"), ("android", "hi native|confirm 1|false|Platform")]
     {
-        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lib-layout-{platform}-js"));
+        let out =
+            bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join(format!("lib-layout-{platform}-js"));
         let module = |path: &str| format!("file://{}", out.join(path).display());
         let mut script = format!(
             "const g = await import({:?});\nconst lines = [g.greet(), g.describe({{ kind: 'confirm', _0: '1' }})];\n",

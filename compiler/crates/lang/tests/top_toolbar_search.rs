@@ -22,7 +22,8 @@ fn fixture(package: &str, file: &str) -> PathBuf {
     }
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join(package);
     let name = package.rsplit('/').next().unwrap_or(package);
-    let to = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
+    let to =
+        bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&to);
     copy(&from, &to);
     to.join(file)

@@ -126,7 +126,7 @@ fn import_lazy_parses() {
 
 /// A package whose app draws views of another module (`Sheets`), compiled at the app's `Root.bloom` for the web.
 fn package_root(name: &str, root_file: &str) -> (std::path::PathBuf, bloom_lang::Output) {
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("lazy-import").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("lazy-import").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [
         (
@@ -202,7 +202,7 @@ fn a_lazy_import_from_a_module_names_its_public_views() {
 /// named the platform's file itself, which the web build's bundle has no module for (Mention's `KeyboardShortcutsHost`, 2026-12-11).
 #[test]
 fn a_lazy_view_of_a_platform_file_is_imported_by_its_built_module() {
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("lazy-import").join("platform");
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("lazy-import").join("platform");
     let _ = std::fs::remove_dir_all(&root);
     let host = "import lazy { ShortcutsHost } from \"Sheets\"\nimport lazy { Card } from \"./Card\"\n\npublic struct Root: View {\n  var body: some View {\n    VStack {\n      Deferred { ShortcutsHost() }\n      Deferred { Card() }\n    }\n  }\n}\n";
     for (path, text) in [

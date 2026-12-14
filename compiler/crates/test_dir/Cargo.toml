@@ -1,0 +1,6 @@
+[package]
+name = "bloom_test_dir"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true

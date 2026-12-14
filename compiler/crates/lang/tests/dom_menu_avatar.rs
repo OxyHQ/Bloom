@@ -2,12 +2,12 @@
 //! (a getter when it reads state) and the silhouette as its name (a choice between two as that choice); a row's `.subtitle` is the
 //! row's own.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
 fn package(name: &str, source: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_menu_avatar").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom_menu_avatar").join(name);
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/Shell")).unwrap();
     std::fs::write(

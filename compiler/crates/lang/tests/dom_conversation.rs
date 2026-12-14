@@ -9,7 +9,7 @@ use bloom_lang::{Options, compile};
 const LINES: &str = include_str!("../../../../ui/Sources/Conversation/ConversationLines.bloom");
 
 fn package(name: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-conversation").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-conversation").join(name);
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/Conversation")).unwrap();
     std::fs::write(

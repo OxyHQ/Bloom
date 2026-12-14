@@ -3,14 +3,14 @@
 //! height, the content column starting where the overlap begins), never an offset, a margin or an absolute box; the avatar's
 //! gap is cut out of the band (`.cutout`), never painted.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
 const COVER: &str = include_str!("../../../../ui/Sources/CoverHeader/CoverHeader.bloom");
 
 fn package() -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-cover-header");
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-cover-header");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/CoverHeader")).unwrap();
     std::fs::write(

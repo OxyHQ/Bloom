@@ -1,8 +1,6 @@
 //! `TopToolbar(…).accessory { … }` on the DOM: the row under the bar's row (a page's tabs) reaches the runtime's `m$accessory` with its views
 //! (`top-toolbar.ts` draws it in the toolbar's box), written as a trailing block, with an optional view in it, and is not B0960.
 
-use std::path::Path;
-
 use bloom_lang::{Options, compile};
 
 const SOURCE: &str = r#"public struct Clarity: View {
@@ -29,7 +27,7 @@ const SOURCE: &str = r#"public struct Clarity: View {
 
 #[test]
 fn a_top_toolbar_accessory_reaches_the_dom_runtime() {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-top-toolbar-accessory");
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-top-toolbar-accessory");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/Clarity")).unwrap();
     std::fs::write(

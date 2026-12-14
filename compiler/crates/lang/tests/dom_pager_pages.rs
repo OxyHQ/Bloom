@@ -2,7 +2,7 @@
 //! `PagerPages`, which calls it for the pages near the one in front only (a story viewer of fifty people draws three). The children form
 //! (`Pager($page) { … }`) is still `Pager`. The count is an `Int`, and the closure takes the index and draws a view or nothing.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -16,7 +16,7 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn build(name: &str, source: &str) -> bloom_lang::Output {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_pager_pages").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom_pager_pages").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [("Package.bloom", MANIFEST), ("Sources/People/Reel.bloom", source)] {
         let path: PathBuf = root.join(path);

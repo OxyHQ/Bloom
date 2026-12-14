@@ -3,12 +3,12 @@
 //! `bloom dev web` serves the page through the compiler's own type eraser (`strip_types`), which once left a `!` that closes
 //! an optional chain where it was (`a?.id! === b`): a browser stopped at it, and the page never drew (Mention's dev server).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_narrowed_chain").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom_narrowed_chain").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

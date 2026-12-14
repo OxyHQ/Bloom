@@ -4,12 +4,13 @@
 //! drew); it is now B0601 with the way out, and a typed value keeps Swift's meaning (`.length`).
 //! `if let value = <TS ternary>` tests the value for `null` and never emits `if (true)`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Diagnostic, Options, compile};
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("foreign-collection-property").join(name);
+    let root =
+        bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("foreign-collection-property").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

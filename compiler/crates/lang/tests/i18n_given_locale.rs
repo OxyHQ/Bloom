@@ -1,12 +1,12 @@
 //! `String(localized:locale:)` in a view's body: the `locale:` the call gives is the one its string is shown in. The view's own locale
 //! was added beside it, and the call failed as "this parameter is given twice" (B0207; Gemies' chat, its own language setting).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("i18n-given-locale").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("i18n-given-locale").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

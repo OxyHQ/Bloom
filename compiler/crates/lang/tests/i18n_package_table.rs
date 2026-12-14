@@ -1,12 +1,12 @@
 //! A package's own strings are looked up under its name first (`Package::key`): an app that depends on it and has an entry of the
 //! same key (Mention's `notifications.title`, "Activity") does not replace the package's ("Notifications").
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("i18n-package-table").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("i18n-package-table").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

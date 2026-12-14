@@ -31,8 +31,8 @@ static COUNTER: AtomicUsize = AtomicUsize::new(0);
 pub fn copy(rel: &str) -> PathBuf {
     let n = COUNTER.fetch_add(1, Ordering::SeqCst);
     let name = rel.replace('/', "_");
-    let to =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("bloom-ir-{}-{n}-{name}", std::process::id()));
+    let to = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("bloom-ir-{}-{n}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&to);
     copy_dir(&compiler_dir().join(rel), &to);
     to

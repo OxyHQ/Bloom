@@ -2,7 +2,7 @@
 //! the card opens (so a feed of a hundred posts builds none), the environment around the card is kept for it, and each modifier is
 //! the runtime's own `m$…`. None is B0960.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -16,7 +16,7 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn build(name: &str, source: &str) -> bloom_lang::Output {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_hover_card").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom_hover_card").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [("Package.bloom", MANIFEST), ("Sources/People/Row.bloom", source)] {
         let path: PathBuf = root.join(path);

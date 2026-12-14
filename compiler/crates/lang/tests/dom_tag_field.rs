@@ -2,7 +2,7 @@
 //! InputGroup (a text field's own shell), the keys the caret answers first through `.onKeyCommand`, the suggestions in flow under
 //! it as Bloom's ListItems; no B0960, and nothing out of flow.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -10,7 +10,7 @@ const MODULE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources/T
 
 /// The TagField module as BloomUI declares it, copied into a package of its own (one for each file: the tests run side by side).
 fn package(file: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-tag-field").join(file);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-tag-field").join(file);
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/TagField");
     std::fs::create_dir_all(&module).unwrap();

@@ -43,7 +43,7 @@ fn every_example_of_the_guide_compiles() {
     let examples = examples(&text);
     assert!(examples.len() >= 40, "the guide shows {} examples", examples.len());
 
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("guide");
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("guide");
     let _ = std::fs::remove_dir_all(&root);
     let targets: Vec<String> = examples.iter().map(|e| format!("    .module(\"Line{}\"),", e.line)).collect();
     let manifest =
