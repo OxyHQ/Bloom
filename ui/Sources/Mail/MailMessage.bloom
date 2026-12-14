@@ -1,9 +1,10 @@
 // MailMessage: one message of a mail conversation, collapsed or open (the kit's `src/mail-thread/MailMessage.tsx`, 24.5.0). Collapsed it is
-// one line: the sender's picture, their name, the first words and when. Open it grows the addresses (To, Cc), the full date, the body, the
-// attachments and Reply, Reply all and Forward. Both states share one header row (the same picture at the same padding), so opening never
-// moves it. The body is a slot: a mail body is markup from a stranger, and drawing it safely is the app's (Bloom's mail body view), not
-// this card's. The disclosure is a button named "Expand message: <sender>" and says whether it is open; the star and the replies are its
-// siblings, never inside it. The card is the panel's (`radius: panel`), the solid surface, no border and no shadow.
+// one line: the sender's picture, their name, the first words and when. Open it grows the addresses (To, Cc), the full date, the body, what
+// the app trimmed off it (a quote) behind a toggle, the attachments and Reply, Reply all and Forward. Both states share one header row (the
+// same picture at the same padding), so opening never moves it. The body is a slot: a mail body is markup from a stranger, and drawing it
+// safely is the app's (Bloom's mail body view), not this card's. The disclosure is a button named "Expand message: <sender>" and says
+// whether it is open; the star and the replies are its siblings, never inside it. The card is the panel's (`radius: panel`), the solid
+// surface, no border and no shadow.
 
 /// A sender or a recipient as a message shows them: the name, else the address.
 public struct MailPerson: Equatable {
@@ -26,6 +27,9 @@ public struct MailMessageStrings {
   public let star: String
   public let expand: String
   public let collapse: String
+  /// The trimmed content's toggle, by its state ("Show trimmed content", "Hide trimmed content").
+  public let showTrimmed: String
+  public let hideTrimmed: String
 }
 
 /// The header row's geometry (`MAIL_THREAD_GEOMETRY`): 16 across, 12 down, a 32 picture 12 from the text.
@@ -53,6 +57,8 @@ public struct MailMessage: View {
   public var hasAttachments: Bool = false
   /// The body, drawn open.
   public var content: View? = none
+  /// What the app trimmed off the body (the quote of the message it answers), folded behind its toggle under the body.
+  public var trimmed: View? = none
   /// The attachments, drawn open under the body.
   public var attachments: View? = none
   /// The app's own options beside the star (a menu).
@@ -60,6 +66,7 @@ public struct MailMessage: View {
   public var onReply: (() -> Unit)? = none
   public var onReplyAll: (() -> Unit)? = none
   public var onForward: (() -> Unit)? = none
+  @State private var trimmedOpen: Bool = false
 
   func addressLine(_ label: String, _ people: [MailPerson]) -> View {
     Text("\(label) \(people.map { p in mailPersonName(p) }.joined(separator: ", "))")
@@ -88,6 +95,22 @@ public struct MailMessage: View {
     .label("\(open ? strings.collapse : strings.expand): \(name)")
     .accessibilityState(expanded: open)
     .onPress { expanded = !open }
+  }
+
+  /// The trimmed content's toggle (the kit's `MailQuoteToggle`): a short lozenge at the end of the message's own words, not a fourth
+  /// labelled action beside the replies; its name flips with its state.
+  func trimmedToggle(_ quote: View) -> View {
+    let open = trimmedOpen
+    VStack(alignment: .leading, spacing: .xs) {
+      Button(Icon(.more).size(.sm))
+        .style(.subtle)
+        .tint(.neutral)
+        .size(.compact)
+        .label(open ? strings.hideTrimmed : strings.showTrimmed)
+        .accessibilityState(expanded: open)
+        .onPress { trimmedOpen = !open }
+      if open { quote }
+    }
   }
 
   func replies() -> View {
@@ -129,6 +152,7 @@ public struct MailMessage: View {
         if open {
           VStack(alignment: .leading, spacing: .md) {
             if let message = content { message }
+            if let quote = trimmed { trimmedToggle(quote) }
             if let files = attachments { files }
             if onReply != none || onReplyAll != none || onForward != none { replies() }
           }

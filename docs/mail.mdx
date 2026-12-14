@@ -52,7 +52,8 @@ drawn when its press is given). Both states share one header row, so opening nev
 MailMessage(
   sender: MailPerson(name: "Ada", address: "ada@example.com"),
   strings: MailMessageStrings(to: "To", cc: "Cc", reply: "Reply", replyAll: "Reply all", forward: "Forward",
-                              starred: "Starred", star: "Star", expand: "Expand message", collapse: "Collapse message"),
+                              starred: "Starred", star: "Star", expand: "Expand message", collapse: "Collapse message",
+                              showTrimmed: "Show trimmed content", hideTrimmed: "Hide trimmed content"),
   time: "09:41",
   preview: "Shall we?",
   expanded: $open,
@@ -61,6 +62,8 @@ MailMessage(
 )
 ```
 
+- **What the app trims** (`trimmed`: the quote of the message it answers) folds under the body behind a short toggle, a lozenge with the
+  "more" glyph rather than a fourth labelled action; its name flips between `showTrimmed` and `hideTrimmed` and it says whether it is open.
 - **The body is a slot.** A mail body is markup from a stranger: the card never renders HTML; the app draws it with a safe view.
 - **The disclosure** is a button named "Expand message: <sender>" (or Collapse) that says whether it is open; the star (`onStarredChange`,
   a toggle that says it is pressed) and the app's `menu` are its siblings.
