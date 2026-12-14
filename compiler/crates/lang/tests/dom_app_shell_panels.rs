@@ -2,7 +2,7 @@
 //! `ResizeHandle` with its drag's start and end and its keyboard nudge, and the detail, each panel shown by the window's breakpoint (`.when(.lg)`)
 //! and the list at the width it is dragged to. All in flow: no offset, margin, absolute box or stacking order.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -10,7 +10,7 @@ const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources/App
 
 /// The file as BloomUI declares it, in a package of its own.
 fn package() -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-app-shell-panels");
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-app-shell-panels");
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/AppShell");
     std::fs::create_dir_all(&module).unwrap();

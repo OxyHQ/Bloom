@@ -10,7 +10,7 @@
 //! - A free function that reads `Store.shared.x`, called in a view's body, is read in a reactive region.
 //! - An optional field of an `@Observable` store compared with `none` is read where it changes, in a body, a modifier and a function.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -24,7 +24,7 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-writes-and-reads").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-writes-and-reads").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

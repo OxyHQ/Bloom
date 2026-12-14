@@ -1,7 +1,7 @@
 //! `SocialButton("oxy")` on the DOM (was B0960): the runtime's `SocialButton`, its own modifiers (`m$style`, `m$size`, `m$intent`,
 //! `m$iconOnly`, `m$fullWidth`) and every view's.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -10,7 +10,7 @@ const MANIFEST: &str = "let package = Package(\n  name: \"Bench\",\n  platforms:
 #[test]
 fn a_social_button_is_the_runtimes() {
     let source = "public struct Sample: View {\n  public var body: some View {\n    VStack {\n      SocialButton(\"oxy\").style(.colorful).intent(.signIn).onPress { }\n      SocialButton(\"google\", \"Use Google\").style(.white).size(.sm).fullWidth()\n      SocialButton(\"oxy\").iconOnly()\n    }\n  }\n}\n";
-    let root: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-social-button");
+    let root: PathBuf = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-social-button");
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [("Package.bloom", MANIFEST), ("Sources/Social/View.bloom", source)] {
         let path = root.join(path);

@@ -22,7 +22,7 @@ fn compiled(path: PathBuf, options: Options) -> bloom_lang::Output {
 }
 
 fn package(name: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-app-shell").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-app-shell").join(name);
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/Shell")).unwrap();
     std::fs::create_dir_all(root.join("Sources/Deck")).unwrap();

@@ -1,7 +1,7 @@
 //! A generic `@Observable` class built with explicit type arguments (`Box<Message>(key: …)`), on the DOM renderer and in plain
 //! TypeScript: emitted as the inferred form is (`Box$$init(…)`).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -15,7 +15,7 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn build(name: &str, source: &str) -> bloom_lang::Output {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-generic-observable").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-generic-observable").join(name);
     let _ = std::fs::remove_dir_all(&root);
     let files: [(&str, &str); 2] = [("Package.bloom", MANIFEST), ("Sources/Chat/View.bloom", source)];
     for (path, text) in files {

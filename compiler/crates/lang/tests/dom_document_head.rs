@@ -1,7 +1,7 @@
 //! The document's head on the DOM (`document-head.ts`): `.documentTitle`, `.documentMeta`, `.documentLink`, `.documentLanguage` and
 //! `.documentStructuredData` are the runtime's `m$…`, each taking what the view says (a value or a getter of state).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -15,7 +15,7 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-document-head").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-document-head").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

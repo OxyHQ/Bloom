@@ -4,7 +4,7 @@
 //! tokens cards are composed around the language's `ChartPlot`, their axes' labels and legend in stacks beside and under it. All in
 //! flow: no offset, margin, absolute box or stacking order.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -12,7 +12,7 @@ const MODULE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources/C
 
 /// The ChartCards module as BloomUI declares it, copied into a package of its own (one for each file: the tests run side by side).
 fn package(file: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-chart-cards").join(file);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-chart-cards").join(file);
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/ChartCards");
     std::fs::create_dir_all(&module).unwrap();

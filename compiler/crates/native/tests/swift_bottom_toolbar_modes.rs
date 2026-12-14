@@ -3,10 +3,10 @@
 //! runtime morphs one island (iOS 26's glass morph, matched geometry before), hides it under full-screen presentations and keeps no
 //! `.replacesBottomBar`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn emit(tag: &str, source: &str) -> String {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("swift-bottom-toolbar-{tag}-{}", std::process::id()));
     let module = root.join("Sources/Bar");
     let _ = std::fs::remove_dir_all(&root);

@@ -11,7 +11,7 @@ const MANIFEST: &str = "let package = Package(\n  name: \"Probe\",\n  platforms:
 const VIEW: &str = "import Bloom\n\npublic struct Counter: View {\n  @State private var count = 0\n\n  public var body: some View {\n    HStack {\n      Text(\"Count: \\(count)\")\n      Button(\"Add\") { count += 1 }\n    }\n  }\n}\n";
 
 fn package(name: &str) -> (PathBuf, PathBuf) {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_devtools").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom_devtools").join(name);
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/Probe")).unwrap();
     std::fs::write(root.join("Package.bloom"), MANIFEST).unwrap();

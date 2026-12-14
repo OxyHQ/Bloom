@@ -7,7 +7,7 @@ use bloom_lang::{Options, compile};
 
 /// A package at a fresh directory: `files` are (path, text) under it.
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("modules").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("modules").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);
@@ -281,8 +281,10 @@ fn a_private_enum_of_the_same_name_lends_no_order() {
 /// dropping the conformance rechecks the files that sort it.
 #[test]
 fn the_interface_names_an_enums_comparable() {
-    let path =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join("modules").join("interface").join("Priority.bloom");
+    let path = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR"))
+        .join("modules")
+        .join("interface")
+        .join("Priority.bloom");
     let with = bloom_lang::interface(
         "public enum Priority: Comparable {\n  case low\n}\n",
         &path.to_string_lossy(),
@@ -300,8 +302,10 @@ fn the_interface_names_an_enums_comparable() {
 /// that pass it where an `Error` is taken (Devin on #1159).
 #[test]
 fn the_interface_names_an_error_conformance() {
-    let path =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join("modules").join("interface").join("AppError.bloom");
+    let path = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR"))
+        .join("modules")
+        .join("interface")
+        .join("AppError.bloom");
     let with = bloom_lang::interface(
         "public struct AppError: Error {\n  public let message: String\n}\n",
         &path.to_string_lossy(),

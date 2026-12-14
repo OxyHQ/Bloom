@@ -2,12 +2,12 @@
 //! the picture last, read again as what it is written from changes (a session that loads the reader), its glyph still imported for the tab's
 //! other forms; a tab without one stays the four-argument call.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_bottom_tab_avatar").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom_bottom_tab_avatar").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

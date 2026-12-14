@@ -9,7 +9,7 @@ pub fn fixture(name: &str) -> PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join(name);
-    let to = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixtures").join(format!(
+    let to = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("fixtures").join(format!(
         "{}-{}-{next}",
         name.rsplit('/').next().unwrap_or(name),
         std::process::id()

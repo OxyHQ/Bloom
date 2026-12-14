@@ -168,7 +168,7 @@ fn every_emit_fixture_checks_as_a_native_tree() {
 /// `.description(d)`, which folds into the `Toggle` call.
 #[test]
 fn the_nested_bloomui_forms_a_rewrite_takes_apart_are_recorded() {
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("native-tree-ui-nested");
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("native-tree-ui-nested");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/App")).unwrap();
     std::fs::write(
@@ -210,7 +210,7 @@ fn the_nested_bloomui_forms_a_rewrite_takes_apart_are_recorded() {
 /// a native backend draws it as written from `file`, its parts typed.
 #[test]
 fn the_bloomui_forms_a_lowering_rewrote_are_recorded_by_their_written_ids() {
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("native-tree-ui");
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("native-tree-ui");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/App")).unwrap();
     std::fs::write(

@@ -2,12 +2,10 @@
 //! function may read one declared below it. The emitted module declares each `const` after the ones it reads (a JS `const` read before
 //! its line throws); a cycle is still an error.
 
-use std::path::Path;
-
 use bloom_lang::{Options, compile};
 
 fn build(name: &str, source: &str) -> bloom_lang::Output {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("top-level-order").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("top-level-order").join(name);
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/Model")).unwrap();
     std::fs::write(

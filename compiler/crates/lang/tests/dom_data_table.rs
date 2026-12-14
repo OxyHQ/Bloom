@@ -3,7 +3,7 @@
 //! table is Bloom's `Table` (the inset style through `.style`), its footer Bloom's `Pagination`, all in flow: no offset, margin, absolute
 //! box or stacking order. A generic view whose parameter conforms to a protocol is still B0960 (its witnesses are not passed yet).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -11,7 +11,7 @@ const MODULE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources/D
 
 /// The DataTable module as BloomUI declares it, copied into a package of its own (one for each file: the tests run side by side).
 fn package(file: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-data-table").join(file);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-data-table").join(file);
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/DataTable");
     std::fs::create_dir_all(&module).unwrap();
@@ -72,7 +72,8 @@ fn the_pagination_and_the_row_actions_draw_with_bloom_s_buttons_and_menu() {
 #[test]
 fn a_generic_view_whose_parameter_conforms_to_a_protocol_is_not_drawn_yet() {
     let source = "public protocol Named {\n  var name: String { get }\n}\n\npublic struct Names<Item: Named>: View {\n  let items: [Item]\n\n  public var body: some View {\n    VStack(alignment: .leading, spacing: .none) { Text(\"\\(items.count)\") }\n  }\n}\n";
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-data-table").join("constrained");
+    let root =
+        bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-data-table").join("constrained");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/Names")).unwrap();
     std::fs::write(

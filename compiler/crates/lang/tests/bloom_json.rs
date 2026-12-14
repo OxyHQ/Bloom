@@ -9,7 +9,7 @@ use bloom_lang::package::{self, TargetKind};
 use bloom_lang::{Options, compile};
 
 fn package_at(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("bloom_json").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("bloom_json").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);
@@ -491,7 +491,7 @@ fn a_build_registers_its_dependencies_catalogs_under_its_own() {
 #[cfg(unix)]
 #[test]
 fn a_dependency_through_a_symlink_resolves_its_own_from_where_it_is() {
-    let tree = Path::new(env!("CARGO_TARGET_TMPDIR")).join("bloom_json").join("symlinked");
+    let tree = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("bloom_json").join("symlinked");
     let _ = std::fs::remove_dir_all(&tree);
     let write = |path: &str, text: &str| {
         let path = tree.join(path);

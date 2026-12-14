@@ -3,7 +3,7 @@ use std::path::Path;
 #[test]
 fn standalone_composer_calls_the_shared_compiled_view_on_each_platform() {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/packages/message-composer");
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("standalone-composer");
+    let path = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("standalone-composer");
     std::fs::create_dir_all(path.join("Sources/Screen")).unwrap();
     for rel in ["Package.bloom", "Sources/Screen/Screen.bloom"] {
         std::fs::copy(fixture.join(rel), path.join(rel)).unwrap();
@@ -53,7 +53,7 @@ fn every_circular_control_of_a_bar_has_the_bars_one_edge() {
 
 #[test]
 fn chat_composer_is_the_same_compiled_composer_with_its_own_option_names() {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("standalone-chat-composer");
+    let path = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("standalone-chat-composer");
     std::fs::create_dir_all(path.join("Sources/Screen")).unwrap();
     std::fs::write(
         path.join("Package.bloom"),

@@ -3,7 +3,7 @@
 //! unwrapped, the lines scroll sideways in a `ScrollArea`. `CodeBlock` is the card (the card fill, the input stroke, a 16 corner)
 //! with its header and Bloom's `Button` to copy. All in flow: no offset, margin, absolute box or stacking order.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -11,7 +11,7 @@ const MODULE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources/C
 
 /// The Code module as BloomUI declares it, copied into a package of its own (one for each file: the tests run side by side).
 fn package(file: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-code").join(file);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-code").join(file);
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/Code");
     std::fs::create_dir_all(&module).unwrap();

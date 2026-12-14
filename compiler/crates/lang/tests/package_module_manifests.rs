@@ -9,7 +9,8 @@ use bloom_lang::package::{self, TargetKind};
 use bloom_lang::{Options, compile};
 
 fn package_at(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("package_module_manifests").join(name);
+    let root =
+        bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("package_module_manifests").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

@@ -16,5 +16,6 @@ bloom_android_res = { path = "../androidres" }
 bloom_language_compiler = { path = "../compiler" }
 
 [dev-dependencies]
+bloom_test_dir = { path = "../test_dir" }
 # The launcher icon test writes real PNGs for Bloom to scale.
 png.workspace = true

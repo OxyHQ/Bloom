@@ -1,12 +1,12 @@
 //! The D-pad's focus on the DOM (`docs/tv.mdx` §2): each focus modifier is the runtime's own (`focus.ts`), and `.onMoveCommand`'s
 //! direction compares with its set's tokens (`direction == .left` is the string `"left"`).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_focus").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom_focus").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

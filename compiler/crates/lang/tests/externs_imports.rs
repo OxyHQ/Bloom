@@ -6,7 +6,7 @@
 use bloom_lang::{Options, compile};
 
 fn binding(source: &str) -> String {
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("externs_imports");
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("externs_imports");
     let path = root.join("Bindings/Fake/Fake.bloom");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, source).unwrap();

@@ -4,7 +4,7 @@ use std::process::Command;
 #[test]
 fn a_compiled_library_preserves_the_composers_options() {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/packages/message-composer");
-    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("composer-library");
+    let target = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("composer-library");
     // The CLI writes its standard-library cache beside the source package.
     let package = target.join("source");
     std::fs::create_dir_all(package.join("Sources/Screen")).unwrap();

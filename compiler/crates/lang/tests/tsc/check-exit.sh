@@ -6,7 +6,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 compiler="$(cd "$here/../../../.." && pwd)"
 repo="$(cd "$compiler/.." && pwd)"
-std="${CARGO_TARGET_TMPDIR:-${CARGO_TARGET_DIR:-$repo/target}/tmp}/stdlib/compiles/.bloom/std/Bloom"
+std="${CARGO_TARGET_TMPDIR:-${CARGO_TARGET_DIR:-$repo/target}/tmp}/stdlib-emitted"
 if [ ! -f "$std/Core.ts" ]; then
   echo "no emitted standard library at $std: run cargo test -p bloom_lang --test stdlib first" >&2
   exit 1

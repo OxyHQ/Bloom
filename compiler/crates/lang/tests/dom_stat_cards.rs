@@ -12,7 +12,7 @@ const UI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources");
 
 /// The three modules as BloomUI declares them, copied into a package of their own (one for each file: the tests run side by side).
 fn package(file: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-stat-cards").join(file);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-stat-cards").join(file);
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(

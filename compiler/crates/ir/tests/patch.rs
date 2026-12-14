@@ -402,7 +402,8 @@ fn a_package_round_trips_and_ships_deltas() {
     let (store, dir) = store_and_copy();
     common::edit(&dir, "Sources/Shop/Cart.bloom", "cents - cents / 10", "cents - cents / 5");
     let first = compile(&store, &dir, false);
-    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("bloom-ir-pkg-{}", std::process::id()));
+    let out = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("bloom-ir-pkg-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out);
     let one = out.join("1");
     let written =

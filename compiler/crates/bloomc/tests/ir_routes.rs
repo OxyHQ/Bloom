@@ -2,12 +2,11 @@
 //! (the `Route` enum `app/` gives) lowered to no function, so no `Routes.blir` was written while the app's
 //! modules name `Routes.Route`. A fresh `bloom new` app shows it.
 
-use std::path::Path;
 use std::process::Command;
 
 #[test]
 fn bloom_ir_writes_the_routes_module_its_modules_name() {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("ir-routes");
+    let dir = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("ir-routes");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let bloom = env!("CARGO_BIN_EXE_bloomc");

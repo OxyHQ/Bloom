@@ -4,7 +4,7 @@
 //! silently; it is now B0201. Where the parameter's type is known it already was.
 //! (Its own file, not `dom.rs`: tests appended to one shared file made every pair of PRs conflict.)
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -18,7 +18,8 @@ export declare function each(f: () => boolean): void;
 "#;
 
 fn compiled(name: &str, source: &str) -> (Vec<(String, String)>, String) {
-    let root: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("closure_shorthand_arg").join(name);
+    let root: PathBuf =
+        bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("closure_shorthand_arg").join(name);
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("lib.d.ts"), LIB).unwrap();

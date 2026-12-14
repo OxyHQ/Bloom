@@ -1,7 +1,7 @@
 //! Where a `Dialog` presents on the DOM (`.presentAt(.bottom, { md: .right })`): the modifier is the runtime's own (`dialog-placement.ts`,
 //! `nodes.ts`), the base and the map of breakpoints reach it as they are written, and none of it is B0960.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bloom_lang::{Options, compile};
 
@@ -15,7 +15,7 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn build(name: &str, source: &str) -> bloom_lang::Output {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_dialog_placement").join(name);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom_dialog_placement").join(name);
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [("Package.bloom", MANIFEST), ("Sources/Compose/Box.bloom", source)] {
         let path: PathBuf = root.join(path);

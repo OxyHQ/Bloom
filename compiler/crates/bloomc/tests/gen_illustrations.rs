@@ -16,7 +16,7 @@ fn bloom(args: &[&str]) -> Output {
 }
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("gen-illustrations").join(name);
+    let dir = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("gen-illustrations").join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
