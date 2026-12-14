@@ -21,7 +21,7 @@
 # queued run waits its turn; a holder that died is reaped; after $ANDROID_CHECK_LOCK_WAIT minutes (default 45) it FAILS with who
 # holds the lock, it never skips. The apps are kept in .android-build/android-check/Bloom-apps (their generated .bloom/ and Gradle's
 # build reused, so the compile is incremental), and Gradle runs on the daemon with the heap every repo's check shares
-# ($ANDROID_CHECK_GRADLE_HEAP, default 4g; $ANDROID_CHECK_KOTLIN_HEAP, default 6g), one warm daemon for all of them.
+# ($ANDROID_CHECK_GRADLE_HEAP, default 4g; the Kotlin daemon's from the generated project), one warm daemon for all of them.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 C=$(cd "$HERE/../../.." && pwd)
@@ -119,10 +119,10 @@ if [ -n "${ANDROID_CHECK_LOCK:-}" ] || [ -d "$tools" ]; then
   work=$tools/android-check/Bloom-apps
   mkdir -p "$work"
   export GRADLE_OPTS="${GRADLE_OPTS:+$GRADLE_OPTS }-Dorg.gradle.jvmargs=-Xmx${ANDROID_CHECK_GRADLE_HEAP:-4g}"
-  # The Kotlin daemon's heap as a Gradle argument, with the generated project's 8 MB thread stack kept: a project property set in
-  # GRADLE_OPTS replaces gradle.properties' whole `kotlin.daemon.jvmargs` and cannot hold a space, so -Xss8m was lost and Linux's 1 MB
-  # default stack overflowed in Compose's compiler (a StackOverflowError on BloomUI's Icons, 2026-12-14; macOS's default is 2 MB).
-  gradle_args=("-Pkotlin.daemon.jvmargs=-Xmx${ANDROID_CHECK_KOTLIN_HEAP:-6g} -Xss8m")
+  # The Kotlin daemon takes the generated project's arguments (gradle.properties, android.rs: its heap and the 8 MB thread stack
+  # Compose's compiler needs), the one source every repo's check reads (Gemies', Mention's and Inbox's check-bloom-against-origin.sh too).
+  # A project property set in GRADLE_OPTS replaced them whole and lost -Xss8m (a StackOverflowError on Linux, 2026-12-14).
+  gradle_args=()
 else
   work=$(mktemp -d "${TMPDIR:-/tmp}/bloom-compile-apps.XXXXXX")
   trap 'rm -rf "$work"; [[ $finished == true ]] || exit 1' EXIT
