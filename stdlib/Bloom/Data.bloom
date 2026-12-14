@@ -39,15 +39,15 @@ extern module "./models" {
   private func actionMake<A, R>(_ name: String, _ optimistic: ((A) -> Unit)?, _ perform: (A) async throws -> R) -> MutationHandle<A, R>
   private func actionCall<A, R>(_ mutation: MutationHandle<A, R>, _ argument: A) async throws -> R
   private func queryCacheShared() -> QueryCacheHandle
-  private func useKeyedQueryState<T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?, _ persists: Bool) -> QueryState<T>
-  private func useSelectedQueryState<R, T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ persists: Bool) -> QueryState<T>
-  private func usePagedQueryState<T, P>(_ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T], P, [P]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ persists: Bool) -> PagedQueryState<T>
-  private func keyedQueryObserve<T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?, _ persists: Bool, _ onChange: () -> Unit) -> QueryObservationHandle<QueryState<T>>
-  private func keyedQueryReobserve<T>(_ observation: QueryObservationHandle<QueryState<T>>, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?, _ persists: Bool)
-  private func selectedQueryObserve<R, T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ persists: Bool, _ onChange: () -> Unit) -> QueryObservationHandle<QueryState<T>>
-  private func selectedQueryReobserve<R, T>(_ observation: QueryObservationHandle<QueryState<T>>, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ persists: Bool)
-  private func pagedQueryObserve<T, P>(_ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T], P, [P]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ persists: Bool, _ onChange: () -> Unit) -> QueryObservationHandle<PagedQueryState<T>>
-  private func pagedQueryReobserve<T, P>(_ observation: QueryObservationHandle<PagedQueryState<T>>, _ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T], P, [P]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ persists: Bool)
+  private func useKeyedQueryState<T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ refetchOnScreenFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?, _ persists: Bool) -> QueryState<T>
+  private func useSelectedQueryState<R, T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ refetchOnScreenFocus: Bool, _ keepsPrevious: Bool, _ persists: Bool) -> QueryState<T>
+  private func usePagedQueryState<T, P>(_ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T], P, [P]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ refetchOnScreenFocus: Bool, _ persists: Bool) -> PagedQueryState<T>
+  private func keyedQueryObserve<T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ refetchOnScreenFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?, _ persists: Bool, _ onChange: () -> Unit) -> QueryObservationHandle<QueryState<T>>
+  private func keyedQueryReobserve<T>(_ observation: QueryObservationHandle<QueryState<T>>, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ refetchOnScreenFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?, _ persists: Bool)
+  private func selectedQueryObserve<R, T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ refetchOnScreenFocus: Bool, _ keepsPrevious: Bool, _ persists: Bool, _ onChange: () -> Unit) -> QueryObservationHandle<QueryState<T>>
+  private func selectedQueryReobserve<R, T>(_ observation: QueryObservationHandle<QueryState<T>>, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ refetchOnScreenFocus: Bool, _ keepsPrevious: Bool, _ persists: Bool)
+  private func pagedQueryObserve<T, P>(_ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T], P, [P]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ refetchOnScreenFocus: Bool, _ persists: Bool, _ onChange: () -> Unit) -> QueryObservationHandle<PagedQueryState<T>>
+  private func pagedQueryReobserve<T, P>(_ observation: QueryObservationHandle<PagedQueryState<T>>, _ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T], P, [P]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ refetchOnScreenFocus: Bool, _ persists: Bool)
   private func queryObservationState<S>(_ observation: QueryObservationHandle<S>) -> S
   private func queryObservationDispose<S>(_ observation: QueryObservationHandle<S>)
   private func queryRefetch(_ handle: QueryHandle) async throws
@@ -405,6 +405,7 @@ public func useKeyedQuery<T>(
   retry: QueryRetry? = none,
   refetchInterval: Duration? = none,
   refetchOnFocus: Bool = true,
+  refetchOnScreenFocus: Bool = false,
   keepsPrevious: Bool = false,
   placeholder: ((T?, QueryKey?) -> T?)? = none,
   persists: Bool = true,
@@ -418,6 +419,7 @@ public func useKeyedQuery<T>(
     queryRetries(retry),
     queryMilliseconds(refetchInterval),
     refetchOnFocus,
+    refetchOnScreenFocus,
     keepsPrevious,
     placeholder,
     persists,
@@ -436,6 +438,7 @@ public func useSelectedQuery<Raw, T>(
   retry: QueryRetry? = none,
   refetchInterval: Duration? = none,
   refetchOnFocus: Bool = true,
+  refetchOnScreenFocus: Bool = false,
   keepsPrevious: Bool = false,
   persists: Bool = true,
 ) -> QueryState<T> {
@@ -449,6 +452,7 @@ public func useSelectedQuery<Raw, T>(
     queryRetries(retry),
     queryMilliseconds(refetchInterval),
     refetchOnFocus,
+    refetchOnScreenFocus,
     keepsPrevious,
     persists,
   )
@@ -482,6 +486,7 @@ public func usePagedQuery<T, P>(
   gcTime: Duration? = none,
   retry: QueryRetry? = none,
   refetchOnFocus: Bool = true,
+  refetchOnScreenFocus: Bool = false,
   persists: Bool = true,
 ) -> PagedQueryState<T> {
   usePagedQueryState(
@@ -494,6 +499,7 @@ public func usePagedQuery<T, P>(
     queryMilliseconds(gcTime),
     queryRetries(retry),
     refetchOnFocus,
+    refetchOnScreenFocus,
     persists,
   )
 }
@@ -533,6 +539,7 @@ public func observeKeyedQuery<T>(
   retry: QueryRetry? = none,
   refetchInterval: Duration? = none,
   refetchOnFocus: Bool = true,
+  refetchOnScreenFocus: Bool = false,
   keepsPrevious: Bool = false,
   placeholder: ((T?, QueryKey?) -> T?)? = none,
   persists: Bool = true,
@@ -544,11 +551,11 @@ public func observeKeyedQuery<T>(
   let retries = queryRetries(retry)
   let intervalMs = queryMilliseconds(refetchInterval)
   if let previous = reusing {
-    keyedQueryReobserve(previous.handle, key, fetch, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, keepsPrevious, placeholder, persists)
+    keyedQueryReobserve(previous.handle, key, fetch, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, refetchOnScreenFocus, keepsPrevious, placeholder, persists)
     return previous
   }
   return observation(
-    keyedQueryObserve(key, fetch, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, keepsPrevious, placeholder, persists, onChange),
+    keyedQueryObserve(key, fetch, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, refetchOnScreenFocus, keepsPrevious, placeholder, persists, onChange),
   )
 }
 
@@ -563,6 +570,7 @@ public func observeSelectedQuery<Raw, T>(
   retry: QueryRetry? = none,
   refetchInterval: Duration? = none,
   refetchOnFocus: Bool = true,
+  refetchOnScreenFocus: Bool = false,
   keepsPrevious: Bool = false,
   persists: Bool = true,
   onChange: () -> Unit,
@@ -573,11 +581,11 @@ public func observeSelectedQuery<Raw, T>(
   let retries = queryRetries(retry)
   let intervalMs = queryMilliseconds(refetchInterval)
   if let previous = reusing {
-    selectedQueryReobserve(previous.handle, key, fetch, select, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, keepsPrevious, persists)
+    selectedQueryReobserve(previous.handle, key, fetch, select, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, refetchOnScreenFocus, keepsPrevious, persists)
     return previous
   }
   return observation(
-    selectedQueryObserve(key, fetch, select, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, keepsPrevious, persists, onChange),
+    selectedQueryObserve(key, fetch, select, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, refetchOnScreenFocus, keepsPrevious, persists, onChange),
   )
 }
 
@@ -611,6 +619,7 @@ public func observePagedQuery<T, P>(
   gcTime: Duration? = none,
   retry: QueryRetry? = none,
   refetchOnFocus: Bool = true,
+  refetchOnScreenFocus: Bool = false,
   persists: Bool = true,
   onChange: () -> Unit,
   reusing: QueryObservation<PagedQueryState<T>>? = none,
@@ -619,11 +628,11 @@ public func observePagedQuery<T, P>(
   let gcMs = queryMilliseconds(gcTime)
   let retries = queryRetries(retry)
   if let previous = reusing {
-    pagedQueryReobserve(previous.handle, key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retries, refetchOnFocus, persists)
+    pagedQueryReobserve(previous.handle, key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retries, refetchOnFocus, refetchOnScreenFocus, persists)
     return previous
   }
   return observation(
-    pagedQueryObserve(key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retries, refetchOnFocus, persists, onChange),
+    pagedQueryObserve(key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retries, refetchOnFocus, refetchOnScreenFocus, persists, onChange),
   )
 }
 

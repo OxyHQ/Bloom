@@ -127,6 +127,7 @@ internal fun <T> keyedOptions(
   retry: Double?,
   intervalMs: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
   keepsPrevious: Boolean,
   placeholder: ((T?, List<Any?>?) -> T?)?,
 ): KeyedQueryOptions =
@@ -139,6 +140,7 @@ internal fun <T> keyedOptions(
     retry = retry,
     refetchInterval = intervalMs,
     refetchOnFocus = refetchOnFocus,
+    refetchOnScreenFocus = refetchOnScreenFocus,
     keepsPrevious = keepsPrevious,
     placeholder = placeholder?.let { give -> { previous, previousKey -> give(previous as T?, previousKey) } },
   )
@@ -155,6 +157,7 @@ internal fun <R, T> selectedOptions(
   retry: Double?,
   intervalMs: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
   keepsPrevious: Boolean,
 ): KeyedQueryOptions =
   KeyedQueryOptions(
@@ -166,6 +169,7 @@ internal fun <R, T> selectedOptions(
     retry = retry,
     refetchInterval = intervalMs,
     refetchOnFocus = refetchOnFocus,
+    refetchOnScreenFocus = refetchOnScreenFocus,
     select = { raw -> select(raw as R) },
     keepsPrevious = keepsPrevious,
   )
@@ -181,6 +185,7 @@ internal fun <T, P> pagedOptions(
   gcMs: Double?,
   retry: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
 ): PagedQueryOptions =
   PagedQueryOptions(
     key = key,
@@ -192,6 +197,7 @@ internal fun <T, P> pagedOptions(
     gcTime = gcMs,
     retry = retry,
     refetchOnFocus = refetchOnFocus,
+    refetchOnScreenFocus = refetchOnScreenFocus,
   )
 
 @Suppress("UNCHECKED_CAST")
@@ -271,12 +277,13 @@ internal fun <T> keyedQueryObserve(
   retry: Double?,
   intervalMs: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
   keepsPrevious: Boolean,
   placeholder: ((T?, List<Any?>?) -> T?)?,
   @Suppress("UNUSED_PARAMETER") persists: Boolean,
   onChange: () -> Unit,
 ): Any? {
-  val observer = KeyedQueryObserver(keyedOptions(key, fetch, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious, placeholder))
+  val observer = KeyedQueryObserver(keyedOptions(key, fetch, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, refetchOnScreenFocus, keepsPrevious, placeholder))
   return observe(observer::subscribe, { observer.sync() }, { observer.dispose() }, { observer.setOptions(it as KeyedQueryOptions) }, { stateOf<T>(observer.view()) }, onChange)
 }
 
@@ -290,10 +297,11 @@ internal fun <T> keyedQueryReobserve(
   retry: Double?,
   intervalMs: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
   keepsPrevious: Boolean,
   placeholder: ((T?, List<Any?>?) -> T?)?,
   @Suppress("UNUSED_PARAMETER") persists: Boolean,
-) = observationOf(observation).update(keyedOptions(key, fetch, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious, placeholder))
+) = observationOf(observation).update(keyedOptions(key, fetch, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, refetchOnScreenFocus, keepsPrevious, placeholder))
 
 internal fun <R, T> selectedQueryObserve(
   key: List<Any?>,
@@ -305,11 +313,12 @@ internal fun <R, T> selectedQueryObserve(
   retry: Double?,
   intervalMs: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
   keepsPrevious: Boolean,
   @Suppress("UNUSED_PARAMETER") persists: Boolean,
   onChange: () -> Unit,
 ): Any? {
-  val observer = KeyedQueryObserver(selectedOptions(key, fetch, select, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious))
+  val observer = KeyedQueryObserver(selectedOptions(key, fetch, select, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, refetchOnScreenFocus, keepsPrevious))
   return observe(observer::subscribe, { observer.sync() }, { observer.dispose() }, { observer.setOptions(it as KeyedQueryOptions) }, { stateOf<T>(observer.view()) }, onChange)
 }
 
@@ -324,9 +333,10 @@ internal fun <R, T> selectedQueryReobserve(
   retry: Double?,
   intervalMs: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
   keepsPrevious: Boolean,
   @Suppress("UNUSED_PARAMETER") persists: Boolean,
-) = observationOf(observation).update(selectedOptions(key, fetch, select, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious))
+) = observationOf(observation).update(selectedOptions(key, fetch, select, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, refetchOnScreenFocus, keepsPrevious))
 
 internal fun <T, P> pagedQueryObserve(
   key: List<Any?>,
@@ -338,10 +348,11 @@ internal fun <T, P> pagedQueryObserve(
   gcMs: Double?,
   retry: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
   @Suppress("UNUSED_PARAMETER") persists: Boolean,
   onChange: () -> Unit,
 ): Any? {
-  val observer = PagedQueryObserver(pagedOptions(key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retry, refetchOnFocus))
+  val observer = PagedQueryObserver(pagedOptions(key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retry, refetchOnFocus, refetchOnScreenFocus))
   return observe(observer::subscribe, { observer.sync() }, { observer.dispose() }, { observer.setOptions(it as PagedQueryOptions) }, { pagedStateOf<T>(observer.view()) }, onChange)
 }
 
@@ -356,8 +367,9 @@ internal fun <T, P> pagedQueryReobserve(
   gcMs: Double?,
   retry: Double?,
   refetchOnFocus: Boolean,
+  refetchOnScreenFocus: Boolean,
   @Suppress("UNUSED_PARAMETER") persists: Boolean,
-) = observationOf(observation).update(pagedOptions(key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retry, refetchOnFocus))
+) = observationOf(observation).update(pagedOptions(key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retry, refetchOnFocus, refetchOnScreenFocus))
 
 @Suppress("UNCHECKED_CAST")
 internal fun <S> queryObservationState(observation: Any?): S = observationOf(observation).view() as S

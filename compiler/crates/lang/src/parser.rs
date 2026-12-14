@@ -1896,8 +1896,9 @@ impl<'s, 'i> Parser<'s, 'i> {
     /// `.onAppear { }` and `.onDisappear { }` at the end of a view's body: its effects, in
     /// order. `.onAppear` runs once after the first render (its id is `()`) and `.onDisappear`
     /// is that effect's cleanup. `.onScreenFocus { }` and `.onScreenBlur { }` are the same on
-    /// the screen's focus: each time it comes into focus, and each time it loses it. (`.task`, `.task(id:)` and `.onChange(of:)` are modifiers of
-    /// any node already.)
+    /// the screen's focus: each time it comes into focus, and each time it loses it;
+    /// `.onScreenFocus(initial: false) { }` only each time it comes into focus again, never the
+    /// first time. (`.task`, `.task(id:)` and `.onChange(of:)` are modifiers of any node already.)
     fn peel_effects(&mut self, body: &mut Block) -> Vec<EffectDecl> {
         let mut effects = Vec::new();
         let Some(Stmt { kind: StmtKind::Expr(last), .. }) = body.stmts.last_mut() else { return effects };
@@ -1906,10 +1907,36 @@ impl<'s, 'i> Parser<'s, 'i> {
             if !matches!(
                 modifier.name.as_str(),
                 "onAppear" | "onDisappear" | "onScreenFocus" | "onScreenBlur"
-            ) || !call.args.is_empty()
-            {
+            ) {
                 break;
             }
+            // `.onScreenFocus(initial: false)`: a literal, since it decides what the effect is.
+            let initial = match call.args.as_slice() {
+                [] => true,
+                [arg]
+                    if modifier.name == "onScreenFocus"
+                        && !arg.spread
+                        && arg.label.as_ref().is_some_and(|l| l.name == "initial") =>
+                {
+                    match arg.value.kind {
+                        ExprKind::Bool(value) => value,
+                        _ => {
+                            self.error(
+                                Diagnostic::error(
+                                    "B0101",
+                                    arg.value.span,
+                                    "`.onScreenFocus(initial:)` takes `true` or `false`",
+                                )
+                                .label("not a `Bool` literal")
+                                .help("write `.onScreenFocus(initial: false) { … }` to skip the screen's first focus")
+                                .spec("8-effects-tasks-and-concurrency"),
+                            );
+                            true
+                        }
+                    }
+                }
+                _ => break,
+            };
             let Some(closure) = call.trailing.as_deref() else { break };
             let keyword = modifier.span;
             // Once, after the first render: an effect whose id never changes.
@@ -1936,7 +1963,14 @@ impl<'s, 'i> Parser<'s, 'i> {
             } else {
                 block
             };
-            effects.push(EffectDecl { keyword, id: Some(id), span: keyword.to(closure.span), body, focus });
+            effects.push(EffectDecl {
+                keyword,
+                id: Some(id),
+                span: keyword.to(closure.span),
+                body,
+                focus,
+                initial,
+            });
             let ExprKind::Call(call) = std::mem::replace(&mut last.kind, ExprKind::Error) else {
                 unreachable!()
             };
@@ -2909,6 +2943,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                     span: keyword.to(body.span),
                     body,
                     focus: false,
+                    initial: true,
                 }))
             }
             Tok::Kw(Kw::Var) => {

@@ -4,6 +4,7 @@
 // opens its own store, `setActiveStore`); Android's are the Kotlin runtime's (`runtime/android`).
 // Only `Data.bloom` sees this file, through its `extern module "./models"`.
 
+import { watchScreenFocus } from '@oxy.so/bloom-language/dom';
 import { action } from './data/action';
 import { type Entity, entity, type List, list } from './data/entity';
 import { type EventSocket, realtime } from './data/realtime';
@@ -301,6 +302,7 @@ export function useKeyedQueryState<T>(
   _retry: number | undefined,
   _intervalMs: number | undefined,
   _refetchOnFocus: boolean,
+  _refetchOnScreenFocus: boolean,
   _keepsPrevious: boolean,
   _placeholder:
     | ((previous: T | undefined, previousKey: QueryKey | undefined) => T | undefined)
@@ -320,6 +322,7 @@ export function useSelectedQueryState<R, T>(
   _retry: number | undefined,
   _intervalMs: number | undefined,
   _refetchOnFocus: boolean,
+  _refetchOnScreenFocus: boolean,
   _keepsPrevious: boolean,
   _persists: boolean,
 ): QueryStateValue<T> {
@@ -336,6 +339,7 @@ export function usePagedQueryState<T, P>(
   _gcMs: number | undefined,
   _retry: number | undefined,
   _refetchOnFocus: boolean,
+  _refetchOnScreenFocus: boolean,
   _persists: boolean,
 ): PagedQueryStateValue<T> {
   return webHasNoHook('@PagedQuery');
@@ -358,7 +362,13 @@ export interface QueryObservation<S, A extends unknown[]> {
 function observation<
   S,
   A extends unknown[],
-  O extends { subscribe(l: () => void): () => void; sync(): void; dispose(): void },
+  O extends {
+    subscribe(l: () => void): () => void;
+    sync(): void;
+    dispose(): void;
+    readonly refetchesOnScreenFocus: boolean;
+    screenFocused(): void;
+  },
 >(
   observer: O,
   setArgs: (...args: A) => void,
@@ -367,13 +377,26 @@ function observation<
 ): QueryObservation<S, A> {
   const stop = observer.subscribe(onChange);
   observer.sync();
+  // `refetchOnScreenFocus`: the screen the view is drawn in, in front again (never its first appearance), tells the reader.
+  let screen: (() => void) | undefined;
+  const watchScreen = () => {
+    if (observer.refetchesOnScreenFocus === (screen !== undefined)) return;
+    if (screen) {
+      screen();
+      screen = undefined;
+    } else screen = watchScreenFocus(() => observer.screenFocused(), false);
+  };
+  watchScreen();
   return {
     view,
     update: (...args: A) => {
       setArgs(...args);
       observer.sync();
+      watchScreen();
     },
     dispose: () => {
+      screen?.();
+      screen = undefined;
       stop();
       observer.dispose();
     },
@@ -392,6 +415,7 @@ function keyedOptions<T>(
     retry,
     intervalMs,
     refetchOnFocus,
+    refetchOnScreenFocus,
     keepsPrevious,
     placeholder,
     persists,
@@ -406,6 +430,7 @@ function keyedOptions<T>(
     retry,
     refetchInterval: intervalMs,
     refetchOnFocus,
+    refetchOnScreenFocus,
     keepsPrevious,
     placeholder,
     persists,
@@ -438,6 +463,7 @@ function selectedOptions<R, T>(
     retry,
     intervalMs,
     refetchOnFocus,
+    refetchOnScreenFocus,
     keepsPrevious,
     persists,
   ]: SelectedArgs<R, T>
@@ -452,6 +478,7 @@ function selectedOptions<R, T>(
     retry,
     refetchInterval: intervalMs,
     refetchOnFocus,
+    refetchOnScreenFocus,
     keepsPrevious,
     persists,
   };
@@ -485,6 +512,7 @@ function pagedOptions<T, P>(
     gcMs,
     retry,
     refetchOnFocus,
+    refetchOnScreenFocus,
     persists,
   ]: PagedArgs<T, P>
 ) {
@@ -498,6 +526,7 @@ function pagedOptions<T, P>(
     gcTime: gcMs,
     retry,
     refetchOnFocus,
+    refetchOnScreenFocus,
     persists,
   };
 }

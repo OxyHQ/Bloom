@@ -1638,6 +1638,35 @@ fn a_screens_focus_effects_are_drawn() {
     assert!(!out.code.contains("$effect("), "{}", out.code);
 }
 
+/// `.onScreenFocus(initial: false)` is the runtime's screen focus told to skip the first one: the body each time the screen is in
+/// front again (a pop back to it, its tab chosen again, the page shown again), never at its first appearance.
+#[test]
+fn a_screens_focus_again_skips_the_first() {
+    let source = "public struct Home: View {\n  @State private var seen = 0\n  public var body: some View {\n    Text(\"home\")\n      .onScreenFocus(initial: false) { seen += 1 }\n  }\n}\n";
+    let root =
+        package("focus_again", &[("Package.bloom", MANIFEST), ("Sources/Settings/Home.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Home.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("$screenFocus(").count(), 1, "{}", out.code);
+    assert!(out.code.contains("}, false);"), "{}", out.code);
+}
+
+/// `.onScreenFocus(initial:)` takes a literal: what it is decides the effect.
+#[test]
+fn a_screens_focus_initial_is_a_literal() {
+    let source = "public struct Home: View {\n  let again: Bool\n  @State private var seen = 0\n  public var body: some View {\n    Text(\"home\")\n      .onScreenFocus(initial: again) { seen += 1 }\n  }\n}\n";
+    let root =
+        package("focus_literal", &[("Package.bloom", MANIFEST), ("Sources/Settings/Home.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Home.bloom", &dom());
+    assert!(
+        out.diagnostics
+            .iter()
+            .any(|d| d.message.contains("`.onScreenFocus(initial:)` takes `true` or `false`")),
+        "{:#?}",
+        out.diagnostics
+    );
+}
+
 /// A pill `Composer`'s files, suggestions and recording are drawn on the DOM (they were a B0960).
 #[test]
 fn a_pill_composers_states_are_drawn() {

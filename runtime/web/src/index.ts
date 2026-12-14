@@ -247,6 +247,7 @@ export {
   root,
   untrack,
   type Value,
+  watchScreenFocus,
 } from './reactive';
 // The page's language: what the standard library's strings and formats read (`stdlib/Bloom/locale-signal.web.ts`).
 export { localeChanged, localeDirection, localeRead } from './locale';
