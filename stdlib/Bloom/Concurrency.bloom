@@ -28,6 +28,7 @@ extern module "./runtime" {
   private func settlesWithin<T>(_ ms: Double, _ handle: TaskHandle<T>) async throws -> Bool
   private func actorQueue<A, T>(_ actor: A, _ work: () async throws -> T) async throws -> T
   @extern("actorQueue") private func actorQueueSync<A, T>(_ actor: A, _ work: () throws -> T) async throws -> T
+  private func exclusiveLock<T>(_ name: String, _ work: () async throws -> T) async throws -> T
 }
 
 /// A cancellation signal: `Task.signal` in `.task { }`, or a `Task`'s own.
@@ -69,6 +70,16 @@ public func withTimeout<T>(_ duration: Duration, _ work: (TaskSignal) async thro
     throw TimeoutError(duration: duration)
   }
   return try await running.value()
+}
+
+/// `work`'s result, run while this app holds the lock `name` alone: on the web across every tab and window of the page's origin
+/// (the browser's Web Locks, `navigator.locks`), on Android across the app's process (one process runs the app). Another
+/// call for the same name, in this tab or another, waits until `work` ends, failed or not; different names never wait for each
+/// other. It is what keeps one writer of state that every tab of an origin shares (a chat device's keys and their state:
+/// read what another tab saved, change it, save it, all inside the lock). Not re-entrant: `work` asking for the same name again waits for itself forever. A browser with no Web Locks (one older than
+/// 2022, a page that is not a secure context) keeps the lock for this page only.
+public func withExclusiveLock<T>(_ name: String, _ work: () async throws -> T) async throws -> T {
+  try await exclusiveLock(name, work)
 }
 
 /// Work started now, which runs on until it ends or is cancelled.

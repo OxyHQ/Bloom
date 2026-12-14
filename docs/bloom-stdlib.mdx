@@ -2434,6 +2434,10 @@ What `withTimeout` throws when its deadline passes before the work ends.
 
 `work`'s result, or a `TimeoutError` once `duration` has passed first. At the deadline `work`'s signal fires (it is cancelled, as `Task.cancel()` does) and its result, should it still come, is dropped: the caller goes on at once, even when the work ignores its signal. What `work` throws before the deadline reaches the caller.
 
+### `func withExclusiveLock<T>(_ name: String, _ work: () async throws -> T) async throws -> T`
+
+`work`'s result, run while this app holds the lock `name` alone: on the web across every tab and window of the page's origin (the browser's Web Locks, `navigator.locks`), on Android across the app's process (one process runs the app). Another call for the same name, in this tab or another, waits until `work` ends, failed or not; different names never wait for each other. It is what keeps one writer of state that every tab of an origin shares (a chat device's keys and their state: read what another tab saved, change it, save it, all inside the lock). Not re-entrant: `work` asking for the same name again waits for itself forever. A browser with no Web Locks (one older than 2022, a page that is not a secure context) keeps the lock for this page only.
+
 ### `struct Task<Success>`
 
 Work started now, which runs on until it ends or is cancelled.
