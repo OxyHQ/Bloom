@@ -72,3 +72,20 @@ fn instagrams_logos_are_not_in_the_set() {
             && notice.contains("Instagram's logos are excluded at Meta's request")
     );
 }
+
+/// A post's actions and send each draw a glyph of their own: share is never the paper plane that sends (to someone, a message),
+/// repost never share, reply never another action's. The paper plane once drew share as well as send.
+#[test]
+fn the_post_actions_and_send_draw_distinct_glyphs() {
+    let actions = ["like", "reply", "repost", "share", "bookmark", "sendPlane"];
+    for (i, a) in actions.iter().enumerate() {
+        for b in &actions[i + 1..] {
+            assert_ne!(icon_component(a), icon_component(b), ".{a} and .{b} draw the same glyph");
+        }
+    }
+    for share in ["share", "share2", "shareForward"] {
+        for send in ["sendPlane", "chat3"] {
+            assert_ne!(icon_component(share), icon_component(send), ".{share} draws .{send}'s paper plane");
+        }
+    }
+}

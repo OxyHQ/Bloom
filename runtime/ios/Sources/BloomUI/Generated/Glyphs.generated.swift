@@ -2168,14 +2168,16 @@ extension Glyph {
     name: "GlyphCategoryFill", paths: ["M6.5 11l5.5-9l5.5 9H6.5ZM17.5 22q-1.875 0-3.1875-1.3125T13 17.5q0-1.875 1.3125-3.1875T17.5 13q1.875 0 3.1875 1.3125T22 17.5q0 1.875-1.3125 3.1875T17.5 22Zm-14.5-.5v-8h8v8H3Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphCategory`.
   public static var shapesLine: Glyph { .shapes }
-  /// `GlyphMetaDirectprism`.
-  public static var share: Glyph { .chat3 }
-  /// `GlyphMetaDirectprism`.
-  public static var share2: Glyph { .chat3 }
-  /// `GlyphMetaDirectprismFill`.
-  public static var share2Fill: Glyph { .chat3Fill }
-  /// `GlyphMetaDirectprism`.
-  public static var share2Line: Glyph { .chat3 }
+  /// `GlyphRemixShare2`.
+  public static let share = Glyph(
+    name: "GlyphRemixShare2", paths: ["M12 2.59l6.21 6.2l-1.42 1.42l-3.79-3.8v9.59h-2v-9.59l-3.79 3.8l-1.42-1.42l6.21-6.2zM3 18v-4h2v4c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-4h2v4c0 1.66-1.34 3-3 3h-12c-1.66 0-3-1.34-3-3z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphRemixShare2`.
+  public static var share2: Glyph { .share }
+  /// `GlyphRemixShare2Fill`.
+  public static let share2Fill = Glyph(
+    name: "GlyphRemixShare2Fill", paths: ["M18.41 9h-5.41v7h-2v-7h-5.41l6.41-6.41l6.41 6.41zM3 14h2v4c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-4h2v4c0 1.66-1.34 3-3 3h-12c-1.66 0-3-1.34-3-3v-4z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphRemixShare2`.
+  public static var share2Line: Glyph { .share }
   /// `GlyphIosShare`.
   public static let shareBox = Glyph(
     name: "GlyphIosShare", paths: ["M6 23q-.825 0-1.4125-.5875T4 21v-11q0-.825.5875-1.4125T6 8h3v2H6v11h12v-11H15v-2h3q.825 0 1.4125.5875T20 10v11q0 .825-.5875 1.4125T18 23H6Zm5-7v-11.175l-1.6 1.6l-1.4-1.425l4-4l4 4l-1.4 1.425l-1.6-1.6v11.175h-2Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -2184,14 +2186,16 @@ extension Glyph {
     name: "GlyphIosShareFill", paths: ["M6 23q-.825 0-1.4125-.5875T4 21v-11q0-.825.5875-1.4125T6 8h3v2H6v11h12v-11H15v-2h3q.825 0 1.4125.5875T20 10v11q0 .825-.5875 1.4125T18 23H6Zm5-7v-11.175l-1.6 1.6l-1.4-1.425l4-4l4 4l-1.4 1.425l-1.6-1.6v11.175h-2Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphIosShare`.
   public static var shareBoxLine: Glyph { .shareBox }
-  /// `GlyphMetaDirectprismFill`.
-  public static var shareFill: Glyph { .chat3Fill }
-  /// `GlyphMetaDirectprism`.
-  public static var shareForward: Glyph { .chat3 }
-  /// `GlyphMetaDirectprismFill`.
-  public static var shareForwardFill: Glyph { .chat3Fill }
-  /// `GlyphMetaDirectprism`.
-  public static var shareForwardLine: Glyph { .chat3 }
+  /// `GlyphRemixShare2Fill`.
+  public static var shareFill: Glyph { .share2Fill }
+  /// `GlyphRemixShareForward`.
+  public static let shareForward = Glyph(
+    name: "GlyphRemixShareForward", paths: ["M13 14h-2c-3.46 0-6.46 1.95-7.97 4.81c-.02-.27-.03-.54-.03-.81c0-5.52 4.48-10 10-10v-5.5l10.5 8.5l-10.5 8.5v-5.5zM11 12h4v3.31l5.32-4.31l-5.32-4.31v3.31h-2c-2.42 0-4.59 1.07-6.06 2.77c1.27-.5 2.64-.77 4.06-.77z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphRemixShareForwardFill`.
+  public static let shareForwardFill = Glyph(
+    name: "GlyphRemixShareForwardFill", paths: ["M13 14h-2c-3.46 0-6.46 1.95-7.97 4.81c-.02-.27-.03-.54-.03-.81c0-5.52 4.48-10 10-10v-5l10 8l-10 8v-5z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphRemixShareForward`.
+  public static var shareForwardLine: Glyph { .shareForward }
   /// `GlyphShare`.
   public static let shareLine = Glyph(
     name: "GlyphShare", paths: ["M18 22q-1.25 0-2.125-.875t-.875-2.125q0-.175.025-.3625t.075-.3375L8.05 14.2q-.425.375-.95.5875t-1.1.2125q-1.25 0-2.125-.875t-.875-2.125q0-1.25.875-2.125t2.125-.875q.575 0 1.1.2125t.95.5875l7.05-4.1q-.05-.15-.075-.3375t-.025-.3625q0-1.25.875-2.125t2.125-.875q1.25 0 2.125.875t.875 2.125q0 1.25-.875 2.125t-2.125.875q-.575 0-1.1-.2125T15.95 7.2L8.9 11.3q.05.15.075.3375t.025.3625q0 .175-.025.3625t-.075.3375l7.05 4.1q.425-.375.95-.5875t1.1-.2125q1.25 0 2.125.875t.875 2.125q0 1.25-.875 2.125t-2.125.875Zm0-16q.425 0 .7125-.2875T19 5q0-.425-.2875-.7125T18 4q-.425 0-.7125.2875T17 5q0 .425.2875.7125T18 6ZM6 13q.425 0 .7125-.2875T7 12q0-.425-.2875-.7125T6 11q-.425 0-.7125.2875T5 12q0 .425.2875.7125T6 13Zm12 7q.425 0 .7125-.2875T19 19q0-.425-.2875-.7125T18 18q-.425 0-.7125.2875T17 19q0 .425.2875.7125T18 20Zm0-15ZM6 12Zm12 7Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)

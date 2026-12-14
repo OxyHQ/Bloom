@@ -290,10 +290,10 @@ settings3            remix:settings_3
 settings4            remix:settings_4
 settings6            remix:settings_6
 shapes               material:category
-share                oxy-meta:directprism
-share2               oxy-meta:directprism
+share                remix:share_2
+share2               remix:share_2
 shareBox             material:ios_share
-shareForward         oxy-meta:directprism
+shareForward         remix:share_forward
 shareLine            material:share
 shield               material:shield
 shieldCheck          material:verified_user
