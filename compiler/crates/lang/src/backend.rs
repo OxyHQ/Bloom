@@ -56,6 +56,13 @@ pub fn checked(source: &str, filename: &str, options: &Options) -> Checked {
     Checked { lowered: file, result: checked, diagnostics: errors, warnings }
 }
 
+/// Lowers `file`'s deprecated modifiers onto their replacements (`.replacesBottomBar(…)`: `deprecated_chains.rs`) exactly as the
+/// checker's tree is lowered, first, so a backend emitting from the parser's tree finds the checked nodes (the same ids) and never
+/// the old form.
+pub fn lower_deprecated(file: &mut Ast) {
+    crate::deprecated_chains::lower(file);
+}
+
 /// Lowers `file`'s property wrappers (`@Clamped(hi: 10) var level = 5`: the storage `_level`
 /// and the computed `level` through its `wrappedValue`; a wrapped local's `_level`) exactly as the
 /// checker lowered them, so a backend emitting from the parser's tree finds the checked nodes. A

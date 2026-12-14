@@ -4626,6 +4626,25 @@ impl Checker<'_> {
                 }
                 continue;
             }
+            // `.bottomToolbar(.reply("Reply to @nate", text: draft, onText: { … }).onSubmit { … })`: what the screen asks of the app's
+            // one bottom toolbar, the standard library's `BottomToolbarMode` (`docs/toolbar-contract.md` §10); a view there is the
+            // screen's own bar (`.bottomToolbar(view, options)`).
+            if name.name == "bottomToolbar"
+                && index == 0
+                && positional.len() == 1
+                && call.trailing.is_none()
+                && let Some(TypeName::Def(def)) = self.type_names.get("BottomToolbarMode").cloned()
+            {
+                let mode = Ty::Adt(def, Vec::new());
+                if self.names_toolbar_mode(value, &mode) {
+                    let found = self.boundary(value, Some(&mode));
+                    if !self.coerce(&found, &mode) {
+                        self.mismatch(value.span, &found, &mode);
+                    }
+                    self.out.toolbar_modes.insert(value.id);
+                    continue;
+                }
+            }
             // `.onVisible(0.6) { visible in … }`: the share of the view that is on screen when it counts as visible.
             if name.name == "onVisible" && index == 0 && call.trailing.is_some() {
                 let found = self.boundary(value, Some(&Ty::Float));
@@ -4696,6 +4715,25 @@ impl Checker<'_> {
         }
         self.out.calls.insert(expr.id, CallRes::Modifier { object });
         recv.clone()
+    }
+
+    /// Whether `.bottomToolbar`'s one argument is a `BottomToolbarMode` (`mode`) rather than a view: one of its members
+    /// (`.tabs`, `.reply(…)`, `BottomToolbarMode.hidden`), its builders chained on one (`.reply(…).onSubmit { … }`), a choice of
+    /// them (`searching ? .search(…) : .tabs`), or a value already typed as one.
+    fn names_toolbar_mode(&self, value: &Expr, mode: &Ty) -> bool {
+        match &value.kind {
+            ExprKind::ImplicitMember(_) => true,
+            ExprKind::Name(name) if name == "BottomToolbarMode" => true,
+            ExprKind::Name(name) => {
+                self.lookup(name).is_some_and(|local| self.resolve(&self.out.locals[local].ty) == *mode)
+            }
+            ExprKind::Paren(inner) | ExprKind::Field(inner, _) => self.names_toolbar_mode(inner, mode),
+            ExprKind::Call(call) => self.names_toolbar_mode(&call.callee, mode),
+            ExprKind::Ternary(_, then, otherwise) => {
+                self.names_toolbar_mode(then, mode) || self.names_toolbar_mode(otherwise, mode)
+            }
+            _ => false,
+        }
     }
 
     /// `.environment(\.k, v)` or `.environment(k, v)`: the environment key `k` this file declares or

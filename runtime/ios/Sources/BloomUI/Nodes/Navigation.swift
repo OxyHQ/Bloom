@@ -1,10 +1,10 @@
 // `NavigationStack(root:tabs:sheets:) { route in … }`: the app's navigation over its typed
 // `Routable` enum (stdlib/Bloom/Navigation.bloom). On iOS a stack is SwiftUI's
 // `NavigationStack(path:)` (the system's top toolbar, Liquid Glass on iOS 26) with Bloom's scrim
-// under it; the tab bar is Bloom's (Material/TabBar.swift: scrubbable, a haptic per tab, on the
-// one material, over the progressive blur band), or the system's `TabView` with
-// `.bloomTabBarStyle(.system)` (for the side-by-side recordings); `push`, `replace` and
-// `dismiss` drive the stack in front, as the router does today.
+// under it; the bottom toolbar is Bloom's one island (BottomToolbarModes.swift: the tabs scrubbable with a haptic per tab, or the
+// screen's search field or reply composer, morphing between them on the one glass, over the progressive blur band), or the system's
+// `TabView` with `.bloomTabBarStyle(.system)` (for the side-by-side recordings); `push`, `replace` and `dismiss` drive the stack in
+// front, as the router does today.
 #if canImport(SwiftUI)
 import SwiftUI
 import Bloom
@@ -362,6 +362,8 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   let tabs: [Bloom.Tab<R>]
   let sheets: [R]
   let destinations: [R]
+  /// `action:`: the bar's primary action (a FAB), the companion beside the tabs.
+  let action: AnyView?
   let destination: (R) -> Destination
   @StateObject private var router = BloomRouter()
   /// The tabs opened so far: a tab is built the first time it is in front, and kept after (as the web's and Android's tabs:
@@ -377,40 +379,24 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
     self.tabs = tabs
     self.sheets = sheets
     self.destinations = destinations
+    self.action = nil
+    self.destination = destination
+  }
+
+  /// With `action:`, the bar's primary action beside the tabs (Bloom's `FAB`), folding with the island as the page scrolls.
+  public init<Action: View>(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], destinations: [R] = [], action: Action?,
+                            @ViewBuilder destination: @escaping (R) -> Destination) {
+    self.root = root
+    self.tabs = tabs
+    self.sheets = sheets
+    self.destinations = destinations
+    self.action = action.map { AnyView($0) }
     self.destination = destination
   }
 
   public var body: some View {
     Group {
-      if tabs.isEmpty {
-        stack(0, root)
-      } else if tabBarStyle == .bloom {
-        SwiftUI.ZStack {
-          ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
-            let front = router.selected == index
-            if front || visited.contains(index) {
-            stack(index, tab.route)
-              // The bar claims the bottom edge at its expanded height (the content scrolls
-              // under it, and ends above it).
-              .safeAreaInset(edge: .bottom, spacing: 0) {
-                SwiftUI.Color.clear.frame(height: CGFloat(BloomTabBarMetrics.height))
-              }
-              .opacity(front ? 1 : 0)
-              .allowsHitTesting(front)
-              .accessibilityHidden(!front)
-              // Only the tab in front drives the chrome.
-              .transformPreference(BloomScrollOffsetKey.self) { if !front { $0 = 0 } }
-              .onAppear { visited.insert(index) }
-            }
-          }
-        }
-        .overlayPreferenceValue(BloomScrollOffsetKey.self, alignment: .bottom) { y in
-          TabBarHost(
-            items: tabs.map { BloomTabItem($0) },
-            selection: $router.selected,
-            scrollY: y)
-        }
-      } else {
+      if tabBarStyle == .system && !tabs.isEmpty {
         TabView(selection: $router.selected) {
           ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
             stack(index, tab.route)
@@ -423,6 +409,14 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
               .tag(index)
           }
         }
+      } else {
+        // One bottom toolbar for the whole stack, built once: the screen in front asks it for a mode (`.bottomToolbar(mode)`) and it
+        // morphs, pads the pages by its live room and folds as they scroll.
+        BottomToolbarHost(
+          items: tabs.map { BloomTabItem($0) },
+          selection: $router.selected,
+          action: action,
+          pages: pages)
       }
     }
     .environment(\.bloomInsideNavigation, true)
@@ -449,6 +443,29 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
     }
   }
 
+  /// The stack's pages: its root, or each tab's stack (built the first time it is in front and kept after). Only the tab in front
+  /// speaks to the toolbar and drives its fold.
+  @ViewBuilder private var pages: some View {
+    if tabs.isEmpty {
+      stack(0, root)
+    } else {
+      SwiftUI.ZStack {
+        ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
+          let front = router.selected == index
+          if front || visited.contains(index) {
+            stack(index, tab.route)
+              .opacity(front ? 1 : 0)
+              .allowsHitTesting(front)
+              .accessibilityHidden(!front)
+              .transformPreference(BloomScrollOffsetKey.self) { if !front { $0 = 0 } }
+              .bloomBottomToolbarSilenced(!front)
+              .onAppear { visited.insert(index) }
+          }
+        }
+      }
+    }
+  }
+
   private func stack(_ index: Int, _ start: R) -> some View {
     let path = Binding<[AnyHashable]>(
       get: { router.paths[index] ?? [] },
@@ -461,10 +478,14 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
       destination(start)
         .bloomBackGesture()
         .background(page.ignoresSafeArea())
+        .bloomBottomToolbarDepth(0)
         .navigationDestination(for: AnyHashable.self) { route in
           if let r = route.base as? R {
-            // A screen pushed by a press on a shared view zooms out of it (`.sharedElement`, SharedElement.swift).
+            // A screen pushed by a press on a shared view zooms out of it (`.sharedElement`, SharedElement.swift). Its place in the
+            // stack says whether it is the screen in front, whose mode the toolbar takes (every screen of the stack publishes one).
+            let depth = (router.paths[index] ?? []).lastIndex(of: route).map { $0 + 1 } ?? 1
             destination(r).bloomBackGesture().background(page.ignoresSafeArea()).bloomSharedDestination(route)
+              .bloomBottomToolbarDepth(depth)
           }
         }
     }
@@ -478,44 +499,6 @@ struct BloomSheetRoute: Identifiable {
   var id: AnyHashable { route }
 }
 
-/// The tab bar over the stacks: the progressive blur band under it, the bar 16 above the bottom
-/// (or the home indicator's inset), minimized as the screen in front scrolls.
-struct TabBarHost: View {
-  let items: [BloomTabItem]
-  @Binding var selection: Int
-  let scrollY: Double
-  @State private var minimizer = BloomTabBarMinimizer()
-  @State private var minimized = 0.0
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  /// `.tabBarStyle(.bare)`: no capsule and no labels, a plate on the tab in front.
-  @Environment(\.bloomBottomBarStyle) private var barStyle
-
-  var body: some View {
-    GeometryReader { proxy in
-      let inset = Double(proxy.safeAreaInsets.bottom)
-      let bottom = max(inset, 16)
-      SwiftUI.ZStack(alignment: .bottom) {
-        BloomProgressiveBlur(edge: .bottom, height: bottom + BloomTabBarMetrics.height + BloomTabBarMetrics.blurBleed)
-        // `bottom` from the screen's edge; the band under it reaches the edge (padding the whole stack by the inset
-        // after `ignoresSafeArea` lifted the band too, and left the home indicator's strip unpainted and sharp).
-        BloomTabBar(items, selection: $selection, minimized: minimized, appearance: barStyle)
-          .padding(.bottom, CGFloat(bottom))
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-      .ignoresSafeArea(edges: .bottom)
-    }
-    .onChange(of: scrollY) { y in
-      guard let target = minimizer.target(scrolledTo: y), target != minimized else { return }
-      if reduceMotion {
-        minimized = target
-      } else {
-        withAnimation(BloomMotion.expand) { minimized = target }
-      }
-    }
-    .onChange(of: selection) { _ in withAnimation(BloomMotion.expand) { minimized = 0 } }
-  }
-}
-
 extension BloomTabItem {
   /// A stack's or a bar's `Tab`: its title, its glyph and selected glyph by name, its badge.
   init<R>(_ tab: Bloom.Tab<R>) {
@@ -523,9 +506,10 @@ extension BloomTabItem {
   }
 }
 
-/// A bar placed by a screen, using the same descriptors, selection and scrub as its tab navigator. `.action(view)` stands beside the tabs
-/// (a FAB); `.onSearch(action, label)` is search beside them, the one Button, round, on the toolbar's glass in the neutral tone, as tall as
-/// the capsule; `.accessory(view)` is a view on its own glass capsule above the tabs (a mini player), as the DOM and Android draw them.
+/// A bar placed by a screen, using the same descriptors, selection and scrub as its tab navigator, drawn as the stack's toolbar is (the
+/// island on the one glass, BottomToolbarModes.swift) in `.tabs`. Its companion slot holds `.onSearch(action, label)` (search, the one
+/// Button, round, on the toolbar's glass in the neutral tone, as tall as the island and folding with it) or else `.action(view)` (a FAB);
+/// `.accessory(view)` is a view on its own glass capsule docked above the island (a mini player), as the DOM and Android draw them.
 public struct BottomBar: View {
   let tabs: [Bloom.Tab<String>]
   private var binding: Binding<String>?
@@ -534,6 +518,7 @@ public struct BottomBar: View {
   private var search: (@MainActor () -> Void)?
   private var searchName = "Search"
   private var appearance: Tokens.BottomBarStyle = .glass
+  @State private var actionWidth = 0.0
 
   public init(_ tabs: Bloom.Tab<String>...) { self.tabs = tabs }
   public func selection(_ value: Binding<String>) -> Self { var copy = self; copy.binding = value; return copy }
@@ -550,53 +535,48 @@ public struct BottomBar: View {
   public func accessory<Above: View>(_ view: Above) -> Self {
     var copy = self; copy.aboveView = AnyView(view); return copy
   }
-  @ViewBuilder private var rail: some View {
-    if !tabs.isEmpty {
-      BloomTabBar(tabs.map { BloomTabItem($0) },
-        selection: Binding(get: { tabs.firstIndex { $0.route == binding?.wrappedValue } ?? -1 },
-                           set: { index in if tabs.indices.contains(index) { binding?.wrappedValue = tabs[index].route } }), appearance: appearance)
-    }
+
+  private var bare: Bool { appearance == .bare }
+
+  private func scene(width: Double) -> BottomToolbarScene {
+    var scene = BottomToolbarScene()
+    scene.width = width
+    scene.tabCount = tabs.count
+    scene.bare = bare
+    scene.tabsCompanion = search != nil ? .search : actionView != nil ? .action : .none
+    scene.actionWidth = actionWidth
+    return scene
   }
-  @ViewBuilder private var row: some View {
-    if actionView != nil || search != nil {
-      SwiftUI.HStack(spacing: 10) {
-        rail
-        if let search {
-          Button(Icon(.search))
-            .iconOnly()
-            .shape(.circle)
-            .style(.glass)
-            .tint(.neutral)
-            .bloomLabel(searchName)
-            .bloomOnPress(search)
-            .frame(width: BottomBarMetrics.barHeight, height: BottomBarMetrics.barHeight)
-        }
-        if let actionView { actionView.fixedSize() }
-      }
-    } else {
-      rail
-    }
-  }
-  @ViewBuilder public var body: some View {
-    if let aboveView {
-      SwiftUI.VStack(spacing: BottomBarMetrics.accessoryGap) {
+
+  public var body: some View {
+    let selection = Binding(get: { tabs.firstIndex { $0.route == binding?.wrappedValue } ?? -1 },
+                            set: { index in if tabs.indices.contains(index) { binding?.wrappedValue = tabs[index].route } })
+    let items = tabs.map { BloomTabItem($0) }
+    SwiftUI.VStack(spacing: BottomBarMetrics.accessoryGap) {
+      if let aboveView {
         SwiftUI.HStack(spacing: 0) { aboveView }
           .padding(.horizontal, 8)
           .padding(.vertical, 4)
           .frame(maxWidth: BottomBarMetrics.accessoryMaxWidth, minHeight: BottomBarMetrics.accessoryHeight)
           .bloomGlass()
-          .padding(.horizontal, 12)
-        row
+          .padding(.horizontal, CGFloat(BloomTabBarMetrics.margin))
       }
-    } else {
-      row
+      GeometryReader { proxy in
+        let scene = scene(width: Double(proxy.size.width))
+        BottomToolbarRow(
+          layout: BottomToolbarGeometry.layout(scene), scene: scene, mode: nil, items: items, selection: selection,
+          appearance: appearance, search: search.map { BottomToolbarSearch(action: $0, label: searchName) }, action: actionView,
+          focused: .constant(false), actionWidth: $actionWidth, closeSearch: {})
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      .frame(height: CGFloat(BloomTabBarMetrics.islandHeight(minimized: 0, bare: bare)))
+      .padding(.bottom, bare ? CGFloat(BloomTabBarMetrics.bareBottomGap) : 0)
     }
   }
 }
 
-/// The bottom bar's numbers beside its capsule: the capsule's height (search is as tall), and the accessory's (the DOM's `nodes.css`).
+/// The bottom bar's accessory (the DOM's `nodes.css`).
 enum BottomBarMetrics {
-  static let barHeight: CGFloat = 62
   static let accessoryHeight: CGFloat = 52
   static let accessoryGap: CGFloat = 8
   static let accessoryMaxWidth: CGFloat = 560
@@ -623,6 +603,21 @@ enum TabGlyph {
     case ("user", false), ("profile", false): .user
     case ("user", true), ("profile", true): .userFill
     default: .home
+    }
+  }
+}
+
+/// An action's glyph by its Bloom icon name (a reply's Gallery and GIF), else the tab's table.
+enum BloomGlyphName {
+  static func named(_ name: String) -> Glyph {
+    switch name {
+    case "image", "picture": .image
+    case "gallery": .gallery
+    case "gif": .fileGif
+    case "camera": .camera
+    case "mic", "microphone": .mic
+    case "close": .close
+    default: TabGlyph.named(name, selected: false)
     }
   }
 }

@@ -439,6 +439,9 @@ pub struct CheckResult {
     /// `Gradient.Stop(color: .clear, location: 0)` (or `.init(color:location:)`) in a
     /// `LinearGradient(stops:…)`: each written as the TS runtime's stop, `{ color, location }`.
     pub gradient_stops: HashSet<ExprId>,
+    /// `.bottomToolbar(mode)`'s argument when it is the standard library's `BottomToolbarMode` (`.reply(…)`, `.tabs`), not the
+    /// view of a screen's own bar: a backend hands it to the app's one toolbar (`docs/toolbar-contract.md` §10).
+    pub toolbar_modes: HashSet<ExprId>,
     /// `add(2)`, `outer.inner(2)`: a value called through its type's `callAsFunction` (its
     /// `CallRes::Extension` is that member's), which the emitter writes as the member's call
     /// (`callable_call`) before anything reads its receiver or its places.

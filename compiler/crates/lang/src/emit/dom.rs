@@ -438,7 +438,6 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // The heights a bottom sheet rests at (`.presentationDetents([.medium, .large], selection: $detent)`).
     "presentationDetents",
     "tabBarStyle",
-    "replacesBottomBar",
     "navigationBarBackButtonHidden",
     "offset",
     "titleReveal",
@@ -3313,7 +3312,15 @@ impl Emitter<'_> {
                 values.push(Frag::of(format!("() => {setter}(false)")));
             }
         }
-        let function = self.dom_import(&format!("m${}", name.name));
+        // `.bottomToolbar(.reply(…))`: a `BottomToolbarMode` for the app's one toolbar (`m$bottomToolbarMode`), not a view of the
+        // screen's own bar.
+        let mode = name.name == "bottomToolbar"
+            && call.args.first().is_some_and(|arg| self.ck.toolbar_modes.contains(&arg.value.id));
+        let function = self.dom_import(&if mode {
+            "m$bottomToolbarMode".to_string()
+        } else {
+            format!("m${}", name.name)
+        });
         let mut out = Frag::at(name.span, function);
         out.f(Frag::join(values, ", ").wrap("(", ")"));
         out

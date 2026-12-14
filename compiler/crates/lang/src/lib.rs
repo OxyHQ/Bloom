@@ -22,6 +22,7 @@ pub mod colours;
 mod composition;
 pub mod conditions;
 mod cow;
+pub(crate) mod deprecated_chains;
 pub mod diagnostic;
 pub mod dom_runtime;
 mod emit;
@@ -505,7 +506,9 @@ pub(crate) fn render_all(
 /// syntax errors, and what lowering found (nested types', reported beside the checker's).
 fn lowered(source: &str) -> (Ast, Vec<Diagnostic>, Vec<Diagnostic>) {
     let (mut file, _, syntax) = parser::parse(source);
-    let lowering = extensions::lower(&mut file);
+    // First, on the tree as written, in both trees (`lowered_in_place`): what it writes has the same ids in each.
+    let mut lowering = deprecated_chains::lower(&mut file);
+    lowering.extend(extensions::lower(&mut file));
     memo::lower(&mut file);
     composition::lower(&mut file);
     (file, syntax, lowering)
@@ -516,6 +519,7 @@ fn lowered(source: &str) -> (Ast, Vec<Diagnostic>, Vec<Diagnostic>) {
 /// expression keeps the id the checker typed.
 pub(crate) fn lowered_in_place(source: &str) -> Ast {
     let (mut file, _, _) = parser::parse(source);
+    deprecated_chains::lower(&mut file);
     extensions::lower_in_place(&mut file);
     memo::lower(&mut file);
     composition::lower(&mut file);

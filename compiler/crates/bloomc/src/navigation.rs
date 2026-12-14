@@ -140,19 +140,31 @@ fn list(e: Option<&Arg>) -> Vec<Expr> {
     }
 }
 
-/// The icon names `Tab(…, icon: "…")` calls write as a literal, in every target's files, each once.
+/// The icon names the bottom toolbar draws by name, written as a literal in every target's files, each once: `Tab(…, icon: "…")`
+/// and a reply's action (`BottomToolbarMode`'s `.action("image", "Gallery") { … }`, `docs/toolbar-contract.md` §10).
 fn written_tab_icons(package: &Package) -> Vec<String> {
     let mut icons = Vec::new();
     for target in package.targets_of(|_| true) {
         for file in package.files(target) {
             let source = std::fs::read_to_string(&file).unwrap_or_default();
-            if !source.contains("Tab(") {
+            if !source.contains("Tab(") && !source.contains(".action(") {
                 continue;
             }
             let (ast, _, _) = bloom_lang::parse(&source, "");
             walk_file(&ast, &mut |node| {
                 let Node::Expr(e) = node else { return };
                 let ExprKind::Call(c) = &e.kind else { return };
+                // `.action("image", "Gallery") { … }`: its glyph and its name, both words.
+                if matches!(&c.callee.kind, ExprKind::Field(_, name) if name.name == "action")
+                    && let [icon, label] = c.args.as_slice()
+                    && icon.label.is_none()
+                    && label.label.is_none()
+                    && string(&label.value).is_some()
+                    && let Some(icon) = string(&icon.value)
+                {
+                    icons.push(icon);
+                    return;
+                }
                 if !matches!(&c.callee.kind, ExprKind::Name(n) if n == "Tab") {
                     return;
                 }
@@ -557,6 +569,17 @@ public struct App: View {
         // An app with none has no `paths`.
         let plain = dom_table(&super::read(&self::package("plain", APP), true).unwrap().unwrap());
         assert!(!plain.contains("paths"), "{plain}");
+    }
+
+    /// A reply's action drawn by the app's bottom toolbar (`.action("image", "Gallery") { … }`) is an icon the toolbar draws by name, as a
+    /// tab's: the table names it with the tabs' icons; a bar's action that is a view (`.action(FAB(…))`) names none.
+    #[test]
+    fn a_reply_action_icon_is_written_with_the_tabs() {
+        let app = format!(
+            "{APP}\nstruct Reply: View {{\n  var body: some View {{\n    Text(\"post\").bottomToolbar(.reply(\"Reply\", text: \"\", onText: {{ w in }}).action(\"gifBox\", \"GIF\") {{ }})\n  }}\n}}\n"
+        );
+        let table = routes(&package("reply-actions", &app)).unwrap().unwrap();
+        assert!(table.written_icons.contains(&"gifBox".to_string()), "{:?}", table.written_icons);
     }
 
     /// `@redirect("/")` above a case: the DOM's route table carries where it sends, and the router's (the Expo and RN builds) refuses it.

@@ -5,6 +5,7 @@
 
 /// The test classes (`tests/android/<name>.kt`, package `org.oxy.robolectric`) the generated app runs.
 const ROBOLECTRIC_TESTS: &[(&str, &str)] = &[
+    ("BottomToolbarModesTest.kt", include_str!("android/BottomToolbarModesTest.kt")),
     ("HandlerTaskTest.kt", include_str!("android/HandlerTaskTest.kt")),
     ("LayoutBoundsTest.kt", include_str!("android/LayoutBoundsTest.kt")),
 ];

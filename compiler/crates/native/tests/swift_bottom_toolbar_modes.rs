@@ -1,0 +1,153 @@
+//! The bottom toolbar's modes on SwiftUI (docs/toolbar-contract.md §10): `.bottomToolbar(mode)` asks the stack's one toolbar for a mode
+//! (`.bloomBottomToolbar`), a screen's own bar (`.bottomToolbar(view, options)`) stands in the tabs' place unless `{ tabs: true }`, and the
+//! runtime morphs one island (iOS 26's glass morph, matched geometry before), hides it under full-screen presentations and keeps no
+//! `.replacesBottomBar`.
+
+use std::path::{Path, PathBuf};
+
+fn emit(tag: &str, source: &str) -> String {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("swift-bottom-toolbar-{tag}-{}", std::process::id()));
+    let module = root.join("Sources/Bar");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Bar\",\n  platforms: [.iOS(17)],\n  targets: [.module(\"Bar\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(module.join("Bar.bloom"), source).expect("source");
+    let app = bloom_native::load_modules(&root, &[], None).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::swift::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    let problems: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+    assert!(problems.is_empty(), "{problems:?}");
+    files.into_iter().map(|f| f.text).collect()
+}
+
+fn runtime(file: &str) -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/ios/Sources").join(file);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+#[test]
+fn a_mode_is_asked_of_the_stacks_toolbar_not_drawn_as_a_bar_of_the_screen() {
+    let text = emit(
+        "mode",
+        "public struct Reply: View {\n  @State private var draft = \"\"\n  let immersive: Bool\n  var body: some View {\n    \
+         VStack { Text(\"Post\") }\n      \
+         .bottomToolbar(BottomToolbarMode.reply(\"Reply\", text: draft, onText: { w in draft = w }).onSubmit { _ in draft = \"\" })\n  }\n}\n\
+         public struct Reel: View {\n  let immersive: Bool\n  var body: some View {\n    \
+         Text(\"Reel\").bottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.overlay)\n  }\n}\n",
+    );
+    assert!(text.contains(".bloomBottomToolbar(BottomToolbarMode.reply(\"Reply\", text: draft"), "{text}");
+    assert!(
+        text.contains(
+            ".bloomBottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.overlay)"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("bloomScreenBottomToolbar"), "a mode drawn as the screen's own bar:\n{text}");
+}
+
+#[test]
+fn a_screens_own_bar_keeps_the_tabs_only_when_asked() {
+    let text = emit(
+        "own",
+        "public struct Chat: View {\n  let keep: Bool\n  var body: some View {\n    VStack { Text(\"Chat\") }\n      \
+         .bottomToolbar(Text(\"Composer\"), { placement: \"overlay\", tabs: true })\n  }\n}\n\
+         public struct Compose: View {\n  let keep: Bool\n  var body: some View {\n    VStack { Text(\"Draft\") }\n      \
+         .bottomToolbar(Text(\"Publish\"), { placement: \"inset\", tabs: keep })\n  }\n}\n\
+         public struct Plain: View {\n  var body: some View {\n    VStack { Text(\"Draft\") }.bottomToolbar(Text(\"Publish\"), { placement: \"inset\" })\n  }\n}\n",
+    );
+    assert!(
+        text.contains(".bloomScreenBottomToolbar(placement: .overlay, keyboard: .hide, tabs: true) {"),
+        "{text}"
+    );
+    assert!(
+        text.contains(".bloomScreenBottomToolbar(placement: .inset, keyboard: .hide, tabs: keep) {"),
+        "{text}"
+    );
+    assert!(text.contains(".bloomScreenBottomToolbar(placement: .inset, keyboard: .hide) {"), "{text}");
+}
+
+#[test]
+fn the_runtime_keeps_no_replaces_bottom_bar() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/ios/Sources");
+    let mut stack = vec![root];
+    let mut found = Vec::new();
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).expect("the iOS runtime").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "swift")
+                && std::fs::read_to_string(&path).is_ok_and(|t| t.contains("ReplacesBottomBar"))
+            {
+                found.push(path.display().to_string());
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "`.replacesBottomBar` is folded into `.bottomToolbar(view, options)`: {found:?}"
+    );
+}
+
+#[test]
+fn one_island_morphs_on_the_systems_glass_and_on_matched_geometry_before() {
+    let modes = runtime("BloomUI/Nodes/BottomToolbarModes.swift");
+    for expected in [
+        "GlassEffectContainer(spacing:",
+        "glassEffectID(id, in: namespace)",
+        "matchedGeometryEffect(id: id, in: namespace)",
+        "if #available(iOS 26.0, macOS 26.0, *)",
+        // The bar's motion, and none under Reduce Motion.
+        "Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.25)",
+        "reduceMotion ? nil : BottomToolbarMetrics.motion",
+        // The screen in front speaks (every screen of a stack publishes one), and the toolbar gives its live room back.
+        "if next.depth > value.depth",
+        "public var bloomBottomToolbarInset: Double",
+        ".safeAreaPadding(.bottom, CGFloat(layout.pageInset))",
+    ] {
+        assert!(modes.contains(expected), "BottomToolbarModes.swift lacks `{expected}`");
+    }
+    // Flow, one glass, one Button: no spacer boxes, stacking or placement by coordinates, and no paint of its own.
+    for refused in ["Spacer(", ".zIndex(", ".position(", ".shadow(", "Color(red:", "Color(white:"] {
+        assert!(!modes.contains(refused), "BottomToolbarModes.swift uses `{refused}`");
+    }
+    let navigation = runtime("BloomUI/Nodes/Navigation.swift");
+    assert!(navigation.contains("BottomToolbarHost("), "the stack does not own the toolbar");
+    assert!(navigation.contains(".bloomBottomToolbarDepth(depth)"), "pushed screens are not ranked");
+    assert!(!navigation.contains("Color.clear.frame(height"), "a spacer box makes the tab bar's room");
+}
+
+#[test]
+fn full_screen_presentations_cover_the_toolbar() {
+    for (file, expected) in [
+        ("BloomUI/Material/GestureModifiers.swift", ".bloomCoversBottomToolbar(isPresented.wrappedValue)"),
+        ("BloomUI/Material/Sheet.swift", ".bloomCoversBottomToolbar(isPresented)"),
+        ("BloomUI/Nodes/Video.swift", ".bloomCoversBottomToolbar(fullscreen)"),
+    ] {
+        assert!(runtime(file).contains(expected), "{file} does not hide the bottom toolbar while it is up");
+    }
+}
+
+#[test]
+fn the_stdlib_mode_has_its_swift_twin() {
+    let navigation = runtime("Bloom/Navigation.swift");
+    for expected in [
+        "public enum BottomToolbarKind",
+        "public struct BottomToolbarAction",
+        "public struct BottomToolbarMode",
+        "public static func search(_ prompt: String, text: String, onText:",
+        "public static func reply(_ placeholder: String, text: String, onText:",
+        "public func avatar(_ picture: DestinationAvatar?) -> BottomToolbarMode",
+        "public func action(_ icon: String, _ label: String, _ press:",
+        "public func onSubmit(",
+        "public func onExpand(",
+        "public func sending(_ busy: Bool) -> BottomToolbarMode",
+    ] {
+        assert!(navigation.contains(expected), "Bloom/Navigation.swift lacks `{expected}`");
+    }
+}

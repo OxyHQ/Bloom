@@ -1136,8 +1136,9 @@ pub fn load_program(
                 });
                 bloom_lang::parse(&source, &shown)
             };
-            // Property wrappers are lowered before checking: the same nodes here, so the
-            // backend emits the storage and the computed property the checker typed.
+            // A deprecated modifier is lowered onto its replacement, then property wrappers, before checking: the same nodes
+            // here, so the backend emits what the checker typed (the new form; the storage and the computed property).
+            bloom_lang::backend::lower_deprecated(&mut ast);
             bloom_lang::backend::lower_wrappers(&mut ast);
             for d in &syntax {
                 problems.push(Problem { file: path.clone(), span: d.span, message: d.rendered.clone() });

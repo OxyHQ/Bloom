@@ -972,6 +972,8 @@ private struct VideoSurface: View {
       }
       .ignoresSafeArea()
     }
+    // In full screen the app's bottom toolbar goes, and comes back as the video leaves it (toolbar-contract.md §10).
+    .bloomCoversBottomToolbar(fullscreen)
     #endif
   }
 

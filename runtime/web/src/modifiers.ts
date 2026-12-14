@@ -6,6 +6,7 @@
 // section) is that element's `$own` handler.
 
 import { glass } from './glass';
+import { declareToolbarMode, HIDDEN, TABS } from './bottom-toolbar-mode';
 import { innerControl, innerLink } from './inner-press';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
@@ -1971,13 +1972,6 @@ export function m$tabBarStyle(node: Node, style: Value<string>): BloomElement {
   return e;
 }
 
-/** `.replacesBottomBar()`: while the screen is in front, its bottom toolbar takes the place of the app's tab bar. */
-export function m$replacesBottomBar(node: Node, on: Value<boolean> = true): BloomElement {
-  const e = element(node);
-  bind(on, (replaces) => e.toggleAttribute('data-replaces-bottom-bar', !!replaces));
-  return e;
-}
-
 /** `.navigationBarBackButtonHidden()`: a pushed screen draws no Back of its own. */
 export function m$navigationBarBackButtonHidden(
   node: Node,
@@ -2846,7 +2840,12 @@ function fieldCaretBottom(field: HTMLTextAreaElement | HTMLInputElement): number
   return Math.min(box.bottom, box.top + foot - field.scrollTop);
 }
 
-/** Attach the bottom toolbar to the panel containing the scrolling viewport. */
+/**
+ * `.bottomToolbar(view, options)`: the screen's own bar (a compose screen's Publish row) at the foot of the panel holding its scrolling
+ * viewport. It is always in the tabs' place (`docs/toolbar-contract.md` §10): while the screen is in front the app's one bottom toolbar goes
+ * (`.hidden`), unless `{ tabs: true }` keeps the tabs under it (a chat's composer over its tab bar). A panel's bar (`scope: "panel"`, the
+ * shell's footer) belongs to no screen and asks nothing of the toolbar.
+ */
 export function m$bottomToolbar(
   node: Node,
   content: Child | (() => Child),
@@ -2857,8 +2856,16 @@ export function m$bottomToolbar(
     foot?: string;
     scope?: string;
     role?: string;
+    tabs?: boolean;
   }>,
 ): BloomElement {
+  declareToolbarMode(
+    $r(() => {
+      const given = $v(options);
+      if (given?.scope === 'panel') return undefined;
+      return given?.tabs ? TABS : HIDDEN;
+    }),
+  );
   const host = el('div', 'bl-bottom-toolbar-screen');
   const viewport = el('div', 'bl-bottom-toolbar-viewport');
   const bottomToolbar = el('div', 'bl-screen-bottom-toolbar');

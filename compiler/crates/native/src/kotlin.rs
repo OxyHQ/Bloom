@@ -9364,9 +9364,21 @@ impl<'a> Emitter<'a> {
                     let view = self.bottom_toolbar_view(call, indent + 1);
                     own.push(format!("underlay = {view}"));
                 }
-                // `.bottomToolbar { … }`: the screen's own bar at its foot (a sign-in banner, a reply
-                // prompt), over the content, which keeps its room clear. Its options (placement,
-                // keyboard) are the web's and React Native's.
+                // `.bottomToolbar(.reply(…))`: what the screen asks of the app's one bottom toolbar (a `BottomToolbarMode`, the
+                // toolbar contract §10). The screen hands it to its chrome, which tells the stack the mode of its route; the
+                // stack's toolbar morphs to it.
+                "bottomToolbar"
+                    if call.trailing.is_none()
+                        && call.args.len() == 1
+                        && self.is_bottom_toolbar_mode(&call.args[0].value) =>
+                {
+                    let mode = self.expr(&call.args[0].value);
+                    own.push(format!("bottomToolbarMode = {mode}"));
+                }
+                // `.bottomToolbar { … }`: the screen's own bar at its foot (a sign-in banner, a compose
+                // screen's Publish row), over the content, which keeps its room clear. It takes the tabs'
+                // place unless its options say `tabs: true` (Gemies' chat composer over its tab bar). Its
+                // options (placement, keyboard) are the web's and React Native's.
                 "bottomToolbar" => {
                     if let Some(options) = call.args.get(1) {
                         if let ExprKind::Record(entries) = &options.value.kind {
@@ -9407,6 +9419,13 @@ impl<'a> Emitter<'a> {
                                         "keyboardGap" => {
                                             let gap = self.expr(value);
                                             own.push(format!("bottomToolbarKeyboardGap = {gap}"));
+                                            continue;
+                                        }
+                                        // `tabs: true`: the app's tabs stay under the screen's own bar (a chat's composer over the tab
+                                        // bar); without it the bar takes the tabs' place.
+                                        "tabs" => {
+                                            let tabs = self.expr(value);
+                                            own.push(format!("bottomToolbarTabs = {tabs}"));
                                             continue;
                                         }
                                         _ => {
@@ -9471,12 +9490,6 @@ impl<'a> Emitter<'a> {
                             Some(ExprKind::ImplicitMember(m)) => m.name.as_str() == "auto",
                             _ => true,
                         };
-                }
-                // `.replacesBottomBar()`: while the screen is in front, its bottom toolbar takes the place
-                // of the app's bottom bar.
-                "replacesBottomBar" => {
-                    let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
-                    own.push(format!("replacesBottomBar = {v}"));
                 }
                 "title" => {
                     if let Some(a) = call.args.first() {
@@ -9587,7 +9600,7 @@ impl<'a> Emitter<'a> {
             }
         }
         // A screen whose only chrome modifiers are its own (`.ownScreen()`, `.screenBackground`,
-        // `.bottomToolbar`, `.replacesBottomBar`) draws no top toolbar.
+        // `.bottomToolbar`) draws no top toolbar.
         let chromed = mods.iter().any(|(n, _)| {
             !matches!(
                 *n,
@@ -9595,7 +9608,6 @@ impl<'a> Emitter<'a> {
                     | "screenBackground"
                     | "bottomToolbar"
                     | "underlay"
-                    | "replacesBottomBar"
                     | "topToolbarPlacement"
                     | "screenScroll"
                     | "scrollEdge"
@@ -9635,6 +9647,13 @@ impl<'a> Emitter<'a> {
         let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
         let own: String = own.iter().map(|a| format!(", {a}")).collect();
         format!("{p}ScreenChrome(topToolbar = {top_toolbar}{own}) {{\n{inner}{p}}}\n")
+    }
+
+    /// Whether `.bottomToolbar(value)`'s value is a `BottomToolbarMode` (`.reply(…)`, `reel ? .overlay : .tabs`), not a view.
+    fn is_bottom_toolbar_mode(&self, value: &Expr) -> bool {
+        self.ty_of(value).is_some_and(|ty| {
+            strip_type_args(self.bloom_name(ty).trim_end_matches('?')) == "BottomToolbarMode"
+        })
     }
 
     /// A toolbar's views (`.toolbar { … }` or `.toolbar(a, b)`), as a composable lambda.

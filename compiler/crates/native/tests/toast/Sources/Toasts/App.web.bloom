@@ -42,8 +42,7 @@ public struct App: View {
     }
     .frame(maxWidth: .full, maxHeight: .full)
     .title("Toasts")
-    .bottomToolbar { ChatComposer($draft, { placeholder: "Ask me", onSend: { _ in } }) }
-    .replacesBottomBar(false)
+    .bottomToolbar(ChatComposer($draft, { placeholder: "Ask me", onSend: { _ in } }), { tabs: true })
     .frame(maxWidth: .full, maxHeight: .full)
     .background(.background)
   }

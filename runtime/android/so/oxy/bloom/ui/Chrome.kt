@@ -43,7 +43,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -555,16 +559,29 @@ class BarFold(private val density: Float) : androidx.compose.ui.input.nestedscro
 }
 
 /**
- * Bloom's floating bottom bar: the tabs in one glass capsule (the window's lens: the content shows
- * through it as it scrolls under), the selected tab on a pill 4 in from the capsule's walls that
- * slides to a new tab, each tab its glyph (the selected one's filled form, in the accent colour)
- * over its label; and the action beside it: the app's view (`NavigationStack(action:)`, Bloom's [FAB], a squircle of the bar's height tinted in
- * the accent), the same one `BottomBar(…).action(…)` holds.
- * The bar takes the window's width less the gutter on each side, up to 560, the tabs `88` each at
- * most. A tab's press selects it, with the bar's haptic tick.
+ * The app's one bottom toolbar (the toolbar contract §10): one glass island and one companion button beside it, built once and morphed
+ * between the modes the screen in front asks for ([mode]), never mounted again.
  *
- * `folded` ([BarFold], the page scrolled down): the glass capsule folds to its glyphs, 44 high and 68 narrower, standing on its foot, its labels
- * gone, and the action steps aside (it fades, shrinks to 0.85 and gives back its room and the gap), as the DOM's bar does; the bare bar does not fold.
+ * - `.tabs` and `.overlay`: the tabs in the island (the window's lens: the content shows through it as it scrolls under), the selected tab on
+ *   a pill 4 in from its walls that slides to a new tab, each tab its glyph (the selected one's filled form, in the accent colour) over its
+ *   label; the companion is the app's view ([action]: `NavigationStack(action:)`, Bloom's [FAB], the same one `BottomBar(…).action(…)`
+ *   holds), else its search ([onSearch], the one Button, round, on the glass). The island takes the window's width less the gutter on each
+ *   side, up to 560, the tabs `88` each at most; a tab's press selects it, with the bar's haptic tick. [folded] ([BarFold], the page
+ *   scrolled down): the island folds to its glyphs, 44 high and 68 narrower, standing on its foot, its labels gone, and the companion steps
+ *   aside (it fades, shrinks to 0.85 and gives back its room and the gap), as the DOM's bar does; the bare bar does not fold.
+ * - `.search`: a search field ([SearchFace]), focused; the companion is its close ([onCloseSearch]).
+ * - `.reply`: the reply composer ([ReplyFace]): a 48 pill 8 in from the window's sides, 22 above the gesture area; focused it rides 12 above
+ *   the keyboard; with words Send comes in the companion slot and the pill gives it its room; more lines grow it upward to four, its corners
+ *   at 24.
+ * - `.hidden`: it slides down below the window's foot and its content fades, on the same motion.
+ *
+ * Between two modes the island's width, height and corners move together and its faces crossfade in the same cell (out over 120 ms, in
+ * over 180 after 70), on the bar's motion (250 ms on `cubic-bezier(0.2, 0.8, 0.2, 1)`), at once under reduced motion. Its first frames
+ * take the mode they find at once, unseen: a screen composed with it (a tab's page, composed as the pager lays out) says its mode a frame
+ * later, and the toolbar opens in it, never morphing from the tabs. [accessory] (a mini player) docks above the island in every mode but
+ * `.hidden`, on its own glass capsule. [inset] is written its live room ([LocalBottomToolbarInset]); [liveMode] (the stack's) gives the
+ * room the toolbar will rest at before its first frames have drawn it. [windowFoot]: it stands on the window's foot (the stack's), and a
+ * focused field rides the keyboard; a bar the app places itself (`BottomBar`) stands where it is placed.
  */
 @Composable @androidx.compose.ui.UiComposable
 fun FloatingBottomBar(
@@ -577,54 +594,250 @@ fun FloatingBottomBar(
   folded: Boolean = false,
   // Where the pages under the bar are while a finger moves them (the tab in front plus how far the next one has come): the plate follows it.
   tracking: (() -> Float?)? = null,
+  mode: BottomToolbarMode = BottomToolbarMode__tabs,
+  onSearch: (() -> Unit)? = null,
+  searchLabel: String = "Search",
+  accessory: (@Composable () -> Unit)? = null,
+  inset: BottomToolbarInset? = null,
+  liveMode: (() -> BottomToolbarMode)? = null,
+  windowFoot: Boolean = true,
+  onCloseSearch: (() -> Unit)? = null,
 ) {
   val m = ChromeMetrics
+  val t = BottomToolbarMetrics
   val bare = appearance == BottomBarStyle.bare
-  val railHeight = if (bare) m.bareRailHeight else m.barHeight
-  val maxItem = if (bare) m.bareCellWidth else m.maxItem
-  val bottom = barBottomGap() + if (bare) m.bareBottomGap else 0.dp
-  val away = folded && !bare
-  val fold by androidx.compose.animation.core.animateFloatAsState(if (away) 1f else 0f, BarFold.MOTION, label = "bar fold")
-  BoxWithConstraints(modifier.fillMaxWidth().padding(bottom = bottom), contentAlignment = Alignment.BottomCenter) {
+  val density = LocalDensity.current
+  val instant = Environment.accessibilityReduceMotion
+  val outerVisible = LocalLayerVisible.current
+  // Composed as it is laid out, after the stack's screens (a tab's page is composed as the pager lays it out): the mode it reads is the one
+  // the screen in front told in this frame, so it opens in it, never morphing from the tabs.
+  BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+    @Suppress("NAME_SHADOWING")
+    val mode = liveMode?.invoke() ?: mode
+    val kind = mode.kind
+    val hidden = kind == BottomToolbarKind.hidden
+    // The face drawn: the mode's, or, while the toolbar hides, the one it leaves with; and each face's latest mode, for its leaving content.
+    val shownFace = remember { arrayOf(kind.face() ?: IslandFace.tabs) }
+    kind.face()?.let { shownFace[0] = it }
+    val face = shownFace[0]
+    val modes = remember { HashMap<IslandFace, BottomToolbarMode>() }
+    if (!hidden) modes[face] = mode
+    val focused = remember { mutableStateOf(false) }
+    LaunchedEffect(face) { if (face == IslandFace.tabs) focused.value = false }
+    val wordsPx = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val accessoryPx = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val motion = BottomToolbarMotionSpec
+    val dpSpec: androidx.compose.animation.core.AnimationSpec<Dp> = if (instant) androidx.compose.animation.core.snap() else tween(motion.durationMillis, easing = motion.easing)
+    val floatSpec: androidx.compose.animation.core.AnimationSpec<Float> = if (instant) androidx.compose.animation.core.snap() else BarFold.MOTION
+    val away = folded && !bare && face == IslandFace.tabs
+    val fold by androidx.compose.animation.core.animateFloatAsState(if (away) 1f else 0f, floatSpec, label = "bar fold")
+    val hide = androidx.compose.animation.core.animateFloatAsState(if (hidden) 1f else 0f, floatSpec, label = "bar hide")
+    // The faces' crossfade on the bar's motion: the one leaving out over 120 ms, the one coming in over 180 after 70.
+    val faces = androidx.compose.animation.core.updateTransition(face, label = "bottom toolbar face")
+    val tabsAlpha by faces.animateFloat({ islandFade(IslandFace.tabs, instant) }, label = "tabs face") { if (it == IslandFace.tabs) 1f else 0f }
+    val searchAlpha by faces.animateFloat({ islandFade(IslandFace.search, instant) }, label = "search face") { if (it == IslandFace.search) 1f else 0f }
+    val replyAlpha by faces.animateFloat({ islandFade(IslandFace.reply, instant) }, label = "reply face") { if (it == IslandFace.reply) 1f else 0f }
+    // The companion of the tabs: the app's action, else its search.
+    val tabsCompanion: (@Composable () -> Unit)? = action ?: onSearch?.let { search ->
+      {
+        Button(
+          content = { GlyphOf(Icons.named("search").first, m.searchIcon, currentForeground) },
+          onPress = search,
+          style = ButtonStyle.glass,
+          tint = Tone.neutral,
+          label = searchLabel,
+          iconOnly = true,
+          shape = ButtonShape.circle,
+          modifier = Modifier.size(m.barHeight),
+        )
+      }
+    }
+    val reply = modes[IslandFace.reply]
+    val send = face == IslandFace.reply && reply != null &&
+      replyParts(focused.value, reply.text.isNotEmpty(), reply.picture != null, reply.actions.isNotEmpty(), reply.expand != null, reply.submit != null).send
+    val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // The tabs' face with no tab and no companion (a stack with no tabs) draws nothing and covers nothing.
+    val noTabs = items.isEmpty() && tabsCompanion == null
+    val tabsFoot = when {
+      noTabs -> 0.dp
+      !windowFoot -> if (bare) m.bareBottomGap else 0.dp
+      else -> barBottomGap() + if (bare) m.bareBottomGap else 0.dp
+    }
+    val restFoot = if (face == IslandFace.tabs) tabsFoot else if (windowFoot) navigation + t.PILL_LIFT.dp else 0.dp
+    // Its glass is the window's: gone once it has slid away.
+    val visible = remember(outerVisible) { { outerVisible() && hide.value < 1f } }
     val row = min(maxWidth, m.barMaxWidth)
-    val actionSpace = if (action != null) m.barHeight + m.actionGap else 0.dp
-    val inset = if (bare) m.bareBarInset else m.barInset
-    val navWidth = min(row - inset * 2 - actionSpace, maxItem * items.size + m.rowPad * 2)
-    FloatingRegion {
-      Row(
-        Modifier.width(row).padding(horizontal = inset).height(if (action == null) railHeight else m.barHeight),
-        horizontalArrangement = Arrangement.Center,
-        // The capsule and the action stand on the bar's foot: folded, the capsule keeps its foot and gives up its top.
-        verticalAlignment = Alignment.Bottom,
-      ) {
-        if (items.isNotEmpty()) {
-          TabCapsule(items, selected, onSelect, Modifier.width(navWidth - m.foldNarrower * fold), appearance, fold, tracking)
+    val maxItem = if (bare) m.bareCellWidth else m.maxItem
+    val railHeight = if (bare) m.bareRailHeight else m.barHeight
+    val tabsInset = if (bare) m.bareBarInset else m.barInset
+    val tabsRoom = if (tabsCompanion != null) m.barHeight + m.actionGap else 0.dp
+    val navWidth = min(row - tabsInset * 2 - tabsRoom, maxItem * items.size + m.rowPad * 2)
+    val companionTarget = companionRoom(face, send, (if (away) 0.dp else tabsRoom).value).dp
+    val pill = pillWidth(row.value, companionTarget.value).dp
+    val wordsHeight = with(density) { wordsPx.intValue.toDp() }
+    val heightTarget = when (face) {
+      IslandFace.tabs -> when {
+        items.isEmpty() -> if (tabsCompanion != null) m.barHeight else 0.dp
+        away -> m.foldedBarHeight
+        else -> railHeight
+      }
+      IslandFace.search -> t.PILL.dp
+      IslandFace.reply -> pillHeight(wordsHeight.value).dp
+    }
+    val widthTarget = if (face == IslandFace.tabs) navWidth - (if (away) m.foldNarrower else 0.dp) else pill
+    val cornerTarget = if (face == IslandFace.reply) pillCorner(heightTarget.value).dp else heightTarget / 2
+    val islandWidth by androidx.compose.animation.core.animateDpAsState(widthTarget, dpSpec, label = "island width")
+    val islandHeight = androidx.compose.animation.core.animateDpAsState(heightTarget, dpSpec, label = "island height")
+    val corner by androidx.compose.animation.core.animateDpAsState(cornerTarget, dpSpec, label = "island corner")
+    val companion by androidx.compose.animation.core.animateDpAsState(companionTarget, dpSpec, label = "companion room")
+    val sides by androidx.compose.animation.core.animateDpAsState(if (face == IslandFace.tabs) tabsInset else t.PILL_INSET.dp, dpSpec, label = "toolbar sides")
+    val foot = androidx.compose.animation.core.animateDpAsState(restFoot, dpSpec, label = "toolbar foot")
+    // The live inset: what the toolbar covers above the window's foot as drawn (its keyboard ride aside: a focused field floats over the
+    // page), and before its first frames the room it will rest at for the mode the stack has now.
+    val contentGapState = androidx.compose.runtime.rememberUpdatedState(if (bare && face == IslandFace.tabs) m.bareContentGap else 0.dp)
+    if (inset != null) {
+      val drawn = remember(inset) {
+        val reading: androidx.compose.ui.unit.Density.() -> Int = {
+          toolbarInset(foot.value.toPx(), (islandHeight.value + contentGapState.value).toPx(), accessoryPx.intValue.toFloat(), hide.value).roundToInt()
         }
-        if (action != null) {
-          androidx.compose.foundation.layout.Spacer(Modifier.width(m.actionGap * (1f - fold)))
-          // Folded, the action is out of reach and of the accessibility tree until the bar opens again.
-          Box(
-            Modifier
-              .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
-                layout((placeable.width * (1f - fold)).roundToInt(), placeable.height) { placeable.place(0, 0) }
+        reading
+      }
+      androidx.compose.runtime.DisposableEffect(inset, drawn) {
+        inset.drawn = drawn
+        onDispose { if (inset.drawn === drawn) inset.drawn = null }
+      }
+    }
+    val ime = WindowInsets.ime
+    val rides = windowFoot && face != IslandFace.tabs && focused.value
+    val keyboardGapPx = with(density) { t.KEYBOARD_GAP.dp.roundToPx() }
+    CompositionLocalProvider(LocalLayerVisible provides visible) {
+      FloatingRegion {
+        Column(
+          Modifier
+            // Its foot above the window's (the keyboard's, while a focused field rides it), and how far it has slid away as it hides: read
+            // as it is laid out, so the keyboard rising moves it with nothing composed again.
+            .layout { measurable, constraints ->
+              val placeable = measurable.measure(constraints.copy(minHeight = 0))
+              val rest = foot.value.roundToPx()
+              val footPx = if (rides) maxOf(rest, ime.getBottom(this) + keyboardGapPx) else rest
+              val slide = hiddenSlide(footPx.toFloat(), placeable.height.toFloat(), 0f, hide.value).roundToInt()
+              layout(placeable.width, placeable.height + footPx) { placeable.place(0, slide) }
+            }
+            .graphicsLayer { alpha = 1f - hide.value }
+            .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier),
+          verticalArrangement = Arrangement.spacedBy(m.accessoryGap),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          if (accessory != null) {
+            Row(
+              Modifier
+                .width(row)
+                .padding(horizontal = m.barInset)
+                .heightIn(min = m.accessoryHeight)
+                .onSizeChanged { accessoryPx.intValue = it.height + with(density) { m.accessoryGap.roundToPx() } }
+                .bloomGlass(GlassValue.regular)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) { accessory() }
+          }
+          Row(
+            Modifier.width(row).padding(horizontal = sides).height(islandHeight.value),
+            horizontalArrangement = Arrangement.Center,
+            // The island and the companion stand on the toolbar's foot: folded, the island keeps its foot and gives up its top.
+            verticalAlignment = Alignment.Bottom,
+          ) {
+            // The island: one glass surface whose width, height and corners move between the modes; its faces are layers of one cell, each
+            // at its own mode's size, the island clipping what it has outgrown.
+            val glassed = !(bare && face == IslandFace.tabs)
+            val round = min(corner, islandHeight.value / 2)
+            if (items.isNotEmpty() || face != IslandFace.tabs) {
+              Box(
+                Modifier
+                  .size(islandWidth, islandHeight.value)
+                  .then(if (glassed) Modifier.bloomGlass(GlassValue.regular, round) else Modifier)
+                  .clip(RoundedCornerShape(round)),
+                contentAlignment = Alignment.Center,
+              ) {
+                // The faces fade as the toolbar hides too: drawn by the window's lens, the island's content takes no opacity from above it.
+                if (items.isNotEmpty() && (face == IslandFace.tabs || tabsAlpha > 0f)) {
+                  Box(Modifier.wrapContentSize(unbounded = true).graphicsLayer { alpha = tabsAlpha * (1f - hide.value) }) {
+                    TabCapsule(items, selected, onSelect, Modifier.width(navWidth - m.foldNarrower * fold), appearance, fold, tracking, glass = false)
+                  }
+                }
+                val search = modes[IslandFace.search]
+                if (search != null && (face == IslandFace.search || searchAlpha > 0f)) {
+                  Box(Modifier.requiredSize(pill, t.PILL.dp).graphicsLayer { alpha = searchAlpha * (1f - hide.value) }) {
+                    SearchFace(search, focused)
+                  }
+                }
+                if (reply != null && (face == IslandFace.reply || replyAlpha > 0f)) {
+                  Box(Modifier.requiredSize(pill, heightTarget).graphicsLayer { alpha = replyAlpha * (1f - hide.value) }) {
+                    ReplyFace(reply, focused, { px -> if (wordsPx.intValue != px) wordsPx.intValue = px })
+                  }
+                }
               }
-              .graphicsLayer {
-                alpha = (1f - fold * 250f / 200f).coerceIn(0f, 1f)
-                val scale = 1f - 0.15f * fold
-                scaleX = scale
-                scaleY = scale
-              }
-              .then(if (away) Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+            }
+            // The companion slot: the room the island gives it (its button and the gap, growing and shrinking with it), each face's button
+            // a layer of it, standing on the foot beside the tabs and centred on a reply's pill as it grows.
+            val companionAlign = if (face == IslandFace.reply) Alignment.CenterVertically else Alignment.Bottom
+            Box(
+              Modifier
+                .align(companionAlign)
+                .layout { measurable, constraints ->
+                  val placeable = measurable.measure(androidx.compose.ui.unit.Constraints())
+                  val room = companion.roundToPx()
+                  val gap = if (face == IslandFace.tabs) m.actionGap.roundToPx() else t.COMPANION_GAP.dp.roundToPx()
+                  val h = minOf(placeable.height, constraints.maxHeight)
+                  layout(room, h) { placeable.place(minOf(gap, room), h - placeable.height) }
+                }
+                .graphicsLayer {
+                  val full = if (face == IslandFace.tabs) tabsRoom else (t.COMPANION + t.COMPANION_GAP).dp
+                  val shown = if (full.value <= 0f) 0f else (companion / full).coerceIn(0f, 1f)
+                  alpha = shown
+                  val scale = 0.85f + 0.15f * shown
+                  scaleX = scale
+                  scaleY = scale
+                },
+            ) {
+              // Folded, or given no room, the companion is out of reach and of the accessibility tree until it opens again.
+              val gone = away || companionTarget.value <= 0f
+              Box(if (gone) Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
                 awaitPointerEventScope {
                   while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
                 }
-              } else Modifier),
-          ) { action() }
+              } else Modifier) {
+                if (tabsCompanion != null && (face == IslandFace.tabs || tabsAlpha > 0f)) {
+                  Box(Modifier.graphicsLayer { alpha = tabsAlpha }) { tabsCompanion() }
+                }
+                if (face == IslandFace.search || searchAlpha > 0f) {
+                  Box(Modifier.graphicsLayer { alpha = searchAlpha }) { IslandClose { onCloseSearch?.invoke() } }
+                }
+                if (reply != null && (send || (face == IslandFace.reply && replyAlpha > 0f && companion.value > 0f))) {
+                  Box(Modifier.graphicsLayer { alpha = replyAlpha }) { IslandSend(reply) }
+                }
+              }
+            }
+          }
         }
       }
     }
   }
+}
+
+/** The bar's motion as a spec of any type: 250 ms on `cubic-bezier(0.2, 0.8, 0.2, 1)` (the fold's, the modes' morph). */
+internal object BottomToolbarMotionSpec {
+  val durationMillis = BottomToolbarMetrics.MOTION_MS
+  val easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+}
+
+/** A face's opacity in a morph: the one coming in over 180 ms after 70, the one leaving out over 120 ([faceIn], [faceOut]); at once when [instant]. */
+private fun androidx.compose.animation.core.Transition.Segment<IslandFace>.islandFade(
+  of: IslandFace,
+  instant: Boolean,
+): androidx.compose.animation.core.FiniteAnimationSpec<Float> = when {
+  instant -> androidx.compose.animation.core.snap()
+  targetState == of -> tween(BottomToolbarMetrics.FADE_IN_MS, delayMillis = BottomToolbarMetrics.FADE_IN_DELAY_MS, easing = androidx.compose.animation.core.LinearEasing)
+  else -> tween(BottomToolbarMetrics.FADE_OUT_MS, easing = androidx.compose.animation.core.LinearEasing)
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -636,6 +849,8 @@ internal fun TabCapsule(
   appearance: BottomBarStyle,
   fold: Float = 0f,
   tracking: (() -> Float?)? = null,
+  // Its own glass capsule; none where the toolbar's island is the glass it stands in (`FloatingBottomBar`).
+  glass: Boolean = true,
 ) {
   val m = ChromeMetrics
   val tick = rememberSelectionTick()
@@ -659,7 +874,7 @@ internal fun TabCapsule(
         else slide.animateTo(chosen.toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 520f))
       }
   }
-  val surface = if (bare) Modifier else Modifier.bloomGlass(GlassValue.regular)
+  val surface = if (bare || !glass) Modifier else Modifier.bloomGlass(GlassValue.regular)
   BoxWithConstraints(modifier.height(railHeight).then(surface).pointerInput(items.size, rtl) {
     val pad = m.rowPad.toPx()
     fun index(x: Float): Float {
@@ -1793,7 +2008,10 @@ fun ScreenChrome(
   ownScreen: Boolean = false,
   background: Color? = null,
   bottomToolbar: (@Composable () -> Unit)? = null,
-  replacesBottomBar: Boolean = false,
+  // `.bottomToolbar(mode)`: what the screen asks of the app's one toolbar (§10), told to its route's request.
+  bottomToolbarMode: BottomToolbarMode? = null,
+  // `.bottomToolbar(view, { tabs: true })`: the app's tabs stay under the screen's own bar; without it the bar takes their place.
+  bottomToolbarTabs: Boolean = false,
   topToolbarPlacement: ChromePlacement = ChromePlacement.inset,
   bottomToolbarPlacement: ChromePlacement = ChromePlacement.inset,
   bottomToolbarKeyboard: BottomToolbarKeyboard = BottomToolbarKeyboard.hide,
@@ -1823,7 +2041,7 @@ fun ScreenChrome(
     topToolbar?.let { bar -> @Composable { CompositionLocalProvider(LocalPullStretch provides pullStretch) { bar() } } }
   }
   if (underlay == null) {
-    ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
     return
   }
   val host = LocalScreenUnderlay.current
@@ -1833,11 +2051,11 @@ fun ScreenChrome(
       host.value = { latest() }
       onDispose { host.value = null }
     }
-    ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
   } else {
     Box(Modifier.fillMaxSize()) {
       ScreenUnderlay(underlay)
-      ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
+      ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
     }
   }
 }
@@ -1846,7 +2064,8 @@ fun ScreenChrome(
  * A screen's floating chrome: its content edge to edge, the top toolbar over its top, and the room the
  * top toolbar covers added to the insets in scope, so the content's scroll starts below it. `bottomToolbar`:
  * the screen's own bar at its foot, over the content, its measured height added to the bottom
- * inset; with `replacesBottomBar`, the app's bottom bar steps aside while the screen is in front.
+ * inset; it takes the place of the app's tabs, which stay under it with `bottomToolbarTabs`. `bottomToolbarMode`: the mode the screen asks
+ * of the app's one toolbar.
  * `topToolbarPlacement = overlay`: the content's first view starts under the top toolbar ([ChromeInsets.underlay]).
  */
 @Composable @androidx.compose.ui.UiComposable
@@ -1855,7 +2074,10 @@ private fun ScreenChromeBody(
   ownScreen: Boolean = false,
   background: Color? = null,
   bottomToolbar: (@Composable () -> Unit)? = null,
-  replacesBottomBar: Boolean = false,
+  // `.bottomToolbar(mode)`: what the screen asks of the app's one toolbar (§10), told to its route's request.
+  bottomToolbarMode: BottomToolbarMode? = null,
+  // `.bottomToolbar(view, { tabs: true })`: the app's tabs stay under the screen's own bar; without it the bar takes their place.
+  bottomToolbarTabs: Boolean = false,
   topToolbarPlacement: ChromePlacement = ChromePlacement.inset,
   bottomToolbarPlacement: ChromePlacement = ChromePlacement.inset,
   bottomToolbarKeyboard: BottomToolbarKeyboard = BottomToolbarKeyboard.hide,
@@ -1884,7 +2106,7 @@ private fun ScreenChromeBody(
   CompositionLocalProvider(LocalInnerTopToolbar provides (if (topToolbar != null) innerToolbar else speaksForScreen ?: innerToolbar)) {
     ScreenChromeLayers(
       topToolbar = topToolbar, drawsTopToolbar = !innerToolbar.value, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar,
-      replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement,
+      bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement,
       bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap,
       bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia,
       topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = content,
@@ -1908,7 +2130,10 @@ private fun ScreenChromeLayers(
   ownScreen: Boolean = false,
   background: Color? = null,
   bottomToolbar: (@Composable () -> Unit)? = null,
-  replacesBottomBar: Boolean = false,
+  // `.bottomToolbar(mode)`: what the screen asks of the app's one toolbar (§10), told to its route's request.
+  bottomToolbarMode: BottomToolbarMode? = null,
+  // `.bottomToolbar(view, { tabs: true })`: the app's tabs stay under the screen's own bar; without it the bar takes their place.
+  bottomToolbarTabs: Boolean = false,
   topToolbarPlacement: ChromePlacement = ChromePlacement.inset,
   bottomToolbarPlacement: ChromePlacement = ChromePlacement.inset,
   bottomToolbarKeyboard: BottomToolbarKeyboard = BottomToolbarKeyboard.hide,
@@ -1929,14 +2154,9 @@ private fun ScreenChromeLayers(
       onDispose { own.value = false }
     }
   }
-  // `.replacesBottomBar()`: the tab page's bar steps aside from the screen's first frame (the
-  // state is the page's, read by the bar as it draws).
-  val replaced = LocalBarReplaced.current
-  val replacing = bottomToolbar != null && replacesBottomBar
-  if (replaced != null) {
-    if (replaced.value != replacing) replaced.value = replacing
-    androidx.compose.runtime.DisposableEffect(replaced) { onDispose { replaced.value = false } }
-  }
+  // The screen's claim on the app's toolbar (§10): its mode, or its own bar in the tabs' place (over them with `bottomToolbarTabs`), told to
+  // its route as it composes, so the toolbar takes it in the screen's first frame.
+  ClaimBottomToolbar(bottomToolbarMode, ownBar = bottomToolbar != null, keepsTabs = bottomToolbarTabs)
   // `.screenBackground(…)`: the screen's own fill, behind its top toolbar and content (a reel's black).
   val filled = if (background != null) modifier.background(background) else modifier
   val safeTop = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
@@ -2030,10 +2250,10 @@ private fun ScreenChromeLayers(
   val bottomEdge = if (bottomToolbarScrollEdge == ScrollEdge.auto && topSoft == ScrollEdge.softToolbar) ScrollEdge.softToolbar else bottomToolbarScrollEdge
   val opticalBottomToolbar = overlaysBottomToolbar && bottomEdge != ScrollEdge.none && bottomEdge != ScrollEdge.soft && bottomEdge != ScrollEdge.softToolbar
   val followsIme = overlaysBottomToolbar && keyboardPolicy == BottomToolbarKeyboard.follow
-  // Never less than the app's bar under the screen (`outer.bottom`, the tab bar's footprint): an overlay bottom toolbar that pads its own foot
-  // (`foot: "bleed"`, Mention's sign-in banner, empty while someone is signed in) is shorter than the bar, and the content's foot fell under it.
-  val barUnderPx = with(density) { outer.bottom.roundToPx() }
-  val reserve = remember(clearancePx, barUnderPx) { { maxOf(bottomToolbarRoom.intValue, barUnderPx) + clearancePx } }
+  // Never less than the room at the foot of the room in scope (the app's toolbar under the screen, its live inset as it folds and morphs): an
+  // overlay bottom toolbar that pads its own foot (`foot: "bleed"`, Mention's sign-in banner, empty while someone is signed in) is shorter than
+  // the bar, and the content's foot fell under it. Read where the room is used, never while composing.
+  val reserve = remember(clearancePx, outer, density) { { maxOf(bottomToolbarRoom.intValue, outer.footPx(density)) + clearancePx } }
   // The glass over the content (the islands', Android 13+, and the content's own, drawn by its host) samples the screen's content; the
   // toolbars' edges are plain gradients and read nothing.
   val needsSource = api >= 33
@@ -2092,8 +2312,6 @@ private fun ScreenChromeLayers(
         } else 0.dp,
         status = outer.status + statusTop,
       ),
-      // A screen within this one does not speak for the page's bar.
-      LocalBarReplaced provides null,
       LocalScreenBackdrop provides null,
       LocalContentBackdrop provides backdrop,
       LocalScreenScroll provides scroll,
@@ -2141,15 +2359,18 @@ private fun ScreenChromeLayers(
         Box(
           Modifier.fillMaxWidth()
             .onFocusChanged { typingInBottomToolbar = it.hasFocus }
-            // The room under the bar is the largest of the system's, the keyboard's (while it follows) and the app's own bar under the
-            // screen (`outer.bottom`): one continuous value, so the bar rides the keyboard down to the foot of the tab bar and stops
-            // there, instead of dropping through the tab bar when the keyboard leaves and jumping back above it.
-            .then(if (bottomToolbarFoot == ChromeFoot.bleed) Modifier else Modifier.windowInsetsPadding(bottomToolbarInsets.union(WindowInsets(bottom = outer.bottom))))
+            // The room under the bar is the largest of the system's, the keyboard's (while it follows) and the app's own toolbar under the
+            // screen (the room in scope's foot, read as it is laid out: it follows the toolbar's fold and morph in the same frame): one
+            // continuous value, so the bar rides the keyboard down to the foot of the tab bar and stops there, instead of dropping through
+            // the tab bar when the keyboard leaves and jumping back above it.
+            .then(if (bottomToolbarFoot == ChromeFoot.bleed) Modifier else Modifier.windowInsetsPadding(bottomToolbarInsets).footPadding {
+              (outer.footPx(this) - bottomToolbarInsets.getBottom(this)).coerceAtLeast(0)
+            })
             // Riding the keyboard, a gap of its own (Apple's and ChatGPT's composers do not touch it): it grows from nothing as the
             // keyboard rises past the app's bar and shrinks to nothing as it goes back, with no step when it leaves.
             .then(if (keyboardPolicy == BottomToolbarKeyboard.follow) Modifier.layout { measurable, constraints ->
               val placeable = measurable.measure(constraints)
-              val floor = outer.bottom.roundToPx()
+              val floor = outer.footPx(this)
               val room = (ime.getBottom(this) - floor).coerceAtLeast(0)
               val extra = minOf(bottomToolbarKeyboardGap.toFloat().dp.roundToPx(), room)
               layout(placeable.width, placeable.height + extra) { placeable.placeRelative(0, 0) }

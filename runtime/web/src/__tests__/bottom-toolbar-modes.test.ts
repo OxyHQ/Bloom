@@ -1,0 +1,480 @@
+/** @jest-environment jsdom */
+// The bottom toolbar's modes on the DOM (`docs/toolbar-contract.md` §10): one toolbar for the app, built once, that morphs as the screen in front
+// asks (`.bottomToolbar(mode)`): `.tabs`, `.overlay`, `.search(…)`, `.reply(…)`, `.hidden`, and a full-screen presentation hides it. jsdom lays
+// nothing out: the elements, their attributes and the rules `nodes.css` gives them are what is asserted here; the geometry and the motion are
+// measured in a real browser.
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  $r,
+  $signal,
+  BottomBar,
+  BottomSheet,
+  Button,
+  barTab,
+  coverBottomToolbar,
+  installRoutes,
+  m$bottomToolbar,
+  m$bottomToolbarMode,
+  m$onSearch,
+  m$sizing,
+  mount,
+  Text,
+  VStack,
+} from '../index';
+import type { BottomToolbarModeValue } from '../bottom-toolbar-mode';
+import type { Getter } from '../reactive';
+import { Gallery, m$fullScreenCover } from '../gallery';
+import { navigationRoot } from '../navigator';
+import { m$sheet } from '../sheet';
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Until `ready` holds (the press reaches the app a frame later, which a loaded machine delays), at most 2 s. */
+async function until(ready: () => boolean): Promise<void> {
+  for (let waited = 0; !ready() && waited < 2000; waited += 20) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+// One line, and no padding inside parentheses: the rules as written, whatever Biome's line breaks.
+const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8')
+  .replace(/\s+/g, ' ')
+  .replace(/\( /g, '(')
+  .replace(/ \)/g, ')');
+
+const tabs = [
+  { route: { kind: 'home' }, title: 'Home', icon: 'home' },
+  { route: { kind: 'chat' }, title: 'Chat', icon: 'chat' },
+];
+
+beforeAll(() => {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({
+      matches: query.includes('reduce'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
+  });
+});
+
+beforeEach(() => {
+  installRoutes(
+    {
+      root: 'home',
+      routes: { home: [], chat: [], detail: [] },
+      tabs: [
+        { case: 'home', title: 'Home', icon: 'home' },
+        { case: 'chat', title: 'Chat', icon: 'chat' },
+      ],
+    },
+    { home: ['M1 1', 'M2 2'], chat: ['M3 3'], image: ['M4 4'] },
+  );
+  history.replaceState(null, '', '/');
+  document.body.innerHTML = '';
+});
+
+const bar = () => document.querySelector<HTMLElement>('.bl-bottom-bar')!;
+const layer = (name: string) => bar().querySelector<HTMLElement>(`.bl-bottom-island > ${name}`);
+const companion = (kind: string) =>
+  bar().querySelector<HTMLElement>(`.bl-bottom-companion-layer[data-for="${kind}"]`);
+
+/** A reply mode as the compiler builds `BottomToolbarMode.reply(…)` and its builders. */
+function reply(
+  text: () => string,
+  onText: (words: string) => void,
+  extra: Partial<BottomToolbarModeValue> = {},
+): Getter<BottomToolbarModeValue> {
+  return $r(() => ({ kind: 'reply', prompt: 'Reply to @nate', text: text(), onText, ...extra }));
+}
+
+describe('one toolbar', () => {
+  it('morphs the same element between modes: never mounted again', async () => {
+    const [draft, setDraft] = $signal('');
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, (route: string) =>
+          route === 'chat'
+            ? m$bottomToolbarMode(VStack(Text('chat')), reply(draft, setDraft))
+            : VStack(Text(route)),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    const one = bar();
+    const island = one.querySelector('.bl-bottom-island');
+    const rail = layer('.bl-bottom-tabs');
+    expect(one.dataset.mode).toBe('tabs');
+    expect(rail?.hasAttribute('data-shown')).toBe(true);
+    document.querySelectorAll<HTMLElement>('.bl-bottom-tab')[1]?.click();
+    await until(() => one.dataset.mode === 'reply');
+    expect(bar()).toBe(one);
+    expect(one.querySelector('.bl-bottom-island')).toBe(island);
+    expect(one.dataset.mode).toBe('reply');
+    // The tabs are still the island's layer, faded out and out of reach; the reply is the layer shown.
+    expect(layer('.bl-bottom-tabs')).toBe(rail);
+    expect(rail?.hasAttribute('data-shown')).toBe(false);
+    expect(rail?.inert).toBe(true);
+    expect(layer('.bl-bottom-reply')?.hasAttribute('data-shown')).toBe(true);
+    dispose();
+  });
+
+  it('paints a screen that opens in `.reply` as the pill in its first frame, never the tabs first', () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, (route: string) =>
+          m$bottomToolbarMode(
+            VStack(Text(route)),
+            reply(
+              () => '',
+              () => {},
+            ),
+          ),
+        )) as never,
+      document.body,
+    );
+    // No frame, no microtask: what the first paint shows.
+    expect(bar().dataset.mode).toBe('reply');
+    expect(bar().dataset.shape).toBe('reply');
+    expect(layer('.bl-bottom-reply')?.hasAttribute('data-shown')).toBe(true);
+    expect(layer('.bl-bottom-tabs')?.hasAttribute('data-shown')).toBe(false);
+    dispose();
+  });
+
+  it('is followed by a bar the app draws itself, through the channel the stack publishes', async () => {
+    const dispose = mount(
+      (() =>
+        VStack(
+          navigationRoot([], [], undefined, () =>
+            m$bottomToolbarMode(VStack(Text('reel')), { kind: 'overlay' }),
+          ),
+          BottomBar(barTab('Home', 'home', 'M0 0')),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('overlay');
+    dispose();
+  });
+});
+
+describe('the reply composer', () => {
+  it('at rest, focused, with words (Send) and empty again (no Send)', async () => {
+    const [draft, setDraft] = $signal('');
+    const sent = jest.fn();
+    const expanded = jest.fn();
+    const pick = jest.fn();
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, () =>
+          m$bottomToolbarMode(
+            VStack(Text('post')),
+            reply(draft, setDraft, {
+              picture: { name: 'Nate' },
+              actions: [{ icon: 'image', label: 'Gallery', press: pick }],
+              expand: expanded,
+              submit: sent,
+            }),
+          ),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    const pill = layer('.bl-bottom-reply')!;
+    const field = pill.querySelector<HTMLTextAreaElement>('textarea')!;
+    // At rest: the reader's avatar, the placeholder, the actions and Expand; the companion slot is empty.
+    expect(pill.querySelector('.bl-bottom-reply-avatar .bl-avatar')).not.toBeNull();
+    expect(field.placeholder).toBe('Reply to @nate');
+    const gallery = pill.querySelector<HTMLElement>('.bl-bottom-reply-actions > .bl-button')!;
+    expect(gallery.getAttribute('aria-label')).toBe('Gallery');
+    expect(gallery.querySelector('path')?.getAttribute('d')).toBe('M4 4');
+    gallery.click();
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(pill.querySelector<HTMLElement>('.bl-bottom-reply-expand')?.hidden).toBe(false);
+    expect(bar().dataset.companion).toBe('none');
+    expect(companion('reply')?.hasAttribute('data-shown')).toBe(false);
+    // Focused: in place, the bar says so (the avatar goes, the island rides the keyboard: `nodes.css`).
+    field.focus();
+    expect(bar().hasAttribute('data-focused')).toBe(true);
+    // With words: the screen has them, the actions give way (`data-words`) and Send comes in the companion slot.
+    field.value = 'Nice';
+    field.dispatchEvent(new Event('input'));
+    await settle();
+    expect(draft()).toBe('Nice');
+    expect(bar().hasAttribute('data-words')).toBe(true);
+    expect(bar().dataset.companion).toBe('reply');
+    const send = companion('reply')!;
+    expect(send.hasAttribute('data-shown')).toBe(true);
+    expect(companion('tabs')?.hasAttribute('data-shown')).toBe(false);
+    send.querySelector<HTMLElement>('.bl-bottom-send')!.click();
+    expect(sent).toHaveBeenCalledWith('Nice');
+    pill.querySelector<HTMLElement>('.bl-bottom-reply-expand')!.click();
+    expect(expanded).toHaveBeenCalledWith('Nice');
+    // Empty again (the screen cleared its draft): Send goes.
+    setDraft('');
+    await settle();
+    expect(field.value).toBe('');
+    expect(bar().hasAttribute('data-words')).toBe(false);
+    expect(bar().dataset.companion).toBe('none');
+    expect(send.hasAttribute('data-shown')).toBe(false);
+    expect(send.inert).toBe(true);
+    field.blur();
+    expect(bar().hasAttribute('data-focused')).toBe(false);
+    dispose();
+  });
+
+  it('is drawn as §10 measures it: a 48 pill 8 from the sides and 22 above the gesture area, growing to 4 lines, riding the keyboard 12 above it', () => {
+    expect(css).toMatch(
+      /\.bl-bottom-bar:is\(\[data-shape="search"\], \[data-shape="reply"\]\) > \.bl-bottom-dock \{ align-items: flex-end; gap: 8px; padding: 0 8px calc\(22px \+ env\(safe-area-inset-bottom, 0px\)\); \}/,
+    );
+    expect(css).toMatch(
+      /\.bl-bottom-bar:is\(\[data-shape="search"\], \[data-shape="reply"\]\) \.bl-bottom-island \{ --bl-island-basis: 100%; --bl-island-height: 48px; --bl-island-radius: 24px;/,
+    );
+    expect(css).toMatch(
+      /\.bl-bottom-bar\[data-shape="reply"\] \.bl-bottom-island \{ --bl-island-height: auto; min-block-size: 48px; \}/,
+    );
+    expect(css).toMatch(
+      /\.bl-bottom-reply-field \{[^}]*field-sizing: content;[^}]*max-block-size: calc\(22px \* 4\);/,
+    );
+    expect(css).toMatch(/\.bl-bottom-reply-avatar \{[^}]*inline-size: 24px; block-size: 24px;/);
+    expect(css).toMatch(
+      /\.bl-bottom-search-field, \.bl-bottom-reply \{[^}]*padding-inline: 12px 4px;/,
+    );
+    expect(css).toMatch(
+      /\.bl-bottom-companion :is\(\.bl-bottom-send, \.bl-bottom-close\) \{ inline-size: 48px; block-size: 48px;/,
+    );
+    expect(css).toMatch(
+      /\.bl-bottom-bar\[data-focused\]:is\(\[data-shape="search"\], \[data-shape="reply"\]\) > \.bl-bottom-dock \{ translate: 0 calc\(-1 \* max\(0px, var\(--bl-keyboard-inset, 0px\) \+ 12px - 22px - env\(safe-area-inset-bottom, 0px\)\)\);/,
+    );
+  });
+});
+
+describe('the companion slot', () => {
+  it('holds the tabs’ search in `.tabs`, the close in `.search`, and the close goes back to the mode under it', async () => {
+    const [query, setQuery] = $signal('');
+    const [searching, setSearching] = $signal(false);
+    const searched = jest.fn();
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, () =>
+          m$bottomToolbarMode(
+            VStack(Text('explore')),
+            $r(
+              (): BottomToolbarModeValue =>
+                searching()
+                  ? {
+                      kind: 'search',
+                      prompt: 'Search',
+                      text: query(),
+                      onText: setQuery,
+                      submit: searched,
+                    }
+                  : { kind: 'tabs' },
+            ),
+          ),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    m$onSearch(bar() as never, () => setSearching(true), 'Search');
+    expect(bar().dataset.companion).toBe('tabs');
+    companion('tabs')!.querySelector<HTMLElement>('.bl-bottom-search-button')!.click();
+    await settle();
+    expect(bar().dataset.mode).toBe('search');
+    expect(bar().dataset.companion).toBe('search');
+    expect(companion('tabs')?.hasAttribute('data-shown')).toBe(false);
+    const input = layer('.bl-bottom-search-field')!.querySelector('input')!;
+    expect(document.activeElement).toBe(input);
+    input.value = 'bloom';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(searched).toHaveBeenCalledWith('bloom');
+    // ×: the words go and the toolbar is the mode under the search (the tabs), though the screen still asks for it.
+    companion('search')!.querySelector<HTMLElement>('.bl-bottom-close')!.click();
+    await settle();
+    expect(query()).toBe('');
+    expect(bar().dataset.mode).toBe('tabs');
+    expect(bar().dataset.companion).toBe('tabs');
+    // Once the screen asks for something else, its search opens again when it asks.
+    setSearching(false);
+    await settle();
+    setSearching(true);
+    await settle();
+    expect(bar().dataset.mode).toBe('search');
+    dispose();
+  });
+});
+
+describe('the modes that take the toolbar away', () => {
+  it('`.hidden`: the bar takes no room and is out of reach; its dock slides down and fades on the bar’s motion', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, () =>
+          m$bottomToolbarMode(VStack(Text('camera')), { kind: 'hidden' }),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('hidden');
+    expect(bar().inert).toBe(true);
+    expect(css).toMatch(
+      /\.bl-bottom-bar:is\(\[data-mode="overlay"\], \[data-mode="hidden"\]\) \{ block-size: 0; \}/,
+    );
+    expect(css).toMatch(
+      /\.bl-bottom-bar\[data-mode="hidden"\] > \.bl-bottom-dock \{ translate: 0 100%; visibility: hidden;/,
+    );
+    expect(css).toMatch(
+      /\.bl-bottom-bar \{[^}]*transition: block-size 250ms cubic-bezier\(0\.2, 0\.8, 0\.2, 1\);/,
+    );
+    dispose();
+  });
+
+  it('a full-screen presentation hides it while it is up: a Gallery, a sheet sized `.fullScreen`', async () => {
+    const dispose = mount(
+      (() => navigationRoot(tabs, [], undefined, () => VStack(Text('feed')))) as never,
+      document.body,
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('tabs');
+    // Any presentation that covers the window.
+    const uncover = coverBottomToolbar();
+    await settle();
+    expect(bar().dataset.mode).toBe('hidden');
+    uncover();
+    uncover();
+    await settle();
+    expect(bar().dataset.mode).toBe('tabs');
+
+    // The stories viewer: a `BottomSheet` sized `.fullScreen`.
+    const [story, setStory] = $signal(true);
+    const sheetHost = document.body.appendChild(document.createElement('div'));
+    const closeSheet = mount(
+      () =>
+        m$sheet(
+          Button(Text('Open')),
+          story,
+          (() => m$sizing(BottomSheet(Text('Story')), 'full-screen')) as never,
+          $r(() => ({ onDismiss: () => setStory(false) })),
+        ),
+      sheetHost,
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('hidden');
+    setStory(false);
+    await settle();
+    expect(bar().dataset.mode).toBe('tabs');
+    closeSheet();
+
+    // `.fullScreenCover($open, Gallery(items))`.
+    const [open, setOpen] = $signal(true);
+    const galleryHost = document.body.appendChild(document.createElement('div'));
+    const closeGallery = mount(
+      () =>
+        m$fullScreenCover(
+          Button(Text('Open')),
+          [open, setOpen] as const,
+          Gallery([{ uri: 'https://example.test/a.jpg' }]),
+        ),
+      galleryHost,
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('hidden');
+    setOpen(false);
+    await settle();
+    expect(bar().dataset.mode).toBe('tabs');
+    closeGallery();
+    dispose();
+  });
+
+  it('a screen’s own bar takes the tabs’ place, and `{ tabs: true }` keeps them under it', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, (route: string) =>
+          route === 'chat'
+            ? m$bottomToolbar(VStack(Text('chat')), Text('composer'), { tabs: true })
+            : m$bottomToolbar(VStack(Text(route)), Text('publish')),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('hidden');
+    // A panel's bar (the shell's footer) asks nothing of the toolbar.
+    const panel = mount(
+      () => m$bottomToolbar(VStack(Text('shell')), Text('sign in'), { scope: 'panel' }),
+      document.body.appendChild(document.createElement('div')),
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('hidden');
+    panel();
+    dispose();
+  });
+});
+
+describe('the page under it', () => {
+  it('`.overlay`: the page is full-bleed and folding never resizes it; in `.tabs` a full-height page follows the live inset', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, () =>
+          m$bottomToolbarMode(VStack(Text('reel')), { kind: 'overlay' }),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    // The overlay folds as the tabs do; the bar's room is 0 whether it is folded or not (`block-size: 0` for the mode, whatever `data-minimized`).
+    expect(bar().dataset.mode).toBe('overlay');
+    expect(layer('.bl-bottom-tabs')?.hasAttribute('data-shown')).toBe(true);
+    const scroll = (y: number) => {
+      Object.defineProperty(document.documentElement, 'scrollTop', {
+        value: y,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event('scroll'));
+    };
+    scroll(0);
+    scroll(300);
+    expect(bar().hasAttribute('data-minimized')).toBe(true);
+    expect(css).not.toMatch(
+      /\.bl-bottom-bar\[data-minimized\][^{,]*\{[^}]*(?<![-\w])block-size: 0/,
+    );
+    // The pages of a paging list (a reel's) and the composer over the tabs stand on the live inset, nothing measured in script.
+    expect(css).toMatch(
+      /--bl-page: calc\(var\(--bl-page-room, 100dvh\) - var\(--bl-page-top\) - var\(--bl-chrome-bottom, var\(--bl-frame-bottom, 0px\)\) - var\(--bl-bottom-bar-inset, 0px\)\);/,
+    );
+    expect(css).toMatch(
+      /\.bl-navigation-tabs:not\(\.bl-tabs-bare\) \.bl-screen-bottom-toolbar \{ inset-block-end: calc\(var\(--bl-frame-bottom, 0px\) \+ var\(--bl-bottom-bar-inset, 0px\)\); \}/,
+    );
+    scroll(0);
+    dispose();
+  });
+
+  it('folds only as tabs: a field mode is the island open', async () => {
+    const [mode, setMode] = $signal<BottomToolbarModeValue>({ kind: 'tabs' });
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, () =>
+          m$bottomToolbarMode(VStack(Text('a')), mode),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    const scroll = (y: number) => {
+      Object.defineProperty(document.documentElement, 'scrollTop', {
+        value: y,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event('scroll'));
+    };
+    scroll(0);
+    scroll(300);
+    expect(bar().hasAttribute('data-minimized')).toBe(true);
+    setMode({ kind: 'reply', prompt: 'Reply' });
+    await settle();
+    expect(bar().hasAttribute('data-minimized')).toBe(false);
+    scroll(600);
+    expect(bar().hasAttribute('data-minimized')).toBe(false);
+    scroll(0);
+    dispose();
+  });
+});

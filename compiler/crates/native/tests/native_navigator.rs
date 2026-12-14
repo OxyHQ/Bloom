@@ -83,13 +83,14 @@ fn a_screen_away_from_the_root_goes_over_it() {
 #[test]
 fn the_tab_bar_folds_on_scroll() {
     let n = runtime("Navigation.kt");
-    assert!(n.contains("val fold = remember(density) { BarFold(density) }"));
+    // The fold is the stack's (`TabsChrome`): the pages scroll it, the one toolbar reads it.
+    assert!(n.contains("  val fold = BarFold(density)\n"));
     assert!(n.contains("LaunchedEffect(nav.selected) { fold.open() }"));
     // The fold reads the tab pages' scroll first; a leading page's swipe that goes nowhere is stopped after it (`stopAtLead`, 65e5ce768).
     assert!(n.contains(
         "Box(Modifier.fillMaxSize().nestedScroll(fold).nestedScroll(stopAtLead).then(freshGesture)) {"
     ));
-    assert!(n.contains("folded = fold.folded,"));
+    assert!(n.contains("folded = chrome.fold.folded,"));
     let c = runtime("Chrome.kt");
     assert!(c.contains("class BarFold(private val density: Float) : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {"));
     assert!(c.contains("const val TOP_ZONE = 24f"));
@@ -97,10 +98,11 @@ fn the_tab_bar_folds_on_scroll() {
     assert!(c.contains(
         "tween<Float>(250, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))"
     ));
-    // The capsule 62 to 44, 68 narrower, the pill 54 to 35; the action fades, shrinks to 0.85 and gives back its room.
+    // The capsule 62 to 44, 68 narrower, the pill 54 to 35; the action (the companion) fades, shrinks to 0.85 and gives back its room.
     assert!(c.contains("val foldedBarHeight = 44.dp"));
     assert!(c.contains("val foldNarrower = 68.dp"));
     assert!(c.contains("val foldedHighlight = 35.dp"));
-    assert!(c.contains("val scale = 1f - 0.15f * fold"));
-    assert!(c.contains("layout((placeable.width * (1f - fold)).roundToInt(), placeable.height)"));
+    assert!(c.contains("val scale = 0.85f + 0.15f * shown"));
+    assert!(c.contains("val room = companion.roundToPx()") && c.contains("layout(room, h) {"));
+    assert!(c.contains("companionRoom(face, send, (if (away) 0.dp else tabsRoom).value).dp"));
 }

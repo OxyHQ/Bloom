@@ -20,6 +20,7 @@
 // `Gallery(items)` itself draws nothing: it is what the cover presents (a template, as `BottomSheet` is what `.sheet` does).
 
 import { BACKDROP_IN_MS, BACKDROP_OUT_MS, Backdrop, backdropOpacity } from './backdrop';
+import { coverBottomToolbar } from './bottom-toolbar-mode';
 import { bind, el, type Node } from './core';
 import {
   GlyphMetaFbArrowleft,
@@ -722,9 +723,12 @@ function present(
   // ---- Open and close ---------------------------------------------------------------------------------------------
   const layer: Layer = { root, panel: root, dismiss: () => dismiss(), children: new Set() };
   let gone = false;
+  // A full-screen presentation: the app's bottom toolbar goes while it is up and comes back as it closes (`docs/toolbar-contract.md` §10).
+  const uncover = coverBottomToolbar();
   const teardown = () => {
     if (gone) return;
     gone = true;
+    uncover();
     stop();
     stopFade();
     window.removeEventListener('resize', onResize);
@@ -739,6 +743,7 @@ function present(
   function dismiss() {
     if (dismissing || gone) return;
     dismissing = true;
+    uncover();
     settled = false;
     root.classList.remove('bl-gallery-settled');
     resetZoom();

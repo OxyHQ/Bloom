@@ -1,7 +1,7 @@
 // Universal modifiers the screens of Gemies and Mention write that BloomUI's first SwiftUI pass did not have: accessibility (`.hint`,
 // `.accessibilityState`), layout (`.alignSelf`, `.hidden`, `.clipped`, `.safeAreaPadding`, `.onLayout`, `.underlay`, `.cutout`), paint
 // (`.ring`, `.glyphBadge`), motion (`.animation`, `.keyframes`) and the screen's chrome on the system navigation bar (`.subtitle`,
-// `.backLabel`, `.onBack`, `.navigationBarBackButtonHidden`, `.topToolbarPlacement`, `.replacesBottomBar`).
+// `.backLabel`, `.onBack`, `.navigationBarBackButtonHidden`, `.topToolbarPlacement`).
 #if canImport(SwiftUI)
 import SwiftUI
 import Bloom
@@ -334,21 +334,6 @@ extension View {
     self
     #endif
   }
-
-  /// `.replacesBottomBar()`: the screen takes the tab bar's place (a conversation's composer), so the bar is not drawn under it.
-  @ViewBuilder public func bloomReplacesBottomBar(_ replaces: Bool = true) -> some View {
-    #if os(iOS)
-    toolbar(replaces ? .hidden : .automatic, for: .tabBar).preference(key: BloomReplacesBottomBarKey.self, value: replaces)
-    #else
-    self
-    #endif
-  }
-}
-
-/// Whether the screen in front replaces the bottom bar (the navigator's own tab bar reads it).
-public struct BloomReplacesBottomBarKey: PreferenceKey {
-  public static let defaultValue = false
-  public static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 private struct OwnBack: ViewModifier {

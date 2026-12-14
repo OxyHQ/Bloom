@@ -1,0 +1,50 @@
+// `.bottomToolbar(mode)`: what a screen asks of the app's one bottom toolbar (docs/toolbar-contract.md §10), and a screen's own bar in
+// the tabs' place (`{ tabs: true }` keeps the tabs under it).
+public struct ThreadScreen: View {
+  @State private var draft = ""
+  @State private var sent = 0
+
+  var body: some View {
+    ScrollView { Text("A post") }
+      .bottomToolbar(
+        BottomToolbarMode.reply("Reply to @nate", text: draft, onText: { words in draft = words })
+          .action("image", "Gallery") { sent += 0 }
+          .action("gif", "GIF") { sent += 0 }
+          .onExpand { words in draft = words }
+          .onSubmit { _ in sent += 1 }
+      )
+  }
+}
+
+public struct SearchScreen: View {
+  @State private var query = ""
+
+  var body: some View {
+    ScrollView { Text("Results") }
+      .bottomToolbar(BottomToolbarMode.search("Search posts", text: query, onText: { words in query = words }))
+  }
+}
+
+public struct ReelScreen: View {
+  let immersive: Bool
+
+  var body: some View {
+    Text("Reel").bottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.overlay)
+  }
+}
+
+public struct ChatScreen: View {
+  @State private var draft = ""
+
+  var body: some View {
+    ScrollView { Text("Messages") }
+      .bottomToolbar(Text(draft), { placement: "overlay", tabs: true })
+  }
+}
+
+public struct ComposeScreen: View {
+  var body: some View {
+    ScrollView { Text("Draft") }
+      .bottomToolbar(Text("Publish"), { placement: "inset" })
+  }
+}

@@ -25,8 +25,7 @@ public struct App: View {
       onSelect: { id in chosen = id }
     })
     .title("Chosen \(chosen)")
-    .bottomToolbar { ChatComposer($draft, { placeholder: "Ask me", onSend: { _ in } }) }
-    .replacesBottomBar(false)
+    .bottomToolbar(ChatComposer($draft, { placeholder: "Ask me", onSend: { _ in } }), { tabs: true })
     .frame(maxWidth: .full, maxHeight: .full)
     .background(.background)
   }

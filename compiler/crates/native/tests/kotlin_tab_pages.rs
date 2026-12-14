@@ -37,8 +37,10 @@ fn the_tab_pages_are_a_pager_that_keeps_each_page() {
     // A page settled on is the tab chosen, and a tab chosen slides there.
     assert!(pages.contains("pager.settledPage") && pages.contains("nav.push(route)"), "{pages}");
     assert!(pages.contains("pager.animateScrollToPage(target)"), "{pages}");
-    // The bar's plate follows the pages while a finger moves them.
-    assert!(pages.contains("tracking = {"), "{pages}");
+    // The bar's plate follows the pages while a finger moves them (the stack's one toolbar reads the pager the pages hand it).
+    assert!(pages.contains("chrome.pager = pager"), "{pages}");
+    let toolbar = function(&navigation, "private fun <T : Any> StackToolbar(");
+    assert!(toolbar.contains("tracking = {"), "{toolbar}");
 }
 
 #[test]
@@ -83,13 +85,18 @@ fn a_leading_page_is_the_pagers_first_and_opens_only_at_rest() {
     );
     // Its leftover swipe stops there: the shell's drawer (its menu button's) never takes it.
     assert!(pages.contains(".nestedScroll(fold).nestedScroll(stopAtLead)"), "{pages}");
-    // No bar over it; the bar fades with the first tab while it is uncovered.
-    assert!(pages.contains("val barShown = !restingOnLead"), "{pages}");
+    // No bar over it (the stack's toolbar hides there); the bar fades with the first tab while it is uncovered.
+    assert!(pages.contains("chrome.restingOnLead = restingOnLead"), "{pages}");
+    let toolbar = function(&navigation, "private fun <T : Any> StackToolbar(");
+    assert!(
+        toolbar.contains("if (chrome.restingOnLead) BottomToolbarMode__hidden else host.mode()"),
+        "{toolbar}"
+    );
     assert!(navigation.contains("fun firstTabShown(position: Float, lead: Int): Float = if (lead == 0) 1f else position.coerceIn(0f, 1f)"), "{navigation}");
     // The bar's plate counts the tabs, not the leading page.
     assert!(
-        pages.contains("BarPlate.at(pager.currentPage + pager.currentPageOffsetFraction, lead, paged.size)"),
-        "{pages}"
+        toolbar.contains("BarPlate.at(moving.currentPage + moving.currentPageOffsetFraction, chrome.lead, chrome.paged.size)"),
+        "{toolbar}"
     );
     assert!(
         runtime("PagerGestures.kt").contains("val at = (position - lead).coerceIn(0f, (tabs - 1).toFloat())")

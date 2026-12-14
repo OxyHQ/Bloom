@@ -83,8 +83,8 @@ test('the glass bar labels each tab and folds as the page scrolls down, the acti
     'Home',
     'Clips',
   ]);
-  expect(glass.querySelector('.bl-bottom-tabs')?.classList.contains('bl-glass')).toBe(true);
-  expect(bare.querySelector('.bl-bottom-tabs')?.classList.contains('bl-glass')).toBe(false);
+  expect(glass.querySelector('.bl-bottom-island')?.classList.contains('bl-glass')).toBe(true);
+  expect(bare.querySelector('.bl-bottom-island')?.classList.contains('bl-glass')).toBe(false);
   const scroll = (y: number) => {
     Object.defineProperty(document.documentElement, 'scrollTop', { value: y, configurable: true });
     document.dispatchEvent(new Event('scroll'));
@@ -103,7 +103,7 @@ test('the glass bar labels each tab and folds as the page scrolls down, the acti
   bare.remove();
 });
 
-test('the bar says the room it keeps at the page’s foot as it changes, and takes it back when it leaves the page', () => {
+test('the bar says the room it takes at the page’s foot as it changes (`--bl-bottom-bar-inset`), and takes it back when it leaves the page', () => {
   const real = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
   let report: ((entries: { borderBoxSize: { blockSize: number }[] }[]) => void) | undefined;
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
@@ -118,13 +118,16 @@ test('the bar says the room it keeps at the page’s foot as it changes, and tak
   const bar = BottomBar(barTab('Home', 'home', 'M0 0'));
   document.body.appendChild(bar);
   report?.([{ borderBoxSize: [{ blockSize: 78 }] }]);
-  expect(root.getPropertyValue('--bl-bottom-bar')).toBe('78px');
-  // Hidden (a wide window's shell): no room.
+  expect(root.getPropertyValue('--bl-bottom-bar-inset')).toBe('78px');
+  // Folding: the room as drawn, frame by frame.
+  report?.([{ borderBoxSize: [{ blockSize: 60 }] }]);
+  expect(root.getPropertyValue('--bl-bottom-bar-inset')).toBe('60px');
+  // `.overlay`, `.hidden`, a wide window's shell: no room.
   report?.([{ borderBoxSize: [{ blockSize: 0 }] }]);
-  expect(root.getPropertyValue('--bl-bottom-bar')).toBe('0px');
+  expect(root.getPropertyValue('--bl-bottom-bar-inset')).toBe('0px');
   bar.remove();
   report?.([{ borderBoxSize: [{ blockSize: 0 }] }]);
-  expect(root.getPropertyValue('--bl-bottom-bar')).toBe('');
+  expect(root.getPropertyValue('--bl-bottom-bar-inset')).toBe('');
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = real;
 });
 
@@ -360,20 +363,26 @@ test('the selected paint is the bar’s one pill, slid to the tab in front; a ta
   bar.remove();
 });
 
-test('search is the one Button, round on the glass, beside the capsule; the accessory takes its own glass row above the tabs', () => {
+test('search is the one Button, round on the glass, in the companion slot beside the island; the accessory takes its own glass row above it', () => {
   const search = jest.fn();
   const bar = BottomBar(barTab('Home', 'home', 'M0 0'), barTab('Library', 'library', 'M0 1'));
   m$onSearch(bar, search, 'Search music');
   m$accessory(bar, Text('Now playing'));
   document.body.appendChild(bar);
-  const children = [...bar.children].map((e) => e.className.split(' ')[0]);
-  // The accessory first (its own row), then the capsule, search and the action.
-  expect(children).toEqual([
+  const dock = bar.querySelector('.bl-bottom-dock') as HTMLElement;
+  expect([...bar.children]).toEqual([dock]);
+  // The accessory first (its own row), then the island and the companion slot, which holds the tabs' search and action.
+  expect([...dock.children].map((e) => e.className.split(' ')[0])).toEqual([
     'bl-bottom-accessory',
-    'bl-bottom-tabs',
+    'bl-bottom-island',
+    'bl-bottom-companion',
+  ]);
+  const tabsCompanion = bar.querySelector('.bl-bottom-companion-layer[data-for="tabs"]');
+  expect([...(tabsCompanion?.children ?? [])].map((e) => e.className)).toEqual([
     'bl-bottom-search',
     'bl-bottom-action',
   ]);
+  expect(tabsCompanion?.hasAttribute('data-shown')).toBe(true);
   const button = bar.querySelector<HTMLButtonElement>('.bl-bottom-search > button');
   expect(button?.getAttribute('aria-label')).toBe('Search music');
   expect([...(button?.classList ?? [])]).toEqual(

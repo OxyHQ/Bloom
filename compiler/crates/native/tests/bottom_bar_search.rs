@@ -46,16 +46,22 @@ fn search_and_the_accessory_reach_the_runtimes_bottom_bar() {
 
 #[test]
 fn the_runtimes_bar_draws_search_on_the_one_button_and_the_accessory_on_the_glass() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../runtime/android/so/oxy/bloom/ui/Navigation.kt");
-    let navigation = std::fs::read_to_string(path).unwrap();
+    let ui = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android/so/oxy/bloom/ui");
+    let navigation = std::fs::read_to_string(ui.join("Navigation.kt")).unwrap();
     assert!(navigation.contains("  onSearch: (() -> Unit)? = null,"), "BottomBar takes no search");
+    // `BottomBar` is the app's one toolbar where the app places it: search and the accessory are drawn by `FloatingBottomBar`.
     assert!(
-        navigation.contains("          style = ButtonStyle.glass,\n          tint = Tone.neutral,"),
+        navigation
+            .contains("    onSearch = onSearch,\n    searchLabel = searchLabel,\n    accessory = accessory,")
+    );
+    let chrome = std::fs::read_to_string(ui.join("Chrome.kt")).unwrap();
+    let bar = chrome.split("fun FloatingBottomBar(").nth(1).expect("FloatingBottomBar");
+    assert!(
+        bar.contains("          style = ButtonStyle.glass,\n          tint = Tone.neutral,\n          label = searchLabel,"),
         "search is not the glass Button"
     );
     assert!(
-        navigation.contains("          .bloomGlass(GlassValue.regular)"),
+        bar.contains("                .bloomGlass(GlassValue.regular)\n"),
         "the accessory is not on the toolbar's glass"
     );
 }
