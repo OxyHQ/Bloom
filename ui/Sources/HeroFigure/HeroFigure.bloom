@@ -1,0 +1,67 @@
+// A home's hero: one figure, large and centred (a balance, a score, a count), the caption above it that says what it is ("Personal ·
+// EUR"), and one action under it on the toolbar's glass ("Accounts"), over a gradient from the theme's primary into the page. What
+// the figure is and how it is formatted are the app's (an amount already in its currency); the hero only sets it in its place.
+// The rows under it (page dots, a row of action tiles, a grouped card) are the app's, in the flow after it.
+
+/// The hero's least height: room for the caption, the figure, the action and the air around them.
+public let HERO_FIGURE_HEIGHT: Double = 240.0
+
+public struct HeroFigure: View {
+  /// The figure, formatted ("1.905 €").
+  let figure: String
+  /// What the figure is, above it ("Personal · EUR"); empty draws none.
+  var caption: String = ""
+  /// The action under the figure ("Accounts"); none draws none.
+  var actionLabel: String = ""
+  var onAction: (() -> Void)? = none
+  /// Draws the gradient behind it (the default); `false` leaves the background the page's.
+  var gradient: Bool = true
+
+  var body: some View {
+    // Two layers of one stack, both from its top: the gradient as tall as the hero, the words over it.
+    ZStack {
+      if gradient {
+        LinearGradient(colors: [.primary, .background], startPoint: .top, endPoint: .bottom)
+        .frame(width: .full, height: .full)
+        .accessibilityHidden(true)
+      }
+      HeroWords(figure: figure, caption: caption, actionLabel: actionLabel, onAction: onAction)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// The caption, the figure and the action, centred in the hero's room.
+struct HeroWords: View {
+  let figure: String
+  let caption: String
+  let actionLabel: String
+  let onAction: (() -> Void)?
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .sm) {
+      if !caption.isEmpty {
+        Text(caption)
+        .font("body-2")
+        .weight(.medium)
+        .foreground(.foreground)
+        .lines(1)
+        .textAlign(.center)
+      }
+      Text(figure)
+      .font("display-2")
+      .weight(.bold)
+      .foreground(.foreground)
+      .lines(1)
+      .textAlign(.center)
+      .contentTransition(.numeric)
+      .headingLevel(1)
+      if let act = onAction, !actionLabel.isEmpty {
+        Button(Text(actionLabel)).style(.glass).size(.compact).onPress { act() }
+      }
+    }
+    .padding(.horizontal, .md)
+    .padding(.vertical, .xl)
+    .frame(width: .full, minHeight: HERO_FIGURE_HEIGHT)
+  }
+}
