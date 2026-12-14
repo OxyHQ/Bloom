@@ -20,6 +20,8 @@ on:
       - 'runtime/assets/fonts/**'
       - 'examples/Demo/**'
       - 'examples/NativeBench/**'
+      - 'stdlib/**'
+      - 'compiler/crates/native/scripts/StdViews.bloom'
       - 'scripts/ios-smoke.sh'
       - '.github/workflows/ios-apps.yml'
   pull_request:
@@ -34,6 +36,8 @@ on:
       - 'runtime/assets/fonts/**'
       - 'examples/Demo/**'
       - 'examples/NativeBench/**'
+      - 'stdlib/**'
+      - 'compiler/crates/native/scripts/StdViews.bloom'
       - 'scripts/ios-smoke.sh'
       - '.github/workflows/ios-apps.yml'
   # The apps change in their own repositories: once a day against their heads.
@@ -172,6 +176,21 @@ jobs:
           dir=$(mktemp -d)
           cp -R Bloom/examples/NativeBench "$dir/NativeBench"
           Bloom/scripts/ios-smoke.sh "$dir/NativeBench" "$RUNNER_TEMP/screenshots/nativebench.png" "$SIMULATOR"
+      # Every view of the standard library (compiler/crates/native/scripts/StdViews.bloom, which Android's UI bench compiles and
+      # requires), drawn in the NativeBench: no other app here draws them on iOS. Reported, not required, while iOS work is paused, as
+      # Mention is: SwiftUI does not compile two of them yet (`if let code = QRCode.encode(…)` in a view is coerced to `JSONValue`, and
+      # the iOS runtime has no `WebContent`). Drop `continue-on-error` and `BLOOM_IOS_REPORT` once it builds.
+      - name: The standard library's views
+        continue-on-error: true
+        env:
+          BLOOM_IOS_REPORT: '1'
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d)
+          cp -R Bloom/examples/NativeBench "$dir/StdViews"
+          cp Bloom/compiler/crates/native/scripts/StdViews.bloom "$dir/StdViews/Sources/NativeBench/StdViews.bloom"
+          Bloom/scripts/ios-smoke.sh "$dir/StdViews" "$RUNNER_TEMP/screenshots/stdviews.png" "$SIMULATOR" 2>&1 | tee "$RUNNER_TEMP/stdviews.log"
+          echo "Standard library views: $(grep -m1 'ios-smoke: ' "$RUNNER_TEMP/stdviews.log" | sed 's/^ios-smoke: //')" >>"$GITHUB_STEP_SUMMARY"
       # Gemies builds and launches (ADR 0016): required, as Bloom's own apps are.
       - name: Gemies
         run: |

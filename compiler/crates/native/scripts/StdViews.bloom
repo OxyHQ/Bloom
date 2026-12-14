@@ -1,0 +1,29 @@
+// Every view of the standard library, each in each of its forms, for the native backends' whole-app compiles: Android's UI bench
+// (compile-apps.sh, kotlinc; required) and iOS's NativeBench (.github/workflows/ios-apps.yml, Xcode; reported while iOS work is paused:
+// SwiftUI does not compile `if let code = QRCode.encode(…)` in a view nor `WebContent` yet). A standard library view is emitted only into
+// an app that draws it, and no BloomUI module draws some of them on a native platform: QRCodeView's dots style returned a corner token
+// from a function, which the Kotlin emitter named `Corner.xxs` (no runtime class has it), and every Android app with a QR failed after
+// Bloom#2057 while nothing here compiled it. A view added to the standard library is drawn here. `Island` is NativeBench's own (it needs
+// a module marked `native: .island`).
+
+struct StdViews: View {
+  private let camera = CameraController(facing: .front)
+  private let snapshot = ViewSnapshot()
+
+  var body: some View {
+    VStack {
+      if let code = QRCode.encode("https://bloom.example/app") {
+        QRCodeView(code: code, moduleSize: 4)
+        QRCodeView(code: code, moduleSize: 3, style: .dots)
+        QRCodeView(code: code, moduleSize: 9, style: .dots, fill: .raisedFill)
+      }
+      PerAccount { Text("per account") }
+      CameraPreview(camera: camera).frame(width: "120", height: "160")
+      FileDrop(onDrop: { files in let _ = files.count }) { Text("drop") }
+      SnapshotView(snapshot: snapshot) { Text("snapshot") }
+      Filtered(matrix: ColorMatrix.identity) { Text("filtered") }
+      Placed(layout: MediaLayout(x: 0.4, scale: 1.2)) { Text("placed") }
+      if let page = URL.parse("https://bloom.example") { WebContent(url: page).frame(height: "200") }
+    }
+  }
+}
