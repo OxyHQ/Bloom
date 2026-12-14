@@ -909,7 +909,7 @@ pub fn walk_item<'a>(item: &'a Item, f: &mut dyn FnMut(Node<'a>)) {
     }
 }
 
-fn walk_members<'a>(members: &'a [TypeMember], f: &mut dyn FnMut(Node<'a>)) {
+pub fn walk_members<'a>(members: &'a [TypeMember], f: &mut dyn FnMut(Node<'a>)) {
     for member in members {
         match &member.kind {
             TypeMemberKind::Func(func) => walk_fn(func, f),

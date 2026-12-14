@@ -26,8 +26,8 @@ use bloom_lang::backend::Ty;
 
 use crate::replace_ident;
 use crate::{
-    Decls, Emitted, EnumInfo, ParamInfo, Problem, Program, SourceFile, case_class, escape, is_synthetic,
-    static_name, upper_first,
+    Decls, Emitted, EnumInfo, ParamInfo, Problem, Program, SourceFile, escape, is_synthetic, static_name,
+    upper_first,
 };
 
 const KEYWORDS: &[&str] = &[
@@ -3479,7 +3479,7 @@ impl<'a> Emitter<'a> {
         let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
         let _ = writeln!(out, "@Immutable\n{vis}sealed interface {name}{declared}{supers} {{");
         for v in &e.variants {
-            let class = case_class(&v.name.name);
+            let class = info.class(&v.name.name);
             // `Routable`: the case's path, its name then its values (`/post/42`), as the router's
             // table writes it (`navigation.rs`), or its `@route` pattern (`/@:handle`: a literal prefix and a value).
             // The Optional values at the end that are `none` are left off the path (`/search`, `/clips` for `/clips/:postId/:mediaIndex`).
@@ -3681,6 +3681,13 @@ impl<'a> Emitter<'a> {
     /// first segment is (a literal one, then a literal prefix and a value, then a bare value), fewer values first, then as declared:
     /// a static route wins over a dynamic one, and `/@pepe` is never taken for a static route.
     fn route_table(&mut self, e: &EnumDecl) -> String {
+        let info = self
+            .decls
+            .enums
+            .get(&self.qualified(&e.name.name))
+            .or_else(|| self.decls.enums.get(&e.name.name))
+            .cloned()
+            .unwrap_or_default();
         let mut order: Vec<(u8, usize, usize, &Variant)> = e
             .variants
             .iter()
@@ -3697,7 +3704,7 @@ impl<'a> Emitter<'a> {
             "  override val routeTable: RouteTable? get() = Companion\n\n  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? = route(segments, emptyMap())\n\n    override fun route(segments: List<String>, query: Map<String, String>): Any? {\n",
         );
         for (_, _, _, v) in order {
-            let class = upper_first(&v.name.name);
+            let class = info.class(&v.name.name);
             let n = v.payload.len();
             let (pattern, _) = self.route_pattern(v);
             let labels: Vec<String> = v
@@ -6628,7 +6635,7 @@ impl<'a> Emitter<'a> {
                 ("ok".to_string(), vec!["value".to_string()]),
                 ("err".to_string(), vec!["error".to_string()]),
             ];
-            return Some(("BloomResult".into(), EnumInfo { cases }));
+            return Some(("BloomResult".into(), EnumInfo { cases, ..Default::default() }));
         }
         self.decls.enums.get(&ty).map(|info| (ty, info.clone()))
     }
@@ -6683,7 +6690,7 @@ impl<'a> Emitter<'a> {
                 if !info.has_payload() {
                     return (format!("{ty}.{}", case_ident(&name.name)), String::new());
                 }
-                let class = case_class(&name.name);
+                let class = info.class(&name.name);
                 let fields = info.payload(&name.name).map(|f| f.to_vec()).unwrap_or_default();
                 if fields.is_empty() {
                     return (format!("{ty}.{class}"), String::new());
@@ -13795,10 +13802,41 @@ impl<'a> Emitter<'a> {
                 format!("({held} ?: {other})")
             }
             ExprKind::Name(_) | ExprKind::Field(..) => self.expr(e),
+            _ if let Some((value, closure)) = self.optional_view_map(e) => {
+                let value = wrap_postfix(&self.expr(value));
+                let lambda = self.view_closure(closure, 1);
+                // `{ q -> … }` with the view drawn in it, as the composable the prop holds.
+                let (head, drawn) = lambda.split_once('\n').unwrap_or((&lambda, ""));
+                format!("{value}?.let {head} @Composable {{\n{drawn} }}")
+            }
             _ => {
                 let drawn = self.view_stmt(e, 1, None);
                 format!("(@Composable {{\n{drawn}}})")
             }
+        }
+    }
+
+    /// `quote.map { q in Body(text: q) }`: an Optional's `map` whose closure builds a view, where a view value is wanted (a view
+    /// prop's `View?`): the Optional and the closure.
+    fn optional_view_map<'e>(&self, e: &'e Expr) -> Option<(&'e Expr, &'e Closure)> {
+        let ExprKind::Call(call) = &e.kind else { return None };
+        let ExprKind::Field(value, method) = &call.callee.kind else { return None };
+        if method.name != "map" || !matches!(self.ty_of(value), Some(Ty::Option(_))) {
+            return None;
+        }
+        let closure = match (&call.trailing, call.args.as_slice()) {
+            (Some(c), []) => c.as_ref(),
+            (None, [arg]) if arg.label.is_none() => match &arg.value.kind {
+                ExprKind::Closure(c) => c,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let view = |t: &Ty| matches!(t, Ty::View(_));
+        match self.ty_of(e) {
+            Some(Ty::Option(inner)) if view(inner) => Some((value, closure)),
+            Some(t) if view(t) => Some((value, closure)),
+            _ => None,
         }
     }
 
@@ -13960,14 +13998,15 @@ impl<'a> Emitter<'a> {
                 && matches!(a.value.kind, ExprKind::Call(_))
                 && matches!(self.ty_of(&a.value), Some(Ty::View(_)));
             // A view chosen by a condition or held with a fallback (`context ?? RightBar(…)`, `signedIn ? none : banner`) for a
-            // view prop: each branch the lambda that draws it, or none.
+            // view prop: each branch the lambda that draws it, or none. So is a view an Optional's `map` builds (`trimmed:
+            // quote.map { q in Body(text: q) }`): the lambda that draws it when there is a value, never the drawing (a `Unit?`).
             let chosen_view = !a.spread
                 && matches!(target, Some(Ty::View(_)))
                     | matches!(target, Some(Ty::Option(inner)) if matches!(inner.as_ref(), Ty::View(_)))
-                && matches!(
+                && (matches!(
                     a.value.kind,
                     ExprKind::Ternary(..) | ExprKind::Binary(BinaryOp::Default, ..) | ExprKind::Paren(_)
-                );
+                ) || self.optional_view_map(&a.value).is_some());
             let value = if chosen_view {
                 self.view_value(&a.value)
             } else if built_view {
@@ -14561,7 +14600,7 @@ impl<'a> Emitter<'a> {
             Some(ty) => match self.decls.enums.get(&ty).inspect(|_| {
                 self.implicit_types.insert(ty.clone());
             }) {
-                Some(info) if info.has_payload() => format!("{ty}.{}", case_class(&name.name)),
+                Some(info) if info.has_payload() => format!("{ty}.{}", info.class(&name.name)),
                 Some(_) => format!("{ty}.{}", case_ident(&name.name)),
                 _ => format!("{ty}.{}", kw(&name.name)),
             },
@@ -15381,7 +15420,7 @@ impl<'a> Emitter<'a> {
                 return self.all_cases(n);
             }
             if info.has_payload() {
-                return format!("{n}.{}", case_class(&field.name));
+                return format!("{n}.{}", info.class(&field.name));
             }
         }
         // `summary?.labels.pinned`: Swift's chain stops at the first none, so every member after a
@@ -15753,7 +15792,7 @@ impl<'a> Emitter<'a> {
                 }
                 let (callee, params) = match self.decls.enums.get(&name.name) {
                     Some(info) if info.has_payload() => {
-                        (format!("{}.{}", name.name, case_class(&member.name)), None)
+                        (format!("{}.{}", name.name, info.class(&member.name)), None)
                     }
                     _ => {
                         let nested = format!("{}.{}", name.name, member.name);
@@ -15933,7 +15972,7 @@ impl<'a> Emitter<'a> {
                     && info.has_payload()
                 {
                     let args = self.args_by(None, call);
-                    return format!("{ty}.{}({})", case_class(&method.name), args.join(", "));
+                    return format!("{ty}.{}({})", info.class(&method.name), args.join(", "));
                 }
                 let recv_ty = self.receiver_type(base).unwrap_or_default();
                 let recv_ty = recv_ty.trim_end_matches('?').to_string();

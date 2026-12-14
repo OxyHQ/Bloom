@@ -1,0 +1,34 @@
+// An Optional's `map` to a view for a view prop (`trimmed: quote.map { q in Body(text: q) }`, Inbosh's MailMessage): the lambda that
+// draws the view built from the value, or none (`quote?.let { q -> @Composable { … } }`), never the drawing itself (a `Unit?`).
+public struct Card: View {
+  var content: View? = none
+  var trimmed: View? = none
+
+  var body: some View {
+    VStack {
+      if let c = content {
+        c
+      }
+      if let t = trimmed {
+        t
+      }
+    }
+  }
+}
+
+struct Body: View {
+  let text: String
+
+  var body: some View {
+    Text(text)
+  }
+}
+
+public struct Message: View {
+  let words: String
+  let quote: String?
+
+  var body: some View {
+    Card(content: Body(text: words), trimmed: quote.map { q in Body(text: q) })
+  }
+}
