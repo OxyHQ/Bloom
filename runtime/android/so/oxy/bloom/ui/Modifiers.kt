@@ -1012,9 +1012,28 @@ object Environment {
       return remember(page, scope) {
         {
           // Whether the page was away from its top, known now; the scroll there runs on.
-          val away = page != null && !page.atTop()
+          val away = page != null && page.top && !page.atTop()
           if (away) scope.launch { page!!.toTop() }
           away
+        }
+      }
+    }
+
+  /**
+   * `@Environment(\.scrollTo)`: the sibling of [scrollToTop]: the list of the screen the view is in that holds the row `id` taken to that row
+   * ([TabScrollTargets.toRow]), animated (at once with the system's animations off), drawn yet or not. It says whether a list holds that row now;
+   * `false`: none does (outside a stack's screen, or its rows have not arrived), nothing moves and nothing is kept for later.
+   */
+  val scrollTo: (String) -> Boolean
+    @androidx.compose.runtime.Composable get() {
+      val page = LocalTabScroll.current
+      val scope = androidx.compose.runtime.rememberCoroutineScope()
+      return remember(page, scope) {
+        { id ->
+          // Whether a list holds the row, known now; the scroll there runs on.
+          val list = page?.holding(id)
+          if (list != null) scope.launch { list.toRow(id) }
+          list != null
         }
       }
     }

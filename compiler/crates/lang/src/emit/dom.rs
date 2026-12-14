@@ -1602,6 +1602,12 @@ impl Emitter<'_> {
                         let action = self.dom_import("scrollToTopAction");
                         self.push_stmt(Frag::at(state.span, format!("const {name} = {action}();")));
                     }
+                    // `@Environment(\.scrollTo)`: its sibling (`scrollToAction`), read where the view is built for the same reason; called
+                    // `scrollTo(id)`, it takes the screen's list that holds the row `id` to it.
+                    StateAttr::Env if self.scroll_to(state) => {
+                        let action = self.dom_import("scrollToAction");
+                        self.push_stmt(Frag::at(state.span, format!("const {name} = {action}();")));
+                    }
                     // `@Environment(\.safeAreaInsets)` and `\.contentInsets`: the runtime's getters of
                     // the std's `EdgeInsets`, the device's safe area (and the screen's chrome around
                     // the view), as the React path reads them with hooks.

@@ -4066,7 +4066,7 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
-    /// `buttonStyle`, `isInButtonGroup`, `locale`, `pathname`, `scrollToTop`, `safeAreaInsets`, `contentInsets`, `screensaver`, `accessibilityReduceMotion`), or the environment key named `k` in scope (an
+    /// `buttonStyle`, `isInButtonGroup`, `locale`, `pathname`, `scrollToTop`, `scrollTo`, `safeAreaInsets`, `contentInsets`, `screensaver`, `accessibilityReduceMotion`), or the environment key named `k` in scope (an
     /// app's own value).
     /// The type of the value an environment key in scope holds: a key of this file, the type of its
     /// default; another module's, its TS type's.
@@ -4107,6 +4107,31 @@ impl<'o> Checker<'o> {
             // so a control does one thing away from the top and another at it, as the tab does.
             "scrollToTop" => Some(Ty::Fn(Rc::new(FnTy {
                 params: Vec::new(),
+                ret: Ty::Bool,
+                is_async: false,
+                generics: 0,
+                ts: false,
+                options: false,
+                throws: false,
+                bounds: Vec::new(),
+                shapes: Vec::new(),
+                ret_null: false,
+            }))),
+            // The same request's sibling: `scrollTo(id)` takes the list of the screen the view is in that holds the row `id` (its
+            // `.itemKey`, else its `Identifiable` item's `id`) to that row, animated, whether the row is drawn yet or not (a long
+            // list's, a conversation's that starts from its end). It says whether a list holds that row now (`false`: none does,
+            // nothing moved, and nothing is kept for later: a view asks again once its rows arrive).
+            "scrollTo" => Some(Ty::Fn(Rc::new(FnTy {
+                params: vec![ParamTy {
+                    labelled: false,
+                    positional: true,
+                    name: Some("id".into()),
+                    ty: Ty::Str,
+                    optional: false,
+                    rest: false,
+                    inout: false,
+                    null: false,
+                }],
                 ret: Ty::Bool,
                 is_async: false,
                 generics: 0,

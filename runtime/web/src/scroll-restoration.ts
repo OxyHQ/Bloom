@@ -53,7 +53,7 @@ const SETTLE = 250;
 /** How many panels' places are kept in memory: the oldest goes (a closed panel has no use for them). */
 const PANELS = 32;
 /** What the person does that takes the scroll from a restoration: it never fights a finger, a wheel or a key. */
-const TAKEN = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+export const TAKEN = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
 const scrolls = (box: Element) => /auto|scroll/.test(getComputedStyle(box).overflowY);
 const page = (): HTMLElement =>
@@ -167,6 +167,18 @@ function write(scroller: Scroller, row: number, offset: number): boolean {
  */
 /** The restoration each screen is following, by its screen: a newer one (a kept screen shown again) or the screen being left ends it, so two never fight. */
 const following = new WeakMap<Element, () => void>();
+/** The screens a restoration is following now, for a request of the app to end theirs (`yieldScroll`). */
+const followed = new Set<Element>();
+
+/**
+ * A request of the app's own takes the scroll (`@Environment(\.scrollTo)`, `list.ts`): the restoration following the screen `view` is in, or a
+ * screen inside it, ends, as it does for a finger, a wheel or a key, so a conversation held at its end does not pull the row asked for back down.
+ */
+export function yieldScroll(view: Element): void {
+  for (const screen of [...followed]) {
+    if (screen.contains(view) || view.contains(screen)) following.get(screen)?.();
+  }
+}
 
 function follow(
   screen: Element,
@@ -190,8 +202,12 @@ function follow(
   const mutated = new MutationObserver(() => changed());
   const timer = setTimeout(() => stop(), RESTORE_WAIT);
   following.set(screen, stop);
+  followed.add(screen);
   function stop(): void {
-    if (following.get(screen) === stop) following.delete(screen);
+    if (following.get(screen) === stop) {
+      following.delete(screen);
+      followed.delete(screen);
+    }
     mutated.disconnect();
     sized?.disconnect();
     clearTimeout(timer);

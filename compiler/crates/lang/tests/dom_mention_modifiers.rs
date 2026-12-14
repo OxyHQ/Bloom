@@ -407,3 +407,17 @@ fn the_scroll_to_top_action_is_the_stacks() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("scrollToTopAction()"), "{}", out.code);
 }
+
+/// `@Environment(\.scrollTo)`: its sibling, the same stack's (`scrollToAction()`), called with the row's id and answering whether a list holds it;
+/// given anything but a `String` id it is an error.
+#[test]
+fn the_scroll_to_action_is_the_stacks_and_takes_a_row_id() {
+    let source = "public struct Thread: View {\n  let opening: String\n  @Environment(\\.scrollTo) private var scrollTo\n  @State private var placed = false\n  public var body: some View {\n    Text(\"thread\").onPress { placed = scrollTo(opening) }\n  }\n}\n";
+    let out = build("scrollto", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("const scrollTo = scrollToAction();"), "{}", out.code);
+    assert!(out.code.contains("setPlaced(scrollTo(props.opening))"), "{}", out.code);
+    let wrong = "public struct Thread: View {\n  @Environment(\\.scrollTo) private var scrollTo\n  public var body: some View {\n    Text(\"thread\").onPress { scrollTo(42) }\n  }\n}\n";
+    let out = build("scrolltowrong", wrong);
+    assert!(!out.diagnostics.is_empty(), "an Int id is not a row's id: {}", out.code);
+}

@@ -55,6 +55,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -789,6 +791,27 @@ fun <T> VirtualList(
 @androidx.compose.runtime.Immutable
 data class KeyedRow<T>(val value: T, override val id: String) : Identifiable
 
+/**
+ * The lazy list's item of the row at [at] among [count] rows: after the screen's large title and the header ([leading]) in a list read from its
+ * top; in one laid out from its foot (`.defaultScrollAnchor(.bottom)`) the rows are newest first, so the last row is item 0.
+ */
+internal fun lazyRowIndex(at: Int, count: Int, fromEnd: Boolean, leading: Int): Int =
+  if (fromEnd) count - 1 - at else at + leading
+
+/**
+ * `@Environment(\.scrollTo)`'s scroll ([TabScrollTargets.toRow]): the item [index] to the top of the list's view, animated or at once. A list read
+ * from its top puts the item there itself; one laid out from its foot puts it at the foot, so it is then taken up to the top of the view, as far as
+ * the rows after it allow (a row among the newest stays where the end holds it).
+ */
+internal suspend fun androidx.compose.foundation.lazy.LazyListState.bloomScrollToRow(index: Int, fromEnd: Boolean, animated: Boolean) {
+  if (animated) animateScrollToItem(index) else scrollToItem(index)
+  if (!fromEnd) return
+  val info = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return
+  val room = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding - (info.offset + info.size)
+  if (room <= 0) return
+  if (animated) animateScrollBy(-room.toFloat()) else scrollBy(-room.toFloat())
+}
+
 @Composable @androidx.compose.ui.UiComposable
 private fun <T : Identifiable> IdentifiedVirtualList(
   items: List<T>,
@@ -947,9 +970,13 @@ private fun <T : Identifiable> LazyVirtualList(
       }
     }
   }
-  // The tab's page this list scrolls (`TabScrollTargets`): a tab pressed again takes it back to its top before its reselect.
+  // The tab's page this list scrolls (`TabScrollTargets`): a tab pressed again takes it back to its top before its reselect. The screen's
+  // `@Environment(\.scrollTo)` finds its rows there too, by their keys, in the rows given (a row not composed yet included).
   val tabScroll = LocalTabScroll.current
   val inSight = LocalLayerVisible.current
+  val rowsNow by rememberUpdatedState(items)
+  val fromEndNow by rememberUpdatedState(fromEnd)
+  val headedNow by rememberUpdatedState(headerContent != null)
   if (tabScroll != null) {
     DisposableEffect(state, tabScroll, inSight) {
       val target = TabScrollTargets.Target(
@@ -961,6 +988,15 @@ private fun <T : Identifiable> LazyVirtualList(
           state.animateScrollToItem(0)
         },
         visible = inSight,
+        holds = { id -> rowsNow.any { it.id == id } },
+        // The row to the top of the list's view, as `.scrollPosition(id:)` puts it; at once with the system's animations off.
+        toRow = { id ->
+          val at = rowsNow.indexOfFirst { it.id == id }
+          if (at >= 0) {
+            val index = lazyRowIndex(at, rowsNow.size, fromEndNow, (if (headedNow) 1 else 0) + (if (titled[0]) 1 else 0))
+            state.bloomScrollToRow(index, fromEndNow, android.animation.ValueAnimator.areAnimatorsEnabled())
+          }
+        },
       )
       tabScroll.add(target)
       onDispose { tabScroll.remove(target) }

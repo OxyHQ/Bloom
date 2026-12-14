@@ -56,3 +56,58 @@ fn a_tab_pressed_again_scrolls_its_page_to_the_top_before_its_reselect() {
         "the environment's action makes the same request"
     );
 }
+
+/// `@Environment(\.scrollTo)` on Kotlin, the sibling of `\.scrollToTop`: the screen's list that holds a row taken to it (`TabScrollTargets.toRow`),
+/// found by its key in the list's rows, a row not composed yet included. Every screen of a stack has targets for it (a tab's page, the root of a
+/// stack with no tabs, a pushed screen or a sheet); only a tab's page answers `\.scrollToTop`, as before. Its behaviour on Compose:
+/// `tests/android/ScrollToRowTest.kt` (Robolectric).
+#[test]
+fn every_screen_of_a_stack_answers_scroll_to_a_row() {
+    let runtime = |file: &str| {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../runtime/android/so/oxy/bloom/ui")
+            .join(file);
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    };
+    let tabs = runtime("Tabs.kt");
+    assert!(
+        tabs.contains("class TabScrollTargets(val top: Boolean = true)"),
+        "a page's targets say whether they are a tab's"
+    );
+    assert!(tabs.contains("suspend fun toRow(id: String): Boolean"), "TabScrollTargets.toRow");
+    assert!(
+        tabs.contains(
+            "targets.firstOrNull { it.visible() && it.holds(id) } ?: targets.firstOrNull { it.holds(id) }"
+        ),
+        "the list in sight that holds the row first"
+    );
+    let navigation = runtime("Navigation.kt");
+    assert!(
+        navigation
+            .contains("val rootRows = LocalTabScroll.current ?: remember { TabScrollTargets(top = false) }"),
+        "a stack with no tabs: its root's lists answer `\\.scrollTo`"
+    );
+    assert!(
+        navigation.contains(
+            "val rows = LocalTabScroll.current ?: remember(entry) { TabScrollTargets(top = false) }"
+        ) && navigation.contains("LocalTabScroll provides rows,"),
+        "a pushed screen's (or a sheet's) lists answer `\\.scrollTo`"
+    );
+    let views = runtime("Views.kt");
+    assert!(
+        views.contains("holds = { id -> rowsNow.any { it.id == id } }"),
+        "found in the list's rows, composed or not"
+    );
+    assert!(
+        views.contains(
+            "state.bloomScrollToRow(index, fromEndNow, android.animation.ValueAnimator.areAnimatorsEnabled())"
+        ),
+        "animated, at once with the system's animations off"
+    );
+    let modifiers = runtime("Modifiers.kt");
+    assert!(modifiers.contains("val scrollTo: (String) -> Boolean"), "Environment.scrollTo");
+    assert!(
+        modifiers.contains("val away = page != null && page.top && !page.atTop()"),
+        "`\\.scrollToTop` stays a tab's page's alone"
+    );
+}
