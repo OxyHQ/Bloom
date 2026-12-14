@@ -60,13 +60,15 @@ enum class PressOpenTab { report, reselect }
 val LocalScreenReselect = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
- * What a tab's page scrolls (its lists, `VirtualList`), for the tab pressed again (`Tab.onReselect`): a page scrolled down goes back to its top,
- * and only a page already at its top runs the reselect, as the web's `Browser.scrollPageToTop()` before it. The page's first list that registers
- * is its own (a list nested in a row registers after it).
+ * What a tab's page scrolls (its lists, `VirtualList`): the one request that takes the page back to its very top, its header and tabs above
+ * the first row included ([toTop]). The tab pressed again (`Tab.onReselect`) makes it, and only a page already at its top runs the reselect,
+ * as the web's `Navigator.scrollToTop()` before it; the screen's own views make it with `@Environment(\.scrollToTop)` ([Environment.scrollToTop]).
+ * The page's own list is the first registered that is in sight (a list nested in a row registers after it; a tab kept by `TabContent` and out of
+ * sight is not the page's list while another is shown).
  */
 class TabScrollTargets {
-  /** One list: whether it is at its top, and taking it there. */
-  class Target(val atTop: () -> Boolean, val toTop: suspend () -> Unit)
+  /** One list: whether it is at its top, taking it there, and whether it is in sight. */
+  class Target(val atTop: () -> Boolean, val toTop: suspend () -> Unit, val visible: () -> Boolean = { true })
 
   private val targets = mutableListOf<Target>()
 
@@ -74,11 +76,19 @@ class TabScrollTargets {
 
   fun remove(target: Target) { targets.remove(target) }
 
-  /** The page's own list: the first registered. */
-  val main: Target? get() = targets.firstOrNull()
+  /** The page's own list: the first registered that is in sight, else the first. */
+  val main: Target? get() = targets.firstOrNull { it.visible() } ?: targets.firstOrNull()
 
   /** Whether the page is at its top: true with nothing that scrolls. */
   fun atTop(): Boolean = main?.atTop?.invoke() ?: true
+
+  /** The page back at its very top, animated: whether it was away from it (nothing to do at the top). */
+  suspend fun toTop(): Boolean {
+    val list = main ?: return false
+    if (list.atTop()) return false
+    list.toTop()
+    return true
+  }
 }
 
 /** The scroll targets of the tab's page a list is drawn in; none outside a tab bar's pages. */

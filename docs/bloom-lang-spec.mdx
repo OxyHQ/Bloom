@@ -1529,6 +1529,11 @@ keyboard, the safe area alone outside a screen; and
 drawn again when it changes; `pathname`, the path of the route on screen (`/post/42`, expo-router's
 `usePathname()`) as a `String`, drawn again when the route changes; `openURL`, SwiftUI's `OpenURLAction`, a `(URL) -> Void` (or `openURL(url) { accepted in … }`, told whether the system opened it) that opens
 a link with the system, React Native's `Linking` on TS, the same function in every render);
+`scrollToTop`, a `() -> Void` that takes the screen the view is in back to its very top, animated, its header and the tabs in it
+above the first row back in sight, and does nothing at the top: the one request the tab pressed again makes before its
+reselect (the web's `Navigator.scrollToTop()`, Android's `TabScrollTargets.toTop()`, iOS's `BloomScrollTargets.toTop()`, whose
+status-bar tap is the system's own and goes to the same top), so a screen's own control (a logo tapped twice) goes where the tab
+goes; outside a tab's page on Android and iOS it does nothing;
 `accessibilityReduceMotion`, SwiftUI's, a `Bool`: the person asked the system for less motion (iOS's Reduce Motion, Android's
 animations off, the web's `prefers-reduced-motion: reduce`, followed as it changes), what a view that moves on its own (a
 carousel's autoplay) holds still for; or the

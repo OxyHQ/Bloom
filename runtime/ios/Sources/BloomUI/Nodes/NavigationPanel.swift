@@ -177,6 +177,7 @@ public struct TabContent<T: Hashable, Content: View>: View {
           .zIndex(shown ? 1 : 0)
           .allowsHitTesting(shown)
           .accessibilityHidden(!shown)
+          .environment(\.bloomInSight, shown)
       }
     }
     .onAppear { if visited.isEmpty { visited = [value] } }

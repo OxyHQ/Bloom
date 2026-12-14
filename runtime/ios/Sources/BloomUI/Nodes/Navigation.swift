@@ -373,6 +373,8 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   @Environment(\.bloomPalette) private var palette
   /// The `NavigationPanel` the stack is drawn in (NavigationPanel.swift), none for the page's own stack.
   @Environment(\.bloomPanelHost) private var panelHost
+  /// What each tab's page scrolls, by its index (ScrollToTop.swift): the tab pressed again takes its page back to the top first.
+  @State private var scrolls = BloomScrollPages()
 
   public init(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], destinations: [R] = [], @ViewBuilder destination: @escaping (R) -> Destination) {
     self.root = root
@@ -397,7 +399,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   public var body: some View {
     Group {
       if tabBarStyle == .system && !tabs.isEmpty {
-        TabView(selection: $router.selected) {
+        TabView(selection: selection) {
           ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
             stack(index, tab.route)
               .tabItem {
@@ -414,7 +416,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
         // morphs, pads the pages by its live room and folds as they scroll.
         BottomToolbarHost(
           items: tabs.map { BloomTabItem($0) },
-          selection: $router.selected,
+          selection: selection,
           action: action,
           pages: pages)
       }
@@ -459,11 +461,31 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
               .accessibilityHidden(!front)
               .transformPreference(BloomScrollOffsetKey.self) { if !front { $0 = 0 } }
               .bloomBottomToolbarSilenced(!front)
+              .environment(\.bloomInSight, front)
               .onAppear { visited.insert(index) }
           }
         }
       }
     }
+  }
+
+  /// The tabs' selection: a tab chosen is in front; the tab in front pressed again pops what was pushed on its page, else takes its page back
+  /// to its top (the one scroll-to-top request, ScrollToTop.swift), and at the top is the screen's reselect (`Tab.onReselect`), as the web's
+  /// and Android's bars do.
+  private var selection: Binding<Int> {
+    Binding(
+      get: { router.selected },
+      set: { index in
+        guard index == router.selected, tabs.indices.contains(index) else {
+          router.selected = index
+          return
+        }
+        if !(router.paths[index] ?? []).isEmpty {
+          router.paths[index] = []
+        } else if !scrolls.page(index).toTop() {
+          tabs[index].reselect?()
+        }
+      })
   }
 
   private func stack(_ index: Int, _ start: R) -> some View {
@@ -490,6 +512,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
         }
     }
     .bloomSharedElementScope()
+    .environment(\.bloomScrollTargets, scrolls.page(index))
   }
 }
 

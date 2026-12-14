@@ -398,3 +398,12 @@ fn the_faircoin_glyphs_are_bloom_s_own() {
         out.code
     );
 }
+
+/// `@Environment(\.scrollToTop)`: the screen's stack's action, read where the view is built (`scrollToTopAction()`), called as a function.
+#[test]
+fn the_scroll_to_top_action_is_the_stacks() {
+    let source = "public struct Mark: View {\n  @Environment(\\.scrollToTop) private var scrollToTop\n  public var body: some View {\n    Text(\"mark\").onDoubleTap { scrollToTop() }\n  }\n}\n";
+    let out = build("scrolltotop", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("scrollToTopAction()"), "{}", out.code);
+}

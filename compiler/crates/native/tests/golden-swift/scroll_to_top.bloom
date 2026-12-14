@@ -1,0 +1,14 @@
+// A screen's own view asks for its page's very top (`@Environment(\.scrollToTop)`): the one request the tab pressed again makes
+// before its reselect, the header and tabs above the first row back in sight (Home's mark tapped twice, before the feed reads again).
+
+public struct Mark: View {
+  @Environment(\.scrollToTop) private var scrollToTop
+  let onRefresh: () -> Void
+
+  public var body: some View {
+    Text("mark").onDoubleTap {
+      scrollToTop()
+      onRefresh()
+    }
+  }
+}

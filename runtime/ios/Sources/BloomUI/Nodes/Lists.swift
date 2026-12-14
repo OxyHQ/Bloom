@@ -426,11 +426,19 @@ public struct VirtualList<Item, Row: View>: View {
       .onAppear { seek(proxy, entries) }
       .onChange(of: position?.wrappedValue) { seek(proxy, entries) }
       .onChange(of: entries.count) { seek(proxy, entries) }
+      // The page's request to go back to its very top (ScrollToTop.swift): to the header when there is one, so it and the tabs in it come
+      // back into sight above the first row, else to the first row.
+      .modifier(BloomScrollTargetRegistration(
+        atTop: { offset <= 0.5 },
+        toTop: {
+          let top: AnyHashable? = header != nil ? AnyHashable(BloomListTop.header) : entries.first?.id
+          if let top { withAnimation { proxy.scrollTo(top, anchor: .top) } }
+        }))
     }
   }
 
   @ViewBuilder private func leadingSlots(_ entries: [Entry]) -> some View {
-    if let header { header.modifier(BloomListRowChrome()) }
+    if let header { header.modifier(BloomListRowChrome()).id(BloomListTop.header) }
     if entries.isEmpty, let empty { empty.modifier(BloomListRowChrome()) }
   }
 
@@ -615,3 +623,6 @@ private struct FirstPinnedFrame: PreferenceKey {
   static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) { value = value ?? nextValue() }
 }
 #endif
+
+/// The id of a list's header slot: where the page's request to go back to its top scrolls to (ScrollToTop.swift).
+enum BloomListTop: Hashable { case header }
