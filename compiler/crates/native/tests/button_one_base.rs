@@ -28,6 +28,10 @@ fn an_android_button_stands_on_the_glass_whatever_its_style() {
     for gone in ["bloomMaterial(outline", ".border(1.dp, Colors.border", "glassy(style)"] {
         assert!(!button.contains(gone), "an Android Button draws a base of its own ({gone})");
     }
+    // Disabled is its own paint, the original's: the glass one surface step up under the quiet text, no dimming; `.disabled` is the
+    // Button's parameter, not the universal fade.
+    assert!(button.contains("    disabled -> Colors.popover\n"), "{button}");
+    assert!(button.contains("if (disabled) Colors.textTertiary"), "{button}");
     // A subtle Button's tint is opaque (the glass sets its alpha): the soft wash over the card.
     assert!(
         button.contains("style == ButtonStyle.subtle -> toneSubtle(tint).compositeOver(Colors.card)"),
@@ -57,7 +61,8 @@ fn an_ios_button_stands_on_the_glass_whatever_its_style() {
     let at = controls.find("  var material: BloomMaterial {").expect("material");
     let material = &controls[at..at + controls[at..].find("\n  }\n").unwrap()];
     for want in [
-        "if appearance == .plain { return .flat }\n    if let fillOverride { return .tinted(fillOverride) }",
+        "if appearance == .plain { return .flat }",
+        "if isDisabled { return .tinted(BloomColor(.popover)) }\n    if let fillOverride { return .tinted(fillOverride) }",
         "case .solid, .glassProminent: return .glassProminent(role)",
         "case .glass, .outline, .plain: return .glass(.regular, interactive: true)",
     ] {

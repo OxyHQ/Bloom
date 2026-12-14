@@ -184,6 +184,8 @@ public struct Button<Label: View>: View {
   /// soft colour (`subtle`), or with `.colors`' and `.inverted()`'s fill; a plain Button has none.
   var material: BloomMaterial {
     if appearance == .plain { return .flat }
+    // Disabled: the original's disabled paint, the glass in one surface step (the palette's disabled tint), no dimming.
+    if isDisabled { return .tinted(BloomColor(.popover)) }
     if let fillOverride { return .tinted(fillOverride) }
     guard let role = fillRole else { return .glass(.regular, interactive: true) }
     switch appearance {
@@ -200,7 +202,8 @@ public struct Button<Label: View>: View {
   }
 
   @ViewBuilder private var coloredLabel: some View {
-    if let inkOverride { label.bloomForeground(inkOverride) }
+    if isDisabled { label.bloomForeground(BloomColor(.textTertiary)) }
+    else if let inkOverride { label.bloomForeground(inkOverride) }
     else { label.bloomForeground(themeKey: inkKey) }
   }
 
@@ -243,8 +246,7 @@ public struct Button<Label: View>: View {
       .bloomPress(material, in: shape, pressedFill: appearance == .plain ? "primarySubtle" : nil) {
         if let action { action() } else if let href, let url = URL(string: href) { openURL(url) }
       }
-      // A custom ButtonStyle draws its own disabled face, including author-supplied colours.
-      .opacity(isDisabled ? 0.5 : 1)
+      // Disabled is its own paint (the material's disabled tint, the quiet text), not a dimming.
       .disabled(isDisabled || isLoading)
       .accessibilityAddTraits(isPressed ? .isSelected : [])
     if let accessibilityTitle { button.accessibilityLabel(accessibilityTitle) } else { button }

@@ -1274,6 +1274,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-glass[data-bl-glass=overlay]{--glass-veil: var(--glass-overlay-veil);--glass-body: var(--glass-overlay-body);--glass-step: 0%}
 .bl-button.bl-glass:is(.bl-button-solid,.bl-button-glassProminent,.bl-button-subtle):not(.bl-tone-neutral,:disabled,[aria-disabled=true]),.bl-button.bl-glass:is(.bl-inverted,.bl-colors):not(:disabled,[aria-disabled=true]){--glass-tint: var(--bl-btn-bg);--glass-veil: var(--glass-tinted-veil);--bl-fill: var(--bl-btn-bg)}
 @media(hover:hover){.bl-button.bl-glass:is(.bl-button-solid,.bl-button-glassProminent,.bl-button-subtle):not(.bl-tone-neutral,:disabled,[aria-disabled=true],.bl-pressed):hover,.bl-button.bl-glass:is(.bl-inverted,.bl-colors):not(:disabled,[aria-disabled=true],.bl-pressed):hover{--glass-tint: var(--bl-btn-h)}}
+.bl-button.bl-glass:is(:disabled,[aria-disabled=true]){--glass-tint: var(--bl-btn-d);--glass-veil: var(--glass-tinted-veil);--bl-fill: var(--bl-btn-d)}
 .bl-button.bl-glass.bl-pressed:not(:disabled,[aria-disabled=true]){--glass-tint: var(--bl-btn-a);--glass-veil: var(--glass-tinted-veil);--bl-fill: var(--bl-btn-a)}
 :root :is(.bl-button-group>.bl-glass,.bl-button-group>.bl-menu-trigger>.bl-glass)::before{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 :root :is(.bl-button-group>.bl-glass,.bl-button-group>.bl-menu-trigger>.bl-glass)::after{content:none}
