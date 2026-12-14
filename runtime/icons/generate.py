@@ -9,7 +9,7 @@
 - remix/<name>.svg and <name>.fill.svg: Remix Icon 4.5.0 (Apache-2.0, remix/LICENSE), the few glyphs Oxy's apps keep from it
   (search, send, the fediverse, the quill), reduced to paths.
 - oxy/<name>.svg (and <name>.fill.svg): Oxy's own drawings, for the marks no open set has (FairCoin's ⊜, the fediverse, Mention's Clips
-  and Watch, live rooms, the verified badge, Mention's mark).
+  and Watch, live rooms, the verified badge, Mention's and Inbosh's marks).
 
 Every glyph comes out as one path on the 24-unit grid, filled with the foreground by the nonzero rule on every platform (the rule
 Material draws for: its slashed glyphs overlap their stroke). A name is its outline glyph (`Icon(.heart)`); `<name>Fill` is its filled form (`Icon(.heartFill)`), and `<name>Line` still names the outline.
