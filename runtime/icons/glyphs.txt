@@ -159,6 +159,7 @@ folderOpen           material:folder_open
 fontSize             material:format_size
 footprint            material:footprint
 forbid               oxy-meta:blockpano,material:block
+formatClear          material:format_clear
 fullscreen           material:fullscreen
 functions            material:functions
 gallery              material:photo_library
@@ -185,6 +186,7 @@ home5                oxy-meta:homeprism
 idCard               material:id_card
 image                material:image
 imageAdd             material:add_photo_alternate
+inbox                material:inbox
 indeterminateCircle  material:do_not_disturb_on
 infinity             material:all_inclusive
 information          oxy-meta:infopano,material:info
@@ -204,6 +206,7 @@ link                 material:link
 linkM                material:link
 links                material:add_link
 listCheck3           material:checklist
+listOrdered          material:format_list_numbered
 listUnordered        material:format_list_bulleted
 live                 oxy-meta:live,oxy-meta:livepano
 liveRoom             oxy:live_room
@@ -216,7 +219,9 @@ logoutCircle         material:exit_to_app
 magic                material:auto_fix_high
 magnifyingGlass      oxy-meta:search
 mail                 material:mail
+mailCheck            material:mark_email_read
 mailLock             material:mail_lock
+mailOpen             material:drafts
 manageAccounts       material:manage_accounts
 mapPin               material:location_on
 mapPin2              material:pin_drop
@@ -320,6 +325,7 @@ stickyNote           material:sticky_note_2
 stock                material:candlestick_chart
 stop                 material:stop
 store2               material:storefront
+strikethrough        material:format_strikethrough
 subtract             material:remove
 sun                  material:light_mode
 sunFoggy             material:wb_twilight
@@ -341,6 +347,7 @@ translate2           material:translate
 tree                 material:park
 trophy               oxy-meta:trophypano
 tv                   oxy-meta:tv,oxy-meta:clip_features
+underline            material:format_underlined
 unpin                material:keep_off
 upload               material:upload
 upload2              material:publish

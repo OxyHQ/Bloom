@@ -902,6 +902,12 @@ object Icons {
   val forbidFill = IconData(listOf("M12 22q-2.075 0-3.9-.7875T4.925 19.075q-1.35-1.35-2.1375-3.175T2 12q0-2.075.7875-3.9T4.925 4.925q1.35-1.35 3.175-2.1375T12 2q2.075 0 3.9.7875T19.075 4.925q1.35 1.35 2.1375 3.175T22 12q0 2.075-.7875 3.9T19.075 19.075q-1.35 1.35-3.175 2.1375T12 22Zm0-2q1.35 0 2.6-.4375t2.3-1.2625L5.7 7.1q-.825 1.05-1.2625 2.3T4 12q0 3.35 2.325 5.675t5.675 2.325Zm6.3-3.1q.825-1.05 1.2625-2.3T20 12q0-3.35-2.325-5.675t-5.675-2.325q-1.35 0-2.6.4375T7.1 5.7l11.2 11.2Z"), 24f, 24f, null)
   /** `.forbidLine`: GlyphMetaBlockpano. */
   val forbidLine = forbid
+  /** `.formatClear`: GlyphFormatClear. */
+  val formatClear = IconData(listOf("M13.2 10.35l-2.325-2.325l-3.025-3.025h12.15v3H14.2l-1 2.35ZM19.8 22.6L11.5 14.3l-2 4.7H6.225l2.975-7L1.4 4.2l1.4-1.4l18.4 18.4l-1.4 1.4Z"), 24f, 24f, null)
+  /** `.formatClearFill`: GlyphFormatClearFill. */
+  val formatClearFill = IconData(listOf("M13.2 10.35l-2.325-2.325l-3.025-3.025h12.15v3H14.2l-1 2.35ZM19.8 22.6L11.5 14.3l-2 4.7H6.225l2.975-7L1.4 4.2l1.4-1.4l18.4 18.4l-1.4 1.4Z"), 24f, 24f, null)
+  /** `.formatClearLine`: GlyphFormatClear. */
+  val formatClearLine = formatClear
   /** `.fullscreen`: GlyphFullscreen. */
   val fullscreen = IconData(listOf("M3 21v-5h2v3h3v2H3Zm13 0v-2h3v-3h2v5H16ZM3 8v-5h5v2H5v3h-2Zm16 0v-3H16v-2h5v5h-2Z"), 24f, 24f, null)
   /** `.fullscreenFill`: GlyphFullscreenFill. */
@@ -1058,6 +1064,12 @@ object Icons {
   val imageFill = fileImageFill
   /** `.imageLine`: GlyphImage. */
   val imageLine = fileImage
+  /** `.inbox`: GlyphInbox. */
+  val inbox = IconData(listOf("M5 21q-.825 0-1.4125-.5875T3 19v-14q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5Zm0-2h14v-3H16q-.75.95-1.7875 1.475T12 18q-1.175 0-2.2125-.525T8 16H5v3Zm7-3q.95 0 1.725-.55t1.075-1.45h4.2v-9H5v9h4.2q.3.9 1.075 1.45t1.725.55ZM5 19h14h-14Z"), 24f, 24f, null)
+  /** `.inboxFill`: GlyphInboxFill. */
+  val inboxFill = IconData(listOf("M5 21q-.825 0-1.4125-.5875T3 19v-14q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5Zm7-5q.95 0 1.725-.55t1.075-1.45h4.2v-9H5v9h4.2q.3.9 1.075 1.45t1.725.55Z"), 24f, 24f, null)
+  /** `.inboxLine`: GlyphInbox. */
+  val inboxLine = inbox
   /** `.indeterminateCircle`: GlyphDoNotDisturbOn. */
   val indeterminateCircle = IconData(listOf("M7 13h10v-2H7v2ZM12 22q-2.075 0-3.9-.7875T4.925 19.075q-1.35-1.35-2.1375-3.175T2 12q0-2.075.7875-3.9T4.925 4.925q1.35-1.35 3.175-2.1375T12 2q2.075 0 3.9.7875T19.075 4.925q1.35 1.35 2.1375 3.175T22 12q0 2.075-.7875 3.9T19.075 19.075q-1.35 1.35-3.175 2.1375T12 22Zm0-2q3.35 0 5.675-2.325t2.325-5.675q0-3.35-2.325-5.675t-5.675-2.325q-3.35 0-5.675 2.325t-2.325 5.675q0 3.35 2.325 5.675t5.675 2.325Zm0-8Z"), 24f, 24f, null)
   /** `.indeterminateCircleFill`: GlyphDoNotDisturbOnFill. */
@@ -1172,6 +1184,12 @@ object Icons {
   val listCheck3Fill = IconData(listOf("M5.55 19L2 15.45l1.4-1.4l2.125 2.125l4.25-4.25l1.4 1.425l-5.625 5.65Zm0-8L2 7.45l1.4-1.4l2.125 2.125l4.25-4.25l1.4 1.425l-5.625 5.65Zm7.45 6v-2h9v2H13Zm0-8v-2h9v2H13Z"), 24f, 24f, null)
   /** `.listCheck3Line`: GlyphChecklist. */
   val listCheck3Line = listCheck3
+  /** `.listOrdered`: GlyphFormatListNumbered. */
+  val listOrdered = IconData(listOf("M3 22v-1.5h2.5v-.75h-1.5v-1.5h1.5v-.75H3v-1.5h3q.425 0 .7125.2875T7 17v1q0 .425-.2875.7125T6 19q.425 0 .7125.2875T7 20v1q0 .425-.2875.7125T6 22H3Zm0-7v-2.75q0-.425.2875-.7125T4 11.25h1.5v-.75H3v-1.5h3q.425 0 .7125.2875T7 10v1.75q0 .425-.2875.7125T6 12.75h-1.5v.75h2.5v1.5H3Zm1.5-7v-4.5h-1.5v-1.5h3v6h-1.5Zm4.5 11v-2h12v2H9Zm0-6v-2h12v2H9Zm0-6v-2h12v2H9Z"), 24f, 24f, null)
+  /** `.listOrderedFill`: GlyphFormatListNumberedFill. */
+  val listOrderedFill = IconData(listOf("M3 22v-1.5h2.5v-.75h-1.5v-1.5h1.5v-.75H3v-1.5h3q.425 0 .7125.2875T7 17v1q0 .425-.2875.7125T6 19q.425 0 .7125.2875T7 20v1q0 .425-.2875.7125T6 22H3Zm0-7v-2.75q0-.425.2875-.7125T4 11.25h1.5v-.75H3v-1.5h3q.425 0 .7125.2875T7 10v1.75q0 .425-.2875.7125T6 12.75h-1.5v.75h2.5v1.5H3Zm1.5-7v-4.5h-1.5v-1.5h3v6h-1.5Zm4.5 11v-2h12v2H9Zm0-6v-2h12v2H9Zm0-6v-2h12v2H9Z"), 24f, 24f, null)
+  /** `.listOrderedLine`: GlyphFormatListNumbered. */
+  val listOrderedLine = listOrdered
   /** `.listUnordered`: GlyphFormatListBulleted. */
   val listUnordered = IconData(listOf("M9 19v-2h12v2H9Zm0-6v-2h12v2H9Zm0-6v-2h12v2H9ZM5 20q-.825 0-1.4125-.5875T3 18q0-.825.5875-1.4125T5 16q.825 0 1.4125.5875T7 18q0 .825-.5875 1.4125T5 20Zm0-6q-.825 0-1.4125-.5875T3 12q0-.825.5875-1.4125T5 10q.825 0 1.4125.5875T7 12q0 .825-.5875 1.4125T5 14Zm0-6q-.825 0-1.4125-.5875T3 6q0-.825.5875-1.4125T5 4q.825 0 1.4125.5875T7 6q0 .825-.5875 1.4125T5 8Z"), 24f, 24f, null)
   /** `.listUnorderedFill`: GlyphFormatListBulletedFill. */
@@ -1240,6 +1258,12 @@ object Icons {
   val magnifyingGlassLine = magnifyingGlass
   /** `.mail`: GlyphMail. */
   val mail = IconData(listOf("M4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4Zm8-7L4 8v10h16v-10L12 13Zm0-2l8-5H4l8 5ZM4 8v-2v12v-10Z"), 24f, 24f, null)
+  /** `.mailCheck`: GlyphMarkEmailRead. */
+  val mailCheck = IconData(listOf("M15.95 22L11.7 17.75l1.4-1.4l2.85 2.85l5.65-5.65l1.4 1.4L15.95 22ZM12 11l8-5H4l8 5Zm0 2L4 8v10h5.15l2 2H4q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v4.35l-2 2v-4.35L12 13Zm0 0Zm0-2Zm0 2Z"), 24f, 24f, null)
+  /** `.mailCheckFill`: GlyphMarkEmailReadFill. */
+  val mailCheckFill = IconData(listOf("M15.95 22L11.7 17.75l1.4-1.4l2.85 2.85l5.65-5.65l1.4 1.4L15.95 22Zm-11.95-2q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v4.35L15.975 16.375L13.1 13.5L8.875 17.725l2.275 2.275H4Zm8-7l8-5v-2L12 11L4 6v2l8 5Z"), 24f, 24f, null)
+  /** `.mailCheckLine`: GlyphMarkEmailRead. */
+  val mailCheckLine = mailCheck
   /** `.mailFill`: GlyphMailFill. */
   val mailFill = IconData(listOf("M4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4Zm8-7l8-5v-2L12 11L4 6v2l8 5Z"), 24f, 24f, null)
   /** `.mailLine`: GlyphMail. */
@@ -1250,6 +1274,12 @@ object Icons {
   val mailLockFill = IconData(listOf("M12 13l8-5v-2L12 11L4 6v2l8 5Zm7 7q-.425 0-.7125-.2875T18 19v-3q0-.425.2875-.7125T19 15v-1q0-.825.5875-1.4125T21 12q.825 0 1.4125.5875T23 14v1q.425 0 .7125.2875T24 16v3q0 .425-.2875.7125T23 20H19Zm1-5h2v-1q0-.425-.2875-.7125T21 13q-.425 0-.7125.2875T20 14v1ZM4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v4h-1q-2.075 0-3.5375 1.4625T16 15v5H4Z"), 24f, 24f, null)
   /** `.mailLockLine`: GlyphMailLock. */
   val mailLockLine = mailLock
+  /** `.mailOpen`: GlyphDrafts. */
+  val mailOpen = IconData(listOf("M12 1l9.05 5.4q.45.275.7.75t.25 1v10.85q0 .825-.5875 1.4125T20 21H4q-.825 0-1.4125-.5875T2 19v-10.85q0-.525.25-1t.7-.75l9.05-5.4Zm0 11.65l7.8-4.65l-7.8-4.65l-7.8 4.65l7.8 4.65Zm0 2.35L4 10.2v8.8h16v-8.8L12 15Zm0 4h8h-16h8Z"), 24f, 24f, null)
+  /** `.mailOpenFill`: GlyphDraftsFill. */
+  val mailOpenFill = IconData(listOf("M12 1l9.05 5.4q.45.275.7.75t.25 1v10.85q0 .825-.5875 1.4125T20 21H4q-.825 0-1.4125-.5875T2 19v-10.85q0-.525.25-1t.7-.75l9.05-5.4Zm0 11.65l7.8-4.65l-7.8-4.65l-7.8 4.65l7.8 4.65Z"), 24f, 24f, null)
+  /** `.mailOpenLine`: GlyphDrafts. */
+  val mailOpenLine = mailOpen
   /** `.manageAccounts`: GlyphManageAccounts. */
   val manageAccounts = IconData(listOf("M10 12q-1.65 0-2.825-1.175t-1.175-2.825q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825q0 1.65-1.175 2.825t-2.825 1.175ZM2 20v-2.8q0-.825.425-1.55t1.175-1.1q1.275-.65 2.875-1.1t3.525-.45h.35q.15 0 .3.05q-.2.45-.3375.9375T10.1 15h-.1q-1.775 0-3.1875.45T4.5 16.35q-.225.125-.3625.35t-.1375.5v.8h6.3q.15.525.4 1.0375t.55.9625H2Zm14 1l-.3-1.5q-.3-.125-.5625-.2625T14.6 18.9l-1.45.45l-1-1.7l1.15-1q-.05-.35-.05-.65t.05-.65l-1.15-1l1-1.7l1.45.45q.275-.2.5375-.3375T15.7 12.5l.3-1.5h2l.3 1.5q.3.125.5625.275t.5375.375l1.45-.5l1 1.75l-1.15 1q.05.3.05.625t-.05.625l1.15 1l-1 1.7l-1.45-.45q-.275.2-.5375.3375T18.3 19.5l-.3 1.5h-2Zm1-3q.825 0 1.4125-.5875T19 16q0-.825-.5875-1.4125T17 14q-.825 0-1.4125.5875T15 16q0 .825.5875 1.4125T17 18ZM10 10q.825 0 1.4125-.5875T12 8q0-.825-.5875-1.4125T10 6q-.825 0-1.4125.5875T8 8q0 .825.5875 1.4125T10 10Zm0-2Zm.3 10Z"), 24f, 24f, null)
   /** `.manageAccountsFill`: GlyphManageAccountsFill. */
@@ -1856,6 +1886,12 @@ object Icons {
   val store2Fill = IconData(listOf("M21.025 11.05v7.95q0 .825-.5875 1.4125T19.025 21H5.025q-.825 0-1.4125-.5875T3.025 19v-7.95q-.575-.525-.8875-1.35t-.0125-1.8l1.05-3.4q.2-.65.7125-1.075t1.1875-.425h13.9q.675 0 1.175.4125t.725 1.0875l1.05 3.4q.3.975-.0125 1.775T21.025 11.05Zm-6.8-1.05q.675 0 1.025-.4625t.275-1.0375l-.55-3.5h-1.95v3.7q0 .525.35.9125t.85.3875Zm-4.5 0q.575 0 .9375-.3875T11.025 8.7v-3.7h-1.95l-.55 3.5q-.1.6.2625 1.05t.9375.45Zm-4.45 0q.45 0 .7875-.325t.4125-.825l.55-3.85h-1.95l-1 3.35q-.15.5.1625 1.075t1.0375.575Zm13.5 0q.725 0 1.05-.575t.15-1.075l-1.05-3.35h-1.9l.55 3.85q.075.5.4125.825t.7875.325Z"), 24f, 24f, null)
   /** `.store2Line`: GlyphStorefront. */
   val store2Line = store2
+  /** `.strikethrough`: GlyphFormatStrikethrough. */
+  val strikethrough = IconData(listOf("M2 14v-2h20v2H2Zm8.5-4v-3H5v-3h14v3H13.5v3H10.5Zm0 10v-4h3v4H10.5Z"), 24f, 24f, null)
+  /** `.strikethroughFill`: GlyphFormatStrikethroughFill. */
+  val strikethroughFill = IconData(listOf("M2 14v-2h20v2H2Zm8.5-4v-3H5v-3h14v3H13.5v3H10.5Zm0 10v-4h3v4H10.5Z"), 24f, 24f, null)
+  /** `.strikethroughLine`: GlyphFormatStrikethrough. */
+  val strikethroughLine = strikethrough
   /** `.subtract`: GlyphRemove. */
   val subtract = IconData(listOf("M5 13v-2h14v2H5Z"), 24f, 24f, null)
   /** `.subtractFill`: GlyphRemoveFill. */
@@ -1982,6 +2018,12 @@ object Icons {
   val tvFill = clipFeatures
   /** `.tvLine`: GlyphMetaTv. */
   val tvLine = tv
+  /** `.underline`: GlyphFormatUnderlined. */
+  val underline = IconData(listOf("M5 21v-2h14v2H5Zm7-4q-2.525 0-3.925-1.575t-1.4-4.175v-8.25h2.575v8.4q0 1.4.7 2.275t2.05.875q1.35 0 2.05-.875t.7-2.275v-8.4h2.575v8.25q0 2.6-1.4 4.175t-3.925 1.575Z"), 24f, 24f, null)
+  /** `.underlineFill`: GlyphFormatUnderlinedFill. */
+  val underlineFill = IconData(listOf("M5 21v-2h14v2H5Zm7-4q-2.525 0-3.925-1.575t-1.4-4.175v-8.25h2.575v8.4q0 1.4.7 2.275t2.05.875q1.35 0 2.05-.875t.7-2.275v-8.4h2.575v8.25q0 2.6-1.4 4.175t-3.925 1.575Z"), 24f, 24f, null)
+  /** `.underlineLine`: GlyphFormatUnderlined. */
+  val underlineLine = underline
   /** `.unpin`: GlyphKeepOff. */
   val unpin = IconData(listOf("M17 3v2h-1v8.175l-2-2v-6.175H10v2.175l-2.175-2.175l-.825-.825v-1.175h10ZM12 23l-1-1v-6H6v-2l2-2v-1.15L1.4 4.2l1.4-1.4l18.4 18.4l-1.45 1.4l-6.6-6.6h-.15v6l-1 1ZM8.85 14h2.3l-1.1-1.1l-.05-.05l-1.15 1.15Zm3.15-4.825Zm-1.95 3.725Z"), 24f, 24f, null)
   /** `.unpinFill`: GlyphKeepOffFill. */
@@ -2239,6 +2281,7 @@ object Icons {
     icon === checkDouble -> checkDoubleFill
     icon === download -> downloadFill
     icon === file -> fileFill
+    icon === mailOpen -> mailOpenFill
     icon === draggable -> draggableFill
     icon === alarmWarning -> alarmWarningFill
     icon === leaf -> leafFill
@@ -2258,10 +2301,14 @@ object Icons {
     icon === folderOpen -> folderOpenFill
     icon === footprint -> footprintFill
     icon === bold -> boldFill
+    icon === formatClear -> formatClearFill
     icon === italic -> italicFill
     icon === listUnordered -> listUnorderedFill
+    icon === listOrdered -> listOrderedFill
     icon === doubleQuotesL -> doubleQuotesLFill
     icon === fontSize -> fontSizeFill
+    icon === strikethrough -> strikethroughFill
+    icon === underline -> underlineFill
     icon === fullscreen -> fullscreenFill
     icon === functions -> functionsFill
     icon === fileGif -> fileGifFill
@@ -2271,6 +2318,7 @@ object Icons {
     icon === userFollow -> userFollowFill
     icon === idCard -> idCardFill
     icon === fileImage -> fileImageFill
+    icon === inbox -> inboxFill
     icon === markPen -> markPenFill
     icon === shareBox -> shareBoxFill
     icon === unpin -> unpinFill
@@ -2292,6 +2340,7 @@ object Icons {
     icon === mail -> mailFill
     icon === mailLock -> mailLockFill
     icon === manageAccounts -> manageAccountsFill
+    icon === mailCheck -> mailCheckFill
     icon === cpu -> cpuFill
     icon === bookOpen -> bookOpenFill
     icon === gitMerge -> gitMergeFill
@@ -2771,6 +2820,8 @@ object Icons {
     "footprintLine" -> footprintLine to footprintFill
     "forbid" -> forbid to forbidFill
     "forbidLine" -> forbidLine to forbidFill
+    "formatClear" -> formatClear to formatClearFill
+    "formatClearLine" -> formatClearLine to formatClearFill
     "fullscreen" -> fullscreen to fullscreenFill
     "fullscreenLine" -> fullscreenLine to fullscreenFill
     "functions" -> functions to functionsFill
@@ -2823,6 +2874,8 @@ object Icons {
     "imageAdd" -> imageAdd to imageAddFill
     "imageAddLine" -> imageAddLine to imageAddFill
     "imageLine" -> imageLine to fileImageFill
+    "inbox" -> inbox to inboxFill
+    "inboxLine" -> inboxLine to inboxFill
     "indeterminateCircle" -> indeterminateCircle to indeterminateCircleFill
     "indeterminateCircleLine" -> indeterminateCircleLine to indeterminateCircleFill
     "infinity" -> infinity to infinityFill
@@ -2861,6 +2914,8 @@ object Icons {
     "linksLine" -> linksLine to linksFill
     "listCheck3" -> listCheck3 to listCheck3Fill
     "listCheck3Line" -> listCheck3Line to listCheck3Fill
+    "listOrdered" -> listOrdered to listOrderedFill
+    "listOrderedLine" -> listOrderedLine to listOrderedFill
     "listUnordered" -> listUnordered to listUnorderedFill
     "listUnorderedLine" -> listUnorderedLine to listUnorderedFill
     "live" -> live to liveFill
@@ -2884,9 +2939,13 @@ object Icons {
     "magnifyingGlass" -> magnifyingGlass to magnifyingGlassFill
     "magnifyingGlassLine" -> magnifyingGlassLine to magnifyingGlassFill
     "mail" -> mail to mailFill
+    "mailCheck" -> mailCheck to mailCheckFill
+    "mailCheckLine" -> mailCheckLine to mailCheckFill
     "mailLine" -> mailLine to mailFill
     "mailLock" -> mailLock to mailLockFill
     "mailLockLine" -> mailLockLine to mailLockFill
+    "mailOpen" -> mailOpen to mailOpenFill
+    "mailOpenLine" -> mailOpenLine to mailOpenFill
     "manageAccounts" -> manageAccounts to manageAccountsFill
     "manageAccountsLine" -> manageAccountsLine to manageAccountsFill
     "mapPin" -> mapPin to mapPinFill
@@ -3087,6 +3146,8 @@ object Icons {
     "stopLine" -> stopLine to stopFill
     "store2" -> store2 to store2Fill
     "store2Line" -> store2Line to store2Fill
+    "strikethrough" -> strikethrough to strikethroughFill
+    "strikethroughLine" -> strikethroughLine to strikethroughFill
     "subtract" -> subtract to subtractFill
     "subtractLine" -> subtractLine to subtractFill
     "sun" -> sun to sunFill
@@ -3129,6 +3190,8 @@ object Icons {
     "trophyLine" -> trophyLine to trophyFill
     "tv" -> tv to tvFill
     "tvLine" -> tvLine to clipFeatures
+    "underline" -> underline to underlineFill
+    "underlineLine" -> underlineLine to underlineFill
     "unpin" -> unpin to unpinFill
     "unpinLine" -> unpinLine to unpinFill
     "upload" -> upload to uploadFill
