@@ -13,7 +13,7 @@ import CoverHeader
 
 CoverHeader(image: profile.coverURL, actions: Button("Change cover") { pickCover() }.style(.subtle)) {
   HStack(alignment: .bottom, spacing: .md) {
-    Avatar(profile.name).size(.xl)
+    Avatar(profile.avatar, { name: profile.name }).size(.xl)
     Spacer()
     Button("Edit profile") { edit() }.style(.subtle).size(.sm)
   }

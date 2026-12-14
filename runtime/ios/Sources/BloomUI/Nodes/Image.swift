@@ -257,10 +257,14 @@ public struct Avatar: View {
   public var body: some View {
     let d = CGFloat(diameter)
     Group {
+      // One rule on every platform (the DOM's and Compose's `Avatar` too): the picture; else the initials disc; else Bloom's person
+      // glyph in the muted disc.
       if let source, !source.isEmpty {
         RemotePicture(source: source, fit: .cover, placeholder: .popover)
-      } else {
+      } else if !fallbackText.isEmpty {
         Initials(text: fallbackText, diameter: d, background: initialsBackground, foreground: initialsForeground)
+      } else {
+        PersonGlyph(diameter: d)
       }
     }
     .frame(width: d, height: d)
@@ -270,7 +274,7 @@ public struct Avatar: View {
 
   var fallbackText: String {
     if let letters = initials?.trimmingCharacters(in: .whitespacesAndNewlines), !letters.isEmpty { return letters }
-    return name?.first.map { String($0).uppercased() } ?? ""
+    return name?.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? ""
   }
 
   public func shape(_ name: Tokens.ShapeName) -> Avatar { shape(name.rawValue) }
@@ -283,6 +287,25 @@ public struct Avatar: View {
     var avatar = self
     if points.isFinite { avatar.diameter = max(0, points) }
     return avatar
+  }
+}
+
+/// An avatar with no picture and no name: Bloom's person glyph (`GlyphPerson`, `.user`), 0.6 of the disc, in the muted ink on the
+/// popover fill (the DOM's `.bl-avatar-empty`, Compose's `Avatar`).
+struct PersonGlyph: View {
+  /// The glyph's side as a share of the disc, the same on every platform.
+  static let share: CGFloat = 0.6
+  let diameter: CGFloat
+  @Environment(\.bloomPalette) private var palette
+
+  var body: some View {
+    SwiftUI.ZStack {
+      // The whole box: the avatar cuts it to its silhouette.
+      Rectangle().fill(palette.color(.popover))
+      GlyphShape(.user)
+        .fill(palette.color(.muted), style: FillStyle(eoFill: false))
+        .frame(width: diameter * PersonGlyph.share, height: diameter * PersonGlyph.share)
+    }
   }
 }
 

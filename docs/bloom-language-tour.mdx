@@ -280,7 +280,7 @@ import {
 import { ViewThatFits } from '@oxy.so/bloom-language/view-that-fits';
 import { GlyphMetaFbCross } from '@oxy.so/bloom/icons/GlyphMetaFbCross';
 
-export const header = HStack(Avatar('https://example.com/a.png').size('md'), Text('Ana Lima'))
+export const header = HStack(Avatar('https://example.com/a.png', { name: 'Ana Lima' }).size('md'), Text('Ana Lima'))
   .justify('between')
   .wrap()
   .spacing('sm');
@@ -290,7 +290,7 @@ export const panel = VStack(Text('Panel'))
   .alignSelf('center')
   .padding('lg');
 
-export const avatarWithCount = Avatar('https://example.com/a.png')
+export const avatarWithCount = Avatar('https://example.com/a.png', { name: 'Ana Lima' })
   .size('lg')
   .overlay(Badge(3).tint('danger'), 'top-trailing');
 
@@ -327,7 +327,7 @@ interface Person { id: string; name: string; role: string; avatar: string }
 // A handful: a scroll of rows, each keyed.
 export function Team({ people }: { people: Person[] }) {
   return ScrollView(
-    people.map((p) => ListItem(p.name).supporting(p.role).prefix(Avatar(p.avatar).size('md')).id(p.id)),
+    people.map((p) => ListItem(p.name).supporting(p.role).prefix(Avatar(p.avatar, { name: p.name }).size('md')).id(p.id)),
   ).spacing('xs');
 }
 
@@ -335,7 +335,7 @@ export function Team({ people }: { people: Person[] }) {
 export function Directory({ people, more }: { people: Person[]; more: () => void }) {
   const row = useCallback(
     ({ item }: VirtualListRow<Person>) =>
-      HStack(Avatar(item.avatar).size('md'), VStack(Text(item.name), Text(item.role).foreground('muted'))).spacing('sm').padding('md'),
+      HStack(Avatar(item.avatar, { name: item.name }).size('md'), VStack(Text(item.name), Text(item.role).foreground('muted'))).spacing('sm').padding('md'),
     [],
   );
   return VirtualList(people, row).itemKey((p: Person) => p.id).estimatedItemSize(64).onEndReached(more).screen();

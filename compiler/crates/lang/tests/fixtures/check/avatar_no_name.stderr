@@ -1,0 +1,17 @@
+warning[B0532]: an `Avatar` with no name
+  --> check/avatar_no_name.bloom:10:7
+   |
+10 |       Avatar(picture)
+   |       ^^^^^^ no `{ name: … }`: with no picture it draws no letter
+   |
+help: give it the person's name, `Avatar(url, { name: name })`, so a person with no picture shows their letter; a cover that is not a person (a feed's, a list's) is an `Image`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#avatar
+
+warning[B0532]: an `Avatar` with no name
+  --> check/avatar_no_name.bloom:11:7
+   |
+11 |       Avatar(picture ?? "").size(.lg)
+   |       ^^^^^^ no `{ name: … }`: with no picture it draws no letter
+   |
+help: give it the person's name, `Avatar(url, { name: name })`, so a person with no picture shows their letter; a cover that is not a person (a feed's, a list's) is an `Image`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#avatar

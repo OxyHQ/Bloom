@@ -1,0 +1,17 @@
+// B0532: an `Avatar` given a picture alone. With no picture it can draw only Bloom's person glyph, never the person's letter, so the
+// same person drew two fallbacks where one call passed the name and another did not. A warning: with `{ name: … }` (or initials) it
+// is quiet, and a cover that is not a person is an `Image`.
+public struct Row: View {
+  let picture: String?
+  let name: String
+
+  var body: some View {
+    HStack {
+      Avatar(picture)
+      Avatar(picture ?? "").size(.lg)
+      Avatar(picture, { name: name })
+      Avatar(picture, { initials: "AB" })
+      Image(picture ?? "")
+    }
+  }
+}

@@ -3968,6 +3968,10 @@ html.bl-root-chat > body {
   object-fit: cover;
   display: block;
 }
+/* No picture and no name: Bloom's person glyph, 0.6 of the disc, in the disc's muted ink (`display.ts`; Android's and iOS's `Avatar` too). */
+.bl-avatar-empty > .bl-icon {
+  --bl-icon: calc(var(--bl-avatar) * 0.6);
+}
 /* `Shape(name)` (`display.ts`): a silhouette as an inline picture, its side the `<svg>`'s. */
 .bl-shape {
   display: inline-flex;
