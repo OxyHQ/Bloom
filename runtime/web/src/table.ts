@@ -256,6 +256,8 @@ export function TableRow(...cells: Child[]): BloomElement {
   e.setAttribute('role', 'row');
   insert(e, cells);
   return own(e, {
+    // A row with a press (it opens its object) is a list row: it takes the interaction states (`docs/interaction-states.mdx`).
+    didAddPress: () => e.classList.add('bl-states'),
     selected: (v: Value<boolean | null | undefined> = true) =>
       bind(v, (s) => {
         if (s == null) e.removeAttribute('aria-selected');

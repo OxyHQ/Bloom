@@ -349,7 +349,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onDoubleTap",
     "hitSlop",
     "pressFade",
-    // The shared hover and press layer taken away (`nodes.css`, `docs/interaction-states.mdx`).
+    // The shared hover and press layer asked for or taken away (`nodes.css`, `docs/interaction-states.mdx`).
     "interactionStates",
     "cursor",
     "inverted",

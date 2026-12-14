@@ -295,8 +295,6 @@ struct TreeRow: View {
     .grow()
     .shrink(.normal)
     .onPress { if !item.disabled { onPress() } }
-    // The row around it (with its chevron and actions) draws the hover: the label's press takes none of its own.
-    .interactionStates(false)
     let name = treeItemName(item)
     HStack(alignment: .center, spacing: .none) {
       if nests {

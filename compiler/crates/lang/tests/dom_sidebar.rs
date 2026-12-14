@@ -66,3 +66,16 @@ fn the_logo_with_an_address_is_a_link() {
     assert!(out.code.contains("m$label(m$link(mark()"), "{}", out.code);
     assert!(out.code.contains("m$role(mark(), \"button\")"), "{}", out.code);
 }
+
+/// Interaction states by role (`docs/interaction-states.mdx`): a destination is a row that asks for the hover and press layer (its tone the
+/// popover, `nodes.css`), and the logo is a mark that takes none (the original's had only the keyboard's ring).
+#[test]
+fn a_destination_asks_for_the_interaction_states_and_the_logo_takes_none() {
+    let item = compiled("SidebarItem.bloom");
+    assert!(item.diagnostics.is_empty(), "{:#?}", item.diagnostics);
+    assert!(item.code.contains("m$interactionStates(") && item.code.contains(", true)"), "{}", item.code);
+    let logo = compiled("SidebarLogoView.bloom");
+    assert!(logo.diagnostics.is_empty(), "{:#?}", logo.diagnostics);
+    assert!(!logo.code.contains("m$interactionStates("), "{}", logo.code);
+    assert!(!logo.code.contains("m$hoverHighlight("), "{}", logo.code);
+}

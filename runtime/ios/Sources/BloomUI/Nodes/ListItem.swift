@@ -59,7 +59,8 @@ public struct ListItem: View {
       if press == nil && hold == nil {
         row.modifier(BloomListItemName(name: accessibilityName))
       } else if let hold, !isDisabled {
-        BloomPressTarget(label: row, tap: press ?? {}, hold: hold)
+        // A list row takes the interaction states (`docs/interaction-states.mdx`).
+        BloomPressTarget(label: row, tap: press ?? {}, hold: hold).bloomInteractionStates(true)
           .modifier(BloomListItemName(name: accessibilityName ?? title))
       } else {
         SwiftUI.Button(action: { press?() }) { row }

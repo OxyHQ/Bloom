@@ -544,11 +544,12 @@ fun Modifier.bloomAspectRatio(ratio: Double): Modifier =
  * is no press at all, as React Native's host without an `onPress`.
  * `onClickLabel` is the view's `.hint(…)`: what a screen reader says the tap does ("Double-tap to
  * …"), Android's nearest to React Native's `accessibilityHint`.
- * The press lights the view with Bloom's state layer ([BloomStateLayer], `docs/interaction-states.mdx`): the wash under a mouse, the
- * pressed wash while a finger is down, in `stateShape` (the view's corner, which the compiler passes). `states = false`
- * (`.interactionStates(false)`), a tab (`.role(.tab)`, the compiler passes `states = false`) and a `.pressFade(…)` (the fade is its
- * feedback) draw none. A press on a control
- * inside the view is the control's (Compose's nested press), and the view does not light.
+ * With `states = true` (`.interactionStates(true)`: a surface whose role takes one, a custom row, a sidebar row) the press lights the
+ * view with Bloom's state layer ([BloomStateLayer], `docs/interaction-states.mdx`): the wash under a mouse, the pressed wash while a
+ * finger is down, in `stateShape` (the view's corner, which the compiler passes). A view with only `.onPress` (a picture, a logo, a
+ * count, a story's ring), a link, a tab (`.role(.tab)`) and a `.pressFade(…)` (the fade is its feedback) draw none, as React Native's
+ * `Pressable` drew nothing of its own. A press on a control inside the view is the control's (Compose's nested press), and the view
+ * does not light.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.bloomOnPress(
@@ -558,7 +559,7 @@ fun Modifier.bloomOnPress(
   pressFade: Float? = null,
   onClickLabel: String? = null,
   onDoubleTapAt: ((Pair<Double, Double>) -> Unit)? = null,
-  states: Boolean = true,
+  states: Boolean = false,
   stateShape: Shape = androidx.compose.ui.graphics.RectangleShape,
 ): Modifier = if (action == null && onLongPress == null && onDoubleTap == null && onDoubleTapAt == null) this else composed {
   val tick = rememberLongPressTick()
