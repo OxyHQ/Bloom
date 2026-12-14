@@ -167,6 +167,11 @@ describe('a pushed screen', () => {
     // The screen that asks for none holds its toolbar's Back, and the stylesheet does not draw it (`[data-no-back] .bl-top-toolbar-back`).
     const back = document.querySelector('.bl-top-toolbar-back');
     expect(back === null || back.closest('[data-no-back]') !== null).toBe(true);
+    // Nor does it count it: the bar's row is the one it draws (`nodes.css`: the floating row is 68 only for a Back that is drawn).
+    const screen = back?.closest('.bl-top-toolbar-screen');
+    expect(screen?.matches('.bl-top-toolbar-screen:not([data-no-back], [data-no-back] *)')).toBe(
+      false,
+    );
     dispose();
   });
 

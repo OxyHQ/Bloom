@@ -19,6 +19,11 @@ interface ChatShellSlots {
   readonly paneGap?: number | string;
   /** The docked page is at most this wide, the column and the page centred together (Mention's 620). */
   readonly pageMaxWidth?: number | string;
+  /**
+   * The page is the window's own colour, not a card (a flat shell's: BloomUI's `AppShell(presentation: .flat)`, accounts' plain columns): what
+   * it shows and what the views on it take as their surface. By default it is the card Gemies' pane is (`--bl-panel-body`).
+   */
+  readonly plain?: boolean;
 }
 
 const points = (value: number | string | undefined): number => {
@@ -117,6 +122,8 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
     const options = $v(slots);
     collapsed = !!options.sidebarCollapsed;
     shell.dataset.collapsed = String(collapsed);
+    // A flat shell's page is the window's colour (`nodes.css`, `.bl-chat-shell[data-plain]`), the same in every state of the drawer.
+    shell.toggleAttribute('data-plain', !!options.plain);
     // What is the app's to say: the docked page and rail (from 768). The compact window's drawer takes no number: it is drawn the same in every app (`nodes.css`).
     if ('paneGap' in options)
       shell.style.setProperty('--bl-chat-pane-gap', `${points(options.paneGap)}px`);

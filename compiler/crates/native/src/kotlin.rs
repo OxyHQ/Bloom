@@ -11212,7 +11212,7 @@ impl<'a> Emitter<'a> {
                             | "railWidth"
                             | "pageMaxWidth"
                             | "paneGap" => self.length_arg(value),
-                            "sidebarCollapsed" | "navOpen" => self.expr(value),
+                            "sidebarCollapsed" | "navOpen" | "plain" => self.expr(value),
                             "labels" => {
                                 if let ExprKind::Record(labels) = &value.kind {
                                     for label in labels {

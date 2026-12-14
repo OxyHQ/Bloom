@@ -42,6 +42,8 @@ public struct TextField: View {
   private var alignment: Tokens.TextAlign?
   @FocusState private var focused: Bool
   @Environment(\.bloomPalette) private var palette
+  /// `.tracking(.widest)` around the field (a text trait the chain hands down): the letter spacing of the words typed and the prompt.
+  @Environment(\.bloomInk) private var ink
 
   public init(_ text: Binding<String>, _ placeholder: String = "") {
     self._text = text
@@ -65,6 +67,8 @@ public struct TextField: View {
       }
     }
     .font(type.fieldStyle.font)
+    // A code box's wide tracking (`.tracking(.widest)`, an em of the words' size, or points), as a text draws it.
+    .tracking(CGFloat(ink.tracking?.resolved(for: type.fieldStyle.size) ?? 0))
     .multilineTextAlignment(alignment?.lines ?? .leading)
     .foregroundStyle(palette.color(.foreground))
     .focused($focused)

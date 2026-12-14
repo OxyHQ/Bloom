@@ -69,6 +69,9 @@ fun AiChatShell(
   paneGap: Dp = 0.dp,
   // The docked page is at most this wide, the column and the page centred together (Mention's 620).
   pageMaxWidth: Dp? = null,
+  // The page is the window's own colour, not the page fill (a flat shell's: BloomUI's `AppShell(presentation: .flat)`), as the DOM's
+  // `.bl-chat-shell[data-plain]` draws it: the theme's background in both schemes.
+  plain: Boolean = false,
 ) {
   var internal by rememberSaveable { mutableStateOf(false) }
   val open = navOpen?.get?.invoke() ?: internal
@@ -83,7 +86,7 @@ fun AiChatShell(
   val pageFocus = remember { FocusRequester() }
   val density = LocalDensity.current
   val gestures = WindowInsets.systemGestures
-  val foreground = Colors.page
+  val foreground = if (plain) BloomTheme.palette.background else Colors.page
   // The revealed menu sits on the page's own background, as the web draws it (`--background`); the docked rail of
   // a wide window is the sidebar's colour.
   val background = BloomTheme.palette.background

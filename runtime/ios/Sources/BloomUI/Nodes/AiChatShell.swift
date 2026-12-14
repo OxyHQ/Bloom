@@ -37,10 +37,11 @@ public struct AiChatShell<Content: View>: View {
               mobileSidebar: (() -> AnyView)? = nil, sidebarWidth: Double = 260,
               sidebarCollapsed: Bool = false, collapsedSidebarWidth: Double = 80,
               closeLabel: String? = nil, rail: (() -> AnyView)? = nil, railWidth: Double? = nil,
-              pageMaxWidth: Double? = nil, paneGap: Double? = nil) {
+              pageMaxWidth: Double? = nil, paneGap: Double? = nil, plain: Bool = false) {
     // A rail, its width, the page's widest and the gap between panes are a wide window's (768 and up, a docked sidebar beside the
-    // page): a phone draws the drawer, so they change nothing here yet.
-    _ = (rail, railWidth, pageMaxWidth, paneGap)
+    // page): a phone draws the drawer, so they change nothing here yet. `plain` (a flat shell's page in the window's own colour) is
+    // what this page always is: the theme's background.
+    _ = (rail, railWidth, pageMaxWidth, paneGap, plain)
     self.content = content
     self.sidebar = sidebar
     self.mobileSidebar = mobileSidebar

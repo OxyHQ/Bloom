@@ -11,7 +11,17 @@ import { innerControl, innerLink } from './inner-press';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
 import { registerSharedElement } from './shared-element';
-import { bind, el, element, heighten, insert, widen, type Child, type Node } from './core';
+import {
+  bind,
+  el,
+  element,
+  growInLabel,
+  heighten,
+  insert,
+  widen,
+  type Child,
+  type Node,
+} from './core';
 import { imageSeed, knownImageSeed } from './image-seed';
 import type { BloomElement, DialogAnchor } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
@@ -356,6 +366,8 @@ export function m$frame(
 function markGrows(e: HTMLElement, grow: unknown) {
   const n = Number.parseFloat(String(grow));
   e.toggleAttribute('data-grows', Number.isFinite(n) && n > 0);
+  // Already in a button's label (told to grow after it was placed): the label is the button's row (`core.ts`, `growInLabel`).
+  if (e.hasAttribute('data-grows')) growInLabel(e.parentElement);
 }
 
 export function m$flex(node: Node, v: Value<string | number>): BloomElement {

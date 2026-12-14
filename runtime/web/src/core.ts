@@ -164,6 +164,12 @@ export function heighten(parent: globalThis.Node | null): void {
   }
 }
 
+/** A button's label that holds a view that grows is the button's row (`bl-wide`): the grown view takes the room its siblings leave. */
+export function growInLabel(parent: globalThis.Node | null): void {
+  if (parent instanceof HTMLElement && parent.classList.contains('bl-button-label'))
+    parent.classList.add('bl-wide');
+}
+
 /** Appends `child` to `parent` (before `before`). */
 export function insert(
   parent: globalThis.Node,
@@ -188,6 +194,9 @@ export function insert(
   parent.insertBefore(node, before);
   if (node.nodeType !== 1) return;
   if (isWide(node)) widen(parent);
+  // A view that grows in a button's label (a search bar's placeholder: `Button { Icon(.search); Text("Search").grow() }`) makes the label the
+  // button's row, as a view that fills the width does (`nodes.css`, `.bl-button-label.bl-wide`): it takes what the glyph leaves.
+  else if ((node as Element).hasAttribute('data-grows')) growInLabel(parent);
   if (isTall(node)) heighten(parent);
   childrenChanged(parent);
   // Its own children are all there now, including those a modifier put in it directly (a padding's wrapper around a painted view).

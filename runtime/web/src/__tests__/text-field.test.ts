@@ -35,6 +35,7 @@ import {
   m$testID,
   m$textAlign,
   m$textShadow,
+  m$tracking,
 } from '../index';
 import { $signal } from '../reactive';
 import { $provide, environmentValues } from '../environment';
@@ -487,4 +488,16 @@ test("a text field's .font and .textAlign reach the words typed in it", () => {
   expect(titled.style.getPropertyValue('--bl-tf-text-leading')).toBe('var(--bl-ramp-leading)');
   // A field with no `.font` keeps its own size.
   expect(placed(TextField(text(), 'Plain')).style.getPropertyValue('--bl-tf-text-size')).toBe('');
+});
+
+// A code box's wide tracking (`.tracking(.widest)`): the browser's own rule sets a field's letter spacing back to `normal`, so the input
+// reads the tracking the field is given, an em of the words' own size (its placeholder inherits it).
+test("a field's words typed and its placeholder take the tracking it is given", () => {
+  const field = m$tracking(m$font(TextField($signal(''), 'Code'), '24'), 'widest');
+  const input = field.querySelector('.bl-tf-input') as HTMLElement;
+  expect(input).not.toBeNull();
+  expect(field.style.getPropertyValue('--bl-text-tracking')).toBe('0.1em');
+  expect(STYLESHEET).toMatch(
+    /\.bl-tf-input\{[^}]*letter-spacing:var\(--bl-text-tracking, normal\)/,
+  );
 });

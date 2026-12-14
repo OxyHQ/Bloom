@@ -1648,7 +1648,9 @@ Modifiers:
 - [`.textAlign()`](bloom-language-modifiers.mdx#textalign) `(value: TextAlign)`: Where the words typed (and the placeholder) sit in the field: `center` for a code typed into a box of its own.
 
 And every universal modifier. `.font()` sets the words typed (and the placeholder) as it sets a text: a size or a ramp step
-(`.font("24")`, `.font(.title2)`) and a face (`.font(.mono)`), in place of the field's own 14, on the web, Android and iOS.
+(`.font("24")`, `.font(.title2)`) and a face (`.font(.mono)`), in place of the field's own 14, on the web, Android and iOS. So does
+`.tracking()`: the words typed and the placeholder take its letter spacing (`.tracking(.widest)`, a code box's wide tracking, an em of
+their size; or points), on the web, Android and iOS.
 
 ### `textEditor`
 

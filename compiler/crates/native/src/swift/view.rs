@@ -1852,7 +1852,8 @@ impl Emitter<'_> {
                 | "collapsedSidebarWidth"
                 | "railWidth"
                 | "pageMaxWidth"
-                | "paneGap" => self.expr(value),
+                | "paneGap"
+                | "plain" => self.expr(value),
                 "labels" => {
                     let ExprKind::Record(labels) = &value.kind else {
                         return self.unsupported(value.span, "computed native AiChatShell labels");
@@ -1883,6 +1884,7 @@ impl Emitter<'_> {
             "railWidth",
             "pageMaxWidth",
             "paneGap",
+            "plain",
         ] {
             if let Some(value) = options.get(key) {
                 args.push(format!("{key}: {value}"));
