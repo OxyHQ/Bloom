@@ -208,7 +208,7 @@ export function coverBottomToolbar(): () => void {
  */
 export function hiddenWithin(container: Element): Getter<boolean> {
   const slot = slotHere();
-  return () => slot?.hiddenWithin(container) ?? false;
+  return $r(() => slot?.hiddenWithin(container) ?? false);
 }
 
 /** The slot a view declares into: the screen's (its stack gives it), none in a sheet or a dialog (`null`), else the app's. */
