@@ -20,7 +20,8 @@
     "loading": "Loading…",
     "failed": "Something went wrong",
     "noResults": "No results",
-    "loadMore": "Load more"
+    "loadMore": "Load more",
+    "expand": "Expand"
   },
   "es": {
     "back": "Atrás",
@@ -43,7 +44,8 @@
     "loading": "Cargando…",
     "failed": "Algo salió mal",
     "noResults": "Sin resultados",
-    "loadMore": "Cargar más"
+    "loadMore": "Cargar más",
+    "expand": "Expandir"
   },
   "ca": {
     "back": "Enrere",
@@ -66,7 +68,8 @@
     "loading": "S’està carregant…",
     "failed": "Alguna cosa ha anat malament",
     "noResults": "Cap resultat",
-    "loadMore": "Carrega'n més"
+    "loadMore": "Carrega'n més",
+    "expand": "Amplia"
   },
   "de": {
     "back": "Zurück",
@@ -89,7 +92,8 @@
     "loading": "Wird geladen…",
     "failed": "Etwas ist schiefgelaufen",
     "noResults": "Keine Ergebnisse",
-    "loadMore": "Mehr laden"
+    "loadMore": "Mehr laden",
+    "expand": "Erweitern"
   },
   "fr": {
     "back": "Retour",
@@ -112,7 +116,8 @@
     "loading": "Chargement…",
     "failed": "Une erreur s’est produite",
     "noResults": "Aucun résultat",
-    "loadMore": "Charger plus"
+    "loadMore": "Charger plus",
+    "expand": "Agrandir"
   },
   "it": {
     "back": "Indietro",
@@ -135,7 +140,8 @@
     "loading": "Caricamento…",
     "failed": "Qualcosa è andato storto",
     "noResults": "Nessun risultato",
-    "loadMore": "Carica altro"
+    "loadMore": "Carica altro",
+    "expand": "Espandi"
   },
   "pt": {
     "back": "Anterior",
@@ -158,7 +164,8 @@
     "loading": "A carregar…",
     "failed": "Algo correu mal",
     "noResults": "Nenhum resultado",
-    "loadMore": "Carregar mais"
+    "loadMore": "Carregar mais",
+    "expand": "Expandir"
   },
   "ru": {
     "back": "Назад",
@@ -181,7 +188,8 @@
     "loading": "Загрузка…",
     "failed": "Что-то пошло не так",
     "noResults": "Ничего не найдено",
-    "loadMore": "Загрузить ещё"
+    "loadMore": "Загрузить ещё",
+    "expand": "Развернуть"
   },
   "tr": {
     "back": "Geri",
@@ -204,7 +212,8 @@
     "loading": "Yükleniyor…",
     "failed": "Bir şeyler ters gitti",
     "noResults": "Sonuç yok",
-    "loadMore": "Daha fazla yükle"
+    "loadMore": "Daha fazla yükle",
+    "expand": "Genişlet"
   },
   "ar": {
     "back": "رجوع",
@@ -227,7 +236,8 @@
     "loading": "جارٍ التحميل…",
     "failed": "حدث خطأ ما",
     "noResults": "لا توجد نتائج",
-    "loadMore": "تحميل المزيد"
+    "loadMore": "تحميل المزيد",
+    "expand": "توسيع"
   },
   "bn": {
     "back": "পূর্ববর্তী",
@@ -250,7 +260,8 @@
     "loading": "লোড হচ্ছে…",
     "failed": "কিছু একটা ভুল হয়েছে",
     "noResults": "কোনো ফলাফল নেই",
-    "loadMore": "আরও লোড করুন"
+    "loadMore": "আরও লোড করুন",
+    "expand": "প্রসারিত করুন"
   },
   "hi": {
     "back": "पीछे",
@@ -273,7 +284,8 @@
     "loading": "लोड हो रहा है…",
     "failed": "कुछ गलत हो गया",
     "noResults": "कोई परिणाम नहीं",
-    "loadMore": "और लोड करें"
+    "loadMore": "और लोड करें",
+    "expand": "विस्तृत करें"
   },
   "id": {
     "back": "Kembali",
@@ -296,7 +308,8 @@
     "loading": "Memuat…",
     "failed": "Terjadi kesalahan",
     "noResults": "Tidak ada hasil",
-    "loadMore": "Muat lebih banyak"
+    "loadMore": "Muat lebih banyak",
+    "expand": "Perluas"
   },
   "ja": {
     "back": "戻る",
@@ -319,7 +332,8 @@
     "loading": "読み込み中…",
     "failed": "問題が発生しました",
     "noResults": "結果がありません",
-    "loadMore": "さらに読み込む"
+    "loadMore": "さらに読み込む",
+    "expand": "展開"
   },
   "zh": {
     "back": "返回",
@@ -342,6 +356,7 @@
     "loading": "加载中…",
     "failed": "出了点问题",
     "noResults": "无结果",
-    "loadMore": "加载更多"
+    "loadMore": "加载更多",
+    "expand": "展开"
   }
 }

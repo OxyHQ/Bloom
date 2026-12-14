@@ -29,6 +29,7 @@ import so.oxy.bloom.ui.BottomToolbarHost
 import so.oxy.bloom.ui.BottomToolbarInset
 import so.oxy.bloom.ui.BottomToolbarKind
 import so.oxy.bloom.ui.BottomToolbarMode
+import so.oxy.bloom.ui.BottomToolbarMode__docked
 import so.oxy.bloom.ui.BottomToolbarMode__hidden
 import so.oxy.bloom.ui.BottomToolbarMode__reply
 import so.oxy.bloom.ui.BottomToolbarMode__search
@@ -43,7 +44,7 @@ import so.oxy.bloom.ui.pageFoot
 
 /**
  * The app's one bottom toolbar on Compose (the toolbar contract §10): it morphs between the modes the screen in front asks for and is never
- * mounted again; the reply composer shows its parts as its state asks; the live inset follows the fold while a reel's page (`.overlay`)
+ * mounted again; the reply composer shows its parts as its state asks; the live inset follows the fold while a reel's page (`.docked`)
  * keeps its room; a full-screen presentation hides it. Animations are off on Robolectric's clock only as far as `waitForIdle` lets them
  * finish: every check is read once the toolbar is idle.
  */
@@ -108,20 +109,30 @@ class BottomToolbarModesTest {
     compose.onNodeWithContentDescription("Send").assertDoesNotExist()
   }
 
-  /** Folding the tabs moves the live inset (a list's foot follows it); a reel's page (`.overlay`) keeps the resting room whatever the fold. */
-  @Test fun overlayKeepsItsRoomAsTheTabsFold() {
+  /**
+   * Folding the tabs moves the live inset (a list's foot follows it); docked (`.docked`, a reel) they never fold while the screen is in
+   * front, so the page is the room above the resting bar and a scroll that would fold the tabs never changes it.
+   */
+  @Test fun dockedTabsNeverFoldAndThePageKeepsTheRoomAboveThem() {
     var folded by mutableStateOf(false)
+    var mode by mutableStateOf(BottomToolbarMode__docked)
     val inset = BottomToolbarInset()
-    show { FloatingBottomBar(items, selected = 0, onSelect = {}, mode = BottomToolbarMode__tabs, folded = folded, inset = inset) }
+    show { FloatingBottomBar(items, selected = 0, onSelect = {}, mode = mode, folded = folded, inset = inset) }
     val density = Density(RuntimeEnvironment.getApplication())
-    val open = px(inset)
-    val reel = ScreenToolbarRequest().apply { claim(this, BottomToolbarMode(BottomToolbarKind.overlay), ownBar = false, keepsTabs = false) }
-    val rest = open
-    assertEquals(rest, pageFoot(inset, reel, density, rest))
+    val rest = px(inset)
+    assertTrue("the docked tabs take no room", rest > 0)
+    assertEquals(rest, pageFoot(inset, density))
     folded = true
     compose.waitForIdle()
-    assertTrue("the live inset did not follow the fold ($open, then ${px(inset)})", px(inset) < open)
-    assertEquals("a reel's page changed size as the tabs folded", rest, pageFoot(inset, reel, density, rest))
+    assertEquals("a reel's page changed size as the page scrolled", rest, pageFoot(inset, density))
+    // In `.tabs` the same scroll folds them and the page follows.
+    mode = BottomToolbarMode__tabs
+    compose.waitForIdle()
+    assertTrue("the tabs did not fold (${px(inset)} of $rest)", px(inset) < rest)
+    // Docked again: open at once.
+    mode = BottomToolbarMode__docked
+    compose.waitForIdle()
+    assertEquals(rest, px(inset))
   }
 
   /** A full-screen presentation hides the toolbar (its inset nothing once it has slid away) and gives it back as it closes. */
@@ -146,19 +157,125 @@ class BottomToolbarModesTest {
     assertTrue("the toolbar did not come back as the presentation closed", px(inset) > 0)
   }
 
-  /** The stack's front: a pushed screen that says nothing hides the toolbar; one that asks for a reply gets it. */
+  /**
+   * The stack's front: a pushed screen that says nothing keeps the tabs (a post's detail, a profile); a full-screen route says `.hidden`;
+   * one that asks for a reply gets it; a sheet of the stack in front hides the toolbar.
+   */
   @Test fun thePushedScreensModeIsTheToolbars() {
     val host = BottomToolbarHost(stack = true)
-    var pushed by mutableStateOf(false)
-    host.front = { if (pushed) ToolbarFront(1L, pushed = true, sheet = false) else ToolbarFront("tab:home", pushed = false, sheet = false) }
+    var front by mutableStateOf<ToolbarFront>(ToolbarFront("tab:home", sheet = false))
+    host.front = { front }
     host.request("tab:home")
     val post = host.request(1L)
     assertEquals(BottomToolbarKind.tabs, host.mode().kind)
-    pushed = true
+    front = ToolbarFront(1L, sheet = false)
+    assertEquals(BottomToolbarKind.tabs, host.mode().kind)
+    post.claim(this, BottomToolbarMode__hidden, ownBar = false, keepsTabs = false)
     assertEquals(BottomToolbarKind.hidden, host.mode().kind)
     post.claim(this, BottomToolbarMode__reply("Reply", "", {}), ownBar = false, keepsTabs = false)
     assertEquals(BottomToolbarKind.reply, host.mode().kind)
     post.release(this)
+    assertEquals(BottomToolbarKind.tabs, host.mode().kind)
+    front = ToolbarFront(2L, sheet = true)
     assertEquals(BottomToolbarKind.hidden, host.mode().kind)
+  }
+
+  /**
+   * Search's close: without `.onClose` it clears the words and sets the route's search aside (the tabs again until the screen asks for
+   * search again); with it, the screen's own runs and Bloom clears and sets aside nothing.
+   */
+  @Test fun searchsCloseIsTheScreensWhenItSaysOne() {
+    val host = BottomToolbarHost(stack = true)
+    host.front = { ToolbarFront("tab:home", sheet = false) }
+    val page = host.request("tab:home")
+    var words = "bloom"
+    page.claim(this, BottomToolbarMode__search("Search", words, { words = it }), ownBar = false, keepsTabs = false)
+    assertEquals(BottomToolbarKind.search, host.mode().kind)
+    host.closeSearch()
+    assertEquals("", words)
+    assertEquals(BottomToolbarKind.tabs, host.mode().kind)
+
+    var closed = 0
+    words = "bloom"
+    page.claim(this, BottomToolbarMode__tabs, ownBar = false, keepsTabs = false)
+    page.claim(this, BottomToolbarMode__search("Search", words, { words = it }).onClose { closed++ }, ownBar = false, keepsTabs = false)
+    assertEquals(BottomToolbarKind.search, host.mode().kind)
+    host.closeSearch()
+    assertEquals(1, closed)
+    assertEquals("bloom", words)
+    assertEquals(BottomToolbarKind.search, host.mode().kind)
+  }
+
+  /**
+   * A route's chromes, one inside another (an app's foot bar around every screen, the screen's own mode inside it): their claims merge, so
+   * the outer one claimed again (composed again on a sign-in change) never takes the inner mode away.
+   */
+  @Test fun aRoutesClaimsMerge() {
+    val request = ScreenToolbarRequest()
+    val foot = Any()
+    val screen = Any()
+    request.claim(foot, null, ownBar = true, keepsTabs = true)
+    val reply = BottomToolbarMode__reply("Reply", "", {})
+    request.claim(screen, reply, ownBar = false, keepsTabs = false)
+    assertSame(reply, request.mode)
+    assertTrue(request.ownBar && request.keepsTabs)
+    // The foot bar composed again: the screen's mode stays.
+    request.claim(foot, null, ownBar = true, keepsTabs = false)
+    assertSame(reply, request.mode)
+    assertTrue(request.ownBar && !request.keepsTabs)
+    request.claim(foot, null, ownBar = true, keepsTabs = true)
+    // An inner mode wins over an outer one; the inner leaving gives the outer one back.
+    request.claim(foot, BottomToolbarMode__tabs, ownBar = true, keepsTabs = true)
+    assertSame(reply, request.mode)
+    request.release(screen)
+    assertEquals(BottomToolbarKind.tabs, request.mode?.kind)
+    request.release(foot)
+    assertEquals(null, request.mode)
+    assertTrue(!request.ownBar)
+  }
+
+  /**
+   * A bar that holds a full-screen route steps aside: an app's foot bar while the screen inside it declares `.hidden`, and a shell's footer
+   * around a stack while that stack's screen in front does (or a full-screen presentation is up there).
+   */
+  @Test fun aBarAroundAFullScreenRouteStepsAside() {
+    val request = ScreenToolbarRequest()
+    val foot = Any()
+    val screen = Any()
+    request.claim(foot, null, ownBar = true, keepsTabs = true)
+    request.claim(screen, BottomToolbarMode__tabs, ownBar = false, keepsTabs = false)
+    assertTrue(!request.hiddenByAnother(foot))
+    request.claim(screen, BottomToolbarMode__hidden, ownBar = false, keepsTabs = false)
+    assertTrue(request.hiddenByAnother(foot))
+    // The screen's own `.hidden` beside its own bar in one chrome is that chrome's: it never hides its own bar.
+    assertTrue(!request.hiddenByAnother(screen))
+
+    val shell = BottomToolbarHost(stack = false)
+    val stack = BottomToolbarHost(stack = true)
+    stack.front = { ToolbarFront(1L, sheet = false) }
+    val compose = stack.request(1L)
+    shell.inner.add(stack)
+    assertTrue(!shell.innerAsksNone())
+    compose.claim(this, BottomToolbarMode__hidden, ownBar = false, keepsTabs = false)
+    assertTrue(shell.innerAsksNone())
+    compose.release(this)
+    stack.presentations++
+    assertTrue(shell.innerAsksNone())
+  }
+
+  /** The toolbar's own controls say Bloom's words (`bloom.send`, `bloom.close`, `bloom.expand`) from the app's catalogs. */
+  @Test fun theToolbarsWordsComeFromTheCatalogs() {
+    so.oxy.bloom.std.registerCatalog("en", mapOf("bloom.send" to "Post it", "bloom.expand" to "Open composer"))
+    try {
+      show {
+        val reply = BottomToolbarMode__reply("Reply", "Nice", {}).onExpand {}.onSubmit {}
+        FloatingBottomBar(items, selected = 0, onSelect = {}, mode = reply)
+      }
+      compose.onNodeWithContentDescription("Post it").assertExists()
+      compose.onNodeWithContentDescription("Open composer").assertExists()
+      compose.onNodeWithContentDescription("Send").assertDoesNotExist()
+    } finally {
+      so.oxy.bloom.std.registerCatalog("en", emptyMap<String, Any?>())
+    }
   }
 }

@@ -6,3 +6,14 @@ export function trackLocale(): void {}
 
 /** The preferred locale is now `identifier`, or its strings arrived: here, no one is told. */
 export function localeChanged(_identifier: string): void {}
+
+/** The catalogs' lookup, for a renderer's own controls (the web's, `locale-signal.web.ts`): here there are none. */
+export function provideCatalogLookup(
+  _lookup: (
+    key: string,
+    args: Readonly<Record<string, string>>,
+    count: number | undefined,
+    locale?: string,
+    defaultValue?: string,
+  ) => string,
+): void {}

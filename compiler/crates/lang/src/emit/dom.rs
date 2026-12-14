@@ -818,6 +818,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A screensaver's helpers (`screensaver.ts`, docs/screensaver.mdx): the screen kept on while the view is drawn, and its drift.
     "keepAwake",
     "burnInDrift",
+    // A shell's own layer (an `AppShell` corner) steps aside for a full-screen route (`bottom-toolbar-mode.ts`, toolbar contract §10).
+    "stepsAsideForFullScreen",
     // Whether the view is on screen past a share of it (`geometry.ts`, an `IntersectionObserver`).
     "onVisible",
     // What the view does, in a tooltip and its description (`help.ts`).
@@ -949,6 +951,9 @@ pub(super) struct DomView {
     /// The `Button` calls whose chain holds a `.link(href)`: built as `LinkButton`, the button on an anchor, which takes
     /// the address as its own option.
     link_buttons: HashSet<ExprId>,
+    /// A chain's own `.bottomToolbar(mode)` calls written inside its own bar (`.bottomToolbar(view)`): applied outside the bar, so the bar
+    /// steps aside only for a `.hidden` a view inside it declares, never for its own chain's (`dom_own_toolbar_modes`).
+    toolbar_modes_hoisted: HashSet<ExprId>,
 }
 
 impl DomView {
@@ -2931,6 +2936,10 @@ impl Emitter<'_> {
                 if !MODIFIERS.contains(&name.name.as_str()) {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
                 }
+                // A chain's own mode written inside its own bar: the bar applies it outside itself (`dom_own_toolbar_modes`).
+                if self.dom.as_ref().is_some_and(|d| d.toolbar_modes_hoisted.contains(&expr.id)) {
+                    return Some(self.dom_receiver(receiver));
+                }
                 // `.link(href)` in the chain: the link wraps what the rest of the chain built, and says what the view says of itself.
                 if let Some(chain) = self.dom_hoist_link(expr) {
                     let built = self.dom_call(expr, call)?;
@@ -2960,6 +2969,11 @@ impl Emitter<'_> {
                 if let Some(param) = &variant_param {
                     self.dom.as_mut().expect("the view").variants.push(param.clone());
                 }
+                let own_modes = if name.name == "bottomToolbar" && !self.dom_is_toolbar_mode(call) {
+                    self.dom_own_toolbar_modes(receiver)
+                } else {
+                    Vec::new()
+                };
                 let receiver = self.dom_receiver(receiver);
                 // Hoisted: the outermost call of the chain applies it (`dom_hoist_link`).
                 if self.dom.as_ref().is_some_and(|d| d.link_hoisted.contains(&expr.id)) {
@@ -2969,7 +2983,10 @@ impl Emitter<'_> {
                 if matches!(name.name.as_str(), "environment" | "controlSize" | "buttonStyle") {
                     return Some(receiver);
                 }
-                let out = self.dom_apply_modifier(expr, call, name, object, receiver);
+                let mut out = self.dom_apply_modifier(expr, call, name, object, receiver);
+                for (at, call, name, object) in own_modes {
+                    out = self.dom_apply_modifier(at, call, name, object, out);
+                }
                 if variant_param.is_some() {
                     self.dom.as_mut().expect("the view").variants.pop();
                 }
@@ -3435,6 +3452,47 @@ impl Emitter<'_> {
     /// anchor after it. A button is the anchor itself (an anchor may not hold a `<button>`): its chain builds a
     /// `LinkButton` and the `.link` is its own option, applied where it is written. Any other node the DOM has no
     /// link for is B0960, once.
+    /// Whether `.bottomToolbar(…)`'s call is a `BottomToolbarMode` for the app's toolbar, not a screen's own bar.
+    fn dom_is_toolbar_mode(&self, call: &Call) -> bool {
+        call.trailing.is_none()
+            && call.args.len() == 1
+            && call.args.first().is_some_and(|arg| self.ck.toolbar_modes.contains(&arg.value.id))
+    }
+
+    /// The `.bottomToolbar(mode)` calls of the chain under a screen's own bar (`receiver`, the chain inside `.bottomToolbar(view)`), innermost
+    /// first, marked so that chain builds without them: the bar applies them outside itself. A `.hidden` the chain writes beside its own bar
+    /// (a compose screen's beside its Publish row) is then the bar's own, in whatever order it is written, and the bar steps aside only for a
+    /// view inside it that declares `.hidden` (an app's foot bar around a full-screen route), as Android's chrome and SwiftUI read it.
+    fn dom_own_toolbar_modes<'e>(
+        &mut self,
+        receiver: &'e Expr,
+    ) -> Vec<(&'e Expr, &'e Call, &'e Ident, bool)> {
+        let mut modes = Vec::new();
+        let mut at = unparen(receiver);
+        while let ExprKind::Call(call) = &at.kind {
+            let ExprKind::Field(inner, name) = &call.callee.kind else { break };
+            let res = self.ck.calls.get(&at.id);
+            if !matches!(res, Some(CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_))) {
+                break;
+            }
+            if let Some(CallRes::Modifier { object }) = res
+                && name.name == "bottomToolbar"
+            {
+                // Another bar of its own further in: what is inside it is that bar's.
+                if !self.dom_is_toolbar_mode(call) {
+                    break;
+                }
+                modes.push((at, call, name, *object));
+            }
+            at = unparen(inner);
+        }
+        if let Some(dom) = self.dom.as_mut() {
+            dom.toolbar_modes_hoisted.extend(modes.iter().map(|(expr, ..)| expr.id));
+        }
+        modes.reverse();
+        modes
+    }
+
     fn dom_hoist_link<'e>(&mut self, outer: &'e Expr) -> Option<LinkChain<'e>> {
         if self.dom.as_ref().is_none_or(|d| d.link_scanned.contains(&outer.id)) {
             return None;
@@ -3741,6 +3799,7 @@ mod tests {
             "screensaver.ts",
             "help.ts",
             "bottom-bar.ts",
+            "bottom-toolbar-mode.ts",
         ]
         .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {

@@ -52,6 +52,7 @@ export {
   coverBottomToolbar,
   frontToolbarMode,
   m$bottomToolbarMode,
+  m$stepsAsideForFullScreen,
   type BottomToolbarModeValue,
 } from './bottom-toolbar-mode';
 export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
@@ -250,6 +251,8 @@ export {
 } from './reactive';
 // The page's language: what the standard library's strings and formats read (`stdlib/Bloom/locale-signal.web.ts`).
 export { localeChanged, localeDirection, localeRead } from './locale';
+// Bloom's own words in the runtime's controls, read through the standard library's catalogs (`bloom-words.ts`).
+export { provideCatalogLookup } from './bloom-words';
 
 export { KeyboardOverlay } from './keyboard-overlay';
 export { PowerSelector } from './power-selector';

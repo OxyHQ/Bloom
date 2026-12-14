@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 // The bottom toolbar's modes on the DOM (`docs/toolbar-contract.md` §10): one toolbar for the app, built once, that morphs as the screen in front
-// asks (`.bottomToolbar(mode)`): `.tabs`, `.overlay`, `.search(…)`, `.reply(…)`, `.hidden`, and a full-screen presentation hides it. jsdom lays
+// asks (`.bottomToolbar(mode)`): `.tabs`, `.docked`, `.search(…)`, `.reply(…)`, `.hidden`, and a full-screen presentation hides it. jsdom lays
 // nothing out: the elements, their attributes and the rules `nodes.css` gives them are what is asserted here; the geometry and the motion are
 // measured in a real browser.
 
@@ -15,18 +15,23 @@ import {
   barTab,
   coverBottomToolbar,
   installRoutes,
+  localeChanged,
   m$bottomToolbar,
   m$bottomToolbarMode,
   m$onSearch,
+  m$safeAreaPadding,
   m$sizing,
+  m$stepsAsideForFullScreen,
   mount,
+  provideCatalogLookup,
   Text,
   VStack,
 } from '../index';
 import type { BottomToolbarModeValue } from '../bottom-toolbar-mode';
 import type { Getter } from '../reactive';
 import { Gallery, m$fullScreenCover } from '../gallery';
-import { navigationRoot } from '../navigator';
+import { ownCall } from '../environment';
+import { navigationPush, navigationRoot } from '../navigator';
 import { m$sheet } from '../sheet';
 
 // jsdom has no `scrollTo` on an element: a box takes the place it is given, as the DOM's restoration writes it (`scroll-restoration.ts`, which
@@ -154,14 +159,14 @@ describe('one toolbar', () => {
       (() =>
         VStack(
           navigationRoot([], [], undefined, () =>
-            m$bottomToolbarMode(VStack(Text('reel')), { kind: 'overlay' }),
+            m$bottomToolbarMode(VStack(Text('reel')), { kind: 'docked' }),
           ),
           BottomBar(barTab('Home', 'home', 'M0 0')),
         )) as never,
       document.body,
     );
     await settle();
-    expect(bar().dataset.mode).toBe('overlay');
+    expect(bar().dataset.mode).toBe('docked');
     dispose();
   });
 });
@@ -313,6 +318,103 @@ describe('the companion slot', () => {
   });
 });
 
+describe('search’s close', () => {
+  const searchScreen = (
+    searching: () => boolean,
+    query: () => string,
+    setQuery: (words: string) => void,
+    close?: () => void,
+  ) =>
+    navigationRoot(tabs, [], undefined, () =>
+      m$bottomToolbarMode(
+        VStack(Text('explore')),
+        $r(
+          (): BottomToolbarModeValue =>
+            searching()
+              ? { kind: 'search', prompt: 'Search', text: query(), onText: setQuery, close }
+              : { kind: 'tabs' },
+        ),
+      ),
+    );
+
+  it('`.onClose { }`: × runs the screen’s own, which decides what comes next; the words and the mode are the screen’s', async () => {
+    const [query, setQuery] = $signal('bloom');
+    const [searching, setSearching] = $signal(true);
+    const closed = jest.fn(() => setSearching(false));
+    const dispose = mount(
+      (() => searchScreen(searching, query, setQuery, closed)) as never,
+      document.body,
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('search');
+    companion('search')!.querySelector<HTMLElement>('.bl-bottom-close')!.click();
+    await settle();
+    expect(closed).toHaveBeenCalledTimes(1);
+    // Bloom clears nothing and sets nothing aside: the screen set its mode back to the tabs.
+    expect(query()).toBe('bloom');
+    expect(bar().dataset.mode).toBe('tabs');
+    setSearching(true);
+    await settle();
+    expect(bar().dataset.mode).toBe('search');
+    dispose();
+  });
+
+  it('`.onClose { }` that keeps the search: the island stays a search (nothing set aside); Escape is the same close', async () => {
+    const [query, setQuery] = $signal('');
+    const closed = jest.fn();
+    const dispose = mount(
+      (() => searchScreen(() => true, query, setQuery, closed)) as never,
+      document.body,
+    );
+    await settle();
+    companion('search')!.querySelector<HTMLElement>('.bl-bottom-close')!.click();
+    await settle();
+    expect(bar().dataset.mode).toBe('search');
+    const input = layer('.bl-bottom-search-field')!.querySelector('input')!;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(closed).toHaveBeenCalledTimes(2);
+    expect(bar().dataset.mode).toBe('search');
+    dispose();
+  });
+});
+
+describe('the toolbar’s own words', () => {
+  it('say Bloom’s words from the catalogs in the reader’s language, and English before any catalog', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, () =>
+          m$bottomToolbarMode(
+            VStack(Text('post')),
+            reply(
+              () => 'hola',
+              () => {},
+              { expand: () => {}, submit: () => {} },
+            ),
+          ),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    const send = () => bar().querySelector('.bl-bottom-send')!.getAttribute('aria-label');
+    const expand = () => bar().querySelector('.bl-bottom-reply-expand')!.getAttribute('aria-label');
+    const close = () => bar().querySelector('.bl-bottom-close')!.getAttribute('aria-label');
+    expect([send(), expand(), close()]).toEqual(['Send', 'Expand', 'Close']);
+    // The standard library hands its catalogs' lookup (`runtime.ts`); a catalog in Spanish says Bloom's words in Spanish.
+    const spanish: Record<string, string> = {
+      'bloom.send': 'Enviar',
+      'bloom.expand': 'Expandir',
+      'bloom.close': 'Cerrar',
+    };
+    provideCatalogLookup((key, _args, _count, _locale, english) => spanish[key] ?? english ?? key);
+    localeChanged('es');
+    await settle();
+    expect([send(), expand(), close()]).toEqual(['Enviar', 'Expandir', 'Cerrar']);
+    provideCatalogLookup((_key, _args, _count, _locale, english) => english ?? '');
+    localeChanged('en');
+    dispose();
+  });
+});
+
 describe('the modes that take the toolbar away', () => {
   it('`.hidden`: the bar takes no room and is out of reach; its dock slides down and fades on the bar’s motion', async () => {
     const dispose = mount(
@@ -325,9 +427,7 @@ describe('the modes that take the toolbar away', () => {
     await settle();
     expect(bar().dataset.mode).toBe('hidden');
     expect(bar().inert).toBe(true);
-    expect(css).toMatch(
-      /\.bl-bottom-bar:is\(\[data-mode="overlay"\], \[data-mode="hidden"\]\) \{ block-size: 0; \}/,
-    );
+    expect(css).toMatch(/\.bl-bottom-bar\[data-mode="hidden"\] \{ block-size: 0; \}/);
     expect(css).toMatch(
       /\.bl-bottom-bar\[data-mode="hidden"\] > \.bl-bottom-dock \{ translate: 0 100%; visibility: hidden;/,
     );
@@ -418,18 +518,207 @@ describe('the modes that take the toolbar away', () => {
   });
 });
 
-describe('the page under it', () => {
-  it('`.overlay`: the page is full-bleed and folding never resizes it; in `.tabs` a full-height page follows the live inset', async () => {
+describe('a screen inside an app’s foot bar', () => {
+  // Mention's layout: every screen in its foot bar (`.bottomToolbar(AppFoot, { tabs: … })`), each declaring its own mode inside it.
+  const footed = (inner: Getter<BottomToolbarModeValue>, tabs: () => boolean) =>
+    navigationRoot(tabs_ as never, [], undefined, () =>
+      m$bottomToolbar(
+        m$bottomToolbarMode(VStack(Text('screen')), inner),
+        Text('foot'),
+        $r(() => ({ placement: 'overlay', foot: 'bleed', tabs: tabs() })),
+      ),
+    );
+  const tabs_ = tabs;
+  const foot = () =>
+    [...document.querySelectorAll<HTMLElement>('.bl-screen-bottom-toolbar')].find(
+      (one) => one.textContent === 'foot',
+    )!;
+
+  it('keeps the inner mode whatever the foot bar says, and the foot bar composed again never takes it', async () => {
+    const [keeps, setKeeps] = $signal(true);
     const dispose = mount(
       (() =>
-        navigationRoot(tabs, [], undefined, () =>
-          m$bottomToolbarMode(VStack(Text('reel')), { kind: 'overlay' }),
+        footed(
+          reply(
+            () => '',
+            () => {},
+          ),
+          keeps,
         )) as never,
       document.body,
     );
     await settle();
-    // The overlay folds as the tabs do; the bar's room is 0 whether it is folded or not (`block-size: 0` for the mode, whatever `data-minimized`).
-    expect(bar().dataset.mode).toBe('overlay');
+    expect(bar().dataset.mode).toBe('reply');
+    setKeeps(false);
+    await settle();
+    expect(bar().dataset.mode).toBe('reply');
+    dispose();
+  });
+
+  it('steps the foot bar aside, with the toolbar, while the screen inside declares `.hidden`', async () => {
+    const [hidden, setHidden] = $signal(false);
+    const dispose = mount(
+      (() =>
+        footed(
+          $r((): BottomToolbarModeValue => ({ kind: hidden() ? 'hidden' : 'tabs' })),
+          () => true,
+        )) as never,
+      document.body,
+    );
+    await settle();
+    expect(bar().dataset.mode).toBe('tabs');
+    expect(
+      foot().closest('.bl-bottom-toolbar-screen')!.hasAttribute('data-bottom-toolbar-aside'),
+    ).toBe(false);
+    setHidden(true);
+    await settle();
+    expect(bar().dataset.mode).toBe('hidden');
+    expect(
+      foot().closest('.bl-bottom-toolbar-screen')!.hasAttribute('data-bottom-toolbar-aside'),
+    ).toBe(true);
+    dispose();
+  });
+
+  it('a screen’s own `.hidden` beside its own bar (the compiler applies it outside the bar) keeps the bar; the shell’s footer steps aside', async () => {
+    const dispose = mount(
+      (() =>
+        m$bottomToolbar(
+          navigationRoot(tabs, [], undefined, () =>
+            // `Draft().bottomToolbar(.hidden).bottomToolbar(Publish)`, as the compiler writes it.
+            m$bottomToolbarMode(m$bottomToolbar(VStack(Text('draft')), Text('publish')), {
+              kind: 'hidden',
+            }),
+          ),
+          Text('sign in'),
+          { placement: 'overlay', foot: 'bleed', scope: 'panel', role: 'bar' },
+        )) as never,
+      document.body,
+    );
+    await settle();
+    const hostOf = (words: string) =>
+      [...document.querySelectorAll<HTMLElement>('.bl-screen-bottom-toolbar')]
+        .find((one) => one.textContent === words)!
+        .closest('.bl-bottom-toolbar-screen')!;
+    expect(bar().dataset.mode).toBe('hidden');
+    expect(hostOf('publish').hasAttribute('data-bottom-toolbar-aside')).toBe(false);
+    expect(hostOf('sign in').hasAttribute('data-bottom-toolbar-aside')).toBe(true);
+    dispose();
+  });
+
+  it('a shell’s footer (`scope: "panel"`) steps aside while the screen in front declares `.hidden`, and not for a screen’s own bar', async () => {
+    const dispose = mount(
+      (() =>
+        m$bottomToolbar(
+          navigationRoot(tabs, [], undefined, (route: string) => {
+            const page = VStack(Text(route));
+            return route === 'detail'
+              ? m$bottomToolbarMode(page, { kind: 'hidden' })
+              : route === 'chat'
+                ? m$bottomToolbar(page, Text('publish'))
+                : page;
+          }),
+          Text('sign in'),
+          { placement: 'overlay', foot: 'bleed', scope: 'panel', role: 'bar' },
+        )) as never,
+      document.body,
+    );
+    const shell = () => document.querySelector<HTMLElement>('[data-bottom-toolbar-scope="panel"]')!;
+    await settle();
+    expect(shell().hasAttribute('data-bottom-toolbar-aside')).toBe(false);
+    navigationPush({ kind: 'detail' });
+    await until(() => shell().hasAttribute('data-bottom-toolbar-aside'));
+    expect(shell().hasAttribute('data-bottom-toolbar-aside')).toBe(true);
+    navigationPush({ kind: 'chat' });
+    await until(() => !shell().hasAttribute('data-bottom-toolbar-aside'));
+    expect(shell().hasAttribute('data-bottom-toolbar-aside')).toBe(false);
+    dispose();
+  });
+});
+
+describe('a shell’s own layer over the page', () => {
+  it('`.stepsAsideForFullScreen()` (an `AppShell` corner) steps aside while the screen in front declares `.hidden` or a full-screen presentation is up', async () => {
+    let corner: HTMLElement | undefined;
+    const dispose = mount(
+      (() =>
+        VStack(
+          navigationRoot(tabs, [], undefined, (route: string) =>
+            route === 'detail'
+              ? m$bottomToolbarMode(VStack(Text('composer')), { kind: 'hidden' })
+              : VStack(Text(route)),
+          ),
+          (corner = m$stepsAsideForFullScreen(VStack(Text('Scan to get the app'))) as HTMLElement),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    expect(corner!.hasAttribute('data-full-screen-aside')).toBe(false);
+    navigationPush({ kind: 'detail' });
+    await until(() => corner!.hasAttribute('data-full-screen-aside'));
+    expect(corner!.hasAttribute('data-full-screen-aside')).toBe(true);
+    navigationPush({ kind: 'chat' });
+    await until(() => !corner!.hasAttribute('data-full-screen-aside'));
+    expect(corner!.hasAttribute('data-full-screen-aside')).toBe(false);
+    const cover = coverBottomToolbar();
+    await settle();
+    expect(corner!.hasAttribute('data-full-screen-aside')).toBe(true);
+    cover();
+    await settle();
+    expect(corner!.hasAttribute('data-full-screen-aside')).toBe(false);
+    expect(css).toContain('[data-full-screen-aside] { display: none; }');
+    dispose();
+  });
+});
+
+describe('the content’s safe area at the foot', () => {
+  it('adds nothing while the toolbar takes its room at the page’s foot (`.tabs`, `.docked`), the device’s inset while it takes none', () => {
+    const real = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+    type Report = (entries: { borderBoxSize: { blockSize: number }[] }[]) => void;
+    let report: Report | undefined;
+    // The bar's own observer: the one that observes the bar.
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      constructor(private readonly callback: Report) {}
+      observe(target: Element) {
+        if (target.classList.contains('bl-bottom-bar')) report = this.callback;
+      }
+      unobserve() {}
+      disconnect() {}
+    };
+    const root = document.documentElement.style;
+    const caption = m$safeAreaPadding(VStack(Text('caption')), 'bottom', 'content');
+    expect(caption.style.paddingBottom).toContain(
+      'var(--bl-content-foot, env(safe-area-inset-bottom, 0px))',
+    );
+    expect(m$safeAreaPadding(VStack(Text('x')), 'bottom').style.paddingBottom).not.toContain(
+      '--bl-content-foot',
+    );
+    const docked = BottomBar(barTab('Home', 'home', 'M0 0'));
+    document.body.appendChild(docked);
+    // The docked tabs take 78 at the foot: the page ends at their top edge, so the caption's foot adds nothing.
+    report?.([{ borderBoxSize: [{ blockSize: 78 }] }]);
+    expect(root.getPropertyValue('--bl-content-foot')).toBe('0px');
+    // Hidden (a full-screen route, a screen's own bar in the tabs' place): no room, the device's inset again.
+    report?.([{ borderBoxSize: [{ blockSize: 0 }] }]);
+    expect(root.getPropertyValue('--bl-content-foot')).toBe('');
+    docked.remove();
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = real;
+  });
+});
+
+describe('the page under it', () => {
+  it('`.docked`: the tabs never fold while the screen is in front, so the page is the room above the resting bar and never changes size', async () => {
+    const [reel, setReel] = $signal(true);
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, () =>
+          m$bottomToolbarMode(
+            VStack(Text('reel')),
+            $r((): BottomToolbarModeValue => ({ kind: reel() ? 'docked' : 'tabs' })),
+          ),
+        )) as never,
+      document.body,
+    );
+    await until(() => bar()?.dataset.mode === 'docked');
+    expect(bar().dataset.mode).toBe('docked');
     expect(layer('.bl-bottom-tabs')?.hasAttribute('data-shown')).toBe(true);
     const scroll = (y: number) => {
       // Writable: the stack's scroll restoration (`scrollTo`, a frame after a change) writes it too.
@@ -440,20 +729,43 @@ describe('the page under it', () => {
       });
       document.dispatchEvent(new Event('scroll'));
     };
+    // A scroll that folds the tabs in `.tabs` leaves them open while the reel is in front.
     scroll(0);
     scroll(300);
-    expect(bar().hasAttribute('data-minimized')).toBe(true);
-    expect(css).not.toMatch(
-      /\.bl-bottom-bar\[data-minimized\][^{,]*\{[^}]*(?<![-\w])block-size: 0/,
-    );
-    // The pages of a paging list (a reel's) and the composer over the tabs stand on the live inset, nothing measured in script.
+    scroll(900);
+    expect(bar().hasAttribute('data-minimized')).toBe(false);
+    // The bar takes its room in the flow (no rule zeroes it for the mode), so the page ends at its top edge: never under it.
+    expect(css).not.toMatch(/data-mode="docked"/);
+    // A page (a reel's pages, a full-height page) is the room above the bar as drawn, and the bar, never folding, never moves it.
     expect(css).toMatch(
       /--bl-page: calc\(var\(--bl-page-room, 100dvh\) - var\(--bl-page-top\) - var\(--bl-chrome-bottom, var\(--bl-frame-bottom, 0px\)\) - var\(--bl-bottom-bar-inset, 0px\)\);/,
     );
-    expect(css).toMatch(
-      /\.bl-navigation-tabs:not\(\.bl-tabs-bare\) \.bl-screen-bottom-toolbar \{ inset-block-end: calc\(var\(--bl-frame-bottom, 0px\) \+ var\(--bl-bottom-bar-inset, 0px\)\); \}/,
-    );
+    // Back in `.tabs`, the same scroll folds them.
+    setReel(false);
+    await until(() => bar().dataset.mode === 'tabs');
     scroll(0);
+    scroll(300);
+    await until(() => bar().hasAttribute('data-minimized'));
+    expect(bar().hasAttribute('data-minimized')).toBe(true);
+    // Docked again: open at once.
+    setReel(true);
+    await until(() => bar().dataset.mode === 'docked');
+    expect(bar().hasAttribute('data-minimized')).toBe(false);
+    scroll(0);
+    dispose();
+  });
+
+  it('`.docked` ignores a fold the app drives (`.minimize(progress)`) while the screen is in front', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, () =>
+          m$bottomToolbarMode(VStack(Text('reel')), { kind: 'docked' }),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    ownCall(bar() as never, 'minimize', [1]);
+    expect(bar().hasAttribute('data-minimized')).toBe(false);
     dispose();
   });
 

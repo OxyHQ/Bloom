@@ -32,6 +32,8 @@
 //   bottom-trailing corner and `sticky` at its foot, so in the document (the cell as tall as the page) the window's foot holds it while the page
 //   scrolls under it, and in a bounded shell (the cell the window) it is simply there. It keeps its own room from the edges (its padding) and says
 //   where it shows; the shell draws no box for it. The context column keeps `cornerRoom` under its content, so its foot (a footer) never ends under it.
+//   It steps aside with the app's bottom toolbar while the screen in front declares `.bottomToolbar(.hidden)` or a full-screen presentation is up
+//   (`.stepsAsideForFullScreen()`), as the panel's footer does.
 // - **A screen's primary action** (`ScreenPrimaryAction`, PrimaryAction.bloom; the kit's `Screen primaryAction`): one action on screen at a time. The screen in
 //   front declares it, and the shell shows it in the action slot: the bar's FAB where the app's bar is drawn (the bar asks `ShellActionSlot` for its glyph, label
 //   and press), else at the main panel's foot, floating at its trailing end. The shell's own action steps aside meanwhile; the sidebar's action row stays.
@@ -144,7 +146,8 @@ public struct AppShell: View {
   /// clearance included, as the content's bottom inset (the bottom toolbar's `role: "bar"`). `false` for a strip held at the foot that reserves only itself (a mini player).
   public var footerBar: Bool = true
   /// A view held at the window's bottom-trailing corner over the page (`GetTheAppQR`), in every layout; `none` for none. It keeps its own room from the window's
-  /// edges and says itself where it shows (a breakpoint, a platform).
+  /// edges and says itself where it shows (a breakpoint, a platform). It steps aside while the screen in front declares `.bottomToolbar(.hidden)` or a
+  /// full-screen presentation is up, as the panel's footer does.
   public var corner: View? = none
   /// The room the corner takes up from the window's foot, in points: the context column keeps it under its content, so the column's last row (a footer) is
   /// never under the corner when the page has scrolled to its end. 0 for none.
@@ -490,8 +493,11 @@ public struct AppShell: View {
         } else {
           shell(screen)
         }
+        // It steps aside with the app's bottom toolbar for a full-screen route or presentation (a composer, the stories viewer): the
+        // app keeps no list of such routes.
         VStack(spacing: .none) { corner }
           .sticky(.bottom)
+          .stepsAsideForFullScreen()
           .id("app-shell-corner")
       }
       .alignment(.bottomTrailing)

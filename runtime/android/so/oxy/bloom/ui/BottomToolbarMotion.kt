@@ -5,14 +5,14 @@
 package so.oxy.bloom.ui
 
 /** The standard library's `BottomToolbarKind`: what a screen asks of the app's bottom toolbar. */
-enum class BottomToolbarKind { tabs, hidden, overlay, search, reply }
+enum class BottomToolbarKind { tabs, hidden, docked, search, reply }
 
-/** What the island draws: the tabs (`.tabs` and `.overlay`), a search field or a reply composer. `.hidden` draws none of its own. */
+/** What the island draws: the tabs (`.tabs` and `.docked`), a search field or a reply composer. `.hidden` draws none of its own. */
 enum class IslandFace { tabs, search, reply }
 
 /** The island's face for a kind; none for `.hidden`, which keeps the face it leaves with while it slides away. */
 fun BottomToolbarKind.face(): IslandFace? = when (this) {
-  BottomToolbarKind.tabs, BottomToolbarKind.overlay -> IslandFace.tabs
+  BottomToolbarKind.tabs, BottomToolbarKind.docked -> IslandFace.tabs
   BottomToolbarKind.search -> IslandFace.search
   BottomToolbarKind.reply -> IslandFace.reply
   BottomToolbarKind.hidden -> null
@@ -49,30 +49,33 @@ object BottomToolbarMetrics {
 }
 
 /**
- * The mode the toolbar takes for the screen in front. [declared]: the screen's `.bottomToolbar(mode)` kind (none when it says nothing);
+ * The mode the toolbar takes for the screen in front. [declared]: the screen's `.bottomToolbar(mode)` kind (none when it says nothing:
+ * `.tabs`, a pushed screen's as a tab's page's, so a post's detail or a profile keeps the tabs; a full-screen route says `.hidden`);
  * [ownBar]: it draws a bar of its own (`.bottomToolbar(view)`), which takes the tabs' place unless [ownBarKeepsTabs] (`{ tabs: true }`);
- * [pushed]: it was pushed over the stack's base, whose screens say nothing are `.hidden` (a tab's page or the root is `.tabs`); [sheet]: a
- * sheet of the stack is in front; [presentations]: full-screen presentations up (a cover, the media viewer, a full-screen sheet or video),
- * which hide the toolbar; [searchClosed]: the search's close was pressed, so a `.search` falls back to the mode under it.
+ * [sheet]: a sheet of the stack is in front; [presentations]: full-screen presentations up (a cover, the media viewer, a full-screen sheet
+ * or video), which hide the toolbar; [searchClosed]: the search's close was pressed, so a `.search` falls back to the tabs.
  */
 fun resolveBottomToolbarKind(
   declared: BottomToolbarKind?,
   ownBar: Boolean,
   ownBarKeepsTabs: Boolean,
-  pushed: Boolean,
   sheet: Boolean,
   presentations: Int,
   searchClosed: Boolean,
-): BottomToolbarKind {
-  val under = if (pushed) BottomToolbarKind.hidden else BottomToolbarKind.tabs
-  return when {
-    presentations > 0 || sheet -> BottomToolbarKind.hidden
-    ownBar && !ownBarKeepsTabs -> BottomToolbarKind.hidden
-    declared == BottomToolbarKind.search && searchClosed -> under
-    declared != null -> declared
-    else -> under
-  }
+): BottomToolbarKind = when {
+  presentations > 0 || sheet -> BottomToolbarKind.hidden
+  ownBar && !ownBarKeepsTabs -> BottomToolbarKind.hidden
+  declared == BottomToolbarKind.search && searchClosed -> BottomToolbarKind.tabs
+  else -> declared ?: BottomToolbarKind.tabs
 }
+
+/**
+ * Whether the island is folded: the page scrolled down ([folded]) folds the tabs' face in `.tabs` alone. `.docked` keeps the tabs open while
+ * its screen is in front (the page is the room above the resting bar and never changes size); the bare bar never folds; a field is open.
+ * While the toolbar hides it keeps the fold of the face it leaves with.
+ */
+fun islandFolded(folded: Boolean, bare: Boolean, face: IslandFace, kind: BottomToolbarKind): Boolean =
+  folded && !bare && face == IslandFace.tabs && kind != BottomToolbarKind.docked
 
 /** The reply composer's parts as its state asks: the avatar, the actions, Expand (↗) and Send in the companion slot. */
 class ReplyParts(val avatar: Boolean, val actions: Boolean, val expand: Boolean, val send: Boolean)

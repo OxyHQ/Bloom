@@ -120,6 +120,7 @@ public enum CommonString {
   case failed
   case noResults
   case loadMore
+  case expand
 }
 
 extension String {
@@ -147,6 +148,7 @@ extension String {
     case .failed: return localize("bloom.failed", [:], none, none, "Something went wrong")
     case .noResults: return localize("bloom.noResults", [:], none, none, "No results")
     case .loadMore: return localize("bloom.loadMore", [:], none, none, "Load more")
+    case .expand: return localize("bloom.expand", [:], none, none, "Expand")
     }
   }
 }

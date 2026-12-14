@@ -6,7 +6,15 @@
 // section) is that element's `$own` handler.
 
 import { glass } from './glass';
-import { declareToolbarMode, HIDDEN, TABS } from './bottom-toolbar-mode';
+import {
+  declareToolbarMode,
+  declaresHidden,
+  frontToolbarMode,
+  fullScreenPresented,
+  OWN_BAR,
+  hiddenWithin,
+  OWN_BAR_OVER_TABS,
+} from './bottom-toolbar-mode';
 import { innerControl, innerLink } from './inner-press';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
@@ -2008,13 +2016,17 @@ export function m$overlay(
 
 /**
  * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
- * page's `env(safe-area-inset-*)`, which is 0 where the page has none.
+ * page's `env(safe-area-inset-*)`, which is 0 where the page has none. `.safeAreaPadding(.bottom, .content)`, the content's safe area: at
+ * the foot nothing while the app's bottom toolbar takes its room there (`.tabs`, `.docked`: the page already ends at the bar's top edge,
+ * over the device's safe area; `--bl-content-foot`, `bottom-bar.ts`), else the device's, so a reel's caption is never padded twice.
  */
 export function m$safeAreaPadding<N extends Node>(
   node: N,
   edge: Value<string> = 'all',
+  source?: Value<string>,
 ): BloomElement {
   const e = element(node);
+  const content = $v(source) === 'content';
   bind(edge, (side) => {
     const sides =
       side === 'horizontal'
@@ -2025,7 +2037,10 @@ export function m$safeAreaPadding<N extends Node>(
             ? ['top', 'right', 'bottom', 'left']
             : [side];
     for (const s of sides) {
-      const inset = `env(safe-area-inset-${s}, 0px)`;
+      const inset =
+        content && s === 'bottom'
+          ? 'var(--bl-content-foot, env(safe-area-inset-bottom, 0px))'
+          : `env(safe-area-inset-${s}, 0px)`;
       e.style.setProperty(
         `padding-${s}`,
         `calc(${e.style.getPropertyValue(`padding-${s}`) || '0px'} + ${inset})`,
@@ -2919,8 +2934,12 @@ function fieldCaretBottom(field: HTMLTextAreaElement | HTMLInputElement): number
 /**
  * `.bottomToolbar(view, options)`: the screen's own bar (a compose screen's Publish row) at the foot of the panel holding its scrolling
  * viewport. It is always in the tabs' place (`docs/toolbar-contract.md` §10): while the screen is in front the app's one bottom toolbar goes
- * (`.hidden`), unless `{ tabs: true }` keeps the tabs under it (a chat's composer over its tab bar). A panel's bar (`scope: "panel"`, the
- * shell's footer) belongs to no screen and asks nothing of the toolbar.
+ * (`.hidden`), unless `{ tabs: true }` keeps the tabs under it (a chat's composer over its tab bar); a mode a view inside declares
+ * (`.reply(…)`) is the screen's still. A panel's bar (`scope: "panel"`, the shell's footer) belongs to no screen and asks nothing of the
+ * toolbar. Either steps aside with the toolbar (`data-bottom-toolbar-aside`, `nodes.css`) while what it holds declares `.hidden` (a
+ * full-screen route): a screen's own bar for a view inside it (an app's foot bar around every screen), never for its own chain's `.hidden`
+ * (a compose screen's beside its Publish row); a panel's for the screen in front of the app (or a full-screen presentation up). An app
+ * keeps no list of such routes.
  */
 export function m$bottomToolbar(
   node: Node,
@@ -2939,7 +2958,7 @@ export function m$bottomToolbar(
     $r(() => {
       const given = $v(options);
       if (given?.scope === 'panel') return undefined;
-      return given?.tabs ? TABS : HIDDEN;
+      return given?.tabs ? OWN_BAR_OVER_TABS : OWN_BAR;
     }),
   );
   const host = el('div', 'bl-bottom-toolbar-screen');
@@ -2954,6 +2973,17 @@ export function m$bottomToolbar(
       : (content as Child),
   );
   host.append(viewport, bottomToolbar);
+  // Steps aside with the toolbar for a full-screen route: a panel's bar for the screen in front of the app (or a full-screen presentation),
+  // a screen's own for a view inside it that declares `.hidden`, never for its own chain's (a compose screen's beside its Publish row,
+  // which the compiler applies outside the bar, on `host`, whatever the order it is written in).
+  const inside = hiddenWithin(viewport);
+  effect(() => {
+    const aside =
+      $v(options)?.scope === 'panel'
+        ? fullScreenPresented() || declaresHidden(frontToolbarMode())
+        : inside();
+    host.toggleAttribute('data-bottom-toolbar-aside', aside);
+  });
   measureReadingEdge(bottomToolbar, 'bottom');
   keepCaretClear(viewport, bottomToolbar);
   bind(options, (value) => {

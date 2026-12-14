@@ -1,5 +1,5 @@
 // The bottom toolbar's modes (docs/toolbar-contract.md §10): which mode the stack's toolbar takes, the island's geometry in each, the
-// reply pill's states, the companion slot, and how the page is sized under `.tabs` and `.overlay`.
+// reply pill's states, the companion slot, and how the page is sized under `.tabs` and `.docked`.
 #if canImport(SwiftUI)
 import Bloom
 import SwiftUI
@@ -31,7 +31,47 @@ import Testing
 
   @Test func aScreenThatSaysNothingIsTheTabs() {
     #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(), hasTabs: true) == .tabs)
-    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(mode: .overlay), hasTabs: true) == .overlay)
+    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(mode: .docked), hasTabs: true) == .docked)
+  }
+
+  @Test func aPushedScreenThatSaysNothingKeepsTheTabsAndAFullScreenRouteSaysHidden() {
+    // The tab's page under a post's detail pushed over it: the detail speaks, and says nothing.
+    var value = request(depth: 0)
+    BloomBottomToolbarKey.reduce(value: &value) { request(depth: 1) }
+    #expect(BottomToolbarGeometry.kind(for: value, hasTabs: true) == .tabs)
+    BloomBottomToolbarKey.reduce(value: &value) { request(.hidden, depth: 2) }
+    #expect(BottomToolbarGeometry.kind(for: value, hasTabs: true) == .hidden)
+  }
+
+  @Test func theContentsSafeAreaAddsNothingWhereTheToolbarHoldsTheFoot() {
+    // `.tabs`, `.docked`: the page ends at the bar's top edge, so a reel's caption is never padded twice.
+    #expect(phone(.docked).pageInset > 0)
+    #expect(BottomToolbarGeometry.contentFoot(device: 34, content: true, toolbarHoldsFoot: true) == 0)
+    // No toolbar there (`.hidden`, a screen's own bar in the tabs' place): the device's inset, as `.safeAreaPadding(.bottom)` always.
+    #expect(phone(.hidden).pageInset == 0)
+    #expect(BottomToolbarGeometry.contentFoot(device: 34, content: true, toolbarHoldsFoot: false) == 34)
+    #expect(BottomToolbarGeometry.contentFoot(device: 34, content: false, toolbarHoldsFoot: true) == 34)
+  }
+
+  @Test func searchsCloseIsTheScreensWhenItSaysOne() {
+    var words = "bloom"
+    var closed = 0
+    // No `.onClose`: the words are cleared and the search is set aside.
+    #expect(BottomToolbarGeometry.closeSearch(.search("Find", text: words, onText: { words = $0 })))
+    #expect(words == "")
+    // `.onClose`: the screen's own runs; Bloom clears nothing and sets nothing aside.
+    words = "bloom"
+    let own = BottomToolbarMode.search("Find", text: words, onText: { words = $0 }).onClose { closed += 1 }.onSubmit { _ in }
+    #expect(!BottomToolbarGeometry.closeSearch(own))
+    #expect(closed == 1)
+    #expect(words == "bloom")
+  }
+
+  @Test func theToolbarsWordsAreBloomsFromTheCatalogs() {
+    #expect(String.common(.expand) == "Expand")
+    registerLocalizations("en", .object(["bloom.expand": .string("Open composer")]))
+    defer { registerLocalizations("en", .object([:])) }
+    #expect(String.common(.expand) == "Open composer")
   }
 
   @Test func aScreensOwnBarTakesTheTabsPlaceUnlessItKeepsThem() {
@@ -53,7 +93,7 @@ import Testing
 
   @Test func aStackWithoutTabsStillDrawsAFieldMode() {
     #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(), hasTabs: false) == .hidden)
-    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(mode: .overlay), hasTabs: false) == .hidden)
+    #expect(BottomToolbarGeometry.kind(for: BloomBottomToolbarRequest(mode: .docked), hasTabs: false) == .hidden)
     let reply = BloomBottomToolbarRequest(mode: .reply("Reply", text: "", onText: { _ in }))
     #expect(BottomToolbarGeometry.kind(for: reply, hasTabs: false) == .reply)
   }
@@ -70,9 +110,9 @@ import Testing
     BloomBottomToolbarKey.reduce(value: &value) { request(covered: true, depth: 0) }
     #expect(value.covered)
     // Views of one screen: its mode and its own bar together.
-    var screen = request(.overlay, depth: 2)
+    var screen = request(.docked, depth: 2)
     BloomBottomToolbarKey.reduce(value: &screen) { request(ownBar: true, keepsTabs: true, depth: 2) }
-    #expect(screen.mode?.kind == .overlay)
+    #expect(screen.mode?.kind == .docked)
     #expect(screen.ownBar && screen.keepsTabs)
   }
 
@@ -99,19 +139,23 @@ import Testing
     #expect(open.band)
   }
 
-  @Test func foldingResizesThePageUnderTheTabsButNotUnderOverlay() {
+  @Test func foldingResizesThePageUnderTheTabsButNeverUnderDockedTabs() {
     let folded = phone(.tabs) { $0.minimized = 1 }
     #expect(folded.islandHeight == 44)
     #expect(folded.islandWidth == 360 - 68)
     #expect(folded.pageInset == 44)
-    let overlay = phone(.overlay)
-    let overlayFolded = phone(.overlay) { $0.minimized = 1 }
-    // Full-bleed: folding never changes the page's size; the inset still says where the toolbar is.
-    #expect(overlay.pageInset == 0)
-    #expect(overlayFolded.pageInset == 0)
-    #expect(overlay.inset == 62)
-    #expect(overlayFolded.inset == 44)
-    #expect(!overlay.band)
+    // Docked: a scroll that would fold the tabs leaves them open, so the page is the room above the resting bar, whatever the scroll.
+    let docked = phone(.docked)
+    let dockedScrolled = phone(.docked) { $0.minimized = 1 }
+    #expect(docked.pageInset == phone(.tabs).pageInset)
+    #expect(dockedScrolled.pageInset == docked.pageInset)
+    #expect(dockedScrolled.islandHeight == docked.islandHeight)
+    #expect(docked.pageInset == docked.inset)
+    #expect(docked.band)
+    var scene = BottomToolbarScene()
+    scene.kind = .docked
+    scene.minimized = 1
+    #expect(BottomToolbarGeometry.minimized(scene) == 0)
   }
 
   @Test func withoutAHomeIndicatorTheTabsStand16Up() {
@@ -245,6 +289,77 @@ import Testing
   // ---- the host
 
   #if canImport(AppKit)
+  /// Whether a screen's own bar is drawn, in a window, for `screen`, once the window has settled.
+  private final class BarSeen { var bar = false }
+
+  private func barShown<Screen: View>(_ screen: (AnyView) -> Screen) -> Bool {
+    let seen = BarSeen()
+    let bar = AnyView(SwiftUI.Color.clear.frame(width: 10, height: 10).onAppear { seen.bar = true }.onDisappear { seen.bar = false })
+    let host = NSHostingView(rootView: screen(bar).frame(width: 390, height: 600))
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 600), styleMask: [.titled], backing: .buffered,
+                          defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.close() }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    host.layoutSubtreeIfNeeded()
+    return seen.bar
+  }
+
+  @Test func aShellsLayerStepsAsideWhileTheScreenInFrontIsFullScreen() {
+    let channel = BloomFullScreenChannel.shared
+    defer { channel.asksNone = false }
+    channel.asksNone = false
+    #expect(barShown { corner in SwiftUI.Text("page").overlay(alignment: .bottomTrailing) { corner.bloomStepsAsideForFullScreen() } })
+    channel.asksNone = true
+    #expect(!barShown { corner in SwiftUI.Text("page").overlay(alignment: .bottomTrailing) { corner.bloomStepsAsideForFullScreen() } })
+  }
+
+  @Test func theStacksToolbarTellsTheShellAFullScreenRouteIsInFront() {
+    final class Mode: ObservableObject { @Published var full = false }
+    struct Fixture: View {
+      @ObservedObject var mode: Mode
+      @State var selection = 0
+      var body: some View {
+        BottomToolbarHost(
+          items: [BloomTabItem("Home", glyph: .home)], selection: $selection, action: nil,
+          pages: SwiftUI.Text("Page").bloomBottomToolbar(mode.full ? .hidden : .tabs))
+      }
+    }
+    let channel = BloomFullScreenChannel.shared
+    defer { channel.asksNone = false }
+    let mode = Mode()
+    let host = NSHostingView(rootView: Fixture(mode: mode))
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 600), styleMask: [.titled], backing: .buffered,
+                          defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.close() }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    #expect(!channel.asksNone)
+    mode.full = true
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    #expect(channel.asksNone)
+  }
+
+  @Test func aScreensOwnBarStepsAsideForAHiddenRouteInsideItNeverForItsOwn() {
+    // A compose screen's `.bottomToolbar(.hidden)` beside its Publish row (the compiler writes the mode outside the bar, whatever the order
+    // in the source): the Publish row stays.
+    #expect(barShown { bar in
+      SwiftUI.Text("compose").bloomScreenBottomToolbar(placement: .inset, keyboard: .visible) { bar }.bloomBottomToolbar(.hidden)
+    })
+    // An app's foot bar around a full-screen route: the route inside declares `.hidden`, and the foot bar steps aside.
+    #expect(!barShown { bar in
+      SwiftUI.Text("composer").bloomBottomToolbar(.hidden).bloomScreenBottomToolbar(placement: .inset, keyboard: .visible) { bar }
+    })
+    // A route inside that keeps the tabs: the foot bar stays.
+    #expect(barShown { bar in
+      SwiftUI.Text("post").bloomBottomToolbar(.tabs).bloomScreenBottomToolbar(placement: .inset, keyboard: .visible) { bar }
+    })
+  }
+
   @Test func theScreensModeReachesTheStacksIsland() throws {
     final class Words: ObservableObject { @Published var text = "" }
     struct Fixture: View {

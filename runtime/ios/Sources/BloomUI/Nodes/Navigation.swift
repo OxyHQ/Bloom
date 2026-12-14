@@ -539,7 +539,8 @@ public struct BottomBar: View {
   private var actionView: AnyView?
   private var aboveView: AnyView?
   private var search: (@MainActor () -> Void)?
-  private var searchName = "Search"
+  /// The search button's name: the app's, else Bloom's word (`String.common(.search)`, in the reader's language).
+  private var searchName: String?
   private var appearance: Tokens.BottomBarStyle = .glass
   @State private var actionWidth = 0.0
 
@@ -549,7 +550,7 @@ public struct BottomBar: View {
   public func action<Accessory: View>(_ view: Accessory) -> Self {
     var copy = self; copy.actionView = AnyView(view); return copy
   }
-  public func onSearch(_ action: @escaping @MainActor () -> Void, _ label: String = "Search") -> Self {
+  public func onSearch(_ action: @escaping @MainActor () -> Void, _ label: String? = nil) -> Self {
     var copy = self; copy.search = action; copy.searchName = label; return copy
   }
   public func accessory<Above: View>(@ViewBuilder _ content: () -> Above) -> Self {
@@ -588,7 +589,7 @@ public struct BottomBar: View {
         let scene = scene(width: Double(proxy.size.width))
         BottomToolbarRow(
           layout: BottomToolbarGeometry.layout(scene), scene: scene, mode: nil, items: items, selection: selection,
-          appearance: appearance, search: search.map { BottomToolbarSearch(action: $0, label: searchName) }, action: actionView,
+          appearance: appearance, search: search.map { BottomToolbarSearch(action: $0, label: searchName ?? String.common(.search)) }, action: actionView,
           focused: .constant(false), actionWidth: $actionWidth, closeSearch: {})
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }

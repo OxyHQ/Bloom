@@ -1,4 +1,5 @@
 // An embedded navigation bar, using the named routes and the action the screen supplied.
+import { bloomWord } from './bloom-words';
 import { glass as makeGlass } from './glass';
 import { GlyphArrowUpward, GlyphMetaFbCross, GlyphNorthEast, GlyphRemixSearch } from './glyphs';
 import { bind, el, insert, type Child } from './core';
@@ -86,11 +87,11 @@ function foldOnScroll(fold: (on: boolean) => void): () => void {
 
 /**
  * The tabs a bare bar is shown in hold their room for it (`nodes.css`'s `--bl-tab-bar`): the bar says so to them, as it changes; a bar
- * that takes no room (`.overlay`, `.hidden`) holds none.
+ * that takes no room (`.hidden`) holds none.
  */
 export function bareTabBar(bar: HTMLElement): void {
   const tabs = bar.parentElement;
-  const room = bar.dataset.mode !== 'overlay' && bar.dataset.mode !== 'hidden';
+  const room = bar.dataset.mode !== 'hidden';
   if (tabs?.classList.contains('bl-navigation-tabs'))
     tabs.classList.toggle('bl-tabs-bare', bar.dataset.appearance === 'bare' && !bar.hidden && room);
 }
@@ -265,10 +266,10 @@ const CHANNEL: BarModeSource = {
   closeSearch: closeFrontSearch,
 };
 
-/** The island's layer for a mode that draws one (the tabs for `.tabs`, `.overlay`). */
+/** The island's layer for a mode that draws one (the tabs for `.tabs`, `.docked`). */
 const LAYER_OF: Record<BottomToolbarKind, 'tabs' | 'search' | 'reply' | undefined> = {
   tabs: 'tabs',
-  overlay: 'tabs',
+  docked: 'tabs',
   search: 'search',
   reply: 'reply',
   hidden: undefined,
@@ -371,7 +372,11 @@ function replyLayer(
       }),
     );
   });
-  const expand = glyphButton(GlyphNorthEast, 'plain', 'Expand');
+  const expand = glyphButton(
+    GlyphNorthEast,
+    'plain',
+    $r(() => bloomWord('expand')),
+  );
   expand.classList.add('bl-bottom-reply-expand');
   effect(() => {
     expand.hidden = !mode().expand;
@@ -421,17 +426,21 @@ function searchLayer(
 
 /**
  * The live room the bar takes at the page's foot (`--bl-bottom-bar-inset` on the document): its height as drawn and its gap to the
- * window's foot, the fold and the morph included, 0 while it takes none (`.overlay`, `.hidden`, a wide window's shell). A full-height
- * page or a pager sizes from it in CSS (`nodes.css`), in the frame the bar moves; nothing else measures it. A bar taken out of the page
- * takes it back.
+ * window's foot, the fold and the morph included, 0 while it takes none (`.hidden`, a wide window's shell). A full-height page or a pager
+ * sizes from it in CSS (`nodes.css`), in the frame the bar moves; nothing else measures it. While it takes room the page already ends at
+ * its top edge, over the device's safe area, so the content's safe area adds nothing at the foot (`--bl-content-foot: 0px`,
+ * `.safeAreaPadding(.bottom, .content)`: a reel's caption is never padded twice); taking none, the content's foot is the device's again. A
+ * bar taken out of the page takes them back.
  */
 function publishInset(bar: HTMLElement): void {
   if (typeof ResizeObserver !== 'function') return;
   const root = bar.ownerDocument.documentElement.style;
   new ResizeObserver(([entry]) => {
-    if (entry && bar.isConnected)
-      root.setProperty('--bl-bottom-bar-inset', `${entry.borderBoxSize[0]?.blockSize ?? 0}px`);
-    else root.removeProperty('--bl-bottom-bar-inset');
+    const size = entry && bar.isConnected ? (entry.borderBoxSize[0]?.blockSize ?? 0) : undefined;
+    if (size === undefined) root.removeProperty('--bl-bottom-bar-inset');
+    else root.setProperty('--bl-bottom-bar-inset', `${size}px`);
+    if (size) root.setProperty('--bl-content-foot', '0px');
+    else root.removeProperty('--bl-content-foot');
   }).observe(bar);
 }
 
@@ -473,7 +482,8 @@ function rideKeyboard(bar: HTMLElement, dock: HTMLElement): void {
  *   over 180 ms after 70), while its width, height and corners move together on the bar's motion (250 ms, `cubic-bezier(0.2, 0.8, 0.2, 1)`).
  *   `.tabs`: the tabs, each its glyph over its label, the tab in front on a pill (Bloom's `TabBar`: 62 high, a tab 88 at most); as the page
  *   scrolls down the island folds to its glyphs (44 high) and opens again when it scrolls up (`.minimize(progress)` drives it instead).
- *   `.overlay`: the same over a full-bleed page. `.search(…)`: a search field. `.reply(…)`: the reply composer. `.hidden`: gone, sliding
+ *   `.docked`: the tabs, open and never folding while the screen is in front, the page exactly the room above them (a reel's video stands
+ *   above the bar, never under it). `.search(…)`: a search field. `.reply(…)`: the reply composer. `.hidden`: gone, sliding
  *   down and fading.
  * - The companion slot (`.bl-bottom-companion`): ONE slot beside the island, growing or shrinking as the island gives or takes its room.
  *   In `.tabs` the app's search (`.onSearch(action, label)`: the one Button, round, on the toolbar's glass, as tall as the island, folding
@@ -484,7 +494,7 @@ function rideKeyboard(bar: HTMLElement, dock: HTMLElement): void {
  *
  * The bar is the room it takes in the flow of whatever holds it (the shell holds it sticky at the window's foot); the drawn toolbar
  * (`.bl-bottom-dock`) stands on the room's foot, 12 from the window's sides, and the room around the island lets a press through to the
- * page under the bar. `.overlay` and `.hidden` take no room: the page runs to the window's foot.
+ * page under the bar. `.hidden` takes no room: the page runs to the window's foot.
  */
 export function BottomBar(...tabs: Destination[]): BloomElement {
   const bar: BloomElement = el('nav', 'bl-bottom-bar');
@@ -516,7 +526,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   let driven = false;
   const folds = () => {
     const now = untrack(kind);
-    return now === 'tabs' || now === 'overlay';
+    return now === 'tabs';
   };
   const fold = (on: boolean) => {
     if (bar.hasAttribute('data-minimized') === on) return;
@@ -651,9 +661,16 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     const now = mode();
     return now.kind === 'search' || now.kind === 'reply' ? now : TABS;
   };
+  // Search's close (×, Escape): the screen's own (`.onClose`), which decides what comes next; else the words cleared and the mode under
+  // the search until the screen asks for it again.
   const closeSearch = () => {
-    untrack(mode).onText?.('');
+    const now = untrack(mode);
     (document.activeElement as HTMLElement | null)?.blur?.();
+    if (now.close) {
+      now.close();
+      return;
+    }
+    now.onText?.('');
     untrack(source).closeSearch();
   };
   // Each field mode's layer and its companion button, built with the bar (so a screen that opens in `.reply` paints the pill in its first
@@ -666,7 +683,11 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     return layer;
   };
   const reply = replyLayer(fieldMode, words, setWords);
-  const sendButton = glyphButton(GlyphArrowUpward, 'glassProminent', 'Send');
+  const sendButton = glyphButton(
+    GlyphArrowUpward,
+    'glassProminent',
+    $r(() => bloomWord('send')),
+  );
   sendButton.classList.add('bl-bottom-send');
   effect(() => {
     const busy = !!fieldMode().busy;
@@ -676,7 +697,11 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   sendButton.addEventListener('click', () => sendReply(fieldMode, words));
   const send = companionLayer('reply', sendButton);
   const searching = searchLayer(fieldMode, setWords, closeSearch);
-  const closeButton = glyphButton(GlyphMetaFbCross, 'glass', 'Close');
+  const closeButton = glyphButton(
+    GlyphMetaFbCross,
+    'glass',
+    $r(() => bloomWord('close')),
+  );
   closeButton.classList.add('bl-bottom-close');
   closeButton.addEventListener('click', closeSearch);
   const close = companionLayer('search', closeButton);
@@ -692,8 +717,8 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       bar.dataset.mode = now;
       bar.dataset.shape = shape;
       bar.toggleAttribute('data-words', hasWords);
-      // The tabs fold only as tabs; a field mode is the island open.
-      if (shape !== 'tabs') fold(false);
+      // The tabs fold only in `.tabs`: docked (`.docked`) they stay open while the screen is in front, and a field mode is the island open.
+      if (now !== 'tabs') fold(false);
       showLayer(rail, shape === 'tabs');
       showLayer(reply, shape === 'reply');
       showLayer(searching.layer, shape === 'search');
@@ -741,7 +766,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       const button = glyphButton(
         GlyphRemixSearch,
         'glass',
-        $r(() => $v(label ?? 'Search') || 'Search'),
+        $r(() => (label === undefined ? '' : $v(label)) || bloomWord('search')),
       );
       button.classList.add('bl-bottom-search-button');
       button.addEventListener('click', () => void run());

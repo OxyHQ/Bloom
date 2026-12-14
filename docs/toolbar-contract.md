@@ -204,16 +204,25 @@ dock and Deck panel, which draw the chrome.
 
 **A screen declares what it wants of the app's bottom toolbar; it never draws one of its own in its place.** The shell (the stack's tab bar, or
 the bar an app draws itself with `BottomBar`) owns one toolbar for the whole app, built once and never mounted again, and morphs it as the
-screen in front changes: `.bottomToolbar(mode)` with a `BottomToolbarMode` (`stdlib/Bloom/Navigation.bloom`). A screen that says nothing is
-`.tabs` on a tab's page and `.hidden` on a pushed screen that the app lists as full screen (the route list stays the app's, written once).
+screen in front changes: `.bottomToolbar(mode)` with a `BottomToolbarMode` (`stdlib/Bloom/Navigation.bloom`). A screen that says nothing
+is `.tabs`, a pushed one too: a post's detail or a profile pushed over a tab's page keeps the tab bar, as on Instagram and X. A full-screen
+or immersive route declares it, `.bottomToolbar(.hidden)` (a camera, a composer, a viewer); a reel declares `.docked`. The route is the one
+that knows, so nothing else lists it.
+
+| The screen in front | The toolbar |
+| --- | --- |
+| a tab's page, or a screen pushed over it, that declares nothing | `.tabs` |
+| a screen that declares a mode (`.hidden`, `.docked`, `.search(…)`, `.reply(…)`) | that mode |
+| a screen with its own bar (`.bottomToolbar(view)`) | the bar in the tabs' place (`.hidden` under it); `{ tabs: true }` keeps the tabs |
+| a sheet of the stack (`sheets:`), a full-screen presentation | `.hidden` while it is up |
 
 | Mode | The island | The companion button (one slot beside it) | The page |
 | --- | --- | --- | --- |
 | `.tabs` | the tabs, the selected capsule; folds on scroll (§3) | the app's search (`.onSearch`) or FAB (`.action`) | ends where the toolbar starts (§8), resized live as it folds |
-| `.overlay` | the tabs, over the page; folds on scroll | as `.tabs` | full-bleed under the toolbar: folding never changes its size (a reel) |
-| `.search(prompt, text:, onText:)` | a search field, focused, its prompt and words | close (×): back to the mode under it | as `.tabs` |
+| `.docked` | the tabs, open: they never fold while the screen is in front (a scroll that would fold them in `.tabs` leaves them), on the bar's glass | as `.tabs` | ends at the bar's top edge, exactly the room above the resting bar, and never changes size (a reel: the video stands above the bar, never under it, as Instagram's Reels but on our glass) |
+| `.search(prompt, text:, onText:)` | a search field, focused, its prompt and words | close (×): the words cleared (`onText("")`) and the mode under it until the screen asks for search again; with `.onClose { }`, the screen's own, which decides what comes next (usually `.tabs`) | as `.tabs` |
 | `.reply(placeholder, text:, onText:)` | the reply composer (below) | Send, only while there are words | as `.tabs`; focused, the pill floats over it (no reflow) |
-| `.hidden` | gone, sliding down and fading on the bar's motion | gone | takes the window's foot |
+| `.hidden` | gone, sliding down and fading on the bar's motion: a full-screen route's | gone | takes the window's foot |
 
 `.bottomToolbar(view, options)` (a screen's own bar: a compose screen's Publish row) stays, and is always in the tabs' place: the island gives
 way to it (it was `.replacesBottomBar()`, removed; `{ tabs: true }` keeps the tabs under it, Gemies' chat composer over its tab bar).
@@ -227,19 +236,50 @@ tabs first.
 | | DOM | Android | SwiftUI |
 | --- | --- | --- | --- |
 | The one toolbar | `.bl-bottom-bar` kept by the navigator (or the app's `BottomBar`), `data-mode` | `FloatingBottomBar` at the stack's root | `TabBarHost` at the stack's root |
+| The mode in front | the navigator's slot of the screen in front, else `.tabs` (`.hidden` under a sheet of the stack) | `resolveBottomToolbarKind` (`BottomToolbarMotion.kt`) | `BottomToolbarGeometry.kind(for:)` |
+| Search's close | `closeSearch` (`bottom-bar.ts`) | `BottomToolbarHost.closeSearch` | `BottomToolbarGeometry.closeSearch` |
+| Its own words | `bloomWord` (`bloom-words.ts`), through the standard library's catalogs | `BloomWords` (`LocalizationExterns.kt`) | `String.common(_:)` |
 | The morph | CSS transitions on its size and corners; the modes' content as layers of one grid cell | `updateTransition(mode)` | iOS 26: `GlassEffectContainer`, `glassEffectID` (the system's glass morph); before: `matchedGeometryEffect` |
 
 **Who negotiates what.** No app glue: each part reads Bloom's channel and the others follow.
 
 - The screen in front publishes its mode to the shell (the DOM navigator's signal, Android's per-route state, SwiftUI's preference); a bar
   the app draws itself (`BottomBar`) reads the same channel.
+- A screen's declarations merge, whatever views say them: an app's foot bar around every screen (`.bottomToolbar(AppFoot, { tabs: … })`)
+  and the screen's own `.reply(…)` inside it are one request. The mode is the one a view declares (the last one drawn on the DOM, the
+  innermost chrome on Android, the deepest view on SwiftUI), never lost when the foot bar is drawn again; a bar of the screen's own takes
+  the tabs' place under `.tabs` and `.docked` unless every such bar keeps them (the DOM's slot, Android's `ScreenToolbarRequest`, SwiftUI's
+  `BloomBottomToolbarKey`).
+- A bar that holds a full-screen route steps aside with the toolbar, so no app keeps a list of such routes: a screen's own bar while a view
+  inside it declares `.hidden` (an app's foot bar around a composer), and a shell's footer (`scope: "panel"`, BloomUI's `AppShell` footer:
+  a sign-in invitation, a live room's dock) while the screen in front of the app declares `.hidden` or a full-screen presentation is up
+  (DOM `data-bottom-toolbar-aside`, Android `ScreenToolbarRequest.hiddenByAnother` and `BottomToolbarHost.innerAsksNone`, SwiftUI's
+  `ScreenBottomToolbarDock`). A shell's own layer over the page (`AppShell`'s corner, "Scan to get the app") does the same with
+  `.stepsAsideForFullScreen()` (DOM `data-full-screen-aside`, Android `bloomStepsAsideForFullScreen`, SwiftUI's
+  `BloomFullScreenChannel`). A screen's own bar in the tabs' place is not `.hidden`: the footer stays over a compose screen's Publish
+  row unless that screen declares `.hidden`.
+- A bar never steps aside for its own screen's `.hidden`: a compose screen that declares `.bottomToolbar(.hidden)` beside its Publish row
+  keeps the row (the toolbar and the shell's footer go), in whatever order the two are written. The same on every platform: Android's
+  chrome holds the chain's mode and its bar together, and the DOM's and SwiftUI's compilers apply a chain's own modes outside its own bar
+  (the nearest one after them), so only a view inside the bar (another screen, an app's foot bar's content) declares what is inside it.
 - The toolbar publishes its live inset (its height and gap as drawn, folding and morphing included): the DOM's `--bl-bottom-bar-inset` on
   the document, Android's `LocalBottomToolbarInset`, SwiftUI's `\.bloomBottomToolbarInset`. A full-height page or pager sizes from the
-  content area it is given (flex, never a measure in script), so it follows the fold in the same frame; under `.overlay` it is full-bleed.
+  content area it is given (flex, never a measure in script), so it follows the fold in the same frame; under `.docked` the bar never folds,
+  so the page is the room above the resting bar and keeps its size. The content's safe area at the foot (`.safeAreaPadding(.bottom,
+  .content)`, a reel's caption) adds nothing while the toolbar holds the page's foot (`.tabs`, `.docked`, a field: the page already ends at
+  its top edge, over the device's safe area), so nothing is padded twice; while it holds none (`.hidden`, a screen's own bar in the tabs'
+  place) it is the device's, as `.safeAreaPadding(.bottom)` always is (the DOM's `--bl-content-foot`, 0 while `--bl-bottom-bar-inset` is
+  not; SwiftUI's `\.bloomBottomToolbarHoldsFoot`; Android's content safe area is the larger of the device's and the chrome's foot, the
+  toolbar's room, under which the page runs).
 - The keyboard's inset lifts a focused field mode (search, reply) 12 above the keyboard; the island keeps its height.
 - A full-screen presentation (`.fullScreenCover`, `Gallery`, a `BottomSheet` sized `.fullScreen` such as the stories viewer, a video in
   full screen) hides the toolbar while it is up, through the same motion as `.hidden`, and gives it back as it closes.
 - The accessory (`.accessory`, a mini player) docks above the island in every mode but `.hidden`, and moves with it.
+- The toolbar's own controls say Bloom's words, never an English literal: Close (×), Send, Expand, and its search's name when the app gives
+  none, are `bloom.close`, `bloom.send`, `bloom.expand` and `bloom.search` of the catalogs every build registers in the languages the app
+  ships (`runtime/assets/strings.json`, `String.common`), read in the reader's language and again when it changes, English where no catalog
+  has them. The standard library's `String.common` is compiled only into an app that names it, so each runtime reads the same keys itself
+  (`compiler/crates/lang/tests/common_words.rs` holds them to the list).
 
 **The reply composer** (measured on Threads, drawn with Bloom's glass and Button, the theme's tokens):
 

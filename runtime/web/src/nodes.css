@@ -2018,9 +2018,9 @@
 }
 
 /* The one bottom toolbar (`bottom-bar.ts`, docs/toolbar-contract.md §10). The bar is the room it takes at the page's foot, a column whose drawn
-   toolbar (`.bl-bottom-dock`) stands on its foot. `.overlay` and `.hidden` take no room: the bar is 0 high and the dock stands over the page,
-   which runs to the window's foot (it is never resized as the island folds). The room moves on the bar's motion, so the page beside it, and
-   what reads `--bl-bottom-bar-inset`, follows in the same frame. */
+   toolbar (`.bl-bottom-dock`) stands on its foot. `.hidden` takes no room: the bar is 0 high and the dock slides away below the page, which
+   runs to the window's foot. The room moves on the bar's motion, so the page beside it, and what reads `--bl-bottom-bar-inset`, follows in
+   the same frame; under `.docked` the bar never folds, so the page is exactly the room above it. */
 .bl-bottom-bar {
   display: flex;
   flex-direction: column;
@@ -2030,8 +2030,18 @@
   interpolate-size: allow-keywords;
   transition: block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.bl-bottom-bar:is([data-mode="overlay"], [data-mode="hidden"]) {
+.bl-bottom-bar[data-mode="hidden"] {
   block-size: 0;
+}
+/* A bar that steps aside with the toolbar while what it holds declares `.hidden` (a full-screen route inside an app's foot bar, the screen in
+   front under a shell's footer, `modifiers.ts`): out of sight, of reach and of the layout, so the page takes its room. */
+[data-bottom-toolbar-aside] > .bl-screen-bottom-toolbar {
+  display: none;
+}
+/* A shell's own layer over the page (`.stepsAsideForFullScreen()`, an `AppShell` corner) steps aside with the toolbar for a full-screen
+   route or presentation (`bottom-toolbar-mode.ts`). */
+[data-full-screen-aside] {
+  display: none;
 }
 .bl-bottom-dock {
   display: flex;
@@ -5692,8 +5702,8 @@ html.bl-root-chat > body {
    every list in a screen is: the window in the document, a bounded host's pane (the compact pane, a Deck's part), a sheet's body. Each row is a page as tall as
    that scroller's room under the chrome (the kit's `--bloom-screen-viewport-height`): the window (`100dvh`) or the host's box (`100cqb`), less the frame's gaps,
    the top toolbar's room unless it floats over the content (`.topToolbarPlacement(.overlay)`), the bottom toolbar's and the room the app's
-   bottom toolbar takes as it is drawn (`--bl-bottom-bar-inset`, `bottom-bar.ts`: live as it folds and morphs, 0 under `.overlay`, so a reel
-   runs full-bleed under it). While the list is in the page its scroller snaps to each page's start, one per fling (`[data-bl-paging]`, `list.ts`). */
+   bottom toolbar takes as it is drawn (`--bl-bottom-bar-inset`, `bottom-bar.ts`: live as it folds and morphs; under `.docked` it never
+   folds, so a reel's page is the room above the bar and never changes size). While the list is in the page its scroller snaps to each page's start, one per fling (`[data-bl-paging]`, `list.ts`). */
 .bl-vlist[data-paging] {
   overflow: visible;
   align-self: stretch;

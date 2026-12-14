@@ -1003,14 +1003,21 @@ fun <T : Any> NavigationStack(
   val outerToolbar = LocalBottomToolbarHost.current
   val ownsToolbar = !(outerToolbar.stack && tabs.isEmpty())
   val toolbar = if (ownsToolbar) remember(nav) { BottomToolbarHost(stack = true) } else outerToolbar
+  // The host around it hears what its screen in front asks (a shell's footer around the stack steps aside for a full-screen route).
+  if (ownsToolbar) {
+    DisposableEffect(outerToolbar, toolbar) {
+      outerToolbar.inner.add(toolbar)
+      onDispose { outerToolbar.inner.remove(toolbar) }
+    }
+  }
   if (ownsToolbar) {
     toolbar.front = remember(nav, tabs.isEmpty()) {
       {
         val top = nav.top()
         when {
-          top != null -> ToolbarFront(top.key, pushed = true, sheet = top.sheet)
-          tabs.isEmpty() -> ToolbarFront(ROOT_TOOLBAR, pushed = false, sheet = false)
-          else -> ToolbarFront(tabToolbar(nav.selected), pushed = false, sheet = false)
+          top != null -> ToolbarFront(top.key, sheet = top.sheet)
+          tabs.isEmpty() -> ToolbarFront(ROOT_TOOLBAR, sheet = false)
+          else -> ToolbarFront(tabToolbar(nav.selected), sheet = false)
         }
       }
     }
@@ -1051,7 +1058,7 @@ fun <T : Any> NavigationStack(
             holder.SaveableStateProvider("root") { Screen { draw(nav.shown(nav.base)) } }
           }
         } else {
-          TabPages(nav, tabs, tabBarStyle, saved, draw, leading, leadingOpen, toolbar, tabsChrome)
+          TabPages(nav, tabs, saved, draw, leading, leadingOpen, toolbar, tabsChrome)
         }
       }
     }
@@ -1268,12 +1275,10 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shar
     val bar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val floored = if (bar > base.bottom) base.copy(bottom = bar) else base
     val toolbar = LocalBottomToolbarInset.current
-    val request = LocalScreenToolbarRequest.current
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val overlayRest = with(density) { barFootprint().roundToPx() }
-    val insets = remember(floored, toolbar, request, density, overlayRest) {
+    val insets = remember(floored, toolbar, density) {
       val floor = with(density) { floored.bottom.roundToPx() }
-      floored.copy(reserve = { (floored.reserve?.invoke() ?: 0) + (pageFoot(toolbar, request, density, overlayRest) - floor).coerceAtLeast(0) })
+      floored.copy(reserve = { (floored.reserve?.invoke() ?: 0) + (pageFoot(toolbar, density) - floor).coerceAtLeast(0) })
     }
     CompositionLocalProvider(LocalPushedScreen provides true, LocalChromeInsets provides insets) {
       Screen { draw(entry.route) }
@@ -1323,7 +1328,6 @@ private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any
 private fun <T : Any> TabPages(
   nav: Navigator,
   tabs: List<Tab<T>>,
-  tabBarStyle: BottomBarStyle,
   saved: @Composable (Any, @Composable () -> Unit) -> Unit,
   draw: @Composable (Any) -> Unit,
   leading: (@Composable () -> Unit)? = null,
@@ -1334,8 +1338,6 @@ private fun <T : Any> TabPages(
   val scrolls = chrome.scrolls
   val base = LocalChromeInsets.current
   val density = androidx.compose.ui.platform.LocalDensity.current
-  // A page under `.overlay` keeps the toolbar's resting room at its foot, whatever the fold.
-  val overlayRest = with(density) { barFootprint(tabBarStyle).roundToPx() }
   // The bar folds as the page in front scrolls (the toolbar contract §3); a tab chosen opens it.
   val fold = chrome.fold
   LaunchedEffect(nav.selected) { fold.open() }
@@ -1518,11 +1520,11 @@ private fun <T : Any> TabPages(
         // A tab is not in front while the leading page is open over it (its videos pause, as under a screen pushed over it).
         val inFront = route == nav.selected && !leadOpen
         val visible = remember(route, outer) { { outer() && nav.selected == route } }
-        // The page tells its mode to its own request, and its foot is the toolbar's live inset (the resting room under `.overlay`).
+        // The page tells its mode to its own request, and its foot is the toolbar's live inset (under `.docked` the resting room: it never folds).
         val request = toolbar.request(tabToolbar(route))
         val inset = toolbar.inset
-        val insets = remember(base, request, inset, density, overlayRest) {
-          base.copy(reserve = { (base.reserve?.invoke() ?: 0) + pageFoot(inset, request, density, overlayRest) })
+        val insets = remember(base, inset, density) {
+          base.copy(reserve = { (base.reserve?.invoke() ?: 0) + pageFoot(inset, density) })
         }
         CompositionLocalProvider(
           LocalRouteInFront provides (LocalRouteInFront.current && inFront),
@@ -1569,7 +1571,7 @@ fun BottomBar(
   modifier: Modifier = Modifier,
   action: (@Composable () -> Unit)? = null,
   onSearch: (() -> Unit)? = null,
-  searchLabel: String = "Search",
+  searchLabel: String = so.oxy.bloom.std.BloomWords.search,
   accessory: (@Composable () -> Unit)? = null,
 ) {
   val items = remember(tabs) { tabs.map { barItem(it.title, it.icon, it.marker, it.picture) } }
@@ -1590,17 +1592,16 @@ fun BottomBar(
     searchLabel = searchLabel,
     accessory = accessory,
     windowFoot = false,
-    onCloseSearch = { host.frontRequest()?.searchClosed = true },
+    onCloseSearch = host::closeSearch,
   )
 }
 
 /**
  * Where a route's page ends under the app's toolbar, in px (the toolbar contract §8 and §10): the toolbar's live inset, so the page follows
- * its fold and its morph in the same frame; under `.overlay` the toolbar's resting room ([overlayRest]), so folding never changes it (a reel).
- * Read where the room is used.
+ * its fold and its morph in the same frame. Under `.docked` the tabs never fold while the screen is in front, so it is their resting room
+ * and the page (a reel) never changes size. Read where the room is used.
  */
-internal fun pageFoot(inset: BottomToolbarInset, request: ScreenToolbarRequest?, density: androidx.compose.ui.unit.Density, overlayRest: Int): Int =
-  if (request?.mode?.kind == BottomToolbarKind.overlay) overlayRest else inset.px(density)
+internal fun pageFoot(inset: BottomToolbarInset, density: androidx.compose.ui.unit.Density): Int = inset.px(density)
 
 /** The key of the root's request (a stack with no tabs), and of a tab's page. */
 internal const val ROOT_TOOLBAR = "root"
@@ -1688,7 +1689,7 @@ private fun <T : Any> StackToolbar(
     mode = live(),
     inset = host.inset,
     liveMode = live,
-    onCloseSearch = { host.frontRequest()?.searchClosed = true },
+    onCloseSearch = host::closeSearch,
   )
 }
 

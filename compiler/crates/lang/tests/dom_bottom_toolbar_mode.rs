@@ -1,5 +1,5 @@
 //! A screen's bottom toolbar mode on the DOM (`docs/toolbar-contract.md` §10): `.bottomToolbar(mode)` takes the standard library's
-//! `BottomToolbarMode` (`.tabs`, `.overlay`, `.hidden`, `.search(…)`, `.reply(…)` and its builders), and `.bottomToolbar(view, options)`
+//! `BottomToolbarMode` (`.tabs`, `.docked`, `.hidden`, `.search(…)`, `.reply(…)` and its builders), and `.bottomToolbar(view, options)`
 //! stays the screen's own bar in the tabs' place.
 
 use std::path::{Path, PathBuf};
@@ -73,7 +73,7 @@ fn the_tabs_modes_and_a_choice_of_modes_are_modes() {
     let source = r#"public struct Explore: View {
   @State var query: String = ""
   @State var searching: Bool = false
-  let mode: BottomToolbarMode = .overlay
+  let mode: BottomToolbarMode = .docked
 
   var body: some View {
     VStack {
@@ -81,7 +81,7 @@ fn the_tabs_modes_and_a_choice_of_modes_are_modes() {
       Text("b").bottomToolbar(.hidden.sending(false))
       Text("c").bottomToolbar(searching ? .search("Search", text: query, onText: { q in query = q }) : .tabs)
       Text("d").bottomToolbar(mode)
-      Text("e").bottomToolbar(BottomToolbarMode.overlay)
+      Text("e").bottomToolbar(BottomToolbarMode.docked)
     }
   }
 }
@@ -181,4 +181,60 @@ fn the_deprecated_replaces_bottom_bar_is_its_new_form() {
         assert!(current.warnings.iter().all(|w| w.code != "B0951"), "{name}: {:#?}", current.warnings);
         assert_eq!(deprecated.code, current.code, "{name}");
     }
+}
+
+/// A chain's own `.bottomToolbar(.hidden)` beside its own bar (a compose screen's Publish row) is applied outside the bar, in either order:
+/// the bar steps aside only for a `.hidden` a view inside it declares (an app's foot bar around a full-screen route), as on Android and
+/// SwiftUI. A mode further in than another bar of its own is that bar's, and stays where it is.
+#[test]
+fn a_chains_own_mode_is_applied_outside_its_own_bar() {
+    let source = r#"public struct Compose: View {
+  var body: some View {
+    VStack { Text("draft") }
+      .bottomToolbar(.hidden)
+      .padding(.md)
+      .bottomToolbar(Text("Publish"), { placement: "inset" })
+  }
+}
+
+public struct Write: View {
+  var body: some View {
+    VStack { Text("draft") }
+      .bottomToolbar(Text("Publish"), { placement: "inset" })
+      .bottomToolbar(.hidden)
+  }
+}
+
+public struct Foot: View {
+  var body: some View {
+    VStack { Text("draft") }
+      .bottomToolbar(.reply("Reply", text: "", onText: { words in }))
+      .bottomToolbar(Text("Publish"), { placement: "inset" })
+      .bottomToolbar(Text("Sign in"), { placement: "overlay", tabs: true })
+  }
+}
+"#;
+    let out = web("beside", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    let body = |name: &str| {
+        let start = js.find(&format!("function {name}(")).unwrap_or_else(|| panic!("{name}:\n{js}"));
+        let rest = &js[start..];
+        rest[..rest.find("\n}\n").unwrap_or(rest.len())].to_string()
+    };
+    for name in ["Compose", "Write"] {
+        let text = body(name);
+        let mode = text.find("m$bottomToolbarMode(").unwrap_or_else(|| panic!("{name}:\n{text}"));
+        let bar = text.find("m$bottomToolbar(").unwrap_or_else(|| panic!("{name}:\n{text}"));
+        // The outermost call is written first: the mode wraps the bar.
+        assert!(mode < bar, "{name}'s own `.hidden` is inside its own bar:\n{text}");
+        assert_eq!(text.matches("m$bottomToolbarMode(").count(), 1, "{text}");
+    }
+    assert!(body("Compose").contains("m$padding("), "{js}");
+    // The reply is inside the Publish row's chain, which the outer bar holds: it goes out to the Publish row, not past the bar around it.
+    let foot = body("Foot");
+    let sign_in = foot.find("m$bottomToolbar(").unwrap();
+    let mode = foot.find("m$bottomToolbarMode(").unwrap();
+    assert!(sign_in < mode, "{foot}");
+    assert_eq!(foot.matches("m$bottomToolbar(").count(), 2, "{foot}");
 }

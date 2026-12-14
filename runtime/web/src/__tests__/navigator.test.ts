@@ -15,6 +15,7 @@ import {
   scrollToTopAction,
 } from '../navigator';
 import { FAB } from '../bottom-bar';
+import { HIDDEN, m$bottomToolbarMode } from '../bottom-toolbar-mode';
 import { Icon } from '../nodes';
 import { traversed } from './traversal';
 
@@ -476,7 +477,7 @@ describe('the tab bar', () => {
     }
   });
 
-  it('draws the tabs under the page, switches by replacing it, and the bar goes under a pushed screen', async () => {
+  it('draws the tabs under the page, switches by replacing it, and keeps them on a pushed screen that asks for nothing', async () => {
     const dispose = mount(() => navigationRoot(tabs, [], compose(), screen), document.body);
     try {
       await settle();
@@ -489,19 +490,53 @@ describe('the tab bar', () => {
       expect(shown()).toContain('search:');
       expect(tabButtons().map((b) => b.getAttribute('aria-selected'))).toEqual(['false', 'true']);
       expect(navigationCanGoBack()).toBe(false);
-      // The bar's action goes to its route over the page, and the bar goes (`.hidden`: a pushed screen that asks for nothing).
+      // The bar's action goes to its route over the page, and the bar stays (`.tabs`: a pushed screen that asks for nothing, as a post's
+      // detail or a profile keeps the tab bar).
       const one = bar()!;
       document.querySelector<HTMLElement>('.bl-fab')!.click();
       await settle();
       expect(shown()).toContain('compose:');
-      expect(bar()!.dataset.mode).toBe('hidden');
+      expect(bar()).toBe(one);
+      expect(bar()!.dataset.mode).toBe('tabs');
+      expect(bar()!.inert).toBe(false);
       expect(document.querySelector('.bl-fab')!.getAttribute('aria-label')).toBe('Compose');
       navigationBack();
       await traversed(20);
       expect(shown()).toContain('search:');
-      // The same bar, the tabs again.
       expect(bar()).toBe(one);
       expect(bar()!.dataset.mode).toBe('tabs');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('hides the bar under a full-screen route that declares `.hidden`, and under a sheet of the stack', async () => {
+    const draw = (route: { kind: string }) =>
+      route.kind === 'compose' ? m$bottomToolbarMode(screen(route), HIDDEN) : screen(route);
+    const dispose = mount(
+      () => navigationRoot(tabs, [{ kind: 'trendGraph' }], compose(), draw),
+      document.body,
+    );
+    try {
+      await settle();
+      const one = bar()!;
+      expect(one.dataset.mode).toBe('tabs');
+      document.querySelector<HTMLElement>('.bl-fab')!.click();
+      await settle();
+      expect(shown()).toContain('compose:');
+      expect(bar()).toBe(one);
+      expect(one.dataset.mode).toBe('hidden');
+      expect(one.inert).toBe(true);
+      navigationBack();
+      await traversed(20);
+      expect(one.dataset.mode).toBe('tabs');
+      navigationPush({ kind: 'trendGraph' });
+      await settle();
+      expect(shown()).toContain('trendGraph:');
+      expect(one.dataset.mode).toBe('hidden');
+      navigationBack();
+      await traversed(20);
+      expect(one.dataset.mode).toBe('tabs');
     } finally {
       dispose();
     }

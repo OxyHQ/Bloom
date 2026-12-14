@@ -38,13 +38,11 @@ fn a_mode_is_asked_of_the_stacks_toolbar_not_drawn_as_a_bar_of_the_screen() {
          VStack { Text(\"Post\") }\n      \
          .bottomToolbar(BottomToolbarMode.reply(\"Reply\", text: draft, onText: { w in draft = w }).onSubmit { _ in draft = \"\" })\n  }\n}\n\
          public struct Reel: View {\n  let immersive: Bool\n  var body: some View {\n    \
-         Text(\"Reel\").bottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.overlay)\n  }\n}\n",
+         Text(\"Reel\").bottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.docked)\n  }\n}\n",
     );
     assert!(text.contains(".bloomBottomToolbar(BottomToolbarMode.reply(\"Reply\", text: draft"), "{text}");
     assert!(
-        text.contains(
-            ".bloomBottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.overlay)"
-        ),
+        text.contains(".bloomBottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.docked)"),
         "{text}"
     );
     assert!(!text.contains("bloomScreenBottomToolbar"), "a mode drawn as the screen's own bar:\n{text}");
@@ -69,6 +67,30 @@ fn a_screens_own_bar_keeps_the_tabs_only_when_asked() {
         "{text}"
     );
     assert!(text.contains(".bloomScreenBottomToolbar(placement: .inset, keyboard: .hide) {"), "{text}");
+}
+
+/// A chain's own `.bottomToolbar(.hidden)` beside its own bar (a compose screen's Publish row) is written outside the bar, in either order:
+/// the bar (`ScreenBottomToolbarDock`) steps aside only for a `.hidden` a view inside it declares, as Android's chrome and the DOM read it.
+#[test]
+fn a_chains_own_mode_is_written_outside_its_own_bar() {
+    let text = emit(
+        "beside",
+        "public struct Compose: View {\n  var body: some View {\n    VStack { Text(\"Draft\") }\n      \
+         .bottomToolbar(.hidden)\n      .padding(.md)\n      .bottomToolbar(Text(\"Publish\"), { placement: \"inset\" })\n  }\n}\n\
+         public struct Write: View {\n  var body: some View {\n    VStack { Text(\"Draft\") }\n      \
+         .bottomToolbar(Text(\"Publish\"), { placement: \"inset\" })\n      .bottomToolbar(.hidden)\n  }\n}\n",
+    );
+    for screen in ["struct Compose", "struct Write"] {
+        let body = &text[text.find(screen).unwrap_or_else(|| panic!("{screen}:\n{text}"))..];
+        let bar = body.find(".bloomScreenBottomToolbar(").expect("the bar");
+        let mode = body
+            .find(".bloomBottomToolbar(BottomToolbarMode.hidden)")
+            .or_else(|| body.find(".bloomBottomToolbar(.hidden)"));
+        let mode = mode.unwrap_or_else(|| panic!("the mode:\n{body}"));
+        assert!(bar < mode, "{screen}'s own `.hidden` is inside its own bar:\n{body}");
+    }
+    // The other modifiers keep their place.
+    assert!(text.contains(".bloomPadding("), "{text}");
 }
 
 #[test]
@@ -150,4 +172,17 @@ fn the_stdlib_mode_has_its_swift_twin() {
     ] {
         assert!(navigation.contains(expected), "Bloom/Navigation.swift lacks `{expected}`");
     }
+}
+
+/// `.stepsAsideForFullScreen()` (an `AppShell` corner): BloomUI's modifier, which reads the stack's channel (`BloomFullScreenChannel`).
+#[test]
+fn a_shells_layer_steps_aside_for_a_full_screen_route() {
+    let text = emit(
+        "corner",
+        "public struct Corner: View {\n  var body: some View {\n    Text(\"Scan to get the app\").stepsAsideForFullScreen()\n  }\n}\n",
+    );
+    assert!(text.contains(".bloomStepsAsideForFullScreen()"), "{text}");
+    let modes = runtime("BloomUI/Nodes/BottomToolbarModes.swift");
+    assert!(modes.contains("public func bloomStepsAsideForFullScreen() -> some View"));
+    assert!(modes.contains("BloomFullScreenChannel.shared.asksNone = now"));
 }

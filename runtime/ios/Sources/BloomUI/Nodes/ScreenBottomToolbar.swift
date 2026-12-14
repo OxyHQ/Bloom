@@ -103,7 +103,8 @@ public enum BloomBottomToolbarPlacement { case inset, overlay }
 public enum BloomBottomToolbarKeyboard { case hide, visible, follow }
 
 /// A screen's own bottom toolbar (`.bottomToolbar(view, options)`, a composer's Publish row): it stands in the app toolbar's place, which
-/// gives way to it (`tabs: true`, `{ tabs: true }`, keeps the tabs under it, Gemies' chat composer over its tab bar).
+/// gives way to it (`tabs: true`, `{ tabs: true }`, keeps the tabs under it, Gemies' chat composer over its tab bar). A bar around a view
+/// that declares `.hidden` (an app's foot bar around a full-screen route) steps aside with the toolbar.
 private struct ScreenBottomToolbarDock<Bar: View>: ViewModifier {
   let placement: BloomBottomToolbarPlacement
   let keyboard: BloomBottomToolbarKeyboard
@@ -112,8 +113,11 @@ private struct ScreenBottomToolbarDock<Bar: View>: ViewModifier {
   @ViewBuilder let bar: () -> Bar
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @State private var keyboardFrame = BloomKeyboardFrame()
+  /// What the view inside asks of the app's toolbar is `.hidden` (a full-screen route inside an app's foot bar or a shell's footer): the
+  /// bar steps aside with the toolbar, so the route needs no list of its own.
+  @State private var asideForInner = false
   @ViewBuilder private var visibleBar: some View {
-    if keyboard != .hide || !keyboardFrame.up { bar() }
+    if !asideForInner && (keyboard != .hide || !keyboardFrame.up) { bar() }
   }
 
   @ViewBuilder private func dock(_ content: Content) -> some View {
@@ -144,6 +148,10 @@ private struct ScreenBottomToolbarDock<Bar: View>: ViewModifier {
 
   func body(content: Content) -> some View {
     keyboarded(content)
+      .onPreferenceChange(BloomBottomToolbarKey.self) { inner in
+        let aside = inner.mode?.kind == .hidden
+        if aside != asideForInner { asideForInner = aside }
+      }
       .transformPreference(BloomBottomToolbarKey.self) { request in
         request.ownBar = true
         request.keepsTabs = request.keepsTabs || keepsTabs

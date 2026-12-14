@@ -1,5 +1,5 @@
 // The bottom toolbar's modes on SwiftUI (`docs/toolbar-contract.md` §10): one toolbar for the whole app, owned by the stack
-// (`NavigationStack`'s `BottomToolbarHost`) or drawn by the app (`BottomBar`), built once and morphed between `.tabs`, `.overlay`,
+// (`NavigationStack`'s `BottomToolbarHost`) or drawn by the app (`BottomBar`), built once and morphed between `.tabs`, `.docked`,
 // `.search`, `.reply` and `.hidden` as the screen in front changes. The screen publishes what it wants by preference
 // (`.bloomBottomToolbar(mode)`, `.bloomScreenBottomToolbar`, a full-screen presentation's `bloomCoversBottomToolbar`); the stack tags
 // each screen with its depth, so the screen in front speaks, and the toolbar publishes its live inset (`\.bloomBottomToolbarInset`).
@@ -11,6 +11,7 @@
 #if canImport(SwiftUI)
 import SwiftUI
 import Bloom
+import Observation
 
 // ---- what the screen asks --------------------------------------------------------------------
 
@@ -112,14 +113,22 @@ extension View {
 // ---- what the toolbar gives back -----------------------------------------------------------------
 
 private struct BottomToolbarInsetKey: EnvironmentKey { static let defaultValue = 0.0 }
+private struct BottomToolbarHoldsFootKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
   /// The app's bottom toolbar's room over the page's foot, as drawn (folding, morphing and the keyboard included): its island and its
-  /// gap above the page's safe foot; 0 while it is hidden. A page under `.overlay` runs under it (the page is
-  /// not padded by it), and a view that keeps clear of the toolbar there reads it.
+  /// gap above the page's safe foot; 0 while it is hidden. Under `.docked` it never folds, so a reel's page above it never changes size.
   public var bloomBottomToolbarInset: Double {
     get { self[BottomToolbarInsetKey.self] }
     set { self[BottomToolbarInsetKey.self] = newValue }
+  }
+
+  /// The toolbar takes its room at the page's foot (`.tabs`, `.docked`, a field): the page already ends at its top edge, over the device's
+  /// safe area, so the content's safe area (`.safeAreaPadding(.bottom, .content)`) adds nothing there: a reel's caption is never padded
+  /// twice. False while it takes none (`.hidden`, a screen's own bar in the tabs' place): the content's foot is the device's.
+  public var bloomBottomToolbarHoldsFoot: Bool {
+    get { self[BottomToolbarHoldsFootKey.self] }
+    set { self[BottomToolbarHoldsFootKey.self] = newValue }
   }
 }
 
@@ -219,7 +228,7 @@ public struct BottomToolbarLayout: Equatable, Sendable {
   public var drop: Double
   public var opacity: Double
   /// The toolbar's room over the page's foot (`\.bloomBottomToolbarInset`): the island and its gap above the page's safe foot; and what
-  /// the page is padded by (none under `.overlay`).
+  /// the page is padded by (none while it is hidden).
   public var inset: Double
   public var pageInset: Double
   /// The page stays as it is while the keyboard rises (a focused reply floats over it).
@@ -230,23 +239,47 @@ public struct BottomToolbarLayout: Equatable, Sendable {
 }
 
 public enum BottomToolbarGeometry {
-  /// The mode the toolbar takes for the screen in front: a presentation over the app hides it, a screen's own bar takes the tabs' place
-  /// (unless it keeps them), search closed by its × is the tabs again, and the tabs with no tab are no toolbar.
+  /// The mode the toolbar takes for the screen in front: what it declares, else the tabs (a pushed screen's too: a post's detail keeps
+  /// them, a full-screen route declares `.hidden`); a presentation over the app hides it, a screen's own bar takes the tabs' place (unless it
+  /// keeps them), search closed by its × is the tabs again, and the tabs with no tab are no toolbar.
   public static func kind(for request: BloomBottomToolbarRequest, hasTabs: Bool, searchClosed: Bool = false) -> BottomToolbarKind {
     if request.covered { return .hidden }
     var kind = request.mode?.kind ?? .tabs
     if kind == .search && searchClosed { kind = .tabs }
-    let tabs = kind == .tabs || kind == .overlay
+    let tabs = kind == .tabs || kind == .docked
     if tabs && request.ownBar && !request.keepsTabs { return .hidden }
     if tabs && !hasTabs { return .hidden }
     return kind
   }
 
-  public static func layout(_ s: BottomToolbarScene) -> BottomToolbarLayout {
+  /// Search's close (×): the screen's own (`.onClose`), which decides what comes next (false: Bloom sets nothing aside); else the words
+  /// cleared through `onText("")` and true: the search set aside, the tabs again until the screen asks for search again.
+  @MainActor public static func closeSearch(_ mode: BottomToolbarMode?) -> Bool {
+    if let close = mode?.close {
+      close()
+      return false
+    }
+    mode?.onText?("")
+    return true
+  }
+
+  /// The content's safe area at the foot (`.safeAreaPadding(.bottom, .content)`): nothing while the toolbar holds the page's foot (the page
+  /// already ends at its top edge), else the device's; the device's alone for `.safeAreaPadding(.bottom)`.
+  public static func contentFoot(device: Double, content: Bool, toolbarHoldsFoot: Bool) -> Double {
+    content && toolbarHoldsFoot ? 0 : device
+  }
+
+  /// The fold the island draws: the page's in `.tabs` alone; `.docked` stays open while its screen is in front, so the page is the room
+  /// above the resting bar and a scroll never changes its size.
+  public static func minimized(_ s: BottomToolbarScene) -> Double { s.kind == .docked ? 0 : s.minimized }
+
+  public static func layout(_ given: BottomToolbarScene) -> BottomToolbarLayout {
     typealias T = BloomTabBarMetrics
     typealias M = BottomToolbarMetrics
+    var s = given
+    s.minimized = minimized(given)
     let shown: BottomToolbarKind = s.shown == .hidden ? .tabs : s.shown
-    let tabs = shown == .tabs || shown == .overlay
+    let tabs = shown == .tabs || shown == .docked
     let hidden = s.kind == .hidden
     let keyboardUp = s.keyboard > s.homeIndicator + 1
     let folded = T.islandHeight(minimized: s.minimized, bare: s.bare)
@@ -255,7 +288,7 @@ public enum BottomToolbarGeometry {
     let side = shown == .reply ? M.replySide : T.margin
 
     let companion: BottomToolbarCompanion = switch shown {
-    case .tabs, .overlay, .hidden: s.tabsCompanion
+    case .tabs, .docked, .hidden: s.tabsCompanion
     case .search: .close
     case .reply: s.hasWords ? .send : .none
     }
@@ -290,8 +323,8 @@ public enum BottomToolbarGeometry {
     let foot = keyboardUp && !pageIgnoresKeyboard ? s.keyboard : s.homeIndicator
     let top = (shown == .reply ? rest : bottom) + islandHeight
     let inset = hidden ? 0 : max(0, top - foot)
-    let pageInset = hidden || s.kind == .overlay ? 0 : inset
-    let band = !hidden && s.kind != .overlay && !(shown == .reply && s.focused)
+    let pageInset = hidden ? 0 : inset
+    let band = !hidden && !(shown == .reply && s.focused)
 
     return BottomToolbarLayout(
       islandWidth: islandWidth, islandHeight: islandHeight, corner: corner, side: side, companion: companion,
@@ -331,7 +364,7 @@ struct BottomToolbarRow: View {
 
   private typealias M = BottomToolbarMetrics
   private var shown: BottomToolbarKind { scene.shown == .hidden ? .tabs : scene.shown }
-  private var tabs: Bool { shown == .tabs || shown == .overlay }
+  private var tabs: Bool { shown == .tabs || shown == .docked }
   private var islandShape: RoundedRectangle { RoundedRectangle(cornerRadius: CGFloat(layout.corner), style: .continuous) }
 
   var body: some View {
@@ -358,7 +391,7 @@ struct BottomToolbarRow: View {
       switch shown {
       case .search: searchField.transition(crossfade)
       case .reply: replyField.transition(crossfade)
-      case .tabs, .overlay, .hidden: tabRail.transition(crossfade)
+      case .tabs, .docked, .hidden: tabRail.transition(crossfade)
       }
     }
     .frame(width: CGFloat(layout.islandWidth), height: shown == .reply ? nil : CGFloat(layout.islandHeight))
@@ -403,7 +436,7 @@ struct BottomToolbarRow: View {
         .submitLabel(.search)
         .onSubmit { if let mode { mode.submit?(mode.text) } }
         .focused($fieldFocus)
-        .accessibilityLabel(SwiftUI.Text(verbatim: mode?.prompt ?? "Search"))
+        .accessibilityLabel(SwiftUI.Text(verbatim: mode?.prompt ?? String.common(.search)))
     }
     .padding(.horizontal, CGFloat(M.fieldInset))
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -433,7 +466,7 @@ struct BottomToolbarRow: View {
       if let expand = mode?.expand {
         let text = mode?.text ?? ""
         Button(Icon(.arrowRightUp)).iconOnly().style(.plain).size(.compact)
-          .bloomLabel("Expand").bloomOnPress { expand(text) }
+          .bloomLabel(String.common(.expand)).bloomOnPress { expand(text) }
       }
     }
     .padding(.leading, CGFloat(state.showsAvatar ? M.avatarInset : M.fieldInset))
@@ -473,7 +506,7 @@ struct BottomToolbarRow: View {
           .bloomToolbarMorph("companion", in: morph)
       }
     case .close:
-      glyphButton(.close, side: layout.companionSide, label: "Close search", action: closeSearch)
+      glyphButton(.close, side: layout.companionSide, label: String.common(.close), action: closeSearch)
         .padding(.leading, gap)
         .transition(companionTransition)
         .bloomToolbarMorph("companion", in: morph)
@@ -504,7 +537,7 @@ struct BottomToolbarRow: View {
     return Button(Icon(.arrowUp)).iconOnly().shape(.circle).style(.solid)
       .bloomFrame(width: M.fieldHeight, height: M.fieldHeight)
       .loading(mode?.busy ?? false)
-      .bloomLabel("Send")
+      .bloomLabel(String.common(.send))
       .bloomOnPress { submit?(text) }
   }
 }
@@ -578,7 +611,7 @@ extension View {
 // ---- the stack's toolbar ------------------------------------------------------------------------
 
 /// The stack's one bottom toolbar over its pages: it reads the screen in front's request, morphs the island to it, pads the pages by
-/// its live room (none under `.overlay`) and publishes it (`\.bloomBottomToolbarInset`), folds as the page scrolls, and rides the
+/// its live room (none while hidden; docked it never folds) and publishes it (`\.bloomBottomToolbarInset`), folds as the page scrolls, and rides the
 /// keyboard in a focused field mode.
 struct BottomToolbarHost<Pages: View>: View {
   let items: [BloomTabItem]
@@ -616,6 +649,7 @@ struct BottomToolbarHost<Pages: View>: View {
     scene.tabCount = items.count
     scene.bare = barStyle == .bare
     scene.minimized = minimized
+    scene.minimized = BottomToolbarGeometry.minimized(scene)
     scene.tabsCompanion = action != nil ? .action : .none
     scene.actionWidth = actionWidth
     return scene
@@ -630,6 +664,7 @@ struct BottomToolbarHost<Pages: View>: View {
       pages
         .safeAreaPadding(.bottom, CGFloat(layout.pageInset))
         .environment(\.bloomBottomToolbarInset, layout.inset)
+        .environment(\.bloomBottomToolbarHoldsFoot, layout.pageInset > 0)
         .ignoresSafeArea(layout.pageIgnoresKeyboard ? .keyboard : [], edges: .bottom)
         .onPreferenceChange(BloomBottomToolbarKey.self) { next in
           withAnimation(motion) {
@@ -648,6 +683,11 @@ struct BottomToolbarHost<Pages: View>: View {
     }
     .background(BloomKeyboardProbe(frame: $keyboard, motion: motion))
     .onChange(of: kind) { _, now in if now != .hidden { lastShown = now } }
+    // What a shell's own layers over the page (an `AppShell` corner) step aside for: a full-screen route in front, or a presentation.
+    .onChange(of: request.covered || request.mode?.kind == .hidden, initial: true) { _, now in
+      BloomFullScreenChannel.shared.asksNone = now
+    }
+    .onDisappear { BloomFullScreenChannel.shared.asksNone = false }
     .onChange(of: selection) { withAnimation(motion) { minimized = 0 } }
   }
 
@@ -661,9 +701,8 @@ struct BottomToolbarHost<Pages: View>: View {
         action: action, focused: $focused, actionWidth: $actionWidth,
         closeSearch: {
           withAnimation(motion) {
-            mode?.onText?("")
             focused = false
-            searchClosed = true
+            if BottomToolbarGeometry.closeSearch(mode) { searchClosed = true }
           }
         })
         .padding(.bottom, CGFloat(layout.bottom))
@@ -676,6 +715,30 @@ struct BottomToolbarHost<Pages: View>: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     .ignoresSafeArea()
   }
+}
+
+// ---- a shell's own layers ---------------------------------------------------------------------------
+
+/// Whether the screen in front of the app asks for no bottom toolbar (it declares `.hidden`: a full-screen route) or a full-screen
+/// presentation is up: what a shell's own layers over the page step aside for (`.stepsAsideForFullScreen()`, an `AppShell` corner), as a
+/// shell's footer does. The stack's toolbar host writes it; a view that reads it is drawn again when it changes.
+@Observable
+@MainActor public final class BloomFullScreenChannel {
+  public static let shared = BloomFullScreenChannel()
+  public internal(set) var asksNone = false
+  init() {}
+}
+
+private struct StepsAsideForFullScreen: ViewModifier {
+  func body(content: Content) -> some View {
+    if BloomFullScreenChannel.shared.asksNone { SwiftUI.EmptyView() } else { content }
+  }
+}
+
+extension View {
+  /// `.stepsAsideForFullScreen()`: a shell's own layer over the page (an `AppShell` corner) steps aside with the app's bottom toolbar while
+  /// the screen in front declares `.hidden` or a full-screen presentation is up: out of sight, of reach and of the layout.
+  public func bloomStepsAsideForFullScreen() -> some View { modifier(StepsAsideForFullScreen()) }
 }
 
 // ---- the keyboard ---------------------------------------------------------------------------------

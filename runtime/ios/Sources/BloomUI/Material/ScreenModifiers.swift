@@ -86,9 +86,11 @@ extension View {
     if clipped { self.clipped() } else { self }
   }
 
-  /// `.safeAreaPadding(.bottom)`: room for the device's own (the home indicator, the notch) on that edge.
+  /// `.safeAreaPadding(.bottom)`: room for the device's own (the home indicator, the notch) on that edge. `.safeAreaPadding(.bottom,
+  /// .content)`, the content's: at the foot nothing while the app's bottom toolbar takes its room there (`\.bloomBottomToolbarHoldsFoot`:
+  /// the page already ends at the bar's top edge, `.tabs`, `.docked`), else the device's, so a reel's caption is never padded twice.
   public func bloomSafeAreaPadding(_ edge: Tokens.PhysicalEdge = .all, _ area: Tokens.SafeArea? = nil) -> some View {
-    modifier(DeviceInsetPadding(edge: edge))
+    modifier(DeviceInsetPadding(edge: edge, content: area == .content))
   }
 
   /// `.onLayout { e in width = e.nativeEvent.layout.width }`: the view's frame each time it changes, in its parent's space.
@@ -172,12 +174,16 @@ public struct BloomLayoutEvent: Sendable {
 
 private struct DeviceInsetPadding: ViewModifier {
   let edge: Tokens.PhysicalEdge
-  func body(content: Content) -> some View {
+  /// The content's safe area (`.content`): nothing at the foot while the toolbar holds it.
+  var content = false
+  @Environment(\.bloomBottomToolbarHoldsFoot) private var toolbarHoldsFoot
+  func body(content view: Content) -> some View {
     let i = bloomDeviceInsets()
-    content.padding(EdgeInsets(
+    let foot = BottomToolbarGeometry.contentFoot(device: Double(i.bottom), content: content, toolbarHoldsFoot: toolbarHoldsFoot)
+    view.padding(EdgeInsets(
       top: [.all, .top, .vertical].contains(edge) ? i.top : 0,
       leading: [.all, .left, .horizontal].contains(edge) ? i.leading : 0,
-      bottom: [.all, .bottom, .vertical].contains(edge) ? i.bottom : 0,
+      bottom: [.all, .bottom, .vertical].contains(edge) ? CGFloat(foot) : 0,
       trailing: [.all, .right, .horizontal].contains(edge) ? i.trailing : 0))
   }
 }

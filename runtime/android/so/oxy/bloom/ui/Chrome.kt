@@ -596,7 +596,7 @@ fun FloatingBottomBar(
   tracking: (() -> Float?)? = null,
   mode: BottomToolbarMode = BottomToolbarMode__tabs,
   onSearch: (() -> Unit)? = null,
-  searchLabel: String = "Search",
+  searchLabel: String = so.oxy.bloom.std.BloomWords.search,
   accessory: (@Composable () -> Unit)? = null,
   inset: BottomToolbarInset? = null,
   liveMode: (() -> BottomToolbarMode)? = null,
@@ -629,7 +629,8 @@ fun FloatingBottomBar(
     val motion = BottomToolbarMotionSpec
     val dpSpec: androidx.compose.animation.core.AnimationSpec<Dp> = if (instant) androidx.compose.animation.core.snap() else tween(motion.durationMillis, easing = motion.easing)
     val floatSpec: androidx.compose.animation.core.AnimationSpec<Float> = if (instant) androidx.compose.animation.core.snap() else BarFold.MOTION
-    val away = folded && !bare && face == IslandFace.tabs
+    // `.docked` never folds while its screen is in front: the page is the room above the resting bar.
+    val away = islandFolded(folded, bare, face, kind)
     val fold by androidx.compose.animation.core.animateFloatAsState(if (away) 1f else 0f, floatSpec, label = "bar fold")
     val hide = androidx.compose.animation.core.animateFloatAsState(if (hidden) 1f else 0f, floatSpec, label = "bar hide")
     // The faces' crossfade on the bar's motion: the one leaving out over 120 ms, the one coming in over 180 after 70.
@@ -2158,7 +2159,8 @@ private fun ScreenChromeLayers(
   }
   // The screen's claim on the app's toolbar (§10): its mode, or its own bar in the tabs' place (over them with `bottomToolbarTabs`), told to
   // its route as it composes, so the toolbar takes it in the screen's first frame.
-  ClaimBottomToolbar(bottomToolbarMode, ownBar = bottomToolbar != null, keepsTabs = bottomToolbarTabs)
+  // Its own bar steps aside while a screen inside it declares `.hidden` (a full-screen route inside an app's foot bar).
+  val barAside = ClaimBottomToolbar(bottomToolbarMode, ownBar = bottomToolbar != null, keepsTabs = bottomToolbarTabs)
   // `.screenBackground(…)`: the screen's own fill, behind its top toolbar and content (a reel's black).
   val filled = if (background != null) modifier.background(background) else modifier
   val safeTop = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
@@ -2211,7 +2213,7 @@ private fun ScreenChromeLayers(
   val keyboardPolicy =
     if (typingInBottomToolbar && bottomToolbarKeyboard == BottomToolbarKeyboard.hide) BottomToolbarKeyboard.follow
     else bottomToolbarKeyboard
-  val showsBottomToolbar = bottomToolbar != null && (keyboardPolicy != BottomToolbarKeyboard.hide || !keyboardUp)
+  val showsBottomToolbar = bottomToolbar != null && !barAside && (keyboardPolicy != BottomToolbarKeyboard.hide || !keyboardUp)
   val overlaysBottomToolbar = showsBottomToolbar && bottomToolbarPlacement == ChromePlacement.overlay
   val bottomSystem = if (inSheet) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
   val bottomToolbarInsets = if (keyboardPolicy == BottomToolbarKeyboard.follow && !inSheet) bottomSystem.union(ime) else bottomSystem

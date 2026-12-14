@@ -1,5 +1,5 @@
 //! `.bottomToolbar(mode)` on Kotlin (the toolbar contract §10): a screen declares what it wants of the app's one bottom toolbar (a
-//! `BottomToolbarMode`: `.tabs`, `.overlay`, `.search(…)`, `.reply(…)`, `.hidden`), its chrome tells its route, and the stack's one
+//! `BottomToolbarMode`: `.tabs`, `.docked`, `.search(…)`, `.reply(…)`, `.hidden`), its chrome tells its route, and the stack's one
 //! `FloatingBottomBar` morphs to it, never mounted again. `.replacesBottomBar()` is gone: a screen's own bar (`.bottomToolbar(view)`) takes
 //! the tabs' place, and `{ tabs: true }` keeps them under it. The runtime answers for the standard library's types (Navigation.bloom is the
 //! runtime's stack, as `Tab` is), so these gates hold the two together, and the runtime's shape (one toolbar at the stack's root, the
@@ -61,7 +61,7 @@ public struct Find: View {
 public struct Clips: View {
   let reel: Bool
   var body: some View {
-    Text("Clips").bottomToolbar(reel ? BottomToolbarMode.overlay : BottomToolbarMode.tabs)
+    Text("Clips").bottomToolbar(reel ? BottomToolbarMode.docked : BottomToolbarMode.tabs)
   }
 }
 public struct Camera: View {
@@ -94,7 +94,7 @@ fn a_screens_mode_reaches_its_chrome() {
     );
     assert!(
         text.contains(
-            "bottomToolbarMode = (if (reel) BottomToolbarMode__overlay else BottomToolbarMode__tabs)"
+            "bottomToolbarMode = (if (reel) BottomToolbarMode__docked else BottomToolbarMode__tabs)"
         ),
         "{text}"
     );
@@ -273,10 +273,15 @@ fn the_stack_draws_one_toolbar_at_its_root_and_morphs_it() {
         bar.contains("liveMode?.invoke() ?: mode"),
         "the toolbar no longer reads the mode as it is laid out"
     );
-    // A tab page's foot is the live inset, a reel's (`.overlay`) the resting room.
+    // A page's foot is the toolbar's live inset, a reel's (`.docked`) too: the docked tabs never fold, so it is their resting room.
     assert!(navigation.contains(
-        "if (request?.mode?.kind == BottomToolbarKind.overlay) overlayRest else inset.px(density)"
+        "internal fun pageFoot(inset: BottomToolbarInset, density: androidx.compose.ui.unit.Density): Int = inset.px(density)"
     ));
+    assert!(!navigation.contains("overlayRest"), "a page's foot reads a resting room of its own again");
+    assert!(
+        bar.contains("val away = islandFolded(folded, bare, face, kind)"),
+        "the island folds without asking whether the mode is docked"
+    );
 }
 
 #[test]
@@ -324,4 +329,18 @@ fn the_motion_is_the_contracts() {
     let android = read("src/android.rs");
     assert!(android.contains("\"so/oxy/bloom/ui/BottomToolbar.kt\""));
     assert!(android.contains("\"so/oxy/bloom/ui/BottomToolbarMotion.kt\""));
+}
+
+/// `.stepsAsideForFullScreen()` (an `AppShell` corner): the runtime's modifier, which steps the layer aside while the screen in front
+/// declares `.hidden` or a full-screen presentation is up, reading the toolbar's channel (`innerAsksNone`), never a list of routes.
+#[test]
+fn a_shells_layer_steps_aside_for_a_full_screen_route() {
+    let text = emit(
+        "corner",
+        "public struct Corner: View {\n  var body: some View {\n    Text(\"Scan to get the app\").stepsAsideForFullScreen()\n  }\n}\n",
+    );
+    assert!(text.contains(".bloomStepsAsideForFullScreen()"), "{text}");
+    let toolbar = runtime("BottomToolbar.kt");
+    assert!(toolbar.contains("fun Modifier.bloomStepsAsideForFullScreen(): Modifier = composed {"));
+    assert!(toolbar.contains("host.innerAsksNone()"));
 }
