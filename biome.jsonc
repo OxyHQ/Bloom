@@ -2,17 +2,8 @@
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "extends": ["@oxy.so/doctor/biome"],
   "files": {
-    // The base's list restated (arrays replace), without its leading "**": Biome 2.6 refuses a
-    // second catch-all over an extended one (noBiomeFirstException). Bloom's own ignores follow it.
+    // Bloom's own ignores: Biome 2.6 appends an extending config's includes to the base's.
     "includes": [
-      "!**/node_modules",
-      "!.worktrees",
-      "!**/dist",
-      "!**/coverage",
-      "!**/.expo",
-      "!**/.next",
-      "!**/drizzle/meta",
-      "!**/*.generated.*",
       "!**/.bloom",
       "!**/target",
       "!runtime/assets/avatar-vectors",
