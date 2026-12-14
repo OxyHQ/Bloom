@@ -1665,7 +1665,7 @@ fn an_images_load_handler_reads_the_natural_size() {
 /// `.link` a modifier is written, it reaches the view and not the anchor.
 #[test]
 fn a_link_wraps_the_chain_it_ends() {
-    let source = "public struct Byline: View {\n  let href: String?\n  public var body: some View {\n    VStack {\n      Text(\"Pepe\").link(\"https://gemies.ai/@pepe\").foreground(.muted)\n      HStack { Text(\"2h\") }.padding(.md).link(href).onPress {}.background(.surface)\n      Text(\"top\").foreground(.muted).link(\"/top\")\n    }\n  }\n}\n";
+    let source = "public struct Byline: View {\n  let href: String?\n  public var body: some View {\n    VStack {\n      Text(\"Pepe\").link(\"https://gemies.ai/@pepe\").foreground(.muted)\n      HStack { Text(\"2h\"); Text(\"ago\") }.padding(.md).link(href).onPress {}.background(.surface)\n      Text(\"top\").foreground(.muted).link(\"/top\")\n    }\n  }\n}\n";
     let root = package("link", &[("Package.bloom", MANIFEST), ("Sources/Settings/Byline.bloom", source)]);
     let out = build(&root, "Sources/Settings/Byline.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
@@ -1677,7 +1677,7 @@ fn a_link_wraps_the_chain_it_ends() {
     );
     assert!(
         out.code.contains(
-            "m$link(m$background(m$onPress(m$padding(HStack(Text(\"2h\")), \"md\"), $fn0), \"surface\"), $r(() => props.href))"
+            "m$link(m$background(m$onPress(m$padding(HStack(Text(\"2h\"), Text(\"ago\")), \"md\"), $fn0), \"surface\"), $r(() => props.href))"
         ),
         "{}",
         out.code

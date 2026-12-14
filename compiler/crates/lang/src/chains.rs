@@ -456,9 +456,14 @@ impl Walker<'_> {
         arguments
     }
 
-    /// A modifier's first argument.
+    /// A modifier's first argument: its first unlabelled one, or a frame's `width:` (`.frame(width: .full)`, a row spanning its list).
     fn value<'e>(&self, call: &'e Call, fades: bool) -> Value<'e> {
-        let Some(first) = call.args.iter().find(|a| a.label.is_none()) else {
+        let first = call
+            .args
+            .iter()
+            .find(|a| a.label.is_none())
+            .or_else(|| call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "width")));
+        let Some(first) = first else {
             return if call.args.is_empty() && call.trailing.is_none() {
                 Value::None
             } else {

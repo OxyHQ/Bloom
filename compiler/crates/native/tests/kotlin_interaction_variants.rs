@@ -29,13 +29,13 @@ fn emit(tag: &str, body: &str) -> String {
     files.iter().map(|f| f.text.clone()).collect()
 }
 
-/// SidebarItem's row: the chain is drawn in `bloomViewStates`, outside its press, and each variant holds while its state does,
+/// SidebarItem's row (a row of content, not a lone glyph or label: that would be a Button made by hand): the chain is drawn in `bloomViewStates`, outside its press, and each variant holds while its state does,
 /// in its place in the chain; a variant's background in the view's own's.
 #[test]
 fn a_state_variant_holds_while_the_view_is_in_it() {
     let text = emit(
         "row",
-        "ZStack { Text(\"a\") }\n.background(.transparent)\n.corner(.full)\n.when(.hovered) { v in v.background(.popover) }\n.when(.focused) { v in v.ring(.primary, .thick) }\n.onPress { }",
+        "ZStack { Text(\"a\"); Text(\"b\") }\n.background(.transparent)\n.corner(.full)\n.when(.hovered) { v in v.background(.popover) }\n.when(.focused) { v in v.ring(.primary, .thick) }\n.onPress { }",
     );
     assert!(
         text.contains("modifier.bloomViewStates(hovered = true, focused = true) { bloomViewState -> Modifier.bloomOnPress("),

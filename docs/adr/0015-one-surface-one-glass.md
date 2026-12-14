@@ -103,7 +103,10 @@ as still to move: a post's action (to be `Button(Icon, count).style(.plain).size
 - `bloom check` warns (B0500) on a button made by hand (`.onPress` on a stack, text, icon or label that paints itself or says
   `.role(.button)`), on a repainted Button (`.corner` or `.padding` on a Button or FAB) and on a look chosen by the scheme (`.when(.dark)`),
   each naming the Button configuration or token to use; it rejects (B0500, an error) a Button or FAB with a base of its own (`.background`,
-  `.border`, `.borderColor`, `.ring`, `.glass` or `.blur`), naming `.tint(…)`.
+  `.border`, `.borderColor`, `.ring`, `.glass` or `.blur`), naming `.tint(…)`, and a pressable (`Card`, a stack, a group) whose face
+  paints a base of its own around a lone glyph or label (`Card { ZStack { Icon(…) }.background(…).corner(.full) }.onPress { … }`, a
+  painted stack around one `Text`); a row spanning its list (`.frame(width: .full)`) and a tile that clips a picture (`.clipped()`,
+  `.aspectRatio`) are content, not buttons.
 - `button-base.test.ts` (web): every style but plain is the glass class, with no border and no flat material; `SettingsLayoutTests` (iOS):
   each style's material is the glass base.
 
