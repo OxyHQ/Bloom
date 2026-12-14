@@ -15,3 +15,15 @@ import kotlin.math.max
  */
 internal fun floatingLineTop(pinnedOffset: Int?, pinnedSize: Int): Int =
   if (pinnedOffset == null) 0 else max(0, pinnedOffset + pinnedSize)
+
+/**
+ * With a row that is top chrome for the floating view (`.floatingContentAnchor()`: Mention's "What's new?" composer under Home's tabs): the
+ * line hangs from the lower of the pinned row's foot ([floatingLineTop]) and that row's foot while it is laid out, so the pill is under the
+ * composer while the composer is on screen and under the stuck tabs once the composer has gone up under them. [anchorOffset] is the anchor
+ * row's top from the padding line (null: not laid out, scrolled away) and [anchorSize] its height. The web's rule (`nodes.css`: max(the anchor
+ * row's foot, the chrome's foot + the pinned row's height)) and iOS's are the same for an anchor row under the pinned row.
+ */
+internal fun floatingLineTop(pinnedOffset: Int?, pinnedSize: Int, anchorOffset: Int?, anchorSize: Int): Int {
+  val under = floatingLineTop(pinnedOffset, pinnedSize)
+  return if (anchorOffset == null) under else max(under, anchorOffset + anchorSize)
+}

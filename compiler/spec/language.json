@@ -2049,6 +2049,7 @@
     "keepAwake": ["value?"],
     "burnInDrift": [],
     "stepsAsideForFullScreen": [],
+    "floatingContentAnchor": [],
     "keyboardShortcut": [
       "value",
       "shortcutFlag?",
@@ -2673,6 +2674,7 @@
     "keepAwake",
     "burnInDrift",
     "stepsAsideForFullScreen",
+    "floatingContentAnchor",
     "screenKind",
     "screenScroll",
     "documentScroll",
@@ -2774,6 +2776,7 @@
         "alignSelf",
         "position",
         "sticky",
+        "floatingContentAnchor",
         "offset",
         "zIndex",
         "hidden",

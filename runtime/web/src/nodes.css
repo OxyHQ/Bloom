@@ -5288,7 +5288,7 @@ html.bl-root-chat > body {
    a list's own, never another list's), and while the list pins a row (`data-pins`, `list.ts`) the line hangs from the anchor's bottom edge, as wide as the row: the
    browser places it from the stuck row's own place, nothing measured by a script. A browser without anchor positioning keeps the line at the chrome's foot. */
 .bl-vlist {
-  anchor-scope: --bl-vlist-pin;
+  anchor-scope: --bl-vlist-pin, --bl-vlist-anchor, --bl-vlist-body, --bl-vlist-line;
 }
 .bl-vlist-body > .bl-vlist-row[data-pinned] > [data-sticky] {
   anchor-name: --bl-vlist-pin;
@@ -5301,6 +5301,53 @@ html.bl-root-chat > body {
     position: absolute;
     position-anchor: --bl-vlist-pin;
     top: anchor(bottom);
+    left: anchor(left);
+    right: anchor(right);
+  }
+}
+/* `.floatingContentAnchor()`: a row that holds a view saying so (Mention's "What's new?" composer under Home's tabs) is top chrome for the list's floating view, which hangs
+   from that row's foot while the row is on screen and, once it has gone up under the pinned row, from the pinned row's foot as above: the lower of the two, never over either.
+   Anchor positioning follows one moving anchor (the default one, by the scroll and sticky offsets it takes) and lays the others out once, so the line hangs from a line of its
+   own that the browser holds: the rail (`.bl-vlist-rail`, before the floating line in the list) starts the pinned row's height above the anchor row's foot and runs to the end
+   of the rows, and its line (`.bl-vlist-line`) is sticky at the chrome's foot inside it; the floating line hangs the pinned row's height under that line. So the line is at the
+   anchor row's foot while that foot is below the stuck pinned row, and at the stuck pinned row's foot after: max(anchor row's foot, chrome's foot + pinned row's height), the
+   sticky line moved by the browser as it scrolls, nothing measured by a script. With no pinned row the height is 0 and the line is under the anchor row, then at the chrome's
+   foot. The runtime marks the row and the list (`data-chrome`, `list.ts`: no `:has()` over a list's rows, `marks.ts`). The list holds them (`position: relative`) so the rail scrolls with the rows wherever they scroll. A browser without anchor-size() in insets keeps the rules above. */
+.bl-vlist-rail {
+  display: none;
+}
+@supports (position-anchor: --bl-vlist-pin) and
+  (anchor-scope: --bl-vlist-pin) and
+  (top: calc(anchor(bottom) - anchor-size(height))) {
+  .bl-vlist-body {
+    anchor-name: --bl-vlist-body;
+  }
+  .bl-vlist-body > .bl-vlist-row[data-chrome] {
+    anchor-name: --bl-vlist-anchor;
+  }
+  .bl-vlist[data-chrome] {
+    position: relative;
+  }
+  .bl-vlist[data-chrome] > .bl-vlist-rail:not([hidden]) {
+    display: block;
+    position: absolute;
+    position-anchor: --bl-vlist-anchor;
+    top: calc(anchor(bottom) - anchor-size(--bl-vlist-pin height, 0px));
+    bottom: anchor(--bl-vlist-body bottom);
+    left: anchor(left);
+    right: anchor(right);
+    pointer-events: none;
+  }
+  .bl-vlist-rail > .bl-vlist-line {
+    position: sticky;
+    top: var(--bl-chrome-top, var(--bl-frame-top, 0px));
+    height: 0;
+    anchor-name: --bl-vlist-line;
+  }
+  .bl-vlist[data-chrome] > .bl-vlist-floating {
+    position: absolute;
+    position-anchor: --bl-vlist-line;
+    top: calc(anchor(top) + anchor-size(--bl-vlist-pin height, 0px));
     left: anchor(left);
     right: anchor(right);
   }

@@ -301,6 +301,7 @@
   "keepAwake": ["value: Bool"],
   "burnInDrift": [],
   "stepsAsideForFullScreen": [],
+  "floatingContentAnchor": [],
   "keyboardShortcut": [
     "key: String",
     "flag1",

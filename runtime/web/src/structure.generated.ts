@@ -1348,10 +1348,12 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-vlist[data-anchor=bottom]>.bl-vlist-end{overflow-anchor:auto;scroll-snap-align:end;scroll-initial-target:nearest}
 .bl-vlist-floating{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));z-index:2;flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible}
 .bl-vlist-floating>*{flex:none}
-.bl-vlist{anchor-scope:--bl-vlist-pin}
+.bl-vlist{anchor-scope:--bl-vlist-pin,--bl-vlist-anchor,--bl-vlist-body,--bl-vlist-line}
 .bl-vlist-body>.bl-vlist-row[data-pinned]>[data-sticky]{anchor-name:--bl-vlist-pin}
 .bl-vlist-body>.bl-vlist-row[data-pinned]~.bl-vlist-row>[data-sticky]{anchor-name:none}
 @supports (position-anchor: --bl-vlist-pin) and (anchor-scope: --bl-vlist-pin){.bl-vlist[data-pins]>.bl-vlist-floating{position:absolute;position-anchor:--bl-vlist-pin;top:anchor(bottom);left:anchor(left);right:anchor(right)}}
+.bl-vlist-rail{display:none}
+@supports (position-anchor: --bl-vlist-pin) and (anchor-scope: --bl-vlist-pin) and (top: calc(anchor(bottom) - anchor-size(height))){.bl-vlist-body{anchor-name:--bl-vlist-body}.bl-vlist-body>.bl-vlist-row[data-chrome]{anchor-name:--bl-vlist-anchor}.bl-vlist[data-chrome]{position:relative}.bl-vlist[data-chrome]>.bl-vlist-rail:not([hidden]){display:block;position:absolute;position-anchor:--bl-vlist-anchor;top:calc(anchor(bottom) - anchor-size(--bl-vlist-pin height,0px));bottom:anchor(--bl-vlist-body bottom);left:anchor(left);right:anchor(right);pointer-events:none}.bl-vlist-rail>.bl-vlist-line{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));height:0;anchor-name:--bl-vlist-line}.bl-vlist[data-chrome]>.bl-vlist-floating{position:absolute;position-anchor:--bl-vlist-line;top:calc(anchor(top) + anchor-size(--bl-vlist-pin height,0px));left:anchor(left);right:anchor(right)}}
 .bl-vlist-refresh{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible;pointer-events:none}
 .bl-refresh-disc{flex:none;width:40px;height:40px;box-sizing:border-box;border-radius:50%;border:1px solid var(--surface-hairline, var(--border));background:var(--card, var(--background));color:var(--primary);display:flex;align-items:center;justify-content:center;pointer-events:none;will-change:transform,opacity}
 .bl-vlist-body>*,.bl-vlist-body>.bl-vlist-row>*,.bl-vlist-body>.bl-vlist-row>.bl-context-menu>*{width:100%;max-width:var(--bl-vlist-column, none);margin-inline:auto;box-sizing:border-box}

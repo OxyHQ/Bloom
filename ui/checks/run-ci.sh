@@ -9,7 +9,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fail=0
 # name, the check's app source, its script
-for entry in "Doc:DocumentShell:shell-doc.mjs" "Deck:DeckShell:shell-deck.mjs" "Panels:ShellPanels:shell-panels.mjs" "Settings:SettingsDialog:settings-dialog.mjs" "Floating:FloatingList:floating-list.mjs"; do
+for entry in "Doc:DocumentShell:shell-doc.mjs" "Deck:DeckShell:shell-deck.mjs" "Panels:ShellPanels:shell-panels.mjs" "Settings:SettingsDialog:settings-dialog.mjs" "Floating:FloatingList:floating-list.mjs" "Chrome:FloatingChrome:floating-chrome.mjs"; do
   IFS=: read -r name source script <<<"$entry"
   dir="$work/$name"
   mkdir -p "$dir/Sources/${name}Check"

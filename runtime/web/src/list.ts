@@ -7,7 +7,7 @@
 // runs once each time the scroll reaches the end of a list that has grown since. `.floatingContent` is a view over the rows, held under the screen's top toolbar,
 // that takes no room and paints nothing of its own (an "N new posts" pill). `.refreshable` is pull to refresh (`refresh.ts`).
 
-import { $each, bind, type Child, el, insert, type Node } from './core';
+import { $each, bind, type Child, el, element, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { watchDock } from './dock';
 import { keyboardRows } from './list-keys';
@@ -196,6 +196,54 @@ function endMark(doc: Document): EndMark {
   return mark;
 }
 
+/** How many views in each row, and in each list's rows, say they are top chrome (`.floatingContentAnchor()`): each says so (`data-chrome`) while any does. */
+const chromeViews = new WeakMap<HTMLElement, number>();
+const holds = (target: HTMLElement, by: number) => {
+  const views = (chromeViews.get(target) ?? 0) + by;
+  chromeViews.set(target, Math.max(0, views));
+  target.toggleAttribute('data-chrome', views > 0);
+};
+
+/**
+ * `.floatingContentAnchor()`: the view is top chrome for the floating view of the list its row is in (`.floatingContent`, an "N new posts" pill): while that row is on
+ * screen the floating view hangs from the row's foot, never over it, and once the row has gone up under the row the list pins (or the toolbar), from that one's foot as
+ * before. The runtime marks what it knows once the view is in its row (the row and the list, `data-chrome`: no `:has()` over a list's rows, `marks.ts`); the stylesheet
+ * places the line from them (`nodes.css`, anchor positioning), nothing measured. Outside a list it does nothing.
+ */
+export function m$floatingContentAnchor(node: Node): BloomElement {
+  const e = element(node);
+  e.setAttribute('data-floating-anchor', '');
+  let marked: { row: HTMLElement; list: HTMLElement } | undefined;
+  let gone = false;
+  const mark = (): boolean => {
+    const row = e.closest<HTMLElement>('.bl-vlist-row');
+    const list = row?.parentElement?.parentElement;
+    if (!row || !list?.classList.contains('bl-vlist') || gone) return false;
+    marked = { row, list };
+    holds(row, 1);
+    holds(list, 1);
+    return true;
+  };
+  // In its row after the build that made it: a branch's arm is put in its slot after it is built, a row drawn in a later frame later still, so it
+  // looks again after the next microtasks and then once a frame, as long as `marks.ts`'s climbers wait (an element built and never shown gives up).
+  let tries = 0;
+  const look = () => {
+    if (gone || mark()) return;
+    tries++;
+    if (tries < 3) queueMicrotask(look);
+    else if (tries < 120 && typeof requestAnimationFrame === 'function')
+      requestAnimationFrame(look);
+  };
+  queueMicrotask(look);
+  onCleanup(() => {
+    gone = true;
+    if (!marked) return;
+    holds(marked.row, -1);
+    holds(marked.list, -1);
+  });
+  return e;
+}
+
 export function VirtualList<T>(
   items: Value<readonly T[]>,
   row: (row: ListRow<T>) => Node,
@@ -212,6 +260,11 @@ export function VirtualList<T>(
   const floating = el('div', 'bl-vlist-floating');
   header.hidden = footer.hidden = empty.hidden = floating.hidden = true;
   e.append(header, floating, body, empty, footer);
+  // Where a row holds a view that is top chrome for the floating view (`.floatingContentAnchor()`): a rail from the pinned row's height above that row's foot to the
+  // rows' end, and a line sticky at the chrome's foot inside it, which the floating line hangs from (`nodes.css`). Shown by the stylesheet only where a row says so.
+  const rail = el('div', 'bl-vlist-rail');
+  rail.setAttribute('aria-hidden', 'true');
+  rail.append(el('div', 'bl-vlist-line'));
   // How many of its rows the list pins now (`.stickyIndices`).
   let pinnedRows = 0;
   let key: ((item: T, index: number) => unknown) | undefined;
@@ -511,7 +564,11 @@ export function VirtualList<T>(
     headerContent: view(header),
     footerContent: view(footer),
     emptyState: view(empty),
-    floatingContent: view(floating),
+    // `.floatingContentAnchor()` in a row: the line hangs from the rail's sticky line (`nodes.css`), which goes before it in the list only where there is a line to hang.
+    floatingContent: (content: Child) => {
+      if (!rail.isConnected) e.insertBefore(rail, floating);
+      view(floating)(content);
+    },
     itemKey: (k: (item: T, index: number) => unknown) => {
       key = k;
     },

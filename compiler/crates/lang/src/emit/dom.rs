@@ -756,6 +756,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "footerContent",
     "emptyState",
     "floatingContent",
+    // `.floatingContentAnchor()`: a row's view that is top chrome for its list's floating view (`list.ts`).
+    "floatingContentAnchor",
     "itemKey",
     "estimatedItemSize",
     "onEndReached",
@@ -3771,7 +3773,7 @@ mod tests {
     }
 
     /// Every node the emitter lowers is a runtime export, and every modifier an `m$` function of
-    /// `modifiers.ts`, `sheet.ts`, `gallery.ts`, `variants.ts`, `mask.ts`, `geometry.ts`, `keyframes.ts`, `alia-voice.ts`, `gestures.ts`, `focus.ts` or `screensaver.ts`
+    /// `modifiers.ts`, `sheet.ts`, `gallery.ts`, `variants.ts`, `mask.ts`, `geometry.ts`, `keyframes.ts`, `alia-voice.ts`, `gestures.ts`, `focus.ts`, `screensaver.ts` or `list.ts`
     /// (but the ones lowered to the environment around their chain): a name in the
     /// tables with nothing behind it would be a bundle that fails to link, not B0960.
     #[test]
@@ -3800,6 +3802,7 @@ mod tests {
             "help.ts",
             "bottom-bar.ts",
             "bottom-toolbar-mode.ts",
+            "list.ts",
         ]
         .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {
