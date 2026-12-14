@@ -7693,6 +7693,8 @@ impl<'a> Emitter<'a> {
         let pressable = !matches!(
             chain.name,
             "Button"
+                // A chip's press and hold are its Button's (`Display.kt`): the Button takes every tap on the pill.
+                | "Chip"
                 | "FAB"
                 | "Action"
                 | "TrustBadge"
@@ -12667,7 +12669,14 @@ impl<'a> Emitter<'a> {
                 || (*name == "onDoubleTap"
                     && matches!(
                         node,
-                        "Button" | "FAB" | "Action" | "Item" | "GroupedSectionItem" | "Row" | "ListItem"
+                        "Button"
+                            | "Chip"
+                            | "FAB"
+                            | "Action"
+                            | "Item"
+                            | "GroupedSectionItem"
+                            | "Row"
+                            | "ListItem"
                     ))
             {
                 self.unsupported(m.callee.span, format!("`.{name}` on {node}"));

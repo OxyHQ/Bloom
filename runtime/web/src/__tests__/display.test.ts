@@ -13,6 +13,7 @@ import {
   Avatar,
   Badge,
   Card,
+  CappedChipRow,
   Chip,
   EmptyState,
   Image,
@@ -26,6 +27,8 @@ import {
   m$max,
   m$onLoad,
   m$onClose,
+  m$onLongPress,
+  m$onPress,
   m$onLinkPress,
   m$presence,
   m$size,
@@ -149,6 +152,32 @@ describe('Chip', () => {
     close.click();
     expect(closed).toHaveBeenCalledTimes(1);
     expect(on()).toBe(true);
+    dispose();
+    host.remove();
+  });
+});
+
+describe('Chip press', () => {
+  it('runs its .onPress when its pill is pressed, in a capped row and beside a hold, by pointer and by keyboard', () => {
+    // A profile's link pills (`Chip { … }.onPress { open(url) }.onLongPress { … }` in a `CappedChipRow`) opened nothing: the press sat
+    // on the box around the Button, and the nested-press rule gave the click inside the Button to the Button.
+    const pressed = jest.fn();
+    const held = jest.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() =>
+        CappedChipRow(
+          m$onLongPress(m$onPress(Chip(Text('x.com/monicagprieto')), pressed), held),
+        )) as never,
+      host,
+    );
+    const button = host.querySelector('.bl-chip > .bl-button') as HTMLButtonElement;
+    (button.querySelector('.bl-text') as HTMLElement).click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    button.click();
+    expect(pressed).toHaveBeenCalledTimes(2);
+    expect(held).not.toHaveBeenCalled();
     dispose();
     host.remove();
   });

@@ -250,7 +250,9 @@ enum class ChipSize(val button: ButtonSize) { xs(ButtonSize.compact), sm(ButtonS
 /**
  * `Chip(Text("Swift"))`, `Chip("Swift").toggle($on)`: Bloom's Button as a chip (ADR 0015), a compact pill, `subtle` unless it says;
  * chosen ([selected], or on through [toggle]) it is the solid pill of its tint. [onClose] adds a second Button, a compact circle named
- * [closeLabel]. The chip draws nothing of its own: its sizes, palettes and states are the Button's (`inverted` is an outlined one).
+ * [closeLabel]. [onPress] and [onLongPress] are its Button's: the Button takes every tap on the pill, so a press on the row around it
+ * never ran (a profile's link pills opened nothing). The chip draws nothing of its own: its sizes, palettes and states are the Button's
+ * (`inverted` is an outlined one).
  */
 @Composable @androidx.compose.ui.UiComposable
 fun Chip(
@@ -262,6 +264,8 @@ fun Chip(
   selected: Boolean = false,
   onClose: (() -> Unit)? = null,
   closeLabel: String = "Remove",
+  onPress: (() -> Unit)? = null,
+  onLongPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
   content: (@Composable () -> Unit)? = null,
 ) {
@@ -281,7 +285,13 @@ fun Chip(
           content?.invoke()
         }
       },
-      onPress = toggle?.let { { it.set(!it.value) } },
+      onPress = if (toggle == null) onPress else {
+        {
+          toggle.set(!toggle.value)
+          if (onPress != null) onPress()
+        }
+      },
+      onLongPress = onLongPress,
       size = size.button,
       style = buttonStyle,
       tint = tint ?: Tone.primary,
