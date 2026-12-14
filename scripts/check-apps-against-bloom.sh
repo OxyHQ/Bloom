@@ -16,10 +16,20 @@
 #   BLOOM=… APPS_FROM=~/Developer/OxyHQ scripts/check-apps-against-bloom.sh   by hand: clones of the local checkouts (hard links, no
 #                                                                          network beyond them), at their origin's branch
 #   APPS="Mention Gemies" …                                                only those (Mention, Gemies, Allo, oxy)
+#   ANDROID_KOTLIN_APPS="Mention" …                                       and those apps' Android Kotlin compiled too (`bloom build android
+#                                                                          --check-only`: the generated project's `:app:compileDebugKotlin`),
+#                                                                          with the JDK, the SDK and Gradle 9.4.1 of the environment
+#                                                                          (BLOOM_GRADLE or GRADLE_HOME, else `gradle` on PATH)
+#
+# `bloom check --platform android` runs the Compose emitter but no kotlinc, so a Kotlin the emitter writes wrong passes it: QRCodeView's
+# dots style (Bloom#2057) returned a corner token the emitter named `Corner.xxs`, which no runtime class has, and every Android app with a
+# QR (oxy's sign-in code in Mention) failed to compile after it merged, this guard green. Bloom's CI compiles Mention's Android app with
+# ANDROID_KOTLIN_APPS (.github/actions/android-native-check, where the Android toolchain and Gradle's dependency cache are).
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 bloom=$(cd "$(dirname "${BLOOM:?set BLOOM to the bloom binary built from this Bloom}")" && pwd)/$(basename "$BLOOM")
 apps="${APPS:-Mention Gemies Allo oxy}"
+kotlin_apps=" ${ANDROID_KOTLIN_APPS:-} "
 from="${APPS_FROM:-}"
 root=$(mktemp -d)
 cleanup() {
@@ -71,10 +81,18 @@ failed=()
 for app in $apps; do
   dir=$(app_dir "$app")
   say "$app ($(git -C "$dir" rev-parse --short HEAD)) against Bloom $(git -C "$here" rev-parse --short HEAD)…"
-  if (cd "$dir" && "$bloom" check --platform "$(app_platforms "$app")"); then
-    say "$app: ok"
-  else
+  if ! (cd "$dir" && "$bloom" check --platform "$(app_platforms "$app")"); then
     failed+=("$app")
+  elif [[ "$kotlin_apps" == *" $app "* ]]; then
+    started=$SECONDS
+    if (cd "$dir" && "$bloom" build android --check-only); then
+      say "$app: ok, its Android Kotlin compiles ($((SECONDS - started)) s)"
+    else
+      say "$app: kotlinc rejects its generated Kotlin (above)"
+      failed+=("$app")
+    fi
+  else
+    say "$app: ok"
   fi
 done
 if [ ${#failed[@]} -gt 0 ]; then

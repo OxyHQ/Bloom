@@ -186,6 +186,9 @@ EOF
     printf '        }\n      }\n'
     printf '    }\n  }\n}\n'
   } > "$dir/Sources/UIBench/App.bloom"
+  # Every view of the standard library (scripts/StdViews.bloom, which iOS apps' NativeBench draws too): a standard library view is emitted
+  # only into an app that draws it, and no BloomUI module draws some of them on Android.
+  cp "$HERE/scripts/StdViews.bloom" "$dir/Sources/UIBench/StdViews.bloom"
   # A screensaver drawn by the app's host and as the system's (docs/screensaver.mdx): the activity's host and the dream compile here.
   cat > "$dir/Sources/UIBench/Screensaver.bloom" <<'SCREENSAVER'
 public struct Screensaver: View {
