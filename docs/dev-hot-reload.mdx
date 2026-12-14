@@ -12,6 +12,7 @@ node and find the line that drew it. This is [ADR 0006](./adr/0006-hot-reload-an
 cd MyApp                 # a package: Package.bloom beside Sources/
 bloom dev web            # http://localhost:8081/ (the next free port if it is taken)
 bloom dev web --port 4317 --editor cursor
+bloom dev web --release  # preview the app’s release configuration with hot reload
 bloom dev android        # the running emulator, or --device <serial>
 ```
 
@@ -20,6 +21,17 @@ bloom dev android        # the running emulator, or --device <serial>
 The command compiles the page once, serves it, and watches the package. Nothing is bundled and
 nothing is written to disk: each module is served from memory as an ES module (`/@m/<path>`), the
 DOM runtime is the compiler's own copy, and a save compiles only what it changed.
+
+By default, `#if DEBUG` selects the debug branch. With `--release`, the same server selects
+the release branch on the first compile, each save and every package rebuild. Hot reload,
+the inspector and diagnostics stay on. An app can use its release API this way and change
+the endpoint in its own code without duplicating it in a launch command. Requests can
+affect real data. Use `bloom build web --release` for a deployable build.
+
+For a phone connected with `adb reverse tcp:8080 tcp:8081`, run
+`bloom dev web --port 8081 --device-port 8080` and open `http://localhost:8080` on the phone.
+The server still listens only on the computer's loopback address. It accepts exactly the
+additional `localhost:8080` host the phone sends. The app's API must allow that origin.
 
 What a save does:
 

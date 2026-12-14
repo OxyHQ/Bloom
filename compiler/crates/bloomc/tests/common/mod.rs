@@ -28,9 +28,14 @@ impl Drop for Dev {
 /// `bloom dev web --port 0`: the server binds a port the system picks and says which. A port the test picked and let go
 /// could be taken by another process (a parallel run) while the server compiled, before it bound it.
 pub fn start(app: &Path) -> Dev {
+    start_with(app, &[])
+}
+
+pub fn start_with(app: &Path, flags: &[&str]) -> Dev {
     let mut child = Command::new(env!("CARGO_BIN_EXE_bloom"))
         .current_dir(app)
         .args(["dev", "web", "--port", "0"])
+        .args(flags)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

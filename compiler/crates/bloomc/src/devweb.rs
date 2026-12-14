@@ -42,6 +42,10 @@ const DEFAULT_PORT: u16 = 8081;
 /// `bloom dev web` flags.
 pub struct DevOptions {
     pub jobs: usize,
+    /// Select the app's release branches while retaining the development runtime.
+    pub release: bool,
+    /// A phone may forward a different local port to this listener with adb reverse.
+    pub device_port: Option<u16>,
     /// `--view Module/View`: the view the page mounts.
     pub view: Option<String>,
     /// `--port N` (`0`: one the system picks, named in the line that says where the page is).
@@ -476,10 +480,23 @@ fn fixed_sources() -> Vec<(String, String)> {
 // ---- the site ---------------------------------------------------------------------------------
 
 type Stamp = (Option<SystemTime>, u64);
+type Stamps = BTreeMap<PathBuf, Option<Stamp>>;
 
 fn stamp(path: &Path) -> Option<Stamp> {
     let meta = std::fs::metadata(path).ok()?;
     Some((meta.modified().ok(), meta.len()))
+}
+
+/// Keep the stamps the watcher actually saw before compiling. Sampling a watched file again here
+/// would acknowledge a save that arrived during the compile without ever compiling it.
+fn watch_stamps(files: Vec<PathBuf>, seen: &Stamps) -> Stamps {
+    files
+        .into_iter()
+        .map(|path| {
+            let observed = seen.get(&path).copied().unwrap_or_else(|| stamp(&path));
+            (path, observed)
+        })
+        .collect()
 }
 
 struct Site {
@@ -491,8 +508,8 @@ struct Site {
     modules: BTreeMap<String, Module>,
     /// The page's own files (manifest, string catalogs, resources, fonts): a change of one reloads.
     page_files: Vec<PathBuf>,
-    stamps: BTreeMap<PathBuf, Option<Stamp>>,
-    /// The modules whose last compile failed: compiled again with the next save.
+    stamps: Stamps,
+    /// The modules of a failed batch, compiled again with the next save.
     dirty: BTreeSet<String>,
     problems: Vec<Problem>,
     /// What the page says about the app: its head, its manifest and its icons, as the build writes them.
@@ -589,10 +606,6 @@ impl Site {
         let warnings: Vec<Problem> = self.modules.values().flat_map(|m| m.warnings.iter().cloned()).collect();
         problems_json(&warnings)
     }
-
-    fn restamp(&mut self) {
-        self.stamps = self.watch_list().into_iter().map(|p| (p.clone(), stamp(&p))).collect();
-    }
 }
 
 /// The manifest's file name, for a problem that is the manifest's (`bloom.json` or `Package.bloom`).
@@ -623,7 +636,7 @@ fn page_watch(package: &Package) -> Vec<PathBuf> {
 }
 
 /// Everything the page needs of the package, compiled: `None` problems when it all compiles.
-fn build_site(package: &Package, options: &DevOptions) -> Result<Site, String> {
+fn build_site(package: &Package, options: &DevOptions, seen: &Stamps) -> Result<Site, String> {
     package.require_platform("web")?;
     bloom_lang::stdlib::ensure(&package.root);
     let dom_options =
@@ -633,6 +646,7 @@ fn build_site(package: &Package, options: &DevOptions) -> Result<Site, String> {
     let compile = bloom_lang::Options {
         platform: Some(bloom_lang::Platform::Web),
         dev: true,
+        debug: Some(!options.release),
         devtools: Some(bloom_lang::DevTools { root: base.clone() }),
         ..package.options(false)
     };
@@ -703,7 +717,7 @@ fn build_site(package: &Package, options: &DevOptions) -> Result<Site, String> {
         level = next;
     }
     site.public = publish_files(&site)?;
-    site.restamp();
+    site.stamps = watch_stamps(site.watch_list(), seen);
     Ok(site)
 }
 
@@ -834,6 +848,9 @@ fn stage(site: &Site, changed: &BTreeSet<PathBuf>) -> Staged {
 /// Applies a staged save to the site; the modules to evaluate again, or why the page reloads.
 fn commit(site: &mut Site, session: &str, mut staged: Staged, started: Instant) -> Outcome {
     if !staged.problems.is_empty() {
+        // The whole batch is discarded. Retry its successful changes too, even if only the
+        // broken importer is saved next. A new dependency comes back through its importer.
+        site.dirty.extend(staged.modules.into_keys().filter(|id| site.modules.contains_key(id)));
         site.dirty.extend(staged.failed);
         site.problems = staged.problems;
         return Outcome::Error;
@@ -1072,11 +1089,10 @@ fn on_save(shared: &Shared, changed: BTreeSet<PathBuf>) {
     };
     if page_changed {
         // The manifest, a catalog, a picture or a font: the page is built again from the package.
-        let package = {
+        let rebuilt = {
             let site = shared.site.read().expect("the site");
-            Package::load(&site.package.root)
+            Package::load(&site.package.root).and_then(|p| build_site(&p, &shared.options, &site.stamps))
         };
-        let rebuilt = package.and_then(|p| build_site(&p, &shared.options));
         match rebuilt {
             Ok(mut next) => {
                 let mut site = shared.site.write().expect("the site");
@@ -1120,7 +1136,7 @@ fn on_save(shared: &Shared, changed: BTreeSet<PathBuf>) {
     };
     let mut site = shared.site.write().expect("the site");
     let outcome = commit(&mut site, &shared.session, staged, started);
-    site.restamp();
+    site.stamps = watch_stamps(site.watch_list(), &site.stamps);
     let rev = site.rev;
     match outcome {
         Outcome::Nothing => {}
@@ -1187,9 +1203,12 @@ fn watch(shared: Arc<Shared>) {
 
 /// The watched files whose stamp is not the one last seen (and now are).
 fn detect(shared: &Shared) -> BTreeSet<PathBuf> {
+    changed_files(&mut shared.site.write().expect("the site").stamps)
+}
+
+fn changed_files(stamps: &mut Stamps) -> BTreeSet<PathBuf> {
     let mut changed = BTreeSet::new();
-    let mut site = shared.site.write().expect("the site");
-    for (path, was) in site.stamps.iter_mut() {
+    for (path, was) in stamps {
         let now = stamp(path);
         if now != *was {
             *was = now;
@@ -1343,7 +1362,9 @@ fn handle(shared: &Shared, mut stream: TcpStream) {
             format!("localhost:{}", shared.port),
             format!("[::1]:{}", shared.port),
         ];
-        if request.host.as_ref().is_none_or(|host| !loopback.contains(host)) {
+        let device = shared.options.device_port.map(|port| format!("localhost:{port}"));
+        if request.host.as_ref().is_none_or(|host| !loopback.contains(host) && Some(host) != device.as_ref())
+        {
             let _ = respond(
                 &mut stream,
                 "421 Misdirected Request",
@@ -1541,9 +1562,12 @@ fn listen(port: Option<u16>) -> Result<(TcpListener, u16), String> {
 pub fn serve(package: &Package, options: DevOptions) -> Result<bool, String> {
     let started = Instant::now();
     println!("bloom dev: compiling {} for the web...", package.manifest.name);
+    if options.release {
+        println!("bloom dev: release conditions (DEBUG off), hot reload and inspector on");
+    }
     // The first compile reads each file once (`bloom_lang::freeze_files`); between saves every read asks the disk.
     bloom_lang::freeze_files();
-    let site = build_site(package, &options);
+    let site = build_site(package, &options, &Stamps::new());
     bloom_lang::thaw_files();
     let site = site?;
     let (listener, port) = listen(options.port)?;
@@ -1613,6 +1637,25 @@ mod tests {
         }
         let virtual_ids = fixed_sources().into_iter().map(|(id, _)| id).collect();
         (Env { base: base.clone(), virtual_ids, compile: bloom_lang::Options::default() }, base)
+    }
+
+    #[test]
+    fn a_save_during_a_compile_survives_refreshing_the_watch_list() {
+        let (_, base) = env("save-during-compile", &[("Api.bloom", "one"), ("Added.bloom", "new")]);
+        let api = base.join("Api.bloom");
+        let added = base.join("Added.bloom");
+        let removed = base.join("Removed.bloom");
+        let mut seen = watch_stamps(vec![api.clone(), removed.clone()], &Stamps::new());
+        // Poll, then simulate another write before the first save's compile is committed.
+        // Different lengths make this deterministic even on a coarse filesystem clock.
+        std::fs::write(&api, "second").unwrap();
+        assert_eq!(changed_files(&mut seen), BTreeSet::from([api.clone()]));
+        std::fs::write(&api, "third").unwrap();
+        std::fs::write(&removed, "gone from the graph").unwrap();
+        let mut next = watch_stamps(vec![api.clone(), added], &seen);
+        assert_eq!(changed_files(&mut next), BTreeSet::from([api]));
+        assert!(changed_files(&mut next).is_empty());
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

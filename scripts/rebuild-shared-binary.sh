@@ -159,7 +159,10 @@ for server in "${servers[@]}"; do
   fi
   log="$BLOOM_DEV_LOG_DIR/dev$port.log"
   echo "=== $(date '+%Y-%m-%dT%H:%M:%S%z') rebuild-shared-binary: Bloom ${head:0:9}" >>"$log"
-  (cd "$dir" && nohup "$bin" dev web --port "$port" >>"$log" 2>&1 </dev/null &)
+  args=(dev web --port "$port")
+  # Mention previews its own release services, including after a mirror update.
+  if [[ "$port" == 4350 ]]; then args+=(--release); fi
+  (cd "$dir" && nohup "$bin" "${args[@]}" >>"$log" 2>&1 </dev/null &)
   for _ in $(seq 1 240); do lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1 && break; sleep 0.5; done
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
     say "serving $dir on $port (log $log)."

@@ -69,6 +69,45 @@ impl Events {
 const APP: &str = "import Bloom\n\npublic struct App: View {\n  @State private var count = 0\n\n  public var body: some View {\n    VStack {\n      Text(\"TITLE\")\n      Button(\"Add\") { count += 1 }\n    }\n  }\n}\n";
 
 #[test]
+fn release_conditions_follow_edits_and_package_rebuilds_without_losing_hot_reload() {
+    let app = app("release");
+    let api = app.join("Sources/Probe/API.bloom");
+    let endpoint = |url: &str| {
+        format!(
+            "#if DEBUG\npublic let endpoint = \"local\"\n#else\npublic let endpoint = \"{url}\"\n#endif\n"
+        )
+    };
+    save(&api, endpoint("production-one"));
+    save(&app.join("Sources/Probe/App.bloom"), APP.replace("\"TITLE\"", "endpoint"));
+    let served = |port: u16| get(port, "/@m/Sources/Probe/API.bloom", &format!("localhost:{port}")).1;
+    {
+        let dev = start(&app);
+        let module = served(dev.port);
+        assert!(module.contains("\"local\"") && !module.contains("production-one"), "{module}");
+    }
+    let dev = common::start_with(&app, &["--release", "--device-port", "8080"]);
+    assert!(get(dev.port, "/", "localhost:8080").0.contains("200"));
+    assert!(get(dev.port, "/", "other.example:8080").0.contains("421"));
+    assert!(get(dev.port, "/", "localhost:8082").0.contains("421"));
+    let mut events = Events::open(dev.port);
+    let hello = events.next();
+    assert!(hello.contains("\"problems\":[]"), "{hello}");
+    let module = served(dev.port);
+    assert!(module.contains("production-one") && !module.contains("\"local\""), "{module}");
+    save(&api, endpoint("production-two"));
+    let update = events.next();
+    assert!(update.contains("\"type\":\"update\"") && update.contains("API.bloom?v="), "{update}");
+    assert!(update.contains("App.bloom?v="), "{update}");
+    assert!(served(dev.port).contains("production-two"));
+    let manifest = app.join("Package.bloom");
+    save(&manifest, fs::read_to_string(&manifest).unwrap() + "// package updated\n");
+    let reload = events.next();
+    assert!(reload.contains("\"type\":\"reload\""), "{reload}");
+    assert!(served(dev.port).contains("production-two"));
+    let _ = fs::remove_dir_all(app.parent().unwrap());
+}
+
+#[test]
 fn the_page_is_its_modules_with_their_origins_and_a_live_channel_tells_it_what_a_save_changed() {
     let app = app("live");
     let source = app.join("Sources/Probe/App.bloom");
@@ -167,14 +206,20 @@ fn an_importer_is_compiled_again_only_when_what_it_sees_of_a_module_changed() {
     let update = events.next();
     assert!(update.contains("Label.bloom?v=") && update.contains("App.bloom?v="), "{update}");
     // What the label's module exports changes: its importer is compiled again, and no longer fits.
-    save(&label, label_with("  let text: String\n  let tint: String", "Text(text)"));
+    save(&label, label_with("  let text: String\n  let tint: String", "Text(tint)"));
     let error = events.next();
     assert!(error.contains("\"type\":\"error\"") && error.contains("App.bloom"), "{error}");
     let (_, kept) = get(dev.port, "/@m/Sources/Probe/App.bloom", &host);
     assert!(kept.contains("Label({ text: \"x\" })") || kept.contains("Label("), "{kept}");
+    let (_, old_label) = get(dev.port, "/@m/Sources/Probe/Label.bloom", &host);
+    assert!(old_label.contains("props.text"), "the failed save keeps both modules intact: {old_label}");
+    // Only the importer is saved again. Its successful dependency from the failed batch must come with it.
     save(&page, app_with("Label(text: \"x\", tint: \"red\")"));
     let fixed = events.next();
     assert!(fixed.contains("\"type\":\"update\""), "{fixed}");
+    assert!(fixed.contains("Label.bloom?v=") && fixed.contains("App.bloom?v="), "{fixed}");
+    let (_, new_label) = get(dev.port, "/@m/Sources/Probe/Label.bloom", &host);
+    assert!(new_label.contains("props.tint"), "the next good save includes the new label: {new_label}");
     let _ = fs::remove_dir_all(app.parent().unwrap());
 }
 
