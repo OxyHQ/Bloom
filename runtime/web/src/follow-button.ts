@@ -44,6 +44,13 @@ function optionsOf(record: Value<FollowButtonOptions | null | undefined>): Follo
   };
 }
 
+/** A follow button's sizes as the Button's three. */
+const FOLLOW_SIZES: Readonly<Record<string, string>> = {
+  sm: 'compact',
+  md: 'regular',
+  lg: 'large',
+};
+
 /** The label's slide (`translateY`) and the fade, as Android's. */
 const SLIDE_PX = 8;
 const DURATION_MS = 180;
@@ -76,7 +83,9 @@ export function FollowButton(
   e.classList.add('bl-follow-button');
   e.setAttribute('role', 'switch');
   const base = { ...e.$own };
-  base.size?.('sm' as never);
+  // The Button's three sizes (ADR 0015), so a Follow stands as high as the Buttons beside it: sm compact, md regular, lg large.
+  const sizeOf = (size: string) => FOLLOW_SIZES[size] ?? size;
+  base.size?.(sizeOf('sm') as never);
   // Follow's look, the app's to choose; Following is always the neutral glass.
   let style = 'solid';
   let tint = 'action';
@@ -144,6 +153,7 @@ export function FollowButton(
   });
   draw();
   return own(e, {
+    size: (v: Value<string>) => bind(v, (value) => base.size?.(sizeOf(value) as never)),
     style: (v: Value<string>) =>
       bind(v, (value) => {
         style = value;

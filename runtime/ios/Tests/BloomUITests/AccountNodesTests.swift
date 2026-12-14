@@ -74,9 +74,9 @@ final class AccountNodesTests: XCTestCase {
   func testFollowButtonMapsOntoTheButton() {
     XCTAssertEqual(FollowButton.buttonStyle(.subtle), .subtle)
     XCTAssertEqual(FollowButton.buttonTint(.support), .support)
-    XCTAssertEqual(FollowButton.buttonSize(.sm), .sm)
-    XCTAssertEqual(FollowButton.buttonSize(.md), .md)
-    XCTAssertEqual(FollowButton.buttonSize(.lg), .lg)
+    XCTAssertEqual(FollowButton.buttonSize(.sm), .compact)
+    XCTAssertEqual(FollowButton.buttonSize(.md), .regular)
+    XCTAssertEqual(FollowButton.buttonSize(.lg), .large)
   }
 
   func testFollowIsTintedAndFollowingTheNeutralGlass() {

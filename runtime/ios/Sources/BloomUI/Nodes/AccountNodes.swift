@@ -285,11 +285,12 @@ public struct FollowButton: View {
   static func buttonTint(_ tone: Tokens.Tone) -> Tokens.ButtonTint {
     Tokens.ButtonTint(rawValue: tone.rawValue) ?? .action
   }
+  /// The Button's three sizes (ADR 0015), so a Follow stands as high as the Buttons beside it: sm compact, md regular, lg large.
   static func buttonSize(_ size: Tokens.FollowButtonSize) -> Tokens.ButtonSize {
     switch size {
-    case .sm: .sm
-    case .md: .md
-    case .lg: .lg
+    case .sm: .compact
+    case .md: .regular
+    case .lg: .large
     }
   }
 

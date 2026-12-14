@@ -45,12 +45,13 @@ fn a_group_is_exactly_as_high_as_a_button_alone() {
 }
 
 #[test]
-fn the_control_size_is_the_toolbars_floating_one_and_md_elsewhere() {
+fn the_control_size_is_the_regular_buttons_and_md_in_a_search_plate() {
+    // A group's island and a toolbar's button stand as high as a regular Button (one table, `buttonRung`): Edit Profile and the group
+    // beside it on Mention's profile were 44 and 36 on Android.
     let text = chrome();
     let at = text.find("internal val chromeControl: Dp").expect("chromeControl");
     let body: String = text[at..].lines().take(3).collect::<Vec<_>>().join("\n");
-    assert!(body.contains("LocalTopToolbarControls.current"), "{body}");
-    assert!(body.contains("ChromeMetrics.control else Space._36"), "{body}");
+    assert!(body.contains("if (LocalBottomToolbarSearchControls.current) Space._36 else buttonRung(ButtonSize.regular).first"), "{body}");
 }
 
 #[test]

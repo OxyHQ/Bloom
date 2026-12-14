@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -29,7 +30,10 @@ import org.robolectric.annotation.GraphicsMode
 import so.oxy.bloom.std.Binding
 import so.oxy.bloom.std.BloomPlatform
 import so.oxy.bloom.ui.BloomThemeProvider
+import so.oxy.bloom.ui.Button
 import so.oxy.bloom.ui.ButtonGroup
+import so.oxy.bloom.ui.ButtonSize
+import so.oxy.bloom.ui.Icon
 import so.oxy.bloom.ui.GroupedSection
 import so.oxy.bloom.ui.GroupedSectionItem
 import so.oxy.bloom.ui.Icons
@@ -128,5 +132,37 @@ class LayoutBoundsTest {
     }
     val bounds = compose.onNodeWithTag("group").fetchSemanticsNode().boundsInRoot
     assertTrue("the group is ${bounds.height} px high", bounds.height > 0f && bounds.height < 200f)
+  }
+
+  private fun heightOf(tag: String): Float = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height
+
+  /**
+   * One Button at one size is one height, whatever it holds: a text Button and an icon Button side by side in a row, at each of the three
+   * sizes (Mention's profile: Edit Profile was taller than the icon Buttons beside it on Android).
+   */
+  @Test fun aTextButtonAndAnIconButtonOfOneSizeAreOneHigh() {
+    for ((name, size) in listOf("compact" to ButtonSize.compact, "regular" to ButtonSize.regular, "large" to ButtonSize.large)) {
+      show {
+        Row {
+          Button("Edit Profile", size = size, modifier = Modifier.testTag("text-$name"))
+          Button({ Icon(Icons.accessibility) }, size = size, iconOnly = true, label = "Insights", modifier = Modifier.testTag("icon-$name"))
+        }
+      }
+      assertEquals("$name: text vs icon", heightOf("text-$name"), heightOf("icon-$name"), 0.5f)
+    }
+  }
+
+  /** A group's island stands as high as a regular Button beside it (the profile's Edit Profile and Insights, Settings, "…"). */
+  @Test fun aButtonGroupIsAsHighAsARegularButtonBesideIt() {
+    show {
+      Row {
+        Button("Edit Profile", modifier = Modifier.testTag("alone"))
+        ButtonGroup(Modifier.testTag("island")) {
+          Button({ Icon(Icons.accessibility) }, iconOnly = true, label = "Insights")
+          Button({ Icon(Icons.accountCircle) }, iconOnly = true, label = "Settings")
+        }
+      }
+    }
+    assertEquals("Edit Profile vs the group", heightOf("alone"), heightOf("island"), 0.5f)
   }
 }
