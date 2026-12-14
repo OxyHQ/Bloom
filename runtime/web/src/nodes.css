@@ -313,25 +313,25 @@
     [aria-disabled="true"],
     :has(
       :is(
-          button,
-          a[href],
-          input,
-          select,
-          textarea,
-          summary,
-          label,
-          [role="button"],
-          [role="link"],
-          [role="menuitem"],
-          [role="checkbox"],
-          [role="radio"],
-          [role="switch"],
-          [role="tab"],
-          [role="option"],
-          [role="slider"],
-          .bl-pressable,
-          .bl-li-pressable
-        ):hover
+        button,
+        a[href],
+        input,
+        select,
+        textarea,
+        summary,
+        label,
+        [role="button"],
+        [role="link"],
+        [role="menuitem"],
+        [role="checkbox"],
+        [role="radio"],
+        [role="switch"],
+        [role="tab"],
+        [role="option"],
+        [role="slider"],
+        .bl-pressable,
+        .bl-li-pressable
+      ):hover
     )
   ) {
     --bl-state: var(--bl-hover, var(--wash));
@@ -351,25 +351,25 @@
   [aria-disabled="true"],
   :has(
     :is(
-        button,
-        a[href],
-        input,
-        select,
-        textarea,
-        summary,
-        label,
-        [role="button"],
-        [role="link"],
-        [role="menuitem"],
-        [role="checkbox"],
-        [role="radio"],
-        [role="switch"],
-        [role="tab"],
-        [role="option"],
-        [role="slider"],
-        .bl-pressable,
-        .bl-li-pressable
-      ):active
+      button,
+      a[href],
+      input,
+      select,
+      textarea,
+      summary,
+      label,
+      [role="button"],
+      [role="link"],
+      [role="menuitem"],
+      [role="checkbox"],
+      [role="radio"],
+      [role="switch"],
+      [role="tab"],
+      [role="option"],
+      [role="slider"],
+      .bl-pressable,
+      .bl-li-pressable
+    ):active
   )
 ) {
   --bl-state: var(--bl-pressed, var(--wash-pressed));
@@ -7707,25 +7707,25 @@ html.bl-root-chat > body {
   [aria-disabled="true"],
   :has(
     :is(
-        button,
-        a[href],
-        input,
-        select,
-        textarea,
-        summary,
-        label,
-        [role="button"],
-        [role="link"],
-        [role="menuitem"],
-        [role="checkbox"],
-        [role="radio"],
-        [role="switch"],
-        [role="tab"],
-        [role="option"],
-        [role="slider"],
-        .bl-pressable,
-        .bl-li-pressable
-      ):active
+      button,
+      a[href],
+      input,
+      select,
+      textarea,
+      summary,
+      label,
+      [role="button"],
+      [role="link"],
+      [role="menuitem"],
+      [role="checkbox"],
+      [role="radio"],
+      [role="switch"],
+      [role="tab"],
+      [role="option"],
+      [role="slider"],
+      .bl-pressable,
+      .bl-li-pressable
+    ):active
   )
 ) {
   opacity: var(--bl-fade, 0.2);

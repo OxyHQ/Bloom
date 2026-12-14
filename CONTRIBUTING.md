@@ -14,7 +14,8 @@ repository and the boundaries. This file is the short version for a pull request
      `cargo build -p bloomc --bin bloom` is the one to run apps with;
    - the web runtime: `cd runtime/web && bun run test`, and `bun run generate:dom --check` when you touch
      the DOM renderer or tokens;
-   - everything: `bun run lint` at the root.
+   - everything: `bun run check` at the root (what CI runs: `bun run lint`, `bun run typecheck`,
+     `bun run test` and the repository's guards); `bun run format` writes the formatting.
 3. Generated files are edited only by their generator. Re-run it and read its diff.
 4. Add a changelog fragment, `changes/<topic>.md` ([format](changes/README.md)). Never edit a
    `CHANGELOG.md` and never bump a version: the release PR compiles the fragments, and merging a

@@ -12,8 +12,7 @@ interface CornerRounding {
 }
 
 type Feature =
-  | { type: 'edge'; cubics: Cubic[] }
-  | { type: 'corner'; cubics: Cubic[]; convex: boolean };
+  { type: 'edge'; cubics: Cubic[] } | { type: 'corner'; cubics: Cubic[]; convex: boolean };
 
 interface PointNRound {
   r: CornerRounding;

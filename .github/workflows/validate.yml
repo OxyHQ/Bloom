@@ -266,45 +266,29 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
-      # A change records its changelog entry as a fragment in changes/; only a
-      # release (its package's version bumped) edits a CHANGELOG.md
-      # (scripts/changelog.mjs, docs/releasing.mdx).
-      - name: Changelog fragments, and no CHANGELOG edit outside a release
-        run: |
-          node --test scripts/test-changelog.mjs
-          node scripts/changelog.mjs check
-      # A `*.generated.*` file is edited only by its generator: one this change touches that no generator writes fails
-      # (scripts/check-generated.mjs; the language job runs every generator's --check).
-      - name: No generated file edited without its generator
-        run: |
-          node --test scripts/test-check-generated.mjs
-          node scripts/check-generated.mjs --edited HEAD^
-      # scripts/ship.sh runs under any locale (a bare `$name` before non-ASCII text broke it outside UTF-8).
-      - name: Shell scripts brace a variable before text; ship.sh takes a UTF-8 locale
-        run: node --test scripts/test-ship.mjs
-      # scripts/update-mirrors.sh (the LaunchAgent that keeps the shared checkouts read-only mirrors) never touches anyone's work.
-      - name: The mirror updater fast-forwards clean mirrors and leaves edited ones alone
-        run: bash scripts/test-update-mirrors.sh
       - run: bun install --frozen-lockfile --ignore-scripts
-      # Biome formatting + lint (config: biome.json), before the slower build.
-      # Call the installed binary by path: a bare `bunx biome` that misses the
-      # local install fetches npm's unrelated `biome` package, which lints nothing.
-      - run: ./node_modules/.bin/biome ci .
-      # bunfig.toml exempts every first-party package from the install
-      # quarantine by exact name (see scripts/check-release-age-excludes.mjs).
-      - name: First-party packages are exempt from the install quarantine
-        run: |
-          node --test scripts/test-check-release-age-excludes.mjs
-          node scripts/check-release-age-excludes.mjs
-      # Dependency advisories (scripts/check-dependency-audit.mjs, after oxy's): a
-      # high or critical advisory in a package nobody acknowledged fails, every
-      # critical must be fixed or named individually, and an acknowledgement the
-      # audit no longer needs fails too, so the lists only shrink and an audit
-      # that returned nothing is red. `bun audit` reads bun.lock, not node_modules.
-      - name: Dependency advisories (critical and high)
-        run: |
-          node --test scripts/test-check-dependency-audit.mjs
-          node scripts/check-dependency-audit.mjs
+      # The repository's own guards (`bun run validate:repo`, part of `bun run check`), each with its own cases:
+      # - a change records its changelog entry as a fragment in changes/; only a release (its package's version
+      #   bumped) edits a CHANGELOG.md (scripts/changelog.mjs, docs/releasing.mdx);
+      # - a `*.generated.*` file is edited only by its generator: one this change touches that no generator writes
+      #   fails (scripts/check-generated.mjs --edited HEAD^; the language job runs every generator's --check);
+      # - scripts/ship.sh runs under any locale (a bare `$name` before non-ASCII text broke it outside UTF-8);
+      # - scripts/update-mirrors.sh (the LaunchAgent that keeps the shared checkouts read-only mirrors) never
+      #   touches anyone's work;
+      # - bunfig.toml exempts every first-party package from the install quarantine by exact name
+      #   (scripts/check-release-age-excludes.mjs);
+      # - dependency advisories (scripts/check-dependency-audit.mjs, after oxy's): a high or critical advisory
+      #   in a package nobody acknowledged fails, every critical must be fixed or named individually, and an
+      #   acknowledgement the audit no longer needs fails too, so the lists only shrink and an audit that
+      #   returned nothing is red. `bun audit` reads bun.lock, not node_modules.
+      # The changelog and generated-file guards diff against the commit before this one (fetch-depth: 2).
+      - name: Changelog, generated files, ship.sh, mirror updater, install quarantine and advisories
+        run: bun run validate:repo
+      # Biome formatting + lint (config: biome.jsonc, which extends @oxy.so/doctor/biome), before the slower
+      # build: `bun run lint:biome`, the half of `bun run lint` that needs no Rust (the language job runs
+      # `lint:rust`).
+      - name: Biome
+        run: bun run lint:biome
       - name: Generated sources are committed
         run: |
           git diff --exit-code
@@ -371,43 +355,11 @@ jobs:
         run: |
           rustup toolchain install 1.99.0 --profile minimal --component rustfmt,clippy
           rustup default 1.99.0
-      # Cargo has no stable minimum-release-age, so the lockfile is audited
-      # against the same 7-day quarantine bunfig.toml applies to npm.
-      - name: Language compiler crates are past the quarantine
-        run: cd compiler && bun run audit:crates
-      - name: Language compiler Rust format and lint
-        run: cd compiler && bun run lint:rust
-      # The compiler's Rust tests and its JS gates (`bun run test`, over the addon `build:addon`
-      # builds from this checkout), then each package's suite.
-      # Every committed *.generated.* file a generator with a --check writes is what its sources
-      # generate (scripts/check-generated.mjs; the pre-push hook runs the ones a push touches).
-      - name: Generated files match their sources
-        run: node scripts/check-generated.mjs --all
-      - name: Compiler, web runtime, editor model and codemod
-        run: |
-          (cd compiler && bun run build:addon && bun run typescript && bun run test)
-          (cd runtime/web && bun run generate:dom --check && bun run test)
-          for package in runtime/editor-model tools/codemod; do
-            (cd "$package" && bun run typescript && bun run test)
-          done
-          # The codemod's package build, which the release runs (its own tsconfig: module node16, where a
-          # lazy import needs its file's extension). Release packages for 2.0.0 stopped there (2026-12-10).
-          (cd tools/codemod && bun run build && rm -rf lib)
-      # The VS Code extension's .bloom grammar against its scope fixtures, run
-      # through vscode-textmate, the engine VS Code uses; and its snippets,
-      # expanded, through the compiler's addon built above.
-      - name: Bloom VS Code grammar and snippets
-        run: cd tools/vscode && bun run test
-      # The tree-sitter grammar: the committed parser is what grammar.js generates (the
-      # "Generated sources are committed" step below fails otherwise), its corpus and
-      # highlight assertions pass, and every .bloom file in the repository parses with no
-      # ERROR or MISSING node, so a construct bloomc gains that the grammar lacks fails here.
-      # The tree-sitter CLI, pinned and verified, from the entry Warm Android
-      # caches saves on main: no network on a hit. tree-sitter-cli's npm install
-      # script downloads the same GitHub release asset on every run, with no
-      # retry; it answered HTTP 618 or 429 and failed this job five times on
-      # 2026-11-30, ejecting Bloom #1259 from the merge queue. A miss downloads
-      # with backoff (primary, then the GitHub API with the job's token).
+      # The tree-sitter grammar's tests (in `bun run test`) need its CLI. The tree-sitter CLI, pinned and
+      # verified, from the entry Warm Android caches saves on main: no network on a hit. tree-sitter-cli's npm
+      # install script downloads the same GitHub release asset on every run, with no retry; it answered HTTP 618
+      # or 429 and failed this job five times on 2026-11-30, ejecting Bloom #1259 from the merge queue. A miss
+      # downloads with backoff (primary, then the GitHub API with the job's token).
       - name: tree-sitter CLI cache key
         id: tree-sitter
         run: echo "key=$(python3 .github/scripts/verified-android-downloads.py tree-sitter-key --directory .)" >> "$GITHUB_OUTPUT"
@@ -416,21 +368,36 @@ jobs:
         with:
           path: ~/.cache/bloom-tree-sitter
           key: ${{ steps.tree-sitter.outputs.key }}
+      # It sets TREE_SITTER (in GITHUB_ENV) to the binary, which tools/tree-sitter-bloom/scripts/tree-sitter.mjs runs.
       - name: Prepare the verified tree-sitter CLI
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/verified-android-downloads.py tree-sitter --directory ~/.cache/bloom-tree-sitter
-      - name: Bloom tree-sitter grammar
-        run: cd tools/tree-sitter-bloom && bun run generate && bun run test
-      # The same grammar for the web's highlighters, each in its real engine: the Shiki
-      # registration (generated from the extension's grammar, checked fresh), the highlight.js
-      # grammar and its dist/ builds, and the Prism component.
-      - name: Bloom grammar for Shiki
-        run: cd tools/tmlanguage && bun run test
-      - name: Bloom grammar for highlight.js
-        run: cd tools/highlightjs && bun run test
-      - name: Bloom grammar for Prism
-        run: cd tools/prism && bun run test
+      # Cargo has no stable minimum-release-age, so the lockfile is audited against the same 7-day quarantine
+      # bunfig.toml applies to npm; and every committed *.generated.* file a generator with a --check writes is
+      # what its sources generate (scripts/check-generated.mjs; the pre-push hook runs the ones a push touches).
+      # `bun run validate:language`, part of `bun run check`.
+      - name: Language compiler crates are past the quarantine; generated files match their sources
+        run: bun run validate:language
+      # cargo fmt --check and clippy -D warnings over the whole workspace and every target.
+      - name: Language compiler Rust format and lint
+        run: bun run lint:rust
+      # tsc over the compiler's tests, the editor model and the codemod (`bun run typecheck`).
+      - name: Types
+        run: bun run typecheck
+      # `bun run test`: the compiler's Rust tests and its JS gates (`compiler`'s `bun run test`, over the addon
+      # `build:addon` builds from this checkout), the web runtime and the editor model, then the tools: the
+      # codemod (and its package build, which the release runs: its own tsconfig, module node16, where a lazy
+      # import needs its file's extension; Release packages for 2.0.0 stopped there, 2026-12-10), the VS Code
+      # extension's .bloom grammar against its scope fixtures (through vscode-textmate, the engine VS Code
+      # uses) and its snippets (expanded through the addon), the tree-sitter grammar (the committed parser is
+      # what grammar.js generates, which "Generated sources are committed" below holds; its corpus and highlight
+      # assertions pass; every .bloom file in the repository parses with no ERROR or MISSING node, so a
+      # construct bloomc gains that the grammar lacks fails here), and the same grammar for the web's
+      # highlighters, each in its real engine: Shiki's registration (generated from the extension's grammar,
+      # checked fresh), highlight.js and its dist/ builds, and Prism.
+      - name: Tests
+        run: bun run test
       # The extension as an installable .vsix, kept as this run's artifact
       # (Extensions: Install from VSIX...). vscode-extension-release.yml publishes
       # it once its version is new on main.

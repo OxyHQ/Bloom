@@ -6,8 +6,7 @@
  * (upload an image, create a database).
  */
 export type SlashAction =
-  | { kind: 'block'; type: string; props?: Record<string, unknown> }
-  | { kind: 'custom'; id: string };
+  { kind: 'block'; type: string; props?: Record<string, unknown> } | { kind: 'custom'; id: string };
 
 export interface SlashItem {
   id: string;

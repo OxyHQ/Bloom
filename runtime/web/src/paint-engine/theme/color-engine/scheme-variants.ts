@@ -14,12 +14,7 @@ import { TonalPalette } from './tonal-palette';
 import { Variant } from './variant';
 
 export type SchemeVariant =
-  | 'vivid'
-  | 'vibrant'
-  | 'expressive'
-  | 'tonalSpot'
-  | 'neutral'
-  | 'monochrome';
+  'vivid' | 'vibrant' | 'expressive' | 'tonalSpot' | 'neutral' | 'monochrome';
 
 /**
  * Optional explicit accent seeds for a scheme. When a source HCT is supplied, its

@@ -47,7 +47,7 @@
     "generate:swift-tokens": "node scripts/generate-swift-tokens.mjs",
     "generate:spec": "node scripts/generate-spec.mjs"
   },
-  "packageManager": "bun@1.4.3",
+  "packageManager": "bun@1.4.5",
   "devDependencies": {
     "@babel/core": "7.29.7",
     "@babel/plugin-transform-modules-commonjs": "7.29.7",

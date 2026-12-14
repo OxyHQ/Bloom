@@ -1,17 +1,11 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.3/schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "defaultBranch": "main" },
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "extends": ["@oxy.so/doctor/biome"],
   "files": {
-    "ignoreUnknown": true,
+    // Bloom's own ignores: Biome 2.6 appends an extending config's includes to the base's.
     "includes": [
-      "**",
-      "!**/node_modules",
-      "!.worktrees",
-      "!**/dist",
-      "!**/coverage",
       "!**/.bloom",
       "!**/target",
-      "!**/*.generated.*",
       "!runtime/assets/avatar-vectors",
       "!runtime/web/src/vendor",
       "!runtime/web/src/glyphs.ts",
@@ -22,32 +16,15 @@
       "!tools/codemod/language"
     ]
   },
-  "formatter": {
-    "enabled": true,
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 100,
-    "lineEnding": "lf"
-  },
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "single",
-      "jsxQuoteStyle": "double",
-      "semicolons": "always",
-      "trailingCommas": "all",
-      "arrowParentheses": "always",
-      "bracketSpacing": true
+  // Bloom formats its YAML (the base leaves YAML and Markdown unformatted).
+  "yaml": { "formatter": { "enabled": true, "quoteStyle": "single" } },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
     }
   },
-  "json": { "formatter": { "trailingCommas": "none" } },
-  "yaml": { "formatter": { "quoteStyle": "single" } },
-  "markdown": { "formatter": { "enabled": false } },
-  "css": { "parser": { "tailwindDirectives": true } },
-  "assist": { "enabled": true, "actions": { "source": { "organizeImports": "off" } } },
   "linter": {
-    "enabled": true,
     "rules": {
-      "preset": "recommended",
       "a11y": {
         "noAmbiguousAnchorText": "warn",
         "noAutofocus": "warn",

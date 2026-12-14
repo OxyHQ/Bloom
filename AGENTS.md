@@ -22,6 +22,17 @@ Words: a bar at the top or bottom of a screen is a **toolbar**, never a header o
 
 ## Commands
 
+| Command | Does |
+|---|---|
+| `bun run lint` | Read-only style and lint checks. |
+| `bun run format` | Writes formatting. |
+| `bun run typecheck` | Type checks. |
+| `bun run test` | Tests. |
+| `bun run check` | What CI runs: lint, typecheck and test together, never modifying files. |
+
+Here `lint` is Biome (`lint:biome`) and cargo fmt and clippy (`lint:rust`), `format` is Biome and `cargo fmt`, and
+`check` also runs the repository's guards (`validate:repo`, `validate:language`) in CI's order.
+
 ```bash
 bun install                                         # per worktree
 cargo test --workspace                              # the compiler (the Cargo workspace is the root)
@@ -29,7 +40,6 @@ cargo install --locked --path compiler/crates/bloomc --bin bloom   # the `bloom`
 cd compiler && bun run test                         # the compiler's full gate (needs `bun run build:addon`)
 cd runtime/web && bun run test                      # the DOM runtime
 cd runtime/web && bun run generate:dom --check      # its generated tables are current
-bun run lint                                        # Biome
 scripts/ship.sh --wait                              # ship this worktree's commits to main through the merge queue
 ```
 

@@ -6,8 +6,7 @@ export type SubmenuRows =
 
 // A field every member has (`domain`), read without narrowing (Mention's PublishedFederationBlock).
 export type Block =
-  | { source: 'policy'; domain: string; reason: string }
-  | { source: 'operational'; domain: string };
+  { source: 'policy'; domain: string; reason: string } | { source: 'operational'; domain: string };
 
 // A union a member chain reaches (`item.media`, Mention's ComposeVariantItem).
 export interface Variant {
