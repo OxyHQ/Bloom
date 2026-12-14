@@ -27,8 +27,24 @@ describe('.headingLevel', () => {
     expect(text.getAttribute('role')).toBe('heading');
     expect(text.getAttribute('aria-level')).toBe('2');
     expect(text.getAttribute('style') ?? '').toBe('');
+    // The page's own element too, which assistive technology does not read as a second heading.
+    expect(text.innerHTML).toBe('<h2 class="bl-text-heading" role="presentation">Clips</h2>');
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+    dispose();
+  });
+
+  it('keeps a heading text in its element as its words and level change', async () => {
+    const [words, setWords] = $signal('Home');
+    const [level, setLevel] = $signal<number | undefined>(1);
+    const { host, dispose } = mounted(() => m$headingLevel(Text($r(words)), $r(level)));
+    const text = host.querySelector('.bl-text') as HTMLElement;
+    setWords('Inicio');
+    await flush();
+    expect(text.querySelector('h1')?.textContent).toBe('Inicio');
+    setLevel(undefined);
+    await flush();
+    expect(text.innerHTML).toBe('Inicio');
     dispose();
   });
 

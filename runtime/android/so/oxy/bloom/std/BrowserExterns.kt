@@ -78,6 +78,15 @@ internal fun pageScrollToTop(): Boolean = false
 @Suppress("UNUSED_PARAMETER")
 internal fun pageSignedIn(signedIn: Boolean) {}
 
+/** `Browser.remembersSignedIn`: Android keeps nothing for a page's first paint. */
+internal fun pageRemembersSignedIn(): Boolean = false
+
+/** `Browser.servedLanguage`: no server served a page on Android. */
+internal fun pageServedLanguage(): String? = null
+
+/** `Browser.removeServedFrame()`: there is no server frame on Android. */
+internal fun pageRemoveServedFrame() {}
+
 @Suppress("UNUSED_PARAMETER")
 internal fun embedderPost(json: String, origin: String): Boolean = false
 

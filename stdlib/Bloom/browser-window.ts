@@ -124,6 +124,32 @@ export function pageSignedIn(signedIn: boolean): void {
   else root?.removeAttribute('data-bloom-signed-in');
 }
 
+/** `Browser.remembersSignedIn`: what `pageSignedIn` last kept; false with no page or no storage. */
+export function pageRemembersSignedIn(): boolean {
+  try {
+    return (globalThis as { localStorage?: Storage }).localStorage?.getItem(SIGNED_IN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `Browser.servedLanguage`: the root's `lang` while it is the server's (`data-bloom-lang="server"`, the Worker's mark, which the
+ * runtime takes off once the page has left the address it was served for).
+ */
+export function pageServedLanguage(): string | undefined {
+  const root = (globalThis as { document?: { documentElement?: Element } }).document
+    ?.documentElement;
+  if (root?.getAttribute('data-bloom-lang') !== 'server') return undefined;
+  return root.getAttribute('lang') || undefined;
+}
+
+/** `Browser.removeServedFrame()`: the Worker's box of the server's first frame (`data-bloom-origin-frame`), gone. */
+export function pageRemoveServedFrame(): void {
+  const page = (globalThis as { document?: Document }).document;
+  page?.querySelector('[data-bloom-origin-frame]')?.remove();
+}
+
 /** An origin as a browser compares it, or undefined for anything else (`*` included). */
 function originOf(text: string): string | undefined {
   try {
