@@ -1321,12 +1321,17 @@ export function m$pressFade(node: Node, v?: Value<string | number>): BloomElemen
 }
 
 /**
- * `.interactionStates(false)`: the view takes none of the shared hover and press layer (`nodes.css`, `docs/interaction-states.mdx`): a
- * media tile that previews itself under the pointer. The keyboard's focus ring stays. `.interactionStates()` (true) gives it back.
+ * `.interactionStates()` (true): the view is a surface that takes the shared hover and press layer (`nodes.css`, `.bl-states`,
+ * `docs/interaction-states.mdx`), a custom row's opt-in (a widget's person, a sidebar row); a view with only `.onPress` takes none.
+ * `.interactionStates(false)`: the view takes none even where its role gives one (a list row that is a media tile previewing itself
+ * under the pointer). The keyboard's focus ring stays either way.
  */
 export function m$interactionStates(node: Node, on: Value<boolean> = true): BloomElement {
   const e = element(node);
-  bind(on, (o) => e.classList.toggle('bl-no-states', o === false));
+  bind(on, (o) => {
+    e.classList.toggle('bl-states', o === true);
+    e.classList.toggle('bl-no-states', o === false);
+  });
   return e;
 }
 

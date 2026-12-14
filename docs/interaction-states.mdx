@@ -1,74 +1,80 @@
 ---
 title: Interaction states
-description: One hover, press and focus look for every pressable surface in Bloom, on the web, Android and SwiftUI, and the one modifier that takes it away.
+description: The hover, press and focus look a pressable surface takes by its role in Bloom, on the web, Android and SwiftUI, and the modifier a custom row asks for it with.
 ---
 
 # Interaction states
 
-Every pressable surface answers the pointer, the finger and the keyboard the same way, in every app: Bloom draws it, the app writes
-nothing. A view with `.onPress` (a widget's row, a post, a card), a `ListItem`, a `GroupedSectionItem`, the view inside a `.link(href)`
-or a `NavigationLink`, a sidebar row, a plain `Button` and a `.hoverHighlight()` stack all take it.
+A pressable surface answers the pointer, the finger and the keyboard by its **role**, as the original kit did: a list row, a sidebar
+row, a button and an engagement action take a hover and a press of their own tone; a picture, an avatar, a story's ring, a logo, a
+count, a highlight, a media tile and a card take none. A view with only `.onPress` takes none: React Native's `Pressable` drew nothing
+of its own. Every pressable takes the keyboard's focus ring. Bloom draws it all; the app names the role, never a hover of its own.
 
 | State | What it is | Token |
 | --- | --- | --- |
 | Hover | A layer over the view, under a mouse or a trackpad's pointer only (a finger hovers nothing). | the surface's tone, else `spec.glass.wash` (8% of the text colour), the web's `--wash` |
 | Pressed | The same layer, stronger, while the view is held. | the surface's, else `spec.glass.washPressed` (12%), the web's `--wash-pressed` |
-| Focus | A ring for the keyboard only (`:focus-visible`), never for a click or a tap. | the theme's `ring` |
+| Focus | A ring for the keyboard only (`:focus-visible`), never for a click or a tap. On every pressable. | the theme's `ring` |
+
+## The role decides
+
+Measured against the original React Mention (`a8046ee32^1`) and its kit (`@oxy.so/bloom` 24.4.0):
+
+| Role | Hover | Pressed |
+| --- | --- | --- |
+| A `ListItem` with a press ("Who to follow", a widget's person, a list) | its selected fill (the text colour over the surface at 6%, 9% in the dark), round at 28 | a step darker |
+| A sidebar row (`SidebarItem`) | the popover fill, a full pill; the chosen row keeps its own fill | a step darker |
+| A settings dialog's side row | the wash | the pressed wash |
+| A `TableRow` with a press | the wash | the pressed wash |
+| A plain `Button` | its ink at 13%, a full pill | its ink at 20% |
+| A plain `Button` that holds a picture (an `Image`, an `Avatar`, a `Video`: a story room's tile, a media grid's cell) | none: it is the picture's surface | none |
+| An engagement action (`ActionBar`'s like, repost…) | its tone's colour at 13% (a like turns red), a full pill | at 20% |
+| A post (`.hoverHighlight()`, a thread lit together) | the wash | the pressed wash |
+| A custom row that asks (`.interactionStates(true)`) | the wash | the pressed wash |
+| A view with only `.onPress`: an image, an avatar, a story's ring, a logo or mark, a count, a highlight, a media tile, a card | none | none |
+| A view in a `.link(href)`, a `NavigationLink` | none (a `NavigationLink` scales and fades a little while pressed) | — |
+| A text link | its underline (a `Text` in a `.link` is underlined) | — |
+| A `GroupedSectionItem` (a settings list's row) | none | none |
+| A tab (the feed's For You and Following, a profile's tabs, a segmented strip, the bottom bar's) | none: its selection is its state | none |
+| `.pressFade(…)` (React Native's `TouchableOpacity`: a trend row) | none | its fade |
+| A `Text` with a press | none: a word in a line, not a surface | none |
+
+A count that is a link underlines its figure under the pointer, as the original's profile counts did: the app draws that on the figure
+(`.onHover` and `.underline`), not a layer.
 
 The layer has the view's own shape, by construction: it is the view's background (on the web its background image, its fill's
 `::before` on a material or a glass view, which inherits the corner), so its bounds are the view's box and its corners the view's
-`.corner(…)`, cut by a rounded group around it (a row in a grouped section takes the section's corners). Nothing draws it as a box of
-its own, a shadow or an inset. It eases in and out on the motion tokens: the hover on `fade` (160 ms), the press on `press` (100 ms);
-with reduced motion it changes at once.
+`.corner(…)`, cut by a rounded group around it. Nothing draws it as a box of its own, a shadow or an inset. It eases in and out on the
+motion tokens: the hover on `fade` (160 ms), the press on `press` (100 ms); with reduced motion it changes at once.
 
-## The tone is the surface's
+## A custom row
 
-Where the original kit drew a hover of its own tone, the surface keeps it, on the one layer:
-
-| Surface | Hover | Pressed |
-| --- | --- | --- |
-| A `ListItem` (a widget's person, a settings list) | its selected fill (the text colour over the surface at 6%, 9% in the dark), round at 28 | a step darker |
-| A sidebar row | the popover fill, a full pill; the chosen row keeps its own fill | a step darker |
-| A plain `Button` | its ink at 13%, a full pill | its ink at 20% |
-| An engagement action (`ActionBar`'s like, repost…) | its tone's colour at 13% (a like turns red), a full pill | at 20% |
-| Anything else (a post, a card, a grouped row) | the wash | the pressed wash |
-
-## No layer
-
-- **A tab** (the feed's For You and Following, a profile's tabs, Activity's, a segmented strip, the bottom bar's tabs): its selection
-  is its state. It keeps the keyboard's ring.
-- **A picture** (an avatar): the picture covers the layer, and its box is not its disc, so a layer would show square corners.
-- **`.pressFade(…)`**: React Native's `TouchableOpacity`, whose feedback is the fade alone (the original's trend rows).
-- **A `Text` with a press**: a word in a line, not a surface; it takes the pointer and the ring.
+A row the app builds from stacks (not a `ListItem`) asks for the layer with `.interactionStates(true)`: a widget's person, a video's
+suggestion, a notification. Write it only where the surface is a row; a picture, a mark or a count never asks.
 
 ```swift
 // A widget's row: hover, press and focus are Bloom's.
 HStack(spacing: .md) { Avatar(person.picture, { name: person.name }); Text(person.name) }
   .padding(.md)
   .corner(.lg)
+  .interactionStates(true)
   .onPress { open(person) }
 ```
 
 ## A control inside a row
 
-A control inside a pressable view (a row's Follow button, its ⋯ menu, an avatar that opens a profile, a link) shows its own state,
+A control inside a pressable row (a row's Follow button, its ⋯ menu, an avatar that opens a profile, a link) shows its own state,
 and the row stays as it is while the pointer or the press is on the control, as the press itself is the control's
 ([the nested press](bloom-language-modifiers.mdx#onpress)). Moving off the control onto the rest of the row lights the row again.
 
 ## Taking it away
 
-`.interactionStates(false)` takes the hover and press layer away from one view, for the rare surface that has its own: a media tile
-that plays its preview under the pointer, a rail item whose indicator pill draws the state (`SidebarRail`), a tree row whose whole line
-draws it (`TreeSection`). The keyboard's focus ring stays: a view that can be pressed can always be reached.
+`.interactionStates(false)` takes a role's layer away from one view that draws its own: a list row that is a media tile playing its
+preview under the pointer. The keyboard's focus ring stays: a view that can be pressed can always be reached. A view with only
+`.onPress` needs nothing: it has no layer to take away.
 
-```swift
-MediaTile(video)
-  .onPress { play(video) }
-  .interactionStates(false)
-```
-
-There is no other way out: a view does not add its own hover background beside the shared one (`.when(.hovered) { v in
-v.background(…) }` over a pressable view draws both).
+There is no other way in or out: a view does not add its own hover background beside the shared one (`.when(.hovered) { v in
+v.background(…) }` over a row draws both).
 
 ## What draws its own
 
@@ -77,12 +83,16 @@ Controls keep the states their kind has: a `Button` on the glass (solid, subtle,
 
 ## On each platform
 
-- **Web** (`runtime/web/src/nodes.css`, *Interaction states*): pure CSS, no script. The layer is the view's background image over its
-  own fill (`--bl-state`, a registered colour, eased), or its `::before` on a material or a glass view; the hover is `:hover` inside
-  `@media (hover: hover)`, the press `:active`, the ring `:focus-visible`. A control inside is told apart with `:has(…:hover)` and
-  `:has(…:active)`.
-- **Android** (`bloomOnPress`, `BloomStateLayer`): the press's `Indication`, the same tokens drawn over the view in its corner, as a
-  ripple is (the compiler hands it the view's `.corner`), a hover from a mouse and a press from a finger; Compose's nested press keeps a control's press its
-  own. The keyboard's and the D-pad's focus is `bloomFocusLook`'s ring.
-- **SwiftUI** (`BloomPressTarget`, `StateLayer`): the press's button style draws the layer behind the content in the view's corner, the
-  pressed wash from the button's own state and the hover from an iPad's pointer; the keyboard's focus is the system's.
+- **Web** (`runtime/web/src/nodes.css`, *Interaction states*): pure CSS, no script. The surfaces are a closed list of roles
+  (`.bl-states`, which `.interactionStates(true)` and a pressable `TableRow` set, a `ListItem`'s `.bl-li-pressable`, a plain
+  button that holds no picture, a composer's suggestion, a `.hoverHighlight()` stack); `runtime/web/src/__tests__/interaction-states.test.ts` holds the
+  role table and fails a new surface. The layer is the view's background image over its own fill (`--bl-state`, a registered colour,
+  eased), or its `::before` on a material or a glass view; the hover is `:hover` inside `@media (hover: hover)`, the press `:active`,
+  the ring `:focus-visible`. A control inside is told apart with `:has(…:hover)` and `:has(…:active)`.
+- **Android** (`bloomOnPress`, `BloomStateLayer`): `states = true` (the compiler writes it for `.interactionStates(true)`) makes the
+  press's `Indication` the same tokens drawn over the view in its corner (the compiler hands it the view's `.corner`), a hover from a
+  mouse and a press from a finger; none written is no layer. Compose's nested press keeps a control's press its own. The keyboard's
+  and the D-pad's focus is `bloomFocusLook`'s ring.
+- **SwiftUI** (`BloomPressTarget`, `StateLayer`): with `.bloomInteractionStates(true)` (a `ListItem`'s own, or the compiler's for
+  `.interactionStates(true)`) the press's button style draws the layer behind the content in the view's corner, the pressed wash from
+  the button's own state and the hover from an iPad's pointer; without it none. The keyboard's focus is the system's.

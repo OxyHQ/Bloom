@@ -772,7 +772,7 @@ The side of the view it opens on, and its alignment along that side.
 
 ### `onPress`
 
-A press of the view: a click, a tap, and Enter or Space from the keyboard. The innermost pressable takes a press, so a control inside a pressable row (its Follow button, its ⋯) presses itself and not the row. The view takes Bloom's [interaction states](interaction-states.mdx) by itself: the wash under a pointer, a stronger one while pressed, the keyboard's focus ring.
+A press of the view: a click, a tap, and Enter or Space from the keyboard. The innermost pressable takes a press, so a control inside a pressable row (its Follow button, its ⋯) presses itself and not the row. The view takes the keyboard's focus ring; a hover and a press layer come from its role ([interaction states](interaction-states.mdx)): a list row, a sidebar row or a button has one, a view with only `.onPress` (a picture, a logo, a count) has none, and a custom row asks with `.interactionStates(true)`.
 
 - Category: `interaction`, presses, hovers, gestures and hit testing
 - Parameters: a value
@@ -1909,7 +1909,7 @@ With `.pressFade` the fade is the view's whole feedback, as `TouchableOpacity`'s
 
 ### `interactionStates`
 
-Every pressable view takes Bloom's [interaction states](interaction-states.mdx) by itself: the wash under a pointer, a stronger one while pressed, the keyboard's focus ring. `.interactionStates(false)` takes the hover and press layer away from one view that draws its own (a media tile that previews itself under the pointer); the focus ring stays. `.interactionStates()` (true) gives it back.
+A surface takes Bloom's [interaction states](interaction-states.mdx) by its role: a list row, a sidebar row, a plain button, an engagement action. `.interactionStates()` (true) is a custom row's opt-in: the wash under a pointer, a stronger one while pressed, in the view's corner. A view with only `.onPress` (a picture, an avatar, a story's ring, a logo, a count, a media tile) takes none. `.interactionStates(false)` takes a role's layer away from one view that draws its own (a list row that previews itself under the pointer). The keyboard's focus ring stays either way.
 
 - Category: `interaction`, presses, hovers, gestures and hit testing
 - Parameters: a value (optional)
@@ -1918,7 +1918,7 @@ Every pressable view takes Bloom's [interaction states](interaction-states.mdx) 
 
 ### `hoverHighlight`
 
-Bloom's hover wash behind the stack (`SubtleHover`): under the pointer, on the web; or while `active` (a coordinated highlight), on every platform. It is the [interaction states'](interaction-states.mdx) hover layer, so a pressable view needs none: write it for a stack that is lit without a press of its own, or several views lit together (every post of a thread).
+Bloom's hover wash behind the stack (`SubtleHover`): under the pointer, on the web; or while `active` (a coordinated highlight), on every platform. It is the [interaction states'](interaction-states.mdx) hover layer: write it for a post's row, a stack that is lit without a press of its own, or several views lit together (every post of a thread). A custom row with a press asks with `.interactionStates(true)` instead.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)

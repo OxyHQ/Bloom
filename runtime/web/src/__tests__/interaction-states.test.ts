@@ -1,16 +1,25 @@
 /** @jest-environment jsdom */
-// Bloom's interaction states (`docs/interaction-states.mdx`): every pressable surface takes one layer of the text colour in scope, the wash
-// under a mouse and a stronger one while pressed, in its own shape and never as a shadow; a control inside it shows its own state and the
-// surface stays as it is; `.interactionStates(false)` takes the layer away and keeps the keyboard's ring. Pure CSS (`nodes.css`), from the
-// spec's numbers.
+// Bloom's interaction states (`docs/interaction-states.mdx`): a surface takes the hover and press layer by its ROLE, as the original
+// kit drew one only on some surfaces (a list row, a sidebar or settings row, a plain button, an engagement action, a composer's
+// suggestion, a `.hoverHighlight()` stack, a view that asks with `.interactionStates(true)`); a view with only `.onPress` (a picture,
+// an avatar, a story's ring, a logo, a count, a highlight, a media tile, a card), a link's view and a tab take none. The layer is one
+// of the text colour in scope, the wash under a mouse and a stronger one while pressed, in the surface's own shape and never a shadow;
+// a control inside it shows its own state and the surface stays as it is; the keyboard's ring is every pressable's. Pure CSS
+// (`nodes.css`), from the spec's numbers.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  Avatar,
+  Button,
   Card,
   GroupedSectionItem,
+  HStack,
+  Image,
   ListItem,
   TabItem,
+  TableCell,
+  TableRow,
   Text,
   VStack,
   m$hoverHighlight,
@@ -19,6 +28,7 @@ import {
   m$onPress,
   m$pressFade,
   m$role,
+  m$style,
   mount,
 } from '../index';
 import { STYLESHEET } from '../styles.generated';
@@ -35,7 +45,7 @@ const spec = JSON.parse(
 );
 const nodes = css('nodes.css');
 
-/** The pressable surfaces, as the shared rule names them: the list inside its first `:is(…)`. */
+/** The surfaces, as the shared rule names them: the list inside its first `:is(…)`. */
 const surfaceList = (() => {
   const rule =
     /:is\(([^{]*?)\):not\(\.bl-no-states\) \{ background-image: linear-gradient\(var\(--bl-state\), var\(--bl-state\)\); \}/.exec(
@@ -87,7 +97,7 @@ test('the layers are the theme’s text colour at the spec’s numbers, eased on
 test('one list of surfaces for every rule: the layer, its material form, its easing, the hover and the press', () => {
   const lists = [
     ...nodes.matchAll(
-      /:(?:is|where)\((\.bl-pressable:not\([^{]*?\.bl-nav-link > :not\([^)]*\))\)/g,
+      /:(?:is|where)\((\.bl-states,[^{]*?\.bl-button-plain:not\(:has\([^)]*\)\))\)/g,
     ),
   ].map((m) => m[1]);
   expect(lists.length).toBe(7);
@@ -127,73 +137,156 @@ test('the layer is a fill, never a shadow, and the old per-node hovers are gone'
   expect(nodes).not.toContain('inset 0 0 0 100vmax var(--wash)');
   expect(nodes).not.toMatch(/\.bl-li-pressable:active/);
   expect(css('table.css')).not.toMatch(/\.bl-pressable:is\(:hover/);
-  expect(nodes).not.toMatch(/\.bl-nav-link:active/);
+  // A `NavigationLink` is a link, no row: its press is its own small scale and fade (the look it had before the shared layer).
+  expect(nodes).toMatch(/\.bl-nav-link:active \{ scale: 0\.98; opacity: 0\.85; \}/);
 });
 
-test('every pressable node is a surface; a text, a Button and an opted-out view are not', () => {
-  const press = () => undefined;
-  const pressables: [string, () => unknown][] = [
-    ['a stack with .onPress', () => m$onPress(VStack(Text('Who to follow')), press)],
-    ['a Card with .onPress', () => m$onPress(Card(Text('Card')), press)],
-    ['a ListItem with .onPress', () => m$onPress(ListItem('Nate'), press)],
-    ['a GroupedSectionItem with .onPress', () => m$onPress(GroupedSectionItem('Privacy'), press)],
-    ['a .hoverHighlight() stack', () => m$hoverHighlight(VStack())],
-  ];
-  for (const [name, build] of pressables) {
+/**
+ * The role → hover table (`docs/interaction-states.mdx`, measured against the original React Mention): what a pressable is decides
+ * whether it takes the layer. A new pressable takes none until its role, or the view itself (`.interactionStates(true)`), says so.
+ */
+const press = () => undefined;
+const ROLES: [role: string, build: () => unknown, hover: 'layer' | 'none'][] = [
+  // A row: the original's list rows, "Who to follow", settings, a table's, lit in their tone.
+  ['a ListItem with a press', () => m$onPress(ListItem('Nate'), press), 'layer'],
+  ['a TableRow with a press', () => m$onPress(TableRow(TableCell('Row')), press), 'layer'],
+  [
+    'a custom row that asks (.interactionStates(true))',
+    () => m$interactionStates(m$onPress(HStack(Text('Who to follow')), press), true),
+    'layer',
+  ],
+  ['a .hoverHighlight() stack (a post)', () => m$hoverHighlight(VStack()), 'layer'],
+  ['a plain Button', () => m$onPress(m$style(Button(Text('Show more')), 'plain'), press), 'layer'],
+  [
+    'a plain Button with a glyph and a label',
+    () => m$onPress(m$style(Button(HStack(Text('★'), Text('Save'))), 'plain'), press),
+    'layer',
+  ],
+  [
+    'a plain Button that asks, around a picture (a notification row)',
+    () =>
+      m$interactionStates(
+        m$onPress(m$style(Button(HStack(Avatar('/a.png'), Text('Nate liked'))), 'plain'), press),
+        true,
+      ),
+    'layer',
+  ],
+  // No layer: React Native's `Pressable` drew nothing of its own.
+  [
+    'a stack with only .onPress (a logo, a count, a highlight, a card)',
+    () => m$onPress(VStack(Text('1.2K Followers')), press),
+    'none',
+  ],
+  [
+    'a stack with .role(.link) (a profile count)',
+    () => m$role(m$onPress(HStack(Text('Following')), press), 'link'),
+    'none',
+  ],
+  [
+    'a stack with .role(.button) (a story ring)',
+    () => m$role(m$onPress(VStack(), press), 'button'),
+    'none',
+  ],
+  [
+    'a stack with .role(.image) (a media tile)',
+    () => m$role(m$onPress(VStack(), press), 'image'),
+    'none',
+  ],
+  ['an Image with .onPress', () => m$onPress(Image('/a.png', 'A'), press), 'none'],
+  ['an Avatar with .onPress', () => m$onPress(Avatar('/a.png'), press), 'none'],
+  // A plain Button that holds a picture is the picture's surface (a story's room tile, a media grid's cell): the app's port of a `Pressable`.
+  [
+    'a plain Button around an Image (a media cell)',
+    () => m$onPress(m$style(Button(VStack(Image('/a.png', 'A'))), 'plain'), press),
+    'none',
+  ],
+  [
+    'a plain Button around an Avatar (a story room)',
+    () => m$onPress(m$style(Button(VStack(Avatar('/a.png'), Text('Room'))), 'plain'), press),
+    'none',
+  ],
+  [
+    'a Card with .onPress (a feed, list or starter pack card)',
+    () => m$onPress(Card(Text('Card')), press),
+    'none',
+  ],
+  // The original kit's settings list rows (`GroupedSection`) had no hover, a press dim alone.
+  [
+    'a GroupedSectionItem with a press',
+    () => m$onPress(GroupedSectionItem('Privacy'), press),
+    'none',
+  ],
+  ['a Text with .onPress (a word)', () => m$onPress(Text('Show more'), press), 'none'],
+  ['a tab (TabItem)', () => TabItem('all', 'All'), 'none'],
+  [
+    'a stack with .role(.tab)',
+    () => m$role(m$onPress(VStack(Text('Following')), press), 'tab'),
+    'none',
+  ],
+  [
+    'a .pressFade() row (a trend)',
+    () => m$pressFade(m$onPress(VStack(Text('Trend')), press)),
+    'none',
+  ],
+  [
+    'a ListItem that opts out',
+    () => m$interactionStates(m$onPress(ListItem('Clip'), press), false),
+    'none',
+  ],
+];
+
+test('a surface takes the layer by its role: the role → hover table', () => {
+  for (const [role, build, hover] of ROLES) {
     const e = draw(build);
-    expect([name, isSurface(e)]).toEqual([name, true]);
+    expect([role, isSurface(e) ? 'layer' : 'none']).toEqual([role, hover]);
     dispose?.();
     host?.remove();
   }
-  // A view inside a link: the view is the surface (the anchor takes no room).
+});
+
+test('a view in a link takes no layer (a text link is underlined); the keyboard’s ring is every pressable’s', () => {
+  // The sidebar's mark with an address: a view inside a link, its press the link's.
   const link = draw(() => m$link(m$onPress(VStack(Text('Home')), press), '/home'));
   expect(link.tagName).toBe('A');
-  expect(isSurface(link.firstElementChild!)).toBe(true);
+  expect(isSurface(link.firstElementChild!)).toBe(false);
   dispose?.();
   host?.remove();
-  // A word with a press is a word, not a surface; a view that opts out keeps the ring and loses the layer.
-  expect(isSurface(draw(() => m$onPress(Text('Show more'), press)))).toBe(false);
-  dispose?.();
-  host?.remove();
-  // A tab takes no layer (the owner's rule): its selection is its state; the keyboard's ring stays.
-  expect(isSurface(draw(() => TabItem('all', 'All')))).toBe(false);
-  dispose?.();
-  host?.remove();
-  expect(isSurface(draw(() => m$role(m$onPress(VStack(Text('Following')), press), 'tab')))).toBe(
-    false,
+  // A row inside a link that asks for the layer keeps it (a sidebar row with an address).
+  const row = draw(() =>
+    m$link(m$interactionStates(m$onPress(HStack(Text('Home')), press), true), '/home'),
   );
+  expect(isSurface(row.firstElementChild!)).toBe(true);
   dispose?.();
   host?.remove();
-  expect(nodes).toMatch(
-    /:is\(\.bl-tabitem, \.bl-composer-suggestion\):focus-visible \{ outline: 2px solid var\(--ring\);/,
-  );
-  // `.pressFade()` is `TouchableOpacity`: the fade is its whole feedback (the original's trend rows).
-  expect(isSurface(draw(() => m$pressFade(m$onPress(VStack(Text('Trend')), press))))).toBe(false);
-  dispose?.();
-  host?.remove();
-  const tile = draw(() => m$interactionStates(m$onPress(VStack(), press), false));
-  expect(tile.classList.contains('bl-pressable')).toBe(true);
-  expect(isSurface(tile)).toBe(false);
   expect(nodes).toMatch(
     /\.bl-pressable:focus-visible, \.bl-switch:focus-visible, \.bl-button:focus-visible \{ outline: 2px solid var\(--ring\);/,
   );
+  expect(nodes).toMatch(
+    /:is\(\.bl-tabitem, \.bl-composer-suggestion\):focus-visible \{ outline: 2px solid var\(--ring\);/,
+  );
+  // A plain `.onPress` view is still a pressable: the pointer and the ring.
+  const plain = draw(() => m$onPress(VStack(), press));
+  expect(plain.classList.contains('bl-pressable')).toBe(true);
+  expect(plain.tabIndex).toBe(0);
 });
 
-/** Pressable markers that are a picture, not a surface: the picture covers any layer (a hover card's avatar, its name's press again). */
-const PICTURES = new Set(['bl-user-card-pressable']);
-
-test('every class the runtime marks a press with is a surface', () => {
-  // A new pressable marker (`bl-…-pressable`) added anywhere in the runtime must join the shared states, or be named a picture here.
-  const markers = new Set<string>();
-  for (const file of readdirSync(src).filter(
-    (f) => f.endsWith('.ts') && !f.includes('.generated.'),
-  ))
-    for (const m of readFileSync(join(src, file), 'utf8').matchAll(/'(bl-[a-z-]*pressable)'/g))
-      markers.add(m[1]!);
-  expect(markers.size).toBeGreaterThan(1);
-  for (const marker of markers)
-    if (!PICTURES.has(marker))
-      expect([marker, surfaceList.includes(`.${marker}`)]).toEqual([marker, true]);
+test('the surfaces are a closed list, and only a role gives the opt-in class', () => {
+  // A selector added to the shared rule is a new role: name it in the table above and here.
+  expect(surfaces).toEqual([
+    '.bl-states',
+    '.bl-li-pressable',
+    '.bl-hover-wash',
+    '.bl-hover-wash-driven',
+    '.bl-composer-suggestion',
+    '.bl-button-plain:not(:has(.bl-image, .bl-avatar, .bl-video))',
+  ]);
+  // `.bl-states` is set by `.interactionStates(true)` and by a table's row with a press alone: a new node or modifier
+  // that sets it is a new role, named here.
+  const setters = readdirSync(src)
+    .filter((f) => f.endsWith('.ts') && !f.includes('.generated.'))
+    .filter((f) => /classList\.(add|toggle)\('bl-states'/.test(readFileSync(join(src, f), 'utf8')))
+    .sort();
+  expect(setters).toEqual(['modifiers.ts', 'table.ts']);
 });
 
 test('the layer has its surface’s own shape: it is the surface’s background, or its fill’s `::before` that inherits its corner', () => {
@@ -214,7 +307,9 @@ test('the layer has its surface’s own shape: it is the surface’s background,
   // No surface rule moves its own corner on a hover or a press: the layer and the surface keep one shape in every state.
   for (const m of nodes.matchAll(/([^{}]*:(?:hover|active)[^{}]*)\{([^}]*)\}/g))
     if (
-      /bl-pressable|bl-li-pressable|bl-hover-wash|bl-link|bl-nav-link|bl-button-plain/.test(m[1]!)
+      /bl-states|bl-pressable|bl-li-pressable|bl-hover-wash|bl-link|bl-nav-link|bl-button-plain/.test(
+        m[1]!,
+      )
     )
       expect([m[1]!.trim().slice(0, 80), /border-radius|corner-shape/.test(m[2]!)]).toEqual([
         m[1]!.trim().slice(0, 80),
@@ -223,10 +318,19 @@ test('the layer has its surface’s own shape: it is the surface’s background,
 });
 
 test('a picture and a tab carry no layer; a surface’s tone is its kind’s, as the original kit drew it', () => {
-  // An avatar's box is square around its disc: a layer there would show square corners, and the picture covers it anyway.
-  expect(surfaceList).toMatch(/\.bl-pressable:not\([^)]*\.bl-avatar/);
-  expect(surfaceList).not.toContain('.bl-tabitem');
-  expect(surfaceList).toMatch(/\.bl-pressable:not\([^)]*\[role="tab"\]/);
+  // A picture, a tab and a plain pressable are no surface (the table above): the list names no such class.
+  for (const name of [
+    '.bl-pressable',
+    '.bl-avatar',
+    '.bl-image',
+    '.bl-tabitem',
+    '.bl-link',
+    '.bl-nav-link',
+  ])
+    expect([
+      name,
+      surfaces.some((s) => s === name || s.startsWith(`${name}:`) || s.startsWith(`${name}[`)),
+    ]).toEqual([name, false]);
   // A list row's hover is its selected fill (`list-style.ts`), a sidebar row's the popover, a plain button its ink at 13%, an
   // engagement action its tone's colour at 13%.
   expect(nodes).toMatch(/\.bl-li-pressable \{ --bl-hover: var\(--bl-li-selected\);/);

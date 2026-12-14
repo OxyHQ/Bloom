@@ -1,6 +1,7 @@
-//! Bloom's interaction states (`docs/interaction-states.mdx`) on the native backends: a press is drawn in the view's corner whatever the
-//! order the corner is written in, and `.interactionStates(false)` reaches the press (Kotlin's `bloomOnPress(states =)`, SwiftUI's
-//! `BloomPressTarget`, right after its press).
+//! Bloom's interaction states (`docs/interaction-states.mdx`) on the native backends: a surface takes the layer by its role, so a view
+//! with only `.onPress` (a logo, a count, a story's ring) draws none and a row asks with `.interactionStates(true)`; the press is drawn
+//! in the view's corner whatever the order the corner is written in, and `.interactionStates(…)` reaches the press (Kotlin's
+//! `bloomOnPress(states =)`, SwiftUI's `BloomPressTarget`, right after its press).
 
 fn package(name: &str, source: &str) -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!("bloom-native-states-{name}-{}", std::process::id()));
@@ -15,7 +16,7 @@ fn package(name: &str, source: &str) -> std::path::PathBuf {
     root
 }
 
-const ROWS: &str = "public struct Rows: View {\n  let open: () -> Unit\n\n  var body: some View {\n    VStack {\n      HStack { Text(\"Who to follow\") }\n        .corner(.lg)\n        .onPress { open() }\n      HStack { Text(\"Clip\") }\n        .interactionStates(false)\n        .onPress { open() }\n        .corner(.sm)\n    }\n  }\n}\n";
+const ROWS: &str = "public struct Rows: View {\n  let open: () -> Unit\n\n  var body: some View {\n    VStack {\n      HStack { Text(\"Who to follow\") }\n        .corner(.lg)\n        .interactionStates(true)\n        .onPress { open() }\n      HStack { Text(\"Clip\") }\n        .interactionStates(false)\n        .onPress { open() }\n        .corner(.sm)\n    }\n  }\n}\n";
 
 #[test]
 fn kotlin_hands_the_press_its_corner_and_its_states() {
@@ -25,7 +26,7 @@ fn kotlin_hands_the_press_its_corner_and_its_states() {
     let _ = std::fs::remove_dir_all(&root);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
-    assert!(text.contains("stateShape = cornerShape(Corner.lg))"), "{text}");
+    assert!(text.contains(", states = true, stateShape = cornerShape(Corner.lg))"), "{text}");
     assert!(text.contains(", states = false, stateShape = cornerShape(Corner.sm))"), "{text}");
     assert!(!text.contains("bloomInteractionStates"), "{text}");
 }
@@ -40,6 +41,9 @@ fn swiftui_puts_the_corner_and_the_states_on_the_press() {
     let view = &files.iter().find(|file| file.text.contains("struct Rows:")).unwrap().text;
     // Each right after its press, where `BloomPressTarget` takes it, whatever the order written.
     let first = view.find(".bloomOnPress").expect("a press");
+    let mut lines = view[first..].lines().map(str::trim);
+    lines.next();
+    assert_eq!(lines.next(), Some(".bloomInteractionStates(true)"), "{view}");
     let corners = view[first..].find(".bloomPressCorners([BloomCornerLayer(.lg)])").expect(view);
     assert!(!view[first..first + corners].contains(".bloomCorner("), "{view}");
     let second = first + 1 + view[first + 1..].find(".bloomOnPress").expect("a second press");
@@ -71,4 +75,39 @@ fn a_tab_takes_no_layer_on_either_backend() {
     let mut lines = view[press..].lines().map(str::trim);
     lines.next();
     assert_eq!(lines.next(), Some(".bloomInteractionStates(false)"), "{view}");
+}
+
+const MARK: &str = "public struct Mark: View {\n  let open: () -> Unit\n\n  var body: some View {\n    HStack { Text(\"Mention\") }\n      .corner(.full)\n      .onPress { open() }\n  }\n}\n";
+
+/// A view with only `.onPress` (the sidebar's mark, a profile's counts, a story's ring) takes no layer on either backend: the compiler
+/// writes no states and each runtime's press draws none unless asked, as React Native's `Pressable` drew nothing of its own.
+#[test]
+fn a_view_with_only_a_press_takes_no_layer() {
+    let root = package("mark-kotlin", MARK);
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("bloomOnPress("), "{text}");
+    assert!(!text.contains("states = true"), "{text}");
+    let root = package("mark-swift", MARK);
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::swift::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{problems:?}");
+    let view = &files.iter().find(|file| file.text.contains("struct Mark:")).unwrap().text;
+    assert!(view.contains(".bloomOnPress"), "{view}");
+    assert!(!view.contains(".bloomInteractionStates(true)"), "{view}");
+    // The runtimes' own default is no layer.
+    let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime");
+    let kotlin =
+        std::fs::read_to_string(runtime.join("android/so/oxy/bloom/ui/Modifiers.kt")).expect("Modifiers.kt");
+    assert!(
+        kotlin.contains("  states: Boolean = false,\n  stateShape: Shape"),
+        "bloomOnPress draws a layer by default"
+    );
+    let swift = std::fs::read_to_string(runtime.join("ios/Sources/BloomUI/Modifiers.swift"))
+        .expect("Modifiers.swift");
+    assert!(swift.contains("  var states = false\n"), "BloomPressTarget draws a layer by default");
 }

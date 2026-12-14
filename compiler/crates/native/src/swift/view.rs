@@ -2106,8 +2106,9 @@ fn is_token_arg(e: &Expr) -> bool {
 }
 
 /// A press on a view of the app's (`.onPress`, the runtime's `BloomPressTarget`) lights it with Bloom's state layer
-/// (`docs/interaction-states.mdx`) in the view's corner, and `.interactionStates(…)` is its own, whatever the order they are written
-/// in: both go right after the press, where the target takes them (a corner, `bloomPressCorners`, as `BloomCornerLayer`s).
+/// (`docs/interaction-states.mdx`) in the view's corner when it asks (`.interactionStates(true)`, a row), and `.interactionStates(…)` is
+/// its own, whatever the order they are written in: both go right after the press, where the target takes them (a corner,
+/// `bloomPressCorners`, as `BloomCornerLayer`s).
 fn press_states(rest: &mut Vec<String>, corner_layers: &[String], indent: usize, no_layer: bool) {
     let is_press = |m: &String| {
         let m = m.trim_start();

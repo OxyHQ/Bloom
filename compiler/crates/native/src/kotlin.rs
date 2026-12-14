@@ -7745,8 +7745,9 @@ impl<'a> Emitter<'a> {
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
             call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
         });
-        // `.interactionStates(false)`: the press draws no state layer (`docs/interaction-states.mdx`); none written is the layer.
-        // A tab (`.role(.tab)`) takes none: its selection is its state.
+        // `.interactionStates(true)`: the press draws the state layer (a row's, `docs/interaction-states.mdx`); none written is no
+        // layer (the runtime's `states = false`), as a view with only `.onPress` is a picture, a count or a mark, not a row.
+        // A tab (`.role(.tab)`) takes none even if it asks: its selection is its state.
         let tab = chain.mods.iter().any(|(name, call)| {
             *name == "role"
                 && matches!(call.args.first().map(|a| &a.value.kind), Some(ExprKind::ImplicitMember(m)) if m.name == "tab")

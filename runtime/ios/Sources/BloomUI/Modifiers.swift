@@ -415,13 +415,14 @@ extension View {
     modifier(RoleBackground(color: color))
   }
 
-  /// `.onPress { … }` on a view that is not a control: a plain press (no haptic) that lights the view with Bloom's state layer
-  /// (`docs/interaction-states.mdx`): the wash under an iPad's pointer, the pressed wash while a finger is down, in the view's corner.
+  /// `.onPress { … }` on a view that is not a control: a plain press (no haptic). With `.interactionStates(true)` (a row) it lights the
+  /// view with Bloom's state layer (`docs/interaction-states.mdx`): the wash under an iPad's pointer, the pressed wash while a finger is
+  /// down, in the view's corner.
   public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> BloomPressTarget<Self> {
     BloomPressTarget(label: self, tap: action, hold: nil)
   }
 
-  /// `.interactionStates(false)` on a view whose press is not Bloom's state layer (a text's, a node's own): nothing to take away.
+  /// `.interactionStates(…)` on a view whose press is not Bloom's state layer (a text's, a node's own): nothing to give or take away.
   public func bloomInteractionStates(_ on: Bool = true) -> some View { self }
 
   /// The corner the compiler hands a press (`BloomPressTarget.bloomPressCorners`); a press of a node's own draws its own shape.
@@ -467,8 +468,10 @@ public struct BloomPressTarget<Label: View>: View {
   let label: Label
   let tap: @MainActor () -> Void
   var hold: (@MainActor () -> Void)?
-  /// The state layer (`docs/interaction-states.mdx`): drawn unless `.interactionStates(false)`, in the view's corner.
-  var states = true
+  /// The state layer (`docs/interaction-states.mdx`): drawn only for a surface whose role takes one (`.interactionStates(true)`: a
+  /// custom row, a sidebar row; a list row's own), in the view's corner. A view with only `.onPress` draws none, as React Native's
+  /// `Pressable` drew nothing of its own.
+  var states = false
   var corners: [BloomCornerLayer] = []
   var double: (@MainActor () -> Void)? = nil
 
@@ -487,7 +490,8 @@ public struct BloomPressTarget<Label: View>: View {
     return target
   }
 
-  /// `.interactionStates(false)`: the press draws no state layer (a media tile that previews itself); the system's focus stays.
+  /// `.interactionStates(true)`: the press draws the state layer (a row); `false`, none, even where a role gives one (a media tile that
+  /// previews itself). The system's focus stays.
   public func bloomInteractionStates(_ on: Bool = true) -> Self {
     var target = self
     target.states = on
