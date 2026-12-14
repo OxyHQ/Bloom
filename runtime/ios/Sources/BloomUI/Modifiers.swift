@@ -232,6 +232,12 @@ extension View {
 
   public func bloomGrow() -> some View { bloomFlex(.one) }
 
+  /// `.basis("64")`, `.basis(.lg)`, `.basis("1/3")`, `.basis(.fit)`: the view's length along its stack's axis before the room left
+  /// is shared (CSS's `flex-basis`), over a flex's own basis; outside a stack, nothing.
+  public func bloomBasis(_ length: Tokens.Length) -> some View {
+    layoutValue(key: FlexBasisKey.self, value: length)
+  }
+
   public func bloomShrink(_ shrink: Tokens.Shrink = .normal) -> some View {
     layoutValue(key: FlexShrinkKey.self, value: shrink.value)
   }

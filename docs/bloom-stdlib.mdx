@@ -1869,7 +1869,7 @@ after a press), and the browser features it may use are the `permissions` (`allo
 written (no `srcdoc`, no inline script or style), so a page whose Content Security Policy lists the provider in
 `frame-src` hosts it. Android draws a `WebView`: JavaScript on (a third party's page needs it), no JavaScript
 interface, no file or content access, no mixed content, and a link to an origin it was not given opens in the
-browser instead. iOS is not written yet.
+browser instead. iOS draws a `WKWebView` with the same rules (runtime/ios BloomUI's `Nodes/WebContent.swift`).
 
 Messages are JSON both ways and are origin-checked both ways. `post(message:)` reaches the page as a `message` event
 whose origin is the app's, sent only to the page's own origin (never `*`); one posted before the page loaded waits
