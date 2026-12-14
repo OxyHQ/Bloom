@@ -1464,8 +1464,10 @@ app that uses this module declares by itself on Android.
 - **Android**: Firebase Cloud Messaging (`com.google.firebase:firebase-messaging`, linked only into an app whose code names this
   module). The app's Firebase config is `bloom.json`'s `app.googleServices` (the `google-services.json` Firebase gives): the build
   writes the client of the app's id (and of `<id>.dev` for a development build) as the resources Firebase starts from. Without the
-  file, or without a client for the id, the app builds and runs the same and `pushToken()` is `none`, so no push reaches it: a
-  release or store build (`bloom build android --release`, `--store`) says so with a warning. A notification that arrives
+  file, or without a client for the id, the app builds and runs the same and `pushToken()` is `none`, so no push reaches it. That
+  is normal for a development build (`<id>.dev`): an app may register no `.dev` client, and its debug builds then take no push,
+  with nothing said. A release (`bloom build android --release`) says so with a warning, and a store release (`--store`, what
+  reaches people) fails. A notification that arrives
   while the app is in front is shown as one that arrives while it is not (FCM's own): in the channel `default`, which the app
   creates under its name, with the adaptive icon's monochrome layer as its small icon. A tap opens the app and hands its data to
   `onOpen`, the one that started the app too: an open that arrives before anything observes waits for the first observer.
