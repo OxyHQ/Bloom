@@ -270,6 +270,19 @@ export function VirtualList<T>(
   let key: ((item: T, index: number) => unknown) | undefined;
   let reached: (() => unknown) | undefined;
   let reachedAt = -1;
+  // `.onEndReached`'s handler as the app gave it (a getter of it when it reads state), and what puts the end's observer in front of the mark again
+  // (`watchEnd`): the next page is asked for when the end is near *and* there is a handler to ask, and either may come second.
+  let endHandler: Value<(() => unknown) | null | undefined>;
+  let rearmEnd: (() => void) | undefined;
+  let endTracked = false;
+  let endReady = false;
+  const settleEnd = () => {
+    const now = typeof $v(endHandler) === 'function';
+    // A page being read (no handler): whatever length it was asked for at, the page that lands may bring no row, and the end is asked about again then.
+    if (!now && endReady) reachedAt = -1;
+    if (now && !endReady) rearmEnd?.();
+    endReady = now;
+  };
   // `.onAwayFromTop { away in … }`: told when the scroller the list is in leaves its top and comes back to it.
   let awayFromTop: ((away: boolean) => unknown) | undefined;
   // `.onAwayFromBottom { away in … }`: told when the list's end leaves the screen and comes back (a conversation's "new messages").
@@ -435,6 +448,8 @@ export function VirtualList<T>(
     // from the very top of the page, where the browser keeps none).
     if (e.dataset.anchor === 'bottom' && e.hasAttribute('data-at-end') && e.isConnected)
       holdListEnd(e);
+    // Rows came or went: the end may be in reach of a list that was too short to leave it (a page of two posts), and no scroll will say so.
+    rearmEnd?.();
   });
   observe.observe(body, { childList: true });
   toggleEmpty();
@@ -456,7 +471,9 @@ export function VirtualList<T>(
   const page = () =>
     (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
   const check = (near?: boolean) => {
-    if (!reached) return;
+    // No handler to ask now (a feed's next page is none while a read is in flight): nothing is asked for, and nothing is marked as asked, so
+    // the handler that comes back asks for this length (`rearmEnd`).
+    if (!reached || !untrack(() => $v(endHandler))) return;
     const count = untrack(list).length;
     const box = scroller() ?? page();
     const reaching = near ?? box.scrollHeight - box.scrollTop - box.clientHeight <= END_REACH;
@@ -489,14 +506,27 @@ export function VirtualList<T>(
         const onScroll = () => check();
         target.addEventListener('scroll', onScroll, { passive: true });
         queueMicrotask(() => check());
-        return () => target.removeEventListener('scroll', onScroll);
+        rearmEnd = () => queueMicrotask(() => check());
+        return () => {
+          rearmEnd = undefined;
+          target.removeEventListener('scroll', onScroll);
+        };
       }
       const end = new IntersectionObserver(([entry]) => entry && check(entry.isIntersecting), {
         root,
         rootMargin: `0px 0px ${END_REACH}px 0px`,
       });
       end.observe(mark);
-      return () => end.disconnect();
+      // An observer says what the mark's place is when it starts observing it and again whenever it changes, never in between: a mark that stays in
+      // reach (a list too short to leave it) is told once, when there may be no handler yet. Observing it again is told its place now.
+      rearmEnd = () => {
+        end.unobserve(mark);
+        end.observe(mark);
+      };
+      return () => {
+        rearmEnd = undefined;
+        end.disconnect();
+      };
     });
   // `.onAwayFromTop`: the scroller the list is in (the window, a Deck's panel, a pane) is away from its top once it has moved more than a point from
   // it, as a reader who has scrolled down is reading (Mention's Deck columns hold their updates then). It reads the scroller's offset on each of its
@@ -575,8 +605,15 @@ export function VirtualList<T>(
     estimatedItemSize: (v: Value<number>) => e.style.setProperty('--bl-vlist-item', `${$v(v)}px`),
     onEndReached: (action: (() => unknown) | null | undefined) => {
       const first = reached === undefined;
+      endHandler = action;
       reached = callback(action);
       if (first) watchEnd();
+      // A handler that comes back (the next page was being read, and is none until it lands) is asked of the end again, whichever length was
+      // asked for before: the page that landed may have brought no row, and the end is still in reach.
+      if (!endTracked) {
+        endTracked = true;
+        effect(settleEnd);
+      } else untrack(settleEnd);
     },
     onAwayFromTop: (action: ((away: boolean) => unknown) | null | undefined) => {
       const first = awayFromTop === undefined;
