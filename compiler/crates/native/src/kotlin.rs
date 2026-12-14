@@ -241,6 +241,7 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
                 &scoped
             };
             let mut e = Emitter::new(decls, file);
+            e.type_packages = type_packages.iter().map(|(t, p)| (t.to_string(), p.clone())).collect();
             e.scoped_program = scoped_program;
             e.island = island;
             e.island_target = !program.islands.is_empty();
@@ -490,6 +491,11 @@ struct Emitter<'a> {
     /// The labels of the function being emitted that are not its parameters' names (`collections filed:`): Kotlin's
     /// parameter takes the label, so a field of that name is written `this.collections` there.
     shadowing_labels: HashSet<String>,
+    /// The case classes of the enum being emitted (`Message` of `case message(Message)`): inside its `sealed interface` each
+    /// hides the program's type of its name, so that type is written by its package there (`bloom.app.mail.Message`).
+    case_classes: HashSet<String>,
+    /// Each app type's Kotlin package, by the one module that declares it (a name two modules declare is not here).
+    type_packages: HashMap<String, String>,
     /// In a class's `init`, which assigns its `let` fields: Kotlin sees an assignment only outside a lambda.
     in_class_init: bool,
     /// The closure about to be emitted is a binding's value (`let add = { tag in … }`): its
@@ -1368,6 +1374,8 @@ impl<'a> Emitter<'a> {
             optional_view_fn: false,
             binding_closure: false,
             shadowing_labels: HashSet::new(),
+            case_classes: HashSet::new(),
+            type_packages: HashMap::new(),
             in_class_init: false,
             annotate_closure: None,
             closure_arity: None,
@@ -1386,6 +1394,23 @@ impl<'a> Emitter<'a> {
         match self.nest.last() {
             Some(outer) => format!("{outer}.{ty}"),
             None => ty.to_string(),
+        }
+    }
+
+    /// `name`, a type of the program that a case class of the enum being emitted hides (`case message(Message)`), written by
+    /// its package so that it names the type: this file's, or the one module's that declares it ([`Emitter::type_packages`]). A name the program does not
+    /// declare (the standard library's, the runtime's) is left as it is: [`case_class`] keeps those apart with a `_`.
+    fn outside_case_classes(&self, name: &str) -> String {
+        let Some(def) = self.file.checked.defs.iter().find(|d| d.name == name) else {
+            return name.to_string();
+        };
+        match &def.origin {
+            bloom_lang::backend::Origin::Local => format!("{}.{name}", self.package),
+            bloom_lang::backend::Origin::Bloom { .. } => match self.type_packages.get(name) {
+                Some(package) => format!("{package}.{name}"),
+                None => name.to_string(),
+            },
+            _ => name.to_string(),
         }
     }
 
@@ -2720,6 +2745,7 @@ impl<'a> Emitter<'a> {
                     {
                         return "Any".into();
                     }
+                    other if self.case_classes.contains(other) => self.outside_case_classes(other),
                     other => other.to_string(),
                 };
                 // `Page` in `Paged<T>`'s members (a nested type capturing `T`): `Page<T>`.
@@ -3478,6 +3504,10 @@ impl<'a> Emitter<'a> {
         };
         let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
         let _ = writeln!(out, "@Immutable\n{vis}sealed interface {name}{declared}{supers} {{");
+        let saved_cases = std::mem::replace(
+            &mut self.case_classes,
+            e.variants.iter().map(|v| case_class(&v.name.name)).collect(),
+        );
         for v in &e.variants {
             let class = case_class(&v.name.name);
             // `Routable`: the case's path, its name then its values (`/post/42`), as the router's
@@ -3605,6 +3635,7 @@ impl<'a> Emitter<'a> {
         let saved = std::mem::replace(&mut self.unsafe_variance, names.clone());
         let body = self.class_body(name, &members, 1);
         self.unsafe_variance = saved;
+        self.case_classes = saved_cases;
         if self.routable(name) && names.is_empty() {
             out.push('\n');
             out.push_str(&self.route_table(e));
@@ -13795,11 +13826,48 @@ impl<'a> Emitter<'a> {
                 format!("({held} ?: {other})")
             }
             ExprKind::Name(_) | ExprKind::Field(..) => self.expr(e),
+            // `quote.map { q in Text(q) }`: the optional's value drawn, as the lambda that draws it, or none.
+            _ if let Some((base, closure)) = self.optional_mapped_to_view(e) => {
+                let b = wrap_postfix(&self.expr(base));
+                let param = closure.params.first().map(|q| kw(&q.name.name)).unwrap_or_else(|| "it".into());
+                self.scopes.push("other");
+                let drawn = self.view_block(&closure.body, 2, None);
+                self.scopes.pop();
+                format!("{b}?.let {{ {param} -> @Composable {{\n{drawn}  }} }}")
+            }
             _ => {
                 let drawn = self.view_stmt(e, 1, None);
                 format!("(@Composable {{\n{drawn}}})")
             }
         }
+    }
+
+    /// `x.map { v in … }` of an optional whose closure draws a view (a `View?`): the optional and the closure.
+    fn optional_mapped_to_view<'e>(&self, e: &'e Expr) -> Option<(&'e Expr, &'e Closure)> {
+        let ExprKind::Call(call) = &e.kind else { return None };
+        let ExprKind::Field(base, method) = &call.callee.kind else { return None };
+        if method.name != "map"
+            || !matches!(self.ty_of(e), Some(Ty::Option(inner)) if matches!(inner.as_ref(), Ty::View(_)))
+        {
+            return None;
+        }
+        if !matches!(
+            self.file.checked.calls.get(&e.id),
+            Some(bloom_lang::backend::CallRes::Method { recv: bloom_lang::backend::Recv::Option, .. })
+        ) {
+            return None;
+        }
+        let closure = match (call.trailing.as_deref(), call.args.as_slice()) {
+            (Some(c), []) => c,
+            (None, [a])
+                if a.label.is_none()
+                    && let ExprKind::Closure(c) = &a.value.kind =>
+            {
+                c
+            }
+            _ => return None,
+        };
+        (closure.params.len() <= 1).then_some((base.as_ref(), closure))
     }
 
     /// A closure that draws a view: `{ post -> PostRow(…) }`.
@@ -13961,13 +14029,14 @@ impl<'a> Emitter<'a> {
                 && matches!(self.ty_of(&a.value), Some(Ty::View(_)));
             // A view chosen by a condition or held with a fallback (`context ?? RightBar(…)`, `signedIn ? none : banner`) for a
             // view prop: each branch the lambda that draws it, or none.
+            // An optional mapped to a view (`trimmed: quote.map { q in Text(q) }`) for a view prop: the lambda that draws it, or none.
             let chosen_view = !a.spread
                 && matches!(target, Some(Ty::View(_)))
                     | matches!(target, Some(Ty::Option(inner)) if matches!(inner.as_ref(), Ty::View(_)))
-                && matches!(
+                && (matches!(
                     a.value.kind,
                     ExprKind::Ternary(..) | ExprKind::Binary(BinaryOp::Default, ..) | ExprKind::Paren(_)
-                );
+                ) || self.optional_mapped_to_view(&a.value).is_some());
             let value = if chosen_view {
                 self.view_value(&a.value)
             } else if built_view {
@@ -14758,6 +14827,10 @@ impl<'a> Emitter<'a> {
             // A member named `field`: in a getter or a setter Kotlin's `field` is the property's own backing field.
             ExprKind::Name(n) if n == "field" && self.class_fields.contains(n) && !self.is_local(e) => {
                 "this.field".to_string()
+            }
+            // A type a case class of the enum being emitted hides (`Message(id:)` in a member of `case message(Message)`'s enum).
+            ExprKind::Name(n) if self.case_classes.contains(n.as_str()) && !self.is_local(e) => {
+                self.outside_case_classes(n)
             }
             ExprKind::Name(n) => kw(&n.replace('$', "p")),
             ExprKind::ImplicitMember(name) => self.implicit(e, name),
@@ -15913,7 +15986,13 @@ impl<'a> Emitter<'a> {
                 }
                 let mut args = self.call_args(n, call);
                 args.extend(self.witness_args(_e.id));
-                format!("{}({})", kw(n), args.join(", "))
+                // A struct a case class of the enum being emitted hides (`Message(id:)` beside `case message(Message)`).
+                let callee = if self.case_classes.contains(n) {
+                    self.outside_case_classes(n)
+                } else {
+                    kw(n).to_string()
+                };
+                format!("{callee}({})", args.join(", "))
             }
             ExprKind::Field(_, method)
                 if let Some(bloom_lang::backend::FieldRes::Static(name)) =

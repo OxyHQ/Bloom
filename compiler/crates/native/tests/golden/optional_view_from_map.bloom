@@ -1,0 +1,23 @@
+// A view prop that may be absent (`View?`) given an optional mapped to a view (`quote.map { q in Text(q) }`): the view drawn when
+// the optional holds a value, none otherwise.
+public struct Card: View {
+  public let title: String
+  public var footer: View? = none
+
+  public var body: some View {
+    VStack(spacing: "sm") {
+      Text(title)
+      if let footer {
+        footer
+      }
+    }
+  }
+}
+
+public struct Quoted: View {
+  public let quote: String?
+
+  public var body: some View {
+    Card(title: "Message", footer: quote.map { q in Text(q).foregroundStyle(.secondary) })
+  }
+}

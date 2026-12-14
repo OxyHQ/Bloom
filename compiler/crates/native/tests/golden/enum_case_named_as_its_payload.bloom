@@ -1,0 +1,42 @@
+// A case named as the type it carries (`case message(Message)`): Kotlin's case class `Message` sits inside the sealed interface, so
+// the payload's type is written so that it names the struct, never the case class itself.
+public struct Message: Equatable {
+  public let id: String
+}
+
+public struct Unreadable: Equatable {
+  public let id: String
+}
+
+public enum Entry: Equatable, Identifiable {
+  case message(Message)
+  case unreadable(Unreadable, Int)
+
+  public var id: String {
+    switch self {
+    case let .message(m): return m.id
+    case let .unreadable(row, index): return "\(row.id)-\(index)"
+    }
+  }
+
+  /// The message this entry reads, or a placeholder: the struct, never the case.
+  public var message: Message {
+    switch self {
+    case let .message(m): return m
+    case .unreadable: return Message(id: "")
+    }
+  }
+
+  public static func first(_ id: String) -> Entry { .message(Message(id: id)) }
+}
+
+public func entries(_ messages: [Message]) -> [Entry] {
+  messages.map { m in Entry.message(m) }
+}
+
+public func firstMessage(_ entries: [Entry]) -> Message? {
+  for entry in entries {
+    if case let .message(m) = entry { return m }
+  }
+  return none
+}
