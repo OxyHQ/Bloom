@@ -103,20 +103,28 @@ public struct MailRow: View {
   func subjectLine() -> View {
     let unread = data.unread
     if data.snippet != none || data.draft {
-      Text(
-        Text(data.subject),
+      let rest: Color = unread ? .secondaryText : .tertiaryText
+      if data.draft {
         Text(
-          Text(" · "),
-          data.draft ? Text("\(strings.draft) ").foregroundStyle(.error) : Text(""),
-          Text(data.snippet ?? ""),
+          Text(data.subject),
+          Text(" · ").weight(.regular).foregroundStyle(rest),
+          Text("\(strings.draft) ").weight(.regular).foregroundStyle(.error),
+          Text(data.snippet ?? "").weight(.regular).foregroundStyle(rest),
         )
-        .weight(.regular)
-        .foregroundStyle(unread ? .secondaryText : .tertiaryText),
-      )
-      .font(.caption1)
-      .weight(unread ? .semibold : .regular)
-      .foregroundStyle(unread ? .foreground : .secondaryText)
-      .lines(1)
+        .font(.caption1)
+        .weight(unread ? .semibold : .regular)
+        .foregroundStyle(unread ? .foreground : .secondaryText)
+        .lines(1)
+      } else {
+        Text(
+          Text(data.subject),
+          Text(" · \(data.snippet ?? "")").weight(.regular).foregroundStyle(rest),
+        )
+        .font(.caption1)
+        .weight(unread ? .semibold : .regular)
+        .foregroundStyle(unread ? .foreground : .secondaryText)
+        .lines(1)
+      }
     } else {
       Text(data.subject)
         .font(.caption1)
