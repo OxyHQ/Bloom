@@ -35,9 +35,14 @@ import UIKit
 @Observable
 public final class VideoPlayer {
   public let url: BloomURL
-  public var isMuted: Bool = false { didSet { engine.muted(isSilent) } }
+  public var isMuted: Bool = false { didSet { engine.muted(silentNow) } }
   /// Silent when it says so or when the app's audio session is muted (`AudioSession`, ADR 0017).
   public var isSilent: Bool { isMuted || AudioSession.shared.isMuted }
+  /// Started by `.autoplay()` as its view came on screen (a feed's preview), not by the reader or the app: beside a kept player playing
+  /// with its sound (the shell's dock) it plays silent and takes nothing from it (Android's `MediaSound`, the DOM's `videoSilentBeside`).
+  @ObservationIgnored var preview = false
+  /// Whether its AVPlayer plays silent: of its own (`isSilent`), or as a preview beside a kept player playing with its sound.
+  var silentNow: Bool { isSilent || (preview && !isKeptAlive && BloomKeptVideos.sounding(except: self)) }
   public var loops: Bool = false
   public internal(set) var currentTime: Double = 0
   public internal(set) var duration: Double = 0
@@ -90,6 +95,17 @@ public final class VideoPlayer {
   /// Starts or resumes playing (from the start when it is at its end), pausing the player that played before. A kept player
   /// (`keepAlive(true)`) is never that one: it plays on, and is told it was superseded when this one starts with its sound.
   public func play() {
+    preview = false
+    start()
+  }
+
+  /// `.autoplay()` starts it as its view comes on screen: a preview, silent beside a kept player playing with its sound.
+  func autoplay() {
+    if !isPlaying { preview = true }
+    start()
+  }
+
+  private func start() {
     BloomVideoLifecycle.starting(self)
     BloomKeptVideos.starting(self)
     if let other = Self.current, other !== self, !other.isKeptAlive, !(isKeptAlive && isSilent) { other.pause() }
@@ -97,6 +113,7 @@ public final class VideoPlayer {
     played = true
     if duration > 0 && currentTime >= duration - 0.25 { seek(to: 0) }
     isPlaying = true
+    engine.muted(silentNow)
     engine.play(rate: rate)
   }
 
@@ -126,6 +143,8 @@ public final class VideoPlayer {
   /// feed's muted preview, does not). `keepAlive(false)` makes it an ordinary player again.
   public func keepAlive(_ on: Bool, onSuperseded: @escaping () -> Void = {}) {
     if on {
+      // Kept, it is the reader's playback, whatever started it.
+      preview = false
       BloomKeptVideos.entries[ObjectIdentifier(self)] = BloomKeptVideos.Entry(player: self, superseded: onSuperseded)
       BloomKeptVideos.listen()
       if Self.current === self { Self.current = nil }
@@ -175,7 +194,7 @@ enum BloomVideoLifecycle {
     }
     let back = paused.compactMap(\.player)
     paused = []
-    for player in back where !player.isPlaying && !player.held && player.isSilent && player.autoplayShown { player.play() }
+    for player in back where !player.isPlaying && !player.held && player.isSilent && player.autoplayShown { player.autoplay() }
   }
 }
 
@@ -196,8 +215,16 @@ enum BloomKeptVideos {
   /// `player` starting: unless it is kept itself or silent (`.muted()`, a feed's preview, or the session muted), the kept players
   /// that are playing are told they are superseded (Android's `VideoPool.supersede`, the DOM's `claimSound`).
   static func starting(_ player: VideoPlayer) {
-    if isKept(player) || player.isSilent { return }
+    if isKept(player) || player.silentNow { return }
     supersede(except: player)
+  }
+
+  /// Whether a kept player other than `player` plays with its sound now: a preview beside it plays silent.
+  static func sounding(except player: VideoPlayer) -> Bool {
+    entries.values.contains { entry in
+      guard let other = entry.player, other !== player else { return false }
+      return other.isPlaying && !other.isSilent
+    }
   }
 
   /// The kept players playing, but `player`, are told another source holds the sound.
@@ -211,7 +238,7 @@ enum BloomKeptVideos {
   /// The app's sound turned on (`AudioSession`): a video playing with its sound now holds it, and a kept one playing beside it
   /// yields (Android's `VideoPool.soundOn`).
   static func soundOn() {
-    guard let playing = VideoPlayer.current, playing.isPlaying, !isKept(playing), !playing.isSilent else { return }
+    guard let playing = VideoPlayer.current, playing.isPlaying, !isKept(playing), !playing.silentNow else { return }
     supersede(except: playing)
   }
 
@@ -242,11 +269,11 @@ final class VideoEngine {
     if let av { return av }
     guard let url = URL(string: player.source) else { return nil }
     let av = AVPlayer(url: url)
-    av.isMuted = player.isSilent
+    av.isMuted = player.silentNow
     self.av = av
     // The app's sound turned on or off by any video's button: this one follows.
     sessionObserver = NotificationCenter.default.addObserver(forName: AudioSession.changed, object: nil, queue: .main) { [weak self] _ in
-      MainActor.assumeIsolated { self?.av?.isMuted = self?.player.isSilent ?? true }
+      MainActor.assumeIsolated { self?.av?.isMuted = self?.player.silentNow ?? true }
     }
     observe(av)
     return av
@@ -955,7 +982,7 @@ private struct VideoSurface: View {
     .clipped()
     .onAppear {
       player.autoplayShown = autoplay
-      if autoplay && videoAutoplaysOnAppear(player) { player.play() }
+      if autoplay && videoAutoplaysOnAppear(player) { player.autoplay() }
     }
     .onDisappear {
       player.autoplayShown = false

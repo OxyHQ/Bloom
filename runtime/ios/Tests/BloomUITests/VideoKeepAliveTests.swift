@@ -112,4 +112,28 @@ import Testing
     BloomKeptVideos.soundOn()
     #expect(superseded == 1)
   }
+
+  @Test func theDockPlaysOnAsAFeedVideoAutoplaysIntoView() {
+    guard !AudioSession.shared.isMuted else { return }
+    let dock = player("dock"), feed = player("feed")
+    defer { reset(dock, feed) }
+    var superseded = 0
+    // The reader watched a video with its sound and went elsewhere: the dock keeps it, playing.
+    dock.play()
+    dock.keepAlive(true, onSuperseded: { superseded += 1 })
+    // A feed video with its sound comes into view and autoplays (`.autoplay()`): silent beside the dock, which plays on.
+    feed.autoplay()
+    #expect(feed.isPlaying)
+    #expect(feed.silentNow, "a preview takes no sound from the dock")
+    #expect(dock.isPlaying)
+    #expect(!dock.silentNow)
+    #expect(superseded == 0, "a feed's preview never closes the dock")
+    // The app's sound turned on again: still the dock's.
+    BloomKeptVideos.soundOn()
+    #expect(superseded == 0)
+    // The reader taps the feed video: theirs now, with its sound, and the dock is told.
+    feed.play()
+    #expect(!feed.silentNow)
+    #expect(superseded == 1)
+  }
 }

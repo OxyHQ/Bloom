@@ -362,6 +362,11 @@ interface Lease {
   priming: (() => void) | null;
   /** A card's preview (`.hoverPreview`): its playlist plays its lightest rendition. */
   lightest: boolean;
+  /**
+   * Started by `.autoplay()` as its view came on screen (a feed's preview), not by the reader or the app: it never takes the sound from a
+   * kept player that plays (the shell's dock), so it plays silent beside it and never supersedes it (`videoSilentBeside`).
+   */
+  preview: boolean;
 }
 
 const leases = new WeakMap<object, Lease>();
@@ -471,6 +476,7 @@ export function videoAttach(model: VideoModel, url?: string): void {
     played: false,
     priming: null,
     lightest: false,
+    preview: false,
   });
 }
 
@@ -487,6 +493,8 @@ export function videoKeep(
 ): void {
   const lease = leaseOf(model);
   lease.kept = on;
+  // Kept, it is the reader's playback, whatever started it.
+  if (on) lease.preview = false;
   lease.superseded = on ? (superseded ?? null) : null;
   lease.player?.element.toggleAttribute(VIDEO_KEPT, on);
   if (!on) trim();
@@ -517,7 +525,7 @@ function failed(lease: Lease, player: PooledPlayer): void {
     detach(lease);
     lease.failedOver = true;
     acquire(lease);
-    if (wants) videoPlay(lease.model);
+    if (wants) videoPlay(lease.model, lease.preview);
     return;
   }
   player.element.dispatchEvent(new Event(VIDEO_FAILED));
@@ -558,12 +566,25 @@ export function videoSilent(model: VideoModel): boolean {
   return model.isMuted || audioMuted();
 }
 
+/** Whether a kept player other than `lease` plays with its sound now (the shell's dock, the reader's own playback). */
+const keptSounds = (lease: Lease): boolean =>
+  decoding.some((l) => l !== lease && l.kept && l.wantsPlay && !videoSilent(l.model));
+
+/**
+ * Whether the lease plays silent: as its model and the session say, and, started by autoplay (`preview`), while a kept player plays with its
+ * sound. The reader's playback has the sound: a feed's video coming on screen plays beside the dock, muted, and never closes it; only a video
+ * the reader or the app starts (`play()`) takes the sound, and the dock with it.
+ */
+function videoSilentBeside(lease: Lease): boolean {
+  return videoSilent(lease.model) || (lease.preview && keptSounds(lease));
+}
+
 /**
  * The lease's player sounds as the session and the model say; one that sounds while it plays holds the session, and the one that held it
  * before yields: a kept player (the shell's dock) is told it was superseded, any other pauses.
  */
 function applySound(lease: Lease, player: PooledPlayer): void {
-  const silent = videoSilent(lease.model);
+  const silent = videoSilentBeside(lease);
   // A player putting its first frame on screen ahead of its page is never heard (`prime`).
   player.muted = silent || lease.priming !== null;
   if (silent) releaseAudio(lease);
@@ -631,7 +652,7 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
     },
     lease.lightest,
   );
-  player.muted = videoSilent(model);
+  player.muted = videoSilentBeside(lease);
   player.loop = model.loops;
   player.element.toggleAttribute(VIDEO_KEPT, lease.kept);
   // A covered screen tells a kept element before it hides it: where it was is where the hand-over to the dock starts.
@@ -702,7 +723,7 @@ function followPage(): void {
     pausedHidden.clear();
     for (const lease of back) {
       const autoplays = [...lease.autoplayers].some((wouldStart) => wouldStart());
-      if (!lease.wantsPlay && autoplays && videoSilent(lease.model)) videoPlay(lease.model);
+      if (!lease.wantsPlay && autoplays && videoSilent(lease.model)) videoPlay(lease.model, true);
     }
   });
 }
@@ -752,17 +773,24 @@ function prime(lease: Lease, player: PooledPlayer): void {
   void Promise.resolve(player.play()).catch(() => end());
 }
 
-export function videoPlay(model: VideoModel): void {
+/**
+ * Plays the model, taking a decoder. `preview`: started by `.autoplay()` as its view came on screen, not by the reader or the app: beside a
+ * kept player playing with its sound it plays silent and takes nothing from it (`videoSilentBeside`); a later `videoPlay` without it is the
+ * reader's (a tap, the controls) and takes the sound.
+ */
+export function videoPlay(model: VideoModel, preview = false): void {
   followPage();
   const lease = leaseOf(model);
   lease.wantsPlay = true;
   lease.played = true;
+  lease.preview = preview;
   // A warm player that was putting its first frame on screen plays on from there.
   lease.priming?.();
   const player = acquire(lease);
+  player.muted = videoSilentBeside(lease);
   // Started with its sound, it holds the app's audio session: the source that held it yields (a kept player is superseded; a muted loop,
   // a feed's preview, takes nothing).
-  if (!videoSilent(model)) claimSound(lease);
+  if (!videoSilentBeside(lease)) claimSound(lease);
   // A browser may refuse a sound it was not asked for (its autoplay policy, a `NotAllowedError`): the session plays everything muted until
   // the next gesture on the page (`audioRefused`), the controls offer the sound back, and this one starts muted; refused even muted, it
   // stays paused, and says so. A source that fails is the pool's (`failed`).
@@ -1429,10 +1457,11 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
                 if (held || (kept && lease?.played && !lease.wantsPlay)) continue;
                 // A kept player already playing plays on; any other starts once the page's first load is done, never before (its file would
                 // compete with the first screen's), and not on its own when the reader saves data (`media-first-paint.ts`).
-                if (lease?.wantsPlay) videoPlay(model);
+                if (lease?.wantsPlay) videoPlay(model, lease.preview);
                 else if (!savesData()) {
                   void afterFirstLoad().then(() => {
-                    if (autoplaying && onScreen && !held && observer === watching) videoPlay(model);
+                    if (autoplaying && onScreen && !held && observer === watching)
+                      videoPlay(model, true);
                   });
                 }
               } else if (!kept) videoPause(model);
