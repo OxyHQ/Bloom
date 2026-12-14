@@ -139,23 +139,62 @@ enum QRCodeCoreImage {
 /// A `QRCode` drawn as square modules, `moduleSize` points each, black on white whatever the theme (scan reliability over
 /// theming, as Bloom's view says), with a quiet zone of four modules around it: `(size + 8) × moduleSize` square. The dark
 /// modules are filled without antialiasing, so their edges stay crisp at any size.
+/// How a `QRCodeView` draws its modules (QRCode.bloom's `QRStyle`).
+public enum QRStyle: Sendable, Hashable {
+  /// Square modules, black on white whatever the theme, with a quiet zone of four modules.
+  case plate
+  /// Round dots and rounded finder squares in the theme's text colour on `fill`, with a quiet zone of one module.
+  case dots
+}
+
+/// QRCode.bloom's `QRCodeView`: a `QRCode` drawn as rows of modules, `moduleSize` points each, in `style`. `plate` (the default) is black
+/// squares on white with a quiet zone of four modules (`(size + 8) * moduleSize` wide); `dots` is the theme's round dots on `fill` with a
+/// quiet zone of one module (`(size + 2) * moduleSize` wide), each dot a tenth of a module from the next, and the three finders rounded
+/// rings around rounded squares, their corners the tokens QRCode.bloom picks (`qrFinderCorner`).
 public struct QRCodeView: View {
   public let code: QRCode
   public var moduleSize: Double = 4
+  public var style: QRStyle = .plate
+  /// What `dots` is drawn on, and the ring inside each finder: the surface the code is on by default. `plate` is always white.
+  public var fill: BloomColor = BloomColor(.surfaceFill)
 
-  public init(code: QRCode, moduleSize: Double = 4) {
+  public init(code: QRCode, moduleSize: Double = 4, style: QRStyle = .plate, fill: BloomColor = BloomColor(.surfaceFill)) {
     self.code = code
     self.moduleSize = moduleSize
+    self.style = style
+    self.fill = fill
   }
 
   /// The view's side in points.
-  static func side(_ code: QRCode, moduleSize: Double) -> Double { Double(code.size + 8) * moduleSize }
+  static func side(_ code: QRCode, moduleSize: Double, style: QRStyle = .plate) -> Double {
+    Double(code.size + (style == .dots ? 2 : 8)) * moduleSize
+  }
+
+  /// QRCode.bloom's `qrFinderCorner`: a finder's corner token for a radius.
+  static func finderCorner(_ radius: Double) -> Double {
+    let token: Tokens.Corner = radius < 3 ? .xxs : radius < 6 ? .xs : radius < 10 ? .sm : radius < 14 ? .md : radius < 18 ? .lg : .xl
+    return token.value ?? 0
+  }
+
+  /// Whether the module is part of a finder (the 7 × 7 squares at three corners), which `dots` draws whole.
+  static func inFinder(_ code: QRCode, row: Int, column: Int) -> Bool {
+    let far = code.size - 7
+    return (row < 7 && column < 7) || (row < 7 && column >= far) || (row >= far && column < 7)
+  }
 
   public var body: some View {
-    let side = CGFloat(Self.side(code, moduleSize: moduleSize))
+    let side = CGFloat(Self.side(code, moduleSize: moduleSize, style: style))
+    if style == .dots {
+      dotsBody(side: side)
+    } else {
+      plateBody(side: side)
+    }
+  }
+
+  private func plateBody(side: CGFloat) -> some View {
     let runs = code.darkRuns
     let modulesAcross = CGFloat(code.size + 8)
-    Canvas(opaque: true) { context, size in
+    return Canvas(opaque: true) { context, size in
       context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
       let module = size.width / modulesAcross
       var dark = Path()
@@ -167,6 +206,38 @@ public struct QRCodeView: View {
       context.fill(dark, with: .color(.black), style: FillStyle(antialiased: false))
     }
     .frame(width: side, height: side)
+  }
+
+  private func dotsBody(side: CGFloat) -> some View {
+    let code = code
+    let m = CGFloat(moduleSize)
+    let gap = m * 0.1
+    let outer = CGFloat(Self.finderCorner(moduleSize * 2.2))
+    let middle = CGFloat(Self.finderCorner(moduleSize * 1.4))
+    let inner = CGFloat(Self.finderCorner(moduleSize * 0.8))
+    return Canvas { context, _ in
+      var ink = Path()
+      for row in 0..<code.size {
+        for column in 0..<code.size where code.isDark(row: row, column: column) && !Self.inFinder(code, row: row, column: column) {
+          ink.addEllipse(in: CGRect(x: CGFloat(column + 1) * m + gap / 2, y: CGFloat(row + 1) * m + gap / 2, width: m - gap, height: m - gap))
+        }
+      }
+      // Each finder: a ring (the outer square less the one inside it, `fill` showing through) and the square in its middle.
+      var rings = Path()
+      for (row, column) in [(0, 0), (0, code.size - 7), (code.size - 7, 0)] {
+        let x = CGFloat(column + 1) * m + gap / 2
+        let y = CGFloat(row + 1) * m + gap / 2
+        let ring = CGRect(x: x, y: y, width: 7 * m - gap, height: 7 * m - gap)
+        rings.addRoundedRect(in: ring, cornerSize: CGSize(width: outer, height: outer))
+        rings.addRoundedRect(in: ring.insetBy(dx: m, dy: m), cornerSize: CGSize(width: middle, height: middle))
+        ink.addRoundedRect(in: ring.insetBy(dx: 2 * m, dy: 2 * m), cornerSize: CGSize(width: inner, height: inner))
+      }
+      context.fill(rings, with: .foreground, style: FillStyle(eoFill: true))
+      context.fill(ink, with: .foreground)
+    }
+    .frame(width: side, height: side)
+    .bloomForeground(BloomColor(.foreground))
+    .bloomBackground(fill)
   }
 }
 
