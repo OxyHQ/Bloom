@@ -1250,6 +1250,9 @@ fun TopToolbar(
   val foot = if (pushed) m.pushedFoot else 0.dp
   val scroll = stack
   val density = LocalDensity.current
+  // The sheet's grabber, when this toolbar is its screen's in a sheet ([SheetGrabberSlot]): the first row of its band, in flow.
+  val grabber = LocalToolbarGrabber.current
+  val grabberRoom = grabber?.strip ?: 0.dp
   // Over media (`.tone(.onImage)`): whether a video of the screen covers the line of the row's foot, and the toolbar's own look (1) or the glyphs alone (0).
   val rowFoot = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
   val overMedia by remember(tone, scroll, density) {
@@ -1319,9 +1322,12 @@ fun TopToolbar(
     // The view across the row, as it is: the bar's room is what it measures (told to the screen, whose content starts below it).
     val room = LocalTopToolbarContentHeight.current
     androidx.compose.runtime.DisposableEffect(room) { onDispose { room?.value = 0.dp } }
-    Box(
-      modifier.fillMaxWidth().onSizeChanged { size -> room?.value = with(density) { size.height.toDp() } },
-    ) { titleView?.invoke() }
+    Column(
+      modifier.fillMaxWidth().onSizeChanged { size -> room?.value = with(density) { (size.height.toDp() - grabberRoom).coerceAtLeast(0.dp) } },
+    ) {
+      if (grabber != null) SheetGrabber(onPress = grabber.onPress)
+      titleView?.invoke()
+    }
     return
   }
   val progressive = floating && edge == ScrollEdge.auto
@@ -1349,7 +1355,7 @@ fun TopToolbar(
     // bar and the cutout, to the toolbar's foot (its band under its controls, and its accessory's), where the content starts, with
     // no tail past it, as the web's spans its row (12 above and below its controls). Its ramp is `min(48, this box)`. It ended at
     // the controls' foot, so the ramp ran through the title row and a title over a scrolled page was half veiled, unreadable.
-    val edgeBox = status + lift + m.topToolbarBand + foot + accessoryExtra
+    val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + accessoryExtra
     Box(
       Modifier.fillMaxWidth().layout { measurable, constraints ->
         val up = status.roundToPx()
@@ -1393,6 +1399,8 @@ fun TopToolbar(
   }
   FloatingRegion {
     Column(Modifier.fillMaxWidth()) {
+      // A sheet's grabber is the band's first row: the toolbar's row under it, the edge and fill from its top ([SheetGrabberSlot]).
+      if (grabber != null) SheetGrabber(onPress = grabber.onPress)
       CompositionLocalProvider(LocalTopToolbarControls provides true) {
         // A centred title is the middle slot of three: the sides weigh the same and the title takes its own size (at most the width less what the
         // sides keep), so it is at the centre of the row whatever the sides hold. Nothing is measured and handed back: the row only distributes.
@@ -2208,7 +2216,17 @@ private fun ScreenChromeLayers(
   val accessoryBand = remember { androidx.compose.runtime.mutableIntStateOf(0) }
   // A stacked title (a conversation's portrait over the name) tells the height it measures, in px.
   val titleBand = remember { androidx.compose.runtime.mutableIntStateOf(0) }
-  val top = if (topToolbar != null) outer.top + statusTop + (if (contentBand.value > 0.dp) contentBand.value else band) else outer.top
+  // In a sheet, the screen's top toolbar takes the sheet's grabber as the first row of its band (the grabber is the first member of the screen's
+  // top chrome stack, ADR 0020): one chrome from the grabber's top to the toolbar's foot, one fill and one edge, the edge's fade at the foot and
+  // never under the grabber. The sheet's own strip gives way in the same frame ([SheetGrabberSlot]); a screen with no toolbar leaves it to the sheet.
+  val sheetGrabber = LocalSheetGrabber.current
+  val toolbarGrabber = if (inSheet && sheetGrabber != null && drawnTopToolbar != null) sheetGrabber else null
+  if (toolbarGrabber != null) {
+    androidx.compose.runtime.SideEffect { toolbarGrabber.taken = true }
+    androidx.compose.runtime.DisposableEffect(toolbarGrabber) { onDispose { toolbarGrabber.taken = false } }
+  }
+  val grabberRoom = toolbarGrabber?.strip ?: 0.dp
+  val top = if (topToolbar != null) outer.top + statusTop + grabberRoom + (if (contentBand.value > 0.dp) contentBand.value else band) else outer.top
   // What the toolbar keeps below its band (its stacked title past the row, its accessory), in px: written as the toolbar is measured, which
   // the screen's layout does before it measures the content, and read by the content as it is laid out, so its first row rests under them
   // in its first frame. Under an overlaid toolbar the content rises under all of it, so it keeps none.
@@ -2305,6 +2323,8 @@ private fun ScreenChromeLayers(
       LocalScreenBackdrop provides null,
       LocalContentBackdrop provides backdrop,
       LocalChromeStack provides scroll,
+      // A screen within this one never takes the sheet's grabber again.
+      LocalSheetGrabber provides (if (toolbarGrabber != null) null else sheetGrabber),
       // The screen's content is shown in it until a tab narrows it ([TabContent]).
       LocalStackShown provides StackShownInScreen,
     ) {
@@ -2317,7 +2337,7 @@ private fun ScreenChromeLayers(
         ContentGlassHost(backdrop, Modifier.matchParentSize())
       }
     }
-    CompositionLocalProvider(LocalChromeStack provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand, LocalTopToolbarAccessoryHeight provides accessoryBand, LocalTopToolbarTitleHeight provides titleBand) {
+    CompositionLocalProvider(LocalToolbarGrabber provides toolbarGrabber, LocalChromeStack provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand, LocalTopToolbarAccessoryHeight provides accessoryBand, LocalTopToolbarTitleHeight provides titleBand) {
       // In a slot of its own, measured before the content: what it measures (a stacked title, an accessory) is the content's room.
       if (drawnTopToolbar != null && (behindStatus || padsSafeArea)) {
         Box(Modifier.layoutId(TopToolbarSlot).windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { drawnTopToolbar() }

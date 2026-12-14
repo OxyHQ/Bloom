@@ -12,3 +12,6 @@ approved: "the owner, 2026-12-14 (ADR 0020): one top chrome stack per screen, th
   screen, so the toolbar no longer stays transparent over the posts of the tab in front. Home's strip folded by its `Collapsible` leaves the
   toolbar transparent at the top and showing its edge when scrolled, never the opaque fill. A pull drawn by the toolbar's own view
   (`onPull`) grows the toolbar's band, and the list's content moves down with it.
+- Android: in a sheet that holds a screen with its own top toolbar, the sheet's grabber is the first row of the toolbar's band. The grabber,
+  the toolbar's row and the rows stuck under it have one fill and one edge, and the edge's fade starts at the chrome's foot, not under the
+  grabber. A sheet with no toolbar keeps the grabber as its own first row.
