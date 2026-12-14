@@ -106,7 +106,8 @@ public struct ThreadHead: View {
       }
       VStack(alignment: .center, spacing: .none) {
         avatar
-        if continues { ThreadLine(cap: true).padding(.top, metrics.lineGap) }
+        // The line takes the column's room under the avatar (its gap is its padding, so the padded line is what grows).
+        if continues { ThreadLine(cap: true).padding(.top, metrics.lineGap).grow() }
       }
       .frame(width: metrics.avatar)
       .padding(.top, metrics.top)
