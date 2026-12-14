@@ -14,6 +14,15 @@ public enum Scale {
   public static let avatarDefaultSize: Tokens.AvatarSize = .xl
 }
 
+/// An engagement action's motions (`Action`'s `.popOnActivate()` and `.rollCount()`, `spec.motion`): each its seconds and its curve's
+/// control points, as the web's `--motion-pop` and `--motion-roll`; the pop dips to `spec.scales.scale.dip` and swells to `swell`.
+public enum EngagementMotion {
+  public static let pop: (duration: Double, curve: (Double, Double, Double, Double)) = (0.3, (0.16, 1, 0.3, 1))
+  public static let roll: (duration: Double, curve: (Double, Double, Double, Double)) = (0.4, (0.16, 1, 0.3, 1))
+  public static let dip: CGFloat = 0.7
+  public static let swell: CGFloat = 1.2
+}
+
 /// A screensaver's numbers (`spec.screensaver`, `docs/screensaver.mdx`): the seconds without input before the app's host draws it
 /// when the app says none, and `.burnInDrift()`'s path, the points a view moves from its place and the seconds of one loop.
 public enum ScreensaverSpec {

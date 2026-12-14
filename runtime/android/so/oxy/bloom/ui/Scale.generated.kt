@@ -163,6 +163,18 @@ object StateMotion {
 }
 
 /**
+ * An engagement action's motions (`Action`'s `.popOnActivate()` and `.rollCount()`, `spec.motion`): the glyph's pop as a press turns it
+ * on (`pop`) and its count's roll (`roll`), as the web's `--motion-pop` and `--motion-roll`; the pop dips to `spec.scales.scale.dip`
+ * and swells to `swell`.
+ */
+object EngagementMotion {
+  val pop: TweenSpec<Float> = tween(300, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+  val roll: TweenSpec<Float> = tween(400, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+  const val dip: Float = 0.7f
+  const val swell: Float = 1.2f
+}
+
+/**
  * A screensaver's numbers (`spec.screensaver`, `docs/screensaver.mdx`): the seconds without input before the app's host draws it
  * when the app says none, and `.burnInDrift()`'s path, the points a view moves from its place and the seconds of one loop.
  */

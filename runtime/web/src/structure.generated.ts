@@ -1794,13 +1794,13 @@ html:not(.bl-bounded,#root.bl-bounded) .bl-suggestion-deck[data-has-items]:not(.
 .bl-action-count[hidden]{display:none}
 .bl-action-on .bl-action-count{font-weight:600}
 .bl-action-pop .bl-action-glyph{position:relative}
-@media(prefers-reduced-motion:no-preference){.bl-action-pop .bl-action-glyph .bl-icon{animation:bl-action-pop 300ms cubic-bezier(0.16,1,0.3,1)}.bl-action-pop .bl-action-glyph::after{content:"";position:absolute;inset:0;border:2px solid currentColor;border-radius:9999px;opacity:0;pointer-events:none;animation:bl-action-ring 300ms cubic-bezier(0.16,1,0.3,1)}}
+@media(prefers-reduced-motion:no-preference){.bl-action-pop .bl-action-glyph .bl-icon{animation:bl-action-pop var(--motion-pop)}.bl-action-pop .bl-action-glyph::after{content:"";position:absolute;inset:0;border:2px solid currentColor;border-radius:9999px;opacity:0;pointer-events:none;animation:bl-action-ring var(--motion-pop)}}
 @keyframes bl-action-pop{0%{transform:scale(1);animation-timing-function:cubic-bezier(0.455,0.03,0.515,0.955)}10%{transform:scale(0.7)}40%{transform:scale(1.2)}100%{transform:scale(1)}}
 @keyframes bl-action-ring{0%{opacity:0.6;transform:scale(0.4)}100%{opacity:0;transform:scale(1.6)}}
 .bl-action-rolling{position:relative}
 .bl-action-roll-out{position:absolute;inset-block-start:0;inset-inline-start:0}
-.bl-action-roll-in{animation:bl-action-roll-in 400ms cubic-bezier(0.16,1,0.3,1) both}
-.bl-action-roll-out{white-space:nowrap;animation:bl-action-roll-out 400ms cubic-bezier(0.16,1,0.3,1) both}
+.bl-action-roll-in{animation:bl-action-roll-in var(--motion-roll) both}
+.bl-action-roll-out{white-space:nowrap;animation:bl-action-roll-out var(--motion-roll) both}
 .bl-action-roll-down>.bl-action-roll-in{animation-name:bl-action-roll-in-down}
 .bl-action-roll-down>.bl-action-roll-out{animation-name:bl-action-roll-out-down}
 @keyframes bl-action-roll-in{from{opacity:0;transform:translateY(10px)}}

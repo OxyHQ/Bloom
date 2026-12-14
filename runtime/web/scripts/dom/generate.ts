@@ -706,6 +706,22 @@ ${['fade', 'press']
 }
 
 /**
+ * An engagement action's motions (\`Action\`'s \`.popOnActivate()\` and \`.rollCount()\`, \`spec.motion\`): the glyph's pop as a press turns it
+ * on (\`pop\`) and its count's roll (\`roll\`), as the web's \`--motion-pop\` and \`--motion-roll\`; the pop dips to \`spec.scales.scale.dip\`
+ * and swells to \`swell\`.
+ */
+object EngagementMotion {
+${['pop', 'roll']
+  .map(
+    (name) =>
+      `  val ${name}: TweenSpec<Float> = tween(${spec.motion[name].duration}, easing = CubicBezierEasing(${spec.easing[spec.motion[name].easing].map((n) => `${n}f`).join(', ')}))`,
+  )
+  .join('\n')}
+  const val dip: Float = ${spec.scales.scale.dip}f
+  const val swell: Float = ${spec.scales.scale.swell}f
+}
+
+/**
  * A screensaver's numbers (\`spec.screensaver\`, \`docs/screensaver.mdx\`): the seconds without input before the app's host draws it
  * when the app says none, and \`.burnInDrift()\`'s path, the points a view moves from its place and the seconds of one loop.
  */
@@ -729,6 +745,19 @@ public enum Scale {
   }
   /// An Avatar with no \`.size\` (\`spec.nodes.avatar.defaults.size\`): the web's and Android's are the same rung.
   public static let avatarDefaultSize: Tokens.AvatarSize = .${avatarDefault}
+}
+
+/// An engagement action's motions (\`Action\`'s \`.popOnActivate()\` and \`.rollCount()\`, \`spec.motion\`): each its seconds and its curve's
+/// control points, as the web's \`--motion-pop\` and \`--motion-roll\`; the pop dips to \`spec.scales.scale.dip\` and swells to \`swell\`.
+public enum EngagementMotion {
+${['pop', 'roll']
+  .map(
+    (name) =>
+      `  public static let ${name}: (duration: Double, curve: (Double, Double, Double, Double)) = (${spec.motion[name].duration / 1000}, (${spec.easing[spec.motion[name].easing].join(', ')}))`,
+  )
+  .join('\n')}
+  public static let dip: CGFloat = ${spec.scales.scale.dip}
+  public static let swell: CGFloat = ${spec.scales.scale.swell}
 }
 
 /// A screensaver's numbers (\`spec.screensaver\`, \`docs/screensaver.mdx\`): the seconds without input before the app's host draws it
@@ -765,7 +794,8 @@ const pageRules = [
   // A pressable view's states (`docs/interaction-states.mdx`): the wash under a pointer, `spec.glass.washPressed` while it is pressed, each
   // eased in on its motion (`spec.motion.fade`, `spec.motion.press`).
   `:root,[data-bloom-scope],[data-bloom-scheme]{--wash-pressed:color-mix(in srgb, var(--foreground) ${spec.glass.washPressed * 100}%, transparent)}`,
-  `:root{--motion-fade:${motionCss('fade')};--motion-press:${motionCss('press')}}`,
+  // An engagement action's pop and its count's roll (`actions.ts`, `nodes.css`): `spec.motion.pop` and `spec.motion.roll`.
+  `:root{--motion-fade:${motionCss('fade')};--motion-press:${motionCss('press')};--motion-pop:${motionCss('pop')};--motion-roll:${motionCss('roll')}}`,
   minify(readFileSync(join(out, 'page.css'), 'utf8')),
   componentRules(),
 ].join('\n');

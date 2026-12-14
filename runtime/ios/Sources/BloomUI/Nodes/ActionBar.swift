@@ -141,6 +141,7 @@ public struct Action: View {
   @Environment(\.bloomPalette) private var palette
   @Environment(\.bloomCountFormat) private var format
   @Environment(\.bloomEngagementLook) private var look
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// The pop's progress (1 at rest): it plays when a press turns the action on (`.popOnActivate()`).
   @State private var pop = 1.0
   @State private var pressedOn = false
@@ -169,7 +170,7 @@ public struct Action: View {
         SwiftUI.Text(verbatim: format?(number) ?? Self.compact(number))
           .font(.custom(BloomTextStyle.interPostScriptName, size: look.countSize).weight(isActive ? .semibold : .regular).monospacedDigit())
           .contentTransition(.numericText(countsDown: (pressedCount ?? number) > number))
-          .animation(rolls && pressedCount != nil && pressedCount != number ? .timingCurve(0.16, 1, 0.3, 1, duration: 0.4) : nil, value: number)
+          .animation(rolls && pressedCount != nil && pressedCount != number && !reduceMotion ? Self.timing(EngagementMotion.roll) : nil, value: number)
       }
     }
     .foregroundStyle(ink)
@@ -188,18 +189,28 @@ public struct Action: View {
         DispatchQueue.main.async { pressedCount = nil }
       }
       .onChange(of: isActive) { on in
-        // The pop: a press that turned it on (not props arriving on).
-        if pops && on && pressedOn {
+        // The pop: a press that turned it on (not props arriving on: a liked post's first frame, a refetch), on `EngagementMotion.pop`,
+        // never under Reduce Motion. Turned off (an unlike, or a like the server refused and the write rolled back), the glyph is at rest.
+        if pops && on && pressedOn && !reduceMotion {
           var t = Transaction()
           t.disablesAnimations = true
           withTransaction(t) { pop = 0 }
-          withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.3)) { pop = 1 }
+          withAnimation(Self.timing(EngagementMotion.pop)) { pop = 1 }
+        } else if pop < 1 {
+          var t = Transaction()
+          t.disablesAnimations = true
+          withTransaction(t) { pop = 1 }
         }
         pressedOn = false
       }
       .contentShape(Rectangle().inset(by: -8))
       .accessibilityLabel(label)
       .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+  }
+
+  /// One of `EngagementMotion`'s motions as SwiftUI's timing curve.
+  static func timing(_ motion: (duration: Double, curve: (Double, Double, Double, Double))) -> Animation {
+    .timingCurve(motion.curve.0, motion.curve.1, motion.curve.2, motion.curve.3, duration: motion.duration)
   }
 
   /// Below 1000 as an integer; above, compact with at most one decimal (`formatCompactNumber`).
@@ -246,14 +257,20 @@ struct PopEffect: ViewModifier, Animatable {
     set { t = newValue }
   }
 
+  /// `EngagementMotion`'s dip and swell (0.7, 1.2).
+  static let dip = Double(EngagementMotion.dip)
+  static let swell = Double(EngagementMotion.swell)
+
   static func scale(_ t: Double) -> Double {
+    let dip = Self.dip
+    let swell = Self.swell
     if t < 0.1 {
       let u = t / 0.1
       let eased = u < 0.5 ? 2 * u * u : 1 - pow(-2 * u + 2, 2) / 2
-      return 1 - 0.3 * eased
+      return 1 - (1 - dip) * eased
     }
-    if t < 0.4 { return 0.7 + 0.5 * ((t - 0.1) / 0.3) }
-    return 1.2 - 0.2 * ((t - 0.4) / 0.6)
+    if t < 0.4 { return dip + (swell - dip) * ((t - 0.1) / 0.3) }
+    return swell - (swell - 1) * ((t - 0.4) / 0.6)
   }
 
   func body(content: Content) -> some View {
