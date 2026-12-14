@@ -397,3 +397,28 @@ test('search is the one Button, round on the glass, in the companion slot beside
   expect(bar.querySelectorAll('[role="tab"]')).toHaveLength(2);
   bar.remove();
 });
+
+test('an empty accessory takes no room: every rule that lays the row out holds only while it has a view', () => {
+  // Production's phone bar (mention.org, Bloom #2066): the dock's accessory rule outweighed `.bl-bottom-accessory:empty`, so the empty
+  // row (a whole line's basis) squeezed the island to 0 and the tabs off the window's edge. jsdom has no layout; the stylesheet holds it.
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .map(
+      ([, selector, body]) => [selector!.replace(/\/\*[\s\S]*?\*\//g, '').trim(), body!] as const,
+    )
+    .filter(
+      ([selector]) =>
+        /\.bl-bottom-accessory(?![\w-])(?!\s*>)/.test(selector) && !selector.includes('::'),
+    );
+  expect(rules.length).toBeGreaterThan(0);
+  for (const [selector, body] of rules) {
+    if (!/(^|;)\s*(display|flex)\s*:/.test(body)) continue;
+    if (/display:\s*none/.test(body)) continue;
+    expect(selector).toMatch(/\.bl-bottom-accessory:not\(:empty\)/);
+  }
+  const bar = BottomBar(barTab('Home', 'home', 'M0 0'));
+  expect(bar.querySelector('.bl-bottom-accessory')?.childNodes.length ?? 0).toBe(0);
+});

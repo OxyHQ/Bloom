@@ -2196,7 +2196,9 @@
   flex-wrap: wrap;
   row-gap: 8px;
 }
-.bl-bottom-dock > .bl-bottom-accessory {
+/* Only while it holds a view: an empty one (no `.accessory`) is no row and takes no room. Without `:not(:empty)` this rule outweighed
+   `.bl-bottom-accessory:empty` (the same weight, later), and the empty row, a whole line's basis, squeezed the island to nothing. */
+.bl-bottom-dock > .bl-bottom-accessory:not(:empty) {
   box-sizing: border-box;
   display: flex;
   align-items: center;
