@@ -1,5 +1,5 @@
 //! A screen's bottom toolbar mode on the DOM (`docs/toolbar-contract.md` §10): `.bottomToolbar(mode)` takes the standard library's
-//! `BottomToolbarMode` (`.tabs`, `.overlay`, `.hidden`, `.search(…)`, `.reply(…)` and its builders), and `.bottomToolbar(view, options)`
+//! `BottomToolbarMode` (`.tabs`, `.docked`, `.hidden`, `.search(…)`, `.reply(…)` and its builders), and `.bottomToolbar(view, options)`
 //! stays the screen's own bar in the tabs' place.
 
 use std::path::{Path, PathBuf};
@@ -73,7 +73,7 @@ fn the_tabs_modes_and_a_choice_of_modes_are_modes() {
     let source = r#"public struct Explore: View {
   @State var query: String = ""
   @State var searching: Bool = false
-  let mode: BottomToolbarMode = .overlay
+  let mode: BottomToolbarMode = .docked
 
   var body: some View {
     VStack {
@@ -81,7 +81,7 @@ fn the_tabs_modes_and_a_choice_of_modes_are_modes() {
       Text("b").bottomToolbar(.hidden.sending(false))
       Text("c").bottomToolbar(searching ? .search("Search", text: query, onText: { q in query = q }) : .tabs)
       Text("d").bottomToolbar(mode)
-      Text("e").bottomToolbar(BottomToolbarMode.overlay)
+      Text("e").bottomToolbar(BottomToolbarMode.docked)
     }
   }
 }

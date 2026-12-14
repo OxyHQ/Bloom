@@ -8,6 +8,7 @@ import so.oxy.bloom.ui.face
 import so.oxy.bloom.ui.faceIn
 import so.oxy.bloom.ui.faceOut
 import so.oxy.bloom.ui.hiddenSlide
+import so.oxy.bloom.ui.islandFolded
 import so.oxy.bloom.ui.pillCorner
 import so.oxy.bloom.ui.pillHeight
 import so.oxy.bloom.ui.pillWidth
@@ -42,7 +43,8 @@ fun main() {
   same("a screen that says nothing (a tab's page, a post's detail pushed over it)", resolve(), tabs)
   same("a full-screen route", resolve(hidden), hidden)
   same("a screen that asks for a reply", resolve(BottomToolbarKind.reply), BottomToolbarKind.reply)
-  same("a reel", resolve(BottomToolbarKind.overlay), BottomToolbarKind.overlay)
+  same("a reel", resolve(BottomToolbarKind.docked), BottomToolbarKind.docked)
+  same("a screen's own bar takes the docked tabs' place", resolve(BottomToolbarKind.docked, ownBar = true), hidden)
   same("a full-screen presentation over a reply", resolve(BottomToolbarKind.reply, presentations = 1), hidden)
   same("a sheet of the stack in front", resolve(BottomToolbarKind.tabs, sheet = true), hidden)
   same("a sheet of the stack that says nothing", resolve(sheet = true), hidden)
@@ -51,8 +53,15 @@ fun main() {
   same("a closed search", resolve(BottomToolbarKind.search, searchClosed = true), tabs)
   same("an open search", resolve(BottomToolbarKind.search), BottomToolbarKind.search)
 
-  // The faces: `.overlay` is the tabs' island, `.hidden` has none of its own.
-  same("overlay's face", BottomToolbarKind.overlay.face(), IslandFace.tabs)
+  // The faces: `.docked` is the tabs' island, `.hidden` has none of its own.
+  same("docked's face", BottomToolbarKind.docked.face(), IslandFace.tabs)
+
+  // The fold: the page scrolled down folds the tabs in `.tabs` alone; docked they stay open, so the page above them never changes size.
+  same("tabs fold", islandFolded(folded = true, bare = false, face = IslandFace.tabs, kind = tabs), true)
+  same("docked tabs never fold", islandFolded(folded = true, bare = false, face = IslandFace.tabs, kind = BottomToolbarKind.docked), false)
+  same("the bare bar never folds", islandFolded(folded = true, bare = true, face = IslandFace.tabs, kind = tabs), false)
+  same("a field is open", islandFolded(folded = true, bare = false, face = IslandFace.reply, kind = BottomToolbarKind.reply), false)
+  same("hiding keeps the fold it leaves with", islandFolded(folded = true, bare = false, face = IslandFace.tabs, kind = hidden), true)
   same("hidden's face", BottomToolbarKind.hidden.face(), null)
 
   // The reply's parts (focused, words, avatar, actions, expand, send).

@@ -38,13 +38,11 @@ fn a_mode_is_asked_of_the_stacks_toolbar_not_drawn_as_a_bar_of_the_screen() {
          VStack { Text(\"Post\") }\n      \
          .bottomToolbar(BottomToolbarMode.reply(\"Reply\", text: draft, onText: { w in draft = w }).onSubmit { _ in draft = \"\" })\n  }\n}\n\
          public struct Reel: View {\n  let immersive: Bool\n  var body: some View {\n    \
-         Text(\"Reel\").bottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.overlay)\n  }\n}\n",
+         Text(\"Reel\").bottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.docked)\n  }\n}\n",
     );
     assert!(text.contains(".bloomBottomToolbar(BottomToolbarMode.reply(\"Reply\", text: draft"), "{text}");
     assert!(
-        text.contains(
-            ".bloomBottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.overlay)"
-        ),
+        text.contains(".bloomBottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.docked)"),
         "{text}"
     );
     assert!(!text.contains("bloomScreenBottomToolbar"), "a mode drawn as the screen's own bar:\n{text}");
@@ -174,4 +172,17 @@ fn the_stdlib_mode_has_its_swift_twin() {
     ] {
         assert!(navigation.contains(expected), "Bloom/Navigation.swift lacks `{expected}`");
     }
+}
+
+/// `.stepsAsideForFullScreen()` (an `AppShell` corner): BloomUI's modifier, which reads the stack's channel (`BloomFullScreenChannel`).
+#[test]
+fn a_shells_layer_steps_aside_for_a_full_screen_route() {
+    let text = emit(
+        "corner",
+        "public struct Corner: View {\n  var body: some View {\n    Text(\"Scan to get the app\").stepsAsideForFullScreen()\n  }\n}\n",
+    );
+    assert!(text.contains(".bloomStepsAsideForFullScreen()"), "{text}");
+    let modes = runtime("BloomUI/Nodes/BottomToolbarModes.swift");
+    assert!(modes.contains("public func bloomStepsAsideForFullScreen() -> some View"));
+    assert!(modes.contains("BloomFullScreenChannel.shared.asksNone = now"));
 }

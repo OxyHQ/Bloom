@@ -29,6 +29,7 @@ import so.oxy.bloom.ui.BottomToolbarHost
 import so.oxy.bloom.ui.BottomToolbarInset
 import so.oxy.bloom.ui.BottomToolbarKind
 import so.oxy.bloom.ui.BottomToolbarMode
+import so.oxy.bloom.ui.BottomToolbarMode__docked
 import so.oxy.bloom.ui.BottomToolbarMode__hidden
 import so.oxy.bloom.ui.BottomToolbarMode__reply
 import so.oxy.bloom.ui.BottomToolbarMode__search
@@ -43,7 +44,7 @@ import so.oxy.bloom.ui.pageFoot
 
 /**
  * The app's one bottom toolbar on Compose (the toolbar contract §10): it morphs between the modes the screen in front asks for and is never
- * mounted again; the reply composer shows its parts as its state asks; the live inset follows the fold while a reel's page (`.overlay`)
+ * mounted again; the reply composer shows its parts as its state asks; the live inset follows the fold while a reel's page (`.docked`)
  * keeps its room; a full-screen presentation hides it. Animations are off on Robolectric's clock only as far as `waitForIdle` lets them
  * finish: every check is read once the toolbar is idle.
  */
@@ -108,20 +109,30 @@ class BottomToolbarModesTest {
     compose.onNodeWithContentDescription("Send").assertDoesNotExist()
   }
 
-  /** Folding the tabs moves the live inset (a list's foot follows it); a reel's page (`.overlay`) keeps the resting room whatever the fold. */
-  @Test fun overlayKeepsItsRoomAsTheTabsFold() {
+  /**
+   * Folding the tabs moves the live inset (a list's foot follows it); docked (`.docked`, a reel) they never fold while the screen is in
+   * front, so the page is the room above the resting bar and a scroll that would fold the tabs never changes it.
+   */
+  @Test fun dockedTabsNeverFoldAndThePageKeepsTheRoomAboveThem() {
     var folded by mutableStateOf(false)
+    var mode by mutableStateOf(BottomToolbarMode__docked)
     val inset = BottomToolbarInset()
-    show { FloatingBottomBar(items, selected = 0, onSelect = {}, mode = BottomToolbarMode__tabs, folded = folded, inset = inset) }
+    show { FloatingBottomBar(items, selected = 0, onSelect = {}, mode = mode, folded = folded, inset = inset) }
     val density = Density(RuntimeEnvironment.getApplication())
-    val open = px(inset)
-    val reel = ScreenToolbarRequest().apply { claim(this, BottomToolbarMode(BottomToolbarKind.overlay), ownBar = false, keepsTabs = false) }
-    val rest = open
-    assertEquals(rest, pageFoot(inset, reel, density, rest))
+    val rest = px(inset)
+    assertTrue("the docked tabs take no room", rest > 0)
+    assertEquals(rest, pageFoot(inset, density))
     folded = true
     compose.waitForIdle()
-    assertTrue("the live inset did not follow the fold ($open, then ${px(inset)})", px(inset) < open)
-    assertEquals("a reel's page changed size as the tabs folded", rest, pageFoot(inset, reel, density, rest))
+    assertEquals("a reel's page changed size as the page scrolled", rest, pageFoot(inset, density))
+    // In `.tabs` the same scroll folds them and the page follows.
+    mode = BottomToolbarMode__tabs
+    compose.waitForIdle()
+    assertTrue("the tabs did not fold (${px(inset)} of $rest)", px(inset) < rest)
+    // Docked again: open at once.
+    mode = BottomToolbarMode__docked
+    compose.waitForIdle()
+    assertEquals(rest, px(inset))
   }
 
   /** A full-screen presentation hides the toolbar (its inset nothing once it has slid away) and gives it back as it closes. */

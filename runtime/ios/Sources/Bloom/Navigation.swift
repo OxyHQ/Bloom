@@ -190,7 +190,7 @@ public struct DestinationAvatar: Equatable, Hashable, Sendable {
 /// What a screen asks of the app's bottom toolbar (`docs/toolbar-contract.md` §10): the tabs, none, the tabs over a full-bleed page, a
 /// search field or a reply composer on the island.
 public enum BottomToolbarKind: Sendable, Equatable, Hashable {
-  case tabs, hidden, overlay, search, reply
+  case tabs, hidden, docked, search, reply
 }
 
 /// One of a reply composer's actions at rest (Gallery, GIF): a Bloom icon name, its name for assistive technology and its press.
@@ -251,8 +251,8 @@ public struct BottomToolbarMode {
   public static var tabs: BottomToolbarMode { BottomToolbarMode(kind: .tabs) }
   /// No toolbar.
   public static var hidden: BottomToolbarMode { BottomToolbarMode(kind: .hidden) }
-  /// The tabs over a full-bleed page.
-  public static var overlay: BottomToolbarMode { BottomToolbarMode(kind: .overlay) }
+  /// The tabs, never folding while the screen is in front; the page is the room above them (a reel).
+  public static var docked: BottomToolbarMode { BottomToolbarMode(kind: .docked) }
   /// The island as a search field.
   public static func search(_ prompt: String, text: String, onText: @escaping @MainActor (String) -> Void) -> BottomToolbarMode {
     BottomToolbarMode(kind: .search, prompt: prompt, text: text, onText: onText)

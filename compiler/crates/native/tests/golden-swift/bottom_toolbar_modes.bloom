@@ -29,7 +29,7 @@ public struct ReelScreen: View {
   let immersive: Bool
 
   var body: some View {
-    Text("Reel").bottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.overlay)
+    Text("Reel").bottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.docked)
   }
 }
 

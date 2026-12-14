@@ -8,7 +8,7 @@ import type { BloomElement } from './nodes';
 import { $r, $signal, $v, effect, onCleanup, untrack, type Getter, type Value } from './reactive';
 
 /** The island's modes (the standard library's `BottomToolbarKind`). */
-export type BottomToolbarKind = 'tabs' | 'hidden' | 'overlay' | 'search' | 'reply';
+export type BottomToolbarKind = 'tabs' | 'hidden' | 'docked' | 'search' | 'reply';
 
 /** One of a reply composer's actions at rest (`BottomToolbarAction`): a Bloom icon name, its name and its press. */
 export interface BottomToolbarActionValue {
@@ -60,7 +60,7 @@ export function declaresHidden(mode: BottomToolbarModeValue | undefined): boolea
  * Where a screen's declarations go (`.bottomToolbar(mode)`, a screen's own bar): the stack gives each screen its own, in its environment
  * (`environmentValues.bottomToolbarSlot`); outside any stack they are the app's. They merge, as SwiftUI's preference and Android's claims
  * do: the mode is the last declaration still drawn that declares one, whatever bars of its own the screen's views draw around it (an app's
- * foot bar around every screen, Mention's), and a bar of its own takes the tabs' place under it (`.tabs`, `.overlay`) unless every such bar
+ * foot bar around every screen, Mention's), and a bar of its own takes the tabs' place under it (`.tabs`, `.docked`) unless every such bar
  * keeps them; with no mode declared, the bars alone say it. A view that leaves (a branch drawn again) takes its declaration with it.
  */
 export interface ToolbarSlot {
@@ -117,7 +117,7 @@ export function toolbarSlot(): ToolbarSlot {
           if (asked.kind === 'hidden') takesTabs = true;
         } else mode = asked;
       }
-      if (mode && !(takesTabs && (mode.kind === 'tabs' || mode.kind === 'overlay'))) return mode;
+      if (mode && !(takesTabs && (mode.kind === 'tabs' || mode.kind === 'docked'))) return mode;
       if (bars === 0) return undefined;
       return takesTabs ? OWN_BAR : OWN_BAR_OVER_TABS;
     }),
@@ -242,7 +242,7 @@ export function declareToolbarMode(
 }
 
 /**
- * `.bottomToolbar(mode)`: what the screen asks of the app's one bottom toolbar (`BottomToolbarMode`: `.tabs`, `.overlay`, `.hidden`,
+ * `.bottomToolbar(mode)`: what the screen asks of the app's one bottom toolbar (`BottomToolbarMode`: `.tabs`, `.docked`, `.hidden`,
  * `.search(…)`, `.reply(…)`). The view is drawn as it is; the toolbar of the shell morphs to the mode while the screen is in front.
  */
 export function m$bottomToolbarMode(
@@ -254,5 +254,22 @@ export function m$bottomToolbarMode(
     $r(() => $v(mode) ?? undefined),
     e,
   );
+  return e;
+}
+
+/**
+ * `.stepsAsideForFullScreen()`: a shell's own layer over the page (BloomUI's `AppShell` corner) steps aside with the app's bottom toolbar
+ * while the screen in front of the app declares `.hidden` (a full-screen route) or a full-screen presentation is up, as a shell's footer
+ * (`scope: "panel"`) does (`data-full-screen-aside`, `nodes.css`: out of sight, of reach and of the layout). No app keeps a list of
+ * full-screen routes for it.
+ */
+export function m$stepsAsideForFullScreen(node: Node): BloomElement {
+  const e = element(node);
+  effect(() => {
+    e.toggleAttribute(
+      'data-full-screen-aside',
+      fullScreenPresented() || declaresHidden(frontToolbarMode()),
+    );
+  });
   return e;
 }

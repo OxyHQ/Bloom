@@ -629,7 +629,8 @@ fun FloatingBottomBar(
     val motion = BottomToolbarMotionSpec
     val dpSpec: androidx.compose.animation.core.AnimationSpec<Dp> = if (instant) androidx.compose.animation.core.snap() else tween(motion.durationMillis, easing = motion.easing)
     val floatSpec: androidx.compose.animation.core.AnimationSpec<Float> = if (instant) androidx.compose.animation.core.snap() else BarFold.MOTION
-    val away = folded && !bare && face == IslandFace.tabs
+    // `.docked` never folds while its screen is in front: the page is the room above the resting bar.
+    val away = islandFolded(folded, bare, face, kind)
     val fold by androidx.compose.animation.core.animateFloatAsState(if (away) 1f else 0f, floatSpec, label = "bar fold")
     val hide = androidx.compose.animation.core.animateFloatAsState(if (hidden) 1f else 0f, floatSpec, label = "bar hide")
     // The faces' crossfade on the bar's motion: the one leaving out over 120 ms, the one coming in over 180 after 70.

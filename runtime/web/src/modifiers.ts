@@ -2017,9 +2017,8 @@ export function m$overlay(
 /**
  * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
  * page's `env(safe-area-inset-*)`, which is 0 where the page has none. `.safeAreaPadding(.bottom, .content)`, the content's safe area: at
- * the foot, the device's or the room the app's bottom toolbar keeps over a full-bleed page (`--bl-content-foot`, `bottom-bar.ts`: the
- * tabs' resting room under `.overlay`), whichever is larger, so a reel's caption and actions stand clear of the floating tabs; the page's
- * own size never changes for it.
+ * the foot nothing while the app's bottom toolbar takes its room there (`.tabs`, `.docked`: the page already ends at the bar's top edge,
+ * over the device's safe area; `--bl-content-foot`, `bottom-bar.ts`), else the device's, so a reel's caption is never padded twice.
  */
 export function m$safeAreaPadding<N extends Node>(
   node: N,
@@ -2040,7 +2039,7 @@ export function m$safeAreaPadding<N extends Node>(
     for (const s of sides) {
       const inset =
         content && s === 'bottom'
-          ? 'max(env(safe-area-inset-bottom, 0px), var(--bl-content-foot, 0px))'
+          ? 'var(--bl-content-foot, env(safe-area-inset-bottom, 0px))'
           : `env(safe-area-inset-${s}, 0px)`;
       e.style.setProperty(
         `padding-${s}`,

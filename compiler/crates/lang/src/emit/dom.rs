@@ -818,6 +818,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A screensaver's helpers (`screensaver.ts`, docs/screensaver.mdx): the screen kept on while the view is drawn, and its drift.
     "keepAwake",
     "burnInDrift",
+    // A shell's own layer (an `AppShell` corner) steps aside for a full-screen route (`bottom-toolbar-mode.ts`, toolbar contract §10).
+    "stepsAsideForFullScreen",
     // Whether the view is on screen past a share of it (`geometry.ts`, an `IntersectionObserver`).
     "onVisible",
     // What the view does, in a tooltip and its description (`help.ts`).
@@ -3797,6 +3799,7 @@ mod tests {
             "screensaver.ts",
             "help.ts",
             "bottom-bar.ts",
+            "bottom-toolbar-mode.ts",
         ]
         .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {

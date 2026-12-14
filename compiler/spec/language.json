@@ -2048,6 +2048,7 @@
     "onFocusChange": ["value"],
     "keepAwake": ["value?"],
     "burnInDrift": [],
+    "stepsAsideForFullScreen": [],
     "keyboardShortcut": [
       "value",
       "shortcutFlag?",
@@ -2671,6 +2672,7 @@
     "focused",
     "keepAwake",
     "burnInDrift",
+    "stepsAsideForFullScreen",
     "screenKind",
     "screenScroll",
     "documentScroll",
@@ -2872,6 +2874,7 @@
         "burnInDrift"
       ],
       "presentation": [
+        "stepsAsideForFullScreen",
         "sheet",
         "alert",
         "dialog",

@@ -300,6 +300,7 @@
   "onFocusChange": ["value: (Bool) -> Void"],
   "keepAwake": ["value: Bool"],
   "burnInDrift": [],
+  "stepsAsideForFullScreen": [],
   "keyboardShortcut": [
     "key: String",
     "flag1",

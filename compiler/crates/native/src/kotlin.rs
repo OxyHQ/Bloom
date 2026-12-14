@@ -1027,6 +1027,8 @@ fn universal(name: &str) -> bool {
         )
         // A screensaver's helpers (`Screensaver.kt`, docs/screensaver.mdx): the screen kept on while the view is drawn, and its drift.
         || matches!(name, "keepAwake" | "burnInDrift")
+        // A shell's own layer (an `AppShell` corner) steps aside for a full-screen route (`BottomToolbar.kt`, toolbar contract §10).
+        || name == "stepsAsideForFullScreen"
         // SwiftUI's `.rotationEffect(_:anchor:)` and `.rotation3DEffect(_:axis:anchor:perspective:)`, as written (the native
         // tree's form).
         || matches!(name, "rotationEffect" | "rotation3DEffect")
@@ -9692,7 +9694,7 @@ impl<'a> Emitter<'a> {
         format!("{p}ScreenChrome(topToolbar = {top_toolbar}{own}) {{\n{inner}{p}}}\n")
     }
 
-    /// Whether `.bottomToolbar(value)`'s value is a `BottomToolbarMode` (`.reply(…)`, `reel ? .overlay : .tabs`), not a view.
+    /// Whether `.bottomToolbar(value)`'s value is a `BottomToolbarMode` (`.reply(…)`, `reel ? .docked : .tabs`), not a view.
     fn is_bottom_toolbar_mode(&self, value: &Expr) -> bool {
         self.ty_of(value).is_some_and(|ty| {
             strip_type_args(self.bloom_name(ty).trim_end_matches('?')) == "BottomToolbarMode"

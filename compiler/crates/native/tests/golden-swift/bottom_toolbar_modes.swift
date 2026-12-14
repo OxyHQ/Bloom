@@ -65,7 +65,7 @@ public struct ReelScreen: View {
 
   public var body: some View {
     Text("Reel")
-    .bloomBottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.overlay)
+    .bloomBottomToolbar(immersive ? BottomToolbarMode.hidden : BottomToolbarMode.docked)
   }
 
   public init(immersive: Bool) {

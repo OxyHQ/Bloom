@@ -52,6 +52,7 @@ export {
   coverBottomToolbar,
   frontToolbarMode,
   m$bottomToolbarMode,
+  m$stepsAsideForFullScreen,
   type BottomToolbarModeValue,
 } from './bottom-toolbar-mode';
 export { ChatComposer, Composer, ComposerFocusLayout } from './composer';

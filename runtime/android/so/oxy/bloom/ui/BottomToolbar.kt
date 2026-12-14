@@ -38,6 +38,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -112,8 +115,8 @@ val BottomToolbarMode__tabs: BottomToolbarMode get() = BottomToolbarMode(BottomT
 /** `BottomToolbarMode.hidden`: no toolbar. */
 val BottomToolbarMode__hidden: BottomToolbarMode get() = BottomToolbarMode(BottomToolbarKind.hidden)
 
-/** `BottomToolbarMode.overlay`: the tabs over a full-bleed page. */
-val BottomToolbarMode__overlay: BottomToolbarMode get() = BottomToolbarMode(BottomToolbarKind.overlay)
+/** `BottomToolbarMode.docked`: the tabs, never folding while the screen is in front; the page is the room above them (a reel). */
+val BottomToolbarMode__docked: BottomToolbarMode get() = BottomToolbarMode(BottomToolbarKind.docked)
 
 /** `BottomToolbarMode.search(prompt, text:, onText:)`: the island as a search field. */
 fun BottomToolbarMode__search(prompt: String, text: String, onText: (String) -> Unit): BottomToolbarMode =
@@ -293,6 +296,20 @@ internal fun HidesBottomToolbar(up: Boolean) {
     if (up) host.presentations++
     onDispose { if (up) host.presentations-- }
   }
+}
+
+/**
+ * `.stepsAsideForFullScreen()`: a shell's own layer over the page (BloomUI's `AppShell` corner) steps aside with the app's bottom toolbar
+ * while the screen in front declares `.hidden` (a full-screen route) or a full-screen presentation is up, as a shell's footer does
+ * ([BottomToolbarHost.innerAsksNone]): out of sight, of reach, of the accessibility tree and of the layout (it measures nothing).
+ */
+fun Modifier.bloomStepsAsideForFullScreen(): Modifier = composed {
+  val host = LocalBottomToolbarHost.current
+  val aside = host.presentations > 0 || host.frontRequest()?.mode?.kind == BottomToolbarKind.hidden || host.innerAsksNone()
+  if (!aside) Modifier
+  else Modifier
+    .clearAndSetSemantics {}
+    .layout { _, _ -> layout(0, 0) {} }
 }
 
 /**
