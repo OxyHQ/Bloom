@@ -409,7 +409,8 @@ export function scrollPlaces(scope?: string, host?: PlaceHost): ScrollPlaces {
         // Waiting for the frame is a restoration of the screen too: one that comes first (the screen shown again, or left) ends it.
         const frame = requestAnimationFrame(() => {
           following.delete(screen);
-          restore(screen, saved ?? startOf(screen));
+          // A screen that went before its frame (its tree unmounted) has no place to take: the document is the screen in front's.
+          if (screen.isConnected) restore(screen, saved ?? startOf(screen));
         });
         following.get(screen)?.();
         following.set(screen, () => cancelAnimationFrame(frame));

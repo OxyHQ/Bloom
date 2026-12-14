@@ -24,6 +24,7 @@ struct StdViews: View {
       Filtered(matrix: ColorMatrix.identity) { Text("filtered") }
       Placed(layout: MediaLayout(x: 0.4, scale: 1.2)) { Text("placed") }
       if let page = URL.parse("https://bloom.example") { WebContent(url: page).frame(height: "200") }
+      HTMLContent(content: sanitizeHTML("<p>Hello <a href=https://bloom.example>there</a></p>"), label: "A document")
     }
   }
 }

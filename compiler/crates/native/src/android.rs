@@ -920,6 +920,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/WebContentExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/WebContentExterns.kt"),
     ),
+    // HTML.bloom's: a sanitised document in a `WebView` with JavaScript off, loading only the pictures the sanitiser routed.
+    (
+        "HTML",
+        "so/oxy/bloom/std/HTMLExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/HTMLExterns.kt"),
+    ),
     // BigInt.bloom's: exact integers over `java.math.BigInteger`, formatted from a `BigDecimal`.
     (
         "BigInt",
