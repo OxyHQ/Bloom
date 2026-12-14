@@ -8517,6 +8517,56 @@ html:not(.bl-bounded, #root.bl-bounded)
   --bl-frame-bottom: 0px;
 }
 
+/* The pop a press that turns a toggle on plays (`Action(…).popOnActivate()`, `Button(…).popOnActivate()`, the like's): its glyph dips to
+   0.7 by a tenth of the pop, swells to 1.2 by four tenths and settles (`spec.motion.pop`, `--motion-pop`; `spec.scales.scale.dip` and
+   `swell`), while a 2 ring of its colour bursts from 0.4 to 1.6 of the glyph and fades from 0.6 (`EngagementPop`). Never under reduced
+   motion. */
+@keyframes bl-pop {
+  0% {
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.455, 0.03, 0.515, 0.955);
+  }
+  10% {
+    transform: scale(0.7);
+  }
+  40% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes bl-pop-ring {
+  0% {
+    opacity: 0.6;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+/* `Button(…).popOnActivate()`: a toggle's glyph (the icon of its label: a story's heart, a reply's thumb) pops as a press turns
+   it on (`.bl-button-pop`, `nodes.ts`). */
+.bl-button-pop .bl-button-label .bl-icon {
+  position: relative;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bl-button-pop .bl-button-label .bl-icon {
+    animation: bl-pop var(--motion-pop);
+  }
+  .bl-button-pop .bl-button-label .bl-icon::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid currentColor;
+    border-radius: 9999px;
+    opacity: 0;
+    pointer-events: none;
+    animation: bl-pop-ring var(--motion-pop);
+  }
+}
+
 /* `ActionBar` and `Action` (`Views.kt`, ADR 0015): each action is a Button (plain, compact: its ink, press, focus and target are the
    Button's), the bar lays them out at the original `EngagementBar`'s row: each action as tall as its glyph and 2 more each way (24 at `md`),
    6 of room each side of its glyph and count (4 apart), the row bled by those 6 so the first glyph lines up with the content, and sets their
@@ -8627,7 +8677,7 @@ html:not(.bl-bounded, #root.bl-bounded)
 }
 @media (prefers-reduced-motion: no-preference) {
   .bl-action-pop .bl-action-glyph .bl-icon {
-    animation: bl-action-pop var(--motion-pop);
+    animation: bl-pop var(--motion-pop);
   }
   .bl-action-pop .bl-action-glyph::after {
     content: "";
@@ -8637,32 +8687,7 @@ html:not(.bl-bounded, #root.bl-bounded)
     border-radius: 9999px;
     opacity: 0;
     pointer-events: none;
-    animation: bl-action-ring var(--motion-pop);
-  }
-}
-@keyframes bl-action-pop {
-  0% {
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.455, 0.03, 0.515, 0.955);
-  }
-  10% {
-    transform: scale(0.7);
-  }
-  40% {
-    transform: scale(1.2);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-@keyframes bl-action-ring {
-  0% {
-    opacity: 0.6;
-    transform: scale(0.4);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.6);
+    animation: bl-pop-ring var(--motion-pop);
   }
 }
 /* `.rollCount()`: the count the press brought enters 10 from below while the one it found leaves 10 upward (a falling count the other

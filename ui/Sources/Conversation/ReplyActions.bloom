@@ -75,6 +75,7 @@ public struct ReplyActions: View {
             label: words.like,
             pressed: vote == "up",
             action: { onVote?.("up") },
+            pops: true,
           )
           .id(kind)
         case "dislike":
@@ -122,12 +123,14 @@ public struct ReplyActions: View {
   }
 }
 
-/// One action of the row: the one Button, round and plain, its glyph in the neutral tone.
+/// One action of the row: the one Button, round and plain, its glyph in the neutral tone. The like pops as a press casts it (`pops`),
+/// as a post's like does.
 struct ReplyActionButton: View {
   let icon: Glyph
   let label: String
   let pressed: Bool
   let action: () -> Void
+  var pops: Bool = false
 
   var body: some View {
     Button(Icon(icon))
@@ -136,6 +139,7 @@ struct ReplyActionButton: View {
     .style(.plain)
     .tint(.neutral)
     .pressed(pressed)
+    .popOnActivate(pops)
     .label(label)
     .onPress { action() }
   }
