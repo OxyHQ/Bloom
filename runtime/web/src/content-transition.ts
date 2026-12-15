@@ -1,6 +1,6 @@
 // `Text(…).contentTransition(.numeric, value)` on the web, as SwiftUI's `.contentTransition(.numericText(value:))` and Android's
 // `RollingText` play it: when the text changes, each character that changed rolls out and its successor rolls in (`numeric`,
-// the characters aligned from the end, as a number's places are), or the whole text does (`roll`); the characters that did not
+// number places aligned from the end, prefixes from the start), or the whole text does (`roll`); the characters that did not
 // change stay put. Up when `value` rose (the new characters from below), down when it fell. The roll plays over the view's
 // `.animation` timing, else the motion token `roll`; the first text, and every text under `prefers-reduced-motion`, is set as
 // it is. Each character is a slot of its own in the line (an inline grid whose old and new characters share its one cell,
@@ -11,16 +11,30 @@ import type { BloomElement } from './nodes';
 import type { Value } from './reactive';
 import * as tokens from './tokens.generated';
 
-/** The slots a change of `before` to `after` keeps (`true`) and rolls (`false`), aligned from the end; `roll` rolls them all. */
-export function rollPlan(before: string, after: string, mode: string): boolean[] {
+function prefixLength(glyphs: string[]) {
+  const digit = glyphs.findIndex((c) => /\p{Nd}/u.test(c));
+  return digit < 0 ? glyphs.length : digit;
+}
+
+// A prefix such as "$" keeps its own slots. When a number grows, a new place rolls in
+// without first rolling the currency symbol out of that place.
+function numericSlots(before: string, after: string) {
   const a = [...before];
   const b = [...after];
-  if (mode !== 'numeric') return b.map(() => false);
+  const oldPrefix = prefixLength(a);
+  const newPrefix = prefixLength(b);
   return b.map((c, i) => {
-    const k = b.length - 1 - i;
-    const j = a.length - 1 - k;
-    return j >= 0 && a[j] === c;
+    const prefix = i < newPrefix;
+    const j = prefix ? i : i + a.length - b.length;
+    const index = prefix === j < oldPrefix ? j : -1;
+    return { c, index, keep: c === a[index] };
   });
+}
+
+/** The slots a change of `before` to `after` keeps (`true`) and rolls (`false`); `roll` rolls them all. */
+export function rollPlan(before: string, after: string, mode: string): boolean[] {
+  if (mode !== 'numeric') return [...after].map(() => false);
+  return numericSlots(before, after).map(({ keep }) => keep);
 }
 
 /** The way a change rolls: up when `value` rose from `before`, down when it fell, up when either is not a number. */
@@ -110,14 +124,11 @@ export function rollingText(e: HTMLElement, spokenByParent = false) {
     const options = { duration: play.duration, easing: play.easing, fill: 'backwards' as const };
     const away = up ? '-100%' : '100%';
     const from = up ? '100%' : '-100%';
-    const before = mode === 'numeric' ? [...current] : [current];
-    const after = mode === 'numeric' ? [...next] : [next];
-    const keep = mode === 'numeric' ? rollPlan(current, next, mode) : [false];
-    const kept: HTMLElement[] = after.map((c, i) => {
-      const k = after.length - 1 - i;
-      const j = before.length - 1 - k;
-      const old = j >= 0 ? slots[j] : undefined;
-      if (keep[i] && old) return old;
+    const plan =
+      mode === 'numeric' ? numericSlots(current, next) : [{ c: next, index: 0, keep: false }];
+    const kept = plan.map(({ c, index, keep }) => {
+      const old = slots[index];
+      if (keep && old) return old;
       const s = old ?? slot(c);
       if (old) {
         // The old character rolls out of the slot as the new one rolls in, in the same cell.

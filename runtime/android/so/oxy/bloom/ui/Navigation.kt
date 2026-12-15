@@ -1436,10 +1436,11 @@ private fun SheetPanel(split: Boolean, out: () -> Float, sideWidth: Dp? = null, 
         .then(if (split) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 12.dp))
         .layout { measurable, constraints ->
           if (sideWidth != null && constraints.hasBoundedWidth) {
-            val width = sideWidth.roundToPx().coerceIn(0, constraints.maxWidth)
+            val available = constraints.fillWidth()
+            val width = sideWidth.roundToPx().coerceIn(0, available)
             val part = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-            return@layout layout(constraints.maxWidth, part.height) {
-              part.placeWithLayer(constraints.maxWidth - width, 0) { translationX = out() * width }
+            return@layout layout(available, part.height) {
+              part.placeWithLayer(available - width, 0) { translationX = out() * width }
             }
           }
           val divide = split && constraints.hasBoundedHeight

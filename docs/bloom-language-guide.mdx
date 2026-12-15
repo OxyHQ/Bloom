@@ -1054,7 +1054,9 @@ The nodes, modifiers and tokens a view uses are listed in the generated referenc
 [`SubscriptionPlans`](bloom-language-nodes.mdx#subscriptionplans) normally displays the product name
 and the selected plan's label. Give your plan an optional `heroTitle` view to show a brand mark
 in their place. Keep the product name and label as text. Bloom uses them together as the accessible
-heading and keeps the label in the plan selector. A plan without artwork keeps its text heading.
+heading and keeps the label in the plan selector. With a mark, the formatted amount is prominent and the period
+gets its own line. Provide a standalone period label. Without a mark, the plan keeps a text heading
+and an inline price.
 
 ```bloom
 struct Plan {
@@ -1071,7 +1073,7 @@ struct Plans: View {
       productName: "Example",
       plans: [
         Plan(id: "free", label: "Free"),
-        Plan(id: "plus", label: "Plus", heroTitle: Icon(.star)),
+        Plan(id: "plus", label: "Plus", heroTitle: Text("E+")),
       ],
     })
   }

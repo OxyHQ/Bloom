@@ -1,6 +1,6 @@
 // `Text(…).contentTransition(.numeric, value)` on Android, as the web's `content-transition.ts` and SwiftUI's
 // `.contentTransition(.numericText(value:))` play it: when the text changes, each character that changed rolls out and its
-// successor rolls in (`numeric`, the characters aligned from the end, as a number's places are), or the whole text does (`roll`);
+// successor rolls in (`numeric`, number places aligned from the end, prefixes from the start), or the whole text does (`roll`);
 // the characters that did not change stay put. Up when `value` rose (the new characters from below), down when it fell, over the
 // motion token `roll` (400 ms, out-expo). The first text is set as it is, and with the system's animations off every change is
 // (Compose's animations take the duration scale). Each character is a slot of its own in a row, clipped above and below; TalkBack
@@ -64,9 +64,11 @@ internal fun RollingText(
   val glyphs: List<String> =
     if (mode == ContentTransition.numeric) text.codePoints().toArray().map { String(Character.toChars(it)) } else listOf(text)
   Row(modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }) {
+    var inPrefix = mode == ContentTransition.numeric
     glyphs.forEachIndexed { i, glyph ->
-      // A slot is its place from the end: a number's places keep their slots when it grows or shrinks.
-      key(glyphs.size - 1 - i) {
+      // Negative keys reserve the leading slots for the prefix so a new place can't take its currency symbol.
+      inPrefix = inPrefix && !Character.isDigit(glyph.codePointAt(0))
+      key(if (inPrefix) -1 - i else glyphs.size - 1 - i) {
         AnimatedContent(
           targetState = glyph,
           modifier = Modifier.clipToBounds(),

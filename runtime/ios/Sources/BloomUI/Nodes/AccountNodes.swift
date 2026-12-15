@@ -875,7 +875,8 @@ public struct SubscriptionPlans: View {
   }
 
   private func hero(_ chosen: SubscriptionPlan?) -> some View {
-    SwiftUI.VStack(alignment: .center, spacing: 10) {
+    let branded = chosen?.heroTitle != nil
+    return SwiftUI.VStack(alignment: .center, spacing: branded ? 20 : 10) {
       Group {
         if let chosen, let mark = chosen.heroTitle {
           mark
@@ -897,7 +898,7 @@ public struct SubscriptionPlans: View {
       if let chosen { SubscriptionPlanPrice(plan: chosen) }
     }
     .frame(maxWidth: .infinity)
-    .padding(.top, options.heroBackground == nil ? 0 : 96)
+    .padding(.top, options.heroBackground == nil ? 0 : (branded ? 56 : 96))
   }
 
   private func benefits(_ chosen: SubscriptionPlan) -> some View {
@@ -967,11 +968,21 @@ struct SubscriptionPlanPrice: View {
     if let amount = plan.amount, let currency = plan.currency {
       let formatted = formatPlanAmount(amount, currency: currency, locale: plan.locale)
       SwiftUI.VStack(alignment: .center, spacing: 6) {
-        SwiftUI.HStack(alignment: .center, spacing: 4) {
-          Text(formatted).bloomFont(.title2).monospacedDigit()
+        let branded = plan.heroTitle != nil
+        let layout = branded ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 4))
+        layout {
+          Text(formatted).bloomFont(branded ? .display3 : .title2)
+            .bloomWeight(branded ? .semibold : .regular)
+            .monospacedDigit()
             .contentTransition(.numeric, amount)
             .bloomAnimation(.roll, amount)
-          if let suffix = plan.suffix { Text(suffix).bloomFont(.title2).monospacedDigit() }
+          if let suffix = plan.suffix {
+            if branded {
+              Text(suffix).bloomFont(.body).bloomForeground(BloomColor(.muted)).textAlign(.center)
+            } else {
+              Text(suffix).bloomFont(.title2).monospacedDigit()
+            }
+          }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([formatted, plan.suffix].compactMap { $0 }.joined(separator: " "))

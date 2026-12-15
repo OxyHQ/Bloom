@@ -23,9 +23,9 @@ afterEach(() => {
   delete (globalThis as { matchMedia?: unknown }).matchMedia;
 });
 
-function price(mode: string) {
-  const [text, setText] = $signal('$0.4908');
-  const [value, setValue] = $signal(0.4908);
+function price(mode: string, initialText = '$0.4908', initialValue = 0.4908) {
+  const [text, setText] = $signal(initialText);
+  const [value, setValue] = $signal(initialValue);
   const host = document.createElement('div');
   document.body.appendChild(host);
   let e!: HTMLElement;
@@ -53,7 +53,7 @@ const glyphs = (e: HTMLElement) =>
   );
 
 describe('contentTransition', () => {
-  it('plans the characters that roll, aligned from the end', () => {
+  it('aligns the prefix from the start and number places from the end', () => {
     expect(rollPlan('$0.4908', '$0.4912', 'numeric')).toEqual([
       true,
       true,
@@ -64,17 +64,39 @@ describe('contentTransition', () => {
       false,
     ]);
     expect(rollPlan('$9.99', '$10.01', 'numeric')).toEqual([
-      false,
+      true,
       false,
       false,
       true,
       false,
       false,
     ]);
+    expect(rollPlan('US$9', 'US$19', 'numeric')).toEqual([true, true, true, false, true]);
+    expect(rollPlan('₹٩', '₹١٩', 'numeric')).toEqual([true, false, true]);
+    expect(rollPlan('9 €', '19 €', 'numeric')).toEqual([false, true, true, true]);
+    expect(rollPlan('$5', '€15', 'numeric')).toEqual([false, false, true]);
     expect(rollPlan('12', '13', 'roll')).toEqual([false, false]);
     expect(rollsUp(1, 2)).toBe(true);
     expect(rollsUp(2, 1)).toBe(false);
     expect(rollsUp(undefined, 1)).toBe(true);
+  });
+
+  it('keeps one currency symbol in its own slot as the price grows and shrinks', async () => {
+    const { e, set, dispose } = price('numeric', '$5.99', 5.99);
+    try {
+      const symbol = e.querySelector('.bl-roll-glyph');
+      set('$57.50', 57.5);
+      await settle();
+      expect(glyphs(e)).toEqual(['$', '5', '5|7', '.', '9|5', '9|0']);
+      expect(e.querySelector('.bl-roll-glyph')).toBe(symbol);
+      set('$5.99', 5.99);
+      await settle();
+      expect(e.querySelector('.bl-roll-glyph')).toBe(symbol);
+      expect(played.some(({ element }) => element.textContent === '$')).toBe(false);
+      expect(e.querySelector('.bl-sr-only')?.textContent).toBe('$5.99');
+    } finally {
+      dispose();
+    }
   });
 
   it('sets the first text as it is, then rolls each character that changed, up when the value rose', async () => {

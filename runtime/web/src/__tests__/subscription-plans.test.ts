@@ -116,6 +116,7 @@ test('a plan can replace its visible name with a mark while retaining one named 
   document.body.append(view);
   const titles = () => view.querySelectorAll('.bl-plans-hero > :is(h2, [role="heading"])');
   expect(titles()).toHaveLength(1);
+  expect(q(view, '.bl-plans-hero.bl-plans-branded')).not.toBeNull();
   expect(titles()[0]?.getAttribute('aria-label')).toBe('Example Plus');
   expect(titles()[0]?.getAttribute('aria-level')).toBe('2');
   expect(q(view, '.bl-plans-title [aria-hidden="true"]')?.contains(mark)).toBe(true);
@@ -123,6 +124,7 @@ test('a plan can replace its visible name with a mark while retaining one named 
   setPlan('free');
   await flush();
   expect(titles()).toHaveLength(1);
+  expect(q(view, '.bl-plans-hero.bl-plans-branded')).toBeNull();
   expect(titles()[0]?.textContent).toBe('Example Free');
   expect(view.contains(mark)).toBe(false);
   setPlan('plus');

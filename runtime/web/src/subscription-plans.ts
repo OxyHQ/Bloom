@@ -21,6 +21,7 @@
 //   and its `priceDescription` 6 under it (body-2, secondary). Over artwork the hero starts 96 down, the artwork `heroBackgroundHeight`
 //   (260) high behind the top of the body, its own picture faded into the surface by a mask. The artwork and the body share one grid
 //   cell: no absolute placement.
+//   A graphic heading leaves the emphasis to the amount (display-3, semibold) with its period on a separate line.
 // - **The controls**, then the plan selector: Bloom's `Segmented` (md) of the plans' labels, centred in a row that scrolls sideways
 //   when they do not fit, named `selectorLabel`. One plan is no choice: a product sold as a single plan draws no selector.
 // - **The chosen plan's benefits**, 28 apart: the icon in a 40 column, 16 from its title (headline, semibold, the display face) over
@@ -115,7 +116,7 @@ function priceIn(hero: HTMLElement) {
   const box = el('div', 'bl-plans-price');
   const reading = el('div', 'bl-plans-amount');
   const digits = el('span', 'bl-plans-amount-value');
-  const suffix = el('span', 'bl-plans-amount-value');
+  const suffix = el('span', 'bl-plans-amount-value bl-plans-period');
   const note = el('p', 'bl-plans-price-note');
   const words = el('p', 'bl-plans-price-text');
   const roll = rollingText(digits, true);
@@ -209,6 +210,7 @@ export function SubscriptionPlans(
     untrack(() => {
       // The hero: the name with the chosen plan's label, its subtitle and its price.
       const graphic = drawn(chosen?.heroTitle);
+      hero.classList.toggle('bl-plans-branded', graphic);
       const heading = el(graphic ? 'div' : 'h2', 'bl-plans-title');
       if (graphic) {
         heading.setAttribute('role', 'heading');

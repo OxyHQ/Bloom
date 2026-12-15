@@ -3029,6 +3029,11 @@ button.bl-heatmap-cell:focus-visible{outline:2px solid var(--ring);outline-offse
 .bl-plans-amount-value{font-variant-numeric:tabular-nums}
 .bl-plans-amount-value,.bl-plans-price-text{font-size:20px;line-height:26px;font-weight:400;color:var(--foreground)}
 .bl-plans-price-text{align-self:stretch;color:var(--muted-foreground)}
+.bl-plans-branded{gap:20px}
+.bl-plans-art .bl-plans-branded{padding-top:56px}
+.bl-plans-branded .bl-plans-amount{flex-direction:column;gap:2px;max-width:100%}
+.bl-plans-branded .bl-plans-amount-value:first-child{font-family:var(--bloom-font-display);font-size:40px;line-height:54px;font-weight:600;max-width:100%}
+.bl-plans-branded .bl-plans-period{font-size:14px;line-height:20px;color:var(--muted-foreground)}
 .bl-plans-price-note{font-size:13px;line-height:18px;color:var(--muted-foreground)}
 .bl-plans-controls{display:flex;flex-direction:column}
 .bl-plans-selector{display:flex;justify-content:safe center;overflow-x:auto;scrollbar-width:none}

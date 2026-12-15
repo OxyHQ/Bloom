@@ -12,11 +12,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -34,6 +37,7 @@ import so.oxy.bloom.ui.BloomThemeProvider
 import so.oxy.bloom.ui.Button
 import so.oxy.bloom.ui.ButtonGroup
 import so.oxy.bloom.ui.ButtonSize
+import so.oxy.bloom.ui.ContentTransition
 import so.oxy.bloom.ui.ControlSize
 import so.oxy.bloom.ui.Icon
 import so.oxy.bloom.ui.GroupedSection
@@ -66,6 +70,23 @@ class LayoutBoundsTest {
     view.setContent { BloomThemeProvider { content() } }
     compose.waitForIdle()
     return view
+  }
+
+  @Test fun numericPriceKeepsCurrencyInItsOwnSlot() {
+    val price = mutableStateOf("$5.99")
+    show { Text(price.value, contentTransition = ContentTransition.numeric) }
+    fun symbolId() = compose.onNodeWithText("$", useUnmergedTree = true).fetchSemanticsNode().id
+    val symbol = symbolId()
+    compose.mainClock.autoAdvance = false
+    for (next in listOf("$57.50", "$5.99")) {
+      price.value = next
+      Snapshot.sendApplyNotifications()
+      compose.mainClock.advanceTimeBy(80)
+      compose.onNodeWithText(next).assertExists()
+      assertEquals(symbol, symbolId())
+      compose.mainClock.advanceTimeBy(500)
+      assertEquals(symbol, symbolId())
+    }
   }
 
   /** Every layout of the runtime that fills its room, each in turn. */
