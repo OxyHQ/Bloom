@@ -102,6 +102,22 @@ public struct SlotField: View {
   }
 }
 
+/// Sign-up keeps the field in the switch itself. The same view observes both stage and identifier.
+public struct SlotSignup: View {
+  let flow: FieldFlow
+
+  public var body: some View {
+    ShellScreen(title: none, back: none) {
+      switch flow.stage {
+      case .start:
+        TextField(Binding(get: flow.identifier, set: { value in flow.setIdentifier(value) }), "Username")
+      case .sent(let name):
+        Text(name)
+      }
+    }
+  }
+}
+
 /// The account dialog's frame: its content is a view the dialog's body computes (`DialogScreen(content: steps())`).
 struct ShellScreen: View {
   let title: String?

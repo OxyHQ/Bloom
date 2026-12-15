@@ -4056,6 +4056,11 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// A match can repeat this read directly in its tests and bindings.
+    fn direct_subject(&self, value: &Expr) -> bool {
+        self.stable_path(value) && !self.var_rooted(value) && !self.through_class(value)
+    }
+
     /// A value matched more than once: a path as is (one no `var` roots, so it
     /// cannot change under its bindings), anything else in a temp; an awaited
     /// TS promise is settled in place (`await_settled`), its value kept when
@@ -4074,11 +4079,7 @@ impl<'a> Emitter<'a> {
             self.splits.insert(error.clone(), ok);
             return error;
         }
-        if self.stable_path(value)
-            && !matches!(value.kind, ExprKind::Call(_))
-            && !self.var_rooted(value)
-            && !self.through_class(value)
-        {
+        if self.direct_subject(value) {
             return self.expr(value).text;
         }
         let name = self.temp();

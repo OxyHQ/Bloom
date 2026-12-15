@@ -2221,11 +2221,13 @@ impl Emitter<'_> {
                 self.dom_select(expr.span, vec![test], arms, reactive)
             }
             ExprKind::Match(m) => {
-                let patterns: Vec<&Pattern> = m.arms.iter().map(|a| &a.pattern).collect();
                 let reactive = self.dom_reactive(&m.scrutinee);
-                // The subject read in place (a path), or one computation every arm reads.
-                let subject = if is_path(&m.scrutinee) && !matches!(m.scrutinee.kind, ExprKind::Call(_)) {
-                    self.subject(&m.scrutinee, &patterns)
+                // A reactive subject that needs a temp (even a path through a class) must be
+                // tracked by the switch. A plain temp would subscribe the surrounding view.
+                let subject = if self.direct_subject(&m.scrutinee) {
+                    self.expr(&m.scrutinee).text
+                } else if !reactive && is_path(&m.scrutinee) {
+                    self.subject(&m.scrutinee, &[])
                 } else {
                     let derive = self.dom_import("$derive");
                     let (prelude, value) = self.dom_with_prelude(|this| this.expr(&m.scrutinee));

@@ -8,12 +8,17 @@
 
 export {};
 
-const { SlotField, SlotDialog, FieldFlow, DialogState } = require('./bloom/slot-field.bloom') as {
-  SlotField: (props: { flow: unknown }) => Node;
-  SlotDialog: (props: { state: unknown }) => Node;
-  FieldFlow: new () => { identifier: string };
-  DialogState: new () => unknown;
-};
+const { SlotField, SlotSignup, SlotDialog, FieldFlow, DialogState } =
+  require('./bloom/slot-field.bloom') as {
+    SlotField: (props: { flow: unknown }) => Node;
+    SlotSignup: (props: { flow: unknown }) => Node;
+    SlotDialog: (props: { state: unknown }) => Node;
+    FieldFlow: new () => {
+      identifier: string;
+      $set(key: 'stage', stage: { kind: 'sent'; name: string }): void;
+    };
+    DialogState: new () => unknown;
+  };
 
 const settle = async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -66,6 +71,23 @@ it('keeps the field of a content slot while its model changes', async () => {
   await type('test');
   expectKept(host, field, 'test');
   expect(flow.identifier).toBe('test');
+  host.remove();
+});
+
+it('keeps the focused field inside a switch on the same observable until the step changes', async () => {
+  const flow = new FieldFlow();
+  const { host, field } = await start(SlotSignup({ flow }));
+  await type('ab');
+  expectKept(host, field, 'ab');
+  expect(flow.identifier).toBe('ab');
+  flow.$set('stage', { kind: 'sent', name: 'First' });
+  await settle();
+  expect(host.querySelector('input')).toBeNull();
+  expect(host.textContent).toBe('First');
+  const label = host.querySelector('.bl-text');
+  flow.$set('stage', { kind: 'sent', name: 'Updated' });
+  await settle();
+  expect(label?.textContent).toBe('Updated');
   host.remove();
 });
 
