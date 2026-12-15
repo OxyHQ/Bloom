@@ -89,13 +89,15 @@ class ChromeStackTest {
   @Test fun aKeptTabBehindNeverSpeaksForTheScreen() {
     val front = mutableStateOf("a")
     show { TabContent(front.value) { tab -> Feed(tab) } }
-    assertEquals("the strip of the tab in front, at rest at the toolbar's foot: transparent", 0f, state().fill)
+    assertEquals("the visible inset strip shares the toolbar's tint at rest", 0.65f, state().fill)
+    assertEquals(state().fill, state().memberFill)
     scroll("a", 6)
     assertEquals("posts under tab a's strip: the toolbar is filled", 1f, state().fill)
     // Tab b in front, at its top; tab a is kept behind, composed first and still scrolled.
     front.value = "b"
     compose.waitForIdle()
-    assertEquals("tab b at rest: tab a, kept behind, does not dock the toolbar", 0f, state().fill)
+    assertEquals("tab b at rest: tab a, kept behind, does not dock the toolbar", 0.65f, state().fill)
+    assertEquals(state().fill, state().memberFill)
     assertEquals("tab b's own scroll is the page's", 0f, stack!!.offsetPx())
     scroll("b", 6)
     assertEquals("posts under tab b's strip: the toolbar is filled", 1f, state().fill)
@@ -125,6 +127,7 @@ class ChromeStackTest {
     assertTrue("the strip is still folding (${strip.height} high)", strip.height > 0f)
     assertEquals("folded at the top: no live strip", -1, state().live)
     assertEquals("folded at the top: the toolbar is transparent", 0f, state().fill)
+    assertEquals("folded at the top: the toolbar keeps its reading gradient", 0.65f, state().edge)
     compose.mainClock.autoAdvance = true
     compose.waitForIdle()
     scroll("feed", 6)

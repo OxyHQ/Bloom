@@ -712,6 +712,32 @@ func videoSettingsExtras(_ items: [VideoPlayerItem], caps: VideoPlayerCapabiliti
   return extras
 }
 
+extension EnvironmentValues {
+  @Entry var bloomVideoToolbarFoot: Double? = nil
+}
+
+struct BloomVideoUnderToolbar: PreferenceKey {
+  static let defaultValue = false
+  static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// Report only crossings of the toolbar's foot. A kept tab behind the current one cannot suppress its gradient.
+private struct VideoToolbarCoverage: ViewModifier {
+  @Environment(\.bloomVideoToolbarFoot) private var foot
+  @Environment(\.bloomInSight) private var inSight
+  @State private var covered = false
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: Bool.self) { proxy in
+        guard let foot, inSight else { return false }
+        let frame = proxy.frame(in: .global)
+        return frame.minY < foot && frame.maxY > foot
+      } action: { covered = $0 }
+      .preference(key: BloomVideoUnderToolbar.self, value: covered)
+  }
+}
+
 /// `Video(player:)`, `Video(url:poster:)`: the picture of a player, with its poster until it plays, fitted by `.videoGravity`
 /// (or `.contentFit`); with no height of its own it is the media's shape once the size is known. `.controls(.automatic)` draws
 /// Bloom's player over it; `.onTimeUpdate` follows the position and `.onEnded` runs when it plays to its end.
@@ -788,6 +814,7 @@ public struct Video: View {
       upNext: nextVideo,
       onAutoplayNext: goNext
     )
+    .modifier(VideoToolbarCoverage())
     .onAppear {
       if given == nil && owned == nil { owned = player }
       if let isMuted { player.isMuted = isMuted }

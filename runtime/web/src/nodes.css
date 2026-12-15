@@ -655,6 +655,14 @@
   overflow: clip;
   overflow-clip-margin: 1px;
 }
+/* Explicit section materials use the same palette roles as native sections.
+   A section without a style keeps the surface resolved from its depth. */
+.bl-grouped[data-bl-section-style="plain"] {
+  --bl-fill: var(--card);
+}
+.bl-grouped[data-bl-section-style="filled"] {
+  --bl-fill: var(--surface);
+}
 /* Every row after the first, whatever view it is (`renderRows`: the 2 of the parent's fill before each row but the first, a custom view's
    as an item's); a Group's rows are the section's own rows. A `GroupedSectionCollapse` is no row itself (shut, it draws nothing, not even a
    separator): its rows are the section's, the first set apart from what is above the collapse, the others from each other (the kit's
@@ -1906,6 +1914,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  /* An outer panel's explicit canvas stops at the next screen. */
+  --bl-edge-canvas: initial;
   flex: 1 0 auto;
   min-height: 0;
   min-width: 0;
@@ -3093,6 +3103,10 @@
 .bl-media-toolbar .bl-top-toolbar-title-subtitle:not([data-open]),
 .bl-media-toolbar :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing):empty {
   display: none;
+}
+/* The sticky group's ::after paints over the gradient and under the controls. */
+.bl-top-toolbar::before {
+  z-index: -1;
 }
 /* The edge is the bar's own layer, fixed to the bar: a plain gradient of the surface it sits on (`--bl-edge-fade`, `design-tokens/progressive-edge.ts`),
    whole at the covered edge, gone at the reading edge. No blur. A soft edge (`softToolbar`) is the same layer on any top toolbar but a content one's. */
@@ -4441,6 +4455,16 @@ html.bl-root-chat > body {
 }
 /*end*/
 /*needs:bl-card-pinned*/
+/* The outside of the frame belongs to its host. Compute the colour there, before a
+   panel's own color-scheme can re-resolve a light-dark() token inside its veil. */
+@property --bl-frame-outside {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+:where(:root, :has(> .bl-card-pinned)) {
+  --bl-frame-outside: var(--background);
+}
 .bl-card-pinned {
   --bl-frame-top: var(--bl-panel-gap);
   --bl-frame-bottom: var(--bl-panel-gap);
@@ -4484,7 +4508,7 @@ html.bl-root-chat > body {
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
   margin-block-end: calc(2 * var(--bl-panel-gap) - 100dvh);
   border-radius: var(--bl-card-radius);
-  box-shadow: 0 0 0 100vmax var(--background);
+  box-shadow: 0 0 0 100vmax var(--bl-frame-outside, var(--background));
   pointer-events: none;
 }
 /*end*/
@@ -4843,6 +4867,17 @@ html.bl-root-chat > body {
   width: 100%;
   height: calc(100dvh - 2 * var(--bl-panel-gap));
   min-height: 0;
+}
+.bl-related-panels[data-beside] {
+  flex-direction: row;
+  gap: var(--bl-panel-gap);
+}
+.bl-related-panels[data-beside] > .bl-deck-part[data-transient] {
+  flex: 0 0 min(clamp(320px, 38%, 440px), 100% - 480px - var(--bl-panel-gap));
+}
+/* A Deck card has its own bounded height, including the frame and any column controls. */
+.bl-deck-part[data-bl-divided] .bl-related-panels {
+  height: 100%;
 }
 .bl-related-panels:has(> [data-dragging]) > .bl-deck-part {
   transition: none;
@@ -7238,7 +7273,7 @@ html.bl-root-chat > body {
   .bl-chat-shell[data-open="true"] > .bl-chat-pane > .bl-card-veil {
     box-shadow:
       inset 0 0 0 1px var(--surface-hairline),
-      0 0 0 100vmax var(--background);
+      0 0 0 100vmax var(--bl-frame-outside, var(--background));
   }
 }
 

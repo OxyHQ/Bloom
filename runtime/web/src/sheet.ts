@@ -3,22 +3,51 @@ import { glass } from './glass';
 import { installSheetDrag } from './sheet-drag';
 import {
   type DetentOptions,
-  keyboardInset,
+  observeSheetKeyboard,
   type PresentationDetent,
   type SheetDetents,
   sheetDetents,
 } from './sheet-detents';
 import { bind, type Child, el, insert, mount, type Node } from './core';
 import { sheetGlassMotion, type GlassIdentity } from './glass-presentation';
-import { $provide, environmentValues, ownCall } from './environment';
+import { $env, $provide, environmentValues, ownCall, type EnvironmentKey } from './environment';
 import { TopToolbar } from './top-toolbar';
 import { coverBottomToolbar } from './bottom-toolbar-mode';
 import { color } from './modifiers';
-import { type BloomElement, dialogSurface } from './nodes';
+import { type BloomElement, type DialogAnchor, dialogSurface } from './nodes';
 import { deferredLoad } from './route-views';
-import { $r, $v, context, effect, onCleanup, untrack, type Value, callback } from './reactive';
+import {
+  $derive,
+  $r,
+  $v,
+  context,
+  effect,
+  onCleanup,
+  untrack,
+  userEffect,
+  type Value,
+  callback,
+} from './reactive';
+
+/** Navigation stacks can host a local detail with the same layout as a related route.
+ * No route or URL is needed for content that follows a changing selection in its opener. */
+export interface RelatedSheetHost {
+  present(
+    box: HTMLElement,
+    compact: () => BloomElement,
+    dismiss: () => void,
+    beside: boolean,
+    source?: HTMLElement,
+  ): () => void;
+}
+export const relatedSheetHost: EnvironmentKey<RelatedSheetHost | undefined> = {
+  name: 'relatedSheetHost',
+  defaultValue: undefined,
+};
 
 interface SheetOptions {
+  readonly related?: boolean;
+  readonly beside?: boolean;
   readonly title?: string;
   readonly onDismiss?: () => void;
 }
@@ -170,6 +199,63 @@ function emptyRoom(target: EventTarget | null, panel: HTMLElement): boolean {
   return true;
 }
 
+/** Build the contents once per opening. The stack moves their box between a card and
+ * the original BottomSheet, including its detents. Covering the opener suspends the
+ * presentation but keeps the contents (for example an unsent reply) until dismissal. */
+function relatedSheet(
+  host: RelatedSheetHost,
+  beside: boolean,
+  source: HTMLElement | undefined,
+  open: Value<boolean>,
+  content: () => Node,
+  dismiss: () => void,
+) {
+  const visible = $derive(() => $v(open));
+  const active = $env(environmentValues.screenActive);
+  userEffect(() => {
+    if (!visible()) return;
+    const box = el('div', 'bl-navigation-screens bl-navigation-screen');
+    let descriptor: Body | undefined;
+    const close = () => {
+      if (descriptor?.onDismissAttempt?.() !== false) dismiss();
+    };
+    untrack(() =>
+      $provide(
+        [
+          [relatedSheetHost, undefined],
+          [environmentValues.sheetDismiss, close],
+          [environmentValues.navigationBack, undefined],
+          [environmentValues.bottomToolbarSlot, null],
+        ],
+        () => {
+          const child = content();
+          const single = Array.isArray(child) && child.length === 1 ? child[0] : child;
+          descriptor =
+            single instanceof HTMLElement ? bodies.get(single as BloomElement) : undefined;
+          insert(box, descriptor?.children ?? child);
+        },
+      ),
+    );
+    const compact = () => {
+      const sheet = BottomSheet(box);
+      if (descriptor)
+        bodies.set(sheet, {
+          ...descriptor,
+          children: [box],
+          onDismissAttempt: undefined,
+          onDismissed: undefined,
+        });
+      return sheet;
+    };
+    effect(() => {
+      if (active() === false) return;
+      const detach = untrack(() => host.present(box, compact, close, beside, source));
+      onCleanup(detach);
+    });
+    onCleanup(() => descriptor?.onDismissed?.());
+  });
+}
+
 export function m$sheet(
   node: Node,
   open: Value<boolean>,
@@ -177,6 +263,17 @@ export function m$sheet(
   options?: Value<SheetOptions>,
   dismissState?: () => void,
 ): Node {
+  const source = node instanceof HTMLElement ? node : undefined;
+  const placement = untrack(() => $v(options));
+  const host = untrack(() =>
+    placement?.related || placement?.beside ? $env(relatedSheetHost)() : undefined,
+  );
+  if (host) {
+    relatedSheet(host, !!placement?.beside, source, open, content, () =>
+      ($v(options)?.onDismiss ?? dismissState)?.(),
+    );
+    return node;
+  }
   const scope = context();
   const motion = sheetGlassMotion();
   let body: Body | undefined;
@@ -370,14 +467,7 @@ export function m$sheet(
         });
       // The keyboard pushes the sheet: the root's foot is above it (`--bl-sheet-keyboard`), and a sheet with detents measures its
       // rests in what is left.
-      const win = root.ownerDocument.defaultView;
-      const viewport = win?.visualViewport;
-      const keyboard = () => {
-        if (win) root.style.setProperty('--bl-sheet-keyboard', `${keyboardInset(win)}px`);
-      };
-      keyboard();
-      viewport?.addEventListener('resize', keyboard);
-      viewport?.addEventListener('scroll', keyboard);
+      const stopKeyboard = observeSheetKeyboard(root);
       const removeDrag = installSheetDrag(
         panel,
         grabber,
@@ -391,10 +481,9 @@ export function m$sheet(
         removeClearTap();
         rests?.dispose();
         if (detents === rests) detents = undefined;
-        viewport?.removeEventListener('resize', keyboard);
-        viewport?.removeEventListener('scroll', keyboard);
+        stopKeyboard();
         root.classList.remove('bl-sheet-detents', 'bl-sheet-below-top');
-        for (const name of ['--bl-sheet-track', '--bl-sheet-hidden', '--bl-sheet-keyboard'])
+        for (const name of ['--bl-sheet-track', '--bl-sheet-hidden'])
           root.style.removeProperty(name);
         panel.style.removeProperty('--bl-sheet-y');
         screensComing?.disconnect();
@@ -417,6 +506,8 @@ export function m$sheet(
     if (show) detents?.open();
     return motion.play(panel, body?.identity, $v(body?.transition), show);
   });
+  // The sheet descriptor, like .dialog, is not itself attached to the page.
+  (surface as DialogAnchor).$source = source;
   ownCall(surface, 'onDismissed', [() => dismissed?.()]);
   // A controlled presentation asks its owner to close. A programmatic close only changes the binding.
   ownCall(surface, 'presented', [[open, dismiss]]);

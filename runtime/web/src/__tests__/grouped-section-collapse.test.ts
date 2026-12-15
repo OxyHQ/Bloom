@@ -5,7 +5,7 @@
 import { type Sheet, parseSheet, resolve } from './cascade';
 import { GroupedSectionCollapse } from '../collapsible';
 import { mount } from '../core';
-import { Group, GroupedSection, GroupedSectionItem, Text, m$footerAction } from '../index';
+import { Group, GroupedSection, GroupedSectionItem, Text, m$footerAction, m$style } from '../index';
 import { $r, $signal } from '../reactive';
 import { STYLESHEET } from '../styles.generated';
 
@@ -113,4 +113,17 @@ test('.footerAction is the card’s last row, set apart as a row is: the one But
   expect(separated(last)).toBe(true);
   last.click();
   expect(open).toHaveBeenCalledTimes(1);
+});
+
+test('explicit materials follow the palette without replacing the default nested fill', async () => {
+  const [style, setStyle] = $signal('plain');
+  const group = draw(() => m$style(GroupedSection(Text('One')), style));
+  expect(group.dataset.blSectionStyle).toBe('plain');
+  expect(resolve(sheet, group, '--bl-fill')).toBe('var(--card)');
+  setStyle('filled');
+  await Promise.resolve();
+  expect(resolve(sheet, group, '--bl-fill')).toBe('var(--surface)');
+  setStyle('');
+  await Promise.resolve();
+  expect(resolve(sheet, group, '--bl-fill')).toBe('var(--bl-surface)');
 });

@@ -17,8 +17,10 @@
 
 /** How much content goes under the live member before the stack is whole filled, px (Bloom's `TAB_DOCK_FADE_DISTANCE`, Kotlin's 12.dp). */
 export const STACK_RAMP = 12;
-/** How much the page scrolls before a lone toolbar's edge is whole, px (the React kit's `DEFAULT_THRESHOLD`, Kotlin's `SCRIM_THRESHOLD`). */
-export const STACK_EDGE_SCROLL = 20;
+/** How much the page scrolls before a lone toolbar's edge is whole, px. Independent of title reveal and docking. */
+export const STACK_EDGE_SCROLL = 72;
+/** The same support condition selects the CSS timeline or its scroll fallback. */
+export const EDGE_SCROLL_LINKED = `(animation-timeline: scroll()) and (animation-range: 0px ${STACK_EDGE_SCROLL}px)`;
 
 /** The toolbar's presentation as the stack reads it: `floating` (transparent over the content), `bar` (`bar`, `navigation`), `content` (the app's own view), `none`. */
 export type StackToolbar = 'floating' | 'bar' | 'content' | 'none';
@@ -97,7 +99,9 @@ export function chromeStackState(input: StackInput): StackState {
   const grouped = inset && member ? 0.65 + 0.35 * stuck : stuck;
   const draws = (input.toolbar === 'bar' || input.toolbar === 'floating') && input.edge !== 'none';
   const fill = draws ? grouped : 0;
-  const edge = draws ? covered * (1 - stuck) : 0;
+  // The fill already hides this layer by source-over compositing. Fading
+  // both would let content flash through a fully covered title at half dock.
+  const edge = draws && stuck < 1 ? covered : 0;
   const hairline = input.toolbar === 'bar' ? 1 - stuck : 0;
   // Held at the foot (or resting on it): the member is part of the stack's height.
   const held = member !== undefined && member.flow !== null && member.flow <= 0;

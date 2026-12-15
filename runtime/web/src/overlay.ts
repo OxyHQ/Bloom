@@ -88,14 +88,70 @@ export function rankZ(rank: number): number {
  * else the body. While an element is full screen the browser draws only it and what it holds: a surface opened then
  * (a video's speed menu) goes in it.
  */
-export function mountSurface(root: HTMLElement, source?: HTMLElement): void {
+export function mountSurface(root: HTMLElement, source?: HTMLElement, modal?: HTMLElement): void {
   const portal = document.getElementById('bloom-portal-root');
   const full = document.fullscreenElement;
-  const themed = full ? null : themedHost(source);
-  root.style.pointerEvents = portal && !full && !themed ? 'auto' : '';
-  const container = full ?? themed ?? portal ?? document.body;
+  const themed = modal || full ? null : themedHost(source);
+  root.style.pointerEvents = portal && !modal && !full && !themed ? 'auto' : '';
+  const container = modal ?? full ?? themed ?? portal ?? document.body;
   // Reversing a dismissal reuses the same layer. Reparenting it would interrupt the browser's animation.
   if (root.parentNode !== container) container.appendChild(root);
+  releaseTheme.get(root)?.();
+  // An opener can acquire a more local scope after its stack moves into a
+  // new shell. Natural inheritance still wins while that scope contains both.
+  if (source) followSourceTheme(source, root);
+}
+
+/** Keep a leaving surface's theme until its last frame, including a reversed dismissal. */
+export function unmountSurface(root: HTMLElement): void {
+  root.remove();
+  releaseTheme.get(root)?.();
+}
+
+const releaseTheme = new WeakMap<HTMLElement, () => void>();
+
+// A panel with isolation, transforms or clipping cannot host its own overlays. A
+// portal outside it needs the same two independent inheritance chains as its
+// source. Only bridge the missing scopes, never the surface's own overrides.
+export function followSourceTheme(source: HTMLElement, root: HTMLElement): () => void {
+  const inheritScope = !root.hasAttribute('data-bloom-scope');
+  const inheritScheme = !root.hasAttribute('data-bloom-scheme') && !root.style.colorScheme;
+  const sync = () => {
+    const recipe = source.closest<HTMLElement>('[data-bloom-scope]');
+    const scheme = source.closest<HTMLElement>('[data-bloom-scheme]');
+    if (inheritScope) {
+      if (recipe && !recipe.contains(root)) root.dataset.bloomScope = recipe.dataset.bloomScope;
+      else delete root.dataset.bloomScope;
+    }
+    if (inheritScheme) {
+      const mode = scheme && !scheme.contains(root) ? scheme.dataset.bloomScheme : undefined;
+      root.style.colorScheme = mode ?? '';
+      if (mode) root.dataset.bloomScheme = mode;
+      else delete root.dataset.bloomScheme;
+    }
+  };
+  const observer = new MutationObserver(sync);
+  for (
+    let node: HTMLElement | null = source;
+    node && node !== document.body;
+    node = node.parentElement
+  )
+    observer.observe(node, {
+      attributes: true,
+      attributeFilter: ['data-bloom-scope', 'data-bloom-scheme'],
+    });
+  sync();
+  const release = () => {
+    observer.disconnect();
+    if (inheritScope) delete root.dataset.bloomScope;
+    if (inheritScheme) {
+      root.style.colorScheme = '';
+      delete root.dataset.bloomScheme;
+    }
+    releaseTheme.delete(root);
+  };
+  releaseTheme.set(root, release);
+  return release;
 }
 
 /**

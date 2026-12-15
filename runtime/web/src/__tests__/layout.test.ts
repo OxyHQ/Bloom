@@ -88,7 +88,9 @@ test('a screen is a column in the flow in every host: the bars are sticky and no
   // the frame (the card) is ONE piece for every shell (`card-frame.ts`): a sticky layer behind the content (`::before`) and a veil with a hole of the same
   // shape over it (the panel's first child), never a pair of fixed pseudo-elements of the shell
   expect(sheet).toMatch(/\.bl-card-pinned::before \{[^}]*position: sticky;/);
-  expect(sheet).toMatch(/\.bl-card-veil \{[^}]*box-shadow: 0 0 0 100vmax var\(--background\);/);
+  expect(sheet).toContain('@property --bl-frame-outside {');
+  expect(sheet).toContain(':has(> .bl-card-pinned)) {');
+  expect(sheet).toMatch(/\.bl-card-veil \{[^}]*box-shadow: 0 0 0 100vmax var\(--bl-frame-outside,/);
   // the screen: toolbar, content, bottom toolbar, one after the other; the bars sticky at the edges of whatever scrolls the screen
   expect(sheet).toMatch(
     /\.bl-top-toolbar-screen \{\s*position: relative;\s*display: flex;\s*flex-direction: column;/,

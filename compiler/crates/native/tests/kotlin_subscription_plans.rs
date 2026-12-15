@@ -27,6 +27,7 @@ const SOURCE: &str = r#"struct Benefit {
 struct Card {
   let id: String
   let label: String
+  var heroTitle: View? = none
   var subtitle: String? = none
   var price: String? = none
   var amount: Double? = none
@@ -42,7 +43,7 @@ public struct Plans: View {
   public var body: some View {
     let cards = [
       Card(id: "Free", label: "Free", price: "Free"),
-      Card(id: "Pro", label: "Pro", amount: annual ? 24.0 : 29.99, currency: "USD", suffix: "/month",
+      Card(id: "Pro", label: "Pro", heroTitle: Icon(.star), amount: annual ? 24.0 : 29.99, currency: "USD", suffix: "/month",
            benefits: [Benefit(id: "c", title: "Credits", description: "For the API.", icon: Icon(.star))]),
     ]
     SubscriptionPlans($plan, {
@@ -70,7 +71,7 @@ fn subscription_plans_takes_its_options_as_the_runtimes_parameters() {
     for expected in [
         "SubscriptionPlans(Binding({ plan }, { plan = it })",
         "productName = \"Oxy One\"",
-        "plans = cards.map { p__ -> SubscriptionPlan(id = p__.id, label = p__.label, subtitle = p__.subtitle, price = p__.price, amount = p__.amount?.toDouble(), currency = p__.currency, suffix = p__.suffix, priceDescription = p__.priceDescription, benefits = p__.benefits.map { b__ -> SubscriptionBenefit(id = b__.id, title = b__.title, description = b__.description, icon = b__.icon) }) }",
+        "plans = cards.map { p__ -> SubscriptionPlan(id = p__.id, label = p__.label, heroTitle = p__.heroTitle, subtitle = p__.subtitle, price = p__.price, amount = p__.amount?.toDouble(), currency = p__.currency, suffix = p__.suffix, priceDescription = p__.priceDescription, benefits = p__.benefits.map { b__ -> SubscriptionBenefit(id = b__.id, title = b__.title, description = b__.description, icon = b__.icon) }) }",
         "selectorLabel = \"Choose a plan\"",
         "primaryAction = SubscriptionAction(label = \"Coming soon\", disabled = true, onPress = ",
         "moreBenefits = SubscriptionAction(label = \"Explore all benefits\", onPress = ",

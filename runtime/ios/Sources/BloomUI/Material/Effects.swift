@@ -104,16 +104,14 @@ public struct BloomProgressiveBlur: View {
   }
 }
 
-/// The top toolbar's scrim: the page's fill, opaque behind the status bar, then fading by smoothstep
-/// across the top toolbar row and 12 more, shown as the content scrolls under it (`progress`:
-/// `clamp(scrollY / 20)`).
+/// The top toolbar's scrim holds the page's fill under the title, fading through the last 48 points.
 public struct BloomTopToolbarScrim: View {
   /// The top toolbar row under the status bar (Bloom's 56).
   public static let rowHeight = 56.0
   /// How far past the top toolbar the scrim runs (`OUTER_INSET`).
   public static let outerInset = 12.0
   /// How far the content scrolls before the scrim is whole (`scrollThreshold`).
-  public static let threshold = 20.0
+  public static let threshold = bloomStackEdgeScroll
 
   let progress: Double
   let fill: BloomColor
@@ -132,28 +130,40 @@ public struct BloomTopToolbarScrim: View {
   /// EdgeScrim's stops: 17 smoothstep stops (`1 - t²(3 - 2t)`, rounded to 1e-4) after an opaque
   /// hold of `hold` (the status bar's share of the scrim).
   public static func stops(hold: Double) -> [(opacity: Double, location: Double)] {
+    stops(hold: hold, toolbar: false)
+  }
+
+  private static func stops(hold: Double, toolbar: Bool) -> [(opacity: Double, location: Double)] {
     var out: [(Double, Double)] = hold > 0 ? [(1, 0)] : []
     for i in 0...16 {
       let t = Double(i) / 16
-      let opacity = ((1 - t * t * (3 - 2 * t)) * 1e4).rounded() / 1e4
+      let u = toolbar ? t * t * t : t
+      let opacity = ((1 - u * u * (3 - 2 * u)) * 1e4).rounded() / 1e4
       out.append((opacity, hold + (1 - hold) * t))
     }
     return out
+  }
+
+  /// Composite the strip's fill over the gradient once, so its arrival cannot uncover the title.
+  static func toolbarStops(height: Double, edge: Double, fill: Double) -> [(opacity: Double, location: Double)] {
+    stops(hold: max(0, 1 - 48 / max(1, height)), toolbar: true).map {
+      (fill + (1 - fill) * edge * $0.opacity, $0.location)
+    }
+  }
+
+  static func gradient(_ color: SwiftUI.Color, height: Double, edge: Double, fill: Double) -> LinearGradient {
+    let profile = toolbarStops(height: height, edge: edge, fill: fill)
+    return LinearGradient(
+      stops: profile.map { Gradient.Stop(color: color.opacity($0.opacity), location: CGFloat($0.location)) },
+      startPoint: .top, endPoint: .bottom)
   }
 
   public var body: some View {
     GeometryReader { proxy in
       let top = Double(proxy.safeAreaInsets.top)
       let height = top + Self.rowHeight + Self.outerInset
-      let hold = min(top, height) / height
-      let color = palette.color(fill)
-      LinearGradient(
-        stops: Self.stops(hold: hold).map { Gradient.Stop(color: color.opacity($0.opacity), location: CGFloat($0.location)) },
-        startPoint: .top,
-        endPoint: .bottom
-      )
+      Self.gradient(palette.color(fill), height: height, edge: progress, fill: 0)
       .frame(height: CGFloat(height))
-      .opacity(progress)
       .ignoresSafeArea(edges: .top)
     }
     .allowsHitTesting(false)

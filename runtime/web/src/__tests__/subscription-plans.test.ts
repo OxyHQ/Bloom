@@ -103,6 +103,34 @@ test('a worded price is the secondary text, and a press on a segment chooses its
   expect(q(view, '.bl-plans-amount')).toBeNull();
 });
 
+test('a plan can replace its visible name with a mark while retaining one named heading', async () => {
+  const [plan, setPlan] = $signal('plus');
+  const mark = Text('+');
+  const view = SubscriptionPlans([plan, setPlan], {
+    productName: 'Example',
+    plans: [
+      { id: 'plus', label: 'Plus', heroTitle: mark, subtitle: 'More features' },
+      { id: 'free', label: 'Free' },
+    ],
+  });
+  document.body.append(view);
+  const titles = () => view.querySelectorAll('.bl-plans-hero > :is(h2, [role="heading"])');
+  expect(titles()).toHaveLength(1);
+  expect(titles()[0]?.getAttribute('aria-label')).toBe('Example Plus');
+  expect(titles()[0]?.getAttribute('aria-level')).toBe('2');
+  expect(q(view, '.bl-plans-title [aria-hidden="true"]')?.contains(mark)).toBe(true);
+  expect(q(view, '.bl-plans-subtitle')?.textContent).toBe('More features');
+  setPlan('free');
+  await flush();
+  expect(titles()).toHaveLength(1);
+  expect(titles()[0]?.textContent).toBe('Example Free');
+  expect(view.contains(mark)).toBe(false);
+  setPlan('plus');
+  await flush();
+  expect(titles()).toHaveLength(1);
+  expect(titles()[0]?.contains(mark)).toBe(true);
+});
+
 test('with no plan chosen the fallback stands in for the benefits and the purchase action is disabled', () => {
   const [plan, setPlan] = $signal('Gone');
   const pressed = jest.fn();
@@ -156,6 +184,75 @@ test('the plans follow the state they read, and the app’s controls are the sam
   expect(q(view, '.bl-plans-controls .bl-segment[aria-checked="true"]')?.textContent).toBe(
     'Annual',
   );
+});
+
+test('the price rolls up and down in place, keeping one localized announcement and respecting reduced motion', async () => {
+  const animate = HTMLElement.prototype.animate;
+  const media = window.matchMedia;
+  const incoming: string[] = [];
+  let reduce = false;
+  HTMLElement.prototype.animate = function (this: HTMLElement, frames: Keyframe[]) {
+    if (this.classList.contains('bl-roll-glyph') && frames[0]?.opacity === 0)
+      incoming.push(String(frames[0].translate));
+    return { onfinish: null } as unknown as Animation;
+  } as never;
+  window.matchMedia = ((query: string) => ({
+    matches: reduce && query.includes('prefers-reduced-motion'),
+  })) as typeof window.matchMedia;
+  try {
+    const [annual, setAnnual] = $signal(false);
+    const [plan, setPlan] = $signal('plus');
+    const amount = () => (annual() ? 45.99 : 4.99);
+    const period = () => (annual() ? '/Jahr' : '/Monat');
+    const localized = () =>
+      new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(amount());
+    const view = SubscriptionPlans(
+      [plan, setPlan],
+      $r(() => ({
+        productName: 'Product',
+        plans: [
+          {
+            id: 'plus',
+            label: 'Plus',
+            amount: amount(),
+            currency: 'EUR',
+            locale: 'de-DE',
+            suffix: period(),
+          },
+        ],
+      })),
+    );
+    document.body.append(view);
+    const region = q(view, '.bl-plans-amount');
+    const check = () => {
+      expect(q(view, '.bl-plans-amount')).toBe(region);
+      expect(region?.getAttribute('aria-label')).toBe(`${localized()} ${period()}`);
+      expect(region?.querySelectorAll('.bl-sr-only')).toHaveLength(0);
+      expect(texts(view, '.bl-roll-glyph:not([data-leaving])').join('')).toBe(localized());
+      expect(q(view, '.bl-plans-amount-value:last-child')?.textContent).toBe(period());
+    };
+    check();
+    expect(incoming).toEqual([]);
+    setAnnual(true);
+    await flush();
+    check();
+    expect(incoming).toContain('0 100%');
+    incoming.length = 0;
+    setAnnual(false);
+    await flush();
+    check();
+    expect(incoming).toContain('0 -100%');
+    incoming.length = 0;
+    reduce = true;
+    setAnnual(true);
+    await flush();
+    check();
+    expect(incoming).toEqual([]);
+    expect(q(view, '[data-leaving]')).toBeNull();
+  } finally {
+    HTMLElement.prototype.animate = animate;
+    window.matchMedia = media;
+  }
 });
 
 test('nodes.css draws it in flow: no absolute placement, the artwork and the body in one grid cell', () => {

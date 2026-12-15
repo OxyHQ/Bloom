@@ -67,13 +67,24 @@ it is in front; the original listed those routes by hand (`/compose`), Bloom rea
 
 ## 4. The top toolbar and a docked strip are one bar
 
+An automatic edge over artwork starts clear. An inset title starts with a 65% reading gradient.
+Both reach full coverage after 72 points of scroll, and retrace the same path on the way back.
+A layout that fits its viewport stays at rest. The fade occupies the last 48 points of the toolbar,
+including when scrolled. Its coverage is strongest behind the controls. On the web an explicit opaque
+RGB canvas on the scrolling root supplies the gradient colour. Otherwise the panel surface supplies it.
+A docking row brings a single fill over the gradient during its final 12 points of travel.
+
+The app bar at the bottom follows the active screen's theme even when drawn outside the navigation stack.
+Its own reading gradient follows the bar as it folds. A screen's overlay footer has a separate 72-point
+fade that recedes as the end of the content comes into view. Bare and docked navigation keep their own presentation.
+
 A screen's first sticky row (a profile's tab strip, Explore's tabs) docks under the top toolbar as the page scrolls. While it is docked the two
 read as one bar: the toolbar's opaque fill and its edge follow the docked row, and a title with `.titleReveal(.onDock)` appears only then (the
 profile's name by Back once its banner has scrolled away).
 
 | | DOM | Kotlin |
 | --- | --- | --- |
-| The top chrome stack (ADR 0020) | the toolbar, the row pinned at `--bl-chrome-top` right under it (`.stickyIndices`) and top content (`.floatingContentAnchor()`), one per screen (`chrome-stack.ts`, `design-tokens/chrome-stack.ts`): filled exactly when scrolled content lies beneath, transparent at rest; `--bl-chrome-stack` is its height | `ChromeStack` in `ScreenChrome` (`ChromeStack.kt`), the same derivation and cases (`runtime/conformance/chrome-stack.cases`) |
+| The top chrome stack (ADR 0020) | the toolbar, the row pinned at `--bl-chrome-top` right under it (`.stickyIndices`) and top content (`.floatingContentAnchor()`), one per screen (`chrome-stack.ts`, `design-tokens/chrome-stack.ts`): the pinned strip and header share one fill; `--bl-chrome-stack` is its height | `ChromeStack` in `ScreenChrome` (`ChromeStack.kt`), the same derivation and cases (`runtime/conformance/chrome-stack.cases`) |
 | `.titleReveal(.onDock)` | the title shows once the row docks | the same (`TitleReveal.onDock`) |
 
 ## 5. A screen in a sheet: the host draws its own control

@@ -38,3 +38,26 @@ public struct Card: View {
   public init() {
   }
 }
+
+public struct Player: View {
+
+  public var body: some View {
+    ScrollView {
+      Text("Video")
+      Text("Credits")
+      .bloomColorScope(scheme: .light)
+    }
+    .bloomTopToolbarPlacement(.overlay)
+    .bloomTopToolbar(TopToolbar("Video")
+      .bloomBackLabel(String.common(.back))
+      .presentation(.floating))
+    .bloomScreenBottomToolbar(placement: .inset, keyboard: .hide) {
+      Text("Play")
+    }
+    .bloomColorScope(preset: .mono, scheme: .dark)
+    .bloomTestID("player")
+  }
+
+  public init() {
+  }
+}

@@ -42,6 +42,7 @@ import {
   containingLayer,
   followPortalPalette,
   mountSurface,
+  unmountSurface,
   rankZ,
   releaseRank,
 } from './overlay';
@@ -162,8 +163,8 @@ export interface Floating {
    * fits the window, and a panel that morphs goes from its box before the change to its box after it on the morph's curve, never a jump.
    */
   refit(change?: () => void): void;
-  /** Closes it (its exit, then removed); focus inside it goes back to the trigger. */
-  close(): void;
+  /** Return focus to the trigger and remove the panel before starting a new screen. */
+  close(afterExit?: () => void): void;
   /**
    * A card only (`hover`): the same panel, placed against `anchor` now (another trigger of the same card), sliding there from where it
    * was (`REANCHOR_MS`, its transform alone; at once under reduced motion). Nothing in it is built again.
@@ -185,16 +186,16 @@ const MORPH_EASE = 'cubic-bezier(0.2, 0.9, 0.2, 1)';
 const REANCHOR_MS = 180;
 
 /** The rows' own progress along the way: they enter over `0.45..0.85` and, closing, are gone by the time the surface is half back. */
-function rowsKeyframes(opening: boolean): Keyframe[] {
+function rowsKeyframes(opening: boolean, opacity = opening ? 0 : 1): Keyframe[] {
   return opening
     ? [
-        { opacity: 0, offset: 0 },
-        { opacity: 0, offset: 0.45 },
+        { opacity, offset: 0 },
+        { opacity, offset: 0.45 },
         { opacity: 1, offset: 0.85 },
         { opacity: 1, offset: 1 },
       ]
     : [
-        { opacity: 1, offset: 0 },
+        { opacity, offset: 0 },
         { opacity: 0, offset: 0.4 },
         { opacity: 0, offset: 1 },
       ];
@@ -327,8 +328,10 @@ export function placeFromTrigger(
 /** The open panels, innermost last: only it takes Escape and Tab (`escape-stack.ts`). */
 const open: HTMLElement[] = [];
 
-/** A panel's exit, pending: a panel opened again before it ends stays. */
-const exits = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+type MorphFrame = { box: Keyframe; rows: number; source: number };
+
+/** Reopening cancels the old exit and resumes from what is actually on screen. */
+const exits = new WeakMap<HTMLElement, () => MorphFrame | undefined>();
 
 /**
  * The click that completes the press being dispatched (a `pointerdown`) is swallowed: it reaches nothing. A press that never clicks (a touch that
@@ -373,10 +376,9 @@ export function openFloating(o: FloatingOptions): Floating {
   // A card's anchor and trigger move when another trigger of the same card takes it (`reanchor`).
   let anchor = o.anchor;
   let trigger = o.trigger;
-  const exit = exits.get(panel);
-  if (exit !== undefined) clearTimeout(exit);
+  const resume = exits.get(panel)?.();
   exits.delete(panel);
-  panel.classList.remove('bl-floating-out');
+  panel.classList.remove('bl-floating-out', 'bl-floating-morph');
   panel.style.pointerEvents = '';
   const owner = containingLayer(anchor);
   const modal = owner?.root;
@@ -389,12 +391,8 @@ export function openFloating(o: FloatingOptions): Floating {
   const beside = o.beside;
   let releasePalette: (() => void) | undefined;
   panel.style.zIndex = z;
-  if (modal) modal.append(panel);
-  else {
-    releasePalette = followPortalPalette(anchor, panel);
-    // Inside the view that gives its source its theme, so the theme cascades to it (`mountSurface`).
-    mountSurface(panel, anchor);
-  }
+  if (!modal) releasePalette = followPortalPalette(anchor, panel);
+  mountSurface(panel, anchor, modal);
 
   // A menu or a select grows out of its trigger and sits where it is; a panel whose anchor keeps its presses stays clear of it.
   const grows = o.morph !== false && !card && !anchored && !o.anchorPresses;
@@ -402,6 +400,7 @@ export function openFloating(o: FloatingOptions): Floating {
   // keep their own positioning contract. A card can also change its anchor while open.
   const source = grows && !beside ? morphSource(trigger) : trigger;
   const bounds = () => (source === o.trigger ? anchor : source).getBoundingClientRect();
+  const measure = () => ({ width: panel.offsetWidth, height: panel.offsetHeight });
   const place = () => {
     const a = bounds();
     const vw = doc().documentElement.clientWidth;
@@ -427,28 +426,29 @@ export function openFloating(o: FloatingOptions): Floating {
       panel.style.transformOrigin = `${at.originX}px ${at.side === 'bottom' ? 'top' : 'bottom'}`;
       return;
     }
+    // Share the menu's measured size with its opening or refit animation. Reading
+    // it again after writing left and top would force another layout.
+    panel.style.minWidth = `${beside ? o.minWidth : Math.max(o.minWidth, a.width)}px`;
+    const size = measure();
+    const { width: w, height: h } = size;
     if (beside) {
       // Beside its row and the menu it is in, growing out of the row; in place of the menu's rows when it fits on neither side.
-      panel.style.minWidth = `${o.minWidth}px`;
       const m = beside.panel.getBoundingClientRect();
       const rtl = globalThis.getComputedStyle?.(beside.panel).direction === 'rtl';
-      const at = placeBeside(a, m, panel.offsetWidth, panel.offsetHeight, vw, vh, rtl);
+      const at = placeBeside(a, m, w, h, vw, vh, rtl);
       const left = at?.left ?? Math.max(GUTTER, m.left);
       panel.style.left = `${left}px`;
       panel.style.top = `${at?.top ?? Math.max(GUTTER, a.top - PANEL_PAD)}px`;
       panel.style.transformOrigin = `${(at?.side === 'start') !== rtl ? 'right' : 'left'} top`;
-      return;
+      return size;
     }
-    panel.style.minWidth = `${Math.max(o.minWidth, a.width)}px`;
-    const w = panel.offsetWidth;
-    const h = panel.offsetHeight;
     if (grows) {
       // It grows out of its trigger: where the trigger is, its corner on the trigger's.
       const at = placeFromTrigger(a, w, h, vw, vh);
       panel.style.left = `${at.left}px`;
       panel.style.top = `${at.top}px`;
       panel.style.transformOrigin = at.corner.replace('-', ' ');
-      return;
+      return size;
     }
     const below = a.bottom + OFFSET;
     const above = a.top - OFFSET - h;
@@ -467,22 +467,52 @@ export function openFloating(o: FloatingOptions): Floating {
     panel.style.top = `${top}px`;
     panel.style.transformOrigin = side === 'bottom' ? 'top left' : 'bottom left';
   };
-  place();
-  const morphs =
-    grows &&
-    typeof panel.animate === 'function' &&
-    !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  let triggerFade: Animation | undefined;
+  const initialSize = place();
+  const reduced = grows && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const morphs = grows && typeof panel.animate === 'function' && !reduced;
+  const effects: Animation[] = [];
+  const stop = () => {
+    for (const effect of effects) effect.cancel();
+    effects.length = 0;
+    panel.style.overflow = '';
+  };
+  const contents = () =>
+    panel.querySelector<HTMLElement>('.bl-menu-list, .bl-listbox-list, .bl-menu-level');
+  // Read before cancelling. Otherwise a quick reversal measures the resting box,
+  // briefly shows all its rows and leaves the previous trigger fade in charge.
+  const interrupt = (): MorphFrame | undefined => {
+    const box = effects[0];
+    let frame: MorphFrame | undefined;
+    if (box?.playState === 'running' || box?.pending) {
+      const bounds = panel.getBoundingClientRect();
+      const rows = contents();
+      frame = {
+        box: {
+          left: `${bounds.left}px`,
+          top: `${bounds.top}px`,
+          width: `${bounds.width}px`,
+          height: `${bounds.height}px`,
+          minWidth: '0px',
+          borderRadius: globalThis.getComputedStyle(panel).borderTopLeftRadius,
+        },
+        rows: rows ? Number(globalThis.getComputedStyle(rows).opacity) : 0,
+        source: Number(globalThis.getComputedStyle(source).opacity),
+      };
+    }
+    stop();
+    return frame;
+  };
   /** The box goes from the trigger's to the panel's (or back), the rows and the trigger fade on their own schedules. */
-  const morph = (opening: boolean) => {
+  const morph = (opening: boolean, start?: MorphFrame) => {
     // The trigger where it is now (closing after a scroll goes back into it, not where it was).
     const triggerBox = bounds();
+    const size = opening && initialSize ? initialSize : measure();
     // `minWidth` goes with the box: the panel's floor would keep it as wide as a menu from the first frame.
     const to = {
       left: panel.style.left,
       top: panel.style.top,
-      width: `${panel.offsetWidth}px`,
-      height: `${panel.offsetHeight}px`,
+      width: `${size.width}px`,
+      height: `${size.height}px`,
       minWidth: panel.style.minWidth,
     };
     const from = {
@@ -498,48 +528,57 @@ export function openFloating(o: FloatingOptions): Floating {
       { ...to, borderRadius: panelCorner },
     ];
     if (!opening) frames.reverse();
+    if (start) frames[0] = start.box;
     panel.style.overflow = 'hidden';
+    const duration = opening ? MORPH_OPEN_MS : MORPH_CLOSE_MS;
+    const fill = opening ? 'none' : 'forwards';
     const box = panel.animate(frames, {
-      duration: opening ? MORPH_OPEN_MS : MORPH_CLOSE_MS,
+      duration,
+      fill,
       easing: MORPH_EASE,
     });
-    box.finished
-      .then(() => {
-        if (opening) panel.style.overflow = '';
-      })
-      .catch(() => {});
-    const rows = panel.querySelector<HTMLElement>(
-      '.bl-menu-list, .bl-listbox-list, .bl-menu-level',
-    );
-    rows?.animate(rowsKeyframes(opening), {
-      duration: opening ? MORPH_OPEN_MS : MORPH_CLOSE_MS,
-      easing: 'linear',
-    });
+    effects.push(box);
+    const rows = contents();
+    if (rows)
+      effects.push(
+        rows.animate(rowsKeyframes(opening, start?.rows), {
+          duration,
+          fill,
+          easing: 'linear',
+        }),
+      );
     // A submenu's row stays in the menu it is in: only a menu's own trigger gives way to it.
-    if (beside) return;
-    if (opening) {
-      triggerFade = source.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: MORPH_OPEN_MS / 3,
-        fill: 'forwards',
-        easing: 'ease-out',
-      });
-    } else if (triggerFade) {
-      // Closing ends at the trigger: it comes back over the last third, under the surface that is arriving.
-      const fade = triggerFade;
-      source
-        .animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: MORPH_CLOSE_MS / 3,
-          delay: (MORPH_CLOSE_MS * 2) / 3,
-          easing: 'ease-in',
-        })
-        .finished.then(() => fade.cancel())
-        .catch(() => fade.cancel());
+    if (beside) return box;
+    const fade: KeyframeAnimationOptions = {
+      duration: duration / 3,
+      delay: opening ? 0 : (duration * 2) / 3,
+      fill: 'both',
+      easing: opening ? 'ease-out' : 'ease-in',
+    };
+    const opacity = start?.source ?? (opening ? 1 : 0);
+    effects.push(source.animate([{ opacity }, { opacity: opening ? 0 : 1 }], fade));
+    // Uncover the returning icons gradually. Fade the two glass layers alone:
+    // fading the panel itself would break their backdrop blur.
+    if (typeof KeyframeEffect !== 'undefined' && 'pseudoElement' in KeyframeEffect.prototype) {
+      for (const pseudoElement of ['::before', '::after']) {
+        effects.push(
+          panel.animate([{ opacity: 1 - opacity }, { opacity: opening ? 1 : 0 }], {
+            ...fade,
+            pseudoElement,
+          }),
+        );
+      }
     }
+    return box;
   };
   if (morphs) {
     panel.classList.add('bl-floating-morph');
     panel.classList.add('bl-floating-in');
-    morph(true);
+    morph(true, resume)
+      .finished.then(() => {
+        if (!closed) panel.style.overflow = '';
+      })
+      .catch(() => {});
   } else panel.classList.add('bl-floating-in');
 
   // Escape and Tab close this panel alone, wherever focus is (in the panel, or still on the trigger
@@ -603,7 +642,7 @@ export function openFloating(o: FloatingOptions): Floating {
   globalThis.addEventListener('resize', onLayout);
   globalThis.addEventListener('scroll', onLayout, true);
 
-  const close = () => {
+  const close = (afterExit?: () => void) => {
     if (closed) return;
     closed = true;
     owner?.children.delete(closeWithOwner);
@@ -619,18 +658,31 @@ export function openFloating(o: FloatingOptions): Floating {
     panel.classList.remove('bl-floating-in');
     panel.classList.add('bl-floating-out');
     panel.style.pointerEvents = 'none';
-    if (morphs) morph(false);
-    exits.set(
-      panel,
-      setTimeout(
-        () => {
-          exits.delete(panel);
-          panel.classList.remove('bl-floating-morph');
-          panel.remove();
-        },
-        morphs ? MORPH_CLOSE_MS : EXIT_MS,
-      ),
-    );
+    const finish = () => {
+      exits.delete(panel);
+      if (morphs) stop();
+      panel.classList.remove('bl-floating-morph');
+      unmountSurface(panel);
+      afterExit?.();
+    };
+    if (morphs) {
+      const returning = morph(false, interrupt());
+      // The animation clock can lag wall time. Keep the surface collapsed
+      // through its last frame, then remove it before changing screens.
+      const done = () => {
+        if (exits.get(panel) === interrupt) finish();
+      };
+      exits.set(panel, interrupt);
+      void returning.finished.then(done, done);
+    } else if (afterExit || reduced) {
+      finish();
+    } else {
+      const timer = setTimeout(finish, EXIT_MS);
+      exits.set(panel, () => {
+        clearTimeout(timer);
+        return undefined;
+      });
+    }
   };
   let slide: Animation | undefined;
   const reanchor = (next: HTMLElement, nextTrigger: HTMLElement) => {
@@ -639,6 +691,9 @@ export function openFloating(o: FloatingOptions): Floating {
     slide?.cancel();
     anchor = next;
     trigger = nextTrigger;
+    releasePalette?.();
+    if (!modal) releasePalette = followPortalPalette(anchor, panel);
+    mountSurface(panel, anchor, modal);
     place();
     const to = panel.getBoundingClientRect();
     const dx = from.left - to.left;
@@ -659,13 +714,13 @@ export function openFloating(o: FloatingOptions): Floating {
     const before = panel.getBoundingClientRect();
     change?.();
     if (closed) return;
-    place();
-    if (!morphs) return;
+    const size = place();
+    if (!morphs || !size) return;
     const after = {
       left: panel.style.left,
       top: panel.style.top,
-      width: `${panel.offsetWidth}px`,
-      height: `${panel.offsetHeight}px`,
+      width: `${size.width}px`,
+      height: `${size.height}px`,
     };
     const from = {
       left: `${before.left}px`,

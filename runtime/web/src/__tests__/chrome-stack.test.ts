@@ -150,7 +150,7 @@ describe.each([
     expect(part.length).toBeGreaterThan(500);
   });
 
-  it("links the toolbar and the live member by a scroll timeline: the fill, the edge, the member's own fill and a bar's hairline take one range", () => {
+  it("links the toolbar and the live member by a scroll timeline: the fill, the member's own fill and a bar's hairline take one range", () => {
     expect(linked.startsWith(`@supports ${SCROLL_LINKED}{`)).toBe(true);
     // The mark is the subject: as high as the lead, measured from the toolbar's foot in the row's own scrollport. It is in the FLOW, just before the row's content, taking no room
     // (the negative margin takes its height back), never inside what sticks: a view timeline sees a sticky box's descendant stay put and runs its range to the end of the list.
@@ -165,15 +165,13 @@ describe.each([
       `.bl-dock-mark{view-timeline-inset:max(0px,calc(${PINNED_TOP} - ${STACK_RAMP}px)) 0px}`,
     );
     expect(STACK_RAMP).toBe(12);
-    // The fill comes in and the edge effect goes out over the same range of the same timeline: at each frame `p` and `1 - p`.
+    // Only the fill fades in. At half dock, two opposing opacity fades would drop full coverage to 75%.
     expect(linked).toContain(
       `${toolbar}::after{animation:bl-stack-in linear both;animation-timeline:${STACK_TIMELINE};animation-range:cover calc(100% - ${STACK_RAMP}px) cover 100%}`,
     );
-    expect(linked).toContain(
-      `${toolbar}::before{animation:bl-stack-out linear both;animation-timeline:${STACK_TIMELINE};animation-range:cover calc(100% - ${STACK_RAMP}px) cover 100%}`,
-    );
+    expect(linked).not.toContain(`${toolbar}::before{animation:`);
     expect(linked).toContain('@keyframes bl-stack-in{to{opacity:1}}');
-    expect(linked).toContain('@keyframes bl-stack-out{to{opacity:0}}');
+    expect(linked).not.toContain('bl-stack-out');
     // The live member paints the surface by the same range, and a bar's own hairline gives way to the member's line.
     expect(linked).toContain(
       `.bl-top-toolbar-screen[data-dock] .bl-top-toolbar-viewport [data-sticky][data-stack-live]{animation:bl-stack-fill linear both;animation-timeline:${STACK_TIMELINE};animation-range:cover calc(100% - ${STACK_RAMP}px) cover 100%}`,
@@ -218,7 +216,7 @@ describe.each([
 
   it('is the toolbar own box, from its top to its foot, as a layer behind the controls that is the surface the row paints', () => {
     expect(part).toContain(
-      `${toolbar}::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-color:var(--bloom-surface-raised,var(--bloom-surface,var(--background)));opacity:0}`,
+      `${toolbar}::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-color:var(--bloom-surface,var(--background));opacity:0}`,
     );
     expect(part).toContain(
       '.bl-top-toolbar-screen[data-dock]:not([data-top-toolbar-placement=overlay])',
@@ -240,9 +238,7 @@ describe.each([
     expect(fallback).toContain(
       `.bl-top-toolbar-screen[data-dock][data-stuck]>${toolbar}::after{opacity:1;transition:none}`,
     );
-    expect(fallback).toContain(
-      `.bl-top-toolbar-screen[data-dock][data-stuck]>${toolbar}::before{opacity:0;transition:none}`,
-    );
+    expect(fallback).not.toContain(`${toolbar}::before{opacity:`);
     expect(
       fallback
         .replace(/@media\(prefers-reduced-motion:no-preference\)\{.*?\}\}/, '')

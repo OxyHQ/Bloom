@@ -22,6 +22,8 @@ import Observation
 /// toolbar is drawn, not compared.
 public struct BloomBottomToolbarRequest: Equatable, Sendable {
   public var mode: BottomToolbarMode?
+  /// Read live by the toolbar's overlay, like the mode's handlers. A palette change preserves the current layout.
+  var palette: BloomPalette?
   /// The screen draws its own bottom toolbar (`.bottomToolbar(view, options)`), in the tabs' place.
   public var ownBar = false
   /// `{ tabs: true }`: the screen's own bar stands over the tabs, which stay.
@@ -40,6 +42,8 @@ public struct BloomBottomToolbarRequest: Equatable, Sendable {
 
   public static func == (a: Self, b: Self) -> Bool {
     a.ownBar == b.ownBar && a.keepsTabs == b.keepsTabs && a.covered == b.covered && a.depth == b.depth
+      && a.palette?.scheme == b.palette?.scheme && a.palette?.rgba("surfaceFill") == b.palette?.rgba("surfaceFill")
+      && a.palette?.rgba("primary") == b.palette?.rgba("primary") && a.palette?.rgba("text") == b.palette?.rgba("text")
       && BottomToolbarDigest(a.mode) == BottomToolbarDigest(b.mode)
   }
 }
@@ -77,6 +81,7 @@ public struct BloomBottomToolbarKey: PreferenceKey {
       value = next
     } else if next.depth == value.depth {
       value.mode = value.mode ?? next.mode
+      value.palette = value.palette ?? next.palette
       value.ownBar = value.ownBar || next.ownBar
       value.keepsTabs = value.keepsTabs || next.keepsTabs
     }
@@ -648,6 +653,7 @@ struct BottomToolbarHost<Pages: View>: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// `.tabBarStyle(.bare)`: no capsule and no labels, a plate on the tab in front.
   @Environment(\.bloomBottomBarStyle) private var barStyle
+  @Environment(\.bloomPalette) private var palette
 
   private var kind: BottomToolbarKind {
     BottomToolbarGeometry.kind(for: request, hasTabs: !items.isEmpty, searchClosed: searchClosed)
@@ -700,7 +706,10 @@ struct BottomToolbarHost<Pages: View>: View {
           withAnimation(motion) { minimized = target }
         }
         .overlayPreferenceValue(BloomBottomToolbarKey.self) { live in
+          let colors = live.palette ?? palette
           toolbar(mode: live.mode, scene: scene, layout: layout)
+            .environment(\.bloomPalette, colors)
+            .environment(\.colorScheme, colors.scheme)
         }
     }
     .background(BloomKeyboardProbe(frame: $keyboard, motion: motion))

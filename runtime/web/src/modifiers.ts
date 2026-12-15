@@ -16,7 +16,7 @@ import {
   OWN_BAR_OVER_TABS,
 } from './bottom-toolbar-mode';
 import { innerControl, markPressable, yieldToInner } from './inner-press';
-import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
+import { attachTopToolbar, TopToolbar, measureReadingEdge, setToolbarCanvas } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
 import { registerSharedElement } from './shared-element';
 import {
@@ -468,7 +468,16 @@ export function m$background(node: Node, v: Value<string>): BloomElement {
   e.$painted = true;
   // A text editor with a background of its own draws no field chrome (`nodes.css`).
   if (e.classList.contains('bl-editor')) e.setAttribute('data-bl-painted', '');
-  bindStyle(e, v, (c) => ({ 'background-color': color(c) }));
+  bind(v, (c) => {
+    e.style.setProperty('background-color', color(c) ?? '');
+    if (e.parentElement?.classList.contains('bl-top-toolbar-viewport')) {
+      const screen = e.parentElement.parentElement;
+      if (screen && !screen.style.backgroundColor) setToolbarCanvas(screen, e);
+    } else if (e.classList.contains('bl-top-toolbar-screen')) {
+      setToolbarCanvas(e, e);
+    }
+    styleChanged(e);
+  });
   return e;
 }
 
@@ -2154,6 +2163,7 @@ export function m$haptics<N extends Node>(node: N, _enabled: unknown): N {
  */
 export function m$colorScope(node: Node, mode: Value<string | null | undefined>): BloomElement {
   const e = element(node);
+  startClaim(e);
   bind(mode, (value) => scopeTo(e, (target) => setScheme(target, value ?? undefined)));
   return e;
 }

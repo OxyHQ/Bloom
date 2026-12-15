@@ -11,6 +11,10 @@ pub(crate) struct Presentation<'a> {
     pub block: Option<&'a [Stmt]>,
     pub label: Option<&'a Expr>,
     pub on_dismiss: Option<&'a Expr>,
+    /// Allow the presenter to share its height with the sheet when both fit.
+    pub related: Option<&'a Expr>,
+    /// Share its width instead, with a normal sheet when the two panels cannot fit.
+    pub beside: Option<&'a Expr>,
     /// `BottomSheet { … }.onDismissed { … }`: what runs once the sheet has gone (its exit motion finished), however it was closed. The
     /// modifier's call, its action an argument or a trailing closure.
     pub on_dismissed: Option<&'a Call>,
@@ -239,6 +243,8 @@ impl<'a> Presentation<'a> {
             block,
             label: None,
             on_dismiss: None,
+            related: None,
+            beside: None,
             on_dismissed: None,
             detached: None,
             drag_indicator: Chosen::Token("visible"),
@@ -260,7 +266,9 @@ impl<'a> Presentation<'a> {
             [] => {}
             [options] => {
                 let ExprKind::Record(fields) = &options.value.kind else {
-                    return Err("native sheet options must name their title and onDismiss".into());
+                    return Err(
+                        "native sheet options must name their title, related, beside and onDismiss".into()
+                    );
                 };
                 for field in fields {
                     let RecordEntry::Field { key, value } = field else {
@@ -268,6 +276,8 @@ impl<'a> Presentation<'a> {
                     };
                     match key.name.as_str() {
                         "title" => sheet.label = Some(value),
+                        "related" => sheet.related = Some(value),
+                        "beside" => sheet.beside = Some(value),
                         "onDismiss" => sheet.on_dismiss = Some(value),
                         name => return Err(format!("native sheet option `{name}`")),
                     }

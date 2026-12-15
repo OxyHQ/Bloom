@@ -5,7 +5,17 @@
 import { $env, environmentValues } from './environment';
 import { element, type Node } from './core';
 import type { BloomElement } from './nodes';
-import { $r, $signal, $v, effect, onCleanup, untrack, type Getter, type Value } from './reactive';
+import {
+  $r,
+  $signal,
+  $v,
+  currentOwner,
+  effect,
+  onCleanup,
+  untrack,
+  type Getter,
+  type Value,
+} from './reactive';
 
 /** The island's modes (the standard library's `BottomToolbarKind`). */
 export type BottomToolbarKind = 'tabs' | 'hidden' | 'docked' | 'search' | 'reply';
@@ -71,6 +81,9 @@ export interface ToolbarSlot {
   declare(mode: Getter<BottomToolbarModeValue | undefined>, at?: Element): () => void;
   /** What the screen asks for now: its last declaration that asks something, or `undefined` for none. */
   readonly current: Getter<BottomToolbarModeValue | undefined>;
+  /** The active screen's content lends its theme to a bar drawn outside the screen, even in default tabs mode. */
+  readonly themeSource: Getter<HTMLElement | undefined>;
+  addSource(source: Getter<HTMLElement | undefined>): () => void;
   /**
    * The search's close (×) where the screen says nothing of it (no `.onClose`): back to the mode under it. The search the screen declares
    * steps aside until it asks for something else (the screen's own state moves on), and the declaration under it, or the toolbar's default,
@@ -90,11 +103,30 @@ interface Declaration {
 
 export function toolbarSlot(): ToolbarSlot {
   const [declared, setDeclared] = $signal<readonly Declaration[]>([]);
+  const [sources, setSources] = $signal<readonly Getter<HTMLElement | undefined>[]>([]);
   const asks = (one: Declaration): BottomToolbarModeValue | undefined => {
     const mode = one.mode();
     return mode && !(mode.kind === 'search' && one.closed()) ? mode : undefined;
   };
   return {
+    addSource(source) {
+      setSources([...untrack(sources), source]);
+      return () => setSources(untrack(sources).filter((each) => each !== source));
+    },
+    themeSource: $r(() => {
+      const screens = sources();
+      for (let i = screens.length - 1; i >= 0; i--) {
+        const source = screens[i]?.();
+        if (source) return source;
+      }
+      // A screen with no top toolbar can still declare its bottom mode on its own content.
+      const list = declared();
+      for (let i = list.length - 1; i >= 0; i--) {
+        const one = list[i];
+        if (one?.at instanceof HTMLElement && asks(one)) return one.at;
+      }
+      return undefined;
+    }),
     declare(mode, at) {
       const [closed, close] = $signal(false);
       const one: Declaration = { mode, at, closed, close };
@@ -145,6 +177,7 @@ const appSlot = toolbarSlot();
 interface Published {
   readonly front: Getter<BottomToolbarModeValue | undefined>;
   readonly closeSearch: () => void;
+  readonly themeSource: Getter<HTMLElement | undefined>;
 }
 
 /** The page's stacks; the last one published is the one in front of the app. */
@@ -157,8 +190,9 @@ const [stacks, setStacks] = $signal<readonly Published[]>([]);
 export function publishStackMode(
   front: Getter<BottomToolbarModeValue | undefined>,
   closeSearch: () => void,
+  themeSource: Getter<HTMLElement | undefined>,
 ): () => void {
-  const one: Published = { front, closeSearch };
+  const one: Published = { front, closeSearch, themeSource };
   setStacks([...untrack(stacks), one]);
   return () => setStacks(untrack(stacks).filter((each) => each !== one));
 }
@@ -171,6 +205,12 @@ export const frontToolbarMode: Getter<BottomToolbarModeValue | undefined> = $r((
   const published = stacks();
   const stack = published[published.length - 1];
   return stack ? stack.front() : appSlot.current();
+});
+
+export const frontToolbarSource = $r(() => {
+  const published = stacks();
+  const stack = published[published.length - 1];
+  return stack ? stack.themeSource() : appSlot.themeSource();
 });
 
 /** The search's close on the channel's screen in front. */
@@ -221,6 +261,15 @@ function slotHere(): ToolbarSlot | null {
 function inSight(): Getter<boolean> {
   const active = $env(environmentValues.screenActive);
   return $r(() => active() !== false);
+}
+
+/** A kept tab contributes its theme only while visible. Dialogs and sheets have no slot. */
+export function declareToolbarSource(content: HTMLElement): void {
+  if (!currentOwner()) return;
+  const slot = slotHere();
+  if (!slot) return;
+  const shown = inSight();
+  onCleanup(slot.addSource($r(() => (shown() ? content : undefined))));
 }
 
 /**

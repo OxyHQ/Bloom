@@ -9,7 +9,12 @@
 // It reads `data-bloom-src` and `data-bloom-view` (what `$devAt` stamped) and the view tree
 // (`@oxy.so/bloom-language/dom/dev`); a production page has none of them.
 
-import { type Inspected, instanceOf, viewTree } from '@oxy.so/bloom-language/dom/dev';
+import {
+  type Inspected,
+  inspectProperty,
+  instanceOf,
+  viewTree,
+} from '@oxy.so/bloom-language/dom/dev';
 import { copyOrigin, openInEditor } from './info.js';
 import { keys } from './keys.js';
 
@@ -141,8 +146,8 @@ function show(value: unknown, depth = 0): string {
     const items = value.slice(0, 6).map((v) => show(v, depth + 1));
     return `[${items.join(', ')}${value.length > 6 ? `, … ${value.length}` : ''}]`;
   }
-  const entries = Object.entries(value).slice(0, 8);
-  return `{ ${entries.map(([k, v]) => `${k}: ${show(v, depth + 1)}`).join(', ')} }`;
+  const keys = Object.keys(value).slice(0, 8);
+  return `{ ${keys.map((k) => `${k}: ${show(inspectProperty(value, k), depth + 1)}`).join(', ')} }`;
 }
 
 function section(title: string, rows: [string, unknown][]): HTMLElement {

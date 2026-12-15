@@ -3,6 +3,8 @@
 import { el } from './core';
 import { DeckPart, DeckPartSeparator } from './deck';
 import { ownCall } from './environment';
+import { m$onLayout } from './geometry';
+import { followSourceTheme } from './overlay';
 import { type Context, $v, root } from './reactive';
 import { MOVED, type ScrollPlaces } from './scroll-restoration';
 import { BottomSheet, m$sheet } from './sheet';
@@ -24,6 +26,13 @@ export function openDeckDetail(scope: Context | null, path: string): boolean {
   return true;
 }
 
+/** Moving a live player through a detached card can pause it even after reinsertion. */
+function moveInto(parent: HTMLElement, box: HTMLElement) {
+  if (box.isConnected && parent.isConnected && typeof parent.moveBefore === 'function')
+    parent.moveBefore(box, null);
+  else parent.appendChild(box);
+}
+
 interface Entry {
   box: HTMLElement;
   key: string;
@@ -39,14 +48,55 @@ export function presentRelated(
   places: ScrollPlaces,
   dismiss: () => void,
   scope: Context | null,
+  compact?: () => HTMLElement,
+  beside = false,
+  source?: HTMLElement,
 ): () => void {
   const query = globalThis.matchMedia?.(SPLIT);
   let split: HTMLElement | null | undefined;
   let unmount: (() => void) | undefined;
+  // A wide window can hold a narrow Deck column. Observe the available
+  // frame, never a child whose width depends on which presentation won.
+  let observed: HTMLElement | null = null;
+  let stopMeasuring: (() => void) | undefined;
+  let fits: boolean | undefined;
   const layout = () => {
-    const panel = query?.matches
-      ? host.closest<HTMLElement>('[data-bl-id="app-shell-main"]')
-      : null;
+    // A local detail belongs to its own Deck card. A card already sharing the
+    // column has no spare row and keeps the compact presentation.
+    const card = compact ? host.closest<HTMLElement>('.bl-deck-part') : null;
+    const frame = !query?.matches
+      ? null
+      : card
+        ? card.parentElement?.querySelector(':scope > .bl-deck-part-separator')
+          ? null
+          : card
+        : host.closest<HTMLElement>('[data-bl-id="app-shell-main"]');
+    if (beside && frame !== observed) {
+      stopMeasuring?.();
+      observed = frame;
+      fits = undefined;
+      if (frame && typeof ResizeObserver !== 'undefined') {
+        stopMeasuring = root(
+          (dispose) => {
+            m$onLayout(frame, ({ width }) => {
+              // A deck or AppShell sets its gap in points on the enclosing frame.
+              const owner = frame.closest<HTMLElement>('[style*="--bl-panel-gap:"]');
+              const gap = owner?.style.getPropertyValue('--bl-panel-gap') || '12px';
+              const next = width >= 480 + 320 + Number.parseFloat(gap);
+              if (next === fits) return;
+              fits = next;
+              schedule();
+            });
+            return dispose;
+          },
+          true,
+          scope,
+        );
+      } else fits = false;
+    }
+    // Wait for the first layout before opening a modal and moving focus.
+    if (beside && frame && fits === undefined) return;
+    const panel = beside && !fits ? null : frame;
     if (panel === split) return;
     if (unmount) {
       places.leave(primary.box, primary.key);
@@ -58,9 +108,10 @@ export function presentRelated(
       (dispose) => {
         if (!panel) {
           m$sheet(
-            host,
+            source ?? host,
             true,
             () => {
+              if (compact) return compact();
               const sheet = BottomSheet(detail.box);
               ownCall(sheet, 'sizing', ['fill']);
               ownCall(sheet, 'presentationDetents', [
@@ -78,29 +129,41 @@ export function presentRelated(
             dispose();
           };
         }
-        // The main card becomes the column. Reuse the two bounded cards, minimum sizes, gap
-        // and pointer and keyboard separator used in a Deck. No extra horizontal column.
+        // Both layouts reuse the Deck's two bounded cards. A stacked pair
+        // has a draggable divider. A trailing companion has a bounded width.
         const column = el('div', 'bl-related-panels');
-        const above = DeckPart(primary.box);
-        const below = DeckPart(detail.box);
-        const handle = DeckPartSeparator();
+        const above = DeckPart();
+        const below = DeckPart();
         below.dataset.transient = '';
-        const title = detail.box.querySelector('[role="heading"]')?.textContent;
-        if (title) handle.setAttribute('aria-label', title);
-        column.append(above, handle, below);
+        if (beside) {
+          column.dataset.beside = '';
+          column.append(above, below);
+        } else {
+          const handle = DeckPartSeparator();
+          const title = detail.box.querySelector('[role="heading"]')?.textContent;
+          if (title) handle.setAttribute('aria-label', title);
+          column.append(above, handle, below);
+        }
         // The outer frame stops painting while the two bounded cards own the surfaces.
         const framed = panel.classList.contains('bl-surface');
         panel.classList.remove('bl-surface');
         panel.setAttribute('data-bl-divided', '');
         screens.appendChild(column);
+        moveInto(above, primary.box);
+        moveInto(below, detail.box);
+        const stopTheme = source && followSourceTheme(source, below);
         if (typeof below.animate === 'function' && !prefersReducedMotion()) {
           below.animate(
-            [{ flexGrow: 0, minHeight: '0px', opacity: 0 }, { opacity: 1 }],
+            beside
+              ? [{ flexBasis: '0px', opacity: 0 }, { opacity: 1 }]
+              : [{ flexGrow: 0, minHeight: '0px', opacity: 0 }, { opacity: 1 }],
             motion.expand,
           );
         }
         return () => {
-          screens.append(primary.box, detail.box);
+          stopTheme?.();
+          moveInto(screens, primary.box);
+          moveInto(screens, detail.box);
           column.remove();
           if (framed) panel.classList.add('bl-surface');
           panel.removeAttribute('data-bl-divided');
@@ -132,6 +195,7 @@ export function presentRelated(
   host.addEventListener(MOVED, schedule);
   return () => {
     released = true;
+    stopMeasuring?.();
     query?.removeEventListener('change', schedule);
     host.removeEventListener(MOVED, schedule);
     unmount?.();

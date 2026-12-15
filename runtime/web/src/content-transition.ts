@@ -50,13 +50,40 @@ export function contentTransition(
   if (!sources.every((n) => n.nodeType === 3)) return;
   let mode = 'numeric';
   let latest: unknown;
+  let scheduled = false;
+  const text = () => sources.map((n) => n.textContent ?? '').join('');
+  bind(kind, (k) => {
+    mode = k === 'roll' ? 'roll' : 'numeric';
+  });
+  if (value !== undefined) {
+    bind(value, (v) => {
+      latest = v;
+    });
+  }
+  const draw = rollingText(e);
+  draw(text(), latest, mode);
+  // A run's change (`nodes.ts`'s `runs`) is drawn once the turn's other changes (the value) are in.
+  e.$text = () => {
+    if (scheduled) return;
+    scheduled = true;
+    queueMicrotask(() => {
+      scheduled = false;
+      draw(text(), latest, mode);
+    });
+  };
+}
+
+/** The same roll for Text and controls that own their formatted string. A compound control
+ * can supply its own accessible name for the whole value, including a unit or period. */
+export function rollingText(e: HTMLElement, spokenByParent = false) {
   let drawnValue: unknown;
   let current = '';
   let slots: HTMLElement[] = [];
-  let scheduled = false;
   const shown = el('span', 'bl-roll-text');
   shown.setAttribute('aria-hidden', 'true');
-  const spoken = el('span', 'bl-sr-only');
+  const spoken = spokenByParent ? null : el('span', 'bl-sr-only');
+  e.replaceChildren(shown);
+  if (spoken) e.appendChild(spoken);
   const slot = (c: string) => {
     const s = el('span', 'bl-roll-slot');
     const glyph = el('span', 'bl-roll-glyph');
@@ -64,16 +91,21 @@ export function contentTransition(
     s.appendChild(glyph);
     return s;
   };
-  const text = () => sources.map((n) => n.textContent ?? '').join('');
-  const draw = (next: string, animate: boolean) => {
-    spoken.textContent = next;
+  return (next: string, latest: unknown, mode = 'numeric') => {
+    if (next === current) return;
+    if (spoken) spoken.textContent = next;
+    const animate =
+      current !== '' &&
+      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true &&
+      typeof e.animate === 'function';
+    const up = rollsUp(drawnValue, latest);
+    drawnValue = latest;
     if (!animate) {
       slots = mode === 'numeric' ? [...next].map(slot) : [slot(next)];
       shown.replaceChildren(...slots);
       current = next;
       return;
     }
-    const up = rollsUp(drawnValue, latest);
     const play = timing(e);
     const options = { duration: play.duration, easing: play.easing, fill: 'backwards' as const };
     const away = up ? '-100%' : '100%';
@@ -118,33 +150,5 @@ export function contentTransition(
     slots = kept;
     shown.replaceChildren(...slots);
     current = next;
-  };
-  const update = () => {
-    scheduled = false;
-    const next = text();
-    if (next === current) return;
-    const animate =
-      current !== '' &&
-      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true &&
-      typeof e.animate === 'function';
-    draw(next, animate);
-    drawnValue = latest;
-  };
-  bind(kind, (k) => {
-    mode = k === 'roll' ? 'roll' : 'numeric';
-  });
-  if (value !== undefined) {
-    bind(value, (v) => {
-      latest = v;
-    });
-  }
-  e.replaceChildren(shown, spoken);
-  draw(text(), false);
-  drawnValue = latest;
-  // A run's change (`nodes.ts`'s `runs`) is drawn once the turn's other changes (the value) are in.
-  e.$text = () => {
-    if (scheduled) return;
-    scheduled = true;
-    queueMicrotask(update);
   };
 }

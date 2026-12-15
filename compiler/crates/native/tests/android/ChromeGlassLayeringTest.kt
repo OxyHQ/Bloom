@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
@@ -47,12 +48,16 @@ import so.oxy.bloom.glassmenu.render.GlassRenderer
 import so.oxy.bloom.glassmenu.render.GlassSurfaceState
 import so.oxy.bloom.std.BloomPlatform
 import so.oxy.bloom.ui.BloomThemeProvider
+import so.oxy.bloom.ui.ChromePlacement
+import so.oxy.bloom.ui.ChromeStack
 import so.oxy.bloom.ui.Colors
 import so.oxy.bloom.ui.Icons
+import so.oxy.bloom.ui.LocalChromeStack
 import so.oxy.bloom.ui.ScreenChrome
 import so.oxy.bloom.ui.TopToolbar
 import so.oxy.bloom.ui.TopToolbarIconButton
 import so.oxy.bloom.ui.TopToolbarPresentation
+import so.oxy.bloom.ui.TopToolbarTone
 import so.oxy.bloom.ui.VirtualList
 
 /**
@@ -86,12 +91,12 @@ class ChromeGlassLayeringTest {
 
   private var fill = Color.Unspecified
 
-  private fun show(content: @Composable () -> Unit): ComposeView {
+  private fun show(dark: Boolean = false, content: @Composable () -> Unit): ComposeView {
     val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
     val view = ComposeView(activity)
     activity.setContentView(view)
     view.setContent {
-      BloomThemeProvider {
+      BloomThemeProvider(dark = dark) {
         fill = Colors.surfaceFill
         content()
       }
@@ -130,8 +135,8 @@ class ChromeGlassLayeringTest {
     }
   }
 
-  /** A bar's fill is under its buttons: they read it, not the content that runs under the bar. */
-  @Test fun aBarsGlassButtonsSitOnItsFill() {
+  /** Without a pinned member, glass samples the same reading gradient as its surroundings. */
+  @Test fun aBarsGlassButtonsSitOnItsGradient() {
     show {
       ScreenChrome(
         topToolbar = {
@@ -144,9 +149,77 @@ class ChromeGlassLayeringTest {
     val image = capture()
     val control = glassPixel(image, bounds("Control"))
     assertTrue("the control reads the content (the lens ran): ${describe(control)}", magenta(control) > 40)
-    val button = glassPixel(image, bounds("Toolbar"))
-    assertTrue("the bar's button reads the bar's fill, not the content: ${describe(button)}", magenta(button) < 24)
-    assertTrue("the bar's button is glass on the fill ${describe(fill.toArgb())}: ${describe(button)}", near(button, fill.toArgb(), 64))
+    val action = bounds("Toolbar")
+    val button = glassPixel(image, action)
+    val beside = image.getPixel(image.width / 5, (action.top + action.height * 0.2f).toInt())
+    assertTrue("the visible gradient mixes content and surface: ${describe(beside)}", magenta(beside) in 24 until magenta(control))
+    assertTrue("the glass samples that gradient: ${describe(button)} vs ${describe(beside)}", near(button, beside, 10))
+  }
+
+  @Test fun aLightPanelKeepsItsBodyUnderTheToolbarAndStrip() = panelChrome(false)
+  @Test fun aDarkPanelKeepsItsBodyUnderTheToolbarAndStrip() = panelChrome(true)
+
+  @Test fun overlayKeepsTheHeroVisibleAtRestAndCoversHeadingsWhileScrolling() {
+    lateinit var stack: ChromeStack
+    show(dark = true) {
+      ScreenChrome(
+        topToolbarPlacement = ChromePlacement.overlay,
+        topToolbar = { TopToolbar(title = "Watch", tone = TopToolbarTone.onImage, toolbar = { TopToolbarIconButton(Icons.close, "Toolbar") {} }) },
+      ) {
+        stack = requireNotNull(LocalChromeStack.current)
+        VirtualList((0 until 80).map { it.toString() }) {
+          Box(Modifier.fillMaxWidth().height(18.dp).background(MAGENTA))
+        }
+      }
+    }
+    val markers = bounds("Toolbar")
+    for (row in listOf(0, 1, 2, 3, 4, 8, 3, 2, 1, 0)) {
+      compose.onNode(hasScrollToIndexAction()).performScrollToIndex(row)
+      compose.waitForIdle()
+      val image = capture()
+      // The title sits 30dp above the edge, where the fixed 48dp ramp covers about 99% at full opacity.
+      val center = image.getPixel(image.width / 5, markers.center.y.toInt())
+      val progress = minOf(1f, row / 4f)
+      val expected = fill.copy(alpha = 0.992f * progress).compositeOver(MAGENTA).toArgb()
+      assertTrue("row $row: ${describe(center)} vs ${describe(expected)}", near(center, expected, 12))
+      if (row >= 4) {
+        val lower = image.getPixel(image.width / 5, (markers.bottom - 2f).toInt())
+        assertTrue("the gradient still fades through the lower edge: ${describe(lower)}", magenta(lower) in 82..200)
+      }
+      if (row == 8) {
+        // Only actual video coverage takes precedence over the scroll edge of an onImage toolbar.
+        stack.media["player"] = 0f to image.height.toFloat()
+        compose.waitForIdle()
+        val overVideo = capture().getPixel(image.width / 5, markers.center.y.toInt())
+        assertTrue("clear over video: ${describe(overVideo)}", near(overVideo, MAGENTA.toArgb(), 4))
+        stack.media.clear()
+        compose.waitForIdle()
+        val restored = capture().getPixel(image.width / 5, markers.center.y.toInt())
+        assertTrue("restored when the video leaves: ${describe(restored)}", near(restored, center, 4))
+      }
+    }
+  }
+
+  private fun panelChrome(dark: Boolean) {
+    show(dark) {
+      Box(Modifier.fillMaxSize().background(fill)) {
+        ScreenChrome(topToolbar = { TopToolbar(title = "Feed", toolbar = { TopToolbarIconButton(Icons.close, "Toolbar") {} }) }) {
+          VirtualList((0 until 24).map { it.toString() }, stickyIndices = listOf(0L)) { row ->
+            if (row.index == 0L) Box(Modifier.fillMaxWidth().height(44.dp).testTag("strip"))
+            else Box(Modifier.fillMaxWidth().height(120.dp).background(MAGENTA))
+          }
+        }
+      }
+    }
+    for (row in listOf(0, 5)) {
+      if (row > 0) compose.onNode(hasScrollToIndexAction()).performScrollToIndex(row)
+      compose.waitForIdle()
+      val image = capture()
+      for (y in listOf(bounds("Toolbar").center.y, tagged("strip").center.y)) {
+        val pixel = image.getPixel(image.width / 5, y.toInt())
+        assertTrue("row $row: ${describe(pixel)} matches panel ${describe(fill.toArgb())}", near(pixel, fill.toArgb(), 4))
+      }
+    }
   }
 
   /**

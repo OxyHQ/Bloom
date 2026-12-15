@@ -401,6 +401,44 @@ import Testing
     })
   }
 
+  @Test func theIslandFollowsTheScreensThemeWithoutAModeChange() {
+    final class Model: ObservableObject {
+      @Published var dark = false
+      var drawn: SwiftUI.ColorScheme?
+    }
+    struct Probe: View {
+      let model: Model
+      @Environment(\.bloomPalette) private var palette
+      var body: some View {
+        SwiftUI.Text("action").onChange(of: palette.scheme, initial: true) { _, value in model.drawn = value }
+      }
+    }
+    struct Fixture: View {
+      @ObservedObject var model: Model
+      var body: some View {
+        BottomToolbarHost(
+          items: [BloomTabItem("Home", glyph: .home)], selection: .constant(0), action: AnyView(Probe(model: model)),
+          pages: SwiftUI.Text("Page").frame(maxWidth: .infinity, maxHeight: .infinity)
+            .bloomTopToolbar(TopToolbar("Watch"))
+            .bloomColorScope(scheme: model.dark ? .dark : .light))
+      }
+    }
+    let model = Model()
+    let host = NSHostingView(rootView: Fixture(model: model))
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 600), styleMask: [.titled], backing: .buffered,
+                          defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.close() }
+    for dark in [false, true, false] {
+      model.dark = dark
+      RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+      host.layoutSubtreeIfNeeded()
+      #expect(model.drawn == (dark ? .dark : .light), "Expected dark=\(dark), drew \(String(describing: model.drawn))")
+    }
+  }
+
   @Test func theScreensModeReachesTheStacksIsland() throws {
     final class Words: ObservableObject { @Published var text = "" }
     struct Fixture: View {

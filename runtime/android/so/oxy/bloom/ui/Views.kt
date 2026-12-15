@@ -967,14 +967,15 @@ private fun <T : Identifiable> LazyVirtualList(
     }
   }
   // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
-  val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
+  val listDensity = androidx.compose.ui.platform.LocalDensity.current
+  val offset = remember(state, listDensity) { listScrollOffset(state, listDensity) }
   // A scroller of the screen's top chrome stack (ADR 0020): the first one shown is the screen's page. Its pinned rows join the stack as they are
   // composed (below), each where it is in the list's flow; the stack derives the toolbar's fill, edge and dock from them. The lazy list's
   // offsets start at its content's start, the top toolbar's foot.
   val source = rememberStackSource(offset)
   // The screen's large title (`.titleDisplay(.large)`) is the list's first item while the list is the screen's page.
   val screenStack = LocalChromeStack.current
-  val groupSurface = surfaceFillOn(LocalBacking.current ?: Colors.page)
+  val groupSurface = Colors.surfaceFill
   val largeTitle = if (screenStack?.speaks(source) == true) screenStack.largeTitle else null
   titled[0] = largeTitle != null
   // A keyboard-navigable row not composed yet is scrolled to ([KeyboardRow]): its place among the lazy list's items, after the title and the header.
@@ -989,7 +990,6 @@ private fun <T : Identifiable> LazyVirtualList(
   RecomposeProbe.hit("VirtualList")
   // The list's ends keep clear of the chrome. The foot is read when the list is measured (not while composing), so a bottom toolbar that
   // grows or rides the keyboard moves the list's end without recomposing its rows.
-  val listDensity = androidx.compose.ui.platform.LocalDensity.current
   val chromePadding = remember(chrome, listDensity, headerContent == null) {
     ChromePadding(if (headerContent == null) chrome.top - chrome.underlay else chrome.top, chrome, listDensity)
   }
@@ -1081,14 +1081,13 @@ private fun <T : Identifiable> LazyVirtualList(
             )
           }
           JoinStack(source, member, content = false)
-          val surface = if (screenStack == null) LocalBacking.current ?: Colors.page else groupSurface
           Box(
             Modifier.zIndex(PINNED_ROW_LAYER).graphicsLayer {
               val info = state.layoutInfo
               val offset = info.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: 0
               translationY = (-offset).coerceIn(0, info.beforeContentPadding).toFloat()
             }.pinnedOverContent(LocalContentBackdrop.current, pin).drawBehind {
-              drawRect(surface, alpha = screenStack.pinFill(source, member, this))
+              drawRect(groupSurface, alpha = screenStack.pinFill(source, member, this))
             },
           ) { CompositionLocalProvider(LocalPinnedRow provides pin, LocalStackPin provides member) { row(VirtualListRow(item, at.toLong())) } }
         }
@@ -3194,9 +3193,19 @@ fun LinearGradient(
  * How much of an `EdgeScrim`'s colour survives down its ramp, 17 stops from its solid edge:
  * smoothstep, as Bloom's `EdgeScrim.tsx` draws it (`SCRIM_STOPS`, rounded to 4 places).
  */
-private val ScrimStops: List<Pair<Float, Float>> = List(17) { i ->
+private fun scrimStops(toolbar: Boolean) = List(17) { i ->
   val t = i / 16f
-  t to (kotlin.math.round((1f - t * t * (3f - 2f * t)) * 1e4f) / 1e4f)
+  // Hold the surface under a toolbar's title, then ease out to its foot. Other scrims keep their symmetric smoothstep.
+  val u = if (toolbar) t * t * t else t
+  t to (kotlin.math.round((1f - u * u * (3f - 2f * u)) * 1e4f) / 1e4f)
+}
+
+private val ScrimStops = scrimStops(toolbar = false)
+private val ToolbarScrimStops = scrimStops(toolbar = true)
+
+@Composable @androidx.compose.ui.UiComposable
+internal fun ToolbarEdgeScrim(color: Color, modifier: Modifier) {
+  GradientScrim(Edge.top, color, modifier, ToolbarScrimStops)
 }
 
 /**
@@ -3208,9 +3217,14 @@ private val ScrimStops: List<Pair<Float, Float>> = List(17) { i ->
  */
 @Composable @androidx.compose.ui.UiComposable
 fun EdgeScrim(edge: Edge = Edge.top, color: Color = Colors.surfaceFill, modifier: Modifier = Modifier) {
+  GradientScrim(edge, color, modifier, ScrimStops)
+}
+
+@Composable @androidx.compose.ui.UiComposable
+private fun GradientScrim(edge: Edge, color: Color, modifier: Modifier, profile: List<Pair<Float, Float>>) {
   val bottom = edge == Edge.bottom
-  val stops = remember(color, bottom) {
-    val drawn = ScrimStops.map { (at, alpha) ->
+  val stops = remember(color, bottom, profile) {
+    val drawn = profile.map { (at, alpha) ->
       (if (bottom) 1f - at else at) to color.copy(alpha = color.alpha * alpha)
     }
     (if (bottom) drawn.reversed() else drawn).toTypedArray()

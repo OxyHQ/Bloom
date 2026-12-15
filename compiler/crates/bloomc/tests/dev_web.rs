@@ -201,10 +201,15 @@ fn an_importer_is_compiled_again_only_when_what_it_sees_of_a_module_changed() {
     let mut events = Events::open(dev.port);
     let hello = events.next();
     assert!(hello.contains("\"problems\":[]"), "{hello}");
-    // A body changes: its importer is evaluated again (it holds the binding) but not compiled again.
+    // A view body changes: the live importer already has its hot wrapper. A fresh page must
+    // still import the new version through the re-versioned parent.
     save(&label, label_with("  let text: String", "Text(text).font(.title2)"));
     let update = events.next();
-    assert!(update.contains("Label.bloom?v=") && update.contains("App.bloom?v="), "{update}");
+    assert!(update.contains("Label.bloom?v=") && !update.contains("App.bloom?v="), "{update}");
+    assert!(update.contains("\"views\":[\"Label\"]"), "{update}");
+    let (_, fresh) = get(dev.port, "/@m/Sources/Probe/App.bloom", &host);
+    let child = update.split("Label.bloom?v=").nth(1).unwrap().split('"').next().unwrap();
+    assert!(fresh.contains(&format!("Label.bloom?v={child}")), "{fresh}");
     // What the label's module exports changes: its importer is compiled again, and no longer fits.
     save(&label, label_with("  let text: String\n  let tint: String", "Text(tint)"));
     let error = events.next();

@@ -549,24 +549,82 @@ extension View {
 
   /// Presents `content` as Bloom's detached sheet while `isPresented` (a menu, a select, a
   /// sheet route). Applied at the root of what it covers (the navigation does).
-  public func bloomDetachedSheet<Content: View>(
+  @ViewBuilder public func bloomDetachedSheet<Content: View>(
     isPresented: Binding<Bool>, radius: Double = BloomSheetMetrics.radius, maxWidth: Double = BloomSheetMetrics.maxWidth,
     material: Tokens.SheetMaterial = .surface, detached: Bool = true,
     showDragIndicator: Bool = true, label: String? = nil,
     glassIdentity: BloomSheetGlassIdentity? = nil, glassTransition: Tokens.GlassTransition? = nil,
     fullScreen: Bool = false, detents: [BloomPresentationDetent] = [], detentSelection: Binding<BloomPresentationDetent>? = nil,
-    onDismissed: (@MainActor () -> Void)? = nil,
+    related: Bool = false, beside: Bool = false, onDismissed: (@MainActor () -> Void)? = nil,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
-    BloomSheetChoice(
-      fullScreen: fullScreen, isPresented: isPresented, label: label, onDismissed: onDismissed, content: content,
-      resting: BloomSheetResting(detents: detents, selection: detentSelection, radius: radius,
-        material: material == .flat ? .solid(.background) : .glass(.overlay), showDragIndicator: showDragIndicator),
-      detached: modifier(DetachedSheet(isPresented: isPresented, radius: radius, maxWidth: maxWidth, material: material == .flat ? .solid(.background) : .glass(.overlay),
-        detached: detached, showDragIndicator: showDragIndicator, label: label,
-        glassIdentity: glassIdentity, glassTransition: glassTransition, onDismissed: onDismissed, sheet: content)),
-      base: self
-    )
+    let presenter = { (open: Binding<Bool>, gone: (@MainActor () -> Void)?) in
+      BloomSheetChoice(
+        fullScreen: fullScreen, isPresented: open, label: label, onDismissed: gone, content: content,
+        resting: BloomSheetResting(detents: detents, selection: detentSelection, radius: radius,
+          material: material == .flat ? .solid(.background) : .glass(.overlay), showDragIndicator: showDragIndicator),
+        detached: modifier(DetachedSheet(isPresented: open, radius: radius, maxWidth: maxWidth, material: material == .flat ? .solid(.background) : .glass(.overlay),
+          detached: detached, showDragIndicator: showDragIndicator, label: label,
+          glassIdentity: glassIdentity, glassTransition: glassTransition, onDismissed: gone, sheet: content)),
+        base: self
+      )
+    }
+    if (related || beside) && !fullScreen {
+      RelatedSheet(isPresented: isPresented, beside: beside, label: label, onDismissed: onDismissed, presenter: presenter, detail: content)
+    } else {
+      presenter(isPresented, onDismissed)
+    }
+  }
+}
+
+/// Keep the opener at one site. A narrow column can share its height, but a
+/// detail requested beside it keeps its sheet until both columns can fit.
+private struct RelatedSheet<Presenter: View, Detail: View>: View {
+  @Binding var isPresented: Bool
+  let beside: Bool
+  let label: String?
+  let onDismissed: (@MainActor () -> Void)?
+  let presenter: (Binding<Bool>, (@MainActor () -> Void)?) -> Presenter
+  let detail: () -> Detail
+  @State private var exit = SheetExit()
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.bloomDeckGap) private var gap
+  @Environment(\.bloomDeckRadius) private var radius
+  @Environment(\.layoutDirection) private var direction
+
+  var body: some View {
+    GeometryReader { frame in
+      let wide = Viewport.shared.wide || frame.size.width >= 1024
+      let available = frame.size.width - CGFloat(gap) - 480
+      let split = wide && !Viewport.shared.tv && frame.size.height >= 512 && (!beside || available >= 320)
+      let sideWidth = beside ? max(320, min(440, available, frame.size.width * 0.38)) : nil
+      let layout = beside
+        ? AnyLayout(HStackLayout(spacing: CGFloat(gap)))
+        : AnyLayout(VStackLayout(spacing: CGFloat(gap)))
+      let shown = isPresented && split
+      let open = $isPresented
+      let modal = Binding(get: { !split && open.wrappedValue }, set: { if !split { open.wrappedValue = $0 } })
+      layout {
+        presenter(modal, { if !open.wrappedValue { onDismissed?() } })
+          .environment(\.layoutDirection, direction)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .clipShape(RoundedRectangle(cornerRadius: shown ? CGFloat(radius) : 0, style: .continuous))
+        if shown {
+          DeckPart { detail() }
+            .environment(\.layoutDirection, direction)
+            .frame(width: sideWidth)
+            .environment(\.bloomSheetDismiss, { open.wrappedValue = false })
+            .accessibilityLabel(label ?? "")
+            .transition(.move(edge: beside ? .trailing : .bottom))
+        }
+      }
+      .environment(\.layoutDirection, beside ? .leftToRight : direction)
+      .frame(width: frame.size.width, height: frame.size.height)
+      .clipped()
+      .onAppear { exit.appeared(presented: shown) }
+      .transaction { exit.observe(&$0, presented: shown, then: isPresented ? nil : onDismissed) }
+      .animation(reduceMotion ? nil : BloomMotion.expand, value: shown)
+    }
   }
 }
 

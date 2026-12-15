@@ -335,7 +335,8 @@ extension View {
   /// `.topToolbarPlacement(.overlay)`: the content runs under the top toolbar, which draws no plate of its own.
   @ViewBuilder public func bloomTopToolbarPlacement(_ placement: Tokens.ChromePlacement) -> some View {
     #if os(iOS)
-    if placement == .overlay { toolbarBackground(.hidden, for: .navigationBar) } else { self }
+    toolbarBackground(placement == .overlay ? .hidden : .automatic, for: .navigationBar)
+      .preference(key: BloomTopToolbarOverlay.self, value: placement == .overlay)
     #else
     self
     #endif

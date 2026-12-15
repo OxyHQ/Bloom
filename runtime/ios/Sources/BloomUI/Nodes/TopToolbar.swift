@@ -1,5 +1,5 @@
 // A .bloom Top toolbar configures the system navigation bar of its destination. UIKit keeps
-// ownership of scroll-edge masking, back gestures, grouping and the toolbar's hit targets.
+// ownership of back gestures, grouping and the toolbar's hit targets.
 #if canImport(SwiftUI)
 import SwiftUI
 
@@ -27,7 +27,7 @@ public struct TopToolbar {
   private(set) var backAction: (@MainActor () -> Void)?
   private(set) var backText = "Back"
   private(set) var backHidden = false
-  /// `.tone(.onImage)`: over media. The system bar draws its own material over what scrolls under it, so it is kept.
+  /// `.tone(.onImage)`: the reading gradient steps aside for a video covering the toolbar's foot.
   private(set) var toolbarTone = Tokens.TopToolbarTone.default
   /// `.inPage()`: the bar is the page's own. A system navigation bar always is, so it is kept.
   private(set) var inPageFlag = false
@@ -141,6 +141,11 @@ public struct TopToolbar {
   }
 }
 
+struct BloomTopToolbarOverlay: PreferenceKey {
+  static let defaultValue = false
+  static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 private struct NavigationTopToolbar: ViewModifier {
   let topToolbar: TopToolbar
   @State private var searchOpen = false
@@ -150,6 +155,10 @@ private struct NavigationTopToolbar: ViewModifier {
   private static let revealDistance = 20.0
   /// The screen's top chrome stack (ADR 0020): its sticky rows and top content join it, and the bar's fill reads it.
   @State private var stack = BloomChromeStack()
+  @State private var overlay = false
+  @State private var foot = 0.0
+  @State private var overVideo = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.bloomPalette) private var palette
 
   /// The toolbar as the stack reads it.
@@ -164,7 +173,7 @@ private struct NavigationTopToolbar: ViewModifier {
 
   private var stackEdge: BloomStackEdge {
     switch topToolbar.edge {
-    case .auto: topToolbar.toolbarTone == .onImage ? .auto : .inset
+    case .auto: overlay || topToolbar.toolbarTone == .onImage ? .auto : .inset
     case .always: .always
     case .none: .none
     case .soft, .softToolbar: .soft
@@ -196,8 +205,15 @@ private struct NavigationTopToolbar: ViewModifier {
       && (topToolbar.drawsIdentity || !topToolbar.title.isEmpty)
     let stacked = content
       .environment(\.bloomChromeStack, stack)
+      .transformPreference(BloomBottomToolbarKey.self) { request in request.palette = request.palette ?? palette }
+      .environment(\.bloomVideoToolbarFoot, topToolbar.toolbarTone == .onImage ? foot : nil)
+      .onPreferenceChange(BloomTopToolbarOverlay.self) { overlay = $0 }
+      .onPreferenceChange(BloomVideoUnderToolbar.self) { overVideo = $0 }
       // The navigation bar's foot on screen: where the screen's sticky rows are held.
-      .onGeometryChange(for: Double.self) { Double($0.frame(in: .global).minY + $0.safeAreaInsets.top) } action: { stack.foot = $0 }
+      .onGeometryChange(for: Double.self) { Double($0.frame(in: .global).minY + $0.safeAreaInsets.top) } action: {
+        stack.foot = $0
+        foot = $0
+      }
       .onChange(of: stackToolbar, initial: true) { _, now in stack.toolbar = now }
       .onChange(of: stackEdge, initial: true) { _, now in stack.edge = now }
     let titled = stacked.navigationTitle(editing || leadingTitle ? "" : topToolbar.title).toolbar {
@@ -250,7 +266,7 @@ private struct NavigationTopToolbar: ViewModifier {
         MainActor.assumeIsolated {
           // Only the reveal's first 20 points change what is drawn: past them the state holds still, so a scroll does not
           // re-render the toolbar at each frame.
-          if topToolbar.reveal == .onScroll || topToolbar.reveal == .onDock { scrollY = min(max(y, 0), Self.revealDistance) }
+          if topToolbar.reveal == .onScroll { scrollY = min(max(y, 0), Self.revealDistance) }
         }
       }
     #if os(macOS)
@@ -263,7 +279,8 @@ private struct NavigationTopToolbar: ViewModifier {
   /// The title drawn in the principal slot: its visual, label, subtitle and capsule, faded in with the scroll when it is revealed
   /// by it, and a press when it has one.
   @ViewBuilder private var identity: some View {
-    let shown = topToolbar.reveal == .onScroll || topToolbar.reveal == .onDock ? scrollY / Self.revealDistance : 1
+    let shown = topToolbar.reveal == .onDock ? stack.state.stuck : topToolbar.reveal == .onScroll ? scrollY / Self.revealDistance : 1
+    let hidden = topToolbar.reveal == .onScroll && overVideo
     let face = BloomToolbarIdentity(
       title: topToolbar.title,
       subtitle: topToolbar.subtitleText,
@@ -272,7 +289,8 @@ private struct NavigationTopToolbar: ViewModifier {
       capsule: topToolbar.appearance == .capsule,
       centred: topToolbar.align == .center
     )
-    .opacity(shown)
+    .opacity(hidden ? 0 : shown)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hidden)
     if let run = topToolbar.titleActionRun {
       SwiftUI.Button(action: run) { face }
         .buttonStyle(.plain)
@@ -284,19 +302,22 @@ private struct NavigationTopToolbar: ViewModifier {
   }
 
   @ViewBuilder private func styled(_ content: some View) -> some View {
+    #if os(macOS)
     if topToolbar.presentationStyle == .bar {
-      #if os(macOS)
       content.toolbarBackground(palette.color(.background), for: .windowToolbar)
         .toolbarBackground(.visible, for: .windowToolbar)
-      #else
-      content.toolbarBackground(palette.color(.background), for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-      #endif
     } else if topToolbar.presentationStyle == .floating {
       content.modifier(FloatingTopToolbarEdge(edge: topToolbar.edge, stack: stack))
     } else {
       content
     }
+    #else
+    if stackToolbar == .floating || stackToolbar == .bar {
+      content.modifier(FloatingTopToolbarEdge(edge: topToolbar.edge, stack: stack, foot: foot, overVideo: overVideo))
+    } else {
+      content
+    }
+    #endif
   }
 }
 
@@ -366,42 +387,54 @@ struct BloomToolbarIdentity: View {
   }
 }
 
-/// A floating top toolbar's edge: the system's scroll edge effect over what scrolls under the navigation bar. With the screen's chrome stack
-/// (a top toolbar's, ADR 0020), the bar takes the surface while scrolled content lies beneath the stack (`fill`, transparent at rest: a
-/// strip resting at its foot has nothing under it), and the edge is hidden while it does, so the two never double.
+/// The stack draws a single gradient behind the navigation bar, including the fill of a docking strip.
+/// Standalone titles and explicit soft edges keep the system's scroll-edge effect.
 struct FloatingTopToolbarEdge: ViewModifier {
   let edge: Tokens.ScrollEdge
   var stack: BloomChromeStack?
+  var foot = 0.0
+  var overVideo = false
 
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.bloomPalette) private var palette
 
   @ViewBuilder func body(content: Content) -> some View {
-    let filled = (stack?.state.fill ?? 0) > 0.5
+    #if os(iOS)
+    let ownEdge = stack != nil && (edge == .auto || edge == .always)
+    #else
+    let ownEdge = false
+    #endif
     if #available(iOS 26.0, macOS 26.0, *) {
-      // The navigation bar already owns the scroll-edge material. Installing a
-      // separate backdrop here would compound its blur and its compositing cost.
       filling(
         content
           .scrollEdgeEffectStyle(.soft, for: .top)
-          .scrollEdgeEffectHidden(edge == .none || reduceTransparency || filled, for: .top),
-        filled: filled, glass: true)
+          .scrollEdgeEffectHidden(ownEdge || edge == .none || reduceTransparency || overVideo, for: .top))
     } else {
-      filling(content, filled: filled, glass: false)
+      filling(content)
     }
   }
 
-  /// The stack's fill as the navigation bar's background: the surface while filled; else the system's own (on iOS 26 nothing of the bar's,
-  /// the scroll edge effect being the edge; before it, the bar's material as content scrolls under it).
-  @ViewBuilder private func filling(_ view: some View, filled: Bool, glass: Bool) -> some View {
+  @ViewBuilder private func filling(_ view: some View) -> some View {
     #if os(macOS)
     view
     #else
-    if stack != nil {
-      let rest = glass ? AnyShapeStyle(SwiftUI.Color.clear) : AnyShapeStyle(Material.bar)
-      view
-        .toolbarBackground(filled ? AnyShapeStyle(palette.color(BloomColor(.surfaceFill))) : rest, for: .navigationBar)
-        .toolbarBackground(filled ? .visible : .automatic, for: .navigationBar)
+    if let stack {
+      let state = stack.state
+      view.toolbarBackground(.hidden, for: .navigationBar)
+        .overlay(alignment: .top) {
+          GeometryReader { proxy in
+            // Both coordinates are in the window, including when the screen lives in a sheet.
+            let height = max(0, foot - Double(proxy.frame(in: .global).minY))
+            BloomTopToolbarScrim.gradient(palette.color(BloomColor(.surfaceFill)), height: height, edge: state.edge, fill: state.fill)
+              .frame(height: height)
+              .opacity(overVideo ? 0 : 1)
+              .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: overVideo)
+          }
+          .ignoresSafeArea(edges: .top)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+        }
     } else {
       view
     }

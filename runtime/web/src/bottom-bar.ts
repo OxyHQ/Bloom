@@ -8,13 +8,25 @@ import { ownCall } from './environment';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$shape, m$size, m$style } from './modifiers';
 import { choice } from './choice';
-import { $derive, $r, $signal, $v, callback, effect, untrack, type Value } from './reactive';
+import {
+  $derive,
+  $r,
+  $signal,
+  $v,
+  callback,
+  effect,
+  onCleanup,
+  untrack,
+  type Value,
+} from './reactive';
+import { followSourceTheme } from './overlay';
 import { keyboardInset } from './sheet-detents';
 import {
   type BottomToolbarKind,
   type BottomToolbarModeValue,
   closeFrontSearch,
   frontToolbarMode,
+  frontToolbarSource,
   fullScreenPresented,
   HIDDEN,
   TABS,
@@ -255,6 +267,7 @@ export function FAB(...content: Child[]): BloomElement {
 /** Where the bar reads its mode: what the screen in front asks (`undefined`: the default), the default, and the search's close there. */
 export interface BarModeSource {
   readonly declared: () => BottomToolbarModeValue | undefined;
+  readonly themeSource: () => HTMLElement | undefined;
   readonly fallback: () => BottomToolbarModeValue;
   readonly closeSearch: () => void;
 }
@@ -262,6 +275,7 @@ export interface BarModeSource {
 /** A bar the app draws itself follows the channel: the screen in front of the app, the tabs when it asks nothing. */
 const CHANNEL: BarModeSource = {
   declared: frontToolbarMode,
+  themeSource: frontToolbarSource,
   fallback: () => TABS,
   closeSearch: closeFrontSearch,
 };
@@ -519,6 +533,22 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   dock.style.setProperty('--bl-bottom-tabs-width', `${tabs.length * MAX_TAB + ROW_PAD * 2}px`);
   const [appearance, setAppearance] = $signal<keyof typeof GLYPH>('glass');
   const [source, setSource] = $signal<BarModeSource>(CHANNEL);
+  // The app's bar may be a sibling of the entire stack. Bridge only the active screen, never
+  // its shell. Wait until both are mounted so their common theme inherits naturally.
+  const anchor = $derive(() => source().themeSource());
+  effect(() => {
+    const screen = anchor();
+    if (!screen) return;
+    let ended = false;
+    let stop: (() => void) | undefined;
+    queueMicrotask(() => {
+      if (!ended && !bar.contains(screen)) stop = followSourceTheme(screen, bar);
+    });
+    onCleanup(() => {
+      ended = true;
+      stop?.();
+    });
+  });
   // `.inPanel()`: the reply at a panel's foot where the shell draws no bar (a wide window); every other mode is none there.
   const [inPanel, setInPanel] = $signal(false);
   // What is drawn: the mode the screen in front asks for (the source's default when it asks nothing), `.hidden` while a full-screen

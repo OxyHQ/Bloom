@@ -158,7 +158,7 @@ enum class ContentFit { cover, contain, fill, none, scaleDown }
 /** Bloom's default preset, the one an app draws with before it chooses. */
 const val DEFAULT_PRESET = "oxy"
 
-private val LocalPalette = staticCompositionLocalOf<BloomPalette?> { null }
+internal val LocalPalette = staticCompositionLocalOf<BloomPalette?> { null }
 
 /** Whether the theme in scope is dark (its material's edge is the dark one). */
 val LocalDark = staticCompositionLocalOf { false }

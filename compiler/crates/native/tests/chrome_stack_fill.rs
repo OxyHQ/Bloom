@@ -74,7 +74,8 @@ fn a_pinned_row_joins_the_stack_where_it_is_in_the_flow() {
     // A `Collapsible` that is the row folds it ([LocalStackPin]).
     assert!(sticky.contains("LocalStackPin provides member"), "{sticky}");
     // Its own fill: the stack's for the live row (transparent at rest), its surface for the others, read where it draws.
-    assert!(sticky.contains(".drawBehind {\n              drawRect(surface, alpha = screenStack.pinFill(source, member, this))"), "{sticky}");
+    assert!(views.contains("val groupSurface = Colors.surfaceFill"));
+    assert!(sticky.contains(".drawBehind {\n              drawRect(groupSurface, alpha = screenStack.pinFill(source, member, this))"), "{sticky}");
     assert!(!sticky.contains(".background(LocalBacking.current ?: Colors.page)"), "{sticky}");
     let live = runtime("ChromeStackLive.kt");
     let flow = between(&live, "internal fun lazyPinFlow(", "\n}\n");
@@ -94,16 +95,18 @@ fn the_toolbar_reads_its_fill_edge_and_dock_from_the_stack_where_it_draws() {
     assert!(chrome.contains("val stack = LocalChromeStack.current"));
     assert!(chrome.contains("val fill = Colors.surfaceFill"));
     let band = between(&chrome, "val edgeBox = status", "FloatingRegion {");
-    // The edge is the stack's (`covered × (1 − stuck)`), the fill the stack's (`stuck`): both read in a draw layer.
+    // The stack keeps the gradient behind the fill until the latter covers it. Both read in a draw layer.
     assert!(band.contains(".graphicsLayer { alpha = scroll.state(this).edge }"), "{band}");
     let fill = between(&chrome, "if (docking && edge != ScrollEdge.none) {", "FloatingRegion {");
     assert!(fill.contains(".graphicsLayer { alpha = scroll.state(this).fill }"), "{fill}");
-    assert!(fill.contains(".background(groupSurface)"), "{fill}");
+    assert!(fill.contains(".background(fill)"), "{fill}");
     // Read in a draw layer, not composed: a scroll frame recomposes nothing.
     assert!(!fill.contains("remember"), "{fill}");
     assert!(chrome.contains("titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.state(this).stuck }"));
-    // Over media, a cover is under the row until content lies under the stack's live row.
-    assert!(chrome.contains("if (state.live >= 0) state.stuck < 0.5f else scroll.offsetPx() < line"));
+    // A video under the row suppresses the gradient. A still cover never delays it until a scroll threshold.
+    let media = between(&chrome, "val overMedia by remember(", "StatusBarOverMedia(");
+    assert!(media.contains("scroll.media.values.any { (top, bottom) -> top < line && bottom > line }"));
+    assert!(!media.contains("scroll.offsetPx()"), "{media}");
     // The toolbar tells the stack what it is.
     assert!(chrome.contains("stack.toolbar = stackToolbar"));
     // The app's own view (`.presentation(.content)`) draws no veil and no fill: it returns before the band.

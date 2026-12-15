@@ -6,8 +6,49 @@ public func carouselTurns(_ turn: Int, count: Int, width: Double) -> [Int] {
   return [turn - 1, turn, turn + 1]
 }
 
-/// A full-bleed carousel. Move the binding one turn in either direction. The picture moves
-/// more slowly than its clipping window, always filling the part of the window in view.
+/// Both planes use the same logical turn and keep each title keyed to its own art.
+/// The image can drift by 5% within its overscan. The caption travels farther.
+public func parallaxTravel(_ distance: Int, width: Double, caption: Bool) -> Double {
+  Double(distance) * (caption ? min(width * 0.18, 180.0) : width * 0.05)
+}
+
+/// A caption plane for a ParallaxCarousel. Its siblings (actions, page controls)
+/// stay still. Fade the old caption out early and the new one in late so the two
+/// remain legible even when their logos have very different shapes.
+public struct ParallaxCaption: View {
+  public let ids: [String]
+  public let turn: Int
+  public let item: (Int) -> View
+  @State private var width = 0.0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public var body: some View {
+    ZStack {
+      for slot in carouselTurns(turn, count: ids.count, width: width) {
+        let i = carouselPosition(slot, index: 0, count: ids.count)
+        let active = slot == turn
+        let fade: Animation = active ? .timingCurve(0.65, 0.0, 0.55, 1.0, duration: reduceMotion ? 0.0 : 600.0) : .timingCurve(0.2, 0.0, 0.2, 1.0, duration: reduceMotion ? 0.0 : 230.0)
+        ZStack {
+          item(i)
+          .offset(x: parallaxTravel(slot - turn, width: width, caption: true))
+          .animation(.timingCurve(0.4, 0.0, 0.2, 1.0, duration: reduceMotion ? 0.0 : 600.0), turn)
+        }
+        .frame(width: .full)
+        .opacity(active ? .opaque : .transparent)
+        .animation(fade, turn)
+        .allowsHitTesting(active)
+        .accessibilityHidden(!active)
+        .id("\(slot):\(ids[i])")
+      }
+    }
+    .alignment(.bottomLeading)
+    .frame(width: .full)
+    .onLayout { e in width = e.nativeEvent.layout.width }
+  }
+}
+
+/// A full-bleed carousel. Dissolve the pictures while both move within the frame.
+/// One outer clip keeps a moving join between adjacent pictures out of the art.
 public struct ParallaxCarousel: View {
   public let ids: [String]
   @Binding public var turn: Int
@@ -31,16 +72,14 @@ public struct ParallaxCarousel: View {
     ZStack {
       for slot in carouselTurns(turn, count: ids.count, width: width) {
         let i = carouselPosition(slot, index: 0, count: ids.count)
-        let travel = Double(slot - turn) * width
         ZStack {
           item(i)
             .frame(width: .full, height: .full)
-            .offset(x: -0.28 * travel)
-            .animation(timing, turn)
+            .scale("110")
         }
         .frame(width: .full, height: .full)
-        .clipped()
-        .offset(x: travel)
+        .offset(x: parallaxTravel(slot - turn, width: width, caption: false))
+        .opacity(slot == turn ? .opaque : .transparent)
         .animation(timing, turn)
         .allowsHitTesting(slot == turn)
         .accessibilityHidden(slot != turn)

@@ -16,8 +16,8 @@ import kotlin.math.max
 /** How much content goes under the live member before the stack is whole filled, px on the web (on a device the ramp is 12.dp in px). */
 internal const val STACK_RAMP = 12f
 
-/** How much the page scrolls before a lone toolbar's edge is whole, px on the web (on a device 20.dp in px). */
-internal const val STACK_EDGE_SCROLL = 20f
+/** How much the page scrolls before a lone toolbar's edge is whole, px on the web (on a device 72.dp in px). */
+internal const val STACK_EDGE_SCROLL = 72f
 
 /** The toolbar's presentation as the stack reads it: `floating` (transparent over the content), `bar` (opaque: `bar`, `navigation`), `content` (the app's own view), `none`. */
 internal enum class StackToolbar { floating, bar, content, none }
@@ -76,7 +76,7 @@ internal fun memberDraws(m: StackMember): Boolean = m.shown && !m.folded && m.he
 
 /**
  * The stack's state for [input]. [ramp] and [edgeScroll] are [STACK_RAMP] and [STACK_EDGE_SCROLL] in the input's unit: the shared cases are in
- * the web's px, a device passes 12.dp and 20.dp in its px.
+ * the web's px, a device passes 12.dp and 72.dp in its px.
  */
 internal fun chromeStackState(input: StackInput, ramp: Float = STACK_RAMP, edgeScroll: Float = STACK_EDGE_SCROLL): StackState {
   val live = input.members.indexOfFirst(::memberDraws)
@@ -94,7 +94,8 @@ internal fun chromeStackState(input: StackInput, ramp: Float = STACK_RAMP, edgeS
   val grouped = if (input.edge == StackEdge.inset && member != null) 0.65f + 0.35f * stuck else stuck
   val draws = (input.toolbar == StackToolbar.floating || input.toolbar == StackToolbar.bar) && input.edge != StackEdge.none
   val fill = if (draws) grouped else 0f
-  val edge = if (draws) covered * (1f - stuck) else 0f
+  // The fill already obscures the gradient as it grows. Fading both layers lets the page flash through halfway.
+  val edge = if (draws && stuck < 1f) covered else 0f
   val hairline = if (input.toolbar == StackToolbar.bar) 1f - stuck else 0f
   // Held at the foot (or resting on it): the member is part of the stack's height.
   val held = member != null && member.flow != null && member.flow <= 0f

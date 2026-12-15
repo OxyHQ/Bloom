@@ -72,6 +72,24 @@ export function keyboardInset(win: Window): number {
     : 0;
 }
 
+/** Both a BottomSheet and a Dialog presented from the bottom keep their foot above
+ * the keyboard. The viewport can pan without resizing when focus moves. */
+export function observeSheetKeyboard(root: HTMLElement): () => void {
+  const win = root.ownerDocument.defaultView;
+  const viewport = win?.visualViewport;
+  const update = () => {
+    if (win) root.style.setProperty('--bl-sheet-keyboard', `${keyboardInset(win)}px`);
+  };
+  update();
+  viewport?.addEventListener('resize', update);
+  viewport?.addEventListener('scroll', update);
+  return () => {
+    viewport?.removeEventListener('resize', update);
+    viewport?.removeEventListener('scroll', update);
+    root.style.removeProperty('--bl-sheet-keyboard');
+  };
+}
+
 /**
  * The detents of the sheet whose root is `root` and panel `panel`: each a `PresentationDetent`, the heights they make ascending (two
  * of one height are one rest), the selection both ways.

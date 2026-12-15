@@ -221,15 +221,14 @@ enum class TopToolbarTone { default, onImage }
 /**
  * `.scrollEdge(…)`: the floating top toolbar's scrim over the content scrolled under it, the page's
  * colour solid over the status bar and fading across the top toolbar's row (Bloom's `EdgeScrim`), and no further: the effect is
- * the band from the window's top to the row's foot, its ramp the last `min(48, band)` of it (the blur of `auto` and the scrim of `always` alike).
- * `auto` fades it in over the first 20 of scroll, `always` keeps it, `none` draws none.
+ * the band from the window's top to the row's foot, its ramp the last `min(48, band)` of it.
+ * `auto` fades it in over the first 72 of scroll, `always` keeps it, `none` draws none.
  *
  * `soft` is Apple's soft scroll edge, in the safe areas of both edges: no veil, no colour and no band, the content itself
  * goes to transparent at the window's top and bottom, over the status bar and cutout above and the gesture bar below, and
  * is whole from [SOFT_EDGE_EXTENSION] past each inset, so the page shows through and the toolbars and the composer, which have
  * their own glass, sit over whole content. The profile is a smoothstep (no slope where it starts and where it ends). `softToolbar`
- * is the same curve over the [SOFT_EDGE_TOOLBAR] above the top toolbar's foot instead (the first version). `soft` is the default
- * of a top toolbar whose screen says `.topToolbarPlacement(.overlay)`.
+ * is the same curve over the [SOFT_EDGE_TOOLBAR] above the top toolbar's foot instead (the first version).
  */
 enum class ScrollEdge { auto, always, none, soft, softToolbar }
 
@@ -675,8 +674,16 @@ fun FloatingBottomBar(
     val rides = windowFoot && (face != IslandFace.tabs || composer) && focused.value
     val keyboardGapPx = with(density) { t.KEYBOARD_GAP.dp.roundToPx() }
     val fade = !bare && kind != BottomToolbarKind.docked && !hidden && (!noTabs || face != IslandFace.tabs)
-    val backing = Colors.surfaceFill
-    CompositionLocalProvider(LocalLayerVisible provides visible) {
+    // The island is outside the pages. Its controls and the reading gradient follow the route in front.
+    val theme = LocalBottomToolbarHost.current.frontRequest()?.theme
+    val backing = theme?.surface ?: Colors.surfaceFill
+    CompositionLocalProvider(
+      LocalLayerVisible provides visible,
+      LocalPalette provides (theme?.palette ?: BloomTheme.palette),
+      LocalDark provides (theme?.dark ?: LocalDark.current),
+      LocalThemeColors provides (theme?.colors ?: LocalThemeColors.current),
+      LocalBacking provides (theme?.surface ?: LocalBacking.current),
+    ) {
       FloatingRegion {
         Column(
           Modifier
@@ -1297,17 +1304,12 @@ fun TopToolbar(
   val grabberRoom = grabber?.strip ?: 0.dp
   // Over media (`.tone(.onImage)`): whether a video of the screen covers the line of the row's foot, and the toolbar's own look (1) or the glyphs alone (0).
   val rowFoot = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
-  val overMedia by remember(tone, scroll, density) {
+  val overMedia by remember(tone, scroll) {
     androidx.compose.runtime.derivedStateOf {
       val line = rowFoot.floatValue
-      when {
-        tone != TopToolbarTone.onImage || scroll == null || line.isNaN() -> false
-        // A video of the screen under the row's foot.
-        scroll.media.isNotEmpty() -> scroll.media.values.any { (top, bottom) -> top < line && bottom > line }
-        // A cover at the screen's top (a profile's banner, drawn from the window's top under an overlaid toolbar over media): under the row
-        // until content lies under the row the stack holds under the toolbar, or, with none live, until the page has scrolled the row's height.
-        else -> scroll.state(density).let { state -> if (state.live >= 0) state.stuck < 0.5f else scroll.offsetPx() < line }
-      }
+      // Only a video suppresses the edge. A still cover keeps the continuous gradient from the first scroll pixel.
+      tone == TopToolbarTone.onImage && scroll != null && !line.isNaN() &&
+        scroll.media.values.any { (top, bottom) -> top < line && bottom > line }
     }
   }
   // The status bar's glyphs light over the media, the theme's again once the toolbar has its own look (Android draws the window edge to edge).
@@ -1394,11 +1396,9 @@ fun TopToolbar(
   if (scroll != null && (docking || !floating || (edge != ScrollEdge.none && edge != ScrollEdge.soft && edge != ScrollEdge.softToolbar))) {
     val status = WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding()
     val fill = Colors.surfaceFill
-    val groupSurface = surfaceFillOn(LocalBacking.current ?: Colors.page)
     // The edge effect (the surface's gradient) lives inside the toolbar's box: from the window's top, over the status
     // bar and the cutout, to the toolbar's foot (its band under its controls, and its accessory's), where the content starts, with
-    // no tail past it, as the web's spans its row (12 above and below its controls). Its ramp is `min(48, this box)`. It ended at
-    // the controls' foot, so the ramp ran through the title row and a title over a scrolled page was half veiled, unreadable.
+    // no tail past it. The curve holds the surface under the controls without shortening the ramp as the page scrolls.
     val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + accessoryExtra
     Box(
       Modifier.fillMaxWidth().layout { measurable, constraints ->
@@ -1424,17 +1424,17 @@ fun TopToolbar(
           Modifier.fillMaxSize().graphicsLayer { alpha = scroll.state(this).edge },
         ) {
           Box(Modifier.fillMaxWidth().weight(1f).background(fill))
-          EdgeScrim(color = fill, modifier = Modifier.height(ramp))
+          ToolbarEdgeScrim(color = fill, modifier = Modifier.height(ramp))
         }
       }
       if (docking && edge != ScrollEdge.none) {
-        // The stack's fill: the top toolbar's own band, filled exactly when scrolled content lies under the row held at its foot, and
-        // transparent at rest (a strip resting at the foot, or folded away, has nothing under it).
+        // A live inset strip shares the panel body with this band, tinted at rest and solid when docked.
+        // The controls above it keep their own material.
         Box(
           Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = scroll.state(this).fill }
-            .background(groupSurface),
+            .background(fill),
         )
       }
     }
@@ -1455,9 +1455,10 @@ fun TopToolbar(
           }
           titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.state(this).stuck }
           // Over media: the title comes as the video leaves the row.
-          titleReveal == TitleReveal.onScroll && tone == TopToolbarTone.onImage -> Modifier.graphicsLayer { alpha = ownLook.value }
+          titleReveal == TitleReveal.onScroll && tone == TopToolbarTone.onImage && scroll?.media?.isNotEmpty() == true ->
+            Modifier.graphicsLayer { alpha = ownLook.value }
           titleReveal == TitleReveal.onScroll && scroll != null ->
-            Modifier.graphicsLayer { alpha = (scroll.offsetPx() / STACK_EDGE_SCROLL.dp.toPx()).coerceIn(0f, 1f) }
+            Modifier.graphicsLayer { alpha = (scroll.offsetPx() / 20.dp.toPx()).coerceIn(0f, 1f) }
           else -> Modifier
         }
         val titleBlock: @Composable () -> Unit = {

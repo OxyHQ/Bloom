@@ -281,11 +281,12 @@ public struct AppShell: View {
       // `nodes.css`): what sticks in it (Mention's rail search) is held at the panels' top inset, never in the gutter, and what scrolls under it is
       // veiled there, as a pinned card's frame does. The wheel over it scrolls the page.
       VStack(spacing: .none) {
-        VStack(spacing: .none) {
+        Card {
           view
           // The media dock (`MediaDock`): the column's last item, under the widgets, held at the window's foot while the column runs past it.
           if !floatingMediaDock { MediaDockSlot() }
         }
+        .style(.plain)
         .padding(.vertical, gutter)
         .id("app-shell-context-frame")
       }
@@ -335,7 +336,8 @@ public struct AppShell: View {
       Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned().elevation(.none).frame(width: mainWidth).shrink(.normal)
         .id("app-shell-main")
     } else if presentation == .framed {
-      Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned().elevation(.none).grow()
+      // A docked panel receives the remainder even when a player has a large intrinsic width.
+      Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned().elevation(.none).flex("1")
         .id("app-shell-main")
     } else if style == .centered {
       VStack(spacing: .none) { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.frame(width: mainWidth).shrink(.normal)

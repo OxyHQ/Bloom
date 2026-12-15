@@ -16,6 +16,7 @@ import {
   VStack,
 } from '../index';
 import { openFloating } from '../floating';
+import { mountSurface, unmountSurface } from '../overlay';
 
 const settle = async () => {
   await Promise.resolve();
@@ -87,6 +88,80 @@ test("a dialog's layer lives inside the view that gives the dialog's place its t
   expect(root?.closest('[data-bloom-scope]')).toBe(app);
 });
 
+test('a body portal follows a panel’s local scheme independently of its preset', async () => {
+  const [mode, setMode] = $signal<string | undefined>('dark');
+  const [preset, setPreset] = $signal('mono');
+  const trigger = document.createElement('button');
+  const section = m$colorPreset(VStack(trigger), preset);
+  const panel = m$colorScope(VStack(section), mode);
+  panel.style.isolation = 'isolate';
+  const other = m$colorScope(VStack(Text('Other')), 'light');
+  document.body.append(panel, other);
+  const menu = document.createElement('div');
+  const floating = openFloating({
+    anchor: trigger,
+    trigger,
+    panel: menu,
+    minWidth: 0,
+    dismiss: () => {},
+  });
+  expect(menu.parentElement).toBe(document.body);
+  expect(menu.style.colorScheme).toBe('dark');
+  expect(menu.dataset.bloomScheme).toBe('dark');
+  expect(menu.dataset.bloomScope).toBe(section.dataset.bloomScope);
+  const before = menu.dataset.bloomScope;
+  setMode('light');
+  setPreset('orange');
+  await settle();
+  expect(menu.dataset.bloomScheme).toBe('light');
+  expect(menu.dataset.bloomScope).not.toBe(before);
+  expect(menu.dataset.bloomScope).toBe(section.dataset.bloomScope);
+  setMode(undefined);
+  await settle();
+  expect(menu.dataset.bloomScheme).toBeUndefined();
+  expect(other.dataset.bloomScheme).toBe('light');
+  floating.close();
+});
+
+test('reusing a portal releases its previous source and respects its own scheme', async () => {
+  const [mode, setMode] = $signal('dark');
+  const source = m$colorScope(m$colorPreset(VStack(), 'mono'), mode);
+  source.style.transform = 'translateY(4px)';
+  const plain = document.createElement('button');
+  document.body.append(source, plain);
+  const menu = document.createElement('div');
+  mountSurface(menu, source);
+  expect(menu.dataset.bloomScheme).toBe('dark');
+  mountSurface(menu, plain);
+  setMode('light');
+  await settle();
+  expect(menu.dataset.bloomScheme).toBeUndefined();
+  expect(menu.dataset.bloomScope).toBeUndefined();
+  unmountSurface(menu);
+  const custom = m$colorScope(VStack(), 'dark');
+  mountSurface(custom, source);
+  expect(custom.style.colorScheme).toBe('dark');
+  expect(custom.dataset.bloomScope).toBe(source.dataset.bloomScope);
+  unmountSurface(custom);
+  expect(custom.dataset.bloomScheme).toBe('dark');
+  expect(custom.dataset.bloomScope).toBeUndefined();
+});
+
+test('a dialog escaping an isolated panel gets the panel theme on its own layer', async () => {
+  const [open, setOpen] = $signal(false);
+  const dialog = m$presented(Dialog(Text('Details')), [open, setOpen]);
+  const panel = m$colorScope(VStack(dialog), 'dark');
+  panel.style.isolation = 'isolate';
+  document.body.append(panel);
+  setOpen(true);
+  await settle();
+  const root = document.querySelector<HTMLElement>('.bl-dialog-root');
+  expect(root?.parentElement).toBe(document.body);
+  expect(root?.dataset.bloomScheme).toBe('dark');
+  expect(root?.style.colorScheme).toBe('dark');
+  setOpen(false);
+});
+
 test("in a bare hover card a person's card is its own surface, in the colour it wears", async () => {
   const [open, setOpen] = $signal(false);
   const person = () => [m$colorPreset(UserHoverCard('Ada', { username: 'ada' }), 'oxy')];
@@ -98,4 +173,23 @@ test("in a bare hover card a person's card is its own surface, in the colour it 
   expect(panel?.classList.contains('bl-hover-card-bare')).toBe(true);
   const own = panel?.querySelector<HTMLElement>('.bl-user-card');
   expect(own?.hasAttribute('data-bloom-scope')).toBe(true);
+});
+
+test('an open sheet follows a local scheme acquired as the stack changes shells', async () => {
+  const page = document.createElement('div');
+  page.dataset.bloomScheme = 'light';
+  const source = page.appendChild(document.createElement('div'));
+  document.body.appendChild(page);
+  const layer = document.createElement('div');
+  mountSurface(layer, source);
+  expect(page.contains(layer)).toBe(true);
+  expect(layer.dataset.bloomScheme).toBeUndefined();
+  source.dataset.bloomScheme = 'dark';
+  await settle();
+  expect(layer.dataset.bloomScheme).toBe('dark');
+  delete source.dataset.bloomScheme;
+  await settle();
+  expect(layer.dataset.bloomScheme).toBeUndefined();
+  unmountSurface(layer);
+  page.remove();
 });

@@ -18,20 +18,25 @@ import {
   localeChanged,
   m$bottomToolbar,
   m$bottomToolbarMode,
+  m$colorPreset,
+  m$colorScope,
   m$onSearch,
   m$safeAreaPadding,
   m$sizing,
   m$stepsAsideForFullScreen,
+  m$topToolbar,
   mount,
   provideCatalogLookup,
+  ScrollView,
   Text,
+  TopToolbar,
   VStack,
 } from '../index';
 import type { BottomToolbarModeValue } from '../bottom-toolbar-mode';
 import type { Getter } from '../reactive';
 import { Gallery, m$fullScreenCover } from '../gallery';
 import { ownCall } from '../environment';
-import { navigationPush, navigationRoot } from '../navigator';
+import { navigationPanel, navigationPush, navigationRoot } from '../navigator';
 import { m$sheet } from '../sheet';
 
 // jsdom has no `scrollTo` on an element: a box takes the place it is given, as the DOM's restoration writes it (`scroll-restoration.ts`, which
@@ -103,6 +108,120 @@ function reply(
 }
 
 describe('one toolbar', () => {
+  it('lends the active screen theme to external tabs without recolouring the shell', async () => {
+    const [scheme, change] = $signal('dark');
+    const [preset, choose] = $signal('mono');
+    const dispose = mount(() => {
+      const stack = navigationRoot([], [], undefined, (route: string) => {
+        if (route !== 'home')
+          return m$topToolbar(VStack(m$colorScope(Text('Media'), 'dark')), TopToolbar('Chat'));
+        return m$topToolbar(
+          m$colorScope(m$colorPreset(ScrollView(Text('Movies')), preset), scheme),
+          TopToolbar('Watch'),
+        );
+      });
+      const panel = VStack(stack);
+      panel.classList.add('bl-card-panel');
+      return m$colorScope(VStack(panel, BottomBar(barTab('Home', 'home', 'M0 0'))), 'light');
+    }, document.body);
+    await settle();
+    const one = bar();
+    const palette = one.dataset.bloomScope;
+    expect(one.dataset.mode).toBe('tabs');
+    expect(one.dataset.bloomScheme).toBe('dark');
+    expect(one.style.colorScheme).toBe('dark');
+    expect(palette).toBeTruthy();
+    expect(one.parentElement?.dataset.bloomScheme).toBe('light');
+    change('light');
+    choose('orange');
+    await settle();
+    expect(one.dataset.bloomScheme).toBe('light');
+    expect(one.dataset.bloomScope).not.toBe(palette);
+    navigationPush({ kind: 'chat' });
+    change('dark');
+    await settle();
+    expect(bar()).toBe(one);
+    expect(one.dataset.bloomScheme).toBeUndefined();
+    expect(one.style.colorScheme).toBe('');
+    expect(one.dataset.bloomScope).toBeUndefined();
+    navigationPush({ kind: 'home' });
+    await settle();
+    expect(one.dataset.bloomScheme).toBe('dark');
+    dispose();
+    await settle();
+    expect(one.dataset.bloomScheme).toBeUndefined();
+    expect(one.dataset.bloomScope).toBeUndefined();
+  });
+
+  it('themes the stack’s bare bar from its own screen, keeping reply and docked modes', async () => {
+    const [draft, setDraft] = $signal('');
+    const dispose = mount(
+      () =>
+        navigationRoot(tabs, [], undefined, (route: string) =>
+          route === 'home'
+            ? m$bottomToolbarMode(m$colorScope(VStack(Text('reel')), 'dark'), { kind: 'docked' })
+            : m$bottomToolbarMode(
+                m$colorScope(VStack(Text('post')), 'light'),
+                reply(draft, setDraft),
+              ),
+        ),
+      document.body,
+    );
+    const one = bar();
+    ownCall(one, 'style', ['bare']);
+    await settle();
+    expect(one.dataset.mode).toBe('docked');
+    expect(one.dataset.bloomScheme).toBe('dark');
+    navigationPush({ kind: 'chat' });
+    await settle();
+    expect(one.dataset.appearance).toBe('bare');
+    expect(one.dataset.mode).toBe('reply');
+    expect(one.dataset.bloomScheme).toBe('light');
+    dispose();
+  });
+
+  it('keeps an adjacent panel’s tabs separate from the active app screen, even while hidden', async () => {
+    const [mode, change] = $signal<BottomToolbarModeValue>({ kind: 'hidden' });
+    const dispose = mount(
+      () =>
+        VStack(
+          navigationRoot([], [], undefined, () =>
+            m$bottomToolbarMode(
+              m$topToolbar(m$colorScope(ScrollView(), 'dark'), TopToolbar('Watch')),
+              mode,
+            ),
+          ),
+          BottomBar(barTab('Home', 'home', 'M0 0')),
+          navigationPanel(
+            'other',
+            () => false,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            () =>
+              navigationRoot(tabs, [], undefined, () =>
+                m$topToolbar(m$colorScope(ScrollView(), 'light'), TopToolbar('Other')),
+              ),
+          ),
+        ),
+      document.body,
+    );
+    await settle();
+    const [app, other] = document.querySelectorAll<HTMLElement>('.bl-bottom-bar');
+    expect(app?.dataset.mode).toBe('hidden');
+    expect(other?.dataset.mode).toBe('tabs');
+    expect(other?.dataset.bloomScheme).toBe('light');
+    change({ kind: 'tabs' });
+    await settle();
+    expect(app?.dataset.mode).toBe('tabs');
+    expect(app?.dataset.bloomScheme).toBe('dark');
+    expect(other?.dataset.bloomScheme).toBe('light');
+    dispose();
+  });
+
   it('morphs the same element between modes: never mounted again', async () => {
     const [draft, setDraft] = $signal('');
     const dispose = mount(

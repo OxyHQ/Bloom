@@ -40,6 +40,62 @@ private struct SheetFixture: View {
   }
 }
 
+private struct RelatedFixture: View {
+  @ObservedObject var state: SheetState
+  let beside: Bool
+  var body: some View {
+    SheetProbe(name: "opener")
+      .bloomDetachedSheet(isPresented: $state.parent, detents: [.fraction(0.7)], related: !beside, beside: beside) {
+        SheetProbe(name: "related")
+      }
+      .transaction { $0.disablesAnimations = true }
+  }
+}
+
+@Test(arguments: [false, true]) @MainActor func relatedSheetReturnsItsSpaceToTheSamePresenter(beside: Bool) async throws {
+  _ = NSApplication.shared
+  let state = SheetState()
+  let host = NSHostingView(rootView: RelatedFixture(state: state, beside: beside))
+  let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
+    styleMask: [.borderless], backing: .buffered, defer: false)
+  window.isReleasedWhenClosed = false
+  window.contentView = host
+  window.orderBack(nil)
+  defer { window.close() }
+  func probe(_ name: String, in view: NSView) -> NSView? {
+    if view.identifier?.rawValue == name { return view }
+    for child in view.subviews { if let match = probe(name, in: child) { return match } }
+    return nil
+  }
+  host.layoutSubtreeIfNeeded()
+  let opener = try #require(probe("opener", in: host))
+  let full = opener.bounds.size
+  state.parent = true
+  for _ in 0..<60 where probe("related", in: host) == nil {
+    host.layoutSubtreeIfNeeded()
+    try await Task.sleep(for: .milliseconds(20))
+  }
+  let detail = try #require(probe("related", in: host))
+  #expect(opener.bounds.height > 0 && detail.bounds.height > 0)
+  if beside {
+    #expect(abs(full.width - opener.bounds.width - detail.bounds.width - 8) < 1)
+    #expect(abs(detail.bounds.width - full.width * 0.38) < 1)
+    #expect(opener.bounds.height == full.height)
+    #expect(detail.convert(detail.bounds, to: host).minX > opener.convert(opener.bounds, to: host).maxX)
+  } else {
+    #expect(abs(full.height - opener.bounds.height - detail.bounds.height - 8) < 1)
+    #expect(opener.bounds.width == full.width)
+  }
+  state.parent = false
+  for _ in 0..<60 where probe("related", in: host) != nil {
+    host.layoutSubtreeIfNeeded()
+    try await Task.sleep(for: .milliseconds(20))
+  }
+  #expect(probe("related", in: host) == nil)
+  #expect(probe("opener", in: host) === opener)
+  #expect(opener.bounds.size == full)
+}
+
 @Test @MainActor func nestedSheetsLeaveWithTheirControlsAndCanReopenDuringDismissal() async throws {
   _ = NSApplication.shared
   let state = SheetState()

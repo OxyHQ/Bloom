@@ -87,6 +87,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -1050,12 +1051,15 @@ fun <T : Any> NavigationStack(
     LocalBottomToolbarHost provides toolbar,
     LocalBottomToolbarInset provides toolbar.inset,
   ) {
-  StackFrame(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize(), related.isNotEmpty()) { roomy ->
+  StackFrame(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize(), related.isNotEmpty()) { roomy, _ ->
     // A sheet and a lower card are the same saved entry. Keep both screens at their
     // original composition sites as a window or a Deck column changes size.
     val detail = if (roomy) nav.entries.indexOfLast { nav.isRelated(it.route) } else -1
     val split = detail >= 0 && (detail == 0 || !nav.entries[detail - 1].sheet)
-    val above = if (split) Modifier.relatedOpener(nav.entries[detail]) else Modifier
+    val above = if (split) {
+      val entry = nav.entries[detail]
+      Modifier.relatedOpener { entry.out.value }
+    } else Modifier
     if (split) {
       val base = if (Colors.page == Colors.background) surfaceFillOn(Colors.page) else Colors.background
       Box(Modifier.fillMaxSize().background(base))
@@ -1321,47 +1325,49 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shar
 /** Whether the screen in scope was pushed over the stack's root (its top toolbar sits lower, [ChromeMetrics.pushedLift]). */
 internal val LocalPushedScreen = staticCompositionLocalOf { false }
 
-/** Only a stack with related routes needs the actual height of its cell. A narrow
- * Deck column still belongs to a wide window, but may itself be too short to divide. */
+/** Only related surfaces need the actual room in their cell. A Deck column in a
+ * wide window can have room for a vertical split but not a second column. */
 @Composable @androidx.compose.ui.UiComposable
-private fun StackFrame(modifier: Modifier, adaptive: Boolean, content: @Composable BoxScope.(Boolean) -> Unit) {
+private fun StackFrame(modifier: Modifier, adaptive: Boolean, content: @Composable BoxScope.(Boolean, Dp) -> Unit) {
   if (!adaptive) {
-    Box(modifier.background(Colors.page)) { content(false) }
+    Box(modifier.background(Colors.page)) { content(false, 0.dp) }
     return
   }
   val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
   val wide = with(androidx.compose.ui.platform.LocalDensity.current) { window.width.toDp() >= 1024.dp }
   BoxWithConstraints(modifier.background(Colors.page)) {
-    content(wide && !LocalTv.current && constraints.hasBoundedHeight && maxHeight >= 512.dp)
+    content(wide && !LocalTv.current && constraints.hasBoundedHeight && maxHeight >= 512.dp,
+      if (constraints.hasBoundedWidth) maxWidth else 0.dp)
   }
 }
 
-/** The upper screen gives up exactly the room the lower card enters, also during
+/** The first screen gives up exactly the room the second card enters, also during
  * predictive Back. Animate through measurement so scroll viewports track their edges. */
 @Composable @androidx.compose.ui.UiComposable
-private fun Modifier.relatedOpener(detail: RouteEntry): Modifier {
+private fun Modifier.relatedOpener(sideWidth: Dp? = null, out: () -> Float): Modifier {
   val gap = LocalDeckGap.current
+  val radius = LocalDeckRadius.current
   return layout { measurable, constraints ->
-    // Intrinsic queries and scrolling parents have no height to divide. Measure
-    // the unconstrained child there and take its natural height.
-    val room = if (constraints.hasBoundedHeight) {
+    val shown = (1f - out()).coerceIn(0f, 1f)
+    val room = if (sideWidth != null && constraints.hasBoundedWidth) {
+      val width = (constraints.maxWidth - ((sideWidth.roundToPx() + gap.roundToPx()) * shown).toInt()).coerceAtLeast(0)
+      constraints.copy(minWidth = width, maxWidth = width)
+    } else if (sideWidth == null && constraints.hasBoundedHeight) {
       val full = constraints.fillHeight()
       val bottom = (full - gap.roundToPx().coerceIn(0, full)) / 2
-      val shown = (1f - detail.out.value).coerceIn(0f, 1f)
       val height = full - ((full - bottom) * shown).toInt()
       constraints.copy(minHeight = height, maxHeight = height)
     } else constraints
     val part = measurable.measure(room)
-    layout(part.width, constraints.fillHeight(part.height)) { part.place(0, 0) }
-  }.clip(RoundedCornerShape(bottomStart = LocalDeckRadius.current, bottomEnd = LocalDeckRadius.current))
+    val width = if (sideWidth != null) constraints.fillWidth(part.width) else part.width
+    layout(width, constraints.fillHeight(part.height)) { part.place(0, 0) }
+  }.clip(if (sideWidth != null) RoundedCornerShape(radius) else RoundedCornerShape(bottomStart = radius, bottomEnd = radius))
     .background(Colors.page)
 }
 
 /** A sheet: risen from the bottom over Bloom's one backdrop, below the status bar; a tap on the backdrop closes it. */
 @Composable @androidx.compose.ui.UiComposable
 private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any) -> Unit, split: Boolean) {
-  val gap = LocalDeckGap.current
-  val corner = if (split) LocalDeckRadius.current else 16.dp
   Box(Modifier.fillMaxSize()) {
     if (!split) Box(
       Modifier
@@ -1372,11 +1378,70 @@ private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any
           if (!entry.leaving) nav.leave(entry)
         },
     )
+    SheetPanel(split, { entry.out.value }) { draw(entry.route) }
+  }
+}
+
+/** Related sheets and routes share one size decision, gap, clipping and motion. The
+ * opener stays composed at the same site across a resize and through dismissal. */
+@Composable @androidx.compose.ui.UiComposable
+internal fun RelatedSheetFrame(
+  related: Boolean, beside: Boolean, open: Boolean, close: () -> Unit, onDismissed: (() -> Unit)?,
+  opener: @Composable () -> Unit, detail: @Composable () -> Unit, modal: @Composable () -> Unit,
+) {
+  StackFrame(Modifier.fillMaxSize(), adaptive = true) { roomy, width ->
+    val available = width - LocalDeckGap.current - 480.dp
+    val sideWidth = if (beside && roomy && available >= 320.dp) {
+      (width * 0.38f).coerceIn(320.dp, minOf(440.dp, available))
+    } else null
+    val split = if (beside) sideWidth != null else related && roomy
+    val out = remember { Animatable(1f) }
+    val dismissed by rememberUpdatedState(onDismissed)
+    var mounted by remember { mutableStateOf(false) }
+    LaunchedEffect(open, split) {
+      if (!split) {
+        mounted = false
+        out.snapTo(1f)
+      } else if (open) {
+        mounted = true
+        out.animateTo(0f, Navigator.ENTER)
+      } else if (mounted) {
+        out.animateTo(1f, Navigator.EXIT)
+        mounted = false
+        dismissed?.invoke()
+      }
+    }
+    val showing = split && (open || mounted)
+    if (showing) {
+      val base = if (Colors.page == Colors.background) surfaceFillOn(Colors.page) else Colors.background
+      Box(Modifier.fillMaxSize().background(base))
+    }
+    val above = if (showing) Modifier.relatedOpener(sideWidth) { out.value } else Modifier
+    Box(above.fillMaxSize()) { opener() }
+    if (showing) {
+      androidx.activity.compose.BackHandler(enabled = open && LocalBackInFront.current) { close() }
+      SheetPanel(true, { out.value }, sideWidth, detail)
+    } else if (!split) modal()
+  }
+}
+
+@Composable @androidx.compose.ui.UiComposable
+private fun SheetPanel(split: Boolean, out: () -> Float, sideWidth: Dp? = null, content: @Composable () -> Unit) {
+  val gap = LocalDeckGap.current
+  val corner = if (split) LocalDeckRadius.current else 16.dp
+  Box(Modifier.fillMaxSize()) {
     Box(
       Modifier
         .fillMaxSize()
         .then(if (split) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 12.dp))
         .layout { measurable, constraints ->
+          if (sideWidth != null && constraints.hasBoundedWidth) {
+            val width = sideWidth.roundToPx().coerceIn(0, constraints.maxWidth)
+            val part = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+            return@layout layout(constraints.maxWidth, part.height) {
+              part.placeWithLayer(constraints.maxWidth - width, 0) { translationX = out() * width }
+            }
+          }
           val divide = split && constraints.hasBoundedHeight
           val full = constraints.fillHeight()
           val separation = gap.roundToPx().coerceIn(0, full)
@@ -1384,13 +1449,13 @@ private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any
           val room = if (divide) constraints.copy(minHeight = full - start, maxHeight = full - start) else constraints
           val placeable = measurable.measure(room)
           layout(placeable.width, start + placeable.height) {
-            placeable.placeWithLayer(0, start) { translationY = entry.out.value * placeable.height }
+            placeable.placeWithLayer(0, start) { translationY = out() * placeable.height }
           }
         }
-        .clip(RoundedCornerShape(topStart = corner, topEnd = corner))
+        .clip(if (sideWidth != null) RoundedCornerShape(corner) else RoundedCornerShape(topStart = corner, topEnd = corner))
         .background(Colors.page)
         .windowInsetsPadding(WindowInsets.navigationBars),
-    ) { draw(entry.route) }
+    ) { content() }
   }
 }
 

@@ -6,8 +6,8 @@
 //!   compiles the file that changed (and the files that import it, when what they see of it
 //!   changed: its interface), and nothing is bundled or written to disk.
 //! - **A live channel.** `/@dev/events` is a server-sent-events stream. A save that compiles sends
-//!   `update` with the modules to evaluate again (the changed ones and the modules that import
-//!   them, each under a new `?v=`); the page imports them and swaps the views they define in
+//!   `update` with the modules to evaluate again (the changed ones, plus their importers for
+//!   changes outside view implementations, each under a new `?v=`); the page swaps the views in
 //!   place (`dom/dev/dev.ts`), keeping their state, scroll and focus. What cannot be applied in
 //!   place (the entry, the manifest, a resource, a string catalog) sends `reload`. A save that
 //!   does not compile sends `error`: the page keeps its last good build and shows the problem.
@@ -769,6 +769,7 @@ enum Outcome {
     Nothing,
     Update {
         modules: Vec<String>,
+        views: Option<Vec<String>>,
         ms: u128,
     },
     Reload(String),
@@ -788,8 +789,57 @@ fn interface(env: &Env, module: &Module, id: &str) -> String {
 
 struct Staged {
     modules: BTreeMap<String, Module>,
+    /// Modules whose only changes are to the implementations of existing hot views.
+    views: BTreeMap<String, Vec<String>>,
     problems: Vec<Problem>,
     failed: BTreeSet<String>,
+}
+
+/// A hot view has a stable wrapper, so its callers do not need to run again. In particular, restarting
+/// a parent's loading task can temporarily remove its children, destroying their just-restored state.
+/// Compare declarations, not lines: a change to a helper in the same file needs its importers too.
+fn changed_views(before: &str, after: &str) -> Option<Vec<String>> {
+    use bloom_lang::ast::{ItemKind, ViewKind};
+
+    fn parts(source: &str) -> Option<(String, Vec<(String, &str)>)> {
+        let (file, _, errors) = bloom_lang::parse(source, "update.bloom");
+        if !errors.is_empty() {
+            return None;
+        }
+        let mut outside = String::new();
+        let mut views = Vec::new();
+        let mut start = 0;
+        for item in file.items {
+            let ItemKind::View(view) = item.kind else { continue };
+            if view.kind != ViewKind::View
+                || view.surface.is_some_and(|s| s.members.iter().any(|m| m.modifiers.is_static))
+            {
+                continue;
+            }
+            let at = item.span.start as usize;
+            outside.push_str(&source[start..at]);
+            start = item.span.end as usize;
+            views.push((view.name.name, &source[at..start]));
+        }
+        outside.push_str(&source[start..]);
+        Some((outside, views))
+    }
+
+    let (old_rest, old) = parts(before)?;
+    let (new_rest, new) = parts(after)?;
+    if old_rest != new_rest || old.len() != new.len() {
+        return None;
+    }
+    let mut changes = Vec::new();
+    for ((name, a), (next, b)) in old.into_iter().zip(new) {
+        if name != next {
+            return None;
+        }
+        if a != b {
+            changes.push(name);
+        }
+    }
+    (!changes.is_empty()).then_some(changes)
 }
 
 /// Compiles the modules a save changed, and those whose imports' interface it changed, without
@@ -804,7 +854,12 @@ fn stage(site: &Site, changed: &BTreeSet<PathBuf>) -> Staged {
         .map(|(id, _)| id.clone())
         .chain(site.dirty.iter().cloned())
         .collect();
-    let mut staged = Staged { modules: BTreeMap::new(), problems: Vec::new(), failed: BTreeSet::new() };
+    let mut staged = Staged {
+        modules: BTreeMap::new(),
+        views: BTreeMap::new(),
+        problems: Vec::new(),
+        failed: BTreeSet::new(),
+    };
     let mut done: BTreeSet<String> = BTreeSet::new();
     while let Some(id) = queue.pop_front() {
         if !done.insert(id.clone()) {
@@ -827,6 +882,13 @@ fn stage(site: &Site, changed: &BTreeSet<PathBuf>) -> Staged {
                     module.kind != Kind::Bloom
                         || interface(&site.env, old, &id) == interface(&site.env, &module, &id)
                 });
+                if same
+                    && module.kind == Kind::Bloom
+                    && let Some(old) = old
+                    && let Some(changes) = changed_views(&old.source, &module.source)
+                {
+                    staged.views.insert(id.clone(), changes);
+                }
                 if !same {
                     for (other, m) in site.modules.iter().chain(staged.modules.iter()) {
                         if m.compile_deps.contains(&id) && !done.contains(other) {
@@ -910,6 +972,13 @@ fn commit(site: &mut Site, session: &str, mut staged: Staged, started: Instant) 
             return Outcome::Error;
         }
     }
+    // Always version the whole chain for a fresh load. A live page already holds the stable
+    // wrappers: only evaluate the defining modules if the entire batch is a view edit.
+    let views = ids
+        .iter()
+        .map(|id| staged.views.get(id))
+        .collect::<Option<Vec<_>>>()
+        .map(|groups| groups.into_iter().flatten().cloned().collect());
     let updated = site.importers_of(&ids);
     for id in &updated {
         if let Some(module) = site.modules.get_mut(id) {
@@ -924,9 +993,9 @@ fn commit(site: &mut Site, session: &str, mut staged: Staged, started: Instant) 
         return Outcome::Reload("the page could not start before".into());
     }
     let _ = session;
-    let modules: Vec<String> =
-        updated.into_iter().filter(|id| id != ENTRY && !id.starts_with(".bloom/dom/")).collect();
-    Outcome::Update { modules, ms }
+    let evaluate = if views.is_some() { ids } else { updated };
+    let modules = evaluate.into_iter().filter(|id| id != ENTRY && !id.starts_with(".bloom/dom/")).collect();
+    Outcome::Update { modules, views, ms }
 }
 
 impl Module {
@@ -1159,12 +1228,16 @@ fn on_save(shared: &Shared, changed: BTreeSet<PathBuf>) {
                 json_string(&reason)
             ));
         }
-        Outcome::Update { modules, ms } => {
+        Outcome::Update { modules, views, ms } => {
             let urls: Vec<String> =
                 modules.iter().map(|id| json_string(&url_of(shared, &site, id))).collect();
+            let views = views.map_or_else(String::new, |names| {
+                let names: Vec<_> = names.iter().map(|n| json_string(n)).collect();
+                format!("\"views\":[{}],", names.join(","))
+            });
             eprintln!("bloom dev: {} module(s) to update, compiled in {ms} ms", modules.len());
             shared.hub.publish(format!(
-                "{{\"type\":\"update\",\"rev\":{rev},\"ms\":{ms},\"modules\":[{}],\"warnings\":{},\"files\":{}}}",
+                "{{\"type\":\"update\",\"rev\":{rev},\"ms\":{ms},\"modules\":[{}],{views}\"warnings\":{},\"files\":{}}}",
                 urls.join(","),
                 site.warnings_json(),
                 site.files()
@@ -1616,6 +1689,26 @@ pub fn serve(package: &Package, options: DevOptions) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_view_only_edit_keeps_its_importers_and_unchanged_views_in_the_same_module() {
+        let source = r#"import Bloom
+func label() -> String { "hello" }
+struct Parent: View {
+  var body: some View { Child() }
+}
+struct Child: View {
+  @State private var count = 0
+  var body: some View { Text("Test A") }
+}
+"#;
+        let edited = source.replace("Test A", "Test B");
+        assert_eq!(changed_views(source, &edited), Some(vec!["Child".into()]));
+        assert_eq!(changed_views(source, &edited.replace("hello", "world")), None);
+        assert_eq!(changed_views(source, &edited.replace("Child", "Other")), None);
+        assert_eq!(changed_views(source, &edited.replace("Child: View", "Child: Screen")), None);
+        assert_eq!(changed_views(source, source), None);
+    }
 
     /// A script of `public/` runs: the server sends `nosniff`, so a script under `application/octet-stream` is refused.
     #[test]

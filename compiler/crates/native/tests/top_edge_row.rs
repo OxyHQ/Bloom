@@ -1,7 +1,7 @@
 //! The toolbars' edges are plain gradients of the surface they sit on (ADR 0015: no blur). The top toolbar's (`.scrollEdge(.auto)`,
 //! arriving with the scroll, and `.always`) lives inside the toolbar's box: from the window's top, over the status bar and the cutout,
 //! to the toolbar's foot (its band under the controls, and its accessory's when it has one), where the content starts, with no tail
-//! past it, as the web's spans its row. Its ramp is a smoothstep and its length `min(48dp, the band)`. The bottom edge's is 72dp
+//! past it, as the web's spans its row. Its 48dp ramp stays fixed as the opacity grows. The bottom edge's is 72dp
 //! above the bottom toolbar, as on the web.
 //! These read the runtime's Kotlin: nothing here draws it (no device was connected).
 
@@ -34,13 +34,19 @@ fn the_top_edge_has_no_tail_past_the_row() {
     // The box is the band to the toolbar's foot, and a pull's stretch grows it (the stack's foot), read as it is laid out.
     assert!(band.contains("val tall = edgeBox.roundToPx() + scroll.stretchPx()"), "{band}");
     assert!(band.contains("Modifier.fillMaxSize().graphicsLayer"), "the edge's band is the box");
-    // `auto` and `always` are the same gradient; the stack's edge brings `auto` with the first 20 of the scroll (`chromeStackState`).
+    // `auto` and `always` use the same gradient. The title reveal is independent of the longer scroll distance for the edge.
     assert!(band.contains("if (progressive || edge == ScrollEdge.always) {"), "{band}");
     assert!(band.contains(".graphicsLayer { alpha = scroll.state(this).edge }"), "{band}");
-    // The scrim: solid to where the ramp starts, the ramp `min(48, box)` ending on the row's foot.
+    assert!(runtime("ChromeStack.kt").contains("const val STACK_EDGE_SCROLL = 72f"));
+    assert!(chrome.contains("scroll.offsetPx() / 20.dp.toPx()"));
+    // The ramp holds under the title and eases out to the row's foot, even after a long scroll.
     assert!(band.contains("val ramp = minOf(ProgressiveEdgeRamp.lengthDp.dp, edgeBox)"), "{band}");
     assert!(band.contains("Box(Modifier.fillMaxWidth().weight(1f).background(fill))"), "{band}");
-    assert!(band.contains("EdgeScrim(color = fill, modifier = Modifier.height(ramp))"), "{band}");
+    assert!(band.contains("ToolbarEdgeScrim(color = fill, modifier = Modifier.height(ramp))"), "{band}");
+    assert!(!band.contains("clearFoot"), "{band}");
+    let views = runtime("Views.kt");
+    assert!(views.contains("val u = if (toolbar) t * t * t else t"));
+    assert!(views.contains("1f - u * u * (3f - 2f * u)"));
 }
 
 #[test]

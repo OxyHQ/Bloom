@@ -10,7 +10,9 @@ import {
   TopToolbar,
   VStack,
 } from '../index';
-import { navigationBack, navigationPush, navigationRoot } from '../navigator';
+import { $r, $signal } from '../reactive';
+import { BottomSheet, m$sheet } from '../sheet';
+import { navigationBack, navigationPush, navigationReplace, navigationRoot } from '../navigator';
 import { openDeckDetail } from '../related-panel';
 import { traversed } from './traversal';
 
@@ -319,4 +321,217 @@ test('Deck routes through the current column or the live leading channel, only w
   resize(412, 915);
   expect(openDeckDetail(leading, '/three')).toBe(false);
   expect(openSplit).toHaveBeenCalledTimes(1);
+});
+
+// A local selection is not a navigation entry. A pager can keep replacing its address
+// while its detail follows it, without the right rail or the opener changing owners.
+function localDetail(beside = false) {
+  const shell = document.body.appendChild(document.createElement('div'));
+  shell.dataset.blId = 'app-shell-main';
+  const sidebar = document.body.appendChild(document.createElement('aside'));
+  const [selection, select] = $signal('');
+  let builds = 0;
+  const dispose = mount(
+    () =>
+      navigationRoot([], [], undefined, (route: { kind: string }) => {
+        const page = VStack(Text(route.kind));
+        page.dataset.name = route.kind;
+        if (route.kind !== 'post') return page;
+        page.appendChild(document.createElement('video'));
+        return m$sheet(
+          page,
+          $r(() => !!selection()),
+          () => {
+            builds++;
+            const list = VStack(Text(selection));
+            list.dataset.name = 'comments';
+            list.appendChild(document.createElement('textarea'));
+            const descriptor = BottomSheet(m$topToolbar(list, TopToolbar('Comments')));
+            ownCall(descriptor, 'presentationDetents', [[{ kind: 'fraction', value: 0.7 }]]);
+            ownCall(descriptor, 'scrollable', [false]);
+            return descriptor;
+          },
+          { ...(beside ? { beside: true } : { related: true }), onDismiss: () => select('') },
+        );
+      }),
+    shell,
+  );
+  return { select, selection, sidebar, shell, builds: () => builds, dispose };
+}
+
+test('a local detail keeps the playing page, suggestions and draft through replacement, resizing and dismissal', async () => {
+  const resize = viewport(1280, 720);
+  const app = localDetail();
+  try {
+    navigationPush(post);
+    await traversed();
+    const video = named('post')?.querySelector('video');
+    expect(video).toBeTruthy();
+    const entries = history.length;
+    app.select('first');
+    await traversed();
+    expect(panes()).toHaveLength(2);
+    expect(panes()[0]?.querySelector('video')).toBe(video);
+    const detail = named('comments');
+    if (!detail) throw new Error('missing local detail');
+    expect(panes()[1]?.contains(detail)).toBe(true);
+    expect(document.querySelector('aside')).toBe(app.sidebar);
+    const draft = detail.querySelector('textarea');
+    if (!draft) throw new Error('missing comment editor');
+    draft.value = 'remember this';
+    navigationReplace({ ...post, id: 'second' });
+    app.select('second');
+    await traversed();
+    expect(location.pathname).toBe('/post/second');
+    expect(history.length).toBe(entries);
+    expect(detail.textContent).toContain('second');
+    resize(390, 844);
+    await traversed();
+    expect(panes()).toHaveLength(0);
+    expect(sheet()?.contains(detail)).toBe(true);
+    expect(sheet()?.classList.contains('bl-sheet-own-scroll')).toBe(true);
+    resize(1280, 720);
+    await traversed();
+    expect(panes()[0]?.querySelector('video')).toBe(video);
+    expect(panes()[1]?.querySelector('textarea')).toBe(draft);
+    expect(draft.value).toBe('remember this');
+    expect(app.builds()).toBe(1);
+    const close = panes()[1]?.querySelector<HTMLButtonElement>('[aria-label="Close"]');
+    expect(close).toBeTruthy();
+    close?.click();
+    await traversed();
+    expect(app.selection()).toBe('');
+    expect(panes()).toHaveLength(0);
+    expect(named('comments')).toBeNull();
+    expect(named('post')?.querySelector('video')).toBe(video);
+    expect(location.pathname).toBe('/post/second');
+  } finally {
+    app.dispose();
+  }
+});
+
+test('a local detail is a dismissible phone sheet, suspended when its opener is covered', async () => {
+  viewport(390, 844);
+  const app = localDetail();
+  try {
+    navigationPush(post);
+    await traversed();
+    app.select('first');
+    await traversed();
+    const detail = named('comments');
+    expect(sheet()?.contains(detail)).toBe(true);
+    navigationPush({ kind: 'account' });
+    await traversed();
+    expect(sheet()).toBeNull();
+    navigationBack();
+    await traversed();
+    expect(sheet()?.contains(detail)).toBe(true);
+    expect(app.builds()).toBe(1);
+    sheet()?.querySelector<HTMLButtonElement>('[aria-label="Close"]')?.click();
+    await traversed();
+    expect(app.selection()).toBe('');
+    expect(sheet()).toBeNull();
+    expect(named('comments')).toBeNull();
+    expect(location.pathname).toBe('/post/abc');
+  } finally {
+    app.dispose();
+  }
+});
+
+test('a local detail stays inside its Deck column, using a sheet if another row already shares it', async () => {
+  viewport(1280, 720);
+  const app = localDetail();
+  try {
+    const column = document.body.appendChild(document.createElement('section'));
+    const card = column.appendChild(document.createElement('div'));
+    card.className = 'bl-deck-part bl-surface';
+    card.appendChild(app.shell);
+    navigationPush(post);
+    await traversed();
+    app.select('first');
+    await traversed();
+    expect(card.querySelectorAll('.bl-related-panels > .bl-deck-part')).toHaveLength(2);
+    expect(card.hasAttribute('data-bl-divided')).toBe(true);
+    app.select('');
+    await traversed();
+    expect(card.classList.contains('bl-surface')).toBe(true);
+    column.appendChild(document.createElement('div')).className = 'bl-deck-part-separator';
+    app.select('second');
+    await traversed();
+    expect(sheet()?.contains(named('comments'))).toBe(true);
+    expect(panes()).toHaveLength(0);
+  } finally {
+    app.dispose();
+  }
+});
+
+test('a side detail uses the available frame and carries its single editor into the compact sheet', async () => {
+  const resize = viewport(1280, 720);
+  const saved = globalThis.ResizeObserver;
+  let measure: (width: number) => void = () => {};
+  globalThis.ResizeObserver = class {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(element: Element) {
+      if (element !== app.shell) return;
+      measure = (width) =>
+        this.callback(
+          [
+            {
+              target: element,
+              borderBoxSize: [{ inlineSize: width, blockSize: 700 }],
+            } as unknown as ResizeObserverEntry,
+          ],
+          this,
+        );
+    }
+    disconnect() {}
+    unobserve() {}
+  };
+  const app = localDetail(true);
+  try {
+    app.shell.style.setProperty('--bl-panel-gap', '8px');
+    navigationPush(post);
+    await traversed();
+    app.select('first');
+    await traversed();
+    const opener = named('post');
+    if (!opener) throw new Error('missing opener');
+    opener.dataset.bloomScheme = 'dark';
+    opener.dataset.bloomScope = 'test';
+    measure(804);
+    await new Promise(requestAnimationFrame);
+    await traversed();
+    const detail = named('comments');
+    const input = detail?.querySelector('textarea');
+    if (!detail || !input) throw new Error('missing comments');
+    expect(sheet()?.contains(detail)).toBe(true);
+    expect(detail.closest('[data-bloom-scheme=dark]')).toBeTruthy();
+    input.value = 'unsent';
+    measure(950);
+    await new Promise(requestAnimationFrame);
+    await traversed();
+    const row = document.querySelector('.bl-related-panels[data-beside]');
+    expect(row?.querySelector('[role="separator"]')).toBeNull();
+    expect(row?.children[0]?.contains(named('post'))).toBe(true);
+    expect(row?.children[1]?.contains(detail)).toBe(true);
+    expect(row?.children[1]?.getAttribute('data-bloom-scheme')).toBe('dark');
+    expect(row?.children[1]?.getAttribute('data-bloom-scope')).toBe('test');
+    opener.dataset.bloomScheme = 'light';
+    await traversed();
+    expect(row?.children[1]?.getAttribute('data-bloom-scheme')).toBe('light');
+    expect(sheet()).toBeNull();
+    resize(390, 840);
+    await traversed();
+    expect(sheet()?.contains(input)).toBe(true);
+    expect(input.value).toBe('unsent');
+    expect(app.builds()).toBe(1);
+    sheet()?.querySelector<HTMLButtonElement>('[aria-label="Close"]')?.click();
+    await traversed();
+    expect(app.selection()).toBe('');
+    expect(panes()).toHaveLength(0);
+    expect(location.pathname).toBe('/post/abc');
+  } finally {
+    globalThis.ResizeObserver = saved;
+    app.dispose();
+  }
 });

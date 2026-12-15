@@ -16,8 +16,8 @@ import SwiftUI
 
 /// How much content goes under the live member before the stack is whole filled, points (the web's `STACK_RAMP`, Kotlin's 12.dp).
 let bloomStackRamp = 12.0
-/// How much the page scrolls before a lone toolbar's edge is whole, points (the web's `STACK_EDGE_SCROLL`, Kotlin's `SCRIM_THRESHOLD`).
-let bloomStackEdgeScroll = 20.0
+/// How much the page scrolls before a lone toolbar's edge is whole, points (the web's and Kotlin's `STACK_EDGE_SCROLL`).
+let bloomStackEdgeScroll = 72.0
 
 /// The toolbar's presentation as the stack reads it: `floating` (transparent over the content), `bar` (opaque: `bar`, `navigation`),
 /// `content` (the app's own view), `none`.
@@ -102,7 +102,8 @@ func bloomChromeStackState(_ input: BloomStackInput) -> BloomStackState {
   let grouped = input.edge == .inset && member != nil ? 0.65 + 0.35 * stuck : stuck
   let draws = (input.toolbar == .floating || input.toolbar == .bar) && input.edge != .none
   let fill = draws ? grouped : 0
-  let edge = draws ? covered * (1 - stuck) : 0
+  // Only the fill fades in. Fading out the gradient underneath it would reveal the page halfway through docking.
+  let edge = draws && stuck < 1 ? covered : 0
   let hairline = input.toolbar == .bar ? 1 - stuck : 0
   // Held at the foot (or resting on it), or scrolled away above it: the member is part of the stack's height.
   let held = member?.flow.map { $0 <= 0 } ?? false

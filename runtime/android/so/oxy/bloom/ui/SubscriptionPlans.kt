@@ -69,6 +69,7 @@ class SubscriptionPlan(
   val priceDescription: String? = null,
   val benefits: List<SubscriptionBenefit> = emptyList(),
   val disabled: Boolean = false,
+  val heroTitle: (@Composable () -> Unit)? = null,
 )
 
 /** A button the body draws: the purchase action, or the more-benefits link. */
@@ -139,18 +140,25 @@ fun SubscriptionPlans(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        val title = if (chosen == null) {
-          listOf(TextRun(productName))
+        if (chosen?.heroTitle != null) {
+          Box(Modifier.clearAndSetSemantics {
+            heading()
+            contentDescription = "$productName ${chosen.label}"
+          }) { chosen.heroTitle() }
         } else {
-          listOf(TextRun("$productName "), TextRun(chosen.label, color = Colors.primary))
+          val title = if (chosen == null) {
+            listOf(TextRun(productName))
+          } else {
+            listOf(TextRun("$productName "), TextRun(chosen.label, color = Colors.primary))
+          }
+          Text(
+            title,
+            font = Font.display4,
+            weight = FontWeight.SemiBold,
+            textAlign = TextAlignment.center,
+            modifier = Modifier.semantics { heading() },
+          )
         }
-        Text(
-          title,
-          font = Font.display4,
-          weight = FontWeight.SemiBold,
-          textAlign = TextAlignment.center,
-          modifier = Modifier.semantics { heading() },
-        )
         chosen?.subtitle?.let {
           Text(it, font = Font.body.copy(fontFamily = display), textAlign = TextAlignment.center)
         }
@@ -237,7 +245,11 @@ private fun PlanPrice(plan: SubscriptionPlan) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(formatted, font = inter, monospacedDigit = true)
+        Text(
+          formatted, font = inter, monospacedDigit = true,
+          contentTransition = if (Environment.accessibilityReduceMotion) null else ContentTransition.numeric,
+          contentTransitionValue = amount,
+        )
         plan.suffix?.let { Text(it, font = inter, monospacedDigit = true) }
       }
       plan.priceDescription?.let { Text(it, font = Font.body2, foreground = Colors.muted, textAlign = TextAlignment.center) }

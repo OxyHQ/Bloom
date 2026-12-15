@@ -33,6 +33,7 @@
 //   its state while the plans it changes are drawn again.
 
 import { type Child, el, insert } from './core';
+import { rollingText } from './content-transition';
 import { m$disabled, m$label, m$onPress, m$loading, m$size, m$style, m$tint } from './modifiers';
 import { type BloomElement, Button, own } from './nodes';
 import { $v, effect, onCleanup, root, untrack, type Value } from './reactive';
@@ -51,6 +52,8 @@ export interface SubscriptionBenefit {
 export interface SubscriptionPlan {
   readonly id: string;
   readonly label: string;
+  /** The plan's visual title. The product and label still name its heading. */
+  readonly heroTitle?: Child;
   readonly subtitle?: string | null;
   /** The price as the app words it ("Free"), drawn in the secondary text. */
   readonly price?: string | null;
@@ -107,24 +110,44 @@ export function formatPlanAmount(amount: number, currency: string, locale?: stri
   }
 }
 
-function price(plan: SubscriptionPlan): HTMLElement | null {
-  if (plan.amount != null && plan.currency) {
-    const box = el('div', 'bl-plans-price');
+/** Keep the price and its live region mounted between billing periods. Only the amount rolls. */
+function priceIn(hero: HTMLElement) {
+  const box = el('div', 'bl-plans-price');
+  const reading = el('div', 'bl-plans-amount');
+  const digits = el('span', 'bl-plans-amount-value');
+  const suffix = el('span', 'bl-plans-amount-value');
+  const note = el('p', 'bl-plans-price-note');
+  const words = el('p', 'bl-plans-price-text');
+  const roll = rollingText(digits, true);
+  reading.setAttribute('role', 'text');
+  reading.setAttribute('aria-live', 'polite');
+  suffix.setAttribute('aria-hidden', 'true');
+  reading.appendChild(digits);
+  box.appendChild(reading);
+  return (plan?: SubscriptionPlan) => {
+    if (plan?.amount == null || !plan.currency) {
+      box.remove();
+      roll('', undefined);
+      if (plan?.price) {
+        words.textContent = plan.price;
+        hero.appendChild(words);
+      } else words.remove();
+      return;
+    }
+    words.remove();
     const amount = formatPlanAmount(plan.amount, plan.currency, plan.locale);
-    // One reading of the price: the amount and its period as a single polite announcement.
-    const reading = el('div', 'bl-plans-amount');
-    reading.setAttribute('role', 'text');
-    reading.setAttribute('aria-live', 'polite');
+    roll(amount, plan.amount);
     reading.setAttribute('aria-label', [amount, plan.suffix].filter(Boolean).join(' '));
-    reading.appendChild(line('span', 'bl-plans-amount-value', amount));
-    if (plan.suffix) reading.appendChild(line('span', 'bl-plans-amount-value', plan.suffix));
-    box.appendChild(reading);
-    if (plan.priceDescription)
-      box.appendChild(line('p', 'bl-plans-price-note', plan.priceDescription));
-    return box;
-  }
-  if (plan.price) return line('p', 'bl-plans-price-text', plan.price);
-  return null;
+    if (plan.suffix) {
+      suffix.textContent = plan.suffix;
+      if (!suffix.parentNode) reading.appendChild(suffix);
+    } else suffix.remove();
+    if (plan.priceDescription) {
+      note.textContent = plan.priceDescription;
+      if (!note.parentNode) box.appendChild(note);
+    } else note.remove();
+    if (!box.parentNode) hero.appendChild(box);
+  };
 }
 
 /** `SubscriptionPlans($plan, options)`: see the file's header. */
@@ -171,6 +194,9 @@ export function SubscriptionPlans(
     host.insertBefore(art, body);
     host.classList.add('bl-plans-art');
   }
+  let title: HTMLElement | undefined;
+  const subtitle = el('p', 'bl-plans-subtitle');
+  const price = priceIn(hero);
   controls.hidden = !drawn(views.controls);
   if (drawn(views.controls)) insert(controls, views.controls as Child);
   let selectorFor = '';
@@ -182,17 +208,34 @@ export function SubscriptionPlans(
     const chosen = plans.find((plan) => plan.id === chosenId);
     untrack(() => {
       // The hero: the name with the chosen plan's label, its subtitle and its price.
-      hero.replaceChildren();
-      const title = el('h2', 'bl-plans-title');
-      title.append(o.productName ?? '');
-      if (chosen) {
-        title.append(' ');
-        title.appendChild(line('span', 'bl-plans-title-plan', chosen.label));
+      const graphic = drawn(chosen?.heroTitle);
+      const heading = el(graphic ? 'div' : 'h2', 'bl-plans-title');
+      if (graphic) {
+        heading.setAttribute('role', 'heading');
+        heading.setAttribute('aria-level', '2');
+        heading.setAttribute(
+          'aria-label',
+          [o.productName, chosen?.label].filter(Boolean).join(' '),
+        );
+        const mark = el('div', 'bl-plans-mark');
+        mark.setAttribute('aria-hidden', 'true');
+        insert(mark, chosen?.heroTitle);
+        heading.appendChild(mark);
+      } else {
+        heading.textContent = o.productName ?? '';
+        if (chosen) {
+          heading.append(' ');
+          heading.appendChild(line('span', 'bl-plans-title-plan', chosen.label));
+        }
       }
-      hero.appendChild(title);
-      if (chosen?.subtitle) hero.appendChild(line('p', 'bl-plans-subtitle', chosen.subtitle));
-      const shown = chosen ? price(chosen) : null;
-      if (shown) hero.appendChild(shown);
+      if (title) title.replaceWith(heading);
+      else hero.prepend(heading);
+      title = heading;
+      if (chosen?.subtitle) {
+        subtitle.textContent = chosen.subtitle;
+        if (!subtitle.parentNode) title.after(subtitle);
+      } else subtitle.remove();
+      price(chosen);
 
       // The selector, drawn again only when the plans offered change (a new audience), so its thumb slides between them.
       const key = JSON.stringify(plans.map((plan) => [plan.id, plan.label]));

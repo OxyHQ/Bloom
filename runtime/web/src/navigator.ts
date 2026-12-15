@@ -51,12 +51,13 @@ import {
 import { appBase } from './app-address';
 import { keepPanelFrame, morph } from './morph';
 import { openDeckDetail, presentRelated } from './related-panel';
+import { relatedSheetHost, type RelatedSheetHost } from './sheet';
 import { inSharedMove } from './shared-element';
 import type { NavigationTransitionValue } from './sweep';
 import { stackHeldAt } from './chrome-stack';
 import { scrollerOf, scrollTo } from './tab-transition';
 import { COVERED, coveredChanged } from './marks';
-import { followAppLink, navigateTo, setLinkFollower } from './navigation';
+import { followAppLink, navigateTo, onMenuExit, setLinkFollower } from './navigation';
 import { openURLAction } from './open-url';
 import { yieldToInner } from './inner-press';
 import {
@@ -680,11 +681,13 @@ function addressOf(entry: HistoryEntry): string {
 }
 
 export function navigationPush<R>(route: R, transition?: NavigationTransitionValue): void {
-  turning(transition, () => front().push(asRoute(route)));
+  const to = asRoute(route);
+  turning(transition, (stack) => stack.push(to), to);
 }
 
 export function navigationReplace<R>(route: R, transition?: NavigationTransitionValue): void {
-  turning(transition, () => front().replace(asRoute(route)));
+  const to = asRoute(route);
+  turning(transition, (stack) => stack.replace(to), to);
 }
 
 /**
@@ -695,17 +698,36 @@ let asked:
   | { readonly transition: NavigationTransitionValue; readonly control: Element | null }
   | undefined;
 
-function turning(transition: NavigationTransitionValue | undefined, move: () => void): void {
-  if (transition?.kind !== 'sweep' || globalThis.document === undefined) {
-    move();
+function turning(
+  transition: NavigationTransitionValue | undefined,
+  move: (stack: Navigator) => void,
+  to?: Route,
+): void {
+  const stack = front();
+  const turn =
+    transition?.kind === 'sweep' && globalThis.document !== undefined
+      ? { transition, control: pressedControl() }
+      : undefined;
+  const go = () => {
+    if (!turn) return move(stack);
+    asked = turn;
+    try {
+      move(stack);
+    } finally {
+      asked = undefined;
+    }
+  };
+  if (!onMenuExit) {
+    go();
     return;
   }
-  asked = { transition, control: pressedControl() };
-  try {
-    move();
-  } finally {
-    asked = undefined;
-  }
+  // Start fetching now, but leave the URL and current screen intact until the menu
+  // is out of the transition's snapshot. A newer navigation wins while it closes.
+  const before = stack.state();
+  if (to) void routeViewsLoading(to.kind)?.catch(() => {});
+  onMenuExit(() => {
+    if (navigators.includes(stack) && stack.state() === before) go();
+  });
 }
 
 /** The control a navigation was pressed from: the target of the event being handled (a press calls `push` inside it), else what has the focus. */
@@ -837,7 +859,7 @@ globalThis.document?.addEventListener('click', (event) => {
 
 /** Back to the screen under this one. */
 export function navigationBack(): void {
-  front().back();
+  turning(undefined, (stack) => stack.back());
 }
 
 /** A route opened with `present(route)`: the stack and the entry that draw it, and how its awaiter is answered. */
@@ -1474,8 +1496,9 @@ export function navigationRoot<R>(
   const slots = new Map<string, ToolbarSlot>();
   const [frontSlot, setFrontSlot] = $signal<ToolbarSlot | undefined>(undefined);
   const declared = $r(() => frontSlot()?.current());
+  const themeSource = $r(() => frontSlot()?.themeSource());
   const closeSearch = () => untrack(frontSlot)?.closeSearch();
-  if (!panel) onCleanup(publishStackMode(declared, closeSearch));
+  if (!panel) onCleanup(publishStackMode(declared, closeSearch, themeSource));
   const made = context();
   let placeBefore = untrack(() => state().index);
   let first = true;
@@ -1503,7 +1526,39 @@ export function navigationRoot<R>(
     // stack from the environment (`NavigationLink`), and whether its screen is the one in front (`.onScreenFocus`, `keepAlive`).
     const slot = toolbarSlot();
     slots.set(id, slot);
+    const local: RelatedSheetHost = {
+      present(box, compact, dismiss, beside, source) {
+        // The entry key can change in place as a pager replaces its URL.
+        const primary = {
+          box: screen.box,
+          get key() {
+            return drawn ?? here;
+          },
+        };
+        places.leave(primary.box, primary.key);
+        const release = presentRelated(
+          host,
+          screens,
+          primary,
+          { box, key: `${id}:local` },
+          places,
+          dismiss,
+          made,
+          compact,
+          beside,
+          source,
+        );
+        return () => {
+          const visible = !primary.box.hidden && primary.box.isConnected;
+          if (visible) places.leave(primary.box, primary.key);
+          release();
+          box.remove();
+          if (visible) places.enter(primary.box, primary.key, true);
+        };
+      },
+    };
     const given: (readonly [EnvironmentKey<unknown>, Value<unknown>])[] = [
+      [relatedSheetHost, local],
       [navigatorKey as EnvironmentKey<unknown>, navigator],
       [environmentValues.bottomToolbarSlot, slot],
     ];
@@ -1653,6 +1708,7 @@ export function navigationRoot<R>(
       ownCall(made, 'mode', [
         {
           declared,
+          themeSource,
           fallback: () => (sheetInFront() ? HIDDEN : TABS),
           closeSearch,
         } satisfies BarModeSource,

@@ -80,6 +80,37 @@ The stack owns the address and Back. In a main panel, resizing moves the same sc
 between presentations and closing returns to the opener. A direct web link with no
 opener shows the destination on its own.
 
+## A related sheet for a local selection
+
+When the detail follows a selection in the current screen, use a related sheet.
+The selection can change while the detail is open. The stack keeps the same URL and
+moves the content between its lower panel and a compact sheet as space changes.
+A sheet outside a stack keeps its usual presentation.
+
+```swift
+.sheet(selected != none, {
+  BottomSheet {
+    if let item = selected { Comments(item: item) }
+  }
+  .presentationDetents([.fraction(0.7)])
+}, { related: true, onDismiss: { selected = none } })
+```
+
+For a trailing companion instead of a second row, use `beside: true` in place of
+`related: true`. The same sheet supplies the content and dismissal action.
+A window of at least 1024 by 512 still needs enough room inside the host for a
+480-point opener, the panel gap and a 320-point companion. The companion takes
+38% of the width up to 440 points, keeping the opener usable. A narrow column,
+a phone or a host without room presents the bottom sheet with its own detents.
+
+```swift
+.sheet(showReplies, {
+  BottomSheet { Replies() }.scrollable(false)
+}, { beside: true, onDismiss: { showReplies = false } })
+```
+
+Use a related route when the detail needs an address and its own history entry.
+
 ## Keeping playback across layouts
 
 For apps where the context column comes and goes as the reader navigates, set

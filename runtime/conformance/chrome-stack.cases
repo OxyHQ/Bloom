@@ -5,7 +5,10 @@
 # A member is flow:height:shown:folded (flow `-`: not laid out; shown and folded 1 or 0), several apart with `,`; `-` for none.
 # The foot is the toolbar's foot (56 row + 24 inset = 80; plus a pull's stretch); flow is a member's top in the flow from that foot.
 toolbar only, at rest | floating auto 80 0 | - | - | -1 0 0 0 0 0 80 0
-toolbar only, scrolled 10 | floating auto 80 10 | - | - | -1 0 0 0.5 0 0 80 0
+toolbar only, scrolled 10 | floating auto 80 10 | - | - | -1 0 0 0.139 0 0 80 0
+toolbar only, halfway | floating auto 80 36 | - | - | -1 0 0 0.5 0 0 80 0
+toolbar only, whole | floating auto 80 72 | - | - | -1 0 0 1 0 0 80 0
+inset title halfway | bar inset 80 36 | - | - | -1 0 0 0.825 0 1 80 0
 toolbar only, scrolled | floating auto 80 400 | - | - | -1 0 0 1 0 0 80 0
 toolbar only, edge always, at rest | floating always 80 0 | - | - | -1 0 0 1 0 0 80 0
 toolbar only, edge none, scrolled | floating none 80 400 | - | - | -1 0 0 0 0 0 80 0
@@ -15,12 +18,13 @@ inset tabs at rest | floating inset 80 0 | 0:38:1:0 | - | 0 0 0.65 0.65 0.65 0 1
 inset tabs docked | floating inset 80 200 | -80:38:1:0 | - | 0 1 1 0 1 0 118 38
 inset tabs folded | floating inset 80 200 | -80:0:1:1 | - | -1 0 0 1 0 0 80 0
 toolbar and tabs, at rest at its foot | floating auto 80 0 | 0:38:1:0 | - | 0 0 0 0 0 0 118 38
-toolbar and tabs, 6 under them | floating auto 80 6 | -6:38:1:0 | - | 0 0.5 0.5 0.15 0.5 0 118 38
+toolbar and tabs, 6 under them | floating auto 80 6 | -6:38:1:0 | - | 0 0.5 0.5 0.083 0.5 0 118 38
+docking over a covered title | floating auto 80 120 | -6:38:1:0 | - | 0 0.5 0.5 1 0.5 0 118 38
 toolbar and tabs, scrolled | floating auto 80 400 | -400:38:1:0 | - | 0 1 1 0 1 0 118 38
 toolbar and tabs scrolled far, the strip's place gone | floating auto 80 4000 | -:38:1:0 | - | 0 1 1 0 1 0 118 38
 bar and tabs, scrolled: the bar's hairline gives way | bar auto 80 400 | -400:38:1:0 | - | 0 1 1 0 1 0 118 38
 toolbar, content and tabs, at rest | floating auto 80 0 | 120:38:1:0 | - | 0 0 0 0 0 0 80 158
-toolbar, content and tabs, the content under the toolbar | floating auto 80 60 | 60:38:1:0 | - | 0 0 0 1 0 0 80 98
+toolbar, content and tabs, the content under the toolbar | floating auto 80 60 | 60:38:1:0 | - | 0 0 0 0.833 0 0 80 98
 toolbar, content and tabs, the tabs held | floating auto 80 200 | -80:38:1:0 | - | 0 1 1 0 1 0 118 38
 toolbar, tabs and composer, at rest | floating auto 80 0 | 120:38:1:0 | 158:80:1:0 | 0 0 0 0 0 0 80 238
 toolbar, tabs and composer, the tabs held, the composer below | floating auto 80 140 | -20:38:1:0 | 60:80:1:0 | 0 1 1 0 1 0 118 140

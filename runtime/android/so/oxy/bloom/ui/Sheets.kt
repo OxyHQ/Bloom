@@ -269,8 +269,40 @@ fun BloomSheet(
    * handle, the owner setting [open] false). Reopened before it has gone, or taken out of the composition while up, it never ran.
    */
   onDismissed: (() -> Unit)? = null,
+  /** A related presentation owns a bounded screen and the detail it can fit below it. */
+  related: Boolean = false,
+  /** Present on the right when both columns fit, otherwise keep the normal sheet. */
+  beside: Boolean = false,
+  opener: (@Composable () -> Unit)? = null,
   content: @Composable () -> Unit,
 ) {
+  if (opener != null) {
+    val presented = open && LocalSheetPresented.current
+    val close = { if (presented) onOpenChange(false) }
+    RelatedSheetFrame(related && !fullScreen, beside && !fullScreen, presented, close, onDismissed, opener, detail = {
+      CompositionLocalProvider(
+        LocalSheetDismiss provides close,
+        LocalSheetPresented provides presented,
+        LocalSheetGrabber provides null,
+        LocalScreenEdge provides null,
+        LocalChromeInsets provides ChromeInsets(),
+        LocalPushedScreen provides false,
+        LocalInnerTopToolbar provides null,
+        LocalChromeStack provides null,
+        LocalScreenToolbarRequest provides null,
+        LocalOwnScreen provides null,
+      ) { content() }
+    }) {
+      // The compact presentation keeps all the original detents, gestures and dismissal policy.
+      BloomSheet(
+        open, onOpenChange, label, gap, material, detached, showDragIndicator, cornerRadius, bleed,
+        keyboardAvoiding, fill, fullScreen, bodyPadding, maxWidth, background, sourceID, namespace,
+        transition, dismissOnBackdrop, scrollable, maxHeightRatio, detents, detentSelection, onDismissed,
+        content = content,
+      )
+    }
+    return
+  }
   if (!LocalSheetPresented.current) return
   var mounted by remember { mutableStateOf(open) }
   if (open && !mounted) mounted = true

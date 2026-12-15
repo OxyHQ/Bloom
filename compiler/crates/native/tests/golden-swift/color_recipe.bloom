@@ -12,3 +12,18 @@ public struct Card: View {
     }
   }
 }
+
+public struct Player: View {
+  public var body: some View {
+    ScrollView {
+      Text("Video")
+      Text("Credits").colorScope(.light)
+    }
+    .colorPreset(.mono)
+    .colorScope(.dark)
+    .topToolbarPlacement(.overlay)
+    .topToolbar(TopToolbar("Video").presentation(.floating))
+    .bottomToolbar(Text("Play"), { placement: "inset" })
+    .testID("player")
+  }
+}
