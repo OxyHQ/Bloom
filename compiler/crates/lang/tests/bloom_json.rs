@@ -484,6 +484,43 @@ fn a_build_registers_its_dependencies_catalogs_under_its_own() {
     assert_eq!(text(&en, "bloom.retry").as_deref(), Some("Try again"));
 }
 
+#[test]
+fn installed_modules_keep_their_own_sibling_types_under_an_app_target() {
+    let manifest = MANIFEST.replace(
+        r#""Bloom": "24.5.0""#,
+        r#""Bloom": "24.5.0", "Kit": { "path": "toolchain/node_modules/kit" }"#,
+    );
+    let home =
+        "import Controls\nstruct HomeScreen: View {\n  var body: some View { Rail(placement: .top) }\n}\n";
+    let root = package_at(
+        "installed-module",
+        &[
+            ("bloom.json", &manifest),
+            ("app/index.bloom", home),
+            (
+                "toolchain/node_modules/kit/Package.bloom",
+                r#"let package = Package(name: "Kit", targets: [.module("Controls")])"#,
+            ),
+            (
+                "toolchain/node_modules/kit/Sources/Controls/Placement.bloom",
+                "public enum RailPlacement { case top }\n",
+            ),
+            (
+                "toolchain/node_modules/kit/Sources/Controls/Rail.bloom",
+                "public struct Rail: View {\n  public let placement: RailPlacement\n  public var body: some View { Text(\"Rail\") }\n}\n",
+            ),
+        ],
+    );
+    // A project check passes the app's package to every file it reads, including imports.
+    let options = Options { package: Some(root.clone()), modules: true, ..Default::default() };
+    let out = compile(home, &root.join("app/index.bloom").to_string_lossy(), &options);
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}",
+        out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+    );
+}
+
 /// A `path:` dependency is resolved from the real directory of the package that names it, as Node
 /// and Cargo resolve one: a package reached through a symlink (`links/lib -> real/Lib`) finds its
 /// own `../Kit` beside where it is, not beside the link, and the same package reached two ways (the
