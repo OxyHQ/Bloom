@@ -873,6 +873,18 @@ fn a_reactive_test_that_needs_a_temp_reads_it_in_the_switch() {
     assert!(phase > switch, "the phase is read inside the switch: {js}");
 }
 
+/// Reading a class property before the switch subscribed the supplied content to the entire
+/// observable. Each keystroke then rebuilt the form and replaced the focused field.
+#[test]
+fn a_switch_on_observable_state_keeps_its_read_inside_the_selector() {
+    let source = include_str!("../../../test/bloom/slot-field.bloom");
+    let out = compile(source, "SlotSignup.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("$derive(() => flow$observed().stage)"), "{js}");
+    assert!(!js.contains(" = flow$observed().stage;"), "{js}");
+}
+
 /// A platform API the web runs without its native module (`DocumentPicker.pick`): compiled for the
 /// DOM, the standard library's module reaches no TurboModule bridge (the DOM bundle has no React
 /// Native, and rejects one), while a React Native build keeps it; an app view calling the picker
