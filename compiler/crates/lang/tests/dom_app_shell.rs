@@ -188,3 +188,29 @@ fn the_deferred_decks_placeholder_gives_its_screen_the_same_card_and_width() {
         assert!(out.code.contains(item), "{item} is missing: {}", out.code);
     }
 }
+
+/// A screen's `.bottomToolbar(.reply(…))` (Mention's post page) has a place at every width (docs/toolbar-contract.md §10): where the shell draws
+/// no bar, the main panel's foot holds it (`PanelReply`, `BottomBar().inPanel()`). Every form of the main panel (footer and action, footer, action,
+/// neither) carries it, so a change to `ShellMain` that drops it from one form fails here, not on a wide window with no composer.
+#[test]
+fn the_main_panels_foot_holds_the_declared_reply_on_the_web() {
+    let root = package("panel-reply");
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let shell = compiled(root.join("Sources/Shell/AppShell.bloom"), options.clone());
+    assert!(shell.diagnostics.is_empty(), "{:#?}", shell.diagnostics);
+    // `ShellMain`: the three forms with a foot stand the reply first in it, and the bare form is `ShellBareMain` (the reply's foot alone).
+    assert_eq!(shell.code.matches("PanelReply(").count(), 3, "{}", shell.code);
+    assert!(shell.code.contains("ShellBareMain("), "{}", shell.code);
+
+    let path = root.join("Sources/Shell/PanelReply.web.bloom");
+    let source = include_str!("../../../../ui/Sources/AppShell/PanelReply.web.bloom");
+    let reply = compile(source, &path.to_string_lossy(), &options);
+    assert!(reply.diagnostics.is_empty(), "{:#?}", reply.diagnostics);
+    // The panel form of the app's one bar, in each reach: from `lg` beside the columns, from `md` in the compact page, always with no app bar.
+    assert_eq!(reply.code.matches("m$inPanel(BottomBar())").count(), 3, "{}", reply.code);
+    assert!(reply.code.contains("\"lg\", (v) => v.hidden(false))"), "{}", reply.code);
+    assert!(reply.code.contains("\"md\", (v) => v.hidden(false))"), "{}", reply.code);
+    // The bare main panel's foot is the reply, in the panel's scope (the panel's bottom toolbar, never the page's).
+    assert!(reply.code.contains("PanelReply("), "{}", reply.code);
+    assert!(reply.code.contains("\"panel\""), "{}", reply.code);
+}
