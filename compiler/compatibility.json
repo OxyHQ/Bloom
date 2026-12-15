@@ -1,3 +1,171 @@
 {
-  "releases": {}
+  "releases": {
+    "2.3.0": {
+      "previous": "2.2.0",
+      "changes": [
+        {
+          "file": "changes/bottom-toolbar-modes-ios.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- iOS: the bottom toolbar's modes ([toolbar contract](../docs/toolbar-contract.md) §10). `.bottomToolbar(mode)` asks the stack's one\n  toolbar for `.tabs`, `.docked`, `.search(…)`, `.reply(…)` or `.hidden` (`.bloomBottomToolbar`), and the toolbar morphs its one\n  island between them: width, height and corners on the bar's motion (250 ms, at once under Reduce Motion), the content\n  crossfading, on iOS 26 the system's glass morph (`GlassEffectContainer`, `glassEffectID`) and matched geometry before. One\n  companion button beside the island: search or the FAB beside the tabs (`NavigationStack(action:)`), × in search, Send in a reply\n  while there are words. The reply is Threads' pill (48 high, 8 in, 22 up, the avatar at rest, its actions and Expand; focused it\n  rides 12 above the keyboard over a page that does not reflow; up to 4 lines with corners of 24). The page ends where the toolbar\n  starts and follows its fold (under `.docked` the tabs never fold, so a reel's page keeps the room above them), and `\\.bloomBottomToolbarInset` gives the live room.\n  A full-screen cover, `Gallery`, a full-screen `BottomSheet` and a video in full screen hide the toolbar while they are up.",
+          "approved": "the owner, 2026-12-14: the bottom toolbar's modes (#2066): one toolbar every app shares"
+        },
+        {
+          "file": "changes/bottom-toolbar-on-close.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `BottomToolbarMode.onClose { }`: what search's close (×) does in place of Bloom's (the stored `close`). With it, × runs the\n  screen's own and the screen decides what comes next (it usually sets its mode back to `.tabs`); without it, × clears the words through\n  `onText(\"\")` and gives the mode under the search back until the screen asks again, as before. The web, Android and SwiftUI.\n- `CommonString.expand` (`String.common(.expand)`, `bloom.expand` in every language Bloom ships): the reply composer's Expand.\n- SwiftUI: the bottom toolbar's Close, Send, Expand and its search's name say Bloom's words (`String.common`) in the reader's\n  language; they were English literals.",
+          "approved": "the owner, 2026-12-14: the bottom toolbar's words are Bloom's, in the reader's language, in every app"
+        },
+        {
+          "file": "changes/glass-on-toolbar-fill.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Android: a toolbar's glass buttons (Back, its actions, its icon buttons) composite over the toolbar's own fill. A bar's fill, the\n  docked fill a top toolbar takes once a sticky row is held under it, and the toolbars' edges are told to the screen's glass, which\n  samples the content and then them, each where it is drawn, from the first frame. The buttons read only the content under the\n  toolbar, so on a filled toolbar they looked like holes through it (Mention's feed once its tabs were stuck). The web\n  (`backdrop-filter`, over the toolbar's `::after` fill) and iOS (the system's glass over the navigation bar) already did.",
+          "approved": "the owner, 2026-12-14: glass buttons sit on the toolbar fill"
+        },
+        {
+          "file": "changes/interaction-states-by-role-native.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Android and SwiftUI: a view with only `.onPress` draws no state layer (`bloomOnPress(states = false)`, `BloomPressTarget`'s\n  `states` false by default); `.interactionStates(true)` asks for it (a custom row, `SidebarItem`), a `ListItem` draws its own.\n  As on the web ([interaction states](../docs/interaction-states.mdx)), the layer is a role's, not every press's.",
+          "approved": "the owner, 2026-12-14: hover only where the original had it"
+        },
+        {
+          "file": "changes/like-pop-bloomui.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- BloomUI's like toggles pop as a press turns them on (`Button(…).popOnActivate()`): BloomSocial's story heart (`StoryViewer`) and\n  `ReplyActions`' like (Gemies' replies). The dislike, and the rest of each row, are unchanged.",
+          "approved": "the owner, 2026-12-14: the like animation everywhere"
+        },
+        {
+          "file": "changes/like-pop-native.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- An engagement action's pop (`Action(…).popOnActivate()`) stops at rest on Android and iOS when the action turns off while it\n  plays (an unlike, or a like the server refused and the write rolled back): Android's glyph stayed scaled with its ring drawn,\n  as the change cancelled the pop half way. The pop and the count's roll play on the motion tokens (`EngagementMotion`, generated\n  from `spec.motion.pop`, `spec.motion.roll` and the scale's `dip` and `swell`), and never with the system's animations off\n  (Android) or under Reduce Motion (iOS).",
+          "approved": "the owner, 2026-12-14: restore the like animation"
+        },
+        {
+          "file": "changes/list-end-in-reach.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `.onEndReached` on the web asks for the next page when the end of a list is in reach and there is something to ask, whichever came\n  second. A list too short to leave the end's reach (a feed's first page of two posts) was told where its end was once, when its\n  handler was empty (the next page is none while a read is in flight), so the next page was never asked for and scrolling did\n  nothing; a page that landed with no new row left the end in reach the same way. The handler coming back, and rows added or\n  removed, now put the end in front of the observer again, and a length is marked as asked only when there was a handler to ask.",
+          "approved": "the owner, 2026-12-15: a list whose first page does not fill the screen asks for its next page (Mention: For You showed two posts and scrolling loaded nothing)"
+        },
+        {
+          "file": "changes/nested-press-one-rule.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- A press on a control inside a pressable row or card (a Button, a Chip, a `.link`, a toggle, a menu's trigger, any view with\n  `.onPress` or `.onLongPress`) is the control's on every platform, even while the control is disabled or busy (`.loading`): the\n  row's `.onPress`, its `.link`, a `NavigationLink` around it and a list row's press never run for it (a tap, a hold, Enter or\n  Space), and the row neither lights nor fades for it. Search's Follow opened the person's profile on the web: Follow is busy\n  while its status is read and while a follow is sent, and a busy button and a disabled view were `pointer-events: none`, so the\n  tap landed on the row; a control turned off under its own press before the row heard it was no control either. One mechanism a\n  platform: the web's `inner-press.ts` decides the press's owner once, as the browser starts dispatching it, and every press asks\n  it (a `NavigationLink` around a row now does too, and keeps its link shut); SwiftUI's `NestedPress.swift` keeps a disabled or\n  busy Button's tap from the row, keeps a row's pressed look off while a control in it is held, and lets a touch on a control\n  through the UIKit press a row with a hold draws over its content. Android's Compose already resolves it; a Robolectric test of\n  Search's row now holds it there.",
+          "approved": "the owner, 2026-12-14: a control inside a row never triggers the row"
+        },
+        {
+          "file": "changes/pressable-painted-face.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `bloom check` rejects a button made by hand around a base of its own (B0500, an error): a pressable `Card`, stack or group whose face\n  paints a disc or a pill (`.background`, `.border`, `.ring`, `.glass`, `.blur`) around a lone glyph or label, naming `Button(…).tint(…)`.\n  A row spanning its list (`.frame(width: .full)`) and a tile that clips a picture (`.clipped()`, `.aspectRatio`) are content. The emoji\n  sticker of a story (BloomUI social) is a Button in the inverse tint.",
+          "approved": "the owner, 2026-12-14: one Button base, so bloom check rejects a button made by hand in every app"
+        },
+        {
+          "file": "changes/stuck-chrome-over-content.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- The stuck chrome (the top toolbar and the row a list pins under it, `.stickyIndices`) is drawn over every row that scrolls under it,\n  whatever the row raises. Web: each list row is its own stacking context, so a row's `.overlay()` layer, a video, a transform or a\n  glass stays at the row's level, under the pinned strip (rows of the first screenful whose overlay tied the strip's level were drawn\n  over it). Android: the pinned row is above any level a row asks for (`.zIndex(n)`, a focused row), and the glass of rows passing\n  under it, which the screen draws after its content, is cut where the pinned row is. Apps still use no z-index.",
+          "approved": "the owner, 2026-12-14: the stuck chrome always paints above the scrolling content"
+        },
+        {
+          "file": "changes/top-chrome-stack.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- One top chrome stack per screen (ADR 0020), the same model on the web, Android and iOS: the top toolbar, the row pinned under it\n  (`.stickyIndices`: a feed's tab strip, folded or not) and the top content between them (`.floatingContentAnchor()`). The toolbar and\n  the strip are filled exactly when scrolled content lies beneath them and transparent at rest: a strip resting at the toolbar's foot\n  no longer makes the toolbar opaque before anything has scrolled. Only the live strip counts (the first one shown): a kept tab behind\n  the one in front never speaks for the screen (the toolbar stayed transparent with posts under the strip), and a strip folded by its\n  `Collapsible` leaves the stack as it shuts (Mention's Home stayed opaque after its logo folded the tabs). A bar's own hairline gives\n  way to the strip's line once it is held. The derivation is one function on the three platforms, held to the same cases\n  (`runtime/conformance/chrome-stack.cases`).\n- The stack's height (the toolbar and the strip it holds) is what sits under the chrome reads: the \"N new posts\" line, a focused\n  row's place (`j`/`k`) and a tab's place under the strip.\n- A pull the toolbar's own view draws (`.refreshable`'s `onPull`, Home's mark) stretches the whole stack and the content goes down\n  with it in the same frame and back as it is let go, instead of the toolbar stretching over still content.\n- A sheet that holds a screen with its own top toolbar draws its grabber inside that toolbar's chrome, its first row: the grabber, the\n  toolbar and its edge are one chrome, and the fade starts at the chrome's foot, never under the grabber (the web and Android; Bloom's\n  iOS sheets draw no top toolbar of their own yet).",
+          "approved": "the owner, 2026-12-14: one top chrome stack, its fill follows what lies beneath"
+        },
+        {
+          "file": "changes/adaptive-shell-runtime.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- Reply and navigation move together. The tab rail yields space to its action on small screens. Toolbars coordinate control size, spacing, gradient and pinned content. Nested surfaces keep their depth through local palette changes.\n- Menus grow from their control or joined group. Dialogs resize between steps. A sidebar's selection moves between destinations, and its drawer follows the rounded page. Deck columns keep their width during reordering.\n- Horizontal attachment strips preserve video proportions and indicate when their contents can be dragged.\n- Auto-sized sheets settle after a shorter step. Local sheets and related panels follow their opener’s palette. Explicit plain and filled row groups use the same palette roles on web and Android.\n- Automatic toolbar gradients keep their length as the screen scrolls. The app bar follows the active screen's theme. A short page keeps its resting header even when the viewport is taller than the content.",
+          "approved": "Owner, 2026-12-15, requested consistent adaptive layout, motion and surfaces across Bloom apps"
+        },
+        {
+          "file": "changes/bottom-toolbar-aside-and-content-foot.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- A bar that holds a full-screen route steps aside with the bottom toolbar, on the web, Android and SwiftUI: a screen's own bar\n  (an app's foot bar) while a view inside it declares `.bottomToolbar(.hidden)`, and a shell's footer (`scope: \"panel\"`, BloomUI's\n  `AppShell` footer) while the screen in front declares `.hidden` or a full-screen presentation is up. An app needs no list of\n  full-screen routes for its footer. A bar never steps aside for its own screen's `.hidden`: a compose screen that declares\n  `.bottomToolbar(.hidden)` beside its Publish row keeps the row, in whatever order the two are written (the DOM's and SwiftUI's\n  compilers apply a chain's own modes outside its own bar). `docs/toolbar-contract.md` §10.\n- `.safeAreaPadding(.bottom, .content)` adds nothing at the page's foot while the app's bottom toolbar holds it (`.tabs`, `.docked`, a\n  field: the page already ends at the bar's top edge, over the device's safe area), so a reel's caption is never padded twice; while\n  the toolbar holds none (`.hidden`, a screen's own bar in the tabs' place) it is the device's inset, as before. The web reads it from\n  `--bl-content-foot` (0 while the bar takes room), SwiftUI from `\\.bloomBottomToolbarHoldsFoot`; Android's content safe area is the\n  larger of the device's and the toolbar's room, under which its page runs.",
+          "approved": "the owner, 2026-12-14: the app's bars step aside with the one bottom toolbar and the page's foot is never padded twice, in every app"
+        },
+        {
+          "file": "changes/bottom-toolbar-modes-android.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- Android: `.bottomToolbar(mode)` (`.tabs`, `.docked`, `.search(…)`, `.reply(…)`, `.hidden`). The stack owns one toolbar\n  (`FloatingBottomBar`, drawn over every layer of the stack and never mounted again) and morphs it to the mode of the screen in front:\n  the island's width, height and corners move together and its faces crossfade on the bar's motion (250 ms), at once under reduced\n  motion. The reply composer is a 48 pill 8 in from the window's sides and 22 above the gesture area, with the reader's avatar, the\n  actions and Expand; focused, it rides 12 above the keyboard; with words, Send comes in the companion slot; more lines grow it upward to\n  four, with corners at 24. Back with no words puts it back at rest. Search is a focused field, and its companion is close. A screen\n  pushed over the stack's base that says nothing hides the toolbar.\n- Android: `LocalBottomToolbarInset`, the toolbar's live inset (folding, morphing and hiding included). A tab page's foot follows it in the\n  same frame; under `.docked` the tabs never fold while the screen is in front, so a reel's page is the room above them\n  and never changes size.\n- Android: a full-screen presentation (`Gallery`, a `BottomSheet` sized `.fullScreen` such as the stories viewer, a video in full screen)\n  hides the toolbar while it is up and gives it back as it closes. The stories viewer's window is transparent, so the app's tabs and FAB\n  showed through it.\n- Android: the tabs' companion slot is one: the app's FAB (`action:`), else its search (`.onSearch`). `BottomBar` is the same toolbar, its\n  accessory docked above the island in every mode but `.hidden`.",
+          "approved": "the owner, 2026-12-14: the bottom toolbar's modes (#2066): one toolbar every app shares"
+        },
+        {
+          "file": "changes/bottom-toolbar-modes-web-runtime.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- The DOM's bottom toolbar is one toolbar for the app that morphs between the modes the screen in front asks for\n  (`.bottomToolbar(mode)`: `.tabs`, `.docked`, `.search(…)`, `.reply(…)`, `.hidden`), never mounted again: the stack's tab bar\n  and a `BottomBar` the app draws itself follow the same channel (`frontToolbarMode`). Its island's width, height and corners move on\n  the bar's motion while each mode's content crossfades in one cell; the companion slot beside it holds the tabs' search or FAB,\n  the reply's Send (with words) or the search's close. The reply composer is a 48 pill (the reader's avatar, the actions, Expand),\n  focused it rides the keyboard 12 above it and grows to 4 lines. A `Gallery` and a `BottomSheet` sized `.fullScreen` hide the\n  toolbar while they are up. The room the toolbar takes is published live as `--bl-bottom-bar-inset` (0 under `.hidden`; under\n  `.docked` the tabs never fold, so a reel's page is the room above them), which a paging list's pages and a composer over the tabs stand on; it replaces `--bl-bottom-bar`.",
+          "approved": "the owner, 2026-12-14: the bottom toolbar's modes (#2066): one toolbar every app shares"
+        },
+        {
+          "file": "changes/bottom-toolbar-pushed-keeps-tabs.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- The web and Android: a screen pushed over a tab's page that declares no bottom toolbar mode keeps the tabs (`.tabs`), as a post's\n  detail or a profile keeps the tab bar on Instagram and X; it was `.hidden`. A full-screen or immersive route now says so itself:\n  `.bottomToolbar(.hidden)` (a camera, a composer, a story's viewer); a reel declares\n  `.docked`. A screen's own bar\n  (`.bottomToolbar(view)`) still takes the tabs' place, a sheet of the stack and a full-screen presentation still hide the toolbar\n  (on the web too, where a `sheets:` route is a screen of the stack), and SwiftUI already kept the tabs. Apps (Mention, Gemies) declare\n  `.bottomToolbar(.hidden)` on their immersive routes. `docs/toolbar-contract.md` §10.\n- The web and Android: the bottom toolbar's own words (Close, Send, Expand, and its search's name when the app gives none) are Bloom's\n  (`bloom.close`, `bloom.send`, `bloom.expand`, `bloom.search`), read from the app's catalogs in the reader's language as\n  `String.common` reads them, English where no catalog has them; they were English literals.",
+          "approved": "the owner, 2026-12-14: a pushed screen keeps the tabs and the bar says Bloom's words in the reader's language, in every app (one bottom toolbar)"
+        },
+        {
+          "file": "changes/interaction-states-by-role.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- [Interaction states](../docs/interaction-states.mdx) come from a surface's role, as the original React Mention and its kit drew\n  them, no longer from `.onPress` alone: a `ListItem` with a press, a sidebar row, a settings dialog's side row, a `TableRow` with a\n  press, a plain `Button`, an engagement action, a composer's suggestion and a `.hoverHighlight()` stack keep their hover and press;\n  a view with only `.onPress` (the sidebar's logo, a story in the stories row, a profile's counts and highlights, an avatar, an image,\n  a media tile, a card), a plain `Button` that holds a picture (an `Image`, an `Avatar`, a `Video`), a view in a `.link(href)`, a\n  `GroupedSectionItem` and a tab take none. Every pressable keeps the keyboard's\n  focus ring. `.interactionStates(true)` is a custom row's opt-in; `.interactionStates(false)` still takes a role's layer away.\n  A `NavigationLink` scales and fades a little while pressed again. `SidebarRail` and `TreeSection` no longer opt out.",
+          "approved": "the owner, 2026-12-14: hover only where the original had it"
+        },
+        {
+          "file": "changes/like-pop-restored.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- An engagement action that asks for it (`Action(…).popOnActivate().rollCount()`, a post's like) pops and rolls its count again\n  when a press turns it on, wherever its bar is built. `ActionBar`'s `.countFormat` and `.showZeroCounts` drew every count where\n  the bar was built, which subscribed the view around the bar to the counts: on mention.org a like built the post's row again,\n  and its heart was a new one, born liked, that never popped. The counts are drawn untracked now, so a like no longer builds the\n  row again either. An action turned off while it pops (an unlike, or a like the server refused and the write rolled back) stops\n  at rest. The pop and the roll play on the motion tokens (`--motion-pop`, `--motion-roll`, from `spec.motion`), and never under\n  reduced motion, nor for a change no press made (a liked post's first render, a refetch).",
+          "approved": "the owner, 2026-12-14: restore the like animation"
+        },
+        {
+          "file": "changes/panel-reply.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- The web: a screen's `.bottomToolbar(.reply(…))` now stands at the main panel's foot where BloomUI's `AppShell` draws no bar (from `md`\n  in the compact page, from `lg` beside the columns, or an app that gives it no `bar`). Before, the mode was declared and the app's bar\n  followed it, but that bar is the compact width's, so on a tablet or a computer the reply had nowhere to appear (Mention's post page).\n  The shell draws it (`PanelReply`) above the panel's action and footer, only while the screen in front declares `.reply`; in every\n  other mode it is none and takes no room. Android's stack draws its one toolbar at every width and is unchanged.\n- `BottomBar(…).inPanel()`: the bar at the foot of a panel whose shell draws no bar. It reads the same channel as the app's bar and draws\n  only `.reply` (the same pill, avatar, Expand and Send); every other mode is none and out of the layout, and it publishes no page inset\n  (`--bl-bottom-bar-inset` stays the app's bar's). The docked chat shell's rule that hides the compact tab bar from 768 leaves it.\n  `docs/toolbar-contract.md` §10.",
+          "approved": "the owner, 2026-12-14 (Mention's missing reply composer, relayed by the coordinator): a screen's declared .reply(…) has a place at every width, as the original Mention's post page held its composer at the main column's foot; global because a declared mode with no surface is a hole in the toolbar contract, not a look an app picks"
+        },
+        {
+          "file": "changes/panel-transition.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- On the web, `.expandedPanel(.main)` gives a screen its row or a double-width Deck column until the user navigates back. The row and its neighbours resize together with each frame and respect reduced motion.\n  `DeckPlaceholder(state:)` keeps the leading card in place while a deferred Deck loads.\n  Lazy views receiving a color palette keep their full height, and tabs center within their strip without scrolling the entire page.",
+          "approved": "The owner requested animated panel layout changes and a stable Deck mode switch across Bloom on 2026-12-15."
+        },
+        {
+          "file": "changes/route-first-navigation.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- A split web build's screen opened for the first time after a load is drawn whole from its first\n  frame: the stack waits for the screen's code before it changes screen (the screen in front stays,\n  the stack `aria-busy`; at most 4 s, after which it opens the screen and draws it in place as\n  before), instead of drawing it empty and filling it in a moment later, its toolbars and content\n  jumping in under the transition (every screen's first visit on mention.org). A link's screen is\n  also asked for at a press's start (`pointerdown`). `bloom dev web` and builds that split nothing\n  are unchanged.",
+          "approved": "the owner, 2026-12-14: no flash on first navigation"
+        },
+        {
+          "file": "changes/send-glyph.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- `.sendPlane` (send: the composer, a message, a story reply) draws Meta's Direct paper plane, outline and filled, the glyph of\n  Mention's Chat; `.chat3` is now another name for it, so send and Chat cannot draw two planes.",
+          "approved": "the owner, 2026-12-14: send draws the Chat paper plane in every app, at the owner's request"
+        },
+        {
+          "file": "changes/subscription-price-motion.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- SubscriptionPlans rolls the price digits when the billing period changes. The amount keeps its currency and locale, and updates immediately with Reduce Motion.",
+          "approved": "Owner, 2026-12-15, requested animated subscription prices on web and native"
+        }
+      ],
+      "unclassified": 127
+    }
+  }
 }
