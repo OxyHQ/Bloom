@@ -159,7 +159,9 @@ runs:
       shell: bash
       run: |
         export GRADLE_USER_HOME="$HOME/.gradle"
-        export BLOOM_GRADLE="$(command -v gradle)"
+        # Bloom invokes a single executable from the generated project. Retry a failed
+        # dependency download there, keeping the completed checks and downloaded files.
+        export BLOOM_GRADLE="$GITHUB_WORKSPACE/.github/scripts/gradle-retrying-downloads.sh"
         started=$SECONDS
         BLOOM=target/debug/bloom APPS=Mention ANDROID_KOTLIN_APPS=Mention bash scripts/check-apps-against-bloom.sh
         echo "Mention's Android compile against this Bloom: $((SECONDS - started)) s" >> "$GITHUB_STEP_SUMMARY"
