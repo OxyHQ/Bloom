@@ -859,9 +859,9 @@ pub fn load_program(
     target: Target,
     tv: bool,
 ) -> Result<Program, Vec<Problem>> {
-    // Absolute: the checker resolves the standard library's own imports (`./URL.bloom`) from
-    // each file's path, which a relative package path breaks.
-    let dir = &std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    // The app and its dependencies need the same absolute path representation. On Windows
+    // canonicalize alone gives the app a verbatim drive prefix (`\\?\D:`), while imports use `D:`.
+    let dir = &bloom_lang::modules::real(dir);
     let manifest_path = bloom_lang::modules::manifest_path(dir);
     let manifest = std::fs::read_to_string(&manifest_path).map_err(|e| {
         vec![Problem { file: manifest_path.clone(), span: Span::default(), message: e.to_string() }]
