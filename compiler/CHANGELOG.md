@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.1
+
+### Fixed
+
+- An app with `bloom.json` now resolves the modules of packages installed in its own `node_modules` using each package's manifest. Components such as `Sidebar` can use declarations from their sibling files when the app installs Bloom with Bun.
+- On Windows the web bundler now resolves the DOM navigator and the app's baked palette when Bun reports paths with backslashes.
+
 ## 2.3.0
 
 ### Breaking
