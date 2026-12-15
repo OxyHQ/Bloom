@@ -1,0 +1,35 @@
+import Conversation
+
+// A thread with no quote, reactions, actions or selection (AlloSDK's chats) builds a bubble from what it has: whether it is the
+// person's, its place in the run and its words; everything else is drawn only when given. These bubbles are built, not drawn
+// (a test has no page): `bloom check` of this file is what guards the arguments a caller may leave out.
+
+func threadBubbles() -> [View] {
+  [
+    ThreadBubble(mine: true, continues: false, content: { Text("hola") }),
+    ThreadBubble(mine: false, continues: true, content: { Text("¿qué tal?") }, words: "👋", endsRun: false),
+    ThreadBubble(
+      mine: false,
+      plain: false,
+      continues: false,
+      followsAuthor: false,
+      selecting: false,
+      touch: true,
+      highlighted: false,
+      quoteSender: "Ana",
+      quotePreview: "hola",
+      reactions: ["👍"],
+      content: { Text("bien") },
+      actions: none,
+      selectionControl: { EmptyView() },
+      onPressQuote: {},
+      onPressBubble: {},
+    ),
+  ]
+}
+
+test("a bubble needs only whose it is, its place in the run and its words") {
+  let build: () -> [View] = threadBubbles
+  let built = [build]
+  #expect(built.count == 1)
+}
