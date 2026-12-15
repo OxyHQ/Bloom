@@ -13,9 +13,9 @@ function dialogScreen(content: HTMLElement): HTMLElement | undefined {
     : undefined;
 }
 
-/** Animate just one box. Its flex layout moves the content and toolbar with it,
- * including when a long step reaches the viewport ceiling and needs a scroller. */
-export function observeDialogHeight(panel: HTMLElement, content: HTMLElement): () => void {
+/** Animate the panel's actual frame so the live layout moves its fields and
+ * toolbars together, even when just one step needs a second column. */
+export function observeDialogSize(panel: HTMLElement, content: HTMLElement): () => void {
   if (
     panel.parentElement?.matches(
       '[data-edge], .bl-sheet-fill, .bl-sheet-full, .bl-sheet-detents, .bl-sheet-own-scroll',
@@ -23,9 +23,12 @@ export function observeDialogHeight(panel: HTMLElement, content: HTMLElement): (
   )
     return () => {};
   const reduced = panel.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
-  let height: number | undefined;
-  let flight: Animation | undefined;
-  let previousHeight = '';
+  const bounds = () => ({ width: panel.offsetWidth, height: panel.offsetHeight });
+  const frame = () =>
+    `${panel.style.getPropertyValue('--bl-dialog-width')}|${panel.style.getPropertyValue('--bl-dialog-max-width')}`;
+  let request = frame();
+  let target: ReturnType<typeof bounds> | undefined;
+  let flight: { box: Animation; wide: boolean; restore: () => void } | undefined;
   let disposed = false;
   let observed: HTMLElement[] = [];
   let dock: HTMLElement | undefined;
@@ -34,37 +37,57 @@ export function observeDialogHeight(panel: HTMLElement, content: HTMLElement): (
     if (flight) {
       const current = flight;
       flight = undefined;
-      current.cancel();
-      panel.style.height = previousHeight;
+      current.box.cancel();
+      current.restore();
     }
   };
 
-  const measure = () => {
+  const measure = (reframe = false, incoming = false) => {
     if (disposed || !panel.isConnected) return;
-    const from = flight ? panel.offsetHeight : height;
+    const from = flight ? bounds() : target;
+    // A new max-width is already in force. Only a running width transition
+    // holds the previous width while the app declares the next frame.
+    if (flight && !flight.wide && from && target) from.width = target.width;
+    const changingWidth = reframe || flight?.wide;
     stop();
-    height = panel.offsetHeight;
-    if (!from || !height || height === from || reduced?.matches || !panel.animate) return;
+    target = bounds();
+    if (!from?.height || !target.height || reduced?.matches || !panel.animate) return;
+    const wide =
+      !!changingWidth && from.width !== target.width && from.width > 0 && target.width > 0;
+    if (!wide && target.height === from.height) return;
 
-    // A pending animation has no start time yet. Hold its first frame explicitly
-    // so the browser cannot paint the final size before starting the transition.
-    previousHeight = panel.style.height;
-    panel.style.height = `${from}px`;
-    const next = panel.animate([{ height: `${from}px` }, { height: `${height}px` }], {
-      ...motion.expand,
-      fill: 'both',
+    const { width, maxWidth, height } = panel.style;
+    const key = (box: ReturnType<typeof bounds>) => ({
+      height: `${box.height}px`,
+      ...(wide && { width: `${box.width}px` }),
     });
-    flight = next;
-    const landed = () => {
-      if (flight !== next) return;
-      panel.style.height = previousHeight;
+    const start = key(from);
+    // Hold the first frame until the browser starts the animation. The new
+    // narrow cap must not clip the outgoing width. Keep the viewport limit.
+    if (wide) panel.style.maxWidth = '100%';
+    Object.assign(panel.style, start);
+    const timing = { ...motion.expand, fill: 'both' as const };
+    const box = panel.animate([start, key(target)], timing);
+    // Newly mounted columns enter on the same clock as their space. The real
+    // controls stay in flow and retain their focus and normal text size.
+    const reveal = wide && incoming && content.animate?.([{ opacity: 0 }, { opacity: 1 }], timing);
+    const restore = () => {
+      if (reveal) reveal.cancel();
+      panel.style.height = height;
+      if (wide) Object.assign(panel.style, { width, maxWidth });
+    };
+    flight = { box, wide, restore };
+    box.onfinish = () => {
+      if (flight?.box !== box) return;
+      stop();
+      // Reconcile late image/font loads once at the final wrapping width.
+      if (wide) measure();
+    };
+    box.oncancel = () => {
+      if (flight?.box !== box) return;
       flight = undefined;
+      restore();
     };
-    next.onfinish = () => {
-      landed();
-      next.cancel();
-    };
-    next.oncancel = landed;
   };
 
   // A step was already measured in the mutation microtask. Ignore its duplicate
@@ -73,11 +96,19 @@ export function observeDialogHeight(panel: HTMLElement, content: HTMLElement): (
   const size =
     typeof ResizeObserver === 'function'
       ? new ResizeObserver(() => {
-          if (!flight?.pending) measure();
+          // Rewrapping during a width animation changes the observed children
+          // every frame. Retargeting from those frames would restart the spring.
+          if (!flight?.wide && !flight?.box.pending) measure();
         })
       : undefined;
-  const watch = () => {
+  const watch = (records?: MutationRecord[]) => {
     if (disposed || !panel.isConnected) return;
+    const next = frame();
+    const reframe = request !== next;
+    request = next;
+    // Only the frame declarations matter here. Ignore our own temporary styles.
+    const incoming = records?.some((record) => record.target !== panel) ?? false;
+    if (records && !incoming && !reframe) return;
     const screen = dialogScreen(content);
     const viewport = screen?.querySelector<HTMLElement>(':scope > .bl-bottom-toolbar-viewport');
     const footer = screen?.querySelector<HTMLElement>(':scope > .bl-screen-bottom-toolbar');
@@ -89,7 +120,8 @@ export function observeDialogHeight(panel: HTMLElement, content: HTMLElement): (
     panel.toggleAttribute('data-dialog-toolbar', !!(viewport && footer));
     const scroller = viewport ?? content.parentElement;
     const heading = scroller?.querySelector('h1,h2,h3,[role="heading"]')?.textContent ?? '';
-    if (scroller && title !== undefined && title !== heading) scroller.scrollTop = 0;
+    const step = title !== undefined && title !== heading;
+    if (scroller && step) scroller.scrollTop = 0;
     title = heading;
 
     // Watch the intrinsic children. The viewport itself changes on every frame.
@@ -107,13 +139,14 @@ export function observeDialogHeight(panel: HTMLElement, content: HTMLElement): (
       observed = targets;
       for (const node of observed) size?.observe(node, { box: 'border-box' });
     }
-    measure();
+    if (!flight?.wide || reframe || step) measure(reframe, incoming);
   };
 
   // A step change must be measured in the mutation microtask, before the next
   // animation frame. Late intrinsic changes (fonts, images, wrapping) still use RO.
   const steps = new MutationObserver(watch);
   steps.observe(content, { childList: true, characterData: true, subtree: true });
+  steps.observe(panel, { attributes: true, attributeFilter: ['style'] });
   watch();
   reduced?.addEventListener?.('change', stop);
   return () => {

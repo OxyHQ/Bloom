@@ -1,10 +1,11 @@
 /** @jest-environment jsdom */
-import { observeDialogHeight } from '../dialog-size';
+import { observeDialogSize } from '../dialog-size';
 import {
   $signal,
   Dialog,
   Group,
   m$bottomToolbar,
+  m$frame,
   m$presentAt,
   m$presented,
   Text,
@@ -25,7 +26,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-async function open(placement: 'center' | 'bottom' | 'right') {
+async function open(placement: 'center' | 'bottom' | 'right', initial = 300) {
   jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
   const queries = new EventTarget();
   let reduced = false;
@@ -54,7 +55,9 @@ async function open(placement: 'center' | 'bottom' | 'right') {
   const animate = jest.fn(() => ({ cancel }));
   HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate;
   const [visible, setVisible] = $signal(false);
-  const dialog = m$presented(m$presentAt(Dialog(Text('Start')), placement), [
+  const [frame, setFrame] = $signal({ maxWidth: 880 });
+  const [step, setStep] = $signal('Start');
+  const dialog = m$presented(m$frame(m$presentAt(Dialog(Text(step)), placement), frame), [
     visible,
     setVisible,
   ] as const);
@@ -63,11 +66,15 @@ async function open(placement: 'center' | 'bottom' | 'right') {
   await Promise.resolve();
   const panel = document.querySelector<HTMLElement>('.bl-dialog');
   if (!panel) throw new Error('Dialog missing');
-  let natural = 300;
-  Object.defineProperty(panel, 'offsetHeight', { get: () => shown ?? natural });
+  let natural = initial;
+  Object.defineProperty(panel, 'offsetHeight', { configurable: true, get: () => shown ?? natural });
   notify();
   return {
     animate,
+    panel,
+    setStep,
+    setFrame,
+    resize: () => notify(),
     cancel,
     disconnect,
     change: (next: number, mid?: number) => {
@@ -82,6 +89,98 @@ async function open(placement: 'center' | 'bottom' | 'right') {
     close: () => setVisible(false),
   };
 }
+
+test('a split dialog and its new step move together between the measured frames, in either direction', async () => {
+  const d = await open('center', 594);
+  const { panel } = d;
+  const content = panel.querySelector<HTMLElement>('.bl-dialog-content');
+  if (!content) throw new Error('Dialog body missing');
+  const field = document.createElement('input');
+  content.append(field);
+  field.focus();
+  let live: { width: number; height: number } | undefined;
+  let cap = 880;
+  const naturalWidth = () =>
+    Math.min(cap, Number.parseInt(panel.style.getPropertyValue('--bl-dialog-max-width'), 10));
+  Object.defineProperty(panel, 'offsetWidth', {
+    get: () => live?.width ?? (Number.parseInt(panel.style.width, 10) || naturalWidth()),
+  });
+  Object.defineProperty(panel, 'offsetHeight', {
+    get: () =>
+      live?.height ??
+      (Number.parseInt(panel.style.height, 10) ||
+        Math.min(648, naturalWidth() === 420 ? 748 : 594)),
+  });
+  const transition = () => ({
+    pending: false,
+    onfinish: () => {},
+    cancel: jest.fn(() => {
+      live = undefined;
+    }),
+  });
+  const box = jest.fn(transition);
+  const body = jest.fn(transition);
+  panel.animate = box as unknown as typeof panel.animate;
+  content.animate = body as unknown as typeof content.animate;
+  d.resize();
+  await Promise.resolve();
+  const show = async (maxWidth: number, step?: string) => {
+    d.setFrame({ maxWidth });
+    if (step) d.setStep(step);
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+  const wide = { width: '880px', height: '594px' };
+  const narrow = { width: '420px', height: '648px' };
+  const timing = { ...motion.expand, fill: 'both' };
+  await show(420, 'Create account');
+  expect(box).toHaveBeenCalledWith([wide, narrow], timing);
+  expect(body).toHaveBeenCalledWith([{ opacity: 0 }, { opacity: 1 }], timing);
+  expect(panel.style.maxWidth).toBe('100%');
+  expect(panel.offsetWidth).toBe(880);
+  expect(panel.offsetHeight).toBe(594);
+  live = { width: 624, height: 624 };
+  d.resize();
+  d.resize();
+  await Promise.resolve();
+  expect(box).toHaveBeenCalledTimes(1);
+  const first = box.mock.results[0]?.value;
+  first.onfinish();
+  expect(panel.style.maxWidth).toBe('');
+  expect(panel.style.width).toBe('');
+  expect(panel.style.height).toBe('');
+  expect(panel.offsetWidth).toBe(420);
+  expect(panel.offsetHeight).toBe(648);
+  expect(body.mock.results[0]?.value.cancel).toHaveBeenCalled();
+
+  await show(880, 'Sign in');
+  expect(box).toHaveBeenLastCalledWith([narrow, wide], timing);
+  expect(panel.offsetWidth).toBe(420);
+  expect(panel.offsetHeight).toBe(648);
+  live = { width: 515, height: 639 };
+  await show(420, 'Create account');
+  expect(box).toHaveBeenLastCalledWith([{ width: '515px', height: '639px' }, narrow], timing);
+  expect(box.mock.results[1]?.value.cancel).toHaveBeenCalled();
+  box.mock.results[1]?.value.onfinish();
+  expect(panel.style.width).toBe('515px');
+  box.mock.results[2]?.value.onfinish();
+  expect(document.activeElement).toBe(field);
+  expect(body).toHaveBeenCalledTimes(3);
+
+  // Just a frame binding changed. Keep the existing fields visible, and
+  // measure the available width rather than using the requested maximum.
+  cap = 745;
+  await show(880);
+  expect(box).toHaveBeenLastCalledWith([narrow, { width: '745px', height: '594px' }], timing);
+  expect(body).toHaveBeenCalledTimes(3);
+  d.reduce();
+  expect(panel.style.width).toBe('');
+  expect(panel.style.maxWidth).toBe('');
+  expect(panel.style.height).toBe('');
+  await show(420, 'Next');
+  expect(box).toHaveBeenCalledTimes(4);
+  d.close();
+});
 
 test.each(['center', 'bottom'] as const)(
   '%s dialog retargets from the visible height on quick steps or late content',
@@ -131,8 +230,9 @@ test('a stepped dialog holds its first frame and measures the natural page and c
   content.append(Group(screen));
   panel.append(content);
   document.body.append(panel);
-  const viewport = screen.querySelector<HTMLElement>('.bl-bottom-toolbar-viewport')!;
-  const footer = screen.querySelector<HTMLElement>('.bl-screen-bottom-toolbar')!;
+  const viewport = screen.querySelector<HTMLElement>('.bl-bottom-toolbar-viewport');
+  const footer = screen.querySelector<HTMLElement>('.bl-screen-bottom-toolbar');
+  if (!viewport || !footer) throw new Error('Missing viewport or toolbar');
   const targets = new Set<Element>();
   let notifyResize = () => {};
   globalThis.ResizeObserver = class {
@@ -150,12 +250,12 @@ test('a stepped dialog holds its first frame and measures the natural page and c
   Object.defineProperty(page, 'offsetHeight', { get: () => pageHeight });
   Object.defineProperty(footer, 'offsetHeight', { get: () => 84 });
   Object.defineProperty(panel, 'offsetHeight', {
-    get: () => Number.parseInt(panel.style.height) || Math.min(pageHeight + 84, 720),
+    get: () => Number.parseInt(panel.style.height, 10) || Math.min(pageHeight + 84, 720),
   });
   const animation = { pending: true, cancel: jest.fn(), onfinish: () => {} };
   const animate = jest.fn(() => animation);
   panel.animate = animate as unknown as typeof panel.animate;
-  const stop = observeDialogHeight(panel, content);
+  const stop = observeDialogSize(panel, content);
   expect(panel.hasAttribute('data-dialog-toolbar')).toBe(true);
   expect([...targets]).toEqual([page, footer]);
   pageHeight = 1080;
