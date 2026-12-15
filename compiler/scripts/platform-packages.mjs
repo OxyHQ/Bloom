@@ -66,7 +66,7 @@ export function copyBuilt(artifacts, destination) {
     const dir = destination(platform);
     mkdirSync(dir, { recursive: true });
     for (const file of manifest.files) copyFileSync(join(artifacts, file), join(dir, file));
-    // An artifact download loses the mode `npm pack` keeps.
+    // Restore the executable mode lost during artifact download before packing.
     const cli = join(dir, cliFile(platform));
     if (existsSync(cli) && !platform.startsWith('win32-')) chmodSync(cli, 0o755);
     copied.push(platform);

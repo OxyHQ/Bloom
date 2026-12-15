@@ -3,20 +3,13 @@
 #
 # Agents restarted those servers with old binaries: one built from an outdated tree served an old `floating.ts`. This script, under
 # one machine-wide lock:
-#   1. checks the shared checkout (<root>/Bloom, the main checkout of this repository) is the read-only mirror of origin/main it
-#      should be: no tracked file edited there (scripts/update-mirrors.sh, the LaunchAgent, fast-forwards it and calls this
-#      script when Bloom or an app moved);
-#   2. refuses to downgrade: when the binary's stamp names a commit the checkout's HEAD does not contain, it stops;
-#   3. builds from THAT checkout (`touch compiler/crates/lang/build.rs`, then
-#      `cargo build -p bloomc -p bloom_native --bins --locked --offline` into $BLOOM_SHARED_TARGET, by default
-#      <root>/.android-build/bloom-toolchain/dev-dots-target) and writes <target>/debug/bloom.stamp beside the binary
-#      (the Bloom commit, the files the tree changes, the time);
-#   4. installs each app's locked toolchain when present and verifies both the CLI and UI before stopping anything;
-#   5. restarts each port with its app's compiler (the shared build for source apps), from
-#      <root>/Mention/.worktrees/bloom-migration-next-line/packages/frontend and <root>/Gemies/packages/native, logging to
-#      $BLOOM_DEV_LOG_DIR/dev<port>.log, and waits for each to listen.
+#   1. considers the apps whose mirrors moved (all for a manual invocation), and source apps when Bloom moved;
+#   2. starts each app with its own verified Bun toolchain independently of the source build;
+#   3. only for source apps or --no-restart, checks the shared Bloom mirror is clean, refuses a downgrade,
+#      builds from it and stamps the resulting shared binary;
+#   4. starts the selected source apps with that binary. A failed restart remains pending in update-mirrors.sh.
 #
-#   scripts/rebuild-shared-binary.sh                 check, build, restart both servers
+#   scripts/rebuild-shared-binary.sh                 refresh both apps
 #   scripts/rebuild-shared-binary.sh --no-restart    check and build only
 #
 # The lock: $SHARED_BINARY_LOCK (default <root>/.android-build/shared-binary.lock, a mkdir directory holding its holder's pid);
@@ -46,13 +39,9 @@ if [[ -z "${BLOOM_DEV_LOG_DIR:-}" ]]; then
   [[ -d "$BLOOM_DEV_LOG_DIR" ]] || BLOOM_DEV_LOG_DIR="$root/.android-build/dev-logs"
 fi
 servers=(
-  "4350:$root/Mention/.worktrees/bloom-migration-next-line/packages/frontend"
-  "4317:$root/Gemies/packages/native"
+  "4350:Mention/.worktrees/bloom-migration-next-line:packages/frontend"
+  "4317:Gemies:packages/native"
 )
-if ! command -v cargo >/dev/null 2>&1 && [[ -x "$toolchain/cargo/bin/cargo" ]]; then
-  export CARGO_HOME="$toolchain/cargo" RUSTUP_HOME="$toolchain/rustup" PATH="$toolchain/cargo/bin:$toolchain/node24/bin:$PATH"
-fi
-command -v cargo >/dev/null 2>&1 || { say "cargo is not on PATH"; exit 1; }
 
 # The lock (the same protocol as the Android checks' .android-build/android-check.lock): a directory made with mkdir, holding the
 # pid and start time of its holder and what it does; a holder no longer running is reaped under <lock>.reap.
@@ -101,6 +90,89 @@ echo "rebuild-shared-binary from $here" >"$lock/what"
 finished=false
 trap '[[ "$(cat "$lock/pid" 2>/dev/null || true)" != "$$" ]] || rm -rf "$lock"; [[ $finished == true ]] || exit 1' EXIT
 
+# The updater passes the changed mirror paths, including any still awaiting a retry.
+# A manual invocation has no filter. Compare the successful app and compiler revisions
+# as well so a retry of a mixed batch leaves its healthy servers running.
+moved="${BLOOM_MOVED:-}"
+affected() { [[ -z "$moved" || " $moved " == *" $1 "* ]]; }
+start_server() {
+  local port="$1" dir="$2" compiler="$3" revision="$4" app="$5" record="$BLOOM_DEV_LOG_DIR/dev$1.stamp"
+  local pids log args
+  # The `bloom dev web --port <port>` processes themselves (not the shells that started them), and whatever listens there.
+  pids="$( {
+    ps -axo pid=,args= | awk -v p="$port" '($2 ~ /(^|\/)bloom(c(\.[^\/]*)?)?$/) && $3 == "dev" && $4 == "web" && $0 ~ ("--port " p "( |$)") { print $1 }'
+    lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null || true
+  } | sort -u)" || return 1
+  if [[ -n "$pids" ]]; then
+    say "stopping what serves $port (pid $(echo $pids))…"
+    kill $pids 2>/dev/null || true
+    for _ in $(seq 1 20); do lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1 || break; sleep 0.5; done
+    lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | xargs kill -9 2>/dev/null || true
+  fi
+  log="$BLOOM_DEV_LOG_DIR/dev$port.log"
+  echo "=== $(date '+%Y-%m-%dT%H:%M:%S%z') rebuild-shared-binary: $revision ($compiler)" >>"$log" || return 1
+  args=(dev web --port "$port")
+  # Mention previews its own release services, including after a mirror update.
+  if [[ "$port" == 4350 ]]; then args+=(--release); fi
+  (cd "$dir" && nohup "$compiler" "${args[@]}" >>"$log" 2>&1 </dev/null &)
+  for _ in $(seq 1 240); do lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1 && break; sleep 0.5; done
+  if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
+    printf 'app %s\ncompiler %s\ncommand %s %s\n' "$app" "$revision" "$compiler" "${args[*]}" >"$record" || return 1
+    say "serving $dir on $port with $revision (log $log)."
+  else
+    say "FAILED: nothing listens on $port after 120 s; see $log."
+    return 1
+  fi
+}
+
+failed=false
+source_servers=()
+if $restart; then
+  mkdir -p "$BLOOM_DEV_LOG_DIR"
+  for server in "${servers[@]}"; do
+    IFS=: read -r port mirror relative <<<"$server"
+    dir="$root/$mirror/$relative"
+    [[ -d "$dir" ]] || { say "no $dir; the server on $port is not started."; continue; }
+    record="$BLOOM_DEV_LOG_DIR/dev$port.stamp"
+    # A missing manifest or lock must never switch a previously installed app to the source CLI.
+    packaged=false
+    if [[ -f "$dir/toolchain/package.json" || -f "$dir/toolchain/bun.lock" ]] ||
+       grep -Fq 'compiler @oxy.so/bloom-language-compiler@' "$record" 2>/dev/null; then
+      packaged=true
+    fi
+    if ! affected "$mirror"; then
+      if $packaged || ! affected Bloom; then continue; fi
+    fi
+
+    app="$(git -C "$dir" rev-parse HEAD)"
+    if [[ -n "$moved" && -f "$record" ]] && grep -Fxq "app $app" "$record" &&
+       { $packaged || grep -Fxq "compiler Bloom checkout $(git -C "$shared" rev-parse HEAD)" "$record"; } &&
+       lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
+      continue
+    fi
+    if ! $packaged; then
+      source_servers+=("$port:$dir")
+      continue
+    fi
+    if ! version="$(bash "$here/scripts/prepare-dev-toolchain.sh" "$dir/toolchain")"; then
+      say "FAILED: cannot prepare the toolchain for $mirror; leaving $port running."
+      failed=true
+      continue
+    fi
+    start_server "$port" "$dir" "$dir/toolchain/node_modules/.bin/bloom" "@oxy.so/bloom-language-compiler@$version" "$app" || failed=true
+  done
+  if [[ ${#source_servers[@]} -eq 0 ]]; then
+    if $failed; then exit 1; fi
+    finished=true
+    exit 0
+  fi
+fi
+
+if ! command -v cargo >/dev/null 2>&1 && [[ -x "$toolchain/cargo/bin/cargo" ]]; then
+  export CARGO_HOME="$toolchain/cargo" RUSTUP_HOME="$toolchain/rustup" PATH="$toolchain/cargo/bin:$toolchain/node24/bin:$PATH"
+fi
+command -v cargo >/dev/null 2>&1 || { say "cargo is not on PATH"; exit 1; }
+
 # 1. The shared checkout is a read-only mirror: nothing edited there.
 cd "$shared"
 if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
@@ -140,56 +212,11 @@ CARGO_TARGET_DIR="$target" nice -n "${BLOOM_REBUILD_NICE:-0}" cargo build -p blo
 } >"$stamp"
 say "built: $(tr '\n' ';' <"$stamp")"
 
-# 4. A package app must run the same release that supplies its UI and runtime. Prepare every app
-# before taking down even the first server. The updater retries failed installs on its normal schedule.
-$restart || { finished=true; exit 0; }
-commands=()
-revisions=()
-for server in "${servers[@]}"; do
-  dir="${server#*:}"
-  if [[ -f "$dir/toolchain/package.json" || -f "$dir/toolchain/bun.lock" ]]; then
-    version="$(bash "$here/scripts/prepare-dev-toolchain.sh" "$dir/toolchain")"
-    commands+=("$dir/toolchain/node_modules/.bin/bloom")
-    revisions+=("@oxy.so/bloom-language-compiler@$version")
-  else
-    commands+=("$bin")
-    revisions+=("Bloom checkout $head")
-  fi
-done
-
-# 5. Exactly one dev server per port. bloom.stamp belongs only to the shared source binary.
-mkdir -p "$BLOOM_DEV_LOG_DIR"
-for index in "${!servers[@]}"; do
-  server="${servers[$index]}"
-  compiler="${commands[$index]}"
-  revision="${revisions[$index]}"
-  port="${server%%:*}"
-  dir="${server#*:}"
-  [[ -d "$dir" ]] || { say "no $dir; the server on $port is not started."; continue; }
-  # The `bloom dev web --port <port>` processes themselves (not the shells that started them), and whatever listens there.
-  pids="$( {
-    ps -axo pid=,args= | awk -v p="$port" '($2 ~ /(^|\/)bloom(c(\.[^/]*)?)?$/) && $3 == "dev" && $4 == "web" && $0 ~ ("--port " p "( |$)") { print $1 }'
-    lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null || true
-  } | sort -u)"
-  if [[ -n "$pids" ]]; then
-    say "stopping what serves $port (pid $(echo $pids))…"
-    kill $pids 2>/dev/null || true
-    for _ in $(seq 1 20); do lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1 || break; sleep 0.5; done
-    lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | xargs kill -9 2>/dev/null || true
-  fi
-  log="$BLOOM_DEV_LOG_DIR/dev$port.log"
-  echo "=== $(date '+%Y-%m-%dT%H:%M:%S%z') rebuild-shared-binary: $revision ($compiler)" >>"$log"
-  args=(dev web --port "$port")
-  # Mention previews its own release services, including after a mirror update.
-  if [[ "$port" == 4350 ]]; then args+=(--release); fi
-  (cd "$dir" && nohup "$compiler" "${args[@]}" >>"$log" 2>&1 </dev/null &)
-  for _ in $(seq 1 240); do lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1 && break; sleep 0.5; done
-  if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
-    printf 'compiler %s\ncommand %s %s\n' "$revision" "$compiler" "${args[*]}" >"$BLOOM_DEV_LOG_DIR/dev$port.stamp"
-    say "serving $dir on $port with $revision (log $log)."
-  else
-    say "FAILED: nothing listens on $port after 120 s; see $log."
-    exit 1
-  fi
-done
+if $restart; then
+  for server in "${source_servers[@]}"; do
+    dir="${server#*:}"
+    start_server "${server%%:*}" "$dir" "$bin" "Bloom checkout $head" "$(git -C "$dir" rev-parse HEAD)" || failed=true
+  done
+fi
+if $failed; then exit 1; fi
 finished=true

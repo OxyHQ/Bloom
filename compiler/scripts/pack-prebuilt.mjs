@@ -32,9 +32,6 @@ if (!artifacts || !out)
 
 mkdirSync(out, { recursive: true });
 
-const pack = (dir) =>
-  execFileSync('npm', ['pack', '--pack-destination', out], { cwd: dir, encoding: 'utf8' }).trim();
-
 const all = platformPackages();
 const unknown = skipped.filter((name) => !all.some(({ platform }) => platform === name));
 if (unknown.length) throw new Error(`--skip names no platform package: ${unknown.join(', ')}`);
@@ -49,7 +46,14 @@ try {
     throw new Error(
       `${artifacts} has no build for ${missing.map(({ platform }) => platform).join(', ')}`,
     );
-  for (const { platform } of platforms) console.log(`packed ${pack(join(stage, 'npm', platform))}`);
+  // Use the same packer as Oxy's release job. The CLI is a file in each platform
+  // package, so checking only the addon's entry point would miss a dropped binary.
+  for (const { platform } of platforms) {
+    execFileSync('bun', ['pm', 'pack', '--ignore-scripts', '--destination', out], {
+      cwd: join(stage, 'npm', platform),
+      stdio: 'inherit',
+    });
+  }
   packCompiler(out, platforms);
 } finally {
   rmSync(stage, { recursive: true, force: true });
