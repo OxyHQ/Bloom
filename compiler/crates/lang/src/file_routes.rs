@@ -1046,9 +1046,11 @@ fn tabs_value_fn(group: &Tabs, label: &str) -> String {
 
 /// Writes the generated file of every target of the package at `root` that has `routes:`, when it changed. What is wrong is returned and nothing is
 /// written for that target. A `bloom.json` app (ADR 0012) gets two files under `.bloom/routes/`: the `Route` enum, the module `Routes` any module
-/// imports, and `RouteScreen` with the app's root view `App`, part of the app.
+/// imports, and `RouteScreen` with the app's root view `App`, part of the app. It writes the module `BuildConfig` too
+/// (`crate::build_config`), from `bloom.json`'s `config`.
 pub fn sync(root: &Path, manifest: &Manifest) -> Vec<Problem> {
-    let mut problems = Vec::new();
+    // The build's configuration is written from the manifest beside the routes, by every caller of this one sync.
+    let mut problems = crate::build_config::sync(root, manifest);
     for (index, target) in manifest.targets.iter().enumerate() {
         let Some(routes) = &target.routes else { continue };
         let target_dir = root.join(target.dir());

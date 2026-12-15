@@ -103,6 +103,9 @@ pub struct Manifest {
     /// Read from a `bloom.json` (ADR 0012): the targets were found in the package's folders and
     /// their dependencies in their files' imports, so a file's imports are part of the graph.
     pub layout: bool,
+    /// `bloom.json`'s `config` (ADR 0012): the values the module `BuildConfig` holds, each one per build. None without
+    /// one, and for a `Package.bloom` package.
+    pub config: Option<Vec<crate::build_config::Entry>>,
 }
 
 impl Manifest {
@@ -1821,6 +1824,7 @@ impl Eval<'_> {
             modules_in,
             module_files: Vec::new(),
             layout: false,
+            config: None,
         };
         Some(manifest)
     }
