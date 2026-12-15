@@ -8,13 +8,25 @@ import { ownCall } from './environment';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$shape, m$size, m$style } from './modifiers';
 import { choice } from './choice';
-import { $derive, $r, $signal, $v, callback, effect, untrack, type Value } from './reactive';
+import {
+  $derive,
+  $r,
+  $signal,
+  $v,
+  callback,
+  effect,
+  onCleanup,
+  untrack,
+  type Value,
+} from './reactive';
+import { followSourceTheme } from './overlay';
 import { keyboardInset } from './sheet-detents';
 import {
   type BottomToolbarKind,
   type BottomToolbarModeValue,
   closeFrontSearch,
   frontToolbarMode,
+  frontToolbarSource,
   fullScreenPresented,
   HIDDEN,
   TABS,
@@ -255,6 +267,7 @@ export function FAB(...content: Child[]): BloomElement {
 /** Where the bar reads its mode: what the screen in front asks (`undefined`: the default), the default, and the search's close there. */
 export interface BarModeSource {
   readonly declared: () => BottomToolbarModeValue | undefined;
+  readonly themeSource: () => HTMLElement | undefined;
   readonly fallback: () => BottomToolbarModeValue;
   readonly closeSearch: () => void;
 }
@@ -262,6 +275,7 @@ export interface BarModeSource {
 /** A bar the app draws itself follows the channel: the screen in front of the app, the tabs when it asks nothing. */
 const CHANNEL: BarModeSource = {
   declared: frontToolbarMode,
+  themeSource: frontToolbarSource,
   fallback: () => TABS,
   closeSearch: closeFrontSearch,
 };
@@ -485,7 +499,7 @@ function rideKeyboard(bar: HTMLElement, dock: HTMLElement): void {
  *   `.tabs`: the tabs, each its glyph over its label, the tab in front on a pill (Bloom's `TabBar`: 62 high, a tab 88 at most); as the page
  *   scrolls down the island folds to its glyphs (44 high) and opens again when it scrolls up (`.minimize(progress)` drives it instead).
  *   `.docked`: the tabs, open and never folding while the screen is in front, the page exactly the room above them (a reel's video stands
- *   above the bar, never under it). `.search(…)`: a search field. `.reply(…)`: the reply composer. `.hidden`: gone, sliding
+ *   above the bar, never under it). `.search(…)`: a search field. `.reply(…)`: a composer above the tabs, or alone without destinations. `.hidden`: gone, sliding
  *   down and fading.
  * - The companion slot (`.bl-bottom-companion`): ONE slot beside the island, growing or shrinking as the island gives or takes its room.
  *   In `.tabs` the app's search (`.onSearch(action, label)`: the one Button, round, on the toolbar's glass, as tall as the island, folding
@@ -516,9 +530,25 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   island.append(rail);
   rail.setAttribute('role', 'tablist');
   // The island's comfortable width in the tabs: 88 a tab and its ends; it gives way when the row is narrower (`flex-shrink`), never wider.
-  island.style.setProperty('--bl-bottom-tabs-width', `${tabs.length * MAX_TAB + ROW_PAD * 2}px`);
+  dock.style.setProperty('--bl-bottom-tabs-width', `${tabs.length * MAX_TAB + ROW_PAD * 2}px`);
   const [appearance, setAppearance] = $signal<keyof typeof GLYPH>('glass');
   const [source, setSource] = $signal<BarModeSource>(CHANNEL);
+  // The app's bar may be a sibling of the entire stack. Bridge only the active screen, never
+  // its shell. Wait until both are mounted so their common theme inherits naturally.
+  const anchor = $derive(() => source().themeSource());
+  effect(() => {
+    const screen = anchor();
+    if (!screen) return;
+    let ended = false;
+    let stop: (() => void) | undefined;
+    queueMicrotask(() => {
+      if (!ended && !bar.contains(screen)) stop = followSourceTheme(screen, bar);
+    });
+    onCleanup(() => {
+      ended = true;
+      stop?.();
+    });
+  });
   // `.inPanel()`: the reply at a panel's foot where the shell draws no bar (a wide window); every other mode is none there.
   const [inPanel, setInPanel] = $signal(false);
   // What is drawn: the mode the screen in front asks for (the source's default when it asks nothing), `.hidden` while a full-screen
@@ -531,9 +561,12 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   });
   const kind = $derive(() => mode().kind);
   let driven = false;
+  // Navigation belongs to the bar, not to the screen's field. A panel or a
+  // stand-alone composer has no destinations and needs just the field.
+  const hasRail = tabs.length > 0;
   const folds = () => {
     const now = untrack(kind);
-    return now === 'tabs';
+    return now === 'tabs' || (now === 'reply' && hasRail);
   };
   const fold = (on: boolean) => {
     if (bar.hasAttribute('data-minimized') === on) return;
@@ -544,7 +577,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       (document.activeElement as HTMLElement | null)?.blur?.();
   };
   publishInset(bar);
-  rideKeyboard(bar, dock);
+  rideKeyboard(bar, bar);
   // The page's scroll is read for as long as the bar is on the page: a bar the page has let go of stops at the next scroll. (Not the reactive owner's
   // cleanup: a slot's view is built by a computation that may run again while the bar it built stays where it was put.)
   const stopFolding = foldOnScroll((on) => {
@@ -712,27 +745,43 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   closeButton.classList.add('bl-bottom-close');
   closeButton.addEventListener('click', closeSearch);
   const close = companionLayer('search', closeButton);
-  island.append(searching.layer, reply);
+  island.append(searching.layer);
+  // Keep both rows mounted. The bar is a column and publishes its measured
+  // footprint, so the composer follows a folding rail and grows with its text.
+  const composer = hasRail ? el('div', 'bl-bottom-composer') : undefined;
+  if (composer) {
+    const row = el('div', 'bl-bottom-composer-row');
+    const field = el('div', 'bl-bottom-composer-field');
+    const trailing = el('div', 'bl-bottom-companion');
+    field.append(reply);
+    makeGlass(field, true);
+    trailing.append(send);
+    row.append(field, trailing);
+    composer.append(row);
+    bar.append(composer);
+  } else island.append(reply);
   // The island's geometry follows the last mode that draws it, so `.hidden` slides out the island as it was.
   let shape: 'tabs' | 'search' | 'reply' = 'tabs';
   effect(() => {
     const now = kind();
     const hasWords = words().trim().length > 0;
+    const canSend = now === 'reply' && hasWords && !!fieldMode().submit;
     untrack(() => {
-      const layer = LAYER_OF[now];
+      const composing = now === 'reply';
+      const layer = composing && hasRail ? 'tabs' : LAYER_OF[now];
       if (layer) shape = layer;
       bar.dataset.mode = now;
       bar.dataset.shape = shape;
       bar.toggleAttribute('data-words', hasWords);
-      // The tabs fold only in `.tabs`: docked (`.docked`) they stay open while the screen is in front, and a field mode is the island open.
-      if (now !== 'tabs') fold(false);
+      if (!folds()) fold(false);
+      if (composer) showLayer(composer, composing);
       showLayer(rail, shape === 'tabs');
-      showLayer(reply, shape === 'reply');
+      showLayer(reply, composing);
       showLayer(searching.layer, shape === 'search');
       const companionFor =
-        shape === 'tabs' ? 'tabs' : shape === 'search' ? 'search' : hasWords ? 'reply' : '';
+        shape === 'tabs' ? 'tabs' : shape === 'search' ? 'search' : canSend ? 'reply' : '';
       showLayer(tabsCompanion, companionFor === 'tabs');
-      showLayer(send, companionFor === 'reply');
+      showLayer(send, canSend);
       showLayer(close, companionFor === 'search');
       bar.dataset.companion = companionFor || 'none';
       // The island is Bloom's glass (`glass.ts`): the bare bar's tabs stand on none; a field is always on it.

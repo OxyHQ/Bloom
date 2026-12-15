@@ -7,6 +7,23 @@ import BloomTheme
 
 /// The colour recipe of `.colorPreset`, `.seed`, `.colorVariant`, `.contrast` and the accents, as the DOM and Android solve it.
 @Suite struct ColorScopeTests {
+  @Test func nestedSurfacesKeepTheirBackingAndReadableInk() {
+    for mode in [ColorMode.light, .dark] {
+      var palette = BloomPalette(theme: BloomRecipe(preset: .blue).theme(mode: mode))
+      #expect(palette.rgba(.surfaceFill) == palette.rgba(.background))
+      for _ in 0..<5 {
+        let parent = palette.rgba(.surfaceFill)
+        let fill = palette.rgba(.raisedFill)
+        #expect(fill != parent)
+        palette = palette.onSurface(fill)
+        #expect(palette.rgba(.surfaceFill) == fill)
+        for role in [Tokens.Color.foreground, .muted, .textTertiary] {
+          #expect(palette.rgba(role).contrast(with: fill) >= 4.5)
+        }
+      }
+    }
+  }
+
   @Test func aPresetWithNothingToTuneIsThePresetsOwnTheme() {
     let theme = BloomRecipe(preset: .blue).theme(mode: .light)
     #expect(theme.colors.background == BloomTheme.resolve(preset: .blue, mode: .light).colors.background)

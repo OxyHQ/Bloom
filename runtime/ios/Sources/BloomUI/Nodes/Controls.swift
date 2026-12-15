@@ -84,14 +84,8 @@ public struct Toggle: View {
     return text
   }
 
-  static func luminance(_ c: BloomRGBA) -> Double {
-    func lin(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-    return 0.2126 * lin(c.red) + 0.7152 * lin(c.green) + 0.0722 * lin(c.blue)
-  }
-
   static func contrast(_ a: BloomRGBA, _ b: BloomRGBA) -> Double {
-    let (la, lb) = (luminance(a), luminance(b))
-    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    a.contrast(with: b)
   }
 
   /// `.label("Likes")`: what VoiceOver reads for a switch drawn without its title.
@@ -112,9 +106,13 @@ public struct Button<Label: View>: View {
   @Environment(\.bloomControlSize) private var inheritedSize
   @Environment(\.isInButtonGroup) private var grouped
   @Environment(\.bloomButtonStyle) private var inheritedStyle
-  /// A group owns the height of all its segments, including buttons with a compact icon preset.
+  @Environment(\.bloomInSystemToolbar) private var inSystemToolbar
+  @Environment(\.bloomFloatingBottomToolbarInput) private var inFloatingBottomToolbar
+  private var inToolbar: Bool { inSystemToolbar || inFloatingBottomToolbar }
+  /// A toolbar owns the size of its actions. Elsewhere the group supplies the preset.
   var side: Tokens.ButtonSize {
-    BloomButtonGroupMetrics.resolvedSize(inheritedSize, grouped: grouped, explicit: explicitSize)
+    if inToolbar { return .regular }
+    return BloomButtonGroupMetrics.resolvedSize(inheritedSize, grouped: grouped, explicit: explicitSize)
   }
   var appearance: Tokens.ButtonStyle { explicitStyle ?? inheritedStyle }
   private var decorationView: AnyView?
@@ -241,7 +239,7 @@ public struct Button<Label: View>: View {
       }
       .padding(.horizontal, iconWidth == nil ? m.padding + m.labelPadding : 0)
       .frame(minWidth: buttonShape == .fit ? m.height : nil, minHeight: m.height)
-      .frame(width: fixedWidth ?? iconWidth, height: fixedHeight ?? (iconWidth == nil ? nil : m.height))
+      .frame(width: fixedWidth ?? iconWidth, height: grouped || inToolbar ? m.height : fixedHeight ?? (iconWidth == nil ? nil : m.height))
       .frame(maxWidth: spansWidth ? .infinity : nil)
       .background {
         // Chosen (`.selected`), a Button lays the theme's wash on its glass (ADR 0015's `.wash`).

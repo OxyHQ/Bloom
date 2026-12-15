@@ -9,6 +9,15 @@ import Testing
     NSHostingView(rootView: view.frame(width: 320)).fittingSize.height
   }
 
+  @Test func floatingToolbarOwnsTheRungForGroupedAndSingleActions() {
+    let small = BloomUI.Button(Icon(.close)).iconOnly().size(.compact)
+    let big = BloomUI.Button(Icon(.close)).iconOnly().size(.xl)
+    let regular = CGFloat(BloomButtonGroupMetrics.height(.md))
+    #expect(height(BottomToolbar { small }.presentation(.floating)) == regular)
+    #expect(height(BottomToolbar { ToolbarGroup { big } }.presentation(.floating)) == regular)
+    #expect(height(BottomToolbar { ButtonGroup { small; big }.size(.xl).separated() }.presentation(.floating)) == regular)
+  }
+
   @Test func aFloatingSearchAndTheCompactComposerShareTheirPlateHeight() {
     let search = Search(.constant("")).placeholder("Search")
     let bottomToolbar = BottomToolbar { search }.presentation(.floating)

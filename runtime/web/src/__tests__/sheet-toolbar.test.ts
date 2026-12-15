@@ -82,6 +82,10 @@ test("a sheet that holds a screen: the grabber is the first member of that scree
     expect(STYLESHEET).toContain(
       '.bl-top-toolbar-screen:has(>.bl-top-toolbar[data-grabber]){--bl-stack-grabber: var(--bl-toolbar-grabber, 16px)}',
     );
+    // Only the intrinsic sheet measures its un-stretched content during a step change.
+    expect(STYLESHEET).toContain(
+      '.bl-sheet-root:not([data-edge],.bl-sheet-fill,.bl-sheet-full,.bl-sheet-detents,.bl-sheet-own-scroll)>.bl-dialog>.bl-dialog-body>.bl-dialog-content{flex-grow:0}',
+    );
     // A screen's content pads itself in a sheet: nothing of the sheet's between the panel's top and the screen's toolbar.
     expect(STYLESHEET).toContain(
       '.bl-sheet-root:has(.bl-sheet-content :is(.bl-top-toolbar-screen,.bl-bottom-toolbar-screen)) .bl-dialog-body>.bl-dialog-content{flex:1 0 auto;padding:0}',

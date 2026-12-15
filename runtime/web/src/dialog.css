@@ -113,6 +113,35 @@
   flex-direction: column;
   padding: var(--bl-dialog-padding, 20px);
 }
+/* A screen with its own navigation row shares the dialog's animated height.
+   Only the reading area scrolls. Actions stay inside the same padded frame at
+   every intermediate height, including a sheet resting on the bottom edge. */
+.bl-dialog[data-dialog-toolbar] > .bl-dialog-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.bl-dialog[data-dialog-toolbar] > .bl-dialog-body > .bl-dialog-content {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.bl-dialog[data-dialog-toolbar] .bl-bottom-toolbar-screen[data-dialog-viewport] {
+  flex: 1 1 auto;
+}
+.bl-dialog[data-dialog-toolbar]
+  .bl-bottom-toolbar-screen[data-dialog-viewport]
+  > .bl-bottom-toolbar-viewport {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bl-dialog[data-dialog-toolbar]
+  .bl-bottom-toolbar-screen[data-dialog-viewport]
+  > .bl-screen-bottom-toolbar {
+  position: relative;
+  inset-block-end: auto;
+  background: transparent;
+}
 /* The declarative chrome (`DialogContent`): the title and the message over the content (Bloom's
    `Text`, in the body face), the action row under it, each action a full-width `lg` button. */
 .bl-dialog-chrome-title {
@@ -267,6 +296,20 @@
   > .bl-dialog-content {
   flex: 1 0 auto;
   padding: 0;
+}
+/* A content-sized sheet measures this box while the panel animates. Growing
+   it to the panel's intermediate height feeds every shrinking frame back to the observer. */
+.bl-sheet-root:not(
+    [data-edge],
+    .bl-sheet-fill,
+    .bl-sheet-full,
+    .bl-sheet-detents,
+    .bl-sheet-own-scroll
+  )
+  > .bl-dialog
+  > .bl-dialog-body
+  > .bl-dialog-content {
+  flex-grow: 0;
 }
 .bl-sheet-content:has(:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen)) {
   flex: 1 0 auto;

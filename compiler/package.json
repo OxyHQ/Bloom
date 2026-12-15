@@ -20,7 +20,10 @@
   "exports": {
     "./jest": "./js/jest.js",
     "./compile": "./js/compile.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./compatibility.json": "./compatibility.json",
+    "./ui/Package.bloom": "./ui/Package.bloom",
+    "./ui/social/Package.bloom": "./ui/social/Package.bloom"
   },
   "bin": {
     "bloom": "./js/bloomc.js",
@@ -31,6 +34,7 @@
   "files": [
     "js",
     "schema",
+    "compatibility.json",
     "LICENSE"
   ],
   "scripts": {
@@ -42,6 +46,7 @@
     "audit:crates": "python3 scripts/audit-crate-ages.py --self-test && python3 scripts/audit-crate-ages.py ../Cargo.lock",
     "build:prebuilt": "napi build --platform --release --manifest-path crates/node/Cargo.toml --package bloom_language_compiler_node --no-dts-header",
     "generate:platforms": "napi create-npm-dirs --npm-dir npm && node scripts/generate-platforms.mjs",
+    "release:pack": "node scripts/pack-compiler.mjs",
     "pack:prebuilt": "node scripts/pack-prebuilt.mjs",
     "pack:local": "node scripts/pack-local.mjs",
     "generate:swift-tokens": "node scripts/generate-swift-tokens.mjs",

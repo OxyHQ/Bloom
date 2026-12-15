@@ -40,6 +40,9 @@ trap cleanup EXIT
 say() { echo "check-apps-against-bloom: $*" >&2; }
 
 git -C "$here" worktree add -q --detach "$root/Bloom" HEAD
+# This guard must exercise the UI from this change, even for apps whose normal
+# builds resolve BloomUI and BloomSocial from a locked, installed release.
+export BLOOM_SDK_ROOT="$root/Bloom"
 
 # repo, branch, where it goes
 fetch() {

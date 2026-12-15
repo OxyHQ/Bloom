@@ -24,7 +24,7 @@ export { fontFamilies } from './fonts/tokens';
 export { parseRgba } from './theme/color-utils';
 export { normalizeAvatarSkinColor } from './agent-avatar/skin-color';
 export { paintDeclarations } from './theme/paint';
-export { resolveAmbientSurfaceFill } from './styles/surface-levels';
+export { resolveAmbientSurfaceFill, surfaceInk } from './styles/surface-levels';
 export * as textField from './text-field';
 export type { Theme } from './theme/types';
 export type { SurfaceLevel } from './styles/surface-levels';

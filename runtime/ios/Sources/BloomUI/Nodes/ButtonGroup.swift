@@ -7,7 +7,7 @@
 //
 // - `.axis(.vertical)`: the segments stacked, the island as wide as the control size and the hairlines across;
 // - `.dividers(false)`: no hairlines;
-// - `.separated()`: the segments 4 apart, no hairlines.
+// - `.separated()`: individual button surfaces with the toolbar gap, no hairlines.
 //
 // In a system toolbar on iOS 26 the toolbar already draws one glass around a group of items, so the group draws no island there.
 #if canImport(SwiftUI)
@@ -21,7 +21,7 @@ public enum BloomButtonGroupMetrics {
   /// Its ink: the text colour at 14% (20% in the dark).
   public static func dividerOpacity(dark: Bool) -> Double { dark ? 0.2 : 0.14 }
   /// `.separated()`: the segments' gap.
-  public static let separatedGap = 4.0
+  public static let separatedGap = 8.0
 
   /// The Button size a group of `size` stands at: Bloom's control rungs as a Button reads them from its surroundings (`md`, the
   /// default, is `regular`: 44 under touch).
@@ -66,21 +66,23 @@ public struct ButtonGroup<Content: View>: View {
   let content: Content
   @Environment(\.bloomControlSize) private var inheritedSize
   @Environment(\.bloomInSystemToolbar) private var inSystemToolbar
+  @Environment(\.bloomFloatingBottomToolbarInput) private var inFloatingBottomToolbar
+  @Environment(\.bloomButtonStyle) private var inheritedStyle
   @Environment(\.bloomPalette) private var palette
 
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
   public var body: some View {
-    let size = controlSize ?? inheritedSize
+    let size = inSystemToolbar || inFloatingBottomToolbar ? .md : controlSize ?? inheritedSize
     let side = BloomButtonGroupMetrics.height(size)
-    let island = !systemGlass
+    let island = !isSeparated && !systemGlass
     _VariadicView.Tree(BloomButtonGroupSegments(
       vertical: direction == .vertical,
       gap: isSeparated ? BloomButtonGroupMetrics.separatedGap : 0,
       hairline: showsDividers && !isSeparated && island ? hairline(side: side) : nil
     )) { content }
       .environment(\.isInButtonGroup, true)
-      .environment(\.bloomButtonStyle, .plain)
+      .environment(\.bloomButtonStyle, isSeparated ? inheritedStyle : .plain)
       .environment(\.bloomControlSize, size)
       .frame(width: direction == .vertical ? CGFloat(side) : nil, height: direction == .vertical ? nil : CGFloat(side))
       .modifier(BloomButtonGroupIsland(drawn: island))
@@ -112,7 +114,7 @@ public struct ButtonGroup<Content: View>: View {
   public func size(_ size: Tokens.ControlSize) -> Self { var g = self; g.controlSize = size; return g }
   /// `.dividers(false)`: no hairlines between the segments.
   public func dividers(_ value: Bool = true) -> Self { var g = self; g.showsDividers = value; return g }
-  /// `.separated()`: the segments 4 apart, no hairlines.
+  /// `.separated()`: individual button surfaces with the toolbar gap, no hairlines.
   public func separated(_ value: Bool = true) -> Self { var g = self; g.isSeparated = value; return g }
 }
 

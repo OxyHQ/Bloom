@@ -316,3 +316,16 @@ describe("an engagement panel's handle (DeckPartSeparator)", () => {
     }
   });
 });
+
+test('intrinsic sizing and flex layout use the same column width as data loads', () => {
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  expect(css).toMatch(
+    /\.bl-deck-panel \{[^}]*inline-size: var\(--bl-pw, 390px\);[^}]*flex: var\(--bl-pgrow, 0\) 0 var\(--bl-pw, 390px\);/,
+  );
+  expect(css).toMatch(
+    /inline-size: var\(--bl-expanded-width\);\s*flex-basis: var\(--bl-expanded-width\);/,
+  );
+});

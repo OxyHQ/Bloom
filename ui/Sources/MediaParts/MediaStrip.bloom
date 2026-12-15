@@ -1,6 +1,6 @@
 // MediaParts: a post's media row (Threads' attachments row), one height model for every app. Two or more items are one strip that
-// scrolls sideways inside the page: every item the strip's height (240), its width its own shape at that height, a wide one cropped
-// to 4:3 and a tall one never narrower than 100, the first item at the text's column (`inset`, past an avatar's column and its thread
+// scrolls sideways inside the page: every item the strip's height (240), a video at its own aspect and a cover at most
+// 4:3 and never narrower than 100, the first item at the text's column (`inset`, past an avatar's column and its thread
 // line) and the next one peeking in at the far edge. One item alone takes the column's width at its own shape, never taller than
 // 450 (a taller one is narrower, from the column's start). Pure flow: the strip is a `ScrollArea` row with its insets as padding.
 //
@@ -21,11 +21,18 @@ public let MEDIA_MIN_WIDTH = 100.0
 /// The tallest one item alone is drawn.
 public let MEDIA_SINGLE_MAX_HEIGHT = 450.0
 
-/// An item's width in a strip `height` tall, by its shape (`aspect`, width over height): its own shape, cropped to
-/// `MEDIA_STRIP_MAX_ASPECT`, never under `MEDIA_MIN_WIDTH`. A shape it does not know (0 or less) is square.
-public func mediaStripWidth(_ aspect: Double, height: Double = MEDIA_STRIP_HEIGHT) -> Double {
-  let shape = aspect > 0.0 ? min(aspect, MEDIA_STRIP_MAX_ASPECT) : 1.0
-  return max(height * shape, MEDIA_MIN_WIDTH)
+/// A covered image can be cropped. A contained video needs its entire width at the strip's height.
+public enum MediaStripFit: Equatable {
+  case cover
+  case contain
+}
+
+/// A cell in a strip `height` tall. A cover keeps the thumbnail bounds, while a contained item
+/// can scroll past the viewport. The default placeholder for a missing ratio is square.
+public func mediaStripWidth(_ aspect: Double, height: Double = MEDIA_STRIP_HEIGHT, fit: MediaStripFit = .cover) -> Double {
+  let shape = aspect > 0.0 ? aspect : 1.0
+  if fit == .contain { return height * shape }
+  return max(height * min(shape, MEDIA_STRIP_MAX_ASPECT), MEDIA_MIN_WIDTH)
 }
 
 /// The widest one item alone is drawn, by its shape: the column's width up to here, so it is never taller than `maxHeight` (a tall

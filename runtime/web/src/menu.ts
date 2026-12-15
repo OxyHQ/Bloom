@@ -27,6 +27,7 @@
 import { glass } from './glass';
 import { bind, type Child, doc, el, insert } from './core';
 import { checkMark, type Floating, openFloating, placeBeside } from './floating';
+import { choosingMenuItem } from './navigation';
 import { GlyphMetaChevronleftpano, GlyphMetaChevronrightpano } from './glyphs';
 import type { DestinationAvatarValue } from './bottom-bar';
 import { Avatar, Skeleton } from './display';
@@ -548,29 +549,42 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     const items = enabledRows(host);
     (to === 'first' ? items[0] : items[items.length - 1])?.focus({ preventScroll: true });
   };
+  let pendingMove: (() => void) | undefined;
   const hide = () => {
     closeFrom(0, false, false);
     waitingForAnchor?.disconnect();
     waitingForAnchor = undefined;
     tintObserver?.disconnect();
     tintObserver = undefined;
-    floating?.close();
+    const closing = floating;
     floating = null;
     o.control().setAttribute('aria-expanded', 'false');
+    const move = pendingMove;
+    pendingMove = undefined;
+    closing?.close(move);
   };
 
   // Choosing: a submenu's row opens it; any other runs its action (its section's selection, else its own), then every level closes
   // unless the row keeps the menu open.
   const choose = (event: Event) => {
     const row = (event.target as HTMLElement | null)?.closest(ROWS) as Row | null;
-    if (!row || row.getAttribute('aria-disabled') === 'true') return;
+    if (!floating || !row || row.getAttribute('aria-disabled') === 'true') return;
     if (row.$submenu && !row.$submenu.contains(event.target as globalThis.Node)) {
       open(row, 'first');
       return;
     }
     const section = selectionOf(row);
-    if (section && row.$tag !== undefined) void section.$selection?.[1](row.$tag);
-    else void row.$run?.();
+    choosingMenuItem(
+      () => {
+        if (section && row.$tag !== undefined) void section.$selection?.[1](row.$tag);
+        else void row.$run?.();
+      },
+      row.$keepOpen
+        ? undefined
+        : (move) => {
+            pendingMove = move;
+          },
+    );
     if (!row.$keepOpen) o.dismiss();
   };
 

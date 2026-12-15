@@ -90,7 +90,9 @@ fn the_tab_bar_folds_on_scroll() {
     assert!(n.contains(
         "Box(Modifier.fillMaxSize().nestedScroll(fold).nestedScroll(stopAtLead).then(freshGesture)) {"
     ));
-    assert!(n.contains("folded = chrome.fold.folded,"));
+    assert!(n.contains("if (nav.top() != null) pageFold else tabsChrome.fold"));
+    assert!(n.contains("PushedLayer(entry, draw, shared, pageFold)"));
+    assert!(n.contains("folded = fold.folded,"));
     let c = runtime("Chrome.kt");
     assert!(c.contains("class BarFold(private val density: Float) : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {"));
     assert!(c.contains("const val TOP_ZONE = 24f"));

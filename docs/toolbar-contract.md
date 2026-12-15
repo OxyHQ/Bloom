@@ -67,13 +67,24 @@ it is in front; the original listed those routes by hand (`/compose`), Bloom rea
 
 ## 4. The top toolbar and a docked strip are one bar
 
+An automatic edge over artwork starts clear. An inset title starts with a 65% reading gradient.
+Both reach full coverage after 72 points of scroll, and retrace the same path on the way back.
+A layout that fits its viewport stays at rest. The fade occupies the last 48 points of the toolbar,
+including when scrolled. Its coverage is strongest behind the controls. On the web an explicit opaque
+RGB canvas on the scrolling root supplies the gradient colour. Otherwise the panel surface supplies it.
+A docking row brings a single fill over the gradient during its final 12 points of travel.
+
+The app bar at the bottom follows the active screen's theme even when drawn outside the navigation stack.
+Its own reading gradient follows the bar as it folds. A screen's overlay footer has a separate 72-point
+fade that recedes as the end of the content comes into view. Bare and docked navigation keep their own presentation.
+
 A screen's first sticky row (a profile's tab strip, Explore's tabs) docks under the top toolbar as the page scrolls. While it is docked the two
 read as one bar: the toolbar's opaque fill and its edge follow the docked row, and a title with `.titleReveal(.onDock)` appears only then (the
 profile's name by Back once its banner has scrolled away).
 
 | | DOM | Kotlin |
 | --- | --- | --- |
-| The top chrome stack (ADR 0020) | the toolbar, the row pinned at `--bl-chrome-top` right under it (`.stickyIndices`) and top content (`.floatingContentAnchor()`), one per screen (`chrome-stack.ts`, `design-tokens/chrome-stack.ts`): filled exactly when scrolled content lies beneath, transparent at rest; `--bl-chrome-stack` is its height | `ChromeStack` in `ScreenChrome` (`ChromeStack.kt`), the same derivation and cases (`runtime/conformance/chrome-stack.cases`) |
+| The top chrome stack (ADR 0020) | the toolbar, the row pinned at `--bl-chrome-top` right under it (`.stickyIndices`) and top content (`.floatingContentAnchor()`), one per screen (`chrome-stack.ts`, `design-tokens/chrome-stack.ts`): the pinned strip and header share one fill; `--bl-chrome-stack` is its height | `ChromeStack` in `ScreenChrome` (`ChromeStack.kt`), the same derivation and cases (`runtime/conformance/chrome-stack.cases`) |
 | `.titleReveal(.onDock)` | the title shows once the row docks | the same (`TitleReveal.onDock`) |
 
 ## 5. A screen in a sheet: the host draws its own control
@@ -131,17 +142,16 @@ A toolbar's islands are glass buttons alone (a round island for a glyph, a capsu
 between segments). Every app's toolbars and Bloom's video player (`Video(…).controls(.automatic)`, a floating `BottomToolbar` over the
 picture) are built from the same pieces, drawn in the one glass material ([glass material](glass-material.md)).
 
-**One size rule.** A `ButtonGroup` only arranges Buttons: it places them side by side, draws one island behind them and a hairline between
-them, and nothing else. A Button in it is the Button it is alone (one implementation: its width, its square or circle, its padding, its label,
-its glyph, its states), at the control size the group stands at, and the island is exactly that high, with no inset or padding of its own:
+**One size rule.** A toolbar owns the preset for all its actions. A floating toolbar uses the
+regular control size (36 under a fine pointer, 44 under touch). Back, a labelled action, a menu
+trigger and a search field line up across panels. Declare a panel's persistent search field with
+`TopToolbar().onBack(none).search(Search($query))`. The toolbar reserves the row and keeps it in
+place while the panel scrolls. Declare sibling actions in `.toolbar { … }` and the toolbar supplies
+the gap. The sidebar's floating action has its own size.
 
-- a group defaults to the regular button height (36 under a fine pointer, 44 under touch). A floating toolbar keeps its own
-  control height. Elsewhere the group can set one `.size` or inherit the surrounding stack's `.controlSize`.
-- so a toolbar's islands, buttons alone and groups, are one outer height, and **a group of one is the button alone** (same size, same circle,
-  same glass). A group of one is not an error: a group whose other segments the context leaves out (Ask Alia's recent chats and new chat)
-  becomes one, and draws as the button would;
-- the group takes from a Button only what it shares: the body (one island for all, whatever the Button's style and tone) and the target's
-  edges (segments side by side share them, so none reaches past the island). Never a width, a padding, a label inset or a font.
+Outside a toolbar, a group chooses one preset from `.size` or the surrounding stack's `.controlSize`.
+Each button uses that preset for its label, glyph and visible height, including buttons in child
+views. A joined group has a hairline between its segments and no extra padding.
 
 Use one `ButtonGroup` when the controls should share a single surface. A group sizes its icon and label
 segments together, even when a child uses the compact icon preset. Set the size once on the group or
@@ -156,23 +166,28 @@ ButtonGroup {
 .size(.lg)
 ```
 
-For separate fills use a stack. Its ordinary buttons inherit one size through child views. An explicit
-button size wins in a stack, including the compact preset from `Button(icon:label:)`. Use an icon as
-the button's content when its size should come from the stack.
+Use `.separated()` to give each control its own rounded surface and keep a shared size. Bloom uses
+the toolbar gap between them. In an ordinary stack outside a toolbar each button can choose its own size.
 
 ```swift
-HStack(alignment: .center, spacing: .sm) {
-  Button(playLabel).colors(.white, .black).onPress { play() }
+ButtonGroup {
+  Button(playLabel).onPress { play() }
   Button(infoLabel).style(.glass).onPress { showDetails() }
   Button(Icon(.shareForward)).shape(.circle).style(.glass).label(shareLabel).onPress { share() }
 }
-.controlSize(.lg)
+.separated()
+.size(.lg)
 ```
+
+When a menu replaces a control, its animation starts at the visible surface. On web and Android,
+a joined group transforms as one capsule. In a separated group the individual button transforms.
+Closing returns to the current position of that surface. The button remains the interactive trigger.
+Menus presented by Apple use the system transition.
 
 | Rule | DOM | Kotlin |
 | --- | --- | --- |
 | The control size where it stands | `--bl-group-h` defaults to `var(--bl-control-regular)` | `chromeControl` uses the group or stack size, defaulting to 44. A bottom toolbar's search plate uses 36. |
-| A Button in a group | `:root .bl-button-group > .bl-button.bl-button` (and a menu's button): the body's variables, `height: var(--bl-group-h)`, no target past the island | the same `ChromeButton` as alone, no glass of its own in a group |
+| A Button in a group | `:root .bl-button-group > .bl-button.bl-button` (and a menu's button): one preset and height, shared paint only when joined | a joined segment uses `ChromeButton`, a separated control keeps its own style |
 | Held to it | `__tests__/button-group-segment.test.ts` (a rule for a Button in a group sets only the island's shares) | `tests/kotlin_toolbar_islands.rs`, golden `toolbar_island_of_one` |
 
 | Piece | DOM | Kotlin | SwiftUI |
@@ -247,11 +262,16 @@ that knows, so nothing else lists it.
 | `.tabs` | the tabs, the selected capsule; folds on scroll (§3) | the app's search (`.onSearch`) or FAB (`.action`) | ends where the toolbar starts (§8), resized live as it folds |
 | `.docked` | the tabs, open: they never fold while the screen is in front (a scroll that would fold them in `.tabs` leaves them), on the bar's glass | as `.tabs` | ends at the bar's top edge, exactly the room above the resting bar, and never changes size (a reel: the video stands above the bar, never under it, as Instagram's Reels but on our glass) |
 | `.search(prompt, text:, onText:)` | a search field, focused, its prompt and words | close (×): the words cleared (`onText("")`) and the mode under it until the screen asks for search again; with `.onClose { }`, the screen's own, which decides what comes next (usually `.tabs`) | as `.tabs` |
-| `.reply(placeholder, text:, onText:)` | the reply composer (below) | Send, only while there are words | as `.tabs`; focused, the pill floats over it (no reflow) |
+| `.reply(placeholder, text:, onText:)` | a separate composer above the tab rail when there are destinations, otherwise the composer alone | Send beside the field when there are words, the rail keeps its companion | as `.tabs`; focused, the pill floats over it (no reflow) |
 | `.hidden` | gone, sliding down and fading on the bar's motion: a full-screen route's | gone | takes the window's foot |
 
 `.bottomToolbar(view, options)` (a screen's own bar: a compose screen's Publish row) stays, and is always in the tabs' place: the island gives
 way to it (it was `.replacesBottomBar()`, removed; `{ tabs: true }` keeps the tabs under it, Gemies' chat composer over its tab bar).
+
+**Shared foot.** The navigation toolbar and Reply share an inset measured from the complete stack.
+The rail keeps its selection and folds with the active screen. Reply follows its top edge with an 8 point gap.
+The rail yields width to its companion on small screens. The foot carries one background gradient across the
+navigation and composer. Bare, docked and in-panel treatments may omit it.
 
 **The morph.** One glass surface (Bloom's `.glass`, no shadow), one Button for every control. Between two modes the island's width, height and
 corners move together and its content crossfades in the same cell (out over 120 ms, in over 180 ms after 70), on the bar's motion: 250 ms on
@@ -309,7 +329,7 @@ tabs first.
 
 **The reply composer** (measured on Threads, drawn with Bloom's glass and Button, the theme's tokens):
 
-- At rest: a pill 48 high, fully round, 8 in from the window's sides, 22 above the gesture area; inside, the reader's avatar (24, 12 in from the
+- At rest: a pill 48 high, fully round, 8 in from the window's sides, above navigation or 22 above the gesture area when standalone; inside, the reader's avatar (24, 12 in from the
   pill's start), the placeholder, then the actions (`.action(icon, label) { }`, Gallery and GIF) and Expand (↗, `.onExpand`) at its end.
 - Focused (a tap: in place, no sheet, no push): the avatar goes and the words start at the inner edge, the band behind the toolbar goes so the
   pill floats over the page (which does not reflow), the keyboard rises and the pill rides 12 above it at the same height.

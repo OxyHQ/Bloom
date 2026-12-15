@@ -3,6 +3,7 @@
 use std::fmt::Write as _;
 
 use bloom_lang::ast::*;
+use bloom_language_compiler::spec::MODIFIER_CATEGORIES;
 
 use super::nodes;
 use super::{Emitter, Mode, kw, label, pad};
@@ -728,8 +729,8 @@ impl Emitter<'_> {
             }
             mods = ordered;
         }
-        // The colour modifiers (`.colorPreset`, `.seed`, `.secondarySeed`, `.tertiarySeed`, `.colorVariant`, `.contrast`, `.colorScope`, `.imageSeed`) are one recipe and one
-        // scheme: one `.bloomColorScope(…)` at the first of them, whatever the order they are written in (as Kotlin's `ColorScope` is one).
+        // One recipe and scheme per view. SwiftUI passes the environment inwards, so the first colour
+        // modifier must also wrap any screen chrome declared later on this same view.
         let mut colour: Vec<(usize, String)> = Vec::new();
         let mut colour_at: Option<usize> = None;
         // Several `.corner`s on one view (`.corner(.xl).corner(.xs, .topTrailing)`): one shape set corner by corner, a later side over an
@@ -758,10 +759,7 @@ impl Emitter<'_> {
             if !is_own && let Some(param) = colour_param(&name.name) {
                 if let [argument] = call.args.as_slice() {
                     colour.push((param.0, format!("{}: {}", param.1, self.expr(&argument.value))));
-                    if colour_at.is_none() {
-                        colour_at = Some(rest.len());
-                        rest.push(String::new());
-                    }
+                    colour_at.get_or_insert(rest.len());
                 } else {
                     rest.push(self.unsupported(*span, format!("`.{}` without its one value", name.name)));
                 }
@@ -777,7 +775,14 @@ impl Emitter<'_> {
                 continue;
             }
             let text = self.modifier(name, call, *span, indent, is_own);
-            if is_own { own.push(text) } else { rest.push(text) }
+            if is_own {
+                own.push(text);
+            } else {
+                rest.push(text);
+                if colour_at.is_some() && MODIFIER_CATEGORIES.contains(&(name.name.as_str(), "screen")) {
+                    colour_at = Some(rest.len());
+                }
+            }
         }
         if let Some(at) = corner_at {
             rest[at] = format!("\n{}.bloomCorners([{}])", pad(indent), corner_layers.join(", "));
@@ -786,7 +791,7 @@ impl Emitter<'_> {
             // Swift reads labelled arguments in the order the function declares them.
             colour.sort_by_key(|(rank, _)| *rank);
             let arguments: Vec<&str> = colour.iter().map(|(_, text)| text.as_str()).collect();
-            rest[at] = format!("\n{}.bloomColorScope({})", pad(indent), arguments.join(", "));
+            rest.insert(at, format!("\n{}.bloomColorScope({})", pad(indent), arguments.join(", ")));
         }
         // A tab (`.role(.tab)`, its selection is its state) and a `.pressFade` (TouchableOpacity: the fade is its feedback) take no layer.
         let no_layer = mods.iter().any(|(name, call, _)| {
@@ -1515,6 +1520,12 @@ impl Emitter<'_> {
             && let Some(selection) = sheet.detent_selection
         {
             let _ = write!(glass, ", detentSelection: {}", self.expr(selection));
+        }
+        if let Some(related) = sheet.related {
+            let _ = write!(glass, ", related: {}", self.expr(related));
+        }
+        if let Some(beside) = sheet.beside {
+            let _ = write!(glass, ", beside: {}", self.expr(beside));
         }
         glass.push_str(&dismissed);
         let mut body = String::new();

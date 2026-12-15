@@ -4,16 +4,22 @@ import AppShell
 /// One main panel as a card, in document mode, with a sidebar outside the cards and a context panel card.
 public struct App: View {
   @State private var open = false
+  @State private var docked = false
   public var body: some View {
     AppShell(
-      style: .centered,
+      style: docked ? .docked : .centered,
       presentation: .framed,
-      sidebar: VStack(spacing: .sm) { Text("Nav one"); Text("Nav two") }.padding(.md),
+      sidebar: VStack(spacing: .sm) {
+        Text("Nav one")
+        Text("Nav two")
+        Button("Dock").label("use-docked").onPress { docked = true }
+      }.padding(.md),
       main: VStack(alignment: .leading, spacing: .none) {
+        if docked { Text("Wide media").frame(width: "1200") }
         for i in 0..<80 {
           Text("Row \(i)").frame(width: .full, height: .xl).background(.primary)
         }
-      },
+      }.colorScope(.dark),
       // A rail taller than the window, its first row held at the top (Mention's rail search): the column is lifted to show its foot, and the head stops at the
       // panels' top inset, never in the gutter above it.
       context: VStack(spacing: .sm) {

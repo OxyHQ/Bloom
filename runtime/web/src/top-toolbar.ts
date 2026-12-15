@@ -2,6 +2,9 @@
 // content and its controls never inherit the scroll or the material's mask.
 import { bind, el, insert, presence, type Child, type Node, type Presence } from './core';
 import { watchBrowserChrome } from './browser-chrome';
+import { STACK_EDGE_SCROLL, EDGE_SCROLL_LINKED } from './chrome-stack-model';
+import { scrollerOf } from './tab-transition';
+import { declareToolbarSource } from './bottom-toolbar-mode';
 import { $env, environmentValues, ownCall, stopInherited } from './environment';
 import { GlyphMetaFbArrowleft, GlyphMetaFbCross } from './glyphs';
 import { Button, Icon, type BloomElement } from './nodes';
@@ -218,8 +221,50 @@ export function TopToolbar(title?: Child): BloomElement {
     const passed = topToolbar.getBoundingClientRect().bottom - large.getBoundingClientRect().top;
     heading.style.opacity = String(Math.min(1, Math.max(0, (passed - h * 0.35) / (h * 0.55))));
   };
-  let stopReveal: (() => void) | undefined;
-  onCleanup(() => stopReveal?.());
+  // One fallback for both timelines. A CSS-capable browser needs no listener.
+  const needsEdge =
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    !CSS.supports(EDGE_SCROLL_LINKED);
+  const titleLinked = largeTitleLinked();
+  let stopScroll: (() => void) | undefined;
+  const syncScroll = () => {
+    const needsTitle = largeOn && !titleLinked;
+    if (!needsEdge && !needsTitle) {
+      stopScroll?.();
+      stopScroll = undefined;
+      return;
+    }
+    if (stopScroll) return;
+    const doc = topToolbar.ownerDocument;
+    let port: HTMLElement | undefined;
+    let stopped = false;
+    const update = (event?: Event) => {
+      if (stopped || !topToolbar.isConnected) return;
+      if (
+        event?.type === 'scroll' &&
+        event.target instanceof Element &&
+        !event.target.contains(topToolbar)
+      )
+        return;
+      if (largeOn && !titleLinked) revealTitle();
+      if (!needsEdge) return;
+      // Re-resolve on a change of scroll owner, e.g. a pane becoming a page.
+      const target = event?.target === doc ? doc.scrollingElement : event?.target;
+      if (!port || port !== target) port = scrollerOf(topToolbar);
+      const next = String(Math.min(1, Math.max(0, port.scrollTop / STACK_EDGE_SCROLL)));
+      if (topToolbar.style.getPropertyValue('--bl-edge-progress') !== next)
+        topToolbar.style.setProperty('--bl-edge-progress', next);
+    };
+    queueMicrotask(update);
+    doc.addEventListener('scroll', update, { capture: true, passive: true });
+    stopScroll = () => {
+      stopped = true;
+      doc.removeEventListener('scroll', update, true);
+    };
+  };
+  syncScroll();
+  onCleanup(() => stopScroll?.());
   let stopMedia: (() => void) | undefined;
   onCleanup(() => stopMedia?.());
   // The items an `if` brings and takes appear and leave (`itemPresence`), in the row and in a button group of it. A media's items follow the
@@ -364,19 +409,14 @@ export function TopToolbar(title?: Child): BloomElement {
         largeOn = on;
         large.hidden = !on;
         heading.setAttribute('aria-level', on ? '2' : '1');
-        stopReveal?.();
-        stopReveal = undefined;
+        syncScroll();
         if (!on) {
           heading.style.removeProperty('opacity');
           return;
         }
         mirrorLarge();
-        if (largeTitleLinked()) return;
+        if (titleLinked) return;
         heading.style.opacity = '0';
-        // Whatever scrolls the screen (the window, a dialog's or a sheet's body, a pane): a scroll does not bubble, so it is heard on its way down.
-        const d = topToolbar.ownerDocument;
-        d.addEventListener('scroll', revealTitle, { capture: true, passive: true });
-        stopReveal = () => d.removeEventListener('scroll', revealTitle, { capture: true });
       }),
     // The title's own parts (`.titleVisual { … }` over or beside its text, `.titleLayout`, `.titleAppearance`): data the rules of
     // `nodes.css` draw (a capsule is the title and its visual on one pill).
@@ -647,6 +687,15 @@ function closeButton(media: boolean): BloomElement {
   return button;
 }
 
+/** The scrolling view and its toolbar are siblings. An explicit opaque canvas
+ * belongs to both. Read the inline CSSOM colour, never a sampled frame of artwork
+ * or a nested card. Glass, clear and unresolved colours keep the panel surface. */
+export function setToolbarCanvas(screen: HTMLElement, view: HTMLElement): void {
+  const paint = view.style.backgroundColor;
+  if (/^rgb\([^/]+\)$/.test(paint)) screen.style.setProperty('--bl-edge-canvas', paint);
+  else screen.style.removeProperty('--bl-edge-canvas');
+}
+
 /** The panel is still useful for a conditional top toolbar; turning it off returns the space immediately. */
 export function attachTopToolbar(node: Node, value: Child | true): BloomElement {
   const host = el('div', 'bl-top-toolbar-screen');
@@ -662,8 +711,10 @@ export function attachTopToolbar(node: Node, value: Child | true): BloomElement 
     const placement =
       node.dataset.topToolbarPlacement ?? (content as HTMLElement).dataset.topToolbarPlacement;
     if (placement) host.dataset.topToolbarPlacement = placement;
+    setToolbarCanvas(host, node);
   }
   host.appendChild(viewport);
+  declareToolbarSource(node instanceof HTMLElement ? node : host);
   if (value === true || typeof value === 'string') {
     const topToolbar = TopToolbar();
     if (typeof value === 'string') ownCall(topToolbar, 'presentation', [value]);

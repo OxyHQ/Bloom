@@ -19,12 +19,15 @@ import {
   focusOnOpen,
   type Layer,
   mountSurface,
+  unmountSurface,
   openLayer,
   restoreFocus,
 } from './overlay';
 import { $v, context, onCleanup, type Value, callback } from './reactive';
 import { refusedLink } from './open-url';
 import { installSheetDrag } from './sheet-drag';
+import { observeSheetKeyboard } from './sheet-detents';
+import { observeDialogHeight } from './dialog-size';
 import {
   type DialogPlacement,
   type DialogPlacementMap,
@@ -648,6 +651,11 @@ export function GroupedSection(...children: Child[]): BloomElement {
   insert(group, children);
   e.appendChild(group);
   return own(e, {
+    style: (mode: Value<'plain' | 'filled' | undefined>) =>
+      bind(mode, (value) => {
+        if (value) group.dataset.blSectionStyle = value;
+        else delete group.dataset.blSectionStyle;
+      }),
     separator: (mode: Value<'line' | 'space' | 'none'>) =>
       bind(mode, (value) => group.setAttribute('data-bl-separator', value)),
     title: (title: Value<string | null | undefined>) => {
@@ -1369,6 +1377,8 @@ export function dialogSurface(
   const screensComing =
     typeof MutationObserver === 'undefined' ? null : new MutationObserver(closeToolbars);
 
+  let stopSizing: (() => void) | undefined;
+  let stopKeyboard: (() => void) | undefined;
   const show = () => {
     generation++;
     if (leaving !== null) clearTimeout(leaving);
@@ -1377,6 +1387,8 @@ export function dialogSurface(
     opener = doc().activeElement;
     releaseBody ??= mountBody?.(root, panel, inner);
     place();
+    stopKeyboard?.();
+    stopKeyboard = placed === 'bottom' ? observeSheetKeyboard(root) : undefined;
     // Inside the view that gives the dialog's place its theme, so the theme cascades to it (`mountSurface`).
     mountSurface(root, source());
     openLayer(layer);
@@ -1384,6 +1396,7 @@ export function dialogSurface(
     body.scrollTop = 0;
     closeToolbars();
     screensComing?.observe(inner, { childList: true, subtree: true });
+    if (!isSideSheet(placed)) stopSizing = observeDialogHeight(panel, inner);
     focusOnOpen(panel, initial);
   };
   // A dismissal (the binding turned false): the layer closes, the card fades out, then
@@ -1391,6 +1404,8 @@ export function dialogSurface(
   const hide = () => {
     const closing = ++generation;
     screensComing?.disconnect();
+    stopSizing?.();
+    stopSizing = undefined;
     closeLayer(layer);
     restoreFocus(opener, panel);
     opener = null;
@@ -1401,7 +1416,9 @@ export function dialogSurface(
     const finish = () => {
       if (closing !== generation || open || !root.isConnected) return;
       leaving = null;
-      root.remove();
+      stopKeyboard?.();
+      stopKeyboard = undefined;
+      unmountSurface(root);
       releaseBody?.();
       releaseBody = undefined;
       onDismissed?.();
@@ -1425,6 +1442,10 @@ export function dialogSurface(
   // scroll and keys back, and `onDismissed` is not called (its binding never turned false).
   onCleanup(() => {
     screensComing?.disconnect();
+    stopSizing?.();
+    stopSizing = undefined;
+    stopKeyboard?.();
+    stopKeyboard = undefined;
     if (leaving !== null) clearTimeout(leaving);
     leaving = null;
     if (open) {
@@ -1432,7 +1453,7 @@ export function dialogSurface(
       restoreFocus(opener, panel);
       opener = null;
     }
-    root.remove();
+    unmountSurface(root);
     releaseBody?.();
     releaseBody = undefined;
     removeDrag?.();

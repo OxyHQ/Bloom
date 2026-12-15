@@ -63,6 +63,44 @@ test('from the bottom below md the dialog is the bottom sheet, its grabber the f
   expect(panel.querySelector(':scope > .bl-dialog-grabber')).toBeNull();
 });
 
+test('an adaptive dialog follows a panning keyboard only on its bottom presentation', async () => {
+  const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+  const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  try {
+    const [open, setOpen] = $signal(false);
+    const dialog = m$presented(m$presentAt(Dialog(Text('Send')), 'bottom', { md: 'center' }), [
+      open,
+      setOpen,
+    ] as const);
+    document.body.append(dialog);
+    widen(390);
+    setOpen(true);
+    await Promise.resolve();
+    const root = document.querySelector<HTMLElement>('.bl-dialog-root')!;
+    const inset = () => root.style.getPropertyValue('--bl-sheet-keyboard');
+    expect(inset()).toBe('0px');
+    viewport.height -= 290;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(inset()).toBe('290px');
+    viewport.offsetTop = 20;
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(inset()).toBe('270px');
+    setOpen(false);
+    await new Promise((r) => setTimeout(r, 200));
+    widen(1024);
+    setOpen(true);
+    await Promise.resolve();
+    expect(root.dataset.placement).toBe('center');
+    viewport.dispatchEvent(new Event('resize'));
+    expect(inset()).toBe('');
+    setOpen(false);
+  } finally {
+    if (original) Object.defineProperty(window, 'visualViewport', original);
+    else Reflect.deleteProperty(window, 'visualViewport');
+  }
+});
+
 test('the placement holds through the opening: a window crossing a breakpoint does not swap the surface', async () => {
   const [open, setOpen] = $signal(false);
   const dialog = m$presented(m$presentAt(Dialog(Text('Details')), 'bottom', { md: 'right' }), [

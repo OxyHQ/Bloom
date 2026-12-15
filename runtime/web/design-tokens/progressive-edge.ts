@@ -12,22 +12,22 @@ export const PROGRESSIVE_EDGE_STOPS = [
   [1, 0],
 ] as const;
 
-/**
- * The top toolbar's edge effect lives inside the toolbar's own box (owner decision, 2026-12: it starts at the
- * screen's top edge, behind the status bar and the camera cut-out, and ends exactly where the toolbar's row
- * ends, with no tail past it). So the top edge has no tail (the bottom edge keeps `PROGRESSIVE_EDGE_LENGTH`
- * below its box) and its ramp is a smoothstep, flat where it starts and where it ends, so that arriving at
- * nothing on the row's foot is not a visible line. `[position, covered opacity]`, 17 stops from the covered
- * edge, rounded to 4 places as `EdgeScrim`'s are.
- */
+// The upper edge ends at the toolbar's foot. Give the centre of its controls
+// more coverage than a symmetric fade, including when a heading scrolls below.
+// The lower edge has empty space above its controls and keeps a symmetric ramp.
 export const PROGRESSIVE_TOP_EDGE_TAIL = 0;
-export const PROGRESSIVE_TOP_EDGE_STOPS: ReadonlyArray<readonly [number, number]> = Array.from(
-  { length: 17 },
-  (_, i) => {
-    const t = i / 16;
-    return [t, Math.round((1 - t * t * (3 - 2 * t)) * 1e4) / 1e4] as const;
-  },
-);
+function smoothStops(top: boolean): ReadonlyArray<readonly [number, number]> {
+  const precision = top ? 1e7 : 1e4;
+  // Sample twice as often in the lower half of the upper edge, where the
+  // colour changes fastest. The title stays covered on short toolbars too.
+  return Array.from({ length: top ? 25 : 17 }, (_, i) => {
+    const t = top && i > 8 ? (i + 8) / 32 : i / 16;
+    const x = top ? t ** 3 : t;
+    return [t, Math.round((1 - x * x * (3 - 2 * x)) * precision) / precision] as const;
+  });
+}
+export const PROGRESSIVE_TOP_EDGE_STOPS = smoothStops(true);
+const bottomStops = smoothStops(false);
 
 /** The surface the edge fades into: the scope's, as a pinned row paints it (`surfaceFill`), else the page's background. */
 export const EDGE_SURFACE = 'var(--bloom-surface,var(--background))';
@@ -39,27 +39,28 @@ export const EDGE_SURFACE = 'var(--bloom-surface,var(--background))';
 export function edgeFade(
   direction: 'top' | 'bottom',
   edgeStops: ReadonlyArray<readonly [number, number]> = PROGRESSIVE_EDGE_STOPS,
-  length: number = PROGRESSIVE_EDGE_LENGTH,
+  length = PROGRESSIVE_EDGE_LENGTH,
 ): string {
+  const surface = direction === 'top' ? `var(--bl-edge-canvas,${EDGE_SURFACE})` : EDGE_SURFACE;
   const stops = edgeStops.map(([position, opacity]) => {
     // A tall status/navigation region stays covered. Only its reading edge fades.
-    const remaining = Number(((1 - position) * length).toFixed(2));
-    const stop = position === 1 ? '100%' : `max(${position * 100}%, calc(100% - ${remaining}px))`;
-    const share = Number((opacity * 100).toFixed(2));
-    return `color-mix(in srgb, ${EDGE_SURFACE} calc(var(--bl-edge-fade-alpha, 1) * ${share}%), transparent) ${stop}`;
+    const remaining = `${Number(((1 - position) * length).toFixed(2))}px`;
+    const stop = position === 1 ? '100%' : `max(${position * 100}%, calc(100% - ${remaining}))`;
+    const share = Number((opacity * 100).toFixed(5));
+    return `color-mix(in srgb, ${surface} calc(var(--bl-edge-fade-alpha, 1) * ${share}%), transparent) ${stop}`;
   });
   return `linear-gradient(to ${direction === 'top' ? 'bottom' : 'top'}, ${stops.join(', ')})`;
 }
 
 /**
- * The bottom edge (a banner, a composer, a tab bar) fades what runs under it over `PROGRESSIVE_BOTTOM_EDGE_LENGTH` (72) above its box, on the same smoothstep as the top edge: flat where it
+ * The bottom edge (a banner, a composer, a tab bar) fades what runs under it over `PROGRESSIVE_BOTTOM_EDGE_LENGTH` (72) above its box, on a symmetric smoothstep: flat where it
  * starts and where it ends, so the fade is spread over the whole length and does not trail off in a faint tail at its far end (the old ramp spent its last fifth going from 0.2 to 0, which
  * read as a gradient that ended too late). The sign-in banner's own scrim was 96 in the original; 72 is the owner's middle: 48 ended too late, 96 reached too far up over the posts.
  */
 export const PROGRESSIVE_BOTTOM_EDGE_LENGTH = 72;
 
 export function bottomEdgeFade(): string {
-  return edgeFade('bottom', PROGRESSIVE_TOP_EDGE_STOPS, PROGRESSIVE_BOTTOM_EDGE_LENGTH);
+  return edgeFade('bottom', bottomStops, PROGRESSIVE_BOTTOM_EDGE_LENGTH);
 }
 
 /**
@@ -68,7 +69,7 @@ export function bottomEdgeFade(): string {
  */
 export function bottomEdgeForegroundMask(): string {
   const box = 'var(--bl-reading-bottom, 0px)';
-  const stops = PROGRESSIVE_TOP_EDGE_STOPS.map(([position, covered]) => {
+  const stops = bottomStops.map(([position, covered]) => {
     const at =
       position === 0
         ? box
@@ -78,10 +79,6 @@ export function bottomEdgeForegroundMask(): string {
   return `linear-gradient(to top,${stops.join(',')})`;
 }
 
-/**
- * The top toolbar's edge: its box is the toolbar's border box (status inset included), the ramp is the box's last `min(48px, box)` and what
- * is above the ramp stays covered. The ramp ends at the box's bottom edge.
- */
 export function topEdgeFade(): string {
   return edgeFade('top', PROGRESSIVE_TOP_EDGE_STOPS);
 }

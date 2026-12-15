@@ -222,8 +222,49 @@ import Testing
 
   // ---- the reply
 
+  @Test func replyKeepsTheNavigationAndGivesSendItsOwnRow() throws {
+    var scene = BottomToolbarScene()
+    scene.kind = .reply
+    scene.shown = .reply
+    scene.tabCount = 4
+    scene.tabsCompanion = .action
+    scene.actionWidth = 56
+    scene.hasWords = true
+    let rail = BottomToolbarGeometry.layout(scene)
+    let composer = try #require(scene.composer)
+    #expect(scene.islandKind == .tabs)
+    #expect(rail.companion == .action)
+    #expect(rail.islandWidth == phone(.tabs) { $0.tabsCompanion = .action; $0.actionWidth = 56 }.islandWidth)
+    #expect(composer.islandKind == .reply)
+    #expect(composer.composer == nil)
+    #expect(BottomToolbarGeometry.layout(composer).companion == .send)
+  }
+
+  @Test func replyAndTabsFoldAndHideTogetherIncludingAdditionalLines() {
+    let resting = phone(.reply)
+    #expect(resting.bottom == phone(.tabs).bottom)
+    #expect(resting.pageInset == 62 + 8 + 48)
+    let folded = phone(.reply) { $0.minimized = 1 }
+    #expect(folded.pageInset == 44 + 8 + 48)
+    #expect(resting.bandHeight - folded.bandHeight == 18)
+    let taller = phone(.reply) { $0.minimized = 1; $0.replyHeight = 92 }
+    #expect(taller.pageInset == 44 + 8 + 92)
+    #expect(taller.bandHeight - folded.bandHeight == 44)
+    let hidden = phone(.hidden) { $0.shown = .reply; $0.replyHeight = 92 }
+    #expect(hidden.drop == 34 + 62 + 8 + 92)
+    #expect(hidden.pageInset == 0)
+  }
+
+  @Test func focusedReplyLiftsBothRowsWithoutReflowingThePage() {
+    let focused = phone(.reply) { $0.focused = true; $0.keyboard = 336 }
+    #expect(focused.bottom == 336 + 12)
+    #expect(focused.islandHeight == phone(.tabs).islandHeight)
+    #expect(focused.pageInset == phone(.reply).pageInset)
+    #expect(focused.pageIgnoresKeyboard)
+  }
+
   @Test func theReplyAtRestIsA48PillEightInAndTwentyTwoUp() {
-    let layout = phone(.reply)
+    let layout = phone(.reply) { $0.tabCount = 0 }
     #expect(layout.side == 8)
     #expect(layout.islandWidth == 374)
     #expect(layout.islandHeight == 48)
@@ -235,15 +276,15 @@ import Testing
   }
 
   @Test func wordsBringSendIntoTheCompanionSlot() {
-    let layout = phone(.reply) { $0.hasWords = true }
+    let layout = phone(.reply) { $0.tabCount = 0; $0.hasWords = true }
     #expect(layout.companion == .send)
     #expect(layout.companionSide == 48)
     #expect(layout.islandWidth == 374 - 56)
   }
 
   @Test func aFocusedReplyRidesTheKeyboardAndThePageDoesNotReflow() {
-    let rest = phone(.reply)
-    let focused = phone(.reply) { $0.focused = true; $0.keyboard = 336 }
+    let rest = phone(.reply) { $0.tabCount = 0 }
+    let focused = phone(.reply) { $0.tabCount = 0; $0.focused = true; $0.keyboard = 336 }
     #expect(focused.bottom == 336 + 12)
     #expect(focused.islandHeight == rest.islandHeight)
     #expect(focused.inset == rest.inset)
@@ -358,6 +399,44 @@ import Testing
     #expect(barShown { bar in
       SwiftUI.Text("post").bloomBottomToolbar(.tabs).bloomScreenBottomToolbar(placement: .inset, keyboard: .visible) { bar }
     })
+  }
+
+  @Test func theIslandFollowsTheScreensThemeWithoutAModeChange() {
+    final class Model: ObservableObject {
+      @Published var dark = false
+      var drawn: SwiftUI.ColorScheme?
+    }
+    struct Probe: View {
+      let model: Model
+      @Environment(\.bloomPalette) private var palette
+      var body: some View {
+        SwiftUI.Text("action").onChange(of: palette.scheme, initial: true) { _, value in model.drawn = value }
+      }
+    }
+    struct Fixture: View {
+      @ObservedObject var model: Model
+      var body: some View {
+        BottomToolbarHost(
+          items: [BloomTabItem("Home", glyph: .home)], selection: .constant(0), action: AnyView(Probe(model: model)),
+          pages: SwiftUI.Text("Page").frame(maxWidth: .infinity, maxHeight: .infinity)
+            .bloomTopToolbar(TopToolbar("Watch"))
+            .bloomColorScope(scheme: model.dark ? .dark : .light))
+      }
+    }
+    let model = Model()
+    let host = NSHostingView(rootView: Fixture(model: model))
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 600), styleMask: [.titled], backing: .buffered,
+                          defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.close() }
+    for dark in [false, true, false] {
+      model.dark = dark
+      RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+      host.layoutSubtreeIfNeeded()
+      #expect(model.drawn == (dark ? .dark : .light), "Expected dark=\(dark), drew \(String(describing: model.drawn))")
+    }
   }
 
   @Test func theScreensModeReachesTheStacksIsland() throws {

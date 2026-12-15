@@ -7,6 +7,8 @@ import {
   topEdgeScrollRules,
 } from '../../design-tokens/top-edge-scroll';
 import {
+  $signal,
+  m$background,
   ScrollView,
   Text,
   TopToolbar,
@@ -37,7 +39,7 @@ import {
 
 // A top toolbar's `auto` edge arrives with the scroll (`design-tokens/top-edge-scroll.ts`), and the content under an overlay bottom toolbar is masked by its edge. jsdom draws no CSS and runs
 // no animation, so these read the generated stylesheet through a small cascade resolver (`cascade.ts`: specificity, order, `@supports` and `@media`), over the structures the real runtime builds
-// for Mention's profile, its panels and its signed-out banner, and say what each node has at rest and at 10 and 20 px of scroll. None of it was seen in a browser.
+// for Mention's profile, its panels and its signed-out banner, and say what each node has at rest and at 36 and 72 px of scroll. None of it was seen in a browser.
 
 const flush = () => Promise.resolve();
 /** The runtime has put its marks in (a microtask after the page is built). */
@@ -127,7 +129,7 @@ function radius(
   const bar = toolbarOf(screen);
   const raw = resolve(sheet, bar, '--bl-edge-fade-alpha', 'before') ?? '1';
   const p = animatedNumber(sheet, bar, '--bl-edge-progress', scroll, () => false);
-  return evaluate(raw.replace(/var\(--bl-edge-progress,\s*1\)/, String(p)));
+  return evaluate(raw.replace(/var\(--bl-edge-progress,\s*0\)/, String(p)));
 }
 
 describe.each([
@@ -136,10 +138,10 @@ describe.each([
 ])('the scroll-linked edge in %s', (_name, source) => {
   const sheet = sheetFor(source);
 
-  it('is one animation of one number on the toolbar, on the scroll of whatever scrolls its screen, offset 0 to 20px', () => {
-    expect(TOP_EDGE_SCROLL).toBe(20);
+  it('is one animation of one number on the toolbar, on the scroll of whatever scrolls its screen, offset 0 to 72px', () => {
+    expect(TOP_EDGE_SCROLL).toBe(72);
     expect(source).toContain(
-      '@property --bl-edge-progress{syntax:"<number>";inherits:false;initial-value:1}',
+      '@property --bl-edge-progress{syntax:"<number>";inherits:false;initial-value:0}',
     );
     const frames = sheet.keyframes.get('bl-edge-in');
     expect([...frames!.keys()]).toEqual(['from', 'to']);
@@ -148,7 +150,7 @@ describe.each([
     const { screen, dispose } = around('deck', profile());
     const bar = toolbarOf(screen);
     expect(resolve(sheet, bar, 'animation')).toBe('bl-edge-in linear both');
-    expect(resolve(sheet, bar, 'animation-range')).toBe('0px 20px');
+    expect(resolve(sheet, bar, 'animation-range')).toBe('0px 72px');
     expect(resolve(sheet, bar, 'animation-timeline')).toBe('scroll(nearest block)');
     // the content is not masked: nothing runs on the viewport
     expect(resolve(sheet, viewportOf(screen), 'animation')).toBeUndefined();
@@ -160,10 +162,34 @@ describe.each([
     const without = sheetFor(source, browser('fine', false));
     const { screen, dispose } = around('deck', profile());
     expect(resolve(without, toolbarOf(screen), 'animation')).toBeUndefined();
-    // no animation: the number is its initial value, the edge is whole, as it was before this rule
-    expect(radius(without, screen, { scroller: 0, page: 0 })).toBe(1);
+    // An inactive scroll timeline (a page that already fits) always means rest.
+    expect(radius(without, screen, { scroller: 0, page: 0 })).toBe(0);
     dispose();
   });
+});
+
+it('tracks the nearest pane without a CSS timeline, including reversal and cleanup', async () => {
+  (globalThis as { CSS?: unknown }).CSS = { supports: () => false };
+  const { screen, dispose } = around('deck', profile());
+  const bar = toolbarOf(screen);
+  const pane = screen.parentElement!;
+  pane.style.overflowY = 'auto';
+  const read = () => bar.style.getPropertyValue('--bl-edge-progress');
+  const move = (offset: number) => {
+    pane.scrollTop = offset;
+    pane.dispatchEvent(new Event('scroll'));
+  };
+  await settled();
+  expect(read()).toBe('0');
+  move(36);
+  expect(read()).toBe('0.5');
+  move(100);
+  expect(read()).toBe('1');
+  move(-2);
+  expect(read()).toBe('0');
+  dispose();
+  move(36);
+  expect(read()).toBe('0');
 });
 
 describe.each<[Host]>([['document'], ['deck'], ['compact']])(
@@ -171,16 +197,46 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
   (host) => {
     const sheet = sheetFor(STYLESHEET);
 
-    it('has no edge at rest, all of it from 20px of scroll on, in between linked to the scroll', () => {
+    it('changes only coverage and leaves the full gradient in place on reversal', () => {
+      const { screen, dispose } = around(host, profile());
+      expect(resolve(sheet, toolbarOf(screen), '--bl-edge-length')).toBeUndefined();
+      for (const offset of [0, 1, 10, 20, 23, 36, 54, 71, 72, 470, 48, 12, 0]) {
+        expect(radius(sheet, screen, { scroller: offset, page: offset })).toBeCloseTo(
+          Math.min(1, offset / 72),
+          5,
+        );
+      }
+      dispose();
+    });
+
+    it('tracks the scrolling canvas without borrowing a child background or changing the panel', async () => {
+      const [paint, setPaint] = $signal('#000000');
+      const { screen, dispose } = around(host, () => {
+        const view = m$background(ScrollView(m$background(Text('x'), '#ff0000')), paint);
+        return m$topToolbar(m$topToolbarPlacement(view, 'overlay'), TopToolbar('Title')) as never;
+      });
+      const canvas = () => screen.style.getPropertyValue('--bl-edge-canvas');
+      expect(canvas()).toBe('rgb(0, 0, 0)');
+      setPaint('#fdfdfd');
+      await settled();
+      expect(canvas()).toBe('rgb(253, 253, 253)');
+      setPaint('transparent');
+      await settled();
+      expect(canvas()).toBe('');
+      expect(screen.style.getPropertyValue('--bloom-surface')).toBe('');
+      dispose();
+    });
+
+    it('has no edge at rest, all of it from 72px of scroll on, in between linked to the scroll', () => {
       const { screen, dispose } = around(host, profile());
       expect(matching(sheet, toolbarOf(screen)).length).toBeGreaterThan(0);
       expect(radius(sheet, screen, { scroller: 0, page: 0 })).toBe(0);
-      expect(radius(sheet, screen, { scroller: 10, page: 10 })).toBe(0.5);
-      expect(radius(sheet, screen, { scroller: 20, page: 20 })).toBe(1);
+      expect(radius(sheet, screen, { scroller: 36, page: 36 })).toBe(0.5);
+      expect(radius(sheet, screen, { scroller: 72, page: 72 })).toBe(1);
       expect(radius(sheet, screen, { scroller: 400, page: 400 })).toBe(1);
       // the host says whose scroll it is: the page's where the document scrolls, the screen's scroller everywhere else (a Deck panel and the compact pane)
-      expect(radius(sheet, screen, { scroller: 20, page: 0 })).toBe(host === 'document' ? 0 : 1);
-      expect(radius(sheet, screen, { scroller: 0, page: 20 })).toBe(host === 'document' ? 1 : 0);
+      expect(radius(sheet, screen, { scroller: 72, page: 0 })).toBe(host === 'document' ? 0 : 1);
+      expect(radius(sheet, screen, { scroller: 0, page: 72 })).toBe(host === 'document' ? 1 : 0);
       dispose();
     });
 
@@ -206,15 +262,15 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
       const bar = toolbarOf(screen);
       expect(screen.hasAttribute('data-dock')).toBe(true);
       expect(resolve(sheet, bar, 'opacity', 'after')).toBe('0');
-      // the fill and the edge layer are animated by the dock's timeline over the pinned mark's exit, the fill to 1 and the edge to 0, so at rest (before the range) they are what the base says
+      // The dock fades only the layer over the gradient, so controls stay covered.
       expect(resolve(sheet, bar, 'animation-timeline', 'after')).toBe('--bl-dock');
       expect(resolve(sheet, bar, 'animation-range', 'after')).toBe(
         `cover calc(100% - ${STACK_RAMP}px) cover 100%`,
       );
       expect(resolve(sheet, bar, 'animation', 'after')).toBe('bl-stack-in linear both');
-      expect(resolve(sheet, bar, 'animation', 'before')).toBe('bl-stack-out linear both');
+      expect(resolve(sheet, bar, 'animation', 'before')).toBeUndefined();
       expect(sheet.keyframes.get('bl-stack-in')!.get('to')!.get('opacity')).toBe('1');
-      expect(sheet.keyframes.get('bl-stack-out')!.get('to')!.get('opacity')).toBe('0');
+      expect(sheet.keyframes.has('bl-stack-out')).toBe(false);
       dispose();
       restore();
     });
@@ -273,12 +329,16 @@ describe('the edges that do not arrive with the scroll are left as they are', ()
     dispose();
   });
 
-  it('an opaque bar is no edge', () => {
+  it('a navigation bar starts with a gradient and follows its scroll', () => {
     const { screen, dispose } = around('deck', () => {
       const bar = m$presentation(TopToolbar('Bar'), 'bar');
       return m$scrollEdge(m$topToolbar(ScrollView(Text('x')), bar), 'auto') as never;
     });
-    expect(resolve(sheet, toolbarOf(screen), 'animation')).toBeUndefined();
+    expect(resolve(sheet, toolbarOf(screen), 'animation-timeline')).toBe('scroll(nearest block)');
+    expect(resolve(sheet, toolbarOf(screen), 'background-color')).toBeUndefined();
+    expect(radius(sheet, screen, { scroller: 0, page: 0 })).toBeCloseTo(0.65);
+    expect(radius(sheet, screen, { scroller: 36, page: 36 })).toBeCloseTo(0.825);
+    expect(radius(sheet, screen, { scroller: 72, page: 72 })).toBe(1);
     dispose();
   });
 });

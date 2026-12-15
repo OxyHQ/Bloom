@@ -96,3 +96,21 @@ VStack(spacing: .md) {
 - The pill grows on the `select` motion as the page changes.
 
 The language's `CarouselDots` node is the TypeScript path's; on the DOM, Android and SwiftUI the dots are this one view.
+
+## Full-bleed parallax
+
+Use a logical turn for a carousel with custom previous and next controls. Increment
+or decrement the binding by one. Use `carouselPosition(turn, index: 0, count: ids.count)`
+for the selected title and dots, including when the turn is negative.
+
+```swift
+ParallaxCarousel(ids: ids, turn: $turn, autoplay: 7000.0, paused: paused) { i in
+  Image(pictures[i]).contentFit(.cover).frame(width: .full, height: .full)
+}
+```
+
+Give the carousel a frame and draw controls in the same stack above it. Supply a pause
+control for automatic rotation. Each manual move starts a fresh interval in milliseconds.
+The timer stops while the carousel is out of view, covered by another screen, in the
+background, paused, or displaying a single item. Reduce Motion disables the timer and
+the slide. Set `paused` during interactions such as reading an information sheet.

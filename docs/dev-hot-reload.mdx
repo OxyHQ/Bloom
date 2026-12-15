@@ -28,6 +28,15 @@ the inspector and diagnostics stay on. An app can use its release API this way a
 the endpoint in its own code without duplicating it in a launch command. Requests can
 affect real data. Use `bloom build web --release` for a deployable build.
 
+When the shared mirror updater runs `scripts/rebuild-shared-binary.sh`, it checks and stamps
+the local source build in `debug/bloom.stamp`. An app with a `toolchain/package.json` and
+`toolchain/bun.lock` uses its published CLI and UI instead. The script installs with
+`bun install --frozen-lockfile --ignore-scripts` in that directory. It checks the installed
+version, both UI packages and the executable for every app before stopping any server. A
+failed check leaves the current processes running and the updater retries later. No tracked
+app file is rewritten. After startup, `dev<port>.stamp` beside the server log records the
+actual compiler and command for that port. Mention keeps `--release` on port 4350.
+
 For a phone connected with `adb reverse tcp:8080 tcp:8081`, run
 `bloom dev web --port 8081 --device-port 8080` and open `http://localhost:8080` on the phone.
 The server still listens only on the computer's loopback address. It accepts exactly the
@@ -47,6 +56,10 @@ A view is built again by the same function with its old props, under the same pa
 `@State` again by *where it is* (`/App:0/Chat:0`, the state's name and type): change a state's
 type and that state starts again; add a line above a list and its scroll stays, because scroll is
 found by what an element is (`data-bloom-src`), not by its position.
+
+A `View` stored in `@State` stays mounted when a shell moves it between layouts. When hot
+reload replaces its owner, Bloom builds a fresh view. The old owner disposes its DOM and
+effects, while the new screens recover their data through the usual state keys.
 
 What does not carry over, as in React's Fast Refresh: a module that creates its own state (an
 `@Observable` store) is created again when it, or a file it imports, changes; the effects of a

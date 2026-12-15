@@ -125,6 +125,31 @@ for (const [w, h] of [
       JSON.stringify(zone),
     );
     check(`${tag}: no bottom bar`, bar1 === null);
+    await p.click('[aria-label="use-docked"]');
+    await p.waitForTimeout(500);
+    const docked = await p.evaluate(() => {
+      const main = document.querySelector('[data-bl-id="app-shell-main"]');
+      const rail = document.querySelector('[data-bl-id="app-shell-context-frame"]');
+      const frame = main.querySelector(':scope > .bl-card-veil');
+      return {
+        panel: main.getBoundingClientRect().width,
+        rail: rail.getBoundingClientRect().width,
+        outside: getComputedStyle(frame).boxShadow,
+        windowColor: getComputedStyle(document.body).backgroundColor,
+        transparent: rail.classList.contains('bl-card-plain'),
+        fits: document.scrollingElement.scrollWidth <= innerWidth,
+      };
+    });
+    check(
+      `${tag}: docked media yields to the full transparent context panel`,
+      docked.panel > 0 && docked.rail === 350 && docked.transparent && docked.fits,
+      JSON.stringify(docked),
+    );
+    check(
+      `${tag}: the pinned veil keeps the window colour while scrolling`,
+      docked.outside.includes(docked.windowColor),
+      JSON.stringify(docked),
+    );
   } else {
     check(`${tag}: no sidebar or context below lg`, nav1 === null && ctx1 === null);
     check(

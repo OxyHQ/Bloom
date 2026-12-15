@@ -33,11 +33,15 @@ function length(v: string | number | null | undefined): string {
  * A touch scrolls it natively; a keyboard click still goes through.
  */
 function dragToScroll(element: HTMLElement): void {
-  const canDrag = () => element.scrollWidth > element.clientWidth;
-  const updateCursor = () => {
-    element.style.cursor = canDrag() ? 'grab' : '';
-  };
   let dragging = false;
+  const canDrag = () =>
+    (element.classList.contains('bl-scroll-area-horizontal') ||
+      element.classList.contains('bl-chip-row')) &&
+    element.scrollWidth > element.clientWidth;
+  const updateCursor = () => {
+    if (dragging || canDrag()) element.dataset.blDragScroll = dragging ? 'grabbing' : 'grab';
+    else delete element.dataset.blDragScroll;
+  };
   let suppressClick = false;
   let startX = 0;
   let startScroll = 0;
@@ -74,12 +78,14 @@ function dragToScroll(element: HTMLElement): void {
     startX = event.pageX;
     startScroll = element.scrollLeft;
     element.style.userSelect = 'none';
-    element.style.cursor = 'grabbing';
+    updateCursor();
     window.addEventListener('blur', cancel);
     window.addEventListener('mouseup', stop);
     window.addEventListener('mousemove', move);
   });
-  element.addEventListener('dragstart', (event) => event.preventDefault());
+  element.addEventListener('dragstart', (event) => {
+    if (dragging || canDrag()) event.preventDefault();
+  });
   // A dragged press is not a tap: stop it before the pressable under the pointer (and the post) sees it. Keyboard clicks have no detail.
   element.addEventListener(
     'click',
@@ -91,6 +97,16 @@ function dragToScroll(element: HTMLElement): void {
     },
     true,
   );
+  // The strip may first be drawn off screen, or stop overflowing after a panel widens.
+  // Its content row can also change width once a video's dimensions are known.
+  const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(updateCursor) : undefined;
+  sizes?.observe(element);
+  if (element.childElementCount === 1 && element.firstElementChild)
+    sizes?.observe(element.firstElementChild);
+  onCleanup(() => {
+    sizes?.disconnect();
+    stop();
+  });
   updateCursor();
 }
 

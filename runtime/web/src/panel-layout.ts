@@ -116,12 +116,23 @@ function expand(owner: HTMLElement, panel: string | undefined): void {
   }
 }
 
+// A resize may take several frames. Only the latest request in a row owns its scroll,
+// and an explicit reorder takes that ownership back before a pending resize finishes.
+const reveals = new WeakMap<HTMLElement, () => boolean>();
+export function cancelDeckReveal(row: HTMLElement): void {
+  reveals.delete(row);
+}
+
 /** Bring a new or wider panel into sight when it has reached its full width. */
 export function revealDeckPanel(column: HTMLElement, requested: () => boolean): void {
-  if (!column.isConnected || !requested()) return;
+  const row = column.parentElement;
+  if (!row || !column.isConnected || !requested() || row.hasAttribute('data-reordering')) return;
+  reveals.set(row, requested);
   const resizing = column.getAnimations?.().map((motion) => motion.finished.catch(() => undefined));
   void Promise.all(resizing ?? []).then(() => {
-    if (!column.isConnected || !requested()) return;
+    if (reveals.get(row) !== requested) return;
+    reveals.delete(row);
+    if (!column.isConnected || column.parentElement !== row || !requested()) return;
     column.scrollIntoView?.({
       inline: 'nearest',
       block: 'nearest',

@@ -9,7 +9,8 @@
     "skipLibCheck": true,
     "types": ["jest", "node"],
     "paths": {
-      "@oxy.so/bloom-language/dom": ["../runtime/web/src/index.ts"]
+      "@oxy.so/bloom-language/dom": ["../runtime/web/src/index.ts"],
+      "@oxy.so/bloom-language/dom/reactive": ["../runtime/web/src/reactive.ts"]
     }
   },
   "include": ["test"],

@@ -136,8 +136,12 @@ describe.each([
   const linked = part.slice(part.indexOf('@supports ('), part.indexOf('@supports not ('));
   const fallback = part.slice(part.indexOf('@supports not ('));
   const gated = '.bl-top-toolbar-screen[data-dock]';
-  const toolbar =
-    '.bl-top-toolbar:not([data-presentation=bar],[data-presentation=navigation],[data-presentation=content])';
+  const toolbar = '.bl-top-toolbar:not([data-presentation=content],[data-scroll-edge=none])';
+
+  it('groups the content above a visible inset first pin with the toolbar', () => {
+    expect(part).toContain('[data-stack-prefix]{background-color:color-mix(');
+    expect(part).toContain('[data-dock]:not([data-top-toolbar-placement=overlay])');
+  });
 
   it('is a part only a page that pins a row keeps', () => {
     if (name === 'the stylesheet') expect(sheet).toContain('/*needs:bl-dock-mark*/.bl-dock-mark{');
@@ -146,7 +150,7 @@ describe.each([
     expect(part.length).toBeGreaterThan(500);
   });
 
-  it("links the toolbar and the live member by a scroll timeline: the fill, the edge, the member's own fill and a bar's hairline take one range", () => {
+  it("links the toolbar and the live member by a scroll timeline: the fill, the member's own fill and a bar's hairline take one range", () => {
     expect(linked.startsWith(`@supports ${SCROLL_LINKED}{`)).toBe(true);
     // The mark is the subject: as high as the lead, measured from the toolbar's foot in the row's own scrollport. It is in the FLOW, just before the row's content, taking no room
     // (the negative margin takes its height back), never inside what sticks: a view timeline sees a sticky box's descendant stay put and runs its range to the end of the list.
@@ -161,15 +165,13 @@ describe.each([
       `.bl-dock-mark{view-timeline-inset:max(0px,calc(${PINNED_TOP} - ${STACK_RAMP}px)) 0px}`,
     );
     expect(STACK_RAMP).toBe(12);
-    // The fill comes in and the edge effect goes out over the same range of the same timeline: at each frame `p` and `1 - p`.
+    // Only the fill fades in. At half dock, two opposing opacity fades would drop full coverage to 75%.
     expect(linked).toContain(
       `${toolbar}::after{animation:bl-stack-in linear both;animation-timeline:${STACK_TIMELINE};animation-range:cover calc(100% - ${STACK_RAMP}px) cover 100%}`,
     );
-    expect(linked).toContain(
-      `${toolbar}::before{animation:bl-stack-out linear both;animation-timeline:${STACK_TIMELINE};animation-range:cover calc(100% - ${STACK_RAMP}px) cover 100%}`,
-    );
+    expect(linked).not.toContain(`${toolbar}::before{animation:`);
     expect(linked).toContain('@keyframes bl-stack-in{to{opacity:1}}');
-    expect(linked).toContain('@keyframes bl-stack-out{to{opacity:0}}');
+    expect(linked).not.toContain('bl-stack-out');
     // The live member paints the surface by the same range, and a bar's own hairline gives way to the member's line.
     expect(linked).toContain(
       `.bl-top-toolbar-screen[data-dock] .bl-top-toolbar-viewport [data-sticky][data-stack-live]{animation:bl-stack-fill linear both;animation-timeline:${STACK_TIMELINE};animation-range:cover calc(100% - ${STACK_RAMP}px) cover 100%}`,
@@ -216,9 +218,10 @@ describe.each([
     expect(part).toContain(
       `${toolbar}::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-color:var(--bloom-surface,var(--background));opacity:0}`,
     );
-    // A bar that is opaque already and the app's own view are left alone.
-    expect(toolbar).toContain('[data-presentation=bar]');
-    expect(toolbar).toContain('[data-presentation=navigation]');
+    expect(part).toContain(
+      '.bl-top-toolbar-screen[data-dock]:not([data-top-toolbar-placement=overlay])',
+    );
+    expect(toolbar).toContain('[data-scroll-edge=none]');
     expect(toolbar).toContain('[data-presentation=content]');
   });
 
@@ -235,9 +238,7 @@ describe.each([
     expect(fallback).toContain(
       `.bl-top-toolbar-screen[data-dock][data-stuck]>${toolbar}::after{opacity:1;transition:none}`,
     );
-    expect(fallback).toContain(
-      `.bl-top-toolbar-screen[data-dock][data-stuck]>${toolbar}::before{opacity:0;transition:none}`,
-    );
+    expect(fallback).not.toContain(`${toolbar}::before{opacity:`);
     expect(
       fallback
         .replace(/@media\(prefers-reduced-motion:no-preference\)\{.*?\}\}/, '')
@@ -336,10 +337,10 @@ describe('the host says where the scroller starts, the screen does the rest', ()
 
   it("a chat shell's page publishes its fill as the surface, so a strip, a toolbar and a banner are the page's colour", () => {
     const sheet = flat(nodes);
-    expect(sheet).toContain('.bl-chat-pane { --bloom-surface: var(--bl-panel-fill);');
+    expect(sheet).toContain('.bl-chat-pane { --bloom-surface: var(--bl-panel-body);');
     // The card panel publishes it the same way.
     expect(sheet).toMatch(
-      /\.bl-card-panel \{ --bl-card-radius: var\(--bl-panel-radius\); background: var\(--bl-panel-body\);[^}]*--bloom-surface: var\(--bl-panel-fill\);/,
+      /\.bl-card-panel \{ --bl-card-radius: var\(--bl-panel-radius\); background: var\(--bl-panel-body\);[^}]*--bloom-surface: var\(--bl-panel-body\);/,
     );
   });
 
@@ -398,7 +399,7 @@ describe('the host says where the scroller starts, the screen does the rest', ()
       /\.bl-bottom-toolbar-screen\[data-bottom-toolbar-placement="overlay"\]:not\(\[data-bottom-toolbar-scroll-edge="none"\]\) > \.bl-screen-bottom-toolbar::before \{[^}]*background-image: var\(--bl-edge-fade\);/,
     );
     expect(STYLESHEET).toContain(
-      '.bl-screen-bottom-toolbar{--bl-reading-transition:72px;--bl-edge-fade:linear-gradient(to top, color-mix(in srgb, var(--bloom-surface,var(--background))',
+      '.bl-screen-bottom-toolbar,.bl-bottom-bar{--bl-reading-transition:72px;--bl-edge-fade:linear-gradient(to top, color-mix(in srgb, var(--bloom-surface,var(--background))',
     );
     // A top edge has no fill of its own (a profile's header floats over its banner: its `auto` edge is 0 at rest, `top-edge-scroll.test.ts`).
     expect(sheet).not.toMatch(/\.bl-top-toolbar[^{]*::before \{[^}]*background-color/);

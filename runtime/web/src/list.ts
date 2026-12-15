@@ -685,6 +685,9 @@ export function VirtualList<T>(
     refreshable: (v: Value<RefreshValue | null | undefined>) => pullToRefresh(e, scroller, v),
     stickyIndices: (v: Value<readonly number[] | undefined>) => {
       pinned = v;
+      bind(v, (indices) =>
+        header.toggleAttribute('data-stack-prefix', indices?.includes(0) ?? false),
+      );
     },
     // `.restorationKey("feed")` is `modifiers.ts`'s: any scroller is kept by key (`scroll-restoration.ts`).
     restorationKey: () => {},

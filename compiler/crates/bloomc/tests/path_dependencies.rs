@@ -274,3 +274,39 @@ fn a_package_on_disk_named_like_a_target_says_how_to_name_it() {
     assert!(wrong.contains("call it something else (`.package(\"TravelKit\", path: …)`"), "{wrong}");
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn installed_sdk_resolves_the_same_ui_in_app_and_transitive_library() {
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("sdk-dependencies");
+    let app = root.join("App");
+    let sdk = root.join("sdk");
+    let lib = root.join("Library");
+    write(
+        &sdk.join("ui/Package.bloom"),
+        r#"let package = Package(name: "BloomUI", targets: [.module("Pictures")])"#,
+    );
+    write(&sdk.join("ui/Sources/Pictures/Kit.bloom"), "public let framed = 7\n");
+    write(
+        &lib.join("bloom.json"),
+        r#"{"name":"Library","dependencies":{"BloomUI":{"path":"../missing/Bloom/ui"}}}"#,
+    );
+    write(&lib.join("Sources/Camera/Camera.bloom"), "import Pictures\npublic let picture = framed\n");
+    write(
+        &app.join("Package.bloom"),
+        r#"let package = Package(name: "App", dependencies: [
+          .package("BloomUI", path: "../missing/Bloom/ui"), .package("Library", path: "../Library")
+        ], targets: [.module("Welcome", dependencies: ["BloomUI", "Library"])])"#,
+    );
+    write(
+        &app.join("Sources/Welcome/Hello.bloom"),
+        "import Pictures\nimport Camera\npublic let greeting = framed + picture\n",
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_bloom"))
+        .current_dir(&app)
+        .env("BLOOM_SDK_ROOT", &sdk)
+        .args(["check", "--platform", "web,android"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(!bloom(&app, &["check"]).status.success(), "a checkout still uses its own paths");
+}

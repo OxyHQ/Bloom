@@ -194,6 +194,10 @@ function claim(instance: Instance, node: unknown): void {
 function retire(instance: Instance): void {
   if (!instance.alive) return;
   instance.alive = false;
+  // A swapped body has its own detached root. Removing its parent's branch must still
+  // abort its tasks, stop its effects and retire any children before the slot is reused.
+  instance.dispose?.();
+  instance.dispose = null;
   instance.slot?.set.delete(instance.slot.index);
   instance.entry.instances.delete(instance);
   instance.parent?.children.delete(instance);
@@ -249,6 +253,11 @@ function rebuild(instance: Instance): boolean {
   ]);
   owners.delete(old);
   previous?.();
+  // A removed @State (or one whose type changed) must not come back on a later edit.
+  for (const [key, cell] of cells) {
+    const full = `${instance.path}#${key}`;
+    if (!instance.cells.has(key) && cellsByPath.get(full) === cell) cellsByPath.delete(full);
+  }
   reinstate(node, kept);
   return true;
 }
@@ -266,8 +275,10 @@ export type Applied = { ok: true; rebuilt: number } | { ok: false; reason: strin
  * again, outermost first. An instance that cannot be swapped in place is rebuilt as part of the
  * nearest one above it that can; when none is, the page has to reload.
  */
-export function applyUpdate(): Applied {
-  const updated = [...pending];
+export function applyUpdate(views?: readonly string[]): Applied {
+  // Re-evaluating a module re-registers all its wrappers. For a view-only edit, siblings
+  // and parents declared beside the changed view keep their existing effects and DOM.
+  const updated = [...pending].filter((entry) => !views || views.includes(entry.name));
   pending.clear();
   let todo = new Set<Instance>();
   for (const entry of updated) for (const instance of entry.instances) todo.add(instance);
@@ -312,34 +323,27 @@ export interface Inspected {
   environment: [string, unknown][];
 }
 
-const unwrap = (value: unknown): unknown => {
-  if (typeof value === 'function' && (value as { $r?: true }).$r) {
-    try {
-      return untrack(value as () => unknown);
-    } catch (error) {
-      return `(throws: ${error instanceof Error ? error.message : String(error)})`;
-    }
-  }
-  return value;
-};
+// A prop can be a builder (`get main() { return Screen(...) }`). Reading it outside its owner
+// would mount an extra root, with real effects and tasks, every time the inspector opens.
+// Only state cells are known signal reads. Leave other accessors and reactive values deferred.
+const preview = (value: unknown): unknown =>
+  typeof value === 'function' && (value as { $r?: true }).$r ? '(reactive)' : value;
+
+export function inspectProperty(object: object, name: string): unknown {
+  const field = Object.getOwnPropertyDescriptor(object, name);
+  return field?.get ? '(getter)' : preview(field?.value);
+}
 
 export function inspect(instance: Instance): Inspected {
   const state: [string, unknown][] = [];
-  for (const [key, cell] of instance.cells) state.push([key.split(':')[0]!, unwrap(cell.pair[0])]);
+  for (const [key, cell] of instance.cells)
+    state.push([key.split(':')[0] ?? key, untrack(cell.pair[0])]);
   const props: [string, unknown][] = [];
   const raw = (instance.props ?? {}) as Record<string, unknown>;
-  for (const name of Object.keys(raw)) {
-    let value: unknown;
-    try {
-      value = unwrap(raw[name]);
-    } catch (error) {
-      value = `(throws: ${error instanceof Error ? error.message : String(error)})`;
-    }
-    props.push([name, value]);
-  }
+  for (const name of Object.keys(raw)) props.push([name, inspectProperty(raw, name)]);
   const environment: [string, unknown][] = [];
   const env = instance.ctx.env;
-  if (env) for (const [name, value] of env) environment.push([name, unwrap(value)]);
+  if (env) for (const [name, value] of env) environment.push([name, preview(value)]);
   return {
     name: instance.entry.name,
     origin: instance.entry.origin,

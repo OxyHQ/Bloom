@@ -635,6 +635,7 @@ public struct SubscriptionBenefit {
 public struct SubscriptionPlan {
   public var id: String
   public var label: String
+  public var heroTitle: AnyView?
   public var subtitle: String?
   public var price: String?
   public var amount: Double?
@@ -648,10 +649,11 @@ public struct SubscriptionPlan {
   public init(
     id: String, label: String, subtitle: String? = nil, price: String? = nil, amount: Double? = nil, currency: String? = nil,
     locale: String? = nil, suffix: String? = nil, priceDescription: String? = nil, benefits: [SubscriptionBenefit] = [],
-    disabled: Bool = false
+    disabled: Bool = false, heroTitle: AnyView? = nil
   ) {
     self.id = id
     self.label = label
+    self.heroTitle = heroTitle
     self.subtitle = subtitle
     self.price = price
     self.amount = amount
@@ -689,7 +691,8 @@ public struct SubscriptionPlan {
       suffix: fields["suffix"].flatMap(subscriptionString),
       priceDescription: fields["priceDescription"].flatMap(subscriptionString),
       benefits: benefits,
-      disabled: fields["disabled"].flatMap(subscriptionUnwrapped).flatMap { $0 as? Bool } ?? false
+      disabled: fields["disabled"].flatMap(subscriptionUnwrapped).flatMap { $0 as? Bool } ?? false,
+      heroTitle: fields["heroTitle"].flatMap(subscriptionView)
     )
   }
 }
@@ -702,10 +705,7 @@ extension SubscriptionBenefit {
     guard let id = fields["id"].flatMap(subscriptionString), let title = fields["title"].flatMap(subscriptionString) else {
       return nil
     }
-    var icon: AnyView? = nil
-    if let drawn = fields["icon"].flatMap(subscriptionUnwrapped) {
-      if let view = drawn as? AnyView { icon = view } else if let view = drawn as? any View { icon = AnyView(view) }
-    }
+    let icon = fields["icon"].flatMap(subscriptionView)
     return SubscriptionBenefit(id: id, title: title, description: fields["description"].flatMap(subscriptionString), icon: icon)
   }
 }
@@ -725,6 +725,11 @@ private func subscriptionUnwrapped(_ value: Any) -> Any? {
   guard mirror.displayStyle == .optional else { return value }
   guard let inner = mirror.children.first?.value else { return nil }
   return subscriptionUnwrapped(inner)
+}
+
+@MainActor private func subscriptionView(_ value: Any) -> AnyView? {
+  guard let view = subscriptionUnwrapped(value) as? any View else { return nil }
+  return AnyView(view)
 }
 
 private func subscriptionString(_ value: Any) -> String? {
@@ -870,9 +875,14 @@ public struct SubscriptionPlans: View {
   }
 
   private func hero(_ chosen: SubscriptionPlan?) -> some View {
-    SwiftUI.VStack(alignment: .center, spacing: 10) {
+    let branded = chosen?.heroTitle != nil
+    return SwiftUI.VStack(alignment: .center, spacing: branded ? 20 : 10) {
       Group {
-        if let chosen {
+        if let chosen, let mark = chosen.heroTitle {
+          mark
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(options.productName) \(chosen.label)")
+        } else if let chosen {
           Text("\(options.productName) ", Text(chosen.label).bloomForeground(BloomColor(.primary)))
         } else {
           Text(options.productName)
@@ -888,7 +898,7 @@ public struct SubscriptionPlans: View {
       if let chosen { SubscriptionPlanPrice(plan: chosen) }
     }
     .frame(maxWidth: .infinity)
-    .padding(.top, options.heroBackground == nil ? 0 : 96)
+    .padding(.top, options.heroBackground == nil ? 0 : (branded ? 56 : 96))
   }
 
   private func benefits(_ chosen: SubscriptionPlan) -> some View {
@@ -958,9 +968,21 @@ struct SubscriptionPlanPrice: View {
     if let amount = plan.amount, let currency = plan.currency {
       let formatted = formatPlanAmount(amount, currency: currency, locale: plan.locale)
       SwiftUI.VStack(alignment: .center, spacing: 6) {
-        SwiftUI.HStack(alignment: .center, spacing: 4) {
-          Text(formatted).bloomFont(.title2).monospacedDigit()
-          if let suffix = plan.suffix { Text(suffix).bloomFont(.title2).monospacedDigit() }
+        let branded = plan.heroTitle != nil
+        let layout = branded ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 4))
+        layout {
+          Text(formatted).bloomFont(branded ? .display3 : .title2)
+            .bloomWeight(branded ? .semibold : .regular)
+            .monospacedDigit()
+            .contentTransition(.numeric, amount)
+            .bloomAnimation(.roll, amount)
+          if let suffix = plan.suffix {
+            if branded {
+              Text(suffix).bloomFont(.body).bloomForeground(BloomColor(.muted)).textAlign(.center)
+            } else {
+              Text(suffix).bloomFont(.title2).monospacedDigit()
+            }
+          }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([formatted, plan.suffix].compactMap { $0 }.joined(separator: " "))

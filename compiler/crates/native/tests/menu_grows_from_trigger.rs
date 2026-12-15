@@ -27,3 +27,21 @@ fn a_menu_sits_on_its_triggers_corner() {
     assert!(placement.contains("else -> triggerLeft"));
     assert!(placement.contains("min(margin, max(0f, triggerLeft))"));
 }
+
+#[test]
+fn the_painted_body_drives_the_menu_while_the_button_remains_its_trigger() {
+    let chrome = read("../../../runtime/android/so/oxy/bloom/ui/Chrome.kt");
+    assert!(chrome.contains("val surface = if (separated) null else remember { MenuSurface() }"));
+    assert!(chrome.contains("LocalMenuSurface provides surface"));
+    let menu = read("../../../runtime/android/so/oxy/bloom/ui/GlassMenu.kt");
+    assert!(menu.contains("val surface = LocalMenuSurface.current"));
+    assert!(menu.contains("view.core.morphSource = surface"));
+    assert!(menu.contains("view.core.anchorClearanceBelow = if (longPress) 8f else null"));
+    let overlay = read("../../../runtime/android/so/oxy/bloom/glassmenu/overlay/GlassMenuOverlay.kt");
+    assert!(overlay.contains("anchor.activeMorphSource?.boundsOnScreen(out)"));
+    let session = read("../../../runtime/android/so/oxy/bloom/glassmenu/overlay/GlassMenuSession.kt");
+    assert!(session.contains("anchor.activeMorphSource?.opacity = motion.frame.sourceOpacity"));
+    assert!(session.contains("if (anchor.activeMorphSource == null) anchor.recordContent() else null"));
+    let core = read("../../../runtime/android/so/oxy/bloom/glassmenu/GlassMenuAnchorCore.kt");
+    assert!(core.contains("activeMorphSource?.opacity = 1f"));
+}

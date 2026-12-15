@@ -9,6 +9,44 @@ Bloom 2.0 is a language with its own modules, manifest and command line, in the
 spirit of Swift packages and Cargo ([ADR 0002](./adr/0002-swift-grade-language-and-toolchain.md)).
 Standalone packages build for the browser DOM, Jetpack Compose and SwiftUI. An app with `adopt: Expo(…)` keeps its existing host while its screens migrate.
 
+## Install the toolchain with Bun
+
+From the app's package directory, install an exact SDK version and commit both the manifest
+and the Bun lockfile. Use the project's command for local work and CI.
+
+```sh
+bun add --dev --exact @oxy.so/bloom-language-compiler
+bun run bloom --version
+bun run bloom check
+bun run bloom build web
+bun run bloom build android --generate
+```
+
+A clean checkout restores that version with `bun install --frozen-lockfile --ignore-scripts`.
+Keep optional dependencies enabled. Bun selects the native CLI on macOS and Linux (glibc)
+for arm64 or x64, and on Windows for x64. The CLI embeds the DOM and Compose runtimes.
+It can generate the Android project without Rust. Building an APK still needs the
+Android build tools.
+
+The SDK also carries BloomUI and BloomSocial from the same release. Include the source
+packages an app imports in its `bloom.json` dependencies, relative to that manifest.
+
+```json
+{
+  "dependencies": {
+    "BloomUI": { "path": "node_modules/@oxy.so/bloom-language-compiler/ui" },
+    "BloomSocial": { "path": "node_modules/@oxy.so/bloom-language-compiler/ui/social" }
+  }
+}
+```
+
+For a dedicated toolchain directory, prefix those paths with its name and use that
+directory's `node_modules/.bin/bloom`. The installed CLI resolves the two source packages
+consistently across the dependency graph, including dependencies that refer to a local
+Bloom checkout. For development against local BloomUI sources, use the checkout's own
+CLI. The [release record](./releasing.mdx#review-an-sdk-update) describes changes to
+existing screens between versions.
+
 ## A package
 
 `bloom new Demo` lays a package out as an Expo app is ([ADR 0012](./adr/0012-bloom-json-and-folder-modules.md)):
@@ -601,6 +639,12 @@ Android draws the same placements (`PanelPlacement.kt`): the side sheet, the cen
 window's foot. iOS presents every dialog from the bottom for now. `.onDismissed` runs on each of
 them once the dialog has gone, its exit finished, as a sheet's `BottomSheet(…).onDismissed` does.
 Its other modifiers are B0960 for now.
+
+A content-sized dialog animates height changes after opening, including new steps, wrapped
+text and artwork that finishes loading. A second change during the transition starts from
+the visible height. Bloom keeps the system's reduced-motion preference, the presentation's
+anchor and the viewport height limit. A fixed-height side sheet or full-screen view keeps
+its own size and scrolls its content.
 
 **A Menu** (`Menu(trigger) { rows }`) is Bloom's web dropdown: its trigger toggles a panel in the
 menu palette's floating material, placed under it as a select's list is (flipped above when it

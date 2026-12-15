@@ -562,11 +562,18 @@ export { AgentAvatar } from './agent-avatar';
  * `plain` (no fill); `.radius`, `.elevation`, `.outline` and `.clipped` override the style's defaults.
  */
 export function Card(...children: Child[]): BloomElement {
-  const e: BloomElement = el('div', 'bl-card');
+  const e: BloomElement = el('div', 'bl-card bl-surface');
   insert(e, children);
   const setStyle = variant(e, 'bl-card-', 'solid');
   return own(e, {
-    style: setStyle,
+    style: (v: Value<string>) =>
+      bind(v, (style) => {
+        setStyle(style);
+        e.classList.toggle(
+          'bl-surface',
+          style !== 'plain' || e.classList.contains('bl-card-panel'),
+        );
+      }),
     radius: (v: Value<string | number>) =>
       bind(v, (r) => {
         const px = typeof r === 'number' ? r : (CARD_RADII[r] ?? (Number(r) || 20));
@@ -581,7 +588,7 @@ export function Card(...children: Child[]): BloomElement {
     // same panel as a plain box (a bounded panel, which holds its own scroller).
     pinned: (v: Value<boolean> = true) =>
       bind(v, (on) => {
-        e.classList.add('bl-card-panel');
+        e.classList.add('bl-card-panel', 'bl-surface');
         pinFrame(e, !!on);
       }),
     // `.sticky()`: held at its scroll container's edge. A panel (`.pinned()`) is held its gap from the window's edge, as its frame is (the sticky

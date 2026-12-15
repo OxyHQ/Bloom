@@ -577,10 +577,29 @@ function recordPage(): void {
 
 const isPage = (target: HTMLElement) => target === globalThis.document?.documentElement;
 
-export function setScheme(target: HTMLElement, mode: string | undefined): void {
+// A screen can choose dark or light without changing the panel's palette. When its
+// stack moves or is covered, the panel gets its own scheme (or inheritance) back.
+const ownScheme = new WeakMap<HTMLElement, string>();
+const schemeClaims = new WeakMap<HTMLElement, HTMLElement[]>();
+
+function applyScheme(target: HTMLElement): void {
+  const stack = schemeClaims.get(target);
+  const mode = ownScheme.get(stack?.length ? stack[stack.length - 1]! : target);
   target.style.colorScheme = mode ?? '';
   if (mode === undefined) target.removeAttribute('data-bloom-scheme');
   else target.setAttribute('data-bloom-scheme', mode);
+}
+
+export function setScheme(target: HTMLElement, mode: string | undefined): void {
+  if (mode === undefined) ownScheme.delete(target);
+  else ownScheme.set(target, mode);
+  applyScheme(target);
+  const claim = claimOf.get(target);
+  if (claim) {
+    const owner = claim.schemeTarget;
+    if (owner && mode !== undefined) applyScheme(owner);
+    else syncScheme(target, claim);
+  }
   if (isPage(target)) recordPage();
 }
 
@@ -651,10 +670,44 @@ function applyColour(target: HTMLElement): void {
  */
 interface Claim extends Recipe {
   targets?: HTMLElement[];
+  schemeTarget?: HTMLElement | null;
   released?: boolean;
 }
 
 const claimOf = new WeakMap<HTMLElement, Claim>();
+
+// The toolbar is the viewport's sibling. Only the actual content of a screen (or
+// the screen itself) lends its scheme to its chrome, never a row or a media control.
+function schemeTarget(view: HTMLElement): HTMLElement | null {
+  if (!view.isConnected || !ownScheme.has(view) || isCovered(view)) return null;
+  let host = view;
+  while (host.parentElement?.matches('.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport')) {
+    const screen = host.parentElement.parentElement;
+    if (!screen || screen.dataset.bottomToolbarScope === 'panel') break;
+    host = screen;
+  }
+  if (!host.matches('.bl-top-toolbar-screen, .bl-bottom-toolbar-screen')) return null;
+  return host.closest<HTMLElement>('.bl-deck-panel, .bl-card-panel, .bl-dialog') ?? host;
+}
+
+function syncScheme(view: HTMLElement, claim: Claim): void {
+  const target = claim.released ? null : schemeTarget(view);
+  const previous = claim.schemeTarget;
+  if (previous === target) return;
+  if (previous) {
+    const stack = schemeClaims.get(previous);
+    const index = stack?.indexOf(view) ?? -1;
+    if (stack && index >= 0) stack.splice(index, 1);
+    applyScheme(previous);
+  }
+  claim.schemeTarget = target;
+  if (target && target !== view) {
+    const stack = schemeClaims.get(target) ?? [];
+    stack.push(view);
+    schemeClaims.set(target, stack);
+    applyScheme(target);
+  }
+}
 
 /**
  * The screen host a view is (a view with screen chrome, `.title(…)`, is its own screen host, the colour named after it) or is the content of (its wrappers
@@ -724,6 +777,7 @@ const sameTargets = (a: readonly HTMLElement[], b: readonly HTMLElement[]) =>
 
 function retarget(view: HTMLElement, claim: Claim): void {
   if (claim.released) return;
+  syncScheme(view, claim);
   const next = claimTargets(view);
   if (claim.targets && sameTargets(claim.targets, next)) return;
   leaveTargets(claim);
@@ -762,6 +816,7 @@ export function startClaim(view: HTMLElement): void {
   onCleanup(() => {
     made.released = true;
     live.delete(entry);
+    syncScheme(view, made);
     syncClaim(made);
   });
 }

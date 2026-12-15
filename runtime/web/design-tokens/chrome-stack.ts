@@ -15,7 +15,7 @@
  * - The timeline's name is the same for every screen and its scope is the screen (`timeline-scope` on `.bl-top-toolbar-screen[data-dock]`, which the runtime
  *   sets while a member is live), so two panels of a Deck never share one.
  * - The toolbar's fill (its `::after`), its edge (its `::before`), a bar's hairline and the live member's own fill run on that one range: at every frame the
- *   fill is `stuck` and the edge `covered × (1 − stuck)`. Only opacity and colour move. The scroll-linked change is no motion by time: reduced motion leaves it.
+ *   fill covers the gradient once, without a second fade of the layer behind it. Only opacity and colour move. The scroll-linked change is no motion by time: reduced motion leaves it.
  *
  * A browser without scroll timelines (Firefox, still) keeps an observer of the live mark (`data-stuck` on the screen); the fill comes in at once and leaves
  * over `STACK_FALLBACK_DURATION` (none under reduced motion).
@@ -34,20 +34,20 @@ export const STACK_TIMELINE = '--bl-dock';
 /** What the browser needs for the scroll-linked stack: view timelines, their scope, their inset and the named range. */
 export const SCROLL_LINKED = `(animation-timeline: view()) and (timeline-scope: ${STACK_TIMELINE}) and (view-timeline-inset: 0px) and (animation-range: exit)`;
 
-/** What the toolbar's own fill and edge leave alone: a bar that is opaque already (`bar`, `navigation`) and one that is the app's own view (`content`). */
-const FLOATING =
-  ':not([data-presentation="bar"],[data-presentation="navigation"],[data-presentation="content"])';
+/** What the toolbar's own fill and edge leave alone: the app's own view (`content`) and an explicitly clear edge. */
+const TOOLBAR = ':not([data-presentation="content"],[data-scroll-edge="none"])';
 
 /** Where a pinned member holds, as its own `top` says (`modifiers.ts`'s `.sticky`, the list's pinned row): the toolbar's foot, else the frame's gap. */
 export const PINNED_TOP = 'var(--bl-chrome-top,var(--bl-frame-top,0px))';
 
-/** The surface a member paints (`surfaceFill`). */
+/** The strip and the toolbar are parts of the panel itself. Raised fills belong
+ * to the controls on top. Keep a continuous surface through the sticky handoff. */
 const SURFACE = 'var(--bloom-surface,var(--background))';
+const INSET = '.bl-top-toolbar-screen[data-dock]:not([data-top-toolbar-placement="overlay"])';
 
 /** The range: the member's flow place at the toolbar's foot (rest) to `STACK_RAMP` above it. The mark has no height, so its `cover` range ends where it crosses the inset edge. */
 const STACK_RANGE = `cover calc(100% - ${STACK_RAMP}px) cover 100%`;
-const FILL = `.bl-top-toolbar${FLOATING}::after`;
-const EDGE = `.bl-top-toolbar${FLOATING}::before`;
+const FILL = `.bl-top-toolbar${TOOLBAR}::after`;
 /** A bar's own hairline (`nodes.css`: its `border-bottom`). */
 const HAIRLINE = '.bl-top-toolbar:is([data-presentation="bar"],[data-presentation="navigation"])';
 /** The title of a toolbar that reveals it as the stack fills (`titleReveal(.onDock)`: a profile's name by Back). */
@@ -76,15 +76,20 @@ export function chromeStackRules(): string {
     `${FILL}{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-color:${SURFACE};opacity:0}`,
     // The live member is transparent at rest: it paints the surface as the stack fills.
     `${MEMBER}{background-color:transparent}`,
+    // The visible, inset strip and toolbar share a tint even before scrolling.
+    // The same timeline takes both to the opaque level when the strip pins.
+    `${INSET}>${FILL}{opacity:0.65}`,
+    `${INSET} ${MEMBER}{background-color:color-mix(in srgb,${SURFACE} 65%,transparent)}`,
+    // A list can put content between the toolbar and its first pinned row.
+    // Carry the group through that content while the row is visible.
+    `${INSET} [data-stack-prefix]{background-color:color-mix(in srgb,${SURFACE} 65%,transparent)}`,
     `@supports ${SCROLL_LINKED}{`,
     `${LINKED}{timeline-scope:${STACK_TIMELINE}}`,
     `.bl-dock-mark{view-timeline-inset:max(0px,calc(${PINNED_TOP} - ${STACK_RAMP}px)) 0px}`,
     '@keyframes bl-stack-in{to{opacity:1}}',
-    '@keyframes bl-stack-out{to{opacity:0}}',
-    `@keyframes bl-stack-fill{from{background-color:transparent}to{background-color:${SURFACE}}}`,
+    `@keyframes bl-stack-fill{to{background-color:${SURFACE}}}`,
     '@keyframes bl-stack-hairline{to{border-bottom-color:transparent}}',
     `${LINKED}>${FILL}{animation:bl-stack-in linear both;animation-timeline:${STACK_TIMELINE};animation-range:${STACK_RANGE}}`,
-    `${LINKED}>${EDGE}{animation:bl-stack-out linear both;animation-timeline:${STACK_TIMELINE};animation-range:${STACK_RANGE}}`,
     `${LINKED}>${HAIRLINE}{animation:bl-stack-hairline linear both;animation-timeline:${STACK_TIMELINE};animation-range:${STACK_RANGE}}`,
     `${LINKED} ${MEMBER}{animation:bl-stack-fill linear both;animation-timeline:${STACK_TIMELINE};animation-range:${STACK_RANGE}}`,
     // The title is revealed by the same `stuck`, in a screen that has a member to fill with (a screen with nothing pinned keeps its title).
@@ -93,9 +98,8 @@ export function chromeStackRules(): string {
     // No scroll timelines: the observer's state (`src/chrome-stack.ts`).
     `@supports not (${SCROLL_LINKED}){`,
     `${LINKED}>${TITLE}{opacity:0}`,
-    `@media (prefers-reduced-motion:no-preference){${FILL},${EDGE},${MEMBER},${LINKED}>${TITLE}{transition:opacity ${STACK_FALLBACK_DURATION}ms ease-out,background-color ${STACK_FALLBACK_DURATION}ms ease-out}}`,
+    `@media (prefers-reduced-motion:no-preference){${FILL},${MEMBER},${LINKED}>${TITLE}{transition:opacity ${STACK_FALLBACK_DURATION}ms ease-out,background-color ${STACK_FALLBACK_DURATION}ms ease-out}}`,
     `${STUCK}>${FILL}{opacity:1;transition:none}`,
-    `${STUCK}>${EDGE}{opacity:0;transition:none}`,
     `${STUCK}>${HAIRLINE}{border-bottom-color:transparent}`,
     `${STUCK} ${MEMBER}{background-color:${SURFACE};transition:none}`,
     `${STUCK}>${TITLE}{opacity:1;transition:none}`,

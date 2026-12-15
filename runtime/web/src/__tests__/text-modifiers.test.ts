@@ -189,9 +189,9 @@ describe('a framed panel (Card.pinned)', () => {
   // beside its own fill, so a post's outline card is the step the React Card paints (224,231,241 on Mention's panel), not the page's flat card colour.
   it('publishes the next level of its fill for raisedFill', () => {
     const rule = STYLESHEET.split('/*needs:bl-card-panel*/')[1]!.split('/*end*/')[0]!;
-    expect(rule).toContain('--bloom-surface: var(--bl-panel-fill);');
+    expect(rule).toContain('--bloom-surface: var(--bl-panel-body);');
     expect(rule).toMatch(
-      /--bloom-surface-raised: light-dark\(\s*color-mix\(in srgb, var\(--foreground\) 7%, var\(--bl-panel-fill\)\),\s*color-mix\(in srgb, var\(--foreground\) 10%, var\(--bl-panel-fill\)\)\s*\);/,
+      /--bloom-surface-raised: light-dark\(\s*color-mix\(in srgb, var\(--foreground\) 7%, var\(--bl-panel-body\)\),\s*color-mix\(in srgb, var\(--foreground\) 10%, var\(--bl-panel-body\)\)\s*\);/,
     );
   });
 });

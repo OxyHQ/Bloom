@@ -113,6 +113,8 @@ fun main() {
   same("the slide at rest", hiddenSlide(foot = 24f, height = 62f, accessory = 0f, hidden = 0f), 0f)
   same("resting tabs", restingToolbarInset(tabs, tabsFootprint = 86, navigation = 24, pill = 48, lift = 22, empty = false), 86)
   same("resting reply", restingToolbarInset(BottomToolbarKind.reply, tabsFootprint = 86, navigation = 24, pill = 48, lift = 22, empty = false), 94)
+  same("reply and navigation share one inset", restingToolbarInset(BottomToolbarKind.reply, 86, 24, 48, 22, false, 8), 142)
+  same("a panel has no navigation to add", restingToolbarInset(BottomToolbarKind.reply, 0, 24, 48, 22, true, 8), 94)
   same("resting hidden", restingToolbarInset(hidden, tabsFootprint = 86, navigation = 24, pill = 48, lift = 22, empty = false), 0)
   same("resting with nothing to draw", restingToolbarInset(tabs, tabsFootprint = 86, navigation = 24, pill = 48, lift = 22, empty = true), 0)
 

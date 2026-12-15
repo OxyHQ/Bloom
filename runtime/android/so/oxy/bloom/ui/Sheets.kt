@@ -4,6 +4,7 @@
 package so.oxy.bloom.ui
 
 import android.graphics.drawable.ColorDrawable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -268,8 +269,40 @@ fun BloomSheet(
    * handle, the owner setting [open] false). Reopened before it has gone, or taken out of the composition while up, it never ran.
    */
   onDismissed: (() -> Unit)? = null,
+  /** A related presentation owns a bounded screen and the detail it can fit below it. */
+  related: Boolean = false,
+  /** Present on the right when both columns fit, otherwise keep the normal sheet. */
+  beside: Boolean = false,
+  opener: (@Composable () -> Unit)? = null,
   content: @Composable () -> Unit,
 ) {
+  if (opener != null) {
+    val presented = open && LocalSheetPresented.current
+    val close = { if (presented) onOpenChange(false) }
+    RelatedSheetFrame(related && !fullScreen, beside && !fullScreen, presented, close, onDismissed, opener, detail = {
+      CompositionLocalProvider(
+        LocalSheetDismiss provides close,
+        LocalSheetPresented provides presented,
+        LocalSheetGrabber provides null,
+        LocalScreenEdge provides null,
+        LocalChromeInsets provides ChromeInsets(),
+        LocalPushedScreen provides false,
+        LocalInnerTopToolbar provides null,
+        LocalChromeStack provides null,
+        LocalScreenToolbarRequest provides null,
+        LocalOwnScreen provides null,
+      ) { content() }
+    }) {
+      // The compact presentation keeps all the original detents, gestures and dismissal policy.
+      BloomSheet(
+        open, onOpenChange, label, gap, material, detached, showDragIndicator, cornerRadius, bleed,
+        keyboardAvoiding, fill, fullScreen, bodyPadding, maxWidth, background, sourceID, namespace,
+        transition, dismissOnBackdrop, scrollable, maxHeightRatio, detents, detentSelection, onDismissed,
+        content = content,
+      )
+    }
+    return
+  }
   if (!LocalSheetPresented.current) return
   var mounted by remember { mutableStateOf(open) }
   if (open && !mounted) mounted = true
@@ -548,6 +581,7 @@ fun BloomSheet(
             else if (material == SheetMaterial.surface && !fullScreen) Modifier.bloomSheetGlass(presenter, cornerRadius, detached, backdropProgress) { glassOrigin }
             else Modifier.background(Colors.background, shape)
           )
+          .then(if (fill || fullScreen || detentMode) Modifier else Modifier.animateDialogSize())
           .semantics {
             if (label != null) contentDescription = label
             dismiss { close(); true }
@@ -588,6 +622,7 @@ fun BloomSheet(
             verticalArrangement = Arrangement.spacedBy(gap),
           ) {
             CompositionLocalProvider(
+              LocalBacking provides cardBacking,
               LocalSheetContent provides true,
               LocalSheetPresented provides open,
               LocalSheetDismiss provides { close() },
@@ -707,6 +742,11 @@ fun BloomDialog(
     content = body,
   )
 }
+
+/** Animate measured content changes inside the glass. Compose honours the system animation scale,
+ * including zero, and retargets from the current size while the content is still loading. */
+internal fun Modifier.animateDialogSize(): Modifier =
+  animateContentSize(animationSpec = tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing))
 
 /** A dialog's body: its art over its title, the title over the content, its buttons under it. */
 @Composable @androidx.compose.ui.UiComposable

@@ -1112,9 +1112,9 @@ object Environment {
         ?: Navigation.page?.let { pathnameOf(it.frontPath()) }
         ?: "/"
 
-  /** `@Environment(\.isInButtonGroup)`: whether the view is drawn inside a `ButtonGroup` (one capsule, each button its segment). */
+  /** A view in either a joined or separated `ButtonGroup`. */
   val isInButtonGroup: Boolean
-    @androidx.compose.runtime.Composable get() = LocalButtonGroup.current
+    @androidx.compose.runtime.Composable get() = LocalButtonGroup.current || LocalSeparatedButtonGroup.current
 
   /** The size the enclosing control group or stack supplies. */
   val controlSize: ControlSize
@@ -1177,11 +1177,31 @@ fun interface ScrollOffset {
 val LocalScrollOffset = androidx.compose.runtime.staticCompositionLocalOf<ScrollOffset> { ScrollOffset { null } }
 
 /**
- * A lazy list's offset from its top: exact while its first item is in view, and past any range a
- * top toolbar's transition spans once it is not (its rows' heights above are not known).
+ * Keep the starts of the measured rows in the top toolbar's scroll range. A short header or several
+ * short rows can leave the viewport before the edge is fully opaque. LazyListState alone forgets
+ * their heights. Beyond that range an unknown distance is enough for the toolbar and scroll links.
  */
-fun listScrollOffset(state: androidx.compose.foundation.lazy.LazyListState): Float =
-  if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE
+internal fun listScrollOffset(state: androidx.compose.foundation.lazy.LazyListState, density: androidx.compose.ui.unit.Density): ScrollOffset {
+  val range = with(density) { STACK_EDGE_SCROLL.dp.toPx() }
+  val starts = arrayListOf(0)
+  return ScrollOffset {
+    val first = state.firstVisibleItemIndex
+    val start = starts.getOrNull(first) ?: return@ScrollOffset Float.MAX_VALUE
+    val layout = state.layoutInfo
+    var next = start
+    var index = first
+    for (item in layout.visibleItemsInfo) {
+      if (item.index < first) continue // A sticky row held above the visible rows.
+      if (item.index != index) break
+      next += item.size + layout.mainAxisItemSpacing
+      if (next >= range) break
+      index++
+      if (index == starts.size) starts.add(next) else starts[index] = next
+    }
+    while (starts.lastIndex > index) starts.removeAt(starts.lastIndex)
+    (start + state.firstVisibleItemScrollOffset).toFloat()
+  }
+}
 
 /** Where a view scales about (`.scrollLinked(anchor:)`, the spec's `anchor`): leading is left. */
 enum class Anchor(val origin: androidx.compose.ui.graphics.TransformOrigin) {

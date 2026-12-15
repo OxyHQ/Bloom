@@ -18,20 +18,25 @@ import {
   localeChanged,
   m$bottomToolbar,
   m$bottomToolbarMode,
+  m$colorPreset,
+  m$colorScope,
   m$onSearch,
   m$safeAreaPadding,
   m$sizing,
   m$stepsAsideForFullScreen,
+  m$topToolbar,
   mount,
   provideCatalogLookup,
+  ScrollView,
   Text,
+  TopToolbar,
   VStack,
 } from '../index';
 import type { BottomToolbarModeValue } from '../bottom-toolbar-mode';
 import type { Getter } from '../reactive';
 import { Gallery, m$fullScreenCover } from '../gallery';
 import { ownCall } from '../environment';
-import { navigationPush, navigationRoot } from '../navigator';
+import { navigationPanel, navigationPush, navigationRoot } from '../navigator';
 import { m$sheet } from '../sheet';
 
 // jsdom has no `scrollTo` on an element: a box takes the place it is given, as the DOM's restoration writes it (`scroll-restoration.ts`, which
@@ -88,7 +93,8 @@ beforeEach(() => {
 });
 
 const bar = () => document.querySelector<HTMLElement>('.bl-bottom-bar')!;
-const layer = (name: string) => bar().querySelector<HTMLElement>(`.bl-bottom-island > ${name}`);
+const layer = (name: string) =>
+  bar().querySelector<HTMLElement>(`:is(.bl-bottom-island,.bl-bottom-composer-field) > ${name}`);
 const companion = (kind: string) =>
   bar().querySelector<HTMLElement>(`.bl-bottom-companion-layer[data-for="${kind}"]`);
 
@@ -102,6 +108,120 @@ function reply(
 }
 
 describe('one toolbar', () => {
+  it('lends the active screen theme to external tabs without recolouring the shell', async () => {
+    const [scheme, change] = $signal('dark');
+    const [preset, choose] = $signal('mono');
+    const dispose = mount(() => {
+      const stack = navigationRoot([], [], undefined, (route: string) => {
+        if (route !== 'home')
+          return m$topToolbar(VStack(m$colorScope(Text('Media'), 'dark')), TopToolbar('Chat'));
+        return m$topToolbar(
+          m$colorScope(m$colorPreset(ScrollView(Text('Movies')), preset), scheme),
+          TopToolbar('Watch'),
+        );
+      });
+      const panel = VStack(stack);
+      panel.classList.add('bl-card-panel');
+      return m$colorScope(VStack(panel, BottomBar(barTab('Home', 'home', 'M0 0'))), 'light');
+    }, document.body);
+    await settle();
+    const one = bar();
+    const palette = one.dataset.bloomScope;
+    expect(one.dataset.mode).toBe('tabs');
+    expect(one.dataset.bloomScheme).toBe('dark');
+    expect(one.style.colorScheme).toBe('dark');
+    expect(palette).toBeTruthy();
+    expect(one.parentElement?.dataset.bloomScheme).toBe('light');
+    change('light');
+    choose('orange');
+    await settle();
+    expect(one.dataset.bloomScheme).toBe('light');
+    expect(one.dataset.bloomScope).not.toBe(palette);
+    navigationPush({ kind: 'chat' });
+    change('dark');
+    await settle();
+    expect(bar()).toBe(one);
+    expect(one.dataset.bloomScheme).toBeUndefined();
+    expect(one.style.colorScheme).toBe('');
+    expect(one.dataset.bloomScope).toBeUndefined();
+    navigationPush({ kind: 'home' });
+    await settle();
+    expect(one.dataset.bloomScheme).toBe('dark');
+    dispose();
+    await settle();
+    expect(one.dataset.bloomScheme).toBeUndefined();
+    expect(one.dataset.bloomScope).toBeUndefined();
+  });
+
+  it('themes the stack’s bare bar from its own screen, keeping reply and docked modes', async () => {
+    const [draft, setDraft] = $signal('');
+    const dispose = mount(
+      () =>
+        navigationRoot(tabs, [], undefined, (route: string) =>
+          route === 'home'
+            ? m$bottomToolbarMode(m$colorScope(VStack(Text('reel')), 'dark'), { kind: 'docked' })
+            : m$bottomToolbarMode(
+                m$colorScope(VStack(Text('post')), 'light'),
+                reply(draft, setDraft),
+              ),
+        ),
+      document.body,
+    );
+    const one = bar();
+    ownCall(one, 'style', ['bare']);
+    await settle();
+    expect(one.dataset.mode).toBe('docked');
+    expect(one.dataset.bloomScheme).toBe('dark');
+    navigationPush({ kind: 'chat' });
+    await settle();
+    expect(one.dataset.appearance).toBe('bare');
+    expect(one.dataset.mode).toBe('reply');
+    expect(one.dataset.bloomScheme).toBe('light');
+    dispose();
+  });
+
+  it('keeps an adjacent panel’s tabs separate from the active app screen, even while hidden', async () => {
+    const [mode, change] = $signal<BottomToolbarModeValue>({ kind: 'hidden' });
+    const dispose = mount(
+      () =>
+        VStack(
+          navigationRoot([], [], undefined, () =>
+            m$bottomToolbarMode(
+              m$topToolbar(m$colorScope(ScrollView(), 'dark'), TopToolbar('Watch')),
+              mode,
+            ),
+          ),
+          BottomBar(barTab('Home', 'home', 'M0 0')),
+          navigationPanel(
+            'other',
+            () => false,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            () =>
+              navigationRoot(tabs, [], undefined, () =>
+                m$topToolbar(m$colorScope(ScrollView(), 'light'), TopToolbar('Other')),
+              ),
+          ),
+        ),
+      document.body,
+    );
+    await settle();
+    const [app, other] = document.querySelectorAll<HTMLElement>('.bl-bottom-bar');
+    expect(app?.dataset.mode).toBe('hidden');
+    expect(other?.dataset.mode).toBe('tabs');
+    expect(other?.dataset.bloomScheme).toBe('light');
+    change({ kind: 'tabs' });
+    await settle();
+    expect(app?.dataset.mode).toBe('tabs');
+    expect(app?.dataset.bloomScheme).toBe('dark');
+    expect(other?.dataset.bloomScheme).toBe('light');
+    dispose();
+  });
+
   it('morphs the same element between modes: never mounted again', async () => {
     const [draft, setDraft] = $signal('');
     const dispose = mount(
@@ -124,15 +244,17 @@ describe('one toolbar', () => {
     expect(bar()).toBe(one);
     expect(one.querySelector('.bl-bottom-island')).toBe(island);
     expect(one.dataset.mode).toBe('reply');
-    // The tabs are still the island's layer, faded out and out of reach; the reply is the layer shown.
+    // The same navigation stays available below the screen's composer.
     expect(layer('.bl-bottom-tabs')).toBe(rail);
-    expect(rail?.hasAttribute('data-shown')).toBe(false);
-    expect(rail?.inert).toBe(true);
+    expect(rail?.hasAttribute('data-shown')).toBe(true);
+    expect(rail?.inert).toBe(false);
+    expect(one.firstElementChild?.classList.contains('bl-bottom-composer')).toBe(true);
+    expect(one.querySelector('.bl-bottom-composer .bl-bottom-reply')).toBeTruthy();
     expect(layer('.bl-bottom-reply')?.hasAttribute('data-shown')).toBe(true);
     dispose();
   });
 
-  it('paints a screen that opens in `.reply` as the pill in its first frame, never the tabs first', () => {
+  it('paints a screen that opens in `.reply` with both rows in its first frame', () => {
     const dispose = mount(
       (() =>
         navigationRoot(tabs, [], undefined, (route: string) =>
@@ -148,9 +270,9 @@ describe('one toolbar', () => {
     );
     // No frame, no microtask: what the first paint shows.
     expect(bar().dataset.mode).toBe('reply');
-    expect(bar().dataset.shape).toBe('reply');
+    expect(bar().dataset.shape).toBe('tabs');
     expect(layer('.bl-bottom-reply')?.hasAttribute('data-shown')).toBe(true);
-    expect(layer('.bl-bottom-tabs')?.hasAttribute('data-shown')).toBe(false);
+    expect(layer('.bl-bottom-tabs')?.hasAttribute('data-shown')).toBe(true);
     dispose();
   });
 
@@ -204,7 +326,7 @@ describe('the reply composer', () => {
     gallery.click();
     expect(pick).toHaveBeenCalledTimes(1);
     expect(pill.querySelector<HTMLElement>('.bl-bottom-reply-expand')?.hidden).toBe(false);
-    expect(bar().dataset.companion).toBe('none');
+    expect(bar().dataset.companion).toBe('tabs');
     expect(companion('reply')?.hasAttribute('data-shown')).toBe(false);
     // Focused: in place, the bar says so (the avatar goes, the island rides the keyboard: `nodes.css`).
     field.focus();
@@ -215,10 +337,11 @@ describe('the reply composer', () => {
     await settle();
     expect(draft()).toBe('Nice');
     expect(bar().hasAttribute('data-words')).toBe(true);
-    expect(bar().dataset.companion).toBe('reply');
+    expect(bar().dataset.companion).toBe('tabs');
+    expect(bar().querySelector('.bl-bottom-composer .bl-bottom-send')).toBeTruthy();
     const send = companion('reply')!;
     expect(send.hasAttribute('data-shown')).toBe(true);
-    expect(companion('tabs')?.hasAttribute('data-shown')).toBe(false);
+    expect(companion('tabs')?.hasAttribute('data-shown')).toBe(true);
     send.querySelector<HTMLElement>('.bl-bottom-send')!.click();
     expect(sent).toHaveBeenCalledWith('Nice');
     pill.querySelector<HTMLElement>('.bl-bottom-reply-expand')!.click();
@@ -228,7 +351,7 @@ describe('the reply composer', () => {
     await settle();
     expect(field.value).toBe('');
     expect(bar().hasAttribute('data-words')).toBe(false);
-    expect(bar().dataset.companion).toBe('none');
+    expect(bar().dataset.companion).toBe('tabs');
     expect(send.hasAttribute('data-shown')).toBe(false);
     expect(send.inert).toBe(true);
     field.blur();
@@ -769,7 +892,7 @@ describe('the page under it', () => {
     dispose();
   });
 
-  it('folds only as tabs: a field mode is the island open', async () => {
+  it('folds and opens the navigation below a reply without replacing either row', async () => {
     const [mode, setMode] = $signal<BottomToolbarModeValue>({ kind: 'tabs' });
     const dispose = mount(
       (() =>
@@ -793,10 +916,16 @@ describe('the page under it', () => {
     expect(bar().hasAttribute('data-minimized')).toBe(true);
     setMode({ kind: 'reply', prompt: 'Reply' });
     await settle();
+    const replyField = layer('.bl-bottom-reply');
+    scroll(0);
     expect(bar().hasAttribute('data-minimized')).toBe(false);
     scroll(600);
-    expect(bar().hasAttribute('data-minimized')).toBe(false);
+    expect(bar().hasAttribute('data-minimized')).toBe(true);
+    expect(layer('.bl-bottom-reply')).toBe(replyField);
+    expect(replyField?.inert).toBe(false);
+    expect(layer('.bl-bottom-tabs')?.inert).toBe(false);
     scroll(0);
+    expect(bar().hasAttribute('data-minimized')).toBe(false);
     dispose();
   });
 });

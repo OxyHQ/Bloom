@@ -5,6 +5,20 @@
 // router is kept on `globalThis` under one registered symbol, which every copy reads.
 import { routeHref } from './navigate';
 
+/** Only an in-app stack move requested by the current menu choice waits for its exit.
+ * The action itself keeps the click's user activation (share, clipboard, external links). */
+export let onMenuExit: ((move: () => void) => void) | undefined;
+
+export function choosingMenuItem(run: () => void, afterClose: typeof onMenuExit): void {
+  const previous = onMenuExit;
+  onMenuExit = afterClose;
+  try {
+    run();
+  } finally {
+    onMenuExit = previous;
+  }
+}
+
 /** How a place is gone to: `replace`, in place of the screen in front (`router.replace`). */
 export interface NavigateOptions {
   readonly replace?: boolean;

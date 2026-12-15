@@ -41,7 +41,9 @@ public struct GroupedSection<Content: View>: View {
   }
 
   @ViewBuilder private var rows: some View {
-    sectionRows.environment(\.bloomGroupedSeparator, divider)
+    sectionRows
+      .environment(\.bloomPalette, palette.onSurface(palette.rgba(.raisedFill)))
+      .environment(\.bloomGroupedSeparator, divider)
   }
 
   @ViewBuilder private var sectionRows: some View {
@@ -50,13 +52,15 @@ public struct GroupedSection<Content: View>: View {
       // The one-point strip is visible only between rows. Painting the backing also
       // covers the leading inset under hosted content, including transparent children.
       BloomFlexLayout(axis: .vertical, gap: 1) {
-        Group { content; footerRow }.background(palette.color(.card))
+        Group { content; footerRow }.background(palette.color(.raisedFill))
       }
       .background(alignment: .leading) {
-        Rectangle().fill(palette.color("borderLight" as String).opacity(0.3)).padding(.leading, 16)
-      }.background(palette.color(.card))
-    case .space: BloomFlexLayout(axis: .vertical, gap: 2) { content; footerRow }
-    case .none: BloomFlexLayout(axis: .vertical) { content; footerRow }
+        Rectangle().fill(palette.color(.foreground).opacity(palette.scheme == .dark ? 0.2 : 0.14)).padding(.leading, 16)
+      }.background(palette.color(.raisedFill))
+    case .space, .none:
+      BloomFlexLayout(axis: .vertical, gap: divider == .space ? 2 : 0) {
+        Group { content; footerRow }.background(palette.color(.raisedFill))
+      }
     }
   }
 
@@ -156,7 +160,7 @@ public struct GroupedSectionItem: View {
     .padding(.horizontal, 16)
     .padding(.vertical, 12)
     .frame(minHeight: 52)
-    .background(palette.color(.card))
+    .background(palette.color(.surfaceFill))
     .opacity(isDisabled ? 0.5 : 1)
     .disabled(isDisabled)
     if let press {

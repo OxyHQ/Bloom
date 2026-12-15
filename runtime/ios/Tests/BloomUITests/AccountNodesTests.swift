@@ -185,6 +185,7 @@ final class AccountNodesTests: XCTestCase {
     let id: String
     let label: String
     let subtitle: String
+    var heroTitle: AnyView? = nil
     var price: String?
     var amount: Double?
     var currency: String?
@@ -202,11 +203,12 @@ final class AccountNodesTests: XCTestCase {
 
   func testPlansAreReadFromTheAppsStructs() throws {
     let card = AppPlan(
-      id: "Pro", label: "Pro", subtitle: "For you", amount: 9.99, currency: "USD", suffix: "/mo",
+      id: "Pro", label: "Pro", subtitle: "For you", heroTitle: AnyView(Text("+")), amount: 9.99, currency: "USD", suffix: "/mo",
       benefits: [AppBenefit(id: "credits", title: "1,000 credits", description: "Every month", icon: Text("*"))])
     let plan = try XCTUnwrap(SubscriptionPlan.from(card))
     XCTAssertEqual(plan.id, "Pro")
     XCTAssertEqual(plan.subtitle, "For you")
+    XCTAssertNotNil(plan.heroTitle)
     XCTAssertNil(plan.price)
     XCTAssertEqual(plan.amount, 9.99)
     XCTAssertEqual(plan.currency, "USD")
@@ -220,6 +222,7 @@ final class AccountNodesTests: XCTestCase {
 
     let ints = try XCTUnwrap(SubscriptionPlan.from(IntPlan(id: "Go", label: "Go", amount: 5, disabled: true)))
     XCTAssertEqual(ints.amount, 5)
+    XCTAssertNil(ints.heroTitle)
     XCTAssertTrue(ints.disabled)
 
     let own = SubscriptionPlan(id: "Free", label: "Free", price: "Free")

@@ -1,15 +1,38 @@
-// An options field that takes a view (`terms`, a TS `Child`) given text: the text drawn as one.
+struct Plan {
+  let id: String
+  let label: String
+  var heroTitle: View? = none
+}
+
+// The background is an optional view in an options record. The title belongs to the app's plan.
 public struct Plans: View {
   @State private var plan = "pro"
   let settingsName: String
+  var heroTitle: View? = none
+  var heroBackground: View? = none
+
+  func chosen() -> Plan {
+    Plan(id: "pro", label: "Pro", heroTitle: heroTitle)
+  }
 
   public var body: some View {
     SubscriptionPlans($plan, {
       productName: "Oxy One",
-      plans: [],
+      heroBackground: heroBackground,
+      plans: [chosen()],
+      // Text in a view slot becomes a Text view.
       terms: "Cancel anytime in \(settingsName).",
       footer: Text("Thanks"),
     })
+  }
+}
+
+public struct PlanExamples: View {
+  public var body: some View {
+    Group {
+      Plans(settingsName: "Settings", heroTitle: Text("Pro"), heroBackground: Text("Artwork"))
+      Plans(settingsName: "Settings")
+    }
   }
 }
 

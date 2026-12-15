@@ -216,7 +216,6 @@ struct DeckColumn: View {
     // The panel's own base colour, while the app still lets a panel wear it (the colour a screen claims, a profile's, is laid over it while that screen is in front).
     .colorPreset(panel.wornColor(colors))
     .label(title(panel))
-    .id(panel.id)
   }
 }
 
@@ -246,6 +245,7 @@ public struct Deck: View {
       }
       for panel in state.panels {
         DeckColumn(state: state, panel: panel, title: title, screen: screen, settings: settings, more: more, colors: colors, first: false)
+          .id(panel.id)
         if panel.resizable {
           DeckSeparator()
             .resizeRange(state.minWidth, state.maxWidth)

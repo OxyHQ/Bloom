@@ -7,8 +7,8 @@
 # merges anyone's work: a mirror with tracked changes, on another branch, or that cannot fast-forward is left exactly as it is,
 # logged, and named in <root>/MIRRORS-STUCK.txt (removed once every mirror is clean again) so someone notices.
 #
-# When Bloom, Gemies or the Mention tree the dev server serves moved, the shared dev binary and the dev servers (Mention 4350,
-# Gemies 4317) are rebuilt and restarted through scripts/rebuild-shared-binary.sh, the only path that restarts them.
+# Only scripts/rebuild-shared-binary.sh restarts dev servers. Pass it the moved mirrors so a change
+# to Bloom refreshes source apps, while each app with a locked toolchain follows only its own mirror.
 #
 #   scripts/update-mirrors.sh            fetch, fast-forward, rebuild when needed
 #   scripts/update-mirrors.sh --dry-run  say what it would do, change nothing
@@ -51,7 +51,7 @@ mirrors=(
   "Peable bloom"
   "FAIRWallet bloom"
 )
-# What the dev servers are built from or serve: a move of one of these rebuilds and restarts them.
+# The Bloom source checkout and the app mirrors each dev server serves.
 served=" Bloom Gemies Mention/.worktrees/bloom-migration-next-line "
 
 stuck=()
@@ -130,12 +130,23 @@ fi
 retry=false
 [ -n "$(find "${pending}" -maxdepth 0 -mmin +10 2>/dev/null)" ] && retry=true
 if ! ${dry} && { [ "${#moved[@]}" -gt 0 ] || ${retry}; }; then
-  say "rebuilding the shared binary and restarting the dev servers (${moved[*]:-a failed rebuild} moved)."
+  # A different app moving during the cooldown must neither retry nor clear a pending failure.
+  # An empty marker from the previous updater meant a full rebuild.
+  deferred=()
+  if [ -f "${pending}" ]; then
+    previous="$(cat "${pending}")"
+    for path in $served; do
+      [[ " ${previous:-$served} " == *" $path "* && " ${moved[*]:-} " != *" $path "* ]] || continue
+      if $retry; then moved+=("$path"); else deferred+=("$path"); fi
+    done
+  fi
+  say "refreshing dev servers for ${moved[*]}."
   mkdir -p "$(dirname "${pending}")"
-  if BLOOM_REBUILD_NICE=10 bash "${bloom}/scripts/rebuild-shared-binary.sh"; then
-    rm -f "${pending}"
+  if BLOOM_MOVED="${moved[*]}" BLOOM_REBUILD_NICE=10 bash "${bloom}/scripts/rebuild-shared-binary.sh"; then
+    if [ "${#deferred[@]}" -eq 0 ]; then rm -f "${pending}"; fi
   else
-    touch "${pending}"
+    if [ "${#deferred[@]}" -gt 0 ]; then moved+=("${deferred[@]}"); fi
+    printf '%s\n' "${moved[*]}" >"${pending}"
     say "FAILED: scripts/rebuild-shared-binary.sh; tried again in 10 minutes."
     echo "the last scripts/rebuild-shared-binary.sh failed at $(date '+%Y-%m-%dT%H:%M:%S%z') (see ~/Library/Logs/oxy-mirrors.log)" >>"${stuck_file}"
   fi

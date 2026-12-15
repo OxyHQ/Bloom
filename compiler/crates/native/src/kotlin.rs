@@ -7108,6 +7108,7 @@ impl<'a> Emitter<'a> {
         let mut hidden_chain: Option<String> = None;
         // `content.sheet(open, { … })`: the sheet the value presents, drawn after it as a node's is.
         let mut presentations = String::new();
+        let mut related = Vec::new();
         // A popover's anchor, declared before the view that records it (`rememberBloomPopoverAnchor()`).
         let mut popover_decls = String::new();
         // A media viewer's pictures (`rememberGallerySources()`): the view is drawn in their scope, so the viewer flies from them.
@@ -7146,7 +7147,7 @@ impl<'a> Emitter<'a> {
                         layout.insert(0, m);
                     }
                 }
-                "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
+                "sheet" => self.collect_sheet(call, indent, &mut presentations, &mut related),
                 "dialog" => presentations.push_str(&self.dialog_presentation(call, indent)),
                 "fullScreenCover" => {
                     let (decl, cover, scope) = self.cover_presentation(call, indent);
@@ -7227,6 +7228,7 @@ impl<'a> Emitter<'a> {
             format!("{p}BloomOverlay({alignment}{modifier}, overlay = {view}) {{\n{inner}{p}}}\n")
         });
         let drawn = in_gallery_scopes(&gallery_scopes, drawn, indent);
+        let drawn = self.in_related_sheets(related, drawn, indent);
         Some(popover_decls + &drawn + &presentations)
     }
 
@@ -7690,6 +7692,7 @@ impl<'a> Emitter<'a> {
         // Effects ride on the view: emitted beside it, in the same composable.
         let mut effects = String::new();
         let mut presentations = String::new();
+        let mut related = Vec::new();
         // A popover's anchor, declared before the view that records it (`rememberBloomPopoverAnchor()`).
         let mut popover_decls = String::new();
         // A media viewer's pictures (`rememberGallerySources()`): the view is drawn in their scope, so the viewer flies from them.
@@ -7890,7 +7893,7 @@ impl<'a> Emitter<'a> {
                 {
                     overlays.push(call)
                 }
-                "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
+                "sheet" => self.collect_sheet(call, indent, &mut presentations, &mut related),
                 "dialog" => presentations.push_str(&self.dialog_presentation(call, indent)),
                 "fullScreenCover" => {
                     let (decl, cover, scope) = self.cover_presentation(call, indent);
@@ -8657,6 +8660,7 @@ impl<'a> Emitter<'a> {
             format!("{p}BloomOverlay({alignment}{modifier}, overlay = {view}) {{\n{inner}{p}}}\n")
         });
         let drawn = in_gallery_scopes(&gallery_scopes, drawn, indent);
+        let drawn = self.in_related_sheets(related, drawn, indent);
         let drawn = popover_decls + &drawn + &presentations;
         let drawn = if theme.is_empty() {
             drawn
@@ -8829,12 +8833,41 @@ impl<'a> Emitter<'a> {
         )
     }
 
-    fn sheet_presentation(&mut self, call: &Call, indent: usize) -> String {
+    // Ordinary sheets are siblings. A related sheet lays out its opener too, so it must wrap the completed view.
+    fn collect_sheet<'call>(
+        &mut self,
+        call: &'call Call,
+        indent: usize,
+        presentations: &mut String,
+        related: &mut Vec<crate::sheet::Presentation<'call>>,
+    ) {
+        match crate::sheet::Presentation::parse(call) {
+            Ok(sheet) if sheet.related.is_some() || sheet.beside.is_some() => related.push(sheet),
+            Ok(sheet) => presentations.push_str(&self.sheet_presentation(sheet, indent, None)),
+            Err(what) => presentations.push_str(&format!(
+                "{}{}\n",
+                pad(indent),
+                self.unsupported(call.callee.span, what)
+            )),
+        }
+    }
+
+    fn in_related_sheets(
+        &mut self,
+        related: Vec<crate::sheet::Presentation<'_>>,
+        drawn: String,
+        indent: usize,
+    ) -> String {
+        related.into_iter().fold(drawn, |view, sheet| self.sheet_presentation(sheet, indent, Some(&view)))
+    }
+
+    fn sheet_presentation(
+        &mut self,
+        sheet: crate::sheet::Presentation<'_>,
+        indent: usize,
+        opener: Option<&str>,
+    ) -> String {
         let p = pad(indent);
-        let sheet = match crate::sheet::Presentation::parse(call) {
-            Ok(sheet) => sheet,
-            Err(what) => return format!("{p}{}\n", self.unsupported(call.callee.span, what)),
-        };
         let on_close = match sheet.on_dismiss {
             None => match self.local_of(sheet.open).and_then(|id| self.file.checked.locals.get(id)) {
                 Some(local) if matches!(local.kind, bloom_lang::backend::LocalKind::State) => {
@@ -8975,6 +9008,16 @@ impl<'a> Emitter<'a> {
         if let Some(fill) = sheet.background {
             let fill = self.token_or_expr("Text", "foregroundStyle", fill);
             args.push(format!("background = {fill}"));
+        }
+        if let Some(view) = opener {
+            if let Some(related) = sheet.related {
+                args.push(format!("related = {}", self.expr(related)));
+            }
+            if let Some(beside) = sheet.beside {
+                args.push(format!("beside = {}", self.expr(beside)));
+            }
+            let inner: String = view.lines().map(|line| format!("  {line}\n")).collect();
+            args.push(format!("opener = {{\n{inner}{p}}}"));
         }
         let mut body = String::new();
         for view in &sheet.views {
@@ -13572,7 +13615,7 @@ impl<'a> Emitter<'a> {
         for (name, ty) in &plan {
             let at = format!("p__.{}", kw(name));
             match name.as_str() {
-                "id" | "label" | "subtitle" | "price" | "currency" | "locale" | "suffix"
+                "id" | "label" | "heroTitle" | "subtitle" | "price" | "currency" | "locale" | "suffix"
                 | "priceDescription" => {
                     named.push(format!("{name} = {at}"));
                 }

@@ -150,8 +150,9 @@ fun faceIn(elapsed: Float): Float =
  * ([empty]: no tab and no companion), the tabs' footprint ([tabsFootprint]: their gap above the window's foot and their height), or a field's
  * pill ([pill]) 22 ([lift]) above the gesture area ([navigation]).
  */
-fun restingToolbarInset(kind: BottomToolbarKind, tabsFootprint: Int, navigation: Int, pill: Int, lift: Int, empty: Boolean): Int = when (kind.face()) {
+fun restingToolbarInset(kind: BottomToolbarKind, tabsFootprint: Int, navigation: Int, pill: Int, lift: Int, empty: Boolean, replyGap: Int = 0): Int = when (kind.face()) {
   null -> 0
   IslandFace.tabs -> if (empty) 0 else tabsFootprint
-  else -> navigation + lift + pill
+  IslandFace.reply -> if (!empty && replyGap > 0) tabsFootprint + replyGap + pill else navigation + lift + pill
+  IslandFace.search -> navigation + lift + pill
 }

@@ -16,11 +16,12 @@
  * left out of the pack, and every other one is still required.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { copyBuilt, platformPackages, ROOT } from './platform-packages.mjs';
+import { packCompiler } from './pack-compiler.mjs';
+import { copyBuilt, platformPackages } from './platform-packages.mjs';
 
 const args = process.argv.slice(2);
 const skipAt = args.indexOf('--skip');
@@ -29,35 +30,31 @@ const [artifacts, out] = args.map((dir) => resolve(dir));
 if (!artifacts || !out)
   throw new Error('usage: pack-prebuilt.mjs <artifacts-dir> <out-dir> [--skip <platform,...>]');
 
-const stage = mkdtempSync(join(tmpdir(), 'bloom-language-compiler-'));
 mkdirSync(out, { recursive: true });
-
-const pack = (dir) =>
-  execFileSync('npm', ['pack', '--pack-destination', out], { cwd: dir, encoding: 'utf8' }).trim();
 
 const all = platformPackages();
 const unknown = skipped.filter((name) => !all.some(({ platform }) => platform === name));
 if (unknown.length) throw new Error(`--skip names no platform package: ${unknown.join(', ')}`);
 const platforms = all.filter(({ platform }) => !skipped.includes(platform));
-for (const { platform, dir } of platforms)
-  cpSync(dir, join(stage, 'npm', platform), { recursive: true });
-const copied = copyBuilt(artifacts, (platform) => join(stage, 'npm', platform));
-const missing = platforms.filter(({ platform }) => !copied.includes(platform));
-if (missing.length)
-  throw new Error(
-    `${artifacts} has no build for ${missing.map(({ platform }) => platform).join(', ')}`,
-  );
-for (const { platform } of platforms) console.log(`packed ${pack(join(stage, 'npm', platform))}`);
-
-// The compiler as published: its own files, its platform packages at their versions.
-const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-for (const entry of manifest.files)
-  cpSync(join(ROOT, entry), join(stage, 'compiler', entry), { recursive: true });
-const versions = new Map(platforms.map(({ manifest: m }) => [m.name, m.version]));
-manifest.optionalDependencies = Object.fromEntries(
-  Object.keys(manifest.optionalDependencies)
-    .filter((name) => versions.has(name))
-    .map((name) => [name, versions.get(name)]),
-);
-writeFileSync(join(stage, 'compiler', 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`packed ${pack(join(stage, 'compiler'))}`);
+const stage = mkdtempSync(join(tmpdir(), 'bloom-language-compiler-'));
+try {
+  for (const { platform, dir } of platforms)
+    cpSync(dir, join(stage, 'npm', platform), { recursive: true });
+  const copied = copyBuilt(artifacts, (platform) => join(stage, 'npm', platform));
+  const missing = platforms.filter(({ platform }) => !copied.includes(platform));
+  if (missing.length)
+    throw new Error(
+      `${artifacts} has no build for ${missing.map(({ platform }) => platform).join(', ')}`,
+    );
+  // Use the same packer as Oxy's release job. The CLI is a file in each platform
+  // package, so checking only the addon's entry point would miss a dropped binary.
+  for (const { platform } of platforms) {
+    execFileSync('bun', ['pm', 'pack', '--ignore-scripts', '--destination', out], {
+      cwd: join(stage, 'npm', platform),
+      stdio: 'inherit',
+    });
+  }
+  packCompiler(out, platforms);
+} finally {
+  rmSync(stage, { recursive: true, force: true });
+}

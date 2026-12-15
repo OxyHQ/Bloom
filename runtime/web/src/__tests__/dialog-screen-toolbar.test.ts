@@ -14,6 +14,7 @@ import {
 } from '../index';
 import { DOM_STRUCTURE } from '../structure.generated';
 import { LARGE_TITLE_LINKED } from '../top-toolbar';
+import { EDGE_SCROLL_LINKED } from '../chrome-stack-model';
 
 test("a screen's top toolbar in a dialog ends with the dialog's close, given when it opens and to a screen that comes in later", async () => {
   const [open, setOpen] = $signal(false);
@@ -60,7 +61,8 @@ test("a large title is the screen's first row with its second line, and the bar'
 
 test("with view timelines the bar's title is the stylesheet's to fade (its large title's timeline): no scroll listener, no inline opacity", () => {
   (globalThis as { CSS?: unknown }).CSS = {
-    supports: (condition: string) => condition === LARGE_TITLE_LINKED,
+    supports: (condition: string) =>
+      condition === LARGE_TITLE_LINKED || condition === EDGE_SCROLL_LINKED,
   };
   const listen = jest.spyOn(document, 'addEventListener');
   try {

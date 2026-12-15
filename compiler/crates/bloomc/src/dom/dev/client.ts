@@ -19,6 +19,7 @@ type Message =
       type: 'update';
       rev: number;
       modules: string[];
+      views?: string[];
       ms: number;
       warnings?: Problem[];
       files?: number;
@@ -149,7 +150,7 @@ async function update(message: Extract<Message, { type: 'update' }>): Promise<vo
   const started = performance.now();
   try {
     await Promise.all(message.modules.map((url) => import(url)));
-    const applied = applyUpdate();
+    const applied = applyUpdate(message.views);
     if (!applied.ok) {
       reload(applied.reason);
       return;

@@ -17,6 +17,8 @@ public struct SidebarItem: View {
   public var size: SidebarSize = .md
   public let onPress: () -> Unit
   public var square: Bool = false
+  // In a destination group the selection is one moving shape under every row.
+  var groupedSelection: Bool = false
 
   public var body: some View {
     let metrics = sidebarMetrics(size)
@@ -34,7 +36,7 @@ public struct SidebarItem: View {
     .padding(.horizontal, metrics.rowPadding)
     .padding(.vertical, square ? metrics.rowPadding : metrics.rowPaddingVertical)
     .frame(width: .full, minHeight: square ? metrics.rowSquare : metrics.rowMinHeight)
-    .background(selected ? .primary : .transparent)
+    .background(selected && !groupedSelection ? .primary : .transparent)
     .corner(.full)
     .when(.focused) { v in v.ring(.primary, .thick) }
     .id("sidebar-item")

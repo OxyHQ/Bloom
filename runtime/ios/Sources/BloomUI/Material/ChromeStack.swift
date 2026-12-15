@@ -16,8 +16,8 @@ import SwiftUI
 
 /// How much content goes under the live member before the stack is whole filled, points (the web's `STACK_RAMP`, Kotlin's 12.dp).
 let bloomStackRamp = 12.0
-/// How much the page scrolls before a lone toolbar's edge is whole, points (the web's `STACK_EDGE_SCROLL`, Kotlin's `SCRIM_THRESHOLD`).
-let bloomStackEdgeScroll = 20.0
+/// How much the page scrolls before a lone toolbar's edge is whole, points (the web's and Kotlin's `STACK_EDGE_SCROLL`).
+let bloomStackEdgeScroll = 72.0
 
 /// The toolbar's presentation as the stack reads it: `floating` (transparent over the content), `bar` (opaque: `bar`, `navigation`),
 /// `content` (the app's own view), `none`.
@@ -27,7 +27,7 @@ enum BloomStackToolbar: String, Sendable {
 
 /// The toolbar's `.scrollEdge`: `auto` arrives with the scroll, `always` is there at rest, `soft` and `none` draw no edge of the toolbar's own.
 enum BloomStackEdge: String, Sendable {
-  case auto, always, soft, none
+  case auto, inset, always, soft, none
 }
 
 /// A view of the stack under the toolbar: a sticky row (or top content), where it is and whether it draws anything.
@@ -96,11 +96,14 @@ func bloomChromeStackState(_ input: BloomStackInput) -> BloomStackState {
   let covered: Double = switch input.edge {
   case .always: 1
   case .auto: clamp01(offset / bloomStackEdgeScroll)
+  case .inset: 0.65 + 0.35 * clamp01(offset / bloomStackEdgeScroll)
   case .soft, .none: 0
   }
-  let floating = input.toolbar == .floating
-  let fill = input.toolbar == .bar ? 1 : floating ? stuck : 0
-  let edge = floating ? covered * (1 - stuck) : 0
+  let grouped = input.edge == .inset && member != nil ? 0.65 + 0.35 * stuck : stuck
+  let draws = (input.toolbar == .floating || input.toolbar == .bar) && input.edge != .none
+  let fill = draws ? grouped : 0
+  // Only the fill fades in. Fading out the gradient underneath it would reveal the page halfway through docking.
+  let edge = draws && stuck < 1 ? covered : 0
   let hairline = input.toolbar == .bar ? 1 - stuck : 0
   // Held at the foot (or resting on it), or scrolled away above it: the member is part of the stack's height.
   let held = member?.flow.map { $0 <= 0 } ?? false
@@ -117,7 +120,7 @@ func bloomChromeStackState(_ input: BloomStackInput) -> BloomStackState {
     stuck: round3(stuck),
     fill: round3(fill),
     edge: round3(edge),
-    memberFill: round3(member == nil ? 0 : stuck),
+    memberFill: round3(member == nil ? 0 : grouped),
     hairline: round3(hairline),
     height: round3(height),
     line: round3(line)

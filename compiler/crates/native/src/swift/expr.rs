@@ -667,6 +667,13 @@ impl Emitter<'_> {
 
     /// A field's value in an options record: a view erased to `AnyView`, a closure that returns a view returning one.
     fn options_value(&mut self, value: &Expr) -> String {
+        use bloom_lang::backend::Ty;
+        // A generic slot (`Content?`) must keep its absence when passed to a node's `AnyView?` field.
+        if !matches!(value.kind, ExprKind::None)
+            && matches!(self.file.checked.types.get(&value.id), Some(Ty::Option(inner)) if matches!(**inner, Ty::View(_)))
+        {
+            return format!("({}).map {{ AnyView($0) }}", self.expr(value));
+        }
         let is_view =
             |t: Option<&str>| t.is_some_and(|t| t == "View" || t.starts_with("View<") || t == "some View");
         if is_view(self.type_at(value.span)) {

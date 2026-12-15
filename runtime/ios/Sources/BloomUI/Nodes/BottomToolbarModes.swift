@@ -6,7 +6,8 @@
 //
 // The morph: one island of Bloom's glass whose width, height and corners move together on the bar's motion (250 ms on
 // cubic-bezier(0.2, 0.8, 0.2, 1), at once under Reduce Motion), its content crossfading in the same cell, and one companion button
-// beside it (search or the FAB in `.tabs`, × in `.search`, Send in `.reply`). On iOS 26 the island and the companion are one
+// beside it (search or the FAB in `.tabs`, × in `.search`, Send in `.reply`). With destinations, the reply and its Send occupy
+// a second row above the folding island. On iOS 26 the island and the companion are one
 // `GlassEffectContainer` whose glass the system morphs (`glassEffectID`); before, `matchedGeometryEffect` moves them.
 #if canImport(SwiftUI)
 import SwiftUI
@@ -21,6 +22,8 @@ import Observation
 /// toolbar is drawn, not compared.
 public struct BloomBottomToolbarRequest: Equatable, Sendable {
   public var mode: BottomToolbarMode?
+  /// Read live by the toolbar's overlay, like the mode's handlers. A palette change preserves the current layout.
+  var palette: BloomPalette?
   /// The screen draws its own bottom toolbar (`.bottomToolbar(view, options)`), in the tabs' place.
   public var ownBar = false
   /// `{ tabs: true }`: the screen's own bar stands over the tabs, which stay.
@@ -39,6 +42,8 @@ public struct BloomBottomToolbarRequest: Equatable, Sendable {
 
   public static func == (a: Self, b: Self) -> Bool {
     a.ownBar == b.ownBar && a.keepsTabs == b.keepsTabs && a.covered == b.covered && a.depth == b.depth
+      && a.palette?.scheme == b.palette?.scheme && a.palette?.rgba("surfaceFill") == b.palette?.rgba("surfaceFill")
+      && a.palette?.rgba("primary") == b.palette?.rgba("primary") && a.palette?.rgba("text") == b.palette?.rgba("text")
       && BottomToolbarDigest(a.mode) == BottomToolbarDigest(b.mode)
   }
 }
@@ -76,6 +81,7 @@ public struct BloomBottomToolbarKey: PreferenceKey {
       value = next
     } else if next.depth == value.depth {
       value.mode = value.mode ?? next.mode
+      value.palette = value.palette ?? next.palette
       value.ownBar = value.ownBar || next.ownBar
       value.keepsTabs = value.keepsTabs || next.keepsTabs
     }
@@ -199,6 +205,8 @@ public struct BottomToolbarScene: Equatable, Sendable {
   /// The field has words.
   public var hasWords = false
   public var tabCount = 0
+  /// The composer's measured height, including extra lines, independent of the tab rail's fold.
+  public var replyHeight = BottomToolbarMetrics.fieldHeight
   public var bare = false
   /// The fold: 0 open, 1 folded.
   public var minimized = 0.0
@@ -206,6 +214,18 @@ public struct BottomToolbarScene: Equatable, Sendable {
   public var tabsCompanion: BottomToolbarCompanion = .none
   /// The FAB's own width.
   public var actionWidth = 0.0
+
+  /// Keep the navigation row and its companion mounted while composing. Without destinations
+  /// (for example in a panel) the reply takes the island itself.
+  var replyAboveTabs: Bool { shown == .reply && tabCount > 0 }
+  var islandKind: BottomToolbarKind { replyAboveTabs || shown == .hidden ? .tabs : shown }
+
+  var composer: Self? {
+    guard replyAboveTabs else { return nil }
+    var row = self
+    row.tabCount = 0
+    return row
+  }
 
   public init() {}
 }
@@ -278,7 +298,7 @@ public enum BottomToolbarGeometry {
     typealias M = BottomToolbarMetrics
     var s = given
     s.minimized = minimized(given)
-    let shown: BottomToolbarKind = s.shown == .hidden ? .tabs : s.shown
+    let shown = s.islandKind
     let tabs = shown == .tabs || shown == .docked
     let hidden = s.kind == .hidden
     let keyboardUp = s.keyboard > s.homeIndicator + 1
@@ -314,14 +334,16 @@ public enum BottomToolbarGeometry {
     case .reply: s.homeIndicator + M.replyLift
     default: max(s.homeIndicator, M.minimumBottom) + (tabs && s.bare ? T.bareBottomGap : 0)
     }
-    let lifted = keyboardUp && s.focused && !tabs
+    let lifted = keyboardUp && s.focused && (!tabs || s.replyAboveTabs)
     let bottom = lifted ? s.keyboard + M.keyboardGap : rest
 
     // The room over the page's foot: the page's safe foot is the keyboard's top while it is up, but a reply's page ignores the keyboard
     // and keeps the room the pill has at rest (the pill floats over it, the page does not reflow).
     let pageIgnoresKeyboard = s.kind == .reply
     let foot = keyboardUp && !pageIgnoresKeyboard ? s.keyboard : s.homeIndicator
-    let top = (shown == .reply ? rest : bottom) + islandHeight
+    let extra = s.replyAboveTabs ? max(M.fieldHeight, s.replyHeight) + Double(BottomBarMetrics.accessoryGap) : 0
+    let height = islandHeight + extra
+    let top = (s.shown == .reply ? rest : bottom) + height
     let inset = hidden ? 0 : max(0, top - foot)
     let pageInset = hidden ? 0 : inset
     let band = !hidden && !(shown == .reply && s.focused)
@@ -329,9 +351,9 @@ public enum BottomToolbarGeometry {
     return BottomToolbarLayout(
       islandWidth: islandWidth, islandHeight: islandHeight, corner: corner, side: side, companion: companion,
       companionSide: companionSide, companionPresence: companionPresence, bottom: bottom,
-      drop: hidden ? bottom + islandHeight : 0, opacity: hidden ? 0 : 1,
+      drop: hidden ? bottom + height : 0, opacity: hidden ? 0 : 1,
       inset: inset, pageInset: pageInset, pageIgnoresKeyboard: pageIgnoresKeyboard,
-      band: band, bandHeight: bottom + islandHeight + T.blurBleed)
+      band: band, bandHeight: bottom + height + T.blurBleed)
   }
 }
 
@@ -363,7 +385,7 @@ struct BottomToolbarRow: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private typealias M = BottomToolbarMetrics
-  private var shown: BottomToolbarKind { scene.shown == .hidden ? .tabs : scene.shown }
+  private var shown: BottomToolbarKind { scene.islandKind }
   private var tabs: Bool { shown == .tabs || shown == .docked }
   private var islandShape: RoundedRectangle { RoundedRectangle(cornerRadius: CGFloat(layout.corner), style: .continuous) }
 
@@ -626,10 +648,12 @@ struct BottomToolbarHost<Pages: View>: View {
   @State private var searchClosed = false
   @State private var lastShown: BottomToolbarKind = .tabs
   @State private var actionWidth = 0.0
+  @State private var replyHeight = BottomToolbarMetrics.fieldHeight
   @State private var keyboard = BloomKeyboardFrame()
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// `.tabBarStyle(.bare)`: no capsule and no labels, a plate on the tab in front.
   @Environment(\.bloomBottomBarStyle) private var barStyle
+  @Environment(\.bloomPalette) private var palette
 
   private var kind: BottomToolbarKind {
     BottomToolbarGeometry.kind(for: request, hasTabs: !items.isEmpty, searchClosed: searchClosed)
@@ -647,6 +671,7 @@ struct BottomToolbarHost<Pages: View>: View {
     scene.focused = focused
     scene.hasWords = BottomToolbarReplyState.hasWords(request.mode?.text ?? "")
     scene.tabCount = items.count
+    scene.replyHeight = replyHeight
     scene.bare = barStyle == .bare
     scene.minimized = minimized
     scene.minimized = BottomToolbarGeometry.minimized(scene)
@@ -669,7 +694,10 @@ struct BottomToolbarHost<Pages: View>: View {
         .onPreferenceChange(BloomBottomToolbarKey.self) { next in
           withAnimation(motion) {
             if next.mode?.kind != .search { searchClosed = false }
-            if next.mode?.kind != request.mode?.kind { focused = false }
+            if next.mode?.kind != request.mode?.kind {
+              focused = false
+              replyHeight = BottomToolbarMetrics.fieldHeight
+            }
             request = next
           }
         }
@@ -678,7 +706,10 @@ struct BottomToolbarHost<Pages: View>: View {
           withAnimation(motion) { minimized = target }
         }
         .overlayPreferenceValue(BloomBottomToolbarKey.self) { live in
+          let colors = live.palette ?? palette
           toolbar(mode: live.mode, scene: scene, layout: layout)
+            .environment(\.bloomPalette, colors)
+            .environment(\.colorScheme, colors.scheme)
         }
     }
     .background(BloomKeyboardProbe(frame: $keyboard, motion: motion))
@@ -696,21 +727,30 @@ struct BottomToolbarHost<Pages: View>: View {
       BloomProgressiveBlur(edge: .bottom, height: layout.bandHeight)
         .opacity(layout.band ? 1 : 0)
         .allowsHitTesting(false)
-      BottomToolbarRow(
-        layout: layout, scene: scene, mode: mode, items: items, selection: $selection, appearance: barStyle, search: nil,
-        action: action, focused: $focused, actionWidth: $actionWidth,
-        closeSearch: {
-          withAnimation(motion) {
-            focused = false
-            if BottomToolbarGeometry.closeSearch(mode) { searchClosed = true }
-          }
-        })
-        .padding(.bottom, CGFloat(layout.bottom))
-        // `.hidden`: the toolbar slides below the window's foot and fades, out of reach.
-        .offset(y: CGFloat(layout.drop))
-        .opacity(layout.opacity)
-        .allowsHitTesting(scene.kind != .hidden)
-        .accessibilityHidden(scene.kind == .hidden)
+      SwiftUI.VStack(spacing: BottomBarMetrics.accessoryGap) {
+        if let composer = scene.composer {
+          BottomToolbarRow(
+            layout: BottomToolbarGeometry.layout(composer), scene: composer, mode: mode, items: [], selection: $selection,
+            appearance: barStyle, search: nil, action: nil, focused: $focused, actionWidth: .constant(0), closeSearch: {})
+            .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { replyHeight = $0 }
+            .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.95, anchor: .bottom)))
+        }
+        BottomToolbarRow(
+          layout: layout, scene: scene, mode: mode, items: items, selection: $selection, appearance: barStyle, search: nil,
+          action: action, focused: scene.replyAboveTabs ? .constant(false) : $focused, actionWidth: $actionWidth,
+          closeSearch: {
+            withAnimation(motion) {
+              focused = false
+              if BottomToolbarGeometry.closeSearch(mode) { searchClosed = true }
+            }
+          })
+      }
+      .padding(.bottom, CGFloat(layout.bottom))
+      // `.hidden`: both rows slide below the window's foot and fade, out of reach.
+      .offset(y: CGFloat(layout.drop))
+      .opacity(layout.opacity)
+      .allowsHitTesting(scene.kind != .hidden)
+      .accessibilityHidden(scene.kind == .hidden)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     .ignoresSafeArea()

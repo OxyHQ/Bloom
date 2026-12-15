@@ -1,6 +1,7 @@
 //! `bloom` (and its migration alias `bloomc`): Bloom's command line (ADR 0002, section 2).
 //!
 //! ```text
+//! bloom --version
 //! bloom new <name> [--template app|module|package-app|package-module]
 //! bloom check [--platform web,android,ios] [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
 //! bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
@@ -68,6 +69,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage:
+  bloom --version
   bloom new <name> [--template app|module|package-app|package-module]
   bloom check [--platform web,android,ios] [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
   bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
@@ -541,6 +543,14 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
                 out: args.out.clone(),
             },
         ),
+        "--version" | "-V" => {
+            // Report the SDK built into the actual executable. The private Rust crate
+            // itself has no release version and a launcher may belong to a different install.
+            let package = json::parse(include_str!("../../../package.json"))?;
+            let version = package.get("version").as_str().ok_or("missing compiler package version")?;
+            println!("bloom {version}");
+            Ok(true)
+        }
         "help" | "--help" | "-h" => {
             println!("{USAGE}");
             Ok(true)

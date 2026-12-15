@@ -15,7 +15,7 @@ import type { Theme } from './theme/types';
  * itself), so a change to what the engine answers (`paint-engine.golden.json`) or to this shape bumps it, and a server solves its colours
  * again when they are next read.
  */
-export const PALETTE_ENGINE = '2';
+export const PALETTE_ENGINE = '3';
 
 /** The scope variables a scheme of a palette carries, in the order the engine writes them (no `--color-*` aliases, which the DOM does not read). */
 export const PALETTE_VARS = [

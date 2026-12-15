@@ -1,8 +1,16 @@
 /** @jest-environment jsdom */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { STYLESHEET } from '../styles.generated';
 import {
   $r,
   $signal,
   Button,
+  ButtonGroup,
+  Group,
+  Item,
+  Menu,
+  m$size,
   Icon,
   m$shape,
   m$style,
@@ -234,7 +242,7 @@ test("a control in the title's place takes its own press: the strip lets the poi
   // The rule that gives the pointer back to the title's controls, and only to them.
   const rule = /\n(\.bl-top-toolbar-title\s+:is\([^)]*\))\s*\{\s*pointer-events: auto;/.exec(css);
   expect(rule).not.toBeNull();
-  const selector = rule![1].replace(/\s+/g, ' ');
+  const selector = rule![1]!.replace(/\s+/g, ' ');
   // A reel's toolbar: "For You" and "Following" in the title's place, each a tab with its own press (Mention's Clips).
   const forYou = m$onPress(m$role(Text('For You'), 'tab'), () => {});
   const following = m$onPress(m$role(Text('Following'), 'tab'), () => {});
@@ -421,4 +429,65 @@ test('a quiet Button standing alone in a floating toolbar is one of its neutral 
   // A bar's Button is not turned into an island: it keeps its own style (on the same glass base as every Button).
   expect(quiet.classList.contains('bl-button-subtle')).toBe(true);
   expect(quiet.classList.contains('bl-button-glass')).toBe(false);
+});
+
+test('a row owns one complete preset through groups, conditionals and menu triggers', () => {
+  const create = m$size(Button('Create'), 'sm');
+  const upload = m$size(Button('Upload'), 'compact');
+  const more = m$size(Button('More'), 'xl');
+  const group = m$size(ButtonGroup(Menu(more, Item('One'))), 'lg');
+  const bar = m$toolbar(
+    m$onBack(TopToolbar('Actions'), jest.fn()),
+    Group(create),
+    HStack(upload, group),
+  );
+  const trailing = bar.querySelector('.bl-top-toolbar-trailing')!;
+  expect([...trailing.querySelectorAll('.bl-button')]).toEqual([create, upload, more]);
+  expect(bar.querySelector('.bl-top-toolbar-leading .bl-top-toolbar-back')).not.toBeNull();
+
+  // jsdom has no layout. Verify the generated row preset is the actual regular button preset,
+  // including type, gap and insets, emitted after every individual button and group size.
+  const geometry = /\.bl-button-regular\{([^}]+)\}/.exec(STYLESHEET)![1]!;
+  const selector =
+    ':where(:is(.bl-top-toolbar:not([data-presentation="content"])>.bl-top-toolbar-row>:is(.bl-top-toolbar-leading,.bl-top-toolbar-trailing),.bl-bottom-toolbar[data-presentation="floating"])) .bl-button:where(:not(.bl-fab,.bl-tf-action))';
+  const index = STYLESHEET.indexOf(`${selector}{${geometry}}`);
+  expect(index).toBeGreaterThan(STYLESHEET.indexOf('.bl-button-xl{'));
+  const groupSelector =
+    ':where(.bl-button-group.bl-group-lg) .bl-button:where(:not(.bl-fab,.bl-tf-action))';
+  expect(STYLESHEET.indexOf(groupSelector)).toBeGreaterThan(0);
+  expect(index).toBeGreaterThan(STYLESHEET.indexOf(groupSelector));
+  const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+  expect(css).toContain(
+    '.bl-top-toolbar-leading, .bl-top-toolbar-trailing { display: flex; align-items: center; gap: var(--bl-toolbar-gap)',
+  );
+  expect(css).toContain(
+    '.bl-h:not(.bl-toolbar-group):has(> :is(.bl-button, .bl-button-group, .bl-menu-trigger)) { column-gap: var(--bl-toolbar-gap)',
+  );
+});
+
+test('a persistent search without a title owns its row and never borrows Back from another toolbar', async () => {
+  const search = Search($signal(''));
+  const header = m$search(m$onBack(TopToolbar(), null), search);
+  const side = m$topToolbar(ScrollView(Text('Widgets')), header);
+  const primary = m$topToolbar(ScrollView(), m$onBack(TopToolbar('Activity'), jest.fn()));
+  document.body.append(primary, side);
+  try {
+    await Promise.resolve();
+    expect(header.querySelector('.bl-top-toolbar-row > .bl-top-toolbar-search > .bl-tf')).toBe(
+      search,
+    );
+    expect(side.querySelector('.bl-top-toolbar-back')).toBeNull();
+    expect(primary.querySelector('.bl-top-toolbar-back')).not.toBeNull();
+    expect(header.hasAttribute('data-titled')).toBe(false);
+    expect(header.hasAttribute('data-empty')).toBe(false);
+    const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+    expect(css).toContain(':is(.bl-button:not(.bl-top-toolbar-back), .bl-top-toolbar-search)');
+    expect(css).toContain(
+      '--bl-top-toolbar-row: max(56px, calc(var(--bl-control-regular) + 24px))',
+    );
+    expect(css).toContain('.bl-top-toolbar-search .bl-tf { height: var(--bl-control-regular)');
+  } finally {
+    side.remove();
+    primary.remove();
+  }
 });

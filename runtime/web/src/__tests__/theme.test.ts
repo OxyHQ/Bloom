@@ -24,6 +24,7 @@ beforeEach(() => {
   document.head.innerHTML = '';
   document.body.innerHTML = '<div id="root"></div>';
   document.documentElement.removeAttribute('data-bloom-scope');
+  document.documentElement.removeAttribute('data-bloom-scheme');
   document.documentElement.removeAttribute('style');
 });
 
@@ -131,6 +132,90 @@ describe('a screen’s colour', () => {
     return { screen, host, panel, app };
   };
   const scope = (e: Element) => e.getAttribute('data-bloom-scope');
+  const scheme = (e: Element) => e.closest<HTMLElement>('[data-bloom-scheme]')?.dataset.bloomScheme;
+
+  it('shares a screen scheme with its panel, top and bottom chrome, but not adjacent panels', async () => {
+    const [mode, setMode] = api.$signal<string | undefined>('dark');
+    const list = api.m$colorScope(api.m$colorPreset(api.ScrollView(), 'mono'), mode);
+    const toolbar = api.TopToolbar('Watch');
+    const reply = api.Text('Reply');
+    const screen = api.m$bottomToolbar(api.m$topToolbar(list, toolbar), reply);
+    const panel = div('bl-card-panel', screen);
+    const other = div('bl-card-panel');
+    const app = api.m$colorScope(api.VStack(panel, other), 'light');
+    document.getElementById('root')!.append(app);
+    await settle();
+    expect(scheme(toolbar)).toBe('dark');
+    expect(scheme(reply)).toBe('dark');
+    expect(panel.style.colorScheme).toBe('dark');
+    expect(scheme(other)).toBe('light');
+    expect(document.documentElement.style.colorScheme).toBe('light');
+    expect(scope(panel)).toBe(scope(list));
+    setMode('light');
+    await settle();
+    expect(panel.style.colorScheme).toBe('light');
+    setMode(undefined);
+    await settle();
+    expect(panel.hasAttribute('data-bloom-scheme')).toBe(false);
+    expect(scope(panel)).toBe(scope(list));
+    expect(scheme(toolbar)).toBe('light');
+  });
+
+  it('keeps a panel’s own palette and restores its scheme on cover, reparent and removal', async () => {
+    const { coveredChanged } = require('../marks');
+    const toolbar = api.TopToolbar('Film');
+    const host = api.m$topToolbar(api.m$colorScope(api.ScrollView(), 'dark'), toolbar);
+    const panel = api.m$colorScope(
+      api.m$colorPreset(div('bl-deck-panel', host), 'orange'),
+      'light',
+    );
+    const other = div('bl-deck-panel');
+    document.body.append(panel, other);
+    const orange = scope(panel);
+    await settle();
+    expect(scope(panel)).toBe(orange);
+    expect(scheme(toolbar)).toBe('dark');
+    expect(scheme(other)).toBeUndefined();
+    host.setAttribute('data-bl-covered', '');
+    coveredChanged();
+    expect(scheme(panel)).toBe('light');
+    host.removeAttribute('data-bl-covered');
+    coveredChanged();
+    expect(scheme(panel)).toBe('dark');
+    other.append(host);
+    await settle();
+    expect(scheme(panel)).toBe('light');
+    expect(scope(panel)).toBe(orange);
+    expect(scheme(other)).toBe('dark');
+    host.remove();
+    await settle();
+    expect(scheme(other)).toBeUndefined();
+  });
+
+  it('limits a local content scheme to its own subtree and leaves toolbar controls local', async () => {
+    const item = api.m$colorScope(api.Text('Poster'), 'dark');
+    const bar = api.m$colorScope(api.TopToolbar('Media'), 'dark');
+    const host = api.m$topToolbar(api.VStack(item), bar);
+    const panel = api.m$colorScope(div('bl-card-panel', host), 'light');
+    document.body.append(panel);
+    await settle();
+    expect(scheme(item)).toBe('dark');
+    expect(scheme(host)).toBe('light');
+    expect(scheme(panel)).toBe('light');
+  });
+
+  it('shares the scheme with standalone chrome and surfaces opened from it', async () => {
+    const { mountSurface } = require('../overlay');
+    const toolbar = api.TopToolbar('Watch');
+    const host = api.m$topToolbar(api.m$colorScope(api.ScrollView(), 'dark'), toolbar);
+    document.body.append(host);
+    await settle();
+    const menu = div('menu');
+    mountSurface(menu, toolbar);
+    expect(scheme(menu)).toBe('dark');
+    expect(host.contains(menu)).toBe(true);
+    expect(document.documentElement.style.colorScheme).toBe('');
+  });
 
   it('is the whole shell’s outside a Deck: the page, and the app’s own root view that would hide it, give the sidebar the screen’s colour', async () => {
     const { screen, panel, app } = shell('bl-card-panel');

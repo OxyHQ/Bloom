@@ -153,23 +153,33 @@ class BottomToolbarInset internal constructor() {
 /** The app's bottom toolbar's live inset ([BottomToolbarInset]); outside a stack, none. */
 val LocalBottomToolbarInset = staticCompositionLocalOf { BottomToolbarInset() }
 
+/** A route can change its colours without asking the app's toolbar for a different mode. */
+internal data class ToolbarTheme(
+  val palette: BloomPalette,
+  val dark: Boolean,
+  val surface: androidx.compose.ui.graphics.Color,
+  val colors: Map<String, Long>,
+)
+
 /**
  * What a route's screen asks of the toolbar (its chromes claim it, [claim]): its mode, and whether it draws a bar of its own in the tabs'
  * place. A route may have several chromes, one inside another (an app's foot bar around each screen, `.bottomToolbar(AppFoot, …)`, and the
  * screen's own `.bottomToolbar(.reply(…))` inside it): their claims are merged, as SwiftUI's preference merges a screen's views, so one
  * chrome composed again never takes what another asked. The mode is the innermost claim's that declares one (the last chrome first
- * composed); a bar of its own is any claim's, and keeps the tabs only when every such bar does. A chrome that asks nothing claims nothing.
+ * composed); a bar of its own is any claim's, and keeps the tabs only when every such bar does. The innermost screen supplies the theme.
  */
 @Stable
 internal class ScreenToolbarRequest {
   /** One chrome's claim. */
-  private class Claim(val mode: BottomToolbarMode?, val ownBar: Boolean, val keepsTabs: Boolean)
+  private class Claim(val mode: BottomToolbarMode?, val ownBar: Boolean, val keepsTabs: Boolean, val theme: ToolbarTheme?)
 
   /** The claims by their chrome, in the order the chromes first claimed (outer first). */
   private val claims = mutableStateListOf<Pair<Any, Claim>>()
 
   val mode: BottomToolbarMode?
     get() = claims.lastOrNull { it.second.mode != null }?.second?.mode
+  val theme: ToolbarTheme?
+    get() = claims.lastOrNull { it.second.theme != null }?.second?.theme
   val ownBar: Boolean
     get() = claims.any { it.second.ownBar }
   val keepsTabs: Boolean
@@ -178,11 +188,11 @@ internal class ScreenToolbarRequest {
   /** The search's close was pressed: the route's `.search` gives way to the mode under it until it asks for search again. */
   var searchClosed by mutableStateOf(false)
 
-  fun claim(by: Any, mode: BottomToolbarMode?, ownBar: Boolean, keepsTabs: Boolean) {
+  fun claim(by: Any, mode: BottomToolbarMode?, ownBar: Boolean, keepsTabs: Boolean, theme: ToolbarTheme? = null) {
     val at = claims.indexOfFirst { it.first === by }
     val held = if (at < 0) null else claims[at].second
-    if (held != null && held.mode === mode && held.ownBar == ownBar && held.keepsTabs == keepsTabs) return
-    val next = by to Claim(mode, ownBar, keepsTabs)
+    if (held != null && held.mode === mode && held.ownBar == ownBar && held.keepsTabs == keepsTabs && held.theme == theme) return
+    val next = by to Claim(mode, ownBar, keepsTabs, theme)
     if (at < 0) claims.add(next) else claims[at] = next
     if (this.mode?.kind != BottomToolbarKind.search && searchClosed) searchClosed = false
   }
@@ -323,8 +333,8 @@ internal fun ClaimBottomToolbar(mode: BottomToolbarMode?, ownBar: Boolean, keeps
   val request = LocalScreenToolbarRequest.current ?: return false
   val host = LocalBottomToolbarHost.current
   val owner = remember { Any() }
-  if (mode == null && !ownBar) return false
-  request.claim(owner, mode, ownBar, keepsTabs)
+  val theme = ToolbarTheme(BloomTheme.palette, LocalDark.current, Colors.surfaceFill, LocalThemeColors.current)
+  request.claim(owner, mode, ownBar, keepsTabs, theme)
   DisposableEffect(request, owner) { onDispose { request.release(owner) } }
   return ownBar && (request.hiddenByAnother(owner) || host.innerAsksNone())
 }

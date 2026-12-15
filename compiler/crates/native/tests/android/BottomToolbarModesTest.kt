@@ -34,10 +34,14 @@ import so.oxy.bloom.ui.BottomToolbarMode__hidden
 import so.oxy.bloom.ui.BottomToolbarMode__reply
 import so.oxy.bloom.ui.BottomToolbarMode__search
 import so.oxy.bloom.ui.BottomToolbarMode__tabs
+import so.oxy.bloom.ui.ClaimBottomToolbar
+import so.oxy.bloom.ui.Colors
 import so.oxy.bloom.ui.FloatingBottomBar
 import so.oxy.bloom.ui.HidesBottomToolbar
 import so.oxy.bloom.ui.Icons
 import so.oxy.bloom.ui.LocalBottomToolbarHost
+import so.oxy.bloom.ui.LocalDark
+import so.oxy.bloom.ui.LocalScreenToolbarRequest
 import so.oxy.bloom.ui.ScreenToolbarRequest
 import so.oxy.bloom.ui.ToolbarFront
 import so.oxy.bloom.ui.pageFoot
@@ -133,6 +137,38 @@ class BottomToolbarModesTest {
     mode = BottomToolbarMode__docked
     compose.waitForIdle()
     assertEquals(rest, px(inset))
+  }
+
+  @Test fun theIslandFollowsTheFrontScreensThemeEvenWithoutAMode() {
+    val host = BottomToolbarHost(stack = true)
+    var front by mutableStateOf(ToolbarFront("home", sheet = false))
+    host.front = { front }
+    val colors = mutableMapOf<String, androidx.compose.ui.graphics.Color>()
+    var dark = false
+    var surface = androidx.compose.ui.graphics.Color.Unspecified
+    show {
+      CompositionLocalProvider(LocalBottomToolbarHost provides host) {
+        for (page in listOf("home", "watch")) {
+          CompositionLocalProvider(LocalScreenToolbarRequest provides host.request(page)) {
+            BloomThemeProvider(dark = page == "watch") {
+              colors[page] = Colors.surfaceFill
+              ClaimBottomToolbar(null, ownBar = false, keepsTabs = false)
+            }
+          }
+        }
+        FloatingBottomBar(items, selected = 0, onSelect = {}, action = {
+          dark = LocalDark.current
+          surface = Colors.surfaceFill
+        })
+      }
+    }
+    for (page in listOf("home", "watch", "home")) {
+      front = ToolbarFront(page, sheet = false)
+      compose.waitForIdle()
+      assertEquals(page == "watch", dark)
+      assertEquals(colors[page], surface)
+      assertEquals(BottomToolbarKind.tabs, host.mode().kind)
+    }
   }
 
   /** A full-screen presentation hides the toolbar (its inset nothing once it has slid away) and gives it back as it closes. */

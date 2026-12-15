@@ -1,7 +1,7 @@
 // node chrome-stack.mjs <dist> : the top chrome stack (ADR 0020) in a browser, every combination: the toolbar alone; the toolbar and a strip pinned at its foot; the toolbar,
 // content above the strip and a composer under it; the strip folded and unfolded (Home's logo); at rest and scrolled; a pull the toolbar's own view draws; a sheet that holds
 // a screen. It reads what is drawn: the toolbar's fill (its ::after) and edge (its ::before), the strip's own fill, the stack's height (a row's scroll margin, the floating
-// pill's line), the content's place during a pull, and the grabber's place in the sheet's chrome. Filled exactly when scrolled content lies beneath; transparent at rest.
+// pill's line), the content's place during a pull, and the grabber's place in the sheet's chrome. Inset tabs share a tint with the toolbar. Scrolling fills both and folding restores the toolbar's edge.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,11 +59,17 @@ for (const [w, h] of [
       );
       const toolbar = screen?.querySelector(':scope > .bl-top-toolbar');
       const strip = screen?.querySelector('.bl-vlist-row[data-pinned] > [data-sticky="top"]');
-      const alpha = (c) => {
-        const m = /rgba?\(([^)]+)\)/.exec(c ?? '');
-        if (!m) return 0;
-        const parts = m[1].split(/[ ,/]+/).filter(Boolean);
-        return parts.length > 3 ? Number(parts[3]) : 1;
+      // A computed color-mix can serialize as color(srgb … / 0.65), rgb() or oklab().
+      // Read the browser's actual alpha, including the endpoints of the scroll animation.
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const alpha = (element, pseudo = null) => {
+        if (!element) return null;
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = getComputedStyle(element, pseudo).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
       };
       const box = (e) => {
         const r = e?.getBoundingClientRect();
@@ -82,13 +88,28 @@ for (const [w, h] of [
         probe.style.cssText = 'position:relative;height:0;top:var(--bl-chrome-stack)';
         viewport.append(probe);
       }
+      // The gradient stays underneath the fill to avoid a dip in coverage during docking.
+      // Measure the fill's painted alpha and the share of the scroll effect still visible through it.
+      const cover = getComputedStyle(toolbar, '::after');
+      const gradient = getComputedStyle(toolbar, '::before');
+      const coversEdge =
+        cover.content !== 'none' &&
+        cover.display !== 'none' &&
+        cover.visibility === 'visible' &&
+        Number(cover.zIndex) >= Number(gradient.zIndex) &&
+        cover.top === '0px' &&
+        cover.bottom === '0px';
+      const fill = coversEdge ? Number(cover.opacity) * alpha(toolbar, '::after') : 0;
+      const progress = Number(
+        getComputedStyle(toolbar).getPropertyValue('--bl-edge-progress') || 1,
+      );
+      const edge = gradient.backgroundImage === 'none' ? 0 : Number(gradient.opacity) * progress;
       return {
-        fill: Number(getComputedStyle(toolbar, '::after').opacity),
-        // The edge layer's opacity (what the stack has not filled) times its gradient's share (`--bl-edge-progress`: what the page's scroll has brought in).
-        edge:
-          Number(getComputedStyle(toolbar, '::before').opacity) *
-          Number(getComputedStyle(toolbar).getPropertyValue('--bl-edge-progress') || 1),
-        stripFill: strip ? alpha(getComputedStyle(strip).backgroundColor) : null,
+        fill,
+        edge: edge * (1 - fill),
+        progress,
+        stripFill: alpha(strip),
+        prefixFill: alpha(screen?.querySelector('[data-stack-prefix]')),
         live: strip?.hasAttribute('data-stack-live') ?? false,
         held: screen?.style.getPropertyValue('--bl-stack-pinned') ?? '',
         margin: probe ? parseFloat(getComputedStyle(probe).top) : null,
@@ -120,17 +141,19 @@ for (const [w, h] of [
   const state = (s) =>
     JSON.stringify({ ...s, toolbar: undefined, row: undefined, pill: undefined });
 
-  // The toolbar and the strip at its foot: transparent at rest, filled together once content lies beneath.
+  // At rest, one inset surface runs through the toolbar, any lead content and the live strip.
+  const grouped = (s) => near(s.fill, 0.65, 0.01) && near(s.stripFill, s.fill, 0.01);
+  // Content scrolling underneath fills both layers.
   await go('go-tabs');
   let s = await scrollTo(0);
   check(
-    `${tag} toolbar + tabs, at rest: the toolbar is transparent`,
-    s.fill < 0.05 && s.edge < 0.05,
+    `${tag} toolbar + tabs, at rest: shared tint with no scroll edge`,
+    grouped(s) && s.edge < 0.05,
     state(s),
   );
   check(
-    `${tag} toolbar + tabs, at rest: the strip is transparent and live`,
-    s.stripFill === 0 && s.live,
+    `${tag} toolbar + tabs, at rest: the strip is live at the toolbar's foot`,
+    s.live && near(s.strip?.top, s.toolbar.bottom),
     state(s),
   );
   check(
@@ -243,15 +266,15 @@ for (const [w, h] of [
   await go('go-content');
   s = await scrollTo(0);
   check(
-    `${tag} toolbar + content + tabs, at rest: transparent`,
-    s.fill < 0.05 && s.edge < 0.05 && s.stripFill === 0,
+    `${tag} toolbar + content + tabs, at rest: one surface through the content`,
+    grouped(s) && s.edge < 0.05 && near(s.prefixFill, s.fill, 0.01),
     state(s),
   );
   const under = s.strip.top - s.toolbar.bottom;
   s = await scrollTo(Math.max(30, under - 40));
   check(
     `${tag} toolbar + content + tabs, the content under the toolbar: its edge, the strip not held yet`,
-    s.fill < 0.05 && s.edge > 0.95 && s.stripFill === 0,
+    grouped(s) && s.progress > 0.95 && near(s.edge, 0.35, 0.01) && s.strip.top > s.toolbar.bottom,
     state(s),
   );
   s = await scrollTo(under + 400);

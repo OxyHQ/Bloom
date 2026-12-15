@@ -1,12 +1,12 @@
 // The reorder gesture of Bloom's lists on the DOM: the one a Deck's grip (`DeckHandle`) runs, and what any list whose items change places uses to
 // show it (`SortableChipRow`). Android's is `ui/Reorder.kt`.
 //
-// - **A drag** (`dragToReorder`): the item follows the pointer along the list's axis while the others make way, each once, as its centre passes
-//   theirs (150 ms); near the edge of the window the page scrolls. Letting go lands the item in its slot, and only then is the new order handed to
+// - **A drag** (`dragToReorder`): the item follows the pointer along the list's axis while the others make way, each once, as it crosses a
+//   slot (150 ms); near the edge of the window the page scrolls only while dragging. Letting go lands the item in its slot, and only then is the new order handed to
 //   the list (`commit`), once. Escape, a lost pointer or a resized window put everything back and commit nothing.
 // - **A key** (`moveToReorder`): the order is committed at once, and the items that changed places glide from where they were to where they are.
 // - **A change of order** (`glideAfter`): what the two above end with, and what a list that commits an order its own way uses: each item that moved
-//   is drawn where it was, then glides to its new place. The first and the last places are read once each, never while a gesture runs.
+//   is drawn where it was, then glides to its new place. The first and the last places are read once each.
 //
 // Nothing is laid out by script: the items stay where the list's layout puts them, moved only by a transform for as long as the gesture shows them
 // somewhere else, and the order itself is the state's, which draws the list again in it (its rows are moved in place, `core.ts`' `moveRow`, so
@@ -24,7 +24,7 @@ export const prefersReducedMotion = (): boolean =>
 
 /** A list that can be reordered: its items in order along `axis`, and where a new order goes. */
 export interface ReorderList {
-  /** The element that holds the items: it is `data-reordering` while a gesture runs (the sheet turns its items' transitions off). */
+  /** The element that holds the items: it is `data-reordering` while a gesture runs. */
   readonly host: HTMLElement;
   readonly axis: 'x' | 'y';
   /** The items a gesture can move, in their order. */
@@ -50,7 +50,7 @@ const translate = (axis: 'x' | 'y', d: number): string =>
 
 /**
  * Where the item at `from`, carried `offset` along the axis, would land, and how far each of the others moves to make way for it: the slot is the
- * one whose centre is nearest the item's own, and the items between its place and that slot move by its size and the gap after it, towards its
+ * one that needs the least travel to settle there. The items between its place and that slot move by its size and the gap after it, towards its
  * place. The dragged item's own shift is `offset`; `landing` is the distance from its place to its slot.
  */
 export function reorderPreview(
@@ -60,14 +60,18 @@ export function reorderPreview(
 ): { target: number; shifts: number[]; landing: number } {
   const own = spans[from];
   if (!own) return { target: from, shifts: spans.map(() => 0), landing: 0 };
-  const centre = own.start + own.size / 2 + offset;
+  // A wide column moving over a narrow one travels the narrow column's width plus the gap, not
+  // the distance between their original centres. Work in physical coordinates in either direction.
   let target = from;
-  let distance = Number.POSITIVE_INFINITY;
-  spans.forEach((s, i) => {
-    const d = Math.abs(s.start + s.size / 2 - centre);
-    if (d < distance) {
-      distance = d;
+  let landing = 0;
+  spans.forEach((slot, i) => {
+    const shift =
+      slot.start > own.start
+        ? slot.start + slot.size - (own.start + own.size)
+        : slot.start - own.start;
+    if (Math.abs(shift - offset) < Math.abs(landing - offset)) {
       target = i;
+      landing = shift;
     }
   });
   // The room the item takes: its size and the gap to its neighbour (the gap is the same between every two items).
@@ -80,13 +84,9 @@ export function reorderPreview(
   const room = own.size + Math.max(0, gap);
   const shifts = spans.map((_, i) => {
     if (i === from) return offset;
-    if (from < target && i > from && i <= target) return -room;
-    if (from > target && i >= target && i < from) return room;
-    return 0;
+    if (i < Math.min(from, target) || i > Math.max(from, target)) return 0;
+    return -Math.sign(landing) * room;
   });
-  const slot = spans[target]!;
-  const landing =
-    target > from ? slot.start + slot.size - (own.start + own.size) : slot.start - own.start;
   return { target, shifts, landing };
 }
 
@@ -123,18 +123,24 @@ export function glideAfter(
 
 /** Moves `item` to place `to` of the list at once (a key), its neighbours gliding into their new places. */
 export function moveToReorder(list: ReorderList, item: HTMLElement, to: number): boolean {
+  if (carrying.has(list.host)) return false;
   const items = list.items();
   const from = items.indexOf(item);
   const next = Math.min(items.length - 1, Math.max(0, to));
   if (from < 0 || next === from) return false;
-  // The list's own transitions stay off until the new order is styled (an item that becomes the first, and loses its start margin, does not slide).
+  // An item that becomes the first and loses its start margin should move only with its neighbours.
   list.host.setAttribute('data-reordering', '');
   glideAfter(list, () => list.commit(item, next));
   requestAnimationFrame(() =>
-    requestAnimationFrame(() => list.host.removeAttribute('data-reordering')),
+    requestAnimationFrame(() => {
+      if (!carrying.has(list.host)) list.host.removeAttribute('data-reordering');
+    }),
   );
   return true;
 }
+
+/** A second handle in the same row cannot take over while a drag is landing. */
+const carrying = new WeakSet<HTMLElement>();
 
 /** The element that scrolls the page. */
 const pageScroller = (): Element => document.scrollingElement ?? document.documentElement;
@@ -152,7 +158,15 @@ export function dragToReorder(
 ): boolean {
   const items = list.items();
   const from = items.indexOf(item);
-  if (down.button !== 0 || !down.isPrimary || from < 0 || items.length < 2) return false;
+  if (
+    down.button !== 0 ||
+    !down.isPrimary ||
+    from < 0 ||
+    items.length < 2 ||
+    carrying.has(list.host)
+  )
+    return false;
+  carrying.add(list.host);
   down.preventDefault();
   try {
     handle.setPointerCapture(down.pointerId);
@@ -169,23 +183,49 @@ export function dragToReorder(
   const startScroll = scrolled();
   const reduced = prefersReducedMotion();
   let last = start;
-  let target = from;
   let frame = 0;
-  let landingAnimation: Animation | undefined;
   let finished = false;
-
+  const destinations = new Map<HTMLElement, number>();
+  const glides = new Map<HTMLElement, { motion: Animation; origin: number }>();
   host.setAttribute('data-reordering', '');
   item.setAttribute('data-reorder-dragging', '');
-  for (const i of items)
-    i.style.transition = i === item || reduced ? 'none' : `transform ${REORDER_MS}ms ease`;
 
+  // Animate the translation alone. Overwriting transition on every column also ended any
+  // flex-basis or max-width transition that was in flight as the grip was pressed.
+  const shift = (element: HTMLElement, distance: number, glide: boolean) => {
+    // CSS serialises fractional lengths at a different precision. Compare the actual
+    // destinations instead; an unchanged slot must never restart a neighbour's motion.
+    const previous = destinations.get(element) ?? 0;
+    if (distance === previous) return;
+    destinations.set(element, distance);
+    const playing = glides.get(element);
+    let origin = previous;
+    if (playing) {
+      const progress = playing.motion.effect?.getComputedTiming().progress ?? 0;
+      origin = playing.origin + (previous - playing.origin) * progress;
+      playing.motion.cancel();
+      glides.delete(element);
+    }
+    const to = translate(axis, distance);
+    element.style.transform = to;
+    if (!glide || reduced || typeof element.animate !== 'function') return;
+    const motion = element.animate(
+      [{ transform: translate(axis, origin) || 'none' }, { transform: to || 'none' }],
+      {
+        duration: REORDER_MS,
+        easing: EASING,
+      },
+    );
+    glides.set(element, { motion, origin });
+    const clear = () => {
+      if (glides.get(element)?.motion === motion) glides.delete(element);
+    };
+    void motion.finished.then(clear, clear);
+  };
+  const preview = () => reorderPreview(spans, from, last - start + (scrolled() - startScroll));
   const show = () => {
-    const preview = reorderPreview(spans, from, last - start + (scrolled() - startScroll));
-    target = preview.target;
-    items.forEach((i, n) => {
-      i.style.transform = translate(axis, preview.shifts[n]!);
-    });
-    return preview;
+    const { shifts } = preview();
+    items.forEach((i, n) => shift(i, shifts[n]!, i !== item));
   };
   // Near the window's edge the page scrolls, and the item stays under the pointer.
   const follow = () => {
@@ -208,19 +248,16 @@ export function dragToReorder(
     }
     frame = requestAnimationFrame(follow);
   };
-  frame = requestAnimationFrame(follow);
 
-  /** The items as the list lays them out again: no transform, their own transitions back two frames later (after the new order is styled). */
+  /** The state owns layout again in the same rendering turn as the transforms come off. */
   const release = () => {
-    cancelAnimationFrame(frame);
-    landingAnimation?.cancel();
-    for (const i of items) {
-      i.style.transform = '';
-      i.style.transition = '';
-    }
+    carrying.delete(host);
+    for (const i of items) i.style.transform = '';
     item.removeAttribute('data-reorder-dragging');
     requestAnimationFrame(() =>
-      requestAnimationFrame(() => host.removeAttribute('data-reordering')),
+      requestAnimationFrame(() => {
+        if (!carrying.has(host)) host.removeAttribute('data-reordering');
+      }),
     );
   };
   const detach = () => {
@@ -236,38 +273,38 @@ export function dragToReorder(
     if (finished) return;
     finished = true;
     detach();
-    if (!commit || target === from) {
-      release();
-      onEnd?.(false);
-      return;
-    }
-    // It lands in its slot; then the order is the state's, drawn in the same frame the transforms come off.
-    const { landing } = show();
+    // Stop the page on release, before choosing the final slot. Otherwise the edge loop keeps
+    // scrolling and changing the target for the whole time the item takes to land.
+    cancelAnimationFrame(frame);
+    const { target, landing, shifts } = preview();
+    const moved = commit && target !== from;
+    items.forEach((i, n) => shift(i, moved ? (i === item ? landing : shifts[n]!) : 0, true));
     const done = () => {
-      list.commit(item, target);
-      release();
-      onEnd?.(true);
+      const current = list.items();
+      const valid =
+        moved && current.length === items.length && items.every((i, n) => i === current[n]);
+      try {
+        if (valid) list.commit(item, target);
+      } finally {
+        release();
+        onEnd?.(valid);
+      }
     };
-    const offset = last - start + (scrolled() - startScroll);
-    if (reduced || typeof item.animate !== 'function' || Math.abs(landing - offset) < 0.5)
-      return done();
-    item.style.transform = translate(axis, landing);
-    landingAnimation = item.animate(
-      [
-        { transform: translate(axis, offset) || 'none' },
-        { transform: translate(axis, landing) || 'none' },
-      ],
-      { duration: REORDER_MS, easing: EASING },
-    );
-    landingAnimation.finished.then(done, done);
+    // Even an item dropped exactly in its slot can have neighbours still making way.
+    if (glides.size === 0) done();
+    else
+      void Promise.allSettled([...glides.values()].map(({ motion }) => motion.finished)).then(done);
   };
   const move = (event: PointerEvent) => {
     if (event.pointerId !== down.pointerId) return;
     last = client(event);
+    if (!frame && last !== start) frame = requestAnimationFrame(follow);
     show();
   };
   const up = (event: PointerEvent) => {
-    if (event.pointerId === down.pointerId) end(true);
+    if (event.pointerId !== down.pointerId) return;
+    last = client(event);
+    end(true);
   };
   const cancel = () => end(false);
   const escape = (event: KeyboardEvent) => {

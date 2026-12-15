@@ -124,6 +124,7 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
     shell.dataset.collapsed = String(collapsed);
     // A flat shell's page is the window's colour (`nodes.css`, `.bl-chat-shell[data-plain]`), the same in every state of the drawer.
     shell.toggleAttribute('data-plain', !!options.plain);
+    pane.classList.toggle('bl-surface', !options.plain);
     // What is the app's to say: the docked page and rail (from 768). The compact window's drawer takes no number: it is drawn the same in every app (`nodes.css`).
     if ('paneGap' in options)
       shell.style.setProperty('--bl-chat-pane-gap', `${points(options.paneGap)}px`);

@@ -271,7 +271,7 @@ fun HStack(
     return
   }
   val modifier = modifier.hoverWash(hoverHighlight)
-  val gap = horizontalSpacing ?: spacing
+  val gap = if (LocalToolbarActions.current) ChromeMetrics.topToolbarGap else horizontalSpacing ?: spacing
   val lines = verticalSpacing ?: spacing
   val across = when (alignment) {
     VAlign.top, VAlign.start, VAlign.stretch -> Alignment.Top
@@ -967,13 +967,15 @@ private fun <T : Identifiable> LazyVirtualList(
     }
   }
   // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
-  val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
+  val listDensity = androidx.compose.ui.platform.LocalDensity.current
+  val offset = remember(state, listDensity) { listScrollOffset(state, listDensity) }
   // A scroller of the screen's top chrome stack (ADR 0020): the first one shown is the screen's page. Its pinned rows join the stack as they are
   // composed (below), each where it is in the list's flow; the stack derives the toolbar's fill, edge and dock from them. The lazy list's
   // offsets start at its content's start, the top toolbar's foot.
   val source = rememberStackSource(offset)
   // The screen's large title (`.titleDisplay(.large)`) is the list's first item while the list is the screen's page.
   val screenStack = LocalChromeStack.current
+  val groupSurface = Colors.surfaceFill
   val largeTitle = if (screenStack?.speaks(source) == true) screenStack.largeTitle else null
   titled[0] = largeTitle != null
   // A keyboard-navigable row not composed yet is scrolled to ([KeyboardRow]): its place among the lazy list's items, after the title and the header.
@@ -988,7 +990,6 @@ private fun <T : Identifiable> LazyVirtualList(
   RecomposeProbe.hit("VirtualList")
   // The list's ends keep clear of the chrome. The foot is read when the list is measured (not while composing), so a bottom toolbar that
   // grows or rides the keyboard moves the list's end without recomposing its rows.
-  val listDensity = androidx.compose.ui.platform.LocalDensity.current
   val chromePadding = remember(chrome, listDensity, headerContent == null) {
     ChromePadding(if (headerContent == null) chrome.top - chrome.underlay else chrome.top, chrome, listDensity)
   }
@@ -1026,6 +1027,11 @@ private fun <T : Identifiable> LazyVirtualList(
               layout(placeable.width, placeable.height - by) { placeable.place(0, -by) }
             },
           ) { headerContent() }
+        } else if (sticky.firstOrNull() == 0 && screenStack?.edge == StackEdge.inset) {
+          // A leading tray and the first visible pin share the toolbar's surface.
+          Box(Modifier.fillMaxWidth().drawBehind {
+            if (screenStack.state(this).live >= 0) drawRect(groupSurface, alpha = 0.65f)
+          }) { headerContent() }
         } else {
           headerContent()
         }
@@ -1075,14 +1081,13 @@ private fun <T : Identifiable> LazyVirtualList(
             )
           }
           JoinStack(source, member, content = false)
-          val surface = LocalBacking.current ?: Colors.page
           Box(
             Modifier.zIndex(PINNED_ROW_LAYER).graphicsLayer {
               val info = state.layoutInfo
               val offset = info.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: 0
               translationY = (-offset).coerceIn(0, info.beforeContentPadding).toFloat()
             }.pinnedOverContent(LocalContentBackdrop.current, pin).drawBehind {
-              drawRect(surface, alpha = screenStack.pinFill(source, member, this))
+              drawRect(groupSurface, alpha = screenStack.pinFill(source, member, this))
             },
           ) { CompositionLocalProvider(LocalPinnedRow provides pin, LocalStackPin provides member) { row(VirtualListRow(item, at.toLong())) } }
         }
@@ -2162,6 +2167,14 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
   }
 }
 
+/** A toolbar owns the rung of its buttons. A group takes one size even through a child view. */
+@Composable @androidx.compose.ui.UiComposable
+private fun resolvedButtonSize(size: ButtonSize): ButtonSize = when {
+  LocalTopToolbarControls.current -> ButtonSize.regular
+  LocalButtonGroup.current || LocalSeparatedButtonGroup.current -> inheritedButtonSize
+  else -> size
+}
+
 /** `Button("Save") { … }`: a label's button. */
 @Composable @androidx.compose.ui.UiComposable
 fun Button(
@@ -2195,7 +2208,7 @@ fun Button(
   // `.popOnActivate()`: its content pops as a press turns the toggle on (the like's pop).
   popOnActivate: Boolean = false,
 ) {
-  val (font, rungWeight) = buttonType(size)
+  val (font, rungWeight) = buttonType(resolvedButtonSize(size))
   Button(
     content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight ?: rungWeight))) },
     onPress, size, style, tint, loading = loading, pressed = pressed, selected = selected, fullWidth = fullWidth, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
@@ -2302,7 +2315,11 @@ fun Button(
     pressedOn = false
   }
   @Suppress("NAME_SHADOWING")
-  val modifier = if (fullWidth) modifier.fillMaxWidth() else modifier
+  val size = resolvedButtonSize(size)
+  val ownsHeight = LocalTopToolbarControls.current || LocalButtonGroup.current || LocalSeparatedButtonGroup.current
+  val requested = if (fullWidth) modifier.fillMaxWidth() else modifier
+  @Suppress("NAME_SHADOWING")
+  val modifier = if (ownsHeight) Modifier.height(chromeControl).then(requested) else requested
   // A label-only button lets the menu own the hit target and its accessibility action; on a TV it is the menu's control itself, the
   // focus stop that opens it (`Menu`).
   val trigger = LocalTriggerPress.current
@@ -2359,7 +2376,7 @@ fun Button(
   // 24, 32, 36, 44, 56; each side's padding plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
   // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
   val (rung, sidePad) = buttonRung(size)
-  val h = height ?: rung
+  val h = if (ownsHeight) chromeControl else height ?: rung
   // One base (ADR 0015's one Button, the owner's rule of 2026-12-13): every style but plain is the toolbar's glass, its light rim the
   // hairline; the style and tint choose only the glass's tint and the label's ink (the web's `.bl-button.bl-glass`, iOS's `bloomButtonBase`).
   // The radius follows the box the button is given (a capsule: half the smaller side), not the rung's height: a `.frame(width: 56, height:
@@ -2433,14 +2450,16 @@ fun Button(
         (if (loading) Modifier.alpha(0f) else Modifier).then(if (popOnActivate) Modifier.togglePop({ pop.value }, color) else Modifier),
         contentAlignment = Alignment.Center,
       ) {
-        if (iconOnly) {
-          CompositionLocalProvider(LocalForeground provides color, LocalIconSize provides iconButtonGlyph(size)) { content() }
-        } else if (bare) {
-          CompositionLocalProvider(LocalForeground provides color, LocalButtonGap provides 4.dp) { content() }
-        } else if (weight != null) {
-          CompositionLocalProvider(LocalForeground provides color, LocalLabelType provides (buttonType(size).first to weight)) { content() }
-        } else {
-          CompositionLocalProvider(LocalForeground provides color) { content() }
+        CompositionLocalProvider(LocalToolbarActions provides false, LocalForeground provides color) {
+          if (iconOnly) {
+            CompositionLocalProvider(LocalIconSize provides iconButtonGlyph(size)) { content() }
+          } else if (bare) {
+            CompositionLocalProvider(LocalButtonGap provides 4.dp) { content() }
+          } else if (weight != null) {
+            CompositionLocalProvider(LocalLabelType provides (buttonType(size).first to weight)) { content() }
+          } else {
+            content()
+          }
         }
       }
       // The spinner at the size's glyph (14, 18, 20, 20, 24; an icon-only button's own table), as the DOM's `.bl-loading`.
@@ -2566,7 +2585,7 @@ fun GroupedSection(
   val fill = when (style) {
     GroupedSectionStyle.filled -> Colors.surface
     GroupedSectionStyle.plain -> Colors.card
-    null -> if (parent == Colors.background) Colors.card else surfaceFillOn(parent)
+    null -> containerFillOn(parent)
   }
   val shape = RoundedCornerShape(28.dp)
   Column(modifier.fillMaxWidth().padding(bottom = 16.dp)) {
@@ -2580,10 +2599,11 @@ fun GroupedSection(
         ),
       )
     }
-    val rows = GroupedRowsStyle(separator, parent, Colors.border.copy(alpha = Colors.border.alpha * 0.3f))
+    val line = mixColors(fill, Colors.foreground, if (LocalDark.current) 0.2f else 0.14f)
+    val rows = GroupedRowsStyle(separator, parent, line)
     androidx.compose.runtime.CompositionLocalProvider(LocalGroupedRows provides rows) {
       GroupedRows(rows, Modifier.fillMaxWidth().bloomMaterial(shape, fill).clip(shape)) {
-        content()
+        SurfaceContent(fill, content)
         if (footerLabel != null && onFooterAction != null) {
           Button(
             footerLabel,
@@ -3173,9 +3193,19 @@ fun LinearGradient(
  * How much of an `EdgeScrim`'s colour survives down its ramp, 17 stops from its solid edge:
  * smoothstep, as Bloom's `EdgeScrim.tsx` draws it (`SCRIM_STOPS`, rounded to 4 places).
  */
-private val ScrimStops: List<Pair<Float, Float>> = List(17) { i ->
+private fun scrimStops(toolbar: Boolean) = List(17) { i ->
   val t = i / 16f
-  t to (kotlin.math.round((1f - t * t * (3f - 2f * t)) * 1e4f) / 1e4f)
+  // Hold the surface under a toolbar's title, then ease out to its foot. Other scrims keep their symmetric smoothstep.
+  val u = if (toolbar) t * t * t else t
+  t to (kotlin.math.round((1f - u * u * (3f - 2f * u)) * 1e4f) / 1e4f)
+}
+
+private val ScrimStops = scrimStops(toolbar = false)
+private val ToolbarScrimStops = scrimStops(toolbar = true)
+
+@Composable @androidx.compose.ui.UiComposable
+internal fun ToolbarEdgeScrim(color: Color, modifier: Modifier) {
+  GradientScrim(Edge.top, color, modifier, ToolbarScrimStops)
 }
 
 /**
@@ -3187,9 +3217,14 @@ private val ScrimStops: List<Pair<Float, Float>> = List(17) { i ->
  */
 @Composable @androidx.compose.ui.UiComposable
 fun EdgeScrim(edge: Edge = Edge.top, color: Color = Colors.surfaceFill, modifier: Modifier = Modifier) {
+  GradientScrim(edge, color, modifier, ScrimStops)
+}
+
+@Composable @androidx.compose.ui.UiComposable
+private fun GradientScrim(edge: Edge, color: Color, modifier: Modifier, profile: List<Pair<Float, Float>>) {
   val bottom = edge == Edge.bottom
-  val stops = remember(color, bottom) {
-    val drawn = ScrimStops.map { (at, alpha) ->
+  val stops = remember(color, bottom, profile) {
+    val drawn = profile.map { (at, alpha) ->
       (if (bottom) 1f - at else at) to color.copy(alpha = color.alpha * alpha)
     }
     (if (bottom) drawn.reversed() else drawn).toTypedArray()

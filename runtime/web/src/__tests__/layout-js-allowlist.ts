@@ -28,9 +28,9 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
   },
   'app-nodes.ts': {
     scroll: 3,
-    resize: 1,
+    resize: 2,
     read: 15,
-    why: 'a row of chips that drags to scroll (gesture); the tabs indicator glides between measured tabs (its stretch keyframes need both boxes); the suggestion deck snaps on its scroller and reports the card in front (data); a context menu opens where the press was',
+    why: 'a strip offers a grab only while it overflows, including after media loads or a panel changes width (CSS cannot query scrollability on every host); the tabs indicator glides between measured tabs (its stretch keyframes need both boxes); the suggestion deck snaps on its scroller and reports the card in front (data); a context menu opens where the press was',
   },
   'bottom-bar.ts': {
     scroll: 2,
@@ -69,6 +69,11 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
   'deck.ts': {
     read: 16,
     why: 'panels are resized and reordered by dragging (gesture): the drag reads the panel and rows it moves',
+  },
+  'dialog-size.ts': {
+    resize: 1,
+    read: 2,
+    why: 'CSS cannot interpolate two intrinsic heights when both computed heights stay auto. Observe the content and sample the panel before interrupting a transition and after applying the viewport limit.',
   },
   'display.ts': {
     resize: 1,
@@ -177,19 +182,18 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     why: 'a shared element flies between two measured boxes, its picture from one fit to the other, read once per move (View Transitions cannot carry a playing video between screens)',
   },
   'sheet-detents.ts': {
-    resize: 1,
+    scroll: 1,
+    resize: 2,
     read: 4,
-    why: "a sheet's detents are fractions of the visual viewport less the keyboard (no CSS unit for it in every browser)",
+    why: "a sheet's detents use the visual viewport less the keyboard, which resizes or pans the viewport in sheets and bottom dialogs (no CSS unit for it in every browser)",
   },
   'sheet-drag.ts': {
     read: 6,
     why: 'a sheet is dragged to dismiss (gesture), its inner scroller first',
   },
   'sheet.ts': {
-    scroll: 1,
-    resize: 1,
     read: 1,
-    why: "the keyboard's height from the visual viewport (no CSS unit for it in every browser)",
+    why: 'a press through a clear sheet is forwarded only when the views on its path have no painted background',
   },
   'slider.ts': { read: 3, why: 'a slider maps the pointer to a value (data)' },
   'sortable-chip-row.ts': { read: 2, why: 'drag to reorder chips (gesture)' },

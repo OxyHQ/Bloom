@@ -174,12 +174,38 @@ final class ChromeStackTests: XCTestCase {
     stack.addScroll(behind)
     let front = BloomChromeScroll()
     stack.addScroll(front)
-    front.scrolled(to: 10, pulls: false)
+    front.scrolled(to: 36, pulls: false)
     XCTAssertEqual(stack.state.edge, 0.5)
     front.scrolled(to: 400, pulls: false)
     XCTAssertEqual(stack.state.edge, 1)
     stack.remove(front)
     XCTAssertEqual(stack.state.edge, 0)
+  }
+
+  func testTheToolbarKeepsItsRampAndCoversTheTitleWhileDocking() {
+    let stack = stack()
+    let scroll = BloomChromeScroll()
+    stack.addScroll(scroll)
+    for points in [0.0, 18, 36, 54, 72, 144, 36, 0] {
+      scroll.scrolled(to: points, pulls: false)
+      let progress = min(1, points / 72)
+      let stops = BloomTopToolbarScrim.toolbarStops(height: 60, edge: stack.state.edge, fill: stack.state.fill)
+      XCTAssertEqual(stops[1].location, 12 / 60, accuracy: 0.0001)
+      XCTAssertEqual(stops[7].location, 0.5, accuracy: 0.0001)
+      XCTAssertEqual(stops[7].opacity, 0.992 * progress, accuracy: 0.001)
+      XCTAssertEqual(stops.last?.opacity, 0)
+    }
+    scroll.scrolled(to: 100, pulls: false)
+    let member = strip(in: stack, under: 0)
+    for under in 0...12 {
+      member.followed(at: 80 + 38 - Double(under))
+      let state = stack.state
+      let stops = BloomTopToolbarScrim.toolbarStops(height: 60, edge: state.edge, fill: state.fill)
+      XCTAssertEqual(stops.first?.opacity, 1)
+      XCTAssertEqual(stops.last?.opacity, state.fill)
+      XCTAssertGreaterThan(stops[7].opacity, 0.99)
+    }
+    XCTAssertEqual(BloomTopToolbarScrim.stops(hold: 0)[8].opacity, 0.5)
   }
 
   /// A pull the app draws (`onPull`): the native bounce moves the content down, the strip with it, and the stretch is part of the foot, so

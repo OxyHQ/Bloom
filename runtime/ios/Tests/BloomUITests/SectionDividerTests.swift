@@ -6,7 +6,7 @@ import Testing
 @MainActor @Suite struct SectionDividerTests {
   @Test func separatorsOnlyPaintBetweenRowsAndFollowReadingDirection() throws {
     let palette = BloomPalette(scheme: .light) { role in
-      role == "borderLight" ? BloomRGBA(red: 1, green: 0, blue: 0) : BloomRGBA(red: 1, green: 1, blue: 1)
+      role == Tokens.Color.foreground.themeKey ? BloomRGBA(red: 1, green: 0, blue: 0) : BloomRGBA(red: 1, green: 1, blue: 1)
     }
     func pixels(_ mode: Tokens.GroupedSeparator, _ direction: LayoutDirection) throws -> (Int, [UInt8]) {
       let section = GroupedSection {

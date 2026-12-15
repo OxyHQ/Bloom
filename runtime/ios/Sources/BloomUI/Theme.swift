@@ -14,6 +14,16 @@ public struct BloomRGBA: Sendable, Hashable {
   }
   public var color: SwiftUI.Color { SwiftUI.Color(red: red, green: green, blue: blue, opacity: alpha) }
 
+  var luminance: Double {
+    func lin(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+    return 0.2126 * lin(red) + 0.7152 * lin(green) + 0.0722 * lin(blue)
+  }
+
+  func contrast(with other: BloomRGBA) -> Double {
+    let (a, b) = (luminance, other.luminance)
+    return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+  }
+
   /// `self` mixed toward `b` by `amount` (0…1) in sRGB as CSS's `color-mix(in srgb, …)` does:
   /// each channel weighted by its alpha, so a see-through colour does not drag the mix to black.
   public func blended(with b: BloomRGBA, by amount: Double) -> BloomRGBA {
@@ -38,6 +48,7 @@ public struct BloomRGBA: Sendable, Hashable {
 /// provider above, a key draws magenta, visibly, rather than a colour copied by hand.
 public struct BloomPalette: Sendable {
   public var scheme: SwiftUI.ColorScheme
+  private(set) var backing: BloomRGBA?
   private let lookup: @Sendable (String) -> BloomRGBA?
 
   public init(scheme: SwiftUI.ColorScheme, lookup: @escaping @Sendable (String) -> BloomRGBA?) {
@@ -49,7 +60,36 @@ public struct BloomPalette: Sendable {
 
   /// The theme colour `key`.
   public func rgba(_ key: String) -> BloomRGBA {
-    lookup(key) ?? BloomRGBA(red: 1, green: 0, blue: 1)
+    if key == "surfaceFill" { return backing ?? rgba("page") }
+    if key == "page" { return lookup(key) ?? rgba("background") }
+    if key == "raisedFill" {
+      guard let backing else { return rgba("card") }
+      let amount = scheme == .dark ? 0.1 : 0.07
+      let ink = rgba("text")
+      let step = backing.mixed(with: ink, amount)
+      return step.contrast(with: ink) >= 4.5 ? step : backing.mixed(with: rgba("background"), 2 * amount)
+    }
+    return lookup(key) ?? BloomRGBA(red: 1, green: 0, blue: 1)
+  }
+
+  /// A surface publishes its actual backing. Keep the palette's quiet ink wherever it is legible.
+  func onSurface(_ fill: BloomRGBA?) -> Self {
+    guard let fill else { return self }
+    var result = self
+    var overrides: [String: BloomRGBA] = [:]
+    for (role, floor) in [("textSecondary", 7.0), ("textTertiary", 4.5)] {
+      guard rgba(role).contrast(with: fill) < 4.5 else { continue }
+      var low = 0.0, high = 1.0
+      let ink = rgba("text")
+      for _ in 0..<12 {
+        let mid = (high + low) / 2
+        if fill.mixed(with: ink, mid).contrast(with: fill) >= floor { high = mid } else { low = mid }
+      }
+      overrides[role] = fill.mixed(with: ink, min(high + 1 / 255, 1))
+    }
+    result = overriding(overrides)
+    result.backing = fill
+    return result
   }
 
   /// A role's colour (`Tokens.Color.muted` is `textSecondary`).
@@ -72,7 +112,9 @@ public struct BloomPalette: Sendable {
 
   public func overriding(_ colors: [String: BloomRGBA]) -> Self {
     guard !colors.isEmpty else { return self }
-    return BloomPalette(scheme: scheme) { colors[$0] ?? self.lookup($0) }
+    var result = BloomPalette(scheme: scheme) { colors[$0] ?? self.lookup($0) }
+    result.backing = backing
+    return result
   }
 
 }

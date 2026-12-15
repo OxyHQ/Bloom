@@ -1,0 +1,107 @@
+/// Logical turns keep the direction across the seam, including a two-picture loop.
+/// Only adjacent turns need a view, and only the current one before measuring.
+public func carouselTurns(_ turn: Int, count: Int, width: Double) -> [Int] {
+  if count <= 0 { return [] }
+  if count == 1 || width <= 0.0 { return [turn] }
+  return [turn - 1, turn, turn + 1]
+}
+
+/// Both planes use the same logical turn and keep each title keyed to its own art.
+/// The image can drift by 5% within its overscan. The caption travels farther.
+public func parallaxTravel(_ distance: Int, width: Double, caption: Bool) -> Double {
+  Double(distance) * (caption ? min(width * 0.18, 180.0) : width * 0.05)
+}
+
+/// A caption plane for a ParallaxCarousel. Its siblings (actions, page controls)
+/// stay still. Fade the old caption out early and the new one in late so the two
+/// remain legible even when their logos have very different shapes.
+public struct ParallaxCaption: View {
+  public let ids: [String]
+  public let turn: Int
+  public let item: (Int) -> View
+  @State private var width = 0.0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public var body: some View {
+    ZStack {
+      for slot in carouselTurns(turn, count: ids.count, width: width) {
+        let i = carouselPosition(slot, index: 0, count: ids.count)
+        let active = slot == turn
+        let fade: Animation = active ? .timingCurve(0.65, 0.0, 0.55, 1.0, duration: reduceMotion ? 0.0 : 600.0) : .timingCurve(0.2, 0.0, 0.2, 1.0, duration: reduceMotion ? 0.0 : 230.0)
+        ZStack {
+          item(i)
+          .offset(x: parallaxTravel(slot - turn, width: width, caption: true))
+          .animation(.timingCurve(0.4, 0.0, 0.2, 1.0, duration: reduceMotion ? 0.0 : 600.0), turn)
+        }
+        .frame(width: .full)
+        .opacity(active ? .opaque : .transparent)
+        .animation(fade, turn)
+        .allowsHitTesting(active)
+        .accessibilityHidden(!active)
+        .id("\(slot):\(ids[i])")
+      }
+    }
+    .alignment(.bottomLeading)
+    .frame(width: .full)
+    .onLayout { e in width = e.nativeEvent.layout.width }
+  }
+}
+
+/// A full-bleed carousel. Dissolve the pictures while both move within the frame.
+/// One outer clip keeps a moving join between adjacent pictures out of the art.
+public struct ParallaxCarousel: View {
+  public let ids: [String]
+  @Binding public var turn: Int
+  /// Milliseconds between turns. Manual turns start a fresh interval.
+  public var autoplay: Double? = none
+  public var paused: Bool = false
+  public let item: (Int) -> View
+
+  @State private var width = 0.0
+  @State private var visible = false
+  @State private var focused = true
+  @State private var foreground = AppLifecycle.isForeground
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func playing() -> Bool {
+    (autoplay ?? 0.0) >= 1.0 && ids.count > 1 && visible && focused && foreground && !paused && !reduceMotion
+  }
+
+  public var body: some View {
+    let timing: Animation = .timingCurve(0.4, 0.0, 0.2, 1.0, duration: reduceMotion ? 0.0 : 600.0)
+    ZStack {
+      for slot in carouselTurns(turn, count: ids.count, width: width) {
+        let i = carouselPosition(slot, index: 0, count: ids.count)
+        ZStack {
+          item(i)
+            .frame(width: .full, height: .full)
+            .scale("110")
+        }
+        .frame(width: .full, height: .full)
+        .offset(x: parallaxTravel(slot - turn, width: width, caption: false))
+        .opacity(slot == turn ? .opaque : .transparent)
+        .animation(timing, turn)
+        .allowsHitTesting(slot == turn)
+        .accessibilityHidden(slot != turn)
+        .id("\(slot):\(ids[i])")
+      }
+    }
+    .frame(width: .full, height: .full)
+    .clipped()
+    .onLayout { e in width = e.nativeEvent.layout.width }
+    .onVisible(0.35) { seen in visible = seen }
+    .task {
+      foreground = AppLifecycle.isForeground
+      let stop = AppLifecycle.onChange { front in foreground = front }
+      defer { stop() }
+      await Task.cancellation
+    }
+    .task(id: "\(turn):\(playing()):\(autoplay ?? 0.0):\(ids.joined(separator: "|"))") {
+      guard playing(), let interval = autoplay else { return }
+      do { try await sleep(for: .milliseconds(Int(interval))) } catch { return }
+      if !Task.isCancelled && playing() && AppLifecycle.isForeground { turn += 1 }
+    }
+    .onScreenFocus { focused = true }
+    .onScreenBlur { focused = false }
+  }
+}

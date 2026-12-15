@@ -393,21 +393,21 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   /// What each tab's page scrolls, by its index (ScrollToTop.swift): the tab pressed again takes its page back to the top first.
   @State private var scrolls = BloomScrollPages()
 
-  public init(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], destinations: [R] = [], @ViewBuilder destination: @escaping (R) -> Destination) {
+  public init(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], destinations: [R] = [], @ViewBuilder destination: @escaping (R) -> Destination) {
     self.root = root
     self.tabs = tabs
-    self.sheets = sheets
+    self.sheets = sheets + related
     self.destinations = destinations
     self.action = nil
     self.destination = destination
   }
 
   /// With `action:`, the bar's primary action beside the tabs (Bloom's `FAB`), folding with the island as the page scrolls.
-  public init<Action: View>(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], destinations: [R] = [], action: Action?,
+  public init<Action: View>(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], destinations: [R] = [], action: Action?,
                             @ViewBuilder destination: @escaping (R) -> Destination) {
     self.root = root
     self.tabs = tabs
-    self.sheets = sheets
+    self.sheets = sheets + related
     self.destinations = destinations
     self.action = action.map { AnyView($0) }
     self.destination = destination

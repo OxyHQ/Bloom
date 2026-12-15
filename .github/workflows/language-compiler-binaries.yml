@@ -18,8 +18,8 @@ name: Language compiler binaries
 #
 # Otherwise (2026-12-01, owner-approved, to keep its five runners per run out of
 # the org's shared hosted line on every pull request push):
-# - a pull request runs it only when it changes the compiler's Rust crates
-#   (compiler/crates/) or this workflow;
+# - a pull request runs it when it changes the compiler crates, SDK packaging,
+#   source package manifests or this workflow;
 # - a push to main that touches the compiler (the crates, its JS, the DOM
 #   runtime it embeds, or this workflow) runs it on the merged tree.
 # It does not run in the merge queue (2026-12-02). It is not a required check,
@@ -38,6 +38,16 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, closed]
     paths:
       - compiler/crates/**
+      - compiler/scripts/*prebuilt*
+      - compiler/scripts/pack-compiler.mjs
+      - compiler/scripts/compiler-package.mjs
+      - compiler/scripts/verify-sdk.mjs
+      - compiler/js/bloomc.js
+      - compiler/package.json
+      - compiler/npm/**
+      - compiler/compatibility.json
+      - ui/Package.bloom
+      - ui/social/Package.bloom
       - .github/workflows/language-compiler-binaries.yml
   push:
     branches: [main]
@@ -235,6 +245,9 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: compiler/package.json
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packed
@@ -262,3 +275,12 @@ jobs:
           rm -rf "node_modules/@oxy.so/bloom-language-compiler-${{ matrix.platform }}"
           node verify-prebuilt.cjs "$fixtures" --wasi
           npx --no-install bloomc check ../compiler/test/bloom
+      - name: Install the SDK with Bun and build an app from its packaged sources and runtimes
+        run: |
+          export PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -i cargo | paste -sd ':' -)"
+          ! command -v cargo
+          ! command -v rustc
+          mkdir sdk && cd sdk
+          node ../compiler/scripts/verify-sdk.mjs "${{ matrix.platform }}" \
+            ../packed/oxy.so-bloom-language-compiler-[0-9]*.tgz \
+            ../packed/oxy.so-bloom-language-compiler-${{ matrix.platform }}-[0-9]*.tgz

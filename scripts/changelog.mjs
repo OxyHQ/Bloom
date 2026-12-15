@@ -260,6 +260,53 @@ export function releaseSection(release, beside = []) {
   return lines.join('\n');
 }
 
+// The CLI embeds the DOM runtime even when only the compiler's npm version moves. Keep
+// compatibility notes before deleting fragments, including web-only releases made between
+// two CLI releases. An unclassified historical fragment always calls for human review.
+function recordCompatibility(root, planned, releases) {
+  const compiler = '@oxy.so/bloom-language-compiler';
+  const web = '@oxy.so/bloom-language';
+  const directory = changelogPackages(root).get(compiler);
+  if (!directory) return;
+  const sdk = releases.find((entry) => entry.name === compiler);
+  const runtime = releases.find((entry) => entry.name === web);
+  if (!sdk && !runtime) return;
+  const path = join(root, directory, 'compatibility.json');
+  const history = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : { releases: {} };
+  const note = ({ file, package: name, existing, body, optIn, approved }) => ({
+    file,
+    package: name,
+    existing,
+    body,
+    optIn,
+    approved,
+  });
+  const notes = (entry) =>
+    (entry?.fragments ?? []).filter((fragment) => fragment.existing !== 'unchanged').map(note);
+  const webNotes = notes(planned.find((entry) => entry.name === web));
+  // Some web fragments may have shipped inside the previous CLI but still await their
+  // standalone web package release. Only an edit or a new fragment goes into this one.
+  const included = new Set((history.included ?? []).map((entry) => JSON.stringify(entry)));
+  const additions = [
+    ...(history.pending ?? []),
+    ...webNotes.filter((entry) => !included.has(JSON.stringify(entry))),
+  ];
+  delete history.included;
+  delete history.pending;
+  if (sdk) {
+    const entries = [...notes(sdk), ...additions];
+    history.releases[sdk.version] = {
+      previous: sdk.last ?? null,
+      changes: entries.filter((entry) => entry.existing === 'changed'),
+      unclassified: entries.filter((entry) => entry.existing === undefined).length,
+    };
+    if (!runtime && webNotes.length) history.included = webNotes;
+  } else if (additions.length) {
+    history.pending = additions;
+  }
+  writeFileSync(path, `${JSON.stringify(history, null, 2)}\n`);
+}
+
 /**
  * Writes each package's release section under its package.json version and deletes its fragments:
  * every package with fragments, or only those in `only` (a release of one package while others'
@@ -290,6 +337,7 @@ export function release(root, only = []) {
       );
   }
   if (errors.length) return { releases, errors };
+  recordCompatibility(root, planned.releases, releases);
   const bloom = releases.find((entry) => entry.dir === '.');
   for (const entry of releases) {
     const path = join(root, entry.dir, CHANGELOG);

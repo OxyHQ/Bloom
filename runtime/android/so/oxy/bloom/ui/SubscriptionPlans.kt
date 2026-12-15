@@ -69,6 +69,7 @@ class SubscriptionPlan(
   val priceDescription: String? = null,
   val benefits: List<SubscriptionBenefit> = emptyList(),
   val disabled: Boolean = false,
+  val heroTitle: (@Composable () -> Unit)? = null,
 )
 
 /** A button the body draws: the purchase action, or the more-benefits link. */
@@ -133,24 +134,37 @@ fun SubscriptionPlans(
       Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
       verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
-      // The hero: the name with the chosen plan's label, its subtitle and its price.
+      // A mark leaves the typographic emphasis to the amount, with the period on its own line.
+      val branded = chosen?.heroTitle != null
+      val heroTop = when {
+        heroBackground == null -> 0.dp
+        branded -> 56.dp
+        else -> 96.dp
+      }
       Column(
-        Modifier.fillMaxWidth().padding(top = if (heroBackground != null) 96.dp else 0.dp),
+        Modifier.fillMaxWidth().padding(top = heroTop),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(if (branded) 20.dp else 10.dp),
       ) {
-        val title = if (chosen == null) {
-          listOf(TextRun(productName))
+        if (chosen?.heroTitle != null) {
+          Box(Modifier.clearAndSetSemantics {
+            heading()
+            contentDescription = "$productName ${chosen.label}"
+          }) { chosen.heroTitle() }
         } else {
-          listOf(TextRun("$productName "), TextRun(chosen.label, color = Colors.primary))
+          val title = if (chosen == null) {
+            listOf(TextRun(productName))
+          } else {
+            listOf(TextRun("$productName "), TextRun(chosen.label, color = Colors.primary))
+          }
+          Text(
+            title,
+            font = Font.display4,
+            weight = FontWeight.SemiBold,
+            textAlign = TextAlignment.center,
+            modifier = Modifier.semantics { heading() },
+          )
         }
-        Text(
-          title,
-          font = Font.display4,
-          weight = FontWeight.SemiBold,
-          textAlign = TextAlignment.center,
-          modifier = Modifier.semantics { heading() },
-        )
         chosen?.subtitle?.let {
           Text(it, font = Font.body.copy(fontFamily = display), textAlign = TextAlignment.center)
         }
@@ -232,13 +246,29 @@ private fun PlanPrice(plan: SubscriptionPlan) {
     val formatted = formatPlanAmount(amount, currency, plan.locale)
     val inter = Font.title2.copy(fontFamily = null)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Row(
-        Modifier.clearAndSetSemantics { contentDescription = listOfNotNull(formatted, plan.suffix).joinToString(" ") },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(formatted, font = inter, monospacedDigit = true)
-        plan.suffix?.let { Text(it, font = inter, monospacedDigit = true) }
+      val branded = plan.heroTitle != null
+      val reading = Modifier.clearAndSetSemantics {
+        contentDescription = listOfNotNull(formatted, plan.suffix).joinToString(" ")
+      }
+      val price: @Composable () -> Unit = {
+        Text(
+          formatted, font = if (branded) Font.display3 else inter, monospacedDigit = true,
+          weight = if (branded) FontWeight.SemiBold else FontWeight.Normal,
+          textAlign = TextAlignment.center,
+          contentTransition = if (Environment.accessibilityReduceMotion) null else ContentTransition.numeric,
+          contentTransitionValue = amount,
+        )
+      }
+      if (branded) {
+        Column(reading, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          price()
+          plan.suffix?.let { Text(it, font = Font.body, foreground = Colors.muted, textAlign = TextAlignment.center) }
+        }
+      } else {
+        Row(reading, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+          price()
+          plan.suffix?.let { Text(it, font = inter, monospacedDigit = true) }
+        }
       }
       plan.priceDescription?.let { Text(it, font = Font.body2, foreground = Colors.muted, textAlign = TextAlignment.center) }
     }

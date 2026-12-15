@@ -1,4 +1,5 @@
-import { TOP_EDGE_SCROLL } from './top-edge-scroll';
+/** An explicit title reveal stays quick even when the gradient takes longer. */
+const TITLE_REVEAL_SCROLL = 20;
 
 /**
  * A top toolbar over media (`TopToolbar(…).tone(.onImage)`, the original kit's `PageHeader tone="onImage"`): a video's page whose player runs under the
@@ -7,8 +8,7 @@ import { TOP_EDGE_SCROLL } from './top-edge-scroll';
  * ADR 0015), the edge is gone and a title that waits for the scroll (`.titleReveal(.onScroll)`) is not there. Once no video is under it (the
  * player has scrolled away) the edge and the title come back. They come and go on opacity, which the compositor plays.
  *
- * `.titleReveal(.onScroll)` on a toolbar that is not over media: the title arrives with the scroll, over the first `TOP_EDGE_SCROLL` px (the edge's own
- * range, `top-edge-scroll.ts`), on a scroll-driven animation; a browser without scroll timelines shows it from the start.
+ * `.titleReveal(.onScroll)` on a toolbar that is not over media: the title arrives with the scroll, over the first `TITLE_REVEAL_SCROLL` px, on a scroll-driven animation; a browser without scroll timelines shows it from the start.
  *
  * Kotlin draws the same (`TopToolbar(tone = TopToolbarTone.onImage)`, `Chrome.kt`).
  */
@@ -30,9 +30,9 @@ export function toolbarMediaRules(): string {
     `${OVER}[data-title-reveal="onScroll"] .bl-top-toolbar-title *{pointer-events:none}`,
     `@media (prefers-reduced-motion:no-preference){${MEDIA} .bl-top-toolbar-title,${MEDIA}::before,${MEDIA}::after{transition:opacity ${TOOLBAR_MEDIA_DURATION}ms ease-out}}`,
     // A title that waits for the scroll, on a toolbar that is not over media.
-    `@supports (animation-timeline: scroll()) and (animation-range: 0px ${TOP_EDGE_SCROLL}px){`,
+    `@supports (animation-timeline: scroll()) and (animation-range: 0px ${TITLE_REVEAL_SCROLL}px){`,
     '@keyframes bl-title-in{from{opacity:0}to{opacity:1}}',
-    `.bl-top-toolbar[data-title-reveal="onScroll"]:not([data-tone="onImage"]) .bl-top-toolbar-title{animation:bl-title-in linear both;animation-timeline:scroll(nearest block);animation-range:0px ${TOP_EDGE_SCROLL}px}`,
+    `.bl-top-toolbar[data-title-reveal="onScroll"]:not([data-tone="onImage"]) .bl-top-toolbar-title{animation:bl-title-in linear both;animation-timeline:scroll(nearest block);animation-range:0px ${TITLE_REVEAL_SCROLL}px}`,
     '}',
     '',
   ].join('\n');

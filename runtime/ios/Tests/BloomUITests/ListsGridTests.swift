@@ -148,6 +148,7 @@ import Bloom
   @Test func buttonGroupMetrics() {
     #expect(BloomButtonGroupMetrics.buttonSize(.md) == .regular)
     #expect(BloomButtonGroupMetrics.height(.md) == 44)
+    #expect(BloomButtonGroupMetrics.separatedGap == 8)
     #expect(BloomButtonGroupMetrics.height(.sm) == 32)
     #expect(BloomButtonGroupMetrics.dividerOpacity(dark: false) == 0.14)
   }

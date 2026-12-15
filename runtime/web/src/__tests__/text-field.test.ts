@@ -5,6 +5,8 @@
 // `search/Search.tsx`) and react-native-web's `TextInput`: the input's attributes, its value and
 // keys, the reveal eye, the clear button, and the words and geometry generated from Bloom.
 // Bloom's text-field palette reaches its web font loader, whose font files jest cannot load.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   Search,
   SecureField,
@@ -309,6 +311,12 @@ describe("Search: Bloom's Search on the DOM", () => {
       }),
     );
     const clear = search.querySelector('.bl-tf-clear') as HTMLButtonElement;
+    // A positioned glass plate samples earlier non-positioned glyphs. The clear action gets a
+    // stacking context after the plate so it stays sharp, with no app-defined layering.
+    const plate = search.querySelector('.bl-tf-paint.bl-glass')!;
+    expect(plate.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8');
+    expect(css).toMatch(/\.bl-tf-clear\s*\{[^}]*isolation:\s*isolate/);
     expect(clear.style.display).toBe('none');
     expect(clear.getAttribute('aria-label')).toBe(TEXT_FIELD_WORDS.clearQuery);
     expect(clear.getAttribute('data-testid')).toBe('searchTextInputClearBtn');
