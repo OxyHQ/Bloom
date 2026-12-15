@@ -19,16 +19,49 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public struct Plans: View {
+nonisolated struct Plan {
+  let id: String
+  let label: String
+  var heroTitle: (any View)?
+
+  init(id: String, label: String, heroTitle: (any View)? = nil) {
+    self.id = id
+    self.label = label
+    self.heroTitle = heroTitle
+  }
+}
+
+public struct Plans<HeroTitle: View, HeroBackground: View>: View {
   @State private var plan = "pro"
   let settingsName: String
+  let heroTitle: HeroTitle?
+  let heroBackground: HeroBackground?
 
-  public var body: some View {
-    SubscriptionPlans($plan, .with { o1 in o1.productName = "Oxy One"; o1.plans = []; o1.terms = AnyView(Text("Cancel anytime in \(settingsName).")); o1.footer = AnyView(Text("Thanks")) })
+  func chosen() -> Plan {
+    return Plan(id: "pro", label: "Pro", heroTitle: heroTitle)
   }
 
-  public init(settingsName: String) {
+  public var body: some View {
+    SubscriptionPlans($plan, .with { o1 in o1.productName = "Oxy One"; o1.heroBackground = (heroBackground).map { AnyView($0) }; o1.plans = [chosen()]; o1.terms = AnyView(Text("Cancel anytime in \(settingsName).")); o1.footer = AnyView(Text("Thanks")) })
+  }
+
+  public init(settingsName: String, @ViewBuilder heroTitle: () -> HeroTitle? = { Optional<EmptyView>.none }, @ViewBuilder heroBackground: () -> HeroBackground? = { Optional<EmptyView>.none }) {
+    self.heroTitle = heroTitle()
+    self.heroBackground = heroBackground()
     self.settingsName = settingsName
+  }
+}
+
+public struct PlanExamples: View {
+
+  public var body: some View {
+    Group {
+      Plans(settingsName: "Settings", heroTitle: { Text("Pro") }, heroBackground: { Text("Artwork") })
+      Plans(settingsName: "Settings")
+    }
+  }
+
+  public init() {
   }
 }
 
