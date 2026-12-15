@@ -40,6 +40,14 @@ import kotlin.math.min
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.overscroll
+import androidx.compose.foundation.OverscrollEffect
+import androidx.compose.foundation.rememberOverscrollEffect
+import androidx.compose.foundation.withoutVisualEffect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -402,6 +410,53 @@ internal fun ContentGlassHost(source: ScreenBackdrop?, modifier: Modifier) {
       canvas.restoreToCount(saved)
     },
   )
+}
+
+/**
+ * Android stretches pixels after layout, so a host outside a scroll cannot follow by reading coordinates.
+ * Record this viewport without its glass, then draw both under one platform effect. The scroller feeds
+ * the effect events only. Fixed chrome, pinned insets and sibling scrollers keep their own coordinates.
+ */
+@Composable @androidx.compose.ui.UiComposable
+internal fun ScrollGlassViewport(
+  modifier: Modifier,
+  enabled: Boolean = true,
+  content: @Composable (Modifier, OverscrollEffect?) -> Unit,
+) {
+  val effect = if (enabled) rememberOverscrollEffect() else null
+  val source = LocalContentBackdrop.current
+  val view = LocalView.current
+  if (effect == null || source == null || source.view !== view) {
+    content(modifier, effect)
+    return
+  }
+  val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+  val backdrop = remember(layer, source, view) { ScreenBackdrop(layer, source.background, view) }
+  val events = remember(effect) { effect.withoutVisualEffect() }
+  Box(modifier.overscroll(effect), propagateMinConstraints = true) {
+    CompositionLocalProvider(LocalContentBackdrop provides backdrop) {
+      content(Modifier.recordScreenBackdrop(backdrop), events)
+    }
+    ContentGlassHost(backdrop, Modifier.matchParentSize())
+  }
+}
+
+/** LazyColumn takes its effect as a parameter instead of a modifier. */
+@Composable @androidx.compose.ui.UiComposable
+internal fun GlassLazyColumn(
+  modifier: Modifier,
+  state: LazyListState,
+  contentPadding: PaddingValues,
+  reverseLayout: Boolean,
+  content: LazyListScope.() -> Unit,
+) {
+  ScrollGlassViewport(modifier) { viewport, events ->
+    LazyColumn(
+      viewport, state, contentPadding, reverseLayout,
+      overscrollEffect = events,
+      content = content,
+    )
+  }
 }
 
 /**

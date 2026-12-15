@@ -103,3 +103,21 @@ fn a_dropped_recording_of_the_content_is_recorded_again() {
         "the content's draw reads them: {lens}"
     );
 }
+
+#[test]
+fn scrolling_glass_is_composited_inside_the_same_edge_effect_as_the_scrolling_content() {
+    let material = ui("Material.kt");
+    let viewport = function(&material, "internal fun ScrollGlassViewport(");
+    let effect = viewport.find("modifier.overscroll(effect)").expect("one visual stretch");
+    let content = viewport.find("content(Modifier.recordScreenBackdrop(backdrop), events)").unwrap();
+    let glass = viewport.find("ContentGlassHost(backdrop, Modifier.matchParentSize())").unwrap();
+    assert!(effect < content && content < glass);
+    assert!(viewport.contains("effect.withoutVisualEffect()"));
+    assert!(viewport.contains("LocalContentBackdrop provides backdrop"));
+    assert!(material.contains("overscrollEffect = events"));
+    let views = ui("Views.kt");
+    assert!(views.contains("viewport.horizontalScroll(state, events)"));
+    assert!(views.contains("viewport.pageViewport(page).verticalScroll(state, events)"));
+    assert!(views.contains("GlassLazyColumn("));
+    assert!(ui("Sheets.kt").contains("verticalScroll(rememberScrollState(), events)"));
+}

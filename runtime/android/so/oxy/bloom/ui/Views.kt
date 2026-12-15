@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -460,12 +459,14 @@ fun ScrollArea(
     androidx.compose.runtime.CompositionLocalProvider(
       androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (LocalRowBringIntoView.current ?: outer),
     ) {
-      Row(modifier.horizontalScroll(state).then(contentModifier), horizontalArrangement = Arrangement.spacedBy(spacing)) {
-        androidx.compose.runtime.CompositionLocalProvider(
-          androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outer,
-          LocalRowFocus provides row,
-        ) {
-          content()
+      ScrollGlassViewport(modifier) { viewport, events ->
+        Row(viewport.horizontalScroll(state, events).then(contentModifier), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+          androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outer,
+            LocalRowFocus provides row,
+          ) {
+            content()
+          }
         }
       }
     }
@@ -482,13 +483,15 @@ fun ScrollArea(
     androidx.compose.runtime.CompositionLocalProvider(
       androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides focusAnchorSpec(focusScrollAnchor, outer),
     ) {
-      Column(modifier.pageViewport(page).verticalScroll(state).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
-        androidx.compose.runtime.CompositionLocalProvider(
-          androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outer,
-          LocalPageViewport provides page,
-          LocalRowFocus provides null,
-          LocalScrollOffset provides offset,
-        ) { content() }
+      ScrollGlassViewport(modifier) { viewport, events ->
+        Column(viewport.pageViewport(page).verticalScroll(state, events).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
+          androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outer,
+            LocalPageViewport provides page,
+            LocalRowFocus provides null,
+            LocalScrollOffset provides offset,
+          ) { content() }
+        }
       }
     }
   }
@@ -637,29 +640,31 @@ fun ScrollView(
     // A Box's layout that measures the pinned view first: its height is written as it is measured, so the content's ends keep clear of it in the
     // same pass, from the first frame (a height told after layout reached them a frame late).
     androidx.compose.ui.layout.Layout(content = {
-      Column(Modifier.fillMaxSize().then(followEnd).pageViewport(page).verticalScroll(scrolled)) {
-        androidx.compose.foundation.layout.Spacer(
-          Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + chrome.topReservePx() + if (insetEdge == InsetEdge.top) room() else 0 },
-        )
-        // The screen's large title (`.titleDisplay(.large)`), its first row, when this scroll speaks for the screen.
-        LargeTitleRow(speaks)
-        // The box's height is the floor of the content's: the constraint says it, nothing is measured after the fact.
-        // On a TV, the sections it scrolls read its box ([PageViewport]); a row around the scroll is not theirs.
-        androidx.compose.runtime.CompositionLocalProvider(
-          androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outerFocusSpec,
-          LocalPageViewport provides page,
-          LocalRowFocus provides null,
-        ) {
-          Column(
-            Modifier.fillMaxWidth().then(if (contentGrows) Modifier.weight(1f, fill = true) else Modifier).then(contentModifier),
-            verticalArrangement = Arrangement.spacedBy(contentSpacing),
-            horizontalAlignment = across,
-            content = content,
+      ScrollGlassViewport(Modifier.fillMaxSize().then(followEnd)) { viewport, events ->
+        Column(viewport.pageViewport(page).verticalScroll(scrolled, events)) {
+          androidx.compose.foundation.layout.Spacer(
+            Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + chrome.topReservePx() + if (insetEdge == InsetEdge.top) room() else 0 },
+          )
+          // The screen's large title (`.titleDisplay(.large)`), its first row, when this scroll speaks for the screen.
+          LargeTitleRow(speaks)
+          // The box's height is the floor of the content's: the constraint says it, nothing is measured after the fact.
+          // On a TV, the sections it scrolls read its box ([PageViewport]); a row around the scroll is not theirs.
+          androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outerFocusSpec,
+            LocalPageViewport provides page,
+            LocalRowFocus provides null,
+          ) {
+            Column(
+              Modifier.fillMaxWidth().then(if (contentGrows) Modifier.weight(1f, fill = true) else Modifier).then(contentModifier),
+              verticalArrangement = Arrangement.spacedBy(contentSpacing),
+              horizontalAlignment = across,
+              content = content,
+            )
+          }
+          androidx.compose.foundation.layout.Spacer(
+            Modifier.heightFrom { chrome.footPx(this) + if (insetEdge == InsetEdge.bottom) room() else 0 },
           )
         }
-        androidx.compose.foundation.layout.Spacer(
-          Modifier.heightFrom { chrome.footPx(this) + if (insetEdge == InsetEdge.bottom) room() else 0 },
-        )
       }
       if (inset != null) {
         // Above the screen's chrome at the same edge: the bar the screen keeps there stays in front.
@@ -1031,7 +1036,7 @@ private fun <T : Identifiable> LazyVirtualList(
   }
   // The floating view hangs at the stack's line for this list ([StackState.line]): under its pinned row, under a row that is top content.
   FloatingOverList(floatingContent, state, source) {
-  LazyColumn(
+  GlassLazyColumn(
     modifier.fillMaxSize().then(prefetch?.viewportModifier() ?: Modifier),
     state = state,
     // Under an overlaid top toolbar the first content starts at the screen's top: the list's header item is
@@ -1049,7 +1054,7 @@ private fun <T : Identifiable> LazyVirtualList(
         row(VirtualListRow(item, (last - i).toLong()))
       }
       if (headerContent != null) item(key = LIST_HEADER, contentType = LIST_HEADER) { headerContent() }
-      return@LazyColumn
+      return@GlassLazyColumn
     }
     if (largeTitle != null) item(key = LIST_LARGE_TITLE, contentType = LIST_LARGE_TITLE) { largeTitle() }
     if (headerContent != null) {

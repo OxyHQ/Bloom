@@ -614,40 +614,45 @@ fun BloomSheet(
             Modifier.recordScreenBackdrop(cardSource).fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.fillMaxHeight() else Modifier)
           ) {
           if (grabber > 0.dp && !grabberSlot.taken) SheetGrabber(onPress = { close() }, slot = grabberSlot)
-          Column(
-            Modifier.fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.weight(1f) else Modifier.weight(1f, fill = false))
-              .then(if (detentMode) Modifier.footPadding { hiddenPx } else Modifier)
-              .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-              .footPadding(navigationPaddingPx).padding(padding),
-            verticalArrangement = Arrangement.spacedBy(gap),
-          ) {
-            CompositionLocalProvider(
-              LocalBacking provides cardBacking,
-              LocalSheetContent provides true,
-              LocalSheetPresented provides open,
-              LocalSheetDismiss provides { close() },
-              LocalSheetHostsScreen provides hostsScreen,
-              LocalSheetGrabber provides (if (grabber > 0.dp) grabberSlot else null),
-              LocalScreenEdge provides null,
-              LocalChromeInsets provides ChromeInsets(),
-              LocalPushedScreen provides false,
-              LocalBackHidden provides false,
-              LocalInnerTopToolbar provides null,
-              LocalScreenUnderlay provides null,
-              LocalChromeStack provides null,
-              LocalScreenBackdrop provides null,
-              LocalContentBackdrop provides cardSource,
-              // A screen in the sheet does not speak for the app's toolbar under it.
-              LocalScreenToolbarRequest provides null,
-              LocalOwnScreen provides null,
-              // The sheet sits below the status bar and above the navigation bar and the keyboard: a toolbar in it owes them nothing. A
-              // full-screen sheet is under them, and its content keeps clear of them itself.
-              LocalAppConsumedInsets provides (
-                if (fullScreen) WindowInsets(0, 0, 0, 0)
-                else WindowInsets.statusBars.union(WindowInsets.displayCutout).union(WindowInsets.navigationBars)
-              ),
-              content = content,
-            )
+          CompositionLocalProvider(LocalContentBackdrop provides cardSource) {
+            ScrollGlassViewport(
+              Modifier.fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.weight(1f) else Modifier.weight(1f, fill = false))
+                .then(if (detentMode) Modifier.footPadding { hiddenPx } else Modifier),
+              enabled = scrollable,
+            ) { viewport, events ->
+              Column(
+                viewport.then(if (scrollable) Modifier.verticalScroll(rememberScrollState(), events) else Modifier)
+                  .footPadding(navigationPaddingPx).padding(padding),
+                verticalArrangement = Arrangement.spacedBy(gap),
+              ) {
+                CompositionLocalProvider(
+                  LocalBacking provides cardBacking,
+                  LocalSheetContent provides true,
+                  LocalSheetPresented provides open,
+                  LocalSheetDismiss provides { close() },
+                  LocalSheetHostsScreen provides hostsScreen,
+                  LocalSheetGrabber provides (if (grabber > 0.dp) grabberSlot else null),
+                  LocalScreenEdge provides null,
+                  LocalChromeInsets provides ChromeInsets(),
+                  LocalPushedScreen provides false,
+                  LocalBackHidden provides false,
+                  LocalInnerTopToolbar provides null,
+                  LocalScreenUnderlay provides null,
+                  LocalChromeStack provides null,
+                  LocalScreenBackdrop provides null,
+                  // A screen in the sheet does not speak for the app's toolbar under it.
+                  LocalScreenToolbarRequest provides null,
+                  LocalOwnScreen provides null,
+                  // The sheet sits below the status bar and above the navigation bar and the keyboard: a toolbar in it owes them nothing. A
+                  // full-screen sheet is under them, and its content keeps clear of them itself.
+                  LocalAppConsumedInsets provides (
+                    if (fullScreen) WindowInsets(0, 0, 0, 0)
+                    else WindowInsets.statusBars.union(WindowInsets.displayCutout).union(WindowInsets.navigationBars)
+                  ),
+                  content = content,
+                )
+              }
+            }
           }
           }
           ContentGlassHost(cardSource, Modifier.matchParentSize())

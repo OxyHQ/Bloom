@@ -9,7 +9,8 @@ fn a_scroll_view_provides_its_own_offset_to_the_content() {
     let (_, local) = scroll
         .split_once("CompositionLocalProvider(LocalScrollOffset provides offset)")
         .expect("scroll-linked content reads the nearest scroll");
-    assert!(local.contains("verticalScroll(scrolled)"));
+    assert!(local.contains("ScrollGlassViewport(Modifier.fillMaxSize().then(followEnd))"));
+    assert!(local.contains("viewport.pageViewport(page).verticalScroll(scrolled, events)"));
     assert!(local.contains("content = content"));
     assert!(scroll.contains("val source = rememberStackSource(offset)"));
     assert!(scroll.contains("remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }"));

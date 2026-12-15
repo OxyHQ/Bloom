@@ -27,7 +27,7 @@ import { $v, context, onCleanup, type Value, callback } from './reactive';
 import { refusedLink } from './open-url';
 import { installSheetDrag } from './sheet-drag';
 import { observeSheetKeyboard } from './sheet-detents';
-import { observeDialogHeight } from './dialog-size';
+import { observeDialogSize } from './dialog-size';
 import {
   type DialogPlacement,
   type DialogPlacementMap,
@@ -1396,7 +1396,7 @@ export function dialogSurface(
     body.scrollTop = 0;
     closeToolbars();
     screensComing?.observe(inner, { childList: true, subtree: true });
-    if (!isSideSheet(placed)) stopSizing = observeDialogHeight(panel, inner);
+    if (!isSideSheet(placed)) stopSizing = observeDialogSize(panel, inner);
     focusOnOpen(panel, initial);
   };
   // A dismissal (the binding turned false): the layer closes, the card fades out, then
