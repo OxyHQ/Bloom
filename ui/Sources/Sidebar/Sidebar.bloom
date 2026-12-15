@@ -206,16 +206,9 @@ struct SidebarPanel: View {
               .frame(width: .full)
           }
           VStack(alignment: .leading, spacing: .none) {
-            VStack(alignment: .leading, spacing: .xs) {
-              for item in items {
-                if !item.secondary {
-                  SidebarItem(
-                    item: item, selected: item.id == selected, collapsed: collapsed, size: size, onPress: { press(item) }, square: square,
-                  )
-                  .id(item.id)
-                }
-              }
-            }
+            SidebarDestinations(
+              items: items, secondary: false, selected: selected, collapsed: collapsed, size: size, square: square, press: { item in press(item) },
+            )
               .padding(.horizontal, collapsed ? geometry.collapsedRowInset : geometry.expandedInset)
               .frame(width: .full)
             if let content, !collapsed { content() }
@@ -236,13 +229,9 @@ struct SidebarPanel: View {
         }
         // The secondary rows (`secondaryItems`: settings, the app's links), over the app's foot.
         if items.contains(where: { item in item.secondary }) {
-          VStack(alignment: .leading, spacing: .xs) {
-            for item in items {
-              if item.secondary {
-                SidebarItem(item: item, selected: item.id == selected, collapsed: collapsed, size: size, onPress: { press(item) }, square: square).id(item.id)
-              }
-            }
-          }
+          SidebarDestinations(
+            items: items, secondary: true, selected: selected, collapsed: collapsed, size: size, square: square, press: { item in press(item) },
+          )
             .padding(.horizontal, collapsed ? geometry.collapsedRowInset : 0.0)
             .frame(width: .full)
         }

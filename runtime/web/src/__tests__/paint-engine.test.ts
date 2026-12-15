@@ -259,8 +259,8 @@ describe('a palette solved where its colour is saved (`colorPalette`)', () => {
       .digest('hex')
       .slice(0, 16);
     expect({ engine: PALETTE_ENGINE, golden: digest }).toEqual({
-      engine: '2',
-      golden: 'b978e846737f3ded',
+      engine: '3',
+      golden: 'e3c53ff02bcaf94e',
     });
   });
 

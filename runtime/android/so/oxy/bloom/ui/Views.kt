@@ -271,7 +271,7 @@ fun HStack(
     return
   }
   val modifier = modifier.hoverWash(hoverHighlight)
-  val gap = horizontalSpacing ?: spacing
+  val gap = if (LocalToolbarActions.current) ChromeMetrics.topToolbarGap else horizontalSpacing ?: spacing
   val lines = verticalSpacing ?: spacing
   val across = when (alignment) {
     VAlign.top, VAlign.start, VAlign.stretch -> Alignment.Top
@@ -974,6 +974,7 @@ private fun <T : Identifiable> LazyVirtualList(
   val source = rememberStackSource(offset)
   // The screen's large title (`.titleDisplay(.large)`) is the list's first item while the list is the screen's page.
   val screenStack = LocalChromeStack.current
+  val groupSurface = surfaceFillOn(LocalBacking.current ?: Colors.page)
   val largeTitle = if (screenStack?.speaks(source) == true) screenStack.largeTitle else null
   titled[0] = largeTitle != null
   // A keyboard-navigable row not composed yet is scrolled to ([KeyboardRow]): its place among the lazy list's items, after the title and the header.
@@ -1026,6 +1027,11 @@ private fun <T : Identifiable> LazyVirtualList(
               layout(placeable.width, placeable.height - by) { placeable.place(0, -by) }
             },
           ) { headerContent() }
+        } else if (sticky.firstOrNull() == 0 && screenStack?.edge == StackEdge.inset) {
+          // A leading tray and the first visible pin share the toolbar's surface.
+          Box(Modifier.fillMaxWidth().drawBehind {
+            if (screenStack.state(this).live >= 0) drawRect(groupSurface, alpha = 0.65f)
+          }) { headerContent() }
         } else {
           headerContent()
         }
@@ -1075,7 +1081,7 @@ private fun <T : Identifiable> LazyVirtualList(
             )
           }
           JoinStack(source, member, content = false)
-          val surface = LocalBacking.current ?: Colors.page
+          val surface = if (screenStack == null) LocalBacking.current ?: Colors.page else groupSurface
           Box(
             Modifier.zIndex(PINNED_ROW_LAYER).graphicsLayer {
               val info = state.layoutInfo
@@ -2162,6 +2168,14 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
   }
 }
 
+/** A toolbar owns the rung of its buttons. A group takes one size even through a child view. */
+@Composable @androidx.compose.ui.UiComposable
+private fun resolvedButtonSize(size: ButtonSize): ButtonSize = when {
+  LocalTopToolbarControls.current -> ButtonSize.regular
+  LocalButtonGroup.current || LocalSeparatedButtonGroup.current -> inheritedButtonSize
+  else -> size
+}
+
 /** `Button("Save") { … }`: a label's button. */
 @Composable @androidx.compose.ui.UiComposable
 fun Button(
@@ -2195,7 +2209,7 @@ fun Button(
   // `.popOnActivate()`: its content pops as a press turns the toggle on (the like's pop).
   popOnActivate: Boolean = false,
 ) {
-  val (font, rungWeight) = buttonType(size)
+  val (font, rungWeight) = buttonType(resolvedButtonSize(size))
   Button(
     content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight ?: rungWeight))) },
     onPress, size, style, tint, loading = loading, pressed = pressed, selected = selected, fullWidth = fullWidth, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
@@ -2302,7 +2316,11 @@ fun Button(
     pressedOn = false
   }
   @Suppress("NAME_SHADOWING")
-  val modifier = if (fullWidth) modifier.fillMaxWidth() else modifier
+  val size = resolvedButtonSize(size)
+  val ownsHeight = LocalTopToolbarControls.current || LocalButtonGroup.current || LocalSeparatedButtonGroup.current
+  val requested = if (fullWidth) modifier.fillMaxWidth() else modifier
+  @Suppress("NAME_SHADOWING")
+  val modifier = if (ownsHeight) Modifier.height(chromeControl).then(requested) else requested
   // A label-only button lets the menu own the hit target and its accessibility action; on a TV it is the menu's control itself, the
   // focus stop that opens it (`Menu`).
   val trigger = LocalTriggerPress.current
@@ -2359,7 +2377,7 @@ fun Button(
   // 24, 32, 36, 44, 56; each side's padding plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
   // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
   val (rung, sidePad) = buttonRung(size)
-  val h = height ?: rung
+  val h = if (ownsHeight) chromeControl else height ?: rung
   // One base (ADR 0015's one Button, the owner's rule of 2026-12-13): every style but plain is the toolbar's glass, its light rim the
   // hairline; the style and tint choose only the glass's tint and the label's ink (the web's `.bl-button.bl-glass`, iOS's `bloomButtonBase`).
   // The radius follows the box the button is given (a capsule: half the smaller side), not the rung's height: a `.frame(width: 56, height:
@@ -2433,14 +2451,16 @@ fun Button(
         (if (loading) Modifier.alpha(0f) else Modifier).then(if (popOnActivate) Modifier.togglePop({ pop.value }, color) else Modifier),
         contentAlignment = Alignment.Center,
       ) {
-        if (iconOnly) {
-          CompositionLocalProvider(LocalForeground provides color, LocalIconSize provides iconButtonGlyph(size)) { content() }
-        } else if (bare) {
-          CompositionLocalProvider(LocalForeground provides color, LocalButtonGap provides 4.dp) { content() }
-        } else if (weight != null) {
-          CompositionLocalProvider(LocalForeground provides color, LocalLabelType provides (buttonType(size).first to weight)) { content() }
-        } else {
-          CompositionLocalProvider(LocalForeground provides color) { content() }
+        CompositionLocalProvider(LocalToolbarActions provides false, LocalForeground provides color) {
+          if (iconOnly) {
+            CompositionLocalProvider(LocalIconSize provides iconButtonGlyph(size)) { content() }
+          } else if (bare) {
+            CompositionLocalProvider(LocalButtonGap provides 4.dp) { content() }
+          } else if (weight != null) {
+            CompositionLocalProvider(LocalLabelType provides (buttonType(size).first to weight)) { content() }
+          } else {
+            content()
+          }
         }
       }
       // The spinner at the size's glyph (14, 18, 20, 20, 24; an icon-only button's own table), as the DOM's `.bl-loading`.
@@ -2566,7 +2586,7 @@ fun GroupedSection(
   val fill = when (style) {
     GroupedSectionStyle.filled -> Colors.surface
     GroupedSectionStyle.plain -> Colors.card
-    null -> if (parent == Colors.background) Colors.card else surfaceFillOn(parent)
+    null -> containerFillOn(parent)
   }
   val shape = RoundedCornerShape(28.dp)
   Column(modifier.fillMaxWidth().padding(bottom = 16.dp)) {
@@ -2580,10 +2600,11 @@ fun GroupedSection(
         ),
       )
     }
-    val rows = GroupedRowsStyle(separator, parent, Colors.border.copy(alpha = Colors.border.alpha * 0.3f))
+    val line = mixColors(fill, Colors.foreground, if (LocalDark.current) 0.2f else 0.14f)
+    val rows = GroupedRowsStyle(separator, parent, line)
     androidx.compose.runtime.CompositionLocalProvider(LocalGroupedRows provides rows) {
       GroupedRows(rows, Modifier.fillMaxWidth().bloomMaterial(shape, fill).clip(shape)) {
-        content()
+        SurfaceContent(fill, content)
         if (footerLabel != null && onFooterAction != null) {
           Button(
             footerLabel,

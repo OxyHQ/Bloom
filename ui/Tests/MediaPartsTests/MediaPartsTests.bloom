@@ -152,3 +152,12 @@ test("one item alone is as wide as the column until it would be taller than the 
   #expect(mediaSingleMaxWidth(1.5) == 675.0)
   #expect(mediaSingleMaxWidth(0.1) == MEDIA_MIN_WIDTH)
 }
+
+test("contained items in a strip keep the full frame at both normal and taller row heights") {
+  #expect(mediaStripWidth(16.0 / 9.0, fit: .contain) == MEDIA_STRIP_HEIGHT * (16.0 / 9.0))
+  #expect(mediaStripWidth(2.5, height: 264.0, fit: .contain) == 660.0)
+  #expect(mediaStripWidth(9.0 / 16.0, fit: .contain) == 135.0)
+  #expect(mediaStripWidth(0.25, fit: .contain) == 60.0)
+  #expect(mediaStripWidth(0.0, fit: .contain) == MEDIA_STRIP_HEIGHT)
+  #expect(mediaStripWidth(2.5, fit: .cover) == 320.0)
+}

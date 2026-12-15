@@ -28,10 +28,10 @@ export const EDGE_SCROLL_LINKED = `(animation-timeline: scroll()) and (animation
 
 /**
  * What the rules leave alone, as one list: the toolbars with an edge of their own (`always`, `none`, `soft` and `softToolbar` do not arrive with the scroll; one with no
- * `.scrollEdge` or `auto` does) and the ones that are opaque (`bar`, `navigation`) or the app's own view (`content`).
+ * `.scrollEdge` or `auto` does) and the app's own view (`content`).
  */
 const AUTO =
-  ':not([data-scroll-edge="always"],[data-scroll-edge="none"],[data-scroll-edge="soft"],[data-scroll-edge="softToolbar"],[data-presentation="bar"],[data-presentation="navigation"],[data-presentation="content"])';
+  ':not([data-scroll-edge="always"],[data-scroll-edge="none"],[data-scroll-edge="soft"],[data-scroll-edge="softToolbar"],[data-presentation="content"])';
 
 /** The screen of such a toolbar. */
 const SCREEN = `.bl-top-toolbar-screen:has(>.bl-top-toolbar${AUTO})`;
@@ -42,6 +42,8 @@ export function topEdgeScrollRules(): string {
     `@property ${EDGE_PROGRESS}{syntax:"<number>";inherits:false;initial-value:1}`,
     // The toolbar's edge is the number's share of its surface.
     `.bl-top-toolbar${AUTO}{--bl-edge-fade-alpha:var(${EDGE_PROGRESS},1)}`,
+    // At rest, inset titles keep a reading gradient. A hero starts clear.
+    `.bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"])>.bl-top-toolbar${AUTO}:not([data-tone="onImage"]){--bl-edge-fade-alpha:calc(0.65 + 0.35 * var(${EDGE_PROGRESS},1))}`,
     `@supports ${EDGE_SCROLL_LINKED}{`,
     `@keyframes bl-edge-in{from{${EDGE_PROGRESS}:0}to{${EDGE_PROGRESS}:1}}`,
     `${SCREEN}>.bl-top-toolbar{animation:bl-edge-in linear both;animation-timeline:scroll(nearest block);animation-range:0px ${TOP_EDGE_SCROLL}px}`,

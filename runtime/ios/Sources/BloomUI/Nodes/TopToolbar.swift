@@ -164,7 +164,7 @@ private struct NavigationTopToolbar: ViewModifier {
 
   private var stackEdge: BloomStackEdge {
     switch topToolbar.edge {
-    case .auto: .auto
+    case .auto: topToolbar.toolbarTone == .onImage ? .auto : .inset
     case .always: .always
     case .none: .none
     case .soft, .softToolbar: .soft

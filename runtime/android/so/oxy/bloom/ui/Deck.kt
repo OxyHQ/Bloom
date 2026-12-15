@@ -376,6 +376,7 @@ fun DeckHandle(
   val move by rememberUpdatedState(onMove)
   val scope = rememberCoroutineScope()
   fun place(): Pair<Int, Int>? {
+    if (row?.reorder?.dragging != null) return null
     val order = row?.movable ?: return null
     val from = order.indexOf(id)
     return if (from < 0) null else from to order.size
@@ -409,7 +410,7 @@ fun DeckHandle(
             val r = row
             order = r?.movable?.toList().orEmpty()
             from = order.indexOf(id)
-            if (r == null || from < 0 || order.size < 2) {
+            if (r == null || from < 0 || order.size < 2 || r.reorder.dragging != null) {
               from = -1
               return@detectHorizontalDragGestures
             }
@@ -428,7 +429,9 @@ fun DeckHandle(
             }
             // Let go, the panel lands in its slot; then the state takes the move, once.
             val next = order.toMutableList().apply { add(preview.target, removeAt(from)) }
-            r.reorder.land(scope, id, preview.landing, next) { move?.invoke(preview.target.toLong()) }
+            r.reorder.land(scope, id, preview.landing, next) {
+              if (order == r.movable) move?.invoke(preview.target.toLong())
+            }
           },
           onDragCancel = { if (from >= 0) row?.reorder?.back(scope) },
         ) { change, amount ->

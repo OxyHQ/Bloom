@@ -200,6 +200,13 @@ function rowsKeyframes(opening: boolean): Keyframe[] {
       ];
 }
 
+/** The part that gives way to a surface. A segment shares its capsule with its neighbours, an
+ * independent button keeps its own body. The interactive trigger still owns focus and dismissal. */
+function morphSource(trigger: HTMLElement): HTMLElement {
+  const group = trigger.closest<HTMLElement>('.bl-button-group, .bl-toolbar-group');
+  return group && !group.classList.contains('bl-group-separated') ? group : trigger;
+}
+
 /** The trigger's corner, which the surface starts from. */
 function cornerOf(trigger: HTMLElement): string {
   const radius = parseFloat(globalThis.getComputedStyle?.(trigger).borderTopLeftRadius ?? '') || 8;
@@ -391,8 +398,12 @@ export function openFloating(o: FloatingOptions): Floating {
 
   // A menu or a select grows out of its trigger and sits where it is; a panel whose anchor keeps its presses stays clear of it.
   const grows = o.morph !== false && !card && !anchored && !o.anchorPresses;
+  // The same body supplies placement, the morph's two endpoints and the fade. Cards and submenus
+  // keep their own positioning contract. A card can also change its anchor while open.
+  const source = grows && !beside ? morphSource(trigger) : trigger;
+  const bounds = () => (source === o.trigger ? anchor : source).getBoundingClientRect();
   const place = () => {
-    const a = anchor.getBoundingClientRect();
+    const a = bounds();
     const vw = doc().documentElement.clientWidth;
     const vh = doc().documentElement.clientHeight;
     panel.style.maxHeight = `${Math.max(0, vh - GUTTER * 2)}px`;
@@ -461,12 +472,11 @@ export function openFloating(o: FloatingOptions): Floating {
     grows &&
     typeof panel.animate === 'function' &&
     !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const triggerCorner = cornerOf(o.trigger);
   let triggerFade: Animation | undefined;
   /** The box goes from the trigger's to the panel's (or back), the rows and the trigger fade on their own schedules. */
   const morph = (opening: boolean) => {
     // The trigger where it is now (closing after a scroll goes back into it, not where it was).
-    const triggerBox = anchor.getBoundingClientRect();
+    const triggerBox = bounds();
     // `minWidth` goes with the box: the panel's floor would keep it as wide as a menu from the first frame.
     const to = {
       left: panel.style.left,
@@ -484,7 +494,7 @@ export function openFloating(o: FloatingOptions): Floating {
     };
     const panelCorner = globalThis.getComputedStyle(panel).borderTopLeftRadius;
     const frames: Keyframe[] = [
-      { ...from, borderRadius: triggerCorner },
+      { ...from, borderRadius: cornerOf(source) },
       { ...to, borderRadius: panelCorner },
     ];
     if (!opening) frames.reverse();
@@ -508,7 +518,7 @@ export function openFloating(o: FloatingOptions): Floating {
     // A submenu's row stays in the menu it is in: only a menu's own trigger gives way to it.
     if (beside) return;
     if (opening) {
-      triggerFade = o.trigger.animate([{ opacity: 1 }, { opacity: 0 }], {
+      triggerFade = source.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: MORPH_OPEN_MS / 3,
         fill: 'forwards',
         easing: 'ease-out',
@@ -516,7 +526,7 @@ export function openFloating(o: FloatingOptions): Floating {
     } else if (triggerFade) {
       // Closing ends at the trigger: it comes back over the last third, under the surface that is arriving.
       const fade = triggerFade;
-      o.trigger
+      source
         .animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: MORPH_CLOSE_MS / 3,
           delay: (MORPH_CLOSE_MS * 2) / 3,

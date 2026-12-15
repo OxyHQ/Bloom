@@ -301,13 +301,19 @@ struct PathModule {
     files: Vec<PathBuf>,
 }
 
-/// The directory a `.package(name, path:)` dependency names: relative to the package that
-/// declares it, real (`dependency_dir`).
-fn dependency_root(graph: &PackageGraph, dependency: &package::PackageDependency) -> Option<PathBuf> {
-    match &dependency.requirement {
-        package::Requirement::Path(path) => Some(dependency_dir(&graph.root, path)),
-        _ => None,
+/// A path dependency normally belongs to the package declaring it. The installed CLI brings its own
+/// BloomUI and BloomSocial: every edge of the graph, even a library written against a sibling Bloom
+/// checkout, must see the same source as the app and the embedded runtimes. A source build has no SDK.
+pub(crate) fn dependency_root(root: &Path, dependency: &package::PackageDependency) -> Option<PathBuf> {
+    let package::Requirement::Path(path) = &dependency.requirement else { return None };
+    if dependency.npm.is_none()
+        && matches!(dependency.name.as_str(), "BloomUI" | "BloomSocial")
+        && let Some(sdk) = std::env::var_os("BLOOM_SDK_ROOT")
+    {
+        let ui = PathBuf::from(sdk).join("ui");
+        return Some(real(&if dependency.name == "BloomSocial" { ui.join("social") } else { ui }));
     }
+    Some(dependency_dir(root, path))
 }
 
 /// The `.module` named `name` in each `path:` dependency of `graph` that has one: its files (read for
@@ -319,7 +325,7 @@ fn dependency_root(graph: &PackageGraph, dependency: &package::PackageDependency
 fn path_modules(graph: &PackageGraph, name: &str, native: bool) -> Result<Vec<PathModule>, String> {
     let mut found = Vec::new();
     for dependency in &graph.manifest.dependencies {
-        let Some(root) = dependency_root(graph, dependency) else { continue };
+        let Some(root) = dependency_root(&graph.root, dependency) else { continue };
         let loaded = load(&root);
         let other = match loaded.as_ref() {
             Ok(other) => other,
@@ -400,7 +406,7 @@ fn collect_dependency_packages(
     out: &mut Vec<DependencyPackage>,
 ) -> Result<(), String> {
     for dependency in &graph.manifest.dependencies {
-        let Some(root) = dependency_root(graph, dependency) else { continue };
+        let Some(root) = dependency_root(&graph.root, dependency) else { continue };
         if !seen.insert(root.clone()) {
             continue;
         }

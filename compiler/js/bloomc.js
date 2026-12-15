@@ -19,7 +19,22 @@ const path = require('node:path');
 
 const { PACKAGE, SETUP_DOC, WASI, WASI_PLATFORM, cliFile, currentPlatform } = require('./platform');
 
-const LOCAL = path.join(__dirname, '..', process.platform === 'win32' ? 'bloomc.exe' : 'bloomc');
+const ROOT = path.resolve(__dirname, '..');
+const LOCAL = path.join(ROOT, process.platform === 'win32' ? 'bloomc.exe' : 'bloomc');
+
+// The source tree runs the checkout's dependencies as declared. In a distribution every
+// imported library uses the two Bloom packages shipped with this exact native binary.
+function environment(wasiRoot) {
+  const env = { ...process.env };
+  if (fs.existsSync(path.join(ROOT, 'ui', 'Package.bloom'))) {
+    env.BLOOM_SDK_ROOT = wasiRoot
+      ? `/${path.relative(wasiRoot, ROOT).split(path.sep).join('/')}`
+      : ROOT;
+  } else {
+    delete env.BLOOM_SDK_ROOT;
+  }
+  return env;
+}
 
 /** The file in package `name` named `file`, if that package is installed and has it. */
 function inPackage(name, file, failures) {
@@ -28,6 +43,12 @@ function inPackage(name, file, failures) {
     dir = path.dirname(require.resolve(`${name}/package.json`));
   } catch {
     failures.push(`${name}: not installed`);
+    return null;
+  }
+  const installed = require(path.join(dir, 'package.json')).version;
+  const expected = require('../package.json').version;
+  if (installed !== expected) {
+    failures.push(`${name}: version ${installed}, expected ${expected}`);
     return null;
   }
   const found = path.join(dir, file);
@@ -65,7 +86,7 @@ async function run(args, { cwd = process.cwd() } = {}) {
   const binary = locate();
   if (binary.kind === 'wasi') return runWasi(binary.file, args, cwd);
   executable(binary.file);
-  const result = spawnSync(binary.file, args, { stdio: 'inherit', cwd });
+  const result = spawnSync(binary.file, args, { stdio: 'inherit', cwd, env: environment() });
   if (result.error) throw result.error;
   return result.status ?? 1;
 }
@@ -120,7 +141,7 @@ async function runWasi(file, args, cwd) {
     version: 'preview1',
     args: ['bloomc', ...wasiArgs(args, cwd)],
     // bloomc starts in PWD (WASI has no working directory of its own).
-    env: { ...process.env, PWD: inside },
+    env: { ...environment(root), PWD: inside },
     preopens: { '/': root },
     returnOnExit: true,
   });

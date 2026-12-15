@@ -30,6 +30,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -240,6 +242,7 @@ class Navigator internal constructor(
   tabs: List<Tab<*>>,
   internal val sheetRoutes: List<Any>,
   internal val panel: PanelHost? = null,
+  private val relatedRoutes: List<Any> = emptyList(),
 ) {
   /** The tabs as the app last drew them: a tab's route may carry values and change (the reader's own profile once the session says who it is). */
   internal var tabs by mutableStateOf(tabs)
@@ -425,11 +428,20 @@ class Navigator internal constructor(
     get() = top() != null || footTabsBefore.isNotEmpty() || (tabs.isNotEmpty() && selected != tabs.first().route)
 
   /** A `sheets:` route: one of the listed values, or a case of one listed (`.compose(replyTo:)`). */
-  private fun isSheet(route: Any): Boolean =
-    sheetRoutes.any { it == route || (it !is Enum<*> && it.javaClass == route.javaClass) }
+  private fun List<Any>.lists(route: Any): Boolean =
+    any { it == route || (it !is Enum<*> && sameCase(it, route)) }
+
+  internal fun isRelated(route: Any): Boolean = relatedRoutes.lists(route)
+  private fun isSheet(route: Any): Boolean = sheetRoutes.lists(route) || isRelated(route)
 
   fun push(route: Any) {
     ahead.clear()
+    // A second choice from the same opener replaces its companion. Back still returns to that opener.
+    val companion = top()
+    if (companion != null && isRelated(companion.route) && isRelated(route)) {
+      if (companion.route != route) replace(route)
+      return
+    }
     // Another tab of the screen in front, or another address of its `@reuse` case: shown there, the screen staying (a history step Back returns from).
     if (showInPlace(route)) {
       changed()
@@ -884,6 +896,8 @@ fun <T : Any> NavigationStack(
   root: T,
   tabs: List<Tab<T>> = emptyList(),
   sheets: List<T> = emptyList(),
+  // A compact stack presents a related route in its own sheet over the retained screen.
+  related: List<T> = emptyList(),
   // The app's other places (`destinations:`): pushed again while held in the stack, one comes back as it was.
   destinations: List<T> = emptyList(),
   // The bar's primary action (`action:`): the app's view, Bloom's FAB, beside the tabs; it folds with the bar.
@@ -898,7 +912,7 @@ fun <T : Any> NavigationStack(
   val scope = rememberCoroutineScope()
   val host = LocalPanelHost.current
   val nav = remember {
-    Navigator(root, tabs, sheets, host).also { created ->
+    Navigator(root, tabs, sheets, host, related).also { created ->
       if (host == null) {
         // A cold start's deep link, opened before the first frame (no animation in).
         Navigation.pending?.let { (segments, query) ->
@@ -1024,6 +1038,8 @@ fun <T : Any> NavigationStack(
   }
   val density = androidx.compose.ui.platform.LocalDensity.current
   val tabsChrome = remember(nav, density.density) { TabsChrome(density.density) }
+  // A pushed page has its own scroll history, independent of the tab beneath it.
+  val pageFold = remember(nav.top()?.key, density.density) { BarFold(density.density) }
   // The layer that hides everything under it: the top pushed screen at rest.
   val cover by remember(nav) {
     derivedStateOf { nav.entries.indexOfLast { !it.sheet && !it.leaving && it.out.value == 0f } }
@@ -1034,13 +1050,22 @@ fun <T : Any> NavigationStack(
     LocalBottomToolbarHost provides toolbar,
     LocalBottomToolbarInset provides toolbar.inset,
   ) {
-  Box(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize().background(Colors.page)) {
+  StackFrame(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize(), related.isNotEmpty()) { roomy ->
+    // A sheet and a lower card are the same saved entry. Keep both screens at their
+    // original composition sites as a window or a Deck column changes size.
+    val detail = if (roomy) nav.entries.indexOfLast { nav.isRelated(it.route) } else -1
+    val split = detail >= 0 && (detail == 0 || !nav.entries[detail - 1].sheet)
+    val above = if (split) Modifier.relatedOpener(nav.entries[detail]) else Modifier
+    if (split) {
+      val base = if (Colors.page == Colors.background) surfaceFillOn(Colors.page) else Colors.background
+      Box(Modifier.fillMaxSize().background(base))
+    }
     // The base: the root, or the tab bar's pages.
     // Keyed by the base: a TV's rail destination that becomes the base takes the focus as a screen brought in front does.
-    Layer(shown = { cover < 0 }, inFront = nav.top() == null, key = nav.base) {
+    Layer(shown = { cover < 0 }, inFront = nav.top() == null, key = nav.base, frame = if (detail == 0) above else Modifier) {
       // The window's glass of the base (its top toolbar, the bar) is out of sight once a screen is
       // pushed over it, and back once none is.
-      val baseVisible = remember(nav) { { nav.entries.isEmpty() } }
+      val baseVisible = remember(nav, detail) { { nav.entries.isEmpty() || detail == 0 && nav.entries.size == 1 } }
       CompositionLocalProvider(
         LocalRouteInFront provides (nav.entries.isEmpty()),
         LocalBackInFront provides (nav.top() == null),
@@ -1064,8 +1089,9 @@ fun <T : Any> NavigationStack(
     }
     for ((index, entry) in nav.entries.withIndex()) {
       key(entry.key) {
-        Layer(shown = { cover <= index }, inFront = nav.top() === entry) {
-          val visible = remember(entry) { { nav.entries.lastOrNull() === entry || nav.entries.indexOf(entry) == nav.entries.size - 2 && nav.entries.last().leaving } }
+        val opener = split && index == detail - 1
+        Layer(shown = { cover <= index }, inFront = nav.top() === entry, frame = if (opener) above else Modifier) {
+          val visible = remember(entry, opener) { { nav.entries.lastOrNull() === entry || nav.entries.indexOf(entry) == nav.entries.size - 2 && (opener || nav.entries.last().leaving) } }
           val back = remember(nav, entry) { ScreenBack(nav, entry) }
           val sharedLayer = remember(entry) { SharedLayer(entry.key, { entry.out.value }, entry.sheet) }
           // A pushed screen tells its mode to its own request; a sheet of the stack speaks for none (the toolbar gives way under it).
@@ -1084,7 +1110,7 @@ fun <T : Any> NavigationStack(
             LocalScreenToolbarRequest provides request,
           ) {
             holder.SaveableStateProvider(entry.key) {
-              if (entry.sheet) SheetLayer(nav, entry, draw) else PushedLayer(entry, draw, shared)
+              if (entry.sheet) SheetLayer(nav, entry, draw, split && index == detail) else PushedLayer(entry, draw, shared, pageFold)
             }
           }
         }
@@ -1095,7 +1121,7 @@ fun <T : Any> NavigationStack(
     // The one toolbar, over every layer of the stack and composed after them all, so the mode a screen tells as it composes is read in the
     // same frame. A stack with no tabs leaves it to a bar the app draws itself (`BottomBar`).
     if (ownsToolbar && (tabs.isNotEmpty() || toolbar.appBars == 0)) {
-      StackToolbar(nav, tabs, action, tabBarStyle, toolbar, tabsChrome, Modifier.align(Alignment.BottomCenter))
+      StackToolbar(nav, tabs, action, tabBarStyle, toolbar, tabsChrome, Modifier.align(Alignment.BottomCenter), if (nav.top() != null) pageFold else tabsChrome.fold)
     }
   }
   }
@@ -1200,11 +1226,11 @@ internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
 
 /** A layer of the stack: composed always, measured and drawn only while [shown]. */
 @Composable @androidx.compose.ui.UiComposable
-private fun Layer(shown: () -> Boolean, inFront: Boolean, key: Any? = null, content: @Composable () -> Unit) {
+private fun Layer(shown: () -> Boolean, inFront: Boolean, key: Any? = null, frame: Modifier = Modifier, content: @Composable () -> Unit) {
   val focus = remember { ScreenFocusState() }
   Box(
     // Each screen is a focus section: Back gives the D-pad's focus back to the view that pushed the screen over it (`Focus.kt`).
-    Modifier.screenFocus(inFront, focus, key).layout { measurable, constraints ->
+    Modifier.screenFocus(inFront, focus, key).then(frame).layout { measurable, constraints ->
       if (!shown()) {
         layout(constraints.fillWidth(), constraints.fillHeight()) {}
       } else {
@@ -1252,12 +1278,13 @@ private fun Screen(content: @Composable () -> Unit) {
  * fades in over the screen it covers instead, the shared view growing out of its place above both (the overlay), and fades out as it goes back into it.
  */
 @Composable @androidx.compose.ui.UiComposable
-private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shared: SharedElements) {
+private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shared: SharedElements, fold: BarFold) {
   // On a TV a pushed screen fades in over the one under it, which darkens as it does (the screen's own page colour comes over it).
   val tv = LocalTv.current
   Box(
     Modifier
       .fillMaxSize()
+      .nestedScroll(fold)
       .layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) {
@@ -1294,11 +1321,49 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shar
 /** Whether the screen in scope was pushed over the stack's root (its top toolbar sits lower, [ChromeMetrics.pushedLift]). */
 internal val LocalPushedScreen = staticCompositionLocalOf { false }
 
+/** Only a stack with related routes needs the actual height of its cell. A narrow
+ * Deck column still belongs to a wide window, but may itself be too short to divide. */
+@Composable @androidx.compose.ui.UiComposable
+private fun StackFrame(modifier: Modifier, adaptive: Boolean, content: @Composable BoxScope.(Boolean) -> Unit) {
+  if (!adaptive) {
+    Box(modifier.background(Colors.page)) { content(false) }
+    return
+  }
+  val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+  val wide = with(androidx.compose.ui.platform.LocalDensity.current) { window.width.toDp() >= 1024.dp }
+  BoxWithConstraints(modifier.background(Colors.page)) {
+    content(wide && !LocalTv.current && constraints.hasBoundedHeight && maxHeight >= 512.dp)
+  }
+}
+
+/** The upper screen gives up exactly the room the lower card enters, also during
+ * predictive Back. Animate through measurement so scroll viewports track their edges. */
+@Composable @androidx.compose.ui.UiComposable
+private fun Modifier.relatedOpener(detail: RouteEntry): Modifier {
+  val gap = LocalDeckGap.current
+  return layout { measurable, constraints ->
+    // Intrinsic queries and scrolling parents have no height to divide. Measure
+    // the unconstrained child there and take its natural height.
+    val room = if (constraints.hasBoundedHeight) {
+      val full = constraints.fillHeight()
+      val bottom = (full - gap.roundToPx().coerceIn(0, full)) / 2
+      val shown = (1f - detail.out.value).coerceIn(0f, 1f)
+      val height = full - ((full - bottom) * shown).toInt()
+      constraints.copy(minHeight = height, maxHeight = height)
+    } else constraints
+    val part = measurable.measure(room)
+    layout(part.width, constraints.fillHeight(part.height)) { part.place(0, 0) }
+  }.clip(RoundedCornerShape(bottomStart = LocalDeckRadius.current, bottomEnd = LocalDeckRadius.current))
+    .background(Colors.page)
+}
+
 /** A sheet: risen from the bottom over Bloom's one backdrop, below the status bar; a tap on the backdrop closes it. */
 @Composable @androidx.compose.ui.UiComposable
-private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any) -> Unit) {
+private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any) -> Unit, split: Boolean) {
+  val gap = LocalDeckGap.current
+  val corner = if (split) LocalDeckRadius.current else 16.dp
   Box(Modifier.fillMaxSize()) {
-    Box(
+    if (!split) Box(
       Modifier
         .fillMaxSize()
         // Every overlay's backdrop (`bloomBackdrop`, the scrim), following the sheet's own way in and out.
@@ -1310,15 +1375,19 @@ private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any
     Box(
       Modifier
         .fillMaxSize()
-        .windowInsetsPadding(WindowInsets.statusBars)
-        .padding(top = 12.dp)
+        .then(if (split) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 12.dp))
         .layout { measurable, constraints ->
-          val placeable = measurable.measure(constraints)
-          layout(placeable.width, placeable.height) {
-            placeable.placeWithLayer(0, 0) { translationY = entry.out.value * placeable.height }
+          val divide = split && constraints.hasBoundedHeight
+          val full = constraints.fillHeight()
+          val separation = gap.roundToPx().coerceIn(0, full)
+          val start = if (divide) (full - separation) / 2 + separation else 0
+          val room = if (divide) constraints.copy(minHeight = full - start, maxHeight = full - start) else constraints
+          val placeable = measurable.measure(room)
+          layout(placeable.width, start + placeable.height) {
+            placeable.placeWithLayer(0, start) { translationY = entry.out.value * placeable.height }
           }
         }
-        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+        .clip(RoundedCornerShape(topStart = corner, topEnd = corner))
         .background(Colors.page)
         .windowInsetsPadding(WindowInsets.navigationBars),
     ) { draw(entry.route) }
@@ -1645,6 +1714,7 @@ private fun <T : Any> StackToolbar(
   host: BottomToolbarHost,
   chrome: TabsChrome,
   modifier: Modifier,
+  fold: BarFold,
 ) {
   val reselectScope = rememberCoroutineScope()
   val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon, tab.marker, tab.picture) } }
@@ -1657,7 +1727,7 @@ private fun <T : Any> StackToolbar(
   val empty = tabs.isEmpty() && action == null
   SideEffect {
     host.inset.resting = {
-      restingToolbarInset(live().kind, tabsRest.roundToPx(), navigation.getBottom(this), BottomToolbarMetrics.PILL.dp.roundToPx(), BottomToolbarMetrics.PILL_LIFT.dp.roundToPx(), empty)
+      restingToolbarInset(live().kind, tabsRest.roundToPx(), navigation.getBottom(this), BottomToolbarMetrics.PILL.dp.roundToPx(), BottomToolbarMetrics.PILL_LIFT.dp.roundToPx(), empty, if (tabs.isEmpty()) 0 else ChromeMetrics.accessoryGap.roundToPx())
     }
   }
   FloatingBottomBar(
@@ -1684,7 +1754,7 @@ private fun <T : Any> StackToolbar(
       if (lead == 0 || pager == null) Modifier
       else Modifier.graphicsLayer { alpha = LeadingPages.firstTabShown(pager.currentPage + pager.currentPageOffsetFraction, lead) },
     ),
-    folded = chrome.fold.folded,
+    folded = fold.folded,
     // While the pages move under a finger, the plate follows them (the bar's index of the page, and how far the next has come).
     tracking = {
       val moving = chrome.pager

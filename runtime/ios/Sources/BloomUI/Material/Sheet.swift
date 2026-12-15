@@ -292,6 +292,7 @@ private struct SheetLayer<Body: View>: View {
       SheetBodyViewport(maxHeight: max(0, layout.height - handleHeight)) {
         SwiftUI.VStack(spacing: 0) { sheet() }
           .environment(\.inDetachedSheet, true)
+          .environment(\.bloomPalette, palette.onSurface(material.solidGlassColor(in: palette)))
           .environment(\.bloomSheetDismiss, dismiss)
           .padding(CGFloat(BloomSheetMetrics.padding))
           .padding(.bottom, detached ? 0 : safeArea.bottom)
@@ -438,6 +439,7 @@ private struct SheetBodyViewport<Content: View>: View {
   @ViewBuilder let content: () -> Content
   @Namespace private var space
   @State private var measured: CGFloat?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     if #available(macOS 13.3, iOS 16.4, *) {
@@ -455,7 +457,9 @@ private struct SheetBodyViewport<Content: View>: View {
             SwiftUI.Color.clear
               .preference(key: SheetScrolled.self, value: proxy.frame(in: .named(space)).minY < -0.5)
               .onAppear { measured = proxy.size.height }
-              .onChange(of: proxy.size.height) { measured = $0 }
+              .onChange(of: proxy.size.height) { _, next in
+                withAnimation(reduceMotion ? nil : BloomMotion.expand) { measured = next }
+              }
           }
         }
         .backgroundPreferenceValue(BloomScrollOffsetKey.self) { y in

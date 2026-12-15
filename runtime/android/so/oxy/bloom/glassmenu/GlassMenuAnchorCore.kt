@@ -32,6 +32,13 @@ import so.oxy.bloom.glassmenu.content.GlassHostHooks
 import kotlin.math.abs
 import kotlin.math.min
 
+/** A control can share its painted body with other controls. The host keeps drawing that body at
+ * its normal position while the engine drives its opacity on the same timeline as the menu. */
+internal interface GlassMorphSource {
+  fun boundsOnScreen(out: RectF): Boolean
+  var opacity: Float
+}
+
 /** What a host hears of a menu: a row chosen, the menu opening or closing, the session over. */
 interface GlassMenuEvents {
   fun onItemSelect(id: String, index: Int, title: String)
@@ -134,6 +141,9 @@ class GlassMenuAnchorCore(
   // leaves the trigger and grows into it): for a trigger the host draws itself, which has no lens of its own to flow into
   // the panel. Needs [morph]. The React Native adapter leaves it off: its glass trigger is the lens the menu grows from.
   var surfaceMorph = false
+  internal var morphSource: GlassMorphSource? = null
+  internal var activeMorphSource: GlassMorphSource? = null
+    private set
   var cornerRadius: Float? = null
     set(value) {
       field = value
@@ -226,7 +236,7 @@ class GlassMenuAnchorCore(
 
   val drawsGlass get() = glass && supportsGlass
 
-  private val overlayDrawsChildren get() = supportsGlass && overlay != null && ((glass && !inPlace) || menuActive)
+  private val overlayDrawsChildren get() = supportsGlass && overlay != null && ((glass && !inPlace) || (menuActive && activeMorphSource == null))
 
   // Drawn by the overlay, the view's lens and content are not part of the page the glass samples.
   override val offPage get() = overlayDrawsChildren
@@ -597,6 +607,9 @@ class GlassMenuAnchorCore(
         ((x + width) * density).toFloat(), ((y + height) * density).toFloat(),
       )
     } else null
+    if (!menuActive) {
+      activeMorphSource = if (supportsGlass && surfaceMorph && morphs && !followsPress) morphSource else null
+    }
     menuActive = true
     target.open(this, through)
     invalidate()
@@ -627,6 +640,8 @@ class GlassMenuAnchorCore(
   }
 
   fun onSessionFinished() {
+    activeMorphSource?.opacity = 1f
+    activeMorphSource = null
     menuActive = false
     invalidate()
     events.onMenuClosed()

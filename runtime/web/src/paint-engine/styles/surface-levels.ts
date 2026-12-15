@@ -75,7 +75,7 @@
 import { resolvePaintMode, type ThemePaintModes } from '../theme/paint';
 import type { AppColorName } from '../theme/color-presets';
 import type { Theme } from '../theme/types';
-import { mixColors, quietText } from './color-contrast';
+import { contrastRatio, mixColors, quietText } from './color-contrast';
 
 /** WCAG AA for body-size text. */
 export const AA_TEXT = 4.5;
@@ -103,7 +103,25 @@ const HAIRLINE_STEP = { light: 0.14, dark: 0.2 } as const;
  * stat tile, a hovered row. Always a visible step off whatever it is given.
  */
 export function surfaceFillOn(theme: Theme, parent: string): string {
-  return mixColors(parent, theme.colors.text, FILL_STEP[theme.isDark ? 'dark' : 'light']);
+  const amount = FILL_STEP[theme.isDark ? 'dark' : 'light'];
+  const step = mixColors(parent, theme.colors.text, amount);
+  // Deep stacks and high-chroma seeds can run out of room toward the ink. Step back
+  // toward the canvas instead of sacrificing text contrast or flattening the next layer.
+  return contrastRatio(step, theme.colors.text) >= AA_TEXT
+    ? step
+    : mixColors(parent, theme.colors.background, amount * 2);
+}
+
+/** Keep a palette's quiet inks where they pass, including previously solved profile palettes.
+ * Only the surface that needs a stronger ink pays for the contrast search. */
+export function surfaceInk(theme: Theme, fill: string) {
+  const quiet = (ink: string, floor: number) =>
+    contrastRatio(ink, fill) >= AA_TEXT ? ink : quietText(fill, theme.colors.text, floor);
+  return {
+    '--muted-foreground': quiet(theme.colors.textSecondary, AA_TEXT_STRONG),
+    '--faint-foreground': quiet(theme.colors.textTertiary, AA_TEXT),
+    '--surface-hairline': hairlineOn(theme, fill),
+  };
 }
 
 /** The hairline that reads on `parent` — a divider, a card edge, a tab rail. */

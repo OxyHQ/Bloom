@@ -55,7 +55,7 @@ const GROUP_SIZES = ['compact', 'regular', 'large', 'xs', 'sm', 'md', 'lg', 'xl'
  * `ButtonGroup { … }`: Bloom's `Button.Group`, Buttons side by side on one island of glass, a hairline between them. It only arranges:
  * each Button is the Button it is alone, at the control size the group stands at (`md`, the bar's control size in a top toolbar), and the
  * island is exactly that high, so a group of one is the Button alone (`nodes.css`, `docs/toolbar-contract.md` §7). `.axis(.vertical)`
- * stacks them, `.dividers(false)` takes the hairlines away, `.separated()` leaves a gap between them, `.size` is the control size its
+ * stacks them, `.dividers(false)` takes the hairlines away, `.separated()` draws separate islands, `.size` is the control size its
  * Buttons stand at (`floating`: the floating chrome's). Besides a Button, it may hold a menu's button, a text (a pill of words: a time, a
  * count) or a switch.
  */
@@ -75,7 +75,11 @@ export function ButtonGroup(...children: Child[]): BloomElement {
       dividers: (v: Value<boolean> = true) =>
         bind(v, (on) => e.classList.toggle('bl-group-flush', !on)),
       separated: (v: Value<boolean> = true) =>
-        bind(v, (on) => e.classList.toggle('bl-group-separated', !!on)),
+        bind(v, (on) => {
+          e.classList.toggle('bl-group-separated', !!on);
+          e.classList.toggle('bl-surface', !on);
+          glass(e, !on);
+        }),
       size: (v: Value<string>) => bind(v, (s) => setSize(GROUP_SIZES.includes(s) ? s : 'regular')),
     },
     'buttonGroup',

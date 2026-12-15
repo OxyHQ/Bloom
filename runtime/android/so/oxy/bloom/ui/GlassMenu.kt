@@ -6,6 +6,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCompositionContext
@@ -19,7 +20,12 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -29,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import so.oxy.bloom.glassmenu.render.GlassTokens
 import so.oxy.bloom.glassmenu.GlassMenuEvents
+import so.oxy.bloom.glassmenu.GlassMorphSource
 import so.oxy.bloom.glassmenu.GlassMenuAnchorFrame
 import so.oxy.bloom.glassmenu.records.GlassMenuConfigRecord
 import so.oxy.bloom.glassmenu.records.GlassMenuItem
@@ -36,6 +43,28 @@ import so.oxy.bloom.glassmenu.records.GlassMenuLook
 import so.oxy.bloom.glassmenu.content.GlassHostHooks
 import so.oxy.bloom.glassmenu.records.GlassTriggerConfigRecord
 import so.oxy.bloom.std.Binding
+
+/** The pressed segment is still the interactive anchor. The joined group's own coordinates and
+ * alpha supply the visual transition, even when another view declares the menu inside it. */
+internal class MenuSurface : GlassMorphSource {
+  private var coordinates: LayoutCoordinates? = null
+  override var opacity by mutableFloatStateOf(1f)
+
+  fun attach(modifier: Modifier) = modifier
+    .onGloballyPositioned { coordinates = it }
+    .graphicsLayer { alpha = opacity }
+
+  override fun boundsOnScreen(out: android.graphics.RectF): Boolean {
+    val layout = coordinates?.takeIf { it.isAttached } ?: return false
+    val start = layout.localToScreen(Offset.Zero)
+    val end = layout.localToScreen(Offset(layout.size.width.toFloat(), layout.size.height.toFloat()))
+    if (!start.isSpecified || !end.isSpecified) return false
+    out.set(start.x, start.y, end.x, end.y)
+    return !out.isEmpty
+  }
+}
+
+internal val LocalMenuSurface = staticCompositionLocalOf<MenuSurface?> { null }
 
 /**
  * The glass menu of Bloom's engine (`GlassMenuOverlay`: the panel that grows out of its trigger with the lens's refraction and
@@ -268,6 +297,7 @@ internal fun GlassMenu(
   menuWidth: Float? = null,
   content: @Composable () -> Unit,
 ) {
+  val surface = LocalMenuSurface.current
   val collector = remember { MenuCollector() }
   val passes = remember { intArrayOf(0) }
   var items by remember { mutableStateOf<List<GlassMenuItem>>(emptyList()) }
@@ -360,6 +390,7 @@ internal fun GlassMenu(
         view.core.items = items
         // The trigger is the app's own Compose: the menu is one surface that goes from its rectangle to the menu's.
         view.core.surfaceMorph = true
+        view.core.morphSource = surface
         view.core.openOnTap = !longPress
         // Bloom's web menu: 16 semibold rows of 46 on a 24 corner, in Inter where the app packs it.
         view.core.look = WebMenuLook
@@ -369,9 +400,9 @@ internal fun GlassMenu(
         if (longPress && view.core.triggerConfig.morphOrigin != "press") view.core.triggerConfig = GlassTriggerConfigRecord(morphOrigin = "press")
         view.core.config = config
         view.core.colorScheme = if (dark) "dark" else "light"
-        // The panel keeps a gap from the control it grew out of, above it when the window has no room below.
-        view.core.anchorClearanceAbove = 8f
-        view.core.anchorClearanceBelow = 8f
+        // A tap replaces the surface at its corner. A context menu leaves its held content visible.
+        view.core.anchorClearanceAbove = if (longPress) 8f else null
+        view.core.anchorClearanceBelow = if (longPress) 8f else null
         view.contentDescription = label
       },
       onRelease = { if (anchor === it) anchor = null },

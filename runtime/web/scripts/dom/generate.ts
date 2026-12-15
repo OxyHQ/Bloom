@@ -52,6 +52,7 @@ const {
   buildScopeVars,
   buildTheme,
   resolveSurfaceLayer,
+  surfaceInk,
   resolveSurfaceMaterial,
   compositeOnto,
   resolveSurfaceOptics,
@@ -91,6 +92,7 @@ const isDisplayVariant = (variant: string): boolean =>
 
 const paintEngine = {
   resolveSurfaceLayer,
+  surfaceInk,
   resolveSurfaceMaterial,
   compositeOnto,
   resolveSurfaceOptics,
@@ -376,7 +378,7 @@ const styleParts = (structureOnly = false) =>
 const componentRules = (structureOnly = false) =>
   [
     minify(
-      `.bl-top-toolbar{--bl-reading-transition:${PROGRESSIVE_TOP_EDGE_TAIL}px;--bl-edge-fade:${topEdgeFade()}}.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-edge-fade:${bottomEdgeFade()}}`,
+      `.bl-top-toolbar{--bl-reading-transition:${PROGRESSIVE_TOP_EDGE_TAIL}px;--bl-edge-fade:${topEdgeFade()}}.bl-screen-bottom-toolbar,.bl-bottom-bar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-edge-fade:${bottomEdgeFade()}}`,
     ),
     // Where a top toolbar sits: the safe area it owes at the window's top, nothing in a panel that is a gap from the edge.
     minify(topInsetRules()),

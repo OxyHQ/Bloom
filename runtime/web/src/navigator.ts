@@ -50,6 +50,7 @@ import {
 } from './route-pattern';
 import { appBase } from './app-address';
 import { keepPanelFrame, morph } from './morph';
+import { openDeckDetail, presentRelated } from './related-panel';
 import { inSharedMove } from './shared-element';
 import type { NavigationTransitionValue } from './sweep';
 import { stackHeldAt } from './chrome-stack';
@@ -1043,6 +1044,7 @@ export function navigationRoot<R>(
   givenAction: Given<Node | null | undefined>,
   destination: (route: R) => Node,
   givenDestinations: Given<readonly R[]> = [],
+  givenRelated: Given<readonly R[]> = [],
 ): Node {
   const tabsOf = $derive(() =>
     (typeof givenTabs === 'function' ? givenTabs() : givenTabs).map((tab) => ({
@@ -1094,6 +1096,14 @@ export function navigationRoot<R>(
     return { key, path: entryPath(route), route };
   };
 
+  const isRelated = (route: Route) =>
+    untrack(() => {
+      const related = typeof givenRelated === 'function' ? givenRelated() : givenRelated;
+      return related.some((item) => asRoute(item).kind === route.kind);
+    });
+  // A direct link has no opening screen. Its synthetic root is only a Back destination.
+  // Give that entry a stable identity on the browser tape, including across a reload.
+  const standalone = `${keyScope}-address`;
   // The history the stack starts from: the host's, else the panel's source, else (the page's stack) the one a reload saved, else what the address names.
   const startState = (): NavigationState => {
     const fallback = rootEntry(options?.source ?? entryPath({ kind: root }));
@@ -1105,7 +1115,10 @@ export function navigationRoot<R>(
     if (saved) return normalizeHistory(saved, fallback);
     const routes = stackAtAddress();
     const entries: HistoryEntry[] = [];
-    for (const route of routes) entries.push(entryOf(route, entries));
+    for (const route of routes) {
+      const entry = entryOf(route, entries);
+      entries.push(entries.length > 0 && isRelated(route) ? { ...entry, key: standalone } : entry);
+    }
     return normalizeHistory({ entries, index: entries.length - 1 }, fallback);
   };
   const [own, setOwn] = $signal<NavigationState>(startState());
@@ -1124,6 +1137,23 @@ export function navigationRoot<R>(
   effect(() => {
     latest = state();
   });
+  const parentOf = ({ entries, index }: NavigationState) => {
+    const detail = entries[index];
+    if (
+      index < 1 ||
+      !detail ||
+      (!panel && detail.key === standalone) ||
+      !isRelated(routeOfEntry(detail))
+    )
+      return -1;
+    let parent = index - 1;
+    while (parent > 0) {
+      const entry = entries[parent];
+      if (!entry || !isRelated(routeOfEntry(entry))) break;
+      parent--;
+    }
+    return parent;
+  };
   /** Whether the screen in front is one of the stack's `sheets:` (a case is a sheet with any of its values). */
   const sheetInFront = (): boolean => {
     const { entries, index } = state();
@@ -1224,7 +1254,9 @@ export function navigationRoot<R>(
     // A navigation that asked for a sweep turns behind it where one can play (`sweep.ts`), else as any other.
     const turn = asked;
     asked = undefined;
-    const change = sameScreen ? apply : () => morph(apply);
+    // A related route has its own presentation. Morphing the toolbar of its still-visible
+    // parent into the child's would make the parent's controls jump across panels.
+    const change = sameScreen || pair || parentOf(next) >= 0 ? apply : () => morph(apply);
     if (sameScreen) drawn = after.key;
     const show = () => {
       if (turn) sweepOr(apply, turn, change, () => latest === next);
@@ -1285,6 +1317,7 @@ export function navigationRoot<R>(
   /** The front screen's box: where its place is read from and written to. */
   const frontBox = (): HTMLElement | null => (shown && kept.get(shown)?.box) || null;
   const addressOfFront = () => addressOf(latest.entries[latest.index]!);
+  let pair: { primary: Kept; key: string; release: () => void } | undefined;
 
   const navigator: Navigator = {
     id,
@@ -1298,13 +1331,24 @@ export function navigationRoot<R>(
       const { entries, index } = state();
       return entries.slice(0, index + 1).map(routeOfEntry);
     },
-    leave: () => places.leave(frontBox(), drawn),
+    leave: () => {
+      if (pair) places.leave(pair.primary.box, pair.key);
+      places.leave(frontBox(), drawn);
+    },
     scrollToTop: () => scrollScreenToTop(frontBox()),
     settle: () => {
       const box = frontBox();
       if (box && drawn !== undefined) places.enter(box, drawn, true);
     },
     push(given) {
+      if (isRelated(given)) {
+        if (openDeckDetail(made, entryPath(given))) return;
+        // Choosing another detail on the same visible parent changes its one companion.
+        if (pair) {
+          if (entryPath(given) !== addressOfFront()) navigator.replace(given);
+          return;
+        }
+      }
       let route = given;
       // A place of the stack comes back at the address it was left at (Clips at the reel in front): another address of its case it showed last.
       const place = placeOf(route);
@@ -1396,7 +1440,10 @@ export function navigationRoot<R>(
     // The owner of the address may have changed (a panel became the active one): `pathname` is its screen's.
     untrack(syncPathname);
   });
-  const hide = () => places.persist(frontBox(), drawn);
+  const hide = () => {
+    if (pair) places.leave(pair.primary.box, pair.key);
+    places.persist(frontBox(), drawn);
+  };
   // The page is going away (a reload, a closed tab) or hidden (a phone's browser may never say `pagehide`): the place of the screen in front is written once.
   const hidden = () => {
     if (globalThis.document?.visibilityState === 'hidden') hide();
@@ -1415,6 +1462,7 @@ export function navigationRoot<R>(
     // for ever.
     if (urlOwner()) syncPathname();
     else queueMicrotask(syncPathname);
+    pair?.release();
     for (const screen of kept.values()) screen.dispose();
     kept.clear();
     follows.clear();
@@ -1437,6 +1485,7 @@ export function navigationRoot<R>(
     entries: readonly HistoryEntry[],
     index: number,
     direction: string,
+    related = false,
   ): Kept => {
     const here = entries[index]!.key;
     const front = routeOfEntry(entries[index]!);
@@ -1459,7 +1508,8 @@ export function navigationRoot<R>(
       [environmentValues.bottomToolbarSlot, slot],
     ];
     // The root and a tab's page take none, even pushed again over other screens (a sidebar's Home pressed from a post): the browser's own Back still goes there.
-    if ((index > 0 && !isTop(entries[index]!)) || awayFromRoot({ entries, index }))
+    if (related) given.push([environmentValues.sheetDismiss, () => navigator.back()]);
+    else if ((index > 0 && !isTop(entries[index]!)) || awayFromRoot({ entries, index }))
       given.push([environmentValues.navigationBack, () => navigator.back()]);
     // The screen's own box is a `bl-navigation-screens` too: what the stack's rules say of the screen in the screens' box holds for it in its own. It is its
     // own root, not the stack's computation's: it lives as long as it is in the stack, whatever is drawn over it.
@@ -1483,6 +1533,17 @@ export function navigationRoot<R>(
     const id = ids[index]!;
     drawn = entries[index]!.key;
     if (id.startsWith('foot:')) placeRoute.set(id, routeOfEntry(entries[index]!));
+    const parentIndex = parentOf(now);
+    const parentId = ids[parentIndex];
+    if (pair && id !== shown) {
+      pair.release();
+      if (
+        pair.primary !== kept.get(id) &&
+        pair.primary !== (parentId ? kept.get(parentId) : undefined)
+      )
+        pair.primary.cover();
+      pair = undefined;
+    }
     // What left the stack (Back, a replace, a reset) goes with everything it drew; a tab's page stays, as the tab does.
     const stays = new Set(ids);
     for (const [held, screen] of kept)
@@ -1518,19 +1579,42 @@ export function navigationRoot<R>(
           : 'replace';
     placeBefore = index;
     const leaving = shown === undefined ? undefined : kept.get(shown);
-    if (leaving) leaving.cover();
+    if (leaving && shown !== parentId) leaving.cover();
     shown = id;
     let screen = kept.get(id);
     if (screen) {
       // A screen kept under the one that left is in sight again as it was left: the same nodes, nothing drawn or read again, no motion, and where it was scrolled to before
       // the page is painted.
       screen.uncover();
-      places.enter(screen.box, drawn, true);
+      if (!parentId) places.enter(screen.box, drawn, true);
     } else {
-      screen = build(id, entries, index, direction);
+      screen = build(id, entries, index, direction, !!parentId);
       kept.set(id, screen);
-      places.enter(screen.box, drawn);
+      if (!parentId) places.enter(screen.box, drawn);
     }
+    if (parentId) {
+      let primary = kept.get(parentId);
+      if (!primary) {
+        primary = build(parentId, entries, parentIndex, 'none');
+        kept.set(parentId, primary);
+      } else if (primary.box.hidden) primary.uncover();
+      const key = entries[parentIndex]!.key;
+      pair = {
+        primary,
+        key,
+        release: presentRelated(
+          host,
+          screens,
+          { box: primary.box, key },
+          { box: screen.box, key: drawn },
+          places,
+          () => navigator.back(),
+          made,
+        ),
+      };
+    }
+    // A shell owns one footer spanning its main column. Only its front entry may
+    // publish there, even while the opener stays visible in the upper card.
     setFrontSlot(slots.get(id));
     if (!first) arrived(host, announcer, screen.box, screen.focus);
     first = false;

@@ -398,6 +398,7 @@ export function m$sheet(
           root.style.removeProperty(name);
         panel.style.removeProperty('--bl-sheet-y');
         screensComing?.disconnect();
+        hostGrabber(speaker, null);
         speaker?.removeAttribute('data-sheet-header');
         speaker = undefined;
         bare.remove();

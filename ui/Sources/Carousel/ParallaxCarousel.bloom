@@ -1,0 +1,68 @@
+/// Logical turns keep the direction across the seam, including a two-picture loop.
+/// Only adjacent turns need a view, and only the current one before measuring.
+public func carouselTurns(_ turn: Int, count: Int, width: Double) -> [Int] {
+  if count <= 0 { return [] }
+  if count == 1 || width <= 0.0 { return [turn] }
+  return [turn - 1, turn, turn + 1]
+}
+
+/// A full-bleed carousel. Move the binding one turn in either direction. The picture moves
+/// more slowly than its clipping window, always filling the part of the window in view.
+public struct ParallaxCarousel: View {
+  public let ids: [String]
+  @Binding public var turn: Int
+  /// Milliseconds between turns. Manual turns start a fresh interval.
+  public var autoplay: Double? = none
+  public var paused: Bool = false
+  public let item: (Int) -> View
+
+  @State private var width = 0.0
+  @State private var visible = false
+  @State private var focused = true
+  @State private var foreground = AppLifecycle.isForeground
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func playing() -> Bool {
+    (autoplay ?? 0.0) >= 1.0 && ids.count > 1 && visible && focused && foreground && !paused && !reduceMotion
+  }
+
+  public var body: some View {
+    let timing: Animation = .timingCurve(0.4, 0.0, 0.2, 1.0, duration: reduceMotion ? 0.0 : 600.0)
+    ZStack {
+      for slot in carouselTurns(turn, count: ids.count, width: width) {
+        let i = carouselPosition(slot, index: 0, count: ids.count)
+        let travel = Double(slot - turn) * width
+        ZStack {
+          item(i)
+            .frame(width: .full, height: .full)
+            .offset(x: -0.28 * travel)
+            .animation(timing, turn)
+        }
+        .frame(width: .full, height: .full)
+        .clipped()
+        .offset(x: travel)
+        .animation(timing, turn)
+        .allowsHitTesting(slot == turn)
+        .accessibilityHidden(slot != turn)
+        .id("\(slot):\(ids[i])")
+      }
+    }
+    .frame(width: .full, height: .full)
+    .clipped()
+    .onLayout { e in width = e.nativeEvent.layout.width }
+    .onVisible(0.35) { seen in visible = seen }
+    .task {
+      foreground = AppLifecycle.isForeground
+      let stop = AppLifecycle.onChange { front in foreground = front }
+      defer { stop() }
+      await Task.cancellation
+    }
+    .task(id: "\(turn):\(playing()):\(autoplay ?? 0.0):\(ids.joined(separator: "|"))") {
+      guard playing(), let interval = autoplay else { return }
+      do { try await sleep(for: .milliseconds(Int(interval))) } catch { return }
+      if !Task.isCancelled && playing() && AppLifecycle.isForeground { turn += 1 }
+    }
+    .onScreenFocus { focused = true }
+    .onScreenBlur { focused = false }
+  }
+}

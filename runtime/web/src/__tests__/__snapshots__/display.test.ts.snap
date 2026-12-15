@@ -4,7 +4,7 @@ exports[`Avatar draws the initials disc of a name, tinted by the name unless ini
 
 exports[`Badge draws a count, a tone and a style, and swaps them without keeping the old ones 1`] = `"<span class="bl-badge bl-badge-lg bl-tone-success bl-badge-outlined"><span class="bl-badge-icon" hidden=""></span><span class="bl-badge-label">3</span></span>"`;
 
-exports[`Card and Image draws a card as a column and lays a row out along the other axis 1`] = `"<div class="bl-card bl-card-solid"><span class="bl-text">x</span></div>"`;
+exports[`Card and Image draws a card as a column and lays a row out along the other axis 1`] = `"<div class="bl-card bl-surface bl-card-solid"><span class="bl-text">x</span></div>"`;
 
 exports[`Card and Image draws an image named for assistive technology only when it has an alt 1`] = `"<div class="bl-image" role="img" aria-label="Mark"><img draggable="false" src="data:image/png;base64,AAAA" alt="Mark"></div>"`;
 

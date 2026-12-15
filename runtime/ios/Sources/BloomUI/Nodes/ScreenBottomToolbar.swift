@@ -42,7 +42,7 @@ public struct BottomToolbar<Content: View>: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .environment(\.bloomFloatingBottomToolbarInput, floating)
       .environment(\.bloomButtonStyle, floating ? .glass : inheritedStyle)
-      .environment(\.bloomControlSize, floating ? .lg : inheritedSize)
+      .environment(\.bloomControlSize, floating ? .md : inheritedSize)
   }
 }
 
@@ -52,7 +52,9 @@ public struct ToolbarGroup<Content: View>: View {
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
   public var body: some View {
     SwiftUI.HStack(spacing: 0) { content }
+      // The group paints one plate. A search inside it must not add a second floating plate.
       .environment(\.bloomFloatingBottomToolbarInput, false)
+      .environment(\.isInButtonGroup, true)
       .environment(\.bloomButtonStyle, .plain).bloomGlass()
   }
 }

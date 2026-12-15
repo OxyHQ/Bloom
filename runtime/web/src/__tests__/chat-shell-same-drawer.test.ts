@@ -94,7 +94,7 @@ const LOOK: [string, string, 'shut' | 'open' | 'both'][] = [
   ['pane', 'transform', 'open'],
   ['pane', 'border-radius', 'open'],
   ['pane', 'margin-block', 'open'],
-  ['pane', 'box-shadow', 'open'],
+  ['veil', 'box-shadow', 'open'],
   ['pane', '--bl-panel-gap', 'both'],
   ['pane', '--bl-card-radius', 'both'],
   ['pane', 'background', 'both'],
@@ -182,7 +182,8 @@ describe('Mention opens its compact sidebar as Gemies does (one AiChatShell, the
         expect(pane.get('--bl-panel-gap')).toBe('12px');
         expect(pane.get('--bl-card-radius')).toBe('24px');
         // The card casts no shadow: its edge is the surface's hairline (ADR 0015).
-        expect(pane.get('box-shadow')).toMatch(/^0 0 0 1px /);
+        expect(pane.get('box-shadow')).toBeUndefined();
+        expect(l.get('veil')!.get('box-shadow')).toMatch(/^inset 0 0 0 1px /);
         expect(pane.get('transition')).toMatch(/transform 200ms ease-out/);
         expect(l.get('shield')!.get('display')).toBe('block');
         expect(l.get('shield')!.get('inset-inline-start')).toBe('min(272px, 86%)');

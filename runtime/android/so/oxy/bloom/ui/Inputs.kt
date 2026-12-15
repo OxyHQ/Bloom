@@ -358,8 +358,17 @@ internal fun quietText(surface: Color, text: Color, minRatio: Double): Color {
  */
 @Composable @androidx.compose.ui.UiComposable
 @ReadOnlyComposable
-fun surfaceFillOn(parent: Color): Color =
-  mixColors(parent, Colors.foreground, if (LocalDark.current) 0.1f else 0.07f)
+fun surfaceFillOn(parent: Color): Color {
+  val amount = if (LocalDark.current) 0.1f else 0.07f
+  val step = mixColors(parent, Colors.foreground, amount)
+  return if (contrastRatio(step, Colors.foreground) >= 4.5) step else mixColors(parent, Colors.background, amount * 2f)
+}
+
+/** The panel directly on the base takes the palette's card. Every nested surface takes a relative step. */
+@Composable @androidx.compose.ui.UiComposable
+@ReadOnlyComposable
+internal fun containerFillOn(parent: Color): Color =
+  if (parent == Colors.background && LocalBacking.current == null) Colors.card else surfaceFillOn(parent)
 
 /** `surfaceTextOn(…).textTertiary`: the quietest text rung legible on `parent` (AA, 4.5:1). */
 @Composable @androidx.compose.ui.UiComposable

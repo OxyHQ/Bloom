@@ -169,7 +169,7 @@ describe('the reveal drawer in a compact window (the structure AppShell and Gemi
     const { shell, calls } = build();
     expect([...shell.children].map((c) => `${c.tagName.toLowerCase()}.${c.className}`)).toEqual([
       'nav.bl-chat-nav',
-      'div.bl-chat-pane bl-card-pinned',
+      'div.bl-chat-pane bl-card-pinned bl-surface',
       'div.bl-chat-shield',
     ]);
     const nav = shell.querySelector('nav') as HTMLElement;

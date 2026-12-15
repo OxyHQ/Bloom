@@ -69,7 +69,7 @@ test('it draws nothing of its own: the chosen segment stands on the island’s s
   expect(css).not.toContain('bl-segmented-thumb');
   expect(css).not.toContain('--bl-seg-h');
   expect(css).toMatch(
-    /:root \.bl-button-group > \.bl-button\.bl-pressed::after \{[^}]*background: var\(--wash\);/,
+    /:root \.bl-button-group:not\(\.bl-group-separated\) > \.bl-button\.bl-pressed::after \{[^}]*background: var\(--wash\);/,
   );
 });
 

@@ -12,6 +12,7 @@
   --bl-control-regular: 36px;
   --bl-control-large: 44px;
   --bl-control-fab: 62px;
+  --bl-toolbar-gap: 8px;
   --bl-btn-rounded: 0.274;
 }
 @media (pointer: coarse) {
@@ -209,6 +210,17 @@
   cursor: pointer;
   /* A tap paints no rectangle of the browser's over the view (Android's Chrome): the view's own press state is its feedback. */
   -webkit-tap-highlight-color: transparent;
+}
+/* A scrollable strip owns the mouse drag over its cards, including a card that is also a
+   link. Without overflow the pressable keeps its own pointer and a single photo is untouched. */
+[data-bl-drag-scroll="grab"] {
+  cursor: grab;
+}
+[data-bl-drag-scroll="grabbing"] {
+  cursor: grabbing;
+}
+[data-bl-drag-scroll] :is(.bl-pressable, .bl-button, button, a[href]) {
+  cursor: inherit;
 }
 /* `.hidden()`: no box at all, whatever the view's own display is (a stack's flex). */
 .bl-hidden {
@@ -546,14 +558,16 @@
   --glass-veil: var(--glass-tinted-veil);
   --bl-fill: var(--bl-btn-a);
 }
-/* A group's buttons draw none of it: the group's island is the glass. */
-:root :is(.bl-button-group > .bl-glass, .bl-button-group > .bl-menu-trigger > .bl-glass)::before {
+/* Only a joined group's island draws the glass. Separated controls keep their own material. */
+:root .bl-button-group:not(.bl-group-separated) > .bl-glass::before,
+:root .bl-button-group:not(.bl-group-separated) > .bl-menu-trigger > .bl-glass::before {
   background: none;
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-:root :is(.bl-button-group > .bl-glass, .bl-button-group > .bl-menu-trigger > .bl-glass)::after {
+:root .bl-button-group:not(.bl-group-separated) > .bl-glass::after,
+:root .bl-button-group:not(.bl-group-separated) > .bl-menu-trigger > .bl-glass::after {
   content: none;
 }
 /* Less transparency, more contrast or forced colours: the glass is solid (its opaque body), no backdrop, no rim light, a hairline. */
@@ -632,6 +646,9 @@
 }
 .bl-grouped {
   --bl-grouped-gap: 2px;
+  /* Flat material paints the resolved solid surface. Row gaps show its parent. */
+  --bl-fill: var(--bl-surface);
+  --bl-grouped-parent: var(--bl-under);
   display: flex;
   flex-direction: column;
   border-radius: 28px;
@@ -665,7 +682,7 @@
   > :first-child,
 .bl-grouped .bl-grouped-collapse > .bl-collapsible-clip > .bl-collapsible-body > * + * {
   --bl-item-separator: var(--bl-grouped-gap);
-  border-top: var(--bl-item-separator) solid var(--bl-under);
+  border-top: var(--bl-item-separator) solid var(--bl-grouped-parent);
 }
 /* The kit's row reveal (`REVEAL_TRANSITION`): 320 ms on its ease-out; `collapsible.ts` settles it after the same 320. */
 .bl-grouped-collapse {
@@ -705,8 +722,7 @@
   inset-block-start: -1px;
   inset-inline: 16px 0;
   height: 1px;
-  background: var(--input);
-  opacity: 0.3;
+  background: var(--surface-hairline);
   pointer-events: none;
 }
 .bl-item {
@@ -906,46 +922,30 @@
     scale: 1.025 1.05;
   }
 }
-/* A labelled button in a floating top toolbar's groups is the bar's control size whatever its chain says (the kit's `BloomScope
-   size={floatingSize}` round a floating PageHeader's actions): `md` under a fine pointer, `lg` (44, its label 16) under touch. */
-.bl-top-toolbar:not(
-    [data-presentation="bar"],
-    [data-presentation="navigation"],
-    [data-presentation="content"]
+/* The action row owns its rung. Size requests, style and wrappers (Group, Menu, conditional content) do not
+   change an item's height. Clamp frames too. A toolbar's accessory, title and a FAB have their own layout. */
+:is(
+    .bl-top-toolbar:not([data-presentation="content"])
+      > .bl-top-toolbar-row
+      > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing),
+    .bl-bottom-toolbar[data-presentation="floating"]
   )
-  :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing)
-  > .bl-button:not(
-    .bl-shape-circle,
-    .bl-button-icon-only,
-    .bl-button-glass,
-    .bl-button-glassProminent,
-    .bl-button-xl
-  ):not(:has(> .bl-button-label > .bl-icon:only-child)) {
-  height: var(--bl-control-md);
-  padding: 0 8px;
-  font-size: 14px;
-  line-height: 20px;
-  --bl-btn-label-pad: 4px;
+  .bl-button:not(.bl-fab, .bl-tf-action) {
+  --bl-btn-height: var(--bl-control-regular);
+  height: var(--bl-btn-height);
+  min-block-size: var(--bl-btn-height);
+  max-block-size: var(--bl-btn-height);
 }
-@media (pointer: coarse) {
-  .bl-top-toolbar:not(
-      [data-presentation="bar"],
-      [data-presentation="navigation"],
-      [data-presentation="content"]
-    )
-    :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing)
-    > .bl-button:not(
-      .bl-shape-circle,
-      .bl-button-icon-only,
-      .bl-button-glass,
-      .bl-button-glassProminent,
-      .bl-button-xl
-    ):not(:has(> .bl-button-label > .bl-icon:only-child)) {
-    height: var(--bl-control-lg);
-    padding: 0 12px;
-    font-size: 16px;
-    line-height: 22px;
-  }
+/* An action row nested in a toolbar still separates individual islands. A group's own segments and
+   a button's label are their own layout. The gap of an HStack is an inline style, even for zero. */
+:is(
+    .bl-top-toolbar:not([data-presentation="content"])
+      > .bl-top-toolbar-row
+      > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing),
+    .bl-bottom-toolbar[data-presentation="floating"]
+  )
+  .bl-h:not(.bl-toolbar-group):has(> :is(.bl-button, .bl-button-group, .bl-menu-trigger)) {
+  column-gap: var(--bl-toolbar-gap) !important;
 }
 .bl-button.bl-shape-circle {
   aspect-ratio: 1;
@@ -1709,7 +1709,10 @@
   width: var(--bl-tf-glyph, var(--bl-tf-icon-size));
   height: var(--bl-tf-glyph, var(--bl-tf-icon-size));
 }
+/* The clear action follows the glass in the field's paint order. A plain button has no stacking context
+   of its own, so the positioned backdrop otherwise samples and blurs its glyph along with the page. */
 .bl-tf-clear {
+  isolation: isolate;
   margin-inline-start: var(--bl-tf-trail);
 }
 .bl-tf-reveal {
@@ -1966,8 +1969,8 @@
    `presentation(.content)`, is the one toolbar that is as tall as it is, and publishes its height in this variable itself). A toolbar with nothing in it reserves nothing. */
 /* The row is 56, Bloom's bar. A floating toolbar (the default presentation) with a title or with Back, at the root of its stack or pushed, is the original floating
    toolbar's: 12 above and below a control-high row (the floating title is a capsule as tall as a control, Back is one): 68 round the 44 rung under a finger, 60 round the
-   36 one under a fine pointer, at least 56. One whose middle is a visual and whose controls are its own groups (Mention's Home: the mark between them) stays 56, as the
-   original's is. Each screen says its own, so a screen inside another does not take the outer one's. Back counts only where it is drawn: a pushed screen (or its
+   36 one under a fine pointer, at least 56. An action or search field gets the same row as a title or Back, including in an adjacent panel.
+   Each screen says its own, so a screen inside another does not take the outer one's. Back counts only where it is drawn: a pushed screen (or its
    toolbar) that asks for none (`.navigationBarBackButtonHidden()`, `[data-no-back]`) still holds the navigator's Back in its row, undrawn, and its bar is the one it draws
    (a page under a visual and its groups stays 56; counted, its content started 12 lower than the root's, as accounts' pages did). The room also holds a pull's stretch (`refresh.ts`) and a
    sheet's grabber held in the toolbar (`--bl-stack-grabber`, `dialog.css`): members of the top chrome stack inside the toolbar's box (ADR 0020). */
@@ -1988,6 +1991,15 @@
       [data-presentation="navigation"],
       [data-presentation="content"]
     )[data-titled]
+),
+.bl-top-toolbar-screen:has(
+  > .bl-top-toolbar:not(
+      [data-presentation="bar"],
+      [data-presentation="navigation"],
+      [data-presentation="content"]
+    )
+    > .bl-top-toolbar-row
+    :is(.bl-button:not(.bl-top-toolbar-back), .bl-top-toolbar-search)
 ),
 .bl-top-toolbar-screen:not([data-no-back], [data-no-back] *):has(
   > .bl-top-toolbar:not(
@@ -2055,6 +2067,67 @@
   pointer-events: none;
   interpolate-size: allow-keywords;
   transition: block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* The glass navigation and the composer share one measured foot. Neither the
+   full-bleed player (docked) nor a panel with its own edge needs this fade. */
+.bl-bottom-bar:where([data-mode="tabs"], [data-mode="reply"], [data-mode="search"]):not(
+  [data-appearance="bare"],
+  [data-in-panel]
+) {
+  background-image: var(--bl-edge-fade);
+}
+.bl-bottom-composer {
+  display: grid;
+  grid-template-rows: 0fr;
+  flex: none;
+  min-inline-size: 0;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    grid-template-rows 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 150ms,
+    visibility 0s 250ms;
+}
+.bl-bottom-composer[data-shown] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+.bl-bottom-composer-row {
+  display: flex;
+  align-items: center;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: clip;
+  padding-inline: 12px;
+}
+.bl-bottom-composer-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 48px;
+  border-radius: 24px;
+  pointer-events: auto;
+  --bl-fill: var(--bl-b-glass-neutral, var(--surface, var(--background)));
+}
+.bl-bottom-composer .bl-bottom-companion {
+  flex: none;
+  pointer-events: auto;
+}
+.bl-bottom-composer .bl-bottom-companion-layer[data-shown] {
+  padding-inline-start: 8px;
+}
+.bl-bottom-bar:has(> .bl-bottom-composer[data-shown]) {
+  gap: 8px;
+}
+.bl-bottom-bar[data-focused]:has(> .bl-bottom-composer[data-shown]) {
+  translate: 0
+    calc(
+      -1 *
+      max(0px, var(--bl-keyboard-inset, 0px) + 12px - max(16px, env(safe-area-inset-bottom, 0px)))
+    );
 }
 .bl-bottom-bar[data-mode="hidden"] {
   block-size: 0;
@@ -2245,6 +2318,11 @@
 }
 /* The companion slot: ONE slot beside the island (the tabs' search or FAB, the reply's Send, the search's close), each mode's button a layer
    that grows in or shrinks out of the row as the island takes or gives its room. */
+/* Only the tab rail gives up width. The companion's own layer animates to zero
+   on fold. Shrinking its slot too clips the fixed-size control on narrow screens. */
+.bl-bottom-companion {
+  flex: none;
+}
 .bl-bottom-companion,
 .bl-bottom-companion-layer {
   display: flex;
@@ -2264,6 +2342,7 @@
 }
 .bl-bottom-companion-layer:not([data-shown]) {
   max-inline-size: 0;
+  max-block-size: 0;
   opacity: 0;
   visibility: hidden;
   transition:
@@ -2275,10 +2354,11 @@
 .bl-bottom-bar[data-companion="none"] > .bl-bottom-dock {
   column-gap: 0;
 }
-/* The accessory (`.accessory(view)`, a mini player): its own capsule of the toolbar's glass, a row of the dock above the island. The dock wraps
-   onto a second row for it (flow, no layer): the accessory takes the first row whole, the island and its companion the next. */
+/* An accessory takes the entire first row. Auto-wrapping by flex basis would
+   send the companion to a third row before the tab rail can give up width. */
 .bl-bottom-dock:has(> .bl-bottom-accessory:not(:empty)) {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, var(--bl-bottom-tabs-width, 360px)) max-content;
   row-gap: 8px;
 }
 /* Only while it holds a view: an empty one (no `.accessory`) is no row and takes no room. Without `:not(:empty)` this rule outweighed
@@ -2287,7 +2367,9 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  flex: 1 0 100%;
+  grid-column: 1 / -1;
+  justify-self: center;
+  inline-size: 100%;
   max-inline-size: 560px;
   min-block-size: 52px;
   padding: 4px 8px;
@@ -2460,7 +2542,9 @@
 }
 .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-action {
   max-inline-size: var(--bl-control-fab);
+  max-block-size: var(--bl-control-fab);
   transition:
+    max-block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
     max-inline-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
     opacity 200ms ease-out,
     scale 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -2546,6 +2630,7 @@
 }
 .bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) .bl-bottom-action {
   max-inline-size: 0;
+  max-block-size: 0;
   opacity: 0;
   scale: 0.85;
 }
@@ -2752,7 +2837,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--bl-toolbar-gap);
   min-height: 56px;
   padding-inline: 12px 20px;
 }
@@ -2793,16 +2878,26 @@
 .bl-top-toolbar-trailing {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--bl-toolbar-gap);
   pointer-events: auto;
 }
 .bl-top-toolbar-search {
   min-width: 0;
   pointer-events: auto;
 }
+/* A persistent search field is the principal control of a toolbar with no title. Keep real actions
+   beside it. Collapsible searches take the row only while editing. */
+.bl-top-toolbar:not([data-titled], [data-title-layout])
+  > .bl-top-toolbar-row:has(> .bl-top-toolbar-search):not(
+    :has([data-search-collapsible], .bl-top-toolbar-visual)
+  )
+  > :is(.bl-top-toolbar-trailing:empty, .bl-top-toolbar-title) {
+  display: none;
+}
 .bl-top-toolbar-row:has(.bl-top-toolbar-search [data-search-open]) > :not(.bl-top-toolbar-search) {
   display: none;
 }
+.bl-top-toolbar-search:not(:has([data-search-collapsible])),
 .bl-top-toolbar-row:has(.bl-top-toolbar-search [data-search-open]) > .bl-top-toolbar-search {
   flex: 1;
 }
@@ -2824,7 +2919,9 @@
   flex-shrink: 0;
 }
 .bl-top-toolbar-search .bl-tf {
+  height: var(--bl-control-regular);
   min-height: var(--bl-control-regular);
+  max-height: var(--bl-control-regular);
 }
 .bl-top-toolbar-back {
   width: var(--bl-control-regular);
@@ -2910,7 +3007,6 @@
   text-overflow: ellipsis;
 }
 .bl-top-toolbar:is([data-presentation="bar"], [data-presentation="navigation"]) {
-  background-color: var(--background);
   border-bottom: 1px solid var(--border);
 }
 /* A top toolbar that is the app's own view (.presentation(.content): a drawer's logo, title and row of buttons): the view across the row, as it is. It has no
@@ -3000,12 +3096,7 @@
 }
 /* The edge is the bar's own layer, fixed to the bar: a plain gradient of the surface it sits on (`--bl-edge-fade`, `design-tokens/progressive-edge.ts`),
    whole at the covered edge, gone at the reading edge. No blur. A soft edge (`softToolbar`) is the same layer on any top toolbar but a content one's. */
-.bl-top-toolbar:not(
-  [data-presentation="bar"],
-  [data-presentation="navigation"],
-  [data-scroll-edge="none"],
-  [data-scroll-edge="softToolbar"]
-)::before,
+.bl-top-toolbar:not([data-scroll-edge="none"], [data-scroll-edge="softToolbar"])::before,
 .bl-top-toolbar[data-scroll-edge="softToolbar"]:not([data-presentation="content"])::before,
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
     [data-bottom-toolbar-scroll-edge="none"]
@@ -3167,8 +3258,7 @@ html.bl-root-chat > body {
   --bl-panel-gap: 12px;
 }
 /* The panel's colours are the paint engine's (`paint.ts`, with the page's surfaces and again for each colour scope, a profile's, a Deck panel's): `--bl-panel-body`
-   is what the panel shows (the card's colour as the material paints it over the page: its tint over the page's colour through the material's filter), `--bl-panel-fill`
-   what it publishes to the views drawn on it (the tint over the page's colour as it is). */
+   is the visible card over the filtered page. Descendants use that same colour for their own surfaces and gaps. */
 .bl-chat-shell {
   /* The narrow window's drawer: the sidebar's 260 and the 12 the page keeps from it, the distance the page slides (the kit's `revealOffset`, AppShellEngine.tsx). */
   --bl-chat-nav-width: min(272px, 86%);
@@ -3218,10 +3308,10 @@ html.bl-root-chat > body {
   --bl-panel-fill: var(--background);
 }
 .bl-chat-pane {
-  --bloom-surface: var(--bl-panel-fill);
+  --bloom-surface: var(--bl-panel-body);
   --bloom-surface-raised: light-dark(
-    color-mix(in srgb, var(--foreground) 7%, var(--bl-panel-fill)),
-    color-mix(in srgb, var(--foreground) 10%, var(--bl-panel-fill))
+    color-mix(in srgb, var(--foreground) 7%, var(--bl-panel-body)),
+    color-mix(in srgb, var(--foreground) 10%, var(--bl-panel-body))
   );
 }
 .bl-chat-pane {
@@ -4237,7 +4327,7 @@ html.bl-root-chat > body {
   min-width: 0;
   position: relative;
   border-radius: var(--bl-card-radius);
-  background: var(--card);
+  background: var(--bl-surface, var(--card));
   color: var(--card-foreground);
   border: 0 solid var(--surface-hairline);
 }
@@ -4328,12 +4418,12 @@ html.bl-root-chat > body {
   background: var(--bl-panel-body);
   /* The surface a view in the panel is drawn on (`surfaceFill`): the panel's own fill, as BloomUI's AppShell publishes it, so a banner or a scrim
      that takes "the fill under it" matches the card and not the page behind the card. */
-  --bloom-surface: var(--bl-panel-fill);
+  --bloom-surface: var(--bl-panel-body);
   /* The next level on it (`raisedFill`, as Bloom's Card fills it: `surfaceFillOn`, the surface's fill with the theme's text over it at 7% in light, 10% in dark),
      so an outline card (a post's event, room or poll) is the step the React Card paints on this panel, not the page's flat card colour. */
   --bloom-surface-raised: light-dark(
-    color-mix(in srgb, var(--foreground) 7%, var(--bl-panel-fill)),
-    color-mix(in srgb, var(--foreground) 10%, var(--bl-panel-fill))
+    color-mix(in srgb, var(--foreground) 7%, var(--bl-panel-body)),
+    color-mix(in srgb, var(--foreground) 10%, var(--bl-panel-body))
   );
   box-shadow: none;
   margin: var(--bl-panel-gap);
@@ -4737,7 +4827,27 @@ html.bl-root-chat > body {
   }
 }
 /*end*/
-/*needs:bl-deck-row*/
+/*needs:bl-deck-row,bl-related-panels*/
+/* When the main panel hosts two related screens its own frame gives way to each screen's
+   card. Its width, gutter and neighbours stay the shell's. Both cards scroll independently. */
+[data-bl-divided] {
+  background: none;
+}
+.bl-card-pinned[data-bl-divided]::before,
+.bl-card-pinned[data-bl-divided] > .bl-card-veil {
+  display: none;
+}
+.bl-related-panels {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: calc(100dvh - 2 * var(--bl-panel-gap));
+  min-height: 0;
+}
+.bl-related-panels:has(> [data-dragging]) > .bl-deck-part {
+  transition: none;
+}
+
 /* BloomUI's Deck (`deck.ts`, ADR 0009). The row is a flex row of panels as wide as they are: when they are wider than the window the PAGE scrolls across (the document, as the
    original's deck does), never the row. A panel is a column of the row: `flex: grow 0 width` from custom properties (`--bl-pw`, `--bl-pgrow`, `--bl-pmax`) so that a panel that
    comes, goes or is resized by a key moves from one size to the other (380 ms, the kit's), never shrinks, and is `--bl-panel-gap` from the window's edge and from the next panel
@@ -4758,6 +4868,9 @@ html.bl-root-chat > body {
   display: flex;
   flex-direction: column;
   position: relative;
+  /* The outer row takes its intrinsic width from the panels. A flex basis alone
+     still lets late-loading content increase that width and shift every column. */
+  inline-size: var(--bl-pw, 390px);
   flex: var(--bl-pgrow, 0) 0 var(--bl-pw, 390px);
   max-width: var(--bl-pmax, none);
   box-sizing: border-box;
@@ -4776,6 +4889,7 @@ html.bl-root-chat > body {
     calc(2 * var(--bl-pw, 390px) + var(--bl-panel-gap)),
     calc(100vw - var(--bl-deck-sidebar, 0px) - var(--bl-panel-gap))
   );
+  inline-size: var(--bl-expanded-width);
   flex-basis: var(--bl-expanded-width);
   max-width: var(--bl-expanded-width);
   scroll-margin-inline-start: var(--bl-deck-sidebar, 0px);
@@ -4802,9 +4916,12 @@ html.bl-root-chat > body {
   opacity: 0;
   pointer-events: none;
 }
-.bl-deck-row[data-deck-resizing] > .bl-deck-panel,
-.bl-deck-row[data-reordering] > .bl-deck-panel {
+.bl-deck-row[data-deck-resizing] > .bl-deck-panel {
   transition: none;
+}
+/* The leading gap moves with the new order. Leave the panels' own size transitions intact. */
+.bl-deck-row[data-reordering] > .bl-deck-panel {
+  transition-property: flex-basis, max-width, opacity;
 }
 .bl-deck-row[data-deck-resizing],
 .bl-deck-row[data-reordering] {
@@ -6011,7 +6128,7 @@ html.bl-root-chat > body {
 
 /* A centred title is centred over the toolbar's width (the panel's), never between whatever the two sides hold: three columns, the side
    ones equal (`1fr` each, `min-width: 0`), so the title sits on the middle whatever the sides hold, with nothing measured. It
-   shortens (an ellipsis) before it reaches a control. The controls sit on the first 56px line, centred there, and so does an inline title; a
+   shortens (an ellipsis) before it reaches a control. The controls sit on the first control row, centred there, and so does an inline title; a
    stacked title (the portrait over the name) hangs from the top of the toolbar, as the sides' tops do, so the circles keep one line. */
 .bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) {
   display: grid;
@@ -6022,7 +6139,7 @@ html.bl-root-chat > body {
 .bl-top-toolbar[data-title-align="center"]
   .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
   > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) {
-  min-height: 56px;
+  min-height: var(--bl-top-toolbar-row, 56px);
 }
 .bl-top-toolbar[data-title-align="center"]
   .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
@@ -6043,6 +6160,13 @@ html.bl-root-chat > body {
   justify-self: center;
   min-height: 56px;
   text-align: center;
+}
+/* Centre the grid as one line even when the row grows during a pull or gives room to an accessory. */
+.bl-top-toolbar[data-title-align="center"]:not([data-title-layout="stacked"])
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing, .bl-top-toolbar-title) {
+  min-height: 0;
+  align-self: center;
 }
 .bl-top-toolbar[data-title-align="center"][data-title-layout="stacked"] .bl-top-toolbar-title {
   padding-block: 6px 8px;
@@ -7108,13 +7232,13 @@ html.bl-root-chat > body {
     --bl-tab-bar: 0px;
   }
 }
-/* The drawer's card carries its own shadow while it is slid over the sidebar. */
-.bl-chat-shell[data-open="true"] > .bl-chat-pane {
-  box-shadow: 0 0 0 1px var(--surface-hairline);
-}
-@media (min-width: 768px) {
-  .bl-chat-shell[data-open="true"] > .bl-chat-pane {
-    box-shadow: none;
+/* The document can be much taller than the window. Its edge belongs to the
+   pinned, rounded viewport frame, never the outer scrolling rectangle. */
+@media (max-width: 767.98px) {
+  .bl-chat-shell[data-open="true"] > .bl-chat-pane > .bl-card-veil {
+    box-shadow:
+      inset 0 0 0 1px var(--surface-hairline),
+      0 0 0 100vmax var(--background);
   }
 }
 
@@ -8181,6 +8305,7 @@ a.bl-button[aria-disabled="true"] {
 }
 /* A top toolbar's controls are one height: a group in it stands at `regular` (36 under a fine pointer, 44 under touch) whatever it asks. */
 .bl-top-toolbar .bl-button-group,
+.bl-bottom-toolbar[data-presentation="floating"] .bl-button-group,
 .bl-group-floating,
 .bl-group-regular {
   --bl-group-h: var(--bl-control-regular);
@@ -8211,13 +8336,17 @@ a.bl-button[aria-disabled="true"] {
   height: auto;
   width: var(--bl-group-h);
 }
-/* A Button in a group (a menu's button too) keeps everything that is its own (its width, its square or circle, its padding, its label, its
-   glyph, its states, a badge, a spinner) and takes from the group only what the group shares: the island is its body, so it draws none of
-   its own whatever its style and tone (the palette's rule, `.bl-button.bl-button-solid.bl-tone-accent`, would otherwise win: hence `:root`
-   and the class twice, as the link tones), and segments side by side share their edges, so none reaches past the island for a finger.
-   Its height is the group's control size, the one it would have alone where the group stands. */
+/* Every group owns one height, including a menu's trigger and an icon with a compact preset.
+   Only joined segments share their body and ink. */
 :root .bl-button-group > .bl-button.bl-button,
 :root .bl-button-group > .bl-menu-trigger > .bl-button.bl-button {
+  height: var(--bl-group-h);
+  min-width: 0;
+  min-height: var(--bl-group-h);
+  max-height: var(--bl-group-h);
+}
+:root .bl-button-group:not(.bl-group-separated) > .bl-button.bl-button,
+:root .bl-button-group:not(.bl-group-separated) > .bl-menu-trigger > .bl-button.bl-button {
   --bl-fill: transparent;
   --bl-btn-bg: transparent;
   --bl-btn-bd: transparent;
@@ -8225,25 +8354,22 @@ a.bl-button[aria-disabled="true"] {
   --bl-btn-fg: var(--foreground);
   --bl-btn-d: transparent;
   --bl-btn-dfg: color-mix(in srgb, var(--foreground) 38%, transparent);
-  height: var(--bl-group-h);
-  min-width: 0;
-  min-height: 0;
   background: transparent;
   box-shadow: none;
 }
-.bl-button-group > .bl-button::before,
-.bl-button-group > .bl-button::after,
-.bl-button-group > .bl-menu-trigger > .bl-button::before,
-.bl-button-group > .bl-menu-trigger > .bl-button::after {
+.bl-button-group:not(.bl-group-separated) > .bl-button::before,
+.bl-button-group:not(.bl-group-separated) > .bl-button::after,
+.bl-button-group:not(.bl-group-separated) > .bl-menu-trigger > .bl-button::before,
+.bl-button-group:not(.bl-group-separated) > .bl-menu-trigger > .bl-button::after {
   display: none;
 }
 /* A Button chosen in an island (`.selected`: a segmented control's segment, a toggle in a group) stands on the island's selected pill, the
    soft wash of the text colour inside its edge (`.wash`), under the island's rim; a bottom bar's tab in front stands on the same (Android's
    `ChromeButton` and tab bar draw the same). */
-:root .bl-button-group > .bl-button.bl-pressed {
+:root .bl-button-group:not(.bl-group-separated) > .bl-button.bl-pressed {
   position: relative;
 }
-:root .bl-button-group > .bl-button.bl-pressed::after {
+:root .bl-button-group:not(.bl-group-separated) > .bl-button.bl-pressed::after {
   content: "";
   display: block;
   position: absolute;
@@ -8288,7 +8414,7 @@ a.bl-button[aria-disabled="true"] {
   height: 1px;
 }
 .bl-group-separated {
-  gap: 4px;
+  gap: var(--bl-toolbar-gap);
 }
 /* A menu's button in a group: the trigger's box is the segment. */
 .bl-button-group > .bl-menu-trigger {

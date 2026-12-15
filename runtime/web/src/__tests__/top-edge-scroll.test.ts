@@ -273,12 +273,15 @@ describe('the edges that do not arrive with the scroll are left as they are', ()
     dispose();
   });
 
-  it('an opaque bar is no edge', () => {
+  it('a navigation bar starts with a gradient and follows its scroll', () => {
     const { screen, dispose } = around('deck', () => {
       const bar = m$presentation(TopToolbar('Bar'), 'bar');
       return m$scrollEdge(m$topToolbar(ScrollView(Text('x')), bar), 'auto') as never;
     });
-    expect(resolve(sheet, toolbarOf(screen), 'animation')).toBeUndefined();
+    expect(resolve(sheet, toolbarOf(screen), 'animation-timeline')).toBe('scroll(nearest block)');
+    expect(resolve(sheet, toolbarOf(screen), 'background-color')).toBeUndefined();
+    expect(radius(sheet, screen, { scroller: 0, page: 0 })).toBeCloseTo(0.65);
+    expect(radius(sheet, screen, { scroller: 20, page: 20 })).toBe(1);
     dispose();
   });
 });

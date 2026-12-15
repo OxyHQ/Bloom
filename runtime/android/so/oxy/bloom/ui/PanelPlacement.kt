@@ -241,6 +241,7 @@ internal fun PlacedDialogPanel(
           .pointerInput(Unit) { detectTapGestures { } }
           .clip(shape)
           .bloomPanelGlass(presenter, DialogPanelGeometry.corner, edge, { presence.value }) { glassOrigin }
+          .then(if (side) Modifier else Modifier.animateDialogSize())
           .semantics {
             if (label != null) contentDescription = label
             dismiss { close(); true }
@@ -253,7 +254,7 @@ internal fun PlacedDialogPanel(
             .then(if (scrollable || side) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(PaddingValues(padding)),
         ) {
-          CompositionLocalProvider(LocalSheetDismiss provides { close() }) { content() }
+          CompositionLocalProvider(LocalSheetDismiss provides { close() }, LocalBacking provides overlayPanelBacking()) { content() }
         }
       }
     }

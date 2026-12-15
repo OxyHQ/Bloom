@@ -263,6 +263,7 @@ export function navigationRoot<R>(
   _action: unknown,
   destination: (route: R) => Child,
   _destinations?: unknown,
+  _related?: unknown,
 ): Child {
   return Embed(
     react().createElement(NavigationRoot, { destination }) as Parameters<typeof Embed>[0],

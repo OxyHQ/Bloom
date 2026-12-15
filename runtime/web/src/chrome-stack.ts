@@ -157,7 +157,10 @@ class Stack {
           ? 'none'
           : scrollEdge?.startsWith('soft')
             ? 'soft'
-            : 'auto';
+            : this.screen.dataset.topToolbarPlacement === 'overlay' ||
+                toolbar?.dataset.tone === 'onImage'
+              ? 'auto'
+              : 'inset';
     const top = this.screen.getBoundingClientRect().top;
     const port = scrollport(this.screen);
     const doc = this.screen.ownerDocument;

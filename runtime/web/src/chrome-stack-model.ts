@@ -20,10 +20,10 @@ export const STACK_RAMP = 12;
 /** How much the page scrolls before a lone toolbar's edge is whole, px (the React kit's `DEFAULT_THRESHOLD`, Kotlin's `SCRIM_THRESHOLD`). */
 export const STACK_EDGE_SCROLL = 20;
 
-/** The toolbar's presentation as the stack reads it: `floating` (transparent over the content), `bar` (opaque: `bar`, `navigation`), `content` (the app's own view), `none`. */
+/** The toolbar's presentation as the stack reads it: `floating` (transparent over the content), `bar` (`bar`, `navigation`), `content` (the app's own view), `none`. */
 export type StackToolbar = 'floating' | 'bar' | 'content' | 'none';
 /** The toolbar's `.scrollEdge`: `auto` arrives with the scroll, `always` is there at rest, `soft` and `none` draw no edge of the toolbar's own. */
-export type StackEdge = 'auto' | 'always' | 'soft' | 'none';
+export type StackEdge = 'auto' | 'inset' | 'always' | 'soft' | 'none';
 
 /** A view of the stack under the toolbar: a pinned row (or top content), where it is and whether it draws anything. */
 export interface StackMember {
@@ -85,11 +85,19 @@ export function chromeStackState(input: StackInput): StackState {
   const under = member ? (member.flow === null ? STACK_RAMP : -member.flow) : 0;
   const stuck = member ? clamp01(under / STACK_RAMP) : 0;
   const offset = Math.max(0, input.offset);
-  const covered =
-    input.edge === 'always' ? 1 : input.edge === 'auto' ? clamp01(offset / STACK_EDGE_SCROLL) : 0;
-  const floating = input.toolbar === 'floating';
-  const fill = input.toolbar === 'bar' ? 1 : floating ? stuck : 0;
-  const edge = floating ? covered * (1 - stuck) : 0;
+  const progress = clamp01(offset / STACK_EDGE_SCROLL);
+  const inset = input.edge === 'inset';
+  const covered = inset
+    ? 0.65 + 0.35 * progress
+    : input.edge === 'always'
+      ? 1
+      : input.edge === 'auto'
+        ? progress
+        : 0;
+  const grouped = inset && member ? 0.65 + 0.35 * stuck : stuck;
+  const draws = (input.toolbar === 'bar' || input.toolbar === 'floating') && input.edge !== 'none';
+  const fill = draws ? grouped : 0;
+  const edge = draws ? covered * (1 - stuck) : 0;
   const hairline = input.toolbar === 'bar' ? 1 - stuck : 0;
   // Held at the foot (or resting on it): the member is part of the stack's height.
   const held = member !== undefined && member.flow !== null && member.flow <= 0;
@@ -105,7 +113,7 @@ export function chromeStackState(input: StackInput): StackState {
     stuck: round(stuck),
     fill: round(fill),
     edge: round(edge),
-    memberFill: round(member ? stuck : 0),
+    memberFill: round(member ? grouped : 0),
     hairline: round(hairline),
     height: round(height),
     line: round(line),

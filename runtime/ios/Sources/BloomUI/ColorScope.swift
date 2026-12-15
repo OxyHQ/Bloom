@@ -77,6 +77,7 @@ struct BloomColorScope<Content: View>: View {
   var imageSeed: String? = nil
   let content: Content
   @Environment(\.bloomRecipe) private var inherited
+  @Environment(\.bloomPalette) private var parentPalette
   @Environment(\.colorScheme) private var current
   /// `.imageSeed(url)`'s seed once the picture is read (the colour around the view until then).
   @State private var pictured: String?
@@ -101,7 +102,7 @@ struct BloomColorScope<Content: View>: View {
     let palette = PaletteCache.shared.palette(recipe: recipe, mode: mode == .dark ? .dark : .light)
     content
       .environment(\.bloomRecipe, recipe)
-      .environment(\.bloomPalette, palette)
+      .environment(\.bloomPalette, palette.onSurface(parentPalette.backing))
       .environment(\.colorScheme, mode)
       .task(id: imageSeed) {
         guard let imageSeed else { pictured = nil; return }

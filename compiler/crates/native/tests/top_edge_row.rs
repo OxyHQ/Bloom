@@ -29,13 +29,13 @@ fn the_top_edge_has_no_tail_past_the_row() {
     );
     // The container never takes the ramp's length as a tail again.
     let band = &chrome[chrome.find("val edgeBox").unwrap()..];
-    let band = &band[..band.find("if (floating && docking) {").unwrap()];
+    let band = &band[..band.find("if (docking && edge != ScrollEdge.none) {").unwrap()];
     assert!(!band.contains("lengthDp.dp)\n      },"), "{band}");
     // The box is the band to the toolbar's foot, and a pull's stretch grows it (the stack's foot), read as it is laid out.
     assert!(band.contains("val tall = edgeBox.roundToPx() + scroll.stretchPx()"), "{band}");
     assert!(band.contains("Modifier.fillMaxSize().graphicsLayer"), "the edge's band is the box");
     // `auto` and `always` are the same gradient; the stack's edge brings `auto` with the first 20 of the scroll (`chromeStackState`).
-    assert!(band.contains("} else if (progressive || edge == ScrollEdge.always) {"), "{band}");
+    assert!(band.contains("if (progressive || edge == ScrollEdge.always) {"), "{band}");
     assert!(band.contains(".graphicsLayer { alpha = scroll.state(this).edge }"), "{band}");
     // The scrim: solid to where the ramp starts, the ramp `min(48, box)` ending on the row's foot.
     assert!(band.contains("val ramp = minOf(ProgressiveEdgeRamp.lengthDp.dp, edgeBox)"), "{band}");

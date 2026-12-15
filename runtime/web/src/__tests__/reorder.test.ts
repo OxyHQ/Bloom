@@ -17,6 +17,7 @@ import {
   Text,
   VStack,
 } from '../index';
+import { revealDeckPanel } from '../panel-layout';
 import { dragToReorder, moveToReorder, reorderPreview, type ReorderList } from '../reorder';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -139,7 +140,7 @@ describe('a keyed list given a new order', () => {
         node: T,
         child: Node | null,
       ) {
-        if (node === b) top = 0;
+        if (node.isSameNode(b)) top = 0;
         return insert.call(this, node, child) as T;
       };
       list.setIds(['b', 'a']);
@@ -180,6 +181,32 @@ describe('reorderPreview', () => {
 
   it('keeps the item in its place until its centre is nearer another slot', () => {
     expect(reorderPreview(spans, 0, 40)).toEqual({ target: 0, shifts: [40, 0, 0], landing: 0 });
+  });
+
+  it('chooses the nearest actual slot across mixed widths, mirrored in RTL', () => {
+    const mixed = [
+      { start: 0, size: 620 },
+      { start: 628, size: 300 },
+      { start: 936, size: 390 },
+    ];
+    // The middle slot is 308 away, even though the columns' original centres are 468 apart.
+    expect(reorderPreview(mixed, 0, 164)).toEqual({
+      target: 1,
+      landing: 308,
+      shifts: [164, -628, 0],
+    });
+    expect(reorderPreview(mixed, 1, -280)).toEqual({ target: 1, landing: 0, shifts: [0, -280, 0] });
+    const rtl = mixed.map(({ start, size }) => ({ start: 1326 - start - size, size }));
+    expect(reorderPreview(rtl, 0, -164)).toEqual({
+      target: 1,
+      landing: -308,
+      shifts: [-164, 628, 0],
+    });
+    expect(reorderPreview(rtl, 2, 924)).toEqual({
+      target: 0,
+      landing: 936,
+      shifts: [-398, -398, 924],
+    });
   });
 
   it('makes way: the items it passed move back by its size and the gap, once', () => {
@@ -238,6 +265,16 @@ const pointer = (type: string, clientX: number) => {
   return event as PointerEvent;
 };
 
+// Hold a motion until the test releases it. The gesture cannot assume every column arrives at once.
+function holdMotion(element: HTMLElement) {
+  let finish!: () => void;
+  const finished = new Promise<void>((done) => {
+    finish = done;
+  });
+  element.animate = jest.fn(() => ({ cancel: finish, finished }) as unknown as Animation);
+  return finish;
+}
+
 describe('a drag', () => {
   it('shows the order while it moves and commits it once, when it lands', async () => {
     const { host, items, list, commits } = list3();
@@ -257,6 +294,74 @@ describe('a drag', () => {
     await frame();
     await frame();
     expect(host.hasAttribute('data-reordering')).toBe(false);
+  });
+
+  it('scrolls at the edge only while moving and freezes the chosen slot on release', async () => {
+    const { list, items, commits } = list3();
+    const handle = items[0]!;
+    const page = document.documentElement;
+    const scroll = page.scrollBy;
+    const original = page.scrollLeft;
+    const finish = holdMotion(handle);
+    page.scrollBy = jest.fn((opts: ScrollToOptions) => {
+      page.scrollLeft += opts.left ?? 0;
+    }) as typeof page.scrollBy;
+    list.bounds = () => ({ start: 0, end: 185 });
+    try {
+      dragToReorder(list, handle, handle, pointer('pointerdown', 50));
+      handle.dispatchEvent(pointer('pointermove', 173));
+      await frame();
+      const released = page.scrollLeft;
+      expect(released).toBeGreaterThan(original);
+      handle.dispatchEvent(pointer('pointerup', 173));
+      await frame();
+      await frame();
+      expect(page.scrollLeft).toBe(released);
+      expect(commits).toEqual([]);
+      finish();
+      await settle();
+      expect(commits).toEqual([['a', 1]]);
+    } finally {
+      finish();
+      page.scrollBy = scroll;
+      page.scrollLeft = original;
+    }
+  });
+
+  it('keeps the final preview until slower neighbours arrive, without replacing width transitions', async () => {
+    const { list, items, commits } = list3();
+    const handle = items[0]!;
+    const next = items[1]!;
+    next.style.transition = 'flex-basis 380ms ease';
+    const finish = holdMotion(next);
+    dragToReorder(list, handle, handle, pointer('pointerdown', 50));
+    handle.dispatchEvent(pointer('pointermove', 158));
+    handle.dispatchEvent(pointer('pointerup', 158));
+    expect(commits).toEqual([]);
+    expect(next.style.transition).toBe('flex-basis 380ms ease');
+    expect(next.style.transform).toBe('translateX(-108px)');
+    expect(next.animate).toHaveBeenCalledTimes(1);
+    expect(moveToReorder(list, next, 0)).toBe(false);
+    expect(dragToReorder(list, next, next, pointer('pointerdown', 50))).toBe(false);
+    finish();
+    await settle();
+    expect(commits).toEqual([['a', 1]]);
+    expect(next.style.transition).toBe('flex-basis 380ms ease');
+    expect(next.style.transform).toBe('');
+  });
+
+  it('ignores a stale destination if another change removes a column during landing', async () => {
+    const { list, items, commits } = list3();
+    const handle = items[0]!;
+    const finish = holdMotion(handle);
+    dragToReorder(list, handle, handle, pointer('pointerdown', 50));
+    handle.dispatchEvent(pointer('pointermove', 220));
+    handle.dispatchEvent(pointer('pointerup', 220));
+    items[2]!.remove();
+    finish();
+    await settle();
+    expect(commits).toEqual([]);
+    expect(items.map((i) => i.style.transform)).toEqual(['', '', '']);
   });
 
   it('commits nothing when it is cancelled (Escape) or let go where it was', () => {
@@ -321,6 +426,40 @@ describe("a Deck's columns moved by their grip", () => {
       document.querySelector<HTMLElement>(`.bl-deck-handle[data-deck-handle="${id}"]`)!;
     return { dispose, panels, grip, moves, built, setOrder };
   }
+
+  it('holds an expanding column during a drag and cancels its pending scroll into view', async () => {
+    const d = deck();
+    try {
+      const panel = d.panels()[0]!;
+      let finish!: () => void;
+      const sizing = {
+        playState: 'running',
+        effect: { getKeyframes: () => [{ flexBasis: '390px' }, { flexBasis: '788px' }] },
+        finished: new Promise<void>((done) => {
+          finish = done;
+        }),
+        pause: () => {
+          sizing.playState = 'paused';
+        },
+        play: () => {
+          sizing.playState = 'running';
+        },
+      };
+      panel.getAnimations = () => [sizing as unknown as Animation];
+      panel.scrollIntoView = jest.fn();
+      revealDeckPanel(panel, () => true);
+      d.grip('b').dispatchEvent(pointer('pointerdown', 150));
+      expect(sizing.playState).toBe('paused');
+      d.grip('b').dispatchEvent(pointer('pointercancel', 150));
+      expect(sizing.playState).toBe('running');
+      finish();
+      await settle();
+      expect(panel.scrollIntoView).not.toHaveBeenCalled();
+      expect(d.moves).toEqual([]);
+    } finally {
+      d.dispose();
+    }
+  });
 
   it('a key moves the column once, and every column is the one it was (none built again)', async () => {
     const d = deck();

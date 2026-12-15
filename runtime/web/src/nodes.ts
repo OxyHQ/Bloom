@@ -25,6 +25,7 @@ import {
 import { $v, context, onCleanup, type Value, callback } from './reactive';
 import { refusedLink } from './open-url';
 import { installSheetDrag } from './sheet-drag';
+import { observeDialogHeight } from './dialog-size';
 import {
   type DialogPlacement,
   type DialogPlacementMap,
@@ -1369,6 +1370,7 @@ export function dialogSurface(
   const screensComing =
     typeof MutationObserver === 'undefined' ? null : new MutationObserver(closeToolbars);
 
+  let stopSizing: (() => void) | undefined;
   const show = () => {
     generation++;
     if (leaving !== null) clearTimeout(leaving);
@@ -1384,6 +1386,7 @@ export function dialogSurface(
     body.scrollTop = 0;
     closeToolbars();
     screensComing?.observe(inner, { childList: true, subtree: true });
+    if (!isSideSheet(placed)) stopSizing = observeDialogHeight(panel, inner);
     focusOnOpen(panel, initial);
   };
   // A dismissal (the binding turned false): the layer closes, the card fades out, then
@@ -1391,6 +1394,8 @@ export function dialogSurface(
   const hide = () => {
     const closing = ++generation;
     screensComing?.disconnect();
+    stopSizing?.();
+    stopSizing = undefined;
     closeLayer(layer);
     restoreFocus(opener, panel);
     opener = null;
@@ -1425,6 +1430,8 @@ export function dialogSurface(
   // scroll and keys back, and `onDismissed` is not called (its binding never turned false).
   onCleanup(() => {
     screensComing?.disconnect();
+    stopSizing?.();
+    stopSizing = undefined;
     if (leaving !== null) clearTimeout(leaving);
     leaving = null;
     if (open) {

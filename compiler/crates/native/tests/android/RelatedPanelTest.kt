@@ -1,0 +1,94 @@
+package org.oxy.robolectric
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import so.oxy.bloom.std.BloomPlatform
+import so.oxy.bloom.ui.BloomThemeProvider
+import so.oxy.bloom.ui.LocalStackNavigator
+import so.oxy.bloom.ui.NavigationStack
+import so.oxy.bloom.ui.Navigator
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w1300dp-h1020dp-land")
+class RelatedPanelTest {
+  @get:Rule val compose = createEmptyComposeRule()
+  private enum class Page { Home, Post, Likes, Reposts, Settings }
+
+  private lateinit var stack: Navigator
+  private var height by mutableStateOf(720.dp)
+  private val builds = mutableListOf<Page>()
+
+  private fun openPost() {
+    BloomPlatform.install(RuntimeEnvironment.getApplication())
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    val view = ComposeView(activity)
+    activity.setContentView(view)
+    view.setContent {
+      BloomThemeProvider {
+        NavigationStack(
+          root = Page.Home,
+          related = listOf(Page.Likes, Page.Reposts),
+          sheets = listOf(Page.Settings),
+          modifier = Modifier.width(390.dp).height(height),
+        ) { page ->
+          stack = requireNotNull(LocalStackNavigator.current)
+          remember { builds.add(page) }
+          Box(Modifier.fillMaxSize().testTag(page.name))
+        }
+      }
+    }
+    compose.runOnIdle { stack.push(Page.Post) }
+    compose.runOnIdle { stack.push(Page.Likes) }
+  }
+
+  private fun bounds(page: Page) = compose.onNodeWithTag(page.name).fetchSemanticsNode().boundsInRoot
+
+  @Test fun aNarrowColumnInAWideWindowFitsTwoScreensOnlyWhenTallEnough() {
+    openPost()
+    assertTrue(bounds(Page.Post).bottom < bounds(Page.Likes).top)
+    compose.runOnIdle { height = 360.dp }
+    assertTrue(bounds(Page.Post).bottom > bounds(Page.Likes).top)
+    compose.runOnIdle { height = 720.dp }
+    assertTrue(bounds(Page.Post).bottom < bounds(Page.Likes).top)
+    assertEquals(1, builds.count { it == Page.Post })
+    assertEquals(1, builds.count { it == Page.Likes })
+    compose.runOnIdle { stack.push(Page.Reposts) }
+    compose.onNodeWithTag(Page.Likes.name).assertDoesNotExist()
+    assertTrue(bounds(Page.Post).bottom < bounds(Page.Reposts).top)
+    compose.runOnIdle { stack.back() }
+    compose.onNodeWithTag(Page.Reposts.name).assertDoesNotExist()
+    compose.runOnIdle { stack.push(Page.Settings) }
+    assertTrue(bounds(Page.Post).bottom > bounds(Page.Settings).top)
+  }
+
+  @Test
+  @Config(qualifiers = "w412dp-h915dp")
+  fun aTallPhoneKeepsTheSheet() {
+    openPost()
+    assertTrue(bounds(Page.Post).bottom > bounds(Page.Likes).top)
+    compose.runOnIdle { stack.back() }
+    compose.onNodeWithTag(Page.Likes.name).assertDoesNotExist()
+    assertEquals(1, builds.count { it == Page.Post })
+  }
+}

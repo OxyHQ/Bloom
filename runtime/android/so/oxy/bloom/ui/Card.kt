@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
@@ -50,8 +49,7 @@ fun Card(
   val border = outline ?: if (style == CardStyle.outline) CardBorder.thin else CardBorder.none
   val raise = elevation ?: if (style == CardStyle.solid) CardElevation.s else CardElevation.none
   val shape = RoundedCornerShape(radius)
-  val parent = Colors.surfaceFill
-  val fill = if (style == CardStyle.plain) null else if (parent == Colors.background) Colors.card else surfaceFillOn(parent)
+  val fill = if (style == CardStyle.plain) null else containerFillOn(Colors.surfaceFill)
   var card = modifier
   if (fill != null) card = card.bloomMaterial(shape, fill)
   // An elevated card casts no shadow (ADR 0015, the owner's call): it is set off by the theme's hairline.
@@ -64,7 +62,7 @@ fun Card(
   if (width != null) card = card.border(width, Colors.border, shape)
   if (clipped) card = card.clip(shape)
   val inner = card.then(contentModifier)
-  CompositionLocalProvider(LocalBacking provides (fill ?: parent)) {
+  SurfaceContent(fill) {
     if (axis == Axis.horizontal) {
       HStack(alignment = VAlign.top, spacing = spacing, modifier = inner) { content() }
     } else {

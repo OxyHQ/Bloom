@@ -14,7 +14,7 @@
 import { bind, el, type Child, insert } from './core';
 import { Card } from './display';
 import type { BloomElement } from './nodes';
-import { revealDeckPanel } from './panel-layout';
+import { cancelDeckReveal, revealDeckPanel } from './panel-layout';
 import { dragToReorder, moveToReorder, prefersReducedMotion, type ReorderList } from './reorder';
 import { followGrip, gripStrip, NUDGE } from './resize-handle';
 import { pathSvg } from './svg-icon';
@@ -310,7 +310,14 @@ export function DeckSeparator(): BloomElement {
   };
   e.addEventListener('pointerdown', (event) => {
     const panel = target();
-    if (event.button !== 0 || !event.isPrimary || !panel || drag) return;
+    if (
+      event.button !== 0 ||
+      !event.isPrimary ||
+      !panel ||
+      drag ||
+      e.parentElement?.hasAttribute('data-reordering')
+    )
+      return;
     event.preventDefault();
     e.setPointerCapture?.(event.pointerId);
     const row = e.parentElement;
@@ -405,6 +412,7 @@ export function DeckHandle(): BloomElement {
   let move: ((index: number) => void) | undefined;
   /** A drag that has not landed yet: a press meanwhile starts nothing. */
   let busy = false;
+  const rtl = () => getComputedStyle(e).direction === 'rtl';
   /** The row the panel is in, as a list a gesture reorders. */
   const list = (): { panel: HTMLElement; row: HTMLElement; reorder: ReorderList } | undefined => {
     const panel = e.closest<HTMLElement>('.bl-deck-panel');
@@ -425,10 +433,10 @@ export function DeckHandle(): BloomElement {
         // The panels are seen from where the row starts (what stays at the start edge, the sidebar, ends there) to the window's end.
         bounds: () => {
           const page = document.scrollingElement ?? document.documentElement;
-          return {
-            start: row.getBoundingClientRect().left + page.scrollLeft,
-            end: document.documentElement.clientWidth,
-          };
+          const box = row.getBoundingClientRect();
+          return rtl()
+            ? { start: 0, end: box.right + page.scrollLeft }
+            : { start: box.left + page.scrollLeft, end: document.documentElement.clientWidth };
         },
       },
     };
@@ -443,14 +451,30 @@ export function DeckHandle(): BloomElement {
     });
   e.addEventListener('pointerdown', (event) => {
     const where = list();
-    if (!where || busy) return;
+    if (!where || busy || where.row.hasAttribute('data-deck-resizing')) return;
+    // A column may still be opening or expanding. Keep the row at the measured
+    // widths for the gesture, then let the same animations continue from there.
+    const sizing = [...where.row.children]
+      .flatMap((child) =>
+        child.classList.contains('bl-deck-panel') ? (child.getAnimations?.() ?? []) : [],
+      )
+      .filter(
+        (motion) =>
+          motion.playState === 'running' &&
+          (motion.effect as KeyframeEffect | null)
+            ?.getKeyframes?.()
+            .some((frame) => frame.flexBasis != null || frame.maxWidth != null),
+      );
     if (
       !dragToReorder(where.reorder, where.panel, e, event, () => {
         busy = false;
         e.removeAttribute('data-dragging');
+        for (const motion of sizing) if (motion.playState === 'paused') motion.play();
       })
     )
       return;
+    cancelDeckReveal(where.row);
+    for (const motion of sizing) motion.pause();
     busy = true;
     e.focus({ preventScroll: true });
     e.setAttribute('data-dragging', '');
@@ -460,7 +484,7 @@ export function DeckHandle(): BloomElement {
     if (!where || busy) return;
     const panels = panelsOf(where.row);
     const from = panels.indexOf(where.panel);
-    const direction = getComputedStyle(e).direction === 'rtl' ? -1 : 1;
+    const direction = rtl() ? -1 : 1;
     let to: number;
     if (event.key === 'ArrowLeft') to = from - direction;
     else if (event.key === 'ArrowRight') to = from + direction;
@@ -468,7 +492,7 @@ export function DeckHandle(): BloomElement {
     else if (event.key === 'End') to = panels.length - 1;
     else return;
     event.preventDefault();
-    moveToReorder(where.reorder, where.panel, to);
+    if (moveToReorder(where.reorder, where.panel, to)) cancelDeckReveal(where.row);
   });
   e.$own = {
     ...e.$own,

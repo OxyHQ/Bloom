@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /** The time an item takes to land in its slot, and the others to make way (the DOM's `REORDER_MS`). */
@@ -34,14 +35,15 @@ internal class ReorderPreview(val target: Int, val shifts: FloatArray, val landi
  */
 internal fun reorderPreview(spans: List<ReorderSpan>, from: Int, offset: Float): ReorderPreview {
   val own = spans.getOrNull(from) ?: return ReorderPreview(from, FloatArray(spans.size), 0f)
-  val centre = own.start + own.size / 2 + offset
+  // The carried item's centre at each possible destination depends on the width of the
+  // columns it passes. A wide column can travel just the width of its narrow neighbour.
   var target = from
-  var distance = Float.POSITIVE_INFINITY
-  spans.forEachIndexed { i, s ->
-    val d = kotlin.math.abs(s.start + s.size / 2 - centre)
-    if (d < distance) {
-      distance = d
+  var landing = 0f
+  spans.forEachIndexed { i, slot ->
+    val shift = if (slot.start > own.start) slot.start + slot.size - (own.start + own.size) else slot.start - own.start
+    if (kotlin.math.abs(shift - offset) < kotlin.math.abs(landing - offset)) {
       target = i
+      landing = shift
     }
   }
   val next = spans.getOrNull(from + 1) ?: spans.getOrNull(from - 1)
@@ -54,13 +56,10 @@ internal fun reorderPreview(spans: List<ReorderSpan>, from: Int, offset: Float):
   val shifts = FloatArray(spans.size) { i ->
     when {
       i == from -> offset
-      from < target && i > from && i <= target -> -room
-      from > target && i >= target && i < from -> room
-      else -> 0f
+      i < minOf(from, target) || i > maxOf(from, target) -> 0f
+      else -> -kotlin.math.sign(landing) * room
     }
   }
-  val slot = spans[target]
-  val landing = if (target > from) slot.start + slot.size - (own.start + own.size) else slot.start - own.start
   return ReorderPreview(target, shifts, landing)
 }
 
@@ -104,14 +103,18 @@ internal class ReorderOffsets {
 
   /** The carried item lands in its slot ([landing] from its place), then [commit] hands the order over; the offsets come off when [order] is laid out. */
   fun land(scope: CoroutineScope, key: String, landing: Float, order: List<String>, commit: () -> Unit) {
-    glide(scope, key, landing) {
+    glide(scope, key, landing)
+    // A drop directly in the slot has no travel of its own. Wait for neighbours that are
+    // still moving out of the way before the layout removes their layer translations.
+    val moving = jobs.values.toList()
+    scope.launch {
+      moving.joinAll()
+      if (dragging != key) return@launch
       settling = order
       commit()
       // A state that does not take the order (it refused the move) leaves the list as it was: the items go back to their places.
-      scope.launch {
-        repeat(3) { withFrameNanos { } }
-        if (settling == order) back(scope)
-      }
+      repeat(3) { withFrameNanos { } }
+      if (settling == order) back(scope)
     }
   }
 

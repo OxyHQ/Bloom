@@ -1,8 +1,7 @@
 //! The top toolbar's fill, edge and dock on Kotlin come from the screen's top chrome stack (ADR 0020), as on the web and iOS: the screen's
 //! chrome keeps one `ChromeStack`, its lists and the rows they pin join it, and the toolbar reads the stack's state (`chromeStackState`, held to
-//! `runtime/conformance/chrome-stack.cases` by `scripts/chrome-stack-conformance.sh`) where it draws. The fill is transparent at rest, even with
-//! a strip resting at the toolbar's foot (it was opaque there: the dock ramp ran `(ramp - offset) / ramp` from the strip's place), and filled
-//! exactly when scrolled content lies under the strip. These read the runtime's Kotlin; `ChromeStackTest` (Robolectric) runs it.
+//! `runtime/conformance/chrome-stack.cases` by `scripts/chrome-stack-conformance.sh`) where it draws. The overlay starts transparent and the inset group tinted.
+//! Both reach an opaque surface when scrolled content lies under the strip. These read the runtime's Kotlin; `ChromeStackTest` (Robolectric) runs it.
 
 use std::path::Path;
 
@@ -97,9 +96,9 @@ fn the_toolbar_reads_its_fill_edge_and_dock_from_the_stack_where_it_draws() {
     let band = between(&chrome, "val edgeBox = status", "FloatingRegion {");
     // The edge is the stack's (`covered × (1 − stuck)`), the fill the stack's (`stuck`): both read in a draw layer.
     assert!(band.contains(".graphicsLayer { alpha = scroll.state(this).edge }"), "{band}");
-    let fill = between(&chrome, "if (floating && docking) {", "FloatingRegion {");
+    let fill = between(&chrome, "if (docking && edge != ScrollEdge.none) {", "FloatingRegion {");
     assert!(fill.contains(".graphicsLayer { alpha = scroll.state(this).fill }"), "{fill}");
-    assert!(fill.contains(".background(fill)"), "{fill}");
+    assert!(fill.contains(".background(groupSurface)"), "{fill}");
     // Read in a draw layer, not composed: a scroll frame recomposes nothing.
     assert!(!fill.contains("remember"), "{fill}");
     assert!(chrome.contains("titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.state(this).stuck }"));

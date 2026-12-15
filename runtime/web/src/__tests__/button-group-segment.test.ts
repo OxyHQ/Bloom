@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Button, ButtonGroup, Text } from '../index';
+import { Button, ButtonGroup, Text, m$size, m$style, m$separated } from '../index';
 
 const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -95,12 +95,13 @@ describe('a ButtonGroup', () => {
       'height',
       'min-width',
       'min-height',
+      'max-height',
       'background',
       'box-shadow',
       'display',
     ]);
     const segment =
-      /\.bl-button-group\s*>\s*(\.bl-menu-trigger\s*>\s*)?(:is\([^)]*)?\.bl-button(?![\w-])/;
+      /\.bl-button-group(?::not\(\.bl-group-separated\))?\s*>\s*(\.bl-menu-trigger\s*>\s*)?(:is\([^)]*)?\.bl-button(?![\w-])/;
     let seen = 0;
     for (const r of rules) {
       if (!selectors(r.selector).some((s) => segment.test(s))) continue;
@@ -116,6 +117,26 @@ describe('a ButtonGroup', () => {
     expect(seen).toBeGreaterThan(0);
   });
 
+  it('separates surfaces while retaining controls and the size shared by labelled and menu buttons', () => {
+    const play = m$size(Button(Text('Play')), 'sm');
+    const info = m$style(Button(Text('Info')), 'glass');
+    const group = ButtonGroup(play, info);
+    expect(group.classList.contains('bl-glass')).toBe(true);
+    m$separated(group);
+    expect(group.matches('.bl-group-separated:not(.bl-surface, .bl-glass)')).toBe(true);
+    expect(info.classList.contains('bl-glass')).toBe(true);
+    expect(ruleFor('.bl-group-separated').get('gap')).toBe('var(--bl-toolbar-gap)');
+    for (const path of ['.bl-button.bl-button', '.bl-menu-trigger > .bl-button.bl-button']) {
+      const rule = ruleFor(`:root .bl-button-group > ${path}`);
+      for (const prop of ['height', 'min-height', 'max-height'])
+        expect(rule.get(prop)).toBe('var(--bl-group-h)');
+      expect(rule.has('--bl-btn-fg')).toBe(false);
+    }
+    m$separated(group, false);
+    expect(group.matches('.bl-surface.bl-glass:not(.bl-group-separated)')).toBe(true);
+    expect([...group.children].filter((e) => e.matches('.bl-button'))).toEqual([play, info]);
+  });
+
   it('a text label is drawn as the Button draws it', () => {
     const group = ButtonGroup(Button(Text('Ask Alia')));
     expect(group.querySelector(':scope > .bl-button > .bl-button-label > .bl-text')).not.toBeNull();
@@ -125,8 +146,8 @@ describe('a ButtonGroup', () => {
     // The palette's rule is `.bl-button.bl-button-<style>.bl-tone-<tone>` (`paint.ts`, three classes): a segment's rule outranks it,
     // so a Button with no style of its own (solid, white ink) is not white on the group's glass.
     for (const selector of [
-      ':root .bl-button-group > .bl-button.bl-button',
-      ':root .bl-button-group > .bl-menu-trigger > .bl-button.bl-button',
+      ':root .bl-button-group:not(.bl-group-separated) > .bl-button.bl-button',
+      ':root .bl-button-group:not(.bl-group-separated) > .bl-menu-trigger > .bl-button.bl-button',
     ]) {
       const rule = ruleFor(selector);
       expect(rule.get('--bl-btn-fg')).toBe('var(--foreground)');

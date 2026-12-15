@@ -323,6 +323,11 @@ internal class GlassMenuOverlay private constructor(
   }
 
   fun anchorRect(anchor: GlassMenuAnchorCore, out: RectF) {
+    if (anchor.activeMorphSource?.boundsOnScreen(out) == true) {
+      getLocationOnScreen(location)
+      out.offset(-location[0].toFloat(), -location[1].toFloat())
+      return
+    }
     anchor.getLocationOnScreen(location)
     val x = location[0].toFloat()
     val y = location[1].toFloat()

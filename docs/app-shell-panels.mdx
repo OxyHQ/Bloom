@@ -36,6 +36,50 @@ AppShellPanels(
 The `ResizeHandle` it draws is the language's: a `separator` named by `resizeLabel`, the room between the panes as a flow item, the grip the Deck's separators
 draw too. iOS does not draw `ResizeHandle` yet.
 
+## Surfaces within a panel
+
+Declare a panel, a `Card` or a `GroupedSection` where the content belongs together. Plain
+containers and layout stacks leave the surrounding surface in place. The window starts
+with the theme's base colour and the first framed panel takes the palette's card material.
+A group within it takes one step toward the theme's text colour. This darkens a light
+surface and lightens a dark one. Deeper steps fall back toward the base if moving toward
+the text would lose contrast. Bloom checks quiet text against the resulting fill.
+
+A group separates rows with the surrounding surface by default. Use `.separator(.line)`
+for a hairline or `.separator(.none)` for uninterrupted content. Applying a profile's
+`.colorPreset`, `.seed` or saved `.colorPalette` changes the palette while preserving
+the depth of the enclosing panel. A dialog provides its own backing for the groups it hosts.
+
+Custom content can use `.surfaceFill` to continue its container's colour or `.raisedFill`
+to step away from it. Prefer the components for groups of controls so their children,
+separators and nested surfaces receive the correct backing automatically.
+
+## Routes that share the current panel
+
+Declare the route cases that belong with the screen that opened them. Their argument values are
+examples. Push the real route with its values in the usual way.
+
+```swift
+NavigationStack(root: Route.home, related: [Route.likes(id: ""), Route.reposts(id: "")]) { route in
+  RouteScreen(route: route)
+}
+```
+
+On the web, an AppShell main panel with at least 1024 by 512 CSS pixels of window space
+divides vertically. The current screen stays above the new one. Both use the same gap,
+resizable separator and independent scrolling as a Deck column. A Deck column uses its
+existing split. On Android the window must be at least 1024 dp wide and the stack
+itself at least 512 dp tall. A Deck column can be narrower than the window. The
+two screens share its height and animate together during predictive Back.
+
+On a phone, in a short column, on iOS and on the web outside that shell, the
+related screen opens as a bottom sheet. Bloom chooses the presentation from the
+same declaration in all cases.
+
+The stack owns the address and Back. In a main panel, resizing moves the same screens
+between presentations and closing returns to the opener. A direct web link with no
+opener shows the destination on its own.
+
 ## Keeping playback across layouts
 
 For apps where the context column comes and goes as the reader navigates, set

@@ -2,17 +2,19 @@
 // are what napi generates for this version, and the compiler depends on each.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { stageCompiler } from '../scripts/compiler-package.mjs';
 import { NPM_DIR, platformPackages, ROOT, withCli } from '../scripts/platform-packages.mjs';
 
 const compiler = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 
-test('npm/ is what `bun run generate:platforms` writes for this version, bloomc included', () => {
+test('npm/ is what `bun run generate:platforms` writes for this version, bloomc included', (t) => {
   const scratch = mkdtempSync(join(tmpdir(), 'bloom-language-compiler-npm-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
   copyFileSync(join(ROOT, 'package.json'), join(scratch, 'package.json'));
   const napi = join(ROOT, '..', 'node_modules', '.bin', 'napi');
   execFileSync(napi, ['create-npm-dirs', '--npm-dir', 'npm'], { cwd: scratch, stdio: 'ignore' });
@@ -60,6 +62,32 @@ test('every platform package ships its bloomc, and the compiler runs it as `bloo
     const [cli] = manifest.files.filter((file) => file.startsWith('bloomc.'));
     assert.match(cli, new RegExp(`^bloomc\\.${platform}(\\.exe|\\.wasm)?$`), platform);
   }
+  assert.equal(compiler.bin.bloom, './js/bloomc.js');
   assert.equal(compiler.bin.bloomc, './js/bloomc.js');
   assert.equal(compiler.bin['bloom-lang-check'], './js/check.js');
+});
+
+test('the SDK carries the two matching source packages and one exact CLI version per platform', (t) => {
+  const stage = mkdtempSync(join(tmpdir(), 'bloom-sdk-'));
+  t.after(() => rmSync(stage, { recursive: true, force: true }));
+  const packed = stageCompiler(stage);
+  for (const name of Object.keys(compiler.optionalDependencies))
+    assert.equal(packed.optionalDependencies[name], compiler.version, name);
+  for (const file of [
+    'ui/Package.bloom',
+    'ui/Sources/Sidebar/Sidebar.bloom',
+    'ui/social/Package.bloom',
+    'ui/social/Sources/Stories/StoryViewer.bloom',
+  ])
+    assert.deepEqual(readFileSync(join(stage, file)), readFileSync(join(ROOT, '..', file)));
+  assert.deepEqual(readdirSync(join(stage, 'ui')).sort(), ['Package.bloom', 'Sources', 'social']);
+  assert.deepEqual(readdirSync(join(stage, 'ui/social')).sort(), ['Package.bloom', 'Sources']);
+  assert.ok(JSON.parse(readFileSync(join(stage, 'compatibility.json'), 'utf8')).releases);
+  assert.equal(packed.scripts, undefined);
+  assert.equal(packed.devDependencies, undefined);
+  const [platform] = platformPackages();
+  assert.throws(
+    () => stageCompiler(stage, [{ manifest: { ...platform.manifest, version: '0.0.0' } }]),
+    /optional dependency/,
+  );
 });

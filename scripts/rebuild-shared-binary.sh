@@ -11,7 +11,8 @@
 #      `cargo build -p bloomc -p bloom_native --bins --locked --offline` into $BLOOM_SHARED_TARGET, by default
 #      <root>/.android-build/bloom-toolchain/dev-dots-target) and writes <target>/debug/bloom.stamp beside the binary
 #      (the Bloom commit, the files the tree changes, the time);
-#   4. stops every `bloom dev web` on 4350 and 4317 and starts exactly one of each with the standard command, from
+#   4. installs each app's locked toolchain when present and verifies both the CLI and UI before stopping anything;
+#   5. restarts each port with its app's compiler (the shared build for source apps), from
 #      <root>/Mention/.worktrees/bloom-migration-next-line/packages/frontend and <root>/Gemies/packages/native, logging to
 #      $BLOOM_DEV_LOG_DIR/dev<port>.log, and waits for each to listen.
 #
@@ -139,16 +140,35 @@ CARGO_TARGET_DIR="$target" nice -n "${BLOOM_REBUILD_NICE:-0}" cargo build -p blo
 } >"$stamp"
 say "built: $(tr '\n' ';' <"$stamp")"
 
-# 4. Exactly one dev server per port, on this binary.
+# 4. A package app must run the same release that supplies its UI and runtime. Prepare every app
+# before taking down even the first server. The updater retries failed installs on its normal schedule.
 $restart || { finished=true; exit 0; }
-mkdir -p "$BLOOM_DEV_LOG_DIR"
+commands=()
+revisions=()
 for server in "${servers[@]}"; do
+  dir="${server#*:}"
+  if [[ -f "$dir/toolchain/package.json" || -f "$dir/toolchain/bun.lock" ]]; then
+    version="$(bash "$here/scripts/prepare-dev-toolchain.sh" "$dir/toolchain")"
+    commands+=("$dir/toolchain/node_modules/.bin/bloom")
+    revisions+=("@oxy.so/bloom-language-compiler@$version")
+  else
+    commands+=("$bin")
+    revisions+=("Bloom checkout $head")
+  fi
+done
+
+# 5. Exactly one dev server per port. bloom.stamp belongs only to the shared source binary.
+mkdir -p "$BLOOM_DEV_LOG_DIR"
+for index in "${!servers[@]}"; do
+  server="${servers[$index]}"
+  compiler="${commands[$index]}"
+  revision="${revisions[$index]}"
   port="${server%%:*}"
   dir="${server#*:}"
   [[ -d "$dir" ]] || { say "no $dir; the server on $port is not started."; continue; }
   # The `bloom dev web --port <port>` processes themselves (not the shells that started them), and whatever listens there.
   pids="$( {
-    ps -axo pid=,args= | awk -v p="$port" '($2 ~ /(^|\/)bloom$/) && $3 == "dev" && $4 == "web" && $0 ~ ("--port " p "( |$)") { print $1 }'
+    ps -axo pid=,args= | awk -v p="$port" '($2 ~ /(^|\/)bloom(c(\.[^/]*)?)?$/) && $3 == "dev" && $4 == "web" && $0 ~ ("--port " p "( |$)") { print $1 }'
     lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null || true
   } | sort -u)"
   if [[ -n "$pids" ]]; then
@@ -158,14 +178,15 @@ for server in "${servers[@]}"; do
     lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | xargs kill -9 2>/dev/null || true
   fi
   log="$BLOOM_DEV_LOG_DIR/dev$port.log"
-  echo "=== $(date '+%Y-%m-%dT%H:%M:%S%z') rebuild-shared-binary: Bloom ${head:0:9}" >>"$log"
+  echo "=== $(date '+%Y-%m-%dT%H:%M:%S%z') rebuild-shared-binary: $revision ($compiler)" >>"$log"
   args=(dev web --port "$port")
   # Mention previews its own release services, including after a mirror update.
   if [[ "$port" == 4350 ]]; then args+=(--release); fi
-  (cd "$dir" && nohup "$bin" "${args[@]}" >>"$log" 2>&1 </dev/null &)
+  (cd "$dir" && nohup "$compiler" "${args[@]}" >>"$log" 2>&1 </dev/null &)
   for _ in $(seq 1 240); do lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1 && break; sleep 0.5; done
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
-    say "serving $dir on $port (log $log)."
+    printf 'compiler %s\ncommand %s %s\n' "$revision" "$compiler" "${args[*]}" >"$BLOOM_DEV_LOG_DIR/dev$port.stamp"
+    say "serving $dir on $port with $revision (log $log)."
   else
     say "FAILED: nothing listens on $port after 120 s; see $log."
     exit 1

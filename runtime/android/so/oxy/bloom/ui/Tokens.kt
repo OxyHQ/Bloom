@@ -20,6 +20,7 @@ import bloom.bloomthemeengine.colorengine.SchemeVariant
 import bloom.bloomthemeengine.colorengine.SeedThemeOptions
 import bloom.bloomthemeengine.colorengine.seedTokens
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.Dp
 
@@ -246,7 +247,10 @@ fun BloomThemeProvider(
   }
   // A theme resolved elsewhere (an island's host app: its accents, seed or ambient colour) wins
   // over the preset's own colours, token by token.
-  val palette = if (colors.isNullOrEmpty()) base else remember(base, colors) { base.with(colors) }
+  val resolved = if (colors.isNullOrEmpty()) base else remember(base, colors) { base.with(colors) }
+  // A nested palette retints its content without discarding the surface it sits on.
+  val backing = colors?.get("backing")?.let { Color(it) } ?: LocalBacking.current
+  val palette = remember(resolved, backing) { resolved.onSurface(backing) }
   // The app's language (`Locale.prefer`, else the device's), read here so a change of it reaches the whole tree as values, never as a new
   // tree: the layout's direction (right to left for Arabic, Hebrew, Persian…) and the configuration's locale follow it, and the screens and
   // their state stay as they are.
@@ -270,9 +274,7 @@ fun BloomThemeProvider(
     LocalPreset provides preset,
     LocalRecipe provides (recipe ?: SeedRecipe()),
     LocalThemeColors provides (colors ?: emptyMap()),
-    // `backing`: the surface fill the host draws the island on (its `useSurfaceFill()`), what a
-    // lens in the island's page samples.
-    LocalBacking provides colors?.get("backing")?.let { Color(it) },
+    LocalBacking provides backing,
     content = content,
   )
 }
@@ -559,6 +561,25 @@ fun seedPaletteColors(
  * the surface fill the island is drawn on).
  */
 val LocalThemeColors = staticCompositionLocalOf<Map<String, Long>> { emptyMap() }
+
+/** A flat surface owns its backing and adjusts quiet ink only if the current palette would lose AA. */
+private fun BloomPalette.onSurface(fill: Color?): BloomPalette {
+  if (fill == null) return this
+  val muted = contrastRatio(fill, mutedForeground) < 4.5
+  val faint = contrastRatio(fill, faintForeground) < 4.5
+  if (!muted && !faint) return this
+  return with(buildMap {
+    if (muted) put("mutedForeground", quietText(fill, foreground, 7.0).toArgb().toLong())
+    if (faint) put("faintForeground", quietText(fill, foreground, 4.5).toArgb().toLong())
+  })
+}
+
+@Composable @androidx.compose.ui.UiComposable
+internal fun SurfaceContent(fill: Color?, content: @Composable () -> Unit) {
+  val parent = BloomTheme.palette
+  val palette = remember(parent, fill) { parent.onSurface(fill) }
+  CompositionLocalProvider(LocalBacking provides (fill ?: LocalBacking.current), LocalPalette provides palette, content = content)
+}
 
 /**
  * The page's fill, the language's `page` colour (`Colors.page`, `.screenBackground(.page)`): what a host paints its screens on (`colors["page"]`, Mention's panel `card`),

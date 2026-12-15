@@ -76,7 +76,7 @@ fn a_screen_in_front_always_takes_the_focus() {
     // The stack's base is keyed by its route: a TV's rail destination replacing it takes the focus as a screen brought in front.
     let nav = runtime("Navigation.kt");
     assert!(
-        nav.contains("Layer(shown = { cover < 0 }, inFront = nav.top() == null, key = nav.base)"),
+        nav.contains("Layer(shown = { cover < 0 }, inFront = nav.top() == null, key = nav.base, frame = if (detail == 0) above else Modifier)"),
         "{nav}"
     );
     assert!(nav.contains("Modifier.screenFocus(inFront, focus, key)"), "{nav}");

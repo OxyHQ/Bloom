@@ -1136,7 +1136,14 @@ private const val TV_FILL_TOLERANCE = 0.02f
  * One pass, nothing measured and handed back. A frame that fixes the height, or `.aspectRatio`, wins.
  */
 private fun Modifier.videoShape(ratio: Float): Modifier = layout { measurable, c ->
-  if (c.hasFixedHeight || !c.hasBoundedWidth || ratio <= 0f) {
+  if (!c.hasBoundedWidth && c.hasBoundedHeight) {
+    // A horizontal strip supplies only the height. Give the video its natural width there,
+    // including a usable first frame while the stream has not reported its shape yet.
+    val h = c.fillHeight()
+    val w = (h * (if (ratio.isFinite() && ratio > 0f) ratio else 16f / 9f)).roundToInt().coerceAtLeast(c.minWidth)
+    val p = measurable.measure(Constraints.fixed(w, h))
+    layout(p.width, p.height) { p.place(0, 0) }
+  } else if (c.hasFixedHeight || !c.hasBoundedWidth || ratio <= 0f) {
     val p = measurable.measure(c)
     layout(p.width, p.height) { p.place(0, 0) }
   } else {

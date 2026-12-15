@@ -966,7 +966,7 @@ impl ImportNames {
 /// package ships at `bloom/`.
 fn dependency_modules(root: &Path, dependency: &package::PackageDependency) -> Vec<String> {
     let dir = match &dependency.requirement {
-        package::Requirement::Path(path) => Some(crate::modules::dependency_dir(root, path)),
+        package::Requirement::Path(_) => crate::modules::dependency_root(root, dependency),
         _ => dependency.npm_name().and_then(|npm| {
             root.ancestors()
                 .map(|dir| dir.join("node_modules").join(&npm).join("bloom"))

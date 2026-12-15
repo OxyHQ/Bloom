@@ -1,0 +1,74 @@
+// The scrolling destinations and the pinned ones each have a selection of their own. Its resting place comes from the
+// row's actual frame. Only the paint moves: the keys, hit targets, focus, labels and accessibility all stay on the rows.
+struct SidebarRowFrame: Equatable {
+  let top: Double
+  let height: Double
+}
+
+struct SidebarDestinations: View {
+  let items: [SidebarNavItem]
+  let secondary: Bool
+  let selected: String?
+  let collapsed: Bool
+  let size: SidebarSize
+  let square: Bool
+  let press: (SidebarNavItem) -> Unit
+
+  @State private var rows: [String: SidebarRowFrame] = [:]
+  @State private var travel: Double = 0.0
+  @State private var movement: Int = 0
+
+  func place(_ id: String, _ top: Double, _ height: Double) {
+    let frame = SidebarRowFrame(top: top, height: height)
+    if rows[id] == frame { return }
+    var next = rows
+    next[id] = frame
+    rows = next
+  }
+
+  func move(_ from: String, _ to: String) {
+    guard let start = rows[from], let end = rows[to], start.height > 0.0, end.height > 0.0 else { return }
+    travel = start.top - end.top
+    movement += 1
+  }
+
+  var body: some View {
+    let current = selected ?? ""
+    let frame = rows[current]
+    let height = frame?.height ?? 0.0
+    let shown = height > 0.0 && items.contains(where: { item in item.secondary == secondary && item.id == selected })
+    ZStack {
+      // Settle at the selected row's lower edge. The keyframes only play on a change of destination; reduced motion,
+      // a change of size or an initial selection shows the resting position directly.
+      VStack(alignment: .leading, spacing: .none) {
+        ZStack {}
+          .frame(width: .full, height: height)
+          .background(.primary)
+          .corner(.full)
+          .keyframes(KeyframeTrack.y(from: travel, [Keyframe.timingCurve(0.0, 0.2, 0.8, 0.2, 1.0, duration: 240.0)]), movement)
+          .id("sidebar-selection")
+      }
+      .frame(width: .full, height: shown ? (frame?.top ?? 0.0) + height : 0.0)
+      .justify(.end)
+      .opacity(shown ? .opaque : .transparent)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+
+      VStack(alignment: .leading, spacing: .xs) {
+        for item in items {
+          if item.secondary == secondary {
+            SidebarItem(
+              item: item, selected: item.id == selected, collapsed: collapsed, size: size, onPress: { press(item) }, square: square, groupedSelection: shown,
+            )
+            .onLayout { event in place(item.id, event.nativeEvent.layout.y, event.nativeEvent.layout.height) }
+            .id(item.id)
+          }
+        }
+      }
+      .frame(width: .full)
+    }
+    .alignment(.topLeading)
+    .frame(width: .full)
+    .onChange(of: current) { before, now in move(before, now) }
+  }
+}

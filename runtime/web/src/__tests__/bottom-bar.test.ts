@@ -374,7 +374,9 @@ test('search is the one Button, round on the glass, in the companion slot beside
   m$accessory(bar, Text('Now playing'));
   document.body.appendChild(bar);
   const dock = bar.querySelector('.bl-bottom-dock') as HTMLElement;
-  expect([...bar.children]).toEqual([dock]);
+  const composer = bar.querySelector('.bl-bottom-composer');
+  expect([...bar.children]).toEqual([composer, dock]);
+  expect(composer!.hasAttribute('data-shown')).toBe(false);
   // The accessory first (its own row), then the island and the companion slot, which holds the tabs' search and action.
   expect([...dock.children].map((e) => e.className.split(' ')[0])).toEqual([
     'bl-bottom-accessory',
@@ -425,4 +427,15 @@ test('an empty accessory takes no room: every rule that lays the row out holds o
   }
   const bar = BottomBar(barTab('Home', 'home', 'M0 0'));
   expect(bar.querySelector('.bl-bottom-accessory')?.childNodes.length ?? 0).toBe(0);
+});
+
+test('only the rail contracts on narrow windows, including under a player', () => {
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  expect(css).toMatch(/\.bl-bottom-companion\s*\{\s*flex: none;/);
+  expect(css).toMatch(
+    /\.bl-bottom-dock:has\(> \.bl-bottom-accessory:not\(:empty\)\)\s*\{[^}]*grid-template-columns: minmax\(0,[^;]* max-content;/,
+  );
 });

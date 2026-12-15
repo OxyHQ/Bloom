@@ -23,7 +23,7 @@ internal const val STACK_EDGE_SCROLL = 20f
 internal enum class StackToolbar { floating, bar, content, none }
 
 /** The toolbar's `.scrollEdge`: `auto` arrives with the scroll, `always` is there at rest, `soft` and `none` draw no edge of the toolbar's own. */
-internal enum class StackEdge { auto, always, soft, none }
+internal enum class StackEdge { auto, inset, always, soft, none }
 
 /**
  * A view of the stack under the toolbar: a pinned row (or top content), where it is and whether it draws anything. [flow]: its top in the flow,
@@ -88,11 +88,13 @@ internal fun chromeStackState(input: StackInput, ramp: Float = STACK_RAMP, edgeS
   val covered = when (input.edge) {
     StackEdge.always -> 1f
     StackEdge.auto -> clamp01(offset / edgeScroll)
+    StackEdge.inset -> 0.65f + 0.35f * clamp01(offset / edgeScroll)
     else -> 0f
   }
-  val floating = input.toolbar == StackToolbar.floating
-  val fill = if (input.toolbar == StackToolbar.bar) 1f else if (floating) stuck else 0f
-  val edge = if (floating) covered * (1f - stuck) else 0f
+  val grouped = if (input.edge == StackEdge.inset && member != null) 0.65f + 0.35f * stuck else stuck
+  val draws = (input.toolbar == StackToolbar.floating || input.toolbar == StackToolbar.bar) && input.edge != StackEdge.none
+  val fill = if (draws) grouped else 0f
+  val edge = if (draws) covered * (1f - stuck) else 0f
   val hairline = if (input.toolbar == StackToolbar.bar) 1f - stuck else 0f
   // Held at the foot (or resting on it): the member is part of the stack's height.
   val held = member != null && member.flow != null && member.flow <= 0f
@@ -109,7 +111,7 @@ internal fun chromeStackState(input: StackInput, ramp: Float = STACK_RAMP, edgeS
     stuck = round3(stuck),
     fill = round3(fill),
     edge = round3(edge),
-    memberFill = round3(if (member != null) stuck else 0f),
+    memberFill = round3(if (member != null) grouped else 0f),
     hairline = round3(hairline),
     height = round3(height),
     line = round3(line),

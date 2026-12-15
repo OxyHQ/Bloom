@@ -79,7 +79,8 @@ public struct Card: View {
     let shape = RoundedRectangle(cornerRadius: corner, style: .circular)
     let width = edgeWidth(scale: displayScale)
     clippedIfAsked(stack.padding(inset), shape)
-      .bloomMaterial(appearance == .plain ? .flat : .solid(.card), in: shape)
+      .environment(\.bloomPalette, appearance == .plain ? palette : palette.onSurface(palette.rgba(.raisedFill)))
+      .bloomMaterial(appearance == .plain ? .flat : .solid(.raisedFill), in: shape)
       .overlay { if let width { shape.strokeBorder(palette.color(BloomColor(.border)), lineWidth: width) } }
       .disabled(isDisabled)
   }

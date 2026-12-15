@@ -341,3 +341,39 @@ test('a release compiles only the body: existing, opt-in and approved never reac
     '# Changelog\n\n## 23.9.2\n\n### Fixed\n\n- Bar.\n\n## 23.9.1\n\n### Fixed\n\n- Old.\n',
   );
 });
+
+test('the installed CLI records changes from its own and embedded web releases exactly once', () => {
+  const sdk = '@oxy.so/bloom-language-compiler';
+  const web = '@oxy.so/bloom-language';
+  const dir = 'packages/compiler';
+  const notes = () => JSON.parse(read(`${dir}/compatibility.json`)).releases;
+  write(`${dir}/package.json`, json({ name: sdk, version: '2.3.0' }));
+  write(`${dir}/CHANGELOG.md`, '# Changelog\n\n## 2.2.0\n');
+  write('changes/web.md', said(web, 'patch', 'Changed', 'changed', '.tabs()', '- Tabs.'));
+  write('changes/sdk.md', said(sdk, 'minor', 'Changed', 'changed', undefined, '- Send.', OWNER));
+  write('changes/old.md', fragment(sdk, 'patch', 'Changed', '- Older.'));
+  write('changes/new.md', said(sdk, 'minor', 'Added', 'unchanged', undefined));
+  assert.deepEqual(release(root, [sdk]).errors, []);
+  let record = notes()['2.3.0'];
+  assert.equal(record.previous, '2.2.0');
+  assert.equal(record.unclassified, 1);
+  assert.equal(record.changes.length, 2);
+  assert.equal(record.changes[0].approved, OWNER.slice(1, -1));
+  assert.equal(record.changes[1].optIn, '.tabs()');
+  assert.equal(record.changes[1].body, '- Tabs.');
+  // The same web change now gets its own release together with a later fix.
+  setVersion('packages/bloom-language', '1.7.1');
+  write('changes/later.md', said(web, 'patch', 'Changed', 'changed', '.menus()', '- Menus.'));
+  assert.deepEqual(release(root, [web]).errors, []);
+  setVersion(dir, '2.3.1');
+  write('changes/next.md', said(sdk, 'patch', 'Fixed', 'unchanged', undefined));
+  assert.deepEqual(release(root, [sdk]).errors, []);
+  record = notes()['2.3.1'];
+  assert.equal(record.previous, '2.3.0');
+  assert.equal(record.unclassified, 0);
+  assert.deepEqual(
+    record.changes.map((change) => change.body),
+    ['- Menus.'],
+  );
+  assert.equal(notes()['2.3.0'].changes.length, 2);
+});

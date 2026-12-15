@@ -88,7 +88,8 @@ beforeEach(() => {
 });
 
 const bar = () => document.querySelector<HTMLElement>('.bl-bottom-bar')!;
-const layer = (name: string) => bar().querySelector<HTMLElement>(`.bl-bottom-island > ${name}`);
+const layer = (name: string) =>
+  bar().querySelector<HTMLElement>(`:is(.bl-bottom-island,.bl-bottom-composer-field) > ${name}`);
 const companion = (kind: string) =>
   bar().querySelector<HTMLElement>(`.bl-bottom-companion-layer[data-for="${kind}"]`);
 
@@ -124,15 +125,17 @@ describe('one toolbar', () => {
     expect(bar()).toBe(one);
     expect(one.querySelector('.bl-bottom-island')).toBe(island);
     expect(one.dataset.mode).toBe('reply');
-    // The tabs are still the island's layer, faded out and out of reach; the reply is the layer shown.
+    // The same navigation stays available below the screen's composer.
     expect(layer('.bl-bottom-tabs')).toBe(rail);
-    expect(rail?.hasAttribute('data-shown')).toBe(false);
-    expect(rail?.inert).toBe(true);
+    expect(rail?.hasAttribute('data-shown')).toBe(true);
+    expect(rail?.inert).toBe(false);
+    expect(one.firstElementChild?.classList.contains('bl-bottom-composer')).toBe(true);
+    expect(one.querySelector('.bl-bottom-composer .bl-bottom-reply')).toBeTruthy();
     expect(layer('.bl-bottom-reply')?.hasAttribute('data-shown')).toBe(true);
     dispose();
   });
 
-  it('paints a screen that opens in `.reply` as the pill in its first frame, never the tabs first', () => {
+  it('paints a screen that opens in `.reply` with both rows in its first frame', () => {
     const dispose = mount(
       (() =>
         navigationRoot(tabs, [], undefined, (route: string) =>
@@ -148,9 +151,9 @@ describe('one toolbar', () => {
     );
     // No frame, no microtask: what the first paint shows.
     expect(bar().dataset.mode).toBe('reply');
-    expect(bar().dataset.shape).toBe('reply');
+    expect(bar().dataset.shape).toBe('tabs');
     expect(layer('.bl-bottom-reply')?.hasAttribute('data-shown')).toBe(true);
-    expect(layer('.bl-bottom-tabs')?.hasAttribute('data-shown')).toBe(false);
+    expect(layer('.bl-bottom-tabs')?.hasAttribute('data-shown')).toBe(true);
     dispose();
   });
 
@@ -204,7 +207,7 @@ describe('the reply composer', () => {
     gallery.click();
     expect(pick).toHaveBeenCalledTimes(1);
     expect(pill.querySelector<HTMLElement>('.bl-bottom-reply-expand')?.hidden).toBe(false);
-    expect(bar().dataset.companion).toBe('none');
+    expect(bar().dataset.companion).toBe('tabs');
     expect(companion('reply')?.hasAttribute('data-shown')).toBe(false);
     // Focused: in place, the bar says so (the avatar goes, the island rides the keyboard: `nodes.css`).
     field.focus();
@@ -215,10 +218,11 @@ describe('the reply composer', () => {
     await settle();
     expect(draft()).toBe('Nice');
     expect(bar().hasAttribute('data-words')).toBe(true);
-    expect(bar().dataset.companion).toBe('reply');
+    expect(bar().dataset.companion).toBe('tabs');
+    expect(bar().querySelector('.bl-bottom-composer .bl-bottom-send')).toBeTruthy();
     const send = companion('reply')!;
     expect(send.hasAttribute('data-shown')).toBe(true);
-    expect(companion('tabs')?.hasAttribute('data-shown')).toBe(false);
+    expect(companion('tabs')?.hasAttribute('data-shown')).toBe(true);
     send.querySelector<HTMLElement>('.bl-bottom-send')!.click();
     expect(sent).toHaveBeenCalledWith('Nice');
     pill.querySelector<HTMLElement>('.bl-bottom-reply-expand')!.click();
@@ -228,7 +232,7 @@ describe('the reply composer', () => {
     await settle();
     expect(field.value).toBe('');
     expect(bar().hasAttribute('data-words')).toBe(false);
-    expect(bar().dataset.companion).toBe('none');
+    expect(bar().dataset.companion).toBe('tabs');
     expect(send.hasAttribute('data-shown')).toBe(false);
     expect(send.inert).toBe(true);
     field.blur();
@@ -769,7 +773,7 @@ describe('the page under it', () => {
     dispose();
   });
 
-  it('folds only as tabs: a field mode is the island open', async () => {
+  it('folds and opens the navigation below a reply without replacing either row', async () => {
     const [mode, setMode] = $signal<BottomToolbarModeValue>({ kind: 'tabs' });
     const dispose = mount(
       (() =>
@@ -793,10 +797,16 @@ describe('the page under it', () => {
     expect(bar().hasAttribute('data-minimized')).toBe(true);
     setMode({ kind: 'reply', prompt: 'Reply' });
     await settle();
+    const replyField = layer('.bl-bottom-reply');
+    scroll(0);
     expect(bar().hasAttribute('data-minimized')).toBe(false);
     scroll(600);
-    expect(bar().hasAttribute('data-minimized')).toBe(false);
+    expect(bar().hasAttribute('data-minimized')).toBe(true);
+    expect(layer('.bl-bottom-reply')).toBe(replyField);
+    expect(replyField?.inert).toBe(false);
+    expect(layer('.bl-bottom-tabs')?.inert).toBe(false);
     scroll(0);
+    expect(bar().hasAttribute('data-minimized')).toBe(false);
     dispose();
   });
 });

@@ -4,6 +4,7 @@
 package so.oxy.bloom.ui
 
 import android.graphics.drawable.ColorDrawable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -548,6 +549,7 @@ fun BloomSheet(
             else if (material == SheetMaterial.surface && !fullScreen) Modifier.bloomSheetGlass(presenter, cornerRadius, detached, backdropProgress) { glassOrigin }
             else Modifier.background(Colors.background, shape)
           )
+          .then(if (fill || fullScreen || detentMode) Modifier else Modifier.animateDialogSize())
           .semantics {
             if (label != null) contentDescription = label
             dismiss { close(); true }
@@ -588,6 +590,7 @@ fun BloomSheet(
             verticalArrangement = Arrangement.spacedBy(gap),
           ) {
             CompositionLocalProvider(
+              LocalBacking provides cardBacking,
               LocalSheetContent provides true,
               LocalSheetPresented provides open,
               LocalSheetDismiss provides { close() },
@@ -707,6 +710,11 @@ fun BloomDialog(
     content = body,
   )
 }
+
+/** Animate measured content changes inside the glass. Compose honours the system animation scale,
+ * including zero, and retargets from the current size while the content is still loading. */
+internal fun Modifier.animateDialogSize(): Modifier =
+  animateContentSize(animationSpec = tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing))
 
 /** A dialog's body: its art over its title, the title over the content, its buttons under it. */
 @Composable @androidx.compose.ui.UiComposable

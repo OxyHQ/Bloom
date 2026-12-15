@@ -96,7 +96,7 @@
 // without a default are the case's values. The app draws `NavigationStack(root: Route.home) { route in RouteScreen(route: route) }`.
 
 extern module "./routing" {
-  private func navigationRoot<R>(_ tabs: () -> [Tab<R>], _ sheets: () -> [R], _ action: () -> View?, _ destination: (R) -> View, _ destinations: () -> [R]) -> View
+  private func navigationRoot<R>(_ tabs: () -> [Tab<R>], _ sheets: () -> [R], _ action: () -> View?, _ destination: (R) -> View, _ destinations: () -> [R], _ related: () -> [R]) -> View
   private func navigationPush<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationReplace<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationBack()
@@ -285,6 +285,10 @@ public struct BottomToolbarMode {
 /// `BottomBar(…).action(…)` takes, so an app that draws its bar with `BottomBar` on one shell and with the stack's tabs on
 /// another declares its action once. It folds with the bar as the page scrolls down and comes back with it.
 ///
+/// `related:` lists routes that belong to the screen that opened them. A wide shell with room for two scrolling
+/// surfaces presents one below the other. A phone opens a bottom sheet. Declare a case once with any of its values,
+/// as for `sheets:`. A push, a link and Back still use the same routes and the opening screen keeps its state.
+///
 /// A native stack, on every platform: the screens under the one in front stay as they were while they are covered (a push, the browser's
 /// Back and Forward, a link), out of sight, of the layout and of the accessibility tree, their sound and videos paused. Back shows the screen
 /// that was covered exactly as it was left: the same views (not built again), the same state and data (no `.task` runs again, nothing is read
@@ -314,13 +318,14 @@ public func NavigationStack<R>(
   root: R,
   tabs: [Tab<R>] = [],
   sheets: [R] = [],
+  related: [R] = [],
   destinations: [R] = [],
   action: View? = none,
   leading: View? = none,
   leadingOpen: Binding<Bool>? = none,
   destination: (R) -> View,
 ) -> View {
-  navigationRoot({ tabs }, { sheets }, { action }, destination, { destinations })
+  navigationRoot({ tabs }, { sheets }, { action }, destination, { destinations }, { related })
 }
 
 /// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is how the screen changes: `.automatic`, Bloom's

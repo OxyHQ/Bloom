@@ -16,7 +16,7 @@ const WASI_PLATFORM = 'wasm32-wasi';
 const WASI = `${PACKAGE}-${WASI_PLATFORM}`;
 /** Where setting the compiler up (and a platform without a build) is explained. */
 const SETUP_DOC =
-  'https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-getting-started.mdx#the-compiler';
+  'https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-toolchain.mdx#install-the-toolchain-with-bun';
 
 /** This machine's platform package suffix, or none when it has no prebuilt build. */
 const currentPlatform = () => PLATFORMS[`${process.platform}-${process.arch}`];

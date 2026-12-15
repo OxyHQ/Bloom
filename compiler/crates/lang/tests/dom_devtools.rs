@@ -1,6 +1,5 @@
 //! `Options::devtools` (ADR 0006): the DOM emitter stamps what a view draws with where it is written,
-//! makes the view a hot-swappable one and each `@State` a keyed cell; without the option it emits what it
-//! always did.
+//! makes the view a hot-swappable one and retains its data by key. View nodes stay with their render.
 
 use std::path::{Path, PathBuf};
 
@@ -63,6 +62,35 @@ fn a_view_is_a_stable_function_with_a_replaceable_body_and_a_state_is_a_keyed_ce
     let runtime =
         code.lines().find(|l| l.contains("from \"@oxy.so/bloom-language/dom\"")).unwrap_or_default();
     assert!(!runtime.contains("$dev"), "{runtime}");
+}
+
+#[test]
+fn a_kept_view_belongs_to_its_render_even_across_hot_swaps_and_row_recycling() {
+    let (root, file) = package("kept");
+    std::fs::write(
+        &file,
+        r#"import Bloom
+
+public struct Counter: View {
+  @State private var kept: View = VStack { Text("Main") }
+  @State private var count = 0
+
+  public var body: some View {
+    HStack {
+      kept
+      Button("Add") { count += 1 }
+    }
+  }
+}
+"#,
+    )
+    .unwrap();
+    for tools in [None, Some(DevTools { root })] {
+        let code = emit(&file, &dom(tools));
+        assert!(code.contains("$signal<Node>("), "{code}");
+        assert!(!code.contains("kept:Node"), "{code}");
+        assert!(code.contains("count:number"), "{code}");
+    }
 }
 
 #[test]

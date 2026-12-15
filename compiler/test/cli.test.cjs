@@ -25,6 +25,9 @@ test('npx bloomc runs the checkout’s bloomc with its arguments and exit code',
     kind: 'native',
     file: path.join(ROOT, process.platform === 'win32' ? 'bloomc.exe' : 'bloomc'),
   });
+  const version = node(BLOOMC, ['--version']);
+  assert.equal(version.status, 0, version.stderr);
+  assert.equal(version.stdout.trim(), `bloom ${require('../package.json').version}`);
   const help = node(BLOOMC, ['--help']);
   assert.equal(help.status, 0, help.stderr);
   // `bloom` is the CLI (ADR 0002); `bloomc` its alias, whose help is the same.

@@ -28,9 +28,9 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
   },
   'app-nodes.ts': {
     scroll: 3,
-    resize: 1,
+    resize: 2,
     read: 15,
-    why: 'a row of chips that drags to scroll (gesture); the tabs indicator glides between measured tabs (its stretch keyframes need both boxes); the suggestion deck snaps on its scroller and reports the card in front (data); a context menu opens where the press was',
+    why: 'a strip offers a grab only while it overflows, including after media loads or a panel changes width (CSS cannot query scrollability on every host); the tabs indicator glides between measured tabs (its stretch keyframes need both boxes); the suggestion deck snaps on its scroller and reports the card in front (data); a context menu opens where the press was',
   },
   'bottom-bar.ts': {
     scroll: 2,
@@ -69,6 +69,11 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
   'deck.ts': {
     read: 16,
     why: 'panels are resized and reordered by dragging (gesture): the drag reads the panel and rows it moves',
+  },
+  'dialog-size.ts': {
+    resize: 1,
+    read: 2,
+    why: 'CSS cannot interpolate two intrinsic heights when both computed heights stay auto. Observe the content and sample the panel before interrupting a transition and after applying the viewport limit.',
   },
   'display.ts': {
     resize: 1,

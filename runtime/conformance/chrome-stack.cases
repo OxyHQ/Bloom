@@ -9,7 +9,11 @@ toolbar only, scrolled 10 | floating auto 80 10 | - | - | -1 0 0 0.5 0 0 80 0
 toolbar only, scrolled | floating auto 80 400 | - | - | -1 0 0 1 0 0 80 0
 toolbar only, edge always, at rest | floating always 80 0 | - | - | -1 0 0 1 0 0 80 0
 toolbar only, edge none, scrolled | floating none 80 400 | - | - | -1 0 0 0 0 0 80 0
-bar toolbar, at rest | bar auto 80 0 | - | - | -1 0 1 0 0 1 80 0
+bar toolbar, over artwork at rest | bar auto 80 0 | - | - | -1 0 0 0 0 1 80 0
+inset title gradient | bar inset 80 0 | - | - | -1 0 0 0.65 0 1 80 0
+inset tabs at rest | floating inset 80 0 | 0:38:1:0 | - | 0 0 0.65 0.65 0.65 0 118 38
+inset tabs docked | floating inset 80 200 | -80:38:1:0 | - | 0 1 1 0 1 0 118 38
+inset tabs folded | floating inset 80 200 | -80:0:1:1 | - | -1 0 0 1 0 0 80 0
 toolbar and tabs, at rest at its foot | floating auto 80 0 | 0:38:1:0 | - | 0 0 0 0 0 0 118 38
 toolbar and tabs, 6 under them | floating auto 80 6 | -6:38:1:0 | - | 0 0.5 0.5 0.15 0.5 0 118 38
 toolbar and tabs, scrolled | floating auto 80 400 | -400:38:1:0 | - | 0 1 1 0 1 0 118 38

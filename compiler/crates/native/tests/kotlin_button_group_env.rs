@@ -57,6 +57,8 @@ public struct Actions: View {
         Button("Info")
         Button(icon: .more)
       }.size(.sm)
+      ButtonGroup { Button("One") }.separated()
+      ButtonGroup { Button("Two") }.separated(false)
     }.controlSize(.lg)
   }
 }
@@ -71,5 +73,7 @@ public struct Actions: View {
     assert!(text.contains("LocalBloomControlSize provides ControlSize.lg"), "{text}");
     assert!(text.contains("val inherited = Environment.controlSize"), "{text}");
     assert!(text.contains("ButtonGroup(size = ControlSize.sm"), "{text}");
+    assert!(text.contains("ButtonGroup(separated = true"), "{text}");
+    assert!(text.contains("ButtonGroup(separated = false"), "{text}");
     assert!(!text.contains("HStack(size ="), "{text}");
 }

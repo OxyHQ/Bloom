@@ -1568,7 +1568,12 @@ impl Emitter<'_> {
                         // The cell is found again by its name and type: by the hot swap, in the view instance it belongs to; by a
                         // `VirtualList`, in the row it is built in, when the row is drawn again (`row-state.ts`).
                         let key = format!("{:?}", format!("{}:{ts}", self.ck.locals[local].name));
-                        let mut line = if self.dev_site.is_some() {
+                        // A View's DOM and effects belong to this render. Keep them as long as the instance lives (for example
+                        // AppShell moving its main stack), but never borrow them from a disposed hot-swap or recycled row.
+                        let mut line = if holds_views(Some(&ty)) {
+                            let cell = self.dom_import("$signal");
+                            Frag::at(state.span, format!("const [{name}, {setter}] = {cell}<{ts}>("))
+                        } else if self.dev_site.is_some() {
                             let cell = self.dom_import("$devState");
                             Frag::at(state.span, format!("const [{name}, {setter}] = {cell}<{ts}>({key}, "))
                         } else {

@@ -32,7 +32,7 @@ describe.each([
     // The bottom edge fades over its own, longer length (a banner's fade spread over 72, not trailing off in a faint tail).
     expect(PROGRESSIVE_BOTTOM_EDGE_LENGTH).toBe(72);
     expect(sheet).toContain(
-      `.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-edge-fade:`,
+      `.bl-screen-bottom-toolbar,.bl-bottom-bar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-edge-fade:`,
     );
     expect(PROGRESSIVE_TOP_EDGE_TAIL).toBe(0);
     // Every rule that states the top toolbar's tail states none.

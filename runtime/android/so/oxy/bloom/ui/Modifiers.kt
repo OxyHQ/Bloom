@@ -1112,9 +1112,9 @@ object Environment {
         ?: Navigation.page?.let { pathnameOf(it.frontPath()) }
         ?: "/"
 
-  /** `@Environment(\.isInButtonGroup)`: whether the view is drawn inside a `ButtonGroup` (one capsule, each button its segment). */
+  /** A view in either a joined or separated `ButtonGroup`. */
   val isInButtonGroup: Boolean
-    @androidx.compose.runtime.Composable get() = LocalButtonGroup.current
+    @androidx.compose.runtime.Composable get() = LocalButtonGroup.current || LocalSeparatedButtonGroup.current
 
   /** The size the enclosing control group or stack supplies. */
   val controlSize: ControlSize

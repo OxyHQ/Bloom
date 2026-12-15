@@ -37,7 +37,7 @@ fn the_chromes_glass_samples_the_content_and_then_the_chromes_fills() {
 fn the_toolbars_paint_their_fills_for_their_glass() {
     let chrome = ui("Chrome.kt");
     // The top toolbar's edge, a bar's fill and the stack's fill: one recording, its band grown by a pull's stretch, before its look over media.
-    let top = between(&chrome, "val edgeBox = status", "if (!floating) {");
+    let top = between(&chrome, "val edgeBox = status", "FloatingRegion {");
     let backing = top
         .find(".chromeBacking(LocalScreenBackdrop.current)")
         .expect("the top toolbar's fill is its glass's backing");

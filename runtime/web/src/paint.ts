@@ -117,6 +117,7 @@ export function modeRules(
 type PaintEngine = Pick<
   typeof Paint,
   | 'resolveSurfaceLayer'
+  | 'surfaceInk'
   | 'resolveSurfaceMaterial'
   | 'compositeOnto'
   | 'resolveSurfaceOptics'
@@ -141,6 +142,7 @@ type PaintEngine = Pick<
 export function domStyleParts(options: Options, engine: PaintEngine): string[] {
   const {
     resolveSurfaceLayer,
+    surfaceInk,
     resolveSurfaceMaterial,
     compositeOnto,
     resolveSurfaceOptics,
@@ -180,14 +182,17 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
    * specificity (`:where`), so a node's own rule wins over its depth's, and the deeper depth,
    * written later, over the shallower.
    */
-  const atDepth = (depth: number) => (root: string) =>
-    depth === 0 ? root : `:where(${root} ${Array(depth).fill('.bl-surface').join(' ')})`;
-  /**
-   * `selector` at depth `depth` inside a dialog: the panel itself, then each `.bl-surface` inside it.
-   * Written after the page's depths, so inside a dialog its own win.
-   */
-  const inDialog = (depth: number) => (root: string) =>
-    `:where(${root} ${['.bl-dialog', ...Array(depth).fill('.bl-surface')].join(' ')})`;
+  // A palette boundary changes the colours of the surfaces inside it. It is not a page.
+  // Count every painted ancestor, even when the screen scopes its colours *inside* a panel.
+  // The final node still has to be inside that scope. :where keeps all depths tied.
+  const onSurface = (parts: string[]) => (root: string) =>
+    parts.length === 1 || !options.active?.scope
+      ? `:where(${root} ${parts.join(' ')})`
+      : `:where(${parts.join(' ')}:is(${root} *))`;
+  const atDepth = (depth: number) =>
+    depth === 0 ? (root: string) => root : onSurface(Array(depth).fill('.bl-surface'));
+  const inDialog = (depth: number) =>
+    onSurface(['.bl-dialog', ...Array(depth).fill('.bl-surface')]);
 
   const BUTTON_STYLES = options.spec.buttonStyle;
   const TONES = options.spec.tone;
@@ -213,6 +218,8 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     fill: string;
     paint: string;
     solid: string;
+    /** The tint over the unfiltered page, for hosts that provide a live material. */
+    tint?: string;
     body: RGB;
   }
 
@@ -231,18 +238,22 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         parentFill: surface,
         parentLevel: level,
       });
-      surface = material.publishedFill;
       level = layer.level;
-      // Its body as Bloom bakes it in the flow (`baked-material.ts`): the tint over the backdrop
-      // filtered, the backdrop being the body of what it sits on.
-      const body = over(rgba(material.paintFill), filterColor(steps[depth - 1]!.body, look));
+      // Framed panels bake the material once over the page. Cards and groups above them
+      // are solid. The next group and its separator must both start at the visible body.
+      const body =
+        depth === 1 && depths === DEPTHS
+          ? over(rgba(material.paintFill), filterColor(first.body, look))
+          : rgb(layer.fill);
+      surface = cssRgb(body);
       steps.push({
+        tint: material.publishedFill,
         theme: first.theme,
         surface,
         level,
         fill: layer.fill,
         paint: material.paintFill,
-        solid: material.solidFill,
+        solid: surface,
         body,
       });
     }
@@ -269,7 +280,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
   ) as Record<'light' | 'dark', Step[]>;
 
   /** A dialog's depths: the panel, then the surfaces inside it. */
-  const DIALOG_DEPTHS = [0, 1];
+  const DIALOG_DEPTHS = [0, 1, 2];
 
   /**
    * What a dialog's panel publishes to what it holds (`CenteredCard`, `Dialog.web.tsx`): the page's
@@ -333,16 +344,22 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         // Glass's opaque body, where the reader asks for less transparency or more contrast.
         '--glass-solid': step.solid,
         '--bl-surface': step.surface,
+        ...(depth > 0 || rung.steps === dialogLadder
+          ? {
+              '--bloom-surface': step.surface,
+              '--bloom-surface-raised': resolveSurfaceLayer(step.theme, step.surface, step.level)
+                .fill,
+              ...surfaceInk(step.theme, step.surface),
+            }
+          : {}),
         // What the surface sits on: the gap between a grouped section's rows shows it.
         '--bl-under': depth === 0 ? step.surface : rung.steps[mode][depth - 1]!.surface,
         // The page's panel (a `Card(…).pinned()` panel, the chat shell's page): the first surface over the page, a material of the card's colour
-        // as Bloom's framed content panel paints it. `--bl-panel-body` is what the panel shows (its tint over the page's colour through the
-        // material's filter: in the dark scheme the card at 0.72 over a lighter page), `--bl-panel-fill` what it publishes to the views
-        // drawn on it (`surfaceFill`: a banner, a docked toolbar), the tint over the page's colour as it is.
+        // as Bloom's framed content panel paints it. The panel, its sticky chrome, and the gaps in its groups share the same visible body.
         ...(depth === 0 && rung.steps === ladder
           ? {
-              '--bl-panel-fill': rung.steps[mode][1]!.surface,
-              '--bl-panel-body': cssRgb(rung.steps[mode][1]!.body),
+              '--bl-panel-fill': rung.steps[mode][1]!.tint!,
+              '--bl-panel-body': rung.steps[mode][1]!.surface,
             }
           : {}),
         // The track is the material (`SurfacePaint`): its fill at the material's tint.
@@ -462,6 +479,11 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     regular: { from: 'md', height: 'var(--bl-control-regular)' },
     large: { from: 'lg', height: 'var(--bl-control-large)' },
   };
+  // A row's preset is the very same geometry as an individual button's, including type, glyph and
+  // label insets. Keep the selectors light so the button's shape (e.g. a circle's zero padding)
+  // still wins. Resolve in order: the button, its group, finally the toolbar that owns the group.
+  const groups: string[] = [];
+  let toolbar = '';
   for (const size of options.spec.buttonSize) {
     const rung = BUTTON_RUNGS[size];
     // `xl` (56) is the language's rung above `lg`: the large button's type on a taller button with more side room.
@@ -471,11 +493,32 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         ? { ...resolveButtonGeometry('lg'), height: 56, paddingHorizontal: 16 }
         : resolveButtonGeometry(size as ButtonResolvedSize);
     const height = rung ? rung.height : `${g.height}px`;
-    needs(
-      ['bl-button', size],
-      `.bl-button-${size}{--bl-btn-height:${height};height:${height};padding:0 ${g.paddingHorizontal}px;gap:${g.gap}px;font-size:${g.fontSize}px;line-height:${g.lineHeight}px;font-weight:${g.fontWeight};letter-spacing:${g.letterSpacing ? `${g.letterSpacing}px` : 'normal'};--bl-btn-label-pad:${g.labelPaddingHorizontal}px}`,
+    const geometry = `--bl-btn-height:${height};height:${height};padding:0 ${g.paddingHorizontal}px;gap:${g.gap}px;font-size:${g.fontSize}px;line-height:${g.lineHeight}px;font-weight:${g.fontWeight};letter-spacing:${g.letterSpacing ? `${g.letterSpacing}px` : 'normal'};--bl-btn-label-pad:${g.labelPaddingHorizontal}px`;
+    needs(['bl-button', size], `.bl-button-${size}{${geometry}}`);
+    const glyph =
+      size === 'large' || size === 'xl'
+        ? 24
+        : size === 'compact' || size === 'sm'
+          ? 16
+          : g.iconSize;
+    const preset = (owner: string) =>
+      `:where(${owner}) .bl-button:where(:not(.bl-fab,.bl-tf-action)){${geometry}}` +
+      `${owner} .bl-button:not(.bl-fab,.bl-tf-action)>.bl-button-label .bl-icon{--bl-icon:${glyph}px}`;
+    groups.push(
+      preset(
+        size === 'regular'
+          ? '.bl-button-group:is(.bl-group-regular,.bl-group-floating)'
+          : `.bl-button-group.bl-group-${size}`,
+      ),
     );
+    if (size === 'regular') {
+      toolbar = preset(
+        ':is(.bl-top-toolbar:not([data-presentation="content"])>.bl-top-toolbar-row>:is(.bl-top-toolbar-leading,.bl-top-toolbar-trailing),.bl-bottom-toolbar[data-presentation="floating"])',
+      );
+    }
   }
+  needs(['bl-button-group'], groups.join('\n'));
+  needs(['bl-button'], toolbar);
 
   // Admonition (`admonition/Admonition.tsx`): its tone's subtle fill on the material, the solid
   // border at 30%, the icon in the subtle ink. The fill is a wash designed to read over the surface

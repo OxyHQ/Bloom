@@ -54,6 +54,40 @@ describe('ScrollArea', () => {
     // The stylesheet draws the bar, or not, from this attribute (page.css).
     expect(area.getAttribute('data-scrollbar')).toBe('never');
   });
+
+  it('offers a grab only while a horizontal strip overflows and leaves taps and keyboard clicks alone', () => {
+    const h = host();
+    mount((() => m$axis(ScrollArea(Text('photo')), 'horizontal')) as never, h);
+    const strip = h.querySelector<HTMLElement>('.bl-scroll-area')!;
+    const card = strip.firstElementChild!;
+    let content = 260;
+    Object.defineProperties(strip, {
+      scrollWidth: { get: () => content },
+      clientWidth: { value: 260 },
+    });
+    const click = jest.fn();
+    card.addEventListener('click', click);
+    const tap = (detail: number) =>
+      card.dispatchEvent(new MouseEvent('click', { detail, bubbles: true, cancelable: true }));
+    strip.dispatchEvent(new Event('pointerenter'));
+    expect(strip.dataset.blDragScroll).toBeUndefined();
+    expect(tap(1)).toBe(true);
+    content = 420;
+    strip.dispatchEvent(new Event('pointerenter'));
+    expect(strip.dataset.blDragScroll).toBe('grab');
+    card.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 90 }));
+    expect(strip.dataset.blDragScroll).toBe('grabbing');
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 50 }));
+    expect(strip.scrollLeft).toBe(40);
+    window.dispatchEvent(new MouseEvent('mouseup'));
+    expect(strip.dataset.blDragScroll).toBe('grab');
+    expect(tap(1)).toBe(false);
+    expect(tap(0)).toBe(true);
+    expect(click).toHaveBeenCalledTimes(2);
+    content = 200;
+    strip.dispatchEvent(new Event('pointerenter'));
+    expect(strip.dataset.blDragScroll).toBeUndefined();
+  });
 });
 
 describe('LinearGradient', () => {
