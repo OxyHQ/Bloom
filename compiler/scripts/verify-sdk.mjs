@@ -2,7 +2,7 @@
 // Its only dependencies are the two tarballs installed with lifecycle scripts disabled.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
@@ -69,3 +69,31 @@ bloom('build', 'web');
 assert.match(readFileSync('.bloom/dist/web/index.html', 'utf8'), /entry\.js/);
 bloom('build', 'android', '--generate');
 assert.ok(existsSync('.bloom/native/android/app/src/main/kotlin/so/oxy/bloom/ui/Views.kt'));
+
+// A folder-based application's target is the project root. It must not own the
+// installed Sidebar sources, whose alignment and modes live in a sibling file.
+unlinkSync('Package.bloom');
+unlinkSync('Sources/Reader/App.bloom');
+mkdirSync('app');
+writeFileSync(
+  'bloom.json',
+  JSON.stringify({
+    name: 'Reader',
+    app: { id: 'so.example.reader', platforms: { web: true, android: 26 } },
+    dependencies: { BloomUI: { path: 'node_modules/@oxy.so/bloom-language-compiler/ui' } },
+  }),
+);
+writeFileSync(
+  'app/index.bloom',
+  `import Sidebar
+
+struct HomeScreen: View {
+  var body: some View {
+    Sidebar(state: SidebarState(), contentAlignment: .top, modesPresentation: .toggle)
+  }
+}
+`,
+);
+bloom('check', '--platform', 'web');
+bloom('build', 'web', '--renderer', 'dom');
+bloom('build', 'android', '--generate');

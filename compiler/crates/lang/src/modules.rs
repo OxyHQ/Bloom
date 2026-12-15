@@ -85,6 +85,11 @@ impl PackageGraph {
     /// its module's test target's, and a file the toolchain wrote for a target is that target's).
     pub fn target_of(&self, file: &Path) -> Option<usize> {
         let file = absolute(file);
+        // The source walk skips node_modules. A target at "." must also leave an installed
+        // dependency's files to their own manifest when resolving a signature's sibling types.
+        if file.strip_prefix(&self.root).is_ok_and(|path| path.iter().any(|part| part == "node_modules")) {
+            return None;
+        }
         let mut candidates: Vec<usize> =
             (0..self.manifest.targets.len()).filter(|&i| file.starts_with(absolute(&self.dir(i)))).collect();
         candidates.sort_by_key(|&i| std::cmp::Reverse(self.manifest.targets[i].depth()));

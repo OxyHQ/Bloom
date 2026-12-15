@@ -84,7 +84,7 @@ const result = await Bun.build({
     {
       name: 'bloom-dom-runtime',
       setup(build) {
-        build.onLoad({ filter: /\/\.bloom\/dom\/baked-palette\.ts$/ }, () => ({ contents: `export const BAKED_PALETTE = ${baked};\n`, loader: 'js' }));
+        build.onLoad({ filter: /[\\/]\.bloom[\\/]dom[\\/]baked-palette\.ts$/ }, () => ({ contents: `export const BAKED_PALETTE = ${baked};\n`, loader: 'js' }));
         build.onResolve({ filter: /^@oxy\.so\/bloom-language\/(dom(\/.*)?|text|core|video-view)$/ }, (args) => {
           const file = RUNTIME[args.path];
           if (!file) return { errors: [{ text: `${args.path}: not a module of the DOM runtime` }] };
@@ -104,7 +104,7 @@ const result = await Bun.build({
       name: 'bloom-navigator',
       setup(build) {
         build.onResolve({ filter: /^\.\/routing$/ }, (args) =>
-          args.importer.includes('/.bloom/std/Bloom/')
+          args.importer.replaceAll('\\', '/').includes('/.bloom/std/Bloom/')
             ? { path: `${import.meta.dir}/.bloom/dom/navigator.ts` }
             : undefined,
         );
