@@ -1,5 +1,354 @@
 # Changelog
 
+## 3.3.0
+
+### Breaking
+
+- Android: the runtime's chrome takes no `replacesBottomBar` any more. A screen's own bar (`.bottomToolbar(view, options)`) always
+  takes the tabs' place; `{ tabs: true }` keeps the tabs under it (a chat's composer over the tab bar). The language's
+  `.replacesBottomBar(…)` still compiles, deprecated: the compiler lowers it onto those forms.
+
+### Added
+
+- BloomUI's [ActionTiles](../docs/action-tiles.mdx): `ActionTile` (the one Button, round and on the toolbar's glass, with its name
+  under it), `PersonTile` (a picture over a name and a muted detail, one press target) and `TileRow` (scrolling sideways or
+  sharing its width): a share sheet's actions and people, a home's actions under its balance.
+- `BottomBar(…).onSearch(action, label)`: search beside the tabs, the one Button, round, on the toolbar's glass in the neutral tone,
+  as tall as the capsule and folding with it (it stays while the capsule folds), on the web, Android and SwiftUI.
+- `BottomBar(…).accessory { … }`: a view on its own capsule of the toolbar's glass above the tabs, the bar's width (a mini player),
+  on the web, Android and SwiftUI.
+- BloomUI's `MiniPlayer` ([MediaParts](../docs/media-parts.mdx)): what is playing as the row a bottom bar's accessory holds
+  (artwork, title and subtitle that open the player, play or pause and next on the one Button).
+- A bar that holds a full-screen route steps aside with the bottom toolbar, on the web, Android and SwiftUI: a screen's own bar
+  (an app's foot bar) while a view inside it declares `.bottomToolbar(.hidden)`, and a shell's footer (`scope: "panel"`, BloomUI's
+  `AppShell` footer) while the screen in front declares `.hidden` or a full-screen presentation is up. An app needs no list of
+  full-screen routes for its footer. A bar never steps aside for its own screen's `.hidden`: a compose screen that declares
+  `.bottomToolbar(.hidden)` beside its Publish row keeps the row, in whatever order the two are written (the DOM's and SwiftUI's
+  compilers apply a chain's own modes outside its own bar). `docs/toolbar-contract.md` §10.
+- `.safeAreaPadding(.bottom, .content)` adds nothing at the page's foot while the app's bottom toolbar holds it (`.tabs`, `.docked`, a
+  field: the page already ends at the bar's top edge, over the device's safe area), so a reel's caption is never padded twice; while
+  the toolbar holds none (`.hidden`, a screen's own bar in the tabs' place) it is the device's inset, as before. The web reads it from
+  `--bl-content-foot` (0 while the bar takes room), SwiftUI from `\.bloomBottomToolbarHoldsFoot`; Android's content safe area is the
+  larger of the device's and the toolbar's room, under which its page runs.
+- `.bottomToolbar(.docked)` in place of `.overlay` (never released), on the web, Android and SwiftUI: the tabs as in `.tabs`, on the
+  bar's glass, that never fold while the screen is in front, and the page is exactly the room above the resting bar, so a reel's video
+  stands above the bar, never under it, and its page never changes size as it scrolls (Instagram's Reels, not opaque). `.overlay`, its
+  full-bleed page and its resting-room machinery (`--bl-bottom-bar-rest`, `\.bloomBottomToolbarContentFoot`, Android's `overlayRest`)
+  are gone. `docs/toolbar-contract.md` §10.
+- `.stepsAsideForFullScreen()`: a shell's own layer over the page steps aside with the bottom toolbar while the screen in front
+  declares `.hidden` or a full-screen presentation is up, on the web, Android and SwiftUI. BloomUI's `AppShell` corner ("Scan to get the
+  app") takes it, so an app keeps no list of full-screen routes for it.
+- Android: `.bottomToolbar(mode)` (`.tabs`, `.docked`, `.search(…)`, `.reply(…)`, `.hidden`). The stack owns one toolbar
+  (`FloatingBottomBar`, drawn over every layer of the stack and never mounted again) and morphs it to the mode of the screen in front:
+  the island's width, height and corners move together and its faces crossfade on the bar's motion (250 ms), at once under reduced
+  motion. The reply composer is a 48 pill 8 in from the window's sides and 22 above the gesture area, with the reader's avatar, the
+  actions and Expand; focused, it rides 12 above the keyboard; with words, Send comes in the companion slot; more lines grow it upward to
+  four, with corners at 24. Back with no words puts it back at rest. Search is a focused field, and its companion is close. A screen
+  pushed over the stack's base that says nothing hides the toolbar.
+- Android: `LocalBottomToolbarInset`, the toolbar's live inset (folding, morphing and hiding included). A tab page's foot follows it in the
+  same frame; under `.docked` the tabs never fold while the screen is in front, so a reel's page is the room above them
+  and never changes size.
+- Android: a full-screen presentation (`Gallery`, a `BottomSheet` sized `.fullScreen` such as the stories viewer, a video in full screen)
+  hides the toolbar while it is up and gives it back as it closes. The stories viewer's window is transparent, so the app's tabs and FAB
+  showed through it.
+- Android: the tabs' companion slot is one: the app's FAB (`action:`), else its search (`.onSearch`). `BottomBar` is the same toolbar, its
+  accessory docked above the island in every mode but `.hidden`.
+- The DOM's bottom toolbar is one toolbar for the app that morphs between the modes the screen in front asks for
+  (`.bottomToolbar(mode)`: `.tabs`, `.docked`, `.search(…)`, `.reply(…)`, `.hidden`), never mounted again: the stack's tab bar
+  and a `BottomBar` the app draws itself follow the same channel (`frontToolbarMode`). Its island's width, height and corners move on
+  the bar's motion while each mode's content crossfades in one cell; the companion slot beside it holds the tabs' search or FAB,
+  the reply's Send (with words) or the search's close. The reply composer is a 48 pill (the reader's avatar, the actions, Expand),
+  focused it rides the keyboard 12 above it and grows to 4 lines. A `Gallery` and a `BottomSheet` sized `.fullScreen` hide the
+  toolbar while they are up. The room the toolbar takes is published live as `--bl-bottom-bar-inset` (0 under `.hidden`; under
+  `.docked` the tabs never fold, so a reel's page is the room above them), which a paging list's pages and a composer over the tabs stand on; it replaces `--bl-bottom-bar`.
+- The DOM's `Button` takes `.popOnActivate()`: its label's glyph pops (`.bl-button-pop`, the shared `bl-pop` keyframes on
+  `--motion-pop`) when a press turns `.selected` on; never for a state that arrives with no press, nor under
+  `prefers-reduced-motion`; turned off, it is at rest.
+- `Dialog(…).illustration(view)`: the art above the title, centred, 16 above it, on the web, Android and SwiftUI.
+- `dialogActionColor` `secondary`: a dialog button on the toolbar's glass in the neutral tone (another way out beside Cancel and a
+  destructive action), on the web, Android and SwiftUI.
+- BloomUI's [AvatarParts](../docs/avatar-parts.mdx): `BadgedAvatar` (a picture with a second one at its corner, ringed by the page)
+  and `AvatarHandoff` (two pictures with a chevron between them), a dialog's art.
+- BloomUI's [EntitySheet](../docs/entity-sheet.mdx): a place's (or any entity's) detail as one piece: full-bleed paged pictures with
+  page dots and a close on the toolbar's glass, its name, a row of action chips (the primary filled), and its facts as rows, one
+  opening to more lines (the week's hours).
+- `withExclusiveLock(name) { … }` (Concurrency): runs work while the app holds a named lock alone, across every tab and window
+  of a web origin (the browser's Web Locks) and across the app's process on Android, so state that an origin's tabs share
+  (a chat device's keys and their state) has one writer at a time.
+- `AppShell(floatingMediaDock: true)` gives a kept player one place in the wide shell across screens with and without a context column.
+- BloomUI's `GetTheApp` module: `GetTheAppQR`, "Scan to get the app" in the shell's corner of a wide web page (a card with the QR of the
+  app's smart link; a press opens it large in a dialog; nothing on the native apps), with `getTheAppSize` and `getTheAppRoom`.
+- `AppShell(corner:cornerRoom:)`: a view held at the window's bottom-trailing corner over the page in every layout, in flow (a layer of
+  the shell's cell, sticky at its foot), with room kept under the context column.
+- `QRCodeView(style: .dots, fill:)`: round dots and rounded finders in the theme's text colour on the surface the code is on, with a
+  one-module quiet zone; `.plate` (black on white) stays the default.
+- The scale tokens `'93'` and `'107'`.
+- `GroupedSection(…).footerAction(label, action)`: the card's last row ("See all"), set apart as a row is, the one Button plain and
+  neutral, centred across it at a row's height, on the web, Android and SwiftUI.
+- BloomUI's [HeroFigure](../docs/hero-figure.mdx): a home's hero (one figure large and centred, its caption, one action on the glass)
+  over a gradient from the theme's primary into the page; its page shows the home built from BloomUI's shared pieces.
+- `HTML` in the standard library: `sanitizeHTML(_:policy:)` reads HTML from a stranger (a mail's body) the same on every platform and
+  makes it a `SafeHTML` (an allowlist of elements and attributes; scripts, handlers, forms, frames and foreign content gone; links only
+  http(s), mailto, tel or `#`; every remote picture through the policy's image proxy; stylesheets that could run or load something
+  unrouted dropped), and `HTMLContent(content:label:)` draws it in the theme: in a shadow root built node by node on the web, in a
+  `WebView` with JavaScript off that loads only the routed pictures on Android. Held to XSS and tracking vectors
+  (`compiler/crates/bloomc/tests/html-package`).
+- `IllustrationRole.primary`: an illustration's colour can blend towards the theme's `primary`, so a brand's mark is drawn in the
+  theme's own colour (Oxy's mark and wordmark, which the original sign-in pages draw in the theme's primary, not its vivid). The web
+  paints it from `--primary`, Android from the host's or the palette's `primary`, SwiftUI from the palette's.
+- `.imageSeed(url)`: a view's colour is the one Bloom's engine finds in a picture (an avatar, a banner, a post's media), its best seed, from
+  which the whole theme is made as from any seed colour; the same API on the web, Android and iOS, held to the same goldens. The page keeps
+  a picture's seed by its address, so the next load draws it on its first frame. `@oxy.so/bloom-language/paint-engine` exports
+  `seedsFromImagePixels`, `seedsFromRgbBytes` and `seedHexFromImagePixels`, so a server can seed a colour from an uploaded picture.
+- `.inbosh`: Inbosh's mark (the flower with the envelope), an Oxy drawing in the theme's ink like `.mention`, for the app's
+  sidebar and its home page.
+- [Interaction states](../docs/interaction-states.mdx): every pressable surface (a view with `.onPress`, a `ListItem`, a
+  `GroupedSectionItem`, a `Card`, the view in a `.link(href)` or a `NavigationLink`, a tab, a sidebar row, a `.hoverHighlight()`
+  stack) takes one look by itself: the theme's wash under a pointer (`spec.glass.wash`), a stronger one while pressed
+  (`spec.glass.washPressed`, 12%), in its own corner and never a shadow, eased on the `fade` and `press` motions, and the keyboard's
+  focus ring. A control inside a row (its Follow button, its ⋯) shows its own state and the row stays as it is. The web draws it in
+  CSS alone, Android as the press's indication, SwiftUI as the press's button style and an iPad pointer's hover. Mention's "Who to
+  follow", trends and FairCoin rows, its sidebar and its posts had no hover on the web.
+- `.interactionStates(false)`: the one way to take the hover and press layer away from a view that draws its own (a media tile that
+  previews itself); the focus ring stays.
+- `KeyValueStore.onExternalChange(key) { value in … }`: told the value at `key` each time another tab of the same web origin writes it
+  (the browser's `storage` event; `none` when it is removed, and a `clear()` elsewhere is told as the value now there); returns the call
+  that stops it. A tab keeps what it read when it was opened, so state made from a store follows the tab that changed it instead of
+  writing its old copy back over the change. Android and iOS run one process whose writes are its own: nothing is told there.
+- Glyphs for a mail client (Inbosh's port to Bloom), from Material Symbols: `.inbox` (the inbox tray), `.mailOpen` (an opened
+  envelope: mark as read), `.mailCheck` (an envelope with a check), and the editor's `.formatClear`, `.listOrdered`,
+  `.strikethrough` and `.underline`.
+- BloomUI `Mail`'s `MailMessage`: one message of a mail conversation, collapsed to one line or open with its addresses, body slot,
+  what the app trimmed off it behind a toggle, attachments and Reply, Reply all and Forward, ported from the kit's `MailMessage`.
+  Inbosh's conversation draws it.
+- BloomUI's `Mail` module (`import Mail`) with `MailRow`, an inbox's row ported from the kit's `ListItem` mail recipe: the sender's
+  picture, the sender over the subject and its snippet, the time over the paperclip, the conversation's count and the star; unread mail
+  semibold, label chips with a `+n` chip, the whole row read as one sentence (`mailRowName`), and room for the app's own lines
+  (`footer`) and attachments. Inbosh's mail list draws it.
+- BloomUI's `MediaDockMiniPlayer` (AppShell, [MediaParts](../docs/media-parts.mdx)): the shell's media dock on a compact window as
+  the bottom bar's accessory, a `MiniPlayer` of what the dock keeps, play and pause on its player, a press opening its page; it
+  gives the dock its room below 768, so a video an app lets go on keeps playing there with no app glue.
+- BloomUI's `PageDots` ([Carousel](../docs/carousel.mdx#pagedots)): where a pager or a carousel is, one dot per page, the page in front a
+  pill, a window of `max` dots with smaller dots at a cut edge, on the theme's ink or white over a picture; one source for the web,
+  Android and SwiftUI.
+- The web: a screen's `.bottomToolbar(.reply(…))` now stands at the main panel's foot where BloomUI's `AppShell` draws no bar (from `md`
+  in the compact page, from `lg` beside the columns, or an app that gives it no `bar`). Before, the mode was declared and the app's bar
+  followed it, but that bar is the compact width's, so on a tablet or a computer the reply had nowhere to appear (Mention's post page).
+  The shell draws it (`PanelReply`) above the panel's action and footer, only while the screen in front declares `.reply`; in every
+  other mode it is none and takes no room. Android's stack draws its one toolbar at every width and is unchanged.
+- `BottomBar(…).inPanel()`: the bar at the foot of a panel whose shell draws no bar. It reads the same channel as the app's bar and draws
+  only `.reply` (the same pill, avatar, Expand and Send); every other mode is none and out of the layout, and it publishes no page inset
+  (`--bl-bottom-bar-inset` stays the app's bar's). The docked chat shell's rule that hides the compact tab bar from 768 leaves it.
+  `docs/toolbar-contract.md` §10.
+- On the web, `.expandedPanel(.main)` gives a screen its row or a double-width Deck column until the user navigates back. The row and its neighbours resize together with each frame and respect reduced motion.
+  `DeckPlaceholder(state:)` keeps the leading card in place while a deferred Deck loads.
+  Lazy views receiving a color palette keep their full height, and tabs center within their strip without scrolling the entire page.
+- A sheet declared with `related: true` can share a column with its opener. Changing the selection leaves the address alone, and resizing keeps the same detail and draft.
+- Use `beside: true` to share the opener’s width when both panels fit. A narrow host presents the same content as a bottom sheet.
+- BloomUI's `ReplyActions` ([Conversation](../docs/conversation.mdx)): the row under a reply (copy, read aloud, the two votes, regenerate,
+  share, the app's own rows behind "more"), each the one Button, round and plain; an action the caller leaves out is not drawn.
+- `watchScreenFocus(fn, initial)`: the focus of the screen the current view is drawn in, watched until the returned end, for
+  what a view builds that is no effect of its own (a keyed query's `refetchOnScreenFocus`). `$screenFocus(fn, false)` is
+  `.onScreenFocus(initial: false)`: the first focus skipped, the body each time the screen is in front again.
+- BloomUI's [ShareSheet](../docs/share-sheet.mdx): an in-app share sheet's content (what is shared, the people to send it to, the
+  app's own destinations, the actions on it), with the system's share sheet as its last destination; the host presents it.
+- BloomUI's `Sidebar(contentAlignment: .top)` pins the logo above the controls. When collapsed,
+  the navigation rows, mode toggle and expand control share a square centred over the larger
+  primary action. `SidebarAction(glyph:)` sizes the icon with its button. `SidebarAction(colors:)` sets the action's fill and foreground in both sizes.
+- The DOM runtime's `space` table has the spacing scale's new step, `4xlPlus` (48).
+- A plan in `SubscriptionPlans` can supply `heroTitle: View?` for a brand mark.
+  The amount becomes the focal point with its period on a separate line.
+  The heading keeps the product and plan names for screen readers.
+- A text field's `.font(…)` sets the words typed in it and its placeholder (`--bl-tf-text-size` over the size's own 14, the face of
+  `.font(.mono)`), and `.textAlign(…)` lines them up, centred or at the end between equal insets.
+
+### Changed
+
+- Reply and navigation move together. The tab rail yields space to its action on small screens. Toolbars coordinate control size, spacing, gradient and pinned content. Nested surfaces keep their depth through local palette changes.
+- Menus grow from their control or joined group. Dialogs resize between steps. A sidebar's selection moves between destinations, and its drawer follows the rounded page. Deck columns keep their width during reordering.
+- Horizontal attachment strips preserve video proportions and indicate when their contents can be dragged.
+- Auto-sized sheets settle after a shorter step. Local sheets and related panels follow their opener’s palette. Explicit plain and filled row groups use the same palette roles on web and Android.
+- Automatic toolbar gradients keep their length as the screen scrolls. The app bar follows the active screen's theme. A short page keeps its resting header even when the viewport is taller than the content.
+- An `Avatar` with no picture and no name draws Bloom's person glyph (`GlyphPerson`, 0.6 of the disc, in the muted ink on the
+  disc's fill) on the web, where it was an empty disc. The rule is one on every platform: the picture, else the initials disc,
+  else the glyph. An `AvatarGroup` member with neither draws the same glyph.
+- The web and Android: a screen pushed over a tab's page that declares no bottom toolbar mode keeps the tabs (`.tabs`), as a post's
+  detail or a profile keeps the tab bar on Instagram and X; it was `.hidden`. A full-screen or immersive route now says so itself:
+  `.bottomToolbar(.hidden)` (a camera, a composer, a story's viewer); a reel declares
+  `.docked`. A screen's own bar
+  (`.bottomToolbar(view)`) still takes the tabs' place, a sheet of the stack and a full-screen presentation still hide the toolbar
+  (on the web too, where a `sheets:` route is a screen of the stack), and SwiftUI already kept the tabs. Apps (Mention, Gemies) declare
+  `.bottomToolbar(.hidden)` on their immersive routes. `docs/toolbar-contract.md` §10.
+- The web and Android: the bottom toolbar's own words (Close, Send, Expand, and its search's name when the app gives none) are Bloom's
+  (`bloom.close`, `bloom.send`, `bloom.expand`, `bloom.search`), read from the app's catalogs in the reader's language as
+  `String.common` reads them, English where no catalog has them; they were English literals.
+- [Interaction states](../docs/interaction-states.mdx) come from a surface's role, as the original React Mention and its kit drew
+  them, no longer from `.onPress` alone: a `ListItem` with a press, a sidebar row, a settings dialog's side row, a `TableRow` with a
+  press, a plain `Button`, an engagement action, a composer's suggestion and a `.hoverHighlight()` stack keep their hover and press;
+  a view with only `.onPress` (the sidebar's logo, a story in the stories row, a profile's counts and highlights, an avatar, an image,
+  a media tile, a card), a plain `Button` that holds a picture (an `Image`, an `Avatar`, a `Video`), a view in a `.link(href)`, a
+  `GroupedSectionItem` and a tab take none. Every pressable keeps the keyboard's
+  focus ring. `.interactionStates(true)` is a custom row's opt-in; `.interactionStates(false)` still takes a role's layer away.
+  A `NavigationLink` scales and fades a little while pressed again. `SidebarRail` and `TreeSection` no longer opt out.
+- A `ListItem`'s press, a `DataTable` row's hover and press, a `NavigationLink`'s press and BloomUI's sidebar and settings rows are
+  the shared interaction states: the wash in place of the selected fill (a list row), the muted fill (a table row), a scale and a
+  fade (a link) and the popover fill (a sidebar row). A `SidebarRail` item's hover is still its indicator's, and a `TreeSection` row's
+  its whole line's.
+- `.menu` (Mention's menu button) draws Threads' two bars again, in Meta's family; `.menuLine` keeps Remix's three bars, and
+  `.settings`, `.settings3`, `.settings4` and `.settings6` draw Remix Icon 4.5.0's gears again (Apache-2.0): the glyphs Oxy's apps
+  drew before the set moved. Meta's gear is `.gear`.
+- Like and Activity draw Threads' heart (outline, and filled when on or selected) and Reply Threads' bubble, in Meta's family
+  (`runtime/icons/oxy-meta/NOTICE`); search, send and the fediverse are Remix Icon 4.5.0's again (Apache-2.0,
+  `runtime/icons/remix/LICENSE`). Share and Chat draw Meta's paper plane, repost its reshare, compose its pencil, the camera,
+  Watch the TV and the repost mark its reshare. Meta's comment bubble is `.comment`, its search `.magnifyingGlass`.
+- Compose (`.quillPen`, Mention's New Post) draws Remix Icon 4.5.0's quill again (Apache-2.0).
+- Bloom's icon set draws Meta's icons (from the Instagram app, used with Meta's permission: `runtime/icons/oxy-meta/NOTICE`)
+  wherever they have the glyph, and Material Symbols where they do not: the home, search, heart, reply, repost, save, share
+  arrows, chevrons, settings, lock, camera, Clips and the rest of the 105 imported drawings, each reduced to one path
+  on the 24-unit grid and scaled to the set's live area by `runtime/icons/import_svg.py`. Every name apps write draws as before
+  by name; new names draw the family's glyphs Bloom had none for (`.direct`, `.directClip`, `.groupStory`, `.clipsSeries`,
+  `.userTag`, `.repostCheck`, …, docs/icons.mdx). Instagram's logos are not in the set, at Meta's request.
+- A name's outline and filled form may come from two sources (`reply oxy-meta:commentprism,material:chat_bubble`), and a
+  drawing in one form only stands for both; the checker pairs each glyph with its filled form from the set's own table
+  (`icons::FILLS`).
+- `.more` (a post's menu) and `.verified` draw Remix Icon 4.5.0's glyphs again (Apache-2.0), and `.mediaAttachment` (the
+  composer's media) Threads' media icon, in Meta's family: the glyphs Mention drew before the set moved. Watch's and TV's filled
+  form is Meta's clip-features glyph (`.clipFeatures`; the family has no outline of it). New names: `.clipsSeries` (Meta's clip series),
+  `.dotsHorizontal`, `.carousel` and `.sealCheck` (Meta's dots, carousel and verified seal).
+- Meta's family is drawn wherever Mention's concept matches one of its glyphs: emoji and stickers its reaction-add, report its
+  report, a schedule its dotted clock, communities its users, a horizontal video Watch's clip-features as its filled form, a live
+  room's selected radio its radio circle, live its live, share and forward its paper plane, edit its pencil and drafts its document.
+  Its Reels glyphs are named Clips (`.clipsSeries`, `.clipGallery`, `.clipFeatures`, `.directClip`), Mention's word.
+- `.sendPlane` (send: the composer, a message, a story reply) draws Meta's Direct paper plane, outline and filled, the glyph of
+  Mention's Chat; `.chat3` is now another name for it, so send and Chat cannot draw two planes.
+- SubscriptionPlans rolls the price digits when the billing period changes. The amount keeps its currency and locale, and updates immediately with Reduce Motion.
+- Under touch, a tap on a video's picture (`.controls(.automatic)`) shows the controls, or hides them when they show, as every phone
+  player does; it no longer plays or pauses (the play island does). A mouse's click still plays or pauses, and a double tap on a side
+  third still skips ten seconds.
+
+### Documented
+
+- BloomUI's `MediaParts` has a page (`docs/media-parts.mdx`): `MediaCard`, the one media tile, and the shelf, the duration badge,
+  the resume bar, the mute button, one player per video, the heart burst, the camera's shutter and the times a text names.
+- The Swift runtime's `AccountScope`, `QueryCache` and `Mutation` are in the stores page, the native runtime's table and iOS's status,
+  and ADR 0016 says why a public async function of the main actor is written `@MainActor` and how an `Int` passed
+  for a `Double` is converted.
+- The docs site publishes every page the index links: the index itself, BloomGO, the spacing scale, Stories, the sidebar's tree,
+  releasing and MediaParts were missing from `docsInclude`.
+- CI's `Docs follow the public API` (`scripts/check-docs.mjs`): a change to a public declaration of the standard library or BloomUI,
+  to the spec or to `bloom.json`'s keys changes `docs/` too, or says it needs none (the label `no-docs-needed`, or `Docs: none (why)`
+  in the pull request's description); and every `docs/` page is in `docsInclude`.
+- The toolchain's `bloom.json` table lists every key of `web`: `notFound`, `security` (its sources, `sensitive`, `webAssembly`,
+  `trustedTypes`, `embeds` and `routes` with `appSources`) and `pages`, beside `documents` and `redirects`.
+- The spec's first example is written in today's Bloom (it was 0.x: `pub view`, `fn`, `match`, `${}`, react-i18next) and checks
+  clean on the web, Android and iOS; `Deferred` is said as the DOM, Android and iOS draw it (no React; its modifiers on every
+  runtime; `Deferred(after:)` not on the DOM yet), and `String(localized:locale:)` is shown in the locale it gives.
+- The modifiers and tokens references no longer claim a generator; the index links MediaParts, whose page gains `MediaCard`'s
+  `preview`.
+- Every modifier's `Signature:` line in the modifiers reference is Bloom (`.corner(_ value: Corner, _ side: CornerSide? = none)`),
+  no longer the deleted TypeScript package's types, and written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`:
+  the spec gives each parameter's place, whether it may be left out and the type of each token set and object, and
+  `compiler/spec/modifier-signatures.json` the names (and the Bloom type of what the spec leaves untyped). Its `--check` runs in CI
+  (`scripts/check-generated.mjs`) and fails when the spec, the names file and the page disagree; the page's modifier count is the
+  spec's (771, not 743).
+- The nodes reference no longer claims a generator (it went with the TypeScript package, #1731): it is written by hand beside the
+  spec, and `doc-links.test.cjs` holds a heading for every node. The 416 "Imported from `@oxy.so/bloom-language/<family>`" lines and
+  the index's import column are gone: a node is part of the language and a `.bloom` file writes it with no import.
+- [The UI patterns audit](../docs/ui-patterns-audit-2026-12.md): a glass confirmation dialog, a share sheet, sidebar sections,
+  group chat, a selection toolbar, result and place cards, a glass tab bar with a mini player and a dashboard, each against the
+  BloomUI component that draws it (exists, partial or missing), and the order the missing pieces are built in.
+
+### Fixed
+
+- BloomUI's `AppShell(presentation: .flat)` draws its compact page (below `lg`, the reveal drawer's page) on the window's own colour, as its
+  columns from `lg` are, not in the card's: `AiChatShell` takes `plain: true` for a page that is no card (the DOM's `.bl-chat-shell[data-plain]`,
+  Android's background in both schemes). A phone's page in accounts was lighter than the original's.
+- On the web an empty accessory row (a `BottomBar` with no `.accessory`) takes no room again: the dock's accessory rule outweighed
+  `.bl-bottom-accessory:empty`, so the empty row took a whole line's basis and squeezed the tab island to nothing (Mention's phone bar in
+  production showed two tabs cut off at the window's edge).
+- A web dialog presented from the bottom now keeps its controls above the on-screen keyboard when the viewport shrinks or pans.
+- The web and Android: a screen's bottom toolbar declarations merge, as SwiftUI's already did. A screen inside an app's foot bar
+  (`.bottomToolbar(AppFoot, { tabs: … })` around every screen) keeps the mode it declares (`.reply(…)`, `.docked`, `.hidden`): on
+  Android the foot bar's chrome composed again (a sign-in change) took it away, and on the web the foot bar's declaration replaced it.
+  A bar of the screen's own still takes the tabs' place under `.tabs` and `.docked`, unless every such bar keeps them.
+- The shell's media dock keeps playing as a feed video autoplays into view: a video started by `.autoplay()` is a preview, silent beside
+  a kept player playing with its sound and never superseding it. It took the sound and the dock closed (`MediaDock.superseded`) the
+  moment a feed video came on screen. Only a video the reader or the app starts (`play()`, the controls) takes the sound, and the dock
+  with it.
+- `.onDoubleTap` beside a `.onPress` is one gesture everywhere, and a double tap never also presses. The web counts the taps
+  on its own 300 ms window instead of `click`'s `detail` (which follows the system's double-click time, so a second click after
+  the window ran the press and then the double tap, and a phone's browser that counts no taps never double tapped); a click
+  from the keyboard presses at once, and the second press of a double click selects no text. iOS gives the double tap
+  precedence over the single tap (`TapGesture(count: 2)` before `TapGesture()`), where both ran.
+- The web's focus ring is the keyboard's alone: the page is marked `data-bl-input="pointer"` on a tap or a click and `keyboard` on a key
+  (`input-modality.ts`), and no view is ringed after a pointer, whatever the browser decided (an `SVGIcon` with a press, such as
+  Mention's Home mark, showed a square ring after a tap); a text field keeps its own. A pressable paints no tap highlight of the
+  browser's, and a ring the browser draws for focus alone (`:focus` with no `:focus-visible`: Chrome's `outline: auto` on a focused
+  SVG) is none. The ring is an outline, which follows the view's corners.
+- The media viewer (`Gallery`) is opaque and has a Close control, on the web, Android and SwiftUI. Its `overlay` backdrop was every
+  overlay's see-through scrim (the page's text read through it); it is now the media's canvas (`--media-canvas`, `MediaTokens.canvas`,
+  `GlassTokens.mediaCanvas`), and the `page` style keeps the theme's background. Its top row holds Close at its start (it closes as a tap,
+  a drag, Escape or Back does) and Share at its end.
+- A web `ButtonGroup` takes the surrounding `.controlSize` alongside individual buttons.
+  The group's `.size` takes precedence and now supports the full control scale through `.xl`.
+- [Interaction states](../docs/interaction-states.mdx), measured on Mention's web against the original: a surface's hover is in its own
+  tone, as the original kit drew it (a `ListItem` its selected fill, a sidebar row the popover, a plain `Button` and an engagement action
+  their colour at 13%: a like turns red), the wash elsewhere. A tab (`.role(.tab)`, `TabItem`, the bottom bar's), a picture (an avatar,
+  whose square box showed square corners around its disc) and a `.pressFade` view (`TouchableOpacity`: the fade is its feedback, the
+  original's trend rows) take no layer; a post no longer lights under its avatar or its name. Plain buttons and engagement actions had
+  no hover at all.
+- An engagement action that asks for it (`Action(…).popOnActivate().rollCount()`, a post's like) pops and rolls its count again
+  when a press turns it on, wherever its bar is built. `ActionBar`'s `.countFormat` and `.showZeroCounts` drew every count where
+  the bar was built, which subscribed the view around the bar to the counts: on mention.org a like built the post's row again,
+  and its heart was a new one, born liked, that never popped. The counts are drawn untracked now, so a like no longer builds the
+  row again either. An action turned off while it pops (an unlike, or a like the server refused and the write rolled back) stops
+  at rest. The pop and the roll play on the motion tokens (`--motion-pop`, `--motion-roll`, from `spec.motion`), and never under
+  reduced motion, nor for a change no press made (a liked post's first render, a refetch).
+- A video keeps playing when the web's media dock takes it from its page or returns it. The same player keeps its position and honours
+  a pause during the move. A feed row that autoplays a new source beside the dock stays silent while the dock plays with sound.
+- A control inside a pressable row keeps its press when the press redraws it, on the web: a post's like opened the post. The rule that
+  gives a press on a control to the control alone (`inner-press.ts`) walked up from the click's target as the page stood when the row
+  heard the click; the browser runs the microtasks after each listener, so by then the like had filled its heart, the glyph the click
+  landed on had left the page, and the walk found no control. The click is now resolved on the path the browser dispatched it along
+  (`composedPath()`), so like, reply, repost, share and ⋯ never press the row, whatever they draw again under the press.
+- `PosterBadge` (and `DurationBadge`) centres its words in its scrim on the web, Android and iOS: its text's box is its capitals'
+  (`.textBoxTrim(.cap)`), padded `xs` all round. On the face's own line the words sat off the scrim's middle (the line's room above
+  the capitals is not its room below the baseline, and Android adds its font padding), and the scrim's height followed the face.
+- A split web build's screen opened for the first time after a load is drawn whole from its first
+  frame: the stack waits for the screen's code before it changes screen (the screen in front stays,
+  the stack `aria-busy`; at most 4 s, after which it opens the screen and draws it in place as
+  before), instead of drawing it empty and filling it in a moment later, its toolbars and content
+  jumping in under the transition (every screen's first visit on mention.org). A link's screen is
+  also asked for at a press's start (`pointerdown`). `bloom dev web` and builds that split nothing
+  are unchanged.
+- Web: a screen that left the page before its first frame (its tree unmounted) no longer restores
+  its scroll place: the document's scroll is the screen in front's, never a gone screen's.
+- `.share`, `.share2` and `.shareForward` draw a share glyph again (Remix Icon 4.5.0's share-2, a box with its arrow out, and
+  share-forward), not Meta's paper plane, which is send's (`.sendPlane`, Chat): a post's share, a clip's, a feed's or a list's
+  showed the send glyph. A test holds a post's actions and send to a glyph each.
+- A view held at the foot (`.sticky(.bottom)`) is over what scrolls past it at the same level as one held at the top, so it is no longer
+  drawn under a sticky column beside it (the shell's right rail).
+- A bottom bar tab's badge is never clipped. Android's Button no longer clips its label's box to its outline (it cut off a tab's count above
+  its glyph, Mention's Activity), SwiftUI's tab cell no longer clips to its label's width, and the web seats the badge in the glyph's own
+  cell instead of positioning it over the tab. One placement on every platform (`badgeFrame`, `.bl-glyph-badge`, `GlyphBadgePlacement`):
+  the mark's leading round sits 0.07 of the glyph in from its top end corner and a count's pill, as wide as its measured digits, grows
+  toward the end. SwiftUI's tab bar now draws `Tab(...).badge(...)` (it drew none) and the system tab bar shows the count.
+- A `TextField`'s (and a `SecureField`'s) words typed and placeholder take the `.tracking()` they are given on the web: the browser's own
+  rule for a field set its letter spacing back to `normal`, so a code box's `.tracking(.widest)` drew close-set.
+- The web's videos pause as the page hides (another tab, the app switched away, the screen off), but one floating in picture in
+  picture or set to float as the page hides (`autopictureinpicture`); shown again, none plays with its sound, only a silent
+  preview autoplaying on screen, as Android's and iOS's do.
+- A paging list's reels beside the front put their first frame on screen before they slide in: a warm player plays muted, unseen by the
+  app (no `isPlaying`, no sound, no media session), until the browser presents a frame (`requestVideoFrameCallback`, else `loadeddata`)
+  and pauses there. Chrome on Android composites a paused off-screen video only once it is in view, so each reel showed its poster and
+  swapped it for the video on screen. The page then plays from the same element, with no new source and no `load()`.
+- A video view drawn again in a paging list no longer lets its warm player go twice (its cleanup, then the list's word that it left): the
+  second release took the hold of the view drawn in its place, which gave its decoder up and showed its poster again.
+- On the web a column's child (a `VStack`'s, a `ZStack`'s, a `Card`'s) is never wider than the column, as on Android: under a start,
+  centre or end alignment a child was as wide as its content, and a line that does not wrap (`.lines(1)`, a row holding one) pushed it
+  past the column's edge (Mention's suggestion rows beside a video, on Watch and Clips). The line now ends in its ellipsis. A
+  component's own `max-width` still wins; an action bar still bleeds past its column.
+
 ## 3.2.0
 
 ### Breaking
