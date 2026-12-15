@@ -30,6 +30,19 @@ sidebar with a primary action is 64 wide. Its 40-square destinations, mode toggl
 share the centre of the 50-wide action. Pass `glyph:` for its centred 28-point icon. The compact action uses a 20-point glyph. A custom `icon:` builder still works for a nonstandard mark. Without a primary action, pass `hasAction: false` to
 `sidebarWidth` for a 54-wide column. The existing `.start` and `.center` arrangements keep their sizing.
 
+## The menu button
+
+A root screen of a narrow window leads its top toolbar with the button that opens the sidebar's drawer: `SidebarMenuButton`, over the
+same `SidebarState` the shell and the sidebar read. `open` is the drawer (bind it to the shell's `.navOpen`), `show()` and `hide()` move
+it. From `md` (768) the sidebar is on screen, so the button is not drawn (a `.when(.md)` variant, decided before the first frame).
+
+```swift
+AiChatShell(Stack(), { sidebar: AppSidebar(form: .docked), mobileSidebar: AppSidebar(form: .drawer) })
+  .navOpen(Binding(get: sidebar.open, set: { on in if on { sidebar.show() } else { sidebar.hide() } }))
+
+TopToolbar(title).toolbarLeading(SidebarMenuButton(state: sidebar, label: menuLabel))
+```
+
 ## TreeSection
 
 ```swift

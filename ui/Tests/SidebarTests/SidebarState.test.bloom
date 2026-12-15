@@ -1,0 +1,10 @@
+import Sidebar
+
+test("the drawer opens and closes on the sidebar's one state, its collapse untouched") {
+  let state = SidebarState(collapsed: true)
+  #expect(!state.open)
+  state.show()
+  #expect(state.open && state.collapsed)
+  state.hide()
+  #expect(!state.open && state.collapsed)
+}
