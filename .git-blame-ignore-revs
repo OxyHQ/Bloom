@@ -1,2 +1,5 @@
 # Biome adoption and formatting (squash of #313: chore: adopt Biome for formatting and linting)
 b50a8c3ae9ba15365b7c26a678b1b1dd7d44c79c
+
+# Biome 2.6.11: the format pass (squashed into #2122 with the standard developer commands)
+52516a68b714fa190d3af7c20fd7eb4fd584f1b3
