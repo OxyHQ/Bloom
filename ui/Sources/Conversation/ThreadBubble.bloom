@@ -23,28 +23,32 @@ public struct ThreadBubble: View {
   /// The person's turn (the theme's primary), not a reply.
   let mine: Bool
   /// A reply drawn with no surface (a thread that sets replies as plain text).
-  let plain: Bool
+  var plain: Bool = false
   /// A new bubble in the same speaker's run.
   let continues: Bool
   /// The author's name sits directly above this reply and gives it its top spacing.
-  let followsAuthor: Bool
-  let selecting: Bool
+  var followsAuthor: Bool = false
+  /// A selection is open: the selection control stands where the actions were.
+  var selecting: Bool = false
   /// The input is a finger (the app on a phone, the web with a coarse pointer): the actions are one 44px "more", always drawn. With a fine
   /// pointer they are `ThreadActionIcons`, drawn while the row is hovered or holds the keyboard's focus.
-  let touch: Bool
+  var touch: Bool = false
   /// The row is the find bar's current match or the target of a jump to a quoted message.
-  let highlighted: Bool
-  /// The words of the quoted message, when this turn replied to one: who said it and what, in one line.
-  let quoteSender: String
-  let quotePreview: String
+  var highlighted: Bool = false
+  /// The words of the quoted message, when this turn replied to one: who said it and what, in one line. Empty: no quote.
+  var quoteSender: String = ""
+  var quotePreview: String = ""
   /// The emoji left on this turn.
-  let reactions: [String]
+  var reactions: [String] = []
   let content: () -> View
   /// What is drawn beside the bubble (the web's actions); none draws nothing there, not even the row's gap.
-  let actions: (() -> View)?
-  let selectionControl: () -> View
-  let onPressQuote: () -> Void
-  let onPressBubble: () -> Void
+  var actions: (() -> View)? = none
+  /// The selection mark while `selecting`; nothing by default.
+  var selectionControl: () -> View = { EmptyView() }
+  /// A press on the quote (a jump to the quoted message); nothing by default.
+  var onPressQuote: () -> Void = {}
+  /// A press on the bubble; nothing by default.
+  var onPressBubble: () -> Void = {}
   /// A press on one of the reactions under the bubble: it takes the emoji back. None leaves them unpressable.
   var onReact: ((String) -> Void)? = none
   /// How a screen reader names a reaction, `%{emoji}` in it ("Reacted with %{emoji}").
