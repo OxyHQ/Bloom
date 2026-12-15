@@ -21,7 +21,7 @@
 //    server, which would answer `/%40pepe`), its status from the app's routes (404 for an address no route has; the
 //    not-found route counts for none, and an address of `web.notFound` is none though a route draws it: 404, `noindex`). With a document origin (`web.documents`), the origin is asked for the page's
 //    document (`X-Bloom-Document: parts`) and its answer decides:
-//    - `application/vnd.bloom.document+json`: `{ document: "page" | "app", head, body, noscript, lang }`, merged into the
+//    - `application/vnd.bloom.document+json`: `{ document: "page" | "app", head, body, noscript, lang, interfaceLang }`, merged into the
 //      page (its `lang` on `<html>`, marked `data-bloom-lang="server"`, the content's language the runtime keeps over
 //      the app's own until the first navigation). "page" is the origin's own page and its status is the page's (a 404, a 410, a 503); "app" is a route of the
 //      app the origin has no page for, its status the routes'. Its head goes before `</head>` and takes the place of the
@@ -616,6 +616,19 @@ function merge(shell, parts) {
     // this address (`server-head.ts`), then the app's language is the page's again.
     if (!/<html\b[^>]*\bdata-bloom-lang\s*=/i.test(html))
       html = html.replace(/<html\b/i, '<html data-bloom-lang="server"');
+  }
+  // The interface language the reader asked the page for (`interfaceLang`: an explicit choice such as `?hl=es`, which is not the
+  // content's language): marked on the root before the page's head runs, so the catalog the page starts with, and the locale it
+  // draws its first frame in, are that language's. A `lang` alone never is: a Spanish post's page is not a reason for a
+  // Spanish interface.
+  if (typeof parts.interfaceLang === 'string' && /^[A-Za-z0-9-]{1,35}$/.test(parts.interfaceLang)) {
+    const tag = parts.interfaceLang;
+    html = /<html\b[^>]*\bdata-bloom-ui-lang\s*=/i.test(html)
+      ? html.replace(
+          /(<html\b[^>]*\bdata-bloom-ui-lang\s*=\s*)(["'])[^"']*\2/i,
+          (_m, lead, quote) => `${lead}${quote}${tag}${quote}`,
+        )
+      : html.replace(/<html\b/i, `<html data-bloom-ui-lang="${tag}"`);
   }
   const bodyAt = /<body\b[^>]*>/i.exec(html);
   if (typeof parts.noscript === 'string' && parts.noscript) {

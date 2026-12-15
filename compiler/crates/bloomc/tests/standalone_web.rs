@@ -125,6 +125,11 @@ fn a_dom_build_resolves_the_text_helpers_the_stores_the_alternatives_and_the_cat
     // The page's head names it (and the entry reads where it is from the head: the strings are split once the bundle is written).
     let page = fs::read_to_string(app.join(".bloom/dist/web/index.html")).unwrap();
     assert!(page.contains(&format!("locales/{name}")) && page.contains("__bloomCatalog"), "{page}");
+    // The interface language the server asked for comes first, before the last choice and the device's.
+    assert!(
+        page.find("data-bloom-ui-lang").unwrap() < page.find("bloom.locale").unwrap(),
+        "the page's head does not ask for the served interface language first"
+    );
     assert!(js.contains("__bloomCatalogSources"), "the entry does not read where the strings are");
     assert!(
         js.contains("web alternative") && !js.contains("native-only"),

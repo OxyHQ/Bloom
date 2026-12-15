@@ -144,6 +144,16 @@ export function pageServedLanguage(): string | undefined {
   return root.getAttribute('lang') || undefined;
 }
 
+/**
+ * `Browser.interfaceLanguage`: the language the reader asked the page's interface for (`data-bloom-ui-lang` on the root, the document
+ * origin's `interfaceLang`: an explicit choice such as `?hl=es`). Never the content's `lang`.
+ */
+export function pageInterfaceLanguage(): string | undefined {
+  const root = (globalThis as { document?: { documentElement?: Element } }).document
+    ?.documentElement;
+  return root?.getAttribute('data-bloom-ui-lang') || undefined;
+}
+
 /** `Browser.removeServedFrame()`: the Worker's box of the server's first frame (`data-bloom-origin-frame`), gone. */
 export function pageRemoveServedFrame(): void {
   const page = (globalThis as { document?: Document }).document;

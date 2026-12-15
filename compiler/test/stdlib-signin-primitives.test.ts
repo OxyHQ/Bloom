@@ -15,6 +15,7 @@ import {
   pageFragment,
   pageOrigin,
   pageRemembersSignedIn,
+  pageInterfaceLanguage,
   pageRemoveServedFrame,
   pageServedLanguage,
   pageSignedIn,
@@ -392,6 +393,12 @@ describe("Browser's reads of a served page on the web", () => {
     // A `lang` the server did not mark is the app's own.
     expect(pageServedLanguage()).toBeUndefined();
     attributes.set('data-bloom-lang', 'server');
+    expect(pageServedLanguage()).toBe('es');
+
+    // The interface language the server asked for is its own mark, never the content's `lang`.
+    expect(pageInterfaceLanguage()).toBeUndefined();
+    attributes.set('data-bloom-ui-lang', 'ca');
+    expect(pageInterfaceLanguage()).toBe('ca');
     expect(pageServedLanguage()).toBe('es');
 
     pageRemoveServedFrame();

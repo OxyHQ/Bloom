@@ -47,6 +47,8 @@ extern module "./browser-window" {
   private func pageRemembersSignedIn() -> Bool
   /// The language the server said this page's content is in, while it is at the address it was served for.
   private func pageServedLanguage() -> String?
+  /// The interface language the document asked for; none off the web.
+  private func pageInterfaceLanguage() -> String?
   /// Takes the server's first frame out of the page; nothing off the web.
   private func pageRemoveServedFrame()
   /// Posts `json` to the page around this one's frame, at exactly `origin`: false when there is none.
@@ -141,6 +143,14 @@ public struct Browser {
   ///
   ///     let language = Browser.servedLanguage ?? "en"
   public static var servedLanguage: String? { pageServedLanguage() }
+
+  /// The language the reader asked this page's interface for, as the document origin said it (its `interfaceLang`: an explicit
+  /// choice such as `?hl=es`, which an app's routes do not read), the language the page starts in: the web runtime's first strings
+  /// and `Locale.current` are this language's. Never the content's language (`servedLanguage`): a Spanish post is not a reason
+  /// for a Spanish interface. `none` where the server asked for none, and off the web.
+  ///
+  ///     let asked = Browser.interfaceLanguage   // "es" for /?hl=es; none for a Spanish post's page
+  public static var interfaceLanguage: String? { pageInterfaceLanguage() }
 
   /// Takes the server's first frame (the document origin's `body`, hidden from every browser that runs scripts) out of the page:
   /// for a screen that draws what that frame says, so the page holds it once (one `<h1>`, one of each link). Nothing when there

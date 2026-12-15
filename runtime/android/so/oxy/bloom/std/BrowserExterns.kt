@@ -84,6 +84,9 @@ internal fun pageRemembersSignedIn(): Boolean = false
 /** `Browser.servedLanguage`: no server served a page on Android. */
 internal fun pageServedLanguage(): String? = null
 
+/** `Browser.interfaceLanguage`: no server asked for one on Android. */
+internal fun pageInterfaceLanguage(): String? = null
+
 /** `Browser.removeServedFrame()`: there is no server frame on Android. */
 internal fun pageRemoveServedFrame() {}
 

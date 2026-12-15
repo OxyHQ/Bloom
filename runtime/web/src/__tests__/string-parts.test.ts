@@ -74,3 +74,39 @@ test('a language chosen later brings the strings of every chunk shown, then chan
   expect(std.localize('post.reply', {}, undefined)).toBe('Responder');
   expect(std.localize('feed.title', {}, undefined)).toBe('Inicio');
 });
+
+test("a chunk shown while a language's strings are on their way has that language's strings when it is applied", async () => {
+  // A third language whose strings of a chunk already shown are slow; a chunk shown in the meantime reads the language then shown.
+  files['/locales/ca.1.json'] = { 'feed.title': 'Inici' };
+  files['/locales/p1/ca/late.json'] = { 'late.word': 'Tard' };
+  files['/locales/p1/ca/abc.json'] = { 'post.reply': 'Respon' };
+  files['/locales/p1/es/late.json'] = { 'late.word': 'Tarde' };
+  std.registerCatalogSources({
+    en: 'locales/en.1.json',
+    es: 'locales/es.1.json',
+    ca: 'locales/ca.1.json',
+  });
+  std.registerStringParts({ d: 'locales/p1', c: ['abc', 'late'] });
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const fetchNow = (globalThis as { fetch: (url: string) => Promise<unknown> }).fetch;
+  (globalThis as { fetch?: unknown }).fetch = (url: string) =>
+    url === '/locales/p1/ca/abc.json' ? gate.then(() => fetchNow(url)) : fetchNow(url);
+  std.setPreferredLocale('ca');
+  // The chunk is shown after the catalog came and the parts of the chunks shown then were asked for, while one is still held back: it
+  // reads the language shown now (`es`).
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  await (globalThis as { __bloomStrings?: (chunk: string) => Promise<void> }).__bloomStrings?.(
+    'late',
+  );
+  expect(std.localize('late.word', {}, undefined)).toBe('Tarde');
+  release?.();
+  for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  // Applied: Catalan's strings of every chunk shown, the late one included.
+  expect(asked).toContain('/locales/p1/ca/late.json');
+  expect(std.localize('late.word', {}, undefined)).toBe('Tard');
+  expect(std.localize('feed.title', {}, undefined)).toBe('Inici');
+  (globalThis as { fetch?: unknown }).fetch = fetchNow;
+});
