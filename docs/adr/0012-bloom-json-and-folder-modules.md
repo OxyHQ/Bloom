@@ -95,6 +95,31 @@ what any platform's build of it imports. A cycle is B0805 and lists each step wi
 - **Translations** are `locales/<lang>.json` in i18next's form (nested keys, `{{name}}`, `k_one`/`k_other`), which Bloom reads as its catalogs: the checker's
   keys (B0840), the web's and Android's registered catalogs. `Resources/Localizable/` is still read when it is there, so no app needs a generator.
 
+### Build configuration (built, 2026-12-15): the first piece of build variants
+
+An app's values that differ by build (the API it talks to: a local backend in a debug build, production in a release
+build) were literals in its code, and a debug build reached production. `bloom.json` takes `config`, the app's only:
+
+```jsonc
+"config": {
+  "api": { "debug": "http://localhost:4140", "release": "https://api.example.com" },
+  "supportEmail": "help@example.com",
+}
+```
+
+- A value is a string, a number or a flag, the same in every build, or `{ "debug": …, "release": … }`, one per build.
+- The toolchain writes the module `BuildConfig` from it (`.bloom/config/BuildConfig/BuildConfig.bloom`), as it writes
+  `Routes` from `app/`. It is a struct of `public static let`s whose per-build values stand under `#if DEBUG`, so the
+  web, Android and iOS compile the value of their build with nothing of their own, and `bloom check` checks both.
+  Code reads `BuildConfig.api` after `import BuildConfig`.
+- **No build ever takes another build's value.** A key with one build and not the other, two builds of different
+  types, a name that is no constant or a library's `config` is B0818. A library is compiled into an app's build: the
+  app reads its `BuildConfig` and hands the library what it needs (a host's parameter), so there is one `BuildConfig`
+  per build.
+- **Variants slot in here.** A variant below is one more name beside `debug` and `release` in a value's object
+  (`"api": { "debug": …, "release": …, "store": … }`), written into the same file as one more `#if STORE` branch.
+  `config` is the one mechanism for per-build values; variants add names, not a second mechanism.
+
 ### Build variants (proposed, not built)
 
 Gemies ships a store build without its preview module, and `DEBUG` is the only build flag a `.bloom` file can test today. The design, for when it is built:

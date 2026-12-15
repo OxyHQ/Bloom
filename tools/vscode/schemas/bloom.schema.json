@@ -77,6 +77,31 @@
         "pattern": "^@?[^@]+@.+$"
       }
     },
+    "config": {
+      "description": "The build's configuration (ADR 0012): values the app reads as `BuildConfig.<key>` (`import BuildConfig`), each the one of the build it is compiled into. A value is a string, a number or a flag, the same in every build, or `{ \"debug\": …, \"release\": … }`, one per build, both of one type. A build without its value is B0818; only an app has a configuration.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][A-Za-z0-9]*$" },
+      "additionalProperties": {
+        "oneOf": [
+          { "type": ["string", "number", "boolean"] },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["debug", "release"],
+            "properties": {
+              "debug": {
+                "type": ["string", "number", "boolean"],
+                "description": "The value of a debug build (`bloom dev`, `bloom test`, a build without `--release`)."
+              },
+              "release": {
+                "type": ["string", "number", "boolean"],
+                "description": "The value of a release build (`--release`)."
+              }
+            }
+          }
+        ]
+      }
+    },
     "web": {
       "description": "The web app at the edge (ADR 0013): `bloom build web` writes a Cloudflare Worker (.bloom/dist/web-worker/index.js) that answers each address with the build's page, its status from the app's routes, and what these settings add.",
       "type": "object",

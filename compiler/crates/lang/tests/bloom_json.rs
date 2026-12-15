@@ -889,3 +889,70 @@ fn a_build_packs_its_dependencies_pictures_after_its_own() {
         "the app's pepe over the account's, the account's slide over the core's: {pictures:?}"
     );
 }
+
+#[test]
+fn the_build_configuration_is_a_module_with_one_value_per_build() {
+    let manifest = MANIFEST.replace(
+        "  \"dependencies\"",
+        "  \"config\": {\n    \"api\": { \"debug\": \"http://localhost:4140\", \"release\": \"https://api.example.com\" },\n    \"pageSize\": 20,\n  },\n  \"dependencies\"",
+    );
+    let client = "import BuildConfig\n\npublic func apiAddress() -> String { BuildConfig.api }\npublic func pageSize() -> Int { BuildConfig.pageSize }\n";
+    let root = shop("config", &[("bloom.json", &manifest), ("lib/Client/Client.bloom", client)]);
+    let loaded = bloom_lang::modules::load(&root);
+    assert!(loaded.as_ref().is_ok());
+    let manifest =
+        read(&root).unwrap_or_else(|e| panic!("{:?}", e.iter().map(|d| &d.rendered).collect::<Vec<_>>()));
+    assert!(manifest.targets.iter().any(|t| t.name == "BuildConfig"), "{:?}", manifest.targets);
+    assert_eq!(deps(&manifest, "Client"), ["BuildConfig"]);
+    let written = std::fs::read_to_string(root.join(bloom_lang::build_config::FILE)).unwrap();
+    assert!(
+        written.contains("#if DEBUG\n  public static let api: String = \"http://localhost:4140\"\n#else\n  public static let api: String = \"https://api.example.com\"\n#endif\n"),
+        "{written}"
+    );
+    assert!(written.contains("  public static let pageSize: Int = 20\n"), "{written}");
+    // A module that reads it compiles in a debug build and in a release build, each with its own value.
+    let file = root.join("lib/Client/Client.bloom");
+    for (debug, value) in [(true, "http://localhost:4140"), (false, "https://api.example.com")] {
+        let out =
+            compile(client, &file.to_string_lossy(), &Options { debug: Some(debug), ..Options::default() });
+        assert!(
+            out.diagnostics.is_empty(),
+            "{:?}",
+            out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+        );
+        let config = compile(
+            &written,
+            &root.join(bloom_lang::build_config::FILE).to_string_lossy(),
+            &Options { debug: Some(debug), ..Options::default() },
+        );
+        assert!(
+            config.diagnostics.is_empty(),
+            "{:?}",
+            config.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+        );
+        assert!(config.code.contains(value), "{}", config.code);
+        let other = if debug { "https://api.example.com" } else { "http://localhost:4140" };
+        assert!(!config.code.contains(other), "{}", config.code);
+    }
+    // Taken out of bloom.json, the module goes.
+    std::fs::write(root.join("bloom.json"), MANIFEST).unwrap();
+    let manifest = read(&root).unwrap();
+    let _ = bloom_lang::file_routes::sync(&root, &manifest);
+    assert!(!root.join(bloom_lang::build_config::FILE).exists());
+}
+
+#[test]
+fn a_build_configuration_without_a_builds_value_or_in_a_library_is_an_error() {
+    let manifest = MANIFEST.replace(
+        "  \"dependencies\"",
+        "  \"config\": { \"api\": { \"debug\": \"http://localhost:4140\" } },\n  \"dependencies\"",
+    );
+    let root = shop("config-missing", &[("bloom.json", &manifest)]);
+    let found = errors(&root);
+    let missing = found.iter().find(|d| d.code == "B0818").unwrap_or_else(|| panic!("{found:?}"));
+    assert!(missing.message.contains("no value for a release build"), "{}", missing.message);
+    let library = "{ \"name\": \"Kit\", \"config\": { \"api\": \"https://api.example.com\" } }\n";
+    let root = package_at("config-library", &[("bloom.json", library), ("lib/Kit.bloom", SESSION)]);
+    let found = errors(&root);
+    assert!(found.iter().any(|d| d.code == "B0818" && d.message.contains("only an app")), "{found:?}");
+}

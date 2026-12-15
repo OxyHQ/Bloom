@@ -14,6 +14,7 @@ mod available;
 pub mod backend;
 pub mod bindgen;
 pub mod bloomui;
+pub mod build_config;
 mod chains;
 mod check;
 pub mod chrome;

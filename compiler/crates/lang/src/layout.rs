@@ -58,7 +58,7 @@ const NOT_SOURCES: &[&str] =
     &["app", "assets", "locales", "public", "bindings", "node_modules", "android", "ios"];
 
 const TOP_KEYS: &[&str] =
-    &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules", "web"];
+    &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules", "web", "config"];
 /// What `web` says (ADR 0013).
 const WEB_KEYS: &[&str] = &["documents", "redirects", "notFound", "security", "pages"];
 const DOCUMENTS_KEYS: &[&str] = &["origin", "host"];
@@ -358,11 +358,22 @@ pub fn read(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<D
     };
     manifest.layout = true;
     manifest.insert_dependency_at = InsertAt::Call { close: 0 };
+    manifest.config = json.get("config").map(|config| crate::build_config::read(config, &mut errors));
 
     // The targets the folders give.
     let has_app = app.is_some() || root.join(APP_DIR).is_dir();
+    if let (Some(config), false) = (json.get("config"), has_app) {
+        // A library is compiled into an app's build, whose configuration it is handed: one `BuildConfig` per build.
+        errors.push(
+            Diagnostic::error("B0818", config.span, "only an app has a build configuration")
+                .label("this package has no `app` and no app/ folder")
+                .help("let the app read its `BuildConfig` and hand the library what it needs (a parameter, a host value)")
+                .toolchain(DOCS),
+        );
+        manifest.config = None;
+    }
     let mut found = Found::default();
-    discover(root, &name, has_app, &bindings, &mut found);
+    discover(root, &name, has_app, &bindings, manifest.config.is_some(), &mut found);
     errors.extend(found.errors);
     manifest.targets = found.targets;
     if let Some(app) = app.and_then(|_| manifest.targets.iter_mut().find(|t| t.kind == TargetKind::App)) {
@@ -768,7 +779,14 @@ fn loose(dir: &Path) -> Vec<PathBuf> {
 
 /// The package's targets from its folders: the app (or the package's own module), the source
 /// roots' modules, the native modules, the bindings, the test targets beside them and `Routes`.
-fn discover(root: &Path, name: &str, has_app: bool, bindings: &[(String, Span, String)], found: &mut Found) {
+fn discover(
+    root: &Path,
+    name: &str,
+    has_app: bool,
+    bindings: &[(String, Span, String)],
+    config: bool,
+    found: &mut Found,
+) {
     let routes = has_app && root.join(APP_DIR).is_dir();
     if has_app {
         let mut app = target(TargetKind::App, name.to_string(), ".");
@@ -787,6 +805,14 @@ fn discover(root: &Path, name: &str, has_app: bool, bindings: &[(String, Span, S
             ROUTES_MODULE.to_string(),
             ROUTES_DIR,
             "app/ (the module bloom writes the `Route` enum into)",
+        );
+    }
+    if config {
+        found.add(
+            TargetKind::Module,
+            crate::build_config::MODULE.to_string(),
+            crate::build_config::DIR,
+            "bloom.json's `config` (the module bloom writes `BuildConfig` into)",
         );
     }
     for (binding, _, npm) in bindings {
@@ -831,7 +857,10 @@ fn discover(root: &Path, name: &str, has_app: bool, bindings: &[(String, Span, S
     // A test target beside each target that has test files.
     let mut tests = Vec::new();
     for t in &found.targets {
-        if matches!(t.kind, TargetKind::Bindings { .. }) || t.path.as_deref() == Some(ROUTES_DIR) {
+        if matches!(t.kind, TargetKind::Bindings { .. })
+            || t.path.as_deref() == Some(ROUTES_DIR)
+            || t.path.as_deref() == Some(crate::build_config::DIR)
+        {
             continue;
         }
         let dir = root.join(t.dir());
