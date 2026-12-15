@@ -64,10 +64,10 @@ for (const [w, h] of [
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 1;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      const alpha = (element) => {
+      const alpha = (element, pseudo = null) => {
         if (!element) return null;
         ctx.clearRect(0, 0, 1, 1);
-        ctx.fillStyle = getComputedStyle(element).backgroundColor;
+        ctx.fillStyle = getComputedStyle(element, pseudo).backgroundColor;
         ctx.fillRect(0, 0, 1, 1);
         return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
       };
@@ -88,12 +88,26 @@ for (const [w, h] of [
         probe.style.cssText = 'position:relative;height:0;top:var(--bl-chrome-stack)';
         viewport.append(probe);
       }
+      // The gradient stays underneath the fill to avoid a dip in coverage during docking.
+      // Measure the fill's painted alpha and the share of the scroll effect still visible through it.
+      const cover = getComputedStyle(toolbar, '::after');
+      const gradient = getComputedStyle(toolbar, '::before');
+      const coversEdge =
+        cover.content !== 'none' &&
+        cover.display !== 'none' &&
+        cover.visibility === 'visible' &&
+        Number(cover.zIndex) >= Number(gradient.zIndex) &&
+        cover.top === '0px' &&
+        cover.bottom === '0px';
+      const fill = coversEdge ? Number(cover.opacity) * alpha(toolbar, '::after') : 0;
+      const progress = Number(
+        getComputedStyle(toolbar).getPropertyValue('--bl-edge-progress') || 1,
+      );
+      const edge = gradient.backgroundImage === 'none' ? 0 : Number(gradient.opacity) * progress;
       return {
-        fill: Number(getComputedStyle(toolbar, '::after').opacity),
-        // The edge layer's opacity (what the stack has not filled) times its gradient's share (`--bl-edge-progress`: what the page's scroll has brought in).
-        edge:
-          Number(getComputedStyle(toolbar, '::before').opacity) *
-          Number(getComputedStyle(toolbar).getPropertyValue('--bl-edge-progress') || 1),
+        fill,
+        edge: edge * (1 - fill),
+        progress,
         stripFill: alpha(strip),
         prefixFill: alpha(screen?.querySelector('[data-stack-prefix]')),
         live: strip?.hasAttribute('data-stack-live') ?? false,
@@ -260,7 +274,7 @@ for (const [w, h] of [
   s = await scrollTo(Math.max(30, under - 40));
   check(
     `${tag} toolbar + content + tabs, the content under the toolbar: its edge, the strip not held yet`,
-    grouped(s) && s.edge > 0.95 && s.strip.top > s.toolbar.bottom,
+    grouped(s) && s.progress > 0.95 && near(s.edge, 0.35, 0.01) && s.strip.top > s.toolbar.bottom,
     state(s),
   );
   s = await scrollTo(under + 400);
