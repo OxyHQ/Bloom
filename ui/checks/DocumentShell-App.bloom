@@ -15,7 +15,7 @@ public struct App: View {
         Button("Dock").label("use-docked").onPress { docked = true }
       }.padding(.md),
       main: VStack(alignment: .leading, spacing: .none) {
-        if docked { Text("Wide media").frame(width: 1280.0) }
+        if docked { Text("Wide media").frame(width: "1200") }
         for i in 0..<80 {
           Text("Row \(i)").frame(width: .full, height: .xl).background(.primary)
         }
