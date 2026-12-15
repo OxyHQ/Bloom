@@ -171,6 +171,26 @@
       "previous": "2.3.0",
       "changes": [],
       "unclassified": 0
+    },
+    "2.4.0": {
+      "previous": "2.3.1",
+      "changes": [
+        {
+          "file": "changes/android-glass-stretch.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- On Android, buttons and their labels follow the scroll view through the edge\n  stretch and its rebound. Toolbars and fixed insets stay outside that motion.",
+          "approved": "The owner requested that Android controls move with the scrolling content during edge stretch."
+        },
+        {
+          "file": "changes/web-dialog-frame.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- Web dialogs move between narrow and wide steps in one transition. The fields\n  and toolbars follow the available space, including when the next step needs\n  to scroll or the person goes back before the movement finishes.",
+          "approved": "The owner requested continuous resizing for all Bloom dialogs when their steps change layout."
+        }
+      ],
+      "unclassified": 0
     }
   }
 }
