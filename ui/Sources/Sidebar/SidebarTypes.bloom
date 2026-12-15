@@ -70,11 +70,14 @@ public struct SidebarAction {
 }
 
 /// The sidebar's collapse state, one model the shell and the sidebar both read (the kit's `userCollapsed`): the shell sizes its column from it (`sidebarWidth`), the sidebar draws
-/// from it. `disabled` is the shell's capacity collapse (`collapseDisabled`: a window too narrow for the expanded sidebar holds it collapsed).
+/// from it. `disabled` is the shell's capacity collapse (`collapseDisabled`: a window too narrow for the expanded sidebar holds it collapsed). `open` is the narrow window's
+/// drawer: the shell's `.navOpen` binds it, the root screens' `SidebarMenuButton` opens it, and the app closes it (the sidebar's `onClose`, a destination chosen).
 @Observable
 public final class SidebarState {
   public var collapsed: Bool
   public var disabled: Bool = false
+  /// The narrow window's drawer is open.
+  public var open: Bool = false
 
   public init(collapsed: Bool = false) {
     self.collapsed = collapsed
@@ -83,6 +86,16 @@ public final class SidebarState {
   /// `toggleCollapse`: expanded to collapsed and back, unless the shell holds it.
   public func toggle() {
     if !disabled { collapsed = !collapsed }
+  }
+
+  /// Opens the narrow window's drawer.
+  public func show() {
+    open = true
+  }
+
+  /// Closes it.
+  public func hide() {
+    open = false
   }
 }
 
