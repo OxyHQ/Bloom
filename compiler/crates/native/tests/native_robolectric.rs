@@ -12,6 +12,7 @@ const ROBOLECTRIC_TESTS: &[(&str, &str)] = &[
     ("LayoutBoundsTest.kt", include_str!("android/LayoutBoundsTest.kt")),
     ("NestedPressTest.kt", include_str!("android/NestedPressTest.kt")),
     ("RelatedPanelTest.kt", include_str!("android/RelatedPanelTest.kt")),
+    ("ScrollToRowTest.kt", include_str!("android/ScrollToRowTest.kt")),
 ];
 
 fn runtime(file: &str) -> String {

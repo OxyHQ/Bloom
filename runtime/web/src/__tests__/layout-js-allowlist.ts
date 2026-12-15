@@ -127,10 +127,10 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     why: "j/k move between rows and bring the row under the chrome; a row's tab stop is the control that is most of it (focus data, read as rows are drawn)",
   },
   'list.ts': {
-    scroll: 4,
+    scroll: 5,
     resize: 1,
     read: 8,
-    why: 'a real virtual window: rows drawn as they come into sight, held at their measured height, the end reached for the next page, a row kept in place as rows above it load',
+    why: "a real virtual window: rows drawn as they come into sight, held at their measured height, the end reached for the next page, a row kept in place as rows above it load; a row the app asks for (`\\.scrollTo`) is checked where the smooth scroll's end left it (`scrollend`: the rows on the way were only estimated, which no CSS can know)",
   },
   'menu.ts': {
     read: 6,

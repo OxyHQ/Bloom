@@ -29,7 +29,7 @@ import {
 } from './reactive';
 import { keepSame } from './kept-values';
 import { pullToRefresh, type RefreshValue } from './refresh';
-import { holdListEnd } from './scroll-restoration';
+import { holdListEnd, TAKEN, yieldScroll } from './scroll-restoration';
 import { buildWithRowState, rowState } from './row-state';
 
 /** What a row closure is given: its item and its place in the list. */
@@ -115,6 +115,23 @@ function windowRows(rootOf: HTMLElement | null) {
       waiting.clear();
     },
   };
+}
+
+/** How long a smooth scroll to a row is given before it is checked where the browser sends no `scrollend`, in ms. */
+const ROW_SCROLL_MS = 700;
+/** How many frames a list waits for the row of an item it holds to be built (its rows start a microtask after the list). */
+const ROW_WAIT_FRAMES = 60;
+
+/** Each list's answer to `@Environment(\.scrollTo)` (`scrollListToRow`), while it is built. */
+const rowSeekers = new WeakMap<Element, (id: string) => boolean>();
+
+/**
+ * `@Environment(\.scrollTo)` in `list`: whether one of its items is the row `id` (its `.itemKey`, else an `Identifiable` item's `id`), in the
+ * list's data, so a row far off (its content given back, or not built yet) is found too; if so the list takes it to the top of its view, under the
+ * toolbar (the row's scroll margin, `nodes.css`), smoothly (at once under `prefers-reduced-motion: reduce`).
+ */
+export function scrollListToRow(list: Element, id: string): boolean {
+  return rowSeekers.get(list)?.(id) ?? false;
 }
 
 /** The tag of the mark at a list's foot. */
@@ -401,6 +418,67 @@ export function VirtualList<T>(
     }
   }
   insert(body, $each(list, build, (item, index) => (key ? key(item(), index()) : item())) as Child);
+  // `@Environment(\.scrollTo)`: the list holds the row when one of its items is named `id` as its row is (`build`), read in its data, not in
+  // what is drawn. The newest request is the one followed; the person's finger, wheel or key ends it.
+  let seeking = 0;
+  rowSeekers.set(e, (id) => {
+    const now = untrack(() => $v(items) ?? []);
+    const holds = now.some((item, index) => {
+      const named = (item as { id?: unknown } | null)?.id ?? (key ? key(item, index) : undefined);
+      return named !== undefined && typeof named !== 'object' && String(named) === id;
+    });
+    if (holds) goToRow(id, ++seeking);
+    return holds;
+  });
+  onCleanup(() => rowSeekers.delete(e));
+  const goToRow = (id: string, ticket: number) => {
+    const doc = e.ownerDocument;
+    const current = () => ticket === seeking && e.isConnected;
+    // The screen's restoration (a conversation held at its end) gives the scroll up to the request.
+    yieldScroll(e);
+    const taken = () => {
+      if (ticket === seeking) seeking++;
+    };
+    for (const type of TAKEN) doc.addEventListener(type, taken, { passive: true, once: true });
+    const done = () => {
+      for (const type of TAKEN) doc.removeEventListener(type, taken);
+    };
+    const reduced =
+      doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    let waited = 0;
+    const start = () => {
+      if (!current()) return done();
+      const target = [...body.children].find(
+        (row): row is HTMLElement => (row as HTMLElement).dataset?.blId === id,
+      );
+      if (!target) {
+        // An item the app just gave: its row is built in the list's next pass.
+        if (waited++ < ROW_WAIT_FRAMES) requestAnimationFrame(start);
+        else done();
+        return;
+      }
+      // Drawn before it is gone to, so its place is its real height's, not an estimate's.
+      rows.get(target)?.draw();
+      const go = (behavior: ScrollBehavior) => target.scrollIntoView({ block: 'start', behavior });
+      // Once the scroll has come to rest the place is held over a few frames (`holdRow`): the rows on the way were only estimated.
+      if (reduced) {
+        go('auto');
+        holdRow(target, go, current, done);
+        return;
+      }
+      go('smooth');
+      const scrolling: EventTarget = scroller() ?? doc;
+      let rest: ReturnType<typeof setTimeout> | undefined;
+      const rested = () => {
+        clearTimeout(rest);
+        scrolling.removeEventListener('scrollend', rested);
+        holdRow(target, go, current, done);
+      };
+      scrolling.addEventListener('scrollend', rested, { once: true });
+      rest = setTimeout(rested, ROW_SCROLL_MS);
+    };
+    start();
+  };
   // The empty state shows while there are no rows.
   const toggleEmpty = () => {
     // Read outside whatever is building the list: a list made inside a reactive child (a screen drawn by a member function) would otherwise
@@ -437,6 +515,29 @@ export function VirtualList<T>(
   };
   const page = () =>
     (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
+  // A row gone to (`.scrollPosition(id:)`, `@Environment(\.scrollTo)`): rows off screen are `content-visibility: auto` and only estimated until they
+  // are seen, so the place moves as the rows near it are laid out. It is checked over the next frames, and put right at once where it missed,
+  // while `going` (the request is still the one followed); `done` once it is left.
+  const holdRow = (
+    target: HTMLElement,
+    go: (behavior: ScrollBehavior) => void,
+    going: () => boolean = () => true,
+    done: () => void = () => {},
+  ) => {
+    let frames = 0;
+    const settle = () => {
+      if (!going() || frames++ >= 3) return done();
+      const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+      const own = scroller();
+      const box = own ?? page();
+      const top = own ? own.getBoundingClientRect().top : 0;
+      const off = Math.abs(target.getBoundingClientRect().top - top - margin);
+      const max = box.scrollHeight - box.clientHeight;
+      if (off > 1 && box.scrollTop < max - 1) go('auto');
+      requestAnimationFrame(settle);
+    };
+    requestAnimationFrame(settle);
+  };
   const check = (near?: boolean) => {
     // No handler to ask now (a feed's next page is none while a read is in flight): nothing is asked for, and nothing is marked as asked, so
     // the handler that comes back asks for this length (`rearmEnd`).
@@ -648,19 +749,7 @@ export function VirtualList<T>(
           target.scrollIntoView({ block: 'start', behavior });
         go(shown ? 'smooth' : 'auto');
         shown = true;
-        let frames = 0;
-        const settle = () => {
-          if (frames++ >= 3) return;
-          const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
-          const own = scroller();
-          const box = own ?? page();
-          const top = own ? own.getBoundingClientRect().top : 0;
-          const off = Math.abs(target.getBoundingClientRect().top - top - margin);
-          const max = box.scrollHeight - box.clientHeight;
-          if (off > 1 && box.scrollTop < max - 1) go('auto');
-          requestAnimationFrame(settle);
-        };
-        requestAnimationFrame(settle);
+        holdRow(target, go);
         if (!paging) void write(null);
       };
       bind(current, seek);

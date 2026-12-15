@@ -1,0 +1,23 @@
+// A conversation opened at one of its messages (`@Environment(\.scrollTo)`): the sibling of `\.scrollToTop`, the screen's list that
+// holds the row is taken to it, drawn yet or not. It says whether a list holds that row now: until the messages have arrived none
+// does, so the thread asks again each time they change, until one did.
+
+public struct Message: Identifiable {
+  public let id: String
+  public let text: String
+}
+
+public struct Thread: View {
+  let messages: [Message]
+  let opening: String?
+  @Environment(\.scrollTo) private var scrollTo
+  @State private var placed = false
+
+  public var body: some View {
+    VirtualList(messages, { row in Text(row.item.text) })
+      .defaultScrollAnchor(.bottom)
+      .task(id: messages.count) {
+        if let opening, !placed { placed = scrollTo(opening) }
+      }
+  }
+}

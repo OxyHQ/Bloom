@@ -56,6 +56,7 @@ import { inSharedMove } from './shared-element';
 import type { NavigationTransitionValue } from './sweep';
 import { stackHeldAt } from './chrome-stack';
 import { scrollerOf, scrollTo } from './tab-transition';
+import { scrollListToRow } from './list';
 import { COVERED, coveredChanged } from './marks';
 import { followAppLink, navigateTo, onMenuExit, setLinkFollower } from './navigation';
 import { openURLAction } from './open-url';
@@ -485,6 +486,11 @@ interface Navigator extends UrlClient {
    * again makes before its reselect and `@Environment(\.scrollToTop)` makes. Whether it was away from the top.
    */
   scrollToTop(): boolean;
+  /**
+   * The same request's sibling, `@Environment(\.scrollTo)`: the screen in front's list that holds the row `id` (its lists in sight first) taken to
+   * that row, smoothly, whether the row is drawn yet or not. Whether a list holds it; none does: nothing moves, and nothing is kept for later.
+   */
+  scrollTo(id: string): boolean;
 }
 
 const navigators: Navigator[] = [];
@@ -530,6 +536,18 @@ export function scrollToTopAction(): () => boolean {
   return () => {
     const navigator = own ?? (navigators.length > 0 ? front() : undefined);
     return navigator?.scrollToTop() ?? false;
+  };
+}
+
+/**
+ * `@Environment(\.scrollTo)`: the action that takes the list of the screen the view is in that holds a row to that row (`Navigator.scrollTo`), the
+ * sibling of `scrollToTopAction`, read where the view is built for the same reason. `false`: no list of the screen holds the row now.
+ */
+export function scrollToAction(): (id: string) => boolean {
+  const own = viewNavigator();
+  return (id) => {
+    const navigator = own ?? (navigators.length > 0 ? front() : undefined);
+    return navigator?.scrollTo(String(id)) ?? false;
   };
 }
 
@@ -1358,6 +1376,7 @@ export function navigationRoot<R>(
       places.leave(frontBox(), drawn);
     },
     scrollToTop: () => scrollScreenToTop(frontBox()),
+    scrollTo: (id) => scrollScreenToRow(frontBox(), id),
     settle: () => {
       const box = frontBox();
       if (box && drawn !== undefined) places.enter(box, drawn, true);
@@ -2026,6 +2045,20 @@ function scrollScreenToTop(box: HTMLElement | null): boolean {
     else view.scrollTop = 0;
   }
   return away.length > 0;
+}
+
+/**
+ * The list of the screen in `box` that holds the row `id` taken to it (`scrollListToRow`): its lists in sight first (a tab `TabContent` keeps out of
+ * sight is `hidden`), then the others. Whether one holds it.
+ */
+function scrollScreenToRow(box: HTMLElement | null, id: string): boolean {
+  if (!box) return false;
+  const lists = [...box.querySelectorAll<HTMLElement>('.bl-vlist')];
+  const kept = (list: HTMLElement) => list.closest('[hidden]') !== null;
+  for (const list of [...lists.filter((l) => !kept(l)), ...lists.filter(kept)]) {
+    if (scrollListToRow(list, id)) return true;
+  }
+  return false;
 }
 
 function tabBar(

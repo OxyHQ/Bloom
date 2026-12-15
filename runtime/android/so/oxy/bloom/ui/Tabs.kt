@@ -65,10 +65,23 @@ val LocalScreenReselect = staticCompositionLocalOf<(() -> Unit)?> { null }
  * as the web's `Navigator.scrollToTop()` before it; the screen's own views make it with `@Environment(\.scrollToTop)` ([Environment.scrollToTop]).
  * The page's own list is the first registered that is in sight (a list nested in a row registers after it; a tab kept by `TabContent` and out of
  * sight is not the page's list while another is shown).
+ *
+ * Its sibling, `@Environment(\.scrollTo)` ([toRow], [Environment.scrollTo]), takes the list that holds a row to that row. Every screen of a stack
+ * has targets for it: a tab's page, the root of a stack with no tabs, a screen pushed or a sheet of the stack. [top] is false for those that are
+ * not a tab's page: their lists answer `\.scrollTo` alone, and `\.scrollToTop` does there what it did before, nothing.
  */
-class TabScrollTargets {
-  /** One list: whether it is at its top, taking it there, and whether it is in sight. */
-  class Target(val atTop: () -> Boolean, val toTop: suspend () -> Unit, val visible: () -> Boolean = { true })
+class TabScrollTargets(val top: Boolean = true) {
+  /**
+   * One list: whether it is at its top, taking it there, and whether it is in sight; whether it holds a row by its id (its key: `.itemKey`, else
+   * an `Identifiable` item's `id`), and taking it to that row.
+   */
+  class Target(
+    val atTop: () -> Boolean,
+    val toTop: suspend () -> Unit,
+    val visible: () -> Boolean = { true },
+    val holds: (String) -> Boolean = { false },
+    val toRow: suspend (String) -> Unit = {},
+  )
 
   private val targets = mutableListOf<Target>()
 
@@ -87,6 +100,16 @@ class TabScrollTargets {
     val list = main ?: return false
     if (list.atTop()) return false
     list.toTop()
+    return true
+  }
+
+  /** The list that holds the row [id] now: the first in sight that does, else any that does; none when no list holds it. */
+  fun holding(id: String): Target? = targets.firstOrNull { it.visible() && it.holds(id) } ?: targets.firstOrNull { it.holds(id) }
+
+  /** The list that holds the row [id] taken to it, animated: whether one held it (none: nothing moves, and nothing is kept for later). */
+  suspend fun toRow(id: String): Boolean {
+    val list = holding(id) ?: return false
+    list.toRow(id)
     return true
   }
 }

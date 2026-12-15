@@ -1083,7 +1083,10 @@ fun <T : Any> NavigationStack(
           val rootInsets = if (!ownsToolbar) base else remember(base, density) {
             base.copy(reserve = { (base.reserve?.invoke() ?: 0) + toolbar.inset.px(density) })
           }
-          CompositionLocalProvider(LocalChromeInsets provides rootInsets, LocalScreenToolbarRequest provides request) {
+          // The root's lists answer `\.scrollTo` ([TabScrollTargets], `top` false: a stack with no tabs has no page `\.scrollToTop` takes up),
+          // unless the stack is drawn in a page that already has targets.
+          val rootRows = LocalTabScroll.current ?: remember { TabScrollTargets(top = false) }
+          CompositionLocalProvider(LocalChromeInsets provides rootInsets, LocalScreenToolbarRequest provides request, LocalTabScroll provides rootRows) {
             holder.SaveableStateProvider("root") { Screen { draw(nav.shown(nav.base)) } }
           }
         } else {
@@ -1105,7 +1108,11 @@ fun <T : Any> NavigationStack(
             else -> LocalScreenToolbarRequest.current
           }
           if (ownsToolbar) DisposableEffect(entry.key) { onDispose { toolbar.forget(entry.key) } }
+          // A pushed screen's (or a sheet's) lists answer `\.scrollTo` ([TabScrollTargets], `top` false), unless the stack is drawn in a page
+          // that already has targets.
+          val rows = LocalTabScroll.current ?: remember(entry) { TabScrollTargets(top = false) }
           CompositionLocalProvider(
+            LocalTabScroll provides rows,
             LocalRouteInFront provides (index == nav.entries.lastIndex),
             LocalBackInFront provides (nav.top() === entry),
             LocalScreenBack provides back,

@@ -438,11 +438,17 @@ public struct VirtualList<Item, Row: View>: View {
       .onChange(of: entries.count) { seek(proxy, entries) }
       // The page's request to go back to its very top (ScrollToTop.swift): to the header when there is one, so it and the tabs in it come
       // back into sight above the first row, else to the first row.
+      // `@Environment(\.scrollTo)` finds its rows there by their ids, a row not drawn yet included, and takes it to the top of the view, as
+      // `.scrollPosition(id:)` does (at once under Reduce Motion).
       .modifier(BloomScrollTargetRegistration(
         atTop: { offset <= 0.5 },
         toTop: {
           let top: AnyHashable? = header != nil ? AnyHashable(BloomListTop.header) : entries.first?.id
           if let top { withAnimation { proxy.scrollTo(top, anchor: .top) } }
+        },
+        rows: entries.map(\.id),
+        toRow: { row, animated in
+          if animated { withAnimation { proxy.scrollTo(row, anchor: .top) } } else { proxy.scrollTo(row, anchor: .top) }
         }))
     }
   }

@@ -1,6 +1,17 @@
 /** @jest-environment jsdom */
 
-import { $r, installRoutes, mount, m$title, Text, VStack } from '../index';
+import {
+  $r,
+  $signal,
+  installRoutes,
+  m$defaultScrollAnchor,
+  m$itemKey,
+  mount,
+  m$title,
+  Text,
+  VirtualList,
+  VStack,
+} from '../index';
 import {
   $redirect,
   navigationAddress,
@@ -12,6 +23,7 @@ import {
   navigationRoot,
   routeOfPath,
   routePath,
+  scrollToAction,
   scrollToTopAction,
 } from '../navigator';
 import { FAB } from '../bottom-bar';
@@ -474,6 +486,87 @@ describe('the tab bar', () => {
       dispose();
       delete (page as unknown as Record<string, unknown>).scrollTop;
       delete (page as unknown as Record<string, unknown>).scrollTo;
+    }
+  });
+
+  it("@Environment(\\.scrollTo) takes the screen's list that holds a row to it, says whether one did, and keeps nothing for later", async () => {
+    // A conversation (a list that starts from its end, rows keyed by their message's id) whose messages arrive after the screen is drawn.
+    const [messages, setMessages] = $signal<readonly { id: string; text: string }[]>([]);
+    const [others] = $signal<readonly string[]>(['x', 'y']);
+    let scrollTo: ((id: string) => boolean) | undefined;
+    const thread = () => {
+      scrollTo = scrollToAction();
+      return VStack(
+        // Another list of the screen, with rows of its own.
+        m$itemKey(
+          VirtualList(others, ({ item }) => Text(item)),
+          (item: string) => item,
+        ),
+        m$defaultScrollAnchor(
+          VirtualList(messages, ({ item }) => Text(item.text)),
+          'bottom',
+        ),
+      );
+    };
+    const seen: { id: string | undefined; options: ScrollIntoViewOptions | undefined }[] = [];
+    const real = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (
+      this: Element,
+      options?: boolean | ScrollIntoViewOptions,
+    ) {
+      seen.push({
+        id: (this as HTMLElement).dataset.blId,
+        options: options as ScrollIntoViewOptions,
+      });
+    };
+    const realMedia = window.matchMedia;
+    let reduced = false;
+    window.matchMedia = ((query: string) =>
+      ({
+        matches: reduced && query.includes('reduce'),
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    const dispose = mount(() => navigationRoot([], [], undefined, thread), document.body);
+    try {
+      await settle();
+      // Before the messages arrive no list holds the row: nothing moves, and the request is not kept.
+      expect(scrollTo!('m2')).toBe(false);
+      setMessages([
+        { id: 'm1', text: 'one' },
+        { id: 'm2', text: 'two' },
+        { id: 'm3', text: 'three' },
+      ]);
+      await painted();
+      expect(seen).toEqual([]);
+      // Asked again once they are there, it goes to the row (found in the list's data, its row drawn first), smoothly, to the top of the view.
+      expect(scrollTo!('m2')).toBe(true);
+      await painted();
+      expect(seen).toEqual([{ id: 'm2', options: { block: 'start', behavior: 'smooth' } }]);
+      // An id no list holds: false, nothing moves.
+      expect(scrollTo!('nope')).toBe(false);
+      // Another list of the screen that holds the row is the one taken there.
+      expect(scrollTo!('y')).toBe(true);
+      await painted();
+      expect(seen.map((s) => s.id)).toEqual(['m2', 'y']);
+      // A message the app gives and asks for in the same breath: its row is built in the list's next pass, then gone to.
+      setMessages([...messages(), { id: 'm4', text: 'four' }]);
+      expect(scrollTo!('m4')).toBe(true);
+      await painted();
+      expect(seen.map((s) => s.id)).toEqual(['m2', 'y', 'm4']);
+      // With less motion asked for, at once.
+      reduced = true;
+      expect(scrollTo!('m1')).toBe(true);
+      await painted();
+      expect(seen[seen.length - 1]).toEqual({
+        id: 'm1',
+        options: { block: 'start', behavior: 'auto' },
+      });
+    } finally {
+      dispose();
+      Element.prototype.scrollIntoView = real;
+      window.matchMedia = realMedia;
     }
   });
 

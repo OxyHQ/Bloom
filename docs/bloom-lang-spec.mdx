@@ -1541,6 +1541,18 @@ thing away from the top and another at it, as Home's mark does: back to the top,
 reselect (the web's `Navigator.scrollToTop()`, Android's `TabScrollTargets.toTop()`, iOS's `BloomScrollTargets.toTop()`, whose
 status-bar tap is the system's own and goes to the same top), so a screen's own control (a logo tapped twice) goes where the tab
 goes; outside a tab's page on Android and iOS it does nothing;
+`scrollTo`, its sibling, a `(String) -> Bool`: `scrollTo(id)` takes the list of the screen the view is in that holds the row `id` (a
+`VirtualList`'s row, named by its `.itemKey`, else by its `Identifiable` item's `id`; an id that is not a `String` is asked for as its words,
+`String(n)`) to that row, at the top of the list's view under the toolbar, animated (at once when the person asked for less motion), whether
+the row is drawn yet or not: a long list's row far off, a conversation's that starts from its end (`.defaultScrollAnchor(.bottom)`). The
+list in sight that holds the row is the one taken there, else any list of the screen that holds it. It says whether a list holds the row
+now, found in the list's data; `false`: none does (an id no row has, or rows that have not arrived), nothing moves, and nothing is kept
+for later, so a view that opens at a row that loads afterwards asks again when its rows change, until it is told `true`
+(`@State private var placed = false` and, on the list, `.task(id: messages.count) { if !placed { placed = scrollTo(openingId) } }`).
+It is the same request as `scrollToTop`, made to a row (the web's `Navigator.scrollTo(id)`, Android's `TabScrollTargets.toRow(id)`, iOS's
+`BloomScrollTargets.toRow(id)`), and works on every screen of a stack: a tab's page, a screen pushed on it, the root of a stack with no
+tabs (on Android a sheet of the stack too); outside a stack it answers `false`. `.scrollPosition(id:)` is a list's own binding to its
+row; `scrollTo` is the screen's request, made by any of its views;
 `accessibilityReduceMotion`, SwiftUI's, a `Bool`: the person asked the system for less motion (iOS's Reduce Motion, Android's
 animations off, the web's `prefers-reduced-motion: reduce`, followed as it changes), what a view that moves on its own (a
 carousel's autoplay) holds still for; or the

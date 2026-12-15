@@ -196,6 +196,7 @@ impl Emitter<'_> {
                                             | "locale"
                                             | "screensaver"
                                             | "scrollToTop"
+                                            | "scrollTo"
                                     )
                                 {
                                     only.name = format!("bloom{}", crate::upper_first(&only.name));
