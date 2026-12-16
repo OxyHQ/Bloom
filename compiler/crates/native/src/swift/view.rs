@@ -1077,6 +1077,11 @@ impl Emitter<'_> {
         if name.name == "when" && !own {
             return self.when_modifier(call, span, indent);
         }
+        // `.toastHost()`: the view hosts the toasts while it is on screen, BloomUI's `bloomHostsToasts()` (the app root's own stack is
+        // `bloomToastHost()`, which the app's entry draws).
+        if name.name == "toastHost" && !own {
+            return format!("\n{}.bloomHostsToasts()", pad(indent));
+        }
         // `.bottomToolbar(mode)`: what the screen asks of the app's one bottom toolbar (a `BottomToolbarMode`: `.tabs`, `.hidden`,
         // `.overlay`, `.search(…)`, `.reply(…)`), which the stack's toolbar reads and morphs to (docs/toolbar-contract.md §10).
         if name.name == "bottomToolbar"

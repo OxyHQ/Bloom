@@ -1034,6 +1034,13 @@ fn universal(name: &str) -> bool {
         || matches!(name, "rotationEffect" | "rotation3DEffect")
 }
 
+/// `.toastHost()`: what is drawn, in the runtime's `BloomToastHost` (sized as it is), which draws the toasts while it is the host in front.
+fn toast_host_around(drawn: String, indent: usize) -> String {
+    let p = pad(indent);
+    let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+    format!("{p}BloomToastHost {{\n{inner}{p}}}\n")
+}
+
 /// Whether `.name(…)` applies to a `Group`, which has no box: an effect beside its views (`.task`, `.onAppear`, `.onChange`), what
 /// it presents after them, a scope around them (a colour, an environment value, haptics, an identity), the document's title, a key
 /// shortcut that runs its own action, or what Android draws nothing for. Anything else needs a box, and is reported on a group.
@@ -7118,6 +7125,8 @@ impl<'a> Emitter<'a> {
         let outer_node_variants = std::mem::take(&mut self.node_variants);
         // `main.bottomToolbar(footer, { placement: "overlay" })`: the screen's bar at the foot of the view, as a node's.
         let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
+        // `.toastHost()`: the value hosts the toasts raised while it is in front, as a node's.
+        let mut toast_host = false;
         // `.glassID(id, scope)`: the view a presentation unfolds from (`BloomGlassSource`), as a node's.
         let mut glass_source: Option<(String, String)> = None;
         // `shell.overlay(notice, .top)`: views drawn over the value at an alignment, sized by it and taking no room (`BloomOverlay`).
@@ -7125,6 +7134,7 @@ impl<'a> Emitter<'a> {
         for (name, call) in mods.iter().rev() {
             match *name {
                 "bottomToolbar" if self.island.is_none() => screen_mods.push((name, call)),
+                "toastHost" => toast_host = self.island.is_none(),
                 "overlay"
                     if matches!(call.args.first().and_then(|a| self.ty_of(&a.value)), Some(Ty::View(_))) =>
                 {
@@ -7217,6 +7227,7 @@ impl<'a> Emitter<'a> {
         };
         let drawn =
             if screen_mods.is_empty() { drawn } else { self.screen_chrome("", &screen_mods, drawn, indent) };
+        let drawn = if toast_host { toast_host_around(drawn, indent) } else { drawn };
         // Each overlay over what is drawn so far, the outermost last (the order the chain writes them).
         let drawn = overlays.into_iter().fold(drawn, |drawn, call| {
             let view = self.view_arg(&call.args[0].value, indent);
@@ -7705,6 +7716,8 @@ impl<'a> Emitter<'a> {
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
+        // `.toastHost()`: the view hosts the toasts raised while it is in front (`BloomToastHost`, `Toast.kt`).
+        let mut toast_host = false;
         // `.colorPreset(…)`, `.seed(…)` and `.colorScope(…)`: the colour recipe and scheme the view
         // and what is inside it are drawn in (`ColorScope`), as one scope.
         let mut theme: Vec<String> = Vec::new();
@@ -8265,6 +8278,9 @@ impl<'a> Emitter<'a> {
                 "underlay" if self.island.is_none() && !node_owns(chain.name, "underlay") => {
                     screen_mods.push((name, call));
                 }
+                // `.toastHost()`: around the view and its screen chrome, whose bottom toolbar claims its room to it. In an island the
+                // host app's toaster draws the toasts.
+                "toastHost" => toast_host = self.island.is_none(),
                 // `.tabBarStyle(.bare)` on a `NavigationStack`: its own option (the style of its tab bar).
                 "tabBarStyle" if chain.name == "NavigationStack" => node_mods.push((name, call)),
                 "hidden" if !node_owns(chain.name, "hidden") => {
@@ -8644,6 +8660,7 @@ impl<'a> Emitter<'a> {
         } else {
             self.screen_chrome(chain.name, &screen_mods, drawn, indent)
         };
+        let drawn = if toast_host { toast_host_around(drawn, indent) } else { drawn };
         let drawn = match glass_source {
             Some((id, namespace)) => {
                 let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();

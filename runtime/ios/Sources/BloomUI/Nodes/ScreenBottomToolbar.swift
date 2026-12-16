@@ -114,28 +114,41 @@ private struct ScreenBottomToolbarDock<Bar: View>: ViewModifier {
   let keepsTabs: Bool
   @ViewBuilder let bar: () -> Bar
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  /// The host of the toasts around the screen (`.toastHost()`): the bar draws its stack above itself.
+  @Environment(\.bloomToastHost) private var toastHost
   @State private var keyboardFrame = BloomKeyboardFrame()
   /// What the view inside asks of the app's toolbar is `.hidden` (a full-screen route inside an app's foot bar or a shell's footer): the
   /// bar steps aside with the toolbar, so the route needs no list of its own.
   @State private var asideForInner = false
+  private var showsBar: Bool { !asideForInner && (keyboard != .hide || !keyboardFrame.up) }
+
   @ViewBuilder private var visibleBar: some View {
-    if !asideForInner && (keyboard != .hide || !keyboardFrame.up) { bar() }
+    if showsBar {
+      bar()
+        // The host's toasts over the bar, their foot above its top: they ride the bar, the keyboard under it included.
+        .overlay(alignment: .top) {
+          if let toastHost { BloomToastsAboveBar(host: toastHost) }
+        }
+        .environment(\.bloomToastHost, nil)
+    }
   }
 
   @ViewBuilder private func dock(_ content: Content) -> some View {
+    // A bar inside the screen's content is not the host's: only this one draws the host's toasts.
+    let screen = content.environment(\.bloomToastHost, nil)
     switch placement {
     case .inset:
-      content.safeAreaInset(edge: .bottom, spacing: 0) { visibleBar }
+      screen.safeAreaInset(edge: .bottom, spacing: 0) { visibleBar }
     case .overlay:
       if #available(iOS 26.0, macOS 26.0, *) {
         // The system extends the scroll view's own material up to the controls.
         // The bar sets the end inset from its intrinsic height, including during IME changes.
-        content
+        screen
           .safeAreaBar(edge: .bottom, spacing: 0) { visibleBar }
           .scrollEdgeEffectStyle(.soft, for: .bottom)
           .scrollEdgeEffectHidden(scrollEdge == .none || reduceTransparency, for: .bottom)
       } else {
-        content.safeAreaInset(edge: .bottom, spacing: 0) { visibleBar }
+        screen.safeAreaInset(edge: .bottom, spacing: 0) { visibleBar }
       }
     }
   }
@@ -150,6 +163,7 @@ private struct ScreenBottomToolbarDock<Bar: View>: ViewModifier {
 
   func body(content: Content) -> some View {
     keyboarded(content)
+      .preference(key: BloomToastBarDraws.self, value: toastHost != nil && showsBar)
       .onPreferenceChange(BloomBottomToolbarKey.self) { inner in
         let aside = inner.mode?.kind == .hidden
         if aside != asideForInner { asideForInner = aside }

@@ -303,6 +303,7 @@
   "keepAwake": ["value: Bool"],
   "burnInDrift": [],
   "stepsAsideForFullScreen": [],
+  "toastHost": [],
   "floatingContentAnchor": [],
   "keyboardShortcut": [
     "key: String",
