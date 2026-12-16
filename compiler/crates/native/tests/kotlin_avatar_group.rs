@@ -34,7 +34,7 @@ fn an_avatar_group_reports_what_it_does_not_draw() {
     );
 }
 
-/// A character is a preset in a paint and an accessory, its parts and mood (the runtime draws the preset whose look they are), and
+/// A character is a preset in a paint and an accessory, its parts and mood (the runtime draws them live, `AvatarLive.kt`), and
 /// the keys that play it: an option it does not take is reported.
 #[test]
 fn an_agent_avatar_reports_what_it_does_not_draw() {

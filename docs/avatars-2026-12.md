@@ -88,8 +88,7 @@ One data format, one engine of record. The engine's frames are baked offline and
 * **Language**: `AgentAvatarSelection` is a node (TypeScript authoring in `controls/agent-avatar.tsx`, the spec, the entries, the generated tables); `AgentAvatar`'s second
   argument takes the keys; `AvatarGroup`'s `.layout(.conversation)` and `.motion` compile on Kotlin.
 
-Not done: a character built from parts of its own (`shape`, `eyes`, `eyewear`), which needs the 6 MiB catalogue and the composer in Kotlin (reported at emit, as before); `.mood`
-and the pointer's gaze; the 0.28 s blend between clips (a clip cuts in and out at the rest pose); an animated accessory other than the preset's own (a still, which keeps its look);
+Not done: the pointer's gaze; the 0.28 s blend between clips (a clip cuts in and out at the rest pose); an animated accessory other than the preset's own (a still, which keeps its look);
 the cluster layout; SwiftUI and the React renderer for `AgentAvatarSelection`; the DOM's transparent gap (a painted halo).
 
 ## 3. Measured (emulator `emulator-5596`, 1080 x 2400 at 420 dpi, software GPU; the Pixel was not used)
@@ -304,7 +303,41 @@ as the kit's `VectorCharacterAvatar` drew it:
   which the idle carries on where it is. Reduced motion, `.portrait()`, `.paused()`: the settled still, no shake.
 
 Not done: the procedural gaze and blinks of a reference face (the bot forms), whose motion never repeats, are not drawn
-(the authored idle is); the pointer's gaze; the 0.28 s blend between clips. Kotlin draws only the presets: `AgentAvatar` there
-takes the parts and the mood, and a look that is a preset's own (`AgentAvatarPresets.looks`, which `bake.ts` writes) draws that
-preset's frames; another look, eyes spaced their own way and a mood wait for the engine on Kotlin (the box stays empty, the
-character is drawn without its mood).
+(the authored idle is); the pointer's gaze; the 0.28 s blend between clips. Kotlin: section 11.
+
+## 11. Every character on Android: the live engine in Kotlin (2026-12-16)
+
+Kotlin drew only the presets' baked frames: a character built from its parts and `.mood(.sad)` left an empty box (Gemies'
+gemie editor, its eye and shape pickers, its sad empty states). The DOM's live engine is ported to Kotlin, from its code, so a
+character draws the same on both:
+
+* **Which.** `drawsLive` (`AvatarLive.kt`) is the DOM's: no preset, a part other than the accessory (`shape`, `eyes`, `eyewear`,
+  `eyeSpacing`), or a mood. An exact preset keeps its baked file (`avatarPresetOf`, which drew a look that is a preset's with that
+  preset's frames, is gone with `AgentAvatarPresets.looks`: the DOM draws such a look live, composed from its parts, and so does Kotlin).
+* **The catalogue.** `scripts/avatars/catalog.ts` also writes `runtime/assets/avatar-parts/catalog.bac` (format BAC1, described in the
+  script): every asset's parts, clips and tracks, every payload once as the packer's own compressed bytes, and the tables a character
+  is resolved by (the ids, the presets, the named colours, the templates), so Kotlin reads no JSON. 3.2 MiB, 2.0 MiB deflated. An app
+  packs it (`bloom/avatar-parts/catalog.bac`) only when its sources draw an `AgentAvatar` with a part or a `.mood`
+  (`uses_avatar_parts` in `android.rs`); `agent_avatars_fresh` runs the script's `--check`.
+* **The engine.** `AvatarCatalog.kt` (the loader, the payloads' decoder, `resolveAvatarCharacter`), `AvatarCompose.kt`
+  (`vector-compose.ts`), `AvatarFrame.kt` (`renderVectorFrame`, the reference face, `projectedContour`, the depth pass of
+  `vector-visibility.ts` with its `Float32Array` buffers as `FloatArray`s, the path data's precision kept, and the mood):
+  the same steps in the same order. `AvatarLive.kt` keeps a live character's frames as a baked file's (`LivePack`: slots, shapes coded as
+  the baker codes them, `[slot, outline, clip, opacity]` entries), so `BavFile`, `BavFrame` and `drawAvatarFrame` draw it with the code that
+  draws a preset (`BavClip` is now a base a baked clip and a live clip implement; a file has a fourth clip, `decline`).
+* **Cost.** The engine runs on one thread of its own (`AvatarEngine`, below normal priority; its depth buffers live there), never the main
+  thread. A still (`.portrait()`, a picker's chip, the rest pose before a loop) composes the idle clip only and draws its first frame, once per
+  look and mood (kept, 96 at most). A moving character composes every clip once (6 kept) and makes a grid frame the first time it is wanted,
+  then the rest of that clip in order, a frame a task, so stills queue between them; until a frame is made the avatar holds the one it shows.
+  Measured on the JVM (Robolectric, a desktop core, warm): the 13 eyes on a circle in 255 ms, the 34 shapes with oval eyes in 390 ms, a bot body
+  with clippo eyes, a monocle and a crown composed in 210 ms and 7.5 ms a frame, a plain body 2.4 ms a frame. A phone is slower by a factor not
+  measured here.
+* **The same frames.** `AvatarLiveTest` (Robolectric, `native_robolectric.rs`) draws eight characters (a preset's parts written out, a bot body
+  with eyes, eyewear and a crown of its own, eyes on a circle, one eye, eyes spaced their own way with a bow, a template's look, a preset and a
+  look of its own in the sad mood) and compares the still and a few frames of each clip, the head shake included, with what `live.ts` draws
+  (`tests/android/avatar-live-reference.bin`, `scripts/avatars/live-reference.ts`, checked by `agent_avatars_fresh`): 17 frames, 178 outlines
+  and clips, every one identical to the sixteenth of a unit the baker stores (the test allows two).
+* **Play.** The head shake (`decline`) plays first when a sad character's loops arrive, then the idle carries on where it is, as on the DOM.
+
+Not checked: a phone (frame times, a screen of live characters scrolling) and the look on a device beside the DOM's; `AgentAvatarSelection` and
+an `AvatarGroup` member still take presets only on Kotlin.

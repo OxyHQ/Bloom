@@ -2,7 +2,8 @@
 // frames Bloom's own renderer produces for its presets (`AvatarBav.kt`, baked by `runtime/web/scripts/avatars/bake.ts`):
 // the character in its paint (a named `color` or a `bodyColor`, eyes inked to read on it) and accessory, alive as
 // React Native's is, with the same clips: it idles (a gesture, a blink), a change of `reactionKey` plays its reaction,
-// of `workingKey` its work at the computer, of `entranceKey` it fades in. `.portrait()` is the still; the system's
+// of `workingKey` its work at the computer, of `entranceKey` it fades in. A character built from its parts, or in a mood, is
+// drawn live by the engine (`AvatarLive.kt`) with the same clips and the same drawing. `.portrait()` is the still; the system's
 // animations off, `.paused()`, an accessory the preset is not authored with, and an avatar out of view or an app out
 // of the foreground draw the still, and a still costs nothing after its first draw.
 package so.oxy.bloom.ui
@@ -230,6 +231,7 @@ internal fun DrawScope.drawAvatarSilhouette(frame: BavFrame, file: BavFile, colo
 internal const val ClipIdle = 0
 internal const val ClipReaction = 1
 internal const val ClipWork = 2
+// `ClipDecline` (3), a sad mood's head shake: `AvatarLive.kt`.
 
 /** The clock of one avatar: which clip is playing and where, advanced by [sample]. */
 internal class AvatarPlayback {
@@ -263,13 +265,19 @@ internal class AvatarPlayback {
    */
   fun sample(clips: Array<BavClip?>, now: Long): BavFrame? {
     var current = clips[clip] ?: clips[ClipIdle] ?: return null
+    if (clips[clip] == null) clip = ClipIdle
     var elapsed = (now - start) / 1e9f
     if (clip != ClipIdle) {
       while (elapsed >= current.duration) {
         cycles--
-        start += (current.duration * 1e9f).toLong()
         if (clip == ClipWork && cycles > 0) {
+          start += (current.duration * 1e9f).toLong()
           current = clips[ClipWork] ?: break
+        } else if (clip == ClipDecline) {
+          // The shake was laid over the idle clip: the idle carries on where it is.
+          clip = ClipIdle
+          cycles = 1
+          current = clips[ClipIdle] ?: return null
         } else {
           clip = ClipIdle
           start = now
@@ -277,13 +285,14 @@ internal class AvatarPlayback {
           current = clips[ClipIdle] ?: return null
         }
         elapsed = (now - start) / 1e9f
+        if (clip == ClipIdle) break
       }
     }
     val seconds = if (clip == ClipIdle) elapsed % current.duration else min(elapsed, current.duration)
     val slot = max(0, min(current.count - 1, (seconds / current.duration * current.count).toInt()))
     val cycleStart = now - (seconds * 1e9f).toLong()
-    nextChange = max(now + 1_000_000L, cycleStart + (current.change[slot] * (current.duration / current.count) * 1e9f).toLong())
-    return current.frames[current.grid[slot]]
+    nextChange = max(now + 1_000_000L, cycleStart + (current.change(slot) * (current.duration / current.count) * 1e9f).toLong())
+    return current.frame(slot)
   }
 
   companion object {
@@ -382,28 +391,15 @@ internal object AvatarClock {
 enum class AvatarMood { neutral, sad }
 
 /**
- * The packed preset a character draws: [preset] as it is, or the preset whose look its parts are ([shape], [eyes], [eyewear],
- * each the preset's own where left out), as the DOM keeps a preset's baked file for its own look. A look no preset has, and eyes
- * spaced their own way ([eyeSpacing]), have no frames on Kotlin (the DOM draws them live, `agent-avatar-live.ts`): null.
- */
-internal fun avatarPresetOf(preset: String?, shape: String?, eyes: String?, eyewear: String?, eyeSpacing: Double?): String? {
-  if (eyeSpacing != null) return null
-  if (shape == null && eyes == null && eyewear == null) return preset
-  val own = preset?.let { AgentAvatarPresets.looks[it] }
-  val look = listOf(shape ?: own?.get(0), eyes ?: own?.get(1), eyewear ?: own?.get(2) ?: "none")
-  return AgentAvatarPresets.looks.entries.firstOrNull { it.value == look }?.key
-}
-
-/**
  * `AgentAvatar`: [preset]'s character, [size] a side (Bloom's 64 when none), named [label]. [color] and [bodyColor] paint
- * it, [accessory] wears another's. A character built from parts ([shape], [eyes], [eyewear], [eyeSpacing]) is the preset
- * whose look they are ([avatarPresetOf]). A preset the app does not pack, and a look none has, draw nothing (the box is still
- * there). Kotlin has no frames of a [mood] yet: the character is drawn as it is.
+ * it, [accessory] wears another's. A character built from parts ([shape], [eyes], [eyewear], [eyeSpacing], or no preset) and a
+ * character in a [mood] are drawn live by the engine (`AvatarLive.kt`), as the DOM draws them (`drawsLive`); an exact preset draws
+ * its baked frames. A preset the app does not pack, and a part the catalogue does not have, draw nothing (the box is still there).
  *
  * It moves unless [portrait] or [paused] (a still), the system's animations are off, [accessory] is not the preset's own, or it
  * is out of view or the app out of the foreground. A change of [reactionKey] plays its reaction, of [workingKey] its work at
  * the computer ([workingCycles] times), of [idleKey] brings it back to rest, of [entranceKey] fades it in; [interactive] makes
- * a tap on it play the reaction (the tap goes on to whatever is under it).
+ * a tap on it play the reaction (the tap goes on to whatever is under it). A sad character shakes its head once, then stays dejected.
  */
 @Composable @androidx.compose.ui.UiComposable
 fun AgentAvatar(
@@ -459,46 +455,42 @@ fun AgentAvatar(
   eyeSpacing: Double? = null,
   mood: AvatarMood? = null,
 ) {
-  val drawn = avatarPresetOf(preset, shape, eyes, eyewear, eyeSpacing)
-  if (drawn == null) {
-    val named = if (label == null) Modifier else Modifier.semantics { contentDescription = label }
+  val named = if (label == null) Modifier else Modifier.semantics { contentDescription = label }
+  val context = LocalContext.current.applicationContext
+  val keys = AvatarKeys(reactionKey, workingKey, idleKey, entranceKey, workingCycles)
+  if (drawsLive(preset, shape, eyes, eyewear, eyeSpacing, mood)) {
+    fun part(value: String?) = value?.takeIf { it.isNotEmpty() }
+    val look = AvatarLook(part(preset), part(shape), part(eyes), part(eyewear), part(accessory), eyeSpacing)
+    val key = LiveAvatars.key(look, mood)
+    // The still is made once per look and mood on the engine's thread; the first avatar of a look waits for it, the rest find it kept.
+    var still by remember(key) { mutableStateOf(LiveAvatars.peekStill(key)) }
+    if (still == null && !LiveAvatars.isMissing(key)) {
+      LaunchedEffect(key) { still = withContext(AvatarEngine.dispatcher) { LiveAvatars.loadStill(context, look, mood) } }
+    }
+    val file = still
+    val frozen = file?.stills?.get(0)
+    if (file == null || frozen == null) {
+      androidx.compose.foundation.layout.Box(modifier.size(size).then(named))
+      return
+    }
+    val animatable = !portrait && !paused && ValueAnimator.areAnimatorsEnabled()
+    var loops by remember(key) { mutableStateOf(LiveAvatars.peekLoops(key)) }
+    if (animatable && loops == null) {
+      LaunchedEffect(key) { loops = withContext(AvatarEngine.dispatcher) { LiveAvatars.loadLoops(context, look, mood) } }
+    }
+    val body = remember(file, color, bodyColor, accountColor) { avatarBodyPaint(file, color, bodyColor, accountColor) }
+    AvatarFrames(key, file, frozen, loops?.file, body, animatable, interactive, keys, size, modifier.then(named), halo)
+    return
+  }
+  if (preset == null) {
     androidx.compose.foundation.layout.Box(modifier.size(size).then(named))
     return
   }
-  PresetAvatar(
-    drawn, size, label, modifier, color, bodyColor, accessory, accountColor, portrait, paused, interactive,
-    reactionKey, workingKey, idleKey, entranceKey, workingCycles, halo,
-  )
-}
-
-/** A packed preset's character, alive ([AgentAvatar]). */
-@Composable @androidx.compose.ui.UiComposable
-private fun PresetAvatar(
-  preset: String,
-  size: Dp,
-  label: String? = null,
-  modifier: Modifier = Modifier,
-  color: String? = null,
-  bodyColor: String? = null,
-  accessory: String? = null,
-  accountColor: String? = null,
-  portrait: Boolean = false,
-  paused: Boolean = false,
-  interactive: Boolean = false,
-  reactionKey: Long? = null,
-  workingKey: Long? = null,
-  idleKey: Long? = null,
-  entranceKey: Long? = null,
-  workingCycles: Long = 1,
-  halo: AvatarHalo? = null,
-) {
-  val context = LocalContext.current.applicationContext
-  // The still is read and made once, off the main thread; the first avatar of a preset waits a frame for it, the rest find it kept.
+  // A preset's still is read and made once, off the main thread; the first avatar of a preset waits a frame for it, the rest find it kept.
   var still by remember(preset) { mutableStateOf(AgentAvatarFiles.peekStill(preset)) }
   if (still == null && !AgentAvatarFiles.isMissing(preset)) {
     LaunchedEffect(preset) { still = withContext(Dispatchers.IO) { AgentAvatarFiles.loadStill(context, preset) } }
   }
-  val named = if (label == null) Modifier else Modifier.semantics { contentDescription = label }
   val file = still
   if (file == null) {
     androidx.compose.foundation.layout.Box(modifier.size(size).then(named))
@@ -508,22 +500,63 @@ private fun PresetAvatar(
   val worn = accessory?.let { AvatarAccessories.indexOf(it) }?.takeIf { it >= 0 } ?: own
   val body = remember(file, color, bodyColor, accountColor) { avatarBodyPaint(file, color, bodyColor, accountColor) }
   val frozen = file.stills[worn] ?: file.stills[own] ?: BavFrame(IntArray(0)).also { it.file = file }
+  // An accessory other than the preset's own is its still: the preset's clips are authored for its own.
   val animatable = !portrait && !paused && worn == own && ValueAnimator.areAnimatorsEnabled()
-
-  // In view, and the app in the foreground: nothing moves otherwise (an avatar that is not registered is not woken, ever).
-  var visible by remember { mutableStateOf(true) }
-  val resumed = rememberResumed()
   var loops by remember(preset) { mutableStateOf(AgentAvatarFiles.peekLoops(preset)) }
   if (animatable && loops == null) {
     LaunchedEffect(preset) { loops = withContext(Dispatchers.IO) { AgentAvatarFiles.loadLoops(context, preset) } }
   }
+  AvatarFrames(preset, file, frozen, loops, body, animatable, interactive, keys, size, modifier.then(named), halo)
+}
 
-  val stillInks = remember(file, body) { avatarInks(file, body) }
-  val loopInks = remember(loops, body) { loops?.let { avatarInks(it, body) } }
-  val shown = remember(preset) { mutableStateOf(frozen) }
+/** What plays when a key changes: the reaction, the work ([workingCycles] times), the rest, the entrance. */
+internal class AvatarKeys(val reaction: Long?, val working: Long?, val idle: Long?, val entrance: Long?, val workingCycles: Long)
+
+/** The slots' inks for a file and a body paint, made again only when the file has more slots (a live character's grow). */
+private class AvatarInkSet(private val file: BavFile, private val body: Int) {
+  private var inks: Array<AvatarInk> = avatarInks(file, body)
+
+  fun get(): Array<AvatarInk> {
+    if (inks.size != file.slots.size) inks = avatarInks(file, body)
+    return inks
+  }
+}
+
+/**
+ * A character's frames, alive: [still]'s [frozen] frame at rest, [loops]' clips playing (with a head shake first when they have one),
+ * on the one clock ([AvatarClock]) while it is [animatable], in view and the app in the foreground. A preset's and a live character's
+ * alike ([key] names which).
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun AvatarFrames(
+  key: String,
+  still: BavFile,
+  frozen: BavFrame,
+  loops: BavFile?,
+  body: Int,
+  animatable: Boolean,
+  interactive: Boolean,
+  keys: AvatarKeys,
+  size: Dp,
+  modifier: Modifier,
+  halo: AvatarHalo?,
+) {
+  // In view, and the app in the foreground: nothing moves otherwise (an avatar that is not registered is not woken, ever).
+  var visible by remember { mutableStateOf(true) }
+  val resumed = rememberResumed()
+  val stillInks = remember(still, body) { AvatarInkSet(still, body) }
+  val loopInks = remember(loops, body) { loops?.let { AvatarInkSet(it, body) } }
+  val shown = remember(key) { mutableStateOf(frozen) }
   val fade = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
-  val played = loops
-  val runner = remember(played) { played?.let { AvatarRunner(it.clips, shown, fade) } }
+  val played = if (animatable) loops else null
+  val runner = remember(played) {
+    played?.let { file ->
+      AvatarRunner(file.clips, shown, fade).also { runner ->
+        // A sad character starts by shaking its head (the kit's `initialVectorMood`).
+        if (file.clips[ClipDecline] != null) runner.playback.play(ClipDecline, System.nanoTime())
+      }
+    }
+  }
   val running = animatable && visible && resumed && runner != null
   if (runner != null) {
     androidx.compose.runtime.DisposableEffect(runner, running) {
@@ -531,21 +564,21 @@ private fun PresetAvatar(
       onDispose { if (running) AvatarClock.remove(runner) }
     }
     // The keys play when they change, not when the avatar first appears.
-    val keys = remember { longArrayOf(reactionKey ?: Long.MIN_VALUE, workingKey ?: Long.MIN_VALUE, idleKey ?: Long.MIN_VALUE, entranceKey ?: Long.MIN_VALUE) }
-    LaunchedEffect(runner, reactionKey, workingKey, idleKey, entranceKey) {
+    val last = remember { longArrayOf(keys.reaction ?: Long.MIN_VALUE, keys.working ?: Long.MIN_VALUE, keys.idle ?: Long.MIN_VALUE, keys.entrance ?: Long.MIN_VALUE) }
+    LaunchedEffect(runner, keys.reaction, keys.working, keys.idle, keys.entrance) {
       if (running) {
-        if (reactionKey != null && reactionKey != keys[0]) runner.play(ClipReaction)
-        if (workingKey != null && workingKey != keys[1]) runner.play(ClipWork, workingCycles.toInt())
-        if (idleKey != null && idleKey != keys[2]) runner.play(ClipIdle)
-        if (entranceKey != null && entranceKey != keys[3]) runner.enter()
+        if (keys.reaction != null && keys.reaction != last[0]) runner.play(ClipReaction)
+        if (keys.working != null && keys.working != last[1]) runner.play(ClipWork, keys.workingCycles.toInt())
+        if (keys.idle != null && keys.idle != last[2]) runner.play(ClipIdle)
+        if (keys.entrance != null && keys.entrance != last[3]) runner.enter()
       }
-      keys[0] = reactionKey ?: Long.MIN_VALUE
-      keys[1] = workingKey ?: Long.MIN_VALUE
-      keys[2] = idleKey ?: Long.MIN_VALUE
-      keys[3] = entranceKey ?: Long.MIN_VALUE
+      last[0] = keys.reaction ?: Long.MIN_VALUE
+      last[1] = keys.working ?: Long.MIN_VALUE
+      last[2] = keys.idle ?: Long.MIN_VALUE
+      last[3] = keys.entrance ?: Long.MIN_VALUE
     }
   }
-  // Asked to hold still (a portrait, paused, animations off, another accessory): the preset's rest pose.
+  // Asked to hold still (a portrait, paused, animations off, another accessory): the rest pose.
   if (!animatable) LaunchedEffect(frozen) { shown.value = frozen; fade.floatValue = 1f }
 
   val tap = if (interactive && runner != null) {
@@ -564,14 +597,13 @@ private fun PresetAvatar(
       // texture of its own (measured: no cheaper, and a GPU buffer for each avatar), and a halo cut out of what is behind (a group's
       // gap) reaches the group's layer through it.
       .graphicsLayer()
-      .then(named)
       .onVisibilityChanged(minFractionVisible = 0.01f) { visible = it }
       .then(tap),
   ) {
     // The only thing read here is the state the clock writes: a new frame redraws this avatar and nothing else.
     val frame = shown.value
-    if (frame.file === file) drawAvatarFrame(frame, stillInks, file, fade.floatValue, halo)
-    else loopInks?.let { drawAvatarFrame(frame, it, frame.file, fade.floatValue, halo) }
+    if (frame.file === still) drawAvatarFrame(frame, stillInks.get(), still, fade.floatValue, halo)
+    else loopInks?.let { drawAvatarFrame(frame, it.get(), frame.file, fade.floatValue, halo) }
   }
 }
 

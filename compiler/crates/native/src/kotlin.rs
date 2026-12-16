@@ -11818,7 +11818,7 @@ impl<'a> Emitter<'a> {
                 }
                 // `AgentAvatar({ preset: "blue_beret", color: "violet", accessory: "none" })`: the character, in its paint and
                 // accessory. (`bodyColor` is a `#rrggbb`, `color` a Bloom colour name or a hex.) A character built from parts
-                // (`shape:`, `eyes:`, `eyewear:`, `eyeSpacing:`) is the preset whose look they are (`avatarPresetOf`).
+                // (`shape:`, `eyes:`, `eyewear:`, `eyeSpacing:`) is drawn live by the runtime (`AvatarLive.kt`).
                 ("AgentAvatar" | "AgentAvatarSelection", None) if positional == 0 => {
                     positional += 1;
                     let ExprKind::Record(fields) = &a.value.kind else {
@@ -12824,7 +12824,8 @@ impl<'a> Emitter<'a> {
                 ("AvatarGroup", "size" | "spacing", Some(a)) => self.dp_arg(node, name, &a.value),
                 // `.size(small ? .lg : appTokens.avatarSize.row)`: a token and an app's `Dp`, so
                 // both as a diameter in dp (Avatar's `Dp` overload); `.size(64)`, a diameter past the rungs, too.
-                ("Avatar", "size", Some(a))
+                // An agent's avatar too (its `Dp` overload): `AgentAvatar(…).size(162)`, an editor's live preview.
+                ("Avatar" | "AgentAvatar" | "AgentAvatarSelection", "size", Some(a))
                     if matches!(a.value.kind, ExprKind::Ternary(..))
                         || matches!(self.ty_of(&a.value), Some(Ty::Int | Ty::Float)) =>
                 {
