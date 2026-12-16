@@ -5,11 +5,13 @@
  * globals: `RawLocalStorage` reads and writes `localStorage` under the exact key (and keeps a value in
  * memory when a write throws), the stores' own keys keep their namespace; `PopupWindow` opens a centred
  * window, hears only its own window's messages, reports `closed` after the messages it posted, and
- * stops at a cancellation; `Browser.origin` is the page's `location.origin`; `AppLifecycle` follows `visibilitychange`; `SecureRandom` draws from
+ * stops at a cancellation; `Browser.openAuthSession` answers the address its popup comes back to (read from the popup, or handed
+ * over by the popup's own app) and none when it closes; `Browser.origin` is the page's `location.origin`; `AppLifecycle` follows `visibilitychange`; `SecureRandom` draws from
  * `crypto.getRandomValues`.
  */
 import { appIsForeground, observeAppForeground } from '../../stdlib/Bloom/app-lifecycle';
 import {
+  authSessionOpen,
   browserOpen,
   pageClearFragment,
   pageFragment,
@@ -202,6 +204,122 @@ describe('PopupWindow on the web', () => {
     delete (globalThis as { window?: unknown }).window;
     expect(popupOpen('w', 10, 10)).toBe(-1);
     expect(browserOpen('https://oxy.so')).toBe(false);
+  });
+});
+
+describe('Browser.openAuthSession on the web', () => {
+  type Page = { closed: boolean; close: () => void; location: { href: string } };
+  let popup: Page;
+  let page: Record<string, unknown>;
+  let calls: unknown[][];
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    calls = [];
+    popup = {
+      closed: false,
+      close: () => {
+        popup.closed = true;
+      },
+      location: { href: 'https://provider.example/authorize' },
+    };
+    page = {
+      screenX: 0,
+      screenY: 0,
+      outerWidth: 1500,
+      outerHeight: 1080,
+      open: (...args: unknown[]) => {
+        calls.push(args);
+        return popup;
+      },
+    };
+    (globalThis as { window?: unknown }).window = page;
+    (globalThis as { location?: unknown }).location = {
+      href: 'https://gemies.ai/settings/connected',
+      origin: 'https://gemies.ai',
+    };
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    delete (globalThis as { window?: unknown }).window;
+    delete (globalThis as { location?: unknown }).location;
+  });
+
+  it('opens the provider in a popup and answers the address it comes back to, closing it', async () => {
+    const back = authSessionOpen(
+      'https://provider.example/authorize?x=1',
+      '/settings/connected',
+      undefined,
+    );
+    expect(calls[0]).toEqual([
+      'https://provider.example/authorize?x=1',
+      'bloom-auth-session',
+      'popup=yes,width=500,height=680,left=500,top=200',
+    ]);
+    // The provider's own page cannot be read (another origin): nothing yet.
+    Object.defineProperty(popup, 'location', {
+      configurable: true,
+      get: () => {
+        throw new Error('cross-origin');
+      },
+    });
+    jest.advanceTimersByTime(300);
+    // Back at another address of this origin: not the session's.
+    Object.defineProperty(popup, 'location', {
+      configurable: true,
+      value: { href: 'https://gemies.ai/connectors?code=1' },
+    });
+    jest.advanceTimersByTime(100);
+    expect(popup.closed).toBe(false);
+    Object.defineProperty(popup, 'location', {
+      configurable: true,
+      value: { href: 'https://gemies.ai/settings/connected/?code=c1&state=s1' },
+    });
+    jest.advanceTimersByTime(100);
+    await expect(back).resolves.toBe('https://gemies.ai/settings/connected/?code=c1&state=s1');
+    expect(popup.closed).toBe(true);
+    expect(page.__bloomAuthSession).toBeUndefined();
+  });
+
+  it("is handed the address by the popup's own app as it starts", async () => {
+    const back = authSessionOpen(
+      'https://provider.example/a',
+      'https://gemies.ai/settings/connected',
+      undefined,
+    );
+    const take = page.__bloomAuthSession as (href: unknown) => boolean;
+    expect(take('https://evil.example/settings/connected?code=x')).toBe(false);
+    expect(take('https://gemies.ai/settings/connected?code=c2')).toBe(true);
+    await expect(back).resolves.toBe('https://gemies.ai/settings/connected?code=c2');
+    expect(take('https://gemies.ai/settings/connected?code=c3')).toBe(false);
+  });
+
+  it('is none when the popup closes first, or the browser blocks it', async () => {
+    const back = authSessionOpen('https://provider.example/a', '/settings/connected', undefined);
+    popup.closed = true;
+    jest.advanceTimersByTime(100);
+    await expect(back).resolves.toBeUndefined();
+    page.open = () => null;
+    await expect(
+      authSessionOpen('https://provider.example/a', '/x', undefined),
+    ).resolves.toBeUndefined();
+    delete (globalThis as { window?: unknown }).window;
+    await expect(
+      authSessionOpen('https://provider.example/a', '/x', undefined),
+    ).resolves.toBeUndefined();
+  });
+
+  it('stops at a cancellation and closes the popup', async () => {
+    const controller = new AbortController();
+    const back = authSessionOpen(
+      'https://provider.example/a',
+      '/settings/connected',
+      controller.signal,
+    );
+    controller.abort();
+    await expect(back).rejects.toMatchObject({ name: 'CancellationError' });
+    expect(popup.closed).toBe(true);
+    expect(page.__bloomAuthSession).toBeUndefined();
   });
 });
 

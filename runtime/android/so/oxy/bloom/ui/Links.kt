@@ -29,6 +29,7 @@ import androidx.browser.customtabs.CustomTabsSession
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -46,6 +47,23 @@ val REFUSED_LINK_SCHEMES = setOf("javascript", "vbscript", "data", "file", "cont
 object BloomLinks {
   private var session: CustomTabsSession? = null
   private var connection: CustomTabsServiceConnection? = null
+
+  /** The activity the app's root draws in ([BloomLinkHost]): a Custom Tab opened from it is in the app's task, under its next deep link. */
+  @Volatile private var host: java.lang.ref.WeakReference<Context>? = null
+
+  /** The in-app browser's toolbar colour (ARGB) the root last drew with. */
+  @Volatile internal var hostToolbar: Int? = null
+
+  internal fun attach(context: Context) {
+    host = java.lang.ref.WeakReference(context)
+  }
+
+  internal fun detach(context: Context) {
+    if (host?.get() === context) host = null
+  }
+
+  /** What a link is opened from when no view gives it a context (an extern): the root's activity, else the application. */
+  internal val hostContext: Context get() = host?.get() ?: so.oxy.bloom.std.BloomPlatform.context
 
   /**
    * Where [href] goes from the app [packageName], given whether the app answers a web address itself ([answers]: its App Links). Pure,
@@ -165,7 +183,105 @@ fun BloomLinkHost(content: @Composable () -> Unit) {
   }
   DisposableEffect(context) {
     BloomLinks.warmUp(context)
-    onDispose {}
+    BloomLinks.attach(context)
+    onDispose { BloomLinks.detach(context) }
   }
+  SideEffect { BloomLinks.hostToolbar = toolbar }
   CompositionLocalProvider(LocalUriHandler provides handler, content = content)
+}
+
+/**
+ * `Browser.openAuthSession(_:returningTo:)` on Android: the provider's page in a Custom Tab opened from the app's activity, and the
+ * address the provider sends the person back to (the app's scheme or one of its App Links) handed to the screen that asked. The
+ * return arrives as a deep link (`MainActivity`'s new intent, then [Navigation.open]), which [take] answers instead of opening it
+ * as a route: no screen is pushed and the app stays where it was. The activity coming back to the front with no return (the person
+ * closed the tab or pressed Back) ends the session with none; so does a newer session. One session at a time.
+ */
+object BloomAuthSession {
+  private class Waiting(val back: Uri, val answer: kotlinx.coroutines.CompletableDeferred<String?>) {
+    /** The app's activity went behind the tab since it opened. */
+    var left = false
+  }
+
+  /** The session waiting for its return; read and written on the main thread. */
+  private var waiting: Waiting? = null
+  private var watching = false
+  private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+  /** How long the activity back in front waits for a return before the session is none: a browser may hand it over just after. */
+  private const val RETURN_GRACE_MS = 400L
+
+  /** Opens [url] and answers the address the provider sends the person back to when it is [returnTo]'s; null when they leave first. */
+  suspend fun open(url: String, returnTo: String, signal: so.oxy.bloom.std.TaskSignal?): String? {
+    val page = Uri.parse(url)
+    val back = Uri.parse(returnTo)
+    if (page.scheme?.lowercase() !in setOf("http", "https") || back.scheme.isNullOrEmpty()) return null
+    val mine = Waiting(back, kotlinx.coroutines.CompletableDeferred())
+    signal?.onAbort { mine.answer.cancel() }
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+      waiting?.answer?.complete(null)
+      waiting = mine
+      watch()
+      if (!BloomLinks.openInBrowser(BloomLinks.hostContext, page, BloomLinks.hostToolbar)) finish(mine, null)
+    }
+    try {
+      return mine.answer.await()
+    } finally {
+      main.post { if (waiting === mine) waiting = null }
+    }
+  }
+
+  /** Takes [uri] when it is the address the session waits for: the session answers it, and true says no route opens it. */
+  fun take(uri: Uri): Boolean {
+    val now = waiting ?: return false
+    if (!returns(uri, now.back)) return false
+    finish(now, uri.toString())
+    return true
+  }
+
+  /**
+   * Whether [uri] is [back]'s place: the same scheme and, for the web, the same host and path; for an app's scheme the same
+   * segments, its authority the first (`gemies:/connectors` and `gemies://connectors` are one). The query and fragment are not compared.
+   */
+  fun returns(uri: Uri, back: Uri): Boolean {
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (scheme != back.scheme?.lowercase()) return false
+    if (scheme == "http" || scheme == "https") {
+      return uri.host.equals(back.host, ignoreCase = true) && uri.pathSegments.orEmpty() == back.pathSegments.orEmpty()
+    }
+    return Navigation.segments(uri) == Navigation.segments(back)
+  }
+
+  private fun finish(session: Waiting, value: String?) {
+    if (waiting === session) waiting = null
+    session.answer.complete(value)
+  }
+
+  /** Follows the app's activities: one going behind the tab, then coming back with no return, ends the session. */
+  private fun watch() {
+    if (watching) return
+    val application = so.oxy.bloom.std.BloomPlatform.context as? android.app.Application ?: return
+    watching = true
+    application.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+      override fun onActivityPaused(activity: Activity) {
+        waiting?.left = true
+      }
+
+      override fun onActivityResumed(activity: Activity) {
+        val now = waiting ?: return
+        if (!now.left) return
+        main.postDelayed({ if (waiting === now) finish(now, null) }, RETURN_GRACE_MS)
+      }
+
+      override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
+
+      override fun onActivityStarted(activity: Activity) {}
+
+      override fun onActivityStopped(activity: Activity) {}
+
+      override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {}
+
+      override fun onActivityDestroyed(activity: Activity) {}
+    })
+  }
 }

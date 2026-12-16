@@ -558,6 +558,25 @@ function buildRow<T>(
 }
 
 /**
+ * Whether this page is a `Browser.openAuthSession` popup back at the address the page that opened it waits for
+ * (`stdlib/Bloom/browser-window.ts`, the slot `__bloomAuthSession` on that page's window): it takes the address and closes
+ * the popup, so the app is never drawn here and never finishes the sign-in itself. False for any other page, and for an
+ * opener of another origin (reading it throws).
+ */
+function handedToAuthSessionOpener(): boolean {
+  try {
+    const page = globalThis as {
+      opener?: Record<string, unknown> | null;
+      location?: { href?: unknown };
+    };
+    const take = page.opener?.__bloomAuthSession;
+    return typeof take === 'function' && take(page.location?.href) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Mounts a view into `parent`: `view(props)` is called once, its nodes appended. The returned
  * function removes them and disposes every computation the view made. `given` reaches every node
  * under it (the React host, for TS components).
@@ -568,6 +587,8 @@ export function mount<P>(
   props?: P,
   given?: Context,
 ): () => void {
+  // An auth session's popup back at the address its opener waits for: the address is the opener's, and the window closes.
+  if (handedToAuthSessionOpener()) return () => {};
   installRenditionFallback();
   installInputModality();
   // The page's boot guard said the app could not start (an error before anything was drawn, `dom.rs`' BOOT_GUARD): it drew after all, so the line goes.

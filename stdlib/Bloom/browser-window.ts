@@ -487,3 +487,104 @@ export function popupNext(id: number, signal: AbortSignal | undefined): Promise<
     check();
   });
 }
+
+/** How often an auth session's popup is read for its address (a cross-origin page can be read only once it is back). */
+const AUTH_POLL_MS = 100;
+/** The size of an auth session's popup, as a provider's sign-in page is drawn. */
+const AUTH_WIDTH = 500;
+const AUTH_HEIGHT = 680;
+/**
+ * Where the page that waits for an auth session keeps what takes its return, for the popup's own Bloom app to hand its
+ * address over as it starts (`handToAuthSessionOpener` in the runtime's `mount`), before it draws or reads anything.
+ */
+const AUTH_SESSION_SLOT = '__bloomAuthSession';
+
+/** `href` and `back` name one place: the same origin and path (a trailing `/` aside), whatever their query and fragment. */
+function authSessionReturns(href: string, back: URL): boolean {
+  let at: URL;
+  try {
+    at = new URL(href);
+  } catch {
+    return false;
+  }
+  const path = (p: string) => p.replace(/\/+$/, '') || '/';
+  return at.origin === back.origin && path(at.pathname) === path(back.pathname);
+}
+
+/**
+ * `Browser.openAuthSession`: `url` in a popup centred over the page, and the address the provider sends it back to when it
+ * is `returnTo`'s (this page's origin: a popup of another origin cannot be read). It is read from the popup as soon as it
+ * is back, and the popup's own app hands it over as it starts (`AUTH_SESSION_SLOT`), so the page there never finishes the
+ * sign-in itself; the popup is closed. `undefined` when the popup is blocked or closed first, or off the web.
+ */
+export function authSessionOpen(
+  url: string,
+  returnTo: string,
+  signal: AbortSignal | undefined,
+): Promise<string | undefined> {
+  if (signal?.aborted) return Promise.reject(cancellation());
+  const win = host();
+  const page = (globalThis as { location?: { href?: unknown } }).location?.href;
+  if (!win?.open || typeof page !== 'string') return Promise.resolve(undefined);
+  let back: URL;
+  try {
+    back = new URL(returnTo, page);
+  } catch {
+    return Promise.resolve(undefined);
+  }
+  const left = Math.round((win.screenX ?? 0) + ((win.outerWidth ?? 0) - AUTH_WIDTH) / 2);
+  const top = Math.round((win.screenY ?? 0) + ((win.outerHeight ?? 0) - AUTH_HEIGHT) / 2);
+  let opened: Win | null = null;
+  try {
+    opened = win.open(
+      url,
+      'bloom-auth-session',
+      `popup=yes,width=${AUTH_WIDTH},height=${AUTH_HEIGHT},left=${left},top=${top}`,
+    );
+  } catch {
+    opened = null;
+  }
+  if (!opened) return Promise.resolve(undefined);
+  const popup = opened;
+  const slot = win as unknown as Record<string, unknown>;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (value: string | undefined, error?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearInterval(poll);
+      signal?.removeEventListener('abort', onAbort);
+      if (slot[AUTH_SESSION_SLOT] === take) delete slot[AUTH_SESSION_SLOT];
+      try {
+        if (!popup.closed) popup.close();
+      } catch {}
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const take = (href: unknown): boolean => {
+      if (settled || typeof href !== 'string' || !authSessionReturns(href, back)) return false;
+      finish(href);
+      return true;
+    };
+    const read = () => {
+      let closed = true;
+      try {
+        closed = popup.closed;
+      } catch {}
+      if (closed) {
+        finish(undefined);
+        return;
+      }
+      try {
+        take(popup.location.href);
+      } catch {
+        // the provider's page: another origin, not readable until it sends the popup back
+      }
+    };
+    const onAbort = () => finish(undefined, cancellation());
+    // One session at a time: a newer one takes the slot, and the older one still ends when its popup closes.
+    slot[AUTH_SESSION_SLOT] = take;
+    const poll = setInterval(read, AUTH_POLL_MS);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}

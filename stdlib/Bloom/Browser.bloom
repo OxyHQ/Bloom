@@ -32,6 +32,18 @@
 // a URL in a Custom Tab (the browser, where there is none) and has no popups: `PopupWindow.open` is
 // `none` there, as it is wherever a browser blocks it, so the caller takes another way. iOS is not
 // written yet.
+//
+// A provider's sign-in (an OAuth consent, a connector's account) is `Browser.openAuthSession`: the provider's
+// page in the platform's sign-in browser, and the address it sends the person back to handed to the screen
+// that asked, which stays where it was:
+//
+//     Button("Reconnect") {
+//       Task {
+//         let returnTo = "gemies://settings/connected"   // `\(Browser.origin!)/settings/connected` on the web
+//         let start = try await api.reconnect(id, returnTo: returnTo)
+//         if let back = try await Browser.openAuthSession(start.url, returningTo: returnTo) { finish(back.queryValue("code")) }
+//       }
+//     }
 
 extern module "./browser-window" {
   private func browserOpen(_ url: String) -> Bool
@@ -76,6 +88,9 @@ extern module "./browser-window" {
   private func popupIsClosed(_ id: Int) -> Bool
   /// The next event as JSON: `{"kind":"message","origin":…,"data":…}` or `{"kind":"closed"}`.
   private func popupNext(_ id: Int, _ signal: TaskSignal?) async throws -> String
+  /// Opens `url` in the platform's sign-in browser and answers the address the provider sends the person back to when it is
+  /// `returnTo`; none when they close it first, or there is no browser.
+  private func authSessionOpen(_ url: String, _ returnTo: String, _ signal: TaskSignal?) async throws -> String?
   /// The system's share sheet for a link, else the clipboard: a `ShareOutcome`'s raw value.
   private func shareOut(_ url: String, _ title: String, _ text: String) async throws -> String
 }
@@ -162,6 +177,26 @@ public struct Browser {
   public static func open(_ url: URL, target: BrowserTarget = .newTab) -> Bool {
     if target == .sameTab, browserNavigate(url.absoluteString) { return true }
     return browserOpen(url.absoluteString)
+  }
+
+  /// Signs the person in at a provider (an OAuth consent, a connector's account) and answers the address the provider sent them
+  /// back to, with what it says (`?code=…&state=…`), to the screen that asked: it is never opened as a link, so no screen is
+  /// pushed for it and the app stays where it was (Expo's `openAuthSessionAsync`). `returnTo` is the address the provider is
+  /// told to send the person back to: the app's own scheme in the app (`gemies://settings/connected`), this page's origin on
+  /// the web (`https://gemies.ai/settings/connected`). An address the provider sends back is `returnTo`'s when it has the same
+  /// scheme and the same place (host and path; `gemies:/connectors` and `gemies://connectors` are one), whatever its query.
+  ///
+  /// Android shows `url` in a Custom Tab, iOS in `ASWebAuthenticationSession`, the web in a popup centred over the page (call it
+  /// from a press: a browser blocks a popup opened long after one). `none` when the person closes it, goes back to the app
+  /// without signing in, or there is nothing to show it in (a blocked popup, no browser). Throws a cancellation when
+  /// `cancellation` fires first (the screen left); the sign-in is then dropped, and its return opens nothing.
+  ///
+  ///     if let back = try await Browser.openAuthSession(start.url, returningTo: "gemies://settings/connected") {
+  ///       try await api.completeSignIn(state: back.queryValue("state"), code: back.queryValue("code"))
+  ///     }
+  public static func openAuthSession(_ url: URL, returningTo returnTo: String, cancellation: TaskSignal? = none) async throws -> URL? {
+    let back = try await authSessionOpen(url.absoluteString, returnTo, cancellation)
+    return back.flatMap { URL(string: $0) }
   }
 
   /// The origin of the page the app runs in (`https://app.example.com`: scheme, host and a port that

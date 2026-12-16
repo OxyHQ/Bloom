@@ -1,10 +1,15 @@
-// Bloom (I/O): Browser.bloom on iOS: the system's browser (`Browser.open`), the share sheet (`share(url:title:text:)`), and the
+// Bloom (I/O): Browser.bloom on iOS: the system's browser (`Browser.open`), a provider's sign-in (`Browser.openAuthSession`, in
+// `ASWebAuthenticationSession`), the share sheet (`share(url:title:text:)`), and the
 // page facts a native app does not have (`Browser.origin`, `Browser.fragment`: none off the web; `OpenerPage`: no opener). `EmbeddingPage` and
 // `PopupWindow` (a page framed by another, a popup window) are the web's alone and are not here.
 import Foundation
 
 #if canImport(UIKit)
 import UIKit
+#endif
+
+#if canImport(AuthenticationServices) && canImport(UIKit) && !os(watchOS) && !os(tvOS)
+import AuthenticationServices
 #endif
 
 /// What became of a `share(url:title:text:)`.
@@ -76,12 +81,95 @@ public struct Browser: Sendable {
     #endif
   }
 
+  /// Signs the person in at a provider in `ASWebAuthenticationSession` and answers the address the provider sent them back to
+  /// (`returnTo`'s: the app's scheme, or an `https` address of its associated domains), to the screen that asked: it is never
+  /// opened as a link, so no screen is pushed. `nil` when the person cancels, or the session cannot start. Throws a
+  /// cancellation when `cancellation` fires (or the task is cancelled) first; the sheet is then closed.
+  public static func openAuthSession(
+    _ url: BloomURL, returningTo returnTo: String, cancellation: TaskSignal? = nil
+  ) async throws -> BloomURL? {
+    try cancellation?.checkCancellation()
+    #if canImport(AuthenticationServices) && canImport(UIKit) && !os(watchOS) && !os(tvOS)
+    guard let page = Foundation.URL(string: url.absoluteString), let back = Foundation.URL(string: returnTo),
+      let scheme = back.scheme?.lowercased(), !scheme.isEmpty
+    else { return nil }
+    let session = await BloomAuthSession()
+    let off = cancellation?.onCancel { bloomOnMain { session.cancel() } }
+    defer { off?() }
+    let answer: Foundation.URL? = await withTaskCancellationHandler {
+      await withCheckedContinuation { (done: CheckedContinuation<Foundation.URL?, Never>) in
+        bloomOnMain { session.start(page, returningTo: back, scheme: scheme, done) }
+      }
+    } onCancel: {
+      bloomOnMain { session.cancel() }
+    }
+    try cancellation?.checkCancellation()
+    try Task.checkCancellation()
+    return answer.flatMap { BloomURL(string: $0.absoluteString) }
+    #else
+    return nil
+    #endif
+  }
+
   /// The origin of the page the app runs in: `none` off the web.
   public static var origin: String? { nil }
 
   /// The fragment of the page's address: `none` off the web.
   public static var fragment: String? { nil }
 }
+
+#if canImport(AuthenticationServices) && canImport(UIKit) && !os(watchOS) && !os(tvOS)
+/// One `Browser.openAuthSession`: the system's sign-in sheet over the window in front, and its answer, given once.
+@MainActor
+private final class BloomAuthSession: NSObject, ASWebAuthenticationPresentationContextProviding {
+  private var session: ASWebAuthenticationSession?
+  private var done: CheckedContinuation<Foundation.URL?, Never>?
+  private var cancelled = false
+  /// The window the sheet is drawn over, read on the main actor as it starts (the system asks for it from its own).
+  nonisolated(unsafe) private var anchor: ASPresentationAnchor!
+
+  func start(
+    _ page: Foundation.URL, returningTo back: Foundation.URL, scheme: String,
+    _ done: CheckedContinuation<Foundation.URL?, Never>
+  ) {
+    if cancelled {
+      done.resume(returning: nil)
+      return
+    }
+    self.done = done
+    anchor = bloomPresenter()?.view.window ?? ASPresentationAnchor()
+    // The session holds this until it ends; `finish` lets it go. `@Sendable`: the system may call it off the main actor.
+    let finished: @Sendable (Foundation.URL?, (any Error)?) -> Void = { url, _ in
+      bloomOnMain { self.finish(url) }
+    }
+    let session: ASWebAuthenticationSession
+    if #available(iOS 17.4, *), scheme == "https", let host = back.host {
+      // An associated domain's address: the sheet ends there (a universal link the app answers).
+      session = ASWebAuthenticationSession(url: page, callback: .https(host: host, path: back.path), completionHandler: finished)
+    } else {
+      session = ASWebAuthenticationSession(url: page, callbackURLScheme: scheme, completionHandler: finished)
+    }
+    session.presentationContextProvider = self
+    self.session = session
+    if !session.start() { finish(nil) }
+  }
+
+  func cancel() {
+    cancelled = true
+    session?.cancel()
+    finish(nil)
+  }
+
+  private func finish(_ url: Foundation.URL?) {
+    session = nil
+    let waiting = done
+    done = nil
+    waiting?.resume(returning: url)
+  }
+
+  nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { anchor }
+}
+#endif
 
 /// The page that opened this one as a popup: the web's alone. A native app is never one, so there is no opener to answer and no
 /// window to close.
