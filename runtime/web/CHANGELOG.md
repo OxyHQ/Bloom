@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.4.0
+
+### Added
+
+- `SidebarMenuButton(state:label:)`: the round button a root screen leads its top toolbar with in a narrow window, opening
+  the sidebar's drawer; not drawn from `md`, where the sidebar is on screen. `SidebarState` gains `open`, `show()` and
+  `hide()` for the drawer, which the shell's `.navOpen` binds. Apps no longer keep their own menu button and drawer state.
+- `ThreadBubble`: only `mine`, `continues` and `content` are required. The quote, the reactions, the actions, the
+  selection and the presses default to none, so a thread that has no quote or selection (AlloSDK's chats) passes nothing for
+  them. Callers that pass every argument draw the same.
+
+### Fixed
+
+- Web dialogs move between narrow and wide steps in one transition. The fields
+  and toolbars follow the available space, including when the next step needs
+  to scroll or the person goes back before the movement finishes.
+
 ## 3.3.0
 
 ### Breaking
