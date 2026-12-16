@@ -9123,6 +9123,8 @@ impl<'a> Emitter<'a> {
                 },
                 ("label", Some(v)) => args.push(format!("label = {}", self.expr(v))),
                 ("title", Some(v)) => args.push(format!("title = {}", self.expr(v))),
+                // `.message(text)`: the muted line under the title (the DOM's `bl-dialog-message`, SwiftUI's `messageText`).
+                ("message", Some(v)) => args.push(format!("message = {}", self.expr(v))),
                 // `.illustration(view)`: the art above the title, a composable lambda.
                 ("illustration", Some(v)) => {
                     let view = self.view_arg(v, indent);
@@ -15916,8 +15918,19 @@ impl<'a> Emitter<'a> {
                 if n == "Binding" {
                     let get = call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "get"));
                     let set = call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "set"));
+                    // The checker's optional selection (`check/call.rs`'s `binding_ctor`, SwiftUI's): a getter that may be `none`
+                    // (nothing chosen yet, a `String?`) and a setter of a chosen value (`{ code in onSelect(code) }`, a `String`).
+                    // Kotlin would read both lambdas as one `Binding<String?>` and refuse the setter's call: the runtime's
+                    // `optionalBinding` is that binding, its setter handed only a value.
+                    let optional_get =
+                        get.and_then(|a| self.ty_of(&a.value)).is_some_and(|t| matches!(t, Ty::Option(_)));
+                    let optional_value =
+                        matches!(self.ty_of(_e), Some(Ty::Binding(t)) if matches!(t.as_ref(), Ty::Option(_)));
                     let get = get.map(|a| self.expr(&a.value)).unwrap_or_default();
                     let set = set.map(|a| self.expr(&a.value)).unwrap_or_default();
+                    if optional_get && !optional_value {
+                        return format!("optionalBinding({{ {get} }}, {set})");
+                    }
                     return format!("Binding({{ {get} }}, {set})");
                 }
                 // A name the checker resolved to a lowered static (`Date(timeIntervalSince1970: s)`

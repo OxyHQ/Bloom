@@ -73,6 +73,22 @@ fn a_dialog_draws_its_illustration_and_a_secondary_button() {
     }
 }
 
+/// A dialog's `.message(text)`, as on the web and SwiftUI: the muted line under the title, a string or a value that may be `none`, on a
+/// `Dialog` node and on one a view presents (`.dialog($open, Dialog(…))`). It was a problem (`.message` "not supported").
+#[test]
+fn a_dialog_says_its_message() {
+    let text = emit(
+        "dialog-message",
+        &view("Dialog(Text(\"a\")).title(\"Delete?\").message(\"This cannot be undone.\").presented($open)"),
+    );
+    assert!(text.contains("title = \"Delete?\", message = \"This cannot be undone.\""), "{text}");
+    let text = emit(
+        "dialog-message-presented",
+        "public struct Probe: View {\n  let note: String?\n  @State private var open = false\n  var body: some View {\n    Text(\"x\").dialog($open, Dialog { Text(\"a\") }.title(\"Rename\").message(note))\n  }\n}\n",
+    );
+    assert!(text.contains("message = note"), "{text}");
+}
+
 /// `content.sheet(open, { … })`: the value as it is, and the sheet after it, its content any view (no `BottomSheet`).
 #[test]
 fn a_view_value_presents_a_sheet() {
