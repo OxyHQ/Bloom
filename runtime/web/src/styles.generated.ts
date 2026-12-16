@@ -2797,6 +2797,10 @@ html:not(.bl-bounded,#root.bl-bounded) .bl-suggestion-deck[data-has-items]:not(.
 
 /*needs:bl-toast*/.bl-toast-region{--bl-toast-floor: max(env(safe-area-inset-bottom, 0px), 8px);position:fixed;z-index:7000;inset-inline:0;bottom:var(--bl-toast-floor);margin-bottom:8px;display:grid;grid-template-columns:minmax(0,432px);justify-content:end;box-sizing:border-box;padding-inline:16px;pointer-events:none;outline:none;font-family:var(--bloom-font-sans)}
 @supports (anchor-name: --bl-toast-above){.bl-navigation-tabs>.bl-bottom-bar:not([hidden],[data-mode=hidden])>.bl-bottom-dock,.bl-composer,.bl-focus-composer-surface{anchor-name:--bl-toast-above}.bl-toast-region{bottom:anchor(--bl-toast-above top,var(--bl-toast-floor))}}
+.bl-toast-slot{display:flex;flex-direction:column;justify-content:flex-end;height:0;min-width:0;pointer-events:none}
+.bl-toast-slot[data-at=end]{position:sticky;bottom:var(--bl-chrome-bottom, 0px)}
+.bl-toast-slot>.bl-toast-region{position:static;z-index:auto;flex:none;margin-bottom:0;padding-bottom:16px}
+.bl-toast-slot[data-at=end]>.bl-toast-region{padding-bottom:max(calc(env(safe-area-inset-bottom,0px) + 8px),16px)}
 .bl-toast{--bl-behind: 0;--bl-toast-scale: 1;grid-area:1 / 1;align-self:end;display:flex;align-items:center;gap:12px;box-sizing:border-box;padding:12px 16px;border:1px solid var(--surface-hairline);border-radius:16px;background:var(--card);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--surface-hairline);pointer-events:auto;touch-action:pan-y;transform-origin:bottom center;transform:translateX(var(--bl-toast-drag, 0px)) translateY(calc(var(--bl-behind) * -8px)) scaleX(var(--bl-toast-scale));transition:transform 200ms cubic-bezier(0.33,1,0.68,1);animation:bl-toast-in 300ms cubic-bezier(0.33,1,0.68,1) backwards}
 .bl-toast[hidden]{display:none}
 .bl-toast[data-dragging]{transition:none}

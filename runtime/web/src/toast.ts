@@ -16,8 +16,14 @@
 //   the others `role="status"`. A toast behind the front one is hidden from it.
 // - **Motion.** The toast rises from 50px below over 300ms and goes back over 200ms, in CSS; with reduced motion there is none
 //   and it is removed at once.
-// - **Place.** Fixed at the bottom, above the safe area and the tab bar (`--bl-toast-lift`, set by the stylesheet for the chrome
-//   that is there), above every surface (a modal's too: the region is exempt from the overlay's inertness).
+// - **Place.** The nearest host draws the stack (`.toastHost()`, `m$toastHost`): of the hosts in front (a screen covered by a push or
+//   a tab out of sight is not, nor one under a modal), the one drawn last (a thread over the app's root, a sheet over its screen).
+//   The host places it in its own flow, as the old kit's single outlet lifted by what claimed the bottom edge: in the host's bottom
+//   toolbar, a box of no height before its controls that the stack hangs up from (so it rides the bar, the keyboard and the tabs
+//   with it, and the content keeps its room), else at the host's foot, sticky over the chrome's room. The region is one element,
+//   moved to the host that draws: a toast is never drawn twice. With no host, the app's root: fixed at the bottom, above the safe
+//   area and the composer or the tab bar on the page (the stylesheet's anchor), above every surface (a modal's too: the region is
+//   exempt from the overlay's inertness), as before.
 
 import {
   GlyphMetaWarning,
@@ -26,8 +32,10 @@ import {
   GlyphMetaErrorFill,
   GlyphInfoFill,
 } from './glyphs';
+import { element } from './core';
 import { m$iconOnly, m$shape, m$size, m$style } from './modifiers';
-import { Button, Icon } from './nodes';
+import { Button, Icon, type BloomElement } from './nodes';
+import { context, effect, isGetter, onCleanup, untrack, type Value } from './reactive';
 import { spinnerGlyph } from './spinner';
 import { nameWithWord } from './bloom-words';
 
@@ -84,9 +92,112 @@ function now(): number {
   return Date.now();
 }
 
-/** The region the toasts are drawn in, made by the first toast: empty and live before anything is put in it. */
+/** A view that hosts the toasts (`.toastHost()`): its element, when it was drawn, and whether its screen is in front. */
+interface Host {
+  readonly element: HTMLElement;
+  /** Its box of no height the stack hangs up from, made the first time it draws. */
+  slot: HTMLElement | undefined;
+  inFront: boolean;
+}
+
+/** The hosts drawn, the first drawn first: the last one in front draws the stack. */
+const hosts: Host[] = [];
+
+/**
+ * `.toastHost()`: the view hosts the toasts raised while it is in front (a thread above its composer, a sheet inside itself). It is in
+ * front while the stack it is in says its screen is (`screenActive`, as `.onScreenFocus` reads it), and it stops hosting when it goes.
+ *
+ * ```swift
+ * thread.bottomToolbar(composer, { placement: "overlay", keyboard: "follow" }).toastHost()
+ * ```
+ */
+export function m$toastHost(node: Node): BloomElement {
+  const e = element(node);
+  e.setAttribute('data-bl-toast-host', '');
+  const host: Host = { element: e, slot: undefined, inFront: true };
+  hosts.push(host);
+  const given = context()?.env?.get('screenActive') as Value<boolean | undefined> | undefined;
+  if (isGetter(given))
+    effect(() => {
+      host.inFront = given() !== false;
+      untrack(replace);
+    });
+  else {
+    host.inFront = given !== false;
+    // Drawn with toasts already up: they move to it once it is in the document.
+    replace();
+  }
+  onCleanup(() => {
+    const at = hosts.indexOf(host);
+    if (at !== -1) hosts.splice(at, 1);
+    host.slot?.remove();
+    replace();
+  });
+  return e;
+}
+
+/** Whether `e` can be reached: in the document, not hidden and not behind a modal (`inert`). Read from attributes, never the layout. */
+function reachable(e: HTMLElement): boolean {
+  return e.isConnected && !e.closest('[inert], [hidden]');
+}
+
+/**
+ * The host's own bottom toolbar, the screen's bar it was declared on (`.bottomToolbar(…).toastHost()`) or the one around it
+ * (`.toastHost().bottomToolbar(…)`): drawn, and holding a view.
+ */
+function barOf(e: HTMLElement): HTMLElement | null {
+  const screen = e.matches('.bl-bottom-toolbar-screen')
+    ? e
+    : e.parentElement?.matches('.bl-bottom-toolbar-viewport')
+      ? e.parentElement.parentElement
+      : null;
+  const bar = screen?.querySelector<HTMLElement>(':scope > .bl-screen-bottom-toolbar') ?? null;
+  if (!bar || screen?.hasAttribute('data-bottom-toolbar-aside') || !reachable(bar)) return null;
+  return [...bar.children].some((child) => !child.classList.contains('bl-toast-slot')) ? bar : null;
+}
+
+/** Where the stack is drawn now: the slot of the last host in front that can be reached, else the end of the body (the app's root). */
+function place(): void {
+  if (!region) return;
+  let host: Host | undefined;
+  for (let i = hosts.length - 1; i >= 0; i--) {
+    const candidate = hosts[i]!;
+    if (candidate.inFront && reachable(candidate.element)) {
+      host = candidate;
+      break;
+    }
+  }
+  if (!host) {
+    if (region.parentElement !== document.body) document.body.appendChild(region);
+    return;
+  }
+  host.slot ??= document.createElement('div');
+  const slot = host.slot;
+  slot.className = 'bl-toast-slot';
+  const bar = barOf(host.element);
+  if (bar) {
+    delete slot.dataset.at;
+    if (bar.firstElementChild !== slot) bar.prepend(slot);
+  } else {
+    slot.dataset.at = 'end';
+    if (slot.parentElement !== host.element || host.element.lastElementChild !== slot)
+      host.element.appendChild(slot);
+  }
+  if (region.parentElement !== slot) slot.appendChild(region);
+}
+
+/** A host came, went, or came in front: the stack goes where it is drawn now, once the document has it. */
+function replace(): void {
+  if (!region || entries.length === 0) return;
+  queueMicrotask(place);
+}
+
+/** The region the toasts are drawn in, made by the first toast: empty and live before anything is put in it, then put in its place. */
 function ensureRegion(): HTMLElement {
-  if (region?.isConnected) return region;
+  if (region) {
+    place();
+    return region;
+  }
   const e = document.createElement('section');
   e.className = 'bl-toast-region';
   e.setAttribute('data-bl-toast-region', '');
@@ -108,8 +219,8 @@ function ensureRegion(): HTMLElement {
       dismiss(front.key);
     }
   });
-  document.body.appendChild(e);
   region = e;
+  place();
   return e;
 }
 
@@ -361,6 +472,7 @@ export function resetToasts(): void {
   }
   region?.remove();
   region = undefined;
+  for (const host of hosts.splice(0)) host.slot?.remove();
   held = false;
   counter = 0;
 }

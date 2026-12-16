@@ -2049,6 +2049,7 @@
     "keepAwake": ["value?"],
     "burnInDrift": [],
     "stepsAsideForFullScreen": [],
+    "toastHost": [],
     "floatingContentAnchor": [],
     "keyboardShortcut": [
       "value",
@@ -2675,6 +2676,7 @@
     "keepAwake",
     "burnInDrift",
     "stepsAsideForFullScreen",
+    "toastHost",
     "floatingContentAnchor",
     "screenKind",
     "screenScroll",
@@ -2880,6 +2882,7 @@
       ],
       "presentation": [
         "stepsAsideForFullScreen",
+        "toastHost",
         "sheet",
         "alert",
         "dialog",
