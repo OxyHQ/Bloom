@@ -2749,6 +2749,8 @@ export const m$hoverPreview = /* @__PURE__ */ ownModifier('hoverPreview');
 export const m$playerAuthorCard = /* @__PURE__ */ ownModifier('playerAuthorCard');
 /** `.startAt(seconds)`: where the video starts (a link to 1:23, a timestamp in a description); a new value moves it there. */
 export const m$startAt = /* @__PURE__ */ ownModifier('startAt');
+/** `.audioLanguage(tag)`: the language the reader hears by default on a playlist with more than one audio rendition (BCP 47, the app's UI language). */
+export const m$audioLanguage = /* @__PURE__ */ ownModifier('audioLanguage');
 /** `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while the video does. */
 export const m$nowPlaying = /* @__PURE__ */ ownModifier('nowPlaying');
 // A gallery's own (`gallery.ts`): the page it shows, its indicator and its pictures' corner.

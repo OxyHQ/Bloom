@@ -54,6 +54,7 @@ import { type BloomElement, Button, Icon, Toggle } from './nodes';
 import { $r, $signal, $v, type Value } from './reactive';
 import { ButtonGroup } from './rows';
 import { spinnerGlyph } from './spinner';
+import { audioName, type VideoAudio } from './video-audio';
 import {
   barSegments,
   chapterIndexAt,
@@ -110,7 +111,7 @@ export interface VideoLabels {
   /** The picture-in-picture window's previous and next (`.onPreviousVideo`, `.onNextVideo`; Android draws them with these names). */
   readonly previous?: string;
   readonly next?: string;
-  /** A TV's Audio menu (Android's TV player; the web draws none yet). */
+  /** The settings' Audio menu, where the stream has more than one audio rendition (a language each), and a TV's. */
   readonly audio?: string;
 }
 
@@ -458,6 +459,10 @@ export interface ChromeHost {
   } | null;
   /** Plays rendition `index` from now on (-1: Auto). */
   chooseQuality?(index: number): void;
+  /** The stream's audio renditions (two or more) and the one heard, where the player reads them (hls.js, Safari); none elsewhere. */
+  audio?(): VideoAudio | null;
+  /** Plays audio rendition `index` from now on, the position kept, and remembers its language on this device. */
+  chooseAudio?(index: number): void;
   /** Whether it starts again from the beginning when it ends (the settings' Loop), and turning it. */
   loops?(): boolean;
   setLoops?(on: boolean): void;
@@ -496,7 +501,7 @@ export interface VideoChrome {
   onPlayerAction(action: ((index: number) => unknown) | null | undefined): void;
   /** The stretches offered to skip while the playhead is in one (`.skipRanges([VideoSkipRange(…)])`), or none. */
   skipRanges(list: readonly VideoSkipRange[] | null | undefined): void;
-  /** The playlist's renditions or the one playing changed: the quality menu and the badge follow. */
+  /** The playlist's renditions or the one playing changed, or its audio renditions: the quality and the audio menus and the badge follow. */
   levels(): void;
   /** The player's width changed (its observer; a test calls it). */
   resize(width: number): void;
@@ -791,6 +796,24 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   );
   qualityMenu.hidden = true;
   let qualityKey = '';
+  // The audio: a row per audio rendition of the stream (its own name, else its language), once there are two or more.
+  const [audioChoice, setAudioChoice] = $signal('-1');
+  const [audioNow, setAudioNow] = $signal('');
+  const audioRowList = Section();
+  call(audioRowList, 'selection', [
+    audioChoice,
+    (v: string) => {
+      setAudioChoice(v);
+      host.chooseAudio?.(Number(v));
+      schedule();
+    },
+  ] as const);
+  const audioMenu = Submenu(
+    $r(() => (audioNow() ? `${words().audio} · ${audioNow()}` : words().audio)),
+    audioRowList,
+  );
+  audioMenu.hidden = true;
+  let audioKey = '';
   // The sleep timer: Off, a number of minutes or the end of the video; when it runs out the video pauses (`sleepFor`), and at the end of
   // the video nothing plays next.
   const [sleep, setSleepSignal] = $signal('off');
@@ -823,7 +846,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   const settingsMenu = Menu(
     settingsButton,
     extras,
-    Section(captionMenu, qualityMenu, rateMenu, sleepMenu),
+    Section(captionMenu, audioMenu, qualityMenu, rateMenu, sleepMenu),
   );
   settingsMenu.classList.add('bl-video-settings-menu');
 
@@ -1564,6 +1587,26 @@ export function videoChrome(host: ChromeHost): VideoChrome {
           : words().qualityAuto,
     );
   }
+  /** The audio menu's rows and its summary ("Audio · Español"): shown only where the stream has two or more audio renditions. */
+  function drawAudio() {
+    const a = host.audio?.() ?? null;
+    const tracks = a?.tracks ?? [];
+    const key = tracks.map((t) => `${t.lang}\u0000${t.name}`).join('\u0001');
+    if (key !== audioKey) {
+      audioKey = key;
+      audioRowList.replaceChildren(
+        ...tracks.map((t, i) => {
+          const row = Item(audioName(t, i, words().audio));
+          call(row, 'tag', String(i));
+          return row;
+        }),
+      );
+    }
+    audioMenu.hidden = tracks.length < 2;
+    const now = a?.tracks[a.current];
+    setAudioChoice(String(a?.current ?? -1));
+    setAudioNow(a && now ? audioName(now, a.current, words().audio) : '');
+  }
   function capabilities(): PlayerCapabilities {
     return {
       chapters: chapters.length > 0,
@@ -1675,6 +1718,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     loadedmetadata: () => {
       drawPip();
       drawQuality();
+      drawAudio();
       drawCaptions();
       drawTimes();
     },
@@ -1712,6 +1756,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
       listen(true);
       drawPip();
       drawQuality();
+      drawAudio();
       drawCaptions();
       drawTimes();
     },
@@ -1766,7 +1811,10 @@ export function videoChrome(host: ChromeHost): VideoChrome {
       skipList = list ?? [];
       drawSkip(shownTime());
     },
-    levels: drawQuality,
+    levels() {
+      drawQuality();
+      drawAudio();
+    },
     resize,
     dispose() {
       clearTimeout(hideTimer);

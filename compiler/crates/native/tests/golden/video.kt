@@ -73,7 +73,7 @@ fun Watch(url: URL, modifier: Modifier = Modifier) {
     ends = Math.addExact(ends, 1L)
 }, chapters = chapters, autoplayNext = Binding({ next }, { next = it }), upNext = VideoUpNext(title = "The next one", poster = "https://example.com/n.jpg"), onAutoplayNext = { 
     opened = Math.addExact(opened, 1L)
-}, fallback = "https://example.com/a.mp4", captions = listOf(VideoCaption(url = "https://example.com/en.vtt", lang = "en", label = "English")), startAt = 83L, nowPlaying = VideoNowPlaying(title = "The build", artist = "Nate", artwork = "https://example.com/a.jpg", from = "For you", text = "The build, start to end", age = "1 day ago"), onCaption = { text -> 
+}, fallback = "https://example.com/a.mp4", captions = listOf(VideoCaption(url = "https://example.com/en.vtt", lang = "en", label = "English")), startAt = 83L, audioLanguage = "es", nowPlaying = VideoNowPlaying(title = "The build", artist = "Nate", artwork = "https://example.com/a.jpg", from = "For you", text = "The build, start to end", age = "1 day ago"), onCaption = { text -> 
     words = text
 }, endScreen = listOf(VideoUpNext(title = "One", poster = "https://example.com/1.jpg"), VideoUpNext(title = "Two")), onEndScreen = { i -> 
     opened = Math.addExact(opened, i)

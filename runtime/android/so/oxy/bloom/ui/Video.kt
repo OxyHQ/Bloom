@@ -92,6 +92,9 @@ class VideoPlayer(val url: String) {
   /** Its caption tracks (`.captions([…])`), given to the source as side-loaded subtitles. */
   internal var captions: List<VideoCaption> = emptyList()
 
+  /** The language the app says the reader hears by default (`.audioLanguage(…)`): read as a decoder takes the source up ([audioParameters]). */
+  internal var audioLanguage: String? = null
+
   /** What a decoder that takes it up plays: its URL, or its fallback once the URL failed. */
   internal val source: String get() = fallback?.takeIf { failedOver } ?: url
 
@@ -650,7 +653,10 @@ internal object VideoPool {
           androidx.media3.session.MediaSession.Builder(context, session).setId("bloom-video-${System.identityHashCode(d)}").build()
         }.getOrNull()
       }
-      exo.trackSelectionParameters = captionParameters(exo.trackSelectionParameters, player.captions, slot.captionChoice)
+      exo.trackSelectionParameters = audioParameters(
+        captionParameters(exo.trackSelectionParameters, player.captions, slot.captionChoice),
+        videoAudioLanguages(VideoAudioChoice.remembered(), player.audioLanguage),
+      )
       exo.prepare()
     }
   }
@@ -797,8 +803,50 @@ internal fun captionParameters(
 /** A rendition of the playing source (an HLS playlist's video track): its picture's height, its bitrate, and where media3 has it. */
 internal data class VideoLevel(val height: Int, val bitrate: Int, val group: androidx.media3.common.TrackGroup, val track: Int)
 
-/** An audio track of the source (a media3 audio group): its name and its group. */
-internal data class VideoAudio(val label: String, val group: androidx.media3.common.TrackGroup)
+/** An audio track of the source (a media3 audio group): its name, its language tag (BCP 47, or none), whether it is the one heard, and its group. */
+internal data class VideoAudio(
+  val label: String,
+  val language: String?,
+  val selected: Boolean,
+  val group: androidx.media3.common.TrackGroup,
+)
+
+/**
+ * The languages a stream's audio is chosen by, most wanted first: the reader's remembered choice (kept by language on this device), then the
+ * app's ([VideoPlayer.audioLanguage]). media3 takes the first of them the stream has (a full tag before a primary subtag, any case) and,
+ * with none, the playlist's default rendition: the DOM's `pickAudio`.
+ */
+internal fun videoAudioLanguages(remembered: String?, app: String?): List<String> =
+  listOfNotNull(remembered, app?.trim()).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+
+/** [params] with the audio languages [languages] preferred; untouched with none (a stream with one audio track plays as it did). */
+internal fun audioParameters(
+  params: androidx.media3.common.TrackSelectionParameters,
+  languages: List<String>,
+): androidx.media3.common.TrackSelectionParameters =
+  if (languages.isEmpty()) params else params.buildUpon().setPreferredAudioLanguages(*languages.toTypedArray()).build()
+
+/**
+ * The reader's audio language, kept on this device by language (never by position: the next stream lists its own renditions), in the app's
+ * preferences as the app's sound is ([BloomAudio]). Read as a source loads, written as the reader picks a rendition in the Audio menu.
+ */
+internal object VideoAudioChoice {
+  private const val STORE = "bloom.video"
+  private const val KEY = "audioLanguage"
+
+  private fun prefs() = runCatching {
+    so.oxy.bloom.std.BloomPlatform.context.getSharedPreferences(STORE, android.content.Context.MODE_PRIVATE)
+  }.getOrNull()
+
+  /** The language the reader chose last, or none. */
+  fun remembered(): String? = runCatching { prefs()?.getString(KEY, null)?.takeIf { it.isNotBlank() } }.getOrNull()
+
+  /** Keeps [language] as the reader's choice; a rendition with no language keeps nothing (there is nothing to find it by). */
+  fun remember(language: String?) {
+    if (language.isNullOrBlank()) return
+    runCatching { prefs()?.edit()?.putString(KEY, language)?.apply() }
+  }
+}
 
 /** What a view last applied to its decoder: playing or not, muted, looping, the speed and the volume. */
 internal data class VideoApplied(val play: Boolean, val muted: Boolean, val loops: Boolean, val rate: Float, val volume: Float)
@@ -894,10 +942,11 @@ internal class VideoSlot(val player: VideoPlayer) {
     }
   }
 
-  /** Plays audio track [index] of [audios] from now on: a track override on the decoder. */
+  /** Plays audio track [index] of [audios] from now on, its language kept on this device: a track override on the decoder. */
   fun chooseAudio(index: Int) {
     val audio = audios.getOrNull(index) ?: return
     audioChoice = index
+    VideoAudioChoice.remember(audio.language)
     decoder?.run { exo ->
       exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
         .setOverrideForType(androidx.media3.common.TrackSelectionOverride(audio.group, 0))
@@ -930,12 +979,15 @@ internal class VideoSlot(val player: VideoPlayer) {
         if (group.type != C.TRACK_TYPE_AUDIO || group.length == 0 || !group.isTrackSupported(0)) continue
         val format = group.getTrackFormat(0)
         val name = format.label ?: format.language?.let { java.util.Locale.forLanguageTag(it).getDisplayName(java.util.Locale.getDefault()) }
-        sounds.add(VideoAudio(name?.takeIf { it.isNotBlank() } ?: "${sounds.size + 1}", group.mediaTrackGroup))
+        val language = format.language?.takeIf { it.isNotBlank() && it != C.LANGUAGE_UNDETERMINED }
+        sounds.add(VideoAudio(name?.takeIf { it.isNotBlank() } ?: "${sounds.size + 1}", language, group.isSelected, group.mediaTrackGroup))
       }
       VideoPool.main.post {
         if (listener === me) {
           levels = found
           audios = sounds
+          // The rendition heard is the menu's choice, whoever made it (the reader, the remembered language, the stream's default).
+          sounds.indexOfFirst { it.selected }.takeIf { it >= 0 }?.let { audioChoice = it }
         }
       }
     }
@@ -1205,6 +1257,8 @@ fun Video(
   // `.hoverPreview(delay)`: a card's preview while a pointer rests on it, the web's (`video-preview.ts`). Kept: a phone has no pointer to
   // rest, and a TV's `MediaCard` previews on its focus.
   @Suppress("UNUSED_PARAMETER") hoverPreview: Number? = null,
+  // `.audioLanguage(tag)`: the language the reader hears by default on a stream with more than one audio rendition (BCP 47).
+  audioLanguage: String? = null,
 ) {
   val context = LocalContext.current
   // The queue's previous and next as a vertical pager (`docs/tv.mdx` §4): the way the last one asked went (-1 up to the previous, 1 down to
@@ -1266,6 +1320,8 @@ fun Video(
   // `.captions([…])` and `.nowPlaying(…)`: given to the next source loaded.
   player.captions = captions.orEmpty()
   player.nowPlaying = nowPlaying
+  // `.audioLanguage(tag)`: the next source loaded plays this language when it has it and the reader chose none ([audioParameters]).
+  player.audioLanguage = audioLanguage
   // The language of the captions the reader turned on in this view: the next video drawn here (autoplay, a suggestion) shows its track of
   // that language, as YouTube keeps captions on from one video to the next. With `.onCaption`, the app draws the captions: the track of
   // that language (else the reader's, else the first) is chosen, and the words of its cue are handed over as they change.
@@ -1481,6 +1537,7 @@ fun Video(
   skipRanges: List<VideoSkipRange>? = null,
   playerAuthorCard: (@Composable () -> Unit)? = null,
   hoverPreview: Number? = null,
+  audioLanguage: String? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   // Its own player: paused with the view, and while another screen or tab covers it.
@@ -1494,5 +1551,6 @@ fun Video(
     skipRanges = skipRanges,
     playerAuthorCard = playerAuthorCard,
     hoverPreview = hoverPreview,
+    audioLanguage = audioLanguage,
   )
 }

@@ -50,9 +50,11 @@ import {
   attachHls,
   type HlsSession,
   isHlsUrl,
+  needsHlsForAudio,
   playsHlsNatively,
   type VideoLevel,
 } from './video-hls';
+import { type AudioSource, nativeAudio, type VideoAudio } from './video-audio';
 import { hoverPreview } from './video-preview';
 import {
   type AutoplayBinding,
@@ -78,6 +80,8 @@ interface PooledPlayer {
   readonly element: HTMLVideoElement;
   /** The playlist's renditions when hls.js plays it (none where the browser plays the playlist or the file itself). */
   readonly hls: HlsSession | null;
+  /** The playlist's audio renditions, where hls.js or the browser (Safari's `audioTracks`) lists them; none for a file. */
+  readonly audio: AudioSource | null;
   play(): Promise<void> | void;
   pause(): void;
   release(): void;
@@ -91,6 +95,10 @@ interface PooledPlayer {
 interface PlayerHooks {
   fail(): void;
   levels(): void;
+  /** Its audio renditions or the one heard changed (the Audio menu). */
+  audio(): void;
+  /** The language the app says the reader hears by default (`.audioLanguage`). */
+  audioLanguage(): string | null;
 }
 
 /** A caption track of a video (`VideoCaption(url:lang:label:)`, `.captions([…])`): its WebVTT file, its language and its name. */
@@ -244,11 +252,46 @@ function domPlayer(url: string, start: number, hooks: PlayerHooks, lightest = fa
   element.addEventListener('error', fail);
   // Where to go once the length is known (a position set before it, or the start).
   let pending: number | null = start > 0 ? start : null;
-  const hls =
-    isHlsUrl(url) && !playsHlsNatively(element)
-      ? attachHls(element, url, start, { fail, levels: hooks.levels }, lightest)
-      : null;
+  const isHls = isHlsUrl(url);
+  const withHls = (from: number): HlsSession =>
+    attachHls(
+      element,
+      url,
+      from,
+      {
+        fail,
+        levels: hooks.levels,
+        audio: hooks.audio,
+        audioLanguage: hooks.audioLanguage,
+      },
+      lightest,
+    );
+  const native = isHls && playsHlsNatively(element);
+  let hls: HlsSession | null = isHls && !native ? withHls(start) : null;
   if (!hls) element.src = url;
+  // A playlist the browser plays itself lists its audio on the element (Safari); hls.js lists the one it plays.
+  let audio: AudioSource | null = hls
+    ? hls.audio
+    : isHls
+      ? nativeAudio(element, hooks.audio, hooks.audioLanguage)
+      : null;
+  // A browser that plays HLS itself but lists no audio tracks to choose from (Chrome's own player) plays a playlist with two or more audio
+  // renditions through hls.js instead, from where it is: one with a single audio track, or a card's preview, stays with the browser.
+  let released = false;
+  if (native && !audio && !lightest) {
+    void needsHlsForAudio(url).then((yes) => {
+      if (!yes || released || failed || hls) return;
+      const at = element.currentTime > 0 ? element.currentTime : (pending ?? start);
+      const wasPlaying = !element.paused;
+      element.removeAttribute('src');
+      element.load();
+      hls = withHls(at);
+      audio = hls.audio;
+      hooks.levels();
+      hooks.audio();
+      if (wasPlaying) void hls.attached.then(() => (failed ? undefined : element.play()));
+    });
+  }
   const known = () => {
     if (pending === null) return;
     const to = pending;
@@ -289,7 +332,12 @@ function domPlayer(url: string, start: number, hooks: PlayerHooks, lightest = fa
       return Number.isFinite(element.duration) ? element.duration : 0;
     },
     element,
-    hls,
+    get hls() {
+      return hls;
+    },
+    get audio() {
+      return audio;
+    },
     // hls.js gives the element its media source once it is loaded: an element with none refuses to play, so it plays after that.
     play() {
       if (hls && !element.currentSrc && !element.getAttribute('src'))
@@ -299,11 +347,13 @@ function domPlayer(url: string, start: number, hooks: PlayerHooks, lightest = fa
     pause: () => element.pause(),
     // Its source let go, the element goes back to the spares as a new one is: no listener, track, attribute or setting of this player's left.
     release() {
+      released = true;
       element.removeEventListener('error', fail);
       element.removeEventListener('loadedmetadata', known);
       if (paint !== null) element.cancelVideoFrameCallback?.(paint);
       painted.delete(element);
       hls?.destroy();
+      audio?.destroy();
       element.removeAttribute('src');
       element.load();
       if (spare.length >= VIDEO_PAGER_DECODERS) return;
@@ -343,6 +393,8 @@ interface Lease {
   readonly autoplayers: Set<() => boolean>;
   /** The original file behind a playlist (`.fallback(…)`), played once the playlist fails. */
   fallback: string | null;
+  /** The language the app says the reader hears by default (`.audioLanguage(…)`): read as the playlist's audio renditions are known. */
+  audioLanguage: string | null;
   /** Whether it plays the fallback now (its playlist failed). */
   failedOver: boolean;
   /** Whether it was asked to play (and not paused since): what a fallback resumes. */
@@ -468,6 +520,7 @@ export function videoAttach(model: VideoModel, url?: string): void {
     levelViews: new Set(),
     autoplayers: new Set(),
     fallback: null,
+    audioLanguage: null,
     failedOver: false,
     wantsPlay: false,
     warm: 0,
@@ -550,6 +603,26 @@ export function videoQuality(model: VideoModel): VideoQuality | null {
 /** Plays rendition `index` of the model's playlist from now on (-1: Auto). */
 export function videoChooseQuality(model: VideoModel, index: number): void {
   leases.get(model)?.player?.hls?.choose(index);
+}
+
+/**
+ * `.audioLanguage(tag)`: the language the reader hears by default on the model's playlist, when it has more than one audio rendition and the
+ * reader chose none before (`pickAudio`). Read as the renditions are known, so it counts from the next source loaded on.
+ */
+export function videoAudioLanguage(model: VideoModel, language: string | null | undefined): void {
+  leaseOf(model).audioLanguage = language?.trim() || null;
+}
+
+/** The audio renditions of the model's playlist and the one heard, where there are two or more (null otherwise, or before they are read). */
+export function videoAudio(model: VideoModel): VideoAudio | null {
+  const source = leases.get(model)?.player?.audio;
+  const tracks = source?.tracks() ?? [];
+  return source && tracks.length >= 2 ? { tracks, current: source.current() } : null;
+}
+
+/** Plays audio rendition `index` of the model's playlist from now on, keeping the position, and remembers its language on this device. */
+export function videoChooseAudio(model: VideoModel, index: number): void {
+  leases.get(model)?.player?.audio?.choose(index);
 }
 
 function leaseOf(model: VideoModel): Lease {
@@ -649,6 +722,11 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
       levels: () => {
         for (const view of [...lease.levelViews]) view();
       },
+      // The audio menu is drawn with the quality's: the same views follow both.
+      audio: () => {
+        for (const view of [...lease.levelViews]) view();
+      },
+      audioLanguage: () => lease.audioLanguage,
     },
     lease.lightest,
   );
@@ -1040,6 +1118,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let ended = false;
   let autoplayNext: AutoplayBinding | null | undefined;
   let fallback: string | null = null;
+  // `.audioLanguage(tag)`: the language heard by default on a playlist with several audio renditions.
+  let audioLanguage: string | null = null;
   // Whether a paging list holds this page near its front (`$warm`).
   let near = false;
   // `.hoverPreview(delay)`: a card's preview (`video-preview.ts`), and what lets its pointer go.
@@ -1291,6 +1371,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     ended: () => ended,
     quality: () => videoQuality(model),
     chooseQuality: (index) => videoChooseQuality(model, index),
+    audio: () => videoAudio(model),
+    chooseAudio: (index) => videoChooseAudio(model, index),
     loops: () => model.loops,
     setLoops: (on) => model.$set('loops', on),
   };
@@ -1324,6 +1406,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       model = next;
       videoAttach(next);
       videoFallback(next, fallback);
+      if (audioLanguage) videoAudioLanguage(next, audioLanguage);
       if (startAt > 0 && next.currentTime === 0 && !next.isPlaying) videoSeek(next, startAt);
       if (muted !== undefined && next.isMuted !== muted) next.$set('isMuted', muted);
       if (loops !== undefined && next.loops !== loops) next.$set('loops', loops);
@@ -1591,6 +1674,12 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       bind(v, (u) => {
         fallback = urlText(u) ?? null;
         videoFallback(model, fallback);
+      }),
+    // `.audioLanguage(tag)`: the language the reader hears by default on a playlist with more than one audio rendition (`video-audio.ts`).
+    audioLanguage: (v: Value<string | null | undefined>) =>
+      bind(v, (language) => {
+        audioLanguage = language?.trim() || null;
+        videoAudioLanguage(model, audioLanguage);
       }),
     labels: (v: Value<VideoLabels | null | undefined>) =>
       bind(v, (l) => {

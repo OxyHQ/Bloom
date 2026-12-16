@@ -3,7 +3,8 @@
 // (`VideoControls.kt`) draw, on Bloom's toolbar islands of glass: at the foot the progress bar (a segment per chapter, the played
 // part in the tint, the buffered part lighter, the knob at the playhead) over a row of islands: play / pause and the speaker, each
 // round, the time, the chapter pill when the media has chapters, and one group with the autoplay switch (`.autoplayNext`),
-// settings (the speed, and what a phone's toolbar left out; a "4K" / "HD" badge from the picture's height), AirPlay, picture in
+// settings (the speed, the audio language where the stream has two or more audio renditions, and what a phone's toolbar left out; a "4K" /
+// "HD" badge from the picture's height), AirPlay, picture in
 // picture and full screen. A player under 600 wide draws fewer (`videoPlayerItems`). The controls show while it is paused and hide
 // 3 s after it plays; a tap on the picture shows or hides them (it never plays or pauses: the play button does), a double tap on a
 // side third skips ten seconds. In the middle nothing stays but Bloom's spinner while it waits for data (after 400 ms, so a quick load
@@ -64,6 +65,11 @@ public final class VideoPlayer {
   @ObservationIgnored var failedOver = false
   /// What it plays: its URL, or its fallback once the URL failed.
   var source: String { failedOver ? (fallback ?? url.absoluteString) : url.absoluteString }
+  /// The language the app says the reader hears by default (`.audioLanguage(…)`), read as the stream's audio renditions become known.
+  @ObservationIgnored var audioLanguage: String? = nil
+  /// The stream's audio renditions, where it has two or more (an `EXT-X-MEDIA:TYPE=AUDIO` each), and the one heard: the settings' Audio menu.
+  var audios: [VideoAudioOption] = []
+  var audioChoice: Int = -1
   @ObservationIgnored lazy var engine = VideoEngine(player: self)
   /// Whether it was ever asked to play: a kept player paused since (in the dock) stays paused as its page shows it again.
   @ObservationIgnored var played = false
@@ -129,6 +135,9 @@ public final class VideoPlayer {
     currentTime = max(0, seconds)
     engine.seek(currentTime)
   }
+
+  /// Plays audio rendition `index` of `audios` from now on, the position kept, and keeps its language on this device.
+  func chooseAudio(_ index: Int) { engine.chooseAudio(index) }
 
   /// Loads the source again from where it was (a retry after it failed).
   func reload() {
@@ -261,6 +270,8 @@ final class VideoEngine {
   private var sessionObserver: NSObjectProtocol?
   private var timeObserver: Any?
   private var keyValue: [NSKeyValueObservation] = []
+  /// The playing item's audio renditions, as AVFoundation lists them (`player.audios` are theirs, in order).
+  private var audioGroup: AVMediaSelectionGroup?
 
   init(player: VideoPlayer) { self.player = player }
 
@@ -290,7 +301,38 @@ final class VideoEngine {
     if let item = av.currentItem { observeItem(item) }
   }
 
+  /// The audio renditions of `item` once its playlist is read: with two or more the player lists them (the settings' Audio menu) and the
+  /// one to hear first is selected before any audio plays (`videoPickAudio`: the reader's language, else `.audioLanguage`, else the
+  /// playlist's default); one rendition, or none, leaves the item exactly as it was.
+  private func loadAudio(_ item: AVPlayerItem) {
+    Task { @MainActor [weak self] in
+      guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else { return }
+      guard let self, self.av?.currentItem === item else { return }
+      let options = group.options
+      guard options.count >= 2 else { return }
+      let tracks = options.map {
+        VideoAudioOption(name: $0.displayName, language: $0.extendedLanguageTag ?? $0.locale?.identifier ?? "")
+      }
+      let first = videoPickAudio(tracks, remembered: VideoAudioChoice.remembered(), preferred: self.player.audioLanguage)
+      if first >= 0 { item.select(options[first], in: group) }
+      let heard = item.currentMediaSelection.selectedMediaOption(in: group)
+      self.audioGroup = group
+      self.player.audios = tracks
+      self.player.audioChoice = heard.flatMap { options.firstIndex(of: $0) } ?? max(first, 0)
+    }
+  }
+
+  func chooseAudio(_ index: Int) {
+    guard let item = av?.currentItem, let group = audioGroup, group.options.indices.contains(index),
+      player.audios.indices.contains(index)
+    else { return }
+    item.select(group.options[index], in: group)
+    player.audioChoice = index
+    VideoAudioChoice.remember(player.audios[index].language)
+  }
+
   private func observeItem(_ item: AVPlayerItem) {
+    loadAudio(item)
     keyValue.append(item.observe(\.status, options: [.new]) { [weak self] item, _ in
       let failed = item.status == .failed
       let size = item.presentationSize
@@ -363,6 +405,9 @@ final class VideoEngine {
     guard let av, let url = URL(string: player.source) else { return }
     let at = player.currentTime
     let item = AVPlayerItem(url: url)
+    audioGroup = nil
+    player.audios = []
+    player.audioChoice = -1
     av.replaceCurrentItem(with: item)
     observeItem(item)
     av.seek(to: CMTime(seconds: at, preferredTimescale: 600))
@@ -378,6 +423,7 @@ final class VideoEngine {
   func seek(_ seconds: Double) {}
   func muted(_ muted: Bool) {}
   func rate(_ rate: Float, playing: Bool) {}
+  func chooseAudio(_ index: Int) {}
   func reload() {}
 }
 #endif
@@ -664,6 +710,63 @@ func videoBarSegments(_ chapters: [PlacedVideoChapter], seconds: Double, buffere
   }
 }
 
+/// An audio rendition of a stream (an `EXT-X-MEDIA:TYPE=AUDIO`): the name its playlist gives it and its language tag (BCP 47, or empty).
+struct VideoAudioOption: Equatable, Sendable {
+  let name: String
+  let language: String
+}
+
+/// The menu's row for a rendition: its name, else its language, else its place ("Audio 2"); the DOM's `audioName`.
+func videoAudioName(_ option: VideoAudioOption, index: Int, word: String) -> String {
+  let name = option.name.trimmingCharacters(in: .whitespaces)
+  if !name.isEmpty { return name }
+  let language = option.language.trimmingCharacters(in: .whitespaces)
+  return language.isEmpty ? "\(word) \(index + 1)" : language
+}
+
+private func videoNormalLanguage(_ tag: String?) -> String {
+  (tag ?? "").trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "_", with: "-").lowercased()
+}
+
+private func videoPrimaryLanguage(_ tag: String) -> String {
+  String(tag.split(separator: "-", omittingEmptySubsequences: false).first ?? "")
+}
+
+/// The index of the rendition `wanted` names: its full tag, else the primary subtag (the rendition "en" first, then any "en-…"), in any
+/// case; -1 for none. The DOM's `matchAudio` (`video-audio.ts`).
+func videoAudioMatch(_ tracks: [VideoAudioOption], _ wanted: String?) -> Int {
+  let want = videoNormalLanguage(wanted)
+  if want.isEmpty { return -1 }
+  let tags = tracks.map { videoNormalLanguage($0.language) }
+  if let full = tags.firstIndex(of: want) { return full }
+  let primary = videoPrimaryLanguage(want)
+  if let bare = tags.firstIndex(of: primary) { return bare }
+  return tags.firstIndex { videoPrimaryLanguage($0) == primary } ?? -1
+}
+
+/// The rendition to start with: the reader's remembered language, else `preferred` (`.audioLanguage`); -1 leaves the playlist's own
+/// default as it is. The DOM's `pickAudio`.
+func videoPickAudio(_ tracks: [VideoAudioOption], remembered: String?, preferred: String?) -> Int {
+  let own = videoAudioMatch(tracks, remembered)
+  return own >= 0 ? own : videoAudioMatch(tracks, preferred)
+}
+
+/// The reader's audio language, kept on this device by language (never by position: the next stream lists its own renditions).
+enum VideoAudioChoice {
+  static let key = "bloom.video.audioLanguage"
+
+  static func remembered() -> String? {
+    let saved = UserDefaults.standard.string(forKey: key)
+    return saved?.trimmingCharacters(in: .whitespaces).isEmpty == false ? saved : nil
+  }
+
+  /// A rendition with no language keeps nothing: there is nothing to find it by.
+  static func remember(_ language: String) {
+    if language.trimmingCharacters(in: .whitespaces).isEmpty { return }
+    UserDefaults.standard.set(language, forKey: key)
+  }
+}
+
 /// The badge on the settings button for a picture `height` lines tall: `4K`, `HD` or none.
 func videoQualityBadge(_ height: Double) -> String? {
   if height >= 2160 { return "4K" }
@@ -767,6 +870,7 @@ public struct Video: View {
   var nextVideo: VideoUpNext? = nil
   var goNext: (() -> Void)? = nil
   var fallbackURL: String? = nil
+  var audioTag: String? = nil
   var captionList: [VideoCaption] = []
   var start: Double? = nil
   var now: VideoNowPlaying? = nil
@@ -824,7 +928,9 @@ public struct Video: View {
         player.fallback = fallbackURL
         player.failedOver = false
       }
+      player.audioLanguage = audioTag
     }
+    .onChange(of: audioTag) { _, tag in player.audioLanguage = tag }
     .onChange(of: isMuted) { _, on in if let on { player.isMuted = on } }
     .onChange(of: start) { _, t in if let t, t > 0 { player.seek(to: t) } }
     // Another address (the next video): a player of its own in the same view, so its full screen and controls stay; an autoplaying
@@ -852,6 +958,9 @@ public struct Video: View {
   public func poster(_ url: BloomURL?) -> Video { var v = self; v.posterURL = url; return v }
   /// The original file behind an HLS playlist, played from where it was if the playlist fails.
   public func fallback(_ url: String?) -> Video { var v = self; v.fallbackURL = url; return v }
+  /// The language the reader hears by default on a stream with more than one audio rendition (BCP 47): the one they chose last on this
+  /// device if the stream has it, else the rendition of this language (its full tag, then its primary subtag), else the stream's default.
+  public func audioLanguage(_ language: String?) -> Video { var v = self; v.audioTag = language; return v }
   /// Its side-loaded caption tracks (the DOM and Android draw them; iOS keeps them, see `VideoCaption`).
   public func captions(_ captions: [VideoCaption]) -> Video { var v = self; v.captionList = captions; return v }
   /// Where it starts, in seconds (a link to 1:23); a new value moves it there.
@@ -1308,6 +1417,21 @@ private struct VideoControlsLayer: View {
       }
       if extras.contains(.pictureInPicture), let pip {
         SwiftUI.Button(words.pictureInPicture, action: pip)
+      }
+      // The audio: a row per rendition of the stream (its own name, else its language), once there are two or more.
+      if player.audios.count >= 2 {
+        let heard = player.audios.indices.contains(player.audioChoice) ? player.audioChoice : 0
+        SwiftUI.Menu("\(words.audio) · \(videoAudioName(player.audios[heard], index: heard, word: words.audio))") {
+          ForEach(player.audios.indices, id: \.self) { i in
+            SwiftUI.Button {
+              player.chooseAudio(i)
+              touched += 1
+            } label: {
+              let name = videoAudioName(player.audios[i], index: i, word: words.audio)
+              SwiftUI.Text(i == heard ? "\(name) ✓" : name)
+            }
+          }
+        }
       }
       SwiftUI.Menu("\(words.playbackSpeed) · \(formatVideoRate(player.rate))") {
         ForEach(videoPlaybackRates, id: \.self) { r in

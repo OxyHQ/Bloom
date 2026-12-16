@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (788). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (789). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -5704,6 +5704,15 @@ Where a video starts, in seconds (`Video(url: u).startAt(83)`: a link to 1:23): 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.startAt(_ value: Double)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `audioLanguage`
+
+The language a video's reader hears by default (a BCP 47 tag; an app passes its UI language: `Video(url: u).audioLanguage("es")`), for an HLS stream with more than one audio rendition (`EXT-X-MEDIA:TYPE=AUDIO`). The stream plays the language the reader chose last on this device if it still has it (the controls' settings menu, Audio, remembers the choice by language, never by position), else the rendition whose language matches this one (its full tag first, then its primary subtag, in any case: `pt-BR` finds `pt`, `en` finds `en-GB`), else the stream's own default rendition. A stream with one audio track is played as it is. Read as the stream's audio renditions become known, so a new value counts from the next video loaded; it never overrides what the reader chose.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.audioLanguage(_ language: String?)`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
 ### `nowPlaying`

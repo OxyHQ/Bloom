@@ -653,6 +653,7 @@
   "onAutoplayNext": ["action: () -> Void"],
   "captions": ["value: [VideoCaption]"],
   "startAt": ["value: Double"],
+  "audioLanguage": ["language: String?"],
   "nowPlaying": ["value: VideoNowPlaying?"],
   "onCaption": ["value: (String) -> Void"],
   "endScreen": ["value: [VideoUpNext]"],
