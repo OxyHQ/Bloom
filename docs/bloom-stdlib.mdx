@@ -1447,15 +1447,19 @@ Bytes kept secret on the device, under one name: wrapped by a key the platform's
 
 ## Notifications
 
-Bloom (app): push notifications. The device's push token, which the app's server sends its notifications to, each new
-token the platform hands out, the payload of a notification the person taps, and the number on the app's icon.
+Bloom (app): push notifications. The device's push address, which the app's server sends its notifications to, each new
+address the platform hands out, the payload of a notification the person taps, and the number on the app's icon.
 
 ```swift
 if await Permissions.request(.notifications) == .granted, let token = await Notifications.pushToken() {
-  try await api.register(token.value, service: token.service.rawValue)
+  switch token.address {
+  case .fcm(let token): try await api.registerDevice(token, service: "fcm")
+  case .apns(let token): try await api.registerDevice(token, service: "apns")
+  case .webPush(let subscription): try await api.registerBrowser(subscription.endpoint, p256dh: subscription.p256dh, auth: subscription.auth)
+  }
 }
 let stopTokens = Notifications.onPushTokenChange { token in register(token) }
-let stopOpens = Notifications.onOpen { data in open(data["url"]) }
+let stopOpens = Notifications.onOpen { data in open(data["path"]) }
 
 ```
 
@@ -1474,10 +1478,17 @@ app that uses this module declares by itself on Android.
   `onOpen`, the one that started the app too: an open that arrives before anything observes waits for the first observer.
   Android has no number on an app's icon: the launcher draws a dot while a notification is in the shade, so `setBadge` does
   nothing there.
-- **Web**: no push yet (it needs a service worker and Web Push): `pushToken()` is `none` and `onOpen` never calls. `setBadge`
-  is the Badging API (`navigator.setAppBadge`), where the browser has it: an installed web app's icon.
+- **Web**: Web Push, once `bloom.json`'s `config` names the server's VAPID public key (`"vapidPublicKey": "BN…"`, one per build
+  or the same in both): the web build then writes a service worker (`sw.js` at the app's base) and the page registers it,
+  replacing any earlier worker of that scope and deleting its caches (the worker keeps none and answers no request). The
+  address is the browser's subscription (`.webPush`), made with that key once the person allowed notifications; `pushToken()`
+  never asks, and is `none` without the key, without service workers or the Push API (Safari on iOS has them only for a web
+  app added to the home screen), or when the browser refuses. The worker shows each push: a payload's `notification.title` and
+  `body` with its `data` (FCM's shape), or a flat `{ "title", "body", … }` whose other keys are the data. A tap brings the
+  app's window to the front, or opens one, at the data's `path` (a path of the app, `/c/42`), and hands the data to `onOpen`.
+  `setBadge` is the Badging API (`navigator.setAppBadge`), where the browser has it: an installed web app's icon.
 - **iOS**: APNs comes later (iOS is paused): no token, no opens, no badge.
-- **Tests** (`bloom test`): the web's answers, with no badge.
+- **Tests** (`bloom test`): no service worker: no token, no opens, no badge.
 
 ### `enum PushService: String`
 
@@ -1487,18 +1498,35 @@ Who delivers a device's pushes, as a server that sends them names it.
 - `case apns`: Apple's Push Notification service (iOS).
 - `case webpush`: The web's Push API.
 
+### `struct WebPushSubscription: Equatable`
+
+A browser's Web Push subscription: where a server posts its pushes and the keys it encrypts them with (RFC 8291).
+
+- `let endpoint: String`: The push service's address for this browser.
+- `let p256dh: String`: The browser's public key (P-256, base64url).
+- `let auth: String`: The authentication secret (base64url).
+
+### `enum PushAddress: Equatable`
+
+What a server sends a device's pushes to, by who delivers them.
+
+- `case fcm(token: String)`: A Firebase Cloud Messaging registration token (Android).
+- `case apns(token: String)`: An APNs device token (iOS).
+- `case webPush(WebPushSubscription)`: A Web Push subscription (the web).
+
 ### `struct PushToken: Equatable`
 
 The address a server sends this device's pushes to.
 
-- `let value: String`: The token itself, opaque.
+- `let value: String`: Deprecated: read `address`. The token as one string, opaque: FCM's or APNs' token, or the Web Push subscription as JSON (`{"endpoint":…,"keys":{"p256dh":…,"auth":…}}`).
 - `let service: PushService`: Who it is a token of.
+- `var address: PushAddress`: The token by who delivers it: FCM's or APNs' token, or the browser's Web Push subscription.
 
 ### `struct Notifications`
 
 The device's push notifications.
 
-- `static func pushToken() async -> PushToken?`: The device's push token now, or `none` where there is none: a platform without push (the web, iOS for now), an app built without a Firebase config for its id, a device without Play services, or no network to get one.
+- `static func pushToken() async -> PushToken?`: The device's push token now, or `none` where there is none: a platform without push (iOS for now), an app built without a Firebase config for its id or a web app without a VAPID key, a device without Play services, a browser without Web Push or a person who has not allowed notifications there, or no network to get one.
 - `static func onPushTokenChange(_ action: (PushToken) -> Void) -> () -> Void`: Calls `action` with each new token the platform hands out from now on (the old one stops working): the server is told again. Returns the call that stops it.
 - `static func onOpen(_ action: ([String: String]) -> Void) -> () -> Void`: Calls `action` with the data of each notification the person taps (the strings its server put in it), the one that started the app included: one tapped before anything observed is handed to the first observer. Returns the call that stops it.
 - `static func setBadge(_ count: Int) async`: Puts `count` on the app's icon (0 takes it off), where the platform draws one: an installed web app. Nothing elsewhere.

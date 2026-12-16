@@ -17,8 +17,11 @@
 //! - **`public/`**, copied into the build as it is: `robots.txt`, `.well-known/…`, a `sw.js` the
 //!   app asks for. A file there wins over a generated one of the same name, and may not take the
 //!   name of one the build writes for the page (`index.html`, `bloom.css`, `entry.js`…).
-//!
-//! No service worker is written: one is the app's own `public/sw.js`, and nothing here registers it.
+//! - **`sw.js`**, Bloom's service worker (`dom/service-worker.js`), only for an app whose `config`
+//!   names a Web Push key (`vapidPublicKey`, [`web_push_key`]): it shows the app's pushes, opens
+//!   the app at a tapped one's path, and replaces any earlier worker of the scope, deleting its
+//!   caches. It keeps none and answers no request. The runtime registers it (`service-worker.ts`);
+//!   a `public/sw.js` beside it is an error. Without the key no worker is written or registered.
 
 use std::path::Path;
 
@@ -60,6 +63,8 @@ pub struct Site {
     /// The route a share opens (`App(shareTarget:)`): the manifest's `share_target`, which an installed web app is offered for in
     /// the system's share menu (the title, text and link it carries, as the route's query).
     pub share_path: Option<String>,
+    /// The VAPID public key of Web Push (`config.vapidPublicKey`, [`web_push_key`]): the build writes Bloom's service worker.
+    pub web_push: Option<String>,
     /// The files the icons are written from.
     source: IconSource,
 }
@@ -125,6 +130,42 @@ const TOUCH_FILE: &str = "apple-touch-icon.png";
 /// The names the build writes for the page itself: a file of `public/` may not take one.
 pub const RESERVED: &[&str] = &["index.html", "bloom.css", "entry.js", "bundle.ts"];
 
+/// Bloom's service worker, its settings written into the line marked `bloom:settings`.
+const SERVICE_WORKER: &str = include_str!("dom/service-worker.js");
+const SERVICE_WORKER_SETTINGS: &str = "const SETTINGS = { name: '', icon: null, key: '' }; // bloom:settings";
+/// Its file, at the app's base.
+pub const SERVICE_WORKER_FILE: &str = "sw.js";
+/// The configuration key that names the app's VAPID public key.
+pub const WEB_PUSH_KEY: &str = "vapidPublicKey";
+
+/// The app's VAPID public key for the build (`dev`: a debug build's value), when its `config` names one: a P-256 public key
+/// as Web Push servers give it, 65 bytes in base64url (87 characters).
+pub fn web_push_key(
+    config: Option<&[bloom_lang::build_config::Entry]>,
+    dev: bool,
+) -> Result<Option<String>, String> {
+    let Some(entry) = config.unwrap_or_default().iter().find(|e| e.key == WEB_PUSH_KEY) else {
+        return Ok(None);
+    };
+    let value = if dev { &entry.debug } else { &entry.release };
+    let bloom_lang::build_config::Value::Str(key) = value else {
+        return Err(format!(
+            "bloom.json's `config.{WEB_PUSH_KEY}` is the Web Push server's VAPID public key, a string"
+        ));
+    };
+    let key = key.trim();
+    if key.is_empty() {
+        return Ok(None);
+    }
+    if key.len() != 87 || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err(format!(
+            "bloom.json's `config.{WEB_PUSH_KEY}` is not a VAPID public key: the server's, 65 bytes in base64url (87 characters, \
+             `web-push generate-vapid-keys` prints one)"
+        ));
+    }
+    Ok(Some(key.to_string()))
+}
+
 /// The directories the build writes for the page itself.
 const RESERVED_DIRS: &[&str] = &["resources", "fonts"];
 
@@ -154,6 +195,7 @@ impl Site {
             favicon_ico: false,
             social: None,
             share_path: None,
+            web_push: None,
             source: IconSource::None,
         }
     }
@@ -364,6 +406,20 @@ impl Site {
         out
     }
 
+    /// Bloom's service worker with this app's name, icon and key, when the app has Web Push.
+    pub fn service_worker(&self) -> Option<String> {
+        let key = self.web_push.as_ref()?;
+        let icon =
+            self.card_icon().map_or(Value::Null, |icon| Value::String(format!("{}{}", self.base, icon.file)));
+        let settings =
+            json::object([("name", self.name.as_str().into()), ("icon", icon), ("key", key.as_str().into())]);
+        debug_assert!(SERVICE_WORKER.contains(SERVICE_WORKER_SETTINGS));
+        Some(
+            SERVICE_WORKER
+                .replace(SERVICE_WORKER_SETTINGS, &format!("const SETTINGS = {};", json::write(&settings))),
+        )
+    }
+
     /// `manifest.webmanifest`.
     pub fn manifest(&self) -> String {
         let text = |s: &str| Value::String(s.to_string());
@@ -414,6 +470,13 @@ impl Site {
     /// Writes `public/`, then the manifest, the icon files and the card's picture into `dist`, except
     /// a file `public/` already brought: the app's own file wins over a generated one.
     pub fn write(&self, root: &Path, dist: &Path) -> Result<(), String> {
+        let worker = self.service_worker();
+        if worker.is_some() && root.join("public").join(SERVICE_WORKER_FILE).is_file() {
+            return Err(format!(
+                "`public/{SERVICE_WORKER_FILE}`: the app has Web Push (`config.{WEB_PUSH_KEY}`), and the build writes Bloom's service \
+                 worker there, which replaces any earlier worker of the app's scope: delete `public/{SERVICE_WORKER_FILE}`"
+            ));
+        }
         copy_public(root, dist)?;
         let put = |name: &str, bytes: &[u8]| -> Result<(), String> {
             let to = dist.join(name);
@@ -426,6 +489,9 @@ impl Site {
             std::fs::write(&to, bytes).map_err(|e| format!("{}: {e}", to.display()))
         };
         put("manifest.webmanifest", self.manifest().as_bytes())?;
+        if let Some(worker) = &worker {
+            put(SERVICE_WORKER_FILE, worker.as_bytes())?;
+        }
         if let Some(social) = &self.social {
             put(&social.file, &social.bytes)?;
         }
@@ -1043,6 +1109,67 @@ mod tests {
         let error = copy_public(&root, &dist).unwrap_err();
         assert!(error.contains("index.html") && error.contains("the build writes"), "{error}");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    const VAPID: &str =
+        "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U";
+
+    fn config(json: &str) -> Vec<bloom_lang::build_config::Entry> {
+        let parsed = bloom_lang::jsonc::parse(json).unwrap();
+        let mut errors = Vec::new();
+        let entries = bloom_lang::build_config::read(&parsed, &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        entries
+    }
+
+    /// `config.vapidPublicKey` is the build's own value (a debug build's, a release build's); none without it or empty, and anything
+    /// that is not a VAPID public key is an error saying what one is.
+    #[test]
+    fn the_web_push_key_is_the_builds_value_of_vapid_public_key() {
+        let one = config(&format!("{{ \"vapidPublicKey\": \"{VAPID}\" }}"));
+        assert_eq!(web_push_key(Some(&one), true).unwrap().as_deref(), Some(VAPID));
+        assert_eq!(web_push_key(Some(&one), false).unwrap().as_deref(), Some(VAPID));
+        let release_only =
+            config(&format!("{{ \"vapidPublicKey\": {{ \"debug\": \"\", \"release\": \"{VAPID}\" }} }}"));
+        assert_eq!(web_push_key(Some(&release_only), true).unwrap(), None);
+        assert_eq!(web_push_key(Some(&release_only), false).unwrap().as_deref(), Some(VAPID));
+        assert_eq!(web_push_key(None, false).unwrap(), None);
+        assert_eq!(web_push_key(Some(&config("{ \"api\": \"x\" }")), false).unwrap(), None);
+        let short = web_push_key(Some(&config("{ \"vapidPublicKey\": \"BEl62\" }")), false).unwrap_err();
+        assert!(short.contains("not a VAPID public key"), "{short}");
+        assert!(
+            web_push_key(Some(&config("{ \"vapidPublicKey\": 3 }")), false).unwrap_err().contains("a string")
+        );
+    }
+
+    /// With Web Push the build writes Bloom's worker at the base with the app's name, icon and key; without it, none. An app's own
+    /// `public/sw.js` beside Bloom's is an error: the worker replaces every earlier one of the scope.
+    #[test]
+    fn a_web_push_app_gets_blooms_service_worker() {
+        let root = package("worker", &[("icon.png", png(512, [1, 2, 3]))]);
+        let dist = root.join("dist");
+        std::fs::create_dir_all(&dist).unwrap();
+        let mut site = Site::of(&root, "Gemies", &app("icon.png"), "/", "").unwrap();
+        site.write(&root, &dist).unwrap();
+        assert!(!dist.join(SERVICE_WORKER_FILE).exists());
+        site.web_push = Some(VAPID.into());
+        site.write(&root, &dist).unwrap();
+        let worker = std::fs::read_to_string(dist.join(SERVICE_WORKER_FILE)).unwrap();
+        assert!(
+            worker.contains(&format!("const SETTINGS = {{\"icon\":\"/icons/icon-512.png\",\"key\":\"{VAPID}\",\"name\":\"Gemies\"}};")),
+            "{worker}"
+        );
+        assert!(
+            !worker.contains(SERVICE_WORKER_SETTINGS) && !worker.contains("addEventListener('fetch'"),
+            "{worker}"
+        );
+        std::fs::create_dir_all(root.join("public")).unwrap();
+        std::fs::write(root.join("public/sw.js"), "// an old worker").unwrap();
+        let error = site.write(&root, &dist).unwrap_err();
+        assert!(error.contains("public/sw.js") && error.contains("vapidPublicKey"), "{error}");
+        site.web_push = None;
+        site.write(&root, &dist).unwrap();
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

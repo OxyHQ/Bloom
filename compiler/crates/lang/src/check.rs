@@ -5574,6 +5574,16 @@ impl<'o> Checker<'o> {
         }
         // A type's members read through it (`post.label`, `Badge.text()`) are called by their lowered names, whichever import names them.
         self.out.model_fns.extend(module.model_fns.iter().filter(|n| n.contains('$')).cloned());
+        // A type's deprecated stored properties (`PushToken$get$value`) come with the type.
+        for (key, availability) in &module.available {
+            if let Some((owner, member, false)) = crate::extensions::demangle(key)
+                && member.starts_with("get$")
+                && module.types.contains_key(owner)
+                && names.iter().any(|(name, _, _)| name.name == owner)
+            {
+                self.available.insert(key.clone(), availability.clone());
+            }
+        }
         for (name, local, spec_span) in names {
             if let Some(availability) = module.available.get(&name.name) {
                 self.available.insert(local.name.clone(), availability.clone());
@@ -5875,7 +5885,9 @@ impl<'o> Checker<'o> {
         }
     }
 
-    /// The `@available` of `file`'s declarations, by name (`report`: its errors are this file's).
+    /// The `@available` of `file`'s declarations, by name (`report`: its errors are this file's). A struct's stored property is
+    /// its getter's name (`PushToken$get$value`), as an extension's computed property is: a read of it is a use, except in the
+    /// struct's own body (a computed property that reads it in place of its callers).
     fn availabilities(&mut self, file: &File, report: bool) {
         for item in &file.items {
             match crate::available::of(&item.modifiers.attrs) {
@@ -5885,6 +5897,23 @@ impl<'o> Checker<'o> {
                 }
                 Some(Err(diagnostic)) if report => self.report(diagnostic),
                 _ => {}
+            }
+            let ItemKind::Struct(s) = &item.kind else { continue };
+            for member in s.surface.iter().flat_map(|body| &body.members) {
+                let TypeMemberKind::Stored { name, .. } = &member.kind else { continue };
+                if member.modifiers.is_static {
+                    continue;
+                }
+                match crate::available::of(&member.modifiers.attrs) {
+                    Some(Ok(availability)) => {
+                        let getter =
+                            crate::extensions::mangle(&s.name.name, &format!("get${}", name.name), false);
+                        self.available.insert(getter, Rc::new(availability));
+                        self.available_spans.push(item.span);
+                    }
+                    Some(Err(diagnostic)) if report => self.report(diagnostic),
+                    _ => {}
+                }
             }
         }
     }
@@ -12488,6 +12517,13 @@ impl<'o> Checker<'o> {
                     Some(f) => {
                         let ty = substitute(&f.ty, args);
                         self.out.fields.insert(expr.id, FieldRes::Field);
+                        if !self.available.is_empty() {
+                            let owner = self.out.defs[*def].name.clone();
+                            self.used(
+                                &crate::extensions::mangle(&owner, &format!("get${}", name.name), false),
+                                name.span,
+                            );
+                        }
                         ty
                     }
                     None => {

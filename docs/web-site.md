@@ -65,7 +65,7 @@ In this order: `description`, `theme-color` for each colour scheme (a `media` qu
 
 ## Installable?
 
-Chrome's install criteria for a web app are a manifest with `name` or `short_name`, `icons` of 192 and 512 pixels, `start_url` and a `display` of `standalone`, `fullscreen` or `minimal-ui` (and the page served over HTTPS). A service worker is **not** among them: since Chrome 108 on desktop and 112 on Android an app is installable without one, so the build writes none and the app's own `public/sw.js` is optional. `Page.getInstallabilityErrors` (Chrome DevTools Protocol) reports no errors for a built page; `crates/bloomc/scripts/web-identity-chrome.mjs` asserts it.
+Chrome's install criteria for a web app are a manifest with `name` or `short_name`, `icons` of 192 and 512 pixels, `start_url` and a `display` of `standalone`, `fullscreen` or `minimal-ui` (and the page served over HTTPS). A service worker is **not** among them: since Chrome 108 on desktop and 112 on Android an app is installable without one, so the build writes one only for Web Push (below). `Page.getInstallabilityErrors` (Chrome DevTools Protocol) reports no errors for a built page; `crates/bloomc/scripts/web-identity-chrome.mjs` asserts it.
 
 ## `bloom dev web`
 
@@ -75,9 +75,15 @@ The dev server serves the same files: the head, the manifest, the favicon set an
 
 A `public/` folder at the package's root is copied into the build as it is, folders included (`robots.txt`, `.well-known/assetlinks.json`, `sw.js`). A file of it wins over a generated one with the same name (a `public/manifest.webmanifest`, a `public/favicon.ico`). It may not hold a name the build writes for the page itself (`index.html`, `bloom.css`, `entry.js`, `resources/`, `fonts/`): that is an error naming the file.
 
-## Service worker: none, unless the app asks
+## Service worker: Bloom's, with Web Push only
 
-The build never writes or registers a service worker. An app that wants one puts `sw.js` in `public/` and registers it itself. The test server therefore answers `/sw.js` with a 404 when there is none.
+Without Web Push the build writes and registers no service worker (an app may still bring its own `public/sw.js` and register it itself), and the test server answers `/sw.js` with a 404.
+
+An app whose `bloom.json` names the Web Push server's VAPID public key in `config` (`"vapidPublicKey": "BN…"`, one per build or the same in both; a P-256 key in base64url, 87 characters) gets Bloom's worker: the build (and `bloom dev web`) writes `sw.js` at the base from `crates/bloomc/src/dom/service-worker.js` with the app's name, icon and key, puts the key and the worker's address in `__bloomApp.webPush`, and the entry registers it before the app mounts (`runtime/web/src/service-worker.ts`, scope the base, `updateViaCache: 'none'`). A `public/sw.js` beside it is an error.
+
+- It shows each push (`notification.title`/`body` and `data`, or a flat `{ title, body, … }`), opens or focuses the app at a tapped one's `data.path` and hands the data to `Notifications.onOpen`, and subscribes again when the browser replaces a subscription (`Notifications.onPushTokenChange`).
+- It replaces any earlier worker of the scope cleanly: it takes over at once (`skipWaiting`, `clients.claim`), deletes every cache of the origin, and reloads the pages an earlier worker held caches for. Served at the same `/sw.js` as an earlier app's worker, the browser's own update check installs it even on a visit the earlier worker answered.
+- It keeps no cache and answers no request (no `fetch` handler): no app shell is ever served from it, and there is no offline app-shell caching.
 
 ## The test server (`bloom run web`)
 

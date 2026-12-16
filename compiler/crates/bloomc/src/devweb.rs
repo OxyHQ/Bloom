@@ -666,13 +666,14 @@ fn build_site(package: &Package, options: &DevOptions, seen: &Stamps) -> Result<
         modules.insert(id, module);
     }
     // The whole stylesheet: a page in development may draw any node next.
-    let page = crate::site::Site::of(
+    let mut page = crate::site::Site::of(
         &package.root,
         &package.manifest.name,
         &package.manifest.app,
         &dom_options.base,
         bloom_lang::dom_runtime::stylesheet(),
     )?;
+    page.web_push = crate::site::web_push_key(package.manifest.config.as_deref(), dom_options.dev)?;
     let mut site = Site {
         package: package.clone(),
         options: dom_options,
