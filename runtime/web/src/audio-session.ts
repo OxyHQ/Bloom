@@ -187,9 +187,22 @@ export function claimAudio(owner: object, yieldTo: () => void): void {
   if (before && before.owner !== owner) before.yieldTo();
 }
 
-/** `owner` stopped (paused, muted, gone): it no longer holds the session. */
+/** `owner` stopped (paused, muted, gone): it no longer holds the session, and whoever waits for it free hears so (`whenAudioFree`). */
 export function releaseAudio(owner: object): void {
-  if (holder?.owner === owner) holder = null;
+  if (holder?.owner !== owner) return;
+  holder = null;
+  for (const listener of [...freeListeners]) listener();
+}
+
+/** Who waits to take the sound back once its holder lets it go (a voice stream another source interrupted, `audio-stream.ts`). */
+const freeListeners = new Set<Listener>();
+
+/** Calls `listener` each time the source holding the sound releases it; returns the call that stops it. */
+export function whenAudioFree(listener: Listener): () => void {
+  freeListeners.add(listener);
+  return () => {
+    freeListeners.delete(listener);
+  };
 }
 
 /** Whether `owner` holds the sound now. */
@@ -203,6 +216,7 @@ export function resetAudioSession(
 ): void {
   stopWatching();
   listeners.clear();
+  freeListeners.clear();
   holder = null;
   unlockedBy = null;
   started = true;
@@ -217,6 +231,7 @@ export function resetAudioSession(
 export function relaunchAudioSession(): void {
   stopWatching();
   listeners.clear();
+  freeListeners.clear();
   holder = null;
   unlockedBy = null;
   started = false;

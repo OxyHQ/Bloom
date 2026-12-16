@@ -25,6 +25,13 @@ story's chrome; the one mute control of every app and package) write the session
 **One source at a time.** A video that starts with its sound claims the session; the one that held it yields (it pauses; a kept player,
 the shell's dock, is told it was superseded). A silent one claims nothing, so a muted preview plays beside one with sound.
 
+**A call is not media** (added 2026-12-16 with `AudioStream`, `stdlib/Bloom/AudioStream.bloom`). A live voice stream (a gemie's call)
+is heard whatever the media's mute says, and holds the sound while it runs: a video with its sound yields (the web's `claimAudio`, the
+system's audio focus on Android, which the players follow), and the person's music pauses. Another sound that takes it (a phone call,
+another app's call, a video the person plays) makes the stream `interrupted` (no frames out, the speaker silent, nothing lost) until it
+is over; a short sound ducks it. On Android the stream is in the communication mode with the voice path's echo canceller while it
+runs, and its speaker follows a headset or Bluetooth device, else the loudspeaker or the earpiece (`route`).
+
 **The platforms' rules.**
 
 | | Web | Android | iOS |
@@ -43,5 +50,7 @@ mute press never opens the post under it nor reaches the picture's own tap.
 ## Consequences
 
 - An app deletes its mute plumbing (Mention: `FeedActions.onMute`, `PostItem.muted`, Clips' and the story viewer's state, `VideoMuteStore`).
+- A voice stream's tests: `runtime/web/src/__tests__/audio-stream.test.ts` (the worklets as they are, the session's claim and its
+  return, a tone looped back from the microphone to the speaker) and `tests/jvm/PcmStreamConformance.kt` (Android's buffers).
 - Tests: `runtime/web/src/__tests__/audio-session.test.ts` (the choice kept across a relaunch, the locked page and its first gesture, the
   unlocking press, a refusal, one source, every player following), the controls' and the pool's tests on the session, `MediaPartsTests`.

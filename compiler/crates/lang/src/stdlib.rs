@@ -75,6 +75,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Media.bloom", include_str!("../../../../stdlib/Bloom/Media.bloom")),
     ("Camera.bloom", include_str!("../../../../stdlib/Bloom/Camera.bloom")),
     ("Audio.bloom", include_str!("../../../../stdlib/Bloom/Audio.bloom")),
+    // The microphone and the speaker as live PCM16 streams, for a voice call over the app's own socket (`AudioStream`).
+    ("AudioStream.bloom", include_str!("../../../../stdlib/Bloom/AudioStream.bloom")),
     // A live audio room over WebRTC on a LiveKit server (`LiveAudioRoom`).
     ("LiveAudio.bloom", include_str!("../../../../stdlib/Bloom/LiveAudio.bloom")),
     // Where the device is now, once (`Geolocation.current`).
@@ -119,6 +121,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("camera-surface.ts", include_str!("../../../../stdlib/Bloom/camera-surface.ts")),
     // `AudioRecorder` on the web: `getUserMedia`, `MediaRecorder` and an analyser for the level (no React).
     ("audio-recorder.ts", include_str!("../../../../stdlib/Bloom/audio-recorder.ts")),
+    // `AudioStream` on the web: the DOM runtime's stream, a capture and a playback AudioWorklet in one context (no React).
+    ("audio-stream.ts", include_str!("../../../../stdlib/Bloom/audio-stream.ts")),
     // `LiveAudioRoom` on the web: the DOM runtime's room, which loads livekit-client when a room is joined (not `live-audio.ts`,
     // which a case-blind file system reads as `LiveAudio.ts`).
     ("live-audio-room.ts", include_str!("../../../../stdlib/Bloom/live-audio-room.ts")),

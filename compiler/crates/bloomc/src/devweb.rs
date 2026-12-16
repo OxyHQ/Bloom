@@ -796,6 +796,12 @@ fn publish_files(site: &Site) -> Result<BTreeMap<String, PathBuf>, String> {
     }
     std::fs::write(dir.join("bloom.css"), format!("{faces}{css}{}", dom::APPLICATION_CSS))
         .map_err(|e| e.to_string())?;
+    // `AudioStream`'s worklets, which a page loads from its own origin: a page in development may start a stream next.
+    std::fs::write(
+        dir.join(bloom_lang::dom_runtime::AUDIO_STREAM_WORKLET),
+        bloom_lang::dom_runtime::audio_stream_worklet(),
+    )
+    .map_err(|e| e.to_string())?;
     site.page.write(&package.root, &dir)?;
     let mut routes = BTreeMap::new();
     fn walk(root: &Path, at: &Path, routes: &mut BTreeMap<String, PathBuf>) {

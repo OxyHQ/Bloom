@@ -993,6 +993,11 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         }
     }
     let css = &prune_stylesheet(bloom_lang::dom_runtime::stylesheet(), &bundle);
+    // A page that streams audio (`AudioStream`) loads its worklets from its own origin: the file is written when the bundle names it.
+    let worklet = bloom_lang::dom_runtime::AUDIO_STREAM_WORKLET;
+    if bundle.contains(worklet) {
+        write(&dist.join(worklet), bloom_lang::dom_runtime::audio_stream_worklet())?;
+    }
     let faces = font_faces(root, &app.fonts, css, &dist, Some(&package.dot().join("cache/fonts")))?;
     // The pictures, the app's and its packages' (`build_pictures`).
     let pictures = bloom_lang::modules::build_pictures(root, &app.resources);
