@@ -3136,22 +3136,41 @@ impl Checker<'_> {
         // that types itself (`"\(days)"`, `draft.title`) goes first, so a setter's untyped
         // parameter is the getter's type (`{ value in value.trimmed() }`).
         let optional = Ty::Option(Box::new(value.clone()));
-        if self_typed(&call.args[0].value) && matches!(self.resolve(&value), Ty::Var(_)) {
+        let got = if self_typed(&call.args[0].value) && matches!(self.resolve(&value), Ty::Var(_)) {
             let got = self.expr(&call.args[0].value, Some(&optional));
-            let got = match self.resolve(&got) {
+            let inner = match self.resolve(&got) {
                 Ty::Option(inner) => *inner,
                 other => other,
             };
-            if !matches!(got, Ty::Unknown | Ty::Var(_)) {
-                let _ = self.unify(&value, &got);
+            if !matches!(inner, Ty::Unknown | Ty::Var(_)) {
+                let _ = self.unify(&value, &inner);
             }
             self.expr(&call.args[1].value, Some(&setter));
+            got
         } else {
             self.expr(&call.args[1].value, Some(&setter));
-            self.expr(&call.args[0].value, Some(&optional));
-        }
-        self.out.calls.insert(expr.id, CallRes::Binding);
+            self.expr(&call.args[0].value, Some(&optional))
+        };
+        // The getter may be `none` while the value is never: what a native backend binds as the optional value (`optionalBinding`).
+        let optional_get =
+            !matches!(self.resolve(&value), Ty::Option(_)) && self.may_be_none(&call.args[0].value, &got);
+        self.out.calls.insert(expr.id, CallRes::Binding { optional_get });
         Ty::Binding(Box::new(value))
+    }
+
+    /// Whether a binding's getter may be `none` by its own type, not by the optional it was checked against (which lifts a
+    /// `Double` to a `Double?`): `none`, a branch that may be, or a value whose own type is optional (`selected`, a `String?`).
+    /// `part.start` and `part.end > 0.0 ? part.end : part.duration`, `Double`s, may not.
+    fn may_be_none(&mut self, getter: &Expr, got: &Ty) -> bool {
+        match &getter.kind {
+            ExprKind::None => true,
+            ExprKind::Paren(inner) => self.may_be_none(inner, got),
+            ExprKind::Ternary(_, a, b) => self.may_be_none(a, got) || self.may_be_none(b, got),
+            _ => {
+                let own = self.out.types.get(&getter.id).cloned().unwrap_or_else(|| got.clone());
+                matches!(self.resolve(&own), Ty::Option(_))
+            }
+        }
     }
 
     /// `navigate("/path", param: v)`: a path written out names a route of the app's

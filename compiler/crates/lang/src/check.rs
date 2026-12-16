@@ -214,7 +214,11 @@ pub enum CallRes {
     NavigateHref {
         replace: bool,
     },
-    Binding,
+    /// `Binding(get: v, set: f)`. `optional_get`: its getter may be `none` (a `String?`) while its value, what the setter takes, is
+    /// never (`String`): SwiftUI's optional selection, a native backend's binding of the optional value whose setter gets only values.
+    Binding {
+        optional_get: bool,
+    },
     Sleep,
     /// `fail(e)`: `throw e`, an expression (`(() => { throw e; })()` where a value is needed).
     Fail,
