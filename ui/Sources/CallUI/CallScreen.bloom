@@ -1,0 +1,183 @@
+// CallUI: `CallScreen`, the whole call as one surface, ported from the original Bloom's `CallScreen` (`call-ui/CallScreen.tsx`), its voice
+// stage. A dark stage in both modes (`.colorScope(.dark)`: light chrome that stays legible whatever the app's mode), the theme still
+// tinting it. From the top: the minimise control (`onMinimise`); in the middle the 128 avatar over a halo that swells with the voice heard
+// (`level`), the name, the subtitle, the status line (`callStatusLine`: a timer only while active) and the encryption line; at the foot the
+// controls, each drawn when the app hands its handler (mute, the loudspeaker, the end), gone once the call has ended. The app owns the
+// call: the screen draws what it is told and calls back.
+//
+//     CallScreen(name: gemie.name, avatar: gemie.avatar, status: call.status, duration: callDuration(call.seconds),
+//       level: stream.outputLevel, muted: stream.isInputMuted, onMutedChange: { on in stream.setInputMuted(on) },
+//       speaker: stream.activeRoute == .speaker, onSpeakerChange: { on in stream.setRoute(on ? .speaker : .earpiece) },
+//       onEndCall: { hangUp() }, onMinimise: { CallDock.shared.minimise(); back() })
+
+/// The avatar's side on the stage.
+public let CALL_AVATAR: Double = 128.0
+
+/// The whole call.
+public struct CallScreen: View {
+  /// The person or the gemie on the other end.
+  let name: String
+  /// One quiet line under the name ("Mobile", "Alia").
+  var subtitle: String = ""
+  /// The avatar's address or file id; none draws the name's initials.
+  var avatar: String? = none
+  let status: CallStatus
+  /// The elapsed time as the app formats it (`callDuration`): drawn only while active.
+  var duration: String = ""
+  /// Replaces the status line.
+  var statusText: String = ""
+  /// The end-to-end line under the status, with a lock; empty draws none.
+  var encryption: String = ""
+  /// The voice heard now, 0 to 1 (`AudioStream.outputLevel`): the halo behind the avatar.
+  var level: Double = 0.0
+  /// The microphone is muted; `onMutedChange` draws the mute control.
+  var muted: Bool = false
+  var onMutedChange: ((Bool) -> Void)? = none
+  /// The loudspeaker is on; `onSpeakerChange` draws its control.
+  var speaker: Bool = false
+  var onSpeakerChange: ((Bool) -> Void)? = none
+  /// Hangs up; draws the end control, last.
+  var onEndCall: (() -> Void)? = none
+  /// Leaves the screen with the call going on (the pill takes it, `CallDock`); draws the minimise control.
+  var onMinimise: (() -> Void)? = none
+  var statusLabels: CallStatusLabels = CallStatusLabels()
+  var labels: CallControlLabels = CallControlLabels()
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .none) {
+      HStack(alignment: .center, spacing: .sm) {
+        if let minimise = onMinimise {
+          CallControl(
+            icon: .collapseDiagonal,
+            label: labels.minimise,
+            small: true,
+            onPress: { minimise() },
+          )
+          .testID("call-screen-minimise")
+        }
+      }
+      .frame(width: .full)
+      .padding(.md)
+      VStack(alignment: .center, spacing: .lg) {
+        ZStack {
+          ZStack {}
+          .frame(width: CALL_AVATAR, height: CALL_AVATAR)
+          .background(.primary)
+          .corner(.full)
+          .opacity("25")
+          .scale(callHaloScale(level))
+          .accessibilityHidden(true)
+          .testID("call-screen-halo")
+          Avatar(avatar, { name: name }).size(CALL_AVATAR)
+        }
+        CallIdentity(
+          name: name,
+          subtitle: subtitle,
+          line: callStatusLine(
+            status,
+            duration: duration,
+            statusText: statusText,
+            labels: statusLabels,
+          ),
+          encryption: encryption,
+        )
+      }
+      .grow()
+      .frame(width: .full)
+      .padding(.horizontal, .lg)
+      if callIsLive(status) {
+        CallControlsRow(
+          muted: muted,
+          onMutedChange: onMutedChange,
+          speaker: speaker,
+          onSpeakerChange: onSpeakerChange,
+          onEndCall: onEndCall,
+          labels: labels,
+        )
+        .padding(.horizontal, .md)
+        .padding(.top, .sm)
+        .padding(.bottom, .xl)
+      }
+    }
+    .frame(width: .full, height: .full)
+    .background(.background)
+    .colorScope(.dark)
+    .testID("call-screen")
+  }
+}
+
+/// The name, the subtitle, the status line and the encryption line, centred.
+struct CallIdentity: View {
+  let name: String
+  let subtitle: String
+  let line: String
+  let encryption: String
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .xs) {
+      Text(name)
+      .font(.title1)
+      .weight(.semibold)
+      .foreground(.foreground)
+      .lines(1)
+      .testID("call-screen-name")
+      if !subtitle.isEmpty { Text(subtitle).font(.body).foreground(.muted).lines(1) }
+      // Tabular figures: a running clock never jitters sideways; the line is announced as it changes.
+      Text(line)
+      .font(.body)
+      .weight(.medium)
+      .foreground(.muted)
+      .monospacedDigit()
+      .lines(1)
+      .liveRegion(.polite)
+      .testID("call-screen-status")
+      if !encryption.isEmpty {
+        HStack(alignment: .center, spacing: .xs) {
+          Icon(.lock).size(.sm).foreground(.muted).accessibilityHidden(true)
+          Text(encryption).font("caption-1").foreground(.muted)
+        }
+      }
+    }
+  }
+}
+
+/// The controls at the foot of a call: each drawn when the app hands its handler, in the original's order (mute, the loudspeaker), and
+/// the end last, always.
+public struct CallControlsRow: View {
+  var muted: Bool = false
+  var onMutedChange: ((Bool) -> Void)? = none
+  var speaker: Bool = false
+  var onSpeakerChange: ((Bool) -> Void)? = none
+  var onEndCall: (() -> Void)? = none
+  var labels: CallControlLabels = CallControlLabels()
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .none) {
+      HStack(alignment: .center, spacing: .lg) {
+        if let mute = onMutedChange {
+          CallControl(
+            icon: muted ? .micOff : .mic,
+            label: muted ? labels.unmute : labels.mute,
+            pressed: muted,
+            onPress: { mute(!muted) },
+          )
+          .testID("call-control-mute")
+        }
+        if let loud = onSpeakerChange {
+          CallControl(
+            icon: speaker ? .volumeUp : .volumeDown,
+            label: speaker ? labels.speakerOff : labels.speakerOn,
+            pressed: speaker,
+            onPress: { loud(!speaker) },
+          )
+          .testID("call-control-speaker")
+        }
+        if let end = onEndCall {
+          CallControl(icon: .phone, label: labels.endCall, end: true, onPress: { end() })
+          .testID("call-control-end")
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+}

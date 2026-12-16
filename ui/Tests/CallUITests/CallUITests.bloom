@@ -1,0 +1,96 @@
+import CallUI
+
+test("the status line: the app's text first, then a timer only while active") {
+  #expect(callStatusLine(.active, duration: "0:42") == "0:42")
+  #expect(callStatusLine(.active) == "Connected")
+  #expect(
+    callStatusLine(.active, duration: "0:42", statusText: "Alia is thinking") == "Alia is thinking",
+  )
+  #expect(callStatusLine(.calling) == "Calling…")
+  #expect(callStatusLine(.ringing) == "Ringing")
+  #expect(callStatusLine(.connecting) == "Connecting…")
+  #expect(callStatusLine(.onHold) == "On hold")
+}
+
+test("a call that is over or reconnecting never shows a timer") {
+  #expect(callStatusLine(.ended, duration: "3:10") == "Call ended")
+  #expect(callStatusLine(.reconnecting, duration: "3:10") == "Reconnecting…")
+}
+
+test("the status line speaks the app's language") {
+  var words = CallStatusLabels()
+  words.active = "Conectado"
+  words.ended = "Llamada finalizada"
+  #expect(callStatusLine(.active, labels: words) == "Conectado")
+  #expect(callStatusLine(.ended, duration: "1:00", labels: words) == "Llamada finalizada")
+}
+
+test("only an ended call loses its controls") {
+  #expect(callIsLive(.active))
+  #expect(callIsLive(.reconnecting))
+  #expect(callIsLive(.calling))
+  #expect(!callIsLive(.ended))
+}
+
+test("a call's timer is m:ss under an hour and h:mm:ss from one") {
+  #expect(callDuration(0) == "0:00")
+  #expect(callDuration(42) == "0:42")
+  #expect(callDuration(605) == "10:05")
+  #expect(callDuration(3600) == "1:00:00")
+  #expect(callDuration(3851) == "1:04:11")
+  #expect(callDuration(-5) == "0:00")
+}
+
+test("the pill's press is named for the call it returns to") {
+  #expect(callReturnLabel("Alia") == "Return to call with Alia")
+  #expect(callReturnLabel("") == "Return to call")
+}
+
+test("the halo grows with the voice, from none in silence to a fifth, clamped") {
+  #expect(callHaloScale(0.0) == 1.0)
+  #expect(callHaloScale(1.0) == 1.2)
+  #expect(callHaloScale(2.0) == 1.2)
+  #expect(callHaloScale(-1.0) == 1.0)
+}
+
+test("the dock shows the pill only while a live call's screen is away") {
+  let dock = CallDock()
+  #expect(!dock.shows())
+  var expanded = 0
+  var ended = 0
+  var mutes: [Bool] = []
+  dock
+  .begin(
+    name: "Alia",
+    onExpand: { expanded += 1 },
+    onEndCall: { ended += 1 },
+    onMutedChange: { on in mutes.append(on) },
+  )
+  #expect(dock.active && !dock.shows())
+  dock.update(status: .active, duration: "0:12")
+  dock.minimise()
+  #expect(dock.shows())
+  #expect(dock.pillLine() == "0:12")
+  dock.update(status: .reconnecting, duration: "0:30")
+  #expect(dock.pillLine() == "Reconnecting…")
+  dock.setMuted(true)
+  #expect(dock.muted && mutes == [true])
+  dock.expand()
+  #expect(expanded == 1 && !dock.minimised && !dock.shows())
+  dock.minimise()
+  dock.endCall()
+  #expect(ended == 1)
+  dock.end()
+  #expect(!dock.active && !dock.shows())
+}
+
+test("an ended call's pill goes, and minimising with no call does nothing") {
+  let dock = CallDock()
+  dock.minimise()
+  #expect(!dock.minimised)
+  dock.begin(name: "Codea", onExpand: {}, onEndCall: {})
+  dock.update(status: .active, duration: "1:00")
+  dock.minimise()
+  dock.update(status: .ended)
+  #expect(!dock.shows())
+}
