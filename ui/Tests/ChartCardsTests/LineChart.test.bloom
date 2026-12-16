@@ -1,0 +1,59 @@
+import ChartCards
+
+test("a fixed axis ticks from its floor at an adaptive step and ends on its top") {
+  #expect(lineChartTicks(0.0, 20064.0, tickCount: 4) == [0.0, 7000.0, 14000.0, 20064.0])
+  #expect(lineChartTicks(0.0, 110.0, tickCount: 4) == [0.0, 40.0, 80.0, 110.0])
+  #expect(lineChartTicks(0.0, 3.3, tickCount: 4) == [0.0, 2.0, 3.3])
+}
+
+test("a flat axis is its one value") {
+  #expect(lineChartTicks(0.0, 0.0, tickCount: 4) == [0.0])
+}
+
+test("a value sits on the plot box: 4 under the chart's top, 30 over its foot") {
+  #expect(lineChartY(0.0, max: 200.0, height: 221.0) == 191.0)
+  #expect(lineChartY(200.0, max: 200.0, height: 221.0) == 4.0)
+  #expect(lineChartY(100.0, max: 200.0, height: 221.0) == 97.5)
+  #expect(lineChartY(5.0, max: 0.0, height: 221.0) == 191.0)
+}
+
+test("the axis' top label is pulled down into the chart and every tick that clears the one above it is written") {
+  let labels = lineChartYLabels([0.0, 7000.0, 14000.0, 20064.0], max: 20064.0, height: 221.0)
+  #expect(labels.map { $0.value } == [20064.0, 14000.0, 7000.0, 0.0])
+  #expect(labels[0].center == 9.0)
+  #expect(labels[3].center == 191.0)
+}
+
+test("a label that would crowd the one above it is dropped") {
+  let labels = lineChartYLabels([0.0, 100.0, 190.0, 200.0], max: 200.0, height: 221.0)
+  #expect(labels == [
+    ChartAxisLabel(value: 200.0, center: 9.0),
+    ChartAxisLabel(value: 100.0, center: 97.5),
+    ChartAxisLabel(value: 0.0, center: 191.0),
+  ])
+  #expect(lineChartYLabels([], max: 0.0, height: 221.0).isEmpty)
+  #expect(lineChartYLabels([0.0], max: 0.0, height: 221.0) == [ChartAxisLabel(value: 0.0, center: 191.0)])
+}
+
+test("an English month abbreviation is the month's full name in the locale, any other label stays") {
+  #expect(lineChartMonthTitle("Jul", locale: "en-US") == "July")
+  #expect(lineChartMonthTitle("Jan", locale: "es-ES") == "enero")
+  #expect(lineChartMonthTitle("Dec", locale: "en-US") == "December")
+  #expect(lineChartMonthTitle("Q3", locale: "en-US") == "Q3")
+}
+
+test("the headline is whole dollars, an axis tick compact dollars rounded to its unit") {
+  #expect(lineChartDollars(18240.0, locale: "en-US") == "$18,240")
+  #expect(lineChartCompactDollars(0.0, locale: "en-US") == "$0")
+  #expect(lineChartCompactDollars(750.0, locale: "en-US") == "$750")
+  #expect(lineChartCompactDollars(5500.0, locale: "en-US") == "$6K")
+  #expect(lineChartCompactDollars(20064.0, locale: "en-US") == "$20K")
+  #expect(lineChartCompactDollars(1250000.0, locale: "en-US") == "$1M")
+}
+
+test("stat tiles fill rows three or two at a time, the last row holding what is left") {
+  #expect(chartStatTileRows(5, perRow: 3) == [[0, 1, 2], [3, 4]])
+  #expect(chartStatTileRows(4, perRow: 3) == [[0, 1, 2], [3]])
+  #expect(chartStatTileRows(3, perRow: 2) == [[0, 1], [2]])
+  #expect(chartStatTileRows(0, perRow: 2).isEmpty)
+}

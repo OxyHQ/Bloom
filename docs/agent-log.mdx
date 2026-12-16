@@ -1,0 +1,118 @@
+---
+title: Agent log
+description: BloomUI's agent log, in Bloom's language — TaskList (what an agent did, task by task) and WebSearch (where it went, with the sources it found), streaming into a chat thread on the web and Android from one source.
+order: 101
+---
+
+# Agent log
+
+The agent log is one BloomUI module (`ui/Sources/AgentLog`, `import AgentLog`): two logs that sit inline in a chat thread and grow
+the way an agent's work does. `TaskList` is what it did, task by task, each with the steps it took; `WebSearch` is where it went,
+each query it ran or page it opened with the sources it found. Both are ordinary Bloom over the language's own nodes (`Text`, `Icon`,
+`Collapsible`, `AvatarGroup`, `Image`), drawn in flow beside a tree guide, so the DOM and Compose draw them from one source.
+
+Both count **units**. A unit is a row that arrives: a task's header and each of its steps, a search's step and (as a unit of its
+own) the sources it found. `revealed` is how many have arrived, and the screen drives it from real events, so a step shows once the
+call that made it has arrived and the log never pretends to progress. Without `revealed` a log paces itself: one unit every
+`stepInterval` ms after `startDelay`, holding one tick past its last unit so the newest step stays the one being worked on;
+`run: false` pauses it.
+
+## TaskList
+
+```swift
+import AgentLog
+
+TaskList(
+  tasks: calls.map { call in
+    TaskListTask(title: call.doneLabel, runningTitle: call.runningLabel, icon: .tools, steps: [
+      TaskListStep(label: "Input", chips: [TaskListChip(label: call.fileName)]),
+    ])
+  },
+  revealed: arrived,
+  collapseOnComplete: .all,
+  showsWorking: false,
+)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `tasks` | | `TaskListTask(title:, runningTitle:, icon:, steps:)`: its title once its steps have landed, its title while they arrive (`title` by default), its header's glyph, and its steps, `TaskListStep(label:, chips:)`, each chip `TaskListChip(label:, icon:)`. |
+| `revealed` | `none` | How many units have landed; none lets the log pace itself. |
+| `run`, `stepInterval`, `startDelay` | `true`, 850, 320 | The log's own pacing, without `revealed`. |
+| `collapseOnComplete` | `.never` | `.each` closes a task as its own steps land; `.all` closes every task together once the whole log has landed. Pressing a header opens or closes it from then on. |
+| `showsWorking`, `working` | `true`, "Working" | The line at the log's foot while it runs, and its words. |
+| `onComplete` | `none` | Once, when the last unit lands. |
+
+- **Tasks:** a column, 5 apart.
+- **Header:** the whole width, pressable (its name the title, expanded or not to assistive tech): 2 above and below, the glyph (16,
+  muted), 8, the title (body medium, muted, one line), the chevron (16, the tertiary text, muted under the pointer), turned half
+  while open.
+- **Steps:** 2 under the header and 8 in (under the glyph's centre), each a row of the log: the words (body regular, muted), 4 above
+  and below, and the chips after them, 3 after the words and 5 apart, wrapping.
+- **Chip:** a 6 corner, a 1 border in the input colour on the surface fill (the border colour on the popover fill under the
+  pointer), 2 above and below, 6 at the sides (4 before a glyph), the glyph at 14, 4 from the label (caption 2 medium, one line).
+
+The functions: `taskListSpans` (each task's units), `taskListCollapsed`, `taskListLastShown`, `agentLogShown`.
+
+## WebSearch
+
+```swift
+WebSearch(
+  steps: [
+    WebSearchStep(label: "Researching", query: question, icon: .bookOpen, heading: true),
+    WebSearchStep(label: "Searched the web", query: "best budget gpu", icon: .search, meta: "5 results", sources: results.map {
+      WebSearchSource(title: $0.title, domain: $0.domain, href: $0.url, faviconUrl: $0.icon)
+    }),
+    WebSearchStep(label: "Visited", query: "pcgamer.com", icon: .global),
+  ],
+  revealed: arrived,
+  showsWorking: turnWorking,
+  sourcesLabel: "Sources",
+)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `steps` | | `WebSearchStep(label:, query:, icon:, meta:, dwell:, sources:, heading:)`: the words, the query as the agent sent it, the glyph, the tally at the trailing end ("5 results"), how long the step holds when the log paces itself, the sources (`WebSearchSource(title:, domain:, href:, faviconUrl:)`), and whether it heads the trail (the first step only). |
+| `revealed` | `none` | How many units have landed: each step one, and a step's sources (unless it heads the trail) another. |
+| `run`, `stepInterval`, `startDelay` | `true`, 850, 320 | The log's own pacing (900 between a step and its sources; a step's `dwell` over `stepInterval`). |
+| `showsWorking`, `working` | `true`, "Working" | The line at the trail's foot while it runs, and its words. |
+| `sourcesLabel` | "Sources" | The sources toggle's words. |
+| `onComplete` | `none` | Once, when the last unit lands. |
+
+- **Step:** a row of the log, its content 14 in (the guide's 16 less the glyph's air), 4 above and below: the glyph (16, muted, 2
+  down), 8, the words (body regular, muted) and the query 6 after them (caption 1 in the monospaced face, the tertiary text), the
+  tally at the trailing end (body regular, tabular, the tertiary text).
+- **Heading:** the first step, marked `heading`: off the guide, 4 above and below; the trail hangs 7 in under it, the guide running
+  down from under its glyph.
+- **Sources:** 2 under their step and 7 in, a row of the log whose guide runs down from under the step's glyph, 4 above and below.
+  The toggle: "Sources" (body regular, muted), 8 after it the first six sources' icons as 20 faces overlapping (`AvatarGroup`: the
+  site's icon, or its domain's initial) and "+N" for the rest 8 after them (tabular, the tertiary text), the chevron 4 after (16,
+  muted under the pointer, turned half while open). Open, the links under it: each 4 in with a 6 corner (the surface fill under the
+  pointer), its mark (20 round, a 1 border in the input colour on the card fill, the site's icon at 12 with a 2 corner or an 8 dot in
+  the tertiary text when it has none or it fails to load), 8, its title (body regular, muted, one line) and, from the small window
+  up, its domain (caption 1, the tertiary text). A source with `href` is a link.
+
+The functions: `webSearchUnits`, `webSearchUnitOf`, `webSearchDelay`.
+
+## The guide and the working line
+
+- **Guide:** a column at each row's leading edge (16 wide, 14 beside a search's steps) in the border colour: a corner 12 wide whose
+  line runs down the column's edge and turns on a 6 corner into a branch 14 under the row's top (half its 20 line and its 4 of
+  padding), out to the row; a 1 trunk down the whole row under it on every row but its list's last, so the guide ends on the newest
+  corner. A nested list (a step's sources, a heading's trail) hangs 7 in, under the glyph above it, which the guide reaches from
+  under that glyph.
+- **Arriving:** each unit is Bloom's `Collapsible`, open, opening from nothing as it mounts (its height and its fade, 300 ms).
+- **Working:** while the log runs, off the guide at its foot: the sparkle glyph at 21, 10 from the words (body medium, muted), 4
+  above and below, a polite live region.
+
+## Where it draws
+
+The web (DOM) and Android (Compose) draw both, from the same source; SwiftUI checks it. `ui/checks/chat-cards.mjs` reads the guide,
+the sources and a log that paces itself in a browser on CI.
+
+Not ported yet: the motion of the kit's logs beyond `Collapsible`'s opening (the 6 of blur and 4 of lift a unit lands with, the guide
+stroking itself down, a title swapping with a lift, the marks flying between the stack and their rows, the rows opening one by one,
+the chevron's turn); the travelling highlight over a step still in progress (its words stay muted); the working line's twinkling
+stars (a still sparkle); a site's brand mark drawn in its own colour (a source shows its site's icon); the 13 brand glyph a step can
+lead with; a chip's 1 lift; and `reduce` (Bloom's runtime follows the system's reduced motion).

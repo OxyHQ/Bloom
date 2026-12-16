@@ -5014,7 +5014,6 @@
     },
     "chartCardSurface": { "constructors": ["ChartCardSurface"], "modifiers": ["spacing"] },
     "chartHeadline": { "constructors": ["ChartHeadline"], "modifiers": [] },
-    "chartStatTiles": { "constructors": ["ChartStatTiles"], "modifiers": ["activeIndex"] },
     "contributionsCard": {
       "constructors": ["ContributionsCard"],
       "modifiers": ["tint", "activeCell"],
@@ -5024,12 +5023,6 @@
       "constructors": ["HeatmapChartCard"],
       "modifiers": ["tint", "activeTint", "range", "activeCell"],
       "tint": "color"
-    },
-    "lineChartCard": {
-      "constructors": ["LineChartCard"],
-      "modifiers": ["shape", "tint", "activeTint", "activeIndex"],
-      "tint": "color",
-      "shape": "chartShape"
     },
     "radarChartCard": {
       "constructors": ["RadarChartCard"],
@@ -5628,8 +5621,6 @@
       "modifiers": ["density"],
       "densities": ["default", "compact"]
     },
-    "taskList": { "constructors": ["TaskList"], "modifiers": [] },
-    "webSearch": { "constructors": ["WebSearch"], "modifiers": [] },
     "voiceControls": {
       "constructors": ["VoiceControls"],
       "modifiers": ["size", "disabled", "muted", "paused"],
@@ -6074,10 +6065,8 @@
     "ChartPlot": ["value", "binding?"],
     "ChartCardSurface": ["view", "value?"],
     "ChartHeadline": ["string", "value?"],
-    "ChartStatTiles": ["value", "value?"],
     "ContributionsCard": ["value?"],
     "HeatmapChartCard": ["value?"],
-    "LineChartCard": ["value?"],
     "RadarChartCard": ["value?"],
     "SleepScoreCard": ["value", "value?"],
     "Sparkline": ["value", "value?"],
@@ -6251,8 +6240,6 @@
     "CalendarView": ["value", "value?"],
     "CalendarViewHeader": ["value", "value"],
     "CalendarViewMonthGrid": ["value", "value", "value?"],
-    "TaskList": ["value", "value?"],
-    "WebSearch": ["value", "value?"],
     "VoiceControls": ["value?", "value?"],
     "AgentProfile": ["value", "value?"],
     "AgentReplyIdentity": ["value", "string", "value?"],
