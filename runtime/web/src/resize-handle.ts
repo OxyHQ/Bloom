@@ -25,6 +25,7 @@
 //   nudge it 16, reversed in a right-to-left page as a drag is.
 // - **What it is**: a `separator`, `aria-orientation` its axis (`vertical`, the default, resizes widths), named by `.label` ("Resize panels" by default).
 
+import { bloomWord, nameWithWord } from './bloom-words';
 import { bind, el } from './core';
 import { space } from './modifiers';
 import { type BloomElement, own } from './nodes';
@@ -35,9 +36,6 @@ export const NUDGE = 16;
 /** The hit strip's depth: the grip's 20, and the pill's room plus 2 of each pane (`RESIZE_HANDLE`). */
 const GRIP_THICKNESS = 20;
 const PILL_REACH = 2;
-/** What the separator is called when the app names it nothing (the kit's `resizePanels`). */
-const LABEL = 'Resize panels';
-
 const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value));
 
@@ -71,7 +69,7 @@ export function ResizeHandle(onResize?: ((distance: number) => unknown) | null):
   const e: BloomElement = el('div', 'bl-resize-handle');
   e.setAttribute('role', 'separator');
   e.setAttribute('aria-orientation', 'vertical');
-  e.setAttribute('aria-label', LABEL);
+  nameWithWord(e, 'resizePanels');
   e.setAttribute('data-style', 'grip');
   const strip = gripStrip();
   const pill = el('span', 'bl-resize-pill');
@@ -169,6 +167,6 @@ export function ResizeHandle(onResize?: ((distance: number) => unknown) | null):
       else e.removeAttribute('tabindex');
     },
     label: (v: Value<string | null | undefined>) =>
-      bind(v, (l) => e.setAttribute('aria-label', l ?? LABEL)),
+      bind(v, (l) => e.setAttribute('aria-label', l ?? bloomWord('resizePanels'))),
   });
 }

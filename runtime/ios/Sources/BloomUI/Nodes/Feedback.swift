@@ -4,6 +4,7 @@
 // `EmptyState`, `Admonition` and `IconCircle`.
 #if canImport(SwiftUI)
 import SwiftUI
+import Bloom
 
 // ---- children --------------------------------------------------------------------------------
 
@@ -185,7 +186,7 @@ public struct SkeletonGroup: View {
         appeared = true
       }
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel(label ?? "Loading")
+      .accessibilityLabel(label ?? String.common(.loading))
   }
 
   /// `.label("Loading agents")`: what VoiceOver reads of the group.

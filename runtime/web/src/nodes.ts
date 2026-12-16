@@ -23,7 +23,8 @@ import {
   openLayer,
   restoreFocus,
 } from './overlay';
-import { $v, context, onCleanup, type Value, callback } from './reactive';
+import { bloomWord } from './bloom-words';
+import { $v, context, onCleanup, type Value, callback, effect } from './reactive';
 import { refusedLink } from './open-url';
 import { installSheetDrag } from './sheet-drag';
 import { observeSheetKeyboard } from './sheet-detents';
@@ -1467,9 +1468,12 @@ export function dialogSurface(
   // (`dismissDialog`): a title does not name it, as on Bloom's web Dialog.
   let label: string | null = null;
   const named = () => {
-    backdrop.setAttribute('aria-label', label ? `Dismiss ${label}` : 'Dismiss dialog');
+    backdrop.setAttribute(
+      'aria-label',
+      label ? bloomWord('dismissName', { name: label }) : bloomWord('dismissDialog'),
+    );
   };
-  named();
+  effect(named);
 
   // `.topToolbar(TopToolbar(title)…)`: the dialog's header is Bloom's one TopToolbar, the one screens and sheets draw (toolbar contract §5): the
   // content becomes the toolbar's screen in the dialog's body, which scrolls it under the toolbar's edge; the toolbar ends with the dialog's close

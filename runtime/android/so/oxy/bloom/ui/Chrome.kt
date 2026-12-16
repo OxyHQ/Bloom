@@ -1262,7 +1262,7 @@ fun TopToolbar(
   toolbar: (@Composable () -> Unit)? = null,
   onBack: (() -> Unit)? = null,
   backHidden: Boolean = false,
-  backLabel: String = "Back",
+  backLabel: String = so.oxy.bloom.std.BloomWords.back,
   titleReveal: TitleReveal = TitleReveal.always,
   titleDisplay: TitleDisplay = TitleDisplay.inline,
   scrollEdge: ScrollEdge? = null,
@@ -1488,7 +1488,7 @@ fun TopToolbar(
             if (!searching && toolbar != null) CompositionLocalProvider(LocalToolbarActions provides true) { toolbar() }
             if (search != null) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
             // A toolbar drawn in a sheet is the sheet's chrome: it ends with the sheet's close (`LocalSheetDismiss`, `Sheets.kt`).
-            if (!searching && sheetClose != null) TopToolbarIconButton(Icons.close, "Close", sheetClose)
+            if (!searching && sheetClose != null) TopToolbarIconButton(Icons.close, so.oxy.bloom.std.BloomWords.close, sheetClose)
           }
         }
         val hasLeading = !searching && (back != null || leading != null)
@@ -1628,7 +1628,7 @@ internal fun MediaToolbar(
       if (close != null) {
         Button({
           Icon(Icons.close, foreground = Colors.white)
-        }, iconOnly = true, style = ButtonStyle.plain, tint = Tone.neutral, label = "Close", onPress = { close() })
+        }, iconOnly = true, style = ButtonStyle.plain, tint = Tone.neutral, label = so.oxy.bloom.std.BloomWords.close, onPress = { close() })
       }
     }
   }

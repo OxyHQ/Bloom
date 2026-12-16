@@ -6,6 +6,7 @@
 import { appAddress } from './app-address';
 import { bind, type Child, doc, el, insert, variant } from './core';
 import type { BloomElement } from './nodes';
+import { bloomWord, nameWithWord } from './bloom-words';
 import { $v, type Value } from './reactive';
 
 /** The web addresses of a text, which `MessageBubble` makes links. */
@@ -76,7 +77,7 @@ export function MessageBubble(
 export function TypingBubble(label?: Value<string | null | undefined>): BloomElement {
   const e: BloomElement = el('div', 'bl-typing');
   e.setAttribute('role', 'status');
-  e.setAttribute('aria-label', 'Typing');
+  nameWithWord(e, 'typing');
   // The bubble is its own box inside the node, so that the node's `.padding` is room around it (as in SwiftUI), not the bubble's inside.
   const pill = el('span', 'bl-typing-pill');
   for (let dot = 0; dot < 3; dot++) {
@@ -223,7 +224,7 @@ export function ImageMessage(
       e.style.width = `${fit.width}px`;
       e.style.aspectRatio = `${fit.width} / ${fit.height}`;
       e.setAttribute('role', 'img');
-      e.setAttribute('aria-label', 'Photo');
+      e.setAttribute('aria-label', bloomWord('photo'));
       const img = doc().createElement('img');
       img.className = 'bl-media-photo';
       img.draggable = false;
@@ -239,7 +240,7 @@ export function ImageMessage(
     e.style.width = `${layout.width}px`;
     e.style.aspectRatio = `${layout.width} / ${layout.height}`;
     e.setAttribute('role', 'group');
-    e.setAttribute('aria-label', `Album of ${list.length} photos`);
+    e.setAttribute('aria-label', bloomWord('albumOfPhotos', { count: list.length }));
     for (const cell of layout.cells) {
       const tile = el('div', 'bl-media-cell');
       tile.style.left = `${(cell.left / layout.width) * 100}%`;
@@ -251,7 +252,10 @@ export function ImageMessage(
         .map((round) => (round ? 'var(--bl-media-radius, 16px)' : '0'))
         .join(' ');
       tile.setAttribute('role', 'img');
-      tile.setAttribute('aria-label', `Photo ${cell.index + 1} of ${list.length}`);
+      tile.setAttribute(
+        'aria-label',
+        bloomWord('photoOfCount', { index: cell.index + 1, count: list.length }),
+      );
       const img = doc().createElement('img');
       img.className = 'bl-media-photo';
       img.draggable = false;

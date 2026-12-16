@@ -76,7 +76,7 @@ fun ComposerBanner(
   preview: String? = null,
   tint: Color? = null,
   onClose: (() -> Unit)? = null,
-  closeLabel: String = "Close",
+  closeLabel: String = so.oxy.bloom.std.BloomWords.close,
   modifier: Modifier = Modifier,
 ) {
   val accent = tint ?: Colors.accent
@@ -105,7 +105,7 @@ fun ComposerBanner(
 fun ComposerAttachments(
   attachments: List<ComposerAttachment>,
   onRemove: ((String) -> Unit)? = null,
-  removeLabel: String = "Remove",
+  removeLabel: String = so.oxy.bloom.std.BloomWords.remove,
   modifier: Modifier = Modifier,
 ) {
   if (attachments.isEmpty()) return

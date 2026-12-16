@@ -134,13 +134,13 @@ fun ImageMessage(
   // on the width the message is given, which one layout pass reads from its constraints (a `BoxWithConstraints` would start a subcomposition
   // for it, one per message with photos).
   val structure = if (single) null else albumLayout(sources.size, 100, radius = radius)
-  val semantic = if (single) modifier else modifier.semantics { contentDescription = label ?: "Album of ${sources.size} photos" }
+  val semantic = if (single) modifier else modifier.semantics { contentDescription = label ?: so.oxy.bloom.std.BloomWords.albumOfPhotos(sources.size) }
   androidx.compose.ui.layout.Layout(
     content = {
       if (single) {
         Box(
           Modifier
-            .semantics { contentDescription = label ?: "Photo"; role = Role.Image }
+            .semantics { contentDescription = label ?: so.oxy.bloom.std.BloomWords.photo; role = Role.Image }
             .clip(RoundedCornerShape(radius.dp))
             .background(Colors.mutedFill),
         ) {
@@ -151,7 +151,7 @@ fun ImageMessage(
           val last = cell.index == structure.cells.size - 1
           Box(
             Modifier
-              .semantics { contentDescription = "Photo ${cell.index + 1} of ${sources.size}"; role = Role.Image }
+              .semantics { contentDescription = so.oxy.bloom.std.BloomWords.photoOfCount(cell.index + 1, sources.size); role = Role.Image }
               .clip(RoundedCornerShape(cell.topLeft.dp, cell.topRight.dp, cell.bottomRight.dp, cell.bottomLeft.dp))
               .background(Colors.mutedFill),
           ) {

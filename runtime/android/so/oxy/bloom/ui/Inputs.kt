@@ -197,7 +197,7 @@ fun Search(
           icon = if (inBottomToolbar) Icons.search else null, bare = inBottomToolbar || inGroup,
         )
         if (!ownsPlate && text.value.isNotEmpty() && onClearText != null) {
-          TopToolbarIconButton(Icons.close, "Clear search query", !disabled, onClearText)
+          TopToolbarIconButton(Icons.close, so.oxy.bloom.std.BloomWords.clearSearch, !disabled, onClearText)
         }
       }
     }
@@ -956,7 +956,7 @@ internal fun FieldInput(
         style = ButtonStyle.plain,
         tint = Tone.neutral,
         iconOnly = true,
-        label = "Clear search query",
+        label = so.oxy.bloom.std.BloomWords.clearSearch,
         modifier = Modifier.padding(start = 8.dp),
       )
     }
@@ -969,7 +969,7 @@ internal fun FieldInput(
         style = ButtonStyle.plain,
         tint = Tone.neutral,
         iconOnly = true,
-        label = if (revealed) "Hide password" else "Show password",
+        label = if (revealed) so.oxy.bloom.std.BloomWords.hidePassword else so.oxy.bloom.std.BloomWords.showPassword,
         modifier = Modifier.padding(start = 4.dp),
       )
     } else if (trailingIcon != null) {

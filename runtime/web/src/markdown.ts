@@ -20,8 +20,8 @@ import {
 import type { BloomElement } from './nodes';
 import { m$iconOnly, m$size, m$style } from './modifiers';
 import { Button, Icon } from './nodes';
-import { $v, type Value, callback } from './reactive';
-import { COMMON_WORDS } from './text-field.generated';
+import { $v, type Value, callback, effect } from './reactive';
+import { bloomWord, nameWithWord } from './bloom-words';
 import { refusedLink } from './open-url';
 
 const BULLETS = ['•', '◦', '▪'];
@@ -34,15 +34,19 @@ function copyButton(code: string): HTMLElement {
   // Bloom's Button (ADR 0015): icon-only, plain, compact.
   const button = m$iconOnly(m$size(m$style(Button(Icon(GlyphContentCopy)), 'plain'), 'compact'));
   button.classList.add('bl-md-copy');
-  button.setAttribute('aria-label', COMMON_WORDS.copy);
+  // "Copy", then "Copied" for a moment, in the reader's language (a language change draws the word again).
+  let copied = false;
+  effect(() => button.setAttribute('aria-label', bloomWord(copied ? 'copied' : 'copy')));
   let timer: ReturnType<typeof setTimeout> | undefined;
   button.addEventListener('click', () => {
     void navigator.clipboard?.writeText(code).then(() => {
-      button.setAttribute('aria-label', COMMON_WORDS.copied);
+      copied = true;
+      button.setAttribute('aria-label', bloomWord('copied'));
       button.dataset.copied = '';
       clearTimeout(timer);
       timer = setTimeout(() => {
-        button.setAttribute('aria-label', COMMON_WORDS.copy);
+        copied = false;
+        button.setAttribute('aria-label', bloomWord('copy'));
         delete button.dataset.copied;
       }, COPIED_MS);
     });
@@ -177,7 +181,7 @@ function draw(
         if (item.checked !== undefined) {
           const box = el('span', item.checked ? 'bl-md-task bl-md-task-on' : 'bl-md-task');
           box.setAttribute('role', 'img');
-          box.setAttribute('aria-label', item.checked ? 'Done' : 'To do');
+          nameWithWord(box, item.checked ? 'done' : 'todo');
           if (item.checked) box.appendChild(Icon(GlyphMetaCheckpano));
           marker.appendChild(box);
         } else {

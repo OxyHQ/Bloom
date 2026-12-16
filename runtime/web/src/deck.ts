@@ -18,6 +18,7 @@ import { cancelDeckReveal, revealDeckPanel } from './panel-layout';
 import { dragToReorder, moveToReorder, prefersReducedMotion, type ReorderList } from './reorder';
 import { followGrip, gripStrip, NUDGE } from './resize-handle';
 import { pathSvg } from './svg-icon';
+import { bloomWord } from './bloom-words';
 import { $r, $v, onCleanup, type Value, callback } from './reactive';
 
 const clamp = (value: number, low: number, high: number): number =>
@@ -504,8 +505,9 @@ export function DeckHandle(): BloomElement {
     label: (v: Value<string | null | undefined>) =>
       bind(v, (l) => {
         name = l ?? '';
-        e.setAttribute('aria-label', `Reorder ${name}`);
-        e.title = `Reorder ${name}`;
+        const reorder = bloomWord('reorderName', { name });
+        e.setAttribute('aria-label', reorder);
+        e.title = reorder;
       }),
     onMove: (handler: (index: number) => void) => {
       move = callback(handler) ?? move;

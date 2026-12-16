@@ -135,7 +135,7 @@ public struct SecureField: View {
           .tint(.neutral)
           .size(.compact)
           .iconOnly()
-          .bloomLabel(revealed ? "Hide password" : "Show password")
+          .bloomLabel(String.common(revealed ? .hidePassword : .showPassword))
           .bloomOnPress { revealed.toggle() }
       }
     }
