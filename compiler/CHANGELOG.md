@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.0
+
+### Changed
+
+- Bloom's own words (`runtime/assets/strings.json`, registered under `bloom.` in every language an app ships) grow from 22 to 50, and
+  the web, Android and SwiftUI runtimes and BloomUI's sidebar read them, so a text field's reveal and clear buttons, a search's
+  name, a toast's close and the sidebar's names are in the app's language rather than English (see the language's changelog).
+
 ## 2.4.0
 
 ### Added
