@@ -706,6 +706,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "captions",
     // Where it starts, in seconds (`.startAt(83)`: a link to 1:23).
     "startAt",
+    // The language heard by default on a stream with more than one audio rendition (`.audioLanguage("es")`, BCP 47).
+    "audioLanguage",
     // What the system's media controls say plays (`.nowPlaying(VideoNowPlaying(title:artist:artwork:))`).
     "nowPlaying",
     // The app draws the captions: the words of the cue showing (`.onCaption { text in … }`).

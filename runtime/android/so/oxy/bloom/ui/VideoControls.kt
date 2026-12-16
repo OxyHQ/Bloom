@@ -959,6 +959,15 @@ internal fun VideoControlsLayer(
                         }
                       }
                     }
+                    // The audio: a row per rendition of the stream (its own name, else its language), once there are two or more.
+                    if (slot.audios.size >= 2) {
+                      val heard = slot.audios.getOrNull(slot.audioChoice) ?: slot.audios.first()
+                      Submenu("${words.audio} · ${heard.label}") {
+                        Section(selection = MenuSelection({ slot.audioChoice.coerceAtLeast(0) }, { next: Int -> slot.chooseAudio(next) })) {
+                          slot.audios.forEachIndexed { i, a -> Item(a.label, tag = i) }
+                        }
+                      }
+                    }
                     // The quality: Auto, then a row per height of the playlist's renditions (media3's video tracks), once there are two.
                     val qualities = qualityRows(slot.levels)
                     if (qualities.size >= 2) {

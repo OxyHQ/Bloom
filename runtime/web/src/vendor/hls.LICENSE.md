@@ -1,8 +1,11 @@
-# Third-party licence: `hls.light.min.js`
+# Third-party licence: `hls.min.js`
 
-`hls.light.min.js` is hls.js 1.7.4's `dist/hls.light.min.mjs`, byte for byte (https://github.com/video-dev/hls.js). It is not a
-dependency: `video-hls.ts` loads it lazily, only where a browser lacks HLS of its own and a video plays a `.m3u8` playlist. Its
-licence follows.
+`hls.min.js` is hls.js 1.7.4's `dist/hls.min.mjs`, byte for byte (https://github.com/video-dev/hls.js). It is not a
+dependency: `video-hls.ts` loads it lazily, only where a browser lacks HLS of its own and a video plays a `.m3u8` playlist. It is the
+full build, not `hls.light.min.mjs`: the light build leaves out alternate audio (`EXT-X-MEDIA:TYPE=AUDIO` renditions with a playlist of
+their own, its audio controllers are empty stubs), which the player's Audio menu needs; `video-hls.ts` turns the full build's subtitle
+and caption controllers off. To update it, copy `dist/hls.min.mjs` of the new release over this file and `hls.min.d.ts` follows the
+slice `video-hls.ts` uses. Its licence follows.
 
 ```
 Copyright (c) 2017 Dailymotion (http://www.dailymotion.com)
