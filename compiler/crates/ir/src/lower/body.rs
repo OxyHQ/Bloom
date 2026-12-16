@@ -934,7 +934,13 @@ impl<'a, 'p> Lower<'a, 'p> {
         for c in &d.catches {
             let mut next = Vec::new();
             self.open_scope(fx);
-            let error_def = self.file.checked.catch_enums.get(&c.span).copied();
+            // `catch let e as Missing`: an enum's, or a struct's or class's (`catch_types`), the error is tested to be one.
+            let error_def = self.file.checked.catch_enums.get(&c.span).copied().or_else(|| {
+                match self.file.checked.catch_types.get(&c.span) {
+                    Some(Ty::Adt(def, _)) => Some(*def),
+                    _ => None,
+                }
+            });
             let error_ty = error_def.map(|d| Ty::Adt(d, Vec::new()));
             if let Some(cast) = self.file.checked.catch_casts.get(&c.span).cloned() {
                 let casted = self.call_named(fx, &cast, &[err], Kind::R, c.span);

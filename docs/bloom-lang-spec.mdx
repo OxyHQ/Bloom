@@ -1288,7 +1288,7 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
 - Errors are JS exceptions, free on the happy path: `throw e` is a JS `throw`; `try f()` is the
   call; `try? f()` is the value or `none` (an IIFE with `try`/`catch`, `async` under `await`);
   `do { } catch { }` is one JS `try`, where an unnamed catch binds `error` (an `Error`),
-  `catch let e as T` types it, and catches with patterns (`catch .offline`) test it in order and
+  `catch let e as T` tests it, and catches with patterns (`catch .offline`) test it in order and
   rethrow what none matches. A `T` that says how to read one from any error (an extension's
   `static func cast(_ error: Error) -> T?`, as the standard library's `HTTPError` has) is tested:
   `catch let e as HTTPError { … e.response.status … }` runs for an `HTTPError` only (one
@@ -1296,7 +1296,11 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   `HTTPError?` (Swift's conditional cast, at the comparisons' precedence). A Bloom enum is tested
   by its cases: `catch ParseError.notANumber(let s)` and `catch let e as ParseError` run for one
   of `ParseError`'s values only (an object with one of its tags, or one of a fieldless enum's
-  literals), and any other error goes on to the next catch. A cast to a string
+  literals), and any other error goes on to the next catch. So is a struct or class: `catch let e
+  as Missing` runs for a `Missing` only (a struct is a plain object with its fields: each
+  required one there and no key of another, so two structs with the same fields are one shape;
+  a Bloom or TS class is tested with `instanceof`), and any other error goes on to the next
+  catch, or out of the `do`. A cast to a string
   literal union tests membership: `raw as? Tab` (with `typealias Tab = "videos" | "following"`) is
   `raw` when it is one of `Tab`'s values and `none` otherwise (`raw === "videos" || raw ===
   "following" ? raw : undefined`, `raw` read once); its subject is a `String`, a `String?`,

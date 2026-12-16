@@ -1395,7 +1395,7 @@ impl<'a> Emitter<'a> {
                 }
                 // A class this file constructs (`Dictation()` with no `init`: `new Dictation()`) is imported as a value, though a
                 // type is all its name stands for in the declarations.
-                let constructed: HashSet<String> = self
+                let mut constructed: HashSet<String> = self
                     .ck
                     .calls
                     .values()
@@ -1404,6 +1404,13 @@ impl<'a> Emitter<'a> {
                         _ => None,
                     })
                     .collect();
+                // A class a `catch let e as Gone` tests with `instanceof`: its value too.
+                constructed.extend(self.ck.catch_types.values().filter_map(|ty| match ty {
+                    Ty::Adt(def, _) if self.ck.defs[*def].class.is_some() => {
+                        Some(self.ck.defs[*def].name.clone())
+                    }
+                    _ => None,
+                }));
                 let parts: Vec<String> = specs
                     .iter()
                     .map(|spec| {
@@ -3149,7 +3156,8 @@ impl<'a> Emitter<'a> {
             [only]
                 if only.pattern.is_none()
                     && !self.ck.catch_casts.contains_key(&only.span)
-                    && !self.ck.catch_enums.contains_key(&only.span) =>
+                    && !self.ck.catch_enums.contains_key(&only.span)
+                    && !self.ck.catch_types.contains_key(&only.span) =>
             {
                 let name = only.name.as_ref().map_or("error".to_string(), |n| js_name(&n.name));
                 let body = self.block_body(&only.body.stmts, Tail::Discard, signal.as_deref());
@@ -3190,6 +3198,8 @@ impl<'a> Emitter<'a> {
                     let value = typed.get(&catch.span).cloned().unwrap_or_else(|| "$error".to_string());
                     let shape =
                         self.ck.catch_enums.get(&catch.span).map(|def| self.enum_shape_test(*def, &value));
+                    // `catch let e as Missing` of a struct or class: the error is one (`error_type_test`).
+                    let typed_as = self.ck.catch_types.get(&catch.span).cloned();
                     let test = match (&catch.pattern, &cast) {
                         (Some(pattern), _) => {
                             let mut tests = self.pattern_test(pattern, &value);
@@ -3197,15 +3207,22 @@ impl<'a> Emitter<'a> {
                             if tests.is_empty() { None } else { Some(tests.join(" && ")) }
                         }
                         (None, Some(cast)) => Some(format!("{cast}($error) !== undefined")),
-                        (None, None) => shape.clone(),
+                        (None, None) => match &typed_as {
+                            Some(ty) => Some(self.error_type_test(ty, "$error")),
+                            None => shape.clone(),
+                        },
                     };
                     let mut lines = Vec::new();
                     if catch.pattern.is_none() {
                         let name = catch.name.as_ref().map_or("error".to_string(), |n| js_name(&n.name));
-                        match (&cast, self.ck.catch_enums.get(&catch.span)) {
-                            (Some(cast), _) => lines.push(format!("const {name} = {cast}($error)!;")),
-                            (None, Some(_)) => lines.push(format!("const {name} = {value};")),
-                            (None, None) => lines.push(format!("const {name} = $error as Error;")),
+                        match (&cast, self.ck.catch_enums.get(&catch.span), &typed_as) {
+                            (Some(cast), _, _) => lines.push(format!("const {name} = {cast}($error)!;")),
+                            (None, Some(_), _) => lines.push(format!("const {name} = {value};")),
+                            (None, None, Some(ty)) => {
+                                let ts = self.ts_type(ty);
+                                lines.push(format!("const {name} = $error as {ts};"));
+                            }
+                            (None, None, None) => lines.push(format!("const {name} = $error as Error;")),
                         }
                     }
                     let body = self.block_body(&catch.body.stmts, Tail::Discard, signal.as_deref());
@@ -3233,6 +3250,38 @@ impl<'a> Emitter<'a> {
             }
         }
         self.push_stmt(line);
+    }
+
+    /// Whether `value`, a caught error, is a `ty` (`catch let e as Missing`): a class's (Bloom's or TS's) instance, or a
+    /// struct, a plain object with the struct's fields (each required one there, no key of another; an Error instance is
+    /// none), as a struct is on the web. Two structs with the same fields are one shape here.
+    fn error_type_test(&mut self, ty: &Ty, value: &str) -> String {
+        match ty {
+            Ty::Foreign(class) => format!("{value} instanceof {class}"),
+            Ty::Adt(def, _) if self.ck.defs[*def].class.is_some() => {
+                format!("{value} instanceof {}", crate::nested::js(&self.ck.defs[*def].name))
+            }
+            Ty::Adt(def, _) => {
+                let fields = self.ck.defs[*def].fields().to_vec();
+                let mut tests = vec![
+                    format!("typeof {value} === \"object\""),
+                    format!("{value} !== null"),
+                    format!("!({value} instanceof Error)"),
+                ];
+                for field in fields.iter().filter(|f| !matches!(f.ty, Ty::Option(_))) {
+                    tests.push(format!("{} in {value}", string_literal(&field.name)));
+                }
+                if !fields.iter().any(|f| f.rest) {
+                    let keys: Vec<String> = fields.iter().map(|f| string_literal(&f.name)).collect();
+                    tests.push(format!(
+                        "Object.keys({value}).every((k) => [{}].includes(k))",
+                        keys.join(", ")
+                    ));
+                }
+                format!("({})", tests.join(" && "))
+            }
+            _ => "true".to_string(),
+        }
     }
 
     /// The JS binding a `let` pattern writes (`x`, `{ a, b: c }`, `[a, b]`).
