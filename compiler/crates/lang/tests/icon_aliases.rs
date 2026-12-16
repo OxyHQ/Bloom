@@ -92,3 +92,24 @@ fn the_post_actions_and_send_draw_distinct_glyphs() {
         }
     }
 }
+
+/// A connector's brand marks: WhatsApp's and Telegram's logos are glyphs of the set (Remix's, under Apache-2.0), outline and filled,
+/// so an account row names its service in the theme's ink on every platform; the family's notice lists them with their provenance.
+#[test]
+fn the_connector_logos_are_glyphs_of_the_set() {
+    use bloom_lang::bloomui::filled_glyph;
+    assert_eq!(icon_component("whatsapp"), "GlyphRemixWhatsapp");
+    assert_eq!(icon_component("whatsappFill"), "GlyphRemixWhatsappFill");
+    assert_eq!(icon_component("telegram"), "GlyphRemixTelegram");
+    assert_eq!(icon_component("telegramFill"), "GlyphRemixTelegramFill");
+    assert_eq!(filled_glyph("GlyphRemixWhatsapp").as_deref(), Some("GlyphRemixWhatsappFill"));
+    assert_eq!(filled_glyph("GlyphRemixTelegram").as_deref(), Some("GlyphRemixTelegramFill"));
+    let notice = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/icons/remix/NOTICE"),
+    )
+    .expect("remix/NOTICE");
+    assert!(
+        notice.contains("whatsapp-line and whatsapp-fill")
+            && notice.contains("telegram-line and telegram-fill")
+    );
+}

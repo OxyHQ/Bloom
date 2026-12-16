@@ -334,6 +334,7 @@ supervisorAccount    material:supervisor_account
 table                material:table
 tablet               material:tablet
 team                 oxy-meta:userspano
+telegram             remix:telegram
 terminalBox          material:terminal
 text                 material:title
 thumbDown            material:thumb_down
@@ -376,6 +377,7 @@ volumeUp             material:volume_up
 walk                 material:directions_walk
 wallet3              material:account_balance_wallet
 watch                oxy-meta:tv,oxy-meta:clip_features
+whatsapp             remix:whatsapp
 wifi                 material:wifi
 wifiOff              oxy-meta:meta_fourarcsupoff,material:wifi_off
 window               material:web_asset
