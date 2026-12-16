@@ -378,6 +378,22 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/AvatarBav.kt"),
     ),
     (
+        "so/oxy/bloom/ui/AvatarCatalog.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AvatarCatalog.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AvatarCompose.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AvatarCompose.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AvatarFrame.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AvatarFrame.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AvatarLive.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AvatarLive.kt"),
+    ),
+    (
         "so/oxy/bloom/ui/AgentAvatarPresets.generated.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/AgentAvatarPresets.generated.kt"),
     ),
@@ -1402,7 +1418,11 @@ pub(crate) const AVATAR_FRAMES: &[(&str, &[u8])] = &[
     ("clippo.loops.bav", include_bytes!("../../../../runtime/assets/avatars/clippo.loops.bav")),
 ];
 
-/// Whether the app's own sources draw a character (`AgentAvatar`, a gemie in an `AvatarGroup`, `AgentAvatarSelection`).
+/// The avatar catalogue for Kotlin (`runtime/web/scripts/avatars/catalog.ts`, format BAC1): every part a character is built
+/// from, which the live engine (`AvatarLive.kt`) composes a character of its own from.
+pub(crate) const AVATAR_CATALOG: &[u8] =
+    include_bytes!("../../../../runtime/assets/avatar-parts/catalog.bac");
+
 /// The countries and flags `PhoneInput` offers: the DOM runtime's own tables (`country-data.ts`, one JSON text each), the same
 /// artwork on both platforms.
 const COUNTRY_DATA: &str = include_str!("../../../../runtime/web/src/country-data.ts");
@@ -1439,6 +1459,7 @@ fn uses_phone_input(program: &Program) -> bool {
     program.modules.iter().filter(|m| !m.std).flat_map(|m| &m.files).any(|f| f.source.contains("PhoneInput"))
 }
 
+/// Whether the app's own sources draw a character (`AgentAvatar`, a gemie in an `AvatarGroup`, `AgentAvatarSelection`).
 pub(crate) fn uses_avatars(program: &Program) -> bool {
     program
         .modules
@@ -1446,6 +1467,77 @@ pub(crate) fn uses_avatars(program: &Program) -> bool {
         .filter(|m| !m.std)
         .flat_map(|m| &m.files)
         .any(|f| f.source.contains("AgentAvatar") || f.source.contains("AvatarGroup"))
+}
+
+/// Whether the app's own sources draw a character the engine draws live (`drawsLive`): an `AgentAvatar` built from its parts
+/// (`shape:`, `eyes:`, `eyewear:` or `eyeSpacing:` in its character) or in a mood (`.mood(…)` on it). Only then does it pack the
+/// catalogue (`bloom/avatar-parts/catalog.bac`, about 2 MiB deflated).
+pub(crate) fn uses_avatar_parts(program: &Program) -> bool {
+    program.modules.iter().filter(|m| !m.std).flat_map(|m| &m.files).any(|f| draws_avatar_parts(&f.source))
+}
+
+/// Whether `source` has an `AgentAvatar(…)` whose arguments name a part, or whose modifiers set a mood.
+fn draws_avatar_parts(source: &str) -> bool {
+    const PARTS: [&str; 4] = ["shape:", "eyes:", "eyewear:", "eyeSpacing:"];
+    let mut rest = source;
+    while let Some(at) = rest.find("AgentAvatar(") {
+        let call = &rest[at + "AgentAvatar(".len()..];
+        // The arguments, to the parenthesis that closes them.
+        let mut depth = 1;
+        let mut end = call.len();
+        for (i, c) in call.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = i;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let arguments = &call[..end];
+        // The modifiers that follow it: a chain of `.name(…)` (or `.name`), over line breaks.
+        let after = &call[end.min(call.len())..];
+        let after = after.strip_prefix(')').unwrap_or(after);
+        let mut chain = after.trim_start();
+        let mut moody = false;
+        while let Some(next) = chain.strip_prefix('.') {
+            let name_end = next.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(next.len());
+            if &next[..name_end] == "mood" {
+                moody = true;
+                break;
+            }
+            let tail = &next[name_end..];
+            let Some(args) = tail.strip_prefix('(') else {
+                chain = tail.trim_start();
+                continue;
+            };
+            let mut depth = 1;
+            let mut close = args.len();
+            for (i, c) in args.char_indices() {
+                match c {
+                    '(' => depth += 1,
+                    ')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            close = i;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            chain = args[(close + 1).min(args.len())..].trim_start();
+        }
+        if moody || PARTS.iter().any(|p| arguments.contains(p)) {
+            return true;
+        }
+        rest = &call[end.min(call.len())..];
+    }
+    false
 }
 
 pub fn runtime_sources(program: &Program) -> Vec<crate::Emitted> {
@@ -2280,6 +2372,15 @@ dependencies {{
             std::fs::write(avatars_dir.join(name), bytes)
                 .map_err(|e| format!("{}: {e}", avatars_dir.display()))?;
         }
+    }
+    // The catalogue a character built from its parts is drawn from (`bloom/avatar-parts/catalog.bac`), packed only into an app
+    // that draws one (`uses_avatar_parts`): about 2 MiB, deflated.
+    let parts_dir = dir.join("app/src/main/assets/bloom/avatar-parts");
+    let _ = std::fs::remove_dir_all(&parts_dir);
+    if uses_avatar_parts(program) {
+        std::fs::create_dir_all(&parts_dir).map_err(|e| format!("{}: {e}", parts_dir.display()))?;
+        std::fs::write(parts_dir.join("catalog.bac"), AVATAR_CATALOG)
+            .map_err(|e| format!("{}: {e}", parts_dir.display()))?;
     }
     // The countries `PhoneInput` offers and their flags (`bloom/phone/{countries,flags}.json`, about 150 KB), packed only into
     // an app that draws one.

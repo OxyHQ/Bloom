@@ -1,0 +1,19 @@
+// A character built from its parts, or in a mood, reaches the runtime with its parts and its mood, which draws it live from the
+// avatar catalogue (`AvatarLive.kt`): an editor's live preview at a size of its own, a picker's portraits, a sad empty state.
+public struct Editor: View {
+  let shapes: [String]
+  let spacing: Double?
+  let sad: Bool
+
+  public var body: some View {
+    VStack {
+      AgentAvatar({ shape: "bot_heart", eyes: "clippo", eyewear: "monocle", accessory: "crown", accountColor: "#1084fe" }).size(162).interactive()
+      HStack {
+        ForEach(shapes, id: \.self) { shape in
+          AgentAvatar({ shape: shape, eyes: "oval", eyewear: "none", accessory: "none", eyeSpacing: spacing }).size(.xl).portrait()
+        }
+      }
+      AgentAvatar({ preset: "gus" }).mood(sad ? .sad : .neutral)
+    }
+  }
+}

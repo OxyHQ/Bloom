@@ -3,8 +3,16 @@
 //! cargo test -p bloom_native --test native_robolectric -- --ignored
 //! with Gradle 9.4.1 on PATH and the Android 37 SDK installed.
 
+/// The test classes' resources (`src/test/resources/<path>`): the avatar catalogue and the DOM engine's frames `AvatarLiveTest`
+/// compares Kotlin's with (`runtime/web/scripts/avatars/live-reference.ts`).
+const ROBOLECTRIC_RESOURCES: &[(&str, &[u8])] = &[
+    ("avatar-parts/catalog.bac", include_bytes!("../../../../runtime/assets/avatar-parts/catalog.bac")),
+    ("avatar-live-reference.bin", include_bytes!("android/avatar-live-reference.bin")),
+];
+
 /// The test classes (`tests/android/<name>.kt`, package `org.oxy.robolectric`) the generated app runs.
 const ROBOLECTRIC_TESTS: &[(&str, &str)] = &[
+    ("AvatarLiveTest.kt", include_str!("android/AvatarLiveTest.kt")),
     ("BottomToolbarModesTest.kt", include_str!("android/BottomToolbarModesTest.kt")),
     ("ChromeGlassLayeringTest.kt", include_str!("android/ChromeGlassLayeringTest.kt")),
     ("ChromeStackTest.kt", include_str!("android/ChromeStackTest.kt")),
@@ -50,7 +58,8 @@ fn the_runtime_compose_tests_pass_on_robolectric() {
     .unwrap();
     fs::write(
         source.join("Sources/Robolectric/App.bloom"),
-        "public struct App: View {\n  var body: some View {\n    Text(\"Robolectric\")\n  }\n}\n",
+        // A character built from parts: the app packs the avatar catalogue `AvatarLiveTest` draws from.
+        "public struct App: View {\n  var body: some View {\n    VStack {\n      Text(\"Robolectric\")\n      AgentAvatar({ shape: \"circle\", eyes: \"oval\", eyewear: \"none\", accessory: \"none\" }).portrait()\n    }\n  }\n}\n",
     )
     .unwrap();
     let project = root.join("generated");
@@ -81,6 +90,12 @@ dependencies {
     fs::create_dir_all(&tests).unwrap();
     for (name, text) in ROBOLECTRIC_TESTS {
         fs::write(tests.join(name), text).unwrap();
+    }
+    let resources = app.join("src/test/resources");
+    for (path, bytes) in ROBOLECTRIC_RESOURCES {
+        let file = resources.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, bytes).unwrap();
     }
     // `$GRADLE` when set (CI's `gradle-retrying-downloads.sh`, which runs again after a refused download), else `gradle`.
     let launcher = std::env::var("GRADLE").unwrap_or_else(|_| "gradle".to_string());

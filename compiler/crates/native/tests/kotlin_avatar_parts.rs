@@ -1,5 +1,5 @@
 //! `AgentAvatar` built from parts on the Kotlin backend: the parts and the mood are the runtime's arguments, which draws the
-//! packed preset whose look they are (`avatarPresetOf`).
+//! character live from the avatar catalogue (`AvatarLive.kt`), and only an app that draws such a character packs the catalogue.
 
 use std::path::PathBuf;
 
@@ -48,4 +48,38 @@ fn an_optional_preset_and_the_eye_spacing_pass_through() {
     let text = emit("mark", "AgentAvatar({ preset: preset, eyeSpacing: spacing })");
     assert!(text.contains("preset = preset"), "{text}");
     assert!(text.contains("eyeSpacing = (spacing)?.toDouble()"), "{text}");
+}
+
+/// The catalogue (`bloom/avatar-parts/catalog.bac`, about 2 MiB deflated) is packed by an app that draws a character built from its
+/// parts or in a mood, and by no other: a preset's baked frames are enough for one that draws presets only.
+#[test]
+fn only_an_app_that_draws_a_character_of_its_own_packs_the_catalogue() {
+    let cases = [
+        (
+            "parts",
+            "AgentAvatar({ shape: \"heart\", eyes: \"oval\", eyewear: \"none\", accessory: \"bow\" }).size(.xl)",
+            true,
+        ),
+        ("spacing", "AgentAvatar({ preset: preset, eyeSpacing: spacing })", true),
+        ("mood", "AgentAvatar({ preset: \"gus\" })\n      .portrait()\n      .mood(.sad)", true),
+        ("preset", "AgentAvatar({ preset: \"gus\", accessory: \"crown\" }).size(.xl).portrait()", false),
+    ];
+    for (tag, body, packs) in cases {
+        let source = format!(
+            "public struct Probe: View {{\n  let preset: String?\n  let spacing: Double?\n  var body: some View {{\n    {body}\n  }}\n}}\n"
+        );
+        let root = package(&format!("pack-{tag}"), &source);
+        let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+        let out = root.join("out");
+        bloom_native::android::write_app_project(&out, &program, "so.example.faces", 26).expect("project");
+        let catalogue = out.join("app/src/main/assets/bloom/avatar-parts/catalog.bac");
+        let packed = std::fs::read(&catalogue).ok();
+        let presets = out.join("app/src/main/assets/bloom/avatars/gus.still.bav").exists();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(packed.is_some(), packs, "{tag}: the catalogue packed");
+        assert!(presets, "{tag}: the presets' frames packed");
+        if let Some(bytes) = packed {
+            assert!(bytes.starts_with(b"BAC1"), "{tag}: a BAC1 catalogue");
+        }
+    }
 }

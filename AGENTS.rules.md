@@ -16,7 +16,7 @@
 
 ## Avatars
 
-- One character model; SVG only ships. The presets' BAV frames are baked by `runtime/web/scripts/avatars/bake.ts` with the runtime's own engine (`runtime/web/src/agent-avatar-engine`) over `runtime/assets/avatar-vectors`; `agent_avatars_fresh` and `agent-avatar-engine.test.ts` hold them byte-identical. **The catalog retarget's eye pivot uses its own frame, never the parent's** (the carrier is the eye's turn; the six-lobed body rolls 180° under still eyes; heart eyes ride the body). [docs/avatars-2026-12.md](docs/avatars-2026-12.md) §9.
+- One character model; SVG only ships. The presets' BAV frames are baked by `runtime/web/scripts/avatars/bake.ts` with the runtime's own engine (`runtime/web/src/agent-avatar-engine`) over `runtime/assets/avatar-vectors`; `agent_avatars_fresh` and `agent-avatar-engine.test.ts` hold them byte-identical. **The catalog retarget's eye pivot uses its own frame, never the parent's** (the carrier is the eye's turn; the six-lobed body rolls 180° under still eyes; heart eyes ride the body). [docs/avatars-2026-12.md](docs/avatars-2026-12.md) §9. A character built from parts or in a mood is drawn live on both: Kotlin's engine (`AvatarCatalog.kt`, `AvatarCompose.kt`, `AvatarFrame.kt`) is a port of `agent-avatar-engine`, so a change to the composer or the frame lands in both, and `AvatarLiveTest` holds Kotlin's frames identical to `live-reference.ts`'s (§11).
 
 ## Layout
 

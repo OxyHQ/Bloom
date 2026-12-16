@@ -1,7 +1,8 @@
 // BAV1, the agent presets' frames as `runtime/web/scripts/avatars/bake.ts` bakes them from Bloom's own renderer
 // (`renderVectorFrame` of the runtime's avatar engine, `runtime/web/src/agent-avatar-engine`): each frame of an idle, reaction or work clip
 // on a 30 fps grid is the outlines and clips of its paths and nothing else, so a character is animated by drawing
-// frame N. The files are the app's assets (`bloom/avatars/<preset>.still.bav`, `<preset>.loops.bav`).
+// frame N. The files are the app's assets (`bloom/avatars/<preset>.still.bav`, `<preset>.loops.bav`). A live character
+// (`AvatarLive.kt`) keeps its frames in the same shape, so both are drawn by the same code.
 package so.oxy.bloom.ui
 
 import android.content.Context
@@ -22,17 +23,35 @@ internal class BavSlot(
   val strokeWidth: Float,
 )
 
-/** A clip's frames on its grid: each grid slot names the stored frame it shows. */
-internal class BavClip(val duration: Float, val count: Int, val frames: Array<BavFrame>, val grid: IntArray) {
+/** A clip on its grid: how long it lasts, how many grid frames it has, and the frame each shows. */
+internal abstract class BavClip(val duration: Float, val count: Int) {
+  /** Grid frame [slot]'s frame; null while a live character's is being made. */
+  abstract fun frame(slot: Int): BavFrame?
+
   /**
-   * For each grid slot, the next slot (up to [count], the end of the clip) that shows another stored frame: a character that holds a
-   * pose for three seconds is woken once for it, not thirty times a second.
+   * The next slot (up to [count], the end of the clip) that shows another frame: a character that holds a pose for three seconds is
+   * woken once for it, not thirty times a second.
    */
-  val change = IntArray(count).also { change ->
+  abstract fun change(slot: Int): Int
+}
+
+/** A baked clip: its stored frames, and for each grid slot the stored frame it shows. */
+internal class BakedClip(duration: Float, count: Int, val frames: Array<BavFrame>, val grid: IntArray) : BavClip(duration, count) {
+  private val changes = IntArray(count).also { change ->
     for (g in count - 1 downTo 0) {
       change[g] = if (g + 1 >= count) count else if (grid[g + 1] != grid[g]) g + 1 else change[g + 1]
     }
   }
+
+  override fun frame(slot: Int): BavFrame = frames[grid[slot]]
+
+  override fun change(slot: Int): Int = changes[slot]
+}
+
+/** Where a file's shapes are: its bytes, and where each shape starts (a live character's grow as its frames are made). */
+internal open class ShapeStore(protected var bytes: ByteArray, protected var offsets: IntArray) {
+  /** A reader at shape [index] (1 based). */
+  fun reader(index: Int): BavFile.Reader = synchronized(this) { BavFile.Reader(bytes, offsets[index - 1]) }
 }
 
 /** A frame is `[slot, outline, clip, opacity]` for each path, bottom first; an outline or clip of 0 is none. */
@@ -66,18 +85,19 @@ internal class BavFrame(val entries: IntArray) {
   }
 }
 
-internal class BavFile private constructor(
-  private val bytes: ByteArray,
-  /** The body colour the preset is drawn in when the app names none (`#rrggbb` as an int). */
+/** A character's frames as a host draws them: a baked file, or a live character's (`AvatarLive.kt`), whose frames are made as they are played. */
+internal class BavFile(
+  private val store: ShapeStore,
+  /** The body colour the character is drawn in when the app names none (`#rrggbb` as an int). */
   val body: Int,
-  val slots: Array<BavSlot>,
-  /** Where each shape's bytes start. */
-  private val offsets: IntArray,
-  /** Where the file's frames start: past the shapes. */
-  private val sections: Int,
+  slots: Array<BavSlot>,
 ) {
-  /** The idle, reaction and work clips of a loops file (index 0, 1, 2); null where the file has none. */
-  val clips = arrayOfNulls<BavClip>(3)
+  /** The paths' paints (a live character's grow as its frames are made: a frame's are here before it is). */
+  @Volatile var slots: Array<BavSlot> = slots
+    internal set
+
+  /** The idle, reaction and work clips (index 0, 1, 2) and a sad mood's head shake (3); null where there is none. */
+  val clips = arrayOfNulls<BavClip>(4)
   /** The still of each accessory (its index in [AvatarAccessories]), as a frame, of a still file. */
   val stills = HashMap<Int, BavFrame>()
 
@@ -86,7 +106,7 @@ internal class BavFile private constructor(
    * file is read, so that drawing a frame never decodes one.
    */
   fun warm() {
-    for (clip in clips) clip?.frames?.forEach { it.outlines(this); it.clips(this); it.silhouette(this) }
+    for (clip in clips) (clip as? BakedClip)?.frames?.forEach { it.outlines(this); it.clips(this); it.silhouette(this) }
     for (frame in stills.values) { frame.outlines(this); frame.clips(this); frame.silhouette(this) }
   }
 
@@ -102,7 +122,7 @@ internal class BavFile private constructor(
       path.close()
     }
     if (index <= 0) return
-    val reader = Reader(bytes, offsets[index - 1])
+    val reader = store.reader(index)
     val subpaths = reader.varint()
     repeat(subpaths) {
       val count = reader.varint()
@@ -171,7 +191,7 @@ internal class BavFile private constructor(
     /** Points are stored in sixteenths of a unit of the 320 canvas. */
     const val Q = 16f
 
-    private fun header(bytes: ByteArray): BavFile {
+    private fun header(bytes: ByteArray): Pair<BavFile, Int> {
       require(bytes.size > 4 && bytes[0] == 'B'.code.toByte() && bytes[3] == '1'.code.toByte()) { "not a BAV1 file" }
       val r = Reader(bytes, 4)
       val body = r.rgb()
@@ -191,13 +211,13 @@ internal class BavFile private constructor(
         offsets[i] = r.at
         r.at += length
       }
-      return BavFile(bytes, body, slots, offsets, r.at)
+      return BavFile(ShapeStore(bytes, offsets), body, slots) to r.at
     }
 
     /** The clips of a `*.loops.bav` file. */
     fun parseLoops(bytes: ByteArray): BavFile {
-      val file = header(bytes)
-      val r = Reader(bytes, file.sections)
+      val (file, sections) = header(bytes)
+      val r = Reader(bytes, sections)
       repeat(r.varint()) {
         val id = r.u8()
         val duration = r.f32()
@@ -212,15 +232,15 @@ internal class BavFile private constructor(
           repeat(repeats) { if (g < count) grid[g++] = frames.size - 1 }
         }
         frames.forEach { it.file = file }
-        file.clips[id] = BavClip(duration, count, frames.toTypedArray(), grid)
+        file.clips[id] = BakedClip(duration, count, frames.toTypedArray(), grid)
       }
       return file
     }
 
     /** The stills of a `*.still.bav` file, by the accessory's index. */
     fun parseStill(bytes: ByteArray): BavFile {
-      val file = header(bytes)
-      val r = Reader(bytes, file.sections)
+      val (file, sections) = header(bytes)
+      val r = Reader(bytes, sections)
       repeat(r.varint()) {
         val accessory = r.varint()
         file.stills[accessory] = r.frame().also { it.file = file }
