@@ -2258,6 +2258,8 @@ private fun ScreenChromeLayers(
     else bottomToolbarKeyboard
   val showsBottomToolbar = bottomToolbar != null && !barAside && (keyboardPolicy != BottomToolbarKeyboard.hide || !keyboardUp)
   val overlaysBottomToolbar = showsBottomToolbar && bottomToolbarPlacement == ChromePlacement.overlay
+  // The host of the toasts around the screen (`.toastHost()`) draws its stack above the bar: the bar's room, while it is shown.
+  ClaimToastHostRoom { if (showsBottomToolbar) bottomToolbarRoom.intValue else 0 }
   val bottomSystem = if (inSheet) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
   val bottomToolbarInsets = if (keyboardPolicy == BottomToolbarKeyboard.follow && !inSheet) bottomSystem.union(ime) else bottomSystem
   // The screen's top chrome stack (ADR 0020): its toolbar, the scrollers that can be its page, the rows they pin under the toolbar and a pull's

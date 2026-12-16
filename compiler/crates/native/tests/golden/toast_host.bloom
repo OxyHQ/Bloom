@@ -1,0 +1,26 @@
+// `.toastHost()` on Kotlin: a thread (a view value with its composer as the screen's bottom toolbar) hosts the toasts raised while it is in
+// front, in the runtime's `BloomToastHost` around its chrome, whose bar claims its room to it; a sheet's content hosts its own.
+public struct Thread: View {
+  @State private var draft = ""
+  @State private var open = false
+  var body: some View {
+    lines()
+      .bottomToolbar(HStack { Text("Composer") }, { placement: "overlay", keyboard: "follow", tabs: true })
+      .toastHost()
+      .sheet(open, { details() })
+  }
+
+  func lines() -> some View {
+    ScrollView {
+      VStack {
+        Button("Like") { toast.success("Thanks for your feedback!") }
+        Button("Details") { open = true }
+      }
+    }
+  }
+
+  func details() -> some View {
+    VStack { Button("Copy") { toast("Copied") } }
+      .toastHost()
+  }
+}

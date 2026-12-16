@@ -50,6 +50,27 @@ import Testing
     #expect(!BloomToastMetrics.swipeDismisses(-100, rowWidth: 400))
   }
 
+  @Test func theHostThatAppearedLastDrawsAndTheOneBeforeItAgainOnceItGoes() {
+    final class Host {}
+    let store = BloomToasts()
+    let thread = ObjectIdentifier(Host.self)
+    let sheet = ObjectIdentifier(BloomToasts.self)
+    #expect(store.hosts.isEmpty)
+    store.enter(host: thread)
+    store.enter(host: sheet)
+    #expect(store.hosts.last == sheet)
+    store.leave(host: sheet)
+    #expect(store.hosts.last == thread)
+    // A host that appears again (popped back to) is in front again, once.
+    store.enter(host: sheet)
+    store.enter(host: thread)
+    #expect(store.hosts == [sheet, thread])
+    store.leave(host: thread)
+    store.leave(host: sheet)
+    #expect(store.hosts.isEmpty)
+    #expect(BloomToastMetrics.hostGap == 16)
+  }
+
   @Test func eachKindHasItsDiscAndGlyph() {
     #expect(BloomToastMetrics.paint("success").disc == .successSubtle)
     #expect(BloomToastMetrics.paint("error").ink == .errorText)
