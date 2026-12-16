@@ -124,7 +124,7 @@ public struct CappedChipRow<Content: View>: View {
       Chip("+\(hidden)")
         .style(.subtle)
         .size(.md)
-        .bloomLabel("Show \(hidden) more")
+        .bloomLabel(String.common(.showCountMore, args: ["count": "\(hidden)"]))
         .bloomOnPress { expanded = true }
     }
     .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in

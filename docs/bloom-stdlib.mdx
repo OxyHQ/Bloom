@@ -3695,32 +3695,88 @@ A word every app's controls say, in every language Bloom ships (`runtime/assets/
 - `case noResults`
 - `case loadMore`
 - `case expand`
+- `case copied`
+- `case showPassword`
+- `case hidePassword`
+- `case clearSearch`
+- `case menu`
+- `case notifications`
+- `case breadcrumb`
+- `case showMore`
+- `case showCountMore`
+- `case dismissDialog`
+- `case dismissName`
+- `case todo`
+- `case typing`
+- `case photo`
+- `case albumOfPhotos`
+- `case photoOfCount`
+- `case reorderName`
+- `case resizePanels`
+- `case moreCount`
+- `case sidebar`
+- `case collapseSidebar`
+- `case expandSidebar`
+- `case closeSidebar`
+- `case mode`
+- `case switchTo`
+- `case nameMenu`
+- `case closeMenu`
+- `case closeMediaViewer`
 
 ### `extension String`
 
-- `static func common(_ word: CommonString) -> String`: `word` in the current locale (English where Bloom has no translation).
-- `case .back: return localize("bloom.back", [:], none, none, "Back")`
-- `case .cancel: return localize("bloom.cancel", [:], none, none, "Cancel")`
-- `case .close: return localize("bloom.close", [:], none, none, "Close")`
-- `case .retry: return localize("bloom.retry", [:], none, none, "Try again")`
-- `case .done: return localize("bloom.done", [:], none, none, "Done")`
-- `case .save: return localize("bloom.save", [:], none, none, "Save")`
-- `case .delete: return localize("bloom.delete", [:], none, none, "Delete")`
-- `case .edit: return localize("bloom.edit", [:], none, none, "Edit")`
-- `case .share: return localize("bloom.share", [:], none, none, "Share")`
-- `case .more: return localize("bloom.more", [:], none, none, "More")`
-- `case .remove: return localize("bloom.remove", [:], none, none, "Remove")`
-- `case .search: return localize("bloom.search", [:], none, none, "Search")`
-- `case .send: return localize("bloom.send", [:], none, none, "Send")`
-- `case .copy: return localize("bloom.copy", [:], none, none, "Copy")`
-- `case .add: return localize("bloom.add", [:], none, none, "Add")`
-- `case .ok: return localize("bloom.ok", [:], none, none, "OK")`
-- `case .next: return localize("bloom.next", [:], none, none, "Next")`
-- `case .loading: return localize("bloom.loading", [:], none, none, "Loading…")`
-- `case .failed: return localize("bloom.failed", [:], none, none, "Something went wrong")`
-- `case .noResults: return localize("bloom.noResults", [:], none, none, "No results")`
-- `case .loadMore: return localize("bloom.loadMore", [:], none, none, "Load more")`
-- `case .expand: return localize("bloom.expand", [:], none, none, "Expand")`
+- `static func common(_ word: CommonString, args: [String: String] = [:]) -> String`: `word` in the current locale (English where Bloom has no translation), the `{name}`s of a word that has them (`.switchTo`'s `{label}`) replaced from `args`.
+- `case .back: return localize("bloom.back", args, none, none, "Back")`
+- `case .cancel: return localize("bloom.cancel", args, none, none, "Cancel")`
+- `case .close: return localize("bloom.close", args, none, none, "Close")`
+- `case .retry: return localize("bloom.retry", args, none, none, "Try again")`
+- `case .done: return localize("bloom.done", args, none, none, "Done")`
+- `case .save: return localize("bloom.save", args, none, none, "Save")`
+- `case .delete: return localize("bloom.delete", args, none, none, "Delete")`
+- `case .edit: return localize("bloom.edit", args, none, none, "Edit")`
+- `case .share: return localize("bloom.share", args, none, none, "Share")`
+- `case .more: return localize("bloom.more", args, none, none, "More")`
+- `case .remove: return localize("bloom.remove", args, none, none, "Remove")`
+- `case .search: return localize("bloom.search", args, none, none, "Search")`
+- `case .send: return localize("bloom.send", args, none, none, "Send")`
+- `case .copy: return localize("bloom.copy", args, none, none, "Copy")`
+- `case .add: return localize("bloom.add", args, none, none, "Add")`
+- `case .ok: return localize("bloom.ok", args, none, none, "OK")`
+- `case .next: return localize("bloom.next", args, none, none, "Next")`
+- `case .loading: return localize("bloom.loading", args, none, none, "Loading…")`
+- `case .failed: return localize("bloom.failed", args, none, none, "Something went wrong")`
+- `case .noResults: return localize("bloom.noResults", args, none, none, "No results")`
+- `case .loadMore: return localize("bloom.loadMore", args, none, none, "Load more")`
+- `case .expand: return localize("bloom.expand", args, none, none, "Expand")`
+- `case .copied: return localize("bloom.copied", args, none, none, "Copied")`
+- `case .showPassword: return localize("bloom.showPassword", args, none, none, "Show password")`
+- `case .hidePassword: return localize("bloom.hidePassword", args, none, none, "Hide password")`
+- `case .clearSearch: return localize("bloom.clearSearch", args, none, none, "Clear search query")`
+- `case .menu: return localize("bloom.menu", args, none, none, "Menu")`
+- `case .notifications: return localize("bloom.notifications", args, none, none, "Notifications")`
+- `case .breadcrumb: return localize("bloom.breadcrumb", args, none, none, "Breadcrumb")`
+- `case .showMore: return localize("bloom.showMore", args, none, none, "Show more")`
+- `case .showCountMore: return localize("bloom.showCountMore", args, none, none, "Show {count} more")`
+- `case .dismissDialog: return localize("bloom.dismissDialog", args, none, none, "Dismiss dialog")`
+- `case .dismissName: return localize("bloom.dismissName", args, none, none, "Dismiss {name}")`
+- `case .todo: return localize("bloom.todo", args, none, none, "To do")`
+- `case .typing: return localize("bloom.typing", args, none, none, "Typing")`
+- `case .photo: return localize("bloom.photo", args, none, none, "Photo")`
+- `case .albumOfPhotos: return localize("bloom.albumOfPhotos", args, none, none, "Album of {count} photos")`
+- `case .photoOfCount: return localize("bloom.photoOfCount", args, none, none, "Photo {index} of {count}")`
+- `case .reorderName: return localize("bloom.reorderName", args, none, none, "Reorder {name}")`
+- `case .resizePanels: return localize("bloom.resizePanels", args, none, none, "Resize panels")`
+- `case .moreCount: return localize("bloom.moreCount", args, none, none, "{count} more")`
+- `case .sidebar: return localize("bloom.sidebar", args, none, none, "Sidebar")`
+- `case .collapseSidebar: return localize("bloom.collapseSidebar", args, none, none, "Collapse sidebar")`
+- `case .expandSidebar: return localize("bloom.expandSidebar", args, none, none, "Expand sidebar")`
+- `case .closeSidebar: return localize("bloom.closeSidebar", args, none, none, "Close sidebar")`
+- `case .mode: return localize("bloom.mode", args, none, none, "Mode")`
+- `case .switchTo: return localize("bloom.switchTo", args, none, none, "Switch to {label}")`
+- `case .nameMenu: return localize("bloom.nameMenu", args, none, none, "{name} menu")`
+- `case .closeMenu: return localize("bloom.closeMenu", args, none, none, "Close menu")`
+- `case .closeMediaViewer: return localize("bloom.closeMediaViewer", args, none, none, "Close media viewer")`
 
 ### `func registerLocalizations(_ locale: String, _ catalog: JSONValue)`
 

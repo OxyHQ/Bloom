@@ -38,11 +38,12 @@ import {
   m$textAlign,
   m$textShadow,
   m$tracking,
+  localeChanged,
+  provideCatalogLookup,
 } from '../index';
 import { $signal } from '../reactive';
 import { $provide, environmentValues } from '../environment';
 import { STYLESHEET } from '../styles.generated';
-import { TEXT_FIELD_WORDS } from '../text-field.generated';
 
 // The generator's sources: the English words (`scripts/dom/inputs.json`) and the colour and paint engine's text field geometry.
 import INPUTS from '../../scripts/dom/inputs.json';
@@ -264,13 +265,13 @@ describe("SecureField: Bloom's secure entry and its reveal eye", () => {
     const input = inputOf(field);
     expect(input.type).toBe('password');
     const eye = field.querySelector('.bl-tf-reveal button') as HTMLButtonElement;
-    expect(eye.getAttribute('aria-label')).toBe(TEXT_FIELD_WORDS.showPassword);
+    expect(eye.getAttribute('aria-label')).toBe('Show password');
     const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
     eye.dispatchEvent(down);
     expect(down.defaultPrevented).toBe(true);
     eye.click();
     expect(input.getAttribute('type')).toBe(null);
-    expect(eye.getAttribute('aria-label')).toBe(TEXT_FIELD_WORDS.hidePassword);
+    expect(eye.getAttribute('aria-label')).toBe('Hide password');
     // Bloom's button lets its click reach the shell, which focuses the input.
     expect(document.activeElement).toBe(input);
     eye.click();
@@ -318,7 +319,7 @@ describe("Search: Bloom's Search on the DOM", () => {
     const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8');
     expect(css).toMatch(/\.bl-tf-clear\s*\{[^}]*isolation:\s*isolate/);
     expect(clear.style.display).toBe('none');
-    expect(clear.getAttribute('aria-label')).toBe(TEXT_FIELD_WORDS.clearQuery);
+    expect(clear.getAttribute('aria-label')).toBe('Clear search query');
     expect(clear.getAttribute('data-testid')).toBe('searchTextInputClearBtn');
     set('bloom');
     await flush();
@@ -409,9 +410,25 @@ describe("a text field's .floatingLabel(): the kit's FloatingLabelInput", () => 
 });
 
 describe("what is generated from Bloom's sources", () => {
-  test("the words are the generator's English words", () => {
-    const { showPassword, hidePassword, clearQuery, search, close } = INPUTS.words;
-    expect(TEXT_FIELD_WORDS).toEqual({ showPassword, hidePassword, clearQuery, search, close });
+  test("the buttons' names are Bloom's words, in the reader's language", async () => {
+    const field = placed(m$revealable(SecureField(text('hunter2'), 'Password')));
+    const eye = field.querySelector('.bl-tf-reveal button') as HTMLButtonElement;
+    expect(eye.getAttribute('aria-label')).toBe('Show password');
+    const spanish: Record<string, string> = {
+      'bloom.showPassword': 'Mostrar contraseña',
+      'bloom.hidePassword': 'Ocultar contraseña',
+    };
+    provideCatalogLookup((key, _args, _count, _locale, english) => spanish[key] ?? english ?? key);
+    try {
+      localeChanged('es');
+      await flush();
+      expect(eye.getAttribute('aria-label')).toBe('Mostrar contraseña');
+      eye.click();
+      expect(eye.getAttribute('aria-label')).toBe('Ocultar contraseña');
+    } finally {
+      provideCatalogLookup((_key, _args, _count, _locale, english) => english ?? '');
+      localeChanged('en');
+    }
   });
 
   test("each size's padding and input height are TEXT_FIELD_GEOMETRY's", () => {

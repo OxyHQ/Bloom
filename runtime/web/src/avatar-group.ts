@@ -10,6 +10,7 @@ import { Avatar } from './display';
 import { AVATAR_SIZES, Face, type FaceMotion, characterOf } from './agent-avatar';
 import { AGENT_AVATAR_FILES } from './agent-avatar-files';
 import type { BloomElement } from './nodes';
+import { bloomWord } from './bloom-words';
 import { onCleanup, type Value } from './reactive';
 import { type ShapeOutline, shapeOutline } from './shapes';
 import * as tokens from './tokens.generated';
@@ -427,7 +428,7 @@ function build(
       : Math.max(10, Math.round(s.size * 0.36));
     cell.style.fontSize = `${digits}px`;
     cell.setAttribute('role', 'img');
-    cell.setAttribute('aria-label', `${overflow} more`);
+    cell.setAttribute('aria-label', bloomWord('moreCount', { count: overflow }));
     if (anyCharacter) cell.classList.add('bl-ag-plain');
     else if (ring > 0) cell.style.border = `${ring}px solid ${s.ring}`;
     const text = doc().createElement('span');

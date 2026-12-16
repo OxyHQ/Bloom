@@ -33,7 +33,7 @@ import {
 } from './glyphs';
 import { type BloomElement, Button } from './nodes';
 import { $signal, $v, callback, effect, onCleanup, type Value } from './reactive';
-import { TEXT_FIELD_WORDS } from './text-field.generated';
+import { bloomWord, nameWithWord } from './bloom-words';
 import { writeFieldText } from './field-text';
 
 /** A text binding `[get, set]`. */
@@ -222,7 +222,7 @@ function field(
   let onClear: (() => unknown) | null | undefined;
   let focusBinding: FocusBinding | undefined;
   const showName = () => {
-    const text = name ?? (search ? TEXT_FIELD_WORDS.search : '');
+    const text = name ?? (search ? bloomWord('search') : '');
     setAttr(input, 'aria-label', text || null);
     if (searchToggle && !e.hasAttribute('data-search-open'))
       searchToggle.setAttribute('aria-label', text);
@@ -383,7 +383,7 @@ function field(
     icon = el('div', 'bl-tf-glyph');
     icon.appendChild(glyph(GlyphRemixSearch, 20));
     clear = actionButton('bl-tf-clear', GlyphMetaFbCross, 16);
-    clear.setAttribute('aria-label', TEXT_FIELD_WORDS.clearQuery);
+    nameWithWord(clear, 'clearSearch');
     clear.setAttribute('data-testid', 'searchTextInputClearBtn');
     // Bloom's button lets its click reach the shell (`stopPropagation` is off), which focuses the input.
     clear.addEventListener('click', () => {
@@ -406,7 +406,7 @@ function field(
         glass = m$glass(el('div', 'bl-search-input-plate'));
         paint.replaceWith(glass);
         cancelSearch = actionButton('bl-search-cancel', GlyphMetaFbCross, 20, 'glass', 'regular');
-        cancelSearch.setAttribute('aria-label', TEXT_FIELD_WORDS.close);
+        nameWithWord(cancelSearch, 'close');
         cancelSearch.hidden = true;
         cancelSearch.addEventListener('pointerdown', (event) => event.preventDefault());
         cancelSearch.addEventListener('click', (event) => {
@@ -631,7 +631,7 @@ function field(
       searchToggle.setAttribute('aria-expanded', String(open));
       searchToggle.setAttribute(
         'aria-label',
-        open ? TEXT_FIELD_WORDS.close : (name ?? TEXT_FIELD_WORDS.search),
+        open ? bloomWord('close') : (name ?? bloomWord('search')),
       );
       setActionGlyph(searchToggle, open ? GlyphMetaFbCross : GlyphRemixSearch);
     });
@@ -695,11 +695,8 @@ function field(
         reveal = el('div', 'bl-tf-reveal');
         const button = actionButton('', GlyphMetaEyepano);
         const named = () =>
-          button.setAttribute(
-            'aria-label',
-            revealed ? TEXT_FIELD_WORDS.hidePassword : TEXT_FIELD_WORDS.showPassword,
-          );
-        named();
+          button.setAttribute('aria-label', bloomWord(revealed ? 'hidePassword' : 'showPassword'));
+        effect(named);
         // A press never takes focus from the input (`KEEP_FOCUS_WHERE_IT_IS`); its click reaches the
         // shell, as Bloom's button lets it (`stopPropagation` is off), which focuses the input.
         reveal.addEventListener('mousedown', (event) => event.preventDefault());

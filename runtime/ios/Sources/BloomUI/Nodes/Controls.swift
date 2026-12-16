@@ -433,7 +433,7 @@ public struct Loading: View {
       }
     }
     .accessibilityElement()
-    .accessibilityLabel("Loading")
+    .accessibilityLabel(String.common(.loading))
   }
 
   /// A tone's colour role, as the DOM's `.bl-progress.bl-tone-*`.

@@ -8,6 +8,7 @@ import { declareToolbarSource } from './bottom-toolbar-mode';
 import { $env, environmentValues, ownCall, stopInherited } from './environment';
 import { GlyphMetaFbArrowleft, GlyphMetaFbCross } from './glyphs';
 import { Button, Icon, type BloomElement } from './nodes';
+import { nameWithWord } from './bloom-words';
 import { $v, context, isGetter, onCleanup, untrack, type Value, callback } from './reactive';
 import * as tokens from './tokens.generated';
 
@@ -683,7 +684,7 @@ function closeButton(media: boolean): BloomElement {
     ownCall(button, name, args);
   }
   button.classList.add('bl-top-toolbar-close');
-  button.setAttribute('aria-label', 'Close');
+  nameWithWord(button, 'close');
   return button;
 }
 

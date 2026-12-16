@@ -125,17 +125,19 @@ public func sidebarWidth(_ size: SidebarSize, collapsed: Bool, hasAction: Bool =
 /// The collapse control's side (`width: 20, height: 20`, the glyph's box) and its radius.
 public let SIDEBAR_CONTROL: Double = 20.0
 
-/// The fixed strings the sidebar draws or announces (`SIDEBAR_MESSAGES`, in English; a caller's own labels win over each).
+/// The fixed strings the sidebar draws or announces (`SIDEBAR_MESSAGES`; a caller's own labels win over each). They are Bloom's own
+/// words (`runtime/assets/strings.json`), said in the reader's language ("Barra lateral", "Contraer barra lateral"…) and in English where
+/// a language has no translation.
 public struct SidebarMessages {
-  public var sidebar: String = "Sidebar"
-  public var collapse: String = "Collapse sidebar"
-  public var expand: String = "Expand sidebar"
-  public var close: String = "Close sidebar"
-  public var mode: String = "Mode"
+  public var sidebar: String = String.common(.sidebar)
+  public var collapse: String = String.common(.collapseSidebar)
+  public var expand: String = String.common(.expandSidebar)
+  public var close: String = String.common(.closeSidebar)
+  public var mode: String = String.common(.mode)
 
   /// `switchMode(label)`: "Switch to Deck".
-  public func switchMode(_ label: String) -> String { "Switch to \(label)" }
+  public func switchMode(_ label: String) -> String { String.common(.switchTo, args: ["label": label]) }
 
   /// `teamMenu(name)`: what the team's menu is called without its own `menuLabel` ("Acme menu").
-  public func teamMenu(_ name: String) -> String { "\(name) menu" }
+  public func teamMenu(_ name: String) -> String { String.common(.nameMenu, args: ["name": name]) }
 }

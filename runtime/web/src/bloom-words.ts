@@ -7,6 +7,7 @@
 // Android's runtime reads the same keys (`BloomWords`, `LocalizationExterns.kt`) and SwiftUI's through `String.common(_:)`.
 
 import { localeRead } from './locale';
+import { effect } from './reactive';
 
 /** The standard library's `localize` (`String(localized:)`): the key's string in the reader's language, else `defaultValue`. */
 export type CatalogLookup = (
@@ -33,14 +34,68 @@ const WORDS = {
   expand: ['bloom.expand', 'Expand'],
   search: ['bloom.search', 'Search'],
   send: ['bloom.send', 'Send'],
+  copy: ['bloom.copy', 'Copy'],
+  remove: ['bloom.remove', 'Remove'],
+  loading: ['bloom.loading', 'Loading…'],
+  done: ['bloom.done', 'Done'],
+  copied: ['bloom.copied', 'Copied'],
+  showPassword: ['bloom.showPassword', 'Show password'],
+  hidePassword: ['bloom.hidePassword', 'Hide password'],
+  clearSearch: ['bloom.clearSearch', 'Clear search query'],
+  menu: ['bloom.menu', 'Menu'],
+  notifications: ['bloom.notifications', 'Notifications'],
+  breadcrumb: ['bloom.breadcrumb', 'Breadcrumb'],
+  showMore: ['bloom.showMore', 'Show more'],
+  showCountMore: ['bloom.showCountMore', 'Show {count} more'],
+  dismissDialog: ['bloom.dismissDialog', 'Dismiss dialog'],
+  dismissName: ['bloom.dismissName', 'Dismiss {name}'],
+  todo: ['bloom.todo', 'To do'],
+  typing: ['bloom.typing', 'Typing'],
+  photo: ['bloom.photo', 'Photo'],
+  albumOfPhotos: ['bloom.albumOfPhotos', 'Album of {count} photos'],
+  photoOfCount: ['bloom.photoOfCount', 'Photo {index} of {count}'],
+  reorderName: ['bloom.reorderName', 'Reorder {name}'],
+  resizePanels: ['bloom.resizePanels', 'Resize panels'],
+  moreCount: ['bloom.moreCount', '{count} more'],
+  back: ['bloom.back', 'Back'],
+  share: ['bloom.share', 'Share'],
+  closeMediaViewer: ['bloom.closeMediaViewer', 'Close media viewer'],
 } as const;
 
 /** One of Bloom's own words, in the reader's language. */
 export type BloomWord = keyof typeof WORDS;
 
-/** `word` in the reader's language, its English where no catalog has it. Read in a binding, it draws again when the language changes. */
-export function bloomWord(word: BloomWord): string {
+/**
+ * `word` in the reader's language, its English where no catalog has it; the `{name}`s of a word that has them (`showCountMore`'s `{count}`)
+ * are replaced from `args`. Read in a binding, it draws again when the language changes.
+ */
+export function bloomWord(
+  word: BloomWord,
+  args: Readonly<Record<string, string | number>> = {},
+): string {
   localeRead();
   const [key, english] = WORDS[word];
-  return lookup ? lookup(key, {}, undefined, undefined, english) : english;
+  const given: Record<string, string> = {};
+  for (const name in args) given[name] = String(args[name]);
+  if (lookup) return lookup(key, given, undefined, undefined, english);
+  return english.replace(/\{(\w+)\}/g, (hole, name: string) => given[name] ?? hole);
+}
+
+/**
+ * Names `element` (its `aria-label`) with Bloom's `word` in the reader's language, and again when the language changes, until something
+ * else names it (a `.label(…)` of the app): a name the app wrote is never replaced by the word.
+ */
+export function nameWithWord(
+  element: Element,
+  word: BloomWord,
+  args: Readonly<Record<string, string | number>> = {},
+): void {
+  let said: string | null = null;
+  effect(() => {
+    const text = bloomWord(word, args);
+    const now = element.getAttribute('aria-label');
+    if (now !== null && now !== said) return;
+    element.setAttribute('aria-label', text);
+    said = text;
+  });
 }

@@ -11,6 +11,7 @@
 // (`stdlib/Bloom/Gallery.bloom`).
 #if canImport(SwiftUI)
 import SwiftUI
+import Bloom
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -376,7 +377,7 @@ private struct GalleryViewer: View {
           .tint(.neutral)
           .shape(.circle)
           .iconOnly()
-          .bloomLabel("Close media viewer")
+          .bloomLabel(String.common(.closeMediaViewer))
           .bloomOnPress { close() }
           // It takes the row's room, Share at the end of it.
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -385,7 +386,7 @@ private struct GalleryViewer: View {
           .tint(.neutral)
           .shape(.circle)
           .iconOnly()
-          .bloomLabel("Share")
+          .bloomLabel(String.common(.share))
           .bloomOnPress {
             let item = items[page]
             GalleryShare.present(item.shareUrl ?? item.uri)

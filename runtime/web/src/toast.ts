@@ -29,7 +29,7 @@ import {
 import { m$iconOnly, m$shape, m$size, m$style } from './modifiers';
 import { Button, Icon } from './nodes';
 import { spinnerGlyph } from './spinner';
-import { TEXT_FIELD_WORDS } from './text-field.generated';
+import { nameWithWord } from './bloom-words';
 
 /** What a toast is asked for besides its title: Kotlin's `BloomToast`, and an action. */
 export interface ToastOptions {
@@ -90,7 +90,7 @@ function ensureRegion(): HTMLElement {
   const e = document.createElement('section');
   e.className = 'bl-toast-region';
   e.setAttribute('data-bl-toast-region', '');
-  e.setAttribute('aria-label', 'Notifications');
+  nameWithWord(e, 'notifications');
   e.setAttribute('aria-live', 'polite');
   e.setAttribute('aria-relevant', 'additions text');
   e.tabIndex = -1;
@@ -195,7 +195,7 @@ function fill(entry: Entry): void {
       m$shape(m$size(m$style(Button(glyph(GlyphMetaFbCross, 16)), 'plain'), 'compact'), 'circle'),
     );
     close.classList.add('bl-toast-close');
-    close.setAttribute('aria-label', TEXT_FIELD_WORDS.close);
+    nameWithWord(close, 'close');
     close.addEventListener('click', () => dismiss(entry.key));
     parts.push(close);
   }

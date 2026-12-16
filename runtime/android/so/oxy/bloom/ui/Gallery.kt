@@ -562,7 +562,7 @@ private fun GalleryViewer(
           onPress = dismiss,
           style = ButtonStyle.glass,
           tint = Tone.neutral,
-          label = "Close media viewer",
+          label = so.oxy.bloom.std.BloomWords.closeMediaViewer,
           iconOnly = true,
           shape = ButtonShape.circle,
         )
@@ -574,7 +574,7 @@ private fun GalleryViewer(
           },
           style = ButtonStyle.glass,
           tint = Tone.neutral,
-          label = "Share",
+          label = so.oxy.bloom.std.BloomWords.share,
           iconOnly = true,
           shape = ButtonShape.circle,
         )

@@ -33,6 +33,7 @@ import type { DestinationAvatarValue } from './bottom-bar';
 import { Avatar, Skeleton } from './display';
 import { ownCall } from './environment';
 import { Icon, own, type BloomElement } from './nodes';
+import { bloomWord, nameWithWord } from './bloom-words';
 import { $v, onCleanup, type Value, callback } from './reactive';
 import { colors } from './tokens.generated';
 
@@ -338,7 +339,7 @@ export interface MenuPanel {
 export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
   const { anchor } = o;
   const panel = menuSurface();
-  panel.setAttribute('aria-label', 'Menu');
+  nameWithWord(panel, 'menu');
   const list = el('div', 'bl-menu-list');
   insert(list, rows);
   panel.appendChild(list);
@@ -783,7 +784,7 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
     },
     label: (v: Value<string | null | undefined>) =>
       bind(v, (l) => {
-        panel.setAttribute('aria-label', l ?? 'Menu');
+        panel.setAttribute('aria-label', l ?? bloomWord('menu'));
         if (l == null) control.removeAttribute('aria-label');
         else if (!control.hasAttribute('aria-label')) control.setAttribute('aria-label', l);
       }),

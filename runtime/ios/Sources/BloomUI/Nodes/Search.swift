@@ -1,6 +1,7 @@
 // The same bound search field can stand alone or occupy a destination's native toolbar.
 #if canImport(SwiftUI)
 import SwiftUI
+import Bloom
 
 public struct Search: View {
   let query: Binding<String>
@@ -106,14 +107,14 @@ struct BoundSearchField: View {
           else { field.query.wrappedValue = "" }
           focused = true
         } label: { SwiftUI.Image(systemName: "xmark.circle.fill") }
-          .accessibilityLabel(SwiftUI.Text("Clear search"))
+          .accessibilityLabel(SwiftUI.Text(verbatim: String.common(.clearSearch)))
       }
       if let dismiss, !floatingBottomToolbar {
         SwiftUI.Button {
           focused = false
           dismiss()
         } label: { SwiftUI.Image(systemName: "xmark") }
-          .accessibilityLabel(SwiftUI.Text("Close search"))
+          .accessibilityLabel(SwiftUI.Text(verbatim: String.common(.close)))
           .keyboardShortcut(.cancelAction)
       }
     }
@@ -134,7 +135,7 @@ struct BoundSearchField: View {
           if focused {
             Button { cancelEditing() } label: { SwiftUI.Image(systemName: "xmark") }
               .style(.glass).shape(.circle)
-              .accessibilityLabel(SwiftUI.Text("Cancel search"))
+              .accessibilityLabel(SwiftUI.Text(verbatim: String.common(.cancel)))
               .keyboardShortcut(.cancelAction)
           }
         }

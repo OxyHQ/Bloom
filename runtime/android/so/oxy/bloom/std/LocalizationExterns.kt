@@ -108,9 +108,56 @@ object BloomWords {
   val expand: String get() = word("bloom.expand", "Expand")
   val search: String get() = word("bloom.search", "Search")
   val send: String get() = word("bloom.send", "Send")
+  val copy: String get() = word("bloom.copy", "Copy")
+  val remove: String get() = word("bloom.remove", "Remove")
+  val loading: String get() = word("bloom.loading", "Loading…")
+  val done: String get() = word("bloom.done", "Done")
+  val copied: String get() = word("bloom.copied", "Copied")
+  val showPassword: String get() = word("bloom.showPassword", "Show password")
+  val hidePassword: String get() = word("bloom.hidePassword", "Hide password")
+  val clearSearch: String get() = word("bloom.clearSearch", "Clear search query")
+  val menu: String get() = word("bloom.menu", "Menu")
+  val notifications: String get() = word("bloom.notifications", "Notifications")
+  val breadcrumb: String get() = word("bloom.breadcrumb", "Breadcrumb")
+  val showMore: String get() = word("bloom.showMore", "Show more")
+  val showCountMore: String get() = word("bloom.showCountMore", "Show {count} more")
+  val dismissDialog: String get() = word("bloom.dismissDialog", "Dismiss dialog")
+  val dismissName: String get() = word("bloom.dismissName", "Dismiss {name}")
+  val todo: String get() = word("bloom.todo", "To do")
+  val typing: String get() = word("bloom.typing", "Typing")
+  val photo: String get() = word("bloom.photo", "Photo")
+  val albumOfPhotos: String get() = word("bloom.albumOfPhotos", "Album of {count} photos")
+  val photoOfCount: String get() = word("bloom.photoOfCount", "Photo {index} of {count}")
+  val reorderName: String get() = word("bloom.reorderName", "Reorder {name}")
+  val resizePanels: String get() = word("bloom.resizePanels", "Resize panels")
+  val moreCount: String get() = word("bloom.moreCount", "{count} more")
+  val back: String get() = word("bloom.back", "Back")
+  val share: String get() = word("bloom.share", "Share")
+  val closeMediaViewer: String get() = word("bloom.closeMediaViewer", "Close media viewer")
 
   /** [key]'s string in the reader's language, its English where no catalog has it. */
   private fun word(key: String, english: String): String = localize(key, emptyMap(), null, null, english)
+
+  /** [text] with each `{name}` replaced by its value (`showCountMore`'s `{count}`). */
+  private fun fill(text: String, vararg args: Pair<String, String>): String = args.fold(text) { acc, (name, value) -> acc.replace("{" + name + "}", value) }
+
+  /** `Show 3 more`. */
+  fun showCountMore(count: Int): String = fill(showCountMore, "count" to "$count")
+
+  /** `Dismiss <name>`. */
+  fun dismissName(name: String): String = fill(dismissName, "name" to name)
+
+  /** `Album of 3 photos`. */
+  fun albumOfPhotos(count: Int): String = fill(albumOfPhotos, "count" to "$count")
+
+  /** `Photo 2 of 3`. */
+  fun photoOfCount(index: Int, count: Int): String = fill(photoOfCount, "index" to "$index", "count" to "$count")
+
+  /** `Reorder <name>`. */
+  fun reorderName(name: String): String = fill(reorderName, "name" to name)
+
+  /** `3 more`. */
+  fun moreCount(count: Int): String = fill(moreCount, "count" to "$count")
 }
 
 /**
