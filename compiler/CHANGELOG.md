@@ -1,5 +1,66 @@
 # Changelog
 
+## 2.6.0
+
+### Added
+
+- BloomUI's `AgentCreator` (`import AgentCreator`), the agent editor ported from the kit's, in `.bloom` on Bloom's bases, so the web,
+  Android and iOS draw one source: the top toolbar with the look's undo and redo, the stage (the 162 live avatar inside an orbit of
+  twelve 34 eye chips 116 from its centre, turning by itself at 3° a second and by a drag; the wheel of 28 body silhouettes, 56 on a
+  circle of 210, that a press, a drag, the arrows, Home and End turn), the colour row (nine glossy swatches and the custom HSV picker,
+  writing the account's colour lifted to the avatar skin floor), the eyewear and accessory pickers, the details card (Name, Label,
+  Description) with a host's own `rows`, a host's `sections` and the speech preferences. `AgentCreatorField` and
+  `AgentCreatorSection` are its row and card for a host's own; `AgentLook`, `agentParts`, `withPart` and `AgentLookHistory` its rules.
+- BloomUI's `SelectedAgentPreview` (`import AgentTeam`): the agents chosen for a group as one picture (one 80, a trio of 62s or a ring
+  of 48s in 160 by 112), each arriving over 300 ms.
+- The standard library's `AvatarPaint`: `avatarAccountPaint(color)` and `avatarSkinColor(hex)`, the paint `AgentAvatar` draws an
+  account's colour in, on the web, Android and iOS.
+- `Icon(.arrowGoForward)`: redo, beside `arrowGoBack`.
+- `Browser.openAuthSession(_ url:, returningTo:)`: a provider's sign-in (an OAuth consent, a connector's account) in the platform's
+  sign-in browser, a Custom Tab on Android, `ASWebAuthenticationSession` on iOS and a popup on the web, answering the address the
+  provider sends the person back to (`URL?`, none when they close it) to the screen that asked (Expo's `openAuthSessionAsync`). The
+  return is never opened as a deep link, so no screen is pushed and the app stays where it was (Gemies' reconnect from Settings came
+  back to the connectors store). An address is the session's when it has `returningTo`'s scheme and place, whatever its query.
+- `Video(…).audioLanguage(_ language: String?)`: the language the reader hears by default (BCP 47; an app passes its UI language) on an
+  HLS stream with more than one audio rendition (`EXT-X-MEDIA:TYPE=AUDIO`). The stream plays the language the reader chose last on this
+  device if it still has it, else the rendition whose language matches this one (its full tag, then its primary subtag, in any case), else
+  its own default rendition. Web, Android and iOS.
+- The player's settings menu has an Audio submenu next to Captions on the web, Android (phone, tablet and TV) and iOS: one row per audio
+  rendition of the stream, named as its playlist names it (else its language), shown only where the stream has two or more. Choosing one
+  switches the audio without restarting playback or losing the position, with Auto quality and with a chosen rendition, and is kept on this
+  device by language (never by position): localStorage on the web (the player works with storage blocked), the app's preferences on Android,
+  `UserDefaults` on iOS. A stream with one audio track looks and plays exactly as before; side-loaded captions are untouched.
+- Web Push on the web: an app whose `bloom.json` `config` names its server's VAPID public key (`"vapidPublicKey"`) gets Bloom's
+  service worker, written by `bloom build web` and `bloom dev web` as `sw.js` at the base. It shows each push, opens or
+  focuses the app at a tapped notification's `data.path` and hands its data to `Notifications.onOpen`, and resubscribes when the
+  browser replaces a subscription (`onPushTokenChange`). It replaces any earlier worker of its scope at once and deletes every
+  cache of the origin; it keeps no cache and answers no request, so it never serves an app shell. `Notifications.pushToken()` is
+  the browser's subscription there once the person allowed notifications. An app without the key gets no worker, as before.
+- `PushToken.address` (`PushAddress`): the token by service, `.fcm(token:)` on Android, `.apns(token:)` on iOS and
+  `.webPush(WebPushSubscription)` (endpoint, `p256dh`, `auth`) on the web.
+
+### Deprecated
+
+- `PushToken.value`, the token as one string (on the web the subscription's JSON): read `PushToken.address`. It keeps working;
+  a read of it warns (B0951).
+
+### Fixed
+
+- On the web (and in Bloom IR), `catch let e as T` of a struct or class catches only a `T`, as Swift's does and as Android
+  and iOS already did: a struct is tested by its fields, a Bloom or TS class with `instanceof`, and any other error goes on
+  to the next catch, or out of the `do`. It caught every error as a `T`, and skipped the catches after it (Allo's
+  `catch let failure as MlsEngineError` then `as AlloStepError`, Gemies' `as TranscriptionFailure`).
+- `@available(*, deprecated)` and `@available(*, unavailable)` on a struct's stored property were ignored: a read of the property
+  outside the struct's own body is now B0951 (B0952), in its module and in the modules that import it.
+- Kotlin: `.blur(radius)` beside `.corner(…)` keeps its radius (`bloomBlur(0.5)`): the corner was merged into it as into the island
+  `.blur()`'s material, and the Kotlin did not compile ("Argument already passed for this parameter").
+- Kotlin: a class's method overloaded by its labels, called from another of its methods without `self.` (`catchUp(from: a, to: b)`
+  beside `catchUp()`), names the overload the checker picked (`catchUp_0_from_to`), as the `self.` call does. It was emitted
+  under its written name, which no Kotlin member has ("Unresolved reference").
+- Android and iOS read a route's query value under the name its pattern gives it (`@route("/login?screen=:startsAt")`, a file route's
+  `@query("screen") let startsAt: String?`): a deep link or `push(href:)` to `/login?screen=signup` opens `login(startsAt: "signup")`.
+  Kotlin's route table read `query["startsAt"]`, so the value was always none, and iOS took `?screen=:startsAt` for part of the path.
+
 ## 2.5.0
 
 ### Changed

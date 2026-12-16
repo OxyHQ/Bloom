@@ -211,6 +211,11 @@
         }
       ],
       "unclassified": 0
+    },
+    "2.6.0": {
+      "previous": "2.5.0",
+      "changes": [],
+      "unclassified": 0
     }
   }
 }

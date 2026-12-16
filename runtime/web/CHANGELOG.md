@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.6.0
+
+### Compatibility
+
+- The spec's `AgentCreator`, `AgentCreatorField`, `AgentCreatorSection` and `SelectedAgentPreview` nodes are gone: no renderer drew
+  them (the DOM stopped at B0960, Compose and SwiftUI had none). They are BloomUI's now, `import AgentCreator` and
+  `import AgentTeam`, drawn on every platform.
+
+### Added
+
+- `.whatsapp` and `.telegram`: WhatsApp's and Telegram's logos as glyphs of the set (Remix Icon 4.5.0's, Apache-2.0), outline
+  and filled (`.whatsappFill`, `.telegramFill`), in one ink like every glyph: the brand mark beside an account or connector of
+  that service (Gemies' connected accounts). `SocialButton`'s coloured marks are unchanged.
+- `m$audioLanguage` (`Video(…).audioLanguage(…)`) and the web player's Audio menu for an HLS stream with two or more audio renditions:
+  through hls.js, and through the element's own `audioTracks` where the browser plays HLS itself and lists them (Safari). Chrome's own
+  HLS player (desktop and Android) lists none: a playlist whose master lists two or more alternate audio renditions is read once and
+  played by hls.js from where it was; one with a single audio track, or one that cannot be read, stays with the browser as before. The reader's choice is kept in
+  `localStorage` (`bloom.video.audio`, by language) with every read and write guarded, so the player works with storage blocked.
+- hls.js 1.7.4 is vendored as its full build (`vendor/hls.min.js`, `dist/hls.min.mjs` byte for byte) instead of the light one, which leaves
+  out alternate audio (its audio controllers are empty stubs): the lazy chunk, fetched only where the browser has no HLS of its own, is
+  about 220 KB larger. Its subtitle and caption controllers are turned off (`enableWebVTT`, `enableIMSC1`, `enableCEA708Captions`), so the
+  Captions menu and the side-loaded `.captions([…])` behave as before.
+- `startServiceWorker`, `serviceWorkerRegistration`, `observeWebPushOpens`, `observeWebPushSubscriptions` and `webPushKey`: the
+  page's side of Bloom's service worker for an app with Web Push (`config.vapidPublicKey`). The build's entry registers the worker
+  at the app's base; a tapped notification moves the window to its route and reaches `Notifications.onOpen`, one tapped before
+  anything observed waiting for the first observer. Nothing runs in an app without the key.
+
 ## 3.5.0
 
 ### Added
