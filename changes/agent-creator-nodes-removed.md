@@ -1,7 +1,7 @@
 ---
 package: '@oxy.so/bloom-language'
 bump: minor
-section: Breaking
+section: Compatibility
 existing: unchanged
 ---
 
