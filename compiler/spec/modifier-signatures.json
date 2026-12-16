@@ -191,6 +191,7 @@
   "pressScale": [],
   "pressFade": ["value"],
   "interactionStates": ["enabled: Bool"],
+  "mediaCardHover": ["enabled: Bool"],
   "hoverHighlight": ["active: Bool"],
   "radius": ["value"],
   "elevation": ["value"],

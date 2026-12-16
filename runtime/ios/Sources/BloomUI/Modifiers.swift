@@ -425,6 +425,9 @@ extension View {
   /// `.interactionStates(…)` on a view whose press is not Bloom's state layer (a text's, a node's own): nothing to give or take away.
   public func bloomInteractionStates(_ on: Bool = true) -> some View { self }
 
+  /// `.mediaCardHover()`: a media card's hover is the web's (a mouse's bleeding fill, `docs/interaction-states.mdx`); SwiftUI draws none.
+  public func bloomMediaCardHover(_ on: Bool = true) -> some View { self }
+
   /// The corner the compiler hands a press (`BloomPressTarget.bloomPressCorners`); a press of a node's own draws its own shape.
   public func bloomPressCorners(_ layers: [BloomCornerLayer]) -> some View { self }
 
