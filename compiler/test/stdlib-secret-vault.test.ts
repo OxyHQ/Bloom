@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  *
- * `SecretVault`'s web store (`stdlib/Bloom/secret-vault.ts`) with the platform's real WebCrypto over the in-memory records (the
+ * `SecretVault`'s web store (`runtime/web/src/secret-vault.ts`, which `stdlib/Bloom/secret-vault.ts` re-exports) with the platform's real WebCrypto over the in-memory records (the
  * layer IndexedDB holds in a browser): what reaches the records is only ever sealed (a fresh 12-byte IV, AES-GCM ciphertext and
  * tag, never the plaintext), the wrapping key is a non-extractable `CryptoKey` kept as the object, a sealed value moved to another
  * key or altered does not open, `wipe` drops the wrapping key with the values, two first writes make one key, persistence is asked
@@ -21,7 +21,7 @@ import {
   secretVaultWipe,
   UNAVAILABLE,
   UNREADABLE,
-} from '../../stdlib/Bloom/secret-vault';
+} from '../../runtime/web/src/secret-vault';
 
 /** Whether `needle` appears anywhere in `hay`. */
 function contains(hay: Uint8Array, needle: readonly number[]): boolean {

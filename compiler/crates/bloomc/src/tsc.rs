@@ -102,6 +102,17 @@ pub fn check(paths: &[PathBuf], project: Option<&Path>, jobs: usize) -> Result<b
     }
 
     if !roots.is_empty() {
+        // A `@worker extern module`'s import (`bloom-worker:<path>`): what each web build makes of it. Its functions' crossings are
+        // the declared Bloom types; the module's own declarations are not read across the worker.
+        let workers = mirror.join("bloom-worker.d.ts");
+        write(
+            &workers,
+            &format!(
+                "declare module \"{}*\" {{\n  export function call(name: string, ...args: unknown[]): Promise<any>;\n}}\n",
+                bloom_lang::dom_runtime::WORKER_PREFIX
+            ),
+        )?;
+        roots.push(workers);
         let config = mirror.join("tsconfig.json");
         write(&config, &json::write(&generated_config(&root, &tsconfig, &mirror, &roots)?))?;
         let run = Command::new("node")

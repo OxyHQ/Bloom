@@ -199,6 +199,11 @@ struct Env {
     compile: bloom_lang::Options,
 }
 
+/// The id of the module `bloom-worker:<path>` resolves to (`Env::worker_module`), before the module's own id.
+const WORKER_CALL: &str = "@worker/";
+/// The id of a worker module's script, before the module's own id.
+const WORKER_SCRIPT: &str = "@worker-script/";
+
 const KNOWN_EXTENSIONS: &[&str] = &[".bloom", ".ts", ".tsx", ".js", ".mjs", ".json"];
 
 /// `a/b/../c` as `a/c`; `None` when it climbs out of the root.
@@ -258,6 +263,13 @@ impl Env {
     /// copy, React and the router are not in the DOM, and a native module has no web side.
     fn resolve(&self, importer: &str, spec: &str) -> Result<Option<String>, String> {
         let runtime = |file: &str| Ok(Some(format!("@rt/{file}")));
+        // `bloom-worker:<path>` (a `@worker extern module`): `call`, the page's side of the module's worker (`worker_modules`).
+        if let Some(module) = spec.strip_prefix(bloom_lang::dom_runtime::WORKER_PREFIX) {
+            let Some(id) = self.resolve(importer, module)? else {
+                return Err(format!("{spec}: a worker's module is a file of the package"));
+            };
+            return Ok(Some(format!("{WORKER_CALL}{id}")));
+        }
         // The specifiers the compiler's DOM build resolves to its copy of the runtime, as it lists them.
         if let Some((_, file)) = bloom_lang::dom_runtime::SPECIFIERS.iter().find(|(s, _)| *s == spec) {
             return runtime(file);
@@ -350,8 +362,47 @@ impl Env {
         Ok((js, deps))
     }
 
+    /// A worker module's two generated modules (`resolve`'s `bloom-worker:<path>`): `@worker/<id>` exports `call`, which runs the
+    /// module `<id>`'s functions in a worker whose script is `@worker-script/<id>`, the module served by the runtime.
+    fn worker_module(&self, id: &str) -> Option<Module> {
+        let runtime = bloom_lang::dom_runtime::SPECIFIERS
+            .iter()
+            .find(|(spec, _)| *spec == bloom_lang::dom_runtime::WORKER)
+            .map(|(_, file)| format!("@rt/{file}"))?;
+        let (js, deps) = if let Some(module) = id.strip_prefix(WORKER_CALL) {
+            let script = format!("{WORKER_SCRIPT}{module}");
+            (
+                format!(
+                    "import {{ workerModule }} from \"/@m/{runtime}\";\nexport const call = workerModule(\"/@m/{script}\");\n"
+                ),
+                BTreeSet::from([runtime, script]),
+            )
+        } else {
+            let module = id.strip_prefix(WORKER_SCRIPT)?;
+            (
+                format!(
+                    "import * as module from \"/@m/{module}\";\nimport {{ serveWorkerModule }} from \"/@m/{runtime}\";\nserveWorkerModule(module);\n"
+                ),
+                BTreeSet::from([runtime, module.to_string()]),
+            )
+        };
+        Some(Module {
+            kind: Kind::Virtual,
+            file: None,
+            source: String::new(),
+            js,
+            deps,
+            compile_deps: BTreeSet::new(),
+            warnings: Vec::new(),
+            ver: 0,
+        })
+    }
+
     /// The module `id`, compiled or read.
     fn load(&self, id: &str) -> Result<Module, Vec<Problem>> {
+        if let Some(module) = self.worker_module(id) {
+            return Ok(module);
+        }
         let file = self.file_of(id);
         let shown = id.to_string();
         match self.kind_of(id) {
@@ -1787,6 +1838,34 @@ struct Child: View {
         // The runtime's own imports stay inside it.
         assert_eq!(env.resolve("@rt/index.ts", "./core"), Ok(Some("@rt/core.ts".into())));
         assert_eq!(env.resolve("@dev/client.ts", "./info.js"), Ok(Some("@dev/info.ts".into())));
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    /// `bloom-worker:<path>` (a `@worker extern module`) is `call` over the module's worker, whose script imports the module and
+    /// serves it, as the production bundle makes them; the graph reaches the module through the script.
+    #[test]
+    fn a_worker_module_is_served_with_its_worker_script() {
+        let (env, base) = env(
+            "worker",
+            &[("Bindings/Pool/Pool.bloom", "x"), ("Bindings/Pool/pool.ts", "export async function a() {}")],
+        );
+        let call = env.resolve("Bindings/Pool/Pool.bloom", "bloom-worker:./pool").unwrap().unwrap();
+        assert_eq!(call, "@worker/Bindings/Pool/pool.ts");
+        let page = env.load(&call).unwrap();
+        assert!(
+            page.js.contains("workerModule(\"/@m/@worker-script/Bindings/Pool/pool.ts\")"),
+            "{}",
+            page.js
+        );
+        assert!(
+            page.deps.contains("@worker-script/Bindings/Pool/pool.ts")
+                && page.deps.contains("@rt/worker-module.ts")
+        );
+        let script = env.load("@worker-script/Bindings/Pool/pool.ts").unwrap();
+        assert!(script.js.contains("import * as module from \"/@m/Bindings/Pool/pool.ts\""), "{}", script.js);
+        assert!(script.js.contains("serveWorkerModule(module)"), "{}", script.js);
+        assert!(script.deps.contains("Bindings/Pool/pool.ts"));
+        assert!(env.resolve("Bindings/Pool/Pool.bloom", "bloom-worker:./missing").is_err());
         let _ = std::fs::remove_dir_all(base);
     }
 

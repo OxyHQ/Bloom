@@ -84,19 +84,43 @@ fn extern_name(item: &Item) -> String {
     item.kind.name().name.clone()
 }
 
+/// The `@worker` attribute of `item`, when it has one.
+fn worker_attr(item: &Item) -> Option<Span> {
+    item.modifiers.attrs.iter().find(|a| a.name.name == "worker").map(|a| a.span)
+}
+
 /// Lowers every `extern module` of `file` in place.
+///
+/// `@worker extern module "./engine" { … }` runs the module in a worker of its own on the web (`worker-module.ts`): the package
+/// is imported as `bloom-worker:./engine`, whose one export `call(name, …args)` runs the module's function there, so each
+/// function's body is `call("name", its parameters…)`. A call crosses threads, so each function is `async throws` and there are
+/// no constants; the values cross by structured clone.
 pub fn lower(file: &mut File) -> Vec<Diagnostic> {
-    if !file.items.iter().any(|i| matches!(i.kind, ItemKind::Extern(_))) {
-        return Vec::new();
-    }
     let mut diagnostics = Vec::new();
+    for item in &file.items {
+        if let Some(span) = worker_attr(item)
+            && !matches!(&item.kind, ItemKind::Extern(module) if !module.native)
+        {
+            diagnostics.push(
+                Diagnostic::error("B0825", span, "`@worker` runs an `extern module` in a worker")
+                    .label("not an `extern module`")
+                    .help("write it before `extern module \"./path\" { … }`")
+                    .toolchain("binding-modules"),
+            );
+        }
+    }
+    if !file.items.iter().any(|i| matches!(i.kind, ItemKind::Extern(_))) {
+        return diagnostics;
+    }
     let mut items = Vec::new();
     let mut modules_seen = 0;
     for item in std::mem::take(&mut file.items) {
+        let worker = worker_attr(&item).is_some();
         let ItemKind::Extern(module) = item.kind else {
             items.push(item);
             continue;
         };
+        let worker = worker && !module.native;
         // The package is imported whole: its names are `Foreign`, so each crossing is
         // the declared Bloom type, which the emitted TS checks (`satisfies`).
         let ns = namespace(modules_seen);
@@ -120,7 +144,7 @@ pub fn lower(file: &mut File) -> Vec<Diagnostic> {
                         );
                         continue;
                     }
-                    let args = f
+                    let args: Vec<Arg> = f
                         .params
                         .iter()
                         .map(|p| Arg {
@@ -130,7 +154,29 @@ pub fn lower(file: &mut File) -> Vec<Diagnostic> {
                             span: p.name.span,
                         })
                         .collect();
-                    let callee = member(&name, f.name.span);
+                    let (callee, args) = if worker {
+                        if !f.is_async {
+                            diagnostics.push(
+                                Diagnostic::error(
+                                    "B0825",
+                                    f.name.span,
+                                    "a worker module's function is `async throws`",
+                                )
+                                .label("its call crosses to the module's worker")
+                                .help("declare it `async throws`")
+                                .toolchain("binding-modules"),
+                            );
+                            continue;
+                        }
+                        // `call("name", arguments…)`: the function of that name, in the module's worker.
+                        let at = f.name.span;
+                        let label =
+                            expr(ExprKind::Str { parts: vec![StrPart::Text(name.clone())], raw: false }, at);
+                        let first = Arg { label: None, spread: false, value: label, span: at };
+                        (member("call", at), std::iter::once(first).chain(args).collect())
+                    } else {
+                        (member(&name, f.name.span), args)
+                    };
                     let mut call = expr(
                         ExprKind::Call(Call {
                             callee: Box::new(callee),
@@ -178,6 +224,15 @@ pub fn lower(file: &mut File) -> Vec<Diagnostic> {
                     );
                     continue;
                 }
+                ItemKind::Const(_) if worker => {
+                    diagnostics.push(
+                        Diagnostic::error("B0825", span, "a worker module declares functions and types")
+                            .label("a constant cannot be read across to the module's worker")
+                            .help("declare an `async throws` function that returns it")
+                            .toolchain("binding-modules"),
+                    );
+                    continue;
+                }
                 ItemKind::Const(c) => {
                     if matches!(&c.value.kind, ExprKind::Name(n) if *n == c.name.name) {
                         if c.ty.is_none() {
@@ -220,6 +275,8 @@ pub fn lower(file: &mut File) -> Vec<Diagnostic> {
             // (`crate::native`): the TurboModule, its values in Bloom's forms.
             let source = if module.native {
                 crate::native::bridge_import(&module.package.name)
+            } else if worker {
+                format!("{}{}", crate::dom_runtime::WORKER_PREFIX, module.package.name)
             } else {
                 module.package.name.clone()
             };

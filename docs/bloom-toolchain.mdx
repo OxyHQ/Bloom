@@ -1044,6 +1044,35 @@ type, which the emitted TS states, so `bloom check --tsc` checks the binding
 against the package's own declarations. A binding module's emitted TS is the only
 place in a package where `Foreign` and `satisfies` crossings remain.
 
+### A module in a worker
+
+`@worker extern module "./engine" { … }` runs the package's module in a worker of its
+own on the web, so what it holds (a wasm engine's memory, the keys it opens) never
+reaches the page's thread:
+
+```swift
+@worker extern module "./engine-web" {
+  public func engineCreate() async throws -> Int
+  public func engineHandle(_ handle: Int, _ request: String) async throws -> String
+}
+```
+
+Each function is `async throws` (its call crosses to the worker) and there are no
+constants (B0825); arguments and results cross by structured clone (strings,
+numbers, booleans, arrays, plain records: a value arrives as data, without its
+prototype), and what the module throws arrives as an error with its name and
+message. The worker starts at the first call, so a page that never calls the module
+never loads it, and one worker serves every call of the page. The module is a TS file
+of the package, written as any other; it may open a `SecretVault` there with
+`@oxy.so/bloom-language/dom/secret-vault` (the vaults the app's Bloom code opens, the
+same IndexedDB), so a value it unwraps stays in the worker.
+
+Each build makes the worker: `bloom build web` bundles the module on its own as
+`worker-<hash>.js` beside the page's chunks (the page's `script-src 'self'` covers it),
+`bloom dev web` serves it from memory, and `bloom test` runs it in a Bun worker, whose
+vaults are the test's (Bun has no IndexedDB: the worker asks the test's records across). `@worker` is the web's: on Android
+and iOS a module reaches native code through `extern native`.
+
 ## Tests
 
 A test target's files hold tests:
@@ -1080,6 +1109,7 @@ target is an error (B0823).
 | B0822 | `Foreign<"…">` in an app module |
 | B0823 | a test outside a `.tests` target |
 | B0824 | a type, constant or value inside `extern native` (it declares functions) |
+| B0825 | `@worker` on anything but an `extern module`, a worker module's function that is not `async throws`, or its constant |
 | B0850 | a file of a routes folder that is no route (an unknown `_`/`+` name, a bad segment, no screen or two, platform files with different screens), or a missing folder |
 | B0851 | two route files at one address, or two screens that name one case |
 | B0852 | a path value the screen does not take, a catch-all that is not `[String]`, a `[[name]]` value that is not Optional, values at `/`, or a prop no address carries |
