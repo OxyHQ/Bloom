@@ -79,8 +79,10 @@ export function serviceWorkerRegistration(): Promise<ServiceWorkerRegistration |
 function received(event: MessageEvent): void {
   const message = event.data as WorkerMessage | null;
   if (message?.type === 'bloom:push-open') {
-    // The window in front moves to the notification's address when the app has a route there.
-    if (message.href && routeKindOfHref(message.href) !== undefined)
+    // The window in front moves to the notification's address when the app has a route there and is not on it already.
+    const at = globalThis.location;
+    const here = at ? `${at.pathname}${at.search}${at.hash}` : '';
+    if (message.href && message.href !== here && routeKindOfHref(message.href) !== undefined)
       navigationAddress(message.href);
     const data = message.data ?? {};
     if (openObservers.size === 0) waiting.push(data);
@@ -95,7 +97,10 @@ export function observeWebPushOpens(onOpen: (data: Data) => void): () => void {
   openObservers.add(onOpen);
   const held = waiting;
   waiting = [];
-  if (held.length > 0) queueMicrotask(() => held.forEach((data) => onOpen(data)));
+  if (held.length > 0)
+    queueMicrotask(() => {
+      for (const data of held) onOpen(data);
+    });
   return () => openObservers.delete(onOpen);
 }
 

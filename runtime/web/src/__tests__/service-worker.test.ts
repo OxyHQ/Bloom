@@ -107,9 +107,15 @@ test('a tapped notification moves the window to its route and reaches every obse
   container.send({ type: 'bloom:push-open', data: { path: '/nowhere' }, href: '/nowhere' });
   expect(navigationAddress).toHaveBeenCalledTimes(1);
   expect(seen).toHaveLength(2);
+  // A window already at the address stays as it is.
+  page.location = { pathname: '/c/42', search: '', hash: '' };
+  container.send({ type: 'bloom:push-open', data: { path: '/c/42' }, href: '/c/42' });
+  expect(navigationAddress).toHaveBeenCalledTimes(1);
+  expect(seen).toHaveLength(3);
+  delete page.location;
   stop();
   container.send({ type: 'bloom:push-open', data: { n: '3' }, href: null });
-  expect(seen).toHaveLength(2);
+  expect(seen).toHaveLength(3);
 });
 
 test('an open that arrives before anything observes waits for the first observer', async () => {
