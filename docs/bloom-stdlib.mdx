@@ -1804,6 +1804,20 @@ a URL in a Custom Tab (the browser, where there is none) and has no popups: `Pop
 `none` there, as it is wherever a browser blocks it, so the caller takes another way. iOS is not
 written yet.
 
+A provider's sign-in (an OAuth consent, a connector's account) is `Browser.openAuthSession`: the provider's
+page in the platform's sign-in browser, and the address it sends the person back to handed to the screen
+that asked, which stays where it was:
+
+```swift
+Button("Reconnect") {
+  Task {
+    let returnTo = "gemies://settings/connected"   // `\(Browser.origin!)/settings/connected` on the web
+    let start = try await api.reconnect(id, returnTo: returnTo)
+    if let back = try await Browser.openAuthSession(start.url, returningTo: returnTo) { finish(back.queryValue("code")) }
+  }
+}
+```
+
 ### `enum ShareOutcome: String`
 
 What became of a `share(url:title:text:)`.
@@ -1835,6 +1849,7 @@ The system's browser.
 - `static var interfaceLanguage: String?`: The language the reader asked this page's interface for, as the document origin said it (its `interfaceLang`: an explicit choice such as `?hl=es`, which an app's routes do not read), the language the page starts in: the web runtime's first strings and `Locale.current` are this language's. Never the content's language (`servedLanguage`): a Spanish post is not a reason for a Spanish interface. `none` where the server asked for none, and off the web.  let asked = Browser.interfaceLanguage   // "es" for /?hl=es; none for a Spanish post's page
 - `static func removeServedFrame()`: Takes the server's first frame (the document origin's `body`, hidden from every browser that runs scripts) out of the page: for a screen that draws what that frame says, so the page holds it once (one `<h1>`, one of each link). Nothing when there is none, and off the web.  .task { Browser.removeServedFrame() }
 - `static func open(_ url: URL, target: BrowserTarget = .newTab) -> Bool`
+- `static func openAuthSession(_ url: URL, returningTo returnTo: String, cancellation: TaskSignal? = none) async throws -> URL?`: Signs the person in at a provider (an OAuth consent, a connector's account) and answers the address the provider sent them back to, with what it says (`?code=…&state=…`), to the screen that asked: it is never opened as a link, so no screen is pushed for it and the app stays where it was (Expo's `openAuthSessionAsync`). `returnTo` is the address the provider is told to send the person back to: the app's own scheme in the app (`gemies://settings/connected`), this page's origin on the web (`https://gemies.ai/settings/connected`). An address the provider sends back is `returnTo`'s when it has the same scheme and the same place (host and path; `gemies:/connectors` and `gemies://connectors` are one), whatever its query.  Android shows `url` in a Custom Tab, iOS in `ASWebAuthenticationSession`, the web in a popup centred over the page (call it from a press: a browser blocks a popup opened long after one). `none` when the person closes it, goes back to the app without signing in, or there is nothing to show it in (a blocked popup, no browser). Throws a cancellation when `cancellation` fires first (the screen left); the sign-in is then dropped, and its return opens nothing.  if let back = try await Browser.openAuthSession(start.url, returningTo: "gemies://settings/connected") { try await api.completeSignIn(state: back.queryValue("state"), code: back.queryValue("code")) }
 - `static var origin: String?`: The origin of the page the app runs in (`https://app.example.com`: scheme, host and a port that is not the default), as a browser compares origins. `none` off the web, and for a page whose origin is opaque (a `file:` page).
 - `static var fragment: String?`: The fragment of the page's address, without its `#` (`cs=…` of `/c/cs_1#cs=…`), read as it is now. A page handed a secret in its fragment keeps it out of every server's and CDN's log, since a browser never sends the fragment. `none` off the web, and when the address has none.
 - `static func clearFragment()`: Drops the fragment from the page's address at once, with no navigation and no history entry (the same path and query, the entry's state kept): a secret read from `fragment` (a one-use token) no longer shows in the address bar, a bookmark, a copied link or the tab's history. Nothing off the web, or when the address has none.  if let token = Browser.fragment { Browser.clearFragment() redeem(token) }

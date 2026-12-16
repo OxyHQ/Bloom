@@ -667,6 +667,8 @@ object Navigation {
    * False when the stack has no such route.
    */
   fun open(uri: android.net.Uri): Boolean {
+    // The return of a sign-in the app waits for (`Browser.openAuthSession`): the screen that asked gets it, no route opens.
+    if (BloomAuthSession.take(uri)) return true
     val segments = segments(uri)
     val query = query(uri)
     val nav = panels.lastOrNull { it.panel?.active?.invoke() == true } ?: current

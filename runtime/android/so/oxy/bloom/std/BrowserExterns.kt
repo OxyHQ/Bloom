@@ -1,7 +1,8 @@
 // `stdlib/Bloom/Browser.bloom`'s externs for the kotlin-compose backend: a URL opens in a Custom Tab
 // (the `ACTION_VIEW` intent with the Custom Tabs session extra, which a browser that has them honours
 // and any other treats as a plain view, with no androidx.browser dependency); there is no page, so
-// `Browser.origin` is `none`; and there are no popups: `PopupWindow.open` is `none`, so the popup
+// `Browser.origin` is `none`; a sign-in (`Browser.openAuthSession`) is a Custom Tab whose return the
+// app answers (`BloomAuthSession`); and there are no popups: `PopupWindow.open` is `none`, so the popup
 // externs below are never reached.
 package so.oxy.bloom.std
 
@@ -16,6 +17,10 @@ internal fun browserOpen(url: String): Boolean {
   // The in-app browser (`Links.kt`'s Custom Tab, warmed up as the app starts), else the default browser.
   return so.oxy.bloom.ui.BloomLinks.openInBrowser(BloomPlatform.context, uri)
 }
+
+/** `Browser.openAuthSession(_:returningTo:)`: the provider in a Custom Tab, its return answered here (`BloomAuthSession`), never routed. */
+internal suspend fun authSessionOpen(url: String, returnTo: String, signal: TaskSignal?): String? =
+  so.oxy.bloom.ui.BloomAuthSession.open(url, returnTo, signal)
 
 /**
  * `share(url:title:text:)`: an `ACTION_SEND` of plain text in the system's chooser, [text] before the link on its own line (Android's
