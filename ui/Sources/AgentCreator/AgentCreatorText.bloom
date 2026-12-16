@@ -1,0 +1,78 @@
+// The agent editor's words: its labels, hints and what assistive technology reads, in English by default and in an app's language
+// through its catalogs (`agentCreator.*` keys). The agent's name and description, and a host's voice names, are the host's data.
+
+/// The editor's fixed words, looked up once per draw.
+public struct AgentCreatorText {
+  public static func editor() -> String { String(localized: "agentCreator.editor", defaultValue: "Agent editor") }
+  public static func newBot() -> String { String(localized: "agentCreator.newBot", defaultValue: "New bot") }
+  public static func newAgent() -> String { String(localized: "agentCreator.newAgent", defaultValue: "New agent") }
+  public static func closeEditor() -> String { String(localized: "agentCreator.closeEditor", defaultValue: "Close agent editor") }
+  public static func avatarHistory() -> String { String(localized: "agentCreator.avatarHistory", defaultValue: "Avatar history") }
+  public static func undo() -> String { String(localized: "agentCreator.undoAvatar", defaultValue: "Undo") }
+  public static func redo() -> String { String(localized: "agentCreator.redoAvatar", defaultValue: "Redo") }
+  public static func details() -> String {
+    String(localized: "agentCreator.details", defaultValue: "Agent appearance and details")
+  }
+  public static func emotion() -> String { String(localized: "agentCreator.emotion", defaultValue: "Agent emotion") }
+  public static func shape() -> String { String(localized: "agentCreator.shape", defaultValue: "Avatar shape") }
+  public static func nextShape() -> String { String(localized: "agentCreator.nextShape", defaultValue: "Next shape") }
+  public static func previousShape() -> String { String(localized: "agentCreator.previousShape", defaultValue: "Previous shape") }
+  public static func color() -> String { String(localized: "agentCreator.color", defaultValue: "Avatar color") }
+  public static func customColor() -> String { String(localized: "agentCreator.customColor", defaultValue: "Custom avatar color") }
+  public static func eyewear() -> String { String(localized: "agentCreator.eyewear", defaultValue: "Eyewear") }
+  public static func accessory() -> String { String(localized: "agentCreator.accessory", defaultValue: "Accessory") }
+  public static func off() -> String { String(localized: "agentCreator.off", defaultValue: "Off") }
+  public static func name() -> String { String(localized: "agentCreator.name", defaultValue: "Name") }
+  public static func label() -> String { String(localized: "agentCreator.label", defaultValue: "Label") }
+  public static func description() -> String { String(localized: "agentCreator.description", defaultValue: "Description") }
+  public static func nameInput() -> String { String(localized: "agentCreator.nameInput", defaultValue: "Agent name") }
+  public static func labelInput() -> String { String(localized: "agentCreator.labelInput", defaultValue: "Agent label") }
+  public static func descriptionInput() -> String {
+    String(localized: "agentCreator.descriptionInput", defaultValue: "Agent description")
+  }
+  public static func labelPlaceholder() -> String {
+    String(localized: "agentCreator.labelPlaceholder", defaultValue: "Manager, marketing, painter")
+  }
+  public static func descriptionPlaceholder() -> String {
+    String(localized: "agentCreator.descriptionPlaceholder", defaultValue: "Details for the agent")
+  }
+  public static func hexColor() -> String { String(localized: "agentCreator.hexColor", defaultValue: "Hex color") }
+  public static func hue() -> String { String(localized: "agentCreator.hue", defaultValue: "Hue") }
+  public static func saturationBrightness() -> String {
+    String(localized: "agentCreator.saturationBrightness", defaultValue: "Saturation and brightness")
+  }
+  public static func saturationBrightnessValue(_ s: Int, _ v: Int) -> String {
+    String(
+      localized: "agentCreator.saturationBrightnessValue",
+      args: ["s": "\(s)", "v": "\(v)"],
+      defaultValue: "saturation {s}%, brightness {v}%",
+    )
+  }
+  public static func language() -> String { String(localized: "agentCreator.language", defaultValue: "Language") }
+  public static func languageInput() -> String { String(localized: "agentCreator.languageInput", defaultValue: "Agent language") }
+  public static func notifications() -> String { String(localized: "agentCreator.notifications", defaultValue: "Notifications") }
+  public static func notificationsDescription() -> String {
+    String(localized: "agentCreator.notificationsDescription", defaultValue: "Show a notice when a reply is ready.")
+  }
+  public static func notifyFinished() -> String {
+    String(localized: "agentCreator.notifyFinished", defaultValue: "Notify when this agent finishes")
+  }
+  public static func voice() -> String { String(localized: "agentCreator.voice", defaultValue: "Voice") }
+  public static func voiceInput() -> String { String(localized: "agentCreator.voiceInput", defaultValue: "Agent voice") }
+  public static func previewVoice() -> String { String(localized: "agentCreator.previewVoice", defaultValue: "Preview voice") }
+  public static func savedVoice() -> String { String(localized: "agentCreator.savedVoice", defaultValue: "Saved voice") }
+  public static func systemVoice() -> String { String(localized: "agentCreator.systemVoice", defaultValue: "System voice") }
+  public static func playbackSpeed() -> String { String(localized: "agentCreator.playbackSpeed", defaultValue: "Playback speed") }
+  public static func playbackSpeedLabel(_ speed: String) -> String {
+    String(localized: "agentCreator.playbackSpeedLabel", args: ["speed": speed], defaultValue: "{speed} times playback speed")
+  }
+  public static func avatarColorLabel(_ name: String) -> String {
+    String(localized: "agentCreator.avatarColorLabel", args: ["name": name], defaultValue: "{name} avatar")
+  }
+  public static func shapeLabel(_ name: String) -> String {
+    String(localized: "agentCreator.shapeLabel", args: ["name": name], defaultValue: "{name} shape")
+  }
+  public static func livePreview(_ name: String) -> String {
+    String(localized: "agentCreator.livePreview", args: ["name": name], defaultValue: "{name}, live avatar preview")
+  }
+}

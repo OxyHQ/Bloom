@@ -1,0 +1,20 @@
+// Bloom (avatars): the paint an agent avatar is drawn in, as `AgentAvatar` paints it on every platform. An agent's colour is its
+// account's (`User.color`: a colour preset's key, `lagoon`, or a hex): its body is that colour's seed lifted to the avatar skin floor,
+// L* 45, so a dark colour still reads as a face. An editor that lets a person choose the colour stores the lifted hex, so the stored
+// colour is exactly the drawn one.
+//
+//     let body = avatarAccountPaint(agent.color) ?? "#fa70ab"   // "#00706d" for "lagoon"
+//     let stored = avatarSkinColor("#101010")                   // lifted: "#717171"
+
+extern module "./avatar-paint" {
+  private func avatarPaintSkin(_ hex: String) -> String
+  private func avatarPaintAccount(_ color: String) -> String?
+}
+
+/// `hex` (`#rrggbb`) as an avatar's skin: its own RGB unless it is darker than L* 45, which it is lifted to (keeping its hue and
+/// chroma). Anything that is not a `#rrggbb` comes back as it is.
+public func avatarSkinColor(_ hex: String) -> String { avatarPaintSkin(hex) }
+
+/// The body paint an account colour draws, `#rrggbb`: a colour preset's key paints its seed, a hex (`#rrggbb` or `#rgb`) itself, both
+/// lifted to the skin floor. None for a colour that names nothing (an unknown key, an empty string).
+public func avatarAccountPaint(_ color: String) -> String? { avatarPaintAccount(color) }

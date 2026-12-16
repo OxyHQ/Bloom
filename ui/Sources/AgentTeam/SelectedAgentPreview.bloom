@@ -1,0 +1,111 @@
+// The agents chosen for a group, composed as one picture over a caption: one large avatar (80), a trio (62) or, from four, a ring of
+// 48s, in a 160 by 112 box; Bloom's group glyph while none is chosen. Each avatar arrives growing from half its size and 16 below its
+// place over 300 ms (none under reduced motion). The picture is one image to assistive technology: "Selected agents: Ada, Max", or
+// "Choose your teammates" while none is. With `caption`, "Choose who's joining the conversation." under it.
+//
+//     SelectedAgentPreview(agents: chosen.map { g in SelectedAgent(id: g.id, name: g.name, look: g.look, color: g.color) }, caption: true)
+
+import AgentCreator
+
+/// An agent of the preview: its id, its name, its look and its account's colour.
+public struct SelectedAgent: Equatable {
+  public let id: String
+  public let name: String
+  public let look: AgentLook
+  public let color: String
+}
+
+/// The preview's box.
+public let SELECTED_PREVIEW_WIDTH: Double = 160.0
+public let SELECTED_PREVIEW_HEIGHT: Double = 112.0
+
+/// Where the avatar at `index` of `count` sits in the box (its top leading corner) and its side.
+public func previewAvatarGeometry(_ count: Int, _ index: Int) -> (size: Double, x: Double, y: Double) {
+  let size = count == 1 ? 80.0 : (count <= 3 ? 62.0 : 48.0)
+  let angle = Double(index) * Double.pi * 2.0 / Double(count) - Double.pi / 2.0
+  var x = 56.0 + cos(angle) * 38.0
+  var y = 32.0 + sin(angle) * 30.0
+  if count == 1 {
+    x = 40.0
+    y = 16.0
+  } else if count <= 3 {
+    x = index == 1 ? 76.0 : (index == 2 ? 49.0 : 22.0)
+    y = count == 3 && index == 2 ? 46.0 : 8.0
+  }
+  return (size: size, x: x, y: y)
+}
+
+/// What assistive technology reads of the preview.
+public func selectedPreviewLabel(_ names: [String]) -> String {
+  if names.isEmpty { return String(localized: "selectedAgentPreview.choose", defaultValue: "Choose your teammates") }
+  return String(
+    localized: "selectedAgentPreview.selected",
+    args: ["names": names.joined(separator: ", ")],
+    defaultValue: "Selected agents: {names}",
+  )
+}
+
+/// The chosen agents as one picture.
+public struct SelectedAgentPreview: View {
+  public let agents: [SelectedAgent]
+  /// "Choose who's joining the conversation." under the picture.
+  public var caption: Bool = false
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .sm) {
+      ZStack {
+        if agents.isEmpty {
+          ZStack { Icon(.groupLine).size("3xl").foreground(.textTertiary) }
+            .frame(width: SELECTED_PREVIEW_WIDTH, height: SELECTED_PREVIEW_HEIGHT)
+        }
+        for (index, agent) in agents.enumerated() {
+          let at = previewAvatarGeometry(agents.count, index)
+          PreviewFace(agent: agent, size: at.size)
+            .offset(x: at.x, y: at.y)
+            .id(agent.id)
+        }
+      }
+      .alignment(.topLeading)
+      .frame(width: SELECTED_PREVIEW_WIDTH, height: SELECTED_PREVIEW_HEIGHT)
+      .role(.image)
+      .label(selectedPreviewLabel(agents.map { a in a.name }))
+      if caption {
+        Text(String(localized: "selectedAgentPreview.caption", defaultValue: "Choose who’s joining the conversation."))
+          .font("body")
+          .foreground(.muted)
+          .padding(.bottom, .xl)
+      }
+    }
+  }
+}
+
+/// One avatar of the preview, arriving.
+struct PreviewFace: View {
+  let agent: SelectedAgent
+  let size: Double
+
+  @State private var shown: Bool = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public var body: some View {
+    let parts = agentParts(agent.look)
+    AgentAvatar(
+      {
+        preset: parts.preset,
+        shape: parts.shape,
+        eyes: parts.eyes,
+        eyewear: parts.eyewear,
+        accessory: parts.accessory,
+        eyeSpacing: parts.eyeSpacing,
+        bodyColor: agentLookPaint(agent.look, color: agent.color),
+      },
+    )
+    .frame(width: size, height: size)
+    .accessibilityHidden(true)
+    .opacity(shown ? .opaque : .transparent)
+    .scale(shown ? 1.0 : 0.5)
+    .offset(y: shown ? 0.0 : 16.0)
+    .animation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: reduceMotion ? 0.0 : 300.0), shown)
+    .task { shown = true }
+  }
+}

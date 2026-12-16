@@ -1,0 +1,122 @@
+// The agent editor's eye picker: the twelve eye styles as upright chips on a slow orbit round the avatar. Each chip is the style on a
+// plain circle in the agent's colour, 34 across, its centre 116 from the orbit's; the chosen one is ringed in the muted ink. The orbit
+// turns by itself at 3 degrees a second while nothing holds it (a pointer over it, a drag, the system's reduced motion, the orbit out
+// of sight or the app in the background) and a drag turns it by the angle the finger sweeps round its centre.
+
+/// The orbit's side.
+public let EYE_ORBIT_SIDE: Double = 268.0
+
+/// A chip's centre from the orbit's.
+public let EYE_ORBIT_RADIUS: Double = 116.0
+
+/// A chip's side.
+public let EYE_CHIP_SIDE: Double = 34.0
+
+/// How fast the orbit turns by itself, in degrees a second.
+public let EYE_ORBIT_SPEED: Double = 3.0
+
+/// Where the chip at `index` of `count` sits from the orbit's centre with the orbit turned `turn` degrees (clockwise from the top).
+public func eyeChipOffset(_ index: Int, count: Int, turn: Double) -> (x: Double, y: Double) {
+  let angle = (Double(index) * 360.0 / Double(count) + turn) * Double.pi / 180.0
+  return (x: sin(angle) * EYE_ORBIT_RADIUS, y: -cos(angle) * EYE_ORBIT_RADIUS)
+}
+
+/// The turn between two angles a finger made round the centre, the short way (-180 to 180 degrees).
+public func orbitSweep(from: Double, to: Double) -> Double {
+  let raw = (to - from + 540.0).truncatingRemainder(dividingBy: 360.0)
+  return raw - 180.0
+}
+
+/// The eye styles on their orbit.
+struct EyeOrbit: View {
+  /// The look whose eyes are chosen: each chip is it with other eyes, on a plain circle.
+  let look: AgentLook
+  /// The body paint, `#rrggbb`, behind each chip.
+  let paint: String
+  /// The eyes now.
+  let value: String
+  let onSelect: (String) -> Void
+
+  @State private var turn: Double = 0.0
+  @State private var hovered: Bool = false
+  @State private var dragging: Bool = false
+  @State private var visible: Bool = true
+  @State private var held: Double? = none
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func spinning() -> Bool { !reduceMotion && !hovered && !dragging && visible }
+
+  /// The angle of a point of the orbit's box round its centre, in degrees.
+  func angleOf(_ x: Double, _ y: Double) -> Double {
+    let middle = EYE_ORBIT_SIDE / 2.0
+    return atan2(y - middle, x - middle) * 180.0 / Double.pi
+  }
+
+  public var body: some View {
+    ZStack {
+      for (index, choice) in AGENT_LOOK_EYES.enumerated() {
+        let at = eyeChipOffset(index, count: AGENT_LOOK_EYES.count, turn: turn)
+        EyeChip(choice: choice, paint: paint, active: choice.id == value, onSelect: onSelect)
+          .offset(x: at.x, y: at.y)
+          .id(choice.id)
+      }
+    }
+    .frame(width: EYE_ORBIT_SIDE, height: EYE_ORBIT_SIDE)
+    .role(.radiogroup)
+    .label(AgentCreatorText.emotion())
+    .onHover({ hovered = true }, { hovered = false })
+    .onVisible { seen in visible = seen }
+    .drag { d in
+      let angle = angleOf(d.startX + d.x, d.startY + d.y)
+      if let before = held {
+        turn += orbitSweep(from: before, to: angle)
+      } else {
+        dragging = true
+        turn += orbitSweep(from: angleOf(d.startX, d.startY), to: angle)
+      }
+      held = angle
+    }
+    .onDragEnded { _ in
+      held = none
+      dragging = false
+    }
+    .task(id: spinning()) {
+      if !spinning() { return }
+      while true {
+        do { try await sleep(for: .milliseconds(33)) } catch { break }
+        if AppLifecycle.isForeground { turn += EYE_ORBIT_SPEED * 0.033 }
+      }
+    }
+  }
+}
+
+/// One eye style: the eyes on a plain circle in the agent's colour, ringed when chosen.
+struct EyeChip: View {
+  let choice: AgentLookChoice
+  let paint: String
+  let active: Bool
+  let onSelect: (String) -> Void
+
+  public var body: some View {
+    // A plain card is the press: its face is the picture, the eyes on the circle in the agent's colour.
+    Card {
+      ZStack {
+        AgentAvatar({ shape: "circle", eyes: choice.id, eyewear: "none", accessory: "none", bodyColor: paint })
+          .portrait()
+          .paused(true)
+          .frame(width: EYE_CHIP_SIDE, height: EYE_CHIP_SIDE)
+      }
+      .frame(width: EYE_CHIP_SIDE, height: EYE_CHIP_SIDE)
+      .background(Color(hex: paint))
+      .border(active ? .muted : .transparent, .thick)
+      .corner(.full)
+      .clipped()
+    }
+    .style(.plain)
+    .corner(.full)
+    .role(.radio)
+    .label(choice.title)
+    .accessibilityState(selected: active)
+    .onPress { onSelect(choice.id) }
+  }
+}

@@ -1,0 +1,31 @@
+// The agent editor's keys on the web: Cmd/Ctrl+Z undoes the look and Shift+Cmd/Ctrl+Z or Ctrl+Y redoes it while the focus is in the
+// editor (never in a text field, whose own undo stays its own); Home and End take the body wheel to its first and last body.
+
+/// The editor's undo and redo keys round its content.
+struct EditorKeys: View {
+  let onUndo: () -> Void
+  let onRedo: () -> Void
+  let content: () -> View
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) { content() }
+      .frame(width: .full)
+      .keyboardShortcut("Mod+Z", "scoped") { onUndo() }
+      .keyboardShortcut("Mod+Shift+Z", "scoped") { onRedo() }
+      .keyboardShortcut("Mod+Y", "scoped") { onRedo() }
+  }
+}
+
+/// The body wheel's Home and End keys round it.
+struct EndKeys: View {
+  let onHome: () -> Void
+  let onEnd: () -> Void
+  let content: () -> View
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) { content() }
+      .frame(width: .full)
+      .keyboardShortcut("Home", "scoped") { onHome() }
+      .keyboardShortcut("End", "scoped") { onEnd() }
+  }
+}

@@ -894,6 +894,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/ViewportExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/ViewportExterns.kt"),
     ),
+    // AvatarPaint.bloom's: `AgentAvatar`'s own paint, the skin floor and the account colours.
+    (
+        "AvatarPaint",
+        "so/oxy/bloom/std/AvatarPaintExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/AvatarPaintExterns.kt"),
+    ),
     // ColorPresets.bloom's: the theme's preset lists and the token a persisted name stands for.
     (
         "ColorPresets",

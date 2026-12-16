@@ -1,0 +1,152 @@
+// The agent editor's body picker: the 28 bodies as silhouettes on a wheel under the avatar, one evenly spaced track that goes round
+// (an unbounded index: after the last body comes the first). Nine slots are drawn about the one in the middle, each 56 across on a
+// circle of 210 whose top is 35 into the 126 tall track, 0.34 of a radian apart; the track's ends fade out. A press on a silhouette
+// chooses it and turns the wheel to it on the selection spring; a sideways drag turns the wheel (70 points a body) without choosing;
+// the arrows (on the web and a D-pad) step and choose, and a screen reader steps with its next and previous actions. Right to left,
+// the wheel runs the other way.
+
+/// The track's height.
+public let SHAPE_ARC_HEIGHT: Double = 126.0
+
+/// A slot's side.
+public let SHAPE_SLOT_SIDE: Double = 56.0
+
+/// The wheel's radius.
+public let SHAPE_ARC_RADIUS: Double = 210.0
+
+/// The turn between two slots, in radians.
+public let SHAPE_ARC_STEP: Double = 0.34
+
+/// How far a drag goes for one body, in points.
+public let SHAPE_ARC_DRAG: Double = 70.0
+
+/// `slot` wrapped into `0..<count`.
+public func wrapSlot(_ slot: Int, _ count: Int) -> Int { ((slot % count) + count) % count }
+
+/// Where `slot` sits from the middle of the track's top with the wheel at `position` (a slot's index, fractional mid-turn), `sign`
+/// -1 right to left: across, and down from the top.
+public func shapeSlotOffset(_ slot: Int, position: Double, sign: Double) -> (x: Double, y: Double) {
+  let angle = (Double(slot) - position) * SHAPE_ARC_STEP
+  return (x: sin(angle) * SHAPE_ARC_RADIUS * sign, y: 35.0 + cos(angle) * SHAPE_ARC_RADIUS - 176.0)
+}
+
+/// The slot nearest `current` that holds `index` of `count`: the short way round.
+public func nearestSlot(_ index: Int, current: Int, count: Int) -> Int {
+  var delta = index - wrapSlot(current, count)
+  if Double(delta) > Double(count) / 2.0 { delta -= count }
+  if Double(delta) < -Double(count) / 2.0 { delta += count }
+  return current + delta
+}
+
+/// The bodies on their wheel.
+struct ShapeArc: View {
+  /// The body paint, `#rrggbb`.
+  let paint: String
+  /// The chosen body, as the editor offers it (`editorShape`).
+  let value: String
+  /// Right to left: the wheel runs the other way.
+  let rtl: Bool
+  let onSelect: (String) -> Void
+
+  @State private var position: Double = Double(max(0, AGENT_LOOK_SHAPES.firstIndex(where: { c in c.id == value }) ?? 0))
+  @State private var dragFrom: Double? = none
+  func sign() -> Double { rtl ? -1.0 : 1.0 }
+
+  func centre() -> Int { Int(floor(position + 0.5)) }
+
+  func choose(_ slot: Int) {
+    position = Double(slot)
+    onSelect(AGENT_LOOK_SHAPES[wrapSlot(slot, AGENT_LOOK_SHAPES.count)].id)
+  }
+
+  func step(_ by: Int) { choose(centre() + by) }
+
+  /// Turns the wheel to the chosen body the short way, when it is not there already.
+  func follow(_ chosen: String) {
+    guard let index = AGENT_LOOK_SHAPES.firstIndex(where: { c in c.id == chosen }) else { return }
+    let current = centre()
+    let slot = nearestSlot(index, current: current, count: AGENT_LOOK_SHAPES.count)
+    if slot != current || Double(slot) != position { position = Double(slot) }
+  }
+
+  public var body: some View {
+    let middle = centre()
+    EndKeys(onHome: { choose(0) }, onEnd: { choose(AGENT_LOOK_SHAPES.count - 1) }) {
+    ZStack {
+      for slot in (middle - 4)...(middle + 4) {
+        let choice = AGENT_LOOK_SHAPES[wrapSlot(slot, AGENT_LOOK_SHAPES.count)]
+        let at = shapeSlotOffset(slot, position: position, sign: sign())
+        ShapeSlot(choice: choice, paint: paint, active: choice.id == value, onPress: { choose(slot) })
+          .offset(x: at.x, y: at.y)
+          .animation(.select, position)
+          .id("\(slot)")
+      }
+    }
+    .alignment(.top)
+    .frame(width: .full, height: SHAPE_ARC_HEIGHT)
+    .clipped()
+    // The track's ends fade into the editor's background: its colour over them, taking no presses.
+    .overlay(
+      LinearGradient(
+        stops: [
+          Gradient.Stop(color: .background, location: 0.0),
+          Gradient.Stop(color: .clear, location: 0.08),
+          Gradient.Stop(color: .clear, location: 0.92),
+          Gradient.Stop(color: .background, location: 1.0),
+        ],
+        startPoint: .leading,
+        endPoint: .trailing,
+      )
+      .allowsHitTesting(false),
+    )
+    .role(.listbox)
+    .label(AgentCreatorText.shape())
+    .focusable()
+    .onMoveCommand { direction in
+      if direction == .left { step(rtl ? 1 : -1) }
+      if direction == .right { step(rtl ? -1 : 1) }
+      if direction == .up { step(-1) }
+      if direction == .down { step(1) }
+    }
+    .accessibilityAction(AgentCreatorText.nextShape()) { step(1) }
+    .accessibilityAction(AgentCreatorText.previousShape()) { step(-1) }
+    .drag(.horizontal) { d in
+      let from = dragFrom ?? position
+      if dragFrom == none { dragFrom = position }
+      position = from - d.x * sign() / SHAPE_ARC_DRAG
+    }
+    .onDragEnded { _ in dragFrom = none }
+    }
+    .onChange(of: value) { _, chosen in follow(chosen) }
+  }
+}
+
+/// One body: its silhouette in the agent's colour, on the surface with a hairline ring when chosen.
+struct ShapeSlot: View {
+  let choice: AgentLookChoice
+  let paint: String
+  let active: Bool
+  let onPress: () -> Void
+
+  public var body: some View {
+    // A plain card is the press: its face is the silhouette, on the surface with its ring when chosen.
+    Card {
+      ZStack {
+        AgentAvatar({ shape: choice.id, eyes: "none", eyewear: "none", accessory: "none", bodyColor: paint })
+          .portrait()
+          .paused(true)
+          .frame(width: SHAPE_SLOT_SIDE, height: SHAPE_SLOT_SIDE)
+      }
+      .frame(width: SHAPE_SLOT_SIDE, height: SHAPE_SLOT_SIDE)
+      .background(active ? .surface : .transparent)
+      .border(active ? .border : .transparent, .thin)
+      .corner(.lg)
+    }
+    .style(.plain)
+    .corner(.lg)
+    .role(.option)
+    .label(AgentCreatorText.shapeLabel(choice.title))
+    .accessibilityState(selected: active)
+    .onPress { onPress() }
+  }
+}

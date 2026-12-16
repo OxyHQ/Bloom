@@ -28,6 +28,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Bundle.bloom", include_str!("../../../../stdlib/Bloom/Bundle.bloom")),
     ("Viewport.bloom", include_str!("../../../../stdlib/Bloom/Viewport.bloom")),
     ("ColorPresets.bloom", include_str!("../../../../stdlib/Bloom/ColorPresets.bloom")),
+    // The paint an agent avatar is drawn in (`avatarAccountPaint`, `avatarSkinColor`): `AgentAvatar`'s own, on every platform.
+    ("AvatarPaint.bloom", include_str!("../../../../stdlib/Bloom/AvatarPaint.bloom")),
     ("Appearance.bloom", include_str!("../../../../stdlib/Bloom/Appearance.bloom")),
     ("Pasteboard.bloom", include_str!("../../../../stdlib/Bloom/Pasteboard.bloom")),
     ("SecureRandom.bloom", include_str!("../../../../stdlib/Bloom/SecureRandom.bloom")),
@@ -167,6 +169,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("routing.ts", include_str!("../../../../stdlib/Bloom/routing.ts")),
     // `ColorPresets.bloom`'s: the paint engine's preset lists, from the runtime (`@oxy.so/bloom-language/dom`, its embedded copy).
     ("colors.ts", include_str!("../../../../stdlib/Bloom/colors.ts")),
+    // `AvatarPaint.bloom`'s: the avatar runtime's paint (`@oxy.so/bloom-language/dom`).
+    ("avatar-paint.ts", include_str!("../../../../stdlib/Bloom/avatar-paint.ts")),
     // Dialogs.bloom's: a card over a dimmed page, no React.
     ("system-dialogs.ts", include_str!("../../../../stdlib/Bloom/system-dialogs.ts")),
     ("players.ts", include_str!("../../../../stdlib/Bloom/players.ts")),

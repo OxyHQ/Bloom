@@ -1,0 +1,83 @@
+// The agent editor's rows and cards. `AgentCreatorField` is the row its own Name, Label and Description use: a name in a 96 wide
+// column at its start and the control beside it, a hairline above it. A host hands the editor rows of its own (a handle, a status)
+// made of the same row, so they match the editor's in geometry, hairlines and type, in light and dark. `AgentCreatorSection` is a
+// titled card of a host's own rows under the details card (what an agent HAS beyond who it is), on the same surface and corner.
+//
+//     AgentCreatorField(label: "Username") { TextField($handle, "Agent username").size(.sm) }
+//     AgentCreatorSection(title: "Memory") { AgentCreatorField(label: "Remembers", divider: false) { Toggle($on) } }
+
+/// The label column's width.
+public let AGENT_CREATOR_LABEL_WIDTH: Double = 96.0
+
+/// A one-line row's height.
+public let AGENT_CREATOR_ROW_HEIGHT: Double = 52.0
+
+/// A multi-line row's least height.
+public let AGENT_CREATOR_TALL_ROW_HEIGHT: Double = 82.0
+
+/// A details card's corner.
+public let AGENT_CREATOR_CARD_CORNER: Double = 16.0
+
+/// One row of an editor card: a name at the start and its control beside it.
+public struct AgentCreatorField: View {
+  /// The row's name, in the 96 wide column at its start.
+  public let label: String
+  /// A taller row whose label sits at the top, for a multi-line control.
+  public var multiline: Bool = false
+  /// The hairline above the row: on by default; a card's first row turns it off.
+  public var divider: Bool = true
+  /// The control: a text field, a text editor, a toggle, whatever the row edits.
+  public let content: () -> View
+
+  public var body: some View {
+    HStack(alignment: multiline ? .top : .center, spacing: .none) {
+      Text(label)
+        .font("body")
+        .foreground(.foreground)
+        .padding(.top, multiline ? .xs : .none)
+        .frame(width: AGENT_CREATOR_LABEL_WIDTH)
+        .shrink(.never)
+      HStack { content() }
+        .frame(width: .full)
+        .grow()
+    }
+    .padding(.trailing, .smPlus)
+    .padding(.vertical, multiline ? .smPlus : .none)
+    .frame(width: .full, height: multiline ? none : AGENT_CREATOR_ROW_HEIGHT, minHeight: multiline ? AGENT_CREATOR_TALL_ROW_HEIGHT : none)
+    .border(divider ? .border : .transparent, .thin, .top)
+  }
+}
+
+/// An editor card: its rows on the surface, the corner 16, the rows' start 12 in (the details card and a host's sections).
+public struct AgentCreatorCard: View {
+  public let content: () -> View
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .none) { content() }
+      .padding(.leading, .md)
+      .frame(width: .full)
+      .background(.surface)
+      .corner(.lg)
+      .clipped()
+  }
+}
+
+/// A titled card of a host's own rows, below the editor's details card.
+public struct AgentCreatorSection: View {
+  /// The section's name, above its card.
+  public let title: String
+  /// The card's rows: `AgentCreatorField`s, or a row of the host's own.
+  public let content: () -> View
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Text(title)
+        .font("body-2")
+        .weight(.medium)
+        .foreground(.muted)
+        .padding(.horizontal, .md)
+      AgentCreatorCard { content() }
+    }
+    .frame(width: .full)
+  }
+}

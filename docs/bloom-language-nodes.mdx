@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (449), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (445), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 Every node is part of the language: a `.bloom` file writes it with no import, and each backend draws it with its own runtime (the DOM's, Compose's, SwiftUI's). BloomUI's components (`AppShell`, `Conversation`, `MediaCard`…) are not nodes: they are `.bloom` modules an app imports by name.
 
@@ -416,13 +416,9 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [taskList](#tasklist) | `TaskList` |
 | [webSearch](#websearch) | `WebSearch` |
 | [voiceControls](#voicecontrols) | `VoiceControls` |
-| [agentCreator](#agentcreator) | `AgentCreator` |
-| [agentCreatorField](#agentcreatorfield) | `AgentCreatorField` |
-| [agentCreatorSection](#agentcreatorsection) | `AgentCreatorSection` |
 | [agentProfile](#agentprofile) | `AgentProfile` |
 | [agentReplyIdentity](#agentreplyidentity) | `AgentReplyIdentity` |
 | [aiProfileCard](#aiprofilecard) | `AiProfileCard` |
-| [selectedAgentPreview](#selectedagentpreview) | `SelectedAgentPreview` |
 | [multiAgentChat](#multiagentchat) | `MultiAgentChat` |
 | [agentChatHistory](#agentchathistory) | `AgentChatHistory` |
 | [agentChat](#agentchat) | `AgentChat` |
@@ -6114,29 +6110,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `agentCreator`
-
-- `AgentCreator(agent: Binding<AgentCreatorAgent>, options: AgentCreatorOptions = {})`: Bloom `AgentCreator`, editing the agent its binding holds.
-
-Takes the universal modifiers.
-
-### `agentCreatorField`
-
-- `AgentCreatorField(label: string, content: Child)`: Bloom `AgentCreatorField` named `label`, its control `content`.
-
-Modifiers:
-
-- [`.multiline()`](bloom-language-modifiers.mdx#multiline) `(value?: boolean)`: A taller row whose label sits at the top, for a multi-line control.
-- [`.divider()`](bloom-language-modifiers.mdx#divider) `(value?: boolean)`: The hairline above the row: on by default; `.divider(false)` for a card's first row.
-
-And every universal modifier.
-
-### `agentCreatorSection`
-
-- `AgentCreatorSection(title: string, content: Child)`: Bloom `AgentCreatorSection` titled `title`, its rows `content` (a list keyed by `.id()`).
-
-Takes the universal modifiers.
-
 ### `agentProfile`
 
 - `AgentProfile(agents: AgentProfileProps['agents'], options: AgentProfileOptions = {})`: Bloom `AgentProfile` of `agents`.
@@ -6164,12 +6137,6 @@ Modifiers:
 - [`.activeCell()`](bloom-language-modifiers.mdx#activecell) `(value: Bound<AiProfileCardProps, 'activeCell'>)`
 
 And every universal modifier.
-
-### `selectedAgentPreview`
-
-- `SelectedAgentPreview(agents: readonly MultiAgentChatAgent[], options: SelectedAgentPreviewOptions)`: Bloom `SelectedAgentPreview` of the chosen `agents`.
-
-Takes the universal modifiers.
 
 ### `multiAgentChat`
 

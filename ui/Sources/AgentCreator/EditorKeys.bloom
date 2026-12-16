@@ -1,0 +1,19 @@
+// The agent editor's keys on a phone: none. A hardware keyboard's undo, redo, Home and End are the web's (`EditorKeys.web.bloom`).
+
+/// The editor's undo and redo keys round its content.
+struct EditorKeys: View {
+  let onUndo: () -> Void
+  let onRedo: () -> Void
+  let content: () -> View
+
+  var body: some View { content() }
+}
+
+/// The body wheel's Home and End keys round it.
+struct EndKeys: View {
+  let onHome: () -> Void
+  let onEnd: () -> Void
+  let content: () -> View
+
+  var body: some View { content() }
+}

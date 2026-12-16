@@ -1,0 +1,20 @@
+import AgentTeam
+
+test("one agent is large, two or three a trio, four or more a ring") {
+  let one = previewAvatarGeometry(1, 0)
+  #expect(one.size == 80.0)
+  #expect(one.x == 40.0)
+  #expect(one.y == 16.0)
+  #expect(previewAvatarGeometry(2, 1).x == 76.0)
+  #expect(previewAvatarGeometry(3, 2).y == 46.0)
+  #expect(previewAvatarGeometry(3, 1).y == 8.0)
+  let ring = previewAvatarGeometry(4, 0)
+  #expect(ring.size == 48.0)
+  #expect(abs(ring.x - 56.0) < 0.0001)
+  #expect(abs(ring.y - 2.0) < 0.0001)
+}
+
+test("the preview names the chosen agents, or asks for them") {
+  #expect(selectedPreviewLabel([]) == "Choose your teammates")
+  #expect(selectedPreviewLabel(["Ada", "Max"]) == "Selected agents: Ada, Max")
+}

@@ -1,0 +1,348 @@
+// The agent editor's colour row: nine glossy named swatches and a tenth, the rainbow, that opens a custom colour picker. Either
+// writes the ACCOUNT's colour (`agent.color`) as the hex the avatar is drawn in, lifted to the avatar skin floor
+// (`avatarSkinColor`), so the stored colour is exactly the drawn one; any colour can be chosen. A named swatch is chosen when its
+// lifted hex is the colour's body paint; the custom swatch shows the colour when it is none of the nine. A colour change is not a
+// look edit: undo never undoes it.
+//
+// The row is a capsule 38 tall on the card colour with a hairline, 5 inside it and 4 between the 26 swatches. A swatch is a glossy
+// sphere: its colour, a sheen down it, a soft reflection and a hot spot at its top and a bounce of light at its foot, and a dark
+// inner ring when it is the chosen one.
+
+/// A swatch's side.
+public let AGENT_SWATCH_SIDE: Double = 26.0
+
+/// The picker's thumbs and its hue rail.
+let PICKER_THUMB_SIDE: Double = 16.0
+let PICKER_RAIL_HEIGHT: Double = 12.0
+
+/// The colour row's height.
+public let AGENT_COLOR_ROW_HEIGHT: Double = 38.0
+
+/// The custom picker's popover width.
+public let AGENT_COLOR_PICKER_WIDTH: Double = 248.0
+
+/// The hex digits, lowercase.
+let HEX_DIGITS: [String] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+
+/// A colour as hue (0 to 360), saturation and value (0 to 1).
+public struct Hsv: Equatable {
+  public let h: Double
+  public let s: Double
+  public let v: Double
+}
+
+func hexDigitValue(_ digit: String) -> Int? {
+  let index = HEX_DIGITS.firstIndex(of: digit.lowercased())
+  return index
+}
+
+/// `#rrggbb` (with or without its `#`) as hue, saturation and value; none for anything else.
+public func hexToHsv(_ hex: String) -> Hsv? {
+  let text = hex.trimmed()
+  let digits = text.hasPrefix("#") ? text.dropFirst() : text
+  if digits.count != 6 { return none }
+  var channels: [Double] = []
+  for i in 0..<3 {
+    guard let high = hexDigitValue(digits[(i * 2)..<(i * 2 + 1)]), let low = hexDigitValue(digits[(i * 2 + 1)..<(i * 2 + 2)]) else {
+      return none
+    }
+    channels.append(Double(high * 16 + low) / 255.0)
+  }
+  let r = channels[0]
+  let g = channels[1]
+  let b = channels[2]
+  let top = max(r, max(g, b))
+  let bottom = min(r, min(g, b))
+  let delta = top - bottom
+  var h = 0.0
+  if delta > 0.0 {
+    if top == r {
+      h = ((g - b) / delta + (g < b ? 6.0 : 0.0)) * 60.0
+    } else if top == g {
+      h = ((b - r) / delta + 2.0) * 60.0
+    } else {
+      h = ((r - g) / delta + 4.0) * 60.0
+    }
+  }
+  return Hsv(h: h, s: top == 0.0 ? 0.0 : delta / top, v: top)
+}
+
+/// One channel of `hsv` as two hex digits.
+func hsvChannel(_ hsv: Hsv, _ n: Double) -> String {
+  let k = (n + hsv.h / 60.0).truncatingRemainder(dividingBy: 6.0)
+  let amount = max(0.0, min(k, min(4.0 - k, 1.0)))
+  let value = Int((hsv.v - hsv.v * hsv.s * amount) * 255.0 + 0.5)
+  let byte = max(0, min(255, value))
+  return HEX_DIGITS[byte / 16] + HEX_DIGITS[byte % 16]
+}
+
+/// Hue, saturation and value as `#rrggbb`.
+public func hsvToHex(_ hsv: Hsv) -> String { "#\(hsvChannel(hsv, 5.0))\(hsvChannel(hsv, 3.0))\(hsvChannel(hsv, 1.0))" }
+
+/// `n` held to 0...1.
+public func unit(_ n: Double) -> Double { max(0.0, min(1.0, n)) }
+
+/// The colour row: the named swatches and the custom one.
+struct ColorRow: View {
+  /// The agent's colour as it is stored (a colour preset's key or a hex).
+  let color: String
+  /// Told the chosen colour, `#rrggbb`, already lifted to the skin floor.
+  let onChange: (String) -> Void
+
+  @State private var picking: Bool = false
+
+  func choose(_ hex: String) {
+    let lifted = avatarSkinColor(hex)
+    if lifted == avatarAccountPaint(color) { return }
+    onChange(lifted)
+  }
+
+  public var body: some View {
+    let named = agentSwatch(color: color)
+    let body = avatarAccountPaint(color)
+    let custom: String? = named == none ? body : none
+    HStack(alignment: .center, spacing: .xs) {
+      for swatch in AGENT_LOOK_SWATCHES {
+        let active = named == swatch.id
+        Card { GlossSwatch(hex: swatch.hex, active: active) }
+          .style(.plain)
+          .corner(.full)
+          .role(.button)
+          .label(AgentCreatorText.avatarColorLabel(swatch.title))
+          .accessibilityState(selected: active)
+          .onPress { choose(swatch.hex) }
+          .id(swatch.id)
+      }
+      Card { CustomSwatch(hex: custom) }
+        .style(.plain)
+        .corner(.full)
+        .role(.button)
+        .label(AgentCreatorText.customColor())
+        .accessibilityState(selected: custom != none)
+        .popover(
+          $picking,
+          Popover(CustomColorPicker(value: body ?? AGENT_LOOK_SWATCHES[0].hex, onChange: { hex in choose(hex) }))
+            .label(AgentCreatorText.customColor())
+            .side(.bottom, .end),
+        )
+    }
+    .padding(.horizontal, .xsPlus)
+    .frame(height: AGENT_COLOR_ROW_HEIGHT)
+    .background(.card)
+    .border(.border, .thin)
+    .corner(.full)
+    .role(.radiogroup)
+    .label(AgentCreatorText.color())
+  }
+}
+
+/// The glossy sphere of a swatch: its colour, the sheen, the reflection, the hot spot and the bounce, and the inner ring when chosen.
+public struct GlossSwatch: View {
+  public let hex: String
+  public var active: Bool = false
+  public var side: Double = AGENT_SWATCH_SIDE
+
+  public var body: some View {
+    let scale = side / AGENT_SWATCH_SIDE
+    // Every layer is centred on the sphere, each placing its paint inside its own box: the reflection and the hot spot at the top,
+    // the bounce of light 19 down and past the sphere's foot and sides (40 tall about the centre), the clip cutting what overflows.
+    ZStack {
+      LinearGradient(colors: [Color(hex: "#ffffff00"), Color(hex: "#ffffff4d")], startPoint: .top, endPoint: .bottom)
+        .frame(width: side, height: side)
+      ZStack {
+        LinearGradient(colors: [Color(hex: "#ffffff80"), Color(hex: "#ffffff00")], startPoint: .top, endPoint: .bottom)
+          .frame(width: 22.0 * scale, height: 10.0 * scale)
+          .corner(.full)
+          .blur(0.5)
+      }
+      .alignment(.top)
+      .frame(width: side, height: side)
+      ZStack {
+        LinearGradient(colors: [Color(hex: "#ffffff80"), Color(hex: "#ffffff00")], startPoint: .top, endPoint: .bottom)
+          .frame(width: 8.0 * scale, height: 3.0 * scale)
+          .corner(.full)
+          .blur(1.0)
+      }
+      .alignment(.top)
+      .frame(width: side, height: side)
+      ZStack {
+        LinearGradient(colors: [Color(hex: "#ffffff00"), Color(hex: "#ffffff80")], startPoint: .top, endPoint: .bottom)
+          .frame(width: 36.0 * scale, height: 14.0 * scale)
+          .corner(.full)
+          .blur(0.5)
+      }
+      .alignment(.bottom)
+      .frame(width: 36.0 * scale, height: 40.0 * scale)
+    }
+    .frame(width: side, height: side)
+    .background(Color(hex: hex))
+    .border(active ? Color(hex: "#0000004d") : .transparent, .thick)
+    .corner(.full)
+    .clipped()
+    .accessibilityHidden(true)
+  }
+}
+
+/// The custom swatch: the rainbow while the colour is a named one, else that colour's sphere, chosen.
+struct CustomSwatch: View {
+  let hex: String?
+
+  public var body: some View {
+    if let chosen = hex {
+      GlossSwatch(hex: chosen, active: true)
+    } else {
+      Image(AGENT_RAINBOW)
+        .contentFit(.cover)
+        .frame(width: AGENT_SWATCH_SIDE, height: AGENT_SWATCH_SIDE)
+        .corner(.full)
+        .clipped()
+        .accessibilityHidden(true)
+    }
+  }
+}
+
+/// The custom colour picker: a saturation and brightness field over the hue, a 12 tall hue rail and the hex. The field and every
+/// colour it hands back are lifted to the skin floor, so a colour darker than an avatar may be is shown as the one it would be.
+struct CustomColorPicker: View {
+  /// The colour it opens on, `#rrggbb`.
+  let value: String
+  /// Told each colour chosen, `#rrggbb`, lifted.
+  let onChange: (String) -> Void
+
+  @State private var hsv: Hsv = hexToHsv(avatarSkinColor(value)) ?? Hsv(h: 259.0, s: 0.83, v: 1.0)
+  @State private var draft: String = avatarSkinColor(value)
+  @State private var width: Double = 228.0
+
+  func emit(_ next: Hsv) {
+    let hex = avatarSkinColor(hsvToHex(next))
+    hsv = next
+    draft = hex
+    onChange(hex)
+  }
+
+  func commitDraft() {
+    let typed = draft
+    guard let parsed = hexToHsv(typed) else {
+      draft = avatarSkinColor(hsvToHex(hsv))
+      return
+    }
+    let hex = avatarSkinColor(hsvToHex(parsed))
+    hsv = hexToHsv(hex) ?? parsed
+    draft = hex
+    onChange(hex)
+  }
+
+  public var body: some View {
+    let height = width * 2.0 / 3.0
+    let current = avatarSkinColor(hsvToHex(hsv))
+    VStack(alignment: .leading, spacing: .smPlus) {
+      ZStack {
+        SkinColorField(hue: hsv.h)
+          .frame(width: .full, height: height)
+        ZStack {}
+          .frame(width: PICKER_THUMB_SIDE, height: PICKER_THUMB_SIDE)
+          .background(Color(hex: current))
+          .border(.white, .thin)
+          .corner(.full)
+          .offset(x: hsv.s * width - 8.0, y: (1.0 - hsv.v) * height - 8.0)
+          .allowsHitTesting(false)
+      }
+      .alignment(.topLeading)
+      .frame(width: .full, height: height)
+      .border(Color(hex: "#0000000f"), .thin)
+      .corner(.lg)
+      .clipped()
+      .onLayout { e in width = e.nativeEvent.layout.width }
+      .label(AgentCreatorText.saturationBrightness())
+      .drag { d in emit(Hsv(h: hsv.h, s: unit((d.startX + d.x) / width), v: 1.0 - unit((d.startY + d.y) / height))) }
+      .onMoveCommand { direction in
+        if direction == .left { emit(Hsv(h: hsv.h, s: unit(hsv.s - 0.02), v: hsv.v)) }
+        if direction == .right { emit(Hsv(h: hsv.h, s: unit(hsv.s + 0.02), v: hsv.v)) }
+        if direction == .up { emit(Hsv(h: hsv.h, s: hsv.s, v: unit(hsv.v + 0.02))) }
+        if direction == .down { emit(Hsv(h: hsv.h, s: hsv.s, v: unit(hsv.v - 0.02))) }
+      }
+      ZStack {
+        LinearGradient(
+          colors: [
+            Color(hex: "#ff0000"),
+            Color(hex: "#ffff00"),
+            Color(hex: "#00ff00"),
+            Color(hex: "#00ffff"),
+            Color(hex: "#0000ff"),
+            Color(hex: "#ff00ff"),
+            Color(hex: "#ff0000"),
+          ],
+          startPoint: .leading,
+          endPoint: .trailing,
+        )
+        .frame(width: .full, height: PICKER_RAIL_HEIGHT)
+        .border(Color(hex: "#0000000f"), .thin)
+        .corner(.full)
+        ZStack {}
+          .frame(width: PICKER_THUMB_SIDE, height: PICKER_THUMB_SIDE)
+          .background(Color(hex: hsvToHex(Hsv(h: hsv.h, s: 1.0, v: 1.0))))
+          .border(.white, .thin)
+          .corner(.full)
+          .offset(x: hsv.h / 360.0 * width - 8.0)
+          .allowsHitTesting(false)
+      }
+      .alignment(.leading)
+      .frame(width: .full, height: PICKER_THUMB_SIDE)
+      .label(AgentCreatorText.hue())
+      .drag(.horizontal) { d in emit(Hsv(h: min(unit((d.startX + d.x) / width) * 360.0, 359.9), s: hsv.s, v: hsv.v)) }
+      .onMoveCommand { direction in
+        if direction == .left || direction == .down { emit(Hsv(h: max(hsv.h - 3.0, 0.0), s: hsv.s, v: hsv.v)) }
+        if direction == .right || direction == .up { emit(Hsv(h: min(hsv.h + 3.0, 359.9), s: hsv.s, v: hsv.v)) }
+      }
+      HStack(alignment: .center, spacing: .sm) {
+        GlossSwatch(hex: current, side: 32.0)
+        TextField($draft, AgentCreatorText.hexColor())
+          .size(.sm)
+          .font("mono")
+          .autocapitalize(.none)
+          .autocorrect(false)
+          .onSubmit { commitDraft() }
+          .frame(width: .full)
+          .grow()
+      }
+    }
+    .padding(.smPlus)
+    .frame(width: AGENT_COLOR_PICKER_WIDTH)
+  }
+}
+
+/// The saturation and brightness field of one hue: 32 columns of 13 stops each, every stop lifted to the skin floor, so the field
+/// shows only colours an avatar may be.
+struct SkinColorField: View {
+  let hue: Double
+
+  public var body: some View {
+    HStack(spacing: .none) {
+      for column in 0..<32 {
+        let c = skinColumn(hue, column)
+        LinearGradient(
+          colors: [
+            Color(hex: c[0]), Color(hex: c[1]), Color(hex: c[2]), Color(hex: c[3]), Color(hex: c[4]), Color(hex: c[5]), Color(hex: c[6]),
+            Color(hex: c[7]), Color(hex: c[8]), Color(hex: c[9]), Color(hex: c[10]), Color(hex: c[11]), Color(hex: c[12]),
+          ],
+          startPoint: .top,
+          endPoint: .bottom,
+        )
+          .frame(height: .full)
+          .grow()
+          .id("\(column)")
+      }
+    }
+    .frame(width: .full, height: .full)
+    .accessibilityHidden(true)
+  }
+}
+
+/// One column of the field: its 13 stops, top (full brightness) to bottom, each lifted to the skin floor.
+public func skinColumn(_ hue: Double, _ column: Int) -> [String] {
+  var out: [String] = []
+  for row in 0..<13 {
+    out.append(avatarSkinColor(hsvToHex(Hsv(h: hue, s: (Double(column) + 0.5) / 32.0, v: 1.0 - Double(row) / 12.0))))
+  }
+  return out
+}

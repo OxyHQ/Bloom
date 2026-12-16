@@ -2993,12 +2993,11 @@ fn the_task_list_web_search_and_voice_controls_are_checked() {
 }
 
 #[test]
-fn the_agent_editor_identity_and_profile_card_are_checked() {
-    let imports =
-        "import { AgentCreatorField, AgentProfile, AiProfileCard, Text } from '@oxy.so/bloom-language';\n";
+fn the_agent_identity_and_profile_card_are_checked() {
+    let imports = "import { AgentProfile, AiProfileCard } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (a) => [AgentCreatorField('Name', Text('A')).multiline().divider(false), AgentProfile(a).label('Team'), AiProfileCard('Maya').tint('success/half')];\n",
+        "export const x = (a) => [AgentProfile(a).label('Team'), AiProfileCard('Maya').tint('success/half')];\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let output = check("export const x = () => AiProfileCard('Maya').tint('violet');\n");
@@ -3009,10 +3008,10 @@ fn the_agent_editor_identity_and_profile_card_are_checked() {
 
 #[test]
 fn the_agent_chats_are_checked() {
-    let imports = "import { AgentChat, AgentChatHistory, MultiAgentChat, SelectedAgentPreview } from '@oxy.so/bloom-language';\n";
+    let imports = "import { AgentChat, AgentChatHistory, MultiAgentChat } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (m, t, a, f) => [AgentChat(m).titleAlign('center').selection([a, f]), AgentChatHistory(t).surface(false).selection([a, f]), MultiAgentChat(), SelectedAgentPreview(a, { flights: f, anchor: 'p' })];\n",
+        "export const x = (m, t, a, f) => [AgentChat(m).titleAlign('center').selection([a, f]), AgentChatHistory(t).surface(false).selection([a, f]), MultiAgentChat()];\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let output = check("export const x = (m) => AgentChat(m).titleAlign('end');\n");

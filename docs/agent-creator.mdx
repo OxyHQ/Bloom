@@ -1,0 +1,92 @@
+---
+title: AgentCreator
+description: BloomUI's agent editor — the look (eye orbit, body wheel, colour row, eyewear and accessory), the profile card and a host's own rows and sections — and SelectedAgentPreview, the agents chosen for a group as one picture, on the web, Android and iOS from one source.
+order: 105
+---
+
+# AgentCreator
+
+`AgentCreator` (`ui/Sources/AgentCreator`, `import AgentCreator`) edits who an agent is and how it looks. It is ordinary Bloom, so the
+DOM, Compose and SwiftUI draw the same source. The host owns the agent (a binding), saving it and the panel or screen round the
+editor; every edit writes the binding at once.
+
+```swift
+import AgentCreator
+
+@State private var agent = AgentCreatorAgent(
+  id: "designer", name: "Designer", label: "Design", description: "",
+  avatar: AgentLook(preset: "blue_beret"), color: "lagoon",
+)
+
+AgentCreator(agent: $agent, onClose: { close() }, showPreferences: false, rows: {
+  AgentCreatorField(label: "Username") { TextField($handle, "Agent username").size(.sm) }
+}, sections: {
+  AgentCreatorSection(title: "Memory") { AgentCreatorField(label: "Remembers", divider: false) { Toggle($remembers) } }
+})
+```
+
+## What it draws
+
+Top to bottom, as the editor it was ported from:
+
+- **The top toolbar**: undo and redo of the look as one `ButtonGroup`, the agent's name centred ("New bot" while it has none), and an
+  outline close button when the host gives `onClose`.
+- **The stage**, 360 tall: the 162 live `AgentAvatar` (it reacts to a press) in the middle of the **eye orbit** — the twelve eye
+  styles as 34 chips, each the eyes on a plain circle in the agent's colour, their centres 116 from the avatar's, the chosen one ringed
+  in the muted ink; the orbit turns by itself at 3° a second unless a pointer is over it, a finger drags it (by the angle it sweeps
+  round the centre), the system's motion is reduced or it is out of sight — and under it the **body wheel**: the 28 bodies as 56
+  silhouettes on a circle of 210, nine about the middle one, 0.34 rad apart, going round; a press chooses one and turns the wheel to
+  it on the selection spring, a sideways drag turns it (70 points a body), the arrows (and a D-pad), Home and End step, and a screen
+  reader steps with its next and previous actions. Right to left, the wheel runs the other way. Its ends fade into the background.
+- **The colour row**: a 38 tall capsule of nine glossy 26 swatches and the rainbow one, which opens the custom picker in a popover (a
+  saturation and brightness field over the hue, 32 columns of 13 stops each lifted to the avatar skin floor, a 12 tall hue rail, the
+  hex). Either writes the ACCOUNT's colour, `agent.color`, as the `#rrggbb` the avatar is drawn in (`avatarSkinColor`, AvatarPaint in
+  the standard library), so the stored colour is exactly the drawn one. A colour change is not a look edit.
+- **Eyewear and Accessory**: Bloom's small `Picker` beside a 96 wide label, 8 apart.
+- **The details card**: Name (48 characters), Label (60), Description (500, two lines), then the host's `rows`, each an
+  `AgentCreatorField`: a 96 wide label column and the control, 52 tall (`multiline: true`: at least 82, the label at the top), a
+  hairline above it unless `divider: false`. The card is the surface, corner 16, its rows 12 in.
+- **The host's `sections`**: `AgentCreatorSection(title:)`, a muted title over a card like the details card.
+- **The speech preferences** (`showPreferences`, on by default): language, notifications, voice (with a preview) and playback speed,
+  as two grouped sections. Bloom adds no speech engine: the host gives `voices` and `onPreviewVoice`; without them the voice row is
+  disabled and the saved voice is kept. A host whose agents have no voice turns them off.
+
+Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z and Ctrl+Y undo and redo the look on the web while the focus is in the editor and not in a text field.
+
+## The look and the colour
+
+`AgentLook` is a character's parts — `preset`, `shape`, `eyes`, `eyewear`, `accessory`, `eyeSpacing` — and never a paint: a part left
+out is the preset's (`agentParts`), and an edit writes every part out keeping the preset (`withPart`), so choosing a body keeps the
+face and the hat. The agent's `color` paints everything the editor draws (`agentLookPaint`: the colour lifted to the skin floor, else
+the preset's own paint, else the first swatch). Bodies that draw like another share its choice (`editorShape`: `todd` is the rounded
+head with two ears).
+
+The undo history (`AgentLookHistory`) keeps up to 50 looks each way and compares them by their parts (`agentLookKey`); the name, the
+description, the colour and the preferences never enter it. Another agent, or a look the host replaced from outside, starts a new one.
+
+| Name | What it is |
+| --- | --- |
+| `AgentCreator(agent:onClose:showPreferences:voices:onPreviewVoice:rows:sections:)` | The editor. |
+| `AgentCreatorField(label:multiline:divider:content:)` | A row of an editor card. |
+| `AgentCreatorSection(title:content:)`, `AgentCreatorCard(content:)` | A titled card of a host's rows; a card alone. |
+| `AgentCreatorAgent`, `agentWith(_:name:label:description:avatar:color:preferences:)` | The agent edited, and a copy with fields changed. |
+| `AgentLook`, `agentParts`, `withPart`, `agentLookKey`, `editorShape`, `agentLookPaint`, `agentSwatch` | The look and its rules. |
+| `AGENT_LOOK_SHAPES`, `AGENT_LOOK_EYES`, `AGENT_LOOK_EYEWEAR`, `AGENT_LOOK_ACCESSORIES`, `AGENT_LOOK_SWATCHES` | The editor's choices. |
+| `AgentPreferences`, `AgentVoice`, `normalizedPreferences`, `voiceChoices`, `AGENT_LANGUAGES`, `AGENT_SPEECH_RATES` | The speech preferences. |
+| `GlossSwatch(hex:active:side:)` | The glossy sphere of a swatch. |
+
+The words are `agentCreator.*` keys with English defaults; an app's catalogs translate them.
+
+## SelectedAgentPreview
+
+`SelectedAgentPreview(agents:caption:)` (`ui/Sources/AgentTeam`, `import AgentTeam`) draws the agents chosen for a group as one
+picture: one large avatar (80), a trio (62) or, from four, a ring of 48s, in a 160 by 112 box (`previewAvatarGeometry`), Bloom's
+group glyph while none is chosen. Each avatar arrives growing from half its size and 16 below its place over 300 ms. It is one image to
+assistive technology ("Selected agents: Ada, Max", or "Choose your teammates"); `caption: true` adds "Choose who's joining the
+conversation." under it. An agent is a `SelectedAgent(id:name:look:color:)`.
+
+## Not drawn yet
+
+- The rainbow swatch is its light artwork in both schemes (`AGENT_RAINBOW_DARK` is there for when a view can read the scheme).
+- A mouse wheel does not turn the orbit or the wheel, and a tap (without a drag) on the colour field does not pick.
+- On Android and iOS a character built from parts other than a preset's own draws where the native `AgentAvatar` draws it.

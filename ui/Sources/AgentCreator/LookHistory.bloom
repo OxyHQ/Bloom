@@ -1,0 +1,70 @@
+// The agent editor's undo and redo: the look alone. The name, the description, the colour and the speech preferences never enter it,
+// and a colour change is not a look edit. Looks compare by their parts (`agentLookKey`), so writing a preset out in parts is no
+// edit. It keeps up to 50 looks each way. "Restore" is an undo like any other. Another agent (a new id) or a look the host replaced
+// from outside (one the editor did not write) starts a new history.
+
+/// How many looks the history keeps each way.
+public let AGENT_LOOK_HISTORY_LIMIT = 50
+
+/// The looks before and after the current one, for one agent.
+public struct AgentLookHistory: Equatable {
+  /// The agent it is the history of.
+  public let agentId: String
+  /// The look now: the one the editor last wrote, or the one it started from.
+  public let current: AgentLook
+  /// The looks undo goes back through, oldest first.
+  public let past: [AgentLook]
+  /// The looks redo goes forward through, the next one last.
+  public let future: [AgentLook]
+}
+
+/// A history that starts at `look`.
+public func lookHistory(_ agentId: String, _ look: AgentLook) -> AgentLookHistory {
+  AgentLookHistory(agentId: agentId, current: look, past: [], future: [])
+}
+
+/// Whether there is a look to go back to.
+public func canUndoLook(_ history: AgentLookHistory) -> Bool { !history.past.isEmpty }
+
+/// Whether there is a look to go forward to.
+public func canRedoLook(_ history: AgentLookHistory) -> Bool { !history.future.isEmpty }
+
+/// The last `AGENT_LOOK_HISTORY_LIMIT` of `looks`.
+func lastLooks(_ looks: [AgentLook]) -> [AgentLook] {
+  looks.count <= AGENT_LOOK_HISTORY_LIMIT ? looks : Array(looks.dropFirst(looks.count - AGENT_LOOK_HISTORY_LIMIT))
+}
+
+/// After an edit to `look`: the old look is one undo away and the redos are gone. None when `look` is the look it has (by its parts).
+public func lookEdited(_ history: AgentLookHistory, _ look: AgentLook) -> AgentLookHistory? {
+  if agentLookKey(look) == agentLookKey(history.current) { return none }
+  return AgentLookHistory(agentId: history.agentId, current: look, past: lastLooks(history.past + [history.current]), future: [])
+}
+
+/// One look back, or none when there is none.
+public func lookUndone(_ history: AgentLookHistory) -> AgentLookHistory? {
+  guard let back = history.past.last else { return none }
+  return AgentLookHistory(
+    agentId: history.agentId,
+    current: back,
+    past: Array(history.past.dropLast()),
+    future: lastLooks(history.future + [history.current]),
+  )
+}
+
+/// One look forward, or none when there is none.
+public func lookRedone(_ history: AgentLookHistory) -> AgentLookHistory? {
+  guard let next = history.future.last else { return none }
+  return AgentLookHistory(
+    agentId: history.agentId,
+    current: next,
+    past: lastLooks(history.past + [history.current]),
+    future: Array(history.future.dropLast()),
+  )
+}
+
+/// The history as the editor finds the agent now: kept while it is the same agent with the look the history holds (the editor's
+/// own write coming back), else a new one from what the agent is now.
+public func lookSeen(_ history: AgentLookHistory, agentId: String, look: AgentLook) -> AgentLookHistory {
+  if history.agentId == agentId && agentLookKey(history.current) == agentLookKey(look) { return history }
+  return lookHistory(agentId, look)
+}

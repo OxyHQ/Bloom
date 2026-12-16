@@ -5635,12 +5635,6 @@
       "modifiers": ["size", "disabled", "muted", "paused"],
       "size": "voiceSize"
     },
-    "agentCreator": { "constructors": ["AgentCreator"], "modifiers": [] },
-    "agentCreatorField": {
-      "constructors": ["AgentCreatorField"],
-      "modifiers": ["multiline", "divider"]
-    },
-    "agentCreatorSection": { "constructors": ["AgentCreatorSection"], "modifiers": [] },
     "agentProfile": { "constructors": ["AgentProfile"], "modifiers": [] },
     "agentReplyIdentity": { "constructors": ["AgentReplyIdentity"], "modifiers": [] },
     "aiProfileCard": {
@@ -5648,7 +5642,6 @@
       "modifiers": ["tint", "period", "activeCell"],
       "tint": "color"
     },
-    "selectedAgentPreview": { "constructors": ["SelectedAgentPreview"], "modifiers": [] },
     "multiAgentChat": { "constructors": ["MultiAgentChat"], "modifiers": [] },
     "agentChatHistory": {
       "constructors": ["AgentChatHistory"],
@@ -6261,13 +6254,9 @@
     "TaskList": ["value", "value?"],
     "WebSearch": ["value", "value?"],
     "VoiceControls": ["value?", "value?"],
-    "AgentCreator": ["binding", "value?"],
-    "AgentCreatorField": ["string", "view"],
-    "AgentCreatorSection": ["string", "view"],
     "AgentProfile": ["value", "value?"],
     "AgentReplyIdentity": ["value", "string", "value?"],
     "AiProfileCard": ["string", "value?"],
-    "SelectedAgentPreview": ["value", "value"],
     "MultiAgentChat": ["value?"],
     "AgentChatHistory": ["value", "value?"],
     "AgentChat": ["value", "value?"],

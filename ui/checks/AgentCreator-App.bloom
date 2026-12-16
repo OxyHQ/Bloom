@@ -1,0 +1,18 @@
+import Bloom
+import AgentCreator
+
+// The agent editor's browser check (agent-creator.mjs): an agent made from a preset, in a colour preset's colour.
+struct App: View {
+  @State private var agent = AgentCreatorAgent(
+    id: "muse",
+    name: "Muse",
+    label: "Design",
+    description: "",
+    avatar: AgentLook(preset: "blue_beret"),
+    color: "lagoon",
+  )
+
+  var body: some View {
+    AgentCreator(agent: $agent, showPreferences: false)
+  }
+}

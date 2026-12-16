@@ -119,6 +119,14 @@ extension Glyph {
     name: "GlyphUndoFill", paths: ["M7 19v-2h7.1q1.575 0 2.7375-1T18 13.5q0-1.5-1.1625-2.5T14.1 10H7.8l2.6 2.6l-1.4 1.4l-5-5l5-5l1.4 1.4l-2.6 2.6h6.3q2.425 0 4.1625 1.575T20 13.5q0 2.35-1.7375 3.925T14.1 19H7Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphUndo`.
   public static var arrowGoBackLine: Glyph { .arrowGoBack }
+  /// `GlyphRedo`.
+  public static let arrowGoForward = Glyph(
+    name: "GlyphRedo", paths: ["M9.9 19q-2.425 0-4.1625-1.575T4 13.5q0-2.35 1.7375-3.925T9.9 8h6.3L13.6 5.4l1.4-1.4l5 5l-5 5l-1.4-1.4l2.6-2.6H9.9q-1.575 0-2.7375 1T6 13.5q0 1.5 1.1625 2.5T9.9 17h7.1v2H9.9Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphRedoFill`.
+  public static let arrowGoForwardFill = Glyph(
+    name: "GlyphRedoFill", paths: ["M9.9 19q-2.425 0-4.1625-1.575T4 13.5q0-2.35 1.7375-3.925T9.9 8h6.3L13.6 5.4l1.4-1.4l5 5l-5 5l-1.4-1.4l2.6-2.6H9.9q-1.575 0-2.7375 1T6 13.5q0 1.5 1.1625 2.5T9.9 17h7.1v2H9.9Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphRedo`.
+  public static var arrowGoForwardLine: Glyph { .arrowGoForward }
   /// `GlyphMetaFbArrowleft`.
   public static let arrowLeft = Glyph(
     name: "GlyphMetaFbArrowleft", paths: ["M9.15 5.06a1.14 1.14 0 1 1 1.61 1.61c-.72.72-1.41 1.41-2.1 2.09c-.7.7-1.4 1.4-2.11 2.1h13.4a1.14 1.14 0 0 1 0 2.28h-13.39l2.1 2.09v.01l2.1 2.09a1.14 1.14 0 1 1-1.61 1.61l-2.09-2.09l-.01-.01l-3.08-3.08a2.5 2.5 0 0 1 0-3.52c1.05-1.06 2.06-2.07 3.09-3.1l2.09-2.08z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)

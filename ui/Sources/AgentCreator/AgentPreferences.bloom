@@ -1,0 +1,191 @@
+// An agent's speech preferences and the editor's panel for them: the language it answers in, whether a finished reply is announced,
+// its voice and how fast it speaks. The panel is two grouped sections under the profile. Bloom adds no speech engine: the host gives
+// the voices its own provider has and plays a preview (`onPreviewVoice`); without them the voice row is disabled and the saved voice
+// is left as it was. Delivering a notification is the host's too.
+
+/// What an agent sounds like and whether it says it is done.
+public struct AgentPreferences: Equatable {
+  /// A voice id of the host's, `alice` (the system's default voice), or empty for none.
+  public var voice: String = "alice"
+  /// 0.75, 1, 1.25 or 1.5.
+  public var speed: Double = 1.0
+  /// `auto` or a language code the editor offers (`AGENT_LANGUAGES`).
+  public var language: String = "auto"
+  public var notifications: Bool = true
+}
+
+/// A voice the host's speech provider has.
+public struct AgentVoice: Equatable {
+  public let id: String
+  public let name: String
+  /// Its language (`en-US`).
+  public let language: String
+}
+
+/// The voice and language pickers' widths.
+let AGENT_VOICE_PICKER_WIDTH: Double = 144.0
+let AGENT_LANGUAGE_PICKER_WIDTH: Double = 192.0
+
+/// The speeds the editor offers.
+public let AGENT_SPEECH_RATES: [Double] = [0.75, 1.0, 1.25, 1.5]
+
+/// The languages the editor offers: `auto` and seven others.
+public let AGENT_LANGUAGES: [AgentLookChoice] = [
+  AgentLookChoice(id: "auto", title: "Auto-detect"),
+  AgentLookChoice(id: "en", title: "English"),
+  AgentLookChoice(id: "tr", title: "Turkish"),
+  AgentLookChoice(id: "es", title: "Spanish"),
+  AgentLookChoice(id: "fr", title: "French"),
+  AgentLookChoice(id: "de", title: "German"),
+  AgentLookChoice(id: "ja", title: "Japanese"),
+  AgentLookChoice(id: "pt", title: "Portuguese"),
+]
+
+/// What a voice preview says, in the agent's language.
+public func agentPreviewText(_ language: String) -> String {
+  switch language {
+  case "tr": return "Merhaba! Hazır olduğunda başlayabiliriz."
+  case "es": return "¡Hola! Podemos empezar cuando quieras."
+  case "fr": return "Bonjour ! Nous pouvons commencer quand vous voulez."
+  case "de": return "Hallo! Wir können anfangen, wenn du bereit bist."
+  case "ja": return "こんにちは！準備ができたら始めましょう。"
+  case "pt": return "Olá! Podemos começar quando quiser."
+  default: return "Hello! Ready when you are."
+  }
+}
+
+/// Preferences with every value one the editor offers: an unknown speed is 1, an unknown language `auto`, a voice id at most 200
+/// characters; none is the defaults.
+public func normalizedPreferences(_ value: AgentPreferences?) -> AgentPreferences {
+  guard let given = value else { return AgentPreferences() }
+  return AgentPreferences(
+    voice: given.voice.count > 200 ? given.voice.prefix(200) : given.voice,
+    speed: AGENT_SPEECH_RATES.contains(given.speed) ? given.speed : 1.0,
+    language: AGENT_LANGUAGES.contains(where: { l in l.id == given.language }) ? given.language : "auto",
+    notifications: given.notifications,
+  )
+}
+
+/// A speed as the segmented control writes it (`0.75`, `1`, `1.25`, `1.5`).
+public func speedText(_ speed: Double) -> String {
+  speed == Double(Int(speed)) ? "\(Int(speed))" : "\(speed)"
+}
+
+/// The choices of the voice picker for `preferences`: off, the system's, up to 12 of the host's voices in the agent's language (and
+/// the chosen one), and the saved voice when the host does not have it.
+public func voiceChoices(_ preferences: AgentPreferences, _ voices: [AgentVoice]) -> [AgentLookChoice] {
+  let chosen = voices.first(where: { v in preferences.voice == "alice" ? v.name.lowercased() == "alice" : v.id == preferences.voice })
+  var shown = Array(
+    voices.filter { v in preferences.language == "auto" || v.language.lowercased().hasPrefix(preferences.language) }.prefix(12),
+  )
+  if let voice = chosen, !shown.contains(voice) { shown.append(voice) }
+  var out = [
+    AgentLookChoice(id: "off", title: AgentCreatorText.off()),
+    AgentLookChoice(id: "system", title: AgentCreatorText.systemVoice()),
+  ]
+  for voice in shown { out.append(AgentLookChoice(id: voice.id, title: voice.name)) }
+  if preferences.voice != "" && preferences.voice != "system" && preferences.voice != "alice" && chosen == none {
+    out.append(AgentLookChoice(id: preferences.voice, title: AgentCreatorText.savedVoice()))
+  }
+  return out
+}
+
+/// The picker's value for `preferences`: the chosen voice's id, `system` for the default with no voice of that name, `off` for none.
+public func voiceKey(_ preferences: AgentPreferences, _ voices: [AgentVoice]) -> String {
+  if preferences.voice == "alice" {
+    return voices.first(where: { v in v.name.lowercased() == "alice" })?.id ?? "system"
+  }
+  return preferences.voice.isEmpty ? "off" : preferences.voice
+}
+
+/// The speech preferences, as two grouped sections.
+struct AgentPreferencesPanel: View {
+  let preferences: AgentPreferences
+  let voices: [AgentVoice]
+  let onPreviewVoice: ((String, AgentPreferences) -> Void)?
+  let onChange: (AgentPreferences) -> Void
+
+  func update(voice: String? = none, speed: Double? = none, language: String? = none, notifications: Bool? = none) {
+    onChange(
+      AgentPreferences(
+        voice: voice ?? preferences.voice,
+        speed: speed ?? preferences.speed,
+        language: language ?? preferences.language,
+        notifications: notifications ?? preferences.notifications,
+      ),
+    )
+  }
+
+  public var body: some View {
+    let canSelect = onPreviewVoice != none && !voices.isEmpty
+    VStack(alignment: .leading, spacing: .md) {
+      GroupedSection {
+        GroupedSectionItem(AgentCreatorText.language())
+          .leadingView(Icon(.globalLine))
+          .wrapControl()
+          .trailing(
+            Picker(Binding(get: preferences.language, set: { id in update(language: id) })) {
+              for language in AGENT_LANGUAGES {
+                Option(language.id, String(localized: "agentCreator.languages.\(language.id)", defaultValue: language.title))
+              }
+            }
+            .size(.sm)
+            .label(AgentCreatorText.languageInput())
+            .frame(width: AGENT_LANGUAGE_PICKER_WIDTH),
+          )
+        GroupedSectionItem(AgentCreatorText.notifications())
+          .description(AgentCreatorText.notificationsDescription())
+          .leadingView(Icon(.notification3Line))
+          .wrapControl()
+          .trailing(
+            Toggle(Binding(get: preferences.notifications, set: { on in update(notifications: on) }))
+              .label(AgentCreatorText.notifyFinished()),
+          )
+      }
+      GroupedSection {
+        GroupedSectionItem(AgentCreatorText.voice())
+          .leadingView(Icon(.volumeUpLine))
+          .wrapControl()
+          .trailing(
+            HStack(alignment: .center, spacing: .xs) {
+              if !preferences.voice.isEmpty {
+                Button(Icon(.playFill))
+                  .iconOnly()
+                  .size(.compact)
+                  .style(.plain)
+                  .tint(.neutral)
+                  .label(AgentCreatorText.previewVoice())
+                  .disabled(!canSelect)
+                  .onPress { onPreviewVoice?(agentPreviewText(preferences.language), preferences) }
+              }
+              Picker(
+                Binding(get: voiceKey(preferences, voices), set: { id in update(voice: id == "off" ? "" : id) }),
+              ) {
+                for choice in voiceChoices(preferences, voices) {
+                  Option(choice.id, choice.title)
+                }
+              }
+              .size(.sm)
+              .label(AgentCreatorText.voiceInput())
+              .disabled(!canSelect)
+              .frame(maxWidth: AGENT_VOICE_PICKER_WIDTH)
+            },
+          )
+        GroupedSectionItem(AgentCreatorText.playbackSpeed())
+          .wrapControl()
+          .trailing(
+            Segmented(Binding(get: speedText(preferences.speed), set: { s in update(speed: Double(s) ?? 1.0) })) {
+              for speed in AGENT_SPEECH_RATES {
+                Option(speedText(speed), "\(speedText(speed))×")
+              }
+            }
+            .label(AgentCreatorText.playbackSpeed())
+            .frame(width: .full),
+          )
+      }
+    }
+    .padding(.top, .lg)
+    .padding(.bottom, .md)
+    .frame(width: .full)
+  }
+}

@@ -329,7 +329,7 @@ export interface AvatarCharacter {
 }
 
 /** An account colour as a seed: a colour preset's key, or a `#rrggbb` / `#rgb` hex. */
-function accountSeed(value: string): string | undefined {
+export function accountSeed(value: string): string | undefined {
   const key = value.trim().toLowerCase();
   const preset = ACCOUNT_COLORS[key];
   if (preset) return preset;
@@ -352,6 +352,21 @@ export function bodyPaint(bav: Bav, character: AvatarCharacter): string {
   if (character.color && /^#[0-9a-f]{6}$/i.test(character.color))
     return normalizeAvatarSkinColor(character.color);
   return bav.body;
+}
+
+/**
+ * The body paint an account colour draws (`User.color`: a colour preset's key or a hex), as `#rrggbb` lifted to the skin floor:
+ * what `bodyPaint` paints for `accountColor`. `undefined` for a colour that names nothing (`AvatarPaint.bloom`'s
+ * `avatarAccountPaint`).
+ */
+export function avatarAccountPaint(color: string): string | undefined {
+  const seed = accountSeed(color);
+  return seed === undefined ? undefined : normalizeAvatarSkinColor(seed);
+}
+
+/** `hex` (`#rrggbb`) lifted to the avatar skin floor, L* 45 (`normalizeAvatarSkinColor`); anything else as it is. */
+export function avatarSkinColor(hex: string): string {
+  return /^#[0-9a-f]{6}$/i.test(hex) ? normalizeAvatarSkinColor(hex.toLowerCase()) : hex;
 }
 
 function luminance(hex: string): number {

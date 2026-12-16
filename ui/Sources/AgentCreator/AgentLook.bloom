@@ -1,0 +1,217 @@
+// What an agent looks like, as the agent editor reads and writes it: the parts of its character (a body, its eyes, its eyewear and
+// an accessory) and the preset they started from, never a paint. The agent's colour is its account's (`User.color`), and every
+// character the editor draws is painted in it (`AvatarPaint.bloom`'s `avatarAccountPaint`), so a look the editor hands back carries
+// its parts and no colour, undo and redo included.
+//
+// The lists are the editor's choices, in the order it offers them: 28 distinct bodies (the six that draw like another body share
+// its choice, `editorShape`), the 12 current eye styles, six eyewears, eight accessories and nine named swatches.
+
+/// A character's parts. With a `preset`, a part left out is the preset's own; without one, every part is needed (a part left out
+/// reads as the plain body's, `AGENT_LOOK_PLAIN`). An edit writes every part out (`withPart`), so choosing a body keeps the face and
+/// the hat.
+public struct AgentLook: Equatable {
+  /// A named template (`blue_beret`): the parts it supplies when the look leaves them out.
+  public var preset: String? = none
+  public var shape: String? = none
+  public var eyes: String? = none
+  public var eyewear: String? = none
+  public var accessory: String? = none
+  /// A multiplier (0.5 to 1.5) on the body's eye separation.
+  public var eyeSpacing: Double? = none
+}
+
+/// A look with every part named: what it draws.
+public struct AgentParts: Equatable {
+  public let preset: String?
+  public let shape: String
+  public let eyes: String
+  public let eyewear: String
+  public let accessory: String
+  public let eyeSpacing: Double?
+}
+
+/// One of the editor's choices: its id and its English name.
+public struct AgentLookChoice: Equatable {
+  public let id: String
+  public let title: String
+}
+
+/// A preset's own parts, and the paint it wears when the agent's colour names nothing.
+struct AgentPresetLook {
+  let shape: String
+  let eyes: String
+  let eyewear: String
+  let accessory: String
+  let paint: String
+}
+
+/// The presets' parts and paints (the avatar engine's saved template defaults).
+let AGENT_PRESET_LOOKS: [String: AgentPresetLook] = [
+  "blue_beret": AgentPresetLook(shape: "six_lobed_flower", eyes: "oval", eyewear: "none", accessory: "felipe_beret", paint: "#4778ff"),
+  "alfred": AgentPresetLook(shape: "rounded_triangle", eyes: "sleepy_lids", eyewear: "tall_oval_frames", accessory: "bow", paint: "#ffcc38"),
+  "purple_heart": AgentPresetLook(shape: "heart", eyes: "oval", eyewear: "round_sunglasses", accessory: "none", paint: "#dd6adc"),
+  "lime_frog": AgentPresetLook(shape: "rounded_head_two_ears", eyes: "todd", eyewear: "none", accessory: "bow", paint: "#b6d80b"),
+  "coral_monocle": AgentPresetLook(shape: "twelve_scalloped_rosette", eyes: "double_highlights", eyewear: "monocle", accessory: "none", paint: "#ff8066"),
+  "gus": AgentPresetLook(shape: "rounded_diamond", eyes: "oval", eyewear: "classic_sunglasses", accessory: "none", paint: "#ffd838"),
+  "blue_spectacles": AgentPresetLook(shape: "rounded_cube", eyes: "crescent_inset", eyewear: "tall_oval_frames", accessory: "three_lobe", paint: "#00b1ff"),
+  "lime_headphones": AgentPresetLook(shape: "circle_two_ears", eyes: "swept_lids", eyewear: "none", accessory: "headphones", paint: "#fa70ab"),
+  "clippo": AgentPresetLook(shape: "clippo", eyes: "clippo", eyewear: "none", accessory: "none", paint: "#999b9d"),
+]
+
+/// The parts a look without a preset falls back to for a part it leaves out: the plain circle with oval eyes.
+public let AGENT_LOOK_PLAIN = AgentParts(preset: none, shape: "circle", eyes: "oval", eyewear: "none", accessory: "none", eyeSpacing: none)
+
+/// The bodies the editor offers, one per distinct silhouette, in its order.
+public let AGENT_LOOK_SHAPES: [AgentLookChoice] = [
+  AgentLookChoice(id: "clippo", title: "Clippo"),
+  AgentLookChoice(id: "rounded_triangle", title: "Rounded triangle"),
+  AgentLookChoice(id: "rounded_head_two_ears", title: "Rounded head with two ears"),
+  AgentLookChoice(id: "six_lobed_flower", title: "Six lobed flower"),
+  AgentLookChoice(id: "four_lobed_butterfly", title: "Four lobed butterfly"),
+  AgentLookChoice(id: "circle_two_ears", title: "Circle with two ears"),
+  AgentLookChoice(id: "twelve_scalloped_rosette", title: "Twelve scalloped rosette"),
+  AgentLookChoice(id: "rounded_cube", title: "Hexagon"),
+  AgentLookChoice(id: "rounded_diamond", title: "Rounded diamond"),
+  AgentLookChoice(id: "slender", title: "Slender"),
+  AgentLookChoice(id: "pocket", title: "Pocket"),
+  AgentLookChoice(id: "star", title: "Star"),
+  AgentLookChoice(id: "cloud", title: "Cloud"),
+  AgentLookChoice(id: "shield", title: "Shield"),
+  AgentLookChoice(id: "pebble", title: "Pebble"),
+  AgentLookChoice(id: "bot_blob", title: "Blob bot"),
+  AgentLookChoice(id: "bot_star", title: "Star bot"),
+  AgentLookChoice(id: "bot_hex", title: "Hexagon bot"),
+  AgentLookChoice(id: "bot_heart", title: "Heart bot"),
+  AgentLookChoice(id: "bot_square", title: "Square bot"),
+  AgentLookChoice(id: "bot_tablet", title: "Tablet bot"),
+  AgentLookChoice(id: "bot_sparkle", title: "Sparkle bot"),
+  AgentLookChoice(id: "bot_flower", title: "Flower bot"),
+  AgentLookChoice(id: "bot_wedge", title: "Wedge bot"),
+  AgentLookChoice(id: "bot_clover", title: "Clover bot"),
+  AgentLookChoice(id: "bot_teardrop", title: "Teardrop bot"),
+  AgentLookChoice(id: "bot_pebble", title: "Pebble bot"),
+  AgentLookChoice(id: "bot_cloud", title: "Cloud bot"),
+]
+
+/// The bodies that draw like another one: they share its choice (a saved look keeps its own id until another body is chosen).
+let AGENT_SHAPE_ALIASES: [String: String] = [
+  "todd": "rounded_head_two_ears",
+  "circle": "bot_blob",
+  "heart": "bot_heart",
+  "capsule": "bot_tablet",
+  "squircle": "bot_square",
+  "petal": "bot_teardrop",
+]
+
+/// The eye styles the editor offers, in its order.
+public let AGENT_LOOK_EYES: [AgentLookChoice] = [
+  AgentLookChoice(id: "bot", title: "Bot"),
+  AgentLookChoice(id: "clippo", title: "Clippo"),
+  AgentLookChoice(id: "todd", title: "Todd"),
+  AgentLookChoice(id: "swept_lids", title: "Swept lids"),
+  AgentLookChoice(id: "oval", title: "Oval"),
+  AgentLookChoice(id: "sparkle_capsules", title: "Sparkle capsules"),
+  AgentLookChoice(id: "highlight_capsules", title: "Highlight capsules"),
+  AgentLookChoice(id: "dots", title: "Dots"),
+  AgentLookChoice(id: "double_highlights", title: "Round highlights"),
+  AgentLookChoice(id: "round_inset", title: "Round inset"),
+  AgentLookChoice(id: "crescent_inset", title: "Crescent inset"),
+  AgentLookChoice(id: "sleepy_lids", title: "Sleepy lids"),
+]
+
+/// The eyewear the editor offers; `none` takes it off.
+public let AGENT_LOOK_EYEWEAR: [AgentLookChoice] = [
+  AgentLookChoice(id: "none", title: "None"),
+  AgentLookChoice(id: "monocle", title: "Monocle"),
+  AgentLookChoice(id: "tall_oval_frames", title: "Tall oval frames"),
+  AgentLookChoice(id: "separate_trapezoid_lenses", title: "Separate trapezoid lenses"),
+  AgentLookChoice(id: "classic_sunglasses", title: "Classic sunglasses"),
+  AgentLookChoice(id: "round_sunglasses", title: "Round sunglasses"),
+]
+
+/// The accessories the editor offers (after its "Off").
+public let AGENT_LOOK_ACCESSORIES: [AgentLookChoice] = [
+  AgentLookChoice(id: "headphones", title: "Headphones"),
+  AgentLookChoice(id: "bow", title: "Bow tie"),
+  AgentLookChoice(id: "beanie", title: "Beanie"),
+  AgentLookChoice(id: "hat", title: "Hat"),
+  AgentLookChoice(id: "beret", title: "Beret"),
+  AgentLookChoice(id: "felipe_beret", title: "Felipe’s beret"),
+  AgentLookChoice(id: "three_lobe", title: "Tuft"),
+  AgentLookChoice(id: "crown", title: "Crown"),
+]
+
+/// A named swatch of the colour row: its id, its English name and the glossy sphere's colour.
+public struct AgentSwatch: Equatable {
+  public let id: String
+  public let title: String
+  public let hex: String
+}
+
+/// The colour row's nine named swatches.
+public let AGENT_LOOK_SWATCHES: [AgentSwatch] = [
+  AgentSwatch(id: "pink", title: "Pink", hex: "#fa70ab"),
+  AgentSwatch(id: "orchid", title: "Orchid", hex: "#dd6adc"),
+  AgentSwatch(id: "violet", title: "Violet", hex: "#a25bff"),
+  AgentSwatch(id: "blue", title: "Blue", hex: "#4778ff"),
+  AgentSwatch(id: "cyan", title: "Cyan", hex: "#00b1ff"),
+  AgentSwatch(id: "teal", title: "Teal", hex: "#04bb9f"),
+  AgentSwatch(id: "lime", title: "Lime", hex: "#b6d80b"),
+  AgentSwatch(id: "yellow", title: "Yellow", hex: "#ffcc38"),
+  AgentSwatch(id: "coral", title: "Coral", hex: "#ff8066"),
+]
+
+/// What a look draws: every part named, a preset's own where the look leaves one out. A retired accessory (`orb`) draws none.
+public func agentParts(_ look: AgentLook) -> AgentParts {
+  var base = AGENT_LOOK_PLAIN
+  if let name = look.preset, let own = AGENT_PRESET_LOOKS[name] {
+    base = AgentParts(preset: name, shape: own.shape, eyes: own.eyes, eyewear: own.eyewear, accessory: own.accessory, eyeSpacing: none)
+  }
+  let accessory = look.accessory ?? base.accessory
+  return AgentParts(
+    preset: look.preset,
+    shape: look.shape ?? base.shape,
+    eyes: look.eyes ?? base.eyes,
+    eyewear: look.eyewear ?? base.eyewear,
+    accessory: accessory == "orb" ? "none" : accessory,
+    eyeSpacing: look.eyeSpacing,
+  )
+}
+
+/// The look after choosing one part: every part written out, the preset kept (a preset is a default; an edit owns the parts).
+public func withPart(_ look: AgentLook, shape: String? = none, eyes: String? = none, eyewear: String? = none, accessory: String? = none) -> AgentLook {
+  let parts = agentParts(look)
+  return AgentLook(
+    preset: parts.preset,
+    shape: shape ?? parts.shape,
+    eyes: eyes ?? parts.eyes,
+    eyewear: eyewear ?? parts.eyewear,
+    accessory: accessory ?? parts.accessory,
+    eyeSpacing: parts.eyeSpacing,
+  )
+}
+
+/// What a look IS, for comparing two: its parts, however they were written (a preset, or its parts written out, compare equal).
+public func agentLookKey(_ look: AgentLook) -> String {
+  let parts = agentParts(look)
+  let spacing = parts.eyeSpacing.map { s in "\(s)" } ?? ""
+  return "\(parts.preset ?? "")|\(parts.shape)|\(parts.eyes)|\(parts.eyewear)|\(parts.accessory)|\(spacing)"
+}
+
+/// The editor's choice for a body: the body it draws like (`todd` is the rounded head with two ears), else itself.
+public func editorShape(_ shape: String) -> String { AGENT_SHAPE_ALIASES[shape] ?? shape }
+
+/// The body paint the editor draws a look in, `#rrggbb`: the agent's colour (a colour preset's key or a hex, lifted to the skin
+/// floor), else the look's preset's own paint, else the first named swatch, so nothing it draws is undrawable.
+public func agentLookPaint(_ look: AgentLook, color: String) -> String {
+  if let painted = avatarAccountPaint(color) { return painted }
+  if let name = look.preset, let own = AGENT_PRESET_LOOKS[name] { return avatarSkinColor(own.paint) }
+  return AGENT_LOOK_SWATCHES[0].hex
+}
+
+/// The named swatch the agent's colour is, by the colour it draws (a swatch's lifted hex equal to the colour's body paint), or none:
+/// the custom swatch then shows that colour.
+public func agentSwatch(color: String) -> String? {
+  guard let body = avatarAccountPaint(color) else { return none }
+  return AGENT_LOOK_SWATCHES.first(where: { swatch in avatarSkinColor(swatch.hex) == body })?.id
+}
