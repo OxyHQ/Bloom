@@ -1,7 +1,8 @@
 // `HTTPClient.stream` and `.streamLines` (stdlib/Bloom/HTTP.bloom) on the Kotlin backend, through the
 // runtime's `HttpExterns.kt` over a real socket: the chunks reach the program while the server is still
 // writing, a character split across two chunks is whole, lines are whole across chunks, a status outside
-// 200–299 is an `HTTPError` with its body, and a cancelled call closes the connection.
+// 200–299 is an `HTTPError` with its body, and a cancelled call closes the connection; `streamBytes` hands a local model's answer on
+// as bytes after its head, whatever its status, and `reachable` tells a server that answers from a port where nothing listens.
 import bloom.httpjvm.streams.AuthSession
 import bloom.httpjvm.streams.authBurst
 import bloom.httpjvm.streams.authEquality
@@ -14,6 +15,8 @@ import bloom.httpjvm.streams.readChunks
 import bloom.httpjvm.streams.readLines
 import bloom.httpjvm.streams.uploadFailure
 import bloom.httpjvm.streams.uploaded
+import bloom.httpjvm.streams.relayBytes
+import bloom.httpjvm.streams.answers
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
@@ -116,6 +119,20 @@ fun main() {
       disconnected.countDown()
     }
   }
+  // A local model's endpoint: the head, then the body written in two flushes that cut "é" (two bytes) in half; the posted body echoed.
+  server.createContext("/v1/chat/completions") { exchange ->
+    val posted = exchange.requestBody.readBytes().toString(Charsets.UTF_8)
+    exchange.responseHeaders.add("content-type", "text/event-stream")
+    exchange.responseHeaders.add("x-posted", posted)
+    exchange.sendResponseHeaders(200, 0)
+    val out = exchange.responseBody
+    val bytes = "data: café\n\n".toByteArray(Charsets.UTF_8)
+    val cut = bytes.indexOf(0xC3.toByte()) + 1
+    out.write(bytes, 0, cut); out.flush()
+    Thread.sleep(150)
+    out.write(bytes, cut, bytes.size - cut); out.flush()
+    out.close()
+  }
   server.start()
   val base = "http://127.0.0.1:${server.address.port}/"
   runBlocking {
@@ -155,6 +172,22 @@ fun main() {
     check("an upload refused has the status and body", uploadFailure(base, "refuse", file.toURI().toString()), "413 too big")
     check("a file that is not there fails", uploadFailure(base, "upload", file.toURI().toString().replace(".m4a", ".nowhere")).startsWith("other"), true)
     file.delete()
+    // 7. `streamBytes` (a local model's relay): the head first, then the body as bytes, the cut character's halves as they came; a status
+    // outside 200-299 is no error, its body streamed. `reachable`: a server that answers anything, and a port where nothing listens.
+    val events = mutableListOf<String>()
+    val relayed = mutableListOf<Long>()
+    check("a relayed status", relayBytes(base, "v1/chat/completions", "{\"stream\":true}", { events.add(it) }) { relayed.addAll(it) }, 200L)
+    check("the head comes first", events.first(), "head 200 text/event-stream")
+    check("the body arrives in more than one chunk", events.count { it == "chunk" } >= 2, true)
+    check("the bytes joined are the body", ByteArray(relayed.size) { relayed[it].toByte() }.toString(Charsets.UTF_8), "data: café\n\n")
+    val missing = mutableListOf<Long>()
+    val missingEvents = mutableListOf<String>()
+    check("a relayed 404", relayBytes(base, "missing", "", { missingEvents.add(it) }) { missing.addAll(it) }, 404L)
+    check("a 404's head", missingEvents.first().startsWith("head 404"), true)
+    check("a 404's body is streamed", ByteArray(missing.size) { missing[it].toByte() }.toString(Charsets.UTF_8), "{\"error\":\"nope\"}")
+    check("a server that answers is reachable", answers(base + "refuse"), true)
+    val dead = java.net.ServerSocket(0).let { val port = it.localPort; it.close(); port }
+    check("a port where nothing listens is not", answers("http://127.0.0.1:$dead/v1/models"), false)
     // 4. Cancelling the call closes the connection, and the server sees the client leave.
     val signal = TaskSignal()
     val seen = CountDownLatch(1)

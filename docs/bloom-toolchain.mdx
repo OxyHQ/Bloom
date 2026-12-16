@@ -808,6 +808,13 @@ Native's own Gradle plugin (ADR 0002, section 7):
     `canOpenURL` may be asked about (lowercase letters, digits, `+`, `.` and `-`, starting with a letter;
     any other is B0811), and Android ignores it. `InstalledApps.isInstalled(android:ios:)` needs both
     sides listed: `bloom.json` says `"queries": [{ "package": "so.oxy.allo" }, { "scheme": "allo" }]`.
+- **Plain HTTP to a local server.** Android refuses `http://` by default, and iOS's App Transport Security too. An app that talks
+  to a server on the device or the person's own network (a local model's Ollama at `http://localhost:11434`) names its hosts:
+  `cleartextHosts: ["localhost", "127.0.0.1"]` (`"cleartextHosts": [...]` in `bloom.json`), each a host alone, lowercase, with no
+  scheme, port or path (any other is B0811). Android permits cleartext for those hosts alone (no subdomain), in the network security
+  config the build writes (`res/xml/bloom_network_security.xml`, `android:networkSecurityConfig`); iOS allows local networking
+  (`NSAllowsLocalNetworking`) and makes each other named host an exception (an IP address needs none). An app that names none
+  stays `https` only.
 - **The launcher icon.** It comes from the same fields in every Android build: React Native's,
   the native host's (`bloom-native --android-project`) and a store release.
   - `icon:` is a square PNG, scaled to 48dp at each density (mdpi to xxxhdpi), the round icon

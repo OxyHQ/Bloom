@@ -31,6 +31,17 @@
 //     let response = try await api.streamLines(.post, "v1/chat/completions", json: body,
 //       cancellation: Task.signal) { line in sse.feed(line) }
 //
+// A response handed on as it is, whatever its status (another server's answer relayed, a local model's stream passed to the app's
+// server), is `streamBytes`: its status and headers first, then its body as bytes, a chunk at a time. `HTTPClient.reachable(url)`
+// says whether any server answers there at all: after a request failed, it tells nothing running from a server that refuses this app
+// (on the web, a browser's CORS refusal and a port where nothing listens fail alike):
+//
+//     let local = HTTPClient(baseURL: URL.parse("http://localhost:11434/v1") ?? fatal())
+//       .adding(header: "content-type", value: "application/json")
+//     let reply = try await local.streamBytes(.post, "chat/completions", text: body, cancellation: Task.signal,
+//       onHead: { status, _ in relay.head(status) }) { bytes in relay.chunk(bytes) }
+//     if try await HTTPClient.reachable(URL.parse("http://localhost:11434/v1/models") ?? fatal()) { … it refuses this app … }
+//
 // A client of an app whose person switches accounts belongs to the account it was made for (`scoped()`, AccountScope.bloom):
 // once another account is in front, a request it would send is not sent and throws `AccountLeft`, a cancellation, so the work of
 // an account that left never goes out with the next account's bearer. A request already sent is answered as usual.
@@ -55,6 +66,22 @@ extern module "./runtime" {
     _ timeoutMs: Double,
     _ onChunk: (String) -> Void,
   ) async throws -> HTTPReply
+  /// `request`, the body handed to `onChunk` as bytes as it arrives (each a number 0 to 255), whatever the status: `onHead` hears the
+  /// status and the headers once, before the first chunk. The reply's `text` is empty.
+  private func requestBytes(
+    _ method: String,
+    _ url: String,
+    _ headers: [String: String],
+    _ body: String?,
+    _ signal: TaskSignal?,
+    _ timeoutMs: Double,
+    _ onHead: (Int, [String: String]) -> Void,
+    _ onChunk: ([Int]) -> Void,
+  ) async throws -> HTTPReply
+  /// Whether any server answers a GET of `url`, whatever it answers (its body unread): on the web a `no-cors` request, which the browser
+  /// sends from any origin and resolves, opaque, once any server answered. `false` when nothing answered (refused, no such host, the
+  /// timeout); a cancellation throws.
+  private func requestReachable(_ url: String, _ signal: TaskSignal?, _ timeoutMs: Double) async throws -> Bool
   /// A `multipart/form-data` request: the text `fields` and one file read from `fileURL` (a `file:`, `content:` or `blob:` URL a picker, the camera or
   /// the recorder gave) as the part `fileField` named `fileName`, streamed, not read whole. `onProgress` hears the share of the file sent, 0 to 1.
   private func requestUpload(
@@ -371,6 +398,47 @@ extension HTTPClient {
       )
     }
     return response
+  }
+
+  /// One request whose answer is handed on as it is, whatever its status: `onHead` hears the status and the headers (lower-cased names)
+  /// once, before any chunk, and `onChunk` each piece of the body as bytes (each a number 0 to 255) while the request is open; the call
+  /// returns the status and headers (its `text` empty) when the body ends. A status outside 200–299 is not an error here: its body
+  /// streams like any other, for the caller to hand on (a relay) or to read. Its body is `json`, or `text`, sent as the client's
+  /// `content-type` header names it (`text/plain` when it names none). The authorizer is asked as for `send`; a 401 is not refreshed,
+  /// since its body is already the caller's. A network failure, a timeout or a cancellation (`cancellation`, or the `.task` that
+  /// leaves) throws the platform's error and stops the body.
+  public func streamBytes(
+    _ method: HTTPMethod,
+    _ path: String,
+    query: [String: String] = [:],
+    json body: JSONValue? = none,
+    text plain: String? = none,
+    cancellation: TaskSignal? = none,
+    onHead: ((Int, [String: String]) -> Void)? = none,
+    onChunk: ([Int]) -> Void,
+  ) async throws -> HTTPResponse {
+    let target = self.url(path, query: query)
+    let named = self.headers.keys.contains(where: { $0.lowercased() == "content-type" })
+    let base = body != none
+      ? self.headers.setting("content-type", "application/json")
+      : (plain != none && !named ? self.headers.setting("content-type", "text/plain;charset=UTF-8") : self.headers)
+    let text = body.map { stringifyJSON($0, 0) } ?? plain
+    let headers = try await self.authorizedHeaders(verb(method), target, base)
+    let head = onHead ?? { status, fields in }
+    let reply = try await requestBytes(verb(method), target.absoluteString, headers, text, cancellation, self.timeoutSeconds * 1000.0, head, onChunk)
+    return HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
+  }
+
+  /// Whether any server answers at `url`, whatever it answers: after a request there failed, what tells "nothing is running there" from
+  /// "a server is running and refuses this app". On the web it is a `no-cors` GET, a simple request the browser sends from any origin
+  /// and resolves, unread, once any server answered: a server that refuses the page's origin by CORS still counts (the request it
+  /// refused failed exactly as one to a port where nothing listens, so the failure alone cannot tell them apart). Elsewhere it is a
+  /// GET whose status, any status, is an answer. `false` when nothing answered: the connection refused, no such host, or `timeout`
+  /// seconds without an answer. Nothing of the client's goes along (no header, no credentials). A cancellation throws.
+  ///
+  ///     if try await HTTPClient.reachable(models) { failure = .refused } else { failure = .unreachable }
+  public static func reachable(_ url: URL, timeout: Double = 10.0, cancellation: TaskSignal? = none) async throws -> Bool {
+    try await requestReachable(url.absoluteString, cancellation, timeout * 1000.0)
   }
 
   /// A file as `multipart/form-data` (`POST` by default): `file`, a `file:`, `content:` or `blob:` URL (a picked document, a captured photo, a recording),

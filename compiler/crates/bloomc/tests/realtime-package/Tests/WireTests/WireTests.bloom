@@ -393,3 +393,109 @@ test("a probe that fails leaves the client polling, and the transport polls firs
   stop()
   client.close()
 }
+
+test("a binary event's frame says how many attachments follow it, and a binary frame's text form is its base64") {
+  #expect(encodeSocketIOEvent("user-runtime:chunk", jsonObject(["runId": String.encode("r"), "data": socketIOPlaceholder(0)]), attachments: 1)
+    == "451-[\"user-runtime:chunk\",{\"runId\":\"r\",\"data\":{\"_placeholder\":true,\"num\":0}}]")
+  #expect(encodeSocketIOEvent("parts", JSONValue.null, ack: 4, namespace: "/files", attachments: 2) == "452-/files,4[\"parts\",null]")
+  let event = decodeSocketIOFrame("452-/files,7[\"parts\",{\"a\":{\"_placeholder\":true,\"num\":0}}]")
+  #expect(event.attachments == 2)
+  #expect(frameLine("452-/files,7[\"parts\",{\"a\":{\"_placeholder\":true,\"num\":0}}]") == "/files event parts {\"a\":{\"_placeholder\":true,\"num\":0}} 7")
+  #expect(decodeSocketIOFrame("461-3[{\"_placeholder\":true,\"num\":0}]").attachments == 1)
+  #expect(frameLine("461-3[{\"_placeholder\":true,\"num\":0}]") == "/ ack 3 {\"_placeholder\":true,\"num\":0}")
+  #expect(decodeSocketIOFrame("42[\"x\"]").attachments == 0)
+  #expect(isOther(decodeSocketIOFrame("45x[\"x\"]").packet))
+  // Engine.IO's text form of a binary frame: `b` and the bytes' base64, padded; read back to the same bytes.
+  #expect(engineIOBinaryFrame([]) == "b")
+  #expect(engineIOBinaryFrame([100, 97, 116, 97, 58, 32, 195]) == "bZGF0YTogww==")
+  #expect(engineIOBinaryFrame([0, 255, 128]) == "bAP+A")
+  #expect(engineIOBinaryFrame([1, 2]) == "bAQI=")
+  #expect(engineIOFrameBytes("bZGF0YTogww==") == [100, 97, 116, 97, 58, 32, 195])
+  #expect(engineIOFrameBytes("bAP+A") == [0, 255, 128])
+  #expect(engineIOFrameBytes("bAQI") == [1, 2])
+  #expect(engineIOFrameBytes("42[\"x\"]") == none)
+  #expect(engineIOFrameBytes("b*") == none)
+}
+
+test("an emit with attachments sends its frame and then each attachment's binary frame, together, when connected or after") {
+  let server = TestServer()
+  let client = testClient(server)
+  // Before the namespace is connected, the whole emit waits: its frame and its attachments go together on the connection.
+  client.emit("user-runtime:chunk", jsonObject(["runId": String.encode("r1"), "data": socketIOPlaceholder(0)]), attachments: [[104, 105]])
+  server.handshake()
+  #expect(server.sent == ["40"])
+  server.say("40{\"sid\":\"a\"}")
+  #expect(server.since(1) == ["451-[\"user-runtime:chunk\",{\"runId\":\"r1\",\"data\":{\"_placeholder\":true,\"num\":0}}]", "baGk="])
+  let before = server.sent.count
+  client.emit("pair", jsonObject(["a": socketIOPlaceholder(0), "b": socketIOPlaceholder(1)]), attachments: [[1], [2, 3]])
+  #expect(server.since(before) == ["452-[\"pair\",{\"a\":{\"_placeholder\":true,\"num\":0},\"b\":{\"_placeholder\":true,\"num\":1}}]", "bAQ==", "bAgM="])
+  client.close()
+}
+
+test("a binary event reaches onBinary with its attachments, and on hears only events without; a binary ack answers its emit") {
+  let server = TestServer()
+  let client = testClient(server)
+  var heard: [String] = []
+  var bytes: [[Int]] = []
+  let stopBinary = client.onBinary("user-runtime:request") { data, attachments in
+    heard.append("binary \(data["runId"]?.string ?? "")")
+    bytes = attachments
+  }
+  let stopPlain = client.on("user-runtime:request") { data in heard.append("plain \(JSON.stringify(data["body"] ?? JSONValue.null))") }
+  server.handshake()
+  server.say("40{\"sid\":\"a\"}")
+  server.say("452-[\"user-runtime:request\",{\"runId\":\"r2\",\"body\":{\"_placeholder\":true,\"num\":0}}]")
+  // Nothing is heard until every attachment has arrived.
+  #expect(heard.isEmpty)
+  server.say("bAQI=")
+  #expect(heard.isEmpty)
+  server.say("bAw==")
+  #expect(heard == ["binary r2"])
+  #expect(bytes == [[1, 2], [3]])
+  // A plain event reaches both, onBinary with no attachments; a binary frame nothing waits for is dropped.
+  server.say("42[\"user-runtime:request\",{\"runId\":\"r3\"}]")
+  #expect(heard == ["binary r2", "binary r3", "plain null"])
+  #expect(bytes.isEmpty)
+  server.say("bAQ==")
+  #expect(heard.count == 3)
+  // A binary ack: the answer's attachments reach `binaryAck`; a plain `ack` hears the data.
+  var answered: [String] = []
+  var answeredBytes: [[Int]] = []
+  client.emit("upload", JSONValue.null, binaryAck: { data, attachments in
+    answered.append(JSON.stringify(data))
+    answeredBytes = attachments
+  })
+  let frame = server.sent.last ?? ""
+  let id = String(frame.dropFirst(2)).components(separatedBy: "[").first ?? ""
+  server.say("461-\(id)[{\"_placeholder\":true,\"num\":0}]")
+  server.say("bBw==")
+  #expect(answered == ["{\"_placeholder\":true,\"num\":0}"])
+  #expect(answeredBytes == [[7]])
+  stopBinary()
+  stopPlain()
+  client.close()
+}
+
+test("polling carries a binary frame in Engine.IO's text form, both ways") {
+  let server = EngineServer()
+  let client = engineClient(server)
+  var bytes: [[Int]] = []
+  let stop = client.onBinary("chunk") { _, attachments in bytes = attachments }
+  server.socketClose()
+  await settle()
+  server.reply(["0{\"sid\":\"s1\",\"upgrades\":[],\"pingInterval\":25000,\"pingTimeout\":20000}"])
+  await settle()
+  #expect(server.posts == ["40"])
+  // A poll's body carries the binary event and its attachment, `b` and its base64, as Engine.IO joins them.
+  server.reply(["40{\"sid\":\"a\"}", "451-[\"chunk\",{\"_placeholder\":true,\"num\":0}]", "bAQI="])
+  await settle()
+  #expect(bytes == [[1, 2]])
+  // An emit's frame and then its attachment are posted, in order (in one post or two, as the posts in flight allow).
+  let before = server.posts.count
+  client.emit("chunk", socketIOPlaceholder(0), attachments: [[9]])
+  await settle()
+  let posted = Array(server.posts.dropFirst(before)).flatMap { engineIOFrames($0) }
+  #expect(posted == ["451-[\"chunk\",{\"_placeholder\":true,\"num\":0}]", "bCQ=="])
+  stop()
+  client.close()
+}
