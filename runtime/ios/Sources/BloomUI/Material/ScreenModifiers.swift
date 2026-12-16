@@ -351,7 +351,7 @@ private struct OwnBack: ViewModifier {
       .navigationBarBackButtonHidden(true)
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
-          Button(action: action) { Icon(.arrowLeft).size(.md) }.style(.plain).iconOnly().bloomLabel("Back")
+          Button(action: action) { Icon(.arrowLeft).size(.md) }.style(.plain).iconOnly().bloomLabel(String.common(.back))
         }
       }
       // The back swipe runs it too, as Android's Back does (BackGesture.swift).

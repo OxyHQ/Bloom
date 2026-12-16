@@ -22,6 +22,7 @@ import { type Listbox, openListbox } from './listbox';
 import { type MenuPanel, menuPanel } from './menu';
 import { m$iconOnly, m$size, m$style } from './modifiers';
 import { type BloomElement, Button, Icon, own } from './nodes';
+import { bloomWord, nameWithWord } from './bloom-words';
 import { $v, callback, onCleanup, untrack, type Value } from './reactive';
 
 /** A hover menu's waits (the kit's `HOVER_CARD_OPEN_DELAY` and `HOVER_CARD_CLOSE_DELAY`) and its width. */
@@ -313,7 +314,7 @@ export function collapsedAncestorCount(
  */
 export function Breadcrumb(...items: Child[]): BloomElement {
   const e: BloomElement = el('nav', 'bl-breadcrumb bl-breadcrumb-md');
-  e.setAttribute('aria-label', 'Breadcrumb');
+  nameWithWord(e, 'breadcrumb');
   const list = el('ol', 'bl-breadcrumb-list');
   e.appendChild(list);
   // The `…` of a collapsed trail: always the list's first child, unseen until something folds into it.
@@ -326,7 +327,7 @@ export function Breadcrumb(...items: Child[]): BloomElement {
   more.classList.add('bl-breadcrumb-more');
   more.setAttribute('aria-haspopup', 'listbox');
   more.setAttribute('aria-expanded', 'false');
-  more.setAttribute('aria-label', 'Show more');
+  nameWithWord(more, 'showMore');
   overflow.appendChild(more);
   list.appendChild(overflow);
   insert(list, items);
@@ -421,7 +422,7 @@ export function Breadcrumb(...items: Child[]): BloomElement {
       },
       labels: (v: Value<{ readonly overflow?: string | null } | null | undefined>) =>
         bind(v, (labels) =>
-          more.setAttribute('aria-label', $v(labels?.overflow ?? null) ?? 'Show more'),
+          more.setAttribute('aria-label', $v(labels?.overflow ?? null) ?? bloomWord('showMore')),
         ),
     },
     'breadcrumb',

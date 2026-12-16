@@ -822,6 +822,6 @@ internal fun SheetGrabber(onPress: () -> Unit, slot: SheetGrabberSlot? = null) {
       // The sheet's own strip draws nothing once a screen's toolbar has the grabber.
       .then(if (slot == null) Modifier else Modifier.drawWithContent { if (!slot.taken) drawContent() })
       .sheetGrabberMark(SheetGeometry.grabberStrip)
-      .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close") { onPress() },
+      .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = so.oxy.bloom.std.BloomWords.close) { onPress() },
   )
 }

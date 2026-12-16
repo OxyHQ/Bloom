@@ -446,7 +446,7 @@ public struct ImageMessage: View {
           .clipShape(RoundedRectangle(cornerRadius: CGFloat(radius), style: .continuous))
       }
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel(alt ?? "Photo")
+      .accessibilityLabel(alt ?? String.common(.photo))
       .accessibilityAddTraits(.isImage)
     } else {
       let album = BloomMessageMedia.album(sources.count, width: BloomMessageMedia.width, radius: radius)
@@ -468,12 +468,12 @@ public struct ImageMessage: View {
                                               bottomTrailingRadius: CGFloat(cell.bottomRight), topTrailingRadius: CGFloat(cell.topRight),
                                               style: .continuous))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Photo \(cell.index + 1) of \(sources.count)")
+            .accessibilityLabel(String.common(.photoOfCount, args: ["index": "\(cell.index + 1)", "count": "\(sources.count)"]))
             .accessibilityAddTraits(.isImage)
         }
       }
       .accessibilityElement(children: .contain)
-      .accessibilityLabel(alt ?? "Album of \(sources.count) photos")
+      .accessibilityLabel(alt ?? String.common(.albumOfPhotos, args: ["count": "\(sources.count)"]))
     }
   }
 

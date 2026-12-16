@@ -141,7 +141,7 @@ fun Breadcrumb(
               Icon(Icons.more, foreground = Colors.foreground, modifier = Modifier.size(geometry.icon))
             }
           },
-          label = "Show more",
+          label = so.oxy.bloom.std.BloomWords.showMore,
           modifier = Modifier.layoutId(BreadcrumbSlot.more),
         ) {
           for (crumb in crumbs.crumbs.take(folded.intValue)) {

@@ -286,7 +286,7 @@ private struct SheetLayer<Body: View>: View {
         .contentShape(Rectangle())
         .onTapGesture { isPresented = false }
         .simultaneousGesture(drag(viewport: proxy.size, fromHandle: true))
-        .accessibilityLabel("Close")
+        .accessibilityLabel(String.common(.close))
         .accessibilityAddTraits(.isButton)
       }
       SheetBodyViewport(maxHeight: max(0, layout.height - handleHeight)) {

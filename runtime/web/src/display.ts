@@ -13,6 +13,7 @@ import { AVATAR_SIZES } from './agent-avatar';
 import { GlyphMetaFbCross, GlyphMetaVerified, GlyphPerson } from './glyphs';
 import { Button, Icon, own, type BloomElement } from './nodes';
 import { color, m$onPress, m$shape, m$size, m$style, m$tint } from './modifiers';
+import { bloomWord, nameWithWord } from './bloom-words';
 import { $v, type Value, callback } from './reactive';
 import { applyShapeMask, SHAPE_VIEW_BOX, shapeOutline } from './shapes';
 import * as tokens from './tokens.generated';
@@ -74,7 +75,7 @@ export function SkeletonGroup(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-skeleton-group');
   e.setAttribute('role', 'status');
   e.setAttribute('aria-busy', 'true');
-  e.setAttribute('aria-label', 'Loading');
+  nameWithWord(e, 'loading');
   insert(e, children);
   return e;
 }
@@ -201,7 +202,7 @@ export function Chip(...children: Child[]): BloomElement {
         'circle',
       );
       close.classList.add('bl-chip-close', 'bl-button-icon-only');
-      close.setAttribute('aria-label', 'Remove');
+      nameWithWord(close, 'remove');
       close.addEventListener('click', (event) => {
         event.stopPropagation();
         void action();
@@ -1672,7 +1673,7 @@ export function CappedChipRow(...chips: Child[]): BloomElement {
     });
     more.hidden = hidden <= 0;
     moreText.textContent = `+${hidden}`;
-    more.setAttribute('aria-label', `Show ${hidden} more`);
+    more.setAttribute('aria-label', bloomWord('showCountMore', { count: hidden }));
   };
   const schedule = () => {
     if (scheduled) return;

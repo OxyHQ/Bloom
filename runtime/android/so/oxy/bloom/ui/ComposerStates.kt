@@ -49,7 +49,7 @@ class ComposerTile(val id: String, val name: String, val kind: String = "file", 
 fun ComposerTiles(
   tiles: List<ComposerTile>,
   onRemove: ((String) -> Unit)? = null,
-  removeLabel: String = "Remove",
+  removeLabel: String = so.oxy.bloom.std.BloomWords.remove,
   modifier: Modifier = Modifier,
 ) {
   if (tiles.isEmpty()) return

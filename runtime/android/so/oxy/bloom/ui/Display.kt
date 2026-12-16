@@ -139,7 +139,7 @@ fun SkeletonGroup(label: String? = null, modifier: Modifier = Modifier, content:
   val entrance = rememberSkeletonEntrance()
   CompositionLocalProvider(LocalShimmer provides shimmer) {
     Column(
-      modifier.graphicsLayer { alpha = entrance.value }.semantics(mergeDescendants = true) { contentDescription = label ?: "Loading" },
+      modifier.graphicsLayer { alpha = entrance.value }.semantics(mergeDescendants = true) { contentDescription = label ?: so.oxy.bloom.std.BloomWords.loading },
     ) { content() }
   }
 }
@@ -263,7 +263,7 @@ fun Chip(
   toggle: Binding<Boolean>? = null,
   selected: Boolean = false,
   onClose: (() -> Unit)? = null,
-  closeLabel: String = "Remove",
+  closeLabel: String = so.oxy.bloom.std.BloomWords.remove,
   onPress: (() -> Unit)? = null,
   onLongPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
@@ -1090,7 +1090,7 @@ fun CappedChipRow(
         style = ChipStyle.subtle,
         size = ChipSize.md,
         modifier = Modifier
-          .semantics { contentDescription = "Show $more more" }
+          .semantics { contentDescription = so.oxy.bloom.std.BloomWords.showCountMore(more) }
           .clickable(role = Role.Button) { expanded.value = true },
       )
     },

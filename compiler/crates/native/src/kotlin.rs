@@ -15890,6 +15890,22 @@ impl<'a> Emitter<'a> {
                     }
                     _ => None,
                 };
+                // `catchUp(from: 1, to: 2)` in a class's own method (Swift's implicit `self`): a method overloaded by its labels, the
+                // one the checker picked, by the member name its declaration has (`catchUp_0_from_to`), on the implicit receiver as
+                // `self.catchUp(from:to:)` is on `this`.
+                if overload.is_none()
+                    && let Some(bloom_lang::backend::CallRes::Extension { func, .. }) =
+                        self.file.checked.calls.get(&_e.id)
+                    && let Some((owner, member)) = func.split_once('$')
+                    && member.split_once(bloom_lang::backend::OVERLOAD).is_some_and(|(base, _)| base == n)
+                    && self.decls.overloaded_members.contains(&(owner.to_string(), n.clone()))
+                {
+                    let member = member.replace('$', "_");
+                    let params = self.decls.methods.get(&(owner.to_string(), member.clone())).cloned();
+                    let mut args = self.args_by(params.as_deref(), call);
+                    args.extend(self.witness_args(_e.id));
+                    return format!("{member}({})", args.join(", "));
+                }
                 let n = overload.as_deref().unwrap_or(n.as_str());
                 // `Binding(get: v, set: f)`: a value and its setter.
                 // `Task { … }` in a handler: launched on the view's scope (outside a view, on the

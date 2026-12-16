@@ -431,7 +431,7 @@ public struct AppShell: View {
             .frame(width: .full, height: .full)
             .background(.black.opacity(0.4))
             .onPress { drawerOpen = false }
-            .label("Close menu")
+            .label(String.common(.closeMenu))
             .when(.lg) { v in v.hidden() }
           VStack(spacing: .none) { sidebar.grow() }
             .frame(width: navWidth, height: .full)

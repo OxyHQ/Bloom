@@ -2,6 +2,7 @@
 // ownership of back gestures, grouping and the toolbar's hit targets.
 #if canImport(SwiftUI)
 import SwiftUI
+import Bloom
 
 public struct TopToolbar {
   let title: String
@@ -488,7 +489,7 @@ struct MediaToolbar: View {
           .iconOnly()
           .style(.plain)
           .tint(.neutral)
-          .bloomLabel("Close")
+          .bloomLabel(String.common(.close))
           .bloomOnPress(dismiss)
       }
     }

@@ -161,8 +161,8 @@ jobs:
           fi
           node scripts/check-docs.mjs --changes HEAD^
 
-  # The apps that build on Bloom, each one's main (Gemies' app on its bloom branch), checked against this
-  # pull request or merge group (scripts/check-apps-against-bloom.sh): the inverse of the apps' own
+  # The apps that build on Bloom, each one's main (Gemies' app on its bloom branch) with the other repositories it reads at the
+  # commits it pins, checked against this pull request or merge group (scripts/check-apps-against-bloom.sh): the inverse of the apps' own
   # check-bloom-against-origin. A Bloom change that breaks an app's main never lands (Bloom#2046 changed
   # the stories viewer's onReply under Mention and broke every Mention build until Mention followed); one
   # an app must follow keeps the old API beside the new until the app has moved. A pull request that

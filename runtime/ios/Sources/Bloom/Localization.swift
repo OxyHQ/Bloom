@@ -118,6 +118,34 @@ public enum CommonString: String, Sendable, Hashable, CaseIterable {
   case noResults
   case loadMore
   case expand
+  case copied
+  case showPassword
+  case hidePassword
+  case clearSearch
+  case menu
+  case notifications
+  case breadcrumb
+  case showMore
+  case showCountMore
+  case dismissDialog
+  case dismissName
+  case todo
+  case typing
+  case photo
+  case albumOfPhotos
+  case photoOfCount
+  case reorderName
+  case resizePanels
+  case moreCount
+  case sidebar
+  case collapseSidebar
+  case expandSidebar
+  case closeSidebar
+  case mode
+  case switchTo
+  case nameMenu
+  case closeMenu
+  case closeMediaViewer
 
   /// Its English, where no catalog has it.
   var english: String {
@@ -144,14 +172,43 @@ public enum CommonString: String, Sendable, Hashable, CaseIterable {
     case .noResults: return "No results"
     case .loadMore: return "Load more"
     case .expand: return "Expand"
+    case .copied: return "Copied"
+    case .showPassword: return "Show password"
+    case .hidePassword: return "Hide password"
+    case .clearSearch: return "Clear search query"
+    case .menu: return "Menu"
+    case .notifications: return "Notifications"
+    case .breadcrumb: return "Breadcrumb"
+    case .showMore: return "Show more"
+    case .showCountMore: return "Show {count} more"
+    case .dismissDialog: return "Dismiss dialog"
+    case .dismissName: return "Dismiss {name}"
+    case .todo: return "To do"
+    case .typing: return "Typing"
+    case .photo: return "Photo"
+    case .albumOfPhotos: return "Album of {count} photos"
+    case .photoOfCount: return "Photo {index} of {count}"
+    case .reorderName: return "Reorder {name}"
+    case .resizePanels: return "Resize panels"
+    case .moreCount: return "{count} more"
+    case .sidebar: return "Sidebar"
+    case .collapseSidebar: return "Collapse sidebar"
+    case .expandSidebar: return "Expand sidebar"
+    case .closeSidebar: return "Close sidebar"
+    case .mode: return "Mode"
+    case .switchTo: return "Switch to {label}"
+    case .nameMenu: return "{name} menu"
+    case .closeMenu: return "Close menu"
+    case .closeMediaViewer: return "Close media viewer"
     }
   }
 }
 
 extension String {
-  /// `word` in the current locale (English where Bloom has no translation).
-  public static func common(_ word: CommonString) -> String {
-    localize("bloom.\(word.rawValue)", [:], nil, nil, word.english)
+  /// `word` in the current locale (English where Bloom has no translation), the `{name}`s of a word that has them
+  /// (`.switchTo`'s `{label}`) replaced from `args`.
+  public static func common(_ word: CommonString, args: OrderedDictionary<String, String> = [:]) -> String {
+    localize("bloom.\(word.rawValue)", args, nil, nil, word.english)
   }
 }
 
