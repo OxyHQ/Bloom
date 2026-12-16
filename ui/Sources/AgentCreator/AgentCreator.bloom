@@ -131,9 +131,13 @@ public struct AgentCreator: View {
           }
           .alignment(.bottom)
           .frame(width: .full, height: AGENT_CREATOR_STAGE_HEIGHT)
-          EyeOrbit(look: look, paint: paint, value: parts.eyes, onSelect: { id in editLook(withPart(look, eyes: id)) })
-            .padding(.top, AGENT_CREATOR_ORBIT_TOP)
-            .id(agent.id)
+          // Each placed by the room above it in a column of its own, so its own box keeps its size.
+          VStack(alignment: .center, spacing: .none) {
+            EyeOrbit(look: look, paint: paint, value: parts.eyes, onSelect: { id in editLook(withPart(look, eyes: id)) })
+              .id(agent.id)
+          }
+          .padding(.top, AGENT_CREATOR_ORBIT_TOP)
+          VStack(alignment: .center, spacing: .none) {
           AgentAvatar(
             {
               preset: parts.preset,
@@ -148,6 +152,7 @@ public struct AgentCreator: View {
           .interactive()
           .label(AgentCreatorText.livePreview(shown))
           .frame(width: AGENT_CREATOR_AVATAR_SIDE, height: AGENT_CREATOR_AVATAR_SIDE)
+          }
           .padding(.top, AGENT_CREATOR_AVATAR_TOP)
         }
         .alignment(.top)

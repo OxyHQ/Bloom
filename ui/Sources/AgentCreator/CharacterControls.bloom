@@ -40,6 +40,7 @@ struct CharacterRow: View {
         .font("body")
         .foreground(.foreground)
         .frame(width: AGENT_CREATOR_LABEL_WIDTH)
+        .shrink(.never)
       Picker(Binding(get: value, set: { id in onSelect(id) })) {
         for choice in choices {
           Option(choice.id, choice.title)

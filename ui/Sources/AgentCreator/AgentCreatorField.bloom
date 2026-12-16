@@ -36,6 +36,7 @@ public struct AgentCreatorField: View {
         .foreground(.foreground)
         .padding(.top, multiline ? .xs : .none)
         .frame(width: AGENT_CREATOR_LABEL_WIDTH)
+        .shrink(.never)
       HStack { content() }
         .frame(width: .full)
         .grow()
