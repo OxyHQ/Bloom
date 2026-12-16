@@ -9,14 +9,54 @@ public enum PushService: String, Sendable, Hashable {
   case webpush
 }
 
+/// A browser's Web Push subscription: where a server posts its pushes and the keys it encrypts them with (RFC 8291).
+public struct WebPushSubscription: Sendable, Hashable {
+  public let endpoint: String
+  public let p256dh: String
+  public let auth: String
+
+  public init(endpoint: String, p256dh: String, auth: String) {
+    self.endpoint = endpoint
+    self.p256dh = p256dh
+    self.auth = auth
+  }
+}
+
+/// What a server sends a device's pushes to, by who delivers them.
+public enum PushAddress: Sendable, Hashable {
+  case fcm(token: String)
+  case apns(token: String)
+  case webPush(WebPushSubscription)
+}
+
 /// The address a server sends this device's pushes to.
 public struct PushToken: Sendable, Hashable {
-  public let value: String
+  @available(*, deprecated, message: "read `address`, the token by service (a Web Push subscription's endpoint and keys)")
+  public var value: String { token }
   public let service: PushService
+  private let token: String
 
   public init(value: String, service: PushService) {
-    self.value = value
+    self.token = value
     self.service = service
+  }
+
+  /// The token by who delivers it. iOS hands out none yet; a Web Push token's parts are its JSON's.
+  public var address: PushAddress {
+    switch service {
+    case .fcm: return .fcm(token: token)
+    case .apns: return .apns(token: token)
+    case .webpush:
+      let json = (try? JSONSerialization.jsonObject(with: Data(token.utf8))) as? [String: Any]
+      let keys = json?["keys"] as? [String: Any]
+      return .webPush(
+        WebPushSubscription(
+          endpoint: json?["endpoint"] as? String ?? "",
+          p256dh: keys?["p256dh"] as? String ?? "",
+          auth: keys?["auth"] as? String ?? ""
+        )
+      )
+    }
   }
 }
 

@@ -180,3 +180,6 @@ internal fun observePushOpens(onOpen: (Map<String, String>) -> Unit): () -> Unit
 
 /** Android has no number on an app's icon: the launcher draws a dot while one of its notifications is in the shade. */
 internal suspend fun setAppBadge(count: Long) {}
+
+/** Android's tokens are FCM's: none is a Web Push subscription. */
+internal fun webPushParts(token: String): Map<String, String> = emptyMap()

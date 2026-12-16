@@ -71,6 +71,14 @@ export {
   scrollToAction,
   scrollToTopAction,
 } from './navigator';
+export {
+  observeWebPushOpens,
+  observeWebPushSubscriptions,
+  serviceWorkerRegistration,
+  startServiceWorker,
+  type WebPushSubscriptionJSON,
+  webPushKey,
+} from './service-worker';
 export { Command, CommandGroup, CommandItem, type CommandRecord } from './command';
 export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';

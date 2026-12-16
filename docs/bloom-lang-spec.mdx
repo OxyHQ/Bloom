@@ -2365,7 +2365,9 @@ Code ranges: B01xx syntax, B02xx types, B03xx patterns, B04xx state and effects,
 (nodes, modifiers, tokens), B06xx interop, B09xx style warnings. A declaration marked `@available(*, deprecated)` warns where
 it is used (B0951), one marked `@available(*, unavailable)` is an error there (B0952); each takes
 `message: "…"` and `renamed: "NewName"`, whose rename is the fix-it the editor's quick fix and
-`bloom fmt --fix` apply (a use inside a deprecated declaration is not reported, Swift's rule). 0.x's
+`bloom fmt --fix` apply (a use inside a deprecated declaration is not reported, Swift's rule). On a struct's stored
+property it marks each read of the property outside the struct's own body (`token.value`); the memberwise initializer's
+label is no use. 0.x's
 `type X = T` is B0951 too, its fix-it `typealias`. Assigned so far include B0201
 (mismatched type, with the annotation to write), B0203 (nested optional), B0210 (structural
 `==`), B0223/B0224 (a throwing call without `try` / a `try` nothing catches), B0225 (a warning: a `??`

@@ -714,6 +714,44 @@ fn a_nested_type_is_named_by_its_path_across_files_and_self_is_implicit() {
     assert_eq!(old.fix.as_ref().map(|(_, text)| text.as_str()), Some("Locale.HourCycle"));
 }
 
+/// `@available(*, deprecated)` on a struct's stored property (the standard library's `PushToken.value`): each read of it outside the
+/// struct, in another module or another file, is B0951 with its message; the struct's own computed property that reads it, and the
+/// memberwise initializer's label, are not.
+#[test]
+fn a_deprecated_stored_property_warns_where_it_is_read() {
+    let root = package(
+        "deprecated-field",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Token.bloom",
+                "public struct Token {\n  @available(*, deprecated, message: \"read `address`\")\n  public let value: String\n  public let kind: String\n\n  public var address: String { \"\\(kind):\\(value)\" }\n}\n",
+            ),
+            ("Sources/Feed/Old.bloom", "public func oldValue(_ token: Token) -> String { token.value }\n"),
+            (
+                "Sources/Demo/App.bloom",
+                "import Feed\n\npublic func read() -> String {\n  let token = Token(value: \"t\", kind: \"fcm\")\n  return token.address + token.value + token.kind\n}\n",
+            ),
+        ],
+    );
+    let own = build(&root, "Sources/Feed/Token.bloom", &Options::default());
+    assert!(
+        own.diagnostics.is_empty() && own.warnings.is_empty(),
+        "{:?} {:?}",
+        own.diagnostics,
+        own.warnings
+    );
+    for file in ["Sources/Feed/Old.bloom", "Sources/Demo/App.bloom"] {
+        let output = build(&root, file, &Options::default());
+        assert!(output.diagnostics.is_empty(), "{file}: {:?}", output.diagnostics);
+        let [warning] = output.warnings.as_slice() else {
+            panic!("{file}: one warning: {:?}", output.warnings)
+        };
+        assert_eq!(warning.code, "B0951");
+        assert_eq!(warning.message, "`value` is deprecated: read `address`");
+    }
+}
+
 /// A protocol extension across files and modules: the protocol in one file, its extension in
 /// another, the conformer in a third, used from another module (`post.shout()` is
 /// `Titled$shout(post, Post$$Titled)`, both imported).
