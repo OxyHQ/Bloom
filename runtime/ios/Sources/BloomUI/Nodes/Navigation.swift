@@ -134,9 +134,10 @@ func parseRoutePattern(_ text: String) -> [RoutePatternSegment]? {
 /// The names a pattern's query gives its values (`/login?screen=:startsAt&redirect-uri=:redirect` is `startsAt` read from `screen` and
 /// `redirect` from `redirect-uri`, a screen's `@query("screen")`), by label. A value it does not name is read under its label.
 func routeQueryNames(_ text: String) -> [String: String] {
-  guard let mark = text.firstIndex(of: "?") else { return [:] }
+  let halves = text.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+  guard halves.count == 2 else { return [:] }
   var names: [String: String] = [:]
-  for pair in text[text.index(after: mark)...].split(separator: "&") {
+  for pair in halves[1].split(separator: "&") {
     let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
     guard parts.count == 2, parts[1].hasPrefix(":"), parts[1].count > 1 else { continue }
     names[String(parts[1].dropFirst())] = String(parts[0])
