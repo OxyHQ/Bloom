@@ -263,10 +263,15 @@ try {
 JSON$$decode(CheckedSignup$$self, text);
 return [];
 } catch ($error) {
-{
-const error = $error as Error;
+if ((typeof $error === "object" && $error !== null && !($error instanceof Error) && "issues" in $error && "message" in $error && Object.keys($error).every((k) => ["issues", "message"].includes(k)))) {
+const error = $error as ValidationError;
 {
 return error.issues.map(($0: ValidationIssue) => `${$0.path}|${$0.code}|${$0.message}`);
+}
+} else {
+const error = $error as Error;
+{
+return [`?|other|${Error$localizedDescription(error)}`];
 }
 }
 }
@@ -277,10 +282,15 @@ try {
 JSON$$decode(CheckedSignup$$self, text);
 return "";
 } catch ($error) {
-{
-const error = $error as Error;
+if ((typeof $error === "object" && $error !== null && !($error instanceof Error) && "issues" in $error && "message" in $error && Object.keys($error).every((k) => ["issues", "message"].includes(k)))) {
+const error = $error as ValidationError;
 {
 return error.message;
+}
+} else {
+const error = $error as Error;
+{
+return "other";
 }
 }
 }
@@ -307,10 +317,15 @@ try {
 JSON$$decode(CheckedSignup$$self, text);
 return [];
 } catch ($error) {
-{
-const error = $error as Error;
+if ((typeof $error === "object" && $error !== null && !($error instanceof Error) && "issues" in $error && "message" in $error && Object.keys($error).every((k) => ["issues", "message"].includes(k)))) {
+const error = $error as ValidationError;
 {
 return ValidationError$messages(error, path);
+}
+} else {
+const error = $error as Error;
+{
+return [];
 }
 }
 }

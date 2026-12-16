@@ -32,3 +32,16 @@ fn an_error_cast_to_a_type_with_a_cast_is_read_through_it() {
     assert!(text.contains("HTTPError__cast(error)"), "{text}");
     assert!(!text.contains("(error as? HTTPError)"), "{text}");
 }
+
+const TYPED: &str = "public struct Missing: Error {\n  public let id: String\n}\n\npublic final class Gone: Error {\n  public let why: String\n  public init(why: String) { self.why = why }\n}\n\nfunc load(_ n: Int) throws -> Int {\n  if n == 1 { throw Missing(id: \"a\") }\n  if n == 2 { throw Gone(why: \"b\") }\n  return n\n}\n\npublic func only(_ n: Int) throws -> String {\n  do {\n    return \"\\(try load(n))\"\n  } catch let e as Missing {\n    return e.id\n  }\n}\n\npublic func each(_ n: Int) -> String {\n  do {\n    return \"\\(try load(n))\"\n  } catch let e as Missing {\n    return e.id\n  } catch let g as Gone {\n    return g.why\n  } catch {\n    return \"other\"\n  }\n}\n";
+
+/// `catch let e as Missing` of a struct or class catches only that type (the web caught every error as one): Kotlin tests
+/// the thrown value with `is`, and one that matches no catch is thrown on.
+#[test]
+fn a_typed_catch_of_a_struct_or_class_tests_the_error() {
+    let text = emit("typed", TYPED);
+    assert!(text.contains(" is Missing -> {"), "{text}");
+    assert!(text.contains(" is Gone -> {"), "{text}");
+    // `only` has no catch of every error: any other is thrown on.
+    assert!(text.contains("else -> throw caught"), "{text}");
+}

@@ -482,6 +482,10 @@ pub struct CheckResult {
     /// `catch ParseError.notANumber(let s)`, `catch let e as ParseError` of an untyped `throws`
     /// (keyed by the catch's span): the Bloom enum the error is tested to be one of, by its cases.
     pub catch_enums: HashMap<Span, DefId>,
+    /// `catch let e as Missing` of a Bloom struct or class, or a TS class, that neither casts nor is an enum (keyed by the
+    /// catch's span): the type the error is tested to be (a struct by its fields, a class by `instanceof`), so any other error
+    /// goes on to the next catch, as Swift's does.
+    pub catch_types: HashMap<Span, Ty>,
     /// A `break` (by its span) that leaves a `switch` (by its scrutinee's span), Swift's
     /// `break` in a case: the `switch`'s statement takes a label and the `break` names it.
     pub switch_breaks: HashMap<Span, Span>,
@@ -6552,6 +6556,22 @@ impl<'o> Checker<'o> {
                         && let Some((func, _)) = self.cast_fn(&ty)
                     {
                         self.out.catch_casts.insert(catch.span, func);
+                    }
+                    // `catch let e as Missing` of a struct or class (a TS class too): tested to be one, never any error.
+                    if catch.ty.is_some()
+                        && catch.pattern.is_none()
+                        && !self.out.catch_casts.contains_key(&catch.span)
+                        && !self.out.catch_enums.contains_key(&catch.span)
+                    {
+                        let tested = match self.resolve(&ty) {
+                            Ty::Adt(def, _) if matches!(self.out.defs[def].kind, DefKind::Struct(_)) => true,
+                            Ty::Foreign(_) => true,
+                            _ => false,
+                        };
+                        if tested {
+                            let resolved = self.resolve(&ty);
+                            self.out.catch_types.insert(catch.span, resolved);
+                        }
                     }
                     match (&catch.pattern, &catch.name) {
                         (Some(pattern), _) => {
