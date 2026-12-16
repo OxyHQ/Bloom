@@ -3791,14 +3791,15 @@ impl<'a> Emitter<'a> {
                     }
                 }
             }
-            // A label the path does not name is the address's query (`/search?q=x`, `push(href:)` and a deep link pass it): an Optional one
-            // absent is `null`, a required one absent (or not converting) opens no case.
+            // A label the path does not name is the address's query (`/search?q=x`, `push(href:)` and a deep link pass it), under its
+            // own name or the one `@query("screen")` gave it (`@route("/login?screen=:startsAt")`): an Optional one absent is `null`, a
+            // required one absent (or not converting) opens no case.
             let mut query_none = vec![false; n];
             for (index, label) in labels.iter().enumerate() {
                 if pattern.params().contains(&label.as_str()) {
                     continue;
                 }
-                let raw = format!("query[{label:?}]");
+                let raw = format!("query[{:?}]", pattern.query_name(label));
                 let ty = self.ty(&v.payload[index].ty);
                 let conversion = match ty.trim_end_matches('?') {
                     "String" => Some(raw),

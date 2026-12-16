@@ -70,15 +70,16 @@ private enum AddressRoute: RoutableAddresses {
   case settings(page: String?)
   case trendGraph
   case search(q: String?)
+  case login(startsAt: String?)
   case notFound(path: [String])
 
   static let routeTable = RouteTable(
     root: "alia",
     routes: ["alia": [], "handle": ["handle"], "gemieDetail": ["handle"], "gemie": ["handle"], "conversation": ["id"],
-      "settings": ["page"], "trendGraph": [], "search": ["q"], "notFound": ["path"]])
+      "settings": ["page"], "trendGraph": [], "search": ["q"], "login": ["startsAt"], "notFound": ["path"]])
   static let routePatterns: OrderedDictionary<String, String> = [
     "handle": "/:handle", "gemieDetail": "/@:handle/details", "gemie": "/@:handle", "conversation": "/c/:id",
-    "settings": "/settings/:page", "search": "/search", "notFound": "/*path",
+    "settings": "/settings/:page", "search": "/search", "login": "/login?screen=:startsAt", "notFound": "/*path",
   ]
 
   var routeTag: String {
@@ -91,6 +92,7 @@ private enum AddressRoute: RoutableAddresses {
     case .settings: "settings"
     case .trendGraph: "trendGraph"
     case .search: "search"
+    case .login: "login"
     case .notFound: "notFound"
     }
   }
@@ -100,6 +102,7 @@ private enum AddressRoute: RoutableAddresses {
     case .alia, .trendGraph: []
     case .handle(let v), .gemieDetail(let v), .gemie(let v), .conversation(let v): [v]
     case .settings(let v), .search(let v): v.map { [$0] } ?? []
+    case .login: []
     case .notFound(let v): [v.joined(separator: "/")]
     }
   }
@@ -114,6 +117,7 @@ private enum AddressRoute: RoutableAddresses {
     case "settings": return .settings(page: params["page"])
     case "trendGraph": return .trendGraph
     case "search": return .search(q: params["q"])
+    case "login": return .login(startsAt: params["startsAt"])
     case "notFound": return params["path"].map { .notFound(path: $0.split(separator: "/").map(String.init)) }
     default: return nil
     }
@@ -156,6 +160,9 @@ struct AddressTests {
     #expect(routeOfAddress("/settings", as: AddressRoute.self) == .settings(page: nil))
     #expect(routeOfAddress("/settings/memory", as: AddressRoute.self) == .settings(page: "memory"))
     #expect(routeOfAddress("/search?q=red+fox", as: AddressRoute.self) == .search(q: "red fox"))
+    // A value whose name in the query is not its label (`@query("screen") let startsAt`) is read under that name, never its label.
+    #expect(routeOfAddress("/login?screen=signup", as: AddressRoute.self) == .login(startsAt: "signup"))
+    #expect(routeOfAddress("/login?startsAt=signup", as: AddressRoute.self) == .login(startsAt: nil))
     // A case without a pattern is its kebab-case name; group segments are skipped; a deep link's path is read.
     #expect(routeOfAddress("/(tabs)/trend-graph", as: AddressRoute.self) == .trendGraph)
     #expect(routeOfAddress("gemies://c/7", as: AddressRoute.self) == .conversation(id: "7"))
@@ -191,6 +198,9 @@ struct AddressTests {
     #expect(parseRoutePattern("/*path") == [RoutePatternSegment(prefix: "", param: "path", rest: true)])
     #expect(parseRoutePattern("/") == nil)
     #expect(parseRoutePattern("/a//b") == nil)
+    #expect(parseRoutePattern("/login?screen=:startsAt") == [RoutePatternSegment(prefix: "login", param: nil)])
+    #expect(routeQueryNames("/login?screen=:startsAt&redirect-uri=:redirect") == ["startsAt": "screen", "redirect": "redirect-uri"])
+    #expect(routeQueryNames("/login").isEmpty)
     #expect(routeSegmentName("trendGraph") == "trend-graph")
   }
 

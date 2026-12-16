@@ -70,7 +70,8 @@ struct PostScreen: View {
   writes `?screen=`, so any name an address uses is readable, one that is a keyword of the language (`screen`, `type`, `default`, `from`) or no
   identifier at all (`redirect-uri`) included. Its case's `@route` names it after a `?` (`@route("/login?screen=:startsAt")`, `name=:label` joined by
   `&`), which a hand-written enum writes the same way. A path value never takes one, two values never read one name (B0852), and a tab's address has no
-  query. The DOM's navigator reads and writes the query under that name; Android's table has only a link's path.
+  query. The DOM's navigator reads and writes the query under that name; Android's and iOS's tables read it under that name from a deep link and
+  `push(href:)` (their `href` is the path alone).
 - **A redirect** is a screen whose body is `Redirect(to: "/")` alone, as in Expo: its case gets `@redirect("/")`, so the DOM leaves no entry for it, and
   Android draws the `Redirect`.
 - **`@reuse struct WatchScreen: View`** gives its case `@reuse`: the screen stays for every address of the route. Another address of it pushed over it (the
