@@ -197,8 +197,8 @@ for (const [w, h] of [
     }
     check(
       `${tag} tiles: 8 apart down`,
-      near(c.top - a.bottom, w >= 640 ? d.top - c.bottom : 8) &&
-        near(d.top - (w >= 640 ? c.bottom : b2.bottom), 8),
+      // The second row starts at the fourth tile from 640 up, at the third below it.
+      near((w >= 640 ? d : c).top - a.bottom, 8),
       JSON.stringify([a, c, d]),
     );
   }
