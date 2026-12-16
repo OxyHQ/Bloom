@@ -1,0 +1,22 @@
+// A query value under a name of the address's own (`@query("screen") let startsAt: String?` on a file route's screen, its case's
+// `@route("/login?screen=:startsAt&redirect-uri=:redirect")`): the table reads `query["screen"]` and `query["redirect-uri"]`, never the
+// label. A value the pattern does not name keeps its label (`?tab=`).
+public enum Route: Routable {
+  case home
+  @route("/login?screen=:startsAt&redirect-uri=:redirect")
+  case login(error: String?, startsAt: String?, redirect: String?)
+  @route("/p/:id?post=:post")
+  case p(id: String, post: Int, tab: String?)
+}
+
+public struct App: View {
+  public var body: some View {
+    NavigationStack(root: Route.home) { route in
+      switch route {
+      case .home: Text("home")
+      case .login(let error, let startsAt, let redirect): Text("\(error ?? "-") \(startsAt ?? "-") \(redirect ?? "-")")
+      case .p(let id, let post, let tab): Text("\(id) \(post) \(tab ?? "-")")
+      }
+    }
+  }
+}

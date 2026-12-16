@@ -110,11 +110,13 @@ struct RoutePatternSegment: Equatable {
   var rest = false
 }
 
-/// Parses `/@:handle/details` (`bloom_lang::route::parse`); `nil` for a malformed pattern.
+/// Parses `/@:handle/details` (`bloom_lang::route::parse`); `nil` for a malformed pattern. The query after a `?` (`?screen=:startsAt`) is
+/// `routeQueryNames`'.
 func parseRoutePattern(_ text: String) -> [RoutePatternSegment]? {
-  guard text.hasPrefix("/"), text.count > 1 else { return nil }
+  let path = text.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? text
+  guard path.hasPrefix("/"), path.count > 1 else { return nil }
   var segments: [RoutePatternSegment] = []
-  for part in text.dropFirst().split(separator: "/", omittingEmptySubsequences: false) {
+  for part in path.dropFirst().split(separator: "/", omittingEmptySubsequences: false) {
     let raw = String(part)
     if raw.isEmpty { return nil }
     if raw.hasPrefix("*") {
@@ -127,6 +129,19 @@ func parseRoutePattern(_ text: String) -> [RoutePatternSegment]? {
     }
   }
   return segments
+}
+
+/// The names a pattern's query gives its values (`/login?screen=:startsAt&redirect-uri=:redirect` is `startsAt` read from `screen` and
+/// `redirect` from `redirect-uri`, a screen's `@query("screen")`), by label. A value it does not name is read under its label.
+func routeQueryNames(_ text: String) -> [String: String] {
+  guard let mark = text.firstIndex(of: "?") else { return [:] }
+  var names: [String: String] = [:]
+  for pair in text[text.index(after: mark)...].split(separator: "&") {
+    let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+    guard parts.count == 2, parts[1].hasPrefix(":"), parts[1].count > 1 else { continue }
+    names[String(parts[1].dropFirst())] = String(parts[0])
+  }
+  return names
 }
 
 /// A case's name in kebab-case, its default path segment (`trendGraph` is `trend-graph`).
@@ -204,7 +219,7 @@ public func routeOfAddress<R: Routable>(_ href: String, as type: R.Type = R.self
   let table = R.routeTable
   if segments.isEmpty { return R.route(tag: table.root, params: query) }
   let patterns = (R.self as? any RoutableAddresses.Type).map { routePatterns(of: $0) } ?? [:]
-  var candidates: [(order: (Int, Int, Int), tag: String, pattern: [RoutePatternSegment])] = []
+  var candidates: [(order: (Int, Int, Int), tag: String, pattern: [RoutePatternSegment], names: [String: String])] = []
   for (index, (tag, labels)) in table.routes.enumerated() {
     let pattern = patterns[tag].flatMap(parseRoutePattern)
       ?? [RoutePatternSegment(prefix: routeSegmentName(tag), param: nil)] + labels.map { RoutePatternSegment(prefix: "", param: $0) }
@@ -215,13 +230,15 @@ public func routeOfAddress<R: Routable>(_ href: String, as type: R.Type = R.self
     case .some: 2
     case .none: 0
     }
-    candidates.append(((rank * 2 + (pattern.last?.rest == true ? 1 : 0), pattern.filter { $0.param != nil }.count, index), tag, pattern))
+    let names = patterns[tag].map(routeQueryNames) ?? [:]
+    candidates.append(((rank * 2 + (pattern.last?.rest == true ? 1 : 0), pattern.filter { $0.param != nil }.count, index), tag, pattern, names))
   }
   candidates.sort { $0.order < $1.order }
   for candidate in candidates {
     guard var params = matchRoutePattern(candidate.pattern, segments) else { continue }
     for label in table.routes[candidate.tag] ?? [] where params[label] == nil {
-      if let value = query[label] { params[label] = value }
+      // Under the name the pattern's query gives it (`?screen=:startsAt`), else its label.
+      if let value = query[candidate.names[label] ?? label] { params[label] = value }
     }
     if let route = R.route(tag: candidate.tag, params: params) { return route }
   }
