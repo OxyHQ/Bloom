@@ -5,6 +5,11 @@
 use std::path::PathBuf;
 
 fn manifest(tag: &str, app: &str) -> String {
+    project(tag, app, "app/src/main/AndroidManifest.xml").expect("manifest")
+}
+
+/// The file at `path` of the Android project written for `app`, when the build writes it.
+fn project(tag: &str, app: &str, path: &str) -> Option<String> {
     let root: PathBuf =
         std::env::temp_dir().join(format!("bloom-native-manifest-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -25,7 +30,7 @@ fn manifest(tag: &str, app: &str) -> String {
     let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
     let out = root.join("out");
     bloom_native::android::write_app_project(&out, &program, "ai.gemies.app", 26).expect("project");
-    let text = std::fs::read_to_string(out.join("app/src/main/AndroidManifest.xml")).expect("manifest");
+    let text = std::fs::read_to_string(out.join(path)).ok();
     let _ = std::fs::remove_dir_all(&root);
     text
 }
@@ -69,4 +74,25 @@ fn an_app_that_says_nothing_keeps_the_network_alone() {
         "{text}"
     );
     assert!(text.contains("android.permission.INTERNET") && text.contains("ACCESS_NETWORK_STATE"), "{text}");
+}
+
+/// `cleartextHosts:` (a local model's server on the device): the application names the network security config, which permits plain
+/// `http://` to those hosts alone; an app that names none has neither, and stays `https` only.
+#[test]
+fn cleartext_is_permitted_to_the_hosts_the_app_names_alone() {
+    let app = "App(id: \"ai.gemies.app\", cleartextHosts: [\"localhost\", \"127.0.0.1\"])";
+    let text = manifest("cleartext", app);
+    assert!(text.contains("android:networkSecurityConfig=\"@xml/bloom_network_security\">"), "{text}");
+    let config =
+        project("cleartext-config", app, "app/src/main/res/xml/bloom_network_security.xml").expect("config");
+    assert!(config.contains("<domain-config cleartextTrafficPermitted=\"true\">"), "{config}");
+    assert!(config.contains("<domain includeSubdomains=\"false\">localhost</domain>"), "{config}");
+    assert!(config.contains("<domain includeSubdomains=\"false\">127.0.0.1</domain>"), "{config}");
+    assert!(!config.contains("base-config"), "nothing but the named hosts: {config}");
+    let plain = "App(id: \"ai.gemies.app\")";
+    assert!(!manifest("no-cleartext", plain).contains("networkSecurityConfig"));
+    assert_eq!(
+        project("no-cleartext-config", plain, "app/src/main/res/xml/bloom_network_security.xml"),
+        None
+    );
 }

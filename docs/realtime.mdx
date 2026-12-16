@@ -52,6 +52,26 @@ its `id:` changes.
 }
 ```
 
+## Bytes beside an event
+
+Socket.IO's binary events and acks: an event's JSON with a placeholder where each attachment goes, then each attachment's bytes in
+a frame of its own (a server's socket.io reads a `Buffer` at the placeholder, and sends its own `Buffer`s the same way). Bytes are
+`[Int]`, each 0 to 255:
+
+```bloom
+// A local model's answer, relayed a chunk at a time to the server, which reads `data` as a Buffer:
+socket.emit("user-runtime:chunk", jsonObject(["runId": String.encode(runId), "data": socketIOPlaceholder(0)]),
+  attachments: [bytes])
+
+// What the server sent with bytes reaches `onBinary` (`on` hears only events that carried none).
+let stop = socket.onBinary("file:part") { data, attachments in parts.append(attachments.first ?? []) }
+```
+
+An emit and its attachments are sent together: before its namespace is connected they wait whole. An event that carries
+attachments reaches its listeners once every one of them has arrived. `binaryAck:` hears an answer's attachments. On the WebSocket
+each attachment is a binary message; over long-polling it is Engine.IO's text form, `b` and its base64 (`engineIOBinaryFrame`),
+which is also how a test's `SocketIOTransport` sees it.
+
 ## The live stores
 
 Events land in `@Observable` stores, so the views that read them draw again by themselves. Each write takes the server's order

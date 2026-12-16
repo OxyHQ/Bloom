@@ -1009,6 +1009,20 @@ let response = try await api.streamLines(.post, "v1/chat/completions", json: bod
 
 ```
 
+A response handed on as it is, whatever its status (another server's answer relayed, a local model's stream passed to the app's
+server), is `streamBytes`: its status and headers first, then its body as bytes, a chunk at a time. `HTTPClient.reachable(url)`
+says whether any server answers there at all: after a request failed, it tells nothing running from a server that refuses this app
+(on the web, a browser's CORS refusal and a port where nothing listens fail alike):
+
+```swift
+let local = HTTPClient(baseURL: URL.parse("http://localhost:11434/v1") ?? fatal())
+  .adding(header: "content-type", value: "application/json")
+let reply = try await local.streamBytes(.post, "chat/completions", text: body, cancellation: Task.signal,
+  onHead: { status, _ in relay.head(status) }) { bytes in relay.chunk(bytes) }
+if try await HTTPClient.reachable(URL.parse("http://localhost:11434/v1/models") ?? fatal()) { … it refuses this app … }
+
+```
+
 A client of an app whose person switches accounts belongs to the account it was made for (`scoped()`, AccountScope.bloom):
 once another account is in front, a request it would send is not sent and throws `AccountLeft`, a cancellation, so the work of
 an account that left never goes out with the next account's bearer. A request already sent is answered as usual.
@@ -1093,6 +1107,8 @@ The account a client's requests belong to (`HTTPClient.scoped()`), and how to re
 - `func url(_ path: String, query: [String: String] = [:]) -> URL`: The URL of `path` (relative to `baseURL`) with `query`.
 - `func send(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, text plain: String? = none, cancellation: TaskSignal? = none) async throws -> HTTPResponse`: One request; throws an `HTTPError` unless its status is 200–299. Its body is `json`, or `text` as plain text (Engine.IO's polling frames), or none.
 - `func stream(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none, onChunk: (String) -> Void) async throws -> HTTPResponse`: One request whose body is read as it arrives: `onChunk` gets each piece of text while the request is open and the call returns the status and headers (its `text` empty) when the body ends. Throws an `HTTPError` (the body read whole) when the status is outside 200–299, and `onChunk` is then never called; a network failure, a timeout or a cancellation (`cancellation`, or the `.task` that leaves) throws the platform's error and stops the body.
+- `func streamBytes(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, text plain: String? = none, cancellation: TaskSignal? = none, onHead: ((Int, [String: String]) -> Void)? = none, onChunk: ([Int]) -> Void) async throws -> HTTPResponse`: One request whose answer is handed on as it is, whatever its status: `onHead` hears the status and the headers (lower-cased names) once, before any chunk, and `onChunk` each piece of the body as bytes (each a number 0 to 255) while the request is open; the call returns the status and headers (its `text` empty) when the body ends. A status outside 200–299 is not an error here: its body streams like any other, for the caller to hand on (a relay) or to read. Its body is `json`, or `text`, sent as the client's `content-type` header names it (`text/plain` when it names none). The authorizer is asked as for `send`; a 401 is not refreshed, since its body is already the caller's. A network failure, a timeout or a cancellation (`cancellation`, or the `.task` that leaves) throws the platform's error and stops the body.
+- `static func reachable(_ url: URL, timeout: Double = 10.0, cancellation: TaskSignal? = none) async throws -> Bool`: Whether any server answers at `url`, whatever it answers: after a request there failed, what tells "nothing is running there" from "a server is running and refuses this app". On the web it is a `no-cors` GET, a simple request the browser sends from any origin and resolves, unread, once any server answered: a server that refuses the page's origin by CORS still counts (the request it refused failed exactly as one to a port where nothing listens, so the failure alone cannot tell them apart). Elsewhere it is a GET whose status, any status, is an answer. `false` when nothing answered: the connection refused, no such host, or `timeout` seconds without an answer. Nothing of the client's goes along (no header, no credentials). A cancellation throws.  if try await HTTPClient.reachable(models) { failure = .refused } else { failure = .unreachable }
 - `func upload(_ method: HTTPMethod = .post, _ path: String, file: URL, name: String = "file", field: String = "file", mimeType: String? = none, fields: [String: String] = [:], query: [String: String] = [:], cancellation: TaskSignal? = none, onProgress: ((Double) -> Void)? = none) async throws -> HTTPResponse`: A file as `multipart/form-data` (`POST` by default): `file`, a `file:`, `content:` or `blob:` URL (a picked document, a captured photo, a recording), is the part `field` (`file`) called `name`, of type `mimeType` (its own when none), and `fields` are the form's text fields (`language`); the client's headers go along (`Authorization`), and its `content-type` is the multipart's own. The file is streamed, not held whole. `onProgress` hears the share of the file sent (0 to 1); `cancellation` (or the `.task` that leaves) stops it. Throws an `HTTPError` unless the status is 200–299.
 - `static func putFileRange(_ url: URL, file: URL, start: Int, end: Int, timeout: Double = 300.0, cancellation: TaskSignal? = none, onProgress: ((Int) -> Void)? = none) async throws -> HTTPResponse`: One part of a file PUT straight to storage (a presigned multipart upload's part): bytes `start..<end` of `file` (a `file:`, `content:` or `blob:` URL a picker gave) sent to `url`, an absolute presigned URL. Nothing else rides along, no header and no credentials, as the URL signs exactly the part's length; a redirect is not followed. The bytes are streamed, not held whole, and `onProgress` hears how many were sent. The status is the caller's to read (a 403 is an expired URL to ask again for); a network failure, the `timeout` (seconds) or `cancellation` throws.  let reply = try await HTTPClient.putFileRange(partURL, file: document.url, start: 0, end: partSize) if reply.status == 403 { … ask for a fresh URL … }
 - `func download(_ path: String, query: [String: String] = [:], name: String, type: String = "", cancellation: TaskSignal? = none) async throws -> Bool`: `GET path` saved as a file the person keeps (a PDF, an export): the request goes with the client's headers and its authorizer, a 401 refreshes once as `send` does, and the body is saved under `name` as the MIME type `type` (the response's own when empty), without reading it into Bloom: the web downloads it, Android asks where to save it and copies the body there. True once saved, false when the person backs out of the system's dialog; throws an `HTTPError` (and saves nothing) unless the status is 200–299, and the platform's error on a network failure, a timeout, a cancellation or a place with nowhere to save (a server, a test).  if try await api.download("v1/quotes/\(id)/pdf", name: "\(number).pdf", type: "application/pdf") { toast(saved) }
@@ -2625,7 +2641,7 @@ WebSocket transport, falling back to HTTP long-polling (and upgrading from it) w
 multiplexed over one connection (Socket.IO's manager), events and their acknowledgements, the handshake's `auth` asked anew on
 every connection, the server's heartbeat watched, reconnection with a backoff (`WebSocketBackoff`), rooms joined while a view
 wants them and joined again after every reconnection, a pause while the app is in the background and a wait while the device is
-offline. No binary attachments.
+offline, and binary attachments (Socket.IO's binary events and acks: bytes beside an event's JSON, each in its own frame).
 
 One connection per server for the whole app: `SocketIOClient.shared(base)` is it, and every screen listens on it. A listener, a
 room or a connection hook returns the call that stops it, so a view ties it to its life:
@@ -2651,6 +2667,16 @@ whether it is one after a drop or a pause (`resumed`): the moment to read again 
 written by `decodeSocketIOFrame` and `encodeSocketIOEvent`, pure functions a test reads without a server, and a test hands its
 own `SocketIOTransport`. The closures run where `WebSocket`'s do (the connection's thread on Android, the event loop on the web).
 
+Bytes ride beside an event's JSON as Socket.IO sends them: `emit(name, data, attachments: [bytes])`, where `data` holds
+`socketIOPlaceholder(0)` at the place of the first attachment (a server's socket.io reads a `Buffer` there), and `onBinary(name)`
+hears an event with the attachments it carried (`on` hears only events that carried none). A transport carries Engine.IO's frames as text, a binary frame in Engine.IO's own
+text form (`b` and its base64, as long-polling sends it); the WebSocket transport sends and reads those as binary messages.
+
+```swift
+let stop = socket.onBinary("file:part") { data, attachments in parts.append(attachments.first ?? []) }
+socket.emit("user-runtime:chunk", jsonObject(["runId": String.encode(runId), "data": socketIOPlaceholder(0)]), attachments: [bytes])
+```
+
 ### `enum SocketIOPacket`
 
 A frame of the Engine.IO v4 / Socket.IO v5 protocol, as the client reads it.
@@ -2667,11 +2693,25 @@ A frame of the Engine.IO v4 / Socket.IO v5 protocol, as the client reads it.
 
 ### `struct SocketIOFrame`
 
-A frame and the namespace it belongs to (`/`, the default one, for Engine.IO's own frames).
+A frame and the namespace it belongs to (`/`, the default one, for Engine.IO's own frames), with the binary attachments that follow it: a binary event (`451-["name",{"_placeholder":true,"num":0}]`) is an `.event`, and a binary ack (`461-3[…]`) an `.ack`, whose `attachments` frames come next, each one binary.
 
 - `let namespace: String`
 - `let packet: SocketIOPacket`
+- `let attachments: Int`: How many binary frames follow this one (0 for a frame with none).
 - `init(namespace: String, packet: SocketIOPacket)`
+- `init(namespace: String, packet: SocketIOPacket, attachments: Int)`
+
+### `func socketIOPlaceholder(_ index: Int) -> JSONValue`
+
+Where an attachment sits in an event's data: `{"_placeholder":true,"num":index}`, the `index`th of the `attachments` an `emit` sends (Socket.IO's binary placeholder; a server's socket.io reads the attachment's bytes there).
+
+### `func engineIOBinaryFrame(_ bytes: [Int]) -> String`
+
+Engine.IO's text form of a binary frame (`b` and the bytes' base64, as long-polling carries one): what a transport hands over for a binary message and takes to send one.
+
+### `func engineIOFrameBytes(_ frame: String) -> [Int]?`
+
+The bytes of a binary frame in Engine.IO's text form (`b…`), or `none` for a text frame or a base64 that does not read.
 
 ### `func socketIOURL(_ base: String, path: String = "/socket.io/") -> String?`
 
@@ -2685,9 +2725,9 @@ Reads one text frame of the default namespace; a frame of another namespace is `
 
 Reads one text frame with its namespace: `42/rooms,["room:ended",{…}]` is an event of `/rooms`.
 
-### `func encodeSocketIOEvent(_ name: String, _ data: JSONValue, ack: Int? = none, namespace: String = "/") -> String`
+### `func encodeSocketIOEvent(_ name: String, _ data: JSONValue, ack: Int? = none, namespace: String = "/", attachments: Int = 0) -> String`
 
-An event frame: `42["name",data]`, `42<ack>["name",data]` when it asks for an answer, `42/rooms,…` on another namespace.
+An event frame: `42["name",data]`, `42<ack>["name",data]` when it asks for an answer, `42/rooms,…` on another namespace. With `attachments`, a binary event (`45<attachments>-…`), its `data` holding their placeholders (`socketIOPlaceholder`): the attachments follow it, each in its own binary frame.
 
 ### `func encodeSocketIOConnect(namespace: String = "/", auth: JSONValue? = none) -> String`
 
@@ -2711,7 +2751,7 @@ How a client opens its connection: `open(url, onMessage, onClose)` hands over th
 
 - `let open: (String, (String) -> Void, () -> Void) -> SocketIOLink`
 - `init(open: (String, (String) -> Void, () -> Void) -> SocketIOLink)`
-- `static var webSocket: SocketIOTransport`: The platform's WebSocket (`WebSocket.connect`).
+- `static var webSocket: SocketIOTransport`: The platform's WebSocket (`WebSocket.connect`): a binary message is a binary frame in its text form (`engineIOBinaryFrame`), and such a frame is sent as a binary message.
 - `static func engine(socket: EngineIOSocket = EngineIOSocket.webSocket, polling: EngineIOPolling = EngineIOPolling.http) -> SocketIOTransport`: Engine.IO's transports as the standard client uses them (`transports: ['websocket', 'polling']`): a WebSocket first, HTTP long-polling when it cannot open (a server with no WebSocket upgrade, such as a local dev server, or a network that blocks it), upgraded to a WebSocket on the same session when the server offers one. A WebSocket that failed sends the transport's next connections straight to polling. `socket` and `polling` are a test's own; the real ones are the platform's.
 
 ### `struct EngineIOPolling`
@@ -2729,7 +2769,7 @@ A WebSocket as Engine.IO's transports open it: `open(url, onOpen, onMessage, onC
 
 - `let open: (String, () -> Void, (String) -> Void, () -> Void) -> SocketIOLink`
 - `init(open: (String, () -> Void, (String) -> Void, () -> Void) -> SocketIOLink)`
-- `static var webSocket: EngineIOSocket`: The platform's WebSocket (`WebSocket.connect`).
+- `static var webSocket: EngineIOSocket`: The platform's WebSocket (`WebSocket.connect`), its binary messages read and sent as `SocketIOTransport.webSocket`'s are.
 
 ### `func engineIOPollingURL(_ url: String, sid: String? = none, stamp: String = "") -> String`
 

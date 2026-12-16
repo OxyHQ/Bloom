@@ -56,3 +56,21 @@ public func uploadFailure(_ base: String, _ path: String, _ file: String) async 
     return "other"
   }
 }
+
+/// `HTTPClient.streamBytes`, as a local model's relay reads it: the head heard first (`head <status>`), then each chunk's bytes as
+/// they arrive, whatever the status; the status returned.
+public func relayBytes(_ base: String, _ path: String, _ body: String, _ onEvent: (String) -> Void, _ onBytes: ([Int]) -> Void) async throws -> Int {
+  let local = client(base).adding(header: "content-type", value: "application/json")
+  let response = try await local.streamBytes(.post, path, text: body, onHead: { status, headers in
+    onEvent("head \(status) \(headers["content-type"] ?? "")")
+  }) { bytes in
+    onEvent("chunk")
+    onBytes(bytes)
+  }
+  return response.status
+}
+
+/// `HTTPClient.reachable`: whether a server answers at `url`.
+public func answers(_ url: String) async throws -> Bool {
+  try await HTTPClient.reachable(URL.parse(url) ?? fatal(), timeout: 3.0)
+}

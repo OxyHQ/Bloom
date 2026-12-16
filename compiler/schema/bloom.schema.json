@@ -489,6 +489,11 @@
           "items": { "type": "string" },
           "description": "Permissions the app defines for the apps signed with its key."
         },
+        "cleartextHosts": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*$" },
+          "description": "Hosts the app talks plain http:// to (a server on the device or the person's network, such as a local model's at localhost): Android's network security config and iOS's App Transport Security permit them alone."
+        },
         "queries": {
           "type": "array",
           "description": "Apps and content providers the app talks to: Android 11's package visibility (`package`, `provider`) and iOS's `LSApplicationQueriesSchemes` (`scheme`), which `InstalledApps.isInstalled` needs.",
