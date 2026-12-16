@@ -1,0 +1,224 @@
+// BloomUI's agent editor: who an agent is and how it looks, edited in place. The host owns the agent (a binding), saving it and the
+// panel or screen round the editor; every edit writes the binding at once.
+//
+//     AgentCreator(agent: $agent, onClose: { close() }, showPreferences: false, rows: {
+//       AgentCreatorField(label: "Username") { TextField($handle, "Agent username").size(.sm) }
+//     })
+//
+// Top to bottom, as the editor it was ported from: the top toolbar (undo and redo of the look as one group, the agent's name centred,
+// "New bot" while it has none, and a close button when the host gives `onClose`); the stage, 360 tall, with the 162 live avatar
+// (it reacts to a press) in the middle of the eye orbit and the body wheel under it; the colour row; the eyewear and accessory rows;
+// the details card (Name, Label, Description and the host's own `rows`); the host's `sections`; the speech preferences unless
+// `showPreferences` is off. Everything scrolls under the toolbar.
+//
+// The look is the agent's character without paint (`AgentLook`); the colour is the agent's ACCOUNT colour (`agent.color`, a colour
+// preset's key or a hex) and paints everything the editor draws. A colour the row writes is a `#rrggbb` lifted to the avatar skin
+// floor. Profile limits: name 48 characters, label 60, description 500. Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z and Ctrl+Y undo and redo the
+// look while the focus is in the editor and not in a text field.
+
+/// The agent the editor edits.
+public struct AgentCreatorAgent: Equatable {
+  public var id: String
+  public var name: String
+  public var label: String
+  public var description: String
+  /// Its look: parts, never a paint.
+  public var avatar: AgentLook
+  /// Its ACCOUNT's colour (`User.color`): a colour preset's key or a hex. The colour row writes a lifted `#rrggbb`.
+  public var color: String
+  /// Its speech preferences; none is the defaults (left as it is while `showPreferences` is off).
+  public var preferences: AgentPreferences? = none
+}
+
+/// `agent` with the fields given changed.
+public func agentWith(
+  _ agent: AgentCreatorAgent,
+  name: String? = none,
+  label: String? = none,
+  description: String? = none,
+  avatar: AgentLook? = none,
+  color: String? = none,
+  preferences: AgentPreferences? = none,
+) -> AgentCreatorAgent {
+  AgentCreatorAgent(
+    id: agent.id,
+    name: name ?? agent.name,
+    label: label ?? agent.label,
+    description: description ?? agent.description,
+    avatar: avatar ?? agent.avatar,
+    color: color ?? agent.color,
+    preferences: preferences ?? agent.preferences,
+  )
+}
+
+/// The profile's limits.
+public let AGENT_NAME_LIMIT = 48
+public let AGENT_LABEL_LIMIT = 60
+public let AGENT_DESCRIPTION_LIMIT = 500
+
+/// The stage's height: the orbit, the avatar and the wheel.
+public let AGENT_CREATOR_STAGE_HEIGHT: Double = 360.0
+
+/// The live avatar's side.
+public let AGENT_CREATOR_AVATAR_SIDE: Double = 162.0
+
+/// Where the eye orbit's box and the avatar start, from the stage's top: the two share a centre, 164 down.
+public let AGENT_CREATOR_ORBIT_TOP: Double = 30.0
+public let AGENT_CREATOR_AVATAR_TOP: Double = 83.0
+
+/// The description's editor height: two lines.
+public let AGENT_DESCRIPTION_HEIGHT: Double = 62.0
+
+/// Whether the person reads right to left (the body wheel runs the other way).
+func readsRightToLeft() -> Bool {
+  let code = Locale.current.languageCode
+  return code == "ar" || code == "he" || code == "fa" || code == "ur"
+}
+
+/// The agent editor.
+public struct AgentCreator: View {
+  @Binding var agent: AgentCreatorAgent
+  /// Closes the host's panel (it does not save: every edit is already in the binding). None draws no close button.
+  public var onClose: (() -> Void)? = none
+  /// Draws the speech preferences under the profile. A host whose agents have no voice turns it off.
+  public var showPreferences: Bool = true
+  /// The voices the host's speech provider has; none disables the voice row.
+  public var voices: [AgentVoice] = []
+  /// Plays a voice preview with the host's speech provider: the text and the preferences to say it with.
+  public var onPreviewVoice: ((String, AgentPreferences) -> Void)? = none
+  /// Rows of the host's own after the description, in the details card: `AgentCreatorField`s.
+  public var rows: (() -> View)? = none
+  /// Cards of the host's own below the details card: `AgentCreatorSection`s.
+  public var sections: (() -> View)? = none
+
+  @State private var history: AgentLookHistory = lookHistory(agent.id, agent.avatar)
+
+  /// The history as the agent is now: a new one for another agent or a look the host replaced.
+  func current() -> AgentLookHistory { lookSeen(history, agentId: agent.id, look: agent.avatar) }
+
+  func write(_ next: AgentLookHistory) {
+    history = next
+    agent = agentWith(agent, avatar: next.current)
+  }
+
+  func editLook(_ look: AgentLook) {
+    guard let next = lookEdited(current(), look) else { return }
+    write(next)
+  }
+
+  func undo() {
+    guard let next = lookUndone(current()) else { return }
+    write(next)
+  }
+
+  func redo() {
+    guard let next = lookRedone(current()) else { return }
+    write(next)
+  }
+
+  public var body: some View {
+    let now = current()
+    let look = agent.avatar
+    let parts = agentParts(look)
+    let paint = agentLookPaint(look, color: agent.color)
+    let shown = agent.name.isEmpty ? AgentCreatorText.newAgent() : agent.name
+    ScrollView {
+      EditorKeys(onUndo: { undo() }, onRedo: { redo() }) {
+      VStack(alignment: .leading, spacing: .lg) {
+        ZStack {
+          ZStack {
+            ShapeArc(paint: paint, value: editorShape(parts.shape), rtl: readsRightToLeft(), onSelect: { id in editLook(withPart(look, shape: id)) })
+          }
+          .alignment(.bottom)
+          .frame(width: .full, height: AGENT_CREATOR_STAGE_HEIGHT)
+          EyeOrbit(look: look, paint: paint, value: parts.eyes, onSelect: { id in editLook(withPart(look, eyes: id)) })
+            .padding(.top, AGENT_CREATOR_ORBIT_TOP)
+            .id(agent.id)
+          AgentAvatar(
+            {
+              preset: parts.preset,
+              shape: parts.shape,
+              eyes: parts.eyes,
+              eyewear: parts.eyewear,
+              accessory: parts.accessory,
+              eyeSpacing: parts.eyeSpacing,
+              bodyColor: paint,
+            },
+          )
+          .interactive()
+          .label(AgentCreatorText.livePreview(shown))
+          .frame(width: AGENT_CREATOR_AVATAR_SIDE, height: AGENT_CREATOR_AVATAR_SIDE)
+          .padding(.top, AGENT_CREATOR_AVATAR_TOP)
+        }
+        .alignment(.top)
+        .frame(width: .full, height: AGENT_CREATOR_STAGE_HEIGHT)
+        .clipped()
+        VStack(alignment: .center, spacing: .none) {
+          ColorRow(color: agent.color, onChange: { hex in agent = agentWith(agent, color: hex) })
+        }
+        .frame(width: .full)
+        .padding(.top, .xl)
+        CharacterControls(look: look, onChange: { next in editLook(next) })
+        AgentCreatorCard {
+          AgentCreatorField(label: AgentCreatorText.name(), divider: false) {
+            TextField(Binding(get: agent.name, set: { v in agent = agentWith(agent, name: v) }), AgentCreatorText.nameInput())
+              .size(.sm)
+              .maxLength(AGENT_NAME_LIMIT)
+              .placeholder("Michael Scott")
+              .frame(width: .full)
+          }
+          AgentCreatorField(label: AgentCreatorText.label()) {
+            TextField(Binding(get: agent.label, set: { v in agent = agentWith(agent, label: v) }), AgentCreatorText.labelInput())
+              .size(.sm)
+              .maxLength(AGENT_LABEL_LIMIT)
+              .placeholder(AgentCreatorText.labelPlaceholder())
+              .frame(width: .full)
+          }
+          AgentCreatorField(label: AgentCreatorText.description(), multiline: true) {
+            TextEditor(
+              Binding(get: agent.description, set: { v in agent = agentWith(agent, description: v) }),
+              AgentCreatorText.descriptionInput(),
+            )
+            .rows(2)
+            .maxLength(AGENT_DESCRIPTION_LIMIT)
+            .placeholder(AgentCreatorText.descriptionPlaceholder())
+            .frame(width: .full, height: AGENT_DESCRIPTION_HEIGHT)
+          }
+          if let own = rows { own() }
+        }
+        if let own = sections { own() }
+        if showPreferences {
+          AgentPreferencesPanel(
+            preferences: normalizedPreferences(agent.preferences),
+            voices: voices,
+            onPreviewVoice: onPreviewVoice,
+            onChange: { next in agent = agentWith(agent, preferences: next) },
+          )
+        }
+      }
+      .padding(.leading, .xs)
+      .padding(.trailing, .sm)
+      .padding(.bottom, .lg)
+      .frame(width: .full)
+      }
+    }
+    .label(AgentCreatorText.details())
+    .topToolbar(
+      TopToolbar(agent.name.isEmpty ? AgentCreatorText.newBot() : agent.name)
+        .titleAlign(.center)
+        .toolbarLeading(
+          ButtonGroup {
+            Button(Icon(.arrowGoBack)).iconOnly().label(AgentCreatorText.undo()).disabled(!canUndoLook(now)).onPress { undo() }
+            Button(Icon(.arrowGoForward)).iconOnly().label(AgentCreatorText.redo()).disabled(!canRedoLook(now)).onPress { redo() }
+          }
+          .label(AgentCreatorText.avatarHistory()),
+        )
+        .toolbar(
+          if let close = onClose {
+            Button(Icon(.close)).iconOnly().style(.outline).tint(.neutral).label(AgentCreatorText.closeEditor()).onPress { close() }
+          },
+        )
+        .navigationBarBackButtonHidden(),
+    )
+  }
+}

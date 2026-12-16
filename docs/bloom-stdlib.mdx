@@ -1296,6 +1296,26 @@ The preset a persisted name stands for, or none when no preset has it.
 
 A colour given as text (a merchant's brand colour from a server, a colour a person typed) as `.seed(…)` takes it: `#rrggbb` in lower case, from `#rrggbb`, `#rgb` or either without its `#` (surrounding spaces ignored). None for anything else, so a colour nobody checked never reaches the theme (`.seed` refuses a malformed one).  Page().colorPreset(.oxy).seed(seedColor(branding.primaryColor ?? ""))   // the brand's roles, Oxy's when it has none
 
+## AvatarPaint
+
+Bloom (avatars): the paint an agent avatar is drawn in, as `AgentAvatar` paints it on every platform. An agent's colour is its
+account's (`User.color`: a colour preset's key, `lagoon`, or a hex): its body is that colour's seed lifted to the avatar skin floor,
+L* 45, so a dark colour still reads as a face. An editor that lets a person choose the colour stores the lifted hex, so the stored
+colour is exactly the drawn one.
+
+```swift
+let body = avatarAccountPaint(agent.color) ?? "#fa70ab"   // "#00706d" for "lagoon"
+let stored = avatarSkinColor("#101010")                   // lifted: "#717171"
+```
+
+### `func avatarSkinColor(_ hex: String) -> String`
+
+`hex` (`#rrggbb`) as an avatar's skin: its own RGB unless it is darker than L* 45, which it is lifted to (keeping its hue and chroma). Anything that is not a `#rrggbb` comes back as it is.
+
+### `func avatarAccountPaint(_ color: String) -> String?`
+
+The body paint an account colour draws, `#rrggbb`: a colour preset's key paints its seed, a hex (`#rrggbb` or `#rgb`) itself, both lifted to the skin floor. None for a colour that names nothing (an unknown key, an empty string).
+
 ## Appearance
 
 Bloom (app): the appearance the person chose, light, dark or the system's, kept across launches.

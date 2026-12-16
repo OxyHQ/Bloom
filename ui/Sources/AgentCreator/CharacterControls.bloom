@@ -1,0 +1,56 @@
+// The agent editor's eyewear and accessory: two rows of a label in the 96 wide column and Bloom's small `Picker`, 8 apart, 12 in from
+// the editor's sides. The bodies, the eyes and the colour have their own pickers; there is no row to start from a ready-made preset.
+
+/// The eyewear and accessory rows.
+struct CharacterControls: View {
+  let look: AgentLook
+  let onChange: (AgentLook) -> Void
+
+  public var body: some View {
+    let parts = agentParts(look)
+    VStack(alignment: .leading, spacing: .sm) {
+      CharacterRow(
+        label: AgentCreatorText.eyewear(),
+        value: parts.eyewear,
+        choices: AGENT_LOOK_EYEWEAR,
+        onSelect: { id in onChange(withPart(look, eyewear: id)) },
+      )
+      CharacterRow(
+        label: AgentCreatorText.accessory(),
+        value: parts.accessory,
+        choices: [AgentLookChoice(id: "none", title: AgentCreatorText.off())] + AGENT_LOOK_ACCESSORIES,
+        onSelect: { id in onChange(withPart(look, accessory: id)) },
+      )
+    }
+    .padding(.horizontal, .md)
+    .frame(width: .full)
+  }
+}
+
+/// One part's row: its name and its picker.
+struct CharacterRow: View {
+  let label: String
+  let value: String
+  let choices: [AgentLookChoice]
+  let onSelect: (String) -> Void
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .md) {
+      Text(label)
+        .font("body")
+        .foreground(.foreground)
+        .frame(width: AGENT_CREATOR_LABEL_WIDTH)
+      Picker(Binding(get: value, set: { id in onSelect(id) })) {
+        for choice in choices {
+          Option(choice.id, choice.title)
+        }
+      }
+      .size(.sm)
+      .label(label)
+      .placeholder(label)
+      .frame(width: .full)
+      .grow()
+    }
+    .frame(width: .full)
+  }
+}

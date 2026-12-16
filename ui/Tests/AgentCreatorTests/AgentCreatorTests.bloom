@@ -1,0 +1,136 @@
+import AgentCreator
+
+test("a preset's parts fill a look in, and an edit writes every part out keeping the preset") {
+  let felipe = AgentLook(preset: "blue_beret")
+  let parts = agentParts(felipe)
+  #expect(parts.shape == "six_lobed_flower")
+  #expect(parts.eyes == "oval")
+  #expect(parts.accessory == "felipe_beret")
+  let hearted = withPart(felipe, shape: "bot_heart")
+  #expect(hearted.preset == "blue_beret")
+  #expect(hearted.shape == "bot_heart")
+  #expect(hearted.eyes == "oval")
+  #expect(hearted.accessory == "felipe_beret")
+}
+
+test("a look without a preset falls back to the plain body, and the retired orb draws nothing") {
+  let parts = agentParts(AgentLook(shape: "star", accessory: "orb"))
+  #expect(parts.shape == "star")
+  #expect(parts.eyes == "oval")
+  #expect(parts.eyewear == "none")
+  #expect(parts.accessory == "none")
+}
+
+test("two spellings of one look compare equal") {
+  let written = AgentLook(preset: "gus", shape: "rounded_diamond", eyes: "oval", eyewear: "classic_sunglasses", accessory: "none")
+  #expect(agentLookKey(written) == agentLookKey(AgentLook(preset: "gus")))
+  #expect(agentLookKey(written) != agentLookKey(AgentLook(preset: "alfred")))
+}
+
+test("the editor offers 28 bodies, 12 eyes, 6 eyewears, 8 accessories and 9 swatches") {
+  #expect(AGENT_LOOK_SHAPES.count == 28)
+  #expect(AGENT_LOOK_EYES.count == 12)
+  #expect(AGENT_LOOK_EYEWEAR.count == 6)
+  #expect(AGENT_LOOK_ACCESSORIES.count == 8)
+  #expect(AGENT_LOOK_SWATCHES.count == 9)
+}
+
+test("a body that draws like another shares its choice") {
+  #expect(editorShape("todd") == "rounded_head_two_ears")
+  #expect(editorShape("circle") == "bot_blob")
+  #expect(editorShape("petal") == "bot_teardrop")
+  #expect(editorShape("star") == "star")
+}
+
+test("the history keeps looks, not paint, and forgets the redos on an edit") {
+  let start = lookHistory("a", AgentLook(preset: "gus"))
+  #expect(!canUndoLook(start))
+  #expect(lookEdited(start, AgentLook(preset: "gus", shape: "rounded_diamond")) == none)
+  let one = lookEdited(start, withPart(AgentLook(preset: "gus"), shape: "star"))!
+  let two = lookEdited(one, withPart(one.current, eyes: "dots"))!
+  #expect(canUndoLook(two))
+  let back = lookUndone(two)!
+  #expect(back.current.shape == "star")
+  #expect(back.current.eyes == "oval")
+  #expect(canRedoLook(back))
+  let forward = lookRedone(back)!
+  #expect(forward.current.eyes == "dots")
+  let branched = lookEdited(back, withPart(back.current, eyewear: "monocle"))!
+  #expect(!canRedoLook(branched))
+}
+
+test("the history holds at most 50 looks back") {
+  var history = lookHistory("a", AgentLook(shape: "star"))
+  for i in 0..<60 {
+    let shape = AGENT_LOOK_SHAPES[i % AGENT_LOOK_SHAPES.count].id
+    history = lookEdited(history, withPart(history.current, shape: shape, eyes: AGENT_LOOK_EYES[i % 12].id)) ?? history
+  }
+  #expect(history.past.count == AGENT_LOOK_HISTORY_LIMIT)
+}
+
+test("another agent or a look replaced from outside starts a new history; the editor's own write keeps it") {
+  let edited = lookEdited(lookHistory("a", AgentLook(preset: "gus")), AgentLook(shape: "star"))!
+  #expect(lookSeen(edited, agentId: "a", look: AgentLook(shape: "star")) == edited)
+  #expect(!canUndoLook(lookSeen(edited, agentId: "b", look: AgentLook(shape: "star"))))
+  #expect(!canUndoLook(lookSeen(edited, agentId: "a", look: AgentLook(preset: "alfred"))))
+}
+
+test("hex and hsv go round") {
+  let hsv = hexToHsv("#ff8066")!
+  #expect(hsvToHex(hsv) == "#ff8066")
+  #expect(hexToHsv("#00ff00")!.h == 120.0)
+  #expect(hexToHsv("nothing") == none)
+  #expect(hsvToHex(Hsv(h: 0.0, s: 0.0, v: 1.0)) == "#ffffff")
+}
+
+test("the agent's colour paints the avatar lifted to the skin floor, else its preset's, else the first swatch") {
+  #expect(agentLookPaint(AgentLook(preset: "gus"), color: "#ff8066") == "#ff8066")
+  #expect(agentLookPaint(AgentLook(preset: "gus"), color: "") == "#ffd838")
+  #expect(agentLookPaint(AgentLook(shape: "star"), color: "not a colour") == "#fa70ab")
+  #expect(avatarSkinColor("#101010") != "#101010")
+  #expect(avatarSkinColor("#ffcc38") == "#ffcc38")
+}
+
+test("a named swatch is chosen by the colour it draws") {
+  #expect(agentSwatch(color: "#fa70ab") == "pink")
+  #expect(agentSwatch(color: "#123456") == none)
+}
+
+test("the orbit puts the first eyes at the top and sweeps the short way") {
+  let top = eyeChipOffset(0, count: 12, turn: 0.0)
+  #expect(abs(top.x) < 0.0001)
+  #expect(abs(top.y + EYE_ORBIT_RADIUS) < 0.0001)
+  let quarter = eyeChipOffset(3, count: 12, turn: 0.0)
+  #expect(abs(quarter.x - EYE_ORBIT_RADIUS) < 0.0001)
+  #expect(orbitSweep(from: 170.0, to: -170.0) == 20.0)
+  #expect(orbitSweep(from: -170.0, to: 170.0) == -20.0)
+}
+
+test("the wheel goes round the short way and draws the middle slot at its foot") {
+  #expect(wrapSlot(-1, 28) == 27)
+  #expect(wrapSlot(29, 28) == 1)
+  #expect(nearestSlot(27, current: 0, count: 28) == -1)
+  #expect(nearestSlot(2, current: 27, count: 28) == 30)
+  let middle = shapeSlotOffset(4, position: 4.0, sign: 1.0)
+  #expect(middle.x == 0.0)
+  #expect(middle.y == 69.0)
+}
+
+test("preferences hold only what the editor offers") {
+  let odd = normalizedPreferences(AgentPreferences(voice: "v", speed: 3.0, language: "xx", notifications: false))
+  #expect(odd.speed == 1.0)
+  #expect(odd.language == "auto")
+  #expect(!odd.notifications)
+  #expect(normalizedPreferences(none) == AgentPreferences())
+  #expect(speedText(0.75) == "0.75")
+  #expect(speedText(1.0) == "1")
+}
+
+test("the voice picker offers off, the system's, the host's voices in the language and the saved one") {
+  let voices = [AgentVoice(id: "1", name: "Alice", language: "en-US"), AgentVoice(id: "2", name: "Jorge", language: "es-ES")]
+  let english = voiceChoices(AgentPreferences(voice: "alice", speed: 1.0, language: "en", notifications: true), voices)
+  #expect(english.map { c in c.id } == ["off", "system", "1"])
+  #expect(voiceKey(AgentPreferences(), voices) == "1")
+  let saved = voiceChoices(AgentPreferences(voice: "gone", speed: 1.0, language: "auto", notifications: true), voices)
+  #expect(saved.last?.id == "gone")
+}

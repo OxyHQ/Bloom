@@ -227,6 +227,8 @@ export { HoverCard } from './hover-card';
 export { UserHoverCard } from './user-hover-card';
 export { SubscriptionPlans } from './subscription-plans';
 export { AgentAvatarSelection } from './agent-avatar-selection';
+// The paint an agent avatar is drawn in (`AvatarPaint.bloom`'s, through the standard library's `avatar-paint.ts`).
+export { avatarAccountPaint, avatarSkinColor } from './agent-avatar-bav';
 export { ImageMessage, MessageBubble, TypingBubble } from './chat';
 export { InlineMarkdown, Markdown } from './markdown';
 export { m$floatingContentAnchor, VirtualList } from './list';
