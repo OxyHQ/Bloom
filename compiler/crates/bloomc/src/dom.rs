@@ -71,16 +71,8 @@ if (preset) {
   if (solve.APP_COLOR_NAMES.includes(preset)) baked = JSON.stringify(solve.recipePalette({ preset }));
 }
 const NO_REACT_MODULE = /*NO_REACT_MODULE*/;
-const result = await Bun.build({
-  entrypoints: ['entry.ts'],
-  outdir: dist,
-  target: 'browser',
-  format: 'esm',
-  splitting: true,
-  metafile: true,
-  minify: !dev,
-  define: { __DEV__: String(dev), 'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production') },
-  plugins: [
+const define = { __DEV__: String(dev), 'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production') };
+const plugins = [
     {
       name: 'bloom-dom-runtime',
       setup(build) {
@@ -127,6 +119,55 @@ const result = await Bun.build({
         build.onResolve({ filter: /^(react(-dom|-native)?(\/.*)?|@oxy\.so\/bloom-language)$/ }, (args) => ({ path: args.path, namespace: 'no-react' }));
         build.onLoad({ filter: /.*/, namespace: 'no-react' }, () => ({
           contents: NO_REACT_MODULE,
+          loader: 'js',
+        }));
+      },
+    },
+];
+// The modules that run in a worker (`@worker extern module "<path>"`, which a compiled module imports as `bloom-worker:<path>`),
+// each bundled first on its own as `worker-<hash>.js` (its worker script: the module served by the runtime's `serveWorkerModule`),
+// so the page's chunk that calls it names that file. Bun's bundler does not follow `new Worker(new URL(…))`, and cannot build
+// inside a build.
+const { dirname } = await import('node:path');
+const WORKER = /*WORKER_PREFIX*/;
+const workers = new Map();
+for await (const file of new Bun.Glob('**/*.bloom.ts').scan({ cwd: import.meta.dir, dot: true })) {
+  if (file.includes('node_modules/')) continue;
+  const code = await Bun.file(`${import.meta.dir}/${file}`).text();
+  if (!code.includes(WORKER)) continue;
+  for (const [, spec] of code.matchAll(new RegExp(`["']${WORKER}([^"']+)["']`, 'g'))) {
+    const module = Bun.resolveSync(spec, dirname(`${import.meta.dir}/${file}`));
+    if (workers.has(module)) continue;
+    const entry = `${import.meta.dir}/.bloom/workers/${Bun.hash(module).toString(36)}.ts`;
+    await Bun.write(entry, `// The worker of ${module}.\nimport * as module from ${JSON.stringify(module)};\nimport { serveWorkerModule } from '@oxy.so/bloom-language/dom/worker';\nserveWorkerModule(module);\n`);
+    const built = await Bun.build({ entrypoints: [entry], outdir: dist, target: 'browser', format: 'esm', naming: 'worker-[hash].[ext]', minify: !dev, define, plugins });
+    if (!built.success) {
+      for (const log of built.logs) console.error(log);
+      process.exit(1);
+    }
+    workers.set(module, built.outputs[0].path.split('/').pop());
+  }
+}
+const result = await Bun.build({
+  entrypoints: ['entry.ts'],
+  outdir: dist,
+  target: 'browser',
+  format: 'esm',
+  splitting: true,
+  metafile: true,
+  minify: !dev,
+  define,
+  plugins: [
+    ...plugins,
+    {
+      // `bloom-worker:<path>`: `call`, the page's side of the module's worker, at its bundled script.
+      name: 'bloom-worker',
+      setup(build) {
+        const at = (args) => ({ path: Bun.resolveSync(args.path.replace(WORKER, ''), dirname(args.importer)), namespace: 'bloom-worker' });
+        build.onResolve({ filter: new RegExp(`^${WORKER}`) }, at);
+        build.onResolve({ filter: /.*/, namespace: 'bloom-worker' }, at);
+        build.onLoad({ filter: /.*/, namespace: 'bloom-worker' }, (args) => ({
+          contents: `import { workerModule } from '@oxy.so/bloom-language/dom/worker';\nexport const call = workerModule(new URL(${JSON.stringify(`./${workers.get(args.path)}`)}, import.meta.url).href);\n`,
           loader: 'js',
         }));
       },
@@ -910,7 +951,8 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         .collect();
     let bundle = BUNDLE
         .replace("/*RUNTIME*/", &format!("{{ {} }}", runtime.join(", ")))
-        .replace("/*NO_REACT_MODULE*/", &format!("{NO_REACT_MODULE:?}"));
+        .replace("/*NO_REACT_MODULE*/", &format!("{NO_REACT_MODULE:?}"))
+        .replace("/*WORKER_PREFIX*/", &format!("{:?}", bloom_lang::dom_runtime::WORKER_PREFIX));
     write(&out.join("bundle.ts"), &bundle)?;
     let mut bun = Command::new(std::env::var("BLOOM_BUN").unwrap_or_else(|_| "bun".into()));
     bun.current_dir(&out).arg("--no-install").arg("bundle.ts").arg(&dist);

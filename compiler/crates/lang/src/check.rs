@@ -5356,7 +5356,14 @@ impl<'o> Checker<'o> {
         // names are typed by the `extern native` block itself.
         let native_bridge = matches!(import.kind, ImportKind::Namespace(_))
             && import.source.strip_prefix("./Native").is_some_and(|rest| rest.ends_with("Bridge"));
-        if file.is_none() && !native_bridge && !crate::codable::is_synthetic(import.source_span) {
+        // So is a `@worker extern module`'s `bloom-worker:<path>`, which each web build makes: its one name, `call`, is typed by the
+        // block's functions.
+        let worker_module = import.source.starts_with(crate::dom_runtime::WORKER_PREFIX);
+        if file.is_none()
+            && !native_bridge
+            && !worker_module
+            && !crate::codable::is_synthetic(import.source_span)
+        {
             self.out.diagnostics.push(
                 Diagnostic::warning(
                     "B0602",

@@ -398,3 +398,104 @@ fn a_test_reads_the_strings_of_the_package_catalogs() {
     assert!(tested.status.success() && report.contains("1 pass"), "{report}");
     fs::remove_dir_all(&root).unwrap();
 }
+
+/// A `@worker extern module` runs in a worker of its own: in `bloom test` its functions answer from a Bun worker (not the test's
+/// thread), one worker keeps its state across calls, what it throws arrives as an error, and it opens a `SecretVault` there, the
+/// test's own (Bun has no IndexedDB, so the worker's records are the test's); `bloom
+/// build web` bundles it on its own as `worker-<hash>.js`, which the page's chunk names, and keeps it out of the page's chunks.
+#[test]
+fn a_worker_module_runs_in_its_own_worker_in_tests_and_in_the_build() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-worker-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let files: &[(&str, &str)] = &[
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Pool\",\n  platforms: [.web],\n  targets: [\n    .app(\"Pool\", dependencies: [\"PoolKit\"]),\n    .bindings(\"PoolWeb\", npm: \"pool-web@1.0.0\"),\n    .module(\"PoolKit\", dependencies: [\"PoolWeb\"]),\n    .tests(\"PoolTests\", dependencies: [\"PoolKit\", \"PoolWeb\"]),\n  ]\n)\n",
+        ),
+        (
+            "Bindings/PoolWeb/PoolWeb.bloom",
+            "@worker extern module \"./pool\" {\n  public func add(_ a: Int, _ b: Int) async throws -> Int\n  public func thread() async throws -> String\n  public func keep(_ text: String) async throws -> Bool\n  public func kept() async throws -> String\n  public func refuse(_ why: String) async throws -> Bool\n  public func sealed(_ value: [Int]) async throws -> [Int]\n}\n",
+        ),
+        (
+            "Bindings/PoolWeb/pool.ts",
+            "import { secretVaultGet, secretVaultPut } from '@oxy.so/bloom-language/dom/secret-vault';\n\
+             let held = '';\n\
+             export const POOL_MARK = 'pool-module-body';\n\
+             export async function add(a: number, b: number): Promise<number> { return a + b; }\n\
+             export async function thread(): Promise<string> { return (globalThis as { Bun?: { isMainThread: boolean } }).Bun?.isMainThread === false ? 'worker' : 'page'; }\n\
+             export async function keep(text: string): Promise<boolean> { held = text; return true; }\n\
+             export async function kept(): Promise<string> { return `${held}|${POOL_MARK}`; }\n\
+             export async function refuse(why: string): Promise<boolean> { throw new Error(`refused: ${why}`); }\n\
+             export async function sealed(value: number[]): Promise<number[]> {\n\
+             \x20 if ((await secretVaultPut('pool', 'key', value, 'thisDeviceOnly')) !== 0) return [];\n\
+             \x20 return (await secretVaultGet('pool', 'key')).slice(1);\n\
+             }\n",
+        ),
+        (
+            "Sources/PoolKit/PoolKit.bloom",
+            "import PoolWeb\n\npublic func sum(_ a: Int, _ b: Int) async throws -> Int { try await add(a, b) }\n",
+        ),
+        (
+            "Sources/Pool/App.bloom",
+            "import PoolKit\n\npublic struct App: View {\n  @State var total = 0\n  public var body: some View {\n    Text(\"\\(total)\")\n      .task {\n        total = (try? await sum(1, 2)) ?? 0\n      }\n  }\n}\n",
+        ),
+        (
+            "Tests/PoolTests/PoolTests.bloom",
+            "import PoolKit\nimport PoolWeb\n\n\
+             test(\"a worker module answers from its worker\") {\n\
+             \x20 #expect(try await sum(20, 22) == 42)\n\
+             \x20 #expect(try await thread() == \"worker\")\n\
+             \x20 #expect(try await keep(\"held\"))\n\
+             \x20 #expect(try await kept() == \"held|pool-module-body\")\n\
+             \x20 #expect(try await sealed([1, 2, 255]) == [1, 2, 255])\n\
+             \x20 var message = \"\"\n\
+             \x20 do {\n\
+             \x20   let _ = try await refuse(\"no\")\n\
+             \x20 } catch {\n\
+             \x20   message = error.localizedDescription\n\
+             \x20 }\n\
+             \x20 #expect(message.contains(\"refused: no\"))\n\
+             \x20 let vault = SecretVault(name: \"page\")\n\
+             \x20 try await vault.put([7, 8], for: \"k\")\n\
+             \x20 #expect(try await vault.get(\"k\") == [7, 8])\n\
+             \x20 #expect(try await SecretVault(name: \"pool\").get(\"key\") == [1, 2, 255])\n\
+             }\n",
+        ),
+    ];
+    for (file, text) in files {
+        let to = root.join(file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::write(&to, text).unwrap();
+    }
+    let tested = bloom(&root, &["test"]);
+    assert!(tested.status.success() && log(&tested).contains("1 pass"), "{}", log(&tested));
+    // `bloom-worker:./pool` is the build's to make, typed by the block: no warning that its declarations are missing.
+    assert!(!log(&tested).contains("B0602"), "{}", log(&tested));
+    let built = bloom(&root, &["build", "web", "--renderer", "dom"]);
+    assert!(built.status.success(), "{}", log(&built));
+    let dist = root.join(".bloom/dist/web");
+    let mut workers = Vec::new();
+    let mut page = String::new();
+    for entry in fs::read_dir(&dist).unwrap().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".js") {
+            continue;
+        }
+        let text = fs::read_to_string(entry.path()).unwrap();
+        if name.starts_with("worker-") {
+            workers.push((name, text));
+        } else {
+            page.push_str(&text);
+        }
+    }
+    assert_eq!(workers.len(), 1, "one worker script: {workers:?}");
+    let (name, script) = &workers[0];
+    assert!(script.contains("pool-module-body"), "the worker script holds the module: {script}");
+    assert!(page.contains(name.as_str()), "the page's chunk names {name}");
+    assert!(!page.contains("pool-module-body"), "the module stays out of the page's chunks");
+    fs::remove_dir_all(&root).unwrap();
+}

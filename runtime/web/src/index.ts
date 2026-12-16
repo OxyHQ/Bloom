@@ -269,3 +269,11 @@ export { provideCatalogLookup } from './bloom-words';
 export { KeyboardOverlay } from './keyboard-overlay';
 export { PowerSelector } from './power-selector';
 export { AiChatShell } from './chat-shell';
+// `SecretVault`'s web store, for the standard library's `secret-vault.ts`; a module in a worker imports `/dom/secret-vault` itself.
+export {
+  secretVaultDelete,
+  secretVaultGet,
+  secretVaultKeys,
+  secretVaultPut,
+  secretVaultWipe,
+} from './secret-vault';

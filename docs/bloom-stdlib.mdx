@@ -1420,7 +1420,9 @@ Every call is asynchronous (the platforms' key stores and disks are), and a valu
   (`navigator.storage.persist()`). Nothing goes to `localStorage` or `sessionStorage`. This stops export and reading the
   browser's files from disk; it does not stop a malicious script running in the same origin, which can call the vault as
   the app does, so keep secrets on an origin that runs only the app's own code. Without WebCrypto (a page served over plain
-  `http` other than `localhost`) every call throws `.unavailable`.
+  `http` other than `localhost`) every call throws `.unavailable`. A module that runs in a worker (`@worker extern module`)
+  opens the same vaults there (`@oxy.so/bloom-language/dom/secret-vault`), so a key it uses (a database's storage key) is only
+  ever in the worker's memory, never the page's.
 - **Android**: one AndroidKeyStore AES-256-GCM key per vault (its alias derived from the vault's name; StrongBox where the
   device has one, else the TEE), usable while the device is locked, so a push handler can open a value in the background, and
   with no user authentication. The sealed values live in the app's `noBackupFilesDir`, which Android never backs up or
