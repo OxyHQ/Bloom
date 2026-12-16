@@ -2375,6 +2375,13 @@ extension Glyph {
     name: "GlyphReportFill", paths: ["M12 17q.425 0 .7125-.2875T13 16q0-.425-.2875-.7125T12 15q-.425 0-.7125.2875T11 16q0 .425.2875.7125T12 17Zm-1-4h2v-6h-2v6ZM8.25 21L3 15.75v-7.5l5.25-5.25h7.5l5.25 5.25v7.5L15.75 21H8.25Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphReport`.
   public static var spamLine: Glyph { .spam }
+  /// `GlyphSparkle`.
+  public static let sparkle = Glyph(
+    name: "GlyphSparkle", paths: ["M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphSparkle`.
+  public static var sparkleFill: Glyph { .sparkle }
+  /// `GlyphSparkle`.
+  public static var sparkleLine: Glyph { .sparkle }
   /// `GlyphAutoAwesome`.
   public static let sparkling = Glyph(
     name: "GlyphAutoAwesome", paths: ["M19 9l-1.25-2.75L15 5l2.75-1.25L19 1l1.25 2.75L23 5l-2.75 1.25Zm0 14l-1.25-2.75L15 19l2.75-1.25L19 15l1.25 2.75L23 19l-2.75 1.25ZM9 20l-2.5-5.5L1 12l5.5-2.5L9 4l2.5 5.5L17 12l-5.5 2.5Zm0-4.85L10 13l2.15-1L10 11L9 8.85L8 11l-2.15 1L8 13ZM9 12Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)

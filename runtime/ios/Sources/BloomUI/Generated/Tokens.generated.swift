@@ -173,28 +173,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .neutral }
   }
 
-  /// `agentThinkingStyle`: 4 token(s).
-  public enum AgentThinkingStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case wave = "wave"
-    case spin = "spin"
-    case stars = "stars"
-    case infinity = "infinity"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .wave }
-  }
-
-  /// `agentThinkingTone`: 4 token(s).
-  public enum AgentThinkingTone: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case subtle = "subtle"
-    case `default` = "default"
-    case primary = "primary"
-    case accent = "accent"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .subtle }
-  }
-
   /// `aiChatLineTone`: 2 token(s).
   public enum AiChatLineTone: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case primary = "primary"

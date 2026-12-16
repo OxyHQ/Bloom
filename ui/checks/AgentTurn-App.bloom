@@ -1,0 +1,30 @@
+import AgentTurn
+import Bloom
+
+/// agent-turn.mjs's page: an open plan (4 steps, the second running), a minimized one, and the thinking line.
+public struct App: View {
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .lg) {
+        AgentProgress(
+          steps: [
+            "Read project files",
+            "Update and install light mode tokens",
+            "Implement dark mode tokens",
+            "Run registry, lint and production build",
+          ],
+          completedCount: 1,
+          testID: "open",
+        )
+        AgentProgress(
+          steps: ["Plan", "Search", "Write"],
+          completedCount: 1,
+          defaultMinimized: true,
+          testID: "bar",
+        )
+        AgentThinking(label: "Shell · ls -la")
+      }
+      .padding(.all, .lg)
+    }
+  }
+}

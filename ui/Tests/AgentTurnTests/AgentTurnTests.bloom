@@ -1,0 +1,101 @@
+import AgentTurn
+
+test("the open card is 45 tall and 38 a step, never under the minimized bar") {
+  #expect(agentProgressExpandedHeight(4) == 197.0)
+  #expect(agentProgressExpandedHeight(1) == 83.0)
+  #expect(agentProgressExpandedHeight(0) >= AGENT_PROGRESS_MINIMIZED_HEIGHT)
+  #expect(AGENT_PROGRESS_WIDTH == 341.0)
+  #expect(AGENT_PROGRESS_ROW_HEIGHT + AGENT_PROGRESS_ROW_GAP == 38.0)
+}
+
+test("the steps before the count are done, the next is active, the rest wait") {
+  #expect(agentStepState(0, completed: 2, count: 4) == AgentStepState.complete)
+  #expect(agentStepState(1, completed: 2, count: 4) == AgentStepState.complete)
+  #expect(agentStepState(2, completed: 2, count: 4) == AgentStepState.active)
+  #expect(agentStepState(3, completed: 2, count: 4) == AgentStepState.pending)
+  #expect(agentStepState(3, completed: 4, count: 4) == AgentStepState.complete)
+  #expect(agentCompletedCount(9, count: 4) == 4)
+  #expect(agentCompletedCount(-1, count: 4) == 0)
+}
+
+test("the plan's ring runs piecewise per step and is full once every step is done") {
+  #expect(agentPlanShare(completed: 0, count: 4, stepShare: 0.0) == 0.0)
+  #expect(agentPlanShare(completed: 1, count: 4, stepShare: 0.5) == 0.375)
+  // A step that runs past its estimate holds the ring at the next step's share.
+  #expect(agentPlanShare(completed: 1, count: 4, stepShare: 3.0) == 0.5)
+  #expect(agentPlanShare(completed: 4, count: 4, stepShare: 0.0) == 1.0)
+  #expect(agentStepShare(elapsed: 1500.0, duration: 3000.0) == 0.5)
+  #expect(agentStepShare(elapsed: 4500.0, duration: 3000.0) == 1.0)
+}
+
+test("the steps start once the card has opened and its first row revealed") {
+  #expect(AGENT_PROGRESS_START_MS == 1100.0)
+  #expect(agentRowRevealDelay(0, reopening: false) == 650.0)
+  #expect(agentRowRevealDelay(2, reopening: false) == 970.0)
+  #expect(agentRowRevealDelay(2, reopening: true) == 70.0)
+}
+
+test("the header counts the steps left, then says they are all done") {
+  #expect(agentProgressStatus(remaining: 3, labels: AgentProgressLabels()) == "3 steps left")
+  #expect(agentProgressStatus(remaining: 1, labels: AgentProgressLabels()) == "1 step left")
+  #expect(agentProgressStatus(remaining: 0, labels: AgentProgressLabels()) == "All steps completed")
+  let labels = AgentProgressLabels(stepsLeft: { n in "Quedan \(n)" }, allCompleted: "Listo")
+  #expect(agentProgressStatus(remaining: 2, labels: labels) == "Quedan 2")
+  #expect(agentProgressStatus(remaining: 0, labels: labels) == "Listo")
+}
+
+test("the shimmer's highlight crosses the label once a sweep, ramping over its reach") {
+  // Half way through a sweep the highlight's centre is half a label width in: the label's middle.
+  #expect(shimmerStrength(0.5, phase: 0.5, ramp: 0.36) == 1.0)
+  #expect(shimmerStrength(0.5, phase: 0.25, ramp: 0.36) == 0.0)
+  #expect(abs(shimmerStrength(0.68, phase: 0.5, ramp: 0.36) - 0.5) < 0.000001)
+  // The tiles repeat every three widths: the one before and the one after are over the label as a sweep starts and ends.
+  #expect(shimmerStrength(0.5, phase: 0.0, ramp: 0.36) == 1.0)
+  #expect(shimmerStrength(0.5, phase: 1.0, ramp: 0.36) == 1.0)
+  #expect(shimmerStrengths(4, phase: 0.5, ramp: 0.6).count == 4)
+  #expect(shimmerTenths(0.04) == 0)
+  #expect(shimmerTenths(0.46) == 5)
+  #expect(shimmerTenths(1.4) == 10)
+}
+
+test("the dot grid rests on its seed and runs a comet with a floor") {
+  #expect(AGENT_THINKING_DOTS_SEED.count == 9)
+  let wave = agentThinkingDots(.wave, phase: 0.0)
+  #expect(wave.count == 9)
+  // The wave's front at the start of a lap is the top leading dot.
+  #expect(wave[0] == 1.0)
+  #expect(wave[7] == 0.12)
+  #expect(wave[8] > 0.12 && wave[8] < 0.2)
+  let spin = agentThinkingDots(.spin, phase: 0.0)
+  #expect(spin.count == 9)
+  // Every dot is at least the floor and at most whole.
+  for value in agentThinkingDots(.spin, phase: 0.375) { #expect(value >= 0.12 && value <= 1.0) }
+  #expect(nearestOpacityStep(0.12) == 0.1)
+  #expect(nearestOpacityStep(0.97) == 1.0)
+}
+
+test("the stars twinkle in turn over 70 % of a lap") {
+  #expect(AGENT_THINKING_STARS.count == 5)
+  #expect(agentThinkingStarDelay(0) == 0.0)
+  #expect(abs(agentThinkingStarDelay(1) - 196.0) < 0.000001)
+}
+
+test("the finished line says how long it thought, leaving a zero part out") {
+  #expect(agentThinkingText(label: none, thinking: true, durationMs: none) == "Thinking")
+  #expect(agentThinkingText(label: "Searching", thinking: true, durationMs: none) == "Searching")
+  #expect(agentThinkingText(label: none, thinking: false, durationMs: none) == "Reasoning")
+  #expect(
+    agentThinkingText(label: none, thinking: false, durationMs: 400.0) == "Thought for a moment",
+  )
+  #expect(
+    agentThinkingText(label: none, thinking: false, durationMs: 12000.0) == "Thought for 12 s",
+  )
+  #expect(
+    agentThinkingText(label: none, thinking: false, durationMs: 60000.0) == "Thought for 1 min",
+  )
+  #expect(
+    agentThinkingText(label: none, thinking: false, durationMs: 65400.0) == "Thought for 1 min 5 s",
+  )
+  #expect(agentThinkingElapsed(12345.0) == "12.3s")
+  #expect(agentThinkingElapsed(0.0) == "0.0s")
+}

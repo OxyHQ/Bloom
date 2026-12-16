@@ -1,0 +1,336 @@
+// AgentThinking: the "thinking" line an agent's turn shows while it works (over a chat's composer, in a run's card): a small indicator,
+// the status in words with a highlight crossing it, and the seconds it has been at it.
+//
+//     AgentThinking(label: "Searching the docs")                      // the dot grid's wave, the shimmer, the timer
+//     AgentThinking(thinking: false, durationMs: 12_000) { Text(reasoning) }   // "Thought for 12 s", the reasoning folded under it
+//
+//   row        a row, centred, 10 apart, a polite live region
+//   wave/spin  3×3 dots of 4, 2 apart, corner 2; an 80 ms ticker moves a comet (trail 0.3, floor 0.12), each dot easing its
+//              opacity over 220 ms
+//   stars      a 21 box, five 4-point sparkles (14 × their scale) twinkling (0 → 1 → 0.8 → 0) over 1.4 s, 0.196 s apart; in the light
+//              scheme the glyphs are three quarters of the tone
+//   label      body, medium; its shimmer one sweep every 2.6 s, from the tone at 55 % to the tone and back
+//   timer      caption 1, monospaced digits, the tertiary text, `0.0s`
+//
+// Under reduced motion the dots rest on their first frame, the stars rest at 0.7 and the label drops its shimmer. Given its reasoning,
+// the row is a disclosure: a button with a chevron, the reasoning folded under it behind a rule, open while it thinks and shut once it
+// is done, unless the person got there first.
+
+/// The indicator beside the label.
+public enum AgentThinkingVariant: Equatable {
+  /// 3×3 dots, a diagonal wavefront gliding from the top leading corner to the bottom trailing one.
+  case wave
+  /// 3×3 dots, a bright head orbiting the grid clockwise.
+  case spin
+  /// Five sparkles twinkling in and out on a stagger.
+  case stars
+}
+
+/// The colour of the indicator and the label.
+public enum AgentThinkingTone: Equatable {
+  /// The tertiary text.
+  case subtle
+  /// The secondary text.
+  case standard
+  /// The primary text.
+  case primary
+  /// The accent's text.
+  case accent
+}
+
+/// The tone a variant takes when none is given: the stars are subtle, the dots the secondary text.
+public func agentThinkingDefaultTone(_ variant: AgentThinkingVariant) -> AgentThinkingTone {
+  variant == .stars ? .subtle : .standard
+}
+
+/// The tone as the shimmer's highlight ink.
+func toneShimmer(_ tone: AgentThinkingTone) -> ShimmerInk {
+  switch tone {
+  case .subtle:
+    return .textTertiary
+  case .primary:
+    return .foreground
+  case .accent:
+    return .primaryText
+  default:
+    return .muted
+  }
+}
+
+/// The 3×3 dot grid of `wave` and `spin`.
+struct ThinkingDots: View {
+  let variant: AgentThinkingVariant
+  let ink: Color
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var phase: Double = -1.0
+
+  func run() async {
+    while true {
+      do { try await sleep(for: .milliseconds(Int(DOTS_TICK_MS))) } catch { return }
+      phase = phase < 0.0 ? DOTS_PHASE_STEP : (phase + DOTS_PHASE_STEP) -
+        floor(phase + DOTS_PHASE_STEP)
+    }
+  }
+
+  var body: some View {
+    let opacities = phase < 0.0 || reduceMotion ? AGENT_THINKING_DOTS_SEED : agentThinkingDots(
+      variant,
+      phase: phase,
+    )
+    VStack(alignment: .leading, spacing: "2xs") {
+      for row in 0..<AGENT_THINKING_DOTS {
+        HStack(alignment: .center, spacing: "2xs") {
+          for col in 0..<AGENT_THINKING_DOTS {
+            ZStack {}
+            .frame(width: DOT_SIZE, height: DOT_SIZE)
+            .background(ink)
+            .corner("2xs")
+            .opacity(opacityToken(opacities[row * AGENT_THINKING_DOTS + col]))
+            .animation(Animation.ease(duration: DOTS_FADE_MS), phase)
+            .id(col)
+          }
+        }
+        .id(row)
+      }
+    }
+    .shrink(.never)
+    .accessibilityHidden(true)
+    .testID("agent-thinking-dots")
+    .task(id: reduceMotion) { if !reduceMotion { await run() } }
+  }
+}
+
+/// A star's twinkle, scale and opacity: 0 → 1 over 40 % of a lap, → 0.8 (0.9) over 20 %, → 0 over 40 %, each segment ease-in-out.
+func starTwinkle(_ peak: Double, _ held: Double) -> [Keyframe] {
+  [
+    Keyframe.timingCurve(peak, 0.42, 0.0, 0.58, 1.0, duration: AGENT_THINKING_STAR_MS * 0.4),
+    Keyframe.timingCurve(held, 0.42, 0.0, 0.58, 1.0, duration: AGENT_THINKING_STAR_MS * 0.2),
+    Keyframe.timingCurve(0.0, 0.42, 0.0, 0.58, 1.0, duration: AGENT_THINKING_STAR_MS * 0.4),
+  ]
+}
+
+let STAR_SCALE = KeyframeTrack.scale(from: 0.0, starTwinkle(1.0, 0.8))
+let STAR_FADE = KeyframeTrack.opacity(from: 0.0, starTwinkle(1.0, 0.9))
+
+/// The five sparkles of `stars`: each plays its twinkle once a lap, after its own wait.
+struct ThinkingStars: View {
+  let ink: Color
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// The laps each star has started (0: not yet).
+  @State private var laps: [Int] = [0, 0, 0, 0, 0]
+  @State private var elapsed: Double = 0.0
+
+  func run() async {
+    while true {
+      do { try await sleep(for: .milliseconds(Int(TICK_MS))) } catch { return }
+      let now = elapsed + TICK_MS
+      elapsed = now
+      var next = laps
+      for index in 0..<AGENT_THINKING_STARS.count {
+        let since = now - agentThinkingStarDelay(index)
+        next[index] = since < 0.0 ? 0 : Int(since / AGENT_THINKING_STAR_MS) + 1
+      }
+      if next != laps { laps = next }
+    }
+  }
+
+  var body: some View {
+    ZStack {
+      for (index, star) in AGENT_THINKING_STARS.enumerated() {
+        Icon(.sparkle)
+        .frame(width: STAR_SIZE * star.scale, height: STAR_SIZE * star.scale)
+        .foreground(ink)
+        .opacity(reduceMotion ? "70" : "transparent")
+        .keyframes(STAR_SCALE, reduceMotion ? 0 : laps[index])
+        .keyframes(STAR_FADE, reduceMotion ? 0 : laps[index])
+        .layerAlignment(x: star.x, y: star.y)
+        .id(index)
+      }
+    }
+    .frame(width: STAR_BOX, height: STAR_BOX)
+    .shrink(.never)
+    .accessibilityHidden(true)
+    .testID("agent-thinking-stars")
+    .task(id: reduceMotion) { if !reduceMotion { await run() } }
+  }
+}
+
+/// The seconds since it appeared, to a tenth, every tenth.
+struct ThinkingTimer: View {
+  @State private var started: Double = Date.now.millisecondsSince1970
+  @State private var elapsed: Double = 0.0
+
+  func run() async {
+    while true {
+      do { try await sleep(for: .milliseconds(100)) } catch { return }
+      elapsed = Date.now.millisecondsSince1970 - started
+    }
+  }
+
+  var body: some View {
+    Text(agentThinkingElapsed(elapsed))
+    .font("caption-1")
+    .font("mono")
+    .monospacedDigit()
+    .foreground(.textTertiary)
+    .lines(1)
+    .testID("agent-thinking-timer")
+    .task { await run() }
+  }
+}
+
+/// The indicator, the label and the timer; once done, only the label ("Thought for 12 s").
+struct ThinkingRow: View {
+  let variant: AgentThinkingVariant
+  let tone: AgentThinkingTone
+  let text: String
+  let shimmer: Bool
+  let showTimer: Bool
+  let thinking: Bool
+  /// The row is the status itself, unless it sits inside the disclosure's button.
+  let statusRole: Bool
+  var body: some View {
+    let ink: Color = tone == .subtle ? .textTertiary : tone == .primary ? .foreground : tone ==
+      .accent ? .primaryText : .muted
+    // The tone at 55 %, the shimmer's resting ink.
+    let soft: Color = tone == .subtle ? "textTertiary/55" : tone ==
+      .primary ? "foreground/55" : tone == .accent ? "primaryText/55" : "muted/55"
+    // The stars at three quarters of the tone, where they read heavier than the dot grids (the original's light scheme; a view
+    // cannot tell the scheme, so the dark one softens them too).
+    let stars: Color = tone == .subtle ? "textTertiary/75" : tone ==
+      .primary ? "foreground/75" : tone == .accent ? "primaryText/75" : "muted/75"
+    if !thinking {
+      Text(text).font(.body).weight(.medium).foreground(ink).lines(1)
+    } else {
+      HStack(alignment: .center, spacing: .smPlus) {
+        if variant == .stars {
+          ThinkingStars(ink: stars)
+        } else {
+          ThinkingDots(variant: variant, ink: ink)
+        }
+        if shimmer {
+          ShimmerLabel(
+            text: text,
+            base: soft,
+            highlight: toneShimmer(tone),
+            period: AGENT_THINKING_SHIMMER_MS,
+            ramp: THINKING_SHIMMER_RAMP,
+          )
+          .shrink(.normal)
+        } else {
+          Text(text).font(.body).weight(.medium).foreground(ink).lines(1).shrink(.normal)
+        }
+        if showTimer { ThinkingTimer() }
+      }
+      .liveRegion(statusRole ? .polite : .none)
+    }
+  }
+}
+
+/// An agent at work: its indicator, what it is doing in words, and how long it has been at it; or, once `thinking` is false, how
+/// long it thought. Given `reasoning`, the row is a button that opens the reasoning under it.
+public struct AgentThinking: View {
+  /// The status in words ("Searching the docs"); "Thinking" by default, and once done "Thought for 12 s".
+  public var label: String? = none
+  public var variant: AgentThinkingVariant = .wave
+  /// The indicator's and the label's colour; the variant's own by default.
+  public var tone: AgentThinkingTone? = none
+  /// A highlight crossing the label while it works.
+  public var shimmer: Bool = true
+  /// The seconds since it appeared, after the label (by default only without reasoning: a button's name would change every tenth).
+  public var showTimer: Bool? = none
+  /// Still at work. `false` is the finished line: no indicator, shimmer or timer.
+  public var thinking: Bool = true
+  /// How long it reasoned, in milliseconds, for the finished line.
+  public var durationMs: Double? = none
+  /// The model's reasoning as text, folded under the row in the secondary text: it turns the row into a disclosure. A string
+  /// that grows token by token is fine.
+  public var reasoningText: String? = none
+  /// The model's reasoning as views of the caller's (styled by it), in place of `reasoningText`.
+  public var reasoning: (() -> View)? = none
+  /// Told when the reasoning opens or shuts, by the person or by `thinking` changing.
+  public var onOpenChange: ((Bool) -> Void)? = none
+
+  @State private var open: Bool? = none
+  @State private var userToggled: Bool = false
+
+  func isOpen() -> Bool { open ?? thinking }
+
+  func toggle() {
+    userToggled = true
+    let next = !isOpen()
+    open = next
+    onOpenChange?.(next)
+  }
+
+  /// Opening follows `thinking` (open while it reasons, shut once it is done) until the person takes over: a press settles it for
+  /// the rest of that run, and the next run starts open.
+  func follow(_ now: Bool) {
+    let settled = now ? false : userToggled
+    userToggled = settled
+    if !settled {
+      open = now
+      onOpenChange?.(now)
+    }
+  }
+
+  public var body: some View {
+    let resolvedTone = tone ?? agentThinkingDefaultTone(variant)
+    let text = agentThinkingText(label: label, thinking: thinking, durationMs: durationMs)
+    let expanded = isOpen()
+    if reasoning != none || reasoningText != none {
+      VStack(alignment: .leading, spacing: .none) {
+        // A plain card: the row's one press target and its states, with no surface of its own. Its corner is 4: the original's 6
+        // falls between two rungs of the card scale.
+        Card {
+          HStack(alignment: .center, spacing: .xsPlus) {
+            ThinkingRow(
+              variant: variant,
+              tone: resolvedTone,
+              text: text,
+              shimmer: shimmer,
+              showTimer: showTimer ?? false,
+              thinking: thinking,
+              statusRole: false,
+            )
+            Icon(.arrowDownS).size(.sm).foreground(.textTertiary).rotation(expanded ? .half : .none)
+          }
+        }
+        .style(.plain)
+        .radius(.xs)
+        .alignSelf(.start)
+        .label(text)
+        .accessibilityState(expanded: expanded)
+        .onPress { toggle() }
+        Collapsible(expanded) {
+          VStack(alignment: .leading, spacing: .none) {
+            VStack(alignment: .leading, spacing: .none) {
+              if let content = reasoning {
+                content()
+              } else {
+                Text(reasoningText ?? "").font("body-2").foreground(.muted)
+              }
+            }
+            .padding(.leading, .md)
+            .padding(.vertical, .xs)
+            .border(.border, .thick, .leading)
+            .frame(width: .full)
+          }
+          .padding(.leading, .md)
+        }
+      }
+      .frame(width: .full)
+      .onChange(of: thinking) { _, now in follow(now) }
+    } else {
+      ThinkingRow(
+        variant: variant,
+        tone: resolvedTone,
+        text: text,
+        shimmer: shimmer,
+        showTimer: showTimer ?? true,
+        thinking: thinking,
+        statusRole: true,
+      )
+    }
+  }
+}

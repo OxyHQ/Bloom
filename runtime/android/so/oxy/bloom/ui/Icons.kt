@@ -1838,6 +1838,12 @@ object Icons {
   val spamFill = IconData(listOf("M12 17q.425 0 .7125-.2875T13 16q0-.425-.2875-.7125T12 15q-.425 0-.7125.2875T11 16q0 .425.2875.7125T12 17Zm-1-4h2v-6h-2v6ZM8.25 21L3 15.75v-7.5l5.25-5.25h7.5l5.25 5.25v7.5L15.75 21H8.25Z"), 24f, 24f, null)
   /** `.spamLine`: GlyphReport. */
   val spamLine = spam
+  /** `.sparkle`: GlyphSparkle. */
+  val sparkle = IconData(listOf("M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"), 24f, 24f, null)
+  /** `.sparkleFill`: GlyphSparkle. */
+  val sparkleFill = sparkle
+  /** `.sparkleLine`: GlyphSparkle. */
+  val sparkleLine = sparkle
   /** `.sparkling`: GlyphAutoAwesome. */
   val sparkling = IconData(listOf("M19 9l-1.25-2.75L15 5l2.75-1.25L19 1l1.25 2.75L23 5l-2.75 1.25Zm0 14l-1.25-2.75L15 19l2.75-1.25L19 15l1.25 2.75L23 19l-2.75 1.25ZM9 20l-2.5-5.5L1 12l5.5-2.5L9 4l2.5 5.5L17 12l-5.5 2.5Zm0-4.85L10 13l2.15-1L10 11L9 8.85L8 11l-2.15 1L8 13ZM9 12Z"), 24f, 24f, null)
   /** `.sparkling2`: GlyphAutoAwesome. */
@@ -3156,6 +3162,8 @@ object Icons {
     "spaceBarLine" -> spaceBarLine to spaceBarFill
     "spam" -> spam to spamFill
     "spamLine" -> spamLine to spamFill
+    "sparkle" -> sparkle to sparkle
+    "sparkleLine" -> sparkleLine to sparkleLine
     "sparkling" -> sparkling to sparklingFill
     "sparkling2" -> sparkling2 to sparkling2Fill
     "sparkling2Line" -> sparkling2Line to sparkling2Fill

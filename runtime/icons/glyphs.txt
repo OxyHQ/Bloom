@@ -317,6 +317,7 @@ smartphone           oxy-meta:devicephonepano,material:smartphone
 snowflake            material:ac_unit
 spaceBar             material:space_bar
 spam                 material:report
+sparkle              oxy:sparkle
 sparkling            material:auto_awesome
 sparkling2           material:auto_awesome
 speaker              material:speaker

@@ -758,7 +758,6 @@
   "railLabels": ["value"],
   "railSelection": ["value"],
   "modesPresentation": ["value"],
-  "textVariant": ["value"],
   "blend": ["value"],
   "bloomOnly": ["value: Bool"],
   "round": ["value: Bool"],

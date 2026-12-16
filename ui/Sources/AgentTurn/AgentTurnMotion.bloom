@@ -1,0 +1,320 @@
+// AgentTurn's numbers and the pure functions its views draw from: the shimmer that crosses a working label, the dot grid that
+// waves while an agent thinks, the plan's progress, and the words both say. Every number is the original kit's.
+
+// ---- The plan's card (`AgentProgress`) ------------------------------------------------------------------------------
+
+/// The card's width (it never grows past its room).
+public let AGENT_PROGRESS_WIDTH = 341.0
+/// A step's row: 32 tall, 6 apart.
+public let AGENT_PROGRESS_ROW_HEIGHT = 32.0
+public let AGENT_PROGRESS_ROW_GAP = 6.0
+/// The minimized bar's height.
+public let AGENT_PROGRESS_MINIMIZED_HEIGHT = 44.0
+/// The plan's ring in the header, and its stroke.
+let PLAN_RING_SIZE = 16.0
+/// The step's own ring, 13 inside its 14 icon slot, and its stroke.
+let STEP_ICON_SIZE = 14.0
+let STEP_RING_SIZE = 13.0
+/// The pending and completed glyphs are 15, half a point over the slot on each side.
+let STEP_GLYPH_SIZE = 15.0
+/// The header's row, and the room between it and the steps.
+let HEADER_HEIGHT = 20.0
+let HEADER_TO_STEPS = 9.0
+/// A row's sides: 4 at rest, 9 and 13 while it is the active one.
+let ROW_INSET = 4.0
+let ROW_ACTIVE_LEADING = 9.0
+let ROW_ACTIVE_TRAILING = 13.0
+/// The card's outline and a row's pill border take a point of room inside them; every inset below is the original's less that point,
+/// so what is inside sits where it did.
+let LINE = 1.0
+/// The expanded card's padding: 12 over the header (8 and its 4), 10 at the sides and the foot.
+let CARD_TOP = 12.0 - LINE
+let CARD_SIDE = 10.0 - LINE
+/// The minimized bar's padding: 6 over and under, 10 at the sides; its step area's 6 over and under.
+let BAR_VERTICAL = 6.0
+let BAR_PADDING = 6.0 - LINE
+/// The minimize and expand glyphs' box.
+let CONTROL_GLYPH = 20.0
+let CONTROL_SQUARE = 18.0
+let MINIMIZE_BAR_WIDTH = 12.0
+let MINIMIZE_BAR_HEIGHT = 2.0
+
+/// How long each step runs when the card keeps its own clock, and how long the finished card holds before `onFinished`.
+public let AGENT_PROGRESS_STEP_MS = 3000.0
+public let AGENT_PROGRESS_COMPLETION_MS = 1000.0
+/// The card grows open (650), then its rows reveal (450 each, 160 apart); the steps start once the first has revealed.
+let MODULE_EXPAND_MS = 650.0
+let STEP_REVEAL_MS = 450.0
+let STEP_REVEAL_STAGGER_MS = 160.0
+let MODULE_MINIMIZE_MS = 420.0
+let MODULE_REOPEN_MS = 240.0
+let STEP_REOPEN_STAGGER_MS = 35.0
+public let AGENT_PROGRESS_START_MS = MODULE_EXPAND_MS + STEP_REVEAL_MS
+/// The card's clock: a tick every 50 ms (the rings and the shimmer follow it).
+let TICK_MS = 50.0
+
+/// The expanded card's height for `steps` steps: 45 + 38 a step, never under the minimized bar.
+public func agentProgressExpandedHeight(_ steps: Int) -> Double {
+  max(
+    AGENT_PROGRESS_MINIMIZED_HEIGHT,
+    45.0 + Double(steps) * (AGENT_PROGRESS_ROW_HEIGHT + AGENT_PROGRESS_ROW_GAP),
+  )
+}
+
+/// Where a step stands with `completed` of `count` done.
+public enum AgentStepState: Equatable {
+  case pending
+  case active
+  case complete
+}
+
+/// The state of step `index` with `completed` of `count` done: the ones before are complete, the next is active, the rest pending.
+public func agentStepState(_ index: Int, completed: Int, count: Int) -> AgentStepState {
+  if index < completed { return .complete }
+  if index == completed && completed < count { return .active }
+  return .pending
+}
+
+/// `completed` held inside `0...count`.
+public func agentCompletedCount(_ completed: Int, count: Int) -> Int {
+  max(0, min(count, completed))
+}
+
+/// The share of the active step done after `elapsed` of `duration` milliseconds, 0 to 1 (0 with no duration).
+public func agentStepShare(elapsed: Double, duration: Double) -> Double {
+  if duration <= 0.0 { return 1.0 }
+  return max(0.0, min(1.0, elapsed / duration))
+}
+
+/// The plan's ring: piecewise per step, from `completed / count` to the next step's share over the active step's time, and full
+/// once every step is done. It stays honest when the caller reports progress: a step that lands early jumps it ahead, one that
+/// runs long holds it at the next step.
+public func agentPlanShare(completed: Int, count: Int, stepShare: Double) -> Double {
+  if count <= 0 { return 0.0 }
+  if completed >= count { return 1.0 }
+  return (Double(completed) + max(0.0, min(1.0, stepShare))) / Double(count)
+}
+
+/// When row `index` reveals, in milliseconds: after the card grows open and 160 apart, or 35 apart when it reopens.
+public func agentRowRevealDelay(_ index: Int, reopening: Bool) -> Double {
+  reopening ? STEP_REOPEN_STAGGER_MS * Double(index) : MODULE_EXPAND_MS +
+    STEP_REVEAL_STAGGER_MS * Double(index)
+}
+
+/// The header's words: "N steps left" while steps remain, "All steps completed" once none do.
+public func agentProgressStatus(remaining: Int, labels: AgentProgressLabels) -> String {
+  if remaining <= 0 {
+    return labels.allCompleted ??
+      String(localized: "agentProgress.allCompleted", defaultValue: "All steps completed")
+  }
+  if let stepsLeft = labels.stepsLeft { return stepsLeft(remaining) }
+  return String(
+    localized: "agentProgress.stepsLeft",
+    count: Double(remaining),
+    defaultValue: remaining == 1 ? "{count} step left" : "{count} steps left",
+  )
+}
+
+// ---- The shimmer --------------------------------------------------------------------------------------------------
+
+/// A working step's shimmer: one sweep every 3.4 s, its highlight ±36 % of the label wide.
+public let AGENT_PROGRESS_SHIMMER_MS = 3400.0
+let PROGRESS_SHIMMER_RAMP = 0.36
+/// The thinking label's shimmer: one sweep every 2.6 s, its highlight ±60 % of the label wide.
+public let AGENT_THINKING_SHIMMER_MS = 2600.0
+let THINKING_SHIMMER_RAMP = 0.6
+
+/// The highlight's strength (0 to 1) at `x` (0 to 1 across the label) at `phase` (0 to 1 of a sweep), with a highlight `ramp` label
+/// widths to each side. The gradient's geometry, its tiles included: a tile three label widths wide whose centre (the highlight)
+/// travels from -2.5 to 3.5 widths over a sweep.
+public func shimmerStrength(_ x: Double, phase: Double, ramp: Double) -> Double {
+  let center = -2.5 + 6.0 * phase
+  var distance = 1000.0
+  for k in -2...2 { distance = min(distance, abs(x - (center + 3.0 * Double(k)))) }
+  return max(0.0, 1.0 - distance / ramp)
+}
+
+/// The strengths of `count` glyphs, each sampled at its centre (glyphs of even width: the highlight is wide enough that the
+/// approximation does not show).
+public func shimmerStrengths(_ count: Int, phase: Double, ramp: Double) -> [Double] {
+  var out: [Double] = []
+  for index in 0..<max(0, count) {
+    out.append(shimmerStrength((Double(index) + 0.5) / Double(count), phase: phase, ramp: ramp))
+  }
+  return out
+}
+
+/// `strength` (0 to 1) in tenths, 0 to 10: the steps a highlight is drawn at.
+public func shimmerTenths(_ strength: Double) -> Int {
+  Int((max(0.0, min(1.0, strength)) * 10.0).rounded())
+}
+
+/// The opacity steps a dot is drawn at, from none to whole.
+let OPACITY_STEPS: [Double] = [
+  0.0,
+  0.05,
+  0.1,
+  0.14,
+  0.2,
+  0.25,
+  0.3,
+  0.4,
+  0.45,
+  0.5,
+  0.55,
+  0.6,
+  0.7,
+  0.75,
+  0.8,
+  0.85,
+  0.9,
+  1.0,
+]
+
+/// The opacity step nearest `value` (0 to 1).
+public func nearestOpacityStep(_ value: Double) -> Double {
+  var best = 0.0
+  for step in OPACITY_STEPS { if abs(step - value) < abs(best - value) { best = step } }
+  return best
+}
+
+/// `value` as Bloom's opacity token of the nearest step.
+func opacityToken(_ value: Double) -> Opacity {
+  let step = nearestOpacityStep(value)
+  if step <= 0.0 { return "transparent" }
+  if step <= 0.05 { return "5" }
+  if step <= 0.1 { return "10" }
+  if step <= 0.14 { return "14" }
+  if step <= 0.2 { return "20" }
+  if step <= 0.25 { return "25" }
+  if step <= 0.3 { return "30" }
+  if step <= 0.4 { return "40" }
+  if step <= 0.45 { return "45" }
+  if step <= 0.5 { return "half" }
+  if step <= 0.55 { return "55" }
+  if step <= 0.6 { return "60" }
+  if step <= 0.7 { return "70" }
+  if step <= 0.75 { return "75" }
+  if step <= 0.8 { return "80" }
+  if step <= 0.85 { return "85" }
+  if step <= 0.9 { return "90" }
+  return "opaque"
+}
+
+// ---- The thinking indicator (`AgentThinking`) ----------------------------------------------------------------------
+
+/// The dot grid: 3×3 dots of 4, 2 apart; an 80 ms ticker moves a comet (its trail 0.3 of a lap, the floor 0.12) and each dot eases
+/// its opacity over 220 ms.
+public let AGENT_THINKING_DOTS = 3
+let DOT_SIZE = 4.0
+let DOTS_TICK_MS = 80.0
+let DOTS_FADE_MS = 220.0
+let DOTS_TRAIL = 0.3
+let DOTS_MIN_OPACITY = 0.12
+let DOTS_PHASE_STEP = 0.125
+
+/// The grid's first frame, and its rest under reduced motion.
+public let AGENT_THINKING_DOTS_SEED: [Double] = [0.55, 0.3, 0.15, 0.85, 0.55, 0.3, 1.0, 0.85, 0.55]
+
+/// How far along the pattern's travel a cell sits, 0 up to 1: the wave runs its diagonal (compressed below 1, so the wrap reads as
+/// the front leaving the grid and coming back), the spin its angle round the centre.
+func dotScalar(_ variant: AgentThinkingVariant, col: Int, row: Int) -> Double {
+  let last = Double(AGENT_THINKING_DOTS - 1)
+  if variant == .spin {
+    let center = last / 2.0
+    let angle = atan2(Double(row) - center, Double(col) - center) / (2.0 * Double.pi) + 1.0
+    return angle - floor(angle)
+  }
+  let grid = Double(AGENT_THINKING_DOTS)
+  return (Double(col + row) / (2.0 * last)) * (grid / (grid + 1.0))
+}
+
+/// The nine dots' opacities at `phase` (0 to 1 of a lap): a bright head at the front, its tail fading behind it.
+public func agentThinkingDots(_ variant: AgentThinkingVariant, phase: Double) -> [Double] {
+  var out: [Double] = []
+  for index in 0..<(AGENT_THINKING_DOTS * AGENT_THINKING_DOTS) {
+    let s = dotScalar(variant, col: index % AGENT_THINKING_DOTS, row: index / AGENT_THINKING_DOTS)
+    let behind = phase - s + 1.0 - floor(phase - s + 1.0)
+    let lit = pow(max(0.0, 1.0 - behind / DOTS_TRAIL), 1.5)
+    out.append(DOTS_MIN_OPACITY + (1.0 - DOTS_MIN_OPACITY) * lit)
+  }
+  return out
+}
+
+/// The stars: five 4-point sparkles in a 21 box (14 × their scale), each twinkling over 1.4 s, 0.196 s after the one before.
+let STAR_SIZE = 14.0
+let STAR_BOX = 21.0
+public let AGENT_THINKING_STAR_MS = 1400.0
+
+/// A star's centre in the box (0 to 1 each way) and its scale.
+public struct AgentThinkingStar: Equatable {
+  public let x: Double
+  public let y: Double
+  public let scale: Double
+}
+
+public let AGENT_THINKING_STARS: [AgentThinkingStar] = [
+  AgentThinkingStar(x: 0.5, y: 0.46, scale: 1.0),
+  AgentThinkingStar(x: 0.18, y: 0.22, scale: 0.55),
+  AgentThinkingStar(x: 0.82, y: 0.26, scale: 0.45),
+  AgentThinkingStar(x: 0.78, y: 0.76, scale: 0.55),
+  AgentThinkingStar(x: 0.22, y: 0.78, scale: 0.4),
+]
+
+/// How long star `index` waits before its first twinkle: 70 % of a lap shared among the five.
+public func agentThinkingStarDelay(_ index: Int) -> Double {
+  Double(index) * AGENT_THINKING_STAR_MS * 0.7 / Double(AGENT_THINKING_STARS.count)
+}
+
+/// The elapsed time beside the label: seconds to a tenth, `12.3s`.
+public func agentThinkingElapsed(_ milliseconds: Double) -> String {
+  let tenths = Int(max(0.0, milliseconds) / 100.0)
+  return "\(tenths / 10).\(tenths % 10)s"
+}
+
+/// `durationMs` as whole minutes and the seconds left over (rounded to the second).
+public func agentThinkingSplit(_ durationMs: Double) -> (minutes: Int, seconds: Int) {
+  let total = Int(max(0.0, durationMs / 1000.0).rounded())
+  return (minutes: total / 60, seconds: total % 60)
+}
+
+/// "1 min 5 s": a zero part is left out, so a whole minute reads "1 min".
+public func agentThinkingTime(minutes: Int, seconds: Int) -> String {
+  var parts: [String] = []
+  if minutes > 0 {
+    parts
+    .append(
+      String(
+        localized: "agentThinking.minutes",
+        args: ["n": "\(minutes)"],
+        defaultValue: "{n} min",
+      ),
+    )
+  }
+  if seconds > 0 || minutes == 0 {
+    parts
+    .append(
+      String(localized: "agentThinking.seconds", args: ["n": "\(seconds)"], defaultValue: "{n} s"),
+    )
+  }
+  return parts.joined(separator: " ")
+}
+
+/// The words of the row: `label` when given; "Thinking" while it works; once done "Thought for 12 s", "Thought for a moment" under
+/// half a second, or "Reasoning" with no duration.
+public func agentThinkingText(label: String?, thinking: Bool, durationMs: Double?) -> String {
+  if let label = label { return label }
+  if thinking { return String(localized: "agentThinking.thinking", defaultValue: "Thinking") }
+  guard let duration = durationMs else {
+    return String(localized: "agentThinking.reasoning", defaultValue: "Reasoning")
+  }
+  let split = agentThinkingSplit(duration)
+  if split.minutes == 0 && split.seconds == 0 {
+    return String(localized: "agentThinking.thoughtBriefly", defaultValue: "Thought for a moment")
+  }
+  return String(
+    localized: "agentThinking.thoughtFor",
+    args: ["time": agentThinkingTime(minutes: split.minutes, seconds: split.seconds)],
+    defaultValue: "Thought for {time}",
+  )
+}

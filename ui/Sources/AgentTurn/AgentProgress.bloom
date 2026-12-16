@@ -1,0 +1,506 @@
+// AgentProgress: the card that lists an agent's plan and ticks it off step by step.
+//
+//     AgentProgress(steps: plan.items.map { $0.text }, completedCount: plan.completed)
+//
+//   header      the plan's ring (16, stroke ~2.5), "N steps left" (body, medium, the secondary text), the minimize control (20)
+//   step rows   32 tall, 6 apart: pending (a dashed circle) → active (the step's own ring, the shimmering label, a pill border, its
+//               sides 9 and 13 instead of 4) → complete (a filled check, the label struck through)
+//   minimized   a 44 bar: the ring, "N steps left", the current step after an arrow; the pointer over it shows the expand glyph
+//
+// The card is 341 wide (never wider than its room), corner 16, a thin outline and no shadow; 45 + 38 a step tall open. Its padding
+// is 12 over the header, 10 at the sides and the foot; the steps sit 9 under the header.
+//
+// The card keeps a clock: the steps start once the card has opened and its first row revealed (1.1 s); the active step's ring fills
+// over `stepDuration` as an estimate, and the plan's ring runs piecewise from one step's share to the next. With `completedCount` the
+// caller advances the steps as its agent reports them (a step that lands early jumps the rings ahead); without it the card advances
+// them itself, one every `stepDuration`. `paused` freezes the clock. `onFinished` runs `completionDelay` after the last step.
+//
+// Motion (on `cubic-bezier(0.22, 1, 0.36, 1)`): the card fades in (350 ms) as it comes down 12 (500 ms); its rows reveal 160 ms
+// apart after it opens (450 ms each, 35 ms apart when it reopens), coming down 4 as they fade in; the header's words roll in over
+// 260 ms; a completed step's check turns in (340 ms) and the active row's sides ease (360 ms). Nothing moves under reduced motion.
+
+/// The module's fixed words; each one given wins over the locale's.
+public struct AgentProgressLabels {
+  /// The header while steps remain ("3 steps left").
+  public var stepsLeft: ((Int) -> String)? = none
+  /// The header once every step is done ("All steps completed").
+  public var allCompleted: String? = none
+  /// Names the minimize control ("Minimize steps").
+  public var minimize: String? = none
+  /// Names the minimized bar, which expands it ("Expand steps").
+  public var expand: String? = none
+}
+
+/// The demo workflow shown when no steps are given.
+public func agentProgressDefaultSteps() -> [String] {
+  [
+    String(localized: "agentProgress.defaultStep1", defaultValue: "Read project files"),
+    String(
+      localized: "agentProgress.defaultStep2",
+      defaultValue: "Update and install light mode tokens",
+    ),
+    String(localized: "agentProgress.defaultStep3", defaultValue: "Implement dark mode tokens"),
+    String(
+      localized: "agentProgress.defaultStep4",
+      defaultValue: "Add reusable registered theme toggle",
+    ),
+    String(
+      localized: "agentProgress.defaultStep5",
+      defaultValue: "Run registry, lint and production build",
+    ),
+  ]
+}
+
+/// The curve of every motion of the card.
+func cardCurve(_ value: Double, duration: Double) -> Keyframe {
+  Keyframe.timingCurve(value, 0.22, 1.0, 0.36, 1.0, duration: duration)
+}
+
+let CARD_ENTER_FADE = KeyframeTrack.opacity(from: 0.0, [cardCurve(1.0, duration: 350.0)])
+let CARD_ENTER_RISE = KeyframeTrack.y(from: -12.0, [cardCurve(0.0, duration: 500.0)])
+/// The bar fades in 120 ms after it is asked for, over 200; the open card over 220 (160 when it reopens).
+let BAR_ENTER = KeyframeTrack.opacity(
+  from: 0.0,
+  [Keyframe.linear(0.0, duration: 120.0), cardCurve(1.0, duration: 200.0)],
+)
+let EXPANDED_ENTER = KeyframeTrack.opacity(from: 0.0, [cardCurve(1.0, duration: 220.0)])
+let EXPANDED_REENTER = KeyframeTrack.opacity(from: 0.0, [cardCurve(1.0, duration: 160.0)])
+/// A completed step's check: in from 0.72 of its size and a turn of -18°, over 340 ms.
+let CHECK_GROW = KeyframeTrack.scale(from: 0.72, [cardCurve(1.0, duration: 340.0)])
+let CHECK_TURN = KeyframeTrack.rotation(from: -18.0, [cardCurve(0.0, duration: 340.0)])
+let CHECK_FADE = KeyframeTrack.opacity(from: 0.0, [cardCurve(1.0, duration: 340.0)])
+/// The active step's ring: in from 0.82 of its size, over 250 ms (ease-out).
+let RING_GROW = KeyframeTrack.scale(
+  from: 0.82,
+  [Keyframe.timingCurve(1.0, 0.0, 0.0, 0.58, 1.0, duration: 250.0)],
+)
+let RING_FADE = KeyframeTrack.opacity(
+  from: 0.0,
+  [Keyframe.timingCurve(1.0, 0.0, 0.0, 0.58, 1.0, duration: 250.0)],
+)
+
+/// Row `index`'s reveal: it waits its turn, then fades in as it comes down 4.
+func rowRevealFade(_ index: Int, reopening: Bool) -> KeyframeTrack {
+  let delay = agentRowRevealDelay(index, reopening: reopening)
+  let duration = reopening ? MODULE_REOPEN_MS : STEP_REVEAL_MS
+  return KeyframeTrack.opacity(
+    from: 0.0,
+    [Keyframe.linear(0.0, duration: delay), cardCurve(1.0, duration: duration)],
+  )
+}
+
+func rowRevealRise(_ index: Int, reopening: Bool) -> KeyframeTrack {
+  let delay = agentRowRevealDelay(index, reopening: reopening)
+  let duration = reopening ? MODULE_REOPEN_MS : STEP_REVEAL_MS
+  return KeyframeTrack.y(
+    from: -4.0,
+    [Keyframe.linear(-4.0, duration: delay), cardCurve(0.0, duration: duration)],
+  )
+}
+
+/// The ring of the whole plan.
+struct PlanRing: View {
+  let share: Double
+  let testID: String
+
+  var body: some View {
+    MeterRing(share, 1.0)
+    .size(.lg)
+    .thickness("3")
+    .tint(.muted)
+    .trackTint(.input)
+    .decorative()
+    .frame(width: PLAN_RING_SIZE, height: PLAN_RING_SIZE)
+    .testID(testID)
+  }
+}
+
+/// A step not started: a dashed circle.
+struct PendingStepGlyph: View {
+  var body: some View {
+    ZStack {}
+    .frame(width: STEP_GLYPH_SIZE, height: STEP_GLYPH_SIZE)
+    .border(.popover, .thin)
+    .borderStyle(.dashed)
+    .corner(.full)
+  }
+}
+
+/// A step done: a filled circle with a check.
+struct CompletedStepGlyph: View {
+  var body: some View {
+    ZStack { Icon(.check).size("10").foreground(.muted) }
+    .frame(width: STEP_GLYPH_SIZE, height: STEP_GLYPH_SIZE)
+    .background(.popover)
+    .corner(.full)
+  }
+}
+
+/// The minimize glyph: a rounded square with a bar along its foot.
+struct MinimizeGlyph: View {
+  var body: some View {
+    ZStack {
+      ZStack {}
+      .frame(width: CONTROL_SQUARE, height: CONTROL_SQUARE)
+      .background(.popover)
+      .corner(.xs)
+      ZStack {}
+      .frame(width: MINIMIZE_BAR_WIDTH, height: MINIMIZE_BAR_HEIGHT)
+      .background(.muted)
+      .corner(.full)
+      .layerAlignment(x: 0.5, y: 0.7)
+    }
+    .frame(width: CONTROL_GLYPH, height: CONTROL_GLYPH)
+  }
+}
+
+/// The expand glyph: a rounded square with an arrow out of its corner.
+struct ExpandGlyph: View {
+  var body: some View {
+    ZStack {
+      ZStack {}
+      .frame(width: CONTROL_SQUARE, height: CONTROL_SQUARE)
+      .background(.popover)
+      .corner(.xs)
+      Icon(.arrowRightUp).size(.sm).foreground(.muted)
+    }
+    .frame(width: CONTROL_GLYPH, height: CONTROL_GLYPH)
+  }
+}
+
+/// One step of the plan.
+struct AgentStepRow: View {
+  let label: String
+  let state: AgentStepState
+  /// The active step's share, 0 to 1.
+  let share: Double
+  let index: Int
+  let reopening: Bool
+
+  var body: some View {
+    let active = state == .active
+    HStack(alignment: .center, spacing: .sm) {
+      ZStack {
+        if state == .complete {
+          CompletedStepGlyph()
+          .keyframes(CHECK_GROW, 1)
+          .keyframes(CHECK_TURN, 1)
+          .keyframes(CHECK_FADE, 1)
+        } else if active {
+          MeterRing(share, 1.0)
+          .size("13")
+          .thickness("2xs")
+          .tint(.muted)
+          .trackTint(.input)
+          .decorative()
+          .keyframes(RING_GROW, 1)
+          .keyframes(RING_FADE, 1)
+        } else {
+          PendingStepGlyph()
+        }
+      }
+      .frame(width: STEP_ICON_SIZE, height: STEP_ICON_SIZE)
+      .shrink(.never)
+      if active {
+        AgentProgressLoadingText(text: label).shrink(.normal)
+      } else if state == .complete {
+        Text(Text(label).strikethrough())
+        .font(.body)
+        .weight(.medium)
+        .foreground(.muted)
+        .lines(1)
+        .shrink(.normal)
+      } else {
+        Text(label).font(.body).weight(.medium).foreground(.muted).lines(1).shrink(.normal)
+      }
+    }
+    .padding(.leading, (active ? ROW_ACTIVE_LEADING : ROW_INSET) - LINE)
+    .padding(.trailing, (active ? ROW_ACTIVE_TRAILING : ROW_INSET) - LINE)
+    .frame(width: .full, height: AGENT_PROGRESS_ROW_HEIGHT)
+    .border(active ? .input : .transparent, .thin)
+    .corner(.full)
+    .animation(Animation.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 360.0), active)
+    .keyframes(rowRevealFade(index, reopening: reopening), 1)
+    .keyframes(rowRevealRise(index, reopening: reopening), 1)
+  }
+}
+
+/// An agent's plan as a checklist that ticks itself off: each step's ring fills as it runs, the plan's ring the whole of it.
+public struct AgentProgress: View {
+  /// The plan's steps, in order (the demo workflow when there are none).
+  public var steps: [String] = []
+  /// How many steps are done, as the agent reports them. `none`: the card advances them itself, one every `stepDuration`.
+  public var completedCount: Int? = none
+  /// The time each step takes, in milliseconds: the rings' estimate, and the card's own pace without `completedCount`.
+  public var stepDuration: Double = AGENT_PROGRESS_STEP_MS
+  /// How long the finished card holds before `onFinished`, in milliseconds.
+  public var completionDelay: Double = AGENT_PROGRESS_COMPLETION_MS
+  /// Runs `completionDelay` after the last step completes.
+  public var onFinished: (() -> Void)? = none
+  /// Freezes the clock: no step advances and `onFinished` waits while it is true.
+  public var paused: Bool = false
+  /// The minimized state, when the caller holds it.
+  public var minimized: Bool? = none
+  /// The minimized state it starts in, when it holds its own.
+  public var defaultMinimized: Bool = false
+  public var onMinimizedChange: ((Bool) -> Void)? = none
+  public var labels: AgentProgressLabels = AgentProgressLabels()
+  /// The card's test id; its parts add `-expanded`, `-minimized`, `-minimize`, `-ring` and `-step-<i>`.
+  public var testID: String = "agent-progress"
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var ownMinimized: Bool? = none
+  @State private var reopening: Bool = false
+  /// The clock: how long it has run (unpaused), how long the active step has, and how long it has been done.
+  @State private var ranFor: Double = 0.0
+  @State private var stepFor: Double = 0.0
+  @State private var doneFor: Double = 0.0
+  @State private var seenCount: Int = -1
+  @State private var ownCount: Int = 0
+  @State private var finished: Bool = false
+
+  func planSteps() -> [String] { steps.isEmpty ? agentProgressDefaultSteps() : steps }
+
+  func doneCount() -> Int {
+    agentCompletedCount(completedCount ?? ownCount, count: planSteps().count)
+  }
+
+  func isMinimized() -> Bool { minimized ?? (ownMinimized ?? defaultMinimized) }
+
+  func setMinimized(_ next: Bool) {
+    if next == false { reopening = true }
+    ownMinimized = next
+    onMinimizedChange?.(next)
+  }
+
+  /// One tick of the clock.
+  func tick() {
+    if paused { return }
+    let count = planSteps().count
+    let done = doneCount()
+    let ran = ranFor + TICK_MS
+    ranFor = ran
+    let started = ran >= AGENT_PROGRESS_START_MS
+    let inStep = done != seenCount ? 0.0 : (started ? stepFor + TICK_MS : 0.0)
+    seenCount = done
+    stepFor = inStep
+    if completedCount == none && started && done < count && inStep >= max(0.0, stepDuration) {
+      ownCount = done + 1
+    }
+    if done >= count {
+      let held = doneFor + TICK_MS
+      doneFor = held
+      if held >= max(0.0, completionDelay) && !finished {
+        finished = true
+        onFinished?.()
+      }
+    } else {
+      doneFor = 0.0
+      finished = false
+    }
+  }
+
+  func run() async {
+    while true {
+      do { try await sleep(for: .milliseconds(Int(TICK_MS))) } catch { return }
+      tick()
+    }
+  }
+
+  /// The active step's share of its estimate: nothing before the steps start, nor under reduced motion.
+  func stepShare() -> Double {
+    if reduceMotion || ranFor < AGENT_PROGRESS_START_MS { return 0.0 }
+    return agentStepShare(elapsed: stepFor, duration: stepDuration)
+  }
+
+  public var body: some View {
+    let all = planSteps()
+    let done = doneCount()
+    let complete = done >= all.count
+    let status = agentProgressStatus(remaining: all.count - done, labels: labels)
+    let planShare = agentPlanShare(completed: done, count: all.count, stepShare: stepShare())
+    Card {
+      if isMinimized() {
+        ProgressBar(
+          complete: complete,
+          planShare: planShare,
+          status: status,
+          done: done,
+          current: all[min(done, all.count - 1)],
+          label: labels.expand ??
+            String(localized: "agentProgress.expand", defaultValue: "Expand steps"),
+          testID: testID,
+          onExpand: { setMinimized(false) },
+        )
+      } else {
+        ProgressExpanded(
+          steps: all,
+          done: done,
+          stepShare: stepShare(),
+          planShare: planShare,
+          status: status,
+          reopening: reopening,
+          label: labels.minimize ??
+            String(localized: "agentProgress.minimize", defaultValue: "Minimize steps"),
+          testID: testID,
+          onMinimize: { setMinimized(true) },
+        )
+      }
+    }
+    .radius(.lg)
+    .elevation(.none)
+    .outline(.thin)
+    .clipped()
+    .frame(width: AGENT_PROGRESS_WIDTH, maxWidth: .full)
+    .liveRegion(.polite)
+    .testID(testID)
+    .keyframes(CARD_ENTER_FADE, 1)
+    .keyframes(CARD_ENTER_RISE, 1)
+    .task(id: complete && finished) { if !(complete && finished) { await run() } }
+  }
+}
+
+/// The header's lead, open and minimized: the plan's ring (until every step is done) and the words, rolling in as they change.
+struct ProgressLead: View {
+  let complete: Bool
+  let planShare: Double
+  let status: String
+  /// The steps done: the words roll up as it rises.
+  let done: Int
+  let testID: String
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      if !complete { PlanRing(share: planShare, testID: "\(testID)-ring") }
+      Text(status)
+      .font(.body)
+      .weight(.medium)
+      .foreground(.muted)
+      .lines(1)
+      .contentTransition(.roll, Double(done))
+      .animation(Animation.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 260.0), status)
+    }
+  }
+}
+
+/// The minimized card: one bar, the whole of it the press that opens the card again.
+struct ProgressBar: View {
+  let complete: Bool
+  let planShare: Double
+  let status: String
+  let done: Int
+  /// The running step.
+  let current: String
+  let label: String
+  let testID: String
+  let onExpand: () -> Void
+  @State private var hovered: Bool = false
+
+  var body: some View {
+    // A plain card: the bar's one press target and its states, with no surface of its own.
+    Card {
+      HStack(alignment: .center, spacing: .sm) {
+        ProgressLead(
+          complete: complete,
+          planShare: planShare,
+          status: status,
+          done: done,
+          testID: testID,
+        )
+        .padding(.leading, .xs)
+        .shrink(.never)
+        HStack(alignment: .center, spacing: .xs) {
+          if !complete {
+            HStack(alignment: .center, spacing: .sm) {
+              Icon(.arrowRight).size("14").foreground(.muted).shrink(.never)
+              AgentProgressLoadingText(text: current).shrink(.normal)
+            }
+            .padding(.vertical, BAR_VERTICAL)
+            .grow()
+            .shrink(.normal)
+          }
+          ExpandGlyph()
+          .opacity(hovered ? .opaque : .transparent)
+          .animation(Animation.ease(duration: 200.0), hovered)
+          .accessibilityHidden(true)
+        }
+        .justify(.end)
+        .grow()
+        .shrink(.normal)
+      }
+      .padding(.vertical, BAR_PADDING)
+      .padding(.horizontal, CARD_SIDE)
+      .frame(width: .full, height: AGENT_PROGRESS_MINIMIZED_HEIGHT - 2.0 * LINE)
+    }
+    .style(.plain)
+    .label(label)
+    .onPress { onExpand() }
+    .onHover({ hovered = true }, { hovered = false })
+    .frame(width: .full)
+    .keyframes(BAR_ENTER, 1)
+    .testID("\(testID)-minimized")
+  }
+}
+
+/// The open card: the header (the lead and the minimize control) over the steps.
+struct ProgressExpanded: View {
+  let steps: [String]
+  let done: Int
+  /// The running step's share of its estimate.
+  let stepShare: Double
+  let planShare: Double
+  let status: String
+  let reopening: Bool
+  let label: String
+  let testID: String
+  let onMinimize: () -> Void
+  @State private var hovered: Bool = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      HStack(alignment: .center, spacing: .none) {
+        ProgressLead(
+          complete: done >= steps.count,
+          planShare: planShare,
+          status: status,
+          done: done,
+          testID: testID,
+        )
+        .grow()
+        .shrink(.normal)
+        Card { MinimizeGlyph() }
+        .style(.plain)
+        .radius(.xs)
+        .label(label)
+        .onPress { onMinimize() }
+        .testID("\(testID)-minimize")
+        .onHover({ hovered = true }, { hovered = false })
+        .opacity(hovered ? "80" : "opaque")
+        .animation(Animation.timingCurve(0.4, 0.0, 0.2, 1.0, duration: 200.0), hovered)
+      }
+      .padding(.leading, .xs)
+      .frame(width: .full, height: HEADER_HEIGHT)
+      VStack(alignment: .leading, spacing: .xsPlus) {
+        for (index, step) in steps.enumerated() {
+          AgentStepRow(
+            label: step,
+            state: agentStepState(index, completed: done, count: steps.count),
+            share: stepShare,
+            index: index,
+            reopening: reopening,
+          )
+          .id(index)
+          .testID("\(testID)-step-\(index)")
+        }
+      }
+      .padding(.top, HEADER_TO_STEPS)
+      .frame(width: .full)
+    }
+    .padding(.top, CARD_TOP)
+    .padding(.horizontal, CARD_SIDE)
+    .padding(.bottom, CARD_SIDE)
+    .frame(width: .full)
+    .keyframes(reopening ? EXPANDED_REENTER : EXPANDED_ENTER, 1)
+    .testID("\(testID)-expanded")
+  }
+}

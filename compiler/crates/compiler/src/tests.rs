@@ -2445,17 +2445,15 @@ fn media_controls_are_checked() {
 
 #[test]
 fn the_agent_families_are_checked() {
-    let imports = "import { AgentLogToolCall, AgentProgressLoadingText, AgentThinking, ComposerLoader, Questionnaire, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { AgentLogShimmerText, AgentLogToolCall, ComposerLoader, Questionnaire, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (c, q) => VStack(AgentThinking(c).style('stars').tint('accent'), AgentProgressLoadingText('a').lines(1), AgentLogToolCall('read', 'done'), ComposerLoader(c, { phase: 'streaming' }), Questionnaire(q));\n",
+        "export const x = (c, q) => VStack(AgentLogShimmerText('a'), AgentLogToolCall('read', 'done'), ComposerLoader(c, { phase: 'streaming' }), Questionnaire(q));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
-        ("AgentThinking(c).style('dots')", "Unknown agentThinkingStyle token 'dots' for .style()"),
-        ("AgentThinking(c).tint('success')", "Unknown agentThinkingTone token 'success' for .tint()"),
         ("ComposerLoader(c).tint('primary')", "ComposerLoader has no modifier .tint()"),
-        ("AgentProgressLoadingText('a').size('sm')", "AgentProgressLoadingText has no modifier .size()"),
+        ("AgentLogShimmerText('a').size('sm')", "AgentLogShimmerText has no modifier .size()"),
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (c) => {chain};\n"));
@@ -2916,17 +2914,13 @@ fn the_chat_screens_secondary_looks_are_checked() {
 
 #[test]
 fn the_agent_families_secondary_looks_are_checked() {
-    let imports = "import { AgentProgressLoadingText, ComposerLoader, ConversationSidebar, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { ComposerLoader, ConversationSidebar, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (c, s) => VStack(AgentProgressLoadingText('Searching').textVariant('caption-1-medium'), ComposerLoader(c).blend('screen').bloomOnly().surface(false), ConversationSidebar(s, [c, s], {}).destination([c, s]).style('rail').size('sm').sidebarSurface('docked').contentAlignment('center').primaryActionPlacement('top').railLabels('hidden').railSelection('icon').modesPresentation('toggle').scrollbarSide('start').teamPlacement('topToolbar'));\n",
+        "export const x = (c, s) => VStack(ComposerLoader(c).blend('screen').bloomOnly().surface(false), ConversationSidebar(s, [c, s], {}).destination([c, s]).style('rail').size('sm').sidebarSurface('docked').contentAlignment('center').primaryActionPlacement('top').railLabels('hidden').railSelection('icon').modesPresentation('toggle').scrollbarSide('start').teamPlacement('topToolbar'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
-        (
-            "AgentProgressLoadingText('a').textVariant('body')",
-            "Unknown typeRamp token 'body' for .textVariant()",
-        ),
         ("ComposerLoader(c).blend('add')", "Unknown blend token 'add' for .blend()"),
         ("ConversationSidebar(c, {}).style('drawer')", "Unknown sidebarVariant token 'drawer' for .style()"),
         ("ConversationSidebar(c, {}).size('xl')", "Unknown sidebarSize token 'xl' for .size()"),
