@@ -30,6 +30,17 @@ concurrency:
 jobs:
   simulator:
     if: github.event.action != 'closed'
+    # The pull requests' macOS runs share two lanes, `bloom-mac-pr-lane-a` and `-b` (a pull request takes one by its
+    # number's parity; Native SwiftUI takes the other, so one pull request's two macOS jobs still run side by side):
+    # a burst of pull requests then holds two of the org's macOS runners, not every one, and the compiler's macOS
+    # builds on main (a release's) get a runner without waiting behind them (2026-12-17: ~10 simulator jobs queued, the
+    # release's intel build waited 1h45). A job waits its turn in its lane (`queue: max`: one waiting is never
+    # replaced by a newer one, so no pull request's run is dropped), and a pull request's newer commit or closing still
+    # cancels its own older run (the workflow's `concurrency`). A push, the schedule and a dispatch are alone in their group.
+    concurrency:
+      group: bloom-mac-pr-${{ github.event_name == 'pull_request' && format('lane-{0}', (endsWith(github.event.pull_request.number, '0') || endsWith(github.event.pull_request.number, '2') || endsWith(github.event.pull_request.number, '4') || endsWith(github.event.pull_request.number, '6') || endsWith(github.event.pull_request.number, '8')) && 'b' || 'a') || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+      cancel-in-progress: false
+      queue: max
     runs-on: macos-26
     timeout-minutes: 45
     steps:
