@@ -89,7 +89,8 @@ fn the_toast_stack_hands_the_front_rows_height_over_in_one_pass() {
     );
 }
 
-/// `Viewport` reads the window's width (the activity's configuration the root composes with) and follows it.
+/// `Viewport` reads the window's width, and a `.window(_)` length its height (the activity's configuration the root composes with), and
+/// both follow it.
 #[test]
 fn the_viewport_follows_the_window() {
     let externs = runtime("std/ViewportExterns.kt");
@@ -99,9 +100,14 @@ fn the_viewport_follows_the_window() {
     );
     assert!(externs.contains("BloomWindow.observe(onChange)"), "Viewport no longer follows the window");
     let tokens = runtime("ui/Tokens.kt");
-    assert!(tokens.contains(
-        "BloomWindow.follow(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)"
-    ));
+    assert!(tokens.contains("val window = androidx.compose.ui.platform.LocalConfiguration.current"));
+    assert!(tokens.contains("BloomWindow.follow(window.screenWidthDp, window.screenHeightDp)"));
+    // The height a `.window(_)` length reads is Compose state: a composition that read it is drawn again when it changes.
+    let platform = runtime("std/Platform.kt");
+    assert!(
+        platform.contains("private val givenHeight = androidx.compose.runtime.mutableIntStateOf(-1)"),
+        "{platform}"
+    );
 }
 
 /// Run with Gradle 9.4.1 on PATH and the Android 37 SDK installed:

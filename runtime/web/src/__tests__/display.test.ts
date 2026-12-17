@@ -554,3 +554,13 @@ describe('a flexible frame', () => {
     expect(drawn(() => m$frame(VStack(Text('x')), { height: '200' }))).not.toContain('bl-max-w');
   });
 });
+
+describe('a share of the window', () => {
+  it('is its dynamic viewport height, as `.frame(height: .window(0.75))` writes it', () => {
+    const html = drawn(() => m$frame(VStack(Text('x')), { height: '75dvh', maxHeight: '100dvh' }));
+    expect(html).toContain('height: 75dvh');
+    expect(html).toContain('max-height: 100dvh');
+    // A height of its own: the stacks around it do not fill past it.
+    expect(html).toContain('bl-own-h');
+  });
+});

@@ -5270,6 +5270,21 @@ impl<'a> Emitter<'a> {
                 out.s("?.[").f(self.expr(index)).s("]");
                 out
             }
+            // `.frame(height: .window(0.75))`: that share of the window's height, CSS's dynamic viewport (`75dvh`), which follows the
+            // browser's own bars as they come and go.
+            ExprKind::Call(call) if self.ck.window_lengths.contains(&expr.id) => {
+                let share = &call.args[0].value;
+                match &share.kind {
+                    ExprKind::Int(n) => Frag::at(expr.span, format!("\"{}dvh\"", n * 100)),
+                    ExprKind::Float(n) => Frag::at(expr.span, format!("\"{}dvh\"", window_percent(*n))),
+                    _ => {
+                        let value = self.expr(share);
+                        let mut out = Frag::at(expr.span, "`${(");
+                        out.f(value).s(") * 100}dvh`");
+                        out
+                    }
+                }
+            }
             ExprKind::Call(call) => self.call(expr, call),
             ExprKind::Closure(_)
                 if matches!(self.ck.calls.get(&expr.id), Some(CallRes::Struct(_) | CallRes::Partial(_))) =>
@@ -9946,4 +9961,10 @@ fn unwrapped(ty: &Ty) -> bool {
 /// `(_, _1) =>`), since JS refuses a parameter name twice ("Duplicate parameter name not allowed in this context").
 pub(crate) fn param_js_name(i: usize, name: &str) -> String {
     if name == "_" && i > 0 { format!("_{i}") } else { js_name(name) }
+}
+
+/// A share of the window (`0.75`) as a CSS percentage of it (`75`), with no float noise (`0.07` is `7`, never `7.000000000000001`).
+fn window_percent(share: f64) -> String {
+    let percent = (share * 1_000_000.0).round() / 10_000.0;
+    if percent.fract() == 0.0 { format!("{percent:.0}") } else { percent.to_string() }
 }

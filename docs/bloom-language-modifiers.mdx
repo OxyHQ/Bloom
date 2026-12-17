@@ -49,6 +49,11 @@ Padded by the device's safe area on those sides (all by default), as SwiftUI's `
 - Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [topToolbar](bloom-language-nodes.mdx#toptoolbar), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [tabItem](bloom-language-nodes.mdx#tabitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary), [resizeHandle](bloom-language-nodes.mdx#resizehandle)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `frame` tokens: 76, listed under [length](bloom-language-tokens.mdx#length)
+- A height relative to the window: `.window(share)`, a `Double` from 0 to 1, as `height:`, `minHeight:` or `maxHeight:` (SwiftUI's
+  `containerRelativeFrame(.vertical)` of the window). `Map().frame(height: .window(0.75))` is three quarters of the window's height
+  whatever holds it: the DOM's dynamic viewport height (`75dvh`, which follows the browser's own bars), Compose's window height in dp
+  (the configuration's, given before the first frame and followed as the window changes), SwiftUI's screen height. A width, or a written
+  share outside 0 to 1, is B0502; a width relative to the parent is a fraction (`"1/2"`, `"48%"`).
 
 ### `grow`
 

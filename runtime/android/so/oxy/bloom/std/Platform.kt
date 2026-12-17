@@ -63,8 +63,17 @@ object BloomWindow {
   val widthDp: Int
     get() = given.takeIf { it >= 0 } ?: BloomPlatform.context.resources.configuration.screenWidthDp
 
-  /** The root composing with the window's configuration: a new width is said at once to what follows it. */
-  fun follow(widthDp: Int) {
+  /**
+   * The window's height in dp, for a `.window(_)` length: Compose state, so a composition that read it is drawn again when it changes (a
+   * rotation, a resized window). Before the root gives it, the configuration's.
+   */
+  private val givenHeight = androidx.compose.runtime.mutableIntStateOf(-1)
+  val heightDp: Int
+    get() = givenHeight.intValue.takeIf { it >= 0 } ?: BloomPlatform.context.resources.configuration.screenHeightDp
+
+  /** The root composing with the window's configuration: a new width is said at once to what follows it, a new height to what read it. */
+  fun follow(widthDp: Int, heightDp: Int = -1) {
+    if (heightDp >= 0 && heightDp != givenHeight.intValue) givenHeight.intValue = heightDp
     if (widthDp == given) return
     given = widthDp
     for (listener in listeners) listener()
