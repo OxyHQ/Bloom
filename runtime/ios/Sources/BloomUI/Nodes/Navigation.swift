@@ -6,6 +6,7 @@
 // `TabView` with `.bloomTabBarStyle(.system)` (for the side-by-side recordings); `push`, `replace` and `dismiss` drive the stack in
 // front, as the router does today.
 #if canImport(SwiftUI)
+import Foundation
 import SwiftUI
 import Bloom
 
@@ -267,6 +268,46 @@ public func push(href: String, transition: NavigationTransition = .automatic) { 
 
 /// `replace(href: "/")`: goes to an address as `push(href:)` does, in place of the screen in front.
 public func replace(href: String, transition: NavigationTransition = .automatic) { openAddress(href, replacing: true) }
+
+/// `href` with `params` as Expo Router writes the URL a route pushes (the DOM's `routeHref`): each `[name]` segment is its param
+/// (`[...name]`, a list, each item a segment), a `(group)` segment is no part of the path, and the params left over are the query, in the
+/// order they were written.
+public func routeHref(_ href: String, _ params: [(String, Any?)] = []) -> String {
+  var left = params.filter { $0.1 != nil }
+  let hashAt = href.firstIndex(of: "#")
+  let hash = hashAt.map { String(href[$0...]) } ?? ""
+  let beforeHash = hashAt.map { String(href[..<$0]) } ?? href
+  let queryAt = beforeHash.firstIndex(of: "?")
+  let path = queryAt.map { String(beforeHash[..<$0]) } ?? beforeHash
+  let query = queryAt.map { String(beforeHash[beforeHash.index(after: $0)...]) } ?? ""
+  let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+  let encode = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text }
+  var segments: [String] = []
+  for segment in path.split(separator: "/", omittingEmptySubsequences: false).map(String.init) {
+    if segment.count > 2 && segment.hasPrefix("(") && segment.hasSuffix(")") { continue }
+    guard segment.hasPrefix("["), segment.hasSuffix("]"), segment.count > 2 else { segments.append(segment); continue }
+    var name = String(segment.dropFirst().dropLast())
+    let spread = name.hasPrefix("...")
+    if spread { name = String(name.dropFirst(3)) }
+    guard let at = left.firstIndex(where: { $0.0 == name }), let value = left[at].1 else { segments.append(segment); continue }
+    left.remove(at: at)
+    if spread, let list = value as? [Any] {
+      segments.append(contentsOf: list.map { encode(String(describing: $0)) })
+    } else {
+      segments.append(encode(String(describing: value)))
+    }
+  }
+  var pairs = query.split(separator: "&").map(String.init).filter { !$0.isEmpty }
+  for (name, value) in left { pairs.append("\(encode(name))=\(encode(String(describing: value!)))") }
+  let joined = segments.joined(separator: "/")
+  let rest = pairs.joined(separator: "&")
+  return (joined.isEmpty ? "/" : joined) + (rest.isEmpty ? "" : "?" + rest) + hash
+}
+
+/// `navigate("/p/[id]", id: 42, replace:)`'s press: the address `routeHref` writes, opened as `push(href:)` opens one.
+public func navigateAddress(_ href: String, _ params: [(String, Any?)] = [], replacing: Bool = false) {
+  openAddress(routeHref(href, params), replacing: replacing)
+}
 
 private func openAddress(_ href: String, replacing: Bool) {
   if href.isEmpty { return }

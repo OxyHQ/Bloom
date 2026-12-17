@@ -753,6 +753,38 @@ fun navigationAddress(href: String, replacing: Boolean = false) {
   if (replacing) nav.replace(route) else nav.push(route)
 }
 
+/**
+ * `href` with `params` as Expo Router writes the URL a route pushes (the DOM's `routeHref`): each `[name]` segment is its param
+ * (`[...name]`, a list, each item a segment), a `(group)` segment is no part of the path, and the params left over are the query.
+ */
+fun routeHref(href: String, params: Map<String, Any?> = emptyMap()): String {
+  val left = LinkedHashMap(params.filterValues { it != null })
+  val hashAt = href.indexOf('#')
+  val hash = if (hashAt == -1) "" else href.substring(hashAt)
+  val beforeHash = if (hashAt == -1) href else href.substring(0, hashAt)
+  val queryAt = beforeHash.indexOf('?')
+  val path = if (queryAt == -1) beforeHash else beforeHash.substring(0, queryAt)
+  val query = if (queryAt == -1) "" else beforeHash.substring(queryAt + 1)
+  val encode = { text: String -> java.net.URLEncoder.encode(text, "UTF-8").replace("+", "%20") }
+  val segments = path.split('/').flatMap { segment ->
+    if (segment.length > 2 && segment.startsWith("(") && segment.endsWith(")")) return@flatMap emptyList()
+    val dynamic = Regex("^\\[(\\.\\.\\.)?([^\\]]+)\\]$").find(segment) ?: return@flatMap listOf(segment)
+    val name = dynamic.groupValues[2]
+    val value = left.remove(name) ?: return@flatMap listOf(segment)
+    val values = if (dynamic.groupValues[1].isNotEmpty() && value is List<*>) value else listOf(value)
+    values.map { encode(it.toString()) }
+  }
+  val pairs = query.split('&').filter { it.isNotEmpty() }.toMutableList()
+  for ((name, value) in left) pairs.add("${encode(name)}=${encode(value.toString())}")
+  val rest = pairs.joinToString("&")
+  return "${segments.joinToString("/").ifEmpty { "/" }}${if (rest.isEmpty()) "" else "?$rest"}$hash"
+}
+
+/** `navigate("/p/[id]", id: 42, replace:)`'s press: the address `routeHref` writes, opened as `push(href:)` opens one. */
+fun navigateAddress(href: String, params: Map<String, Any?> = emptyMap(), replacing: Boolean = false) {
+  navigationAddress(routeHref(href, params), replacing)
+}
+
 /** Back to the screen under this one (or closes the sheet in front). */
 fun dismiss() {
   Navigation.target()?.back()
