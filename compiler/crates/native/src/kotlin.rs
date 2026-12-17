@@ -229,11 +229,22 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
                     owner.name != module.name && !file.ast.imports.iter().any(|i| i.source == owner.name)
                 })
                 .collect();
+            // A view or struct name two modules declare (an app's `AccountSettings` beside OxyServices' own): this file's calls
+            // take the declaration of its own module, else of the one module it imports that declares it (`Decls::seen_by`).
+            let own: Vec<&Path> = module.files.iter().map(|f| f.path.as_path()).collect();
+            let imported: Vec<&Path> = program
+                .modules
+                .iter()
+                .filter(|m| !m.std && file.ast.imports.iter().any(|i| i.source == m.name))
+                .flat_map(|m| m.files.iter().map(|f| f.path.as_path()))
+                .collect();
+            let seen = program.decls.seen_by(&own, &imported);
+            let base = seen.as_ref().unwrap_or(&program.decls);
             let scoped;
             let decls = if hidden.is_empty() {
-                &program.decls
+                base
             } else {
-                let mut d = program.decls.clone();
+                let mut d = base.clone();
                 for v in hidden {
                     d.views.remove(v);
                 }
