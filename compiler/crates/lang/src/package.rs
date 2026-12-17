@@ -244,6 +244,10 @@ pub struct AppSettings {
     /// network connected to the Fediverse"`): the `<title>` and the Open Graph and Twitter title.
     /// The manifest's name and the site name stay `displayName:`; by default the title is that too.
     pub title: Option<String>,
+    /// `siteName:`: the short name the site goes by where `displayName:` is the app's full name (`"Inbosh"` beside
+    /// `"Inbosh by Oxy"`): a link preview's `og:site_name`, the label a home screen gives the page
+    /// (`apple-mobile-web-app-title`) and the web manifest's `short_name`. By default `displayName:`.
+    pub site_name: Option<String>,
     /// `description:`: what the app is, in a sentence. The web build writes it as the page's
     /// `description`, its Open Graph and Twitter description and the web manifest's.
     pub description: Option<String>,
@@ -375,6 +379,7 @@ pub(crate) const APP_LABELS: &[&str] = &[
     "version",
     "build",
     "displayName",
+    "siteName",
     "title",
     "schemes",
     "links",
@@ -1952,6 +1957,7 @@ impl Eval<'_> {
         let splash = text(self, "splash");
         let splash_image = text(self, "splashImage");
         let title = text(self, "title");
+        let site_name = text(self, "siteName");
         let description = text(self, "description");
         let lang = text(self, "lang");
         let theme_color = text(self, "themeColor");
@@ -1968,6 +1974,7 @@ impl Eval<'_> {
             splash,
             splash_image,
             title,
+            site_name,
             description,
             lang,
             theme_color,
@@ -3455,13 +3462,14 @@ let package = Package(
         let m = parse(
             r##"let package = Package(
   name: "Demo",
-  app: App(title: "Demo: a network", socialImage: "assets/og-image.jpg", socialImageAlt: "Two people"),
+  app: App(title: "Demo: a network", siteName: "Demo", socialImage: "assets/og-image.jpg", socialImageAlt: "Two people"),
   targets: [.app("Demo")]
 )"##,
             "Package.bloom",
         )
         .unwrap();
         assert_eq!(m.app.title.as_deref(), Some("Demo: a network"));
+        assert_eq!(m.app.site_name.as_deref(), Some("Demo"));
         assert_eq!(m.app.social_image.as_deref(), Some("assets/og-image.jpg"));
         assert_eq!(m.app.social_image_alt.as_deref(), Some("Two people"));
         let e = errors(
