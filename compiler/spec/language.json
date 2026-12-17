@@ -2403,7 +2403,6 @@
     "opaque": ["value?"],
     "mediaCorner": ["corner"],
     "minItemWidth": ["space"],
-    "optionBox": ["value"],
     "autoplay": ["value"],
     "closeDelay": ["duration"],
     "padded": ["value"],
@@ -4533,28 +4532,6 @@
       "size": "controlSize",
       "tint": "tone"
     },
-    "rangeSlider": {
-      "constructors": ["RangeSlider"],
-      "modifiers": [
-        "size",
-        "tint",
-        "bounds",
-        "step",
-        "keyboardStep",
-        "disabled",
-        "thickness",
-        "thumbSize",
-        "fillTint",
-        "trackTint",
-        "thumbTint",
-        "showsValue",
-        "onCommit",
-        "valueFormat",
-        "labels"
-      ],
-      "size": "controlSize",
-      "tint": "tone"
-    },
     "accordion": {
       "constructors": ["Accordion"],
       "modifiers": ["size", "allowsMultiple", "revealMotion"],
@@ -4737,10 +4714,6 @@
       "constructors": ["Fact"],
       "universal": false,
       "modifiers": ["caption", "onPress", "label", "id"]
-    },
-    "choiceList": {
-      "constructors": ["ChoiceList"],
-      "modifiers": ["axis", "spacing", "optionBox", "disabled"]
     },
     "videoPlayback": {
       "constructors": ["VideoPlayback"],
@@ -5836,7 +5809,6 @@
     "CarouselDots": ["number", "binding"],
     "Markdown": ["string"],
     "Slider": ["binding", "string?"],
-    "RangeSlider": ["binding", "string?"],
     "Accordion": ["binding", "...children"],
     "AccordionItem": ["string", "...children"],
     "AccordionTrigger": ["label"],
@@ -5860,7 +5832,6 @@
     "MediaInsetBorder": ["...children"],
     "FactStrip": ["...children"],
     "Fact": ["string", "value"],
-    "ChoiceList": ["string", "binding", "value", "value"],
     "VideoPlayback": ["...children"],
     "VideoViewability": ["value", "...children"],
     "VideoViewabilityScope": ["string", "...children"],

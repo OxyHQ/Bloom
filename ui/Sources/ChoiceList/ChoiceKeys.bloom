@@ -1,0 +1,13 @@
+// A choice list's keys on a phone: none beyond the arrows (a press chooses); a hardware keyboard's Home and End
+// are the web's (`ChoiceKeys.web.bloom`).
+
+/// The list's choosing keys round its options.
+struct ChoiceKeys: View {
+  let onHome: () -> Void
+  let onEnd: () -> Void
+  let content: () -> View
+
+  var body: some View {
+    content()
+  }
+}

@@ -161,7 +161,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [carouselDots](#carouseldots) | `CarouselDots` |
 | [markdown](#markdown) | `Markdown` |
 | [slider](#slider) | `Slider` |
-| [rangeSlider](#rangeslider) | `RangeSlider` |
 | [accordion](#accordion) | `Accordion` |
 | [accordionItem](#accordionitem) | `AccordionItem` |
 | [accordionTrigger](#accordiontrigger) | `AccordionTrigger` |
@@ -185,7 +184,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [mediaInsetBorder](#mediainsetborder) | `MediaInsetBorder` |
 | [factStrip](#factstrip) | `FactStrip` |
 | [fact](#fact) | `Fact` |
-| [choiceList](#choicelist) | `ChoiceList` |
 | [videoPlayback](#videoplayback) | `VideoPlayback` |
 | [videoViewability](#videoviewability) | `VideoViewability` |
 | [videoViewabilityScope](#videoviewabilityscope) | `VideoViewabilityScope` |
@@ -2962,34 +2960,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `rangeSlider`
-
-- `RangeSlider(value: Binding<[number, number]>, title?: string)`: Bloom `RangeSlider`: the binding's `[lower, upper]`; `title` is its visible label.
-
-Token sets:
-
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
-- `.tint()`: [tone](bloom-language-tokens.mdx#tone), `'neutral'`, `'accent'`, `'vivid'`, `'support'`, `'action'`, `'success'`, `'warning'`, `'danger'`, `'info'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: BloomTone)`
-- [`.bounds()`](bloom-language-modifiers.mdx#bounds) `(min: number, max?: number)`: The lowest and highest values (0 and 1 by default).
-- [`.step()`](bloom-language-modifiers.mdx#step) `(value: number)`: The values it snaps to, from `min`.
-- [`.keyboardStep()`](bloom-language-modifiers.mdx#keyboardstep) `(value: number)`: How far an arrow key moves it (the step by default).
-- [`.thickness()`](bloom-language-modifiers.mdx#thickness) `(value: SpaceToken)`: The track's height.
-- [`.thumbSize()`](bloom-language-modifiers.mdx#thumbsize) `(value: SpaceToken)`
-- [`.fillTint()`](bloom-language-modifiers.mdx#filltint) `(value: ColorToken)`: The filled part of the track.
-- [`.trackTint()`](bloom-language-modifiers.mdx#tracktint) `(value: ColorToken)`: The rest of the track.
-- [`.thumbTint()`](bloom-language-modifiers.mdx#thumbtint) `(value: ColorToken)`
-- [`.showsValue()`](bloom-language-modifiers.mdx#showsvalue) `(value: boolean)`: The value's bubble over the thumb (shown by default; it takes 32 above the track).
-- [`.onCommit()`](bloom-language-modifiers.mdx#oncommit) `(value: (value: [number, number]) => void)`
-- [`.valueFormat()`](bloom-language-modifiers.mdx#valueformat) `(value: (value: number, index: number) => string)`: Each thumb's bubble text (`index` 0 the lower, 1 the upper).
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: { readonly lower: string; readonly upper: string })`: Each thumb's name (`Minimum`, `Maximum` by default, in the locale).
-
-And every universal modifier.
-
 ### `accordion`
 
 - `Accordion(open: Binding<AccordionSelection>, ...items: Child[])`: Bloom `Accordion`: the binding holds what is open.
@@ -3325,18 +3295,6 @@ Modifiers:
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Its identity in the strip (its label by default).
 
 Takes only the modifiers above (no universal modifiers).
-
-### `choiceList`
-
-- `ChoiceList(label: string, choice: Binding<Value>, options: readonly ChoiceListOption<Value>[], content: (option: Readonly<ChoiceListOption<Value>>, state: Readonly<ChoiceListOptionState>) => Child)`: Bloom `ChoiceList`: `label` names the whole, the binding holds the chosen option's value, and `content` draws each option (decorative: the option is the control, named by its `label`).
-
-Modifiers:
-
-- [`.axis()`](bloom-language-modifiers.mdx#axis) `(value: Axis)`: The options' arrangement and the arrows that move through it: `horizontal` (default) or `vertical`.
-- [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`: Between options: `lg` by default.
-- [`.optionBox()`](bloom-language-modifiers.mdx#optionbox) `(value: ChoiceOptionBox)`: Each option's own box.
-
-And every universal modifier.
 
 ### `videoPlayback`
 

@@ -1542,10 +1542,10 @@ fn markdown_is_checked() {
 
 #[test]
 fn sliders_are_checked() {
-    let imports = "import { Slider, RangeSlider } from '@oxy.so/bloom-language';\n";
+    let imports = "import { Slider } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (v, r, f) => [Slider(v, 'Volume').size('sm').tint('accent').bounds(0, 100).step(5).keyboardStep(10).disabled().thickness('6').thumbSize('xl').fillTint('success').trackTint('muted/20').thumbTint('white').showsValue(false).onCommit(f).valueFormat(f), RangeSlider(r).labels({ lower: 'From', upper: 'To' })];\n",
+        "export const x = (v, r, f) => [Slider(v, 'Volume').size('sm').tint('accent').bounds(0, 100).step(5).keyboardStep(10).disabled().thickness('6').thumbSize('xl').fillTint('success').trackTint('muted/20').thumbTint('white').showsValue(false).onCommit(f).valueFormat(f)];\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -1815,25 +1815,6 @@ fn fact_strips_are_checked() {
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = () => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn choice_lists_are_checked() {
-    let imports = "import { ChoiceList, Text } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (choice, options) => ChoiceList('Accounts', choice, options, (o) => Text(o.label)).axis('vertical').spacing('28').optionBox({ corner: 'md' }).disabled();\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("ChoiceList('A', t, [], f).axis('depth')", "Unknown axis token 'depth' for .axis()"),
-        ("ChoiceList('A', t, [], f).spacing('huge')", "Unknown space token 'huge' for .spacing()"),
-        ("ChoiceList('A', t, [], f).size('sm')", "ChoiceList has no modifier .size()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (t, f) => {chain};\n"));
         assert_eq!(output.diagnostics[0].message, message, "{chain}");
     }
 }

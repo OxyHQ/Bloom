@@ -1,0 +1,28 @@
+import ChoiceList
+
+test("the arrows stop at the ends and step over disabled options") {
+  let options = [
+    ChoiceListOption(value: "a", label: "Ada"),
+    ChoiceListOption(value: "b", label: "Ben", disabled: true),
+    ChoiceListOption(value: "c", label: "Cy"),
+  ]
+  #expect(choiceListStep(options, 0, 1) == 2)
+  #expect(choiceListStep(options, 2, 1) == 2)
+  #expect(choiceListStep(options, 2, -1) == 0)
+  #expect(choiceListStep(options, 0, -1) == 0)
+}
+
+test("Home and End go to the first and the last option that can be chosen") {
+  let options = [
+    ChoiceListOption(value: "a", label: "Ada", disabled: true),
+    ChoiceListOption(value: "b", label: "Ben"),
+    ChoiceListOption(value: "c", label: "Cy"),
+    ChoiceListOption(value: "d", label: "Di", disabled: true),
+  ]
+  #expect(choiceListEnd(options, last: false) == 1)
+  #expect(choiceListEnd(options, last: true) == 2)
+  #expect(choiceListEnd([], last: false) == -1)
+  #expect(
+    choiceListEnd([ChoiceListOption(value: "x", label: "X", disabled: true)], last: true) == -1,
+  )
+}
