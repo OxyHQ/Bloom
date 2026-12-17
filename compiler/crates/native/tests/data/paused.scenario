@@ -1,0 +1,28 @@
+# With `pausesOffline`, a read due while the device is offline waits instead of failing: its view says ` paused` (not
+# ` fetching`), the fetch is not called, and it is called once the device is back online. Without it a read is tried as
+# ever, offline or not. A paged read pauses the same way.
+offline
+fetcher tried value "t"
+observe a ["a"] tried
+view a
+calls tried
+drop a
+configure pausesOffline=true
+fetcher waits value "w"
+observe b ["b"] waits
+view b
+calls waits
+advance 60000
+calls waits
+online
+view b
+calls waits
+drop b
+offline
+fetcher pages counter p
+paged c ["c"] pages last=2
+view c
+online
+view c
+drop c
+configure pausesOffline=false

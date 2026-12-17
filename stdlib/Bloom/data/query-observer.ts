@@ -71,6 +71,8 @@ export interface KeyedQueryView<T> {
   readonly isRefetching: boolean;
   readonly error: unknown;
   readonly isPlaceholder: boolean;
+  /** A read is due but waits for the network (`pausesOffline`): react-query's `fetchStatus: 'paused'`. */
+  readonly isPaused: boolean;
   /** @internal What `refetch()` reads with. */
   readonly handle: QueryHandle;
 }
@@ -255,10 +257,12 @@ export class KeyedQueryObserver<R, T = R> {
       isLoading: !state.hasData && !isPlaceholder && state.error === undefined,
       isStale: !state.hasData || state.invalidated || Date.now() - state.updatedAt >= staleTime,
       updatedAt: state.hasData ? new Date(state.updatedAt) : undefined,
-      isFetching: state.fetching,
-      isRefetching: state.fetching && state.hasData,
+      // A paused read is not fetching (react-query's `fetchStatus` is `paused`, not `fetching`).
+      isFetching: state.fetching && !state.paused,
+      isRefetching: state.fetching && !state.paused && state.hasData,
       error: state.error,
       isPlaceholder,
+      isPaused: state.paused,
       handle: this.handle,
     };
   }

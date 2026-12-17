@@ -27,6 +27,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.yield
@@ -45,6 +47,8 @@ data class QueryEntryState(
   val updatedAt: Double = 0.0,
   val error: Throwable? = null,
   val fetching: Boolean = false,
+  /** A read is due but waits for the network (`pausesOffline`, the device offline). */
+  val paused: Boolean = false,
   /** Marked stale by `invalidate`, whatever its age. */
   val invalidated: Boolean = false,
 )
@@ -214,6 +218,8 @@ data class QueryDefaults(
   val retry: Double? = null,
   val retryIf: ((Long, Throwable) -> Boolean)? = null,
   val refetchOnFocus: Boolean? = null,
+  /** While the device is offline a read waits instead of failing, its state `paused` (react-query's `networkMode: 'online'`). */
+  val pausesOffline: Boolean? = null,
 )
 
 /** Which keys a call reaches: those starting with `key`, exactly `key`, or a predicate's. */
@@ -259,6 +265,7 @@ class QueryCache {
         retry = if (defaults.retryIf != null) null else defaults.retry ?: held.retry,
         retryIf = if (defaults.retry != null) null else defaults.retryIf ?: held.retryIf,
         refetchOnFocus = defaults.refetchOnFocus ?: held.refetchOnFocus,
+        pausesOffline = defaults.pausesOffline ?: held.pausesOffline,
       )
   }
 
@@ -341,6 +348,7 @@ class QueryCache {
     val controller = Controller()
     val entry: QueryEntry
     val again: (Long, Throwable) -> Boolean
+    val pauses: Boolean
     locked {
       entry = entry(key)
       entry.fetch = fetch
@@ -354,6 +362,7 @@ class QueryCache {
       write(entry, entry.state.copy(fetching = true))
       val own = entry.retry
       val configured = this.defaults
+      pauses = configured.pausesOffline == true
       val retryIf = configured.retryIf
       again =
         when {
@@ -366,14 +375,14 @@ class QueryCache {
     launchRequest(controller) {
       val value =
         try {
-          val value = attempt(fetch, controller, again)
+          val value = attempt(fetch, controller, again) { if (pauses) waitForNetwork(entry, controller) }
           yield()
           value
         } catch (error: Throwable) {
           locked {
             if (entry.controller === controller) {
               settle(entry)
-              write(entry, entry.state.copy(fetching = false, error = if (controller.aborted) entry.state.error else error))
+              write(entry, entry.state.copy(fetching = false, paused = false, error = if (controller.aborted) entry.state.error else error))
             }
           }
           flight.completeExceptionally(error)
@@ -395,10 +404,16 @@ class QueryCache {
     return flight
   }
 
-  private suspend fun attempt(fetch: QueryFetch, controller: Controller, again: (Long, Throwable) -> Boolean): Any? {
+  private suspend fun attempt(
+    fetch: QueryFetch,
+    controller: Controller,
+    again: (Long, Throwable) -> Boolean,
+    beforeEach: suspend () -> Unit = {},
+  ): Any? {
     var failures = 0
     while (true) {
       try {
+        beforeEach()
         return fetch(controller.signal)
       } catch (error: Throwable) {
         currentCoroutineContext().ensureActive()
@@ -406,6 +421,25 @@ class QueryCache {
         dataSleep(minOf(1000.0 * Math.pow(2.0, failures.toDouble()), 30_000.0))
       }
       failures++
+    }
+  }
+
+  /** With `pausesOffline`: waits for the network before a try, the key's state `paused` meanwhile. */
+  private suspend fun waitForNetwork(entry: QueryEntry, controller: Controller) {
+    if (DataEnvironment.online) return
+    locked { if (entry.controller === controller) write(entry, entry.state.copy(paused = true)) }
+    try {
+      suspendCancellableCoroutine { continuation ->
+        val stop =
+          DataEnvironment.subscribe {
+            if (DataEnvironment.online && continuation.isActive) continuation.resume(Unit)
+          }
+        continuation.invokeOnCancellation { stop() }
+        // A change between the first check and the subscription is not told again.
+        if (DataEnvironment.online && continuation.isActive) continuation.resume(Unit)
+      }
+    } finally {
+      locked { if (entry.controller === controller && entry.state.paused) write(entry, entry.state.copy(paused = false)) }
     }
   }
 
@@ -652,7 +686,7 @@ class QueryCache {
       settle(entry)
       controller.abort()
     }
-    if (controller != null && entry.state.fetching) write(entry, entry.state.copy(fetching = false))
+    if (controller != null && entry.state.fetching) write(entry, entry.state.copy(fetching = false, paused = false))
     else if (beside != null) tell(entry)
   }
 

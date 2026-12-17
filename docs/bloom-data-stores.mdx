@@ -59,6 +59,20 @@ array position but not inside an object. A prefix match follows TanStack's `part
 `undefined` and `null` differ. So a `none` in a key that TS also writes as `null` must be emitted as
 a literal JSON `null`, or kept out of prefixes.
 
+### Reads that wait for the network
+
+`QueryCache.shared.configure(pausesOffline: true)`, set once as the app starts, makes a read that is due while the device is
+offline wait instead of failing (react-query's `networkMode: 'online'`): its state says `isPaused` (and not `isFetching`) until
+the device is back online, when the read starts. A screen tells the person why nothing arrives:
+
+```bloom
+if folders.isPaused { Text(String(localized: "search.ui.mailboxesOffline")) }
+```
+
+Off by default: without it a read is tried whatever the network says, and `isPaused` is never set. The web follows the
+browser's `online` and `offline` events; Android follows the default network once a cache opts in. `PagedQueryState` has the
+same `isPaused`.
+
 ## App state: an `@Observable` store
 
 The store is a class in the module that owns the state (`Sources/MentionTrends/TrendsStore.bloom`):

@@ -24,6 +24,7 @@ import so.oxy.bloom.data.KeyedQueryView
 import so.oxy.bloom.data.PagedQueryObserver
 import so.oxy.bloom.data.PagedQueryOptions
 import so.oxy.bloom.data.PagedValue
+import so.oxy.bloom.data.QueryDefaults
 import so.oxy.bloom.data.hashKey
 import so.oxy.bloom.data.jsNumber
 import so.oxy.bloom.data.keyStartsWith
@@ -355,6 +356,7 @@ private fun runScenario(source: String): String {
       (if (v.isFetching) " fetching" else "") +
       (if (v.isRefetching) " refetching" else "") +
       (if (v.isPlaceholder) " placeholder" else "") +
+      (if (v.isPaused) " paused" else "") +
       " error=${v.error?.message ?: "none"}" +
       " updated=${v.updatedAt?.let { "+" + jsNumber(it - T0) } ?: "none"}"
 
@@ -539,6 +541,7 @@ private fun runScenario(source: String): String {
       "blur" -> DataEnvironment.setFocused(false)
       "online" -> DataEnvironment.setOnline(true)
       "offline" -> DataEnvironment.setOnline(false)
+      "configure" -> queryCache.configure(QueryDefaults(pausesOffline = args[0] == "pausesOffline=true"))
       "persister" -> persisters[args[0]] = MemoryPersister()
       "store" -> {
         val store = Store(persister = args.getOrNull(1)?.let { persisters[it] })

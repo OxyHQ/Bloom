@@ -5155,6 +5155,7 @@ A `@Query`'s value: the data, and the state of its reads.
 - `let isRefetching: Bool`: A read is in flight while data is shown.
 - `let error: Error?`: The last read's error, after its retries (`none` once a read succeeds).
 - `let isPlaceholder: Bool`: `value` is the placeholder (`keepsPrevious:`, `placeholder:`), not this key's data.
+- `let isPaused: Bool`: A read is due but waits for the network: the device is offline and the cache pauses reads then (`QueryCache.configure(pausesOffline: true)`; react-query's `fetchStatus: 'paused'`). Never set otherwise.
 
 ### `extension QueryState`
 
@@ -5213,6 +5214,7 @@ A `@PagedQuery`'s value: its pages, and the state of its reads.
 - `let isRefetching: Bool`
 - `let error: Error?`
 - `let isPlaceholder: Bool`
+- `let isPaused: Bool`: The read is waiting for the network (`QueryCache.configure(pausesOffline: true)`).
 
 ### `extension PagedQueryState`
 

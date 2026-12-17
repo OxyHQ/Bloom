@@ -54,6 +54,8 @@ data class KeyedQueryView(
   val error: Throwable?,
   val isPlaceholder: Boolean,
   val handle: QueryHandle,
+  /** A read is due but waits for the network (`pausesOffline`): react-query's `fetchStatus: 'paused'`. */
+  val isPaused: Boolean = false,
 )
 
 /** What `QueryState.refetch()` and `PagedQueryState.loadMore()` call. */
@@ -218,11 +220,13 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
       isLoading = !state.hasData && !isPlaceholder && (state.fetching || state.error == null),
       isStale = !state.hasData || state.invalidated || dataNow() - state.updatedAt >= staleTime,
       updatedAt = if (state.hasData) state.updatedAt else null,
-      isFetching = state.fetching,
-      isRefetching = state.fetching && state.hasData,
+      // A paused read is not fetching (react-query's `fetchStatus` is `paused`, not `fetching`).
+      isFetching = state.fetching && !state.paused,
+      isRefetching = state.fetching && !state.paused && state.hasData,
       error = state.error,
       isPlaceholder = isPlaceholder,
       handle = handle,
+      isPaused = state.paused,
     )
   }
 

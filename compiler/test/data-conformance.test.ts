@@ -29,7 +29,8 @@
  *   `mutate <op> <key> <input> <fetcher> [optimistic=<key>:<v>] [optimisticwhere=<prefix>:<object>]`
  *   (Data.bloom's `Mutation`; the second merges `<object>` by `update(where:)`),
  *   `pendingargs <key>`, `await <op>`.
- * - `advance <ms>`, `focus`, `blur`, `online`, `offline`.
+ * - `advance <ms>`, `focus`, `blur`, `online`, `offline`; `configure pausesOffline=true|false` (`QueryCache.configure`:
+ *   a read waits while offline, its view ` paused`).
  * - `@Model` stores (models.ts's externs): `persister <name>` (a durable copy in memory, kept across
  *   stores), `store <name> [<persister>]` (a new store, made the active one), `closestore <name>`,
  *   `flushstore <op> <name>`, `stored <persister>`, `model <id> <Name> <keyField> persist|memory`,
@@ -292,6 +293,7 @@ async function runScenario(source: string): Promise<string> {
     isFetching: boolean;
     isRefetching: boolean;
     isPlaceholder: boolean;
+    isPaused: boolean;
     error: unknown;
     updatedAt: Date | undefined;
   }) =>
@@ -301,6 +303,7 @@ async function runScenario(source: string): Promise<string> {
       v.isFetching ? ' fetching' : '',
       v.isRefetching ? ' refetching' : '',
       v.isPlaceholder ? ' placeholder' : '',
+      v.isPaused ? ' paused' : '',
       ` error=${v.error === undefined || v.error === null ? 'none' : (v.error as Error).message}`,
       ` updated=${v.updatedAt === undefined ? 'none' : `+${v.updatedAt.getTime() - T0}`}`,
     ].join('');
@@ -560,6 +563,9 @@ async function runScenario(source: string): Promise<string> {
         break;
       case 'offline':
         environment.setOnline(false);
+        break;
+      case 'configure':
+        queryCache.configure({ pausesOffline: args[0] === 'pausesOffline=true' });
         break;
       case 'persister':
         persisters.set(args[0] as string, new MemoryPersister());
