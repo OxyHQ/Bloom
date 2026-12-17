@@ -9805,6 +9805,14 @@ impl<'o> Checker<'o> {
                         self.claim_link(expr, claim, &field);
                         self.rechain(expr, field)
                     }
+                    // `input?.object` of a held JSON value a test narrowed (`input != none && input?.object …`):
+                    // the standard library's extension property, as `input.object` and `body["input"]?.object`
+                    // read it. Read as a TS field it was `.object`, always `undefined` (Gemies' SDK, 2026-12-17).
+                    Ty::Foreign(text) if is_json(&text) => {
+                        let field = self.member(expr, &Ty::Foreign(text), name, object.span);
+                        self.claim_link(expr, true, &field);
+                        self.rechain(expr, field)
+                    }
                     Ty::Foreign(text) => foreign_field(&text, &name.name),
                     Ty::Unknown => Ty::Unknown,
                     // `viewPost?.authors` where TS says `viewPost` is always there: kept, as a guard.
