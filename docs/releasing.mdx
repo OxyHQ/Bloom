@@ -25,6 +25,9 @@ CI (`bun run changelog:check`, in the build job) fails a PR that:
   passes, because it moves an old entry out into a fragment;
 - has a fragment it cannot read: an unknown package, bump or section, or an entry that is not a
   list item;
+- releases a package (changes its version) and leaves a fragment of it in `changes/`. A release that waited in the merge queue
+  lands on a newer `main`: a fragment merged ahead of it would ship in this version with no CHANGELOG entry and no
+  compatibility record (an `approved:` change unreviewed). Run the release again on top of `main`;
 - adds or edits a fragment that does not say `existing: unchanged` or `existing: changed`;
 - touches `runtime/`, `ui/` or `stdlib/` with a fragment that says `existing: changed` but names
   neither `opt-in:` (the new modifier, parameter or mode apps use to get the new behaviour) nor,

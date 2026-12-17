@@ -436,6 +436,16 @@ export function check(root, base = 'HEAD^1') {
       errors.push(
         `${path} changed, but ${name} stays ${now}: only a release edits a CHANGELOG. Add a fragment instead, changes/<topic>.md (see changes/README.md).`,
       );
+    // A release compiles every fragment of the package it releases. In the merge queue it lands on a newer main, whose fragments
+    // the release commit never saw: their code would ship in this version without its CHANGELOG entry or its compatibility record
+    // (an `approved:` change unreviewed). Run the release again on top of main (the release pull request does on every push).
+    if (before !== undefined && before !== now) {
+      const left = fragments.filter((fragment) => fragment.package === name);
+      if (left.length)
+        errors.push(
+          `${name} ${now} is released, but ${left.map((f) => f.file).join(', ')} ${left.length === 1 ? 'is' : 'are'} not in it: run changelog:release again on top of main`,
+        );
+    }
   }
   for (const [, dir] of packages) {
     const path = join(dir, CHANGELOG);

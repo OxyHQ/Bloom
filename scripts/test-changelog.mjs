@@ -183,6 +183,7 @@ test('check: a CHANGELOG edit outside a release fails, a release passes, a fragm
 
   write('CHANGELOG.md', '# Changelog\n\n## 23.9.2\n\n### Fixed\n\n- X.\n\n## 23.9.1\n');
   setVersion('.', '23.9.2');
+  rmSync(join(root, 'changes/x.md'));
   assert.deepEqual(check(root, 'HEAD').errors, []);
 
   write('packages/bloom-language/CHANGELOG.md', '# Changelog\n\n## 1.7.0\n\n- Edited.\n');
@@ -376,4 +377,22 @@ test('the installed CLI records changes from its own and embedded web releases e
     ['- Menus.'],
   );
   assert.equal(notes()['2.3.0'].changes.length, 2);
+});
+
+test('check: a release leaves no fragment of the package it releases (one that landed on main ahead of it in the queue)', () => {
+  write('changes/a.md', said('@oxy.so/bloom', 'patch', 'Fixed', 'unchanged'));
+  write('changes/b.md', said('@oxy.so/bloom-language', 'minor', 'Added', 'unchanged'));
+  stage();
+  commit('fragments on main');
+  // The release compiled a.md, but b.md's release is not this package's: it may stay.
+  rmSync(join(root, 'changes/a.md'));
+  write('CHANGELOG.md', '# Changelog\n\n## 23.9.2\n\n### Fixed\n\n- X.\n\n## 23.9.1\n');
+  setVersion('.', '23.9.2');
+  assert.deepEqual(check(root, 'HEAD').errors, []);
+  // A fragment of the released package that the release never saw (it merged ahead of it) fails it.
+  write('changes/late.md', said('@oxy.so/bloom', 'minor', 'Added', 'unchanged'));
+  assert.match(
+    check(root, 'HEAD').errors.join('\n'),
+    /@oxy\.so\/bloom 23\.9\.2 is released, but changes\/late\.md is not in it/,
+  );
 });
