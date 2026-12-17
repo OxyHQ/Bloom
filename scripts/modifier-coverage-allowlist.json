@@ -1211,17 +1211,9 @@
     "missing": ["android", "ios", "web"],
     "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
   },
-  "Option.description": {
-    "missing": ["android"],
-    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
-  },
   "Option.foreground": {
     "missing": ["android"],
     "owner": "unassigned (coordinator): Mention or Allo uses it"
-  },
-  "Option.tint": {
-    "missing": ["android"],
-    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
   },
   "PhoneInput.size": {
     "missing": ["ios"],
@@ -1532,8 +1524,8 @@
     "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
   },
   "Segmented.tabs": {
-    "missing": ["android", "ios"],
-    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
   },
   "SettingsItem.content": {
     "missing": ["android", "ios", "web"],
@@ -1918,5 +1910,9 @@
   "Group.rootToolbarLeading": {
     "missing": ["ios"],
     "owner": "the iOS agent (a45031c2369212bf8): `bloomRootToolbarLeading` is `{ self }` (#2223)"
+  },
+  "RadioGroup.tint": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): RadioGroup (#2229) takes .tint and neither native runtime reads it"
   }
 }
