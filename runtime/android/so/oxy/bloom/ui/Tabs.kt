@@ -282,6 +282,8 @@ fun <V> Tabs(
 /**
  * Bloom's `TabItem(value, label)` in a [Tabs]: its label centred, the chosen tab's in the
  * strip's chosen ink (`primary-text`) and the others' in the text colour; a press chooses it.
+ * `.icon(.name)` puts the glyph before the label, 18 across and 6 from it, in the label's ink
+ * (the DOM's `bl-tabitem-icon`).
  * The label's type is the item's `.font`/`.weight`/`.leading`, else the strip's (medium when
  * chosen, regular otherwise).
  */
@@ -293,6 +295,7 @@ fun TabItem(
   weight: FontWeight? = null,
   leading: TextUnit = TextUnit.Unspecified,
   count: Long = 0L,
+  icon: IconData? = null,
   modifier: Modifier = Modifier,
 ) {
   val tabs = LocalTabs.current
@@ -320,18 +323,28 @@ fun TabItem(
       horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(geometry.countGap),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(
-        label,
-        font = font ?: Font.body,
-        weight = weight ?: if (chosen) Weight.medium else Weight.regular,
-        leading = leading,
-        foreground = ink,
-        lines = 1L,
-      )
+      androidx.compose.foundation.layout.Row(
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(TAB_ICON_GAP),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (icon != null) Icon(icon, TAB_ICON_SIZE, foreground = ink)
+        Text(
+          label,
+          font = font ?: Font.body,
+          weight = weight ?: if (chosen) Weight.medium else Weight.regular,
+          leading = leading,
+          foreground = ink,
+          lines = 1L,
+        )
+      }
       if (count > 0L) TabCount(count, chosen)
     }
   }
 }
+
+/** A tab's glyph (the DOM's `pathSvg(d, 18)`) and its gap to the label (`.bl-tabitem`'s 6). */
+private val TAB_ICON_SIZE = 18.dp
+private val TAB_ICON_GAP = 6.dp
 
 /**
  * A trigger's geometry (Tabs.tsx's `GEOMETRY`): `underline` 10 across and 8 down with 10 between
