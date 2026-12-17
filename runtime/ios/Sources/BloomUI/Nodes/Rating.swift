@@ -1,9 +1,11 @@
-import SwiftUI
-
 // `Rating(4.9)` on iOS, as the DOM's `rating.ts` and Compose's `Rating.kt` draw it (the kit's `Rating`): a rating on a 5 scale, a star,
 // the value and an optional review count on one line, 4 apart. `sm` a 14 star over body 2 (13/18); `md` a 16 star over body (14/20).
 // One element with one name ("Rated 4.9 out of 5, 128 reviews"); `.style(.stars)` draws five stars 2 apart, each filled to its share from
 // the line's start; `.countStyle(.reviews)` draws `· 128 reviews` for `(128)`; `.showsValue(false)` hides the number, which the name keeps.
+
+#if canImport(SwiftUI)
+import Foundation
+import SwiftUI
 
 /// 5 → "5.0", 4.9 → "4.9", 4.923 → "4.92".
 func formatRatingValue(_ value: Double) -> String {
@@ -132,3 +134,4 @@ public struct Rating: View {
   /// The words come from the runtime until a `RatingLabels` exists for an app to give (as on the DOM).
   public func labels(_ value: Any?) -> Self { self }
 }
+#endif
