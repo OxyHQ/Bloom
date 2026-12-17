@@ -922,6 +922,13 @@ function main(args) {
       was = readFileSync(path, 'utf8');
     } catch {}
     if (was !== text) {
+      // The pairs that changed, so the log says what the compiler and the runtimes draw differently now.
+      const lines = (t) => new Set(t.split('\n'));
+      const [before, now] = [lines(was), lines(text)];
+      for (const l of [...before].filter((l) => !now.has(l)).slice(0, 30))
+        console.error(`- ${l.trim()}`);
+      for (const l of [...now].filter((l) => !before.has(l)).slice(0, 30))
+        console.error(`+ ${l.trim()}`);
       console.error(
         `${OUTPUT} is not what the compiler and the runtimes draw now: run node scripts/probe-modifier-coverage.mjs and commit it.`,
       );
