@@ -995,10 +995,51 @@ export async function requestUpload(
   timeoutMs: number,
   onProgress: (share: number) => void,
 ): Promise<HTTPReply> {
-  const blob = await (await fetch(fileURL)).blob();
+  return requestUploadFiles(
+    method,
+    url,
+    headers,
+    fields,
+    [fileField],
+    [fileURL],
+    [fileName],
+    [mimeType],
+    signal,
+    timeoutMs,
+    onProgress,
+  );
+}
+
+/**
+ * `HTTPClient.uploadFiles`: `requestUpload` with several files, one `multipart/form-data` request: the text `fields`, then each file
+ * `fileURLs[i]` (a `blob:` URL a picker gave) as the part `fileFields[i]` named `fileNames[i]` of type `mimeTypes[i]`, in order. The
+ * `content-type` is the browser's own (it writes the boundary); `onProgress` hears the share sent, 0 to 1; an aborted `signal` or the
+ * timeout ends it.
+ */
+export async function requestUploadFiles(
+  method: string,
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  fields: Readonly<Record<string, string>>,
+  fileFields: readonly string[],
+  fileURLs: readonly string[],
+  fileNames: readonly string[],
+  mimeTypes: readonly string[],
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  onProgress: (share: number) => void,
+): Promise<HTTPReply> {
+  const blobs = await Promise.all(fileURLs.map(async (fileURL) => (await fetch(fileURL)).blob()));
   const form = new FormData();
   for (const [name, value] of Object.entries(fields)) form.append(name, value);
-  form.append(fileField, mimeType ? new Blob([blob], { type: mimeType }) : blob, fileName);
+  blobs.forEach((blob, index) => {
+    const mimeType = mimeTypes[index];
+    form.append(
+      fileFields[index] ?? 'file',
+      mimeType ? new Blob([blob], { type: mimeType }) : blob,
+      fileNames[index] ?? 'file',
+    );
+  });
   return new Promise<HTTPReply>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, url);

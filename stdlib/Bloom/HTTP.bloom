@@ -21,7 +21,7 @@
 // answers (a second 401 too) is the result; when it answers `false`, the 401 is the `HTTPError`. The refresh is one at a
 // time: when several requests get a 401 together, `whenUnauthorized` runs once, the others wait for that answer and each sends
 // again once; a request whose 401 comes after a refresh already succeeded (it was sent before) does not refresh again. `send` and
-// `stream` retry (a 401 `stream` has delivered no chunk); `upload` takes the authorizer but never retries,
+// `stream` retry (a 401 `stream` has delivered no chunk); `upload` and `uploadFiles` take the authorizer but never retry,
 // since its body is a file already sent.
 //
 // A response read as it arrives (a model's answer, server-sent events) is `stream` and
@@ -93,6 +93,21 @@ extern module "./runtime" {
     _ fileURL: String,
     _ fileName: String,
     _ mimeType: String,
+    _ signal: TaskSignal?,
+    _ timeoutMs: Double,
+    _ onProgress: (Double) -> Void,
+  ) async throws -> HTTPReply
+  /// `requestUpload` with several files: the text `fields`, then each file `fileURLs[i]` as the part `fileFields[i]` named `fileNames[i]`
+  /// of type `mimeTypes[i]`, in order, streamed, not read whole. `onProgress` hears the share sent, 0 to 1.
+  private func requestUploadFiles(
+    _ method: String,
+    _ url: String,
+    _ headers: [String: String],
+    _ fields: [String: String],
+    _ fileFields: [String],
+    _ fileURLs: [String],
+    _ fileNames: [String],
+    _ mimeTypes: [String],
     _ signal: TaskSignal?,
     _ timeoutMs: Double,
     _ onProgress: (Double) -> Void,
@@ -169,6 +184,16 @@ private func verb(_ method: HTTPMethod) -> String {
   case .delete:
     "DELETE"
   }
+}
+
+/// One file of a multipart upload with several (`HTTPClient.uploadFiles`): `file`, a `file:`, `content:` or `blob:` URL (a picked photo), sent
+/// as the part `fieldName` called `name`, of type `mimeType` (`application/octet-stream` when none). Several files may share one `fieldName`
+/// (`images`, as a form's `<input multiple>` sends them).
+public struct HTTPUploadFile: Equatable {
+  public let file: URL
+  public var name: String = "file"
+  public var fieldName: String = "file"
+  public var mimeType: String? = none
 }
 
 /// What an authorizer is told about the request it authorizes.
@@ -461,6 +486,61 @@ extension HTTPClient {
     let report = onProgress ?? { share in }
     let headers = try await self.authorizedHeaders(verb(method), target, self.headers)
     let reply = try await requestUpload(verb(method), target.absoluteString, headers, fields, field, file.absoluteString, name, mimeType ?? "application/octet-stream", cancellation, self.timeoutSeconds * 1000.0, report)
+    let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
+    if !response.isSuccess {
+      throw HTTPError(
+        status: reply.status,
+        body: reply.text,
+        message: "\(verb(method)) \(target.absoluteString): \(reply.status)",
+        response: response,
+      )
+    }
+    return response
+  }
+
+  /// Several files as one `multipart/form-data` request (`POST` by default), as a form with several file parts sends them: the text `fields`
+  /// first, then each of `files` in order, each its own part (`HTTPUploadFile`: the file, its part's field name, its file name and type). The client's
+  /// headers go along (`Authorization`), and its `content-type` is the multipart's own. Each file is streamed, not held whole. `onProgress`
+  /// hears the share sent (0 to 1); `cancellation` (or the `.task` that leaves) stops it. Throws an `HTTPError` unless
+  /// the status is 200–299; a 401 is not retried, as `upload`'s is not. `upload` is the same request with one file.
+  ///
+  ///     let photos = picked.enumerated().map { HTTPUploadFile(file: $1, name: "image\($0).jpg", fieldName: "images", mimeType: "image/jpeg") }
+  ///     let reply = try await api.uploadFiles(.post, "api/images/upload-multiple", files: photos, fields: ["folder": "properties"])
+  public func uploadFiles(
+    _ method: HTTPMethod = .post,
+    _ path: String,
+    files: [HTTPUploadFile],
+    fields: [String: String] = [:],
+    query: [String: String] = [:],
+    cancellation: TaskSignal? = none,
+    onProgress: ((Double) -> Void)? = none,
+  ) async throws -> HTTPResponse {
+    let target = self.url(path, query: query)
+    let report = onProgress ?? { share in }
+    var parts: [String] = []
+    var urls: [String] = []
+    var names: [String] = []
+    var types: [String] = []
+    for one in files {
+      parts.append(one.fieldName)
+      urls.append(one.file.absoluteString)
+      names.append(one.name)
+      types.append(one.mimeType ?? "application/octet-stream")
+    }
+    let headers = try await self.authorizedHeaders(verb(method), target, self.headers)
+    let reply = try await requestUploadFiles(
+      verb(method),
+      target.absoluteString,
+      headers,
+      fields,
+      parts,
+      urls,
+      names,
+      types,
+      cancellation,
+      self.timeoutSeconds * 1000.0,
+      report,
+    )
     let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
     if !response.isSuccess {
       throw HTTPError(

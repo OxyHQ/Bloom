@@ -329,7 +329,7 @@ private fun quoted(text: String): String = text.replace("\"", "%22").replace("\r
 /**
  * `HTTPClient.upload`: one `multipart/form-data` request, the text fields then the file streamed from [fileURL] (never held whole) with the share
  * sent reported to [onProgress]; a cancelled call closes the connection and an aborted [signal] stops it between writes. The status and body are
- * read as [request]'s are.
+ * read as [request]'s are. It is [requestUploadFiles] with one file.
  */
 internal suspend fun requestUpload(
   method: String,
@@ -343,10 +343,39 @@ internal suspend fun requestUpload(
   signal: TaskSignal?,
   timeoutMs: Double,
   onProgress: (Double) -> Unit,
+): HTTPReply = requestUploadFiles(
+  method, url, headers, fields, listOf(fileField), listOf(fileURL), listOf(fileName), listOf(mimeType), signal, timeoutMs, onProgress,
+)
+
+/**
+ * `HTTPClient.uploadFiles`: one `multipart/form-data` request, the text fields then each file streamed from [fileURLs] (never held whole), in
+ * order, as the part [fileFields] names with its name and type, the share of the files' bytes sent reported to [onProgress]; a cancelled call
+ * closes the connection and an aborted [signal] stops it between writes. Every file is opened before anything is sent, so a missing one fails
+ * the request whole. The status and body are read as [request]'s are.
+ */
+internal suspend fun requestUploadFiles(
+  method: String,
+  url: String,
+  headers: Map<String, String>,
+  fields: Map<String, String>,
+  fileFields: List<String>,
+  fileURLs: List<String>,
+  fileNames: List<String>,
+  mimeTypes: List<String>,
+  signal: TaskSignal?,
+  timeoutMs: Double,
+  onProgress: (Double) -> Unit,
 ): HTTPReply = withContext(Dispatchers.IO) {
   BloomHttp.intercept?.invoke(method, url, null)?.let { return@withContext it }
-  val input = openForUpload(fileURL) ?: throw java.io.FileNotFoundException(fileURL)
-  val total = lengthForUpload(fileURL)
+  val inputs = mutableListOf<java.io.InputStream>()
+  try {
+    for (fileURL in fileURLs) inputs.add(openForUpload(fileURL) ?: throw java.io.FileNotFoundException(fileURL))
+  } catch (error: Throwable) {
+    inputs.forEach { runCatching { it.close() } }
+    throw error
+  }
+  val lengths = fileURLs.map { lengthForUpload(it) }
+  val total = if (lengths.all { it >= 0 }) lengths.sum() else -1L
   val boundary = "----bloom" + java.util.UUID.randomUUID().toString().replace("-", "")
   val connection = URI(url).toURL().openConnection() as HttpURLConnection
   val closing = coroutineContext.job.invokeOnCompletion { connection.disconnect() }
@@ -367,25 +396,31 @@ internal suspend fun requestUpload(
         out.write(value.toByteArray(Charsets.UTF_8))
         out.write("\r\n".toByteArray(Charsets.UTF_8))
       }
-      out.write(
-        ("--$boundary\r\nContent-Disposition: form-data; name=\"${quoted(fileField)}\"; filename=\"${quoted(fileName)}\"\r\n" +
-          "Content-Type: $mimeType\r\n\r\n").toByteArray(Charsets.UTF_8),
-      )
       onProgress(0.0)
       val buffer = ByteArray(16 * 1024)
       var sent = 0L
-      input.use {
-        while (true) {
-          coroutineContext.ensureActive()
-          if (signal?.aborted == true) throw CancellationException("cancelled")
-          val read = it.read(buffer)
-          if (read < 0) break
-          out.write(buffer, 0, read)
-          sent += read
-          if (total > 0) onProgress((sent.toDouble() / total).coerceAtMost(1.0))
+      inputs.forEachIndexed { index, input ->
+        val field = fileFields.getOrElse(index) { "file" }
+        val name = fileNames.getOrElse(index) { "file" }
+        val type = mimeTypes.getOrElse(index) { "application/octet-stream" }
+        out.write(
+          ("--$boundary\r\nContent-Disposition: form-data; name=\"${quoted(field)}\"; filename=\"${quoted(name)}\"\r\n" +
+            "Content-Type: $type\r\n\r\n").toByteArray(Charsets.UTF_8),
+        )
+        input.use {
+          while (true) {
+            coroutineContext.ensureActive()
+            if (signal?.aborted == true) throw CancellationException("cancelled")
+            val read = it.read(buffer)
+            if (read < 0) break
+            out.write(buffer, 0, read)
+            sent += read
+            if (total > 0) onProgress((sent.toDouble() / total).coerceAtMost(1.0))
+          }
         }
+        out.write("\r\n".toByteArray(Charsets.UTF_8))
       }
-      out.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
+      out.write("--$boundary--\r\n".toByteArray(Charsets.UTF_8))
     }
     onProgress(1.0)
     val status = connection.responseCode
@@ -397,6 +432,7 @@ internal suspend fun requestUpload(
     }
     HTTPReply(status.toLong(), text, out)
   } finally {
+    inputs.forEach { runCatching { it.close() } }
     closing.dispose()
     connection.disconnect()
   }

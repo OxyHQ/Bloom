@@ -60,6 +60,51 @@ private final class FakeTransport: HTTPTransport, @unchecked Sendable {
     #expect(try response.json()["name"] == "Ana")
   }
 
+  @Test func uploadFilesSendsEveryFileAsItsOwnPart() async throws {
+    let fake = FakeTransport { r in HTTPReply(status: 201, text: r.body ?? "", headers: [:]) }
+    let saved = HTTPClient.transport
+    HTTPClient.transport = fake
+    defer { HTTPClient.transport = saved }
+    let directory = FileManager.default.temporaryDirectory
+    let first = directory.appendingPathComponent("bloom-upload-\(UUID().uuidString).jpg")
+    let second = directory.appendingPathComponent("bloom-upload-\(UUID().uuidString).jpg")
+    try Data("one".utf8).write(to: first)
+    try Data("two!".utf8).write(to: second)
+    defer {
+      try? FileManager.default.removeItem(at: first)
+      try? FileManager.default.removeItem(at: second)
+    }
+    let api = HTTPClient(baseURL: BloomURL.parse("https://api.homiio.test")!).adding(header: "Authorization", value: "Bearer t")
+    var shares: [Double] = []
+    let response = try await api.uploadFiles(
+      .post,
+      "api/images/upload-multiple",
+      files: [
+        HTTPUploadFile(file: BloomURL.parse(first.absoluteString)!, name: "image0.jpg", fieldName: "images", mimeType: "image/jpeg"),
+        HTTPUploadFile(file: BloomURL.parse(second.absoluteString)!, name: "image1.jpg", fieldName: "images", mimeType: "image/jpeg"),
+      ],
+      fields: ["folder": "properties"],
+      onProgress: { shares.append($0) })
+    #expect(response.status == 201)
+    let request = try #require(fake.sent.withLock { $0 }.first)
+    #expect(request.method == "POST" && request.url == "https://api.homiio.test/api/images/upload-multiple")
+    #expect(request.headers["Authorization"] == "Bearer t")
+    let type = try #require(request.headers["content-type"])
+    #expect(type.hasPrefix("multipart/form-data; boundary="))
+    let boundary = String(type.dropFirst("multipart/form-data; boundary=".count))
+    let body =
+      "--\(boundary)\r\nContent-Disposition: form-data; name=\"folder\"\r\n\r\nproperties\r\n"
+      + "--\(boundary)\r\nContent-Disposition: form-data; name=\"images\"; filename=\"image0.jpg\"\r\nContent-Type: image/jpeg\r\n\r\none\r\n"
+      + "--\(boundary)\r\nContent-Disposition: form-data; name=\"images\"; filename=\"image1.jpg\"\r\nContent-Type: image/jpeg\r\n\r\ntwo!\r\n"
+      + "--\(boundary)--\r\n"
+    #expect(response.text == body)
+    #expect(shares.first == 0.0 && shares.last == 1.0)
+
+    await #expect(throws: URLError.self) {
+      try await api.uploadFiles(.post, "x", files: [HTTPUploadFile(file: BloomURL.parse("https://elsewhere.test/a.jpg")!)])
+    }
+  }
+
   @Test func overURLSession() async throws {
     guard let server = LocalServer.start() else {
       Issue.record("python3 http server did not start")
