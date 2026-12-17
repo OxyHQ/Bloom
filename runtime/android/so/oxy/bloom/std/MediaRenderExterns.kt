@@ -260,7 +260,7 @@ private const val OFFSCREEN_LIMIT_MS = 2000L
  * The root's host of the views `ViewSnapshot.render` draws off screen: each composed in the app's theme, laid out in its frame at
  * one pixel a dp, and recorded into a layer that is never drawn on screen. It takes no room: its layout is 0 × 0.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomSnapshotHost() {
   DisposableEffect(Unit) {
     snapshotHosted = true
@@ -270,7 +270,7 @@ fun BloomSnapshotHost() {
   for (render in renders) key(render) { OffscreenSurface(render) }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun OffscreenSurface(render: OffscreenRender) {
   val rig = render.rig
   val layer = rememberGraphicsLayer()
