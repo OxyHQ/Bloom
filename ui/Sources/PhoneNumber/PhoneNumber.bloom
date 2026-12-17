@@ -5,19 +5,45 @@
 //     let parts = PhoneNumber.parse("+34 600 111 222", fallbackCountry: "ES")   // ES, "600 111 222"
 //     PhoneNumber.join(country: "ES", number: "600 111 222")                     // "+34 600 111 222"
 //
-// `PhoneNumberField` (PhoneNumberField.bloom) is `PhoneInput` over such a string.
+// `PhoneNumberField` (PhoneNumberField.bloom) is `PhoneInput` over such a string, and `PhoneCountry` reads the table itself: every
+// country, one by its code or its English name, and the ones a string of digits starts with the calling code of.
 
-/// A country and its calling code (the dial digits, without `+`).
-public struct CallingCode: Equatable {
-  public let country: String
+/// A country `PhoneInput` offers: its ISO code (`ES`), its English name (`Spain`) and its calling code (`34`, without `+`); and the
+/// table of them, as Bloom code reads it.
+public struct PhoneCountry: Equatable {
+  public let iso2: String
+  public let name: String
   public let dial: String
+
+  /// Every country, in the table's order (by English name).
+  public static var all: [PhoneCountry] { COUNTRY_TABLE }
+
+  /// The country of an ISO code, case aside (`"es"` is Spain); none for a code the table does not have.
+  public static func find(_ iso2: String) -> PhoneCountry? {
+    let code = iso2.uppercased()
+    return COUNTRY_TABLE.first { $0.iso2 == code }
+  }
+
+  /// The country of an English name, case and the spaces around it aside (`"spain"`); none for a name the table does not have.
+  public static func find(name: String) -> PhoneCountry? {
+    let wanted = name.trimmed().lowercased()
+    if wanted.isEmpty { return none }
+    return COUNTRY_TABLE.first { $0.name.lowercased() == wanted }
+  }
+
+  /// Every country whose calling code starts `digits` (spaces and a leading `+` passed over), longest code first and, for codes of
+  /// one length, in the table's order: `"1242555"` is the Bahamas, then Canada, the US Minor Outlying Islands and the United States
+  /// (`+1`). A caller takes the first, or its own default when it is among them.
+  public static func matching(digits: String) -> [PhoneCountry] {
+    var compact = digits.replacingOccurrences(of: " ", with: "")
+    if compact.hasPrefix("+") { compact = compact.dropFirst(1) }
+    if compact.isEmpty { return [] }
+    return longestFirst().filter { compact.hasPrefix($0.dial) }
+  }
 }
 
 /// The calling code of `country` (an ISO code, `ES`), without `+`; none for a country `PhoneInput` does not offer.
-public func callingCode(of country: String) -> String? {
-  let code = country.uppercased()
-  return CALLING_CODES.first { $0.country == code }?.dial
-}
+public func callingCode(of country: String) -> String? { PhoneCountry.find(country)?.dial }
 
 /// A stored phone number's two parts.
 public struct PhoneNumber: Equatable {
@@ -43,17 +69,11 @@ public struct PhoneNumber: Equatable {
     if !raw.hasPrefix("+") { return PhoneNumber(country: fallbackCountry, number: raw) }
     let digits = raw.dropFirst(1)
     let compact = digits.replacingOccurrences(of: " ", with: "")
-    let fallback = fallbackCountry.uppercased()
-    var found: CallingCode? = none
-    if let preferred = CALLING_CODES.first(where: { $0.country == fallback }), compact.hasPrefix(preferred.dial) {
+    var found: PhoneCountry? = none
+    if let preferred = PhoneCountry.find(fallbackCountry), compact.hasPrefix(preferred.dial) {
       found = preferred
     } else {
-      for code in longestFirst() {
-        if compact.hasPrefix(code.dial) {
-          found = code
-          break
-        }
-      }
+      found = PhoneCountry.matching(digits: compact).first
     }
     guard let code = found else { return PhoneNumber(country: fallbackCountry, number: raw) }
     var consumed = 0
@@ -63,7 +83,7 @@ public struct PhoneNumber: Equatable {
       if character != " " { consumed += 1 }
       index += 1
     }
-    return PhoneNumber(country: code.country, number: digits.dropFirst(index).trimmed())
+    return PhoneNumber(country: code.iso2, number: digits.dropFirst(index).trimmed())
   }
 
   /// The string a number is kept as: "" for no number; a number typed with its own `+` as it is; else `+<dial> <number>`, or the
@@ -78,11 +98,11 @@ public struct PhoneNumber: Equatable {
 }
 
 /// The table with its longest codes first, each length in the table's order.
-func longestFirst() -> [CallingCode] {
-  var out: [CallingCode] = []
+func longestFirst() -> [PhoneCountry] {
+  var out: [PhoneCountry] = []
   var length = 4
   while length > 0 {
-    for code in CALLING_CODES {
+    for code in COUNTRY_TABLE {
       if code.dial.count == length { out.append(code) }
     }
     length -= 1
