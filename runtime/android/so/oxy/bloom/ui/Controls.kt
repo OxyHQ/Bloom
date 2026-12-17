@@ -50,6 +50,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import so.oxy.bloom.std.Binding
 
 /**
@@ -609,25 +612,94 @@ fun TextEditor(
  */
 internal val LocalPlaceholderRest = staticCompositionLocalOf<(() -> Float)?> { null }
 
-/** What an error boundary's fallback is given: `retry()` draws the content again. */
-class ErrorBoundaryContext(val error: Throwable, val retry: () -> Unit)
+/** What an error boundary's fallback is given: the error, `retry()` that draws the content again, and the retries since it was drawn. */
+class ErrorBoundaryContext(val error: Throwable, val retry: () -> Unit, val retryCount: Long = 0)
 
-/** What an error boundary's `onError` is given beside the error. */
+/** What an error boundary's `onError` is given beside the error: `componentStack` is empty, there is no component tree (as on the DOM). */
 class ErrorBoundaryInfo(val componentStack: String = "")
 
 /**
- * `ErrorBoundary { … }.resetKey(k).onError { e, info in … }.fallback { context in … }`. Compose
- * cannot catch an exception thrown while composing (the error boundary of React has no Compose
- * counterpart), so the content is drawn as it is, and a new `resetKey` draws it anew; `onError` and
- * `fallback` are kept for the API.
+ * `ErrorBoundary { … }.resetKey(k).onError { e, info in … }.fallback { context in … }`, as the DOM's `error-boundary.ts` draws it: the
+ * content in a column, or in its place, after a failure, the fallback.
+ *
+ * - **What it catches.** A throw of the content's effects (`.onAppear`, `effect { }`, `.onChange`: `LocalBoundaryFailure`, which the
+ *   runtime's `BloomEffect` and `OnChange` read), as the DOM's boundary takes an effect's. Compose cannot catch a throw while it
+ *   composes (a `try` around a composable call does not compile, and the recomposer gives up on the composition): that one ends the
+ *   app as before, as a SwiftUI view's would. A `.task`'s throw is the task's, logged (on the DOM it is the task's too).
+ * - **The fallback** is `.fallback { context in … }` (`context.error`, `context.retry()`, `context.retryCount`) or a view; with none, a
+ *   column centred in the boundary's room, 20 in and 12 apart: the title (22/28 bold), the message (17/22, the muted foreground, 16
+ *   in) and a solid retry button 12 below it (`.title`, `.message`, `.retryLabel` change the words), announced as an alert. It is
+ *   drawn under the boundary around it: its own failure is that one's.
+ * - **Retry remounts**: what the content had (its state, its effects) is thrown away and it is drawn anew. **`.onError`** is told once
+ *   per failure, after the fallback is drawn. **`.resetKey(k)`**: a new `k` draws the boundary anew, a failed one's content again with
+ *   its count started over.
  */
 @Composable @androidx.compose.ui.UiComposable
 fun ErrorBoundary(
   resetKey: Any? = null,
+  title: String? = null,
+  message: String? = null,
+  retryLabel: String? = null,
   onError: ((Throwable, ErrorBoundaryInfo) -> Unit)? = null,
   fallback: (@Composable (ErrorBoundaryContext) -> Unit)? = null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
-  androidx.compose.runtime.key(resetKey) { Box(modifier) { content() } }
+  androidx.compose.runtime.key(resetKey) {
+    var failure by remember { mutableStateOf<Throwable?>(null) }
+    var retries by remember { mutableStateOf(0L) }
+    // Each retry draws the content under a new key: nothing it had is kept.
+    var drawing by remember { mutableStateOf(0) }
+    // The first failure is the one shown; the content's other effects failing with it are the same failure.
+    val fail: (Throwable) -> Unit = remember { { error -> if (failure == null) failure = error } }
+    val shown = failure
+    Column(modifier) {
+      if (shown == null) {
+        androidx.compose.runtime.key(drawing) {
+          CompositionLocalProvider(LocalBoundaryFailure provides fail) { content() }
+        }
+      } else {
+        val context = ErrorBoundaryContext(shown, retry = {
+          if (failure != null) {
+            retries += 1
+            drawing += 1
+            failure = null
+          }
+        }, retryCount = retries)
+        if (fallback != null) fallback(context)
+        // The DOM's words, in English until the boundary's words are in Bloom's catalog there too.
+        else ErrorFallback(context, title ?: "Something went wrong", message ?: "An unexpected error occurred", retryLabel ?: "Try Again")
+        val report = androidx.compose.runtime.rememberUpdatedState(onError)
+        LaunchedEffect(shown) { report.value?.invoke(shown, ErrorBoundaryInfo()) }
+      }
+    }
+  }
+}
+
+/** The default fallback: the title, the message and a retry button, centred, announced as an alert. */
+@Composable @androidx.compose.ui.UiComposable
+private fun ErrorFallback(context: ErrorBoundaryContext, title: String, message: String, retryLabel: String) {
+  Column(
+    Modifier.fillMaxWidth().padding(20.dp).semantics { liveRegion = LiveRegionMode.Assertive },
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+  ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text(
+        title,
+        font = Font.title2Bold.copy(fontSize = 22.sp, lineHeight = 28.sp),
+        foreground = Colors.foreground,
+        textAlign = TextAlignment.center,
+        modifier = Modifier.semantics { heading() },
+      )
+      Text(
+        message,
+        font = Font.body.copy(fontSize = 17.sp, lineHeight = 22.sp),
+        foreground = Colors.muted,
+        textAlign = TextAlignment.center,
+        modifier = Modifier.padding(horizontal = 16.dp),
+      )
+    }
+    Button(retryLabel, onPress = context.retry, style = ButtonStyle.solid)
+  }
 }

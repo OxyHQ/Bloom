@@ -622,12 +622,6 @@ impl Emitter<'_> {
                 Err(reason) => self.unsupported(e.span, reason),
             };
         }
-        // A SwiftUI view cannot throw while it draws (Swift's errors are values, handled where they are made), so there is nothing for
-        // a boundary to catch: B0960 rather than a call to a view the runtime does not have (its `.resetKey` and `.fallback` would be
-        // taken for what they are not).
-        if ctor.as_deref() == Some("ErrorBoundary") && !self.decls.views.contains_key("ErrorBoundary") {
-            return self.unsupported(e.span, "`ErrorBoundary` (a SwiftUI view cannot fail while it draws)");
-        }
         // `HoverCard(trigger) { card }`: a touch screen has no hover, so the card is never presented here (the DOM's, `hover-card.ts`), and
         // the trigger is drawn alone, as the app draws it without the card. The card's view is never emitted, and the node's own modifiers
         // (when it opens, where, whether it is bound) say nothing on a screen that never shows it.

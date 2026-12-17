@@ -3169,12 +3169,19 @@ private fun RollingCount(
 @Composable @androidx.compose.ui.UiComposable
 fun <T> OnChange(value: T, action: (T, T) -> Unit) {
   val last = remember { arrayOfNulls<Any?>(1).also { it[0] = value } }
+  // A throw of the action goes to the `ErrorBoundary` around the view, as the DOM's `onChange` effect's does; outside one it is thrown.
+  val failure = LocalBoundaryFailure.current
   SideEffect {
     @Suppress("UNCHECKED_CAST")
     val old = last[0] as T
     if (old != value) {
       last[0] = value
-      action(old, value)
+      if (failure == null) action(old, value)
+      else try {
+        action(old, value)
+      } catch (e: Exception) {
+        failure(e)
+      }
     }
   }
 }

@@ -66,6 +66,31 @@ fun BloomTask(id: () -> Any?, block: suspend CoroutineScope.() -> Unit) {
   androidx.compose.runtime.LaunchedEffect(id(), block = block)
 }
 
+/**
+ * Where a failure of a view's effect goes: the nearest `ErrorBoundary`'s (`Controls.kt`), which draws its fallback in the content's
+ * place; none outside one, where it is logged as before.
+ */
+val LocalBoundaryFailure = androidx.compose.runtime.staticCompositionLocalOf<((Throwable) -> Unit)?> { null }
+
+/**
+ * `.onAppear { }` and `effect(id:) { }`: the body after the view is drawn, again when `key` changes. A throw goes to the `ErrorBoundary`
+ * around the view, as the DOM's effect's does (`reactive.ts`'s catcher); outside one it is logged and the app keeps running. A `.task`
+ * is not an effect: its throw is the task's (`bloomCatching`), on the DOM as here.
+ */
+@Composable @androidx.compose.ui.UiComposable
+fun BloomEffect(key: Any?, block: suspend CoroutineScope.() -> Unit) {
+  val failure = LocalBoundaryFailure.current
+  androidx.compose.runtime.LaunchedEffect(key) {
+    try {
+      block()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      if (failure != null) failure(e) else logAsyncError(e)
+    }
+  }
+}
+
 @PublishedApi
 internal fun logAsyncError(e: Throwable) {
   android.util.Log.w("Bloom", "a view's async work threw", e)

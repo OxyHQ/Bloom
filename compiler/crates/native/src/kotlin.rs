@@ -5311,7 +5311,7 @@ impl<'a> Emitter<'a> {
                     // `.onScreenFocus`/`.onScreenBlur`: the runtime's `ScreenFocusEffect` runs the body
                     // each time the screen comes into focus and cancels it (its `defer`s) when it
                     // loses it (core42's `screen-focus-kotlin-spec.md`).
-                    let label = if e.focus { "ScreenFocusEffect" } else { "LaunchedEffect" };
+                    let label = if e.focus { "ScreenFocusEffect" } else { "BloomEffect" };
                     let saved = self.return_label.replace(label.into());
                     let outer = self.effect_body.replace(2);
                     let inner = self.block(&e.body.stmts, 2, Mode::Unit);
@@ -5331,7 +5331,8 @@ impl<'a> Emitter<'a> {
                         Some(id) if !matches!(id.kind, ExprKind::Unit) => self.expr(id),
                         _ => "Unit".into(),
                     };
-                    let _ = writeln!(body, "  LaunchedEffect({key}) {{ bloomCatching {{\n{inner}  }} }}");
+                    // The runtime's `BloomEffect`: a throw goes to the `ErrorBoundary` around the view, else it is logged.
+                    let _ = writeln!(body, "  BloomEffect({key}) {{\n{inner}  }}");
                 }
                 // `static func ==`: Compose's strong skipping compares a row's props itself
                 // (stable values by `==`, lambdas by what they capture).
@@ -8312,7 +8313,16 @@ impl<'a> Emitter<'a> {
                         .map(|a| self.expr(&a.value));
                     // A `return` in it (`if isCancelled(error) { return }`) leaves the effect's
                     // lambda, not the composable around it: `return@LaunchedEffect` (`return@BloomTask`).
-                    let label = if key.is_some() { "BloomTask" } else { "LaunchedEffect" };
+                    // `.onAppear` is an effect (the runtime's `BloomEffect`, whose throw goes to the `ErrorBoundary` around the view, as
+                    // the DOM's effect's does); a `.task`'s throw is the task's, logged (`bloomCatching`).
+                    let appear = *name == "onAppear" && key.is_none();
+                    let label = if key.is_some() {
+                        "BloomTask"
+                    } else if appear {
+                        "BloomEffect"
+                    } else {
+                        "LaunchedEffect"
+                    };
                     let saved = self.return_label.replace(label.into());
                     let inner = self.block(&body, indent + 1, Mode::Unit);
                     self.return_label = saved;
@@ -8323,6 +8333,7 @@ impl<'a> Emitter<'a> {
                                 "{p}BloomTask({{ {key} }}) {{ bloomCatching {{\n{inner}{p}}} }}\n"
                             )
                         }
+                        None if appear => write!(effects, "{p}BloomEffect(Unit) {{\n{inner}{p}}}\n"),
                         None => {
                             write!(effects, "{p}LaunchedEffect(Unit) {{ bloomCatching {{\n{inner}{p}}} }}\n")
                         }

@@ -18,18 +18,18 @@ fun showChannelInfo() {
 @Composable @androidx.compose.ui.UiComposable
 fun ChannelInfoHost(modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
-  LaunchedEffect(Unit) { bloomCatching {
+  BloomEffect(Unit) {
     globalShowChannelInfo = { 
     open = true
 }
-  } }
-  LaunchedEffect(Unit) { bloomCatching {
+  }
+  BloomEffect(Unit) {
     try {
       kotlinx.coroutines.awaitCancellation()
     } finally {
       globalShowChannelInfo = null
     }
-  } }
+  }
   Text("Channels", modifier = modifier)
 }
 

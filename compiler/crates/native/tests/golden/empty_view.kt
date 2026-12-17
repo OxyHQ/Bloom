@@ -12,16 +12,16 @@ import so.oxy.bloom.std.*
 @Composable @androidx.compose.ui.UiComposable
 fun BootMilestone(name: String, modifier: Modifier = Modifier) {
   var count by remember { mutableStateOf(0L) }
-  LaunchedEffect(Unit) { bloomCatching {
+  BloomEffect(Unit) {
     count = 3L
-  } }
-  LaunchedEffect(Unit) { bloomCatching {
+  }
+  BloomEffect(Unit) {
     try {
       kotlinx.coroutines.awaitCancellation()
     } finally {
       count = 4L
     }
-  } }
+  }
   EmptyView(modifier = modifier)
   BloomTask({ name }) { bloomCatching {
     count = Math.addExact(count, 1L)
