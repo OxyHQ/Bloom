@@ -723,6 +723,10 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         protocol_members(file, &offered);
         offer_witnesses(&mut offered, Access::Internal);
         import_uses(file, source, &dir, &own, &offered, &derived, &mut out);
+        // One module's files: their `internal` names are exported for one another (`for_module`), as offered above. Without it
+        // an offered internal name was no import's (B0603), and a file reading a member of its own type that a sibling's type
+        // also has (`part.field` beside Time.bloom's `DateFormat.field`) could not compile.
+        out.in_module = true;
         return out;
     }
     let Some(root) = options.package.clone().or_else(|| find_root(&path)) else {
