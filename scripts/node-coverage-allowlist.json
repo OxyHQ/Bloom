@@ -807,26 +807,6 @@
     "missing": ["web", "android", "ios"],
     "owner": "Homiio's search helper (homiio-search): search, filters and map overlays"
   },
-  "TenancyTimeline": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's tenancy helper: BloomUI Tenancy module"
-  },
-  "LeaseSummaryCard": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's tenancy helper: BloomUI Tenancy module"
-  },
-  "RentPaymentList": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's tenancy helper: BloomUI Tenancy module"
-  },
-  "MaintenanceRequestCard": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's tenancy helper: BloomUI Tenancy module"
-  },
-  "DocumentList": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's tenancy helper: BloomUI Tenancy module"
-  },
   "EvictionReportCard": {
     "missing": ["web", "android", "ios"],
     "owner": "Homiio's community helper: BloomUI Eviction module"
