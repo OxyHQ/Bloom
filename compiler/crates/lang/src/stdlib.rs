@@ -156,6 +156,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("isolated-key.ts", include_str!("../../../../stdlib/Bloom/isolated-key.ts")),
     // `Notifications` on the web: no push yet, the Badging API for the icon's number.
     ("push-notifications.ts", include_str!("../../../../stdlib/Bloom/push-notifications.ts")),
+    // Its local notifications on the web: one due now through the Notifications API; the web schedules none for later.
+    ("local-notifications.ts", include_str!("../../../../stdlib/Bloom/local-notifications.ts")),
     // `InstalledApps` on the web: no other app is visible to a page.
     ("installed-apps.ts", include_str!("../../../../stdlib/Bloom/installed-apps.ts")),
     // `Device.current` on the web: Client Hints, else the user agent string, read here alone.

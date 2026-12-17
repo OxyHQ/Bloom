@@ -6,7 +6,8 @@
 //   (an earlier app's) is replaced by it on this visit.
 // - A notification the person taps reaches the page as a message: the window in front moves to its address (a route of the app)
 //   and its data goes to `Notifications.onOpen`; one tapped while nothing observes waits for the first observer. A window the
-//   click opened asks the worker for its open once it starts.
+//   click opened asks the worker for its open once it starts. A notification the page showed itself, with no worker
+//   (`stdlib/Bloom/local-notifications.ts`), is handed over the same way (`notificationOpened`).
 // - A subscription the browser replaced reaches `Notifications.onPushTokenChange`.
 
 import { navigationAddress, routeKindOfHref } from './navigator';
@@ -79,17 +80,23 @@ export function serviceWorkerRegistration(): Promise<ServiceWorkerRegistration |
 function received(event: MessageEvent): void {
   const message = event.data as WorkerMessage | null;
   if (message?.type === 'bloom:push-open') {
-    // The window in front moves to the notification's address when the app has a route there and is not on it already.
-    const at = globalThis.location;
-    const here = at ? `${at.pathname}${at.search}${at.hash}` : '';
-    if (message.href && message.href !== here && routeKindOfHref(message.href) !== undefined)
-      navigationAddress(message.href);
-    const data = message.data ?? {};
-    if (openObservers.size === 0) waiting.push(data);
-    else for (const observer of [...openObservers]) observer(data);
+    notificationOpened(message.data ?? {}, message.href ?? null);
   } else if (message?.type === 'bloom:push-subscription' && message.subscription) {
     for (const observer of [...subscriptionObservers]) observer(message.subscription);
   }
+}
+
+/**
+ * A notification the person tapped, the worker's or one the page showed itself (`Notifications.schedule(…, trigger: .now)` without
+ * a worker): the window moves to `href` (a path of the page, as `location.pathname` reads) when the app has a route there and is not
+ * on it already, and its data goes to `Notifications.onOpen`, or waits for the first observer.
+ */
+export function notificationOpened(data: Data, href: string | null): void {
+  const at = globalThis.location;
+  const here = at ? `${at.pathname}${at.search}${at.hash}` : '';
+  if (href && href !== here && routeKindOfHref(href) !== undefined) navigationAddress(href);
+  if (openObservers.size === 0) waiting.push(data);
+  else for (const observer of [...openObservers]) observer(data);
 }
 
 /** Calls `onOpen` with the data of each notification tapped, those tapped before it observed first. Returns the call that stops it. */

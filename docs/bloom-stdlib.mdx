@@ -1591,6 +1591,32 @@ app that uses this module declares by itself on Android.
   (`UNUserNotificationCenter.setBadgeCount`), once the person allowed notifications (`Permissions.request(.notifications)`).
 - **Tests** (`bloom test`): no service worker: no token, no opens, no badge.
 
+Local notifications are the app's own, shown on this device at a time it chooses, with no server: `schedule` one (at once, at a
+date, after a while, or every so often), list the ones still to come, and cancel one or all. A tap reaches `onOpen` with its data,
+as a push's does.
+
+```swift
+let id = await Notifications.schedule(title: "Viewing tomorrow", body: "Calle Mayor 3, at 10:00", data: ["path": "/viewings/42"], trigger: .at(tomorrowAtTen))
+let daily = await Notifications.schedule(title: "New homes", body: "See what is new near you", trigger: .every(.days(1)))
+for upcoming in await Notifications.scheduled() { … }
+if let id { await Notifications.cancel(id) }
+
+```
+
+- **Android**: the system's alarms (`AlarmManager`), kept in the app's own storage and set again after a restart (a boot
+  receiver the app enables only while one is scheduled) and when the app next starts after a force-stop (which drops an app's
+  alarms; until then none is shown). The time is exact where the system lets
+  the app set exact alarms (below Android 12); from Android 12 on the app asks for no exact alarms (`SCHEDULE_EXACT_ALARM`, a
+  permission the person grants in the system's settings), so the system may show one later than its time, by an hour at most
+  and usually by minutes. One is shown in the channel `default`, as a push is, when the person allows notifications then
+  (`Permissions.request(.notifications)`); a repeating one is set again for its next time either way.
+- **Web**: a page cannot schedule a notification (the browser has no way to show one later without the page or a push): one
+  due now (`.now`, or a date that has passed) is shown at once through the Notifications API (the app's service worker's where
+  it has one), once the person allowed notifications, and any other trigger schedules nothing (`schedule` is `none`,
+  `scheduled()` is empty). A tap brings the app to the front and reaches `onOpen`.
+- **iOS**: comes later (iOS is paused): nothing is scheduled or shown.
+- **Tests** (`bloom test`): nothing is scheduled or shown.
+
 ### `enum PushService: String`
 
 Who delivers a device's pushes, as a server that sends them names it.
@@ -1623,6 +1649,26 @@ The address a server sends this device's pushes to.
 - `let service: PushService`: Who it is a token of.
 - `var address: PushAddress`: The token by who delivers it: FCM's or APNs' token, or the browser's Web Push subscription.
 
+### `enum NotificationTrigger: Equatable`
+
+When a local notification is shown (`Notifications.schedule`).
+
+- `case now`: At once.
+- `case at(Date)`: At `date` (at once when it has passed).
+- `case after(Duration)`: This long from now.
+- `case every(Duration)`: Every this long, the first time this long from now: a minute at least.
+
+### `struct ScheduledNotification: Equatable`
+
+A local notification still to come (`Notifications.scheduled()`).
+
+- `let id: String`: What `Notifications.schedule` gave, which `Notifications.cancel` takes.
+- `let title: String`
+- `let body: String`
+- `let data: [String: String]`: What `onOpen` is handed when the person taps it.
+- `let date: Date`: When it is shown next.
+- `let repeatsEvery: Duration?`: How often it is shown again, `none` for once.
+
 ### `struct Notifications`
 
 The device's push notifications.
@@ -1631,6 +1677,10 @@ The device's push notifications.
 - `static func onPushTokenChange(_ action: (PushToken) -> Void) -> () -> Void`: Calls `action` with each new token the platform hands out from now on (the old one stops working): the server is told again. Returns the call that stops it.
 - `static func onOpen(_ action: ([String: String]) -> Void) -> () -> Void`: Calls `action` with the data of each notification the person taps (the strings its server put in it), the one that started the app included: one tapped before anything observed is handed to the first observer. Returns the call that stops it.
 - `static func setBadge(_ count: Int) async`: Puts `count` on the app's icon (0 takes it off), by the platform's rules: iOS's number on the icon, an installed web app's badge (the Badging API), and on Android the count on the app's notifications in the shade, which the launcher draws as a dot or a number (the badge goes there only with the notifications). Nothing where the platform draws no badge.  .task(id: unread) { await Notifications.setBadge(unread) }
+- `static func schedule(title: String, body: String, data: [String: String] = [:], trigger: NotificationTrigger) async -> String?`: Shows a notification of the app's own on this device, with no server: at once, at a date, after a while, or every so often (`trigger`). Gives its id (for `cancel`), or `none` where nothing is scheduled or shown: on the web anything not due now, on iOS for now, a repeat shorter than a minute, and one due now (`.now`, a date that has passed) where the person has not allowed notifications. One for later is kept whether or not they are allowed now, and shown if they are at its time. A tap hands `data` to `onOpen`.  await Notifications.schedule(title: "Viewing tomorrow", body: "At 10:00", data: ["path": "/viewings/42"], trigger: .at(date))
+- `static func scheduled() async -> [ScheduledNotification]`: The local notifications still to come, the soonest first (a repeating one stays until it is cancelled). Empty where nothing is scheduled (the web, iOS for now, tests).
+- `static func cancel(_ id: String) async`: Cancels the local notification `id` (`schedule`'s), so it is not shown again; one already in the shade stays there.
+- `static func cancelAll() async`: Cancels every local notification still to come; those already in the shade stay there.
 
 ## InstalledApps
 

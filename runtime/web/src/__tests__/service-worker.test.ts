@@ -142,3 +142,16 @@ test('a replaced subscription reaches its observers', () => {
   container.send({ type: 'something-else' });
   expect(seen).toEqual([subscription]);
 });
+
+test('a notification the page showed itself is opened as the worker’s are, before and after an observer', async () => {
+  const { module } = start(null);
+  module.notificationOpened({ path: '/c/42' }, '/c/42');
+  expect(navigationAddress).toHaveBeenCalledWith('/c/42');
+  const seen: unknown[] = [];
+  module.observeWebPushOpens((data) => seen.push(data));
+  await tick();
+  expect(seen).toEqual([{ path: '/c/42' }]);
+  module.notificationOpened({ n: '1' }, null);
+  expect(seen).toEqual([{ path: '/c/42' }, { n: '1' }]);
+  expect(navigationAddress).toHaveBeenCalledTimes(1);
+});
