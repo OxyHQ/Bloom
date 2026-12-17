@@ -76,6 +76,8 @@ test('the SDK carries the two matching source packages and one exact CLI version
   for (const file of [
     'ui/Package.bloom',
     'ui/Sources/Sidebar/Sidebar.bloom',
+    // A module's own manifest: BloomUI's modules declare themselves (`.modules(in: "Sources")`), so the SDK carries them.
+    'ui/Sources/Sidebar/Module.bloom',
     'ui/social/Package.bloom',
     'ui/social/Sources/Stories/StoryViewer.bloom',
   ])

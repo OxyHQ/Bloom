@@ -58,6 +58,7 @@ on:
       - compiler/npm/**
       - compiler/compatibility.json
       - ui/Package.bloom
+      - ui/Sources/*/Module.bloom
       - ui/social/Package.bloom
       - .github/workflows/language-compiler-binaries.yml
   push:
