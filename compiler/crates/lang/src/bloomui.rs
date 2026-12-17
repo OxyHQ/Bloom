@@ -420,6 +420,20 @@ impl Lowering<'_> {
     /// `.heart` (or `on ? .likeFill : .like`) as the icon set's glyphs.
     fn glyph(&mut self, value: &Expr) -> Option<Expr> {
         match &value.kind {
+            // `.whatsapp.brand` anywhere but `Icon`'s glyph: a control's glyph takes the control's ink.
+            ExprKind::Field(base, member)
+                if member.name == "brand" && matches!(base.kind, ExprKind::ImplicitMember(_)) =>
+            {
+                self.diagnostics.push(
+                    Diagnostic::error(
+                        "B0502",
+                        member.span,
+                        "a brand's mark in its colour is drawn by `Icon(.whatsapp.brand)`; here the glyph takes the control's ink",
+                    )
+                    .help(crate::brand_marks::HELP),
+                );
+                None
+            }
             ExprKind::ImplicitMember(name) => {
                 let component = icon_component(&name.name);
                 if !icon_exists(&component) {

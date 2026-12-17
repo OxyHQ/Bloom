@@ -7,6 +7,8 @@
 #   remix:<name>     Remix Icon 4.5.0, remix/<name>.svg and <name>.fill.svg (Apache-2.0, remix/LICENSE)
 #   oxy:<name>       Oxy's own drawing, oxy/<name>.svg (and <name>.fill.svg)
 #   =<name>          another name for that name's glyph
+# A brand's mark may add its brand colour, `brand=#RRGGBB` (upper-case hex): `Icon(.whatsapp.brand)` draws its filled form in it, the
+# same in light and dark, as the brand's own logo is; every other glyph, and the mark itself without `.brand`, follows the theme's ink.
 # `a,b`: the outline and the filled form each from the first source that has it. A drawing in one form only, with nothing after
 # it, is both forms (a chevron, a cross). Keep the names in alphabetical order.
 accessibility        material:accessibility_new
@@ -336,7 +338,7 @@ supervisorAccount    material:supervisor_account
 table                material:table
 tablet               material:tablet
 team                 oxy-meta:userspano
-telegram             remix:telegram
+telegram             remix:telegram brand=#26A5E4
 terminalBox          material:terminal
 text                 material:title
 thumbDown            material:thumb_down
@@ -379,7 +381,7 @@ volumeUp             material:volume_up
 walk                 material:directions_walk
 wallet3              material:account_balance_wallet
 watch                oxy-meta:tv,oxy-meta:clip_features
-whatsapp             remix:whatsapp
+whatsapp             remix:whatsapp brand=#25D366
 wifi                 material:wifi
 wifiOff              oxy-meta:meta_fourarcsupoff,material:wifi_off
 window               material:web_asset

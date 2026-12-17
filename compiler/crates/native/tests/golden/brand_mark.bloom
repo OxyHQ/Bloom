@@ -1,0 +1,14 @@
+// `Icon(.whatsapp.brand)`: a brand's mark in its brand colour (runtime/icons/glyphs.txt's `brand=`): its filled form, with that
+// colour as the icon's foreground, the same in light and dark. A ternary of marks is the ternary of both. A glyph keeps the ink.
+
+public struct AccountMark: View {
+  let telegram: Bool
+
+  var body: some View {
+    HStack {
+      Icon(.whatsapp.brand)
+      Icon(telegram ? .telegram.brand : .whatsapp.brand).size(.lg)
+      Icon(.whatsapp)
+    }
+  }
+}
