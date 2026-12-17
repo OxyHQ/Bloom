@@ -1,3 +1,4 @@
+import { KeyedMap as $KeyedMap } from "@oxy.so/bloom-language/text";
 function $eq0(a: string, b: string): boolean {
   return a === b;
 }
@@ -7,6 +8,9 @@ function $eq1(a: number, b: number): boolean {
 
 export interface Cache<K, V> {
   table: ReadonlyMap<K, V>;
+}
+export function Cache$$default$table<K, V>(): ReadonlyMap<K, V> {
+  return new $KeyedMap<K, V>();
 }
 
 export function Cache$get<K, V>(self: Cache<K, V>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): V | undefined {

@@ -6021,7 +6021,7 @@ impl<'o> Checker<'o> {
                     if let DefKind::Struct(fields) = &mut self.out.defs[def].kind {
                         for (field, decl) in fields.iter_mut().zip(&s.fields) {
                             field.default = match &decl.default {
-                                Some(expr) => match literal_text(expr) {
+                                Some(expr) => match default_literal_text(expr, &field.ty) {
                                     Some(text) => FieldDefault::Literal(text),
                                     None if exported => FieldDefault::Foreign {
                                         owner: s.name.name.clone(),
@@ -14281,6 +14281,23 @@ pub(crate) fn is_fixed_literal(expr: &Expr) -> bool {
 }
 
 /// A literal default as TS text, for a struct imported from another module.
+/// A field default another file can write as it is where it builds the struct (`FieldDefault::Literal`): a literal whose text is
+/// its value whatever the field's type. An empty `[]` or `[:]` for a `Set` or a dictionary is not: it is a `new Set(…)` or a map
+/// class built with the field's type, which only the struct's own file writes (its exported default function), so another
+/// module's construction got a bare array for a `Set<String>` field (`hidden.has is not a function`).
+pub(crate) fn default_literal_text(expr: &Expr, ty: &Ty) -> Option<String> {
+    let mut held = ty;
+    while let Ty::Option(inner) = held {
+        held = inner;
+    }
+    if matches!(held, Ty::Set(_) | Ty::Dict(..) | Ty::JsMap(..))
+        && matches!(expr.kind, ExprKind::List(_) | ExprKind::Map(_))
+    {
+        return None;
+    }
+    literal_text(expr)
+}
+
 pub(crate) fn literal_text(expr: &Expr) -> Option<String> {
     Some(match &expr.kind {
         ExprKind::Int(v) => v.to_string(),
