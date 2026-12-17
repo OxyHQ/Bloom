@@ -1,0 +1,26 @@
+import Bloom
+import Stepper
+
+/// stepper.mjs's page: a md stepper at its floor, a sm one, an outline one, a row with a divider, and a basket line that removes.
+public struct App: View {
+  @State var adults: Int = 1
+  @State var small: Int = 3
+  @State var outlined: Int = 2
+  @State var children: Int = 0
+  @State var basket: Int = 1
+  @State var removed: Bool = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      Stepper(value: $adults, minValue: 1, maxValue: 2, label: "Adults").testID("md")
+      Stepper(value: $small, size: .sm, label: "Rooms").testID("sm")
+      Stepper(value: $outlined, style: .outline, label: "Beds").testID("outline")
+      StepperRow(value: $children, title: "Children", description: "Ages 2–12", divider: true)
+      .testID("row")
+      Stepper(value: $basket, minValue: 1, label: "Basket", onRemove: { removed = true })
+      .testID("basket")
+      Text(removed ? "removed" : "kept").testID("removed")
+    }
+    .padding(.all, .lg)
+  }
+}

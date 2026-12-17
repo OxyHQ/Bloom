@@ -1,0 +1,23 @@
+import Stepper
+
+test("a stepper's value snaps to its step from its floor and stays in its bounds") {
+  #expect(stepperClamp(5, min: 0, max: 10, step: 1) == 5)
+  #expect(stepperClamp(-1, min: 0, max: 10, step: 1) == 0)
+  #expect(stepperClamp(11, min: 0, max: 10, step: 1) == 10)
+  #expect(stepperClamp(7, min: 1, max: none, step: 2) == 7)
+  #expect(stepperClamp(6, min: 1, max: none, step: 5) == 6)
+  #expect(stepperClamp(9, min: 1, max: none, step: 5) == 11)
+  #expect(stepperClamp(1000, min: 0, max: none, step: 1) == 1000)
+}
+
+test("the value keeps its least width by size and style") {
+  #expect(stepperValueWidth(.sm, .separate) == 24.0)
+  #expect(stepperValueWidth(.md, .separate) == 32.0)
+  #expect(stepperValueWidth(.md, .outline) > 32.0)
+}
+
+test("the stepper's words") {
+  #expect(StepperText.decrease() == "Decrease")
+  #expect(StepperText.increase() == "Increase")
+  #expect(StepperText.remove() == "Remove")
+}

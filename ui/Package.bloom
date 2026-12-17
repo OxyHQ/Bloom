@@ -41,6 +41,7 @@ let package = Package(
     .tests("SortableMediaTests", dependencies: ["SortableMedia"]),
     .tests("StatCardsTests", dependencies: ["StatCards", "ChartCards"]),
     .tests("StepFlowTests", dependencies: ["StepFlow"]),
+    .tests("StepperTests", dependencies: ["Stepper"]),
     .tests("TagFieldTests", dependencies: ["TagField"]),
     .tests("ToolbarActionsTests", dependencies: ["ToolbarActions"]),
     .tests("TVShellTests", dependencies: ["TVShell"]),

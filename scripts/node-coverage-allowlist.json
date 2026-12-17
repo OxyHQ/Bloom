@@ -263,14 +263,6 @@
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
   },
-  "Stepper": {
-    "missing": ["web", "android", "ios"],
-    "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
-  },
-  "StepperRow": {
-    "missing": ["web", "android", "ios"],
-    "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
-  },
   "Tooltip": {
     "missing": ["ios"],
     "owner": "the iOS agent (SwiftUI runtime)"
