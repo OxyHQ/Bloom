@@ -4,7 +4,7 @@
     "Who: a Homiio helper's module in flight, the node-coverage agent (the calendars, booking, stepper, and the nodes drawn on one platform but not another), the iOS agent (a node only iOS lacks), an app's lead (a node the app may use: it ports it or it leaves the spec), the coordinator (Mention and Allo), or 'leaves the spec' (no app uses it: removed in its own pull request)."
   ],
   "Fill": {
-    "missing": ["android"],
+    "missing": ["android", "ios"],
     "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
   },
   "AspectRatio": {
@@ -60,11 +60,7 @@
     "owner": "the iOS agent (SwiftUI runtime)"
   },
   "Embed": {
-    "missing": ["web", "android"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
-  },
-  "Group": {
-    "missing": ["android"],
+    "missing": ["web"],
     "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
   },
   "AppLayout": {
@@ -72,8 +68,8 @@
     "owner": "Gemies' lead: the app ports it, or it leaves the spec"
   },
   "Stack": {
-    "missing": ["web", "android"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
+    "missing": ["web", "android", "ios"],
+    "owner": "node-coverage (Bloom agent): a navigation stack no platform draws (iOS's was one file's private helper); ported or it leaves the spec"
   },
   "Sheet": {
     "missing": ["web", "android", "ios"],
@@ -271,10 +267,6 @@
     "missing": ["web", "android", "ios"],
     "owner": "Gemies' lead: the app ports it, or it leaves the spec"
   },
-  "List": {
-    "missing": ["ios"],
-    "owner": "the iOS agent (SwiftUI runtime)"
-  },
   "SectionedList": {
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
@@ -364,8 +356,8 @@
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
   },
   "HoverCard": {
-    "missing": ["android", "ios"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
+    "missing": ["ios"],
+    "owner": "the iOS agent (SwiftUI runtime)"
   },
   "ExpandableText": {
     "missing": ["web", "android", "ios"],
@@ -460,8 +452,8 @@
     "owner": "the iOS agent (SwiftUI runtime)"
   },
   "ChatComposer": {
-    "missing": ["android", "ios"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
+    "missing": ["ios"],
+    "owner": "the iOS agent (SwiftUI runtime)"
   },
   "CompactComposer": {
     "missing": ["web", "android", "ios"],
@@ -523,13 +515,9 @@
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
   },
-  "PowerSelector": {
+  "Composer": {
     "missing": ["ios"],
     "owner": "the iOS agent (SwiftUI runtime)"
-  },
-  "Composer": {
-    "missing": ["android", "ios"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
   },
   "ComposerPill": {
     "missing": ["web", "android", "ios"],

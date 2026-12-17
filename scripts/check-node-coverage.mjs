@@ -9,8 +9,8 @@
  * A constructor is drawn on a platform when:
  * - **web**: the DOM emitter's `NODES` (`compiler/crates/lang/src/emit/dom.rs`) lists it;
  * - **android**: the Compose backend's `NODES` (`compiler/crates/native/src/kotlin.rs`) lists it;
- * - **ios**: BloomUI's SwiftUI runtime (`runtime/ios/Sources`) declares it (a struct, a function, a
- *   class, an enum or a type alias of that name), the Swift backend's calls going to it by name;
+ * - **ios**: BloomUI's SwiftUI runtime (`runtime/ios/Sources`) declares it public (a struct, a function,
+ *   a class, an enum or a type alias of that name), the Swift backend's calls going to it by name;
  * - **any**: a public `View` of BloomUI (`ui/Sources`) or the standard library (`stdlib/`) has its
  *   name, in the file the platform reads (`X.web.bloom`, `X.native.bloom`, `X.android.bloom`,
  *   `X.ios.bloom` before `X.bloom`, as `bloom_lang::modules::for_platform` chooses);
@@ -85,6 +85,37 @@ export const LOWERED = [
     file: 'compiler/crates/native/src/kotlin.rs',
     text: 'c.name == "InlineMarkdown"',
   },
+  {
+    platform: 'android',
+    node: 'Group',
+    file: 'compiler/crates/native/src/kotlin.rs',
+    text: 'let group = chain.name == "Group"',
+  },
+  // Android: the one compiled composer (`portable_composer`), a view handed in, and a hover card's trigger (a touch screen has no hover).
+  {
+    platform: 'android',
+    node: 'Composer',
+    file: 'compiler/crates/native/src/kotlin.rs',
+    text: 'matches!(chain.name, "Composer" | "ChatComposer")',
+  },
+  {
+    platform: 'android',
+    node: 'ChatComposer',
+    file: 'compiler/crates/native/src/kotlin.rs',
+    text: 'matches!(chain.name, "Composer" | "ChatComposer")',
+  },
+  {
+    platform: 'android',
+    node: 'Embed',
+    file: 'compiler/crates/native/src/kotlin.rs',
+    text: 'if chain.name == "Embed"',
+  },
+  {
+    platform: 'android',
+    node: 'HoverCard',
+    file: 'compiler/crates/native/src/kotlin.rs',
+    text: 'if chain.name == "HoverCard"',
+  },
   // iOS: SwiftUI's own views, and the Swift backend's own lowerings (`BloomPlatformMenu`, `BloomMenuItem`).
   {
     platform: 'ios',
@@ -121,6 +152,19 @@ export const LOWERED = [
     node: 'Shape',
     file: 'compiler/crates/native/src/swift/view.rs',
     text: '"Shape"',
+  },
+  {
+    platform: 'ios',
+    node: 'PowerSelector',
+    file: 'compiler/crates/native/src/swift/view.rs',
+    text: 'if name == "PowerSelector"',
+  },
+  // SwiftUI's own `List`, its rows a builder (`nodes.rs`'s spellings that are no spec constructor of their own).
+  {
+    platform: 'ios',
+    node: 'List',
+    file: 'compiler/crates/native/src/swift/nodes.rs',
+    text: '"List",',
   },
 ];
 
@@ -159,10 +203,11 @@ export function specConstructors(spec) {
   return out;
 }
 
-/** The types a Swift source declares. */
+/** The public types and functions a Swift source declares: what an app's emitted Swift can name (one file's `private struct Stack` is
+ * no node). */
 export function swiftDeclarations(text) {
   const declared =
-    /^\s*(?:@\w+\s+)*(?:(?:public|internal|fileprivate|private|final|indirect)\s+)*(?:struct|func|class|enum|typealias)\s+([A-Z][A-Za-z0-9]*)/gm;
+    /^\s*(?:@\w+\s+)*(?:(?:final|indirect)\s+)*public\s+(?:(?:final|indirect)\s+)*(?:struct|func|class|enum|typealias)\s+([A-Z][A-Za-z0-9]*)/gm;
   return new Set([...text.matchAll(declared)].map((m) => m[1]));
 }
 
@@ -271,6 +316,10 @@ export function compare(rows, allowlist) {
       problems.push(
         `allowlist: \`${name}\` names no owner: who is porting it now (an agent, a person, a pull request).`,
       );
+    }
+    if (row.missing.length === 0) {
+      problems.push(`allowlist: \`${name}\` is drawn on every platform now: remove its entry.`);
+      continue;
     }
     const drawnNow = (entry.missing ?? []).filter((p) => !row.missing.includes(p));
     if (drawnNow.length > 0) {
