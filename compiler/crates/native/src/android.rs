@@ -370,6 +370,15 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/RadioGroup.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/RadioGroup.kt"),
     ),
+    // A contribution graph of weeks (`ActivityHeatmap.kt`), its grid's arithmetic apart (`ActivityHeatmapGrid.kt`).
+    (
+        "so/oxy/bloom/ui/ActivityHeatmap.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ActivityHeatmap.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ActivityHeatmapGrid.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ActivityHeatmapGrid.kt"),
+    ),
     (
         "so/oxy/bloom/ui/SortableChipRow.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/SortableChipRow.kt"),

@@ -884,6 +884,8 @@ const NODES: &[&str] = &[
     "CommandItem",
     // A shortcut's hint, a pill for each chord (`Kbd.kt`).
     "Kbd",
+    // A contribution graph: weeks of days coloured by their counts (`ActivityHeatmap.kt`).
+    "ActivityHeatmap",
     // A table of columns and rows (`Table.kt`).
     "Table",
     "TableHeader",
@@ -1284,6 +1286,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         // A meter's colours are the theme's roles, its thickness a rung of the space scale; a
         // sparkline's tone and curve are the runtime's own enums.
         ("StatBar" | "SplitBar" | "Meter" | "ProgressBar", "tint" | "trackTint") => "Colors",
+        // A contribution graph's empty day and its steps.
+        ("ActivityHeatmap", "emptyTint" | "colorScale") => "Colors",
         ("StatBar" | "SplitBar" | "Meter" | "ProgressBar", "thickness") => "Space",
         ("MeterRing" | "ProgressRing", "tint" | "trackTint" | "backdrop") => "Colors",
         ("MeterRing" | "ProgressRing", "thickness" | "size") => "Space",
@@ -11849,6 +11853,18 @@ impl<'a> Emitter<'a> {
                     args.push(format!("kind = {kind}"));
                     continue;
                 }
+                // `ActivityHeatmap(days)`: the app's days (structs with a `date` and a `count`) as the runtime's.
+                ("ActivityHeatmap", None) if positional == 0 => {
+                    positional += 1;
+                    let days = self.struct_list(
+                        &a.value,
+                        "ActivityHeatmapDay",
+                        &["date", "count"],
+                        "an activity heatmap's days",
+                    );
+                    args.push(format!("data = {days}"));
+                    continue;
+                }
                 ("SuggestionList", None) if positional == 1 => {
                     positional += 1;
                     let rows = self.struct_list(
@@ -13152,6 +13168,33 @@ impl<'a> Emitter<'a> {
                     self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
                     continue;
                 }
+                // A contribution graph's cell and gap (`.cellSize("11")`, `.spacing(.sm)`): a rung of the space scale or points.
+                ("ActivityHeatmap", "cellSize" | "spacing", Some(a)) => self.length_arg(&a.value),
+                // Its thresholds, as numbers whatever their type.
+                ("ActivityHeatmap", "levels", Some(a)) => match &a.value.kind {
+                    ExprKind::List(items) => {
+                        let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+                        format!("listOf<Number>({})", items.join(", "))
+                    }
+                    _ => self.expr(&a.value),
+                },
+                // The colour of a day with none, and the colours of its steps (`[.info, .warning, .error]`): each a colour token or value.
+                ("ActivityHeatmap", "emptyTint", Some(a)) => self.token_or_expr(node, name, &a.value),
+                ("ActivityHeatmap", "colorScale", Some(a)) => match &a.value.kind {
+                    ExprKind::List(items) => {
+                        let items: Vec<String> =
+                            items.iter().map(|i| self.token_or_expr(node, name, i)).collect();
+                        format!("listOf<androidx.compose.ui.graphics.Color>({})", items.join(", "))
+                    }
+                    _ => self.expr(&a.value),
+                },
+                // Words of the app's own: a struct (or record) with `months` and `weekdays`, as the runtime's labels.
+                ("ActivityHeatmap", "labels", Some(a)) => self.activity_heatmap_labels(&a.value),
+                // What pressing a populated day does, given the day (`day.date`, `day.count`).
+                ("ActivityHeatmap", "onPressDay", _) => match m.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                },
                 // `.onError { error, info in … }`: called with what was thrown.
                 ("ErrorBoundary", "onError", _) => match m.trailing.as_deref() {
                     Some(c) => self.closure(c),
@@ -13768,6 +13811,41 @@ impl<'a> Emitter<'a> {
             .map(|f| format!("{n} = it.{k}", n = f.name, k = kw(&f.name)))
             .collect();
         format!("{list}.map {{ AvatarFace({}) }}", named.join(", "))
+    }
+
+    /// `ActivityHeatmap(…).labels(…)`: words of the app's own as the runtime's `ActivityHeatmapLabels`, from a record literal
+    /// (`{ months: […], weekdays: […] }`) or a value of the app's struct with those fields (each it has).
+    fn activity_heatmap_labels(&mut self, e: &Expr) -> String {
+        if let ExprKind::Record(entries) = &e.kind {
+            let mut named = Vec::new();
+            for entry in entries {
+                if let RecordEntry::Field { key, value } = entry
+                    && matches!(key.name.as_str(), "months" | "weekdays")
+                {
+                    named.push(format!("{} = {}", key.name, self.expr(value)));
+                }
+            }
+            return format!("ActivityHeatmapLabels({})", named.join(", "));
+        }
+        let fields = match self.ty_of(e) {
+            Some(Ty::Adt(id, _)) => match &self.file.checked.defs.get(*id).map(|d| &d.kind) {
+                Some(bloom_lang::backend::DefKind::Struct(fields)) => {
+                    Some(fields.iter().map(|f| f.name.clone()).collect::<Vec<_>>())
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(fields) = fields else {
+            return self
+                .unsupported(e.span, "activity heatmap labels other than a record or the app's struct");
+        };
+        let named: Vec<String> = fields
+            .iter()
+            .filter(|f| matches!(f.as_str(), "months" | "weekdays"))
+            .map(|f| format!("{f} = it.{}", kw(f)))
+            .collect();
+        format!("({}).let {{ ActivityHeatmapLabels({}) }}", self.expr(e), named.join(", "))
     }
 
     /// A list of the app's own structs as the runtime's `class` of `fields` (`ComposerAttachment`,
