@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -197,7 +197,24 @@ try {
   assert.equal(verdict(hung).outcome, 'fail');
   const grandchild = Number(spawnSync('cat', [pidFile], { encoding: 'utf8' }).stdout.trim());
   assert.ok(grandchild > 0);
-  assert.throws(() => process.kill(grandchild, 0), 'what the hung check started is stopped too');
+  // Stopped means gone, or a zombie its parent never reaped (a container's PID 1 may not reap at once); give the kill
+  // a moment to land.
+  const stopped = () => {
+    try {
+      process.kill(grandchild, 0);
+    } catch {
+      return true;
+    }
+    try {
+      return (
+        readFileSync(`/proc/${grandchild}/stat`, 'utf8').split(') ')[1]?.startsWith('Z') ?? false
+      );
+    } catch {
+      return true;
+    }
+  };
+  for (let i = 0; i < 30 && !stopped(); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(stopped(), 'what the hung check started is stopped too');
   assert.equal(verdict(await runStep('sh', ['-c', 'echo fine'])).outcome, 'ok');
   assert.equal(verdict(await runStep('sh', ['-c', 'exit 3'])).outcome, 'fail');
   assert.equal(verdict(await runStep('no-such-tool-for-pre-push', [])).outcome, 'skip');
