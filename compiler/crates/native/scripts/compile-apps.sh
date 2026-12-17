@@ -129,7 +129,7 @@ else
   gradle_args=(--no-daemon)
 fi
 # The app of every BloomUI and BloomSocial module: each is imported, so each is compiled into it (the modules an app imports are
-# its program). The module lists are read from their manifests, so a module added there is held here too. It is built as the TV
+# its program). The module lists are read from their manifests and their Module.bloom files, so a module added there is held here too. It is built as the TV
 # bundle (`--tv`, docs/tv.mdx), so its activity is the TV host's (the examples' are the phone's).
 ui_app() {
   local dir=$work/UIBench modules
@@ -138,7 +138,13 @@ ui_app() {
   # this tree's, and was compiled into it until removed (`Screensaver.bloom`, 2026-12-13, failed every other branch's push).
   find "$dir" -mindepth 1 -maxdepth 1 ! -name .bloom -exec rm -rf {} +
   mkdir -p "$dir/Sources/UIBench"
-  modules=$(sed -n 's/.*\.module("\([A-Za-z]*\)".*/\1/p' <(grep -o '\.module("[A-Za-z]*"' "$C/ui/Package.bloom" "$C/ui/social/Package.bloom"))
+  # A manifest's `.module("Name")`s, and the modules that declare themselves in a `Sources/<Name>/Module.bloom` (BloomUI's own).
+  modules=$(
+    sed -n 's/.*\.module("\([A-Za-z]*\)".*/\1/p' <(grep -o '\.module("[A-Za-z]*"' "$C/ui/Package.bloom" "$C/ui/social/Package.bloom")
+    for manifest in "$C"/ui/Sources/*/Module.bloom "$C"/ui/social/Sources/*/Module.bloom; do
+      [[ -f $manifest ]] && basename "$(dirname "$manifest")"
+    done
+  )
   cat > "$dir/Package.bloom" <<EOF
 let package = Package(
   name: "UIBench",
