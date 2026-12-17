@@ -1,0 +1,44 @@
+---
+title: Booking
+description: BloomUI's booking pieces — TripCard, a stay booked, upcoming or past — on the web, Android and iOS from one source.
+order: 107
+---
+
+# Booking
+
+`Booking` (`ui/Sources/Booking`, `import Booking`) draws a stay's booking pieces, ported from the kit's on Bloom's bases (Card, Badge,
+Image, Button). It is ordinary Bloom, so the DOM, Compose and SwiftUI draw the same source. Prices, dates and guests arrive written by
+the app; what a press does is the app's.
+
+## TripCard
+
+A stay booked, upcoming or past.
+
+```swift
+import Booking
+
+TripCard(
+  title: "Cliffside cabin in Val Serena",
+  subtitle: "Hosted by Marisol",
+  dates: "Oct 12 – 17, 2026",
+  image: stay.photo,
+  status: .confirmed,
+  onPress: { open(stay) },
+  actions: { Button("Message host").style(.outline).size(.sm) },
+)
+```
+
+- **The card**: Bloom's `Card`, a 16 corner, no elevation, 12 in; its photo and, 16 after it, its text.
+- **The photo**: a 12 corner on the raised fill while it loads or when there is none (`image: none`); 176 by 132 beside the text,
+  the card's width at 3:2 over it.
+- **`orientation`**: `horizontal`, `vertical`, or `auto` (the default), beside the text from the `sm` window (640) and over it below,
+  so one card fits a phone's list and a desktop's column from its first frame.
+- **The text**: a subtle status `Badge` (`status`: confirmed in success, pending in warning, cancelled in danger, completed neutral;
+  `statusLabel` replaces its words), the place (headline semibold, two lines), `subtitle` (body 2, muted) and `dates` (body 2
+  medium), then `actions` 8 apart, wrapping.
+- **The press**: with `onPress` the whole card is one press, named from the place, the dates and the status (`label` replaces it), and
+  the text under it is hidden from a screen reader so it is not read twice. The actions stay their own Buttons: Bloom's nested press
+  gives a press on a control to the control.
+
+`tripStatusTone`, `tripStatusLabel` and `tripCardName` are its rules, for a host that draws its own. The status words are the
+`booking.tripStatus.*` keys of the app's catalogs.

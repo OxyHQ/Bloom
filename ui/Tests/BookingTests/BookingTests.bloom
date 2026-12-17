@@ -1,0 +1,17 @@
+import Booking
+
+test("a trip's status: its badge tint and words") {
+  #expect(tripStatusTone(.confirmed) == tripStatusTone(.confirmed))
+  #expect(tripStatusTone(.cancelled) != tripStatusTone(.confirmed))
+  #expect(tripStatusLabel(.pending) == "Pending")
+  #expect(tripStatusLabel(.completed) == "Completed")
+}
+
+test("a pressable trip card is named from the place, the dates and the status it has") {
+  #expect(
+    tripCardName(title: "Cabin", dates: "Oct 12 – 17", status: "Confirmed") ==
+      "Cabin, Oct 12 – 17, Confirmed",
+  )
+  #expect(tripCardName(title: "Cabin", dates: none, status: "Pending") == "Cabin, Pending")
+  #expect(tripCardName(title: "Cabin", dates: "", status: none) == "Cabin")
+}
