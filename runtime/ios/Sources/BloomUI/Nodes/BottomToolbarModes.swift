@@ -214,7 +214,8 @@ public struct BottomToolbarScene: Equatable, Sendable {
   public var tabsCompanion: BottomToolbarCompanion = .none
   /// The FAB's own width.
   public var actionWidth = 0.0
-
+  /// The height of the accessory over the island (the view the app shows from anywhere: `BottomAccessory`), 0 without one.
+  public var accessoryHeight = 0.0
   /// Keep the navigation row and its companion mounted while composing. Without destinations
   /// (for example in a panel) the reply takes the island itself.
   var replyAboveTabs: Bool { shown == .reply && tabCount > 0 }
@@ -341,7 +342,9 @@ public enum BottomToolbarGeometry {
     // and keeps the room the pill has at rest (the pill floats over it, the page does not reflow).
     let pageIgnoresKeyboard = s.kind == .reply
     let foot = keyboardUp && !pageIgnoresKeyboard ? s.keyboard : s.homeIndicator
-    let extra = s.replyAboveTabs ? max(M.fieldHeight, s.replyHeight) + Double(BottomBarMetrics.accessoryGap) : 0
+    let gap = Double(BottomBarMetrics.accessoryGap)
+    let extra = (s.replyAboveTabs ? max(M.fieldHeight, s.replyHeight) + gap : 0)
+      + (s.accessoryHeight > 0 ? s.accessoryHeight + gap : 0)
     let height = islandHeight + extra
     let top = (s.shown == .reply ? rest : bottom) + height
     let inset = hidden ? 0 : max(0, top - foot)
@@ -649,6 +652,7 @@ struct BottomToolbarHost<Pages: View>: View {
   @State private var lastShown: BottomToolbarKind = .tabs
   @State private var actionWidth = 0.0
   @State private var replyHeight = BottomToolbarMetrics.fieldHeight
+  @State private var accessoryHeight = 0.0
   @State private var keyboard = BloomKeyboardFrame()
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// `.tabBarStyle(.bare)`: no capsule and no labels, a plate on the tab in front.
@@ -677,6 +681,7 @@ struct BottomToolbarHost<Pages: View>: View {
     scene.minimized = BottomToolbarGeometry.minimized(scene)
     scene.tabsCompanion = action != nil ? .action : .none
     scene.actionWidth = actionWidth
+    scene.accessoryHeight = BloomShellAccessories.shared.front == nil ? 0 : accessoryHeight
     return scene
   }
 
@@ -728,6 +733,11 @@ struct BottomToolbarHost<Pages: View>: View {
         .opacity(layout.band ? 1 : 0)
         .allowsHitTesting(false)
       SwiftUI.VStack(spacing: BottomBarMetrics.accessoryGap) {
+        // The view the app shows from anywhere (`BottomAccessory`, a call minimised), on its own glass capsule above the island.
+        if let shell = BloomShellAccessories.shared.front {
+          BottomAccessoryCapsule(view: shell)
+            .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { accessoryHeight = $0 }
+        }
         if let composer = scene.composer {
           BottomToolbarRow(
             layout: BottomToolbarGeometry.layout(composer), scene: composer, mode: mode, items: [], selection: $selection,
@@ -754,6 +764,64 @@ struct BottomToolbarHost<Pages: View>: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     .ignoresSafeArea()
+  }
+}
+
+// ---- the accessory shown from anywhere ---------------------------------------------------------------
+
+/// `BottomAccessory.show(id, view)` (BottomAccessory.bloom): the views the app's bottom toolbar keeps above its island on every screen,
+/// written from anywhere (a call minimised: CallUI's `CallDock`). The stack's toolbar and a `BottomBar` the app draws itself draw the one
+/// shown last, in place of the bar's own `.accessory`, in every mode but `.hidden`. Shown again under its id, a view is replaced in its
+/// place; hidden, the one before it comes back. A view that reads it is drawn again when it changes.
+@Observable
+@MainActor public final class BloomShellAccessories {
+  public static let shared = BloomShellAccessories()
+  struct Entry {
+    let id: String
+    let view: AnyView
+  }
+  private(set) var shown: [Entry] = []
+  init() {}
+
+  /// The one a bar draws: shown last, or none.
+  public var front: AnyView? { shown.last?.view }
+
+  func show(_ id: String, _ view: AnyView) {
+    if let at = shown.firstIndex(where: { $0.id == id }) {
+      shown[at] = Entry(id: id, view: view)
+    } else {
+      shown.append(Entry(id: id, view: view))
+    }
+  }
+
+  func hide(_ id: String) { shown.removeAll { $0.id == id } }
+}
+
+/// The standard library's `BottomAccessory` (BottomAccessory.bloom) on iOS: the toolbar's channel.
+public enum BottomAccessory {
+  /// Shows `view` above the bottom toolbar's island under `id`, in front of any shown before it. Called on the main thread, as a
+  /// view's actions and the app's tasks are (navigation's `push` is too).
+  public static func show<V: View>(_ id: String, _ content: () -> V) {
+    nonisolated(unsafe) let shown = AnyView(content())
+    MainActor.assumeIsolated { BloomShellAccessories.shared.show(id, shown) }
+  }
+
+  /// Takes the view shown under `id` away; the one before it, or the bar's own `.accessory`, comes back.
+  public static func hide(_ id: String) {
+    MainActor.assumeIsolated { BloomShellAccessories.shared.hide(id) }
+  }
+}
+
+/// An accessory on its own glass capsule over the island, the bar's width (the DOM's `.bl-bottom-accessory`).
+struct BottomAccessoryCapsule: View {
+  let view: AnyView
+  var body: some View {
+    SwiftUI.HStack(spacing: 0) { view }
+      .padding(.horizontal, 8)
+      .padding(.vertical, 4)
+      .frame(maxWidth: BottomBarMetrics.accessoryMaxWidth, minHeight: BottomBarMetrics.accessoryHeight)
+      .bloomGlass()
+      .padding(.horizontal, CGFloat(BloomTabBarMetrics.margin))
   }
 }
 

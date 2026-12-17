@@ -194,6 +194,8 @@ EOF
     printf '      let stopOpens = Notifications.onOpen { _ in }\n      defer { stopOpens() }\n'
     printf '      let stopTokens = Notifications.onPushTokenChange { _ in }\n      defer { stopTokens() }\n'
     printf '      let _ = await Notifications.pushToken()\n      await Notifications.setBadge(0)\n'
+    # BottomAccessory's externs (BottomAccessoryExterns.kt): a view handed to the bottom toolbar's channel as a composable.
+    printf '      BottomAccessory.show("uibench") { Text("UIBench").padding(.sm) }\n      BottomAccessory.hide("uibench")\n'
     printf '      if let blob = URL.parse("https://cdn.example.com/blob") {\n'
     printf '        if let file = try? await FileBytes.fetch(blob, headers: ["A": "b"], name: "a", mimeType: "", cancellation: Task.signal, onProgress: { _ in }) {\n'
     printf '          let slice = (try? await FileBytes.read(file.url, offset: 0, length: (try? await FileBytes.size(of: file.url)) ?? 0)) ?? ""\n'

@@ -20,6 +20,7 @@ import {
   type Value,
 } from './reactive';
 import { followSourceTheme } from './overlay';
+import { buildShellAccessory, frontShellAccessory } from './bottom-accessory';
 import { keyboardInset } from './sheet-detents';
 import {
   type BottomToolbarKind,
@@ -507,6 +508,8 @@ function rideKeyboard(bar: HTMLElement, dock: HTMLElement): void {
  *   `.reply` Send (48, an up arrow, only while there are words); in `.search` its close (×).
  * - `.style(.bare)`: no glass under the tabs and no labels, a plate on the tab in front (Gemies', ChatGPT's bar).
  * - `.accessory(view)`: a view on its own glass capsule above the island, the bar's width (a mini player), in every mode but `.hidden`.
+ *   The view the app shows from anywhere (`BottomAccessory.show(id, view)`, a call minimised: `bottom-accessory.ts`) takes its place
+ *   while it is up, on every bar but a panel's (`.inPanel()`), and the bar's own comes back when it is hidden.
  * - `.inPanel()`: the bar at the foot of a panel whose shell draws no bar (BloomUI's `AppShell` on a wide window, as the original's post
  *   page held its composer at the main column's foot): only `.reply`, every other mode none and no room; it publishes no page inset.
  *
@@ -798,6 +801,23 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       if (searching.field.isConnected) searching.field.focus({ preventScroll: true });
     });
   });
+  // The accessory drawn: the app's shown from anywhere (`BottomAccessory`), else the bar's own. The shown view is built here, in this
+  // effect's scope, so it ends when another takes its place or the bar goes.
+  let own: readonly Child[] = [];
+  let shown: ReturnType<typeof frontShellAccessory>;
+  const drawAccessory = () => {
+    accessory.replaceChildren();
+    if (shown) insert(accessory, untrack(() => buildShellAccessory(shown?.view)) as Child);
+    else for (const child of own) insert(accessory, child);
+    accessory.toggleAttribute('data-shell', shown !== undefined);
+    makeGlass(accessory, accessory.childNodes.length > 0);
+  };
+  // Only a change of the one in front draws it again (another shown or hidden behind it changes nothing here).
+  const front = $derive(() => (inPanel() ? undefined : frontShellAccessory()));
+  effect(() => {
+    shown = front();
+    drawAccessory();
+  });
   dock.append(accessory, island, companion);
   bar.append(dock);
   bar.$own = {
@@ -843,9 +863,8 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     },
     // `.accessory(view)`: the view on its own capsule of the toolbar's glass, above the island (the bar wraps it onto its own row).
     accessory: (...content: Child[]) => {
-      accessory.replaceChildren();
-      for (const child of content) insert(accessory, child);
-      makeGlass(accessory, accessory.childNodes.length > 0);
+      own = content;
+      if (!shown) drawAccessory();
     },
     // The fold driven by the app (a pager's or a screen's collapse progress, 0 open to 1 folded) in place of the bar's own reading of the scroll.
     minimize: (value: Value<number | boolean | undefined>) =>

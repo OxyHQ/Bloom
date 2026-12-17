@@ -255,6 +255,29 @@ import Testing
     #expect(hidden.pageInset == 0)
   }
 
+  @Test func anAccessoryShownFromAnywhereRidesAboveTheIslandAndThePageKeepsItsRoom() {
+    // `BottomAccessory.show(id, view)` (a call minimised): its capsule over the tabs, 8 above them, its room the page's too.
+    let tabs = phone(.tabs)
+    let pill = phone(.tabs) { $0.accessoryHeight = 52 }
+    #expect(pill.pageInset == tabs.pageInset + 52 + 8)
+    #expect(pill.bottom == tabs.bottom)
+    // Hidden with the toolbar: no room, and it slides away with it.
+    let hidden = phone(.hidden) { $0.shown = .tabs; $0.accessoryHeight = 52 }
+    #expect(hidden.pageInset == 0)
+    #expect(hidden.drop == phone(.hidden) { $0.shown = .tabs }.drop + 52 + 8)
+    // Shown and hidden from anywhere: the one in front is the last shown, a hidden one gives the one before it back.
+    let channel = BloomShellAccessories()
+    channel.show("music", AnyView(Text("Song")))
+    channel.show("call", AnyView(Text("Call")))
+    #expect(channel.shown.map(\.id) == ["music", "call"])
+    channel.show("music", AnyView(Text("Next song")))
+    #expect(channel.shown.map(\.id) == ["music", "call"])
+    channel.hide("call")
+    #expect(channel.shown.map(\.id) == ["music"])
+    channel.hide("music")
+    #expect(channel.front == nil)
+  }
+
   @Test func focusedReplyLiftsBothRowsWithoutReflowingThePage() {
     let focused = phone(.reply) { $0.focused = true; $0.keyboard = 336 }
     #expect(focused.bottom == 336 + 12)

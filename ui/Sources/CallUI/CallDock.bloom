@@ -1,8 +1,9 @@
 // CallUI: the app's call dock, how the call and the shell talk while the person does something else (as `MediaDock` keeps a video). The
 // screen that holds the call writes it (`begin` as the call starts, `update` as it goes, `minimise` as it leaves with the call going on,
-// `end` when it is over); the pill reads it wherever the app placed it, above the bottom toolbar
-// (`BottomBar(…).accessory { CallDockPill() }`), and draws only while a call is minimised and live. A press on the pill runs the call's
-// own actions (back to its screen, mute, the end): the app writes no glue between the two.
+// `end` when it is over). While its screen is away the dock shows the pill above the app's bottom toolbar itself, on every screen
+// (`BottomAccessory`, the shell's channel: NavigationStack's tabs or the app's `BottomBar`, on the web, Android and iOS), and takes it
+// away when the screen comes back or the call ends. A press on the pill runs the call's own actions (back to its screen, mute, the end):
+// the app writes no glue between the two, and places nothing.
 //
 //     // the call's screen
 //     .task { CallDock.shared.begin(name: gemie.name, onEndCall: { hangUp() },
@@ -13,8 +14,11 @@
 //     .sheet(CallDock.shared.screenShows(), { BottomSheet(CallScreen(…, onMinimise: { CallDock.shared.minimise() })).sizing(.fullScreen) },
 //       { onDismiss: { CallDock.shared.minimise() } })
 //
-//     // the app's bottom toolbar
-//     BottomBar(…).accessory { CallDockPill() }
+//     // the pill's words in the app's language (once)
+//     CallDock.shared.pillStatusLabels = CallStatusLabels(…)
+
+/// The id the dock's pill is shown under above the bottom toolbar (`BottomAccessory`).
+public let CALL_DOCK_ACCESSORY: String = "bloom.call"
 
 /// The app's call, as the shell sees it. One per app (`shared`).
 @Observable
@@ -36,7 +40,9 @@ public final class CallDock {
   private var expandAction: () -> Void = {}
   private var endAction: () -> Void = {}
   private var muteAction: ((Bool) -> Void)? = none
-
+  /// The pill's words, in the app's language: the status lines and the controls' names.
+  public var pillStatusLabels: CallStatusLabels = CallStatusLabels()
+  public var pillLabels: CallControlLabels = CallControlLabels()
   public init() {}
 
   /// A call starts: who it is with and what the pill's presses do (`onExpand` brings its screen back).
@@ -71,15 +77,24 @@ public final class CallDock {
     self.muted = muted
   }
 
-  /// The call's screen leaves with the call going on: the pill takes it.
-  public func minimise() { if active { minimised = true } }
+  /// The call's screen leaves with the call going on: the pill takes it, above the bottom toolbar on every screen.
+  public func minimise() {
+    if !active { return }
+    minimised = true
+    let words = pillStatusLabels
+    let names = pillLabels
+    BottomAccessory.show(CALL_DOCK_ACCESSORY) { CallDockPill(statusLabels: words, labels: names) }
+  }
 
   /// The call's screen is in front again (the pill's press, or the app's own way back).
-  public func restore() { minimised = false }
+  public func restore() {
+    minimised = false
+    BottomAccessory.hide(CALL_DOCK_ACCESSORY)
+  }
 
   /// The pill's press: back to the call's screen.
   public func expand() {
-    minimised = false
+    restore()
     expandAction()
   }
 
@@ -94,6 +109,7 @@ public final class CallDock {
 
   /// The call is over: the pill goes.
   public func end() {
+    BottomAccessory.hide(CALL_DOCK_ACCESSORY)
     active = false
     minimised = false
     name = ""
@@ -120,8 +136,8 @@ public final class CallDock {
   }
 }
 
-/// The call minimised, where the app placed it (above the bottom toolbar: `BottomBar(…).accessory { CallDockPill() }`): the dock's call
-/// as a `CallMinimisedPill`, its presses the call's own. Draws nothing unless a live call's screen is away.
+/// The call minimised: the dock's call as a `CallMinimisedPill`, its presses the call's own. The dock shows it above the bottom toolbar
+/// itself (`BottomAccessory`); an app may still place it elsewhere. Draws nothing unless a live call's screen is away.
 public struct CallDockPill: View {
   /// The pill's words, in the app's language.
   var statusLabels: CallStatusLabels = CallStatusLabels()

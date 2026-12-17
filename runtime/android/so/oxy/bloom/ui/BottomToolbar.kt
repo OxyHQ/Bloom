@@ -493,3 +493,27 @@ internal fun IslandSend(mode: BottomToolbarMode) {
     modifier = Modifier.size(BottomToolbarMetrics.COMPANION.dp),
   )
 }
+
+/**
+ * `BottomAccessory.show(id, view)` (BottomAccessory.bloom): the views the app's bottom toolbar keeps above its island on every screen,
+ * written from anywhere (a call minimised: CallUI's `CallDock`). [FloatingBottomBar], the stack's toolbar and a `BottomBar` the app
+ * draws itself, draws the one shown last in its accessory slot, in place of its own `.accessory`, in every mode but `.hidden`. Shown again
+ * under its id, a view is replaced in its place; hidden, the one before it comes back. Main thread.
+ */
+object ShellAccessories {
+  class Entry(val id: String, val view: @Composable () -> Unit)
+
+  private val shown = mutableStateListOf<Entry>()
+
+  /** The one the bar draws: shown last, or none. Read in composition, so a bar follows it. */
+  val front: Entry? get() = shown.lastOrNull()
+
+  fun show(id: String, view: @Composable () -> Unit) {
+    val at = shown.indexOfFirst { it.id == id }
+    if (at < 0) shown.add(Entry(id, view)) else shown[at] = Entry(id, view)
+  }
+
+  fun hide(id: String) {
+    shown.removeAll { it.id == id }
+  }
+}

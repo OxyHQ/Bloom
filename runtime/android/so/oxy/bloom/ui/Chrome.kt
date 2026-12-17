@@ -537,7 +537,8 @@ class BarFold(private val density: Float) : androidx.compose.ui.input.nestedscro
  * over 180 after 70), on the bar's motion (250 ms on `cubic-bezier(0.2, 0.8, 0.2, 1)`), at once under reduced motion. Its first frames
  * take the mode they find at once, unseen: a screen composed with it (a tab's page, composed as the pager lays out) says its mode a frame
  * later, and the toolbar opens in it, never morphing from the tabs. [accessory] (a mini player) docks above the island in every mode but
- * `.hidden`, on its own glass capsule. [inset] is written its live room ([LocalBottomToolbarInset]); [liveMode] (the stack's) gives the
+ * `.hidden`, on its own glass capsule; the view the app shows from anywhere ([ShellAccessories], a call minimised) takes its place while it
+ * is up. [inset] is written its live room ([LocalBottomToolbarInset]); [liveMode] (the stack's) gives the
  * room the toolbar will rest at before its first frames have drawn it. [windowFoot]: it stands on the window's foot (the stack's), and a
  * focused field rides the keyboard; a bar the app places itself (`BottomBar`) stands where it is placed.
  */
@@ -563,6 +564,9 @@ fun FloatingBottomBar(
 ) {
   val m = ChromeMetrics
   val t = BottomToolbarMetrics
+  // The view the app shows from anywhere (`BottomAccessory.show`), in place of the bar's own while it is up.
+  @Suppress("NAME_SHADOWING")
+  val accessory = ShellAccessories.front?.view ?: accessory
   val bare = appearance == BottomBarStyle.bare
   val density = LocalDensity.current
   val instant = Environment.accessibilityReduceMotion
@@ -585,6 +589,8 @@ fun FloatingBottomBar(
     LaunchedEffect(face, composer) { if (face == IslandFace.tabs && !composer) focused.value = false }
     val wordsPx = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val accessoryPx = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // An accessory gone (the shell's hidden, none of the bar's own) takes its room with it: the toolbar's inset is the island's again.
+    LaunchedEffect(accessory == null) { if (accessory == null) accessoryPx.intValue = 0 }
     val motion = BottomToolbarMotionSpec
     val dpSpec: androidx.compose.animation.core.AnimationSpec<Dp> = if (instant) androidx.compose.animation.core.snap() else tween(motion.durationMillis, easing = motion.easing)
     val floatSpec: androidx.compose.animation.core.AnimationSpec<Float> = if (instant) androidx.compose.animation.core.snap() else BarFold.MOTION

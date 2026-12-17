@@ -812,6 +812,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/AudioExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/AudioExterns.kt"),
     ),
+    // BottomAccessory.bloom: the view the app's bottom toolbar keeps above its island on every screen, handed to `ShellAccessories`.
+    (
+        "BottomAccessory",
+        "so/oxy/bloom/std/BottomAccessoryExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BottomAccessoryExterns.kt"),
+    ),
     // AudioStream.bloom: the microphone (`AudioRecord`, voice communication) and the speaker (`AudioTrack`) as live PCM16 streams, their
     // buffers in a file of their own with no Android (`PcmStream.kt`, which a JVM test reads). Its permission is `Permissions`'.
     (

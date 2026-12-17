@@ -83,6 +83,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Camera.bloom", include_str!("../../../../stdlib/Bloom/Camera.bloom")),
     ("Map.bloom", include_str!("../../../../stdlib/Bloom/Map.bloom")),
     ("Audio.bloom", include_str!("../../../../stdlib/Bloom/Audio.bloom")),
+    // A view the app's bottom toolbar keeps above its island on every screen (`BottomAccessory`: a call minimised).
+    ("BottomAccessory.bloom", include_str!("../../../../stdlib/Bloom/BottomAccessory.bloom")),
     // The microphone and the speaker as live PCM16 streams, for a voice call over the app's own socket (`AudioStream`).
     ("AudioStream.bloom", include_str!("../../../../stdlib/Bloom/AudioStream.bloom")),
     // A live audio room over WebRTC on a LiveKit server (`LiveAudioRoom`).
@@ -133,6 +135,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("map-view.ts", include_str!("../../../../stdlib/Bloom/map-view.ts")),
     // `AudioRecorder` on the web: `getUserMedia`, `MediaRecorder` and an analyser for the level (no React).
     ("audio-recorder.ts", include_str!("../../../../stdlib/Bloom/audio-recorder.ts")),
+    // `BottomAccessory` on the web: the DOM runtime's bottom bars draw it (`bottom-accessory.ts`).
+    ("bottom-accessory.ts", include_str!("../../../../stdlib/Bloom/bottom-accessory.ts")),
     // `AudioStream` on the web: the DOM runtime's stream, a capture and a playback AudioWorklet in one context (no React).
     ("audio-stream.ts", include_str!("../../../../stdlib/Bloom/audio-stream.ts")),
     // `LiveAudioRoom` on the web: the DOM runtime's room, which loads livekit-client when a room is joined (not `live-audio.ts`,

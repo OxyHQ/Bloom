@@ -1,8 +1,8 @@
 // CallUI: `CallMinimisedPill`, the call while the person does something else, ported from the original Bloom's `CallMinimisedPill`
 // (`call-ui/CallMinimisedPill.tsx`). One row: the handset in a round well, the name over the timer in tabular figures (a running clock that
 // jitters sideways is the one thing a row parked over the content must not do), a press on them returning to the call (`onExpand`), then
-// mute and the end as the call's own round controls. Its place is the app's: the shell docks it above the bottom toolbar (`CallDockPill`,
-// `BottomBar(…).accessory { CallDockPill() }`, on the bar's glass capsule as the mini player is); it never moves itself.
+// mute and the end as the call's own round controls. It never moves itself: `CallDock` shows it above the bottom toolbar through the
+// shell (`BottomAccessory`, on the bar's glass capsule as the mini player is).
 
 /// The call, minimised.
 public struct CallMinimisedPill: View {
