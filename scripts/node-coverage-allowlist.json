@@ -875,14 +875,6 @@
     "missing": ["web", "android", "ios"],
     "owner": "Homiio's community helper: BloomUI Reviews module"
   },
-  "CallScreen": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Gemies' lead: the app ports it, or it leaves the spec"
-  },
-  "CallMinimisedPill": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Gemies' lead: the app ports it, or it leaves the spec"
-  },
   "GroupCallGrid": {
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
