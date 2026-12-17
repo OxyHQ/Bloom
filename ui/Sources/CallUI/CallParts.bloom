@@ -1,0 +1,141 @@
+// CallUI: what a call's screen, its pill and its dock share, ported from the original Bloom's call family (`call-ui`'s `shared.ts`,
+// `types.ts` and `messages.ts`). Every value is data the app already has: nothing here reads a clock, opens a socket or knows what audio
+// is. The duration arrives as the app formats it (`callDuration` helps), the levels from whatever meter the app runs (`AudioStream`).
+
+/// Where the call is in its life.
+public enum CallStatus: String {
+  /// We placed it; the other end has not picked up.
+  case calling
+  /// The other end is ringing.
+  case ringing
+  /// Answered, the audio not flowing yet.
+  case connecting
+  /// The audio flows: the only state with a timer.
+  case active
+  /// The audio dropped; the call is not over.
+  case reconnecting
+  /// Parked.
+  case onHold
+  /// Over.
+  case ended
+}
+
+/// Each status line, in the app's language. The defaults are the original's English.
+public struct CallStatusLabels: Equatable {
+  public var calling: String = "Calling…"
+  public var ringing: String = "Ringing"
+  public var connecting: String = "Connecting…"
+  /// Shown while `active` before the first `duration`.
+  public var active: String = "Connected"
+  public var reconnecting: String = "Reconnecting…"
+  public var onHold: String = "On hold"
+  public var ended: String = "Call ended"
+}
+
+/// The words of the call's controls and chrome, in the app's language. The defaults are the original's English.
+public struct CallControlLabels: Equatable {
+  public var mute: String = "Mute"
+  public var unmute: String = "Unmute"
+  public var speakerOn: String = "Turn speaker on"
+  public var speakerOff: String = "Turn speaker off"
+  public var endCall: String = "End call"
+  public var minimise: String = "Minimise call"
+  public var returnToCall: String = "Return to call"
+}
+
+/// The one line under the name, by precedence: the app's own `statusText`; `ended` and `reconnecting` (never a timer: a call that is over
+/// has no elapsed time, and a timer while the audio is down is a lie the person can see); `active` with its `duration` (its label until the
+/// first tick); any other status, its label.
+public func callStatusLine(
+  _ status: CallStatus,
+  duration: String = "",
+  statusText: String = "",
+  labels: CallStatusLabels = CallStatusLabels(),
+) -> String {
+  if !statusText.isEmpty { return statusText }
+  switch status {
+  case .calling:
+    return labels.calling
+  case .ringing:
+    return labels.ringing
+  case .connecting:
+    return labels.connecting
+  case .active:
+    return duration.isEmpty ? labels.active : duration
+  case .reconnecting:
+    return labels.reconnecting
+  case .onHold:
+    return labels.onHold
+  case .ended:
+    return labels.ended
+  }
+}
+
+/// Whether the call still draws its controls: every status but `ended`.
+public func callIsLive(_ status: CallStatus) -> Bool { status != .ended }
+
+/// Elapsed seconds as a call's timer reads: `m:ss` under an hour, `h:mm:ss` from one; a negative count is `0:00`.
+public func callDuration(_ seconds: Int) -> String {
+  let total = max(0, seconds)
+  let hours = total / 3600
+  let minutes = (total % 3600) / 60
+  let rest = total % 60
+  let ss = rest < 10 ? "0\(rest)" : "\(rest)"
+  if hours == 0 { return "\(minutes):\(ss)" }
+  let mm = minutes < 10 ? "0\(minutes)" : "\(minutes)"
+  return "\(hours):\(mm):\(ss)"
+}
+
+/// The name a press on the pill gives back to the call: "Return to call with <name>", or "Return to call" without one.
+public func callReturnLabel(_ name: String, returnToCall: String = "Return to call") -> String {
+  name.isEmpty ? returnToCall : "\(returnToCall) with \(name)"
+}
+
+/// How much a voice level (0 to 1) grows the halo behind the avatar: none in silence, a fifth at full voice.
+public func callHaloScale(_ level: Double) -> Double { 1.0 + 0.2 * min(1.0, max(0.0, level)) }
+
+/// The call's round control, Bloom's one Button: a glass circle on the stage, `pressed` for a toggle that is on (a muted microphone, the
+/// loudspeaker), the danger tint for the end. Its glyph is the whole button, so `label` names it.
+struct CallControl: View {
+  let icon: Glyph
+  let label: String
+  var pressed: Bool? = none
+  var end: Bool = false
+  /// The small one (the top bar, the pill) rather than the stage's large one.
+  var small: Bool = false
+  let onPress: () -> Void
+
+  var body: some View {
+    if end {
+      // The handset laid down: the phone turned 135°, the original's end glyph.
+      Button(Icon(icon).rotation("135"))
+      .iconOnly()
+      .shape(.circle)
+      .style(.solid)
+      .tint(.danger)
+      .size(small ? .sm : .lg)
+      .label(label)
+      .onPress { onPress() }
+    } else if let on = pressed {
+      Button(Icon(icon))
+      .iconOnly()
+      .shape(.circle)
+      .style(on ? .solid : .glass)
+      .tint(.neutral)
+      .inverted(on)
+      .size(small ? .sm : .lg)
+      .pressed(on)
+      .label(label)
+      .onPress { onPress() }
+    } else {
+      Button(Icon(icon))
+      .iconOnly()
+      .shape(.circle)
+      .style(.glass)
+      .tint(.neutral)
+      .size(small ? .sm : .lg)
+      .label(label)
+      .onPress { onPress() }
+    }
+  }
+}

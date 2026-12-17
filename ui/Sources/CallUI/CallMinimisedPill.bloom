@@ -1,0 +1,87 @@
+// CallUI: `CallMinimisedPill`, the call while the person does something else, ported from the original Bloom's `CallMinimisedPill`
+// (`call-ui/CallMinimisedPill.tsx`). One row: the handset in a round well, the name over the timer in tabular figures (a running clock that
+// jitters sideways is the one thing a row parked over the content must not do), a press on them returning to the call (`onExpand`), then
+// mute and the end as the call's own round controls. Its place is the app's: the shell docks it above the bottom toolbar (`CallDockPill`,
+// `BottomBar(…).accessory { CallDockPill() }`, on the bar's glass capsule as the mini player is); it never moves itself.
+
+/// The call, minimised.
+public struct CallMinimisedPill: View {
+  var name: String = ""
+  /// The timer, as the app formats it.
+  var duration: String = ""
+  /// Replaces the timer ("Reconnecting…").
+  var statusText: String = ""
+  var muted: Bool = false
+  /// Draws the mute control; without it a muted call shows the struck microphone.
+  var onMutedChange: ((Bool) -> Void)? = none
+  /// Returns to the call: the name and the timer are its press.
+  var onExpand: (() -> Void)? = none
+  /// Draws the end control.
+  var onEndCall: (() -> Void)? = none
+  var labels: CallControlLabels = CallControlLabels()
+
+  public var body: some View {
+    let line = statusText.isEmpty ? duration : statusText
+    let struck = muted && onMutedChange == none
+    HStack(alignment: .center, spacing: .sm) {
+      if let expand = onExpand {
+        Card { CallPillLine(name: name, line: line, muted: struck) }
+        .style(.plain)
+        .grow()
+        .label(callReturnLabel(name, returnToCall: labels.returnToCall))
+        .onPress { expand() }
+        .testID("call-pill-expand")
+      } else {
+        CallPillLine(name: name, line: line, muted: struck).grow()
+      }
+      if let mute = onMutedChange {
+        CallControl(
+          icon: muted ? .micOff : .mic,
+          label: muted ? labels.unmute : labels.mute,
+          pressed: muted,
+          small: true,
+          onPress: { mute(!muted) },
+        )
+        .testID("call-pill-mute")
+      }
+      if let end = onEndCall {
+        CallControl(icon: .phone, label: labels.endCall, end: true, small: true, onPress: { end() })
+        .testID("call-pill-end")
+      }
+    }
+    .frame(width: .full)
+    .testID("call-pill")
+  }
+}
+
+/// The handset, the name and the timer.
+struct CallPillLine: View {
+  let name: String
+  let line: String
+  let muted: Bool
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      Icon(.phone)
+      .size(.md)
+      .foreground(.foreground)
+      .padding(.xs)
+      .background(.mutedFill)
+      .corner(.full)
+      .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: .none) {
+        if !name.isEmpty { Text(name).font(.body).weight(.medium).lines(1) }
+        if !line.isEmpty {
+          Text(line)
+          .font("caption-1")
+          .foreground(.muted)
+          .monospacedDigit()
+          .lines(1)
+          .testID("call-pill-timer")
+        }
+      }
+      .shrink(.normal)
+      if muted { Icon(.micOff).size(.sm).foreground(.errorText).testID("call-pill-muted") }
+    }
+  }
+}
