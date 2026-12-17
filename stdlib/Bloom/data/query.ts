@@ -1,4 +1,4 @@
-import { environment, sleep } from './environment';
+import { environment, sleep, waitUntil } from './environment';
 import { bindQueryClient } from './query-client';
 
 /**
@@ -51,6 +51,12 @@ export interface QueryDefaults {
   readonly gcTime?: number;
   readonly retry?: QueryRetryRule;
   readonly refetchOnFocus?: boolean;
+  /**
+   * While the device is offline a read waits instead of failing, and its state says `paused`
+   * (react-query's `networkMode: 'online'`, `fetchStatus: 'paused'`); it starts when the device
+   * is back online. Off by default: a read is tried whatever the network says.
+   */
+  readonly pausesOffline?: boolean;
 }
 
 /** A key's shared options: `QuerySpec` in Bloom (react-query's `queryOptions`). */
@@ -78,6 +84,8 @@ export interface QueryEntryState<R = unknown> {
   readonly updatedAt: number;
   readonly error: unknown;
   readonly fetching: boolean;
+  /** A read is due but waits for the network (`pausesOffline`, the device offline). */
+  readonly paused: boolean;
   /** Marked stale by `invalidate`, whatever its age. */
   readonly invalidated: boolean;
 }
@@ -88,6 +96,7 @@ const EMPTY: QueryEntryState<never> = {
   updatedAt: 0,
   error: undefined,
   fetching: false,
+  paused: false,
   invalidated: false,
 };
 
@@ -466,9 +475,22 @@ export class QueryCache {
     const retry = entry.retry ?? this.defaults.retry ?? DEFAULT_RETRY;
     const again = (failures: number, error: unknown) =>
       typeof retry === 'function' ? retry(failures, error) : failures < retry;
+    const pausesOffline = this.defaults.pausesOffline === true;
+    // With `pausesOffline`, each try waits for the network first, its state `paused` meanwhile.
+    const online = async (): Promise<void> => {
+      if (!pausesOffline || environment.online) return;
+      if (entry.controller === controller) this.write(entry, { ...entry.state, paused: true });
+      try {
+        await waitUntil(() => environment.online, controller.signal);
+      } finally {
+        if (entry.controller === controller && entry.state.paused)
+          this.write(entry, { ...entry.state, paused: false });
+      }
+    };
     const attempt = async (): Promise<R> => {
       for (let failures = 0; ; failures++) {
         try {
+          await online();
           return await fetch(controller.signal);
         } catch (error) {
           if (controller.signal.aborted || !again(failures, error)) throw error;
@@ -493,6 +515,7 @@ export class QueryCache {
           updatedAt: Date.now(),
           error: undefined,
           fetching: false,
+          paused: false,
           invalidated: false,
         });
         // A read in the client's query wrote the client already.
@@ -505,6 +528,7 @@ export class QueryCache {
           this.write(entry, {
             ...entry.state,
             fetching: false,
+            paused: false,
             // A read the client cancelled changes nothing either.
             error: controller.signal.aborted || isAbort(error) ? entry.state.error : error,
           });
@@ -1060,7 +1084,8 @@ export class QueryCache {
       this.settle(entry);
       controller.abort();
     }
-    if (controller && entry.state.fetching) this.write(entry, { ...entry.state, fetching: false });
+    if (controller && entry.state.fetching)
+      this.write(entry, { ...entry.state, fetching: false, paused: false });
     else if (beside) this.tell(entry);
   }
 

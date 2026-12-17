@@ -264,6 +264,7 @@ type QueryStateValue<T> = {
   readonly isRefetching: boolean;
   readonly error: Error | undefined;
   readonly isPlaceholder: boolean;
+  readonly isPaused: boolean;
   readonly handle: unknown;
 };
 
@@ -285,6 +286,7 @@ function stateOf<T>(view: KeyedQueryView<T>): QueryStateValue<T> {
     isRefetching: view.isRefetching,
     error: view.error === undefined || view.error === null ? undefined : (view.error as Error),
     isPlaceholder: view.isPlaceholder,
+    isPaused: view.isPaused,
     handle: view.handle,
   };
 }
@@ -685,6 +687,7 @@ export function queryConfigure(
   retry: number | undefined,
   retryIf: ((failures: number, error: Error) => boolean) | undefined,
   refetchOnFocus: boolean | undefined,
+  pausesOffline: boolean | undefined,
 ): void {
   const defaults: { -readonly [K in keyof QueryDefaults]: QueryDefaults[K] } = {};
   if (staleMs !== undefined) defaults.staleTime = staleMs;
@@ -692,6 +695,7 @@ export function queryConfigure(
   const rule = retryIf ?? retry;
   if (rule !== undefined) defaults.retry = rule as QueryDefaults['retry'];
   if (refetchOnFocus !== undefined) defaults.refetchOnFocus = refetchOnFocus;
+  if (pausesOffline !== undefined) defaults.pausesOffline = pausesOffline;
   cache.configure(defaults);
 }
 

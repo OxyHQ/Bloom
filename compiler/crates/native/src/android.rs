@@ -1101,6 +1101,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/DataExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/DataExterns.kt"),
     ),
+    // The device's network, reported to the data layer once a cache pauses reads offline (`pausesOffline`).
+    (
+        "Data",
+        "so/oxy/bloom/std/DataNetwork.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/DataNetwork.kt"),
+    ),
     (
         "Data",
         "so/oxy/bloom/std/DataHooks.kt",

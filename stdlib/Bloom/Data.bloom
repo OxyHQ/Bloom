@@ -64,7 +64,7 @@ extern module "./models" {
   private func queryPrefetch<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ staleMs: Double?, _ retry: Double?, _ persists: Bool) async throws
   private func queryPending<A>(_ cache: QueryCacheHandle, _ key: QueryKey) -> [A]
   private func queryInstall(_ cache: QueryCacheHandle, _ client: JSONValue)
-  private func queryConfigure(_ cache: QueryCacheHandle, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ retryIf: ((Int, Error) -> Bool)?, _ refetchOnFocus: Bool?)
+  private func queryConfigure(_ cache: QueryCacheHandle, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ retryIf: ((Int, Error) -> Bool)?, _ refetchOnFocus: Bool?, _ pausesOffline: Bool?)
   private func queryMutationStarted<A>(_ cache: QueryCacheHandle, _ key: QueryKey, _ input: A) -> () -> Unit
   private func queryOptimistic(_ cache: QueryCacheHandle, _ change: () -> Unit) -> QueryRecord
   private func queryRollback(_ cache: QueryCacheHandle, _ record: QueryRecord)
@@ -254,6 +254,9 @@ public struct QueryState<T> {
   public let error: Error?
   /// `value` is the placeholder (`keepsPrevious:`, `placeholder:`), not this key's data.
   public let isPlaceholder: Bool
+  /// A read is due but waits for the network: the device is offline and the cache pauses reads then
+  /// (`QueryCache.configure(pausesOffline: true)`; react-query's `fetchStatus: 'paused'`). Never set otherwise.
+  public let isPaused: Bool
   let handle: QueryHandle
 }
 
@@ -366,6 +369,8 @@ public struct PagedQueryState<T> {
   public let isRefetching: Bool
   public let error: Error?
   public let isPlaceholder: Bool
+  /// The read is waiting for the network (`QueryCache.configure(pausesOffline: true)`).
+  public let isPaused: Bool
   let handle: QueryHandle
 }
 
@@ -720,12 +725,17 @@ public final class QueryCache {
   /// `retryIf:` decides each retry by the failures so far (0 at the first) and the error, in place
   /// of `retry:` (`{ failures, error in failures < 2 && !isClientError(error) }`). A key's own
   /// options still win; an installed client's defaults are read under these.
+  ///
+  /// `pausesOffline: true` makes a read wait while the device is offline instead of failing: its
+  /// state says `isPaused` meanwhile (and not `isFetching`), and it starts once the device is back
+  /// online (react-query's `networkMode: 'online'`). Off by default; the web and Android draw it.
   public func configure(
     staleTime: Duration? = none,
     gcTime: Duration? = none,
     retry: QueryRetry? = none,
     retryIf: ((Int, Error) -> Bool)? = none,
     refetchOnFocus: Bool? = none,
+    pausesOffline: Bool? = none,
   ) {
     queryConfigure(
       self.handle,
@@ -734,6 +744,7 @@ public final class QueryCache {
       queryRetries(retry),
       retryIf,
       refetchOnFocus,
+      pausesOffline,
     )
   }
 

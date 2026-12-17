@@ -113,7 +113,13 @@ internal fun queryConfigure(
   retry: Double?,
   retryIf: ((Long, Throwable) -> Boolean)?,
   refetchOnFocus: Boolean?,
-) = cacheOf(cache).configure(QueryDefaults(staleMs, gcMs, if (retryIf == null) retry else null, retryIf, refetchOnFocus))
+  pausesOffline: Boolean?,
+) {
+  cacheOf(cache).configure(QueryDefaults(staleMs, gcMs, if (retryIf == null) retry else null, retryIf, refetchOnFocus, pausesOffline))
+  // A cache that pauses reads offline needs to know the device's network: the data layer follows it from now on (the web's does always).
+  if (pausesOffline == true) followNetwork()
+}
+
 
 // ---- a keyed query's options and state, for a view's hook (DataHooks.kt) and an observation ------
 
@@ -211,6 +217,7 @@ internal fun <T> stateOf(view: KeyedQueryView): QueryState<T> =
     view.isRefetching,
     view.error,
     view.isPlaceholder,
+    view.isPaused,
     view.handle,
   )
 
@@ -229,6 +236,7 @@ internal fun <T> pagedStateOf(view: PagedQueryView): PagedQueryState<T> {
     query.isRefetching,
     query.error,
     query.isPlaceholder,
+    query.isPaused,
     view.handle,
   )
 }

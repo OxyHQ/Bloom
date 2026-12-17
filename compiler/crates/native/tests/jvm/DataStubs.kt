@@ -20,6 +20,7 @@ data class QueryState<T>(
   val isRefetching: Boolean,
   val error: Throwable?,
   val isPlaceholder: Boolean,
+  val isPaused: Boolean,
   val handle: Any?,
 )
 
@@ -35,5 +36,9 @@ data class PagedQueryState<T>(
   val isRefetching: Boolean,
   val error: Throwable?,
   val isPlaceholder: Boolean,
+  val isPaused: Boolean,
   val handle: Any?,
 )
+
+/** DataNetwork.kt's: the JVM has no network callback; a scenario says `online` and `offline` itself. */
+internal fun followNetwork() {}

@@ -1,0 +1,37 @@
+> offline
+> fetcher tried value "t"
+> observe a ["a"] tried
+call tried #1
+> view a
+a: value="t" stale error=none updated=+0
+> calls tried
+tried: 1 call(s); aborted: none; open: none
+> drop a
+> configure pausesOffline=true
+> fetcher waits value "w"
+> observe b ["b"] waits
+> view b
+b: value=none loading stale paused error=none updated=none
+> calls waits
+waits: 0 call(s); aborted: none; open: none
+> advance 60000
+> calls waits
+waits: 0 call(s); aborted: none; open: none
+> online
+call waits #1
+> view b
+b: value="w" stale error=none updated=+60000
+> calls waits
+waits: 1 call(s); aborted: none; open: none
+> drop b
+> offline
+> fetcher pages counter p
+> paged c ["c"] pages last=2
+> view c
+c: pages=[] params=[] end loading stale paused error=none updated=none
+> online
+call pages #1 page=0
+> view c
+c: pages=["p1"] params=[0] more stale error=none updated=+60000
+> drop c
+> configure pausesOffline=false
