@@ -1046,6 +1046,17 @@ object Environment {
     @androidx.compose.runtime.Composable get() = !android.animation.ValueAnimator.areAnimatorsEnabled()
 
   /**
+   * `@Environment(\.colorScheme)`: the scheme the view is drawn in, the nearest `ColorScope` that names one (the app's root takes
+   * `Appearance`'s choice there), else the system's (`isSystemInDarkTheme`, the configuration's night mode), as the palette reads it.
+   * Read again as the view is drawn.
+   */
+  val colorScheme: ColorScopeMode
+    @androidx.compose.runtime.Composable get() {
+      val dark = if (LocalPalette.current == null) androidx.compose.foundation.isSystemInDarkTheme() else LocalDark.current
+      return if (dark) ColorScopeMode.dark else ColorScopeMode.light
+    }
+
+  /**
    * `@Environment(\.locale)`'s identifier (BCP 47): the app's preferred locale, else the device's
    * (the Localization runtime's, snapshot state). The configuration is read too, so a change of
    * the device's locale draws the view again.

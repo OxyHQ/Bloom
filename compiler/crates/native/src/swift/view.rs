@@ -183,7 +183,8 @@ impl Emitter<'_> {
                         Some(attr_name @ ("Environment" | "Query")) => {
                             let a = attr.expect("an attribute");
                             // Bloom's built-in environment values are BloomUI's (`\.disabled` is
-                            // `\.bloomDisabled`: SwiftUI's own `controlSize` is another type).
+                            // `\.bloomDisabled`: SwiftUI's own `controlSize` is another type; `\.colorScheme` is
+                            // `\.bloomColorScheme`, a `Tokens.ColorScopeMode` where SwiftUI's is its `ColorScheme`).
                             let mut a = a.clone();
                             for arg in &mut a.args {
                                 if let ExprKind::KeyPath { root: None, path, .. } = &mut arg.value.kind
@@ -195,6 +196,7 @@ impl Emitter<'_> {
                                             | "buttonStyle"
                                             | "locale"
                                             | "screensaver"
+                                            | "colorScheme"
                                             | "scrollToTop"
                                             | "scrollTo"
                                     )

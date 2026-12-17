@@ -33,6 +33,11 @@ import { takers } from './tokens.generated';
 export interface EnvironmentKey<T> {
   readonly name: string;
   readonly defaultValue: T;
+  /**
+   * What a view that sets the key gives what is inside it, from its own value and the one above it (the default where none is):
+   * `.colorScope(nil)` keeps the scheme above. Without it, the view's own value.
+   */
+  inherit?(own: T, above: T): T;
 }
 
 /** The built-in values, set by `.disabled()`, `.controlSize()` and `.buttonStyle()`. */
@@ -91,7 +96,20 @@ export const environmentValues = Object.freeze({
     name: 'sheetDismiss',
     defaultValue: undefined,
   }) as EnvironmentKey<(() => void) | undefined>,
+  /**
+   * The scheme a `.colorScope(…)` draws what is inside it in (the compiler provides it around the chain); none keeps the one above,
+   * and none anywhere is the system's. `@Environment(\.colorScheme)` reads it through `$colorScheme`.
+   */
+  colorScheme: Object.freeze({
+    name: 'colorScheme',
+    defaultValue: undefined,
+    inherit: (own: ColorScheme | null | undefined, above: ColorScheme | null | undefined) =>
+      own ?? above,
+  }) as EnvironmentKey<ColorScheme | null | undefined>,
 });
+
+/** A scheme, as `.colorScope(…)` takes it and `@Environment(\.colorScheme)` gives it. */
+export type ColorScheme = 'light' | 'dark';
 
 let reduceMotion: Getter<boolean> | undefined;
 
@@ -106,6 +124,28 @@ export function $reduceMotion(): Getter<boolean> {
   query?.addEventListener?.('change', (event) => setReduced(event.matches));
   reduceMotion = reduced;
   return reduced;
+}
+
+let systemScheme: Getter<ColorScheme> | undefined;
+
+/** The system's scheme (`prefers-color-scheme`), a getter that follows it. One media query for the page, watched once. */
+function $systemScheme(): Getter<ColorScheme> {
+  if (systemScheme) return systemScheme;
+  const query = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+  const [scheme, setScheme] = $signal<ColorScheme>(query?.matches ? 'dark' : 'light');
+  query?.addEventListener?.('change', (event) => setScheme(event.matches ? 'dark' : 'light'));
+  systemScheme = scheme;
+  return scheme;
+}
+
+/**
+ * `@Environment(\.colorScheme)`: the scheme the view is drawn in, the nearest `.colorScope(…)` that names one (the app's root
+ * gives `Appearance`'s choice there), else the system's, a getter that follows both.
+ */
+export function $colorScheme(): Getter<ColorScheme> {
+  const scoped = $env(environmentValues.colorScheme);
+  const system = $systemScheme();
+  return $r(() => scoped() ?? system());
 }
 
 /** An app's own environment value (`EnvironmentKey("session", default: v)`): define each once. */
@@ -133,7 +173,22 @@ export function $provide<T>(
 ): T {
   const parent = context();
   const env = new Map(parent?.env);
-  for (const [key, value] of entries) env.set(key.name, isGetter(value) ? $derive(value) : value);
+  for (const [key, value] of entries) {
+    const own = isGetter(value) ? $derive(value) : value;
+    const inherit = key.inherit;
+    if (!inherit) {
+      env.set(key.name, own);
+      continue;
+    }
+    // The value above, as it was where this view is built: the key's default where none is set.
+    const above = env.has(key.name) ? env.get(key.name) : key.defaultValue;
+    env.set(
+      key.name,
+      isGetter(own) || isGetter(above as Value<unknown>)
+        ? $derive(() => inherit($v(own), $v(above as Value<unknown>)))
+        : inherit(own, above),
+    );
+  }
   const given: Context = { ...parent, env };
   return under(
     root(() => build(), false, given),

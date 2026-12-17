@@ -4074,7 +4074,7 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
-    /// `buttonStyle`, `isInButtonGroup`, `locale`, `pathname`, `scrollToTop`, `scrollTo`, `safeAreaInsets`, `contentInsets`, `screensaver`, `accessibilityReduceMotion`), or the environment key named `k` in scope (an
+    /// `buttonStyle`, `isInButtonGroup`, `locale`, `pathname`, `scrollToTop`, `scrollTo`, `safeAreaInsets`, `contentInsets`, `screensaver`, `accessibilityReduceMotion`, `colorScheme`), or the environment key named `k` in scope (an
     /// app's own value).
     /// The type of the value an environment key in scope holds: a key of this file, the type of its
     /// default; another module's, its TS type's.
@@ -4100,6 +4100,10 @@ impl<'o> Checker<'o> {
             // Android's animations off, the web's `prefers-reduced-motion: reduce`): what a view that moves on its own (a carousel's
             // autoplay) holds still for. Drawn again when it changes.
             "accessibilityReduceMotion" => Some(Ty::Bool),
+            // The scheme the view is drawn in (SwiftUI's `\.colorScheme`), a `ColorScopeMode`: the nearest `.colorScope(…)` that names
+            // one (the app's root takes `Appearance`'s choice there), else the system's. What a view that draws its own colours
+            // (a map's light or dark style) picks them by. Drawn again when it changes.
+            "colorScheme" => ui::token_set_by_type("ColorScopeMode").map(Ty::Strings),
             // The locale the view is drawn in (SwiftUI's `\.locale`): the standard library's
             // `Locale`, its `identifier` the BCP 47 tag (`es-ES`).
             "locale" => Some(match self.type_names.get("Locale").cloned() {
