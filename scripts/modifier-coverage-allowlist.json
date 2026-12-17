@@ -1910,5 +1910,13 @@
   "ZStack.hoverHighlight": {
     "missing": ["ios"],
     "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "*.rootToolbarLeading": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8): `bloomRootToolbarLeading` is `{ self }` (#2223)"
+  },
+  "Group.rootToolbarLeading": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8): `bloomRootToolbarLeading` is `{ self }` (#2223)"
   }
 }
