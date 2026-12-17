@@ -780,15 +780,20 @@ extern module "./html-content" {
 
 /// Nodes as the web's renderer builds them: a text is a string, an element `[name, {attributes}, [children]]`.
 public func htmlTreeJSON(_ nodes: [HTMLNode]) -> JSONValue {
-  Array.encode(nodes) { node in
-    switch node {
-    case let .text(t):
-      return String.encode(t)
-    case let .element(e):
-      var attributes: [String: JSONValue] = [:]
-      for attribute in e.attributes { attributes[attribute.name] = String.encode(attribute.value) }
-      return Array.encode([String.encode(e.name), jsonObject(attributes), htmlTreeJSON(e.children)]) { v in v }
-    }
+  Array.encode(nodes) { node in htmlNodeJSON(node) }
+}
+
+/// One node of `htmlTreeJSON`, a function of its own: Swift's type checker gave up on the switch written inside the closure
+/// ("failed to produce diagnostic for expression", the iOS apps job, 2026-12-17).
+private func htmlNodeJSON(_ node: HTMLNode) -> JSONValue {
+  switch node {
+  case let .text(t):
+    return String.encode(t)
+  case let .element(e):
+    var attributes: [String: JSONValue] = [:]
+    for attribute in e.attributes { attributes[attribute.name] = String.encode(attribute.value) }
+    let parts: [JSONValue] = [String.encode(e.name), jsonObject(attributes), htmlTreeJSON(e.children)]
+    return Array.encode(parts) { v in v }
   }
 }
 

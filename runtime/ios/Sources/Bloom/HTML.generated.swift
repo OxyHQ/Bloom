@@ -891,18 +891,23 @@ nonisolated public func sanitizeHTMLNodes(_ nodes: [HTMLNode], policy: HTMLPolic
 
 /// Nodes as the web's renderer builds them: a text is a string, an element `[name, {attributes}, [children]]`.
 nonisolated public func htmlTreeJSON(_ nodes: [HTMLNode]) -> JSONValue {
-  return (Array.encode(nodes) { node in
-    switch node {
-    case .text(let t):
-      return (String.encode(t) as JSONValue)
-    case .element(let e):
-      var attributes: OrderedDictionary<String, JSONValue> = [:]
-      for attribute in e.attributes {
-        attributes[attribute.name] = (String.encode(attribute.value) as JSONValue)
-      }
-      return (Array.encode([(String.encode(e.name) as JSONValue), jsonObject(attributes), htmlTreeJSON(e.children)]) { v in v } as JSONValue)
+  return (Array.encode(nodes) { node in htmlNodeJSON(node) } as JSONValue)
+}
+
+/// One node of `htmlTreeJSON`, a function of its own: Swift's type checker gave up on the switch written inside the closure
+/// ("failed to produce diagnostic for expression", the iOS apps job, 2026-12-17).
+nonisolated private func htmlNodeJSON(_ node: HTMLNode) -> JSONValue {
+  switch node {
+  case .text(let t):
+    return (String.encode(t) as JSONValue)
+  case .element(let e):
+    var attributes: OrderedDictionary<String, JSONValue> = [:]
+    for attribute in e.attributes {
+      attributes[attribute.name] = (String.encode(attribute.value) as JSONValue)
     }
-  } as JSONValue)
+    let parts: [JSONValue] = [(String.encode(e.name) as JSONValue), jsonObject(attributes), htmlTreeJSON(e.children)]
+    return (Array.encode(parts) { v in v } as JSONValue)
+  }
 }
 
 /// The hosts a sanitised document loads pictures from (its `src`, `srcset`, `background` and stylesheet `url(…)`s): what a web view that
