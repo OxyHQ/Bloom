@@ -339,6 +339,10 @@
           "type": "string",
           "description": "The web page's title where it says more than the app's name."
         },
+        "siteName": {
+          "type": "string",
+          "description": "The short name the site goes by (og:site_name, the home-screen label, the web manifest's short_name); by default displayName."
+        },
         "description": {
           "type": "string",
           "description": "What the app is, in a sentence (the page's description and link previews)."

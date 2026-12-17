@@ -33,8 +33,11 @@ use crate::json::{self, Value};
 /// What the page says about itself.
 #[derive(Debug, Clone)]
 pub struct Site {
-    /// The app's name: the manifest's `name`, Open Graph's site name, a home screen's label.
+    /// The app's name: the manifest's `name` and the page's `application-name`.
     pub name: String,
+    /// The short name the site goes by (`siteName:`, by default the app's name): Open Graph's site name, a home screen's label
+    /// (`apple-mobile-web-app-title`) and the manifest's `short_name`.
+    pub site_name: String,
     /// The page's title (`title:`), by default the app's name.
     pub title: String,
     pub description: Option<String>,
@@ -180,6 +183,7 @@ impl Site {
     pub fn plain(name: &str, base: &str) -> Site {
         Site {
             name: name.to_string(),
+            site_name: name.to_string(),
             title: name.to_string(),
             description: None,
             lang: "en".into(),
@@ -233,6 +237,7 @@ impl Site {
         let name = app.display_name.clone().unwrap_or_else(|| package_name.to_string());
         let mut site = Site {
             title: Site::page_title(package_name, app),
+            site_name: app.site_name.clone().unwrap_or_else(|| name.clone()),
             name,
             description: app.description.clone(),
             lang: app.lang.clone().unwrap_or_else(|| "en".into()),
@@ -351,7 +356,7 @@ impl Site {
         meta(format!("<meta name=\"application-name\" content=\"{}\">", escape(&self.name)));
         meta("<meta name=\"mobile-web-app-capable\" content=\"yes\">".into());
         meta("<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">".into());
-        meta(format!("<meta name=\"apple-mobile-web-app-title\" content=\"{}\">", escape(&self.name)));
+        meta(format!("<meta name=\"apple-mobile-web-app-title\" content=\"{}\">", escape(&self.site_name)));
         meta(format!("<link rel=\"manifest\" href=\"{base}manifest.webmanifest\">"));
         if self.favicon_ico {
             meta(format!("<link rel=\"icon\" href=\"{base}favicon.ico\" sizes=\"any\">"));
@@ -370,7 +375,7 @@ impl Site {
             meta(format!("<link rel=\"canonical\" href=\"{}\">", escape(address)));
         }
         meta("<meta property=\"og:type\" content=\"website\">".into());
-        meta(format!("<meta property=\"og:site_name\" content=\"{}\">", escape(&self.name)));
+        meta(format!("<meta property=\"og:site_name\" content=\"{}\">", escape(&self.site_name)));
         meta(format!("<meta property=\"og:title\" content=\"{}\">", escape(&self.title)));
         meta(format!("<meta name=\"twitter:title\" content=\"{}\">", escape(&self.title)));
         if let Some(description) = &self.description {
@@ -425,7 +430,7 @@ impl Site {
         let text = |s: &str| Value::String(s.to_string());
         let mut map = std::collections::BTreeMap::new();
         map.insert("name".into(), text(&self.name));
-        map.insert("short_name".into(), text(&self.name));
+        map.insert("short_name".into(), text(&self.site_name));
         if let Some(description) = &self.description {
             map.insert("description".into(), text(description));
         }
@@ -1044,6 +1049,33 @@ mod tests {
         none.adaptive_icon =
             Some(AdaptiveIcon { foreground: "fg.png".into(), background: None, monochrome: None });
         assert!(Site::of(&root, "Demo", &none, "/", "").unwrap().icons.iter().all(|i| !i.maskable));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// `siteName:` is the short name a link preview and a home screen use; the app's full name stays the manifest's `name`
+    /// and the page's `application-name`. Without it, both are `displayName:`.
+    #[test]
+    fn the_site_name_is_the_short_name_and_the_display_name_stays_the_apps() {
+        let root = package("site-name", &[]);
+        let settings = AppSettings {
+            display_name: Some("Inbosh by Oxy".into()),
+            site_name: Some("Inbosh".into()),
+            ..AppSettings::default()
+        };
+        let site = Site::of(&root, "Inbox", &settings, "/", "").unwrap();
+        let head = site.head();
+        assert!(head.contains("<meta property=\"og:site_name\" content=\"Inbosh\">"), "{head}");
+        assert!(head.contains("<meta name=\"apple-mobile-web-app-title\" content=\"Inbosh\">"), "{head}");
+        assert!(head.contains("<meta name=\"application-name\" content=\"Inbosh by Oxy\">"), "{head}");
+        assert!(head.contains("<meta property=\"og:title\" content=\"Inbosh by Oxy\">"), "{head}");
+        let manifest = json::parse(&site.manifest()).unwrap();
+        assert_eq!(manifest.get("name").as_str(), Some("Inbosh by Oxy"));
+        assert_eq!(manifest.get("short_name").as_str(), Some("Inbosh"));
+
+        let unset = AppSettings { display_name: Some("Inbosh by Oxy".into()), ..AppSettings::default() };
+        let site = Site::of(&root, "Inbox", &unset, "/", "").unwrap();
+        assert!(site.head().contains("<meta property=\"og:site_name\" content=\"Inbosh by Oxy\">"));
+        assert_eq!(json::parse(&site.manifest()).unwrap().get("short_name").as_str(), Some("Inbosh by Oxy"));
         let _ = std::fs::remove_dir_all(root);
     }
 

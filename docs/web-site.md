@@ -11,6 +11,7 @@ The old Gemies web build had a `theme-color`, a `manifest.json`, a `sw.js` and i
 | Field | Becomes | If missing |
 | --- | --- | --- |
 | `displayName:` | manifest `name` and `short_name`, `og:site_name`, `application-name`, `apple-mobile-web-app-title` (what a home screen labels the app) | the package's name |
+| `siteName:` | the short name the site goes by where `displayName:` is the app's full name (`"Inbosh"` beside `"Inbosh by Oxy"`): `og:site_name`, `apple-mobile-web-app-title` and the manifest's `short_name`; `application-name` and the manifest's `name` stay `displayName:` | `displayName:` |
 | `title:` | `<title>`, `og:title`, `twitter:title` (`"Mention: a social network connected to the Fediverse"`) | `displayName:` |
 | `description:` | `description`, `og:description`, `twitter:description`, manifest `description` | not written |
 | `lang:` | `<html lang>`, manifest `lang` (a BCP 47 tag: `"es"`, `"pt-BR"`) | `"en"` |
