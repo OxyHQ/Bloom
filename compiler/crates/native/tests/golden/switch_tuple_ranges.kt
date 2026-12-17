@@ -30,7 +30,7 @@ fun grade(score: Long): String {
 }
 
 fun band(x: Double): Long {
-  run if2@{
+  kotlin.run if2@{
     val s3 = x
     if (s3 in (0.0)..<(1.0)) {
       return 0L
@@ -40,7 +40,7 @@ fun band(x: Double): Long {
 }
 
 fun tm(a: Long, b: Boolean): Long {
-  return run {
+  return kotlin.run {
     val s4 = Pair(a, b)
     when {
       (s4.first == 0L) && (s4.second == true) -> {

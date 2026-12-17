@@ -32,7 +32,7 @@ fun Card(title: String, note: String?, modifier: Modifier = Modifier) {
     }
   }
   @Composable fun footer(): (@Composable () -> Unit)? {
-    run {
+    kotlin.run {
       val note = note
       if (note != null) {
         return {

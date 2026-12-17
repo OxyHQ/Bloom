@@ -14,9 +14,9 @@ fun need(s: String): String {
 }
 
 fun pick(title: String?, off: Boolean): String {
-  return (if (title == null || title.isEmpty()) run {
+  return (if (title == null || title.isEmpty()) kotlin.run {
     return "a"
-} else run {
+} else kotlin.run {
     return need(title)
 })
 }

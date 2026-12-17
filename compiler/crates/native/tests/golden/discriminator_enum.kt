@@ -53,7 +53,7 @@ fun same(a: Media, b: Media): Boolean {
 }
 
 fun isVideo(media: Media): Boolean {
-  run if2@{
+  kotlin.run if2@{
     val s3 = media
     if (s3 is Media.Video) {
       return true

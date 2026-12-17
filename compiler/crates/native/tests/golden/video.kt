@@ -29,7 +29,7 @@ val Clip__self: Codec<Clip> = Codec(decode = ::Clip__decode, encode = ::Clip__en
 inline fun Clips(clips: List<Clip>, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     for (clip in clips) {
-      run {
+      kotlin.run {
         val url = URL__parse(clip.video)
         if (url != null) {
           Video(url = url.absoluteString, poster = URL__parse(clip.poster)?.absoluteString, muted = true, loops = true, autoplay = true)

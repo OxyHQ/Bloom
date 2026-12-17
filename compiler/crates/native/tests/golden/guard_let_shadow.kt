@@ -20,10 +20,10 @@ fun path(link: Link): String {
   return when (val s1: Link = link) {
     is Link.Search -> {
       val query = s1.query
-      if (query == null) run {
+      if (query == null) kotlin.run {
         return "/search"
       }
-      if (!(!query.isEmpty())) run {
+      if (!(!query.isEmpty())) kotlin.run {
         return "/search"
       }
       return "/search?q=${query}"
@@ -53,7 +53,7 @@ fun greeting(name: String?): String {
 }
 
 fun renamed(name: String?): Long {
-  val other: String = name ?: run {
+  val other: String = name ?: kotlin.run {
     return 0L
   }
   return other.count

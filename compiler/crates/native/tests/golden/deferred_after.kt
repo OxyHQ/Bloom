@@ -21,7 +21,7 @@ suspend fun warm(): Long {
 @Composable @androidx.compose.ui.UiComposable
 inline fun Screen(title: String, modifier: Modifier = Modifier) {
   VStack(spacing = Space.md, modifier = modifier) {
-    run {
+    kotlin.run {
       var settled1 by remember { mutableStateOf(false) }
       LaunchedEffect(Unit) {
         bloomTry { warm() }

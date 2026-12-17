@@ -20,7 +20,7 @@ data class AccentSources(
 )
 
 fun accentPalette(source: Hct?, derived: () -> TonalPalette): TonalPalette {
-  run {
+  kotlin.run {
     val pinned = source
     if (pinned != null) {
       return tonalPaletteFromInt(pinned.toInt())

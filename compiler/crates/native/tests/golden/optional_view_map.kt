@@ -12,13 +12,13 @@ import so.oxy.bloom.std.*
 @Composable @androidx.compose.ui.UiComposable
 inline fun Card(noinline content: (@Composable () -> Unit)? = null, noinline trimmed: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
-    run {
+    kotlin.run {
       val c = content
       if (c != null) {
         c()
       }
     }
-    run {
+    kotlin.run {
       val t = trimmed
       if (t != null) {
         t()

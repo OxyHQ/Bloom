@@ -35,7 +35,7 @@ fun nested(outer: Pair): Long {
 
 fun fill(filler: Filler): Long? {
   var x: Long? = null
-  run { val inOut1 = InOut(x); Filler_callAsFunction(filler, inOut1); x = inOut1.value }
+  kotlin.run { val inOut1 = InOut(x); Filler_callAsFunction(filler, inOut1); x = inOut1.value }
   return x
 }
 

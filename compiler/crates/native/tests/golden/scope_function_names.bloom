@@ -1,0 +1,81 @@
+// An app's own functions named as Kotlin's scope functions (`run`, `apply`, `also`, `with`, `takeIf`), members and top-level: the
+// Kotlin the emitter writes around them (a `guard`'s else, an `if let` value, a `switch` as a value) calls Kotlin's `kotlin.run`,
+// never the app's `run`, so no app renames a function for Android (Allo's `run(_:closes:)`). `let` is a Bloom keyword, so no app
+// names a function `let`; the emitter's `?.let` on the app's own type (`sheet?.title`) stays Kotlin's.
+public struct Sheet {
+  public var title: String?
+  public var count: Int
+
+  public func run(_ action: () -> Bool, closes: Bool) -> Bool {
+    guard let title = self.title else { return false }
+    if closes { return action() && !title.isEmpty }
+    return false
+  }
+
+  public func apply(_ value: Int) -> Int {
+    guard let title = self.title else { return value }
+    return value + title.count
+  }
+
+  public func also(_ value: Int) -> Int {
+    let size = if let title = self.title { title.count } else { 0 }
+    switch value {
+    case 0:
+      return count + size
+    default:
+      return value * count
+    }
+  }
+
+  public func with(_ title: String) -> Sheet {
+    Sheet(title: title, count: count)
+  }
+
+  public func takeIf(_ test: Bool) -> Sheet? {
+    if test { return self }
+    return none
+  }
+
+  public func label() -> String {
+    guard let title = self.title else { return "untitled" }
+    return "\(title) \(apply(count)) \(also(count)) \(run({ true }, closes: true))"
+  }
+}
+
+/// Allo's case: a member `run` that takes one closure, which a bare `run { … }` of the emitter's would call.
+public struct Runner {
+  public var name: String?
+
+  public func run(_ action: () -> Bool) -> Bool {
+    action()
+  }
+
+  public func apply(_ action: () -> Int) -> Int {
+    action()
+  }
+
+  public func also(_ action: () -> Void) {
+    action()
+  }
+
+  public func greeting() -> String {
+    let shown = if let name = self.name { name } else { "you" }
+    guard let name = self.name else { return "Hello, \(shown)" }
+    if run({ name.isEmpty }) { return "Hello" }
+    return "Hello, \(name) \(apply({ name.count }))"
+  }
+}
+
+public func run(_ value: Int) -> Int {
+  guard value > 0 else { return 0 }
+  return value
+}
+
+public func apply(_ sheet: Sheet?) -> Int {
+  guard let sheet else { return run(0) }
+  return sheet.takeIf(true)?.count ?? run(1)
+}
+
+public func also(_ sheet: Sheet?) -> String {
+  sheet?.with("named").title ?? "none"
+}

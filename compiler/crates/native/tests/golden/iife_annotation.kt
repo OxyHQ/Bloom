@@ -18,7 +18,7 @@ data class Item(
 
 fun items(names: List<String>?, uris: List<String>): List<Item> {
   val all: List<Item> = (f1@{ 
-    run {
+    kotlin.run {
       val names = names
       if (names != null) {
         return@f1 names.map({ n -> (Item(id = n, uri = null, name = n)) })

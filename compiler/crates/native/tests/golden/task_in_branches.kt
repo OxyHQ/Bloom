@@ -24,7 +24,7 @@ fun Branches(on: Boolean, name: String?, tab: Tab, modifier: Modifier = Modifier
     LaunchedEffect(Unit) { bloomCatching {
       load("on")
     } }
-  } else run {
+  } else kotlin.run {
     val name = name
     if (name != null) {
       Text(name, modifier = modifier)

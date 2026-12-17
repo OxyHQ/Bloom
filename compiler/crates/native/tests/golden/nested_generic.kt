@@ -27,10 +27,10 @@ data class Paged<T>(
     return pages.firstOrNull()
   }
   fun step(i: Long): Step<T> {
-    run {
+    kotlin.run {
       val page = pages.firstOrNull()
       if (page != null) {
-        run {
+        kotlin.run {
           val item = page.items.firstOrNull()
           if (item != null) {
             return (if (i > 0L) Paged.Step.Next(item) else Paged.Step.Done)

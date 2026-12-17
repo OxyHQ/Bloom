@@ -22,7 +22,7 @@ class TonalPalette(hue: Double, chroma: Double, key: Hct?) {
   }
 
   fun keyColor(): Hct {
-    run {
+    kotlin.run {
       val known = key
       if (known != null) {
         return known
@@ -33,7 +33,7 @@ class TonalPalette(hue: Double, chroma: Double, key: Hct?) {
     return made
   }
   fun tone(tone: Double): Long {
-    run {
+    kotlin.run {
       val known = cache.get(tone)
       if (known != null) {
         return known
@@ -99,7 +99,7 @@ class KeyColor(hue: Double, requestedChroma: Double) {
     return hctFrom(hue, requestedChroma, lowerTone.toDouble())
   }
   fun maxChroma(tone: Long): Double {
-    run {
+    kotlin.run {
       val cached = chromaCache.get(tone)
       if (cached != null) {
         return cached

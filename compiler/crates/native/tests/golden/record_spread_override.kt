@@ -37,7 +37,7 @@ fun ended(page: Page<Long>): Page<Long> {
 }
 
 fun tagged(draft: Draft): String {
-  val extra = run { val spread1 = draft; Record_q_cursor_tag_235b60(q = spread1.q, cursor = spread1.cursor, tag = "new") }
+  val extra = kotlin.run { val spread1 = draft; Record_q_cursor_tag_235b60(q = spread1.q, cursor = spread1.cursor, tag = "new") }
   return extra.tag
 }
 

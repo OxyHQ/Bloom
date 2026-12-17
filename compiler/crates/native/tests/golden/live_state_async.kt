@@ -30,7 +30,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
   var chosen by remember { mutableStateOf("posts") }
   var count by remember { mutableStateOf(0L) }
   suspend fun readPosts(fresh: Boolean) {
-    val u: Account = user ?: run {
+    val u: Account = user ?: kotlin.run {
       return
     }
     val got = fetchPosts(u.id + chosen)
@@ -56,7 +56,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
     readProfile()
   } }
   BloomTask({ chosen }) { bloomCatching {
-    run {
+    kotlin.run {
       val u = user
       if (u != null) {
         posts = fetchPosts(u.id)

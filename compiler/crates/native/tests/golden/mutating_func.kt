@@ -32,11 +32,11 @@ data class Pair(
 
 fun m(): Long {
   var c = Counter()
-  run { val self1 = InOut(c); Counter_bump(self1, 2L); c = self1.value }
-  run { val self2 = InOut(c); Counter_bump(self2, 3L); c = self2.value }
-  val taken = run { val self3 = InOut(c); val res3 = Counter_take(self3); c = self3.value; res3 }
+  kotlin.run { val self1 = InOut(c); Counter_bump(self1, 2L); c = self1.value }
+  kotlin.run { val self2 = InOut(c); Counter_bump(self2, 3L); c = self2.value }
+  val taken = kotlin.run { val self3 = InOut(c); val res3 = Counter_take(self3); c = self3.value; res3 }
   var p = Pair(Counter(), Counter())
-  run { val self4 = InOut(p.left); Counter_bump(self4, 7L); p = p.copy(left = self4.value) }
+  kotlin.run { val self4 = InOut(p.left); Counter_bump(self4, 7L); p = p.copy(left = self4.value) }
   return Math.addExact(Math.addExact(Math.multiplyExact(taken, 100L), Math.multiplyExact(c.n, 10L)), p.left.n)
 }
 

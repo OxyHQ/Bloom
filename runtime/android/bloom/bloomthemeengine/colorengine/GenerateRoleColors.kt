@@ -25,7 +25,7 @@ private var roleColorsCache: Map<String, Map<String, String>> = mapOf<String, Ma
 
 fun generateRoleColors(opts: GenerateOptions): Map<String, String> {
   val key = cacheKey(opts)
-  run {
+  kotlin.run {
     val hit = roleColorsCache.get(key)
     if (hit != null) {
       roleColorsCache = roleColorsCache.removing(key).setting(key, hit)
@@ -35,7 +35,7 @@ fun generateRoleColors(opts: GenerateOptions): Map<String, String> {
   val roles = solveRoleColors(opts)
   roleColorsCache = roleColorsCache.setting(key, roles)
   if (roleColorsCache.count > ROLE_COLORS_CACHE_LIMIT) {
-    run {
+    kotlin.run {
       val oldest = roleColorsCache.keys.toList().firstOrNull()
       if (oldest != null) {
         roleColorsCache = roleColorsCache.removing(oldest)
@@ -75,13 +75,13 @@ fun cacheKey(o: GenerateOptions): String {
 
 fun solveRoleColors(opts: GenerateOptions): Map<String, String> {
   var accents = AccentSources()
-  run {
+  kotlin.run {
     val secondary = opts.secondarySeed
     if (secondary != null) {
       accents = accents.copy(secondarySource = hctFromInt(argbFromHex(secondary)))
     }
   }
-  run {
+  kotlin.run {
     val tertiary = opts.tertiarySeed
     if (tertiary != null) {
       accents = accents.copy(tertiarySource = hctFromInt(argbFromHex(tertiary)))

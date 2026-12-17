@@ -13,7 +13,7 @@ import so.oxy.bloom.std.*
 inline fun Card(title: String, noinline children: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text(title)
-    run {
+    kotlin.run {
       val children = children
       if (children != null) {
         children()

@@ -15,7 +15,7 @@ private data class OwnCurrency(
 private val ownCurrencies: Map<String, OwnCurrency> = mapOf("FAIR" to OwnCurrency("⊜", 2L, 8L))
 
 private fun currencyText(n: Double, locale: String, code: String, lo: Long, hi: Long): String {
-  run {
+  kotlin.run {
     val own = ownCurrencies[code.uppercase()]
     if (own != null) {
       val min = (if (lo < 0L) own.minimumFractionDigits else lo)
@@ -27,7 +27,7 @@ private fun currencyText(n: Double, locale: String, code: String, lo: Long, hi: 
 }
 
 private fun compactCurrencyText(n: Double, locale: String, code: String): String {
-  run {
+  kotlin.run {
     val own = ownCurrencies[code.uppercase()]
     if (own != null) {
       return formatCompactCurrency(n, locale, code, own.symbol)
@@ -84,12 +84,12 @@ fun Double.formatted(digits: Long? = null, fractionDigits: LongRange? = null, cu
   val unset = Math.subtractExact(0L, 1L)
   var lo = unset
   var hi = unset
-  run {
+  kotlin.run {
     val range = fractionDigits
     if (range != null) {
       lo = range.start
       hi = range.endInclusive
-    } else run {
+    } else kotlin.run {
       val exactly = digits
       if (exactly != null) {
         lo = exactly
@@ -97,7 +97,7 @@ fun Double.formatted(digits: Long? = null, fractionDigits: LongRange? = null, cu
       }
     }
   }
-  run {
+  kotlin.run {
     val code = currency
     if (code != null) {
       return currencyText(this, locale, code, lo, hi)
@@ -110,7 +110,7 @@ fun Double.formatted(digits: Long? = null, fractionDigits: LongRange? = null, cu
 }
 fun Double.compact(currency: String? = null, rounding: FloatingPointRoundingRule = FloatingPointRoundingRule.toNearestOrAwayFromZero, locale: String = ""): String {
   val shown = (if (rounding == FloatingPointRoundingRule.towardZero) compactTowardZero(this) else this)
-  run {
+  kotlin.run {
     val code = currency
     if (code != null) {
       return compactCurrencyText(shown, locale, code)
@@ -127,7 +127,7 @@ val Int__zero: Long = 0L
 val Int__max: Long = 9007199254740991L
 val Int__min: Long = -9007199254740991L
 fun Long.formatted(currency: String? = null, percent: Boolean = false, locale: String = ""): String {
-  run {
+  kotlin.run {
     val code = currency
     if (code != null) {
       return currencyText(this.toDouble(), locale, code, Math.subtractExact(0L, 1L), Math.subtractExact(0L, 1L))

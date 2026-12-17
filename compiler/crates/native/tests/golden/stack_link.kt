@@ -14,7 +14,7 @@ inline fun Stat(figure: String, href: String? = null, noinline onOpen: (() -> Un
   VStack(modifier = modifier.bloomLink(href)) {
     Text(figure)
     HStack(modifier = Modifier.bloomFocusLook().bloomOnPress({ 
-    run {
+    kotlin.run {
       val open = onOpen
       if (open != null) {
         open()

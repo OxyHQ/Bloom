@@ -20,7 +20,7 @@ fun roleHct(role: ColorRole, scheme: DynamicScheme): Hct {
 
 fun roleResolvedTone(role: ColorRole, scheme: DynamicScheme): Double {
   val decreasingContrast = scheme.contrastLevel < 0.0
-  run {
+  kotlin.run {
     val pair = roleToneDeltaPair(role)
     if (pair != null) {
       val roleA = pair.roleA
@@ -80,7 +80,7 @@ fun roleResolvedTone(role: ColorRole, scheme: DynamicScheme): Double {
     }
   }
   var answer = roleTone(role, scheme)
-  val background: ColorRole = roleBackground(role, scheme) ?: run {
+  val background: ColorRole = roleBackground(role, scheme) ?: kotlin.run {
     return answer
   }
   val bgTone = roleResolvedTone(background, scheme)
@@ -95,7 +95,7 @@ fun roleResolvedTone(role: ColorRole, scheme: DynamicScheme): Double {
   if (roleIsBackground(role) && 50.0 <= answer && answer < 60.0) {
     answer = (if (ratioOfTones(49.0, bgTone) >= desiredRatio) 49.0 else 60.0)
   }
-  run {
+  kotlin.run {
     val second = roleSecondBackground(role, scheme)
     if (second != null) {
       val bgTone1 = roleResolvedTone(background, scheme)

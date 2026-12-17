@@ -34,69 +34,69 @@ sealed interface Route : Routable {
     override fun route(segments: List<String>): Any? = route(segments, emptyMap())
 
     override fun route(segments: List<String>, query: Map<String, String>): Any? {
-      run {
+      kotlin.run {
         if (segments.size == 1 && segments[0] == "home") {
           return Home
         }
       }
-      run {
+      kotlin.run {
         if (segments.size == 1 && segments[0] == "settings") {
           return Settings
         }
       }
-      run {
+      kotlin.run {
         if (segments.size == 2 && segments[0] == "agents" && segments[1] == "new") {
           return AgentNew
         }
       }
-      run {
+      kotlin.run {
         if (segments.size == 2 && segments[0] == "feeds" && segments[1] == "view") {
           val v0 = query["descriptor"]
           if (v0 != null) return FeedView(v0)
         }
       }
-      run {
+      kotlin.run {
         if (segments.size == 1 && segments[0] == "find") {
           val v0 = query["page"]?.toLongOrNull()
           return Find(v0)
         }
       }
-      run {
+      kotlin.run {
         if (segments.size == 1 && segments[0] == "gone") {
           return Gone
         }
       }
-      run {
+      kotlin.run {
         if (segments.size == 2 && segments[0] == "agents") {
           val v0 = segments[1].toLongOrNull()
           if (v0 != null) return Agent(v0)
         }
       }
-      run {
+      kotlin.run {
         if (segments.size == 2 && segments[0] == "plans") {
           val v0 = Tier.entries.firstOrNull { it.rawValue.toString() == segments[1] }
           if (v0 != null) return Plan(v0)
         }
       }
-      run {
+      kotlin.run {
         if ((segments.size == 1 || segments.size == 2) && segments[0] == "search") {
           val v0 = if (segments.size < 2) null else segments[1]
           return Search(v0)
         }
       }
-      run {
+      kotlin.run {
         if (segments.size == 1 && segments[0].startsWith("@") && segments[0].length > 1) {
           val v0 = segments[0].substring(1)
           if (v0 != null) return Gemie(v0)
         }
       }
-      run {
+      kotlin.run {
         if (segments.size == 2 && segments[0].startsWith("@") && segments[0].length > 1 && segments[1] == "details") {
           val v0 = segments[0].substring(1)
           if (v0 != null) return GemieDetails(v0)
         }
       }
-      run {
+      kotlin.run {
         if (segments.size == 1) {
           val v0 = segments[0]
           if (v0 != null) return Anything(v0)

@@ -28,7 +28,7 @@ fun likes(items: List<String>): Long {
   val all: List<Titled> = listOf(Post("a", 3L), Page("b"))
   var total = 0L
   for (item in all) {
-    run {
+    kotlin.run {
       val post = (item as? Post)
       if (post != null) {
         total = Math.addExact(total, post.likes)

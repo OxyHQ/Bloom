@@ -24,7 +24,7 @@ data class SeedThemeOptions(
 )
 
 fun seedVariant(o: SeedThemeOptions): SchemeVariant {
-  run {
+  kotlin.run {
     val asked = o.variant
     if (asked != null) {
       return asked

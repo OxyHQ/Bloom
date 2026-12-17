@@ -34,14 +34,14 @@ fun Tag__decodeInto(value: JSONValue, report: ValidationReport): Tag? {
     return null
   }
   val f_label = report.decoded(jsonMemberOf(value, "label"), "label", ::String__decode)
-  run {
+  kotlin.run {
     val v = f_label
     if (v != null) {
       report.minLength(v, 1L, "label", null)
       report.maxLength(v, 8L, "label", null)
     }
   }
-  run {
+  kotlin.run {
     val r_label = f_label
     if (r_label != null) {
       val result = Tag(r_label)
@@ -82,7 +82,7 @@ fun Signup__validateInto(value: Signup, report: ValidationReport) {
   report.email(value.email, "email", null)
   report.min((value.age).toDouble(), 18.0, "age", null)
   report.max((value.age).toDouble(), 130.0, "age", null)
-  run {
+  kotlin.run {
     val v = value.weight
     if (v != null) {
       report.min(v, 0.5, "weight", "Too light")
@@ -102,21 +102,21 @@ fun Signup__decodeInto(value: JSONValue, report: ValidationReport): Signup? {
     return null
   }
   val f_name = report.decoded(jsonMemberOf(value, "name"), "name", ::String__decode)
-  run {
+  kotlin.run {
     val v = f_name
     if (v != null) {
       report.minLength(v, 2L, "name", null)
     }
   }
   val f_email = report.decoded(jsonMemberOf(value, "email"), "email", ::String__decode)
-  run {
+  kotlin.run {
     val v = f_email
     if (v != null) {
       report.email(v, "email", null)
     }
   }
   val f_age = report.decoded(jsonMemberOf(value, "age"), "age", ::Int__decode)
-  run {
+  kotlin.run {
     val v = f_age
     if (v != null) {
       report.min((v).toDouble(), 18.0, "age", null)
@@ -124,21 +124,21 @@ fun Signup__decodeInto(value: JSONValue, report: ValidationReport): Signup? {
     }
   }
   val f_weight = report.decodedOptional(jsonMemberOf(value, "weight"), "weight", ::Double__decode)
-  run {
+  kotlin.run {
     val v = f_weight
     if (v != null) {
       report.min(v, 0.5, "weight", "Too light")
     }
   }
   val f_password = report.decoded(jsonMemberOf(value, "password"), "password", ::String__decode)
-  run {
+  kotlin.run {
     val v = f_password
     if (v != null) {
       report.refine(isStrong(v), "password", "Too weak", "weak")
     }
   }
   val f_interests = report.parsedRequired(jsonMemberOf(value, "interests"), "interests", listParser(plainParser(::String__decode)))
-  run {
+  kotlin.run {
     val v = f_interests
     if (v != null) {
       report.minCount(v.count, 1L, "interests", null)
@@ -146,7 +146,7 @@ fun Signup__decodeInto(value: JSONValue, report: ValidationReport): Signup? {
   }
   val f_tags = report.parsedRequired(jsonMemberOf(value, "tags"), "tags", listParser(::Tag__decodeInto))
   val f_likes = report.decodedOptional(jsonMemberOf(value, "likes"), "likes", ::Int__decode) ?: 0L
-  run if1@{
+  kotlin.run if1@{
     val r_name = f_name
     if (r_name != null) {
       val r_email = f_email

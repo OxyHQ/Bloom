@@ -46,7 +46,7 @@ fun run(): Triple<Long, Long?, String?> {
 
 fun <C : Container<C_Item>, C_Item> twice(c: C): List<C_Item> {
   var out: MutableList<C_Item> = mutableListOf<C_Item>()
-  run {
+  kotlin.run {
     val x = head(c)
     if (x != null) {
       out.bloomAppend(x)
