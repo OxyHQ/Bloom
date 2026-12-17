@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { buildTheme } from '../../src/paint-engine/theme/build-theme';
 import { CANONICAL_TOKENS } from '../../src/paint-engine/theme/canonical-tokens';
 import { Roles } from '../../src/paint-engine/theme/color-engine/color-roles';
+import { CRITICAL_PLANES } from '../../src/paint-engine/theme/color-engine/hct-solver';
 import * as catalog from '../../src/paint-engine/theme/color-preset-catalog';
 import * as recipes from '../../src/paint-engine/theme/color-presets';
 import { STATUS_SEEDS } from '../../src/paint-engine/theme/color-policy';
@@ -406,8 +407,8 @@ ${gradients.join('\n')}
 }
 
 // ---------------------------------------------------------------------------------------------
-// EngineTables.generated.swift — numeric tables read out of the engine's own source text, since
-// they are module-private constants: copying 255 doubles by hand is the drift this exists to stop.
+// EngineTables.generated.swift — read the private matrices from source and use the engine's
+// computed sRGB boundaries directly.
 
 function numericConst(file: string, name: string): string {
   const source = readFileSync(join(ENGINE, 'theme/color-engine', file), 'utf8');
@@ -427,7 +428,8 @@ enum EngineTables {
 ${table('hct-solver.ts', 'SCALED_DISCOUNT_FROM_LINRGB', 'scaledDiscountFromLinrgb', '[[Double]]')}
 ${table('hct-solver.ts', 'LINRGB_FROM_SCALED_DISCOUNT', 'linrgbFromScaledDiscount', '[[Double]]')}
 ${table('hct-solver.ts', 'Y_FROM_LINRGB', 'yFromLinrgb', '[Double]')}
-${table('hct-solver.ts', 'CRITICAL_PLANES', 'criticalPlanes', '[Double]')}
+  /// \`CRITICAL_PLANES\` (theme/color-engine/hct-solver.ts).
+  static let criticalPlanes: [Double] = [${CRITICAL_PLANES.map(num).join(', ')}]
 ${table('color-utils.ts', 'SRGB_TO_XYZ', 'srgbToXyz', '[[Double]]')}
 ${table('color-utils.ts', 'XYZ_TO_SRGB', 'xyzToSrgb', '[[Double]]')}
 ${table('color-utils.ts', 'WHITE_POINT_D65', 'whitePointD65', '[Double]')}
