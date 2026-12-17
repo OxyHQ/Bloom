@@ -833,7 +833,10 @@ public func htmlLoadedHosts(_ nodes: [HTMLNode]) -> [String] {
 /// - the web builds the tree's own nodes (never re-reading text as markup) in a shadow root, whose styles reach nothing outside it and
 ///   whose layout is contained (a `position: fixed` stays inside), under the page's Content Security Policy;
 /// - Android draws it in a `WebView` with JavaScript, file and content access off, every request but the document's routed pictures
-///   refused, and every navigation opened outside instead.
+///   refused, and every navigation opened outside instead;
+/// - iOS draws it in a `WKWebView` with the page's JavaScript off and a store of its own, under a content rule list that blocks every
+///   load but the routed pictures (in place before the document loads), every link opened outside; the sanitizer there is this file,
+///   compiled by the Swift backend (`HTML.generated.swift`).
 public struct HTMLContent: View {
   public let content: SafeHTML
   /// What it is, for a screen reader ("Email content").

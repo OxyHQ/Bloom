@@ -128,6 +128,10 @@ export const GENERATORS = [
  */
 export const CHECKED_ELSEWHERE = [
   {
+    name: "HTML.bloom's sanitizer in the Swift runtime (compiler/crates/native/tests/swift_std_html.rs, BLESS=1 writes it)",
+    outputs: /^runtime\/ios\/Sources\/Bloom\/HTML\.generated\.swift$/,
+  },
+  {
     name: 'Grapheme break table (runtime/web generate:graphemes --check, under the Node whose Unicode data it names)',
     outputs: /^runtime\/web\/text\/generated\/graphemes\.generated\.ts$/,
   },
