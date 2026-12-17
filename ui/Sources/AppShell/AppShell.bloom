@@ -42,8 +42,12 @@
 //   soft edge, and the Deck scrolls across when they do not fit. `main` is not drawn twice: it is the Deck's FIRST panel (its `footer` too), the one mount of the app's
 //   stack, which keeps the address bar. There is no context panel with a Deck. Below `lg` there is no Deck, and nothing of it is drawn: `main` is the screen, as the
 //   compact window always is. The builder is a closure so that a Deck is made only where it is drawn.
+// - **The menu button** (`menuButton`, off by default): while the sidebar is a drawer (below `md` under `.reveal`, whose sidebar docks from 768; below `lg` under `.overlay`),
+//   every root screen's top toolbar leads with the button that opens it (`SidebarMenuButton`, `drawerOpen`), where a pushed screen has Back. The shell gives it to the main
+//   screen (`.rootToolbarLeading`), never to the sidebar or the context panel; a sheet and a dialog draw none, and a screen that takes it away says `.rootToolbarLeading(none)`.
 
 import Deck
+import Sidebar
 
 /// How the shell is presented: where its columns sit. The behaviour is the same in each.
 public enum ShellStyle {
@@ -180,6 +184,11 @@ public struct AppShell: View {
   public var railWidth: Double = 64.0
   /// How the sidebar arrives in a window narrower than `lg`.
   public var drawer: ShellDrawer = .overlay
+  /// Whether every root screen's top toolbar leads with the sidebar's menu button while the sidebar is a drawer (`SidebarMenuButton`, opening `drawerOpen`), in Back's
+  /// place: the app writes no menu button of its own. Off by default.
+  public var menuButton: Bool = false
+  /// The menu button's name for assistive technology, in the app's words; Bloom's "Menu" (`String.common(.menu)`) by default.
+  public var menuLabel: String? = none
   /// The room the docked page (768 and over, under `.reveal`) keeps from the window's edge and from the docked column, in points (the `gutter`, as a number: Mention's 8, Gemies' 12). The
   /// reveal drawer itself takes no number: it is drawn the same in every app (the card slid by the sidebar's width, 12 above and below, 24 round).
   public var compactGutter: Double = 12.0
@@ -206,7 +215,20 @@ public struct AppShell: View {
   /// The main screen, built once when the shell is made: the layouts (standard, Deck, compact) only move it, so its stack, its state and its place are never rebuilt.
   /// It grows in whatever holds it (the panel's viewport, the standard shell's cell), however little the screen has yet (a feed still loading): the screen fills the panel, as the original
   /// Screen's content does (`flexGrow: 1`), and a footer over it is at the panel's foot from the first frame.
+  ///
+  /// With `menuButton`, the root screens' toolbars in it lead with the menu button (`.rootToolbarLeading`), drawn below the width from which the sidebar is docked.
   @State private var kept: View = VStack(spacing: .none) { main }.grow().environment(deckChannel, channel)
+    .rootToolbarLeading(
+      menuButton && sidebar != none
+        ? {
+          SidebarMenuButton(
+            label: menuLabel ?? String.common(.menu),
+            onPress: { drawerOpen = true },
+            drawer: drawer == .overlay ? .belowLg : .belowMd,
+          )
+        }
+        : none,
+    )
 
   /// Whether the Deck is drawn: one is given and the window is `lg` wide or more. Below it `main` is the screen and the Deck is never made.
   func decked() -> Bool { deck != none && viewport.wide }

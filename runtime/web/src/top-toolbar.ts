@@ -332,12 +332,15 @@ export function TopToolbar(title?: Child): BloomElement {
       topToolbar.toggleAttribute('data-titled', (name.textContent ?? '').trim() !== '');
       // What the screen's toolbar has to draw: nothing, only Back (the one the navigator gives a pushed screen) or something of its own. A view that
       // wraps another screen's view does not stack its toolbar on it: one of the two is the screen (`nodes.css`, one screen, one chrome).
+      // The shell's control at a root screen's start (`rootToolbarLeading`) is the host's, as Back and the close are: not something of the screen's own.
       const own =
         accessory ||
         (name.textContent ?? '').trim() !== '' ||
-        row.querySelector(
-          'button:not(.bl-top-toolbar-back, .bl-top-toolbar-close), a, input, [role="button"], .bl-top-toolbar-visual',
-        ) !== null;
+        [
+          ...row.querySelectorAll(
+            'button:not(.bl-top-toolbar-back, .bl-top-toolbar-close), a, input, [role="button"], .bl-top-toolbar-visual',
+          ),
+        ].some((node) => !node.closest('.bl-top-toolbar-root-leading'));
       // Written only when it changes: a launcher that changes its phrase rewrites the row, and the screens read this attribute.
       const has = empty ? 'none' : own ? 'content' : 'back';
       mirrorLarge();
@@ -359,6 +362,12 @@ export function TopToolbar(title?: Child): BloomElement {
   }
 
   let back: BloomElement | undefined;
+  /** What leads a root screen's toolbar, from the shell around it (`rootToolbarLeading`: its menu button): in Back's place, there while no Back shows. */
+  let rootLeading: HTMLElement | undefined;
+  const dropRootLeading = () => {
+    rootLeading?.remove();
+    rootLeading = undefined;
+  };
   let backLabel = 'Back';
   // The close of the sheet the toolbar is drawn in (the sheet gives it, `sheetDismiss`): the last control of the row, after the screen's own actions.
   let close: BloomElement | undefined;
@@ -498,6 +507,7 @@ export function TopToolbar(title?: Child): BloomElement {
           topToolbar.classList.add('bl-section-toolbar');
           back?.remove();
           back = undefined;
+          dropRootLeading();
           close?.remove();
           close = undefined;
           for (const node of panelControls) node.remove();
@@ -515,6 +525,7 @@ export function TopToolbar(title?: Child): BloomElement {
           topToolbar.classList.add('bl-media-toolbar');
           back?.remove();
           back = undefined;
+          dropRootLeading();
           for (const node of panelControls) node.remove();
           panelControls = [];
           heading.removeAttribute('role');
@@ -635,6 +646,8 @@ export function TopToolbar(title?: Child): BloomElement {
   // toolbars of its screens when it opens and when a screen comes in (`hostClose`, `nodes.ts`), the same close a sheet's toolbar ends with.
   const giveClose = (dismiss: () => unknown, again = false) => {
     if ((close && !again) || topToolbar.dataset.presentation === 'section') return;
+    // A sheet's or a dialog's toolbar ends with its close and leads with no shell's control: what is in it is not a root screen of the shell.
+    dropRootLeading();
     closeAction = dismiss;
     const next = closeButton(topToolbar.dataset.presentation === 'media');
     next.onclick = () => dismiss();
@@ -657,6 +670,23 @@ export function TopToolbar(title?: Child): BloomElement {
   };
   const sheetClose = untrack($env(environmentValues.sheetDismiss));
   if (sheetClose) giveClose(sheetClose);
+  // A toolbar drawn inside a shell that gives its root screens a leading control (`.rootToolbarLeading { … }`: `AppShell(menuButton: true)`'s menu button) builds
+  // its own, first in the row, where a pushed screen's Back is: the root screen's toolbar leads with it, as the pushed one leads with Back. A toolbar that shows
+  // a Back draws it not (`nodes.css`: Back and the shell's control are never both drawn; `.navigationBarBackButtonHidden()` hides the Back and shows it), and
+  // a sheet's or a dialog's has none. The view says itself where it shows (a `.when(.md)` variant: a media query), decided before the first frame.
+  const rootBuild = untrack($env(environmentValues.rootToolbarLeading));
+  const drawnAs = topToolbar.dataset.presentation;
+  if (
+    typeof rootBuild === 'function' &&
+    !sheetClose &&
+    drawnAs !== 'section' &&
+    drawnAs !== 'media'
+  ) {
+    const slot = el('div', 'bl-top-toolbar-root-leading');
+    insert(slot, untrack(rootBuild as () => Child));
+    leading.prepend(slot);
+    rootLeading = slot;
+  }
   return topToolbar;
 }
 

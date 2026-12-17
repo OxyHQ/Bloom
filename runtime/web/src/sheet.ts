@@ -225,6 +225,7 @@ function relatedSheet(
           [relatedSheetHost, undefined],
           [environmentValues.sheetDismiss, close],
           [environmentValues.navigationBack, undefined],
+          [environmentValues.rootToolbarLeading, undefined],
           [environmentValues.bottomToolbarSlot, null],
         ],
         () => {
@@ -295,6 +296,7 @@ export function m$sheet(
             [
               [environmentValues.sheetDismiss, dismiss],
               [environmentValues.navigationBack, undefined],
+              [environmentValues.rootToolbarLeading, undefined],
               // What the sheet holds asks nothing of the app's bottom toolbar: it is not a screen of the stack.
               [environmentValues.bottomToolbarSlot, null],
             ],
@@ -392,6 +394,7 @@ export function m$sheet(
         [
           [environmentValues.sheetDismiss, undefined],
           [environmentValues.navigationBack, undefined],
+          [environmentValues.rootToolbarLeading, undefined],
         ],
         () => TopToolbar(),
       );

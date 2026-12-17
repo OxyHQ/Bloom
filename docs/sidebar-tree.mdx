@@ -32,16 +32,40 @@ share the centre of the 50-wide action. Pass `glyph:` for its centred 28-point i
 
 ## The menu button
 
-A root screen of a narrow window leads its top toolbar with the button that opens the sidebar's drawer: `SidebarMenuButton`, over the
-same `SidebarState` the shell and the sidebar read. `open` is the drawer (bind it to the shell's `.navOpen`), `show()` and `hide()` move
-it. From `md` (768) the sidebar is on screen, so the button is not drawn (a `.when(.md)` variant, decided before the first frame).
+A root screen of a narrow window leads its top toolbar with the button that opens the sidebar's drawer: `SidebarMenuButton`, one view for
+every app (`Icon(.menuLine)` in a `ButtonGroup`). Where the sidebar is on screen beside the page there is no drawer to open, so the button is
+not drawn: from `md` (768) under the reveal drawer (`AiChatShell`, `AppShell(drawer: .reveal)`, whose sidebar docks from 768) and from `lg`
+(1024) under `AppShell`'s overlay drawer (`drawer: .overlay`). It is a `.when` variant: a media query on the web and the window's width on
+Android, decided before the first frame.
+
+**The shell puts it there; an app writes no menu button.** `AppShell(menuButton: true)` gives every root screen of its main panel the button,
+in the place a pushed screen has Back, opening `drawerOpen`; `menuLabel` names it in the app's words (Bloom's "Menu" by default). A root screen
+is one whose top toolbar shows no Back: the stack's root, a tab's page, a screen with `.navigationBarBackButtonHidden()`. A pushed screen has
+its Back instead, a sheet and a dialog have their close, a section's and a media's toolbar (`.presentation(.section)`, `.presentation(.media)`)
+have none, and neither have the sidebar's and the context panel's own toolbars. A root screen that wants none says `.rootToolbarLeading(none)`.
 
 ```swift
-AiChatShell(Stack(), { sidebar: AppSidebar(form: .docked), mobileSidebar: AppSidebar(form: .drawer) })
-  .navOpen(Binding(get: sidebar.open, set: { on in if on { sidebar.show() } else { sidebar.hide() } }))
-
-TopToolbar(title).toolbarLeading(SidebarMenuButton(state: sidebar, label: menuLabel))
+AppShell(
+  sidebar: AppSidebar(form: .docked), main: AppStack(), mobileSidebar: AppSidebar(form: .drawer),
+  drawer: .reveal, drawerOpen: $menuOpen,
+  menuButton: true, menuLabel: String(localized: "shell.openMenu"),
+)
 ```
+
+The mechanism is the language's `.rootToolbarLeading { view }` ([modifiers](bloom-language-modifiers.mdx#roottoolbarleading)): every root screen's
+top toolbar drawn inside leads with the view, each toolbar building its own. An app that draws `AiChatShell` itself (its content is built before
+the shell) puts it on its content, over the same state its `.navOpen` binds:
+
+```swift
+AiChatShell(
+  AppStack().rootToolbarLeading { SidebarMenuButton(state: sidebar, label: menuLabel) },
+  { sidebar: AppSidebar(form: .docked), mobileSidebar: AppSidebar(form: .drawer) },
+)
+.navOpen(Binding(get: sidebar.open, set: { on in if on { sidebar.show() } else { sidebar.hide() } }))
+```
+
+`SidebarMenuButton(state:label:)` opens `state`'s drawer; `onPress:` opens another (the shell's binding), and `drawer: .belowLg` draws it up to
+`lg` for an overlay drawer. On iOS (paused) the modifier is accepted and not drawn yet.
 
 ## TreeSection
 

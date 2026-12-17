@@ -145,6 +145,16 @@ extension View {
   public func bloomHaptics(_ enabled: Bool) -> some View {
     environment(\.bloomHapticsEnabled, enabled)
   }
+
+  /// `.rootToolbarLeading { … }`: what leads the top toolbar of every root screen within (a shell's menu button, BloomUI's `AppShell(menuButton: true)`).
+  /// Not drawn on iOS yet (iOS is paused): the system's navigation bar keeps the leading items the screen declares.
+  public func bloomRootToolbarLeading<Leading: View>(_ leading: @escaping () -> Leading) -> some View { self }
+
+  /// `.rootToolbarLeading(menu ? { … } : none)`: the same, chosen by a condition.
+  public func bloomRootToolbarLeading<Leading: View>(_ leading: (() -> Leading)?) -> some View { self }
+
+  /// `.rootToolbarLeading(none)`: none within.
+  public func bloomRootToolbarLeading(_ none: Never?) -> some View { self }
 }
 
 // ---- layout -------------------------------------------------------------------------

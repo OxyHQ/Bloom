@@ -1917,6 +1917,18 @@
 [data-no-back] .bl-top-toolbar-back {
   display: none;
 }
+/* What a shell gives its root screens' toolbars (`.rootToolbarLeading { … }`, `top-toolbar.ts`: `AppShell`'s menu button) is in Back's place, never beside a
+   Back: a toolbar that draws a Back does not draw it, and one whose Back is hidden (`.navigationBarBackButtonHidden()`, a root of its own) does. Its holder
+   adds no box of its own to the row. */
+.bl-top-toolbar-root-leading {
+  display: contents;
+}
+.bl-top-toolbar-leading:has(> .bl-top-toolbar-back) > .bl-top-toolbar-root-leading {
+  display: none;
+}
+[data-no-back] .bl-top-toolbar-leading > .bl-top-toolbar-root-leading {
+  display: contents;
+}
 /* What is left of the chain grows with its content, and is at least the room it is in: whatever scrolls the screen bounds it, not the chain. */
 .bl-z:not([style])
   > :only-child:is(.bl-underlaid, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen),

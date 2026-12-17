@@ -31,6 +31,21 @@ signed-out page).
 A page opened by its address (`/saved` typed in the bar, `/p/<id>`, `/@handle`) shows Back as the original's did, and Back goes to the stack's root
 (Home): the route is not the root of its stack, so Bloom draws it, and with no history under it Back replaces the page with the root.
 
+### The shell's menu on a root screen
+
+What Back is to a pushed screen, the sidebar's menu button is to a root screen: the host draws it, the screen does not declare it. A shell that
+opts in (`AppShell(menuButton: true)`, or `.rootToolbarLeading { … }` on what it holds) gives every root screen's top toolbar the control first
+in its row; a toolbar that shows a Back does not draw it, one whose Back is hidden (`.navigationBarBackButtonHidden()`) does, and a sheet's, a
+dialog's, a section's and a media's draw none ([the menu button](sidebar-tree.mdx#the-menu-button)).
+
+| | DOM | Kotlin |
+| --- | --- | --- |
+| Who knows | the shell: the views it holds are built under `rootToolbarLeading` (`environment.ts`); a sheet resets it | the shell: `LocalRootToolbarLeading` (`Chrome.kt`); a sheet and a dialog reset it |
+| Who draws it | every top toolbar built there that is not a sheet's or a section's or a media's, first in its leading row (`.bl-top-toolbar-root-leading`, `top-toolbar.ts`); a dialog takes it away as it gives its close; with a Back in the row the stylesheet does not draw it, under `[data-no-back]` it does | `TopToolbar`: `rootLeading` when it has no Back and no sheet's close |
+| Where it shows | its own `.when` variant (a media query): below `md` under the reveal drawer, below `lg` under the overlay one | the same variant, the window's width |
+
+It is the host's control, as Back is: a toolbar that holds only it gives way to an inner one with content (`data-toolbar="back"`).
+
 ## 2. A top button appears and leaves with its context
 
 A toolbar's items are views like any other: an item inside an `if` of `.toolbar { … }` (or `.toolbarLeading`) is there while its condition
@@ -227,7 +242,7 @@ what it draws, not counting what it presents (a sheet, a dialog, a popover).
 | --- | --- | --- |
 | B0520 | a Back made by hand: a button with a left-arrow glyph (not one with its right arrow beside it in the same stack: Previous and Next step through a sequence, a reel's stories, a table's pages); on a screen, a `.onBack` that only dismisses or hands on a callback, or a view that takes `onBack` only to hand it on | nothing: Bloom draws Back (§1). A sheet's or a dialog's own steps keep `.onBack`, and content that leaves by itself calls `dismiss()` |
 | B0521 | the menu glyph (`Icon(.menuLine)`) on buttons of two views | one view for the app's menu button, used by every toolbar that leads with it |
-| B0522 | the menu button on a pushed screen (Back and the menu together) | the menu on the roots only; a view shared with a pushed screen takes its leading item from the root that draws it |
+| B0522 | the menu button on a pushed screen (Back and the menu together) | the menu on the roots only (the shell's: `AppShell(menuButton: true)`, §1); a view shared with a pushed screen takes its leading item from the root that draws it |
 | B0523 | `.scrollEdge(…)` on a chain that declares no toolbar | the edge on the chain with `.topToolbar(…)`/`.title(…)`, or on the `TopToolbar` itself |
 | B0524 | a row (`HStack`) of a close, back or menu glyph button beside a title-sized `Text` | `.topToolbar(TopToolbar(title).toolbar { … })` |
 | B0525 | a close glyph button named Close outside a toolbar's items | the content's `TopToolbar`: in a sheet or a dialog it ends with the close (§5), a media's toolbar too (`.presentation(.media)`, §6); a × that removes something is named for it |

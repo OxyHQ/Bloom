@@ -186,3 +186,18 @@ fn a_shells_layer_steps_aside_for_a_full_screen_route() {
     assert!(modes.contains("public func bloomStepsAsideForFullScreen() -> some View"));
     assert!(modes.contains("BloomFullScreenChannel.shared.asksNone = now"));
 }
+
+/// `.rootToolbarLeading { … }` (`AppShell(menuButton: true)`'s menu button): BloomUI's modifier, accepted on iOS and not drawn yet (iOS is paused).
+#[test]
+fn a_root_toolbar_leading_is_accepted() {
+    let text = emit(
+        "root-leading",
+        "public struct Shell: View {\n  let menu: Bool\n  var body: some View {\n    VStack {\n      Text(\"main\")\n      VStack { Text(\"player\") }.rootToolbarLeading(none)\n    }\n    .rootToolbarLeading(menu ? { Text(\"menu\") } : none)\n  }\n}\n",
+    );
+    assert!(text.contains(".bloomRootToolbarLeading("), "{text}");
+    let modifiers = runtime("BloomUI/Modifiers.swift");
+    assert!(modifiers.contains(
+        "public func bloomRootToolbarLeading<Leading: View>(_ leading: @escaping () -> Leading) -> some View"
+    ));
+    assert!(modifiers.contains("public func bloomRootToolbarLeading(_ none: Never?) -> some View"));
+}

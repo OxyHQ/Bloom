@@ -1296,6 +1296,8 @@ fun TopToolbar(
   val hidden = backHidden || LocalBackHidden.current
   val back: (() -> Unit)? = onBack ?: if (pushed && !hidden) ::dismiss else null
   val sheetClose = LocalSheetDismiss.current
+  // A root screen's toolbar (no Back, not a sheet's or a dialog's) leads with what the shell around it gives, where a pushed screen has Back.
+  val rootLeading = if (back == null && sheetClose == null) LocalRootToolbarLeading.current else null
   val lift = if (pushed) m.pushedLift else 0.dp
   val foot = if (pushed) m.pushedFoot else 0.dp
   val scroll = stack
@@ -1480,6 +1482,7 @@ fun TopToolbar(
           Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
             if (!searching) {
               if (back != null) TopToolbarIconButton(Icons.arrowLeft, backLabel, back)
+              if (rootLeading != null) CompositionLocalProvider(LocalToolbarActions provides true) { rootLeading() }
               if (leading != null) CompositionLocalProvider(LocalToolbarActions provides true) { leading() }
             }
           }
@@ -1492,7 +1495,7 @@ fun TopToolbar(
             if (!searching && sheetClose != null) TopToolbarIconButton(Icons.close, so.oxy.bloom.std.BloomWords.close, sheetClose)
           }
         }
-        val hasLeading = !searching && (back != null || leading != null)
+        val hasLeading = !searching && (back != null || rootLeading != null || leading != null)
         val hasTrailing = toolbar != null || search != null || sheetClose != null
         Row(
           // A bar with a width of its own (`.frame(maxWidth:)`: the column's) sits in the middle of the room it is given; without one the line changes nothing.
@@ -2166,6 +2169,13 @@ private fun ScreenChromeBody(
  * and one a view of the app draws) draw no Back of the stack's, as SwiftUI's modifier hides the navigation bar's whichever view draws it.
  */
 internal val LocalBackHidden = staticCompositionLocalOf { false }
+
+/**
+ * `.rootToolbarLeading { view }`: what leads the top toolbar of every root screen within (a shell's menu button, BloomUI's `AppShell(menuButton: true)`), in
+ * Back's place: a [TopToolbar] with no Back (the stack's root, a tab's page, a screen whose Back is hidden) and no sheet's close draws it first. A sheet and a
+ * dialog reset it; `null` (`.rootToolbarLeading(none)`) takes it away within. The view says itself where it shows (`.when(.md)`: the window's width).
+ */
+val LocalRootToolbarLeading = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
 
 /** Set by a chrome for the screens within it: one with a top toolbar of its own tells it, and the outer chrome's default toolbar is not drawn. */
 internal val LocalInnerTopToolbar = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
