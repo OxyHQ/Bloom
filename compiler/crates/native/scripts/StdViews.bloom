@@ -23,6 +23,7 @@ struct StdViews: View {
       PerAccount { Text("per account") }
       CameraPreview(camera: camera).frame(width: "120", height: "160")
       FileDrop(onDrop: { files in let _ = files.count }) { Text("drop") }
+      FileDrop(onDrop: { files in let _ = files.count }, onPaste: { files in let _ = files.count }) { Text("paste") }
       SnapshotView(snapshot: snapshot) { Text("snapshot") }
       Filtered(matrix: ColorMatrix.identity) { Text("filtered") }
       Placed(layout: MediaLayout(x: 0.4, scale: 1.2)) { Text("placed") }

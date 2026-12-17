@@ -1,23 +1,37 @@
-// Bloom (I/O): files dropped onto a view from the desktop or another window, as a browser's drag and drop gives them.
+// Bloom (I/O): files dropped onto a view from the desktop or another window, as a browser's drag and drop gives them, and files
+// pasted into it.
 //
-//     FileDrop(onDrop: { files in if let picture = files.first { attach(picture) } }) {
-//       Editor()
+//     FileDrop(onDrop: { files in attach(files) }, onPaste: { files in attach(files) }) {
+//       Composer()
 //     }
 //
 // Each file is a `PickedDocument` (Documents.bloom), as a picker's: its `blob:` URL on the web, its name, size and MIME type. The web
-// listens for the drop on the content (a file dragged over it is taken, a drop of anything else is left to the page); Android and iOS
-// draw the content as it is (a phone's files come from the pickers).
+// listens for the drop on the content (a file dragged over it is taken, a drop of anything else is left to the page). With `onPaste`, a
+// paste into the content (a field in it focused) that carries files (a copied picture, a file copied in the file manager) hands them
+// over, every file and not only pictures, and the browser writes none of them into the field; a paste of words alone is the field's.
+// Android and iOS draw the content as it is: a phone's files come from the pickers (Compose's fields that take a keyboard's pictures
+// are the `TextFieldState` ones, which Bloom's fields are not).
 
 extern module "./file-drop" {
   /// The content, taking the files dropped on it: each as its URL, name, size and MIME type, four strings a file.
   private func fileDropSurface(_ onDrop: ([String]) -> Void, _ content: View) -> View
+  /// The content, taking the files pasted into it: each as its URL, name, size and MIME type, four strings a file.
+  private func filePasteSurface(_ onPaste: ([String]) -> Void, _ content: View) -> View
 }
 
-/// Its content, taking the files dropped onto it (the web's drag and drop).
+/// Its content, taking the files dropped onto it (the web's drag and drop) and, with `onPaste`, the files pasted into it.
 public struct FileDrop: View {
   /// The files dropped, in their order.
   public let onDrop: ([PickedDocument]) -> Void
+  /// The files pasted into the content (a field in it focused), in their order. None: a paste is the field's own.
+  public var onPaste: (([PickedDocument]) -> Void)? = none
   public let content: View
 
-  public var body: some View { fileDropSurface({ flat in onDrop(pickedDocuments(flat)) }, content) }
+  public var body: some View {
+    if let paste = onPaste {
+      fileDropSurface({ flat in onDrop(pickedDocuments(flat)) }, filePasteSurface({ flat in paste(pickedDocuments(flat)) }, content))
+    } else {
+      fileDropSurface({ flat in onDrop(pickedDocuments(flat)) }, content)
+    }
+  }
 }
