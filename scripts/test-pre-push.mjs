@@ -4,13 +4,20 @@
  */
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   buildChecks,
   cargoManifests,
   pushedRefs,
   reachesAndroid,
+  runStep,
   runtimeSources,
+  rustfmtEnv,
   touchedCrates,
+  verdict,
 } from './pre-push.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -148,3 +155,82 @@ assert.deepEqual(cargoManifests(['a.ts', 'b.md'], has), []);
 const cargo = buildChecks({}).find((c) => c.name === 'cargo fmt');
 assert.deepEqual(cargo.commands(['packages/c/build.rs']).length >= 0, true);
 console.log('pre-push: cargo manifest fixtures passed');
+
+// How a command ends decides the check: only exit code 0 passes. A tool killed by a signal, a hung one and a non-zero exit fail,
+// whatever they printed (a rustfmt that hung and was killed once counted as passed).
+const ended = (o) => ({
+  status: 0,
+  signal: null,
+  timedOut: false,
+  error: null,
+  stdout: '',
+  stderr: '',
+  ...o,
+});
+assert.equal(verdict(ended({})).outcome, 'ok');
+assert.equal(verdict(ended({ status: null, signal: 'SIGKILL' })).outcome, 'fail');
+assert.equal(verdict(ended({ status: null, signal: 'SIGTERM', timedOut: true })).outcome, 'fail');
+assert.match(
+  verdict(ended({ timedOut: true }), { timeoutMs: 5 * 60_000 }).why,
+  /timed out after 5 min/,
+);
+assert.equal(verdict(ended({ status: 1 })).outcome, 'fail');
+assert.equal(verdict(ended({ status: 2, stderr: 'rustfmt: not found' })).outcome, 'fail');
+assert.equal(verdict(ended({ status: 127, stderr: 'sh: 1: x: not found' })).outcome, 'fail');
+assert.equal(verdict(ended({ status: null, error: { code: 'ENOENT' } })).outcome, 'skip');
+assert.equal(verdict(ended({ stdout: 'a.go\n' }), { failOnOutput: true }).outcome, 'fail');
+
+// Real processes: a signal, a hang (stopped with what it started), a pass, a missing tool.
+const killed = await runStep('sh', ['-c', 'kill -KILL $$']);
+assert.equal(killed.signal, 'SIGKILL');
+assert.equal(verdict(killed).outcome, 'fail');
+const tmp = mkdtempSync(join(tmpdir(), 'pre-push-test-'));
+try {
+  const pidFile = join(tmp, 'grandchild.pid');
+  const started = Date.now();
+  const hung = await runStep('sh', ['-c', `sleep 300 & echo $! > ${pidFile}; wait`], {
+    timeoutMs: 300,
+    graceMs: 200,
+  });
+  assert.ok(Date.now() - started < 10_000, 'a hung check is stopped at its time limit');
+  assert.equal(hung.timedOut, true);
+  assert.equal(verdict(hung).outcome, 'fail');
+  const grandchild = Number(spawnSync('cat', [pidFile], { encoding: 'utf8' }).stdout.trim());
+  assert.ok(grandchild > 0);
+  assert.throws(() => process.kill(grandchild, 0), 'what the hung check started is stopped too');
+  assert.equal(verdict(await runStep('sh', ['-c', 'echo fine'])).outcome, 'ok');
+  assert.equal(verdict(await runStep('sh', ['-c', 'exit 3'])).outcome, 'fail');
+  assert.equal(verdict(await runStep('no-such-tool-for-pre-push', [])).outcome, 'skip');
+
+  // cargo fmt's rustfmt goes through scripts/rustfmt-strict.sh, which turns rustfmt's end by a signal into exit 1 (cargo-fmt
+  // reads that end as success).
+  const env = rustfmtEnv();
+  assert.ok(env?.RUSTFMT.endsWith('scripts/rustfmt-strict.sh'));
+  for (const name of ['cargo fmt', 'Rust lint (lint:rust, as CI)']) {
+    const check = buildChecks(
+      {},
+      (f) => f === 'compiler/package.json' || f === 'scripts/rustfmt-strict.sh',
+    ).find((c) => c.name === name);
+    assert.deepEqual(check?.env, env, `${name} runs rustfmt through the wrapper`);
+    assert.ok(check.timeoutMs > 0);
+  }
+  assert.equal(
+    rustfmtEnv(() => false),
+    undefined,
+  );
+  const fake = join(tmp, 'rustfmt');
+  const path = `${tmp}:${process.env.PATH}`;
+  const strict = (body) => {
+    writeFileSync(fake, `#!/bin/sh\n${body}\n`);
+    chmodSync(fake, 0o755);
+    return spawnSync('sh', ['scripts/rustfmt-strict.sh', '--check'], {
+      env: { ...process.env, PATH: path },
+    }).status;
+  };
+  assert.equal(strict('kill -KILL $$'), 1, 'a rustfmt killed by a signal fails');
+  assert.equal(strict('exit 0'), 0);
+  assert.equal(strict('exit 1'), 1, 'a diff still fails');
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}
+console.log('pre-push: how a check ends (signal, timeout, exit code) fixtures passed');
