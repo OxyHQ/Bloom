@@ -10,10 +10,16 @@
 // could not afford (it would blur the page every frame). The blobs blend with the page behind them (`multiply`
 // in the light scheme, `screen` in the dark one), as the web's `mix-blend-mode` does, which is what keeps three
 // overlapping hues from reading as grey.
+//
+// The voice (`input`, `output`: `AudioStream.inputLevel`, `outputLevel`, 0 to 1) is the louder of the two, eased as Gemies' meter is
+// (60 ms up, 200 ms down): it swells each blob by its reach and beats it on a 900 ms pulse, brightens it, and keeps the field drifting
+// while there is one (Gemies' `AmbientField.tsx` and `useAmbientWave`). Read in the draw phase only: a meter's readings redraw, never
+// recompose. At silence the swell is none and nothing moves.
 package so.oxy.bloom.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,7 +80,25 @@ private const val RestOpacityDark = 0.078f
 private const val SheetReference = 800f
 private const val SheetSpread = 1.4f
 private const val SheetShift = 0.17f
+/** How strongly each blob answers the voice (the original's `amp`). */
+private val Reach = floatArrayOf(1f, 1.2f, 0.9f)
+/** The meter's ease: up in 60 ms, down in 200 (Gemies' `LEVEL_ATTACK_MS`, `LEVEL_RELEASE_MS`). */
+private const val AttackMillis = 60
+private const val ReleaseMillis = 200
+/** The beat a voice adds over the slow drift: 900 ms each way, eased as a sine. */
+private const val PulseMillis = 900
+private val PulseEase = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
+/** Below this voice level the field is at silence. */
+private const val LiveLevel = 0.01f
 
+/** The voice level the field answers: the louder of what is heard and what is said, 0 to 1. */
+internal fun ambientLevel(input: Double, output: Double): Float = maxOf(input, output).toFloat().coerceIn(0f, 1f)
+
+/** How much a voice at [level] swells a blob of [reach] at [pulse] (0 to 1 of its beat): 1 at silence. */
+internal fun ambientSwell(reach: Float, level: Float, pulse: Float): Float = 1f + level * (0.3f * reach + 0.3f * (pulse - 0.5f))
+
+/** A blob's opacity at [level]: its resting one brightened by half again at full voice, at most 1. */
+internal fun ambientBrightness(resting: Float, level: Float): Float = minOf(1f, resting * (1f + level * 0.5f))
 private fun smooth(t: Float) = t * t * (3f - 2f * t)
 
 private val Origin = Stop(0f, 0f, 1f)
@@ -108,6 +132,8 @@ fun AmbientField(
   intensity: Double = 1.0,
   layout: AmbientLayout = AmbientLayout.screen,
   state: AmbientState = AmbientState.idle,
+  input: Double = 0.0,
+  output: Double = 0.0,
   modifier: Modifier = Modifier,
 ) {
   val dark = LocalDark.current
@@ -119,7 +145,23 @@ fun AmbientField(
   // Each wake (the first composition is its appearance, then a touch) drifts it for [AwakeMillis] from where it is; a
   // voice state other than idle drifts it for as long as it lasts.
   var wakes by remember { androidx.compose.runtime.mutableIntStateOf(1) }
-  val endless = state != AmbientState.idle
+  // The voice, eased, and its beat while there is one.
+  val voice = ambientLevel(input, output)
+  val live = voice > LiveLevel && !still
+  val level = remember { Animatable(0f) }
+  LaunchedEffect(voice) {
+    level.animateTo(voice, tween(if (voice > level.value) AttackMillis else ReleaseMillis, easing = LinearEasing))
+  }
+  val pulse = remember { Animatable(0.5f) }
+  if (live && !paused) {
+    LaunchedEffect(Unit) {
+      while (true) {
+        pulse.animateTo(1f, tween(PulseMillis, easing = PulseEase))
+        pulse.animateTo(0f, tween(PulseMillis, easing = PulseEase))
+      }
+    }
+  }
+  val endless = state != AmbientState.idle || live
   // Each blob's entrance (0 to 1) and fade, started once; each blob's drift phase, one loop.
   val enter = remember { Blobs.map { Animatable(if (entrance && !still) 0f else 1f) } }
   val fade = remember { Blobs.map { Animatable(if (entrance && !still) 0f else 1f) } }
@@ -174,6 +216,8 @@ fun AmbientField(
     val centerX = w / 2f + if (sheet) w * SheetShift else 0f
     val centerY = h / 2f
     val k = intensity.toFloat()
+    val amp = level.value
+    val beat = pulse.value
     // The warm floor glow: an ellipse centred low in the frame.
     run {
       val rx = 0.57f * w
@@ -198,7 +242,7 @@ fun AmbientField(
       val size = blob.w * vmax
       val cx = centerX + (blob.sx + (blob.rx - blob.sx) * t) * vw + fx * vw
       val cy = centerY + (blob.sy + (blob.ry - blob.sy) * t) * vh + fy * vh
-      val scale = (0.55f + 0.45f * t) * fs
+      val scale = (0.55f + 0.45f * t) * fs * ambientSwell(Reach[i], amp, beat)
       val radius = size / 2f * scale
       val color = colors[i]
       // The gradient's origin sits off the circle's centre (35%, 35% of its box) and falls to nothing at 64% of it.
@@ -206,7 +250,7 @@ fun AmbientField(
       // drawn to its end, with the eased fall a blur would leave, so there is no rim to melt.
       val origin = Offset(cx - radius + 0.35f * 2f * radius, cy - radius + 0.35f * 2f * radius)
       val reach = 0.64f * 2f * radius
-      val a0 = blobOpacity * fade[i].value * k
+      val a0 = ambientBrightness(blobOpacity * fade[i].value, amp) * k
       drawCircle(
         Brush.radialGradient(
           0f to color.copy(alpha = a0),

@@ -8,6 +8,10 @@
 // scheme, `screen` in the dark one), as the web's `mix-blend-mode` does. At rest it is a plain `Canvas` (redrawn only when its size or
 // options change); awake, a `TimelineView` at 30 frames a second. Reduce Motion, `.paused()` and the app out of the foreground hold it
 // still, at rest and entered.
+//
+// The voice (`input`, `output`: `AudioStream.inputLevel`, `outputLevel`, 0 to 1) is the louder of the two, eased as Gemies' meter is
+// (a time constant of 60 ms up, 200 ms down): it swells each blob by its reach and beats it on a 900 ms pulse, brightens it, and keeps
+// the field drifting while there is one (Gemies' `AmbientField.tsx` and `useAmbientWave`). At silence nothing moves.
 #if canImport(SwiftUI)
 import SwiftUI
 import Bloom
@@ -43,7 +47,14 @@ public struct AmbientFieldOptions: BloomOptions, Sendable, Equatable {
   public var intensity: Double = 1
   public var layout: BloomAmbientLayout = .screen
   public var state: BloomAmbientState = .idle
+  /// The voice heard now, 0 to 1 (`AudioStream.inputLevel`).
+  public var input: Double = 0
+  /// The voice said now, 0 to 1 (`AudioStream.outputLevel`).
+  public var output: Double = 0
   public init() {}
+
+  /// The louder of the two, 0 to 1.
+  var level: Double { min(1, max(0, max(input, output))) }
 }
 
 /// The field's numbers and pose (Kotlin's `AmbientField.kt`), apart from SwiftUI so they can be checked.
@@ -79,7 +90,30 @@ enum BloomAmbientGeometry {
   static let sheetSpread = 1.4
   static let sheetShift = 0.17
   static let origin = Stop(x: 0, y: 0, scale: 1)
+  /// How strongly each blob answers the voice (the original's `amp`).
+  static let reach = [1.0, 1.2, 0.9]
+  /// The meter's time constants, up and down (Gemies' `LEVEL_ATTACK_MS`, `LEVEL_RELEASE_MS`).
+  static let attackSeconds = 0.06
+  static let releaseSeconds = 0.2
+  /// The beat a voice adds over the slow drift: 0.9 s each way.
+  static let pulseSeconds = 0.9
+  /// Below this voice level the field is at silence.
+  static let liveLevel = 0.01
 
+  /// The eased level `elapsed` seconds after it was `from` and the meter said `to`.
+  static func eased(from: Double, to: Double, elapsed: Double) -> Double {
+    let tau = to > from ? attackSeconds : releaseSeconds
+    return to + (from - to) * exp(-max(0, elapsed) / tau)
+  }
+
+  /// The beat at `time` seconds, 0 to 1 and back over 1.8 s, eased as a sine.
+  static func pulse(_ time: Double) -> Double { 0.5 - 0.5 * cos(Double.pi * time / pulseSeconds) }
+
+  /// How much a voice at `level` swells a blob of `reach` at `pulse`: 1 at silence.
+  static func swell(reach: Double, level: Double, pulse: Double) -> Double { 1 + level * (0.3 * reach + 0.3 * (pulse - 0.5)) }
+
+  /// A blob's opacity at `level`: its resting one brightened by half again at full voice, at most 1.
+  static func brightness(_ resting: Double, level: Double) -> Double { min(1, resting * (1 + level * 0.5)) }
   static func smooth(_ t: Double) -> Double { t * t * (3 - 2 * t) }
 
   /// The float loop's pose at `phase` (0 to 1): origin, a, b, origin, each segment eased in and out as CSS does.
@@ -123,7 +157,7 @@ enum BloomAmbientGeometry {
 
   /// Draws the field into `size`: the floor glow, then the blobs at drift `clock` (seconds) and their entrance.
   static func draw(_ context: GraphicsContext, size: CGSize, dark: Bool, options: AmbientFieldOptions, clock: Double,
-                   entranceElapsed: Double?) {
+                   entranceElapsed: Double?, level: Double = 0, pulse: Double = 0.5) {
     let w = Double(size.width)
     let h = Double(size.height)
     guard w > 0, h > 0 else { return }
@@ -160,11 +194,11 @@ enum BloomAmbientGeometry {
       let diameter = blob.w * vmax
       let cx = centerX + (blob.sx + (blob.rx - blob.sx) * t) * vw + f.x * vw
       let cy = centerY + (blob.sy + (blob.ry - blob.sy) * t) * vh + f.y * vh
-      let radius = diameter / 2 * (0.55 + 0.45 * t) * f.scale
+      let radius = diameter / 2 * (0.55 + 0.45 * t) * f.scale * swell(reach: reach[i], level: level, pulse: pulse)
       // The gradient's origin sits off the circle's centre (35 %, 35 % of its box) and falls to nothing at 64 % of it.
       let origin = CGPoint(x: cx - radius + 0.35 * 2 * radius, y: cy - radius + 0.35 * 2 * radius)
       let reach = 0.64 * 2 * radius
-      let a0 = opacity * fade * k
+      let a0 = brightness(opacity * fade, level: level) * k
       guard reach > 0, a0 > 0 else { continue }
       let c = colors[i]
       let gradient = Gradient(stops: [
@@ -191,7 +225,10 @@ public struct AmbientField: View {
   @State private var appeared: Date?
   @State private var wakes = 1
   @State private var entranceDone = false
-
+  /// The voice's ease: where it was, what the meter said last, and when.
+  @State private var levelFrom = 0.0
+  @State private var levelTo = 0.0
+  @State private var levelAt = Date()
   public init(_ options: AmbientFieldOptions = AmbientFieldOptions()) {
     self.options = options
   }
@@ -200,7 +237,8 @@ public struct AmbientField: View {
 
   private var still: Bool { reduceMotion }
   private var drifting: Bool { !held && !options.paused && !still && scenePhase == .active }
-  private var endless: Bool { options.state != .idle }
+  private var voiced: Bool { options.level > BloomAmbientGeometry.liveLevel && !still }
+  private var endless: Bool { options.state != .idle || voiced }
   private var entering: Bool { options.entrance && !still }
 
   public var body: some View {
@@ -214,13 +252,17 @@ public struct AmbientField: View {
       if live || entranceLive {
         let since = awakeSince
         let endless = endless
+        let (from, to, at) = (levelFrom, levelTo, levelAt)
         TimelineView(.animation(minimumInterval: 1 / BloomAmbientGeometry.driftFPS)) { timeline in
           let now = timeline.date
           let passed = since.map { now.timeIntervalSince($0) } ?? 0
           let clock = rested + (live ? (endless ? passed : min(passed, BloomAmbientGeometry.awakeSeconds)) : 0)
           let elapsed = entranceStart.map { now.timeIntervalSince($0) }
+          let level = BloomAmbientGeometry.eased(from: from, to: to, elapsed: now.timeIntervalSince(at))
+          let pulse = BloomAmbientGeometry.pulse(now.timeIntervalSinceReferenceDate)
           Canvas { ctx, size in
-            BloomAmbientGeometry.draw(ctx, size: size, dark: dark, options: options, clock: clock, entranceElapsed: elapsed)
+            BloomAmbientGeometry.draw(ctx, size: size, dark: dark, options: options, clock: clock, entranceElapsed: elapsed,
+                                      level: level, pulse: pulse)
           }
         }
       } else {
@@ -256,6 +298,13 @@ public struct AmbientField: View {
       guard entering else { return }
       try? await Task.sleep(for: .seconds(BloomAmbientGeometry.blobs.last!.delay + BloomAmbientGeometry.enterSeconds))
       if !Task.isCancelled { entranceDone = true }
+    }
+    // Each reading of the meter: the ease goes on from where it is now towards it.
+    .onChange(of: options.level) { _, now in
+      let date = Date()
+      levelFrom = BloomAmbientGeometry.eased(from: levelFrom, to: levelTo, elapsed: date.timeIntervalSince(levelAt))
+      levelTo = now
+      levelAt = date
     }
     .onChange(of: drifting) { _, now in
       if now { awakeSince = Date() } else { settle() }

@@ -259,5 +259,31 @@ final class ChatNodesTests: XCTestCase {
     XCTAssertEqual(BloomAmbientState("thinking"), .thinking)
     XCTAssertEqual(BloomAmbientLayout("nope"), .screen)
   }
+
+  func testTheFieldAnswersTheVoiceAndIsStillAtSilence() {
+    typealias G = BloomAmbientGeometry
+    // At silence no swell and no brightening, whatever the beat.
+    XCTAssertEqual(G.swell(reach: 1.2, level: 0, pulse: 0.9), 1)
+    XCTAssertEqual(G.brightness(0.4, level: 0), 0.4)
+    // At full voice a blob of reach 1 swells by 0.3 at mid beat, and the beat adds or takes 0.15.
+    XCTAssertEqual(G.swell(reach: 1, level: 1, pulse: 0.5), 1.3, accuracy: 1e-9)
+    XCTAssertEqual(G.swell(reach: 1, level: 1, pulse: 1), 1.45, accuracy: 1e-9)
+    XCTAssertEqual(G.brightness(0.55, level: 1), 0.825, accuracy: 1e-9)
+    XCTAssertEqual(G.brightness(0.9, level: 1), 1)
+    // The louder of what is heard and what is said, clamped.
+    var options = AmbientFieldOptions()
+    options.input = 0.2
+    options.output = 0.7
+    XCTAssertEqual(options.level, 0.7)
+    options.input = 3
+    XCTAssertEqual(options.level, 1)
+    // The meter's ease: quick up, slower down, there after a few time constants.
+    XCTAssertEqual(G.eased(from: 0, to: 1, elapsed: 0), 0)
+    XCTAssertEqual(G.eased(from: 0, to: 1, elapsed: 0.06), 1 - exp(-1), accuracy: 1e-9)
+    XCTAssertEqual(G.eased(from: 1, to: 0, elapsed: 0.2), exp(-1), accuracy: 1e-9)
+    XCTAssertEqual(G.eased(from: 0, to: 1, elapsed: 1), 1, accuracy: 1e-6)
+    XCTAssertEqual(G.pulse(0), 0, accuracy: 1e-9)
+    XCTAssertEqual(G.pulse(0.9), 1, accuracy: 1e-9)
+  }
 }
 #endif
