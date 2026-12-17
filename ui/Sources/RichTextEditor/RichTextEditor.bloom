@@ -1,0 +1,180 @@
+// RichTextEditor: a writing surface with its formatting toolbar (a mail's body, a note): the standard library's `RichTextField` under a
+// `FormattingToolbar` of bold, italic, underline, strikethrough, the two lists, a link and clear formatting, and the link's dialog.
+//
+//     @State private var message = ""
+//     @State private var editor = RichTextController()
+//
+//     RichTextEditor(html: $message, controller: editor, placeholder: "Message", label: "Message body")
+//
+// The toolbar is drawn where the field formats (the web); Android's field writes plain text, so it has none there
+// (`RichTextController.formats`). The app keeps the controller to read `isComposing` or to move the focus.
+
+/// The words the editor draws and announces, from the app's locale; any left out reads in English.
+public struct RichTextEditorLabels {
+  public var formatting: String? = none
+  public var bold: String? = none
+  public var italic: String? = none
+  public var underline: String? = none
+  public var strikethrough: String? = none
+  public var bulletList: String? = none
+  public var numberedList: String? = none
+  public var insertLink: String? = none
+  public var url: String? = none
+  public var clearFormatting: String? = none
+  public var more: String? = none
+}
+
+func richTextFormattingLabel(_ labels: RichTextEditorLabels) -> String {
+  labels.formatting ?? String(localized: "richTextEditor.formatting", defaultValue: "Formatting")
+}
+
+func richTextInsertLinkLabel(_ labels: RichTextEditorLabels) -> String {
+  labels.insertLink ?? String(localized: "richTextEditor.insertLink", defaultValue: "Insert link")
+}
+
+func richTextURLLabel(_ labels: RichTextEditorLabels) -> String {
+  labels.url ?? String(localized: "richTextEditor.url", defaultValue: "URL")
+}
+
+func richTextMoreLabel(_ labels: RichTextEditorLabels) -> String {
+  labels.more ?? String(localized: "formattingToolbar.more", defaultValue: "More formatting")
+}
+
+/// The formatting actions over `controller`, in the toolbar's order; `onLink` opens the link's dialog.
+public func richTextActions(
+  _ controller: RichTextController,
+  _ labels: RichTextEditorLabels,
+  onLink: () -> Void,
+) -> [FormattingAction] {
+  [
+    FormattingAction(
+      key: "bold",
+      label: labels.bold ?? String(localized: "richTextEditor.bold", defaultValue: "Bold"),
+      icon: .bold,
+      active: controller.isActive(.bold),
+      onPress: { controller.toggle(.bold) },
+    ),
+    FormattingAction(
+      key: "italic",
+      label: labels.italic ?? String(localized: "richTextEditor.italic", defaultValue: "Italic"),
+      icon: .italic,
+      active: controller.isActive(.italic),
+      onPress: { controller.toggle(.italic) },
+    ),
+    FormattingAction(
+      key: "underline",
+      label: labels.underline ??
+        String(localized: "richTextEditor.underline", defaultValue: "Underline"),
+      icon: .underline,
+      active: controller.isActive(.underline),
+      onPress: { controller.toggle(.underline) },
+    ),
+    FormattingAction(
+      key: "strikethrough",
+      label: labels.strikethrough ??
+        String(localized: "richTextEditor.strikethrough", defaultValue: "Strikethrough"),
+      icon: .strikethrough,
+      active: controller.isActive(.strikethrough),
+      onPress: { controller.toggle(.strikethrough) },
+    ),
+    FormattingAction(
+      key: "bulletList",
+      label: labels.bulletList ??
+        String(localized: "richTextEditor.bulletList", defaultValue: "Bullet list"),
+      icon: .listUnordered,
+      active: controller.isActive(.bulletList),
+      onPress: { controller.toggle(.bulletList) },
+    ),
+    FormattingAction(
+      key: "numberedList",
+      label: labels.numberedList ??
+        String(localized: "richTextEditor.numberedList", defaultValue: "Numbered list"),
+      icon: .listOrdered,
+      active: controller.isActive(.numberedList),
+      onPress: { controller.toggle(.numberedList) },
+    ),
+    FormattingAction(
+      key: "link",
+      label: richTextInsertLinkLabel(labels),
+      icon: .link,
+      onPress: { onLink() },
+    ),
+    FormattingAction(
+      key: "clear",
+      label: labels.clearFormatting ??
+        String(localized: "richTextEditor.clearFormatting", defaultValue: "Clear formatting"),
+      icon: .formatClear,
+      onPress: { controller.clearFormatting() },
+    ),
+  ]
+}
+
+/// A writing surface with its formatting toolbar (see the top of this file).
+public struct RichTextEditor: View {
+  @Binding var html: String
+  public let controller: RichTextController
+  public var placeholder: String = ""
+  /// Names the field to a screen reader ("Message body").
+  public var label: String = ""
+  /// The field's height at rest, in lines; it grows with what is written.
+  public var lines: Int = 8
+  public var autoFocus: Bool = false
+  /// Where pictures in HTML the app puts in it load from (none by default).
+  public var policy: HTMLPolicy = HTMLPolicy()
+  public var labels: RichTextEditorLabels = RichTextEditorLabels()
+
+  @State private var linking: Bool = false
+  @State private var address: String = ""
+
+  func insertLink() {
+    if address.trimmed().isEmpty { return }
+    linking = false
+    let _ = controller.link(address)
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .xs) {
+      if controller.formats {
+        FormattingToolbar(
+          label: richTextFormattingLabel(labels),
+          actions: richTextActions(
+            controller,
+            labels,
+            onLink: {
+              address = ""
+              linking = true
+            },
+          ),
+          moreLabel: richTextMoreLabel(labels),
+        )
+        .dialog(
+          $linking,
+          Dialog(
+            VStack(alignment: .leading, spacing: .md) {
+              TextField($address, richTextURLLabel(labels))
+              .placeholder("https://")
+              .autocapitalize(.none)
+              .autocorrect(false)
+              .autoFocus()
+              .onSubmit { insertLink() }
+              Button(Text(richTextInsertLinkLabel(labels)))
+              .style(.solid)
+              .disabled(address.trimmed().isEmpty)
+              .onPress { insertLink() }
+            },
+          ).title(richTextInsertLinkLabel(labels)),
+        )
+      }
+      RichTextField(
+        html: $html,
+        controller: controller,
+        placeholder: placeholder,
+        label: label,
+        lines: lines,
+        autoFocus: autoFocus,
+        policy: policy,
+      )
+    }
+    .frame(width: .full)
+  }
+}

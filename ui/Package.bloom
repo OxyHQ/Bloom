@@ -35,6 +35,7 @@ let package = Package(
     .tests("MediaPartsTests", dependencies: ["MediaParts"]),
     .tests("PhoneNumberTests", dependencies: ["PhoneNumber"]),
     .tests("QueryContentTests", dependencies: ["QueryContent"]),
+    .tests("RichTextEditorTests", dependencies: ["RichTextEditor"]),
     .tests("SettingsDialogTests", dependencies: ["SettingsDialog"]),
     .tests("ShareSheetTests", dependencies: ["ShareSheet", "ActionTiles", "AvatarParts"]),
     .tests("SidebarTests", dependencies: ["Sidebar"]),

@@ -37,6 +37,31 @@ let MAIL_MESSAGE_AVATAR = 32
 /// Where the body starts: under the name, not under the picture (`MAIL_BODY_INSET`: 16 + 32 + 12).
 let MAIL_BODY_INSET = 60.0
 
+/// What the app trimmed off a message (the quote of the message it answers, a forwarded message under a reply being written), folded
+/// behind a short toggle (the kit's `MailQuoteToggle`): a lozenge with the "more" glyph rather than a labelled action; its name flips
+/// between `showLabel` and `hideLabel`, and it says whether it is open.
+public struct MailQuoteToggle: View {
+  public let showLabel: String
+  public let hideLabel: String
+  public let content: View
+  /// Whether it is open: the holder's, so it stays open while the holder is drawn (a message collapsed and opened again).
+  @Binding public var open: Bool
+
+  public var body: some View {
+    let shown = open
+    VStack(alignment: .leading, spacing: .xs) {
+      Button(Icon(.more).size(.sm))
+        .style(.subtle)
+        .tint(.neutral)
+        .size(.compact)
+        .label(shown ? hideLabel : showLabel)
+        .accessibilityState(expanded: shown)
+        .onPress { open = !shown }
+      if shown { content }
+    }
+  }
+}
+
 /// One message of a conversation.
 public struct MailMessage: View {
   public let sender: MailPerson
@@ -97,20 +122,9 @@ public struct MailMessage: View {
     .onPress { expanded = !open }
   }
 
-  /// The trimmed content's toggle (the kit's `MailQuoteToggle`): a short lozenge at the end of the message's own words, not a fourth
-  /// labelled action beside the replies; its name flips with its state.
+  /// The trimmed content behind its toggle (`MailQuoteToggle`).
   func trimmedToggle(_ quote: View) -> View {
-    let open = trimmedOpen
-    VStack(alignment: .leading, spacing: .xs) {
-      Button(Icon(.more).size(.sm))
-        .style(.subtle)
-        .tint(.neutral)
-        .size(.compact)
-        .label(open ? strings.hideTrimmed : strings.showTrimmed)
-        .accessibilityState(expanded: open)
-        .onPress { trimmedOpen = !open }
-      if open { quote }
-    }
+    MailQuoteToggle(showLabel: strings.showTrimmed, hideLabel: strings.hideTrimmed, content: quote, open: $trimmedOpen)
   }
 
   func replies() -> View {

@@ -100,3 +100,36 @@ MailMessage(
 - **The body is a slot.** A mail body is markup from a stranger: the card never renders HTML; the app draws it with a safe view.
 - **The disclosure** is a button named "Expand message: <sender>" (or Collapse) that says whether it is open; the star (`onStarredChange`,
   a toggle that says it is pressed) and the app's `menu` are its siblings.
+
+## MailComposeSurface
+
+The frame a message is written in (the kit's `src/mail-compose/MailComposeSurface.tsx`, its sheet variant): the app's `content` (the
+addressing and the editor), the files attached as chips (`attachments`, each removable when `onAttachmentRemove` is given, its name and
+quiet `caption`), and the action row under a hairline: Send (solid, in the accent, saying `sending` while the message is on its way;
+off while `sendDisabled`), Attach, the app's `footer` (templates, save, more send options) and Discard at the row's end. Each button is
+drawn when its press is given. The title and the close are the toolbar's of what presents it, never a row of the frame's own: a screen
+declares `.topToolbar(TopToolbar(title))` and Bloom draws its Back or close. It draws no frame and never places itself.
+
+```swift
+MailComposeSurface(
+  title: "New message",
+  strings: MailComposeStrings(send: "Send", sending: "Sending", attach: "Attach files", discard: "Discard draft",
+                              removeAttachment: { name in "Remove \(name)" }, attachments: "Attachments"),
+  content: fields,
+  onSend: { session.send() },
+  sendDisabled: session.sendDisabled,
+  onAttach: { pickFiles() },
+  attachments: session.attachments.map { MailComposeAttachment(id: $0.fileId, name: $0.name, caption: size($0)) },
+  onAttachmentRemove: { id in session.remove(id) },
+  onDiscard: { discarding = true },
+)
+.topToolbar(TopToolbar("New message"))
+```
+
+A mail's recipients are a `TagField` of addresses ([TagField](tag-field.mdx)), and its body BloomUI's `RichTextEditor`
+([RichTextEditor](rich-text-editor.mdx)).
+
+## MailQuoteToggle
+
+What the app trimmed off a message, folded behind a short toggle: `MailMessage`'s `trimmed`, and a composer's quote or forwarded message
+under what is being written. `MailQuoteToggle(showLabel: "Show trimmed content", hideLabel: "Hide trimmed content", content: quote, open: $quoteOpen)`: whether it is open is the holder's.

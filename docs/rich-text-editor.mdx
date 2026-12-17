@@ -1,0 +1,61 @@
+---
+title: RichTextEditor
+description: BloomUI's rich text editor, in Bloom's language — the standard library's RichTextField under a formatting toolbar that folds what does not fit into More, on the web and Android from one source.
+order: 99
+---
+
+# RichTextEditor
+
+`RichTextEditor` is a writing surface with its formatting toolbar (`ui/Sources/RichTextEditor`, `import RichTextEditor`): the standard
+library's `RichTextField` (formatted text held as HTML, [the standard library](bloom-stdlib.mdx#richtext)) under a `FormattingToolbar` of
+bold, italic, underline, strikethrough, the bulleted and numbered lists, a link (with its dialog) and clear formatting. A mail's body
+and a note are the same control.
+
+```swift
+import RichTextEditor
+
+@State private var message = ""
+@State private var editor = RichTextController()
+
+RichTextEditor(html: $message, controller: editor, placeholder: "Message", label: "Message body")
+```
+
+- **The value is HTML**, the binding's. On the web the field is a `contenteditable` element (a paste is plain text; an app's value is
+  drawn from its sanitised tree; the field's own value is never written back under the caret). On Android the field writes plain text
+  in Bloom's `TextEditor` and the toolbar is not drawn (`RichTextController.formats` is false there).
+- **The controller** is the app's: it reads `isComposing` (an input method's composition, not in the binding yet), the formats active at
+  the caret, and moves the focus (`focus()`).
+- **Words**: `labels` (`RichTextEditorLabels`) gives each in the app's language; any left out reads in English.
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `html` | | The text as HTML, a binding. |
+| `controller` | | A `RichTextController` the app holds in a `@State`. |
+| `placeholder`, `label` | `""` | Shown while empty; the field's name for assistive technology. |
+| `lines` | `8` | Its height at rest, in lines; it grows with what is written. |
+| `autoFocus` | `false` | Takes the focus when it appears. |
+| `policy` | `HTMLPolicy()` | Where pictures in an app's HTML load from (none by default). |
+| `labels` | `RichTextEditorLabels()` | The words it draws and announces. |
+
+## FormattingToolbar
+
+The row of formatting actions around a writing surface (the kit's note-editor toolbar): one `ButtonGroup` of icon-only buttons and, the
+moment they stop fitting, a More button at the group's end that opens the rest as a menu.
+
+```swift
+FormattingToolbar(label: "Formatting", actions: [
+  FormattingAction(key: "bold", label: "Bold", icon: .bold, active: editor.isActive(.bold), onPress: { editor.toggle(.bold) }),
+  FormattingAction(key: "link", label: "Insert link", icon: .link, onPress: { linking = true }),
+])
+```
+
+- **Room** is measured on the row itself (`.onLayout`), never the window, and an item is as wide as the first button measures: a
+  toolbar in a narrow panel folds as it would on a phone. The frame before the row is measured draws every action, the row clipping
+  what does not fit rather than pushing the page.
+- **Folding** (`splitFormattingActions`): `alwaysVisible` actions never fold; once anything folds, More takes one item's room; the row and
+  the menu keep the caller's order.
+- **Toggles**: an action with `active` set (even to `false`) is announced pressed or not, and its menu row is checked or not.
+
+## Tests
+
+`bloom test` in `ui` runs `Tests/RichTextEditorTests` (the fold: unmeasured, fitting, More's room, pinned actions, no room).
