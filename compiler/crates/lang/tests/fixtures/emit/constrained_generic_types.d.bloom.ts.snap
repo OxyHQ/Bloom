@@ -1,6 +1,7 @@
 export interface Cache<K, V> {
   table: ReadonlyMap<K, V>;
 }
+export declare function Cache$$default$table<K, V>(): ReadonlyMap<K, V>;
 export declare function Cache$get<K, V>(self: Cache<K, V>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): V | undefined;
 export declare function Cache$has<K, V>(self: Cache<K, V>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): boolean;
 export declare function Cache$count<K, V>(self: Cache<K, V>, $w_K_Equatable: (a: K, b: K) => boolean): number;

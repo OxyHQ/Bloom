@@ -120,6 +120,38 @@ fn a_struct_valued_default_of_another_module_is_taken() {
     assert!(rows.code.contains("warningLabels: FeedPost$$default$warningLabels()"), "{}", rows.code);
 }
 
+/// An empty `[]` default of a `Set` field (`[:]` of a dictionary) is no literal another module can write where it builds the struct:
+/// it is the declaring file's `new Set(…)`, so a struct built in another module got a bare array, and `hidden.has(id)` threw
+/// `hidden.has is not a function` (Inbosh's `ListExtras.hidden`, built with only its other fields).
+#[test]
+fn an_empty_set_default_of_another_module_is_a_set() {
+    let root = package(
+        "set-default",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Extras.bloom",
+                "public struct Extras {\n  public var names: [String] = []\n  public var hidden: Set<String> = []\n  public var counts: [Int: Int] = [:]\n}\n",
+            ),
+            (
+                "Sources/Demo/App.bloom",
+                "import Feed\n\nfunc made() -> Extras {\n  Extras(names: [\"a\"])\n}\n",
+            ),
+        ],
+    );
+    let data = build(&root, "Sources/Feed/Extras.bloom", &Options::default());
+    assert!(data.diagnostics.is_empty(), "{:?}", data.diagnostics);
+    assert!(data.code.contains("export function Extras$$default$hidden()"), "{}", data.code);
+    assert!(data.code.contains("export function Extras$$default$counts()"), "{}", data.code);
+    // An empty list of a list field stays a literal.
+    assert!(!data.code.contains("Extras$$default$names"), "{}", data.code);
+    let app = build(&root, "Sources/Demo/App.bloom", &Options::default());
+    assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
+    assert!(app.code.contains("hidden: Extras$$default$hidden()"), "{}", app.code);
+    assert!(app.code.contains("counts: Extras$$default$counts()"), "{}", app.code);
+    assert!(!app.code.contains("hidden: []"), "{}", app.code);
+}
+
 /// A local named as another file's export (`let total` beside the sibling's `func total`) is the
 /// local: the sibling's name is not imported for it (it was, unused, and could collide).
 #[test]

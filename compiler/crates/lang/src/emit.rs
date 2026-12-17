@@ -8060,10 +8060,10 @@ impl<'a> Emitter<'a> {
         let mut out = String::new();
         for decl in &s.fields {
             let Some(expr) = &decl.default else { continue };
-            if crate::check::literal_text(expr).is_some() {
+            let Some(field) = fields.iter().find(|f| f.name == decl.name.name) else { continue };
+            if crate::check::default_literal_text(expr, &field.ty).is_some() {
                 continue;
             }
-            let Some(field) = fields.iter().find(|f| f.name == decl.name.name) else { continue };
             let ty = self.ts_type(&field.ty);
             let name = crate::types::default_fn(&s.name.name, &decl.name.name);
             if declare {

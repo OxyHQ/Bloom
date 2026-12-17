@@ -2786,6 +2786,13 @@ impl<'a> Emitter<'a> {
                 let params: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
                 format!("@Composable ({}) -> Unit", params.join(", "))
             }
+            // `(Item) -> View?`: the view to draw, or none, chosen in the composition (its body may call the view's own functions,
+            // which compose): a composable lambda that gives back a composable lambda or `null`.
+            TypeKind::Fn { params, ret, .. } if matches!(&ret.kind, TypeKind::Optional(inner) if Self::is_view_type(inner)) =>
+            {
+                let params: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                format!("@Composable ({}) -> (@Composable () -> Unit)?", params.join(", "))
+            }
             TypeKind::Fn { is_async, params, ret, .. } => {
                 let params: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
                 let ret = self.ty(ret);
@@ -4830,7 +4837,19 @@ impl<'a> Emitter<'a> {
         // A hook by React's rule (`useKeyedQuery`) that calls another (`useKeyedQueryState`, Compose's) composes too.
         let hook = f.body.stmts.iter().any(|s| matches!(&s.kind, StmtKind::Var(v) if v.state.is_some()))
             || (bloom_lang::backend::is_hook_name(&f.name.name) && calls_hook(&f.body));
-        let composable = if returns_view || hook { "@Composable " } else { "" };
+        // A colour is the theme's, read from the composition (`Colors.primary` is a composable getter): a function that gives one
+        // back reads it there too, as the getters do (`@ReadOnlyComposable`), so a view's body or another such function calls it.
+        let reads_theme = !returns_view
+            && !hook
+            && !f.is_async
+            && ret.trim_start_matches(": ").trim_end_matches('?') == "androidx.compose.ui.graphics.Color";
+        let composable = if returns_view || hook {
+            "@Composable "
+        } else if reads_theme {
+            "@Composable @ReadOnlyComposable "
+        } else {
+            ""
+        };
         let recv = receiver.map(|r| format!("{r}.")).unwrap_or_default();
         let (type_params, where_clause) = self.type_params(f);
         let mut params = self.params(&f.params, f.func);
@@ -14631,11 +14650,23 @@ impl<'a> Emitter<'a> {
             self.binding_closure = outer_binding;
             return format!("{{ {head}scope.launch {label}@{{\n{body}}} }}");
         }
+        // A closure that gives back a view or none (`{ n in row(n) }` where `(String) -> View?` goes): a view it draws is handed back
+        // as the composable lambda that draws it, a view value or `none` as it is.
+        let optional_view = self
+            .file
+            .checked
+            .closures
+            .get(&c.span)
+            .is_some_and(|i| matches!(&i.ret, Ty::Option(inner) if matches!(**inner, Ty::View(_))));
         let text = if c.body.len() == 1
             && let StmtKind::Expr(e) = &c.body[0].kind
             && !matches!(e.kind, ExprKind::If(_) | ExprKind::Match(_))
         {
-            format!("{{ {head}{} }}", self.expr(e))
+            if optional_view && matches!(self.ty_of(e), Some(Ty::View(_))) {
+                format!("{{ {head}{{ {} }} }}", self.expr(e))
+            } else {
+                format!("{{ {head}{} }}", self.expr(e))
+            }
         } else {
             // A `return` in it is the lambda's own: `return@fN`, the lambda labelled `fN@`.
             self.fresh += 1;
