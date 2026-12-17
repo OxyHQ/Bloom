@@ -186,6 +186,7 @@ history              material:history
 home                 oxy-meta:homeprism
 home4                oxy-meta:homeprism
 home5                oxy-meta:homeprism
+homiio               oxy:homiio
 idCard               material:id_card
 image                material:image
 imageAdd             material:add_photo_alternate
