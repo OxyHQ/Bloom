@@ -1949,7 +1949,7 @@ fn walk_stmts(stmts: &mut [Stmt], f: &mut dyn FnMut(&mut Expr), bind: &mut dyn F
     }
 }
 
-fn walk_block(block: &mut Block, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut(&str)) {
+pub(crate) fn walk_block(block: &mut Block, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut(&str)) {
     walk_stmts(&mut block.stmts, f, bind);
 }
 
@@ -2031,7 +2031,7 @@ fn walk_stmt(stmt: &mut Stmt, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut
     }
 }
 
-fn walk_expr(expr: &mut Expr, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut(&str)) {
+pub(crate) fn walk_expr(expr: &mut Expr, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut(&str)) {
     f(expr);
     match &mut expr.kind {
         ExprKind::Str { parts, .. } => {

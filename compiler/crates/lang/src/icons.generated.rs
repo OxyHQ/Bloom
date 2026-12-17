@@ -2090,3 +2090,14 @@ pub const FILLS: &[(&str, &str)] = &[
     ("GlyphWifiOff", "GlyphMetaMetaFourarcsupoff"),
     ("GlyphWork", "GlyphWorkFill"),
 ];
+
+/// Each name of a brand's mark (`whatsapp`, `whatsappFill`, `whatsappLine`), sorted, its brand colour and the name of the
+/// filled form `Icon(.whatsapp.brand)` draws in it (glyphs.txt's `brand=`).
+pub const BRANDS: &[(&str, &str, &str)] = &[
+    ("telegram", "#26A5E4", "telegramFill"),
+    ("telegramFill", "#26A5E4", "telegramFill"),
+    ("telegramLine", "#26A5E4", "telegramFill"),
+    ("whatsapp", "#25D366", "whatsappFill"),
+    ("whatsappFill", "#25D366", "whatsappFill"),
+    ("whatsappLine", "#25D366", "whatsappFill"),
+];

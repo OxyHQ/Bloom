@@ -1149,8 +1149,9 @@ pub fn load_program(
                 });
                 bloom_lang::parse(&source, &shown)
             };
-            // Property wrappers are lowered before checking: the same nodes here, so the backend emits what the checker typed (the
-            // storage and the computed property).
+            // Brand marks (`Icon(.whatsapp.brand)`) and property wrappers are lowered before checking: the same nodes here, so the
+            // backend emits what the checker typed (the mark's glyph and colour, the storage and the computed property).
+            bloom_lang::backend::lower_brand_marks(&mut ast);
             bloom_lang::backend::lower_wrappers(&mut ast);
             for d in &syntax {
                 problems.push(Problem { file: path.clone(), span: d.span, message: d.rendered.clone() });

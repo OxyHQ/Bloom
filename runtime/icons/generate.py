@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Writes Bloom's glyph set for every target from its one source, this folder:
 
-- glyphs.txt: each name the language gives a glyph (`heart`) and what draws it (`material:favorite`), or another name it is (`=more2`).
+- glyphs.txt: each name the language gives a glyph (`heart`) and what draws it (`material:favorite`), or another name it is (`=more2`);
+  a brand's mark also its brand colour (`whatsapp remix:whatsapp brand=#25D366`), which `Icon(.whatsapp.brand)` draws its filled
+  form in, the same in light and dark (every other glyph follows the theme's ink).
 - material/<name>.svg and <name>.fill.svg: Material Symbols Outlined (Apache-2.0, material/LICENSE), weight 400, grade 0, 24 px, as Google
   publishes them (`vendor` below fetches them); the outline and its filled form.
 - oxy-meta/<name>.svg and <name>.fill.svg: Meta's icons from the Instagram app, used with Meta's permission (oxy-meta/NOTICE; not
@@ -51,17 +53,28 @@ SOURCE = r"(?:material|oxy|oxy-meta|remix):[a-z0-9_]+"
 PREFIX = {"material": "", "oxy": "", "oxy-meta": "Meta", "remix": "Remix"}
 
 
+BRANDS = {}  # name -> its brand colour (`#25D366`), for the names glyphs.txt gives one
+
+
 def read_manifest():
     """[(name, sources)]: sources is a tuple of `kind:name` (the outline and the filled form each from the first that has it), or
-    `=<other name>`, in the file's order."""
+    `=<other name>`, in the file's order. A third column `brand=#RRGGBB` is the mark's brand colour (BRANDS)."""
     entries = []
+    BRANDS.clear()
     for number, raw in enumerate(MANIFEST.read_text().splitlines(), 1):
-        line = raw.split("#", 1)[0].strip()
+        # A comment is a `#` that starts the line or follows a space (`brand=#25D366` is a colour, not one).
+        line = re.split(r"(?:^|\s)#", raw, maxsplit=1)[0].strip()
         if not line:
             continue
         parts = line.split()
+        if len(parts) == 3:
+            brand = re.fullmatch(r"brand=(#[0-9A-F]{6})", parts[2])
+            if not brand or parts[1].startswith("="):
+                sys.exit(f"glyphs.txt:{number}: `{parts[2]}` is not `brand=#RRGGBB` (upper-case hex) after a glyph's source")
+            BRANDS[parts[0]] = brand.group(1)
+            parts = parts[:2]
         if len(parts) != 2 or not re.fullmatch(r"[a-z][A-Za-z0-9]*", parts[0]):
-            sys.exit(f"glyphs.txt:{number}: `{raw}` is not `name source`")
+            sys.exit(f"glyphs.txt:{number}: `{raw}` is not `name source [brand=#RRGGBB]`")
         if not re.fullmatch(rf"{SOURCE}(?:,{SOURCE})*|=[a-z][A-Za-z0-9]*", parts[1]):
             sys.exit(f"glyphs.txt:{number}: `{parts[1]}` is not kind:<name>[,kind:<name>] or =<name>")
         entries.append((parts[0], parts[1] if parts[1].startswith("=") else tuple(parts[1].split(","))))
@@ -315,6 +328,20 @@ def ts(glyphs):
     return "\n".join(lines) + "\n"
 
 
+def brands(names, fills):
+    """[(name, colour, the name of the filled form it draws)]: each name of a brand's mark (`whatsapp`, `whatsappFill`,
+    `whatsappLine`), sorted."""
+    out = []
+    for base, colour in BRANDS.items():
+        comp = names[base]
+        filled = fills.get(comp, comp)
+        drawn = base + "Fill" if names.get(base + "Fill") == filled else base
+        for name in (base, base + "Fill", base + "Line"):
+            if name in names and names[name] in (comp, filled):
+                out.append((name, colour, drawn))
+    return sorted(out)
+
+
 def rust(glyphs, names, fills):
     lines = [f"//! {HEADER}", "",
              "/// Every glyph of Bloom's set (`GlyphMetaHeartpano`, `GlyphMetaHeartpanoFill`), sorted: the exports of the DOM's `glyphs.ts`.",
@@ -326,6 +353,11 @@ def rust(glyphs, names, fills):
     lines += ["];", "", "/// Each glyph that has a filled form, sorted, and that form: what a selected tab and an action that is on draw.",
               "pub const FILLS: &[(&str, &str)] = &["]
     lines += [f'    ("{c}", "{f}"),' for c, f in fills.items()]
+    lines += ["];", "",
+              "/// Each name of a brand's mark (`whatsapp`, `whatsappFill`, `whatsappLine`), sorted, its brand colour and the name of the",
+              "/// filled form `Icon(.whatsapp.brand)` draws in it (glyphs.txt's `brand=`).",
+              "pub const BRANDS: &[(&str, &str, &str)] = &["]
+    lines += [f'    ("{n}", "{c}", "{d}"),' for n, c, d in brands(names, fills)]
     lines += ["];", ""]
     return "\n".join(lines)
 
@@ -391,7 +423,8 @@ def docs(glyphs, names, sources, fills, current):
         source = sources[name]
         filled = fills.get(comp)
         fill_cell = preview(filled) if filled else ""
-        rows.append(f"| {preview(comp)} | {fill_cell} | `.{name}` | `{source}` |")
+        brand = f" (`.{name}.brand`: {BRANDS[name]})" if name in BRANDS else ""
+        rows.append(f"| {preview(comp)} | {fill_cell} | `.{name}`{brand} | `{source}` |")
     rows.append("")
     head, rest = current.split(START, 1)
     _, tail = rest.split(END, 1)

@@ -64,6 +64,12 @@ pub fn lower_wrappers(file: &mut Ast) {
     crate::extensions::lower_wrappers(file);
 }
 
+/// Lowers `file`'s brand marks (`Icon(.whatsapp.brand)`, [`crate::brand_marks`]) exactly as the checker lowered them, first on the
+/// parser's tree, so a backend emitting from the parser's tree finds the checked nodes (the same ids). Its errors are the checker's.
+pub fn lower_brand_marks(file: &mut Ast) {
+    crate::brand_marks::lower(file);
+}
+
 /// A `.bloom` file as a native backend (Kotlin, Swift, the Bloom IR) reads it, in two trees whose
 /// expressions share their ids. The lowerings are the language's only (members, wrappers,
 /// lazy properties, nested types, overloads, `useMemo`/`useCallback`, protocol compositions):
