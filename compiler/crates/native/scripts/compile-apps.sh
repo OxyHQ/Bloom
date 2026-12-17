@@ -174,6 +174,10 @@ EOF
     printf '      let _ = try? await vault.get("k")\n      let _ = try? await vault.keys()\n'
     printf '      try? await vault.delete("k")\n      try? await vault.wipe()\n'
     printf '      let _ = InstalledApps.isInstalled(android: "so.oxy.allo", ios: "allo")\n'
+    # AudioStream's externs (AudioStreamExterns.kt, PcmStream.kt): the voice path, its stop reasons and its output mute.
+    printf '      let call = AudioStream(onFrame: { _ in }, onStopped: { reason in let _ = reason.rawValue })\n'
+    printf '      if await call.start(cancellation: Task.signal) == .started { call.setOutputMuted(true) }\n'
+    printf '      let _ = await call.interrupt()\n      let _ = call.stopReason\n      call.stop()\n'
     printf '      let device = Device.current\n'
     printf '      let _ = "\\(device.platform.rawValue) \\(device.os.displayName) \\(device.osVersion ?? "") \\(device.model ?? "") \\(device.browser?.family.displayName ?? "") \\(device.browser?.version ?? "")"\n'
     printf '      if let clip = URL.parse("file:///uibench.mp4") {\n'

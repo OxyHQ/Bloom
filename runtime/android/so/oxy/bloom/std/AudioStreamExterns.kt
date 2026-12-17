@@ -15,7 +15,10 @@
 //   hears where it comes out each time it changes (`onRoute`).
 //
 // The state, the levels and the playback's events reach the program on the main thread. `audioStreamStop` (the program, its task's
-// signal, or a microphone that went away) ends both threads, joins them and gives everything back: the focus, the mode, the route.
+// signal) ends both threads, joins them and gives everything back: the focus, the mode, the route; a stop nobody asked for does the
+// same and says why first (`onStopped`): `routeLost` (the microphone's reads die: unplugged, the audio server reset), `failed` (the
+// speaker's writes fail), `interrupted` (a phone call answered over it takes the focus for good). The call's sound is muted at the
+// jitter buffer's gain (0): what is queued plays on silently, so a barge-in still says what was heard.
 package so.oxy.bloom.std
 
 import android.Manifest
@@ -69,12 +72,17 @@ internal class AudioStreamRig(
   val onLevels: (Double, Double) -> Unit,
   val onPlayback: (String, String) -> Unit,
   val onRoute: (String) -> Unit,
+  val onStopped: (String) -> Unit = {},
 ) {
   /** Where the sound comes out now, as last told (`speaker`, `earpiece`, `headset`, `bluetooth`). */
   var output = ""
   /** `idle`, `starting`, `running`, `interrupted` or `stopped` (told once, last). Written on the main thread. */
   @Volatile var state = "idle"
   @Volatile var inputMuted = false
+  /** The call's sound silenced (`audioStreamMuteOutput`). */
+  @Volatile var outputMuted = false
+  /** Ducked under a short sound. */
+  @Volatile var ducked = false
   /** The system took the focus for a while (a phone call). */
   @Volatile var focusLost = false
   @Volatile var inputLevel = 0.0
@@ -120,6 +128,15 @@ private fun tell(rig: AudioStreamRig, state: String) {
   rig.onState(state)
 }
 
+/** The jitter buffer's gain: silent while the call's sound is muted, lower while ducked. */
+private fun applyGain(rig: AudioStreamRig) {
+  rig.queue.gain = when {
+    rig.outputMuted -> 0.0
+    rig.ducked -> DUCKED
+    else -> 1.0
+  }
+}
+
 /** Running or interrupted, as the focus says. Main thread. */
 private fun settle(rig: AudioStreamRig) {
   if (rig.state != "running" && rig.state != "interrupted") return
@@ -138,6 +155,7 @@ internal fun audioStreamOpen(
   onLevels: (Double, Double) -> Unit,
   onPlayback: (String, String) -> Unit,
   onRoute: (String) -> Unit,
+  onStopped: (String) -> Unit,
 ): Any {
   val rate = sampleRate.toInt().coerceIn(8000, 48000)
   val rig = AudioStreamRig(
@@ -150,6 +168,7 @@ internal fun audioStreamOpen(
     onLevels,
     onPlayback,
     onRoute,
+    onStopped,
   )
   // The signal may fire on any thread: the stream stops on the main one.
   signal?.onAbort { onMain { audioStreamStop(rig) } }
@@ -276,13 +295,21 @@ private fun takeFocus(rig: AudioStreamRig, audio: AudioManager) {
     .setOnAudioFocusChangeListener({ change ->
       when (change) {
         AudioManager.AUDIOFOCUS_GAIN -> {
-          rig.queue.gain = 1.0
+          rig.ducked = false
+          applyGain(rig)
           rig.focusLost = false
         }
-        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> rig.queue.gain = DUCKED
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+          rig.ducked = true
+          applyGain(rig)
+        }
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> rig.focusLost = true
-        // Lost for good: another app's media the person started plays beside the call, which goes on.
-        AudioManager.AUDIOFOCUS_LOSS -> Unit
+        // Lost for good: a phone call answered over it ends the stream; another app's media the person started plays beside the
+        // call, which goes on.
+        AudioManager.AUDIOFOCUS_LOSS -> if (audio.mode == AudioManager.MODE_IN_CALL) {
+          end(rig, "interrupted")
+          return@setOnAudioFocusChangeListener
+        }
       }
       settle(rig)
     }, audioMain)
@@ -308,8 +335,8 @@ private fun captureLoop(rig: AudioStreamRig, record: AudioRecord, deviceRate: In
     if (read > 0) {
       framer.write(buffer, read)
     } else if (read < 0) {
-      // The microphone went away (`ERROR_DEAD_OBJECT`): the stream is over.
-      if (rig.state != "stopped") onMain { audioStreamStop(rig) }
+      // The microphone went away (`ERROR_DEAD_OBJECT`): the stream is over, and says so.
+      if (rig.state != "stopped") onMain { end(rig, "routeLost") }
       return
     }
   }
@@ -323,7 +350,11 @@ private fun playbackLoop(rig: AudioStreamRig, track: AudioTrack) {
       val events = rig.queue.read(buffer)
       val wrote = runCatching { track.write(buffer, 0, buffer.size, AudioTrack.WRITE_BLOCKING) }.getOrDefault(-1)
       if (wrote > 0) rig.written += wrote
-      if (wrote < 0) return
+      if (wrote < 0) {
+        // The speaker failed (`ERROR_DEAD_OBJECT` once its device is gone, or another error): the stream is over, and says so.
+        if (rig.state != "stopped") onMain { end(rig, if (wrote == AudioTrack.ERROR_DEAD_OBJECT) "routeLost" else "failed") }
+        return
+      }
       events
     }
     rig.outputLevel = if (rig.queue.playing == null) 0.0 else Pcm16.level(buffer)
@@ -437,9 +468,21 @@ internal fun audioStreamMuteInput(stream: Any?, muted: Boolean) {
   (stream as AudioStreamRig).inputMuted = muted
 }
 
+/** The call's sound silenced (`true`) or given back: the jitter buffer plays on at gain 0, so its level reads 0. */
+internal fun audioStreamMuteOutput(stream: Any?, muted: Boolean) {
+  val rig = stream as AudioStreamRig
+  rig.outputMuted = muted
+  applyGain(rig)
+}
+
 /** Ends both threads, joins them and gives everything back; `stopped`, told once and last. Safe to call more than once, from any thread. */
 internal fun audioStreamStop(stream: Any?) {
   val rig = stream as? AudioStreamRig ?: return
+  end(rig, "requested")
+}
+
+/** Ends the stream for [reason]: everything given back, then why, then `stopped`, each told once. */
+private fun end(rig: AudioStreamRig, reason: String) {
   if (rig.state == "stopped") return
   val was = rig.state
   rig.state = "stopped"
@@ -447,6 +490,7 @@ internal fun audioStreamStop(stream: Any?) {
   release(rig)
   onMain {
     if (was != "idle") rig.onLevels(0.0, 0.0)
+    rig.onStopped(reason)
     rig.onState("stopped")
   }
 }

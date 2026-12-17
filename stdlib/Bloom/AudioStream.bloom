@@ -27,7 +27,12 @@
 // `interrupt()` drops everything queued and the speaker is silent at once (a barge-in), and says how much of the item playing was heard.
 // `onPlaybackStarted` hears the first sample of each item as it plays, `onPlaybackIdle` when everything queued was played.
 // `inputLevel` and `outputLevel` are the levels of what the microphone hears and what the speaker plays, 0 to 1 (dBFS over a -60
-// floor, `AudioRecorder`'s scale), about 25 times a second.
+// floor, `AudioRecorder`'s scale), about 25 times a second. `setOutputMuted(true)` silences the call's sound and keeps it playing
+// through its queue (a barge-in still says how much was heard), the output's level 0 while it is muted.
+//
+// A stream that ends says why, once (`stopReason`, `onStopped`): `.requested` when the program or its task stopped it, and for a
+// stop nobody asked for, `.routeLost` (the microphone or the speaker went away: unplugged, revoked, the audio system reset),
+// `.interrupted` (another call took the audio for good: a phone call answered over it) or `.failed` (the audio system failed).
 //
 // The microphone is the platform's voice path, with echo cancellation, noise suppression and gain control, so the speaker's own sound is
 // not sent back: one audio stack holds both. `start` asks for the microphone's permission when the person can still be asked
@@ -62,11 +67,13 @@ extern module "./audio-stream" {
     _ onLevels: (Double, Double) -> Void,
     _ onPlayback: (String, String) -> Void,
     _ onRoute: (String) -> Void,
+    _ onStopped: (String) -> Void,
   ) -> AudioStreamHandle
   private func audioStreamStart(_ stream: AudioStreamHandle) async throws
   private func audioStreamPlay(_ stream: AudioStreamHandle, _ item: String, _ pcm: [Int])
   private func audioStreamFlush(_ stream: AudioStreamHandle) async throws -> [String]
   private func audioStreamMuteInput(_ stream: AudioStreamHandle, _ muted: Bool)
+  private func audioStreamMuteOutput(_ stream: AudioStreamHandle, _ muted: Bool)
   private func audioStreamSetRoute(_ stream: AudioStreamHandle, _ route: String)
   private func audioStreamStop(_ stream: AudioStreamHandle)
 }
@@ -99,6 +106,18 @@ public enum AudioStreamStart {
   case blocked
   /// There is no microphone or no live audio here, it is in use, or the stream was stopped (or had started) before.
   case unavailable
+}
+
+/// Why a stream ended: the program's own stop, or one nobody asked for.
+public enum AudioStreamStopReason: String {
+  /// The program stopped it (`stop()`), or the task it was started in left.
+  case requested
+  /// The microphone or the speaker went away: unplugged, its permission revoked, the audio system reset.
+  case routeLost
+  /// Another call took the audio for good (a phone call answered over it). A sound that takes it for a while only interrupts it.
+  case interrupted
+  /// The audio system failed while it ran.
+  case failed
 }
 
 /// Where the speaker's sound comes out when no headset or Bluetooth device is connected.
@@ -153,11 +172,15 @@ public final class AudioStream {
   public private(set) var activeRoute: AudioStreamOutput? = none
   /// Whether the microphone's frames are held back (`setInputMuted`).
   public private(set) var isInputMuted: Bool = false
+  /// Whether the call's sound is silenced (`setOutputMuted`).
+  public private(set) var isOutputMuted: Bool = false
+  /// Why the stream ended, once it has (`.stopped`); none before.
+  public private(set) var stopReason: AudioStreamStopReason? = none
   private var handle: AudioStreamHandle? = none
   private let onFrame: ([Int]) -> Void
   private let onPlaybackStarted: (String) -> Void
   private let onPlaybackIdle: () -> Void
-
+  private let onStopped: (AudioStreamStopReason) -> Void
   /// `onFrame` hears each frame of the microphone while the stream runs (on the capture's thread).
   public init(
     sampleRate: Int = 24000,
@@ -167,6 +190,7 @@ public final class AudioStream {
     onFrame: ([Int]) -> Void,
     onPlaybackStarted: (String) -> Void = { _ in },
     onPlaybackIdle: () -> Void = {},
+    onStopped: (AudioStreamStopReason) -> Void = { _ in },
   ) {
     self.sampleRate = sampleRate
     self.frameMs = frameMs
@@ -175,6 +199,7 @@ public final class AudioStream {
     self.onFrame = onFrame
     self.onPlaybackStarted = onPlaybackStarted
     self.onPlaybackIdle = onPlaybackIdle
+    self.onStopped = onStopped
   }
 
   /// Asks for the microphone's permission when it can be asked, then opens the microphone and the speaker. A stream starts once;
@@ -196,9 +221,11 @@ public final class AudioStream {
       { input, output in self.measured(input, output) },
       { event, item in self.played(event, item) },
       { output in self.routed(output) },
+      { reason in self.stoppedFor(reason) },
     )
     self.handle = stream
     if self.isInputMuted { audioStreamMuteInput(stream, true) }
+    if self.isOutputMuted { audioStreamMuteOutput(stream, true) }
     do {
       try await audioStreamStart(stream)
       return .started
@@ -234,6 +261,14 @@ public final class AudioStream {
     if let stream = self.handle { audioStreamMuteInput(stream, muted) }
   }
 
+  /// Silences the call's sound (`true`) or gives it back; what is queued goes on playing silently, so it is instant and a barge-in
+  /// still says how much was heard. `outputLevel` is 0 while it is muted.
+  public func setOutputMuted(_ muted: Bool) {
+    self.isOutputMuted = muted
+    if muted { self.outputLevel = 0 }
+    if let stream = self.handle { audioStreamMuteOutput(stream, muted) }
+  }
+
   /// The speaker or the earpiece when no headset or Bluetooth device is connected, now or once it starts (the call screen's audio
   /// output); `activeRoute` follows.
   public func setRoute(_ route: AudioStreamRoute) {
@@ -246,6 +281,7 @@ public final class AudioStream {
     if let stream = self.handle {
       audioStreamStop(stream)
     } else if self.state != .stopped {
+      self.stoppedFor(AudioStreamStopReason.requested.rawValue)
       self.state = .stopped
     }
   }
@@ -260,6 +296,14 @@ public final class AudioStream {
     }
   }
 
+  /// The runtime says why the stream ends, just before it says `.stopped`: once.
+  func stoppedFor(_ reason: String) {
+    if self.stopReason != none { return }
+    let why = AudioStreamStopReason(rawValue: reason) ?? .failed
+    self.stopReason = why
+    self.onStopped(why)
+  }
+
   func routed(_ output: String) {
     let next = AudioStreamOutput(rawValue: output)
     if next != self.activeRoute { self.activeRoute = next }
@@ -267,7 +311,8 @@ public final class AudioStream {
 
   func measured(_ input: Double, _ output: Double) {
     if input != self.inputLevel { self.inputLevel = input }
-    if output != self.outputLevel { self.outputLevel = output }
+    let heard = self.isOutputMuted ? 0.0 : output
+    if heard != self.outputLevel { self.outputLevel = heard }
   }
 
   func played(_ event: String, _ item: String) {
