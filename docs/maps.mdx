@@ -86,7 +86,9 @@ MapView(style: style, markers: results, clustering: MapClustering(), marker: { i
 ## Overlays
 
 `overlay:` is a view over the map at `overlayAlignment` (bottom trailing by default): the credit a style's data asks for, a brand's
-mark. It is the map's stack's other child, sized to itself, so the map takes every press around it. Controls and buttons a screen
+mark. It is the map's stack's other child, sized to itself, so the map takes every press around it. `leadingOverlay:` is a second
+one at the bottom leading corner, across from it, whatever `overlayAlignment` says: a brand's mark beside its credit, as a map
+provider's package draws them (a layer of the stack, `.layerAlignment(x: 0, y: 1)`, which takes no press outside its view). Controls and buttons a screen
 lays over its map (zoom, a "Search this area") are the screen's own stack around the `MapView`.
 
 ## Platforms

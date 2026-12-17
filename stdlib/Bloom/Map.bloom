@@ -33,7 +33,8 @@
 // opens). The active marker is drawn above the others.
 //
 // `overlay` is a view over the map, at `overlayAlignment` (bottom trailing by default): the credit a style's data asks for, a
-// brand's mark. The map takes every press the overlay's own views do not.
+// brand's mark. `leadingOverlay` is a second one at the bottom leading corner, across from it: a brand's mark beside its credit. The
+// map takes every press the overlays' own views do not.
 //
 // The map fills the frame it is given (`.frame(height:)`, or a stack's room) and has that size from its first frame: its surface is
 // drawn while the style loads, never a spinner. On the web the map is maplibre-gl 6, loaded as a chunk of its own the first time a
@@ -329,6 +330,8 @@ public struct MapView: View {
   /// A view over the map (a credit, a brand's mark), at `overlayAlignment`.
   public var overlay: View? = none
   public var overlayAlignment: OverlayAlignment = .bottomTrailing
+  /// A view over the map at its bottom leading corner, across from `overlay` (a brand's mark beside its credit).
+  public var leadingOverlay: View? = none
   /// The camera while it moves and when it settles.
   public var onCameraChanged: ((MapCameraChange) -> Void)? = none
   /// A press on the map that no marker took, at its coordinate.
@@ -359,6 +362,9 @@ public struct MapView: View {
         },
       )
       if let overlay { overlay }
+      // A layer of the stack at its bottom leading corner, whatever `overlayAlignment` is: the layer takes no press outside its view.
+      // The view is held by a stack of its own, a node every backend places (a modifier on a view value is not one).
+      if let leadingOverlay { VStack { leadingOverlay }.layerAlignment(x: 0, y: 1) }
     }
     .alignment(overlayAlignment)
     .task { mapOpen(session(), style, mapCameraParts(camera ?? initial)) }

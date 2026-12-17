@@ -35,6 +35,7 @@ struct StdViews: View {
         selectedId: "a",
         clustering: MapClustering(),
         overlay: Text("© the map's data"),
+        leadingOverlay: Text("Mark"),
         onCameraChanged: { change in let _ = change.isFinal && change.source == .user },
         onPress: { at in let _ = at.latitude },
       )

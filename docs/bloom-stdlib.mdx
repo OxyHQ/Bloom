@@ -3408,7 +3408,8 @@ own view instead (call the closure it is given from the view's press, so the mar
 opens). The active marker is drawn above the others.
 
 `overlay` is a view over the map, at `overlayAlignment` (bottom trailing by default): the credit a style's data asks for, a
-brand's mark. The map takes every press the overlay's own views do not.
+brand's mark. `leadingOverlay` is a second one at the bottom leading corner, across from it: a brand's mark beside its credit. The
+map takes every press the overlays' own views do not.
 
 The map fills the frame it is given (`.frame(height:)`, or a stack's room) and has that size from its first frame: its surface is
 drawn while the style loads, never a spinner. On the web the map is maplibre-gl 6, loaded as a chunk of its own the first time a
@@ -3515,6 +3516,7 @@ A map of the world, from a MapLibre style, with the app's markers on it.
 - `var marker: ((MapMarkerItem, () -> Void) -> View)?`: The app's own view for a marker or a cluster, given what it draws and the press to call from its own press.
 - `var overlay: View?`: A view over the map (a credit, a brand's mark), at `overlayAlignment`.
 - `var overlayAlignment: OverlayAlignment`
+- `var leadingOverlay: View?`: A view over the map at its bottom leading corner, across from `overlay` (a brand's mark beside its credit).
 - `var onCameraChanged: ((MapCameraChange) -> Void)?`: The camera while it moves and when it settles.
 - `var onPress: ((GeoCoordinate) -> Void)?`: A press on the map that no marker took, at its coordinate.
 - `var onMarkerPress: ((MapMarker) -> Void)?`: A marker was pressed (it is remembered as visited).
