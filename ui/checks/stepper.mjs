@@ -43,8 +43,6 @@ const check = (n, ok, d = '') => {
 const near = (a, b, tolerance = 1) =>
   a !== undefined && b !== undefined && Math.abs(a - b) <= tolerance;
 
-
-
 const p = await (await b.newContext({ viewport: { width: 390, height: 800 } })).newPage();
 await p.goto(`http://localhost:${server.address().port}/`);
 await p.waitForTimeout(1000);
@@ -64,43 +62,73 @@ const parts = (id) =>
     const value = [...root.querySelectorAll('*')].find(
       (e) => e.children.length === 0 && /^\d+$/.test(e.textContent.trim()),
     );
-    return { root: box(root), buttons, value: value && { text: value.textContent, box: box(value) } };
+    return {
+      root: box(root),
+      buttons,
+      value: value && { text: value.textContent, box: box(value) },
+    };
   }, id);
 
 const md = await parts('md');
-check('md: two buttons and the value', md && md.buttons.length === 2 && md.value, JSON.stringify(md));
+check(
+  'md: two buttons and the value',
+  md && md.buttons.length === 2 && md.value,
+  JSON.stringify(md),
+);
 if (md && md.buttons.length === 2 && md.value) {
-  check('md: the buttons are 36 across', md.buttons.every((x) => near(x.box.width, 36) && near(x.box.height, 36)), JSON.stringify(md.buttons));
+  check(
+    'md: the buttons are 36 across',
+    md.buttons.every((x) => near(x.box.width, 36) && near(x.box.height, 36)),
+    JSON.stringify(md.buttons),
+  );
   check('md: the value is 32 wide at least', md.value.box.width >= 31.5, JSON.stringify(md.value));
   check(
     'md: 12 between a button and the value',
     near(md.value.box.left - md.buttons[0].box.right, 12, 1.5),
     JSON.stringify(md),
   );
-  check('md: − is disabled at the floor', md.buttons[0].disabled && !md.buttons[1].disabled, JSON.stringify(md.buttons));
+  check(
+    'md: − is disabled at the floor',
+    md.buttons[0].disabled && !md.buttons[1].disabled,
+    JSON.stringify(md.buttons),
+  );
   await p.getByRole('button', { name: 'Increase' }).first().click();
   await p.waitForTimeout(200);
   const up = await parts('md');
   check(`md: + steps the value (${up.value?.text})`, up.value?.text === '2', '');
-  check('md: + is disabled at the ceiling', up.buttons[1].disabled && !up.buttons[0].disabled, JSON.stringify(up.buttons));
+  check(
+    'md: + is disabled at the ceiling',
+    up.buttons[1].disabled && !up.buttons[0].disabled,
+    JSON.stringify(up.buttons),
+  );
 }
 const sm = await parts('sm');
 check(
   'sm: the buttons are 32 across, 8 from the value',
-  sm && sm.buttons.every((x) => near(x.box.width, 32)) && near(sm.value.box.left - sm.buttons[0].box.right, 8, 1.5),
+  sm &&
+    sm.buttons.every((x) => near(x.box.width, 32)) &&
+    near(sm.value.box.left - sm.buttons[0].box.right, 8, 1.5),
   JSON.stringify(sm),
 );
 const basket = await parts('basket');
-check('basket: at the floor the − is Remove', basket?.buttons[0]?.name === 'Remove', JSON.stringify(basket?.buttons));
+check(
+  'basket: at the floor the − is Remove',
+  basket?.buttons[0]?.name === 'Remove',
+  JSON.stringify(basket?.buttons),
+);
 await p.getByRole('button', { name: 'Remove' }).click();
 await p.waitForTimeout(200);
-const removed = await p.evaluate(() => document.querySelector('[data-testid="removed"]')?.textContent);
+const removed = await p.evaluate(
+  () => document.querySelector('[data-testid="removed"]')?.textContent,
+);
 check(`basket: Remove calls onRemove (${removed})`, removed === 'removed', '');
 const row = await p.evaluate(() => {
   const root = document.querySelector('[data-testid="row"]');
   if (!root) return undefined;
   const s = getComputedStyle(root);
-  const title = [...root.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent === 'Children');
+  const title = [...root.querySelectorAll('*')].find(
+    (e) => e.children.length === 0 && e.textContent === 'Children',
+  );
   const r = root.getBoundingClientRect();
   return {
     paddingTop: s.paddingTop,
