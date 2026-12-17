@@ -146,7 +146,7 @@ val HUE_PEAK_LIMIT = 1024L
 private var huePeaks: Map<Double, HuePeak> = DoubleKeyMap<HuePeak>()
 
 fun huePeak(hue: Double): HuePeak {
-  run {
+  kotlin.run {
     val known = huePeaks.get(hue)
     if (known != null) {
       return known
@@ -165,7 +165,7 @@ fun huePeak(hue: Double): HuePeak {
   val peak = HuePeak(bestTone, bestChroma)
   huePeaks = huePeaks.setting(hue, peak)
   if (huePeaks.count > HUE_PEAK_LIMIT) {
-    run {
+    kotlin.run {
       val oldest = huePeaks.keys.toList().firstOrNull()
       if (oldest != null) {
         huePeaks = huePeaks.removing(oldest)
@@ -273,7 +273,7 @@ val ACCENT_HUES_LIMIT = 128L
 private var accentHuesCache: Map<Double, AccentHues> = DoubleKeyMap<AccentHues>()
 
 fun accentHues(seedHex: String, seedHue: Double): AccentHues {
-  run {
+  kotlin.run {
     val known = accentHuesCache.get(seedHue)
     if (known != null) {
       return known
@@ -282,7 +282,7 @@ fun accentHues(seedHex: String, seedHue: Double): AccentHues {
   val hues = deriveAccentHues(seedHue)
   accentHuesCache = accentHuesCache.setting(seedHue, hues)
   if (accentHuesCache.count > ACCENT_HUES_LIMIT) {
-    run {
+    kotlin.run {
       val oldest = accentHuesCache.keys.toList().firstOrNull()
       if (oldest != null) {
         accentHuesCache = accentHuesCache.removing(oldest)
@@ -341,7 +341,7 @@ fun buildPolicyTokens(seedHex: String, isDark: Boolean, roles: Map<String, Strin
   for (accent in listOf("secondary", "tertiary")) {
     val pin = (if (accent == "secondary") pinned.secondary else pinned.tertiary)
     var hue = 0.0
-    run {
+    kotlin.run {
       val pinnedHex = pin
       if (pinnedHex != null) {
         hue = hctFromInt(argbFromHex(pinnedHex)).hue

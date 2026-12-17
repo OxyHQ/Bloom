@@ -77,7 +77,7 @@ class Palette() {
   }
 
   fun tone(t: Double): Long {
-    run {
+    kotlin.run {
       val known = cache[t]
       if (known != null) {
         return known

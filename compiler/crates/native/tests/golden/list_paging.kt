@@ -22,7 +22,7 @@ fun Reels(reels: List<Reel>, onPage: (String) -> Unit, modifier: Modifier = Modi
     Text(row.item.title)
   }, paging = true, position = Binding({ current }, { current = it }), modifier = modifier)
   OnChange(current) { _, id ->
-    run {
+    kotlin.run {
       val page = id
       if (page != null) {
         onPage(page)

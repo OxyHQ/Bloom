@@ -25,7 +25,7 @@ enum class Size {
 }
 
 fun <T> largest(a: T, b: T, _w_T_Comparable: (T, T) -> Boolean): T {
-  return (if (run { val l1 = a; val r1 = b; _w_T_Comparable(l1, r1) }) b else a)
+  return (if (kotlin.run { val l1 = a; val r1 = b; _w_T_Comparable(l1, r1) }) b else a)
 }
 
 fun <T> smallestOf(xs: List<T>, _w_T_Comparable: (T, T) -> Boolean): T? {
@@ -33,7 +33,7 @@ fun <T> smallestOf(xs: List<T>, _w_T_Comparable: (T, T) -> Boolean): T? {
 }
 
 fun <T> same(a: T, b: T, _w_T_Comparable: (T, T) -> Boolean): Boolean {
-  return a == b || !(run { val l2 = a; val r2 = b; _w_T_Comparable(l2, r2) }) && !(run { val l3 = b; val r3 = a; _w_T_Comparable(l3, r3) })
+  return a == b || !(kotlin.run { val l2 = a; val r2 = b; _w_T_Comparable(l2, r2) }) && !(kotlin.run { val l3 = b; val r3 = a; _w_T_Comparable(l3, r3) })
 }
 
 fun run(): Tuple5<Long, String, Long, Size, Boolean> {

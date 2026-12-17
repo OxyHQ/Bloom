@@ -15,7 +15,7 @@ fun <K, V> lookup(table: Map<K, V>, key: K): V? {
 
 fun <K, V> kept(table: Map<K, V>, key: K): Map<K, V> {
   var out: MutableMap<K, V> = mutableMapOf<K, V>()
-  run {
+  kotlin.run {
     val v = table[key]
     if (v != null) {
       out[key] = v
@@ -42,7 +42,7 @@ fun <K> bump(table: InOut<MutableMap<K, Long>>, key: K) {
 
 fun counted(names: Map<String, Long>): Map<String, Long> {
   var mine: MutableMap<String, Long> = names.toMutableMap()
-  run { val inOut2 = InOut(mine); bump(inOut2, "a"); mine = inOut2.value }
+  kotlin.run { val inOut2 = InOut(mine); bump(inOut2, "a"); mine = inOut2.value }
   return mine
 }
 

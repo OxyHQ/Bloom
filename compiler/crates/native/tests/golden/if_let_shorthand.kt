@@ -10,7 +10,7 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 fun greet(name: String?): String {
-  run {
+  kotlin.run {
     val name = name
     if (name != null) {
       return "Hi ${name}"
@@ -27,10 +27,10 @@ fun count(items: List<String>?): Long {
 }
 
 fun label(title: String?): String {
-  return run { val title = title; if (title != null) title else "Untitled" }
+  return kotlin.run { val title = title; if (title != null) title else "Untitled" }
 }
 
 fun full(first: String?): String {
-  return run { val first = first; if (first != null) first else "" }
+  return kotlin.run { val first = first; if (first != null) first else "" }
 }
 

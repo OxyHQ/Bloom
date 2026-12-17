@@ -20,15 +20,15 @@ data class Version(
 )
 
 fun older(a: Version, b: Version): Boolean {
-  return run { val l1 = Pair(a.major, a.minor); val r1 = Pair(b.major, b.minor); ((l1.first < r1.first) || !((r1.first < l1.first)) && ((l1.second < r1.second) || !((r1.second < l1.second)) && false)) }
+  return kotlin.run { val l1 = Pair(a.major, a.minor); val r1 = Pair(b.major, b.minor); ((l1.first < r1.first) || !((r1.first < l1.first)) && ((l1.second < r1.second) || !((r1.second < l1.second)) && false)) }
 }
 
 fun atLeast(a: Pair<Long, String>, b: Pair<Long, String>): Boolean {
-  return run { val l2 = a; val r2 = b; !(((l2.first < r2.first) || !((r2.first < l2.first)) && ((l2.second < r2.second) || !((r2.second < l2.second)) && false))) }
+  return kotlin.run { val l2 = a; val r2 = b; !(((l2.first < r2.first) || !((r2.first < l2.first)) && ((l2.second < r2.second) || !((r2.second < l2.second)) && false))) }
 }
 
 fun ranked(a: Pair<Level, Double>, b: Pair<Level, Double>): Boolean {
-  return run { val l3 = a; val r3 = b; ((r3.first < l3.first) || !((l3.first < r3.first)) && ((r3.second < l3.second) || !((l3.second < r3.second)) && false)) }
+  return kotlin.run { val l3 = a; val r3 = b; ((r3.first < l3.first) || !((l3.first < r3.first)) && ((r3.second < l3.second) || !((l3.second < r3.second)) && false)) }
 }
 
 fun sortedPairs(pairs: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
@@ -38,10 +38,10 @@ fun sortedPairs(pairs: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
 fun <T> largest(items: List<T>, _w_T_Comparable: (T, T) -> Boolean): T? {
   var best: T? = null
   for (item in items) {
-    run if4@{
+    kotlin.run if4@{
       val b = best
       if (b != null) {
-        if (!(run { val l5 = item; val r5 = b; _w_T_Comparable(r5, l5) })) {
+        if (!(kotlin.run { val l5 = item; val r5 = b; _w_T_Comparable(r5, l5) })) {
           continue
         }
       }

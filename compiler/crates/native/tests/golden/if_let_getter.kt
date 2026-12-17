@@ -18,7 +18,7 @@ data class Box(
 }
 
 fun shout(b: Box): String {
-  run {
+  kotlin.run {
     val x = b.known
     if (x != null) {
       return x.uppercase()
@@ -28,14 +28,14 @@ fun shout(b: Box): String {
 }
 
 fun length(b: Box): Long {
-  val x: String = b.known ?: run {
+  val x: String = b.known ?: kotlin.run {
     return 0L
   }
   return x.count
 }
 
 fun rawLength(b: Box?): Long {
-  run {
+  kotlin.run {
     val box = b
     if (box != null) {
       return box.raw.count

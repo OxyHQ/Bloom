@@ -23,7 +23,7 @@ fun value(x: Long?): Long {
 }
 
 fun both(a: String?, b: String?): String {
-  return run {
+  return kotlin.run {
     val s2 = Pair(a, b)
     when {
       (s2.first is Any) && (s2.second is Any) -> {
@@ -43,7 +43,7 @@ fun both(a: String?, b: String?): String {
 }
 
 fun positive(x: Long?): Boolean {
-  run if3@{
+  kotlin.run if3@{
     val s4 = x
     if (s4 is Any) {
       val n = s4

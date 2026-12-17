@@ -34,7 +34,7 @@ fun Vec2__addAssign(a: InOut<Vec2>, b: Vec2) {
 fun moved(): Double {
   var p = Vec2(1.0, 2.0)
   val q = Vec2__sub(Vec2__add(p, Vec2__mul(Vec2(3.0, 4.0), 2.0)), Vec2__neg(p))
-  run { val inOut1 = InOut(p); Vec2__addAssign(inOut1, q); p = inOut1.value }
+  kotlin.run { val inOut1 = InOut(p); Vec2__addAssign(inOut1, q); p = inOut1.value }
   return p.x + p.y
 }
 

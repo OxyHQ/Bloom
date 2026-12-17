@@ -26,6 +26,6 @@ enum class Size {
 }
 
 fun cmp(a: Version, b: Version): Boolean {
-  return run { val l1 = a; val r1 = b; Version__lt(l1, r1) } && run { val l2 = a; val r2 = b; !(Version__lt(r2, l2)) } && listOf(b, a).sortedWith({ x, y -> if (Version__lt(x, y)) -1 else if (Version__lt(y, x)) 1 else 0 }).firstOrNull() == a && Size.small < Size.large
+  return kotlin.run { val l1 = a; val r1 = b; Version__lt(l1, r1) } && kotlin.run { val l2 = a; val r2 = b; !(Version__lt(r2, l2)) } && listOf(b, a).sortedWith({ x, y -> if (Version__lt(x, y)) -1 else if (Version__lt(y, x)) 1 else 0 }).firstOrNull() == a && Size.small < Size.large
 }
 

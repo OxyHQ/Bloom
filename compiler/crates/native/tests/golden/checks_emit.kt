@@ -46,7 +46,7 @@ val Budget__windowMs = 60000.0
 
 fun scoped(): Long {
   var total = 0L
-  run {
+  kotlin.run {
     val x = 2L
     total = x
   }

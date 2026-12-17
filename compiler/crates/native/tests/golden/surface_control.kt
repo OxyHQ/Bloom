@@ -31,7 +31,7 @@ fun describe(load: Load): String {
       val message = s1.message
       "failed: ${message}"
     }
-    is Load.Ready if (run { val count = s1.count; count == 0L }) -> {
+    is Load.Ready if (kotlin.run { val count = s1.count; count == 0L }) -> {
       val count = s1.count
       "empty"
     }
@@ -43,7 +43,7 @@ fun describe(load: Load): String {
 }
 
 fun first(names: List<String>): String {
-  val name: String = names.firstOrNull() ?: run {
+  val name: String = names.firstOrNull() ?: kotlin.run {
     return "nobody"
   }
   return name

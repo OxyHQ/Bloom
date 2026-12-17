@@ -33,7 +33,7 @@ fn a_deep_link_opens_the_route_its_path_names() {
     let kt: String = files.iter().map(|f| f.text.clone()).collect();
     for want in [
         "override val routeTable: RouteTable? get() = Companion",
-        "run {\n        if (segments.size == 1 && segments[0] == \"home\") {\n          return Home\n",
+        "kotlin.run {\n        if (segments.size == 1 && segments[0] == \"home\") {\n          return Home\n",
         "if (segments.size == 2 && segments[0] == \"post\") {\n          val v0 = segments[1]\n          if (v0 != null) return Post(v0)\n",
         "val v0 = segments[1].toLongOrNull()\n          if (v0 != null) return Page(v0)",
         "entries.firstOrNull { it.routeSegments == segments }",

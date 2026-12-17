@@ -226,7 +226,7 @@ fun quantizeWu(pixels: List<Long>, maxColors: Long): List<Long> {
   var next = 0L
   var i = 1L
   while (i < maxColors) {
-    run {
+    kotlin.run {
       val pair = wuCut(cubes[next], m)
       if (pair != null) {
         val a = pair.first

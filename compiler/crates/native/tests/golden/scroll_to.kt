@@ -23,7 +23,7 @@ fun Thread(messages: List<Message>, opening: String?, modifier: Modifier = Modif
     Text(row.item.text)
   }, defaultScrollAnchor = ScrollAnchor.bottom, modifier = modifier)
   BloomTask({ messages.count }) { bloomCatching {
-    run if1@{
+    kotlin.run if1@{
       val opening = opening
       if (opening != null) {
         if (!placed) {

@@ -31,7 +31,7 @@ var Ids__names: List<String> = listOf<String>()
 fun Ids__make(name: String): Long {
   val id = Ids__next
   Ids__next = Math.addExact(Ids__next, 1L)
-  run { val inPlace1 = Ids__names.toMutableList(); inPlace1.bloomAppend(name); Ids__names = inPlace1 }
+  kotlin.run { val inPlace1 = Ids__names.toMutableList(); inPlace1.bloomAppend(name); Ids__names = inPlace1 }
   return id
 }
 

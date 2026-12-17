@@ -43,7 +43,7 @@ sealed interface Entry : Identifiable {
   }
     }
   fun message(): Message? {
-    run if2@{
+    kotlin.run if2@{
       val s3 = this
       if (s3 is Entry.Message_) {
         val m = s3._0

@@ -26,7 +26,7 @@ fun makeDraft(id: String, tags: List<String>, counts: Map<String, Long>): Draft 
 fun retitled(draft: Draft, title: String): Draft {
   var copy = draft
   copy = copy.copy(title = title)
-  run { val inPlace1 = copy.tags.toMutableList(); inPlace1.bloomAppend(title); copy = copy.copy(tags = inPlace1) }
+  kotlin.run { val inPlace1 = copy.tags.toMutableList(); inPlace1.bloomAppend(title); copy = copy.copy(tags = inPlace1) }
   copy = copy.copy(counts = copy.counts + (title to 1L))
   copy = copy.copy(mentions = copy.tags.filter({ it.startsWith("@") }))
   return copy

@@ -11,8 +11,8 @@ import so.oxy.bloom.std.*
 
 fun dot(size: String, tab: String): String {
   val SIZES = Record_small_medium_large_a06ead(small = "8", medium = "10", large = "12")
-  val title = run { val rec1 = Record_rate_notes_655e4c(rate = "Rate", notes = "Notes"); when (tab) { "rate" -> rec1.rate; "notes" -> rec1.notes; else -> error("no field " + tab) } }
-  return "${run { val rec2 = SIZES; when (size) { "small" -> rec2.small; "medium" -> rec2.medium; "large" -> rec2.large; else -> error("no field " + size) } }} ${title}"
+  val title = kotlin.run { val rec1 = Record_rate_notes_655e4c(rate = "Rate", notes = "Notes"); when (tab) { "rate" -> rec1.rate; "notes" -> rec1.notes; else -> kotlin.error("no field " + tab) } }
+  return "${kotlin.run { val rec2 = SIZES; when (size) { "small" -> rec2.small; "medium" -> rec2.medium; "large" -> rec2.large; else -> kotlin.error("no field " + size) } }} ${title}"
 }
 
 

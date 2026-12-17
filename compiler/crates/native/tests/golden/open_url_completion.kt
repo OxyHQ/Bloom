@@ -14,7 +14,7 @@ fun LinkButton(target: String, modifier: Modifier = Modifier) {
   val openURL = BloomOpenURL<URL>(Environment.openUri) { it.absoluteString }
   var failed by remember { mutableStateOf(false) }
   Button((if (failed) "Could not open" else "Open"), modifier = modifier, onPress = { 
-    run {
+    kotlin.run {
       val url = URL__init_string(target)
       if (url != null) {
         openURL(url, { accepted -> 
@@ -29,7 +29,7 @@ fun LinkButton(target: String, modifier: Modifier = Modifier) {
 fun PlainLink(target: String, modifier: Modifier = Modifier) {
   val openURL = BloomOpenURL<URL>(Environment.openUri) { it.absoluteString }
   Button("Open", modifier = modifier, onPress = { 
-    run {
+    kotlin.run {
       val url = URL__init_string(target)
       if (url != null) {
         openURL(url)
@@ -41,7 +41,7 @@ fun PlainLink(target: String, modifier: Modifier = Modifier) {
 @Composable @androidx.compose.ui.UiComposable
 inline fun OpensURL(noinline open: (URL) -> Unit, target: String, modifier: Modifier = Modifier) {
   Button("Open", modifier = modifier, onPress = { 
-    run {
+    kotlin.run {
       val url = URL__init_string(target)
       if (url != null) {
         open(url)

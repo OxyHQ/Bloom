@@ -13,13 +13,13 @@ import so.oxy.bloom.std.*
 inline fun Header(noinline followButton: (@Composable () -> Unit)? = null, noinline presence: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text("name")
-    run {
+    kotlin.run {
       val b = followButton
       if (b != null) {
         b()
       }
     }
-    run {
+    kotlin.run {
       val dot = presence
       if (dot != null) {
         androidx.compose.foundation.layout.Box(modifier = Modifier.bloomPadding(Edge.all, Space.xs)) {

@@ -18,7 +18,7 @@ sealed interface Load {
 
 fun describe(load: Load, all: List<Load>): Long {
   var total = 0L
-  run if1@{
+  kotlin.run if1@{
     val s2 = load
     if (s2 is Load.Ready) {
       val n = s2._0
@@ -27,7 +27,7 @@ fun describe(load: Load, all: List<Load>): Long {
       }
     }
   }
-  run if3@{
+  kotlin.run if3@{
     val s4 = load
     if (s4 is Load.Failed) {
       val message = s4.message
@@ -46,7 +46,7 @@ fun describe(load: Load, all: List<Load>): Long {
     total = Math.addExact(total, 1L)
   }
   val s7 = load
-  if (!(s7 == Load.Loading)) run {
+  if (!(s7 == Load.Loading)) kotlin.run {
     return total
   }
   return -1L

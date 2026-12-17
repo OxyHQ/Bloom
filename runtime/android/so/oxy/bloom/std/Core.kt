@@ -160,7 +160,7 @@ fun String.paddingEnd(to: Long, with: String = " "): String {
 val String.capitalized: String
   get() {
     val all = graphemes(this)
-    val first: String = all.firstOrNull() ?: run {
+    val first: String = all.firstOrNull() ?: kotlin.run {
       return this
     }
     return first.uppercase() + all.dropFirst(1L).joined("")
@@ -189,7 +189,7 @@ fun <Element> List<Element>.lastIndex(where: (Element) -> Boolean): Long? {
 }
 fun <Element> List<Element>.last(where: (Element) -> Boolean): Element? {
   val predicate = where
-  val i: Long = this.lastIndex(where = predicate) ?: run {
+  val i: Long = this.lastIndex(where = predicate) ?: kotlin.run {
     return null
   }
   return this[i]
@@ -208,14 +208,14 @@ fun <Element> List<Element>.sorted(by: (Element, Element) -> Boolean): List<Elem
 }
 fun <Element> List<Element>.min(by: (Element, Element) -> Boolean): Element? {
   val before = by
-  val first: Element = this.firstOrNull() ?: run {
+  val first: Element = this.firstOrNull() ?: kotlin.run {
     return null
   }
   return this.fold(first, { best, x -> (if (before(x, best)) x else best) })
 }
 fun <Element> List<Element>.max(by: (Element, Element) -> Boolean): Element? {
   val before = by
-  val first: Element = this.firstOrNull() ?: run {
+  val first: Element = this.firstOrNull() ?: kotlin.run {
     return null
   }
   return this.fold(first, { best, x -> (if (before(best, x)) x else best) })
@@ -338,20 +338,20 @@ val <Wrapped> Wrapped?.isNone: Boolean
     return this == null
   }
 fun <Wrapped, U> Wrapped?.Optional_flatMap(transform: (Wrapped) -> U?): U? {
-  val value: Wrapped = this ?: run {
+  val value: Wrapped = this ?: kotlin.run {
     return null
   }
   return transform(value)
 }
 fun <Wrapped> Wrapped?.Optional_orThrow(error: Throwable): Wrapped {
-  val value: Wrapped = this ?: run {
+  val value: Wrapped = this ?: kotlin.run {
     throw error
   }
   return value
 }
 
 fun <Success, Failure> BloomResult<Success, Failure>.get(): Success {
-  run {
+  kotlin.run {
     val value = this.ok()
     if (value != null) {
       return value

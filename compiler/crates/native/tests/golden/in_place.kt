@@ -105,11 +105,11 @@ data class Bag(
 
 fun nested(b: Bag): Pair<Bag, Bag> {
   var c = b
-  run { val inPlace1 = c.items.toMutableList(); inPlace1.bloomAppend(4L); c = c.copy(items = inPlace1) }
-  run { val inPlace2 = c.items.toMutableList(); inPlace2.bloomSort(); c = c.copy(items = inPlace2) }
-  val first = run { val inPlace3 = c.items.toMutableList(); val r3 = inPlace3.bloomRemoveFirst(); c = c.copy(items = inPlace3); r3 }
+  kotlin.run { val inPlace1 = c.items.toMutableList(); inPlace1.bloomAppend(4L); c = c.copy(items = inPlace1) }
+  kotlin.run { val inPlace2 = c.items.toMutableList(); inPlace2.bloomSort(); c = c.copy(items = inPlace2) }
+  val first = kotlin.run { val inPlace3 = c.items.toMutableList(); val r3 = inPlace3.bloomRemoveFirst(); c = c.copy(items = inPlace3); r3 }
   var bags: MutableList<Bag> = mutableListOf(b, c)
-  run { val inPlace4 = bags[1L].items.toMutableList(); inPlace4.bloomAppend(first); bags[1L] = bags[1L].copy(items = inPlace4) }
+  kotlin.run { val inPlace4 = bags[1L].items.toMutableList(); inPlace4.bloomAppend(first); bags[1L] = bags[1L].copy(items = inPlace4) }
   return Pair(c, bags[1L])
 }
 
@@ -120,9 +120,9 @@ fun Basket(modifier: Modifier = Modifier) {
   Button({
     Text("Add")
   }, onPress = { 
-    run { val inPlace6 = items.toMutableList(); inPlace6.bloomAppend(items.count); items = inPlace6 }
-    run { val inPlace7 = items.toMutableList(); inPlace7.bloomSwapAt(0L, 1L); items = inPlace7 }
-    run { val inPlace8 = counts.toMutableMap(); inPlace8.bloomRemoveAll(); counts = inPlace8 }
+    kotlin.run { val inPlace6 = items.toMutableList(); inPlace6.bloomAppend(items.count); items = inPlace6 }
+    kotlin.run { val inPlace7 = items.toMutableList(); inPlace7.bloomSwapAt(0L, 1L); items = inPlace7 }
+    kotlin.run { val inPlace8 = counts.toMutableMap(); inPlace8.bloomRemoveAll(); counts = inPlace8 }
 }, modifier = modifier)
 }
 
@@ -167,18 +167,18 @@ fun echo(xs: InOut<MutableList<Long>>): List<Long> {
 
 fun inouts(): Tuple6<List<Long>, Long, Long, Long, List<Long>, List<Long>> {
   var xs: MutableList<Long> = mutableListOf(1L, 2L, 3L)
-  run { val inOut9 = InOut(xs); fill(inOut9, 7L); xs = inOut9.value }
-  val last = run { val inOut10 = InOut(xs); val res11 = takeLast(inOut10); xs = inOut10.value; res11 }
+  kotlin.run { val inOut9 = InOut(xs); fill(inOut9, 7L); xs = inOut9.value }
+  val last = kotlin.run { val inOut10 = InOut(xs); val res11 = takeLast(inOut10); xs = inOut10.value; res11 }
   var n = 1L
-  run { val inOut12 = InOut(n); bump(inOut12); n = inOut12.value }
-  run { val inOut13 = InOut(n); bump(inOut13); n = inOut13.value }
+  kotlin.run { val inOut12 = InOut(n); bump(inOut12); n = inOut12.value }
+  kotlin.run { val inOut13 = InOut(n); bump(inOut13); n = inOut13.value }
   var a = 1L
   var b = 2L
-  run { val inOut14 = InOut(a); val inOut15 = InOut(b); swapped(inOut14, inOut15); a = inOut14.value; b = inOut15.value }
+  kotlin.run { val inOut14 = InOut(a); val inOut15 = InOut(b); swapped(inOut14, inOut15); a = inOut14.value; b = inOut15.value }
   var bag = Bag(listOf(5L))
-  run { val inOut16 = InOut(bag.items.toMutableList()); fill(inOut16, 9L); bag = bag.copy(items = inOut16.value) }
+  kotlin.run { val inOut16 = InOut(bag.items.toMutableList()); fill(inOut16, 9L); bag = bag.copy(items = inOut16.value) }
   var ys: MutableList<Long> = mutableListOf(4L)
-  val echoed = run { val inOut17 = InOut(ys); val res18 = echo(inOut17); ys = inOut17.value; res18 }
+  val echoed = kotlin.run { val inOut17 = InOut(ys); val res18 = echo(inOut17); ys = inOut17.value; res18 }
   ys.bloomAppend(1L)
   return Tuple6(xs.toList(), last, n, Math.addExact(Math.multiplyExact(a, 10L), b), bag.items, echoed + ys)
 }

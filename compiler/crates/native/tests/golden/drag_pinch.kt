@@ -20,7 +20,7 @@ fun Gestures(onIntent: (String) -> Unit, onHeart: (Double, Double) -> Unit, modi
     Text("card", modifier = Modifier.bloomDrag(axis = "horizontal", onChange = { d -> 
     offset = d.first
 }, onEnded = { d -> 
-    (if (kotlin.math.abs(d.third) > 800.0) onIntent("dismiss") else run {
+    (if (kotlin.math.abs(d.third) > 800.0) onIntent("dismiss") else kotlin.run {
     offset = 0.0
 })
 }))

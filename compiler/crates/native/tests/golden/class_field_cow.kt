@@ -20,7 +20,7 @@ class Palette(seen: List<String>) {
   }
 
   fun tone(key: String): Long {
-    run {
+    kotlin.run {
       val known = cache[key]
       if (known != null) {
         return known
@@ -28,13 +28,13 @@ class Palette(seen: List<String>) {
     }
     val value = Math.multiplyExact(key.count, 7L)
     cache = cache + (key to value)
-    run { val inPlace1 = order.toMutableList(); inPlace1.bloomAppend(key); order = inPlace1 }
+    kotlin.run { val inPlace1 = order.toMutableList(); inPlace1.bloomAppend(key); order = inPlace1 }
     if (order.count > 4L) {
-      val oldest = run { val inPlace2 = order.toMutableList(); val r2 = inPlace2.bloomRemoveFirst(); order = inPlace2; r2 }
-      run { val inPlace3 = cache.toMutableMap(); val r3 = inPlace3.bloomRemoveValue(oldest); cache = inPlace3; r3 }
+      val oldest = kotlin.run { val inPlace2 = order.toMutableList(); val r2 = inPlace2.bloomRemoveFirst(); order = inPlace2; r2 }
+      kotlin.run { val inPlace3 = cache.toMutableMap(); val r3 = inPlace3.bloomRemoveValue(oldest); cache = inPlace3; r3 }
     }
     this.seen = this.seen + listOf(key)
-    run { val inPlace4 = log.toMutableList(); inPlace4.bloomAppend(key); log = inPlace4 }
+    kotlin.run { val inPlace4 = log.toMutableList(); inPlace4.bloomAppend(key); log = inPlace4 }
     return value
   }
   fun keys(): List<String> {

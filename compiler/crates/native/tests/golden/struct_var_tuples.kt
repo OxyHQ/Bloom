@@ -25,7 +25,7 @@ fun makePlace(id: String, at: Pair<Double, Double>, route: List<Pair<Double, Dou
 fun moved(place: Place, to: Pair<Double, Double>): Place {
   var copy = place
   copy = copy.copy(coordinates = to)
-  run { val inPlace1 = copy.route.toMutableList(); inPlace1.bloomAppend(Pair(to.first, to.second)); copy = copy.copy(route = inPlace1) }
+  kotlin.run { val inPlace1 = copy.route.toMutableList(); inPlace1.bloomAppend(Pair(to.first, to.second)); copy = copy.copy(route = inPlace1) }
   copy = copy.copy(bounds = Tuple4(0.0, 0.0, to.first, to.second))
   return copy
 }

@@ -37,7 +37,7 @@ fun halves(n: Long): Long {
     turns = Math.addExact(turns, 1L)
     x = x / 2L
   } while ((when (val s1 = x) {
-    is Any? if (run { val k = s1; k > 1L }) -> {
+    is Any? if (kotlin.run { val k = s1; k > 1L }) -> {
       val k = s1
       true
     }

@@ -20,7 +20,7 @@ fun label(a: Long?): String? {
 fun total(values: List<Long>?): Long {
   var sum = 0L
   val xs = values
-  val ys: List<Long> = xs ?: run {
+  val ys: List<Long> = xs ?: kotlin.run {
     return -1L
   }
   if (xs == null) {

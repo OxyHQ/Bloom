@@ -20,29 +20,29 @@ fun lookup(id: String): User? {
 }
 
 fun greet(user: User?, id: String): String {
-  return run if1@{
+  return kotlin.run if1@{
     val user = user
     if (user != null) {
       val name = user.name
       if (name != null) {
         if (user.age > 2L) {
-          return@if1 run {
+          return@if1 kotlin.run {
     return name
 }
         }
       }
     }
-  run if2@{
+  kotlin.run if2@{
     val found = lookup(id)
     if (found != null) {
       val name = found.name
       if (name != null) {
-        return@if2 run {
+        return@if2 kotlin.run {
     return "found " + name
 }
       }
     }
-  run {
+  kotlin.run {
     return "nobody"
 }
 }
@@ -50,13 +50,13 @@ fun greet(user: User?, id: String): String {
 }
 
 fun first(ids: List<String>): Long {
-  val id: String = ids.firstOrNull() ?: run {
+  val id: String = ids.firstOrNull() ?: kotlin.run {
     return 0L
   }
-  val user: User = lookup(id) ?: run {
+  val user: User = lookup(id) ?: kotlin.run {
     return 0L
   }
-  if (!(user.age > 0L)) run {
+  if (!(user.age > 0L)) kotlin.run {
     return 0L
   }
   return Math.addExact(user.age, id.count)

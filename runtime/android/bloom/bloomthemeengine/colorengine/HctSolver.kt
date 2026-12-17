@@ -105,7 +105,7 @@ val CUBE_CUT_LIMIT = 512L
 private var cubeCuts: Map<Double, CubeCut> = DoubleKeyMap<CubeCut>()
 
 fun cubeCut(y: Double): CubeCut {
-  run {
+  kotlin.run {
     val cached = cubeCuts.get(y)
     if (cached != null) {
       return cached
@@ -124,7 +124,7 @@ fun cubeCut(y: Double): CubeCut {
   val cut = CubeCut(vertices, hues)
   cubeCuts = cubeCuts.setting(y, cut)
   if (cubeCuts.count > CUBE_CUT_LIMIT) {
-    run {
+    kotlin.run {
       val oldest = cubeCuts.keys.toList().firstOrNull()
       if (oldest != null) {
         cubeCuts = cubeCuts.removing(oldest)

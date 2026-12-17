@@ -20,12 +20,12 @@ sealed interface Route : Routable {
     override fun route(segments: List<String>): Any? = route(segments, emptyMap())
 
     override fun route(segments: List<String>, query: Map<String, String>): Any? {
-      run {
+      kotlin.run {
         if (segments.size == 1 && segments[0] == "home") {
           return Home
         }
       }
-      run {
+      kotlin.run {
         if (segments.size == 2 && segments[0] == "post") {
           val v0 = segments[1]
           if (v0 != null) return Post(v0)

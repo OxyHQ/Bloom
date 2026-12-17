@@ -1601,7 +1601,7 @@ impl<'a> Emitter<'a> {
                         pairs.push((f.name.clone(), format!("{tmp}.{}", ident(&f.name))));
                     }
                 }
-                format!("run {{ val {tmp} = {s}; {class}({}) }}", named(&pairs))
+                format!("kotlin.run {{ val {tmp} = {s}; {class}({}) }}", named(&pairs))
             }
             _ => self.unsupported(e.span, "a record literal with more than one spread"),
         }
@@ -1621,7 +1621,7 @@ impl<'a> Emitter<'a> {
         let w = format!("wide{}", self.fresh);
         let fields: Vec<String> =
             d.fields().iter().map(|f| format!("{n} = {w}.{n}", n = ident(&f.name))).collect();
-        format!("run {{ val {w} = {value}; {class}({}) }}", fields.join(", "))
+        format!("kotlin.run {{ val {w} = {value}; {class}({}) }}", fields.join(", "))
     }
 
     /// The value an `init` gives at a `return` (or its end).
@@ -2061,9 +2061,11 @@ impl<'a> Emitter<'a> {
             "removeAt" | "removeFirst" | "removeLast" | "popLast" | "removeValue" | "updateValue" | "remove"
         );
         if gives {
-            format!("run {{ val {m} = {current}.{copy}(); val r{n} = {m}.{member}({args}); {write}; r{n} }}")
+            format!(
+                "kotlin.run {{ val {m} = {current}.{copy}(); val r{n} = {m}.{member}({args}); {write}; r{n} }}"
+            )
         } else {
-            format!("run {{ val {m} = {current}.{copy}(); {m}.{member}({args}); {write} }}")
+            format!("kotlin.run {{ val {m} = {current}.{copy}(); {m}.{member}({args}); {write} }}")
         }
     }
 
@@ -2113,11 +2115,11 @@ impl<'a> Emitter<'a> {
         let pre = pre.join("; ");
         let post = post.join("; ");
         if matches!(self.ty_of(e), None | Some(Ty::Unit)) {
-            format!("run {{ {pre}; {text}; {post} }}")
+            format!("kotlin.run {{ {pre}; {text}; {post} }}")
         } else {
             self.fresh += 1;
             let res = format!("res{}", self.fresh);
-            format!("run {{ {pre}; val {res} = {text}; {post}; {res} }}")
+            format!("kotlin.run {{ {pre}; val {res} = {text}; {post}; {res} }}")
         }
     }
 
@@ -3858,7 +3860,7 @@ impl<'a> Emitter<'a> {
                 })
                 .collect();
             let cond = std::iter::once(size).chain(conds).collect::<Vec<_>>().join(" && ");
-            let _ = writeln!(out, "      run {{\n        if ({cond}) {{");
+            let _ = writeln!(out, "      kotlin.run {{\n        if ({cond}) {{");
             for (i, value) in values.iter().enumerate() {
                 let mut value = value.clone().unwrap_or_default();
                 if let Some(at) = absent[i] {
@@ -5821,7 +5823,7 @@ impl<'a> Emitter<'a> {
                     self.fresh += 1;
                     let r = format!("inOut{}", self.fresh);
                     let back = self.write_back(&a.target, format!("{r}.value"));
-                    format!("{p}run {{ val {r} = InOut({target}); {f}({r}, {value}); {back} }}\n")
+                    format!("{p}kotlin.run {{ val {r} = InOut({target}); {f}({r}, {value}); {back} }}\n")
                 } else {
                     let (place, rebuilt) = self.place(&a.target, format!("{f}({target}, {value})"));
                     format!("{p}{place} = {rebuilt}\n")
@@ -6021,7 +6023,7 @@ impl<'a> Emitter<'a> {
             }
             StmtKind::Guard(g) if matches!(g.cond, Cond::List(_) | Cond::Case(..)) => {
                 let otherwise = self.block(&g.otherwise.stmts, indent + 1, Mode::Unit);
-                let otherwise = format!("run {{\n{otherwise}{p}}}");
+                let otherwise = format!("kotlin.run {{\n{otherwise}{p}}}");
                 self.cond_exits(&g.cond, &otherwise, indent)
             }
             StmtKind::Guard(g) => {
@@ -6047,7 +6049,7 @@ impl<'a> Emitter<'a> {
                                 scope.insert(n.name.clone(), t.clone());
                             }
                             let ty = bound.map(|t| format!(": {t}")).unwrap_or_default();
-                            format!("{p}val {}{ty} = {v} ?: run {{\n{otherwise}{p}}}\n", kw(&n.name))
+                            format!("{p}val {}{ty} = {v} ?: kotlin.run {{\n{otherwise}{p}}}\n", kw(&n.name))
                         }
                         _ => format!("{p}{}\n", self.unsupported(pat.span, "this `guard let` pattern")),
                     },
@@ -6129,7 +6131,7 @@ impl<'a> Emitter<'a> {
             // `do { … }` with no `catch`: a scope of its own (Kotlin's `try` needs a catch).
             StmtKind::Do(d) if d.catches.is_empty() => {
                 let body = self.block(&d.body.stmts, indent + 1, Mode::Unit);
-                format!("{p}run {{\n{body}{p}}}\n")
+                format!("{p}kotlin.run {{\n{body}{p}}}\n")
             }
             StmtKind::Do(d) => {
                 let body = self.block(&d.body.stmts, indent + 1, Mode::Unit);
@@ -6205,7 +6207,7 @@ impl<'a> Emitter<'a> {
             }
             let inner =
                 self.if_branches(format!("{name} != null"), String::new(), i, indent + 1, mode, modifier);
-            return format!("{p}run {{\n{p}  val {name} = {v}\n{inner}{p}}}\n");
+            return format!("{p}kotlin.run {{\n{p}  val {name} = {v}\n{inner}{p}}}\n");
         }
         if matches!(i.cond, Cond::List(_) | Cond::Case(..)) {
             return self.if_chain(i, indent, mode, modifier);
@@ -6229,7 +6231,7 @@ impl<'a> Emitter<'a> {
         } else {
             self.block(&i.then.stmts, inner, mode)
         };
-        let mut out = format!("{p}run {label}@{{\n{open}{then}");
+        let mut out = format!("{p}kotlin.run {label}@{{\n{open}{then}");
         if i.otherwise.is_some() && mode != Mode::Value {
             let _ = writeln!(out, "{}return@{label}", pad(inner));
         }
@@ -6259,7 +6261,7 @@ impl<'a> Emitter<'a> {
         let label = format!("if{}", self.fresh);
         let (open, depth) = self.cond_open(&i.cond, 2);
         let then = self.value_of(&i.then.stmts);
-        let mut out = format!("run {label}@{{\n{open}{}return@{label} {then}\n", pad(2 + depth));
+        let mut out = format!("kotlin.run {label}@{{\n{open}{}return@{label} {then}\n", pad(2 + depth));
         for d in (0..depth).rev() {
             let _ = writeln!(out, "{}}}", pad(2 + d));
         }
@@ -6798,7 +6800,7 @@ impl<'a> Emitter<'a> {
                 Some(g) if binds.is_empty() => format!(" if ({})", self.expr(g)),
                 Some(g) => {
                     let lets: Vec<String> = binds.lines().map(|l| l.trim().to_string()).collect();
-                    format!(" if (run {{ {}; {} }})", lets.join("; "), self.expr(g))
+                    format!(" if (kotlin.run {{ {}; {} }})", lets.join("; "), self.expr(g))
                 }
                 None => String::new(),
             };
@@ -6846,7 +6848,7 @@ impl<'a> Emitter<'a> {
                     if lets.is_empty() {
                         format!("({test}) && ({g})")
                     } else {
-                        format!("({test}) && run {{ {}; {g} }}", lets.join("; "))
+                        format!("({test}) && kotlin.run {{ {}; {g} }}", lets.join("; "))
                     }
                 }
                 None => test,
@@ -6870,11 +6872,11 @@ impl<'a> Emitter<'a> {
         if matches!(mode, Mode::Value) {
             // The `when` is the value: `run { val s = v; when { … } }`.
             return format!(
-                "{p}return run {{\n{}{p}}}\n",
+                "{p}return kotlin.run {{\n{}{p}}}\n",
                 out.lines().map(|l| format!("  {l}\n")).collect::<String>()
             );
         }
-        format!("{p}run {{\n{}{p}}}\n", out.lines().map(|l| format!("  {l}\n")).collect::<String>())
+        format!("{p}kotlin.run {{\n{}{p}}}\n", out.lines().map(|l| format!("  {l}\n")).collect::<String>())
     }
 
     /// The statements of a `switch`'s arm `i`.
@@ -6912,7 +6914,7 @@ impl<'a> Emitter<'a> {
             if declares {
                 let inner = self.arm_body(arms, i + 1, indent + 1, mode, modifier);
                 let p = pad(indent);
-                let _ = write!(text, "{p}run {{\n{inner}{p}}}\n");
+                let _ = write!(text, "{p}kotlin.run {{\n{inner}{p}}}\n");
             } else {
                 text.push_str(&self.arm_body(arms, i + 1, indent, mode, modifier));
             }
@@ -7326,7 +7328,7 @@ impl<'a> Emitter<'a> {
             {
                 let href = call.args.first().map_or_else(|| "\"/\"".to_string(), |a| self.expr(&a.value));
                 format!(
-                    "{p}run {{\n{p}  val bloomRedirectNavigator = Environment.navigator\n{p}  val bloomRedirectTo = {href}\n{p}  LaunchedEffect(Unit) {{ bloomRedirectNavigator.replace(bloomRedirectTo) }}\n{p}}}\n"
+                    "{p}kotlin.run {{\n{p}  val bloomRedirectNavigator = Environment.navigator\n{p}  val bloomRedirectTo = {href}\n{p}  LaunchedEffect(Unit) {{ bloomRedirectNavigator.replace(bloomRedirectTo) }}\n{p}}}\n"
                 )
             }
             // `Slot()`: where a layout draws the route below it; the runtime's `Slot()` composable
@@ -7383,7 +7385,7 @@ impl<'a> Emitter<'a> {
                     let otherwise = self.view_stmt(otherwise, indent + 2, None);
                     let q = pad(indent + 1);
                     format!(
-                        "{p}run {{\n{q}val held = {held}\n{q}if (held != null) held() else {{\n{otherwise}{q}}}\n{p}}}\n"
+                        "{p}kotlin.run {{\n{q}val held = {held}\n{q}if (held != null) held() else {{\n{otherwise}{q}}}\n{p}}}\n"
                     )
                 }
                 None if let ExprKind::Paren(inner) = &e.kind => self.view_stmt(inner, indent, modifier),
@@ -7428,7 +7430,7 @@ impl<'a> Emitter<'a> {
         let placeholder =
             placeholder.map(|c| self.view_block(&c.body, indent + 2, outer)).unwrap_or_default();
         format!(
-            "{p}run {{\n{q}var {name} by remember {{ mutableStateOf(false) }}\n{q}LaunchedEffect(Unit) {{\n{r}bloomTry {{ {wait} }}\n{r}{name} = true\n{q}}}\n{q}if ({name}) {{\n{content}{q}}} else {{\n{placeholder}{q}}}\n{p}}}\n"
+            "{p}kotlin.run {{\n{q}var {name} by remember {{ mutableStateOf(false) }}\n{q}LaunchedEffect(Unit) {{\n{r}bloomTry {{ {wait} }}\n{r}{name} = true\n{q}}}\n{q}if ({name}) {{\n{content}{q}}} else {{\n{placeholder}{q}}}\n{p}}}\n"
         )
     }
 
@@ -15044,7 +15046,7 @@ impl<'a> Emitter<'a> {
                     BinaryOp::Le => format!("!({})", self.lt_text(&order, &r, &l)),
                     _ => format!("!({})", self.lt_text(&order, &l, &r)),
                 };
-                format!("run {{ val {l} = {a}; val {r} = {b}; {test} }}")
+                format!("kotlin.run {{ val {l} = {a}; val {r} = {b}; {test} }}")
             }
             ExprKind::Unary(op, inner) => {
                 // `-x` of an `Int` traps on `Int.min`, as Swift's does (a literal cannot).
@@ -15140,7 +15142,7 @@ impl<'a> Emitter<'a> {
                     .collect();
                 let parts: Vec<String> =
                     parts.iter().zip(&types).map(|(p, t)| format!("{p} as {t}")).collect();
-                format!("run {{ val all = {all}; {ctor}({}) }}", parts.join(", "))
+                format!("kotlin.run {{ val all = {all}; {ctor}({}) }}", parts.join(", "))
             }
             // `await pending` of a platform promise (Concurrency's `Pending<T>`): the runtime's.
             ExprKind::Await(inner)
@@ -15227,7 +15229,7 @@ impl<'a> Emitter<'a> {
                 let r = format!("rec{}", self.fresh);
                 let arms: Vec<String> = fields.iter().map(|f| format!("{f:?} -> {r}.{}", ident(f))).collect();
                 format!(
-                    "run {{ val {r} = {b}; when ({i}) {{ {}; else -> error(\"no field \" + {i}) }} }}",
+                    "kotlin.run {{ val {r} = {b}; when ({i}) {{ {}; else -> kotlin.error(\"no field \" + {i}) }} }}",
                     arms.join("; ")
                 )
             }
@@ -15349,7 +15351,7 @@ impl<'a> Emitter<'a> {
             None => "Unit".into(),
         };
         let name = kw(&n.name);
-        format!("run {{ val {name} = {v}; if ({name} != null) {then} else {otherwise} }}")
+        format!("kotlin.run {{ val {name} = {v}; if ({name} != null) {then} else {otherwise} }}")
     }
 
     fn value_of(&mut self, stmts: &[Stmt]) -> String {
@@ -15357,7 +15359,7 @@ impl<'a> Emitter<'a> {
             [Stmt { kind: StmtKind::Expr(e), .. }] => self.expr(e),
             _ => {
                 let body = self.block(stmts, 2, Mode::Lambda);
-                format!("run {{\n{body}}}")
+                format!("kotlin.run {{\n{body}}}")
             }
         }
     }
@@ -15739,10 +15741,10 @@ impl<'a> Emitter<'a> {
                 args.insert(0, r.clone());
                 let back = self.write_back(object, format!("{r}.value"));
                 return if matches!(self.ty_of(_e), None | Some(Ty::Unit)) {
-                    format!("run {{ val {r} = InOut({current}); {f}({}); {back} }}", args.join(", "))
+                    format!("kotlin.run {{ val {r} = InOut({current}); {f}({}); {back} }}", args.join(", "))
                 } else {
                     format!(
-                        "run {{ val {r} = InOut({current}); val res{n} = {f}({}); {back}; res{n} }}",
+                        "kotlin.run {{ val {r} = InOut({current}); val res{n} = {f}({}); {back}; res{n} }}",
                         args.join(", ")
                     )
                 };

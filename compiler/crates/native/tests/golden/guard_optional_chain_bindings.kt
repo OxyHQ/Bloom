@@ -22,17 +22,17 @@ data class Tree(
 )
 
 fun both(tree: Tree?): String? {
-  val a: String = tree?.left?.name ?: run {
+  val a: String = tree?.left?.name ?: kotlin.run {
     return null
   }
-  val b: String = tree?.right?.name ?: run {
+  val b: String = tree?.right?.name ?: kotlin.run {
     return null
   }
   return "${a}${b}"
 }
 
 fun three(tree: Tree?): Long {
-  run if1@{
+  kotlin.run if1@{
     val n = tree?.left?.count
     if (n != null) {
       if (n > 0L) {
@@ -47,10 +47,10 @@ fun three(tree: Tree?): Long {
 }
 
 fun entries(payload: Tree?, o: Map<String, Leaf>): String? {
-  val first: String = o["a"]?.name ?: run {
+  val first: String = o["a"]?.name ?: kotlin.run {
     return null
   }
-  val second: String = o["b"]?.name ?: run {
+  val second: String = o["b"]?.name ?: kotlin.run {
     return null
   }
   return "${first}${second}"

@@ -15,7 +15,7 @@ data class BadNumber(
 )
 
 fun parsed(s: String): Long {
-  val n: Long = (s).trim().toLongOrNull() ?: run {
+  val n: Long = (s).trim().toLongOrNull() ?: kotlin.run {
     throw BloomError(BadNumber(s))
   }
   return n

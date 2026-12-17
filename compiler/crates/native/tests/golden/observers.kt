@@ -23,13 +23,13 @@ class Counter() {
     get() = countRaw
     set(bloomNew) {
       val newValue = bloomNew
-      run { val inPlace1 = log.toMutableList(); inPlace1.bloomAppend("will ${newValue}"); log = inPlace1 }
+      kotlin.run { val inPlace1 = log.toMutableList(); inPlace1.bloomAppend("will ${newValue}"); log = inPlace1 }
       val previous = countRaw
       countRaw = bloomNew
       if (count > 10L) {
         countRaw = 10L
       }
-      run { val inPlace2 = log.toMutableList(); inPlace2.bloomAppend("did ${previous}"); log = inPlace2 }
+      kotlin.run { val inPlace2 = log.toMutableList(); inPlace2.bloomAppend("did ${previous}"); log = inPlace2 }
     }
   private var itemsRaw: List<Long> = listOf<Long>()
   var items: List<Long>
@@ -37,7 +37,7 @@ class Counter() {
     set(bloomNew) {
       val oldValue = itemsRaw
       itemsRaw = bloomNew
-      run { val inPlace3 = log.toMutableList(); inPlace3.bloomAppend("items ${items.count}"); log = inPlace3 }
+      kotlin.run { val inPlace3 = log.toMutableList(); inPlace3.bloomAppend("items ${items.count}"); log = inPlace3 }
     }
 
   init {
@@ -62,7 +62,7 @@ fun run(): Tuple4<Long, List<String>, Long, Long> {
   val c = Counter()
   c.count = 5L
   c.count = Math.addExact(c.count, 20L)
-  run { val inPlace4 = c.items.toMutableList(); inPlace4.bloomAppend(3L); c.items = inPlace4 }
+  kotlin.run { val inPlace4 = c.items.toMutableList(); inPlace4.bloomAppend(3L); c.items = inPlace4 }
   var g = Gauge()
   g = Gauge_set_level(g, 2L)
   g = Gauge_set_level(g, Math.addExact(g.level, 1L))
