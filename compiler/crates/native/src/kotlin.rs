@@ -14496,12 +14496,10 @@ impl<'a> Emitter<'a> {
             }
         }
         if let Some(c) = call.trailing.as_deref() {
-            // The trailing closure fills the first function-typed parameter past the arguments.
-            self.closure_arity = callee_params.iter().skip(call.args.len()).find_map(|t| fn_arity(Some(t)));
-            let closure = self.closure(c);
-            // Swift's rule: the unlabelled trailing closure fills the first parameter no
-            // argument named (`row { } label: { }` is `row(action: { }, label: { })`).
-            match params {
+            // The parameter the trailing closure fills (Swift's rule below), found before the closure is written: its arity is
+            // that parameter's (`usePagedQuery(key:, initialPage:, nextPage:) { page, signal in … }` fills `_ fetch:`, two
+            // parameters, not the 4 of `nextPage`, the first function-typed one past the arguments).
+            let slot = match params {
                 Some(params) => {
                     let given: Vec<Option<String>> =
                         call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.clone())).collect();
@@ -14549,22 +14547,53 @@ impl<'a> Emitter<'a> {
                     });
                     // A default before a parameter still to fill (`init(a:enabled: = true, _ f:)` called
                     // `S(a: 1) { … }`): the closure is that later one's, the default left out.
-                    let slot = slot.map(|i| {
+                    slot.map(|i| {
                         let later =
                             (i + 1..params.len()).find(|&j| !params[j].has_default && !named_by(&params[j]));
                         match later {
                             Some(j) if params[i].has_default => j,
                             _ => i,
                         }
-                    });
-                    match slot {
-                        Some(i) if named || i != out.len() => {
-                            let name = params[i].label.clone().unwrap_or(params[i].name.clone());
-                            out.push(format!("{} = {closure}", kw(&name)));
-                        }
-                        _ => out.push(closure),
-                    }
+                    })
                 }
+                None => None,
+            };
+            // A callee only the checker knows (the standard library's `usePagedQuery`, not this program's): the first
+            // function-typed parameter no argument fills, by its label or, unlabelled, by position.
+            let by_type = match self.ty_of(&call.callee) {
+                Some(Ty::Fn(f)) => {
+                    let labels: Vec<&str> =
+                        call.args.iter().filter_map(|a| a.label.as_ref().map(|l| l.name.as_str())).collect();
+                    let positional = call.args.iter().filter(|a| a.label.is_none()).count();
+                    let mut unlabelled = 0;
+                    f.params
+                        .iter()
+                        .find(|p| {
+                            if p.labelled {
+                                !p.name.as_deref().is_some_and(|n| labels.contains(&n))
+                            } else {
+                                unlabelled += 1;
+                                unlabelled > positional
+                            }
+                        } && matches!(p.ty, Ty::Fn(_)))
+                        .and_then(|p| fn_arity(Some(&p.ty)))
+                }
+                _ => None,
+            };
+            // Else the first function-typed parameter past the arguments.
+            self.closure_arity = slot
+                .and_then(|i| fn_arity(callee_params.get(i)))
+                .or(by_type)
+                .or_else(|| callee_params.iter().skip(call.args.len()).find_map(|t| fn_arity(Some(t))));
+            let closure = self.closure(c);
+            match params {
+                Some(params) => match slot {
+                    Some(i) if named || i != out.len() => {
+                        let name = params[i].label.clone().unwrap_or(params[i].name.clone());
+                        out.push(format!("{} = {closure}", kw(&name)));
+                    }
+                    _ => out.push(closure),
+                },
                 None => out.push(closure),
             }
         }
