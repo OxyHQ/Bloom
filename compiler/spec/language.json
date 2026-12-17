@@ -1207,8 +1207,6 @@
     "playButtonSize": ["sm", "md", "lg"],
     "playButtonStyle": ["accent", "inverse", "plain"],
     "playbackTimes": ["inline", "below"],
-    "agentThinkingStyle": ["wave", "spin", "stars", "infinity"],
-    "agentThinkingTone": ["subtle", "default", "primary", "accent"],
     "chatBackgroundStyle": ["plain", "pattern", "gradient", "image"],
     "chatDateHeaderStyle": ["floating", "inline"],
     "chatInfoPanelStyle": ["pane", "screen"],
@@ -2498,7 +2496,6 @@
     "railLabels": ["railLabels"],
     "railSelection": ["railSelection"],
     "modesPresentation": ["modesPresentation"],
-    "textVariant": ["typeRamp"],
     "blend": ["blend"],
     "bloomOnly": ["value?"],
     "round": ["value?"],
@@ -5151,17 +5148,6 @@
       "style": "playbackTimes"
     },
     "agentLimitsCard": { "constructors": ["AgentLimitsCard"], "modifiers": ["expanded"] },
-    "agentThinking": {
-      "constructors": ["AgentThinking"],
-      "modifiers": ["style", "tint", "presented"],
-      "style": "agentThinkingStyle",
-      "tint": "agentThinkingTone"
-    },
-    "agentProgress": { "constructors": ["AgentProgress"], "modifiers": ["minimized"] },
-    "agentProgressLoadingText": {
-      "constructors": ["AgentProgressLoadingText"],
-      "modifiers": ["lines", "textVariant"]
-    },
     "agentLogRow": { "constructors": ["AgentLogRow"], "modifiers": [] },
     "agentLogShimmerText": { "constructors": ["AgentLogShimmerText"], "modifiers": [] },
     "agentLogToolCall": { "constructors": ["AgentLogToolCall"], "modifiers": ["expanded"] },
@@ -6093,9 +6079,6 @@
     "PlayButton": ["boolean", "value?"],
     "PlaybackProgress": ["number", "number", "value?"],
     "AgentLimitsCard": ["value?"],
-    "AgentThinking": ["view?", "value?"],
-    "AgentProgress": ["value?"],
-    "AgentProgressLoadingText": ["string"],
     "AgentLogRow": ["view", "value"],
     "AgentLogShimmerText": ["string"],
     "AgentLogToolCall": ["string", "value", "value?"],

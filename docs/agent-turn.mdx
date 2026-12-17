@@ -1,0 +1,92 @@
+---
+title: AgentTurn
+description: BloomUI's agent turn — the plan's card that ticks its steps off with their rings (AgentProgress), the working label's shimmer (AgentProgressLoadingText) and the line that says what the agent is doing right now (AgentThinking) — on the web, Android and iOS from one source.
+order: 99
+---
+
+# AgentTurn
+
+`AgentTurn` (`ui/Sources/AgentTurn`, `import AgentTurn`) draws an agent's turn while it works: the plan as a checklist that ticks
+itself off, and the action in flight in words. It is ordinary Bloom on Bloom's bases (`Card`, `MeterRing`, `Icon`, `Text`,
+`Collapsible`), so the DOM, Compose and SwiftUI draw the same source. It replaces the language's `AgentProgress`,
+`AgentProgressLoadingText` and `AgentThinking` nodes, which no renderer drew. Every number is the original kit's.
+
+```swift
+import AgentTurn
+
+// A run's card: its plan, advanced as the agent reports its steps, and what it is doing now.
+AgentProgress(steps: plan.items.map { $0.text }, completedCount: plan.completed)
+if let action = run.currentAction {
+  AgentThinking(label: "\(toolLabel(action.toolName)) · \(action.content)")
+}
+
+// While a turn is busy and its reply has no word yet.
+AgentThinking(label: String(localized: "chat.thinking"), showTimer: false)
+
+// Once it is done, how long it thought, the reasoning folded under it.
+AgentThinking(thinking: false, durationMs: turn.thoughtMs, reasoningText: turn.reasoning)
+```
+
+## AgentProgress
+
+`AgentProgress(steps:completedCount:stepDuration:completionDelay:onFinished:paused:minimized:defaultMinimized:onMinimizedChange:labels:testID:)`,
+every parameter optional.
+
+| Parameter | What it is |
+| --- | --- |
+| `steps: [String]` | The plan's steps, in order. None: a demo workflow ("Read project files"…). A step's index is its identity, so a plan may repeat a line. |
+| `completedCount: Int?` | How many steps are done, as the agent reports them. `none`: the card advances them itself, one every `stepDuration`. |
+| `stepDuration: Double` | The time each step takes, in milliseconds (3000): the rings' estimate, and the card's own pace without `completedCount`. A step that lands early jumps the rings ahead; one that runs long holds the plan's ring at the next step. |
+| `completionDelay: Double`, `onFinished: (() -> Void)?` | `onFinished` runs `completionDelay` milliseconds (1000) after the last step completes. |
+| `paused: Bool` | Freezes the clock: no step advances and `onFinished` waits. |
+| `minimized: Bool?`, `defaultMinimized: Bool`, `onMinimizedChange: ((Bool) -> Void)?` | The minimized state, held by the caller (`minimized`) or by the card (starting at `defaultMinimized`); told on each change. |
+| `labels: AgentProgressLabels` | The card's words, each one given winning over the locale's: `stepsLeft: ((Int) -> String)?` ("3 steps left"), `allCompleted` ("All steps completed"), `minimize` ("Minimize steps"), `expand` ("Expand steps"). |
+| `testID: String` | `agent-progress` by default; its parts add `-expanded`, `-minimized`, `-minimize`, `-ring` and `-step-<i>`. |
+
+The card is 341 wide (never wider than its room), corner 16, a thin outline and no shadow; open it is 45 + 38 a step tall
+(`agentProgressExpandedHeight(n)`), minimized 44.
+
+- **The header**: the plan's ring (16), "N steps left" in the secondary text (body, medium), and the minimize control (a rounded square
+  with a bar along its foot). The ring leaves once every step is done and the header says "All steps completed".
+- **A step**, 32 tall and 6 apart, 9 under the header: waiting, a dashed circle; running, its own ring (13) filling over its estimate, its
+  label shimmering, the row a pill outlined in the input's line with its sides at 9 and 13 instead of 4; done, a filled circle with a
+  check, the label struck through.
+- **Minimized**: one bar, the whole of it the press that opens the card again: the ring, the header's words, and the running step after an
+  arrow; the pointer over it shows the expand glyph.
+
+The steps start once the card has opened and its first row revealed (1.1 s). The card fades in as it comes down 12, its rows reveal 160 ms
+apart (35 when it reopens), the header's words roll in, a done step's check turns in; nothing moves under reduced motion. The card is a
+polite live region, so a screen reader hears the steps left change.
+
+## AgentProgressLoadingText
+
+`AgentProgressLoadingText(text:lines:)`: a working label in the secondary text with the primary text's highlight crossing it, one sweep
+every 3.4 s; body, medium, one line (`lines: 0` wraps). The highlight is the label drawn again over itself, each glyph in the highlight's
+ink at the gradient's strength at its centre, re-sampled every 50 ms: one ink over the other at a share of its opacity is the mix of the
+two, so every platform draws the gradient's colours without clipping a gradient to glyphs. The copy is hidden from assistive technology;
+under reduced motion the label rests in its own ink.
+
+## AgentThinking
+
+`AgentThinking(label:variant:tone:shimmer:showTimer:thinking:durationMs:reasoningText:reasoning:onOpenChange:)`, every parameter optional.
+
+| Parameter | What it is |
+| --- | --- |
+| `label: String?` | The status in words ("Searching the docs"). "Thinking" by default; once done "Thought for 12 s", "Thought for 1 min 5 s", "Thought for a moment" under half a second, or "Reasoning" with no duration. |
+| `variant: AgentThinkingVariant` | `.wave` (default) and `.spin`: a 3×3 grid of dots 4 across and 2 apart, a comet crossing it diagonally or orbiting it (an 80 ms ticker; each dot eases over 220 ms, never under 0.12). `.stars`: five sparkles in a 21 box twinkling on a stagger (1.4 s each). |
+| `tone: AgentThinkingTone?` | The indicator's and the label's ink: `.subtle` (the tertiary text), `.standard` (the secondary text), `.primary`, `.accent` (the accent's text). The stars are `subtle` by default, the dots `standard`. |
+| `shimmer: Bool` | A highlight crossing the label while it works: one sweep every 2.6 s, from the tone at 55 % to the tone. |
+| `showTimer: Bool?` | The seconds since it appeared (`12.3s`, caption 1, monospaced digits, the tertiary text). On by default, off with reasoning (a button's name would change every tenth). |
+| `thinking: Bool` | Still at work. `false` is the finished line: no indicator, shimmer or timer. |
+| `durationMs: Double?` | How long it reasoned, for the finished line. |
+| `reasoningText: String?`, `reasoning: (() -> View)?` | The model's reasoning, as text (the secondary text, body 2) or views of the caller's. Either turns the row into a disclosure: a button with a chevron, the reasoning folded under it behind a rule, open while it thinks and shut once it is done, unless the person opened or shut it first (that settles it for the run). |
+| `onOpenChange: ((Bool) -> Void)?` | Told when the reasoning opens or shuts, by the person or by `thinking` changing. |
+
+The row is a polite live region (its words are said as they change). Under reduced motion the dots rest on their first frame, the stars at
+0.7, and the label drops its shimmer.
+
+## What it computes
+
+The pure functions behind the views are public, for an app's own tests and for a parity check: `agentStepState`, `agentPlanShare`,
+`agentStepShare`, `agentProgressStatus`, `agentRowRevealDelay`, `shimmerStrength`, `agentThinkingDots`, `agentThinkingText` and
+`agentThinkingElapsed`.

@@ -10,8 +10,6 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("activityFeedGrouping", &[("day", "day"), ("none", "none")]),
     ("admonitionStyle", &[("info", "info"), ("tip", "tip"), ("warning", "warning"), ("error", "error"), ("apology", "apology")]),
     ("agentMood", &[("neutral", "neutral"), ("sad", "sad")]),
-    ("agentThinkingStyle", &[("wave", "wave"), ("spin", "spin"), ("stars", "stars"), ("infinity", "infinity")]),
-    ("agentThinkingTone", &[("subtle", "subtle"), ("default", "default"), ("primary", "primary"), ("accent", "accent")]),
     ("aiChatLineTone", &[("primary", "primary"), ("secondary", "secondary")]),
     ("alertDefault", &[("confirm", "confirm"), ("cancel", "cancel")]),
     ("alignment", &[("start", "start"), ("center", "center"), ("end", "end"), ("stretch", "stretch"), ("baseline", "baseline"), ("top", "start"), ("leading", "start"), ("bottom", "end"), ("trailing", "end"), ("firstTextBaseline", "baseline")]),

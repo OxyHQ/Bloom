@@ -1,0 +1,141 @@
+// The shimmer of a working label: the label in its resting ink with a soft highlight travelling across it, one sweep a period.
+//
+// The highlight is the same text drawn over the label, each glyph in the highlight's ink at the strength the gradient has at that
+// glyph's centre, re-sampled every 50 ms: drawing one ink over the other at a share of its opacity is the mix of the two, so it is the
+// gradient's colour on every platform, with no clipping of a gradient to the glyphs. Glyph centres assume even advance widths (the
+// highlight is wide enough that the approximation does not show). The copy is hidden from assistive technology, and under reduced
+// motion it is not drawn: the label rests in its own ink.
+
+/// A glyph of the highlight and its strength, in tenths.
+struct ShimmerGlyph {
+  let glyph: String
+  let tenths: Int
+}
+
+/// Each glyph with its highlight's strength, to the nearest tenth.
+func shimmerGlyphs(_ glyphs: [Character], _ strengths: [Double]) -> [ShimmerGlyph] {
+  var out: [ShimmerGlyph] = []
+  for (index, glyph) in glyphs.enumerated() {
+    out.append(ShimmerGlyph(glyph: String(glyph), tenths: shimmerTenths(strengths[index])))
+  }
+  return out
+}
+
+/// The label is body, medium (the face of every label that shimmers).
+struct ShimmerLabel: View {
+  let text: String
+  /// The label's ink at rest.
+  let base: Color
+  /// The highlight's ink at its centre.
+  let highlight: ShimmerInk
+  /// One sweep, in milliseconds.
+  let period: Double
+  /// The highlight's reach to each side, in label widths.
+  let ramp: Double
+  var lines: Int = 1
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var started: Double = Date.now.millisecondsSince1970
+  @State private var phase: Double = 0.0
+
+  func run() async {
+    while true {
+      do { try await sleep(for: .milliseconds(Int(TICK_MS))) } catch { return }
+      let since = Date.now.millisecondsSince1970 - started
+      phase = (since - floor(since / period) * period) / period
+    }
+  }
+
+  var body: some View {
+    // The highlight over each glyph, re-sampled as the phase moves.
+    let glyphs = text.characters
+    let runs = shimmerGlyphs(glyphs, shimmerStrengths(glyphs.count, phase: phase, ramp: ramp))
+    // The highlight's ink at each tenth of its strength.
+    let inks: [Color] = highlight == .foreground ? [
+      .transparent,
+      "foreground/10",
+      "foreground/20",
+      "foreground/30",
+      "foreground/40",
+      "foreground/half",
+      "foreground/60",
+      "foreground/70",
+      "foreground/80",
+      "foreground/90",
+      .foreground,
+    ] : highlight == .textTertiary ? [
+      .transparent,
+      "textTertiary/10",
+      "textTertiary/20",
+      "textTertiary/30",
+      "textTertiary/40",
+      "textTertiary/half",
+      "textTertiary/60",
+      "textTertiary/70",
+      "textTertiary/80",
+      "textTertiary/90",
+      .textTertiary,
+    ] : highlight == .primaryText ? [
+      .transparent,
+      "primaryText/10",
+      "primaryText/20",
+      "primaryText/30",
+      "primaryText/40",
+      "primaryText/half",
+      "primaryText/60",
+      "primaryText/70",
+      "primaryText/80",
+      "primaryText/90",
+      .primaryText,
+    ] : [
+      .transparent,
+      "muted/10",
+      "muted/20",
+      "muted/30",
+      "muted/40",
+      "muted/half",
+      "muted/60",
+      "muted/70",
+      "muted/80",
+      "muted/90",
+      .muted,
+    ]
+    ZStack {
+      Text(text).font(.body).weight(.medium).foreground(base).lines(lines)
+      if !reduceMotion {
+        Text(..runs.map { run in Text(run.glyph).foreground(inks[run.tenths]) })
+        .font(.body)
+        .weight(.medium)
+        .lines(lines)
+        .accessibilityHidden(true)
+      }
+    }
+    .task(id: reduceMotion) { if !reduceMotion { await run() } }
+  }
+}
+
+/// A working step's label: the secondary text with the primary text's highlight crossing it, one sweep every 3.4 s, still under
+/// reduced motion. Body, medium; one line (`lines: 0` lets it wrap).
+public struct AgentProgressLoadingText: View {
+  public let text: String
+  public var lines: Int = 1
+
+  public var body: some View {
+    ShimmerLabel(
+      text: text,
+      base: .muted,
+      highlight: .foreground,
+      period: AGENT_PROGRESS_SHIMMER_MS,
+      ramp: PROGRESS_SHIMMER_RAMP,
+      lines: lines,
+    )
+    .label(text)
+  }
+}
+
+/// The ink a shimmer's highlight is drawn in: one of the text roles a label takes.
+public enum ShimmerInk: Equatable {
+  case foreground
+  case muted
+  case textTertiary
+  case primaryText
+}
