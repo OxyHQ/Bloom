@@ -9,11 +9,33 @@
 // on Android) and does nothing elsewhere. `Haptics.isEnabled` (true by default) is the app's switch: an app with a preference for
 // vibration sets it, and every call does nothing while it is false. A view's `.haptics(false)` turns off the runtime's own
 // vibrations below it (a long press, a material press); a call here is the program's, and only `isEnabled` holds it.
+//
+// The person's choice, kept across launches, is `HapticsPreference.shared` (a settings screen's Haptics row):
+//
+//     struct HapticsRow: View {
+//       private let haptics = HapticsPreference.shared   // observed: the row is drawn again when it changes
+//       var body: some View {
+//         GroupedSectionItem("Haptics").trailing(Toggle(Binding(get: haptics.enabled, set: { on in haptics.setEnabled(on) })))
+//       }
+//     }
+//
+// It is kept in a `KeyValueStore` (`bloom.haptics`) as `Appearance` keeps the appearance, and `isEnabled` starts from it, so an
+// app that never names the preference still starts with the person's choice (every store is synchronous: no first press against
+// it). `Haptics.setEnabled` stays the moment's switch and keeps nothing. `Haptics.isAvailable` says whether the platform vibrates
+// for the program at all (Android and iOS, not the web), for the row to be greyed where it cannot.
 
 extern module "./haptic-feedback" {
   /// Plays one of the platform's short effects: "selection", "light", "medium" or "heavy".
   private func hapticPlay(_ effect: String)
+  /// Whether this platform vibrates for the program: true on Android and iOS, false on the web and in a test.
+  private func hapticsHardware() -> Bool
 }
+
+/// Where the person's choice is kept.
+let hapticsStore = KeyValueStore(name: "bloom.haptics")
+
+/// The choice kept in `store`, none when nothing is.
+func keptHapticsChoice(_ store: KeyValueStore) -> Bool? { store.bool("enabled") }
 
 /// How firm an `impact` is.
 public enum HapticImpact {
@@ -24,8 +46,13 @@ public enum HapticImpact {
 
 /// The vibration motor's short effects.
 public struct Haptics {
-  /// The app's switch for every call here (its own vibration preference): false makes each a no-op. Set it with `setEnabled`.
-  public static var isEnabled: Bool = true
+  /// The app's switch for every call here (its own vibration preference): false makes each a no-op. Set it with `setEnabled`. It
+  /// starts from the person's kept choice (`HapticsPreference`), true when there is none.
+  public static var isEnabled: Bool = keptHapticsChoice(hapticsStore) ?? true
+
+  /// Whether presses can vibrate on this platform: true on Android and iOS, false on the web (a browser's `navigator.vibrate` is
+  /// no setting a person keeps) and in a test. A settings screen's Haptics row is greyed where it is false.
+  public static var isAvailable: Bool { hapticsHardware() }
 
   /// Turns every call here on or off (the app's vibration preference, read at launch and when the person changes it).
   public static func setEnabled(_ on: Bool) { Haptics.isEnabled = on }
@@ -46,5 +73,37 @@ public struct Haptics {
     case .heavy:
       hapticPlay("heavy")
     }
+  }
+}
+
+/// Whether presses vibrate, as the person chose it, kept across launches: a settings screen's Haptics row reads `enabled` and
+/// writes `setEnabled`, which keeps the choice and sets `Haptics.isEnabled` with it.
+@Observable
+public final class HapticsPreference {
+  /// The app's one preference, read from what the person chose last time.
+  public static let shared: HapticsPreference = HapticsPreference(store: hapticsStore)
+
+  private let store: KeyValueStore
+
+  /// The person's choice; true until they make one.
+  public private(set) var enabled: Bool = true
+
+  public init(store: KeyValueStore) {
+    self.store = store
+    enabled = keptHapticsChoice(store) ?? true
+  }
+
+  /// Chooses whether presses vibrate, keeps it, and applies it at once (`Haptics.isEnabled`).
+  public func setEnabled(_ on: Bool) {
+    enabled = on
+    store.setBool(on, for: "enabled")
+    Haptics.setEnabled(on)
+  }
+
+  /// Forgets the choice: presses vibrate again.
+  public func reset() {
+    enabled = true
+    store.remove("enabled")
+    Haptics.setEnabled(true)
   }
 }

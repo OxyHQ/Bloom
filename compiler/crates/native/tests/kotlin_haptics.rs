@@ -115,3 +115,38 @@ fn no_press_records_bounds_nothing_reads() {
         assert!(!text.contains("PressAnchor"), "{file}");
     }
 }
+
+/// The person's kept choice (`HapticsPreference`, `Haptics.isAvailable`) compiles into an Android app that names it: the standard
+/// library's `Haptics` module with its store (`Storage`), and the platform's answer from the runtime's externs.
+#[test]
+fn the_kept_haptics_preference_compiles_for_android() {
+    let root = std::env::temp_dir().join(format!("bloom-native-haptics-preference-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for (path, text) in [
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Quiet\",\n  platforms: [.android(26)],\n  targets: [.module(\"Quiet\")]\n)\n",
+        ),
+        (
+            "Sources/Quiet/Row.bloom",
+            "public struct Row: View {\n  private let haptics = HapticsPreference.shared\n  public var body: some View {\n    Toggle(Binding(get: haptics.enabled, set: { on in haptics.setEnabled(on) })).disabled(!Haptics.isAvailable)\n  }\n}\n",
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("package");
+        std::fs::write(path, text).expect("source");
+    }
+    let program = bloom_native::load_with_std(&root, &["Haptics"])
+        .unwrap_or_else(|p| panic!("{:?}", p.iter().map(|p| &p.message).collect::<Vec<_>>()));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("class HapticsPreference"), "{text}");
+    assert!(text.contains("\"bloom.haptics\""), "{text}");
+    assert!(text.contains("hapticsHardware()"), "{text}");
+    let externs = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../runtime/android/so/oxy/bloom/std/HapticsExterns.kt");
+    let externs = std::fs::read_to_string(externs).expect("externs");
+    assert!(externs.contains("internal fun hapticsHardware(): Boolean = true"), "{externs}");
+}
