@@ -688,20 +688,20 @@
     "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
   },
   "ErrorBoundary.fallback": {
-    "missing": ["android"],
-    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8): BloomUI ErrorBoundary takes it as `{ self }`"
   },
   "ErrorBoundary.message": {
-    "missing": ["android"],
-    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8): BloomUI ErrorBoundary takes it as `{ self }`"
   },
   "ErrorBoundary.onError": {
-    "missing": ["android"],
-    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8): BloomUI ErrorBoundary takes it as `{ self }`"
   },
   "ErrorBoundary.retryLabel": {
-    "missing": ["android"],
-    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8): BloomUI ErrorBoundary takes it as `{ self }`"
   },
   "FAB.collapsed": {
     "missing": ["android", "web"],
@@ -1055,10 +1055,6 @@
     "missing": ["android", "ios", "web"],
     "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
   },
-  "ListItem.checkable": {
-    "missing": ["web"],
-    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
-  },
   "ListItem.contextMenu": {
     "missing": ["android", "ios", "web"],
     "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
@@ -1078,10 +1074,6 @@
   "ListItem.rowActions": {
     "missing": ["android", "ios", "web"],
     "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
-  },
-  "ListItem.selectionLabel": {
-    "missing": ["web"],
-    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
   },
   "ListItem.swipeActions": {
     "missing": ["android", "ios", "web"],
@@ -1914,5 +1906,9 @@
   "RadioGroup.tint": {
     "missing": ["android", "ios"],
     "owner": "modifier-coverage (Bloom agent): RadioGroup (#2229) takes .tint and neither native runtime reads it"
+  },
+  "*.mouseDrags": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): .mouseDrags (#2271) writes nothing on Android and is `{ self }` on iOS"
   }
 }
