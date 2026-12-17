@@ -1,7 +1,11 @@
-// Markdown as blocks and spans (the CommonMark a chat's text uses), with no UI in it: `Markdown`
-// draws these, and a JVM program checks them (`tests/jvm/markdown`). A text still arriving
+// Markdown as blocks and spans (the CommonMark a chat's text uses, with GFM's tables), with no UI in it:
+// `Markdown` draws these, and a JVM program checks them (`tests/jvm/markdown`). A text still arriving
 // (`streaming`) closes what it left open as it will close: a code fence to the end of the text, a
-// `**` to the end of its line.
+// `**` to the end of its line, a table's last row as far as it got. The tables are read as the DOM's
+// parser reads them (`runtime/web/src/markdown-parser/parse-blocks.ts`): a header row with a `|`, a
+// delimiter row of as many cells (`---`, `:--`, `--:`, `:-:` for the column's alignment), then rows
+// until a blank line or another block; a row with fewer cells is filled with empty ones, one with
+// more is cut, and `\|` is a pipe inside a cell.
 package so.oxy.bloom.ui
 
 sealed interface MdInline {
@@ -21,15 +25,59 @@ sealed interface MdBlock {
   data class Items(val ordered: Boolean, val start: Int, val items: List<List<MdBlock>>) : MdBlock
   data class Quote(val blocks: List<MdBlock>) : MdBlock
   data object Rule : MdBlock
+  /** A GFM table: each column's alignment (null: the line's start), its header's cells and its rows' cells, each cell's spans. */
+  data class Table(val align: List<MdAlign?>, val header: List<List<MdInline>>, val rows: List<List<List<MdInline>>>) : MdBlock
 }
+
+/** A table column's alignment, from its delimiter cell (`:--`, `--:`, `:-:`). */
+enum class MdAlign { left, center, right }
 
 private val fence = Regex("^ {0,3}(`{3,}|~{3,})\\s*([^`\\s]*)[^`]*$")
 private val heading = Regex("^ {0,3}(#{1,6})(?:\\s+(.*?))?(?:\\s+#+)?\\s*$")
 private val rule = Regex("^ {0,3}([-*_])(?:\\s*\\1){2,}\\s*$")
 private val marker = Regex("^( {0,3})([-*+]|\\d{1,9}[.)])(\\s+)(.*)$")
+private val tableDelimiter = Regex("^ {0,3}\\|?[ \\t]*:?-+:?[ \\t]*(?:\\|[ \\t]*:?-+:?[ \\t]*)*\\|?[ \\t]*$")
 
 private fun startsBlock(line: String): Boolean =
   fence.matches(line) || heading.matches(line) || rule.matches(line) || line.trimStart().startsWith(">") || marker.matches(line)
+
+/** A row's cells: split on the pipes that are not escaped (`\\|` is a pipe in the cell), trimmed, a leading and a trailing pipe a border. */
+private fun splitRow(line: String): List<String> {
+  val cells = mutableListOf<String>()
+  val cell = StringBuilder()
+  var i = 0
+  while (i < line.length) {
+    when {
+      line[i] == '\\' && line.getOrNull(i + 1) == '|' -> { cell.append('|'); i += 2 }
+      line[i] == '|' -> { cells.add(cell.toString()); cell.clear(); i++ }
+      else -> { cell.append(line[i]); i++ }
+    }
+  }
+  cells.add(cell.toString())
+  val trimmed = cells.map { it.trim() }.toMutableList()
+  val edge = line.trim()
+  if (edge.startsWith("|")) trimmed.removeAt(0)
+  if (edge.endsWith("|") && !edge.endsWith("\\|") && trimmed.isNotEmpty()) trimmed.removeAt(trimmed.lastIndex)
+  return trimmed
+}
+
+/** Whether a table starts at [i]: a header with a pipe over a delimiter row of as many cells. */
+private fun tableStarts(lines: List<String>, i: Int): Boolean {
+  val header = lines.getOrNull(i) ?: return false
+  val delimiter = lines.getOrNull(i + 1) ?: return false
+  return header.contains('|') && tableDelimiter.matches(delimiter) && splitRow(header).size == splitRow(delimiter).size
+}
+
+private fun alignOf(cell: String): MdAlign? {
+  val left = cell.startsWith(':')
+  val right = cell.endsWith(':')
+  return when {
+    left && right -> MdAlign.center
+    right -> MdAlign.right
+    left -> MdAlign.left
+    else -> null
+  }
+}
 
 fun parseMarkdown(source: String, streaming: Boolean = false): List<MdBlock> =
   blocks(source.replace("\r\n", "\n").split("\n"), streaming)
@@ -55,6 +103,26 @@ private fun blocks(lines: List<String>, streaming: Boolean): List<MdBlock> {
       continue
     }
     if (rule.matches(line)) { out.add(MdBlock.Rule); i++; continue }
+    if (tableStarts(lines, i)) {
+      val header = splitRow(line)
+      val align = splitRow(lines[i + 1]).map(::alignOf)
+      val rows = mutableListOf<List<String>>()
+      i += 2
+      while (i < lines.size && lines[i].isNotBlank() && !startsBlock(lines[i]) && !tableStarts(lines, i)) {
+        val cells = splitRow(lines[i])
+        rows.add(header.indices.map { cells.getOrElse(it) { "" } })
+        i++
+      }
+      // Only the last row of a text still arriving is unfinished.
+      out.add(
+        MdBlock.Table(
+          align,
+          header.map { inlines(it, false) },
+          rows.mapIndexed { index, cells -> cells.map { inlines(it, streaming && index == rows.lastIndex && i == lines.size) } },
+        ),
+      )
+      continue
+    }
     if (line.trimStart().startsWith(">")) {
       val quoted = mutableListOf<String>()
       while (i < lines.size && lines[i].trimStart().startsWith(">")) {
@@ -98,7 +166,7 @@ private fun blocks(lines: List<String>, streaming: Boolean): List<MdBlock> {
       continue
     }
     val paragraph = mutableListOf<String>()
-    while (i < lines.size && lines[i].isNotBlank() && (paragraph.isEmpty() || !startsBlock(lines[i]))) { paragraph.add(lines[i]); i++ }
+    while (i < lines.size && lines[i].isNotBlank() && (paragraph.isEmpty() || !(startsBlock(lines[i]) || tableStarts(lines, i)))) { paragraph.add(lines[i]); i++ }
     out.add(MdBlock.Paragraph(inlines(paragraph.joinToString("\n") { it.trim() }, streaming, paragraph)))
   }
   return out
