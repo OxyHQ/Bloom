@@ -46,6 +46,7 @@ public struct SidebarRailItem: View {
         .frame(width: RAIL_INDICATOR_WIDTH, height: RAIL_INDICATOR_HEIGHT)
         .background(selected && pill ? .primary : .transparent)
         .corner(.full)
+        .clipped(false)
         .when(.hovered) { v in v.background(selected && pill ? .primary : .popover) }
       if !glyphOnly {
         Text(item.label)
@@ -66,9 +67,9 @@ public struct SidebarRailItem: View {
     VStack(alignment: .leading, spacing: .none) {
       // With an address the destination is a link (`SidebarNavItem.href`), as in the docked panel.
       if let href = item.href {
-        row.label(item.label).accessibilityState(selected: selected).link(href)
+        row.label(sidebarItemName(item)).accessibilityState(selected: selected).link(href)
       } else {
-        row.role(.button).label(item.label).accessibilityState(selected: selected)
+        row.role(.button).label(sidebarItemName(item)).accessibilityState(selected: selected)
       }
     }
     .frame(width: .full)

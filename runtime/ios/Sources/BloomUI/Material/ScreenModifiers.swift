@@ -192,15 +192,15 @@ private struct DeviceInsetPadding: ViewModifier {
 
 extension View {
   /// `.ring(.primary, .thick)`: an outline round the view, `space` outside its edge (a focus ring), following a rounded box.
-  public func bloomRing(_ color: BloomColor, _ width: Tokens.BorderWidth = .hairline, _ space: Tokens.Space? = nil) -> some View {
-    modifier(RingPaint(color: color, width: width.value ?? 1, space: space?.value ?? 2))
+  public func bloomRing(_ color: BloomColor, _ width: Tokens.BorderWidth = .hairline, _ space: Tokens.Space? = nil, corners: [BloomCornerLayer] = []) -> some View {
+    modifier(RingPaint(color: color, width: width.value ?? 1, space: space?.value ?? 2, radius: corners.map(\.points).max() ?? 12))
   }
 
   /// `.glyphBadge(badge, selected)`: a tab's mark (a dot or a count) at the glyph's top end, where a tab's sits (`GlyphBadgePlacement`), with a
   /// ring of the page round it; `selected`: the glyph sits on the accent's fill, so the mark takes the colour on that fill and a ring of it.
   public func bloomGlyphBadge(_ badge: TabBadge?, _ selected: Bool = false) -> some View {
     bloomBadgeMark(badge, ring: selected ? BloomColor(.primary) : BloomColor(.background),
-      fill: selected ? BloomColor(.onPrimary) : nil, ink: selected ? BloomColor(.primary) : nil)
+      fill: selected ? BloomColor(.onPrimary) : nil, ink: selected ? BloomColor(.primary) : nil, besideLabel: true)
   }
 }
 
@@ -208,10 +208,11 @@ private struct RingPaint: ViewModifier {
   let color: BloomColor
   let width: Double
   let space: Double
+  let radius: Double
   @Environment(\.bloomPalette) private var palette
   func body(content: Content) -> some View {
     content.overlay {
-      RoundedRectangle(cornerRadius: 12, style: .continuous)
+      RoundedRectangle(cornerRadius: CGFloat(radius), style: .continuous)
         .inset(by: -space - width / 2)
         .stroke(palette.color(color), lineWidth: width)
         .allowsHitTesting(false)

@@ -5,7 +5,7 @@ package so.oxy.bloom.ui
  * (`nodes.css`' `.bl-glyph-badge`) and SwiftUI's (`GlyphBadgePlacement`) numbers: scripts/badge-placement-conformance.sh.
  *
  * One rule on every host: the mark's leading round is centred on the glyph's top end, [BADGE_ANCHOR] of the glyph in from its corner (0.86 of
- * the glyph's half out from its centre), and a number's pill grows from there toward the end, away from the glyph. The mark hangs past the
+ * the glyph's half out from its centre), and a tab's number grows toward the end. A standalone glyph keeps that end fixed to clear its label. The mark hangs past the
  * glyph's box, so nothing between the glyph and the item it marks may clip: the item's own room (a tab's, a row's) holds it.
  */
 
@@ -23,6 +23,9 @@ const val BADGE_ANCHOR = 0.07f
 class BadgeFrame(val left: Float, val top: Float, val width: Float, val height: Float) {
   val right: Float get() = left + width
   val bottom: Float get() = top + height
+
+  /** A row has its label beside the glyph. Keep the outer edge of the single digit even when the count grows. */
+  fun besideLabel(): BadgeFrame = BadgeFrame(left + height - width, top, width, height)
 }
 
 /** What a count's pill says: its number, `99+` past 99; none for a dot. */

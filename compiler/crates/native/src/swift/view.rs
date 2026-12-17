@@ -608,7 +608,7 @@ impl Emitter<'_> {
         if self.holds_view(chain.base) {
             let mut out = format!("AnyView({})", self.expr(chain.base));
             for (name, call, span) in &chain.mods {
-                out.push_str(&self.modifier(name, call, *span, indent, false));
+                out.push_str(&self.modifier(name, call, *span, indent, false, None));
             }
             return out;
         }
@@ -643,7 +643,7 @@ impl Emitter<'_> {
                 {
                     continue;
                 }
-                out.push_str(&self.modifier(name, call, *span, indent, false));
+                out.push_str(&self.modifier(name, call, *span, indent, false, None));
             }
             return out;
         }
@@ -737,11 +737,21 @@ impl Emitter<'_> {
         // Several `.corner`s on one view (`.corner(.xl).corner(.xs, .topTrailing)`): one shape set corner by corner, a later side over an
         // earlier one (`bloomCorners`), where two clips would cut each corner by the larger radius.
         let corner_count = mods.iter().filter(|(name, _, _)| name.name == "corner").count();
+        // SwiftUI cannot undo a clip applied to an inner view. When the final explicit choice
+        // is to let content overflow, round the fill and the press layer, leaving the label free.
+        let overflow = corner_count > 0
+            && !ctor.as_deref().is_some_and(|c| nodes::is_own(c, "clipped"))
+            && mods
+                .iter()
+                .rfind(|(name, _, _)| matches!(name.name.as_str(), "corner" | "clipped"))
+                .is_some_and(|(name, call, _)| {
+                    name.name == "clipped"
+                        && matches!(call.args.as_slice(), [arg] if matches!(arg.value.kind, ExprKind::Bool(false)))
+                });
         let mut corner_layers: Vec<String> = Vec::new();
-        let mut corner_at: Option<usize> = None;
-        for (name, call, span) in &mods {
-            if corner_count > 1 && name.name == "corner" {
-                let text = self.modifier(name, call, *span, indent, false);
+        if corner_count > 1 || overflow {
+            for (name, call, span) in mods.iter().filter(|(name, _, _)| name.name == "corner") {
+                let text = self.modifier(name, call, *span, indent, false, None);
                 let args = text
                     .trim()
                     .strip_prefix(".bloomCorner(")
@@ -749,9 +759,19 @@ impl Emitter<'_> {
                     .unwrap_or("0")
                     .to_string();
                 corner_layers.push(format!("BloomCornerLayer({args})"));
-                if corner_at.is_none() {
-                    corner_at = Some(rest.len());
-                    rest.push(String::new());
+            }
+        }
+        let fill_corners = overflow.then(|| corner_layers.join(", "));
+        let mut wrote_corners = false;
+        for (name, call, span) in &mods {
+            if overflow && name.name == "clipped" {
+                continue;
+            }
+            if !corner_layers.is_empty() && name.name == "corner" {
+                if !wrote_corners {
+                    let method = if overflow { "bloomUnclippedCorners" } else { "bloomCorners" };
+                    rest.push(format!("\n{}.{method}([{}])", pad(indent), corner_layers.join(", ")));
+                    wrote_corners = true;
                 }
                 continue;
             }
@@ -775,7 +795,7 @@ impl Emitter<'_> {
                 own.push(format!("\n{}.focused({})", pad(indent), self.expr(&arg.value)));
                 continue;
             }
-            let text = self.modifier(name, call, *span, indent, is_own);
+            let text = self.modifier(name, call, *span, indent, is_own, fill_corners.as_deref());
             if is_own {
                 own.push(text);
             } else {
@@ -784,9 +804,6 @@ impl Emitter<'_> {
                     colour_at = Some(rest.len());
                 }
             }
-        }
-        if let Some(at) = corner_at {
-            rest[at] = format!("\n{}.bloomCorners([{}])", pad(indent), corner_layers.join(", "));
         }
         if let Some(at) = colour_at {
             // Swift reads labelled arguments in the order the function declares them.
@@ -1041,7 +1058,15 @@ impl Emitter<'_> {
         }
     }
 
-    fn modifier(&mut self, name: &Ident, call: &Call, span: Span, indent: usize, own: bool) -> String {
+    fn modifier(
+        &mut self,
+        name: &Ident,
+        call: &Call,
+        span: Span,
+        indent: usize,
+        own: bool,
+        fill_corners: Option<&str>,
+    ) -> String {
         // The document's head is the web's (`.documentTitle`, `.documentMeta`, `.documentLink`, `.documentLanguage`, `.documentStructuredData`):
         // SwiftUI has no document, so they draw nothing.
         if !own
@@ -1075,7 +1100,7 @@ impl Emitter<'_> {
             return format!("\n{}.environment({path}, {value})", pad(indent));
         }
         if name.name == "when" && !own {
-            return self.when_modifier(call, span, indent);
+            return self.when_modifier(call, span, indent, fill_corners);
         }
         // `.toastHost()`: the view hosts the toasts while it is on screen, BloomUI's `bloomHostsToasts()` (the app root's own stack is
         // `bloomToastHost()`, which the app's entry draws).
@@ -1186,7 +1211,7 @@ impl Emitter<'_> {
             }
             return format!("\n{}.labels({})", pad(indent), fields.join(", "));
         }
-        let args: Vec<String> = call
+        let mut args: Vec<String> = call
             .args
             .iter()
             .enumerate()
@@ -1234,6 +1259,14 @@ impl Emitter<'_> {
                 }
             })
             .collect();
+        // Pass the same outline into a conditional fill or focus ring (`.when`), too.
+        if let Some(corners) = fill_corners
+            && !own
+            && call.trailing.is_none()
+            && (name.name == "ring" || (name.name == "background" && args.len() == 1))
+        {
+            args.push(format!("corners: [{corners}]"));
+        }
         // A Bloom frame can set fixed and flexible dimensions together. SwiftUI has
         // separate overloads for these. Keep the full-width layout value on the outer view.
         if name.name == "frame" {
@@ -1362,7 +1395,13 @@ impl Emitter<'_> {
         })
     }
 
-    fn when_modifier(&mut self, call: &Call, span: Span, indent: usize) -> String {
+    fn when_modifier(
+        &mut self,
+        call: &Call,
+        span: Span,
+        indent: usize,
+        fill_corners: Option<&str>,
+    ) -> String {
         let Some(first) = call.args.first() else {
             return self.unsupported(span, "a `.when` without its condition");
         };
@@ -1417,7 +1456,7 @@ impl Emitter<'_> {
         mods.reverse();
         let mut chain = String::new();
         for (m, c, s) in mods {
-            chain.push_str(&self.modifier(m, c, s, indent + 1, false));
+            chain.push_str(&self.modifier(m, c, s, indent + 1, false, fill_corners));
         }
         format!("\n{}.bloomWhen({condition}) {{ {p} in {p}{chain} }}", pad(indent))
     }

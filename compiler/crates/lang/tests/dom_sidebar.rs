@@ -85,3 +85,14 @@ fn a_destination_asks_for_the_interaction_states_and_the_logo_takes_none() {
     assert!(!logo.code.contains("m$interactionStates("), "{}", logo.code);
     assert!(!logo.code.contains("m$hoverHighlight("), "{}", logo.code);
 }
+
+/// The rounded surface is smaller than the badge's reach. The glyph must keep its own cell and
+/// overflow the corner in both a panel row and the compact rail's indicator.
+#[test]
+fn sidebar_badges_are_outside_the_surface_clip() {
+    for file in ["SidebarItem.bloom", "SidebarRail.bloom"] {
+        let out = compiled(file);
+        assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+        assert!(out.code.contains("m$clipped(m$corner("), "{file}: {}", out.code);
+    }
+}

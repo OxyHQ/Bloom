@@ -1057,7 +1057,7 @@ private fun badgeTextWidth(badge: TabBadge): Float? {
  * description names it.
  */
 @Composable @androidx.compose.ui.UiComposable
-internal fun Modifier.destinationMark(badge: TabBadge?, ring: Color? = null, ringWidth: Dp = ChromeMetrics.bareBadgeRing, fill: Color? = null, text: Color? = null): Modifier {
+internal fun Modifier.destinationMark(badge: TabBadge?, ring: Color? = null, ringWidth: Dp = ChromeMetrics.bareBadgeRing, fill: Color? = null, text: Color? = null, besideLabel: Boolean = false): Modifier {
   if (badge == null) return this
   val tone = fill ?: badge.tone.color()
   val label = badgeLabel(badge.count)
@@ -1066,7 +1066,7 @@ internal fun Modifier.destinationMark(badge: TabBadge?, ring: Color? = null, rin
   val numberStyle = badgeNumberStyle(text ?: Colors.onPrimary)
   return drawWithContent {
     drawContent()
-    val frame = badgeFrame(size.width / density, textWidth)
+    val frame = badgeFrame(size.width / density, textWidth).let { if (besideLabel) it.besideLabel() else it }
     val w = frame.width.dp.toPx()
     val h = frame.height.dp.toPx()
     val left = if (layoutDirection == LayoutDirection.Rtl) size.width - frame.right.dp.toPx() else frame.left.dp.toPx()
@@ -1091,6 +1091,7 @@ internal fun Modifier.destinationMark(badge: TabBadge?, ring: Color? = null, rin
 fun Modifier.bloomGlyphBadge(badge: TabBadge?, selected: Boolean = false): Modifier = if (badge == null) this else composed {
   destinationMark(
     badge,
+    besideLabel = true,
     ring = if (selected) Colors.primary else Colors.background,
     fill = if (selected) Colors.onPrimary else null,
     text = if (selected) Colors.primary else null,

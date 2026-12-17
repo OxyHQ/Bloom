@@ -323,6 +323,12 @@ extension View {
       topTrailingRadius: tr ? r : 0, style: .circular))
   }
 
+  /// `.corner(…).clipped(false)`: the border and glass still follow the corner. The fill and press draw
+  /// their own rounded shapes so content such as a destination badge can extend beyond them.
+  public func bloomUnclippedCorners(_ layers: [BloomCornerLayer]) -> some View {
+    environment(\.bloomCornerRadius, layers.map(\.points).max() ?? 0)
+  }
+
   /// A view's several `.corner`s as one shape, set corner by corner, a later side over an earlier one (`.corner(.xl).corner(.xs, .topTrailing)`:
   /// a chat's bubble in a run, round outside and tight where it meets its neighbours).
   public func bloomCorners(_ layers: [BloomCornerLayer]) -> some View {
@@ -413,6 +419,15 @@ extension View {
   /// `.background(.card)`: a colour role behind the view.
   public func bloomBackground(_ color: BloomColor) -> some View {
     modifier(RoleBackground(color: color))
+  }
+
+  /// A rounded fill behind a view that draws past its bounds.
+  public func bloomBackground(_ color: BloomColor, corners: [BloomCornerLayer]) -> some View {
+    background { SwiftUI.Color.clear.bloomBackground(color).bloomCorners(corners) }
+  }
+
+  @_disfavoredOverload public func bloomBackground(_ role: Tokens.ColorRole, corners: [BloomCornerLayer]) -> some View {
+    bloomBackground(BloomColor(stringLiteral: role.rawValue), corners: corners)
   }
 
   /// `.onPress { … }` on a view that is not a control: a plain press (no haptic). With `.interactionStates(true)` (a row) it lights the

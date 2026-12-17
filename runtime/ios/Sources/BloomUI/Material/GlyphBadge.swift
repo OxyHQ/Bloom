@@ -1,6 +1,6 @@
 // A destination's mark on its glyph (a tab's badge, `.glyphBadge`): where it sits and how it is drawn, one rule on every host (Android's
 // `badgeFrame` in `BadgePlacement.kt`, the DOM's `.bl-glyph-badge`). Its leading round is centred on the glyph's top end, `anchor` of the glyph
-// in from its corner (0.86 of the glyph's half out from its centre), and a number's pill grows from there toward the end, away from the glyph.
+// in from its corner (0.86 of the glyph's half out from its centre), and a tab's number grows from there toward the end. In a row the outer edge stays fixed.
 // It hangs past the glyph's box into the room of what holds it (a tab, a row), which clips nothing of it.
 #if canImport(SwiftUI)
 import SwiftUI
@@ -84,15 +84,17 @@ extension View {
   /// offset), so a right-to-left layout mirrors it; none draws nothing and leaves the glyph as it is.
   public func bloomBadgeMark(
     _ badge: TabBadge?, glyph: Double = GlyphBadgePlacement.glyph, ring: BloomColor = BloomColor(.background),
-    fill: BloomColor? = nil, ink: BloomColor? = nil
+    fill: BloomColor? = nil, ink: BloomColor? = nil, besideLabel: Bool = false
   ) -> some View {
     overlay(alignment: .topTrailing) {
       if let badge {
         let frame = GlyphBadgePlacement.frame(glyph: glyph, textWidth: GlyphBadgePlacement.label(badge.count) == nil ? nil : 0)
         GlyphBadgeMark(badge: badge, ring: ring, fill: fill, ink: ink)
-          // Its leading edge `glyph - minX` before the glyph's trailing one, its top `minY` from the glyph's: the frame's place, whatever
-          // the pill's width (it grows toward the end).
-          .alignmentGuide(.trailing) { d in d[.leading] + CGFloat(glyph) - frame.minX }
+          // The frame is a dot or a single digit. Fix its outer edge beside a label and its inner edge on a tab.
+          .alignmentGuide(.trailing) { d in
+            if besideLabel { return d[.trailing] + CGFloat(glyph) - frame.maxX }
+            return d[.leading] + CGFloat(glyph) - frame.minX
+          }
           .alignmentGuide(.top) { d in d[.top] - frame.minY }
       }
     }

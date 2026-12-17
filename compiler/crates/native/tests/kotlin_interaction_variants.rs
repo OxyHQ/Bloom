@@ -49,6 +49,30 @@ fn a_state_variant_holds_while_the_view_is_in_it() {
     assert!(text.contains(".then(if (bloomViewState.focused) Modifier.bloomRing("), "{text}");
 }
 
+/// A sidebar row lets its badge hang past the pill. Its fill, focus ring and press still use the pill.
+#[test]
+fn an_unclipped_row_keeps_its_paint_and_interaction_shape() {
+    let text = emit(
+        "unclipped",
+        r#"HStack { Icon(.notification3).glyphBadge(TabBadge.count(7)); Text("Activity") }
+          .background(.transparent)
+          .corner(.full)
+          .clipped(false)
+          .when(.hovered) { v in v.background(.popover) }
+          .when(.focused) { v in v.ring(.primary, .thick) }
+          .onPress { }"#,
+    );
+    assert!(!text.contains(".bloomCorner("), "{text}");
+    assert!(text.contains(".bloomBackground(Colors.transparent, corner = Corner.full)"), "{text}");
+    assert!(text.contains(".bloomBackground(Colors.popover, corner = Corner.full)"), "{text}");
+    assert!(text.contains("stateShape = cornerShape(Corner.full)"), "{text}");
+    assert!(text.contains(".bloomRing(Colors.primary, BorderWidth.thick, corner = Corner.full)"), "{text}");
+
+    let after = emit("unclipped-after", "Text(\"a\").corner(.lg).background(.primary).clipped(false)");
+    assert!(after.contains(".bloomBackground(Colors.primary, corner = Corner.lg)"), "{after}");
+    assert!(!after.contains(".bloomCorner("), "{after}");
+}
+
 /// A view held as a value (`row.when(.hovered) { … }`) follows its state the same way.
 #[test]
 fn a_view_value_follows_its_state() {

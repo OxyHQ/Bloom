@@ -43,6 +43,12 @@ fun main() {
   check("3+ characters: digits and 4 each side", three.width, 25f)
   check("3+ characters: the same start", three.left, one.left)
   check("3+ characters: grows toward the end", three.right, one.left + 25f)
+  // A row has an 8dp gap and a 1.5dp ring. Even 99+ must clear its label without moving the icon.
+  for (digits in listOf(null, 6f, 13f, 20f)) {
+    val row = badgeFrame(22f, digits).besideLabel()
+    check("row $digits: leaves room for the label", row.right + 1.5f <= 22f + 8f)
+    if (digits != null) check("row $digits: a fixed end", row.right, 22f - 1.54f + 8f)
+  }
   // The glass tab (ChromeMetrics): 62 high, its 21 glyph over the 2 gap and the 13 label, centred; the 4-tab bar beside the FAB on a 360 dp
   // phone is 264 wide, so a tab is 64. Open and folded (44 high, the label gone), every mark stays inside the tab: nothing needs to clip it.
   for ((name, tabHeight, column) in listOf(Triple("open", 62f, 36f), Triple("folded", 44f, 21f))) {
