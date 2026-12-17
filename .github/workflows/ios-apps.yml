@@ -21,6 +21,9 @@ on:
       - 'examples/Demo/**'
       - 'examples/NativeBench/**'
       - 'stdlib/**'
+      # BloomUI's views: Gemies and Mention draw them, so a change to one is built for iOS too (#2162's ChartCards reached main
+      # untried on iOS and failed this job there).
+      - 'ui/**'
       - 'compiler/crates/native/scripts/StdViews.bloom'
       - 'scripts/ios-smoke.sh'
       - '.github/workflows/ios-apps.yml'
@@ -37,6 +40,9 @@ on:
       - 'examples/Demo/**'
       - 'examples/NativeBench/**'
       - 'stdlib/**'
+      # BloomUI's views: Gemies and Mention draw them, so a change to one is built for iOS too (#2162's ChartCards reached main
+      # untried on iOS and failed this job there).
+      - 'ui/**'
       - 'compiler/crates/native/scripts/StdViews.bloom'
       - 'scripts/ios-smoke.sh'
       - '.github/workflows/ios-apps.yml'
