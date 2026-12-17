@@ -1,0 +1,336 @@
+// SortablePhotoGrid: an editable, reorderable grid of uploaded photos, the first one the cover (the kit's sortable media, ported from
+// its code).
+//
+//     SortablePhotoGrid(photos: shown, onReorder: { ids in reorder(ids) }, onRemove: { id in remove(id) }, onAdd: { pick() },
+//       maxPhotos: 10, addHint: "3 of 10 images uploaded", labels: gridLabels)
+//
+//   grid      3 columns below sm (640), 4 from there (or `columns`), square tiles, 12 apart
+//   tile      a 12 corner, the tertiary fill behind the photo, which covers the tile
+//   cover     the first tile's pill at its top leading corner: the raised fill, caption, semibold, fully round
+//   controls  small icon buttons on the raised fill: remove at the top trailing corner, move earlier at the bottom leading, move
+//             later at the bottom trailing. They are always shown (the kit showed them on a web pointer only under hover or focus)
+//   uploading a scrim with the share (caption, semibold) over a bar 60% of the tile wide, or a spinner when no share is known
+//   error     the same scrim, a warning glyph, the error line and Retry when `onRetry` is given
+//   add       a dashed tile in the border colour with the add-photo glyph, "Add photos" and the hint, the muted wash under a pointer
+//
+// Reordering: on the web a mouse or a pen drags a tile (`SortableDrag.web.bloom`), the others making room as it passes them; touch and
+// Android reorder with the move buttons, which are also the keyboard's and the screen reader's way. The kit said the new place
+// politely after a move; Bloom has no announcement that is not drawn yet, so `labels.moved` waits for one.
+
+/// Where one photo is in its upload.
+public enum SortablePhotoStatus: Equatable {
+  case uploaded
+  case uploading
+  case error
+}
+
+/// One photo of the grid.
+public struct SortablePhoto: Equatable {
+  /// Stable: the grid keys, reorders and reports by it.
+  public let id: String
+  /// The picture (a URL; a local `blob:` or `file:` preview works).
+  public let uri: String
+  public var status: SortablePhotoStatus = .uploaded
+  /// Its upload's share 0 to 100 while uploading; none draws a spinner.
+  public var progress: Double? = none
+  /// The error line while it failed; `labels.failed` when none.
+  public var error: String? = none
+  /// What it shows ("Living room"), added to its name.
+  public var alt: String? = none
+}
+
+/// The grid's words, each overridable.
+public struct SortablePhotoGridLabels {
+  public var photo: (Int, Int) -> String = { position, total in
+    String.localized("sortableMedia.photo", args: ["position": "\(position)", "total": "\(total)"], defaultValue: "Photo {position} of {total}")
+  }
+  public var cover: String = String.localized("sortableMedia.cover", defaultValue: "Cover")
+  public var moveEarlier: (Int) -> String = { position in
+    String.localized("sortableMedia.moveEarlier", args: ["position": "\(position)"], defaultValue: "Move photo {position} earlier")
+  }
+  public var moveLater: (Int) -> String = { position in
+    String.localized("sortableMedia.moveLater", args: ["position": "\(position)"], defaultValue: "Move photo {position} later")
+  }
+  public var remove: (Int) -> String = { position in
+    String.localized("sortableMedia.remove", args: ["position": "\(position)"], defaultValue: "Remove photo {position}")
+  }
+  public var retry: (Int) -> String = { position in
+    String.localized("sortableMedia.retry", args: ["position": "\(position)"], defaultValue: "Retry uploading photo {position}")
+  }
+  public var retryAction: String = String.localized("common.retry", defaultValue: "Retry")
+  public var uploading: (Int) -> String = { position in
+    String.localized("sortableMedia.uploading", args: ["position": "\(position)"], defaultValue: "Uploading photo {position}")
+  }
+  public var failed: String = String.localized("sortableMedia.failed", defaultValue: "Upload failed")
+  public var add: String = String.localized("sortableMedia.add", defaultValue: "Add photos")
+  public var moved: (Int, Int) -> String = { position, total in
+    String.localized("sortableMedia.moved", args: ["position": "\(position)", "total": "\(total)"], defaultValue: "Moved to position {position} of {total}")
+  }
+}
+
+/// The list with the element at `from` moved to `to` (both clamped), the others keeping their order.
+public func movingPhoto<T>(_ items: [T], from: Int, to: Int) -> [T] {
+  if items.isEmpty { return items }
+  let source = min(max(from, 0), items.count - 1)
+  let target = min(max(to, 0), items.count - 1)
+  if source == target { return items }
+  var rest: [T] = []
+  for (index, item) in items.enumerated() {
+    if index != source { rest.append(item) }
+  }
+  var out: [T] = []
+  for (index, item) in rest.enumerated() {
+    if index == target { out.append(items[source]) }
+    out.append(item)
+  }
+  if target >= rest.count { out.append(items[source]) }
+  return out
+}
+
+/// The slot under a point of a grid of `count` equal cells, `columns` across, each `cell` wide and tall with `gap` between them; a
+/// point in a gap or past the last row snaps to the nearest cell (`slotAtPoint`).
+public func sortableSlotAtPoint(x: Double, y: Double, columns: Int, cell: Double, gap: Double, count: Int) -> Int {
+  if count <= 0 || columns <= 0 || cell <= 0.0 { return 0 }
+  let step = cell + gap
+  let col = min(columns - 1, max(0, Int(((x + gap / 2.0) / step).floor())))
+  let row = max(0, Int(((y + gap / 2.0) / step).floor()))
+  return min(count - 1, row * columns + col)
+}
+
+let SORTABLE_GAP = 12.0
+
+struct TileButton: View {
+  let glyph: Glyph
+  let name: String
+  let disabled: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button(Icon(glyph))
+      .iconOnly()
+      .size(.sm)
+      .style(.glass)
+      .label(name)
+      .disabled(disabled)
+      .onPress { action() }
+  }
+}
+
+struct PhotoTile: View {
+  let photo: SortablePhoto
+  let position: Int
+  let total: Int
+  let disabled: Bool
+  let labels: SortablePhotoGridLabels
+  let onRemove: ((String) -> Void)?
+  let onRetry: ((String) -> Void)?
+  let onMove: (Int) -> Void
+
+  func scrim() -> View {
+    VStack(alignment: .center, spacing: .sm) {
+      if photo.status == .uploading {
+        if let share = photo.progress {
+          Text("\(Int(min(100.0, max(0.0, share)).rounded()))%").font(.caption1).weight(.semibold).foreground(.white).monospacedDigit()
+          Meter(min(100.0, max(0.0, share)), 100.0).tint(.white).frame(width: "60%", height: .xs).decorative()
+        } else {
+          Loading()
+        }
+      } else {
+        Icon(.errorWarning).size(.md).foreground(.white).accessibilityHidden(true)
+        Text(photo.error ?? labels.failed).font(.caption1).foreground(.white).textAlign(.center).lines(2)
+        if let retry = onRetry {
+          Button(labels.retryAction).size(.sm).style(.glass).label(labels.retry(position)).onPress { retry(photo.id) }
+        }
+      }
+    }
+    .justify(.center)
+    .padding(.all, .sm)
+    .frame(width: .full, height: .full)
+    .background(.mediaScrim)
+    .label(photo.status == .uploading ? labels.uploading(position) : labels.failed)
+  }
+
+  var body: some View {
+    let name = [labels.photo(position, total), position == 1 ? labels.cover : "", photo.alt ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+    let moves = photo.status == .uploaded && total > 1
+    Image(photo.uri)
+      .contentFit(.cover)
+      .frame(width: .full)
+      .aspectRatio(1.0)
+      .background(.mutedFill)
+      .corner(.md)
+      .clipped()
+      .label(name)
+      .overlay(VStack(spacing: .none) { if photo.status != .uploaded { scrim() } }.frame(width: .full, height: .full))
+      .overlay(
+        VStack(spacing: .none) {
+          if position == 1 {
+            Text(labels.cover).font(.caption1).weight(.semibold).padding(.horizontal, .sm).frame(height: "2xl").background(.raisedFill).corner(.full)
+          }
+        }
+        .padding(.all, .sm),
+        .topLeading,
+      )
+      .overlay(
+        VStack(spacing: .none) {
+          if let remove = onRemove {
+            TileButton(glyph: .close, name: labels.remove(position), disabled: disabled, action: { remove(photo.id) })
+          }
+        }
+        .padding(.all, .xs),
+        .topTrailing,
+      )
+      .overlay(
+        VStack(spacing: .none) {
+          if moves && position > 1 {
+            TileButton(glyph: .arrowLeftS, name: labels.moveEarlier(position), disabled: disabled, action: { onMove(-1) })
+          }
+        }
+        .padding(.all, .xs),
+        .bottomLeading,
+      )
+      .overlay(
+        VStack(spacing: .none) {
+          if moves && position < total {
+            TileButton(glyph: .arrowRightS, name: labels.moveLater(position), disabled: disabled, action: { onMove(1) })
+          }
+        }
+        .padding(.all, .xs),
+        .bottomTrailing,
+      )
+  }
+}
+
+struct AddTile: View {
+  let label: String
+  let hint: String?
+  let disabled: Bool
+  let onAdd: () -> Void
+
+  @State private var hovered: Bool = false
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .xs) {
+      Icon(.imageAdd).size(.lg).foreground(.muted).accessibilityHidden(true)
+      Text(label).font(.caption1).weight(.semibold).textAlign(.center)
+      if let line = hint { Text(line).font(.caption2).foreground(.muted).textAlign(.center).lines(2) }
+    }
+    .justify(.center)
+    .padding(.all, .sm)
+    .frame(width: .full)
+    .aspectRatio(1.0)
+    .background(hovered && !disabled ? .mutedFill : .transparent)
+    .border(.border, .thin)
+    .borderStyle(.dashed)
+    .corner(.md)
+    .opacity(disabled ? .half : .opaque)
+    .onHover({ hovered = true }, { hovered = false })
+    .onPress { if !disabled { onAdd() } }
+    .role(.button)
+    .label(label)
+    .accessibilityState(disabled: disabled)
+  }
+}
+
+/// An editable, reorderable grid of photos; the first is the cover.
+public struct SortablePhotoGrid: View {
+  /// The photos in order.
+  public let photos: [SortablePhoto]
+  /// The whole list in its new order after a drag or a move button.
+  public let onReorder: ([SortablePhoto]) -> Void
+  /// Draws each photo's remove button.
+  public var onRemove: ((String) -> Void)? = none
+  /// Draws Retry on a failed photo.
+  public var onRetry: ((String) -> Void)? = none
+  /// Draws the add tile after the photos: open the app's picker here.
+  public var onAdd: (() -> Void)? = none
+  /// The add tile goes once this many photos are in the list.
+  public var maxPhotos: Int? = none
+  /// A line under "Add photos" on the add tile.
+  public var addHint: String? = none
+  /// A fixed column count; 3 below sm and 4 from there when none.
+  public var columns: Int? = none
+  /// Stops reordering, removing and adding.
+  public var disabled: Bool = false
+  public var labels: SortablePhotoGridLabels = SortablePhotoGridLabels()
+  /// Names the grid ("Photos").
+  public var label: String? = none
+
+  @State private var dragging: String? = none
+  @State private var over: Int = 0
+  @State private var cell: Double = 0.0
+
+  func move(_ index: Int, by delta: Int) {
+    let target = index + delta
+    if target < 0 || target >= photos.count { return }
+    onReorder(movingPhoto(photos, from: index, to: target))
+  }
+
+  /// The order drawn: while a tile is dragged, it sits where it would land.
+  func shown() -> [SortablePhoto] {
+    guard let id = dragging, let from = photos.firstIndex(where: { $0.id == id }) else { return photos }
+    return movingPhoto(photos, from: from, to: over)
+  }
+
+  func dragged(_ id: String, _ from: Int, cols: Int, x: Double, y: Double, startX: Double, startY: Double) {
+    let step = cell + SORTABLE_GAP
+    let originX = Double(from % cols) * step
+    let originY = Double(from / cols) * step
+    dragging = id
+    over = sortableSlotAtPoint(x: originX + startX + x, y: originY + startY + y, columns: cols, cell: cell, gap: SORTABLE_GAP, count: photos.count)
+  }
+
+  func dropped() {
+    guard let id = dragging, let from = photos.firstIndex(where: { $0.id == id }) else { return }
+    let target = over
+    dragging = none
+    if target != from {
+      onReorder(movingPhoto(photos, from: from, to: target))
+      }
+  }
+
+  func grid(_ cols: Int) -> View {
+    let list = shown()
+    let canAdd = onAdd != none && photos.count < (maxPhotos ?? Int.max)
+    return Grid {
+      for (index, photo) in list.enumerated() {
+        sortableDrag(
+          PhotoTile(
+            photo: photo,
+            position: index + 1,
+            total: list.count,
+            disabled: disabled,
+            labels: labels,
+            onRemove: onRemove,
+            onRetry: onRetry,
+            onMove: { delta in move(index, by: delta) },
+          )
+          .opacity(dragging == photo.id ? .half : .opaque),
+          enabled: !disabled && photo.status == .uploaded,
+          onDrag: { x, y, sx, sy in dragged(photo.id, photos.firstIndex(where: { $0.id == photo.id }) ?? index, cols: cols, x: x, y: y, startX: sx, startY: sy) },
+          onEnd: { dropped() },
+        )
+        .onLayout { e in if index == 0 { cell = e.nativeEvent.layout.width } }
+        .id(photo.id)
+      }
+      if canAdd, let add = onAdd {
+        AddTile(label: labels.add, hint: addHint, disabled: disabled, onAdd: { add() }).id("bloom-sortable-add")
+      }
+    }
+    .fixedColumns(cols)
+    .spacing(.md)
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      if let fixed = columns {
+        grid(fixed)
+      } else {
+        grid(3).when(.sm) { v in v.hidden() }
+        grid(4).hidden().when(.sm) { v in v.hidden(false) }
+      }
+    }
+    .role(.list)
+    .label(label ?? String.localized("sortableMedia.photos", defaultValue: "Photos"))
+  }
+}

@@ -1,0 +1,16 @@
+import SortableMedia
+
+test("a move takes one photo to its new place and keeps the others' order") {
+  #expect(movingPhoto(["a", "b", "c", "d"], from: 0, to: 2) == ["b", "c", "a", "d"])
+  #expect(movingPhoto(["a", "b", "c", "d"], from: 3, to: 0) == ["d", "a", "b", "c"])
+  #expect(movingPhoto(["a", "b", "c"], from: 1, to: 9) == ["a", "c", "b"])
+  #expect(movingPhoto(["a"], from: 0, to: 0) == ["a"])
+}
+
+test("the slot under a point snaps to the nearest cell") {
+  #expect(sortableSlotAtPoint(x: 10.0, y: 10.0, columns: 3, cell: 100.0, gap: 12.0, count: 6) == 0)
+  #expect(sortableSlotAtPoint(x: 120.0, y: 10.0, columns: 3, cell: 100.0, gap: 12.0, count: 6) == 1)
+  #expect(sortableSlotAtPoint(x: 10.0, y: 115.0, columns: 3, cell: 100.0, gap: 12.0, count: 6) == 3)
+  #expect(sortableSlotAtPoint(x: 900.0, y: 900.0, columns: 3, cell: 100.0, gap: 12.0, count: 5) == 4)
+  #expect(sortableSlotAtPoint(x: 0.0, y: 0.0, columns: 0, cell: 100.0, gap: 12.0, count: 5) == 0)
+}

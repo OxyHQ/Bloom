@@ -2419,10 +2419,6 @@
     "opaque": ["value?"],
     "mediaCorner": ["corner"],
     "minItemWidth": ["space"],
-    "onRetry": ["value"],
-    "onAdd": ["value"],
-    "addHint": ["value"],
-    "imageVariant": ["value"],
     "optionBox": ["value"],
     "autoplay": ["value"],
     "closeDelay": ["duration"],
@@ -4767,20 +4763,6 @@
       "universal": false,
       "modifiers": ["caption", "onPress", "label", "id"]
     },
-    "sortablePhotoGrid": {
-      "constructors": ["SortablePhotoGrid"],
-      "modifiers": [
-        "onRemove",
-        "onRetry",
-        "onAdd",
-        "max",
-        "addHint",
-        "columns",
-        "imageVariant",
-        "disabled",
-        "labels"
-      ]
-    },
     "choiceList": {
       "constructors": ["ChoiceList"],
       "modifiers": ["axis", "spacing", "optionBox", "disabled"]
@@ -5554,7 +5536,6 @@
     },
     "wishlistCard": { "constructors": ["WishlistCard"], "modifiers": ["tint"], "tint": "color" },
     "listingPreviewPane": { "constructors": ["ListingPreviewPane"], "modifiers": ["mode"] },
-    "listingQualityMeter": { "constructors": ["ListingQualityMeter"], "modifiers": [] },
     "propertyTypeSelector": {
       "constructors": ["PropertyTypeSelector"],
       "modifiers": ["columns", "disabled"]
@@ -6008,7 +5989,6 @@
     "MediaInsetBorder": ["...children"],
     "FactStrip": ["...children"],
     "Fact": ["string", "value"],
-    "SortablePhotoGrid": ["binding"],
     "ChoiceList": ["string", "binding", "value", "value"],
     "VideoPlayback": ["...children"],
     "VideoViewability": ["value", "...children"],
@@ -6210,7 +6190,6 @@
     "ListingCardGrid": ["view"],
     "WishlistCard": ["string", "value", "value?"],
     "ListingPreviewPane": ["value", "value?"],
-    "ListingQualityMeter": ["value", "value?"],
     "PropertyTypeSelector": ["binding", "value?"],
     "OfferingBadge": ["value", "value?"],
     "PriceEstimate": ["number", "number", "value", "value?"],

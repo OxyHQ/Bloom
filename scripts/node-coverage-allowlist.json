@@ -319,10 +319,6 @@
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
   },
-  "SortablePhotoGrid": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's lead: the app ports it, or it leaves the spec"
-  },
   "ChoiceList": {
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
@@ -1000,10 +996,6 @@
     "owner": "Homiio's lead: the app ports it, or it leaves the spec"
   },
   "ListingPreviewPane": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's lead: the app ports it, or it leaves the spec"
-  },
-  "ListingQualityMeter": {
     "missing": ["web", "android", "ios"],
     "owner": "Homiio's lead: the app ports it, or it leaves the spec"
   },
