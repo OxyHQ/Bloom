@@ -12,6 +12,7 @@ import {
   type AudioStreamHandle,
   audioStreamFlush,
   audioStreamMuteInput,
+  audioStreamMuteOutput,
   audioStreamOpen,
   audioStreamPlay,
   audioStreamStart,
@@ -421,6 +422,7 @@ describe('AudioStream on the DOM', () => {
   let states: string[];
   let levels: Array<[number, number]>;
   let playback: Array<[string, string]>;
+  let stops: string[];
 
   const open = (signal?: AbortSignal): AudioStreamHandle =>
     audioStreamOpen(
@@ -434,6 +436,7 @@ describe('AudioStream on the DOM', () => {
       (input, output) => levels.push([input, output]),
       (event, item) => playback.push([event, item]),
       () => undefined,
+      (reason) => stops.push(reason),
     );
 
   beforeEach(() => {
@@ -443,6 +446,7 @@ describe('AudioStream on the DOM', () => {
     states = [];
     levels = [];
     playback = [];
+    stops = [];
     resetAudioSession({ muted: true });
     delete (g as { __bloomApp?: unknown }).__bloomApp;
   });
@@ -615,6 +619,63 @@ describe('AudioStream on the DOM', () => {
     await audioStreamStart(other);
     last(browser.tracks)!.listeners.get('ended')?.();
     expect(last(states)).toBe('stopped');
+  });
+
+  it('says why it ended, once and before stopped: asked for, the microphone gone, a worklet failed, the context closed', async () => {
+    const asked = open();
+    await audioStreamStart(asked);
+    audioStreamStop(asked);
+    audioStreamStop(asked);
+    expect(stops).toEqual(['requested']);
+
+    stops = [];
+    const task = new AbortController();
+    await audioStreamStart(open(task.signal));
+    task.abort();
+    expect(stops).toEqual(['requested']);
+
+    stops = [];
+    states = [];
+    await audioStreamStart(open());
+    last(browser.tracks)!.listeners.get('ended')?.();
+    expect(stops).toEqual(['routeLost']);
+    expect(last(states)).toBe('stopped');
+
+    stops = [];
+    await audioStreamStart(open());
+    (last(browser.nodes) as unknown as { onprocessorerror: () => void }).onprocessorerror();
+    expect(stops).toEqual(['failed']);
+
+    stops = [];
+    states = [];
+    await audioStreamStart(open());
+    last(browser.contexts)!.set('closed');
+    expect(stops).toEqual(['failed']);
+    expect(states.slice(-1)).toEqual(['stopped']);
+  });
+
+  it('mutes the call sound: silent at once, the queue played on, its level 0, a barge-in still says what was heard', async () => {
+    const handle = open();
+    await audioStreamStart(handle);
+    audioStreamPlay(handle, 'answer', pcm16ToBytes(new Int16Array(24000).fill(8000)));
+    for (let i = 0; i < 20; i++) browser.render(new Float32Array(QUANTUM));
+    audioStreamMuteOutput(handle, true);
+    for (let i = 0; i < 40; i++) {
+      expect(browser.render(new Float32Array(QUANTUM)).every((s) => s === 0)).toBe(true);
+    }
+    for (let i = 0; i < 4; i++) browser.render(sine(48000, 500, QUANTUM));
+    expect(last(levels)![1]).toBe(0);
+    const heard = await audioStreamFlush(handle);
+    expect(heard[0]).toBe('answer');
+    // Played on while muted: more of the item was heard than before the mute.
+    expect(Number(heard[1])).toBeGreaterThan(50);
+    audioStreamMuteOutput(handle, false);
+    audioStreamPlay(handle, 'next', pcm16ToBytes(new Int16Array(24000).fill(8000)));
+    let loud = false;
+    for (let i = 0; i < 40; i++)
+      loud ||= browser.render(new Float32Array(QUANTUM)).some((s) => s !== 0);
+    expect(loud).toBe(true);
+    audioStreamStop(handle);
   });
 
   it('stopped while it starts, it closes what it opened and refuses', async () => {

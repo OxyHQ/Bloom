@@ -4,6 +4,7 @@
 export {
   audioStreamFlush,
   audioStreamMuteInput,
+  audioStreamMuteOutput,
   audioStreamOpen,
   audioStreamPlay,
   audioStreamSetRoute,

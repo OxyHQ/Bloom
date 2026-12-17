@@ -10,7 +10,10 @@
 // video the person then plays with its sound takes it, and the stream is `interrupted` (the microphone's frames held back, the speaker
 // silent, nothing dropped) until that video lets it go. A context the system suspends (Safari's, for a phone call) is `interrupted` too,
 // until it runs again. The media's mute (`AudioSession.isMuted`) is not the stream's: a call is heard whatever the feed's choice.
-
+//
+// A stream that ends says why, once, just before `stopped` (`onStopped`): `requested` (the program, its task's signal), `routeLost` (the
+// microphone's track ended: unplugged, its permission revoked) or `failed` (a worklet failed, or the system closed the context). The
+// call's sound is muted in the playback worklet (`gain` 0): it goes on playing what is queued, so a barge-in still says what was heard.
 import { appAddress } from './app-address';
 import { claimAudio, releaseAudio, whenAudioFree } from './audio-session';
 
@@ -24,6 +27,8 @@ const FLUSH_ANSWER_MS = 250;
 
 type State = 'idle' | 'starting' | 'running' | 'interrupted' | 'stopped';
 
+/** Why a stream ended (AudioStream.bloom's `AudioStreamStopReason`). */
+export type StopReason = 'requested' | 'routeLost' | 'interrupted' | 'failed';
 /** What the runtime keeps of one stream. */
 export interface AudioStreamHandle {
   readonly sampleRate: number;
@@ -31,6 +36,7 @@ export interface AudioStreamHandle {
   readonly prebufferMs: number;
   state: State;
   inputMuted: boolean;
+  outputMuted: boolean;
   /** Interrupted by another source of the app's sound (a video), as opposed to the system (`context.state`). */
   yielded: boolean;
   inputLevel: number;
@@ -47,7 +53,13 @@ export interface AudioStreamHandle {
   onState: (state: string) => void;
   onLevels: (input: number, output: number) => void;
   onPlayback: (event: string, itemId: string) => void;
+  onStopped: (reason: string) => void;
+  /** The program's task left: a stop it asked for. */
   leave: () => void;
+  /** The microphone's track ended (unplugged, revoked): a stop nobody asked for. */
+  lost: () => void;
+  /** A worklet failed: a stop nobody asked for. */
+  failed: () => void;
   signal: AbortSignal | undefined;
 }
 
@@ -135,6 +147,7 @@ export function audioStreamOpen(
   onLevels: (input: number, output: number) => void,
   onPlayback: (event: string, itemId: string) => void,
   _onRoute: (output: string) => void,
+  onStopped: (reason: string) => void = () => {},
 ): AudioStreamHandle {
   const handle: AudioStreamHandle = {
     sampleRate,
@@ -142,6 +155,7 @@ export function audioStreamOpen(
     prebufferMs,
     state: 'idle',
     inputMuted: false,
+    outputMuted: false,
     yielded: false,
     inputLevel: 0,
     outputLevel: 0,
@@ -156,7 +170,10 @@ export function audioStreamOpen(
     onState,
     onLevels,
     onPlayback,
+    onStopped,
     leave: () => audioStreamStop(handle),
+    lost: () => end(handle, 'routeLost'),
+    failed: () => end(handle, 'failed'),
     signal,
   };
   if (signal?.aborted) queueMicrotask(handle.leave);
@@ -202,7 +219,11 @@ export async function audioStreamStart(handle: AudioStreamHandle): Promise<void>
     await context.resume().catch(() => undefined);
     stillWanted();
     wire(handle, context, g.AudioWorkletNode);
-    context.onstatechange = () => settle(handle);
+    // A context the system closes (its device gone, the page's audio torn down) ends the stream; one it suspends interrupts it.
+    context.onstatechange = () => {
+      if (context.state === 'closed') end(handle, 'failed');
+      else settle(handle);
+    };
   } catch (error) {
     audioStreamStop(handle);
     throw error;
@@ -224,6 +245,7 @@ function wire(
     channelCount: 1,
     processorOptions: { streamSampleRate: handle.sampleRate, frameSamples: handle.frameSamples },
   });
+  capture.onprocessorerror = handle.failed;
   capture.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
     if (handle.state === 'stopped') return;
     const samples = new Int16Array(event.data);
@@ -245,13 +267,15 @@ function wire(
       prebufferIdleMs: PREBUFFER_IDLE_MS,
     },
   });
+  playback.onprocessorerror = handle.failed;
   playback.port.onmessage = (event: MessageEvent) => heard(handle, event.data);
+  if (handle.outputMuted) playback.port.postMessage({ type: 'gain', gain: 0 });
   playback.connect(context.destination);
   handle.playback = playback;
 
   for (const track of media.getAudioTracks()) {
-    // The microphone went away (unplugged, revoked): the stream is over.
-    track.addEventListener('ended', handle.leave);
+    // The microphone went away (unplugged, revoked): the stream is over, and says so.
+    track.addEventListener('ended', handle.lost);
   }
 }
 
@@ -331,6 +355,12 @@ export function audioStreamMuteInput(handle: AudioStreamHandle, muted: boolean):
   handle.inputMuted = muted;
 }
 
+/** The call's sound silenced (`true`) or given back: the playback worklet goes on through its queue at gain 0, so its level reads 0. */
+export function audioStreamMuteOutput(handle: AudioStreamHandle, muted: boolean): void {
+  handle.outputMuted = muted;
+  handle.playback?.port.postMessage({ type: 'gain', gain: muted ? 0 : 1 });
+}
+
 function teardown(handle: AudioStreamHandle): void {
   handle.signal?.removeEventListener('abort', handle.leave);
   handle.stopFreeWait?.();
@@ -339,13 +369,14 @@ function teardown(handle: AudioStreamHandle): void {
   for (const resolve of handle.flushes.splice(0)) resolve(null);
   for (const node of [handle.capture, handle.playback]) {
     if (!node) continue;
+    node.onprocessorerror = null;
     node.port.onmessage = null;
     node.port.close();
     node.disconnect();
   }
   handle.capture = handle.playback = null;
   for (const track of handle.media?.getTracks() ?? []) {
-    track.removeEventListener('ended', handle.leave);
+    track.removeEventListener('ended', handle.lost);
     track.stop();
   }
   handle.media = null;
@@ -357,12 +388,18 @@ function teardown(handle: AudioStreamHandle): void {
   handle.inputLevel = handle.outputLevel = 0;
 }
 
-/** Closes the microphone and the speaker: `stopped`, told once and last. Safe to call more than once. */
+/** Closes the microphone and the speaker: `stopped`, told once and last, after why (`requested`). Safe to call more than once. */
 export function audioStreamStop(handle: AudioStreamHandle): void {
+  end(handle, 'requested');
+}
+
+/** Ends the stream for `reason`: everything given back, then why, then `stopped`, each told once. */
+function end(handle: AudioStreamHandle, reason: StopReason): void {
   if (handle.state === 'stopped') return;
   const was = handle.state;
   handle.state = 'stopped';
   teardown(handle);
   if (was !== 'idle') handle.onLevels(0, 0);
+  handle.onStopped(reason);
   handle.onState('stopped');
 }

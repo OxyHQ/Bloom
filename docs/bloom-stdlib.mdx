@@ -3409,7 +3409,12 @@ not stutter it.
 `interrupt()` drops everything queued and the speaker is silent at once (a barge-in), and says how much of the item playing was heard.
 `onPlaybackStarted` hears the first sample of each item as it plays, `onPlaybackIdle` when everything queued was played.
 `inputLevel` and `outputLevel` are the levels of what the microphone hears and what the speaker plays, 0 to 1 (dBFS over a -60
-floor, `AudioRecorder`'s scale), about 25 times a second.
+floor, `AudioRecorder`'s scale), about 25 times a second. `setOutputMuted(true)` silences the call's sound and keeps it playing
+through its queue (a barge-in still says how much was heard), the output's level 0 while it is muted.
+
+A stream that ends says why, once (`stopReason`, `onStopped`): `.requested` when the program or its task stopped it, and for a
+stop nobody asked for, `.routeLost` (the microphone or the speaker went away: unplugged, revoked, the audio system reset),
+`.interrupted` (another call took the audio for good: a phone call answered over it) or `.failed` (the audio system failed).
 
 The microphone is the platform's voice path, with echo cancellation, noise suppression and gain control, so the speaker's own sound is
 not sent back: one audio stack holds both. `start` asks for the microphone's permission when the person can still be asked
@@ -3454,6 +3459,15 @@ How `start` ended.
 - `case denied`: The person said no, and can be asked again.
 - `case blocked`: The person said no for good: only the system's settings can allow it (`Permissions.openSettings()`).
 - `case unavailable`: There is no microphone or no live audio here, it is in use, or the stream was stopped (or had started) before.
+
+### `enum AudioStreamStopReason: String`
+
+Why a stream ended: the program's own stop, or one nobody asked for.
+
+- `case requested`: The program stopped it (`stop()`), or the task it was started in left.
+- `case routeLost`: The microphone or the speaker went away: unplugged, its permission revoked, the audio system reset.
+- `case interrupted`: Another call took the audio for good (a phone call answered over it). A sound that takes it for a while only interrupts it.
+- `case failed`: The audio system failed while it ran.
 
 ### `enum AudioStreamRoute: String`
 
