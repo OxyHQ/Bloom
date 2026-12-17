@@ -71,8 +71,25 @@ import ImageIO
     #expect(Permissions.usageKey(.camera) == "NSCameraUsageDescription")
     #expect(Permissions.usageKey(.microphone) == "NSMicrophoneUsageDescription")
     #expect(Permissions.usageKey(.photos) == "NSPhotoLibraryUsageDescription")
+    #expect(Permissions.usageKey(.contacts) == "NSContactsUsageDescription")
+    #expect(Permissions.usageKey(.calendar) == "NSCalendarsFullAccessUsageDescription")
     #expect(Permissions.usageKey(.notifications) == nil)
   }
+}
+
+@Suite struct DeviceDataTests {
+  @Test func aContactKeepsEachNumberAndAddressOnceAndAtMostFive() {
+    #expect(DeviceContacts.distinct([" +34 600 ", "+34 600", "", "a", "b", "c", "d", "e", "f"]) == ["+34 600", "a", "b", "c", "d"])
+  }
+
+  #if os(Linux)
+  @Test func thereIsNoAddressBookOrCalendarHere() async {
+    await #expect(throws: DeviceContactsError.unavailable) { try await DeviceContacts.search("Ana") }
+    await #expect(throws: DeviceCalendarError.unavailable) {
+      try await DeviceCalendar.events(from: Date(), to: Date().addingTimeInterval(3600))
+    }
+  }
+  #endif
 }
 
 @Suite struct FileDataTests {

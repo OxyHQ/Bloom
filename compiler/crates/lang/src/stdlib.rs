@@ -89,6 +89,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("LiveAudio.bloom", include_str!("../../../../stdlib/Bloom/LiveAudio.bloom")),
     // Where the device is now, once (`Geolocation.current`).
     ("Geolocation.bloom", include_str!("../../../../stdlib/Bloom/Geolocation.bloom")),
+    // The device's address book and calendars, read after the person allows it (`DeviceContacts.search`, `DeviceCalendar.events`).
+    ("DeviceContacts.bloom", include_str!("../../../../stdlib/Bloom/DeviceContacts.bloom")),
+    ("DeviceCalendar.bloom", include_str!("../../../../stdlib/Bloom/DeviceCalendar.bloom")),
     // An image cropped, scaled, turned or mirrored and written again (`ImageManipulator`).
     ("ImageManipulator.bloom", include_str!("../../../../stdlib/Bloom/ImageManipulator.bloom")),
     // A picture's few colours in a short string and the placeholder it draws (`BlurHash`), its pixels `ImageManipulator`'s reader's.
@@ -138,6 +141,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     // `Geolocation` on the web: `navigator.geolocation` (not `geolocation.ts`: a case-blind file system reads it as
     // `Geolocation.ts`).
     ("device-location.ts", include_str!("../../../../stdlib/Bloom/device-location.ts")),
+    // `DeviceContacts` and `DeviceCalendar` on the web: `unavailable` (a page reads neither).
+    ("device-contacts.ts", include_str!("../../../../stdlib/Bloom/device-contacts.ts")),
+    ("device-calendar.ts", include_str!("../../../../stdlib/Bloom/device-calendar.ts")),
     // `ImageManipulator` on the web: `createImageBitmap` and a canvas (`OffscreenCanvas` or `<canvas>`), no React.
     ("image-manipulator.ts", include_str!("../../../../stdlib/Bloom/image-manipulator.ts")),
     // `MediaRender` on the web: `SnapshotView` drawn as it is, `Filtered` through an SVG `feColorMatrix`, no file made.

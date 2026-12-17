@@ -799,6 +799,12 @@ Native's own Gradle plugin (ADR 0002, section 7):
     `.approximateLocation` (`"approximateLocation"` in `bloom.json`) is the approximate one alone: Android's
     `ACCESS_COARSE_LOCATION`, iOS's reduced accuracy (`NSLocationDefaultAccuracyReduced`). An app that names a place a person
     is in (a post's location) needs no more, and the stores ask nothing of it about precise location.
+    `.contacts` and `.calendar` are Android's `READ_CONTACTS` and `READ_CALENDAR`; an app that calls
+    `DeviceContacts.search` or `DeviceCalendar.events` declares the one it uses without naming it here (and on iOS says why
+    in `NSContactsUsageDescription`, `NSCalendarsFullAccessUsageDescription`). The standard library reads no call log and no
+    SMS: Play grants `READ_CALL_LOG` and `READ_SMS` only to the phone's or the messages' default app. A call or a message
+    is the person's own, handed to the system's dialer or messages app: `openURL("tel:+34600000000")`,
+    `openURL("sms:+34600000000?body=…")`.
   - `declaredPermissions:` are `<permission android:protectionLevel="signature">`: what the app
     defines for the apps signed with its own key. Another app that declares the same name under
     another key cannot be installed beside it, so the key is the ecosystem's (see

@@ -9,9 +9,9 @@
 // otherwise. iOS asks once: a permission the person declined (or that is restricted on the device) can only be changed in the
 // system's settings, so it is `.blocked`, never `.denied`. A permission whose usage description the app's Info.plist lacks
 // (`NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryUsageDescription`,
-// `NSLocationWhenInUseUsageDescription`, `NSContactsUsageDescription`) is `.blocked` too, as Android's undeclared permission is:
-// iOS ends an app that asks without one. Where none of the platform's frameworks exist (Linux, a server) every permission is
-// `.denied`.
+// `NSLocationWhenInUseUsageDescription`, `NSContactsUsageDescription`, `NSCalendarsFullAccessUsageDescription`) is `.blocked`
+// too, as Android's undeclared permission is: iOS ends an app that asks without one. Where none of the platform's frameworks exist
+// (Linux, a server) every permission is `.denied`.
 import Foundation
 
 #if canImport(AVFoundation)
@@ -25,6 +25,9 @@ import CoreLocation
 #endif
 #if canImport(Contacts)
 import Contacts
+#endif
+#if canImport(EventKit)
+import EventKit
 #endif
 #if canImport(UserNotifications)
 import UserNotifications
@@ -42,6 +45,8 @@ public enum Permission: Equatable, Hashable, Sendable, CaseIterable {
   case photos
   case location
   case contacts
+  /// The device's calendars, read (`DeviceCalendar.events`): EventKit's full access to events.
+  case calendar
   case notifications
 }
 
@@ -105,6 +110,7 @@ public enum Permissions {
     case .photos: return "NSPhotoLibraryUsageDescription"
     case .location: return "NSLocationWhenInUseUsageDescription"
     case .contacts: return "NSContactsUsageDescription"
+    case .calendar: return "NSCalendarsFullAccessUsageDescription"
     case .notifications: return nil
     }
   }
@@ -156,6 +162,12 @@ public enum Permissions {
       #else
       return .denied
       #endif
+    case .calendar:
+      #if canImport(EventKit)
+      return eventsStatus(EKEventStore.authorizationStatus(for: .event))
+      #else
+      return .denied
+      #endif
     case .notifications:
       #if canImport(UserNotifications)
       let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -198,6 +210,13 @@ public enum Permissions {
       #if canImport(Contacts)
       _ = try? await CNContactStore().requestAccess(for: .contacts)
       return contactsStatus(CNContactStore.authorizationStatus(for: .contacts))
+      #else
+      return .denied
+      #endif
+    case .calendar:
+      #if canImport(EventKit)
+      _ = try? await EKEventStore().requestFullAccessToEvents()
+      return eventsStatus(EKEventStore.authorizationStatus(for: .event))
       #else
       return .denied
       #endif
@@ -267,6 +286,17 @@ public enum Permissions {
     case .denied, .restricted: return .blocked
     // iOS 18's `.limited` (the contacts the person chose), and any later answer.
     default: return .granted
+    }
+  }
+  #endif
+
+  #if canImport(EventKit)
+  static func eventsStatus(_ status: EKAuthorizationStatus) -> PermissionStatus {
+    switch status {
+    case .notDetermined: return .undetermined
+    case .fullAccess: return .granted
+    // `.writeOnly` reads nothing: the app may add events but not see them.
+    default: return .blocked
     }
   }
   #endif

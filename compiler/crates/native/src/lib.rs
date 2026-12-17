@@ -829,6 +829,8 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("AudioStream", &["Concurrency", "Permissions"]),
     ("LiveAudio", &["Concurrency", "Permissions"]),
     ("Geolocation", &["Permissions"]),
+    ("DeviceContacts", &["Permissions"]),
+    ("DeviceCalendar", &["Permissions", "Time"]),
     ("ImageManipulator", &["URL"]),
     ("BlurHash", &["URL"]),
     ("MediaRender", &["URL"]),

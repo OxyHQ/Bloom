@@ -2,8 +2,8 @@
 // `status` without asking (`granted`, `denied`, `prompt`); `request` shows the prompt each capability's own API
 // shows (the camera and the microphone through `getUserMedia`, location through `geolocation`, notifications through
 // `Notification.requestPermission`). A browser has no permission for photos (the picker is the permission) and none a page
-// can ask for contacts: `photos` is always granted and `contacts` always denied. Pure: no React, so a library runs on Node,
-// where every status is `undetermined` and every request `denied` (there is no one to ask).
+// can ask for contacts or calendars: `photos` is always granted, `contacts` and `calendar` always denied. Pure: no React, so a
+// library runs on Node, where every status is `undetermined` and every request `denied` (there is no one to ask).
 
 type Answer = 'granted' | 'denied' | 'blocked' | 'undetermined';
 

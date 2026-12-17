@@ -500,6 +500,7 @@
                   "approximateLocation",
                   "notifications",
                   "contacts",
+                  "calendar",
                   "photos",
                   "biometrics",
                   "vibrate"

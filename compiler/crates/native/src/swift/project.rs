@@ -335,6 +335,20 @@ fn usage_descriptions(program: &Program, display: &str) -> String {
             format!("{display} opens your photos when you choose one to share."),
         );
     }
+    // `.contacts` and `.calendar` by their own calls, never by the bare token (`Icon(.contacts)` is a glyph).
+    if uses(&["DeviceContacts.", "Permissions.request(.contacts)", "Permissions.status(.contacts)"]) {
+        key(
+            "NSContactsUsageDescription",
+            format!("{display} reads your contacts when you ask it to find someone."),
+        );
+    }
+    if uses(&["DeviceCalendar.", "Permissions.request(.calendar)", "Permissions.status(.calendar)"]) {
+        // iOS 17's full access to events (the runtime's oldest iOS).
+        key(
+            "NSCalendarsFullAccessUsageDescription",
+            format!("{display} reads your calendar when you ask it about your plans."),
+        );
+    }
     if uses(&["Geolocation.", "Permission.location", ".location)"]) {
         key(
             "NSLocationWhenInUseUsageDescription",
