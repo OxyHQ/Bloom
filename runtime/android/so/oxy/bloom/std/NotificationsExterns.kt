@@ -3,8 +3,9 @@
 // `google-services.json` (`app.googleServices`); an app built without them has no Firebase, and every answer here is "none" (no token,
 // nothing to open) without an error. The manifest declares [BloomMessagingService] for FCM's events and names the channel `default`
 // and the small icon FCM shows a notification with while the app is not in front; one that arrives while it is, FCM hands to the
-// service, which shows it the same way. The activity hands every intent it is started or brought back with to [BloomNotifications.opened]:
-// a tapped notification's is its data, which waits for the first observer when nothing observes yet (the cold start).
+// service, which shows it the same way once the app's `Notifications.onForeground` deciders, if any, let it. The activity hands every
+// intent it is started or brought back with to [BloomNotifications.opened]: a tapped notification's is its data, which waits for the
+// first observer when nothing observes yet (the cold start).
 //
 // Local notifications ([BloomLocalNotifications]) are the app's own, with no Firebase: each is kept in the app's preferences and set as
 // an alarm ([BloomNotificationAlarm] shows it and sets a repeating one's next). The system drops an app's alarms when the device
@@ -48,6 +49,9 @@ object BloomNotifications {
 
   private val tokenObservers = CopyOnWriteArrayList<(String) -> Unit>()
   private val openObservers = CopyOnWriteArrayList<(Map<String, String>) -> Unit>()
+
+  /** `Notifications.onForeground`: asked, on the main thread, before a push that arrives while the app is in front is shown. */
+  private val arrivalDeciders = CopyOnWriteArrayList<(Map<String, String>) -> Boolean>()
 
   /** An open that arrived before anything observed (the app started by the tap), for the first observer. */
   private var waiting: Map<String, String>? = null
@@ -118,9 +122,33 @@ object BloomNotifications {
     BloomMain.post(Runnable { tokenObservers.forEach { it(token) } })
   }
 
-  /** A notification that arrived while the app is in front (FCM shows the others): shown as FCM would, its tap opening the app. */
+  fun observeArrivals(decide: (Map<String, String>) -> Boolean): () -> Unit {
+    arrivalDeciders.add(decide)
+    return { arrivalDeciders.remove(decide) }
+  }
+
+  /**
+   * A notification that arrived while the app is in front (FCM shows the others): shown as FCM would, its tap opening the app. With
+   * `Notifications.onForeground` deciders, they are asked first on the main thread, every one of them (one may note the message as
+   * announced), and a single `false` keeps it out of the shade.
+   */
   internal fun received(context: Context, message: RemoteMessage) {
     val notification = message.notification ?: return
+    val app = context.applicationContext
+    if (arrivalDeciders.isEmpty()) {
+      present(app, message, notification)
+      return
+    }
+    val data = HashMap(message.data)
+    BloomMain.post(
+      Runnable {
+        val answers = arrivalDeciders.map { decide -> decide(data) }
+        if (answers.all { it }) present(app, message, notification)
+      },
+    )
+  }
+
+  private fun present(context: Context, message: RemoteMessage, notification: RemoteMessage.Notification) {
     if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
     ensureChannel(context)
     val id = message.messageId ?: System.currentTimeMillis().toString()
@@ -451,6 +479,9 @@ internal fun pushTokenService(): String = if (BloomNotifications.available) "fcm
 internal fun observePushToken(onChange: (String) -> Unit): () -> Unit = BloomNotifications.observeTokens(onChange)
 
 internal fun observePushOpens(onOpen: (Map<String, String>) -> Unit): () -> Unit = BloomNotifications.observeOpens(onOpen)
+
+/** `Notifications.onForeground`: [decide] is asked before a push in front is shown ([BloomNotifications.received]). */
+internal fun observePushArrivals(decide: (Map<String, String>) -> Boolean): () -> Unit = BloomNotifications.observeArrivals(decide)
 
 /** `Notifications.setBadge(_:)`: the count on the app's notifications in the shade ([BloomNotifications.badge]). */
 internal suspend fun setAppBadge(count: Long) {

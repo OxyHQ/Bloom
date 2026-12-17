@@ -1558,6 +1558,7 @@ if await Permissions.request(.notifications) == .granted, let token = await Noti
 }
 let stopTokens = Notifications.onPushTokenChange { token in register(token) }
 let stopOpens = Notifications.onOpen { data in open(data["path"]) }
+let stopShown = Notifications.onForeground { data in data["chat"] != openChat }
 
 ```
 
@@ -1572,8 +1573,9 @@ app that uses this module declares by itself on Android.
   with nothing said. A release (`bloom build android --release`) says so with a warning, and a store release (`--store`, what
   reaches people) fails. A notification that arrives
   while the app is in front is shown as one that arrives while it is not (FCM's own): in the channel `default`, which the app
-  creates under its name, with the adaptive icon's monochrome layer as its small icon. A tap opens the app and hands its data to
-  `onOpen`, the one that started the app too: an open that arrives before anything observes waits for the first observer.
+  creates under its name, with the adaptive icon's monochrome layer as its small icon, unless the app said otherwise
+  (`onForeground`, which nothing asks without it). A tap opens the app and hands its data to `onOpen`, the one that started the
+  app too: an open that arrives before anything observes waits for the first observer.
   The launcher draws the app's badge from its notifications in the shade (their channel's badge): a dot, or a number on a
   launcher that draws one. `setBadge` puts the count on the notifications shown (`Notification.number`, the newest carrying
   what the others do not, one each); with none shown there is no badge to put it on, and the badge goes only with them (0
@@ -1676,6 +1678,7 @@ The device's push notifications.
 - `static func pushToken() async -> PushToken?`: The device's push token now, or `none` where there is none: a platform without push (iOS for now), an app built without a Firebase config for its id or a web app without a VAPID key, a device without Play services, a browser without Web Push or a person who has not allowed notifications there, or no network to get one.
 - `static func onPushTokenChange(_ action: (PushToken) -> Void) -> () -> Void`: Calls `action` with each new token the platform hands out from now on (the old one stops working): the server is told again. Returns the call that stops it.
 - `static func onOpen(_ action: ([String: String]) -> Void) -> () -> Void`: Calls `action` with the data of each notification the person taps (the strings its server put in it), the one that started the app included: one tapped before anything observed is handed to the first observer. Returns the call that stops it.
+- `static func onForeground(_ shouldShow: ([String: String]) -> Bool) -> () -> Void`: Decides whether a push that arrives while the app is in front is shown (Expo's `setNotificationHandler`): `shouldShow` gets its data (the strings its server put in it) before anything is shown, and the push is shown unless one of the calls answers `false`, every one asked. The app is already telling the person (a toast, the list they are looking at) and the same news twice is noise. A push that arrives while the app is not in front is the system's, shown without asking, and its tap still reaches `onOpen`. Without a call, every push is shown, as before. Android: FCM hands a push in front to the app. The web's service worker shows every push and asks nothing; tests have no pushes. Returns the call that stops it.
 - `static func setBadge(_ count: Int) async`: Puts `count` on the app's icon (0 takes it off), by the platform's rules: iOS's number on the icon, an installed web app's badge (the Badging API), and on Android the count on the app's notifications in the shade, which the launcher draws as a dot or a number (the badge goes there only with the notifications). Nothing where the platform draws no badge.  .task(id: unread) { await Notifications.setBadge(unread) }
 - `static func schedule(title: String, body: String, data: [String: String] = [:], trigger: NotificationTrigger) async -> String?`: Shows a notification of the app's own on this device, with no server: at once, at a date, after a while, or every so often (`trigger`). Gives its id (for `cancel`), or `none` where nothing is scheduled or shown: on the web anything not due now, on iOS for now, a repeat shorter than a minute, and one due now (`.now`, a date that has passed) where the person has not allowed notifications. One for later is kept whether or not they are allowed now, and shown if they are at its time. A tap hands `data` to `onOpen`.  await Notifications.schedule(title: "Viewing tomorrow", body: "At 10:00", data: ["path": "/viewings/42"], trigger: .at(date))
 - `static func scheduled() async -> [ScheduledNotification]`: The local notifications still to come, the soonest first (a repeating one stays until it is cancelled). Empty where nothing is scheduled (the web, iOS for now, tests).

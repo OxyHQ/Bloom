@@ -513,13 +513,13 @@ fn an_app_that_reads_its_device_links_the_build_reading_only_then() {
     assert!(!plain.files.iter().any(|f| f.ends_with("std/DeviceExterns.kt")), "{:?}", plain.files);
 }
 
-const PUSH: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let stop = Notifications.onOpen { data in shown = data[\"url\"] ?? \"\" }\n      defer { stop() }\n      if let token = await Notifications.pushToken() {\n        shown = token.value\n      }\n      await Notifications.setBadge(2)\n    }\n  }\n}\n";
+const PUSH: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let stop = Notifications.onOpen { data in shown = data[\"url\"] ?? \"\" }\n      defer { stop() }\n      let quiet = Notifications.onForeground { data in data[\"url\"] != shown }\n      defer { quiet() }\n      if let token = await Notifications.pushToken() {\n        shown = token.value\n      }\n      await Notifications.setBadge(2)\n    }\n  }\n}\n";
 
 #[test]
 fn an_app_that_takes_push_links_firebase_messaging_only_then() {
     let p = project("notifications", PUSH, &["Notifications"]);
     assert!(p.files.iter().any(|f| f.ends_with("std/NotificationsExterns.kt")), "{:?}", p.files);
-    for call in ["pushTokenNow(", "observePushOpens(", "setAppBadge("] {
+    for call in ["pushTokenNow(", "observePushOpens(", "observePushArrivals(", "setAppBadge("] {
         assert!(p.std.contains(call), "{call}\n{}", p.std);
     }
     // The badge is the count on the app's notifications in the shade, posted again silently: no launcher's private broadcast.
@@ -529,6 +529,11 @@ fn an_app_that_takes_push_links_firebase_messaging_only_then() {
     )
     .expect("NotificationsExterns.kt");
     assert!(externs.contains("BloomNotifications.badge(") && externs.contains("FLAG_ONLY_ALERT_ONCE"));
+    // A push in front asks the app's `onForeground` deciders first, all of them, on the main thread; with none it is shown at once.
+    assert!(
+        externs.contains("arrivalDeciders.map { decide -> decide(data) }")
+            && externs.contains("if (arrivalDeciders.isEmpty())")
+    );
     assert!(!externs.contains("BADGE_COUNT_UPDATE") && !p.gradle.contains("shortcutbadger"), "{}", p.gradle);
     assert!(p.gradle.contains("com.google.firebase:firebase-messaging:"), "{}", p.gradle);
     assert!(p.manifest.contains("android.permission.POST_NOTIFICATIONS"), "{}", p.manifest);

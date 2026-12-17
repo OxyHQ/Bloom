@@ -95,6 +95,16 @@ export function observePushOpens(
   return observeWebPushOpens(onOpen);
 }
 
+/**
+ * The pushes that arrive while the page is in front: none reach the page before they are shown, as the service worker shows each
+ * push it gets (`service-worker.ts`) and asks the page nothing. `bloom test` has no pushes.
+ */
+export function observePushArrivals(
+  _decide: (data: Readonly<Record<string, string>>) => boolean,
+): () => void {
+  return () => {};
+}
+
 /** A Web Push token's parts (`endpoint`, `p256dh`, `auth`), none of them for anything else. */
 export function webPushParts(token: string): Record<string, string> {
   try {
