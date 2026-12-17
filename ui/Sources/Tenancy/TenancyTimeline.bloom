@@ -144,10 +144,14 @@ struct TimelineRow: View {
     .foreground(upcoming ? .muted : .foreground)
   }
 
+  /// The marker: filled with the tone, hollow (a 1.5 ring of the border colour) while upcoming, a 3 halo in the tone's soft
+  /// colour while current; a ring no state draws is clear.
   func marker(size: Double, hasIcon: Bool) -> View {
     let upcoming = event.state == .upcoming
     let halo = event.state == .current && !hasIcon
-    var disc = HStack(alignment: .center, spacing: .none) {
+    let ring: ColorRole = upcoming ? .border : (halo ? tenancyToneTint(event.tone) : .transparent)
+    let ringWidth: BorderWidth = upcoming ? "1.5" : "3"
+    return HStack(alignment: .center, spacing: .none) {
       if hasIcon, let glyph = event.icon {
         Icon(glyph).size("14").foreground(upcoming ? .muted : tenancyToneInk(event.tone))
       }
@@ -155,14 +159,9 @@ struct TimelineRow: View {
       .justify(.center)
       .frame(width: size, height: size)
       .background(upcoming ? .surfaceFill : tenancyToneFill(event.tone))
+      .border(ring, ringWidth)
       .corner(.full)
       .role(.image)
       .label(stateName)
-    if upcoming {
-      disc = disc.border(.border, "1.5")
-    } else if halo {
-      disc = disc.border(tenancyToneTint(event.tone), "3")
-    }
-    return disc
   }
 }
