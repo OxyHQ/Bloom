@@ -13,7 +13,7 @@
  *      `compiler/crates/lang/src/layout.rs` and `package.rs`).
  *    A change that is internal only (a rename no app sees, a fix to a doc comment's words) opts out
  *    with the pull request's label `no-docs-needed`, or a line `Docs: none (why)` in its description
- *    (`scripts/ship.sh` writes the commits' messages there, so a commit can carry it). The opt-out
+ *    (`bun run ship` writes the commits' messages there, so a commit can carry it). The opt-out
  *    text reaches the script in `DOCS_OPT_OUT` (the labels and the description, as the workflow reads
  *    them from the pull request).
  *    Why: the docs drifted from the API (BloomUI modules with no page, an app's `web` settings the
