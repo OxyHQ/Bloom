@@ -777,7 +777,7 @@ fn the_button_leftovers_are_checked() {
     assert_eq!(
         output.diagnostics[0].help.as_deref(),
         Some(
-            "'comfortable' is a density of Row, GroupedSection, SelectionCard and 15 more; density tokens: default, compact"
+            "'comfortable' is a density of Row, GroupedSection, SelectionCard and 14 more; density tokens: default, compact"
         )
     );
 }
@@ -2569,22 +2569,18 @@ fn the_stay_search_is_checked() {
 }
 
 #[test]
-fn the_tenancy_eviction_and_review_families_are_checked() {
-    let imports = "import { DocumentList, EvictionReportCard, LeaseSummaryCard, RentPaymentList, TenancyTimeline, VStack, WriteReviewPrompt } from '@oxy.so/bloom-language';\n";
+fn the_eviction_and_review_families_are_checked() {
+    let imports = "import { EvictionReportCard, VStack, WriteReviewPrompt } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (o, p, d, e) => VStack(TenancyTimeline(e).density('compact'), LeaseSummaryCard(o).style('wide'), RentPaymentList(p).style('narrow').tint('error'), DocumentList(d).style('auto'), EvictionReportCard(o).lines(3), WriteReviewPrompt('Tilos 27', o).label('Review'));\n",
+        "export const x = (o) => VStack(EvictionReportCard(o).lines(3), WriteReviewPrompt('Tilos 27', o).label('Review'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    for (call, message) in [
-        ("LeaseSummaryCard(o).style('grid')", "Unknown tenancyLayout token 'grid' for .style()"),
-        ("RentPaymentList(o).tint('warning')", "Unknown rentOutstandingTone token 'warning' for .tint()"),
-        ("TenancyTimeline(o).density('cozy')", "Unknown density token 'cozy' for .density()"),
-        ("EvictionReportCard(o).style('solid')", "EvictionReportCard has no modifier .style()"),
-    ] {
-        let output = check(&format!("export const x = (o) => {call};\n"));
-        assert_eq!(output.diagnostics.first().map(|d| d.message.as_str()), Some(message), "{call}");
-    }
+    let output = check("export const x = (o) => EvictionReportCard(o).style('solid');\n");
+    assert_eq!(
+        output.diagnostics.first().map(|d| d.message.as_str()),
+        Some("EvictionReportCard has no modifier .style()")
+    );
 }
 
 #[test]

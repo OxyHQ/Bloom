@@ -1,0 +1,282 @@
+// RentPaymentList: a tenancy's rent payments, newest first as given, with the year's totals on top.
+//
+//     RentPaymentList(
+//       payments: [RentPayment(id: "3", month: "March 2026", dueDate: "1 Mar 2026", amount: "€1,150", method: "Bank transfer", status: .paid)],
+//       paidThisYear: "€2,300",
+//       outstanding: "€1,150",
+//       outstandingTone: .error,
+//     )
+//
+//   card      the tenancy card, its rows edge to edge
+//   summary   20 in: the title (headline semibold, a heading), then "Paid this year" and "Outstanding" (a caption 1 medium label 2
+//             over a title 3 semibold tabular value), 32 across and 12 down, wrapping; the outstanding value in the error ink when
+//             `outstandingTone` is `error`
+//   header    wide only: the column labels (caption 1 medium, muted), 8 above and below, a hairline above when a summary is drawn
+//   row       at least 56 tall, 12 above and below, 20 at the leading side (12 at the trailing one when a row has a receipt, else 20),
+//             a hairline above. Wide (from the `sm` window): the month (body medium) 1.4 | the due date 1 | the method 1.2 (body 2,
+//             muted) | the amount 1 (body medium, tabular, trailing) | the status badge in a 96 column | the receipt button in a 32
+//             column, 16 apart. Narrow: the month over "Due 1 Mar · Bank transfer" (caption 1, muted); the amount over the badge at
+//             the trailing end; the receipt button, 12 apart
+//   empty     "No payments yet" (body, muted), 24 above and below
+//
+// The receipt button is named "Download receipt for March 2026": a bare download glyph names nothing.
+
+let RENT_ROW_MIN_HEIGHT: Double = 56.0
+let RENT_STATUS_WIDTH: Double = 96.0
+
+/// A tenancy's rent payments.
+public struct RentPaymentList: View {
+  public let payments: [RentPayment]
+  /// A heading over the summary.
+  public var title: String? = none
+  /// Written by the app ("€9,200").
+  public var paidThisYear: String? = none
+  /// "Paid this year" by default.
+  public var paidThisYearLabel: String? = none
+  /// Written by the app ("€1,150").
+  public var outstanding: String? = none
+  /// "Outstanding" by default.
+  public var outstandingLabel: String? = none
+  public var outstandingTone: RentOutstandingTone = .normal
+  /// The status words in place of Bloom's.
+  public var statusLabels: RentPaymentStatusLabels = RentPaymentStatusLabels()
+  /// The wide layout's column headings in place of Bloom's.
+  public var columnLabels: RentPaymentColumns = RentPaymentColumns()
+  /// The receipt button's name; "Download receipt for <month>" by default.
+  public var receiptLabel: ((RentPayment) -> String)? = none
+  /// The narrow row's due line from the written date; "Due <date>" by default.
+  public var dueLabel: ((String) -> String)? = none
+  /// Drawn when there are no payments; "No payments yet" by default.
+  public var emptyLabel: String? = none
+  /// `auto` (the default) draws the columns from the `sm` window.
+  public var layout: TenancyLayout = .auto
+
+  public var body: some View {
+    let hasSummary = title != none || paidThisYear != none || outstanding != none
+    TenancyCard(
+      padded: false,
+      content: VStack(alignment: .leading, spacing: .none) {
+        if hasSummary { summary() }
+        if payments.isEmpty {
+          VStack(alignment: .leading, spacing: .none) {
+            Text(
+              emptyLabel ??
+                String(localized: "tenancy.noPayments", defaultValue: "No payments yet"),
+            )
+            .font(.body)
+            .foreground(.muted)
+          }
+          .padding(.vertical, "2xl")
+          .padding(.horizontal, .xl)
+          .border(hasSummary ? .border : .transparent, .thin, .top)
+          .frame(width: .full)
+        } else {
+          rows(hasSummary: hasSummary)
+        }
+      }.frame(width: .full),
+    )
+  }
+
+  func hasReceipts() -> Bool { payments.contains { $0.onDownloadReceipt != none } }
+
+  func figure(_ label: String, _ value: String, error: Bool) -> View {
+    VStack(alignment: .leading, spacing: "2xs") {
+      TenancyFigureLabel(text: label)
+      Text(value)
+      .font("title-3")
+      .weight(.semibold)
+      .foreground(error ? .errorText : .foreground)
+      .monospacedDigit()
+    }
+  }
+
+  func summary() -> View {
+    VStack(alignment: .leading, spacing: .md) {
+      if let heading = title {
+        Text(heading).font(.headline).weight(.semibold).foreground(.foreground).role(.header)
+      }
+      if paidThisYear != none || outstanding != none {
+        HStack(alignment: .top, spacing: "3xl") {
+          if let paid = paidThisYear {
+            figure(
+              paidThisYearLabel ??
+                String(localized: "tenancy.paidThisYear", defaultValue: "Paid this year"),
+              paid,
+              error: false,
+            )
+          }
+          if let owed = outstanding {
+            figure(
+              outstandingLabel ??
+                String(localized: "tenancy.outstanding", defaultValue: "Outstanding"),
+              owed,
+              error: outstandingTone == .error,
+            )
+          }
+        }
+        .wrap()
+        .verticalSpacing(.md)
+      }
+    }
+    .padding(.all, .xl)
+    .frame(width: .full)
+  }
+
+  func badge(_ payment: RentPayment) -> View {
+    TenancyStatusBadge(
+      label: rentPaymentWord(payment, statusLabels),
+      tone: rentPaymentTone(payment.status),
+    )
+  }
+
+  /// The receipt button, 32 across.
+  func receipt(_ payment: RentPayment, _ download: () -> Void) -> View {
+    Button(Icon(.download2))
+    .iconOnly()
+    .size(.sm)
+    .tint(.neutral)
+    .style(.outline)
+    .label(
+      receiptLabel?.(payment) ??
+        String(
+          localized: "tenancy.downloadReceipt",
+          args: ["month": payment.month],
+          defaultValue: "Download receipt for {month}",
+        ),
+    )
+    .onPress { download() }
+  }
+
+  /// A row's room at its trailing end: 12 beside its own receipt button; 60 (the button's 32, its 16 gap and the 12) where
+  /// another row has one, so the columns stay aligned; else 20.
+  func trailingRoom(_ payment: RentPayment?) -> Space {
+    if let own = payment, own.onDownloadReceipt != none { return .md }
+    return hasReceipts() ? "5xl" : .xl
+  }
+
+  func columnLabel(_ text: String, end: Bool = false) -> View {
+    Text(text)
+    .font("caption-1")
+    .weight(.medium)
+    .foreground(.muted)
+    .lines(1)
+    .textAlign(end ? .end : .start)
+  }
+
+  func header(hasSummary: Bool) -> View {
+    HStack(alignment: .center, spacing: .lg) {
+      columnLabel(
+        columnLabels.month ?? String(localized: "tenancy.column.month", defaultValue: "Month"),
+      )
+      .flex(1.4)
+      columnLabel(
+        columnLabels.dueDate ??
+          String(localized: "tenancy.column.dueDate", defaultValue: "Due date"),
+      )
+      .flex(1.0)
+      columnLabel(
+        columnLabels.method ?? String(localized: "tenancy.column.method", defaultValue: "Method"),
+      )
+      .flex(1.2)
+      columnLabel(
+        columnLabels.amount ?? String(localized: "tenancy.column.amount", defaultValue: "Amount"),
+        end: true,
+      )
+      .flex(1.0)
+      columnLabel(
+        columnLabels.status ?? String(localized: "tenancy.column.status", defaultValue: "Status"),
+      )
+      .frame(width: RENT_STATUS_WIDTH)
+    }
+    .padding(.vertical, .sm)
+    .padding(.leading, .xl)
+    .padding(.trailing, trailingRoom(none))
+    .border(hasSummary ? .border : .transparent, .thin, .top)
+    .accessibilityHidden()
+    .frame(width: .full)
+  }
+
+  func wideRow(_ payment: RentPayment) -> View {
+    HStack(alignment: .center, spacing: .lg) {
+      Text(payment.month).font(.body).weight(.medium).foreground(.foreground).lines(1).flex(1.4)
+      Text(payment.dueDate).font("body-2").foreground(.muted).lines(1).flex(1.0)
+      Text(payment.method ?? "").font("body-2").foreground(.muted).lines(1).flex(1.2)
+      Text(payment.amount)
+      .font(.body)
+      .weight(.medium)
+      .foreground(.foreground)
+      .monospacedDigit()
+      .textAlign(.end)
+      .lines(1)
+      .flex(1.0)
+      HStack(alignment: .center, spacing: .none) { badge(payment) }
+      .frame(width: RENT_STATUS_WIDTH)
+      .shrink(.never)
+      if let download = payment.onDownloadReceipt { receipt(payment, download) }
+    }
+  }
+
+  func narrowRow(_ payment: RentPayment) -> View {
+    let due = dueLabel?.(payment.dueDate) ??
+      String(
+        localized: "tenancy.dueOn",
+        args: ["date": payment.dueDate],
+        defaultValue: "Due {date}",
+      )
+    return HStack(alignment: .center, spacing: .md) {
+      VStack(alignment: .leading, spacing: "2xs") {
+        Text(payment.month).font(.body).weight(.medium).foreground(.foreground).lines(1)
+        Text(rentPaymentMeta(payment, dueLine: due)).font("caption-1").foreground(.muted).lines(1)
+      }
+      .grow()
+      .shrink(.normal)
+      VStack(alignment: .trailing, spacing: .xs) {
+        Text(payment.amount).font(.body).weight(.medium).foreground(.foreground).monospacedDigit()
+        badge(payment)
+      }
+      if let download = payment.onDownloadReceipt { receipt(payment, download) }
+    }
+  }
+
+  func row(_ payment: RentPayment, wide: Bool, ruled: Bool) -> View {
+    let face = wide ? wideRow(payment) : narrowRow(payment)
+    return VStack(alignment: .leading, spacing: .none) { face }
+      .justify(.center)
+      .frame(width: .full, minHeight: RENT_ROW_MIN_HEIGHT)
+      .padding(.vertical, .md)
+      .padding(.leading, .xl)
+      .padding(.trailing, trailingRoom(payment))
+      .border(ruled ? .border : .transparent, .thin, .top)
+  }
+
+  func table(wide: Bool, hasSummary: Bool) -> View {
+    VStack(alignment: .leading, spacing: .none) {
+      if wide { header(hasSummary: hasSummary) }
+      for (index, payment) in payments.enumerated() {
+        // The first row of the narrow list under no summary has no rule above it; every other row has one.
+        row(payment, wide: wide, ruled: wide || hasSummary || index > 0).id(payment.id)
+      }
+    }
+    .role(.list)
+    .frame(width: .full)
+  }
+
+  func rows(hasSummary: Bool) -> View {
+    switch layout {
+    case .wide:
+      return table(wide: true, hasSummary: hasSummary)
+    case .narrow:
+      return table(wide: false, hasSummary: hasSummary)
+    case .auto:
+      return VStack(alignment: .leading, spacing: .none) {
+        VStack(alignment: .leading, spacing: .none) { table(wide: false, hasSummary: hasSummary) }
+        .frame(width: .full)
+        .when(.sm) { v in v.hidden() }
+        VStack(alignment: .leading, spacing: .none) { table(wide: true, hasSummary: hasSummary) }
+        .frame(width: .full)
+        .hidden()
+        .when(.sm) { v in v.hidden(false) }
+      }.frame(width: .full)
+    }
+  }
+}

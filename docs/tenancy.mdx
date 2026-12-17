@@ -1,0 +1,127 @@
+---
+title: The tenancy cards
+description: BloomUI's Tenancy module: a lease at a glance, its rent payments, its papers, its history and its repairs, in Bloom's language, on the web and Android from one source.
+order: 101
+---
+
+# The tenancy cards
+
+A BloomUI module, the kit's tenancy family ported from its code into ordinary Bloom: `Tenancy` (`ui/Sources/Tenancy`, `import Tenancy`). Its five cards are composed of Bloom's own nodes (`Card`, `Text`, `Badge`, `Avatar`, `Meter`, `Icon`, `Image`, `Button`, `ScrollArea`) in flow, with no shadow and no colour of their own: `LeaseSummaryCard`, `RentPaymentList`, `DocumentList`, `TenancyTimeline` and `MaintenanceRequestCard`. What they compute (each status's tone and word, a repair's timeline, the lines they join) is plain functions with their tests (`ui/Tests/TenancyTests`). The language's nodes of the same names, which no runtime drew, are gone: these are the names.
+
+Nothing here reads the clock: dates, "8 months left", a lease's elapsed share and "Due in 5 days" are written by the app. Every card sits in the same card: a 20 corner, the hairline rim, 20 in (the lists run their rows edge to edge).
+
+## LeaseSummaryCard
+
+A rental at a glance, for the tenant or the landlord.
+
+```swift
+import Tenancy
+
+LeaseSummaryCard(
+  title: "Carrer de Mallorca 214",
+  subtitle: "3rd floor, door B · 2 bedrooms",
+  parties: [LeaseParty(name: "Marta Puig", role: "Landlord"), LeaseParty(name: "You", role: "Tenant")],
+  startDate: "1 Sep 2025",
+  endDate: "31 Aug 2026",
+  remainingLabel: "8 months left",
+  progress: 0.33,
+  rent: "€1,150",
+  deposit: "€2,300",
+  nextPayment: LeaseNextPayment(date: "1 October", status: .due, statusLabel: "Due in 5 days"),
+  actions: { Button("View contract").size(.sm).style(.outline).tint(.neutral) },
+)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `title` | | The address: the card's heading. |
+| `subtitle` | `none` | The unit line. |
+| `parties` | `[]` | Each `LeaseParty`'s `name`, `role` and `avatar` (a URL or a file id; none draws the initial). |
+| `startDate`, `endDate` | | Written by the app; drawn as "start – end" under `periodLabel` ("Lease period"). |
+| `progress`, `remainingLabel` | `none` | The share of the lease ELAPSED (0 to 1), drawn as a 6 tall meter; the words at its trailing end. |
+| `rent`, `rentLabel` | | The rent, written by the app, under "Monthly rent". |
+| `deposit`, `depositLabel` | `none` | The deposit, under "Deposit". |
+| `nextPayment`, `nextPaymentLabel` | `none` | A `LeaseNextPayment`: `amount` (the rent by default), `date`, `status` (`.upcoming` info, `.due` warning, `.overdue` error, `.paid` success) and `statusLabel` ("Due in 5 days"; the status's word by default), under "Next payment". |
+| `actions` | `none` | What sits under a hairline at the card's foot, made where the card draws it. |
+| `layout` | `.auto` | The figures in one row with hairlines between (`.wide`) or one above another (`.narrow`); `.auto` is `.narrow` below the `sm` window (640) and `.wide` from it. |
+
+## RentPaymentList
+
+A tenancy's rent payments, newest first as given, with the year's totals on top.
+
+```swift
+RentPaymentList(
+  payments: [
+    RentPayment(id: "3", month: "March 2026", dueDate: "1 Mar 2026", amount: "€1,150", method: "Bank transfer", status: .paid,
+      onDownloadReceipt: { openReceipt("3") }),
+    RentPayment(id: "4", month: "April 2026", dueDate: "1 Apr 2026", amount: "€600 of €1,150", status: .partial),
+  ],
+  paidThisYear: "€2,300",
+  outstanding: "€550",
+  outstandingTone: .error,
+)
+```
+
+A `RentPayment` has `id`, `month`, `dueDate`, `amount` (each written by the app), `method`, `status` (`.paid` success, `.pending` warning, `.overdue` error, `.partial` info), `statusLabel` (its own words) and `onDownloadReceipt` (draws the receipt button, named "Download receipt for March 2026"). The list takes `title`, `paidThisYear` and `outstanding` with their labels, `outstandingTone` (`.normal`, or `.error`: the figure in the error ink), `statusLabels` (`RentPaymentStatusLabels`), `columnLabels` (`RentPaymentColumns`: month, due date, method, amount, status), `receiptLabel` and `dueLabel` (`{ date in "Due \(date)" }`) as functions, `emptyLabel` ("No payments yet") and `layout`: the wide rows are columns (the month, the due date, the method, the amount at the trailing end, the badge in a 96 column, the receipt button) under their headings; the narrow ones the month over "Due 1 Mar · Bank transfer" with the amount over the badge at the trailing end. `.auto` is narrow below the `sm` window and wide from it.
+
+## DocumentList
+
+The tenancy's papers.
+
+```swift
+DocumentList(documents: [
+  TenancyDocument(id: "1", name: "Tenancy agreement.pdf", type: .pdf, size: "240 KB", date: "Signed 2 Sep 2025",
+    status: .signed, onView: { open("1") }, onDownload: { save("1") }),
+  TenancyDocument(id: "2", name: "Inventory.pdf", type: .pdf, status: .pending, onSign: { sign("2") }),
+])
+```
+
+A `TenancyDocument` has `id`, `name`, `type` (`.pdf`, `.image`, `.document`, `.other`: its file glyph), `size` and `date` (written by the app, joined under the name), `status` (`.signed` success, `.pending` warning, `.expired` error), `statusLabel`, and `onView`, `onDownload` and `onSign`, each drawing its button (Sign solid in the accent, the other two outline icon buttons named after the document: "View Tenancy agreement.pdf"). The list takes `statusLabels` (`TenancyDocumentStatusLabels`), `signLabel` (its name is then "<word> <document>"), `viewLabel` and `downloadLabel` as functions, `emptyLabel` ("No documents") and `layout`: the badge sits in a 144 column beside the name when wide (and the Sign button carries its quill), under the name's line when narrow; `.auto` is narrow below the `sm` window.
+
+## TenancyTimeline
+
+A tenancy's history, oldest first.
+
+```swift
+TenancyTimeline(events: [
+  TenancyTimelineEvent(title: "Lease signed", date: "2 Sep 2025", actor: "Marta, landlord", tone: .success),
+  TenancyTimelineEvent(title: "Awaiting the tenant's signature", state: .current, tone: .warning),
+  TenancyTimelineEvent(title: "Lease ends", date: "31 Aug 2026", state: .upcoming),
+], density: .compact)
+```
+
+A `TenancyTimelineEvent` has `title`, `date`, `actor` (joined by " · " under it), `description`, `state` (`.complete` a filled marker, `.current` filled, 6 larger, with a 3 halo in the tone's soft colour and its title in semibold, `.upcoming` a hollow ring with its text muted), `tone` (a `TenancyTone`: `.primary` by default) and `icon` (a 24 disc with the glyph, comfortable only). A 2 wide line joins each marker to the next. `density` is `.comfortable` (a 12 dot in a 24 column, 20 between events) or `.compact` (an 8 dot in a 16 column, 12 between). Each marker is an image named by its state ("Done", "In progress", "Not yet"; `currentLabel` and `upcomingLabel` replace the last two), and `label` names the list.
+
+## MaintenanceRequestCard
+
+One repair request, from the tenant's report to the fix.
+
+```swift
+MaintenanceRequestCard(
+  title: "Kitchen sink leaking",
+  category: .plumbing,
+  reference: "#1042",
+  description: "Water under the sink since Sunday.",
+  priority: .high,
+  stage: .acknowledged,
+  stages: MaintenanceStageEntries(reported: MaintenanceStageEntry(date: "12 Mar", actor: "You")),
+  commentCount: 3,
+  onPressComments: { openThread() },
+  actions: { Button("Mark fixed").size(.sm).style(.outline).tint(.neutral) },
+)
+```
+
+The header is the category's tile (`.plumbing`, `.electrical`, `.appliances`, `.heating`, `.other`), the title over "Plumbing · #1042" (`categoryLabel` replaces the word) and the stage's badge (`.reported` warning, `.acknowledged` info, `.scheduled` primary, `.resolved` success); then the priority's badge (`.low` neutral, `.medium` info, `.high` warning, `.urgent` error; `priorityLabel`), the description (3 lines at most), the photos (`MaintenancePhoto`: a URL and its `alt`, 64 squares in a strip that scrolls sideways, each a button with `onPressPhoto`; `photoLabel` names them, "Leaking pipe, photo 1 of 3" by default), the compact timeline of the four stages (`maintenanceTimeline`: before `stage` complete, `stage` current, or complete once resolved, the rest upcoming, each with its `stages` entry's date and actor; `stageLabels` replaces any stage's word; `showTimeline: false` leaves it out), and at the foot the comment count (`commentsLabel`; a button with `onPressComments`) and the `actions`.
+
+## Words
+
+The fixed words are `String(localized:)` keys under `tenancy.` with their English as the default, so an app's catalog translates them: the statuses (`tenancy.leasePayment.*`, `tenancy.rentPayment.*`, `tenancy.document.*`, `tenancy.stage.*`, `tenancy.priority.*`, `tenancy.category.*`, `tenancy.timeline.*`), the labels (`tenancy.leasePeriod`, `tenancy.monthlyRent`, `tenancy.deposit`, `tenancy.nextPayment`, `tenancy.paidThisYear`, `tenancy.outstanding`, `tenancy.column.*`, `tenancy.noPayments`, `tenancy.noDocuments`, `tenancy.sign`) and the names (`tenancy.downloadReceipt` `{month}`, `tenancy.dueOn` `{date}`, `tenancy.signDocument`, `tenancy.viewDocument`, `tenancy.downloadDocument` `{name}`, `tenancy.photo` and `tenancy.photoWithAlt` `{alt}`, `{position}`, `{total}`, `tenancy.comments` by `{count}`). Every card also takes the app's own words for each, which win.
+
+The functions: `leasePaymentTone`, `leasePaymentWord`, `rentPaymentTone`, `rentPaymentWord`, `rentPaymentMeta`, `documentStatusTone`, `documentStatusWord`, `documentGlyph`, `documentMeta`, `maintenanceCategoryGlyph`, `maintenanceCategoryWord`, `maintenancePriorityTone`, `maintenancePriorityWord`, `maintenanceStageTone`, `maintenanceStageWord`, `maintenanceStageEntry`, `maintenanceTimeline`, `timelineStateWord`, `timelineMarkerSize`, `leaseFigureKinds`, `tenancyAccent` (a `TenancyTone` as Bloom's accent tone), `tenancyToneFill`, `tenancyToneTint`, `tenancyToneInk` and `tenancyJoin`.
+
+## Differences from the kit
+
+- The `auto` layouts follow the window (`sm`, 640), as the stat cards' grid does, not the card's own width (520 for the lease card, 640 for the payments, 560 for the documents): the language has no container query, and both layouts are laid out from the first paint, the other hidden by a breakpoint variant.
+- The card has the hairline rim and no lift: Bloom's surfaces carry no shadow.
+- A maintenance photo is a URL (`Image`); the kit's `photoVariant` for an image resolver is gone.
+- The kit's `default` tone is `TenancyTone.neutral`, and the outstanding figure's `default` is `RentOutstandingTone.normal`.

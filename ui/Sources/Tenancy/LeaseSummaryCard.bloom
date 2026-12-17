@@ -1,0 +1,239 @@
+// LeaseSummaryCard: a rental at a glance, for the tenant or the landlord.
+//
+//     LeaseSummaryCard(
+//       title: "Carrer de Mallorca 214",
+//       subtitle: "3rd floor, door B · 2 bedrooms",
+//       parties: [LeaseParty(name: "Marta Puig", role: "Landlord"), LeaseParty(name: "You", role: "Tenant")],
+//       startDate: "1 Sep 2025",
+//       endDate: "31 Aug 2026",
+//       remainingLabel: "8 months left",
+//       progress: 0.33,
+//       rent: "€1,150",
+//       deposit: "€2,300",
+//       nextPayment: LeaseNextPayment(date: "1 October", status: .due, statusLabel: "Due in 5 days"),
+//       actions: { Button("View contract") },
+//     )
+//
+//   card       the tenancy card (a 20 corner, the hairline rim, 20 in), 20 between its blocks
+//   heading    the address (title 3 semibold, a heading), the unit line under it (body 2, muted), 2 apart
+//   parties    a 32 avatar 8 from the name (body 2 medium) over the role (caption 1, muted), wrapping, 20 across and 12 down
+//   period     "Lease period" (caption 1 medium, muted) over "start – end" (body medium), then the elapsed share as a 6 tall meter
+//              and the remaining words (caption 1 medium, muted) at its trailing end, 8 apart
+//   figures    rent, deposit and next payment, each its label 4 over its value (title 3 semibold, tabular): one row of three with
+//              hairlines between (16 at either side of each) from the `sm` window, a list with hairlines between (12 above and below
+//              each) under it, a hairline above both; the next payment's amount and date (body 2, muted) 6 apart, its subtle badge 6
+//              under them
+//   actions    under a hairline, 16 below it, 8 apart, wrapping
+//
+// Nothing here reads the clock: the dates, "8 months left", the elapsed share and "Due in 5 days" are all the app's.
+
+/// A rental at a glance.
+public struct LeaseSummaryCard: View {
+  /// The address: the card's heading.
+  public let title: String
+  /// The unit line ("3rd floor, door B · 2 bedrooms").
+  public var subtitle: String? = none
+  public var parties: [LeaseParty] = []
+  /// Written by the app ("1 Sep 2025").
+  public let startDate: String
+  public let endDate: String
+  /// "Lease period" by default.
+  public var periodLabel: String? = none
+  /// Written by the app ("8 months left").
+  public var remainingLabel: String? = none
+  /// The share of the lease ELAPSED, 0 to 1: draws the meter when set.
+  public var progress: Double? = none
+  /// Written by the app ("€1,150").
+  public let rent: String
+  /// "Monthly rent" by default.
+  public var rentLabel: String? = none
+  public var deposit: String? = none
+  /// "Deposit" by default.
+  public var depositLabel: String? = none
+  public var nextPayment: LeaseNextPayment? = none
+  /// "Next payment" by default.
+  public var nextPaymentLabel: String? = none
+  /// What sits under the card's body (its buttons), made where the card draws it.
+  public var actions: (() -> View)? = none
+  /// `auto` (the default) puts the figures in one row from the `sm` window.
+  public var layout: TenancyLayout = .auto
+
+  public var body: some View {
+    TenancyCard(
+      content: VStack(alignment: .leading, spacing: .xl) {
+        heading()
+        if !parties.isEmpty { partiesRow() }
+        period()
+        figures()
+        if let make = actions {
+          HStack(alignment: .center, spacing: .sm) { make() }
+          .wrap()
+          .padding(.top, .lg)
+          .border(.border, .thin, .top)
+          .frame(width: .full)
+        }
+      }.frame(width: .full),
+    )
+  }
+
+  func figureValue(_ text: String) -> View {
+    Text(text).font("title-3").weight(.semibold).foreground(.foreground).monospacedDigit()
+  }
+
+  func figureFace(_ figure: String) -> View {
+    VStack(alignment: .leading, spacing: .xs) {
+      if figure == "deposit" {
+        TenancyFigureLabel(
+          text: depositLabel ?? String(localized: "tenancy.deposit", defaultValue: "Deposit"),
+        )
+        figureValue(deposit ?? "")
+      } else if figure == "next-payment", let next = nextPayment {
+        TenancyFigureLabel(
+          text: nextPaymentLabel ??
+            String(localized: "tenancy.nextPayment", defaultValue: "Next payment"),
+        )
+        VStack(alignment: .leading, spacing: .xsPlus) {
+          HStack(alignment: .baseline, spacing: .xsPlus) {
+            figureValue(next.amount ?? rent)
+            Text(next.date).font("body-2").foreground(.muted)
+          }
+          .wrap()
+          TenancyStatusBadge(
+            label: next.statusLabel ?? leasePaymentWord(next.status),
+            tone: leasePaymentTone(next.status),
+          )
+        }
+      } else {
+        TenancyFigureLabel(
+          text: rentLabel ?? String(localized: "tenancy.monthlyRent", defaultValue: "Monthly rent"),
+        )
+        figureValue(rent)
+      }
+    }
+  }
+
+  func figureRow() -> View {
+    HStack(alignment: .top, spacing: .none) {
+      for (index, figure) in leaseFigureKinds(
+        deposit: deposit != none,
+        nextPayment: nextPayment != none,
+      ).enumerated() {
+        if index == 0 {
+          VStack(alignment: .leading, spacing: .xs) { figureFace(figure) }
+          .padding(.trailing, .lg)
+          .basis(.none)
+          .grow()
+          .id(figure)
+        } else {
+          VStack(alignment: .leading, spacing: .xs) { figureFace(figure) }
+          .padding(.horizontal, .lg)
+          .border(.border, .thin, .leading)
+          .basis(.none)
+          .grow()
+          .id(figure)
+        }
+      }
+    }
+    .padding(.top, .lg)
+    .border(.border, .thin, .top)
+    .frame(width: .full)
+  }
+
+  func figureList() -> View {
+    VStack(alignment: .leading, spacing: .none) {
+      for (index, figure) in leaseFigureKinds(
+        deposit: deposit != none,
+        nextPayment: nextPayment != none,
+      ).enumerated() {
+        if index == 0 {
+          VStack(alignment: .leading, spacing: .xs) { figureFace(figure) }
+          .padding(.vertical, .md)
+          .frame(width: .full)
+          .id(figure)
+        } else {
+          VStack(alignment: .leading, spacing: .xs) { figureFace(figure) }
+          .padding(.vertical, .md)
+          .border(.border, .thin, .top)
+          .frame(width: .full)
+          .id(figure)
+        }
+      }
+    }
+    .border(.border, .thin, .top)
+    .frame(width: .full)
+  }
+
+  /// The figures: one row from the `sm` window (or always, `wide`), a list under it (or always, `narrow`).
+  func figures() -> View {
+    switch layout {
+    case .wide:
+      return figureRow()
+    case .narrow:
+      return figureList()
+    case .auto:
+      return VStack(alignment: .leading, spacing: .none) {
+        VStack(alignment: .leading, spacing: .none) { figureList() }
+        .frame(width: .full)
+        .when(.sm) { v in v.hidden() }
+        VStack(alignment: .leading, spacing: .none) { figureRow() }
+        .frame(width: .full)
+        .hidden()
+        .when(.sm) { v in v.hidden(false) }
+      }.frame(width: .full)
+    }
+  }
+
+  func period() -> View {
+    let label = periodLabel ??
+      String(localized: "tenancy.leasePeriod", defaultValue: "Lease period")
+    return VStack(alignment: .leading, spacing: .sm) {
+      VStack(alignment: .leading, spacing: "2xs") {
+        TenancyFigureLabel(text: label)
+        Text("\(startDate) – \(endDate)").font(.body).weight(.medium).foreground(.foreground)
+      }
+      if let share = progress {
+        Meter(min(1.0, max(0.0, share)))
+        .thickness(.xsPlus)
+        .label(label)
+        .valueText(remainingLabel ?? "")
+        .frame(width: .full)
+      }
+      if let remaining = remainingLabel {
+        Text(remaining).font("caption-1").weight(.medium).foreground(.muted).alignSelf(.end)
+      }
+    }.frame(width: .full)
+  }
+
+  func partiesRow() -> View {
+    HStack(alignment: .center, spacing: .xl) {
+      for (index, party) in parties.enumerated() {
+        HStack(alignment: .center, spacing: .sm) {
+          Avatar(party.avatar, { name: party.name }).size(.md)
+          VStack(alignment: .leading, spacing: .none) {
+            Text(party.name).font("body-2").weight(.medium).foreground(.foreground).lines(1)
+            Text(party.role).font("caption-1").foreground(.muted).lines(1)
+          }
+        }
+        .id(index)
+      }
+    }
+    .wrap()
+    .verticalSpacing(.md)
+    .role(.list)
+  }
+
+  func heading() -> View {
+    VStack(alignment: .leading, spacing: "2xs") {
+      Text(title).font("title-3").weight(.semibold).foreground(.foreground).role(.header)
+      if let line = subtitle { Text(line).font("body-2").foreground(.muted) }
+    }
+  }
+}
+
+/// The figures a lease card draws, in order: the rent, then the deposit and the next payment when it has them.
+public func leaseFigureKinds(deposit: Bool, nextPayment: Bool) -> [String] {
+  var kinds = ["rent"]
+  if deposit { kinds.append("deposit") }
+  if nextPayment { kinds.append("next-payment") }
+  return kinds
+}

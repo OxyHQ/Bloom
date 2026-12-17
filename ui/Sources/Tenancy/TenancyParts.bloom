@@ -1,0 +1,67 @@
+// The parts the tenancy cards are built from: the housing card, an icon tile, a figure's label and a status badge. Internal: each is
+// a detail of a card's design, not a view an app composes.
+
+/// The card every tenancy block sits in: a 20 corner, the hairline rim, no lift (no shadow), and 20 in unless `padded` is off.
+struct TenancyCard: View {
+  var padded: Bool = true
+  var spacing: Double = 0.0
+  let content: View
+
+  var body: some View {
+    Card {
+      if padded {
+        VStack(alignment: .leading, spacing: .none) { content }
+        .padding(.all, .xl)
+        .frame(width: .full)
+      } else {
+        VStack(alignment: .leading, spacing: .none) { content }.frame(width: .full)
+      }
+    }
+    .radius(.xl)
+    .elevation(.none)
+    .outline(.hairline)
+    .clipped()
+    .frame(width: .full)
+  }
+}
+
+/// A square tile on the muted fill holding a glyph (a category, a file type): 40 across, a 20 glyph.
+struct TenancyIconTile: View {
+  let glyph: Glyph
+  /// A 10 corner (a file) in place of the 12 (a category).
+  var roundish: Bool = false
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .none) { Icon(glyph).size(.md).foreground(.foreground) }
+    .justify(.center)
+    .frame(width: "4xl", height: "4xl")
+    .background(.mutedFill)
+    .corner(roundish ? .smPlus : .md)
+    .shrink(.never)
+    .accessibilityHidden()
+  }
+}
+
+/// The label half of a figure: caption, medium, the muted ink, one line.
+struct TenancyFigureLabel: View {
+  let text: String
+
+  var body: some View {
+    Text(text).font("caption-1").weight(.medium).foreground(.muted).lines(1)
+  }
+}
+
+/// A status, read and never pressed: Bloom's subtle `Badge` in the status's tone.
+struct TenancyStatusBadge: View {
+  let label: String
+  let tone: TenancyTone
+  var small: Bool = false
+
+  var body: some View {
+    if small {
+      Badge(label).style(.subtle).tint(tenancyBadgeTone(tone)).size(.labelSmall)
+    } else {
+      Badge(label).style(.subtle).tint(tenancyBadgeTone(tone)).size(.md)
+    }
+  }
+}

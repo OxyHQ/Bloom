@@ -43,6 +43,7 @@ let package = Package(
     .tests("StatCardsTests", dependencies: ["StatCards", "ChartCards"]),
     .tests("StepFlowTests", dependencies: ["StepFlow"]),
     .tests("TagFieldTests", dependencies: ["TagField"]),
+    .tests("TenancyTests", dependencies: ["Tenancy"]),
     .tests("ToolbarActionsTests", dependencies: ["ToolbarActions"]),
     .tests("TVShellTests", dependencies: ["TVShell"]),
     .tests("UsageCardTests", dependencies: ["UsageCard", "ChartCards"]),

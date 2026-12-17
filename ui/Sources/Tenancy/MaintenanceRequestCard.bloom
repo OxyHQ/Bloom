@@ -1,0 +1,179 @@
+// MaintenanceRequestCard: one repair request, from the tenant's report to the fix.
+//
+//     MaintenanceRequestCard(
+//       title: "Kitchen sink leaking",
+//       category: .plumbing,
+//       reference: "#1042",
+//       priority: .high,
+//       stage: .acknowledged,
+//       stages: MaintenanceStageEntries(reported: MaintenanceStageEntry(date: "12 Mar", actor: "You")),
+//       commentCount: 3,
+//       onPressComments: { openThread() },
+//       actions: { Button("Mark fixed") },
+//     )
+//
+//   card         the tenancy card, 16 between its blocks
+//   header       a 40 category tile (a 12 corner, the muted fill, a 20 glyph), 12 from the title (headline semibold, a heading, at
+//                most 3 lines) over "Plumbing · #1042" (body 2, muted, one line), 2 apart; the stage badge (subtle) at the trailing end
+//   priority     the priority badge (label small, subtle: low neutral, medium info, high warning, urgent error)
+//   description  body, at most 3 lines
+//   photos       a horizontal strip of 64 squares with a 12 corner on the muted fill, 8 apart; each a button with `onPressPhoto`
+//                ("Leaking pipe, photo 1 of 3")
+//   timeline     `TenancyTimeline`, compact: reported, acknowledged, scheduled, resolved. The stages before `stage` complete, `stage`
+//                current (complete once resolved), the rest upcoming, each with its date and actor
+//   footer       under a hairline, 16 below it: the comment count (a 16 chat glyph 6 from body 2 medium; underlined, a button, with
+//                `onPressComments`) at the leading end and the actions (8 apart, wrapping) at the trailing end
+
+let MAINTENANCE_PHOTO_SIZE: Double = 64.0
+
+/// One repair request.
+public struct MaintenanceRequestCard: View {
+  public let title: String
+  public let category: MaintenanceCategory
+  /// The category's word in place of Bloom's ("Structural").
+  public var categoryLabel: String? = none
+  /// A reference beside the category ("#1042").
+  public var reference: String? = none
+  public var description: String? = none
+  /// URLs of what broke.
+  public var photos: [MaintenancePhoto] = []
+  /// Makes each photo a button, given its position.
+  public var onPressPhoto: ((Int) -> Void)? = none
+  public var priority: MaintenancePriority? = none
+  /// The priority's word in place of Bloom's.
+  public var priorityLabel: String? = none
+  /// The last stage reached.
+  public let stage: MaintenanceStage
+  /// Each stage's date and actor.
+  public var stages: MaintenanceStageEntries = MaintenanceStageEntries()
+  /// The stage words in place of Bloom's.
+  public var stageLabels: MaintenanceStageLabels = MaintenanceStageLabels()
+  /// Draws the timeline (the default).
+  public var showTimeline: Bool = true
+  public var commentCount: Int? = none
+  /// The count's words; "1 comment", "3 comments" by default.
+  public var commentsLabel: ((Int) -> String)? = none
+  /// Makes the comment count a button.
+  public var onPressComments: (() -> Void)? = none
+  /// What sits at the footer's trailing end (its buttons), made where the card draws it.
+  public var actions: (() -> View)? = none
+  /// A photo's name; "<alt>, photo 1 of 3" (or "Photo 1 of 3") by default.
+  public var photoLabel: ((MaintenancePhoto, Int, Int) -> String)? = none
+
+  public var body: some View {
+    let comments = commentText()
+    TenancyCard(
+      content: VStack(alignment: .leading, spacing: .lg) {
+        header()
+        if let level = priority {
+          HStack(alignment: .center, spacing: .xsPlus) {
+            TenancyStatusBadge(
+              label: priorityLabel ?? maintenancePriorityWord(level),
+              tone: maintenancePriorityTone(level),
+              small: true,
+            )
+          }
+          .wrap()
+        }
+        if let text = description { Text(text).font(.body).foreground(.foreground).lines(3) }
+        if !photos.isEmpty { photoStrip() }
+        if showTimeline {
+          TenancyTimeline(
+            events: maintenanceTimeline(stage: stage, entries: stages, labels: stageLabels),
+            density: .compact,
+          )
+        }
+        if comments != none || actions != none { footer(comments) }
+      }.frame(width: .full),
+    )
+  }
+
+  func commentText() -> String? {
+    guard let count = commentCount else { return none }
+    if let own = commentsLabel { return own(count) }
+    return String(localized: "tenancy.comments", count: count, defaultValue: "{count} comments")
+  }
+
+  func header() -> View {
+    let line = tenancyJoin([categoryLabel ?? maintenanceCategoryWord(category), reference], " · ")
+    return HStack(alignment: .top, spacing: .md) {
+      TenancyIconTile(glyph: maintenanceCategoryGlyph(category))
+      VStack(alignment: .leading, spacing: "2xs") {
+        Text(title).font(.headline).weight(.semibold).foreground(.foreground).lines(3).role(.header)
+        Text(line).font("body-2").foreground(.muted).lines(1)
+      }
+      .grow()
+      .shrink(.normal)
+      TenancyStatusBadge(
+        label: maintenanceStageWord(stage, stageLabels),
+        tone: maintenanceStageTone(stage),
+      )
+    }.frame(width: .full)
+  }
+
+  func photoName(_ photo: MaintenancePhoto, _ position: Int, _ total: Int) -> String {
+    if let own = photoLabel { return own(photo, position, total) }
+    if let alt = photo.alt {
+      return String(
+        localized: "tenancy.photoWithAlt",
+        args: ["alt": alt, "position": "\(position)", "total": "\(total)"],
+        defaultValue: "{alt}, photo {position} of {total}",
+      )
+    }
+    return String(
+      localized: "tenancy.photo",
+      args: ["position": "\(position)", "total": "\(total)"],
+      defaultValue: "Photo {position} of {total}",
+    )
+  }
+
+  func photoTile(_ photo: MaintenancePhoto, _ index: Int) -> View {
+    let name = photoName(photo, index + 1, photos.count)
+    let tile = Image(photo.source, name)
+      .contentFit(.cover)
+      .frame(width: MAINTENANCE_PHOTO_SIZE, height: MAINTENANCE_PHOTO_SIZE)
+      .background(.mutedFill)
+      .corner(.md)
+      .clipped()
+    if let press = onPressPhoto { return tile.role(.button).label(name).onPress { press(index) } }
+    return tile
+  }
+
+  func photoStrip() -> View {
+    ScrollArea {
+      HStack(alignment: .center, spacing: .sm) {
+        for (index, photo) in photos.enumerated() { photoTile(photo, index).id(index) }
+      }
+    }
+    .axis(.horizontal)
+    .scrollbar(.never)
+    .frame(width: .full)
+  }
+
+  func commentRow(_ text: String) -> View {
+    if let press = onPressComments {
+      return Button(Icon(.chat3), Text(text).underline())
+        .style(.plain)
+        .tint(.neutral)
+        .size(.sm)
+        .label(text)
+        .onPress { press() }
+    }
+    return HStack(alignment: .center, spacing: .xsPlus) {
+      Icon(.chat3).size(.sm).foreground(.muted)
+      Text(text).font("body-2").weight(.medium).foreground(.muted)
+    }
+  }
+
+  func footer(_ comments: String?) -> View {
+    HStack(alignment: .center, spacing: .sm) {
+      if let text = comments { commentRow(text) }
+      if let make = actions { HStack(alignment: .center, spacing: .sm) { make() }.wrap() }
+    }
+    .wrap()
+    .justify(comments != none ? .between : .end)
+    .padding(.top, .lg)
+    .border(.border, .thin, .top)
+    .frame(width: .full)
+  }
+}

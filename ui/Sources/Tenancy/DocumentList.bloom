@@ -1,0 +1,182 @@
+// DocumentList: the tenancy's papers (the contract, inventories, certificates, receipts).
+//
+//     DocumentList(documents: [
+//       TenancyDocument(id: "1", name: "Tenancy agreement.pdf", type: .pdf, size: "240 KB", date: "Signed 2 Sep 2025",
+//         status: .signed, onView: { open() }, onDownload: { save() }),
+//     ])
+//
+//   card     the tenancy card, its rows edge to edge, a hairline between them
+//   row      14 above and below, 20 at the leading side and 12 at the trailing one, 12 between its parts: a 40 file tile (a 10
+//            corner, the muted fill, a 20 file glyph); the name (body medium, one line) over "240 KB · Signed 2 Sep 2025" (caption 1,
+//            muted); the status badge (subtle: signed success, pending warning, expired error) in a 144 column beside the name from
+//            the `sm` window, under the line below it; then a small solid "Sign" button (with `onSign`, its quill from the `sm`
+//            window) 10 before the outline icon buttons for view and download, 4 apart, each named after the document
+//            ("Download Tenancy agreement.pdf")
+//   empty    "No documents" (body, muted), 24 above and below, 20 across
+
+let DOCUMENT_STATUS_WIDTH: Double = 144.0
+
+/// The tenancy's papers.
+public struct DocumentList: View {
+  public let documents: [TenancyDocument]
+  /// The status words in place of Bloom's.
+  public var statusLabels: TenancyDocumentStatusLabels = TenancyDocumentStatusLabels()
+  /// The Sign button's word in place of Bloom's "Sign"; its name is then "<word> <document>".
+  public var signLabel: String? = none
+  /// The view button's name; "View <document>" by default.
+  public var viewLabel: ((TenancyDocument) -> String)? = none
+  /// The download button's name; "Download <document>" by default.
+  public var downloadLabel: ((TenancyDocument) -> String)? = none
+  /// Drawn when there are no documents; "No documents" by default.
+  public var emptyLabel: String? = none
+  /// `auto` (the default) puts the status beside the name from the `sm` window.
+  public var layout: TenancyLayout = .auto
+
+  public var body: some View {
+    TenancyCard(
+      padded: false,
+      content: VStack(alignment: .leading, spacing: .none) {
+        if documents.isEmpty {
+          VStack(alignment: .leading, spacing: .none) {
+            Text(
+              emptyLabel ?? String(localized: "tenancy.noDocuments", defaultValue: "No documents"),
+            )
+            .font(.body)
+            .foreground(.muted)
+          }
+          .padding(.vertical, "2xl")
+          .padding(.horizontal, .xl)
+          .frame(width: .full)
+        } else {
+          rows()
+        }
+      }.frame(width: .full),
+    )
+  }
+
+  func badge(_ document: TenancyDocument) -> View? {
+    guard let status = document.status, let word = documentStatusWord(document, statusLabels) else {
+      return none
+    }
+    return TenancyStatusBadge(label: word, tone: documentStatusTone(status))
+  }
+
+  func signButton(_ document: TenancyDocument, _ sign: () -> Void, wide: Bool) -> View {
+    let word = signLabel ?? String(localized: "tenancy.sign", defaultValue: "Sign")
+    let bloomName = String(
+      localized: "tenancy.signDocument",
+      args: ["name": document.name],
+      defaultValue: "Sign {name}",
+    )
+    let name = signLabel != none ? "\(word) \(document.name)" : bloomName
+    if wide {
+      return Button(Icon(.quillPen), Text(word))
+        .size(.sm)
+        .style(.solid)
+        .tint(.accent)
+        .label(name)
+        .onPress { sign() }
+    }
+    return Button(word).size(.sm).style(.solid).tint(.accent).label(name).onPress { sign() }
+  }
+
+  func actions(_ document: TenancyDocument, wide: Bool) -> View {
+    HStack(alignment: .center, spacing: .smPlus) {
+      if let sign = document.onSign { signButton(document, sign, wide: wide) }
+      if document.onView != none || document.onDownload != none {
+        HStack(alignment: .center, spacing: .xs) {
+          if let view = document.onView {
+            Button(Icon(.eye))
+            .iconOnly()
+            .size(.sm)
+            .tint(.neutral)
+            .style(.outline)
+            .label(
+              viewLabel?.(document) ??
+                String(
+                  localized: "tenancy.viewDocument",
+                  args: ["name": document.name],
+                  defaultValue: "View {name}",
+                ),
+            )
+            .onPress { view() }
+          }
+          if let download = document.onDownload {
+            Button(Icon(.download2))
+            .iconOnly()
+            .size(.sm)
+            .tint(.neutral)
+            .style(.outline)
+            .label(
+              downloadLabel?.(document) ??
+                String(
+                  localized: "tenancy.downloadDocument",
+                  args: ["name": document.name],
+                  defaultValue: "Download {name}",
+                ),
+            )
+            .onPress { download() }
+          }
+        }
+      }
+    }
+    .shrink(.never)
+  }
+
+  func row(_ document: TenancyDocument, wide: Bool, ruled: Bool) -> View {
+    let meta = documentMeta(document)
+    let status = badge(document)
+    return HStack(alignment: .center, spacing: .md) {
+      TenancyIconTile(glyph: documentGlyph(document.type), roundish: true)
+      VStack(alignment: .leading, spacing: "2xs") {
+        Text(document.name).font(.body).weight(.medium).foreground(.foreground).lines(1)
+        if !meta.isEmpty { Text(meta).font("caption-1").foreground(.muted).lines(1) }
+        if !wide, let shown = status {
+          HStack(alignment: .center, spacing: .none) { shown }.padding(.top, .xs)
+        }
+      }
+      .grow()
+      .shrink(.normal)
+      if wide, let shown = status {
+        HStack(alignment: .center, spacing: .none) { shown }
+        .frame(width: DOCUMENT_STATUS_WIDTH)
+        .shrink(.never)
+      }
+      actions(document, wide: wide)
+    }
+      .padding(.vertical, .mdPlus)
+      .padding(.leading, .xl)
+      .padding(.trailing, .md)
+      .border(ruled ? .border : .transparent, .thin, .top)
+      .frame(width: .full)
+  }
+
+  func list(wide: Bool) -> View {
+    VStack(alignment: .leading, spacing: .none) {
+      for (index, document) in documents.enumerated() {
+        row(document, wide: wide, ruled: index > 0).id(document.id)
+      }
+    }
+    .role(.list)
+    .frame(width: .full)
+  }
+
+  func rows() -> View {
+    switch layout {
+    case .wide:
+      return list(wide: true)
+    case .narrow:
+      return list(wide: false)
+    case .auto:
+      return VStack(alignment: .leading, spacing: .none) {
+        VStack(alignment: .leading, spacing: .none) { list(wide: false) }
+        .frame(width: .full)
+        .when(.sm) { v in v.hidden() }
+        VStack(alignment: .leading, spacing: .none) { list(wide: true) }
+        .frame(width: .full)
+        .hidden()
+        .when(.sm) { v in v.hidden(false) }
+      }.frame(width: .full)
+    }
+  }
+}

@@ -1,0 +1,642 @@
+// The tenancy cards' data and their rules, in plain functions: what a lease, a rent payment, a document, a repair and a tenancy
+// event are, the tone and the word each status draws, and how a repair's stage becomes its timeline. The cards (LeaseSummaryCard,
+// RentPaymentList, DocumentList, TenancyTimeline, MaintenanceRequestCard) only lay these out.
+//
+// Nothing here reads the clock: dates, "8 months left", the elapsed share and "Due in 5 days" are written by the app. The fixed
+// words are `String(localized:)` keys under `tenancy.` with their English as the default, so an app's catalog translates them; every
+// card also takes the app's own words in place of each.
+
+/// A status's colour, as Bloom's accent tones name it: `neutral` (the kit's `default`) has none.
+public enum TenancyTone: Equatable {
+  case neutral
+  case primary
+  case vivid
+  case secondary
+  case tertiary
+  case success
+  case warning
+  case error
+  case info
+}
+
+/// How a card lays its parts out: `wide` side by side, `narrow` one above another, `auto` (the default) `narrow` below the `sm`
+/// window (640) and `wide` from it.
+public enum TenancyLayout: Equatable {
+  case auto
+  case wide
+  case narrow
+}
+
+// MARK: - TenancyTimeline
+
+/// An event's place in the history: `complete` a filled marker, `current` a filled marker with a halo and the title in semibold,
+/// `upcoming` a hollow marker and the text in the muted ink.
+public enum TenancyTimelineState: Equatable {
+  case complete
+  case current
+  case upcoming
+}
+
+/// `comfortable` (the default): 24 wide markers, body text; `compact`: 8 dots in a 16 column, smaller text.
+public enum TenancyTimelineDensity: Equatable {
+  case comfortable
+  case compact
+}
+
+/// One event of a tenancy's history.
+public struct TenancyTimelineEvent {
+  /// A stable key; the position by default.
+  public var id: String? = none
+  public let title: String
+  /// Written by the app ("12 Mar 2026", "Yesterday, 14:10").
+  public var date: String? = none
+  /// Who did it, or where it came from ("Marta, landlord").
+  public var actor: String? = none
+  /// A longer line under the date and actor.
+  public var description: String? = none
+  public var state: TenancyTimelineState = .complete
+  /// The marker's colour while `complete` or `current`.
+  public var tone: TenancyTone = .primary
+  /// A glyph inside a larger marker (the comfortable density only).
+  public var icon: Glyph? = none
+}
+
+// MARK: - LeaseSummaryCard
+
+/// A party to the lease.
+public struct LeaseParty {
+  public let name: String
+  /// "Landlord", "Tenant", "Co-tenant".
+  public let role: String
+  /// A URL or a file id the app's image resolver reads; none draws the name's initial.
+  public var avatar: String? = none
+}
+
+/// The next payment's state: `upcoming` info, `due` warning, `overdue` error, `paid` success.
+public enum LeasePaymentStatus: Equatable {
+  case upcoming
+  case due
+  case overdue
+  case paid
+}
+
+/// The lease's next payment.
+public struct LeaseNextPayment {
+  /// Written by the app ("€1,150"); the card's `rent` by default.
+  public var amount: String? = none
+  /// Written by the app ("1 October").
+  public let date: String
+  public let status: LeasePaymentStatus
+  /// The badge's words, relative dates included ("Due in 5 days"); the status's word by default.
+  public var statusLabel: String? = none
+}
+
+// MARK: - RentPaymentList
+
+/// A payment's state: `paid` success, `pending` warning, `overdue` error, `partial` info.
+public enum RentPaymentStatus: Equatable {
+  case paid
+  case pending
+  case overdue
+  case partial
+}
+
+/// One rent payment.
+public struct RentPayment {
+  public let id: String
+  /// Written by the app ("March 2026").
+  public let month: String
+  /// Written by the app ("1 Mar 2026").
+  public let dueDate: String
+  /// Written by the app ("€1,150", "€600 of €1,150").
+  public let amount: String
+  /// "Bank transfer", "Card ending 4417".
+  public var method: String? = none
+  public let status: RentPaymentStatus
+  /// The badge's words in place of the status's ("Paid 2 days late").
+  public var statusLabel: String? = none
+  /// Draws the receipt button.
+  public var onDownloadReceipt: (() -> Void)? = none
+}
+
+/// The outstanding figure's ink: `normal`, or `error` when it is late.
+public enum RentOutstandingTone: Equatable {
+  case normal
+  case error
+}
+
+/// The wide list's column headings, each in place of Bloom's.
+public struct RentPaymentColumns {
+  public var month: String? = none
+  public var dueDate: String? = none
+  public var method: String? = none
+  public var amount: String? = none
+  public var status: String? = none
+}
+
+/// The status words in place of Bloom's, per status.
+public struct RentPaymentStatusLabels {
+  public var paid: String? = none
+  public var pending: String? = none
+  public var overdue: String? = none
+  public var partial: String? = none
+}
+
+// MARK: - DocumentList
+
+/// What a document is, which picks its file glyph.
+public enum TenancyDocumentType: Equatable {
+  case pdf
+  case image
+  case document
+  case other
+}
+
+/// A document's state: `signed` success, `pending` warning, `expired` error.
+public enum TenancyDocumentStatus: Equatable {
+  case signed
+  case pending
+  case expired
+}
+
+/// One of the tenancy's papers.
+public struct TenancyDocument {
+  public let id: String
+  public let name: String
+  public var type: TenancyDocumentType = .other
+  /// Written by the app ("240 KB").
+  public var size: String? = none
+  /// Written by the app ("Signed 2 Sep 2025").
+  public var date: String? = none
+  public var status: TenancyDocumentStatus? = none
+  /// The badge's words in place of the status's ("Awaiting landlord").
+  public var statusLabel: String? = none
+  public var onView: (() -> Void)? = none
+  public var onDownload: (() -> Void)? = none
+  /// Draws the Sign button, usually only while `pending`.
+  public var onSign: (() -> Void)? = none
+}
+
+/// The status words in place of Bloom's, per status.
+public struct TenancyDocumentStatusLabels {
+  public var signed: String? = none
+  public var pending: String? = none
+  public var expired: String? = none
+}
+
+// MARK: - MaintenanceRequestCard
+
+/// What broke, which picks the category glyph.
+public enum MaintenanceCategory: Equatable {
+  case plumbing
+  case electrical
+  case appliances
+  case heating
+  case other
+}
+
+/// How pressing a repair is: `low` neutral, `medium` info, `high` warning, `urgent` error.
+public enum MaintenancePriority: Equatable {
+  case low
+  case medium
+  case high
+  case urgent
+}
+
+/// A repair's progress, in order.
+public enum MaintenanceStage: Equatable {
+  case reported
+  case acknowledged
+  case scheduled
+  case resolved
+}
+
+/// The date and actor of a stage reached (or planned).
+public struct MaintenanceStageEntry {
+  /// Written by the app ("12 Mar", "Thu 14 Mar, 9:00–11:00").
+  public var date: String? = none
+  /// "You", "Marta (landlord)", "Fontanería Ruiz".
+  public var actor: String? = none
+}
+
+/// Each stage's date and actor.
+public struct MaintenanceStageEntries {
+  public var reported: MaintenanceStageEntry? = none
+  public var acknowledged: MaintenanceStageEntry? = none
+  public var scheduled: MaintenanceStageEntry? = none
+  public var resolved: MaintenanceStageEntry? = none
+}
+
+/// The stage words in place of Bloom's, per stage.
+public struct MaintenanceStageLabels {
+  public var reported: String? = none
+  public var acknowledged: String? = none
+  public var scheduled: String? = none
+  public var resolved: String? = none
+}
+
+/// A photo of what broke.
+public struct MaintenancePhoto {
+  /// A URL or a file id the app's image resolver reads.
+  public let source: String
+  public var alt: String? = none
+}
+
+// MARK: - Tones and words
+
+/// The tone of the lease's next-payment badge.
+public func leasePaymentTone(_ status: LeasePaymentStatus) -> TenancyTone {
+  switch status {
+  case .upcoming:
+    return .info
+  case .due:
+    return .warning
+  case .overdue:
+    return .error
+  case .paid:
+    return .success
+  }
+}
+
+/// Bloom's word for the next payment's state.
+public func leasePaymentWord(_ status: LeasePaymentStatus) -> String {
+  switch status {
+  case .upcoming:
+    return String(localized: "tenancy.leasePayment.upcoming", defaultValue: "Upcoming")
+  case .due:
+    return String(localized: "tenancy.leasePayment.due", defaultValue: "Due soon")
+  case .overdue:
+    return String(localized: "tenancy.leasePayment.overdue", defaultValue: "Overdue")
+  case .paid:
+    return String(localized: "tenancy.leasePayment.paid", defaultValue: "Paid")
+  }
+}
+
+/// The tone of a rent payment's badge.
+public func rentPaymentTone(_ status: RentPaymentStatus) -> TenancyTone {
+  switch status {
+  case .paid:
+    return .success
+  case .pending:
+    return .warning
+  case .overdue:
+    return .error
+  case .partial:
+    return .info
+  }
+}
+
+/// A rent payment's word: its own label, else the list's for its status, else Bloom's.
+public func rentPaymentWord(_ payment: RentPayment, _ labels: RentPaymentStatusLabels) -> String {
+  if let own = payment.statusLabel { return own }
+  switch payment.status {
+  case .paid:
+    return labels.paid ?? String(localized: "tenancy.rentPayment.paid", defaultValue: "Paid")
+  case .pending:
+    return labels.pending ??
+      String(localized: "tenancy.rentPayment.pending", defaultValue: "Pending")
+  case .overdue:
+    return labels.overdue ??
+      String(localized: "tenancy.rentPayment.overdue", defaultValue: "Overdue")
+  case .partial:
+    return labels.partial ??
+      String(localized: "tenancy.rentPayment.partial", defaultValue: "Partial")
+  }
+}
+
+/// The narrow row's line under the month: "Due 1 Mar · Bank transfer".
+public func rentPaymentMeta(_ payment: RentPayment, dueLine: String) -> String {
+  tenancyJoin([dueLine, payment.method], " · ")
+}
+
+/// The tone of a document's badge.
+public func documentStatusTone(_ status: TenancyDocumentStatus) -> TenancyTone {
+  switch status {
+  case .signed:
+    return .success
+  case .pending:
+    return .warning
+  case .expired:
+    return .error
+  }
+}
+
+/// A document's word: its own label, else the list's for its status, else Bloom's. None for a document with no status.
+public func documentStatusWord(
+  _ document: TenancyDocument,
+  _ labels: TenancyDocumentStatusLabels,
+) -> String? {
+  guard let status = document.status else { return none }
+  if let own = document.statusLabel { return own }
+  switch status {
+  case .signed:
+    return labels.signed ?? String(localized: "tenancy.document.signed", defaultValue: "Signed")
+  case .pending:
+    return labels.pending ??
+      String(localized: "tenancy.document.pending", defaultValue: "Pending signature")
+  case .expired:
+    return labels.expired ?? String(localized: "tenancy.document.expired", defaultValue: "Expired")
+  }
+}
+
+/// The glyph of a document's file tile.
+public func documentGlyph(_ type: TenancyDocumentType) -> Glyph {
+  switch type {
+  case .pdf:
+    return .filePdf
+  case .image:
+    return .fileImage
+  case .document:
+    return .fileList3
+  case .other:
+    return .fileText
+  }
+}
+
+/// A document's line under its name: "240 KB · Signed 2 Sep 2025".
+public func documentMeta(_ document: TenancyDocument) -> String {
+  tenancyJoin([document.size, document.date], " · ")
+}
+
+/// The glyph of a repair's category tile.
+public func maintenanceCategoryGlyph(_ category: MaintenanceCategory) -> Glyph {
+  switch category {
+  case .plumbing:
+    return .drop
+  case .electrical:
+    return .flashlight
+  case .appliances:
+    return .fridge
+  case .heating:
+    return .tempHot
+  case .other:
+    return .tools
+  }
+}
+
+/// Bloom's word for a repair's category.
+public func maintenanceCategoryWord(_ category: MaintenanceCategory) -> String {
+  switch category {
+  case .plumbing:
+    return String(localized: "tenancy.category.plumbing", defaultValue: "Plumbing")
+  case .electrical:
+    return String(localized: "tenancy.category.electrical", defaultValue: "Electrical")
+  case .appliances:
+    return String(localized: "tenancy.category.appliances", defaultValue: "Appliances")
+  case .heating:
+    return String(localized: "tenancy.category.heating", defaultValue: "Heating")
+  case .other:
+    return String(localized: "tenancy.category.other", defaultValue: "Other")
+  }
+}
+
+/// The tone of a repair's priority badge.
+public func maintenancePriorityTone(_ priority: MaintenancePriority) -> TenancyTone {
+  switch priority {
+  case .low:
+    return .neutral
+  case .medium:
+    return .info
+  case .high:
+    return .warning
+  case .urgent:
+    return .error
+  }
+}
+
+/// Bloom's word for a repair's priority.
+public func maintenancePriorityWord(_ priority: MaintenancePriority) -> String {
+  switch priority {
+  case .low:
+    return String(localized: "tenancy.priority.low", defaultValue: "Low priority")
+  case .medium:
+    return String(localized: "tenancy.priority.medium", defaultValue: "Medium priority")
+  case .high:
+    return String(localized: "tenancy.priority.high", defaultValue: "High priority")
+  case .urgent:
+    return String(localized: "tenancy.priority.urgent", defaultValue: "Urgent")
+  }
+}
+
+/// The stages in their order.
+public let maintenanceStages: [MaintenanceStage] = [.reported, .acknowledged, .scheduled, .resolved]
+
+/// The tone of a stage's badge while it is the latest reached.
+public func maintenanceStageTone(_ stage: MaintenanceStage) -> TenancyTone {
+  switch stage {
+  case .reported:
+    return .warning
+  case .acknowledged:
+    return .info
+  case .scheduled:
+    return .primary
+  case .resolved:
+    return .success
+  }
+}
+
+/// A stage's word: the card's own, else Bloom's.
+public func maintenanceStageWord(
+  _ stage: MaintenanceStage,
+  _ labels: MaintenanceStageLabels,
+) -> String {
+  switch stage {
+  case .reported:
+    return labels.reported ?? String(localized: "tenancy.stage.reported", defaultValue: "Reported")
+  case .acknowledged:
+    return labels.acknowledged ??
+      String(localized: "tenancy.stage.acknowledged", defaultValue: "Acknowledged")
+  case .scheduled:
+    return labels.scheduled ??
+      String(localized: "tenancy.stage.scheduled", defaultValue: "Scheduled")
+  case .resolved:
+    return labels.resolved ?? String(localized: "tenancy.stage.resolved", defaultValue: "Resolved")
+  }
+}
+
+/// A stage's date and actor, when the card was given them.
+public func maintenanceStageEntry(
+  _ stage: MaintenanceStage,
+  _ entries: MaintenanceStageEntries,
+) -> MaintenanceStageEntry? {
+  switch stage {
+  case .reported:
+    return entries.reported
+  case .acknowledged:
+    return entries.acknowledged
+  case .scheduled:
+    return entries.scheduled
+  case .resolved:
+    return entries.resolved
+  }
+}
+
+/// A repair's history as timeline events: the stages before `stage` complete, `stage` current (complete once resolved), the rest
+/// upcoming; the reached ones in the tone of the latest, the rest in the primary.
+public func maintenanceTimeline(
+  stage: MaintenanceStage,
+  entries: MaintenanceStageEntries,
+  labels: MaintenanceStageLabels,
+) -> [TenancyTimelineEvent] {
+  let reached = maintenanceStages.firstIndex(of: stage) ?? 0
+  var events: [TenancyTimelineEvent] = []
+  for (index, each) in maintenanceStages.enumerated() {
+    let entry = maintenanceStageEntry(each, entries)
+    let state: TenancyTimelineState
+    if index < reached || (index == reached && stage == .resolved) {
+      state = .complete
+    } else if index == reached {
+      state = .current
+    } else {
+      state = .upcoming
+    }
+    events
+    .append(
+      TenancyTimelineEvent(
+        id: "\(index)",
+        title: maintenanceStageWord(each, labels),
+        date: entry?.date,
+        actor: entry?.actor,
+        state: state,
+        tone: index <= reached ? maintenanceStageTone(stage) : .primary,
+      ),
+    )
+  }
+  return events
+}
+
+/// Bloom's name for a timeline marker, by its state: what a screen reader hears before the title.
+public func timelineStateWord(_ state: TenancyTimelineState) -> String {
+  switch state {
+  case .complete:
+    return String(localized: "tenancy.timeline.complete", defaultValue: "Done")
+  case .current:
+    return String(localized: "tenancy.timeline.current", defaultValue: "In progress")
+  case .upcoming:
+    return String(localized: "tenancy.timeline.upcoming", defaultValue: "Not yet")
+  }
+}
+
+/// The solid colour of a timeline marker in `tone`.
+public func tenancyToneFill(_ tone: TenancyTone) -> ColorRole {
+  switch tone {
+  case .neutral:
+    return .foreground
+  case .primary:
+    return .primary
+  case .vivid:
+    return .vivid
+  case .secondary:
+    return .secondary
+  case .tertiary:
+    return .tertiary
+  case .success:
+    return .success
+  case .warning:
+    return .warning
+  case .error:
+    return .error
+  case .info:
+    return .info
+  }
+}
+
+/// The soft colour of `tone`: a current marker's halo.
+public func tenancyToneTint(_ tone: TenancyTone) -> ColorRole {
+  switch tone {
+  case .neutral:
+    return .mutedFill
+  case .primary:
+    return .primarySubtle
+  case .vivid:
+    return .primarySubtle
+  case .secondary:
+    return .secondarySubtle
+  case .tertiary:
+    return .tertiarySubtle
+  case .success:
+    return .successSubtle
+  case .warning:
+    return .warningSubtle
+  case .error:
+    return .errorSubtle
+  case .info:
+    return .infoSubtle
+  }
+}
+
+/// The ink of a glyph on `tone`'s solid colour.
+public func tenancyToneInk(_ tone: TenancyTone) -> ColorRole {
+  switch tone {
+  case .neutral:
+    return .background
+  case .primary:
+    return .onPrimary
+  case .vivid:
+    return .onVivid
+  case .secondary:
+    return .onSecondary
+  case .tertiary:
+    return .onTertiary
+  case .error:
+    return .onError
+  case .success, .warning, .info:
+    return .white
+  }
+}
+
+/// The non-empty parts joined by `separator`.
+public func tenancyJoin(_ parts: [String?], _ separator: String) -> String {
+  var kept: [String] = []
+  for part in parts { if let text = part, !text.isEmpty { kept.append(text) } }
+  return kept.joined(separator: separator)
+}
+
+/// Bloom's accent tone for a tenancy tone: what a status `Badge` is painted with.
+public func tenancyAccent(_ tone: TenancyTone) -> AccentTone {
+  switch tone {
+  case .neutral:
+    return .default
+  case .primary:
+    return .primary
+  case .vivid:
+    return .vivid
+  case .secondary:
+    return .secondary
+  case .tertiary:
+    return .tertiary
+  case .success:
+    return .success
+  case .warning:
+    return .warning
+  case .error:
+    return .error
+  case .info:
+    return .info
+  }
+}
+
+/// Bloom's control tone for a tenancy tone: what a status `Badge` is tinted with (the accent's family: `primary` the accent,
+/// `secondary` the support, `tertiary` the action, `error` the danger).
+public func tenancyBadgeTone(_ tone: TenancyTone) -> Tone {
+  switch tone {
+  case .neutral:
+    return .neutral
+  case .primary:
+    return .accent
+  case .vivid:
+    return .vivid
+  case .secondary:
+    return .support
+  case .tertiary:
+    return .action
+  case .success:
+    return .success
+  case .warning:
+    return .warning
+  case .error:
+    return .danger
+  case .info:
+    return .info
+  }
+}

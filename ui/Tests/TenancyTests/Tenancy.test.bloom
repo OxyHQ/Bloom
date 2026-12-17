@@ -1,0 +1,181 @@
+import Tenancy
+
+test("a repair's timeline: the stages before its own complete, its own current, the rest upcoming") {
+  let events = maintenanceTimeline(
+    stage: .acknowledged,
+    entries: MaintenanceStageEntries(reported: MaintenanceStageEntry(date: "12 Mar", actor: "You")),
+    labels: MaintenanceStageLabels(acknowledged: "Seen"),
+  )
+  #expect(events.count == 4)
+  #expect(
+    events.map { $0.state } ==
+      [
+        TenancyTimelineState.complete,
+        TenancyTimelineState.current,
+        TenancyTimelineState.upcoming,
+        TenancyTimelineState.upcoming,
+      ],
+  )
+  #expect(events.map { $0.title } == ["Reported", "Seen", "Scheduled", "Resolved"])
+  #expect(events[0].date == "12 Mar")
+  #expect(events[0].actor == "You")
+  #expect(events[1].date == none)
+}
+
+test("a repair's timeline: the reached stages wear the latest's tone, the rest the primary") {
+  let events = maintenanceTimeline(
+    stage: .acknowledged,
+    entries: MaintenanceStageEntries(),
+    labels: MaintenanceStageLabels(),
+  )
+  #expect(
+    events.map { $0.tone } ==
+      [TenancyTone.info, TenancyTone.info, TenancyTone.primary, TenancyTone.primary],
+  )
+}
+
+test("a resolved repair is complete all the way, in the success tone") {
+  let events = maintenanceTimeline(
+    stage: .resolved,
+    entries: MaintenanceStageEntries(),
+    labels: MaintenanceStageLabels(),
+  )
+  #expect(
+    events.map { $0.state } ==
+      [
+        TenancyTimelineState.complete,
+        TenancyTimelineState.complete,
+        TenancyTimelineState.complete,
+        TenancyTimelineState.complete,
+      ],
+  )
+  #expect(
+    events.map { $0.tone } ==
+      [TenancyTone.success, TenancyTone.success, TenancyTone.success, TenancyTone.success],
+  )
+}
+
+test("a reported repair is current at its first stage") {
+  let events = maintenanceTimeline(
+    stage: .reported,
+    entries: MaintenanceStageEntries(),
+    labels: MaintenanceStageLabels(),
+  )
+  #expect(
+    events.map { $0.state } ==
+      [
+        TenancyTimelineState.current,
+        TenancyTimelineState.upcoming,
+        TenancyTimelineState.upcoming,
+        TenancyTimelineState.upcoming,
+      ],
+  )
+  #expect(events[0].tone == TenancyTone.warning)
+}
+
+test("statuses take the kit's tones") {
+  #expect(leasePaymentTone(.upcoming) == TenancyTone.info)
+  #expect(leasePaymentTone(.due) == TenancyTone.warning)
+  #expect(leasePaymentTone(.overdue) == TenancyTone.error)
+  #expect(leasePaymentTone(.paid) == TenancyTone.success)
+  #expect(rentPaymentTone(.paid) == TenancyTone.success)
+  #expect(rentPaymentTone(.pending) == TenancyTone.warning)
+  #expect(rentPaymentTone(.overdue) == TenancyTone.error)
+  #expect(rentPaymentTone(.partial) == TenancyTone.info)
+  #expect(documentStatusTone(.signed) == TenancyTone.success)
+  #expect(documentStatusTone(.pending) == TenancyTone.warning)
+  #expect(documentStatusTone(.expired) == TenancyTone.error)
+  #expect(maintenancePriorityTone(.low) == TenancyTone.neutral)
+  #expect(maintenancePriorityTone(.medium) == TenancyTone.info)
+  #expect(maintenancePriorityTone(.high) == TenancyTone.warning)
+  #expect(maintenancePriorityTone(.urgent) == TenancyTone.error)
+}
+
+test("a payment's word: its own, else the list's for its status, else Bloom's") {
+  let paid = RentPayment(
+    id: "1",
+    month: "March 2026",
+    dueDate: "1 Mar 2026",
+    amount: "€1,150",
+    status: .paid,
+  )
+  #expect(rentPaymentWord(paid, RentPaymentStatusLabels()) == "Paid")
+  #expect(rentPaymentWord(paid, RentPaymentStatusLabels(paid: "Pagado")) == "Pagado")
+  let late = RentPayment(
+    id: "2",
+    month: "April 2026",
+    dueDate: "1 Apr 2026",
+    amount: "€1,150",
+    status: .paid,
+    statusLabel: "Paid 2 days late",
+  )
+  #expect(rentPaymentWord(late, RentPaymentStatusLabels(paid: "Pagado")) == "Paid 2 days late")
+  #expect(
+    rentPaymentWord(
+      RentPayment(
+        id: "3",
+        month: "May",
+        dueDate: "1 May",
+        amount: "€600 of €1,150",
+        status: .partial,
+      ),
+      RentPaymentStatusLabels(),
+    ) ==
+      "Partial",
+  )
+}
+
+test("the narrow payment line joins the due date and the method, leaving out what is missing") {
+  let card = RentPayment(
+    id: "1",
+    month: "March",
+    dueDate: "1 Mar",
+    amount: "€1",
+    method: "Bank transfer",
+    status: .paid,
+  )
+  #expect(rentPaymentMeta(card, dueLine: "Due 1 Mar") == "Due 1 Mar · Bank transfer")
+  let bare = RentPayment(id: "2", month: "March", dueDate: "1 Mar", amount: "€1", status: .paid)
+  #expect(rentPaymentMeta(bare, dueLine: "Due 1 Mar") == "Due 1 Mar")
+}
+
+test("a document's word and line") {
+  let signed = TenancyDocument(
+    id: "1",
+    name: "Lease.pdf",
+    type: .pdf,
+    size: "240 KB",
+    date: "Signed 2 Sep 2025",
+    status: .signed,
+  )
+  #expect(documentStatusWord(signed, TenancyDocumentStatusLabels()) == "Signed")
+  #expect(documentStatusWord(signed, TenancyDocumentStatusLabels(signed: "Firmado")) == "Firmado")
+  #expect(documentMeta(signed) == "240 KB · Signed 2 Sep 2025")
+  let bare = TenancyDocument(id: "2", name: "Inventory")
+  #expect(documentStatusWord(bare, TenancyDocumentStatusLabels()) == none)
+  #expect(documentMeta(bare) == "")
+  let pdf: Glyph = .filePdf
+  let text: Glyph = .fileText
+  #expect(documentGlyph(.pdf) == pdf)
+  #expect(documentGlyph(.other) == text)
+}
+
+test("the lease card's figures: the rent, then the deposit and the next payment when it has them") {
+  #expect(leaseFigureKinds(deposit: false, nextPayment: false) == ["rent"])
+  #expect(leaseFigureKinds(deposit: true, nextPayment: false) == ["rent", "deposit"])
+  #expect(leaseFigureKinds(deposit: true, nextPayment: true) == ["rent", "deposit", "next-payment"])
+  #expect(leaseFigureKinds(deposit: false, nextPayment: true) == ["rent", "next-payment"])
+}
+
+test("timeline markers: the dot, 6 larger while current, the column with a glyph") {
+  #expect(timelineMarkerSize(.comfortable, state: .complete, hasIcon: false) == 12.0)
+  #expect(timelineMarkerSize(.comfortable, state: .current, hasIcon: false) == 18.0)
+  #expect(timelineMarkerSize(.comfortable, state: .upcoming, hasIcon: true) == 24.0)
+  #expect(timelineMarkerSize(.compact, state: .complete, hasIcon: false) == 8.0)
+  #expect(timelineMarkerSize(.compact, state: .current, hasIcon: true) == 14.0)
+}
+
+test("the joins leave out empty parts") {
+  #expect(tenancyJoin(["a", none, "", "b"], " · ") == "a · b")
+  #expect(tenancyJoin([none], ", ") == "")
+}
