@@ -60,7 +60,8 @@ const NOT_SOURCES: &[&str] =
 const TOP_KEYS: &[&str] =
     &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules", "web", "config"];
 /// What `web` says (ADR 0013).
-const WEB_KEYS: &[&str] = &["documents", "redirects", "notFound", "security", "pages"];
+const WEB_KEYS: &[&str] =
+    &["documents", "redirects", "hostRedirects", "notFound", "headers", "security", "pages"];
 const DOCUMENTS_KEYS: &[&str] = &["origin", "host"];
 /// What `web.security` says: its flags ([`SECURITY_FLAGS`]), `embeds`, `routes` and each key of [`SECURITY_SOURCES`].
 const SECURITY_KEYS: &[&str] = &[
@@ -1100,6 +1101,90 @@ pub struct WebSettings {
     /// of the package it is built from), in the order written. `bloom build web` bundles each file's scripts and styles and the
     /// Worker answers its address with it, under the security settings of that address.
     pub pages: Vec<(String, String)>,
+    /// Hosts the Worker answers only with a permanent redirect to another host, the path and the query kept (`www.gemies.ai` →
+    /// `gemies.ai`): (from, to), lowercase host names, in the order written.
+    pub host_redirects: Vec<(String, String)>,
+    /// Response headers by address (`/sdk/voice-worklets/[...rest]` → CORS `*`, a year's cache): (address in file-route syntax,
+    /// its headers as written), in the order written. The Worker and `bloom dev web` add them to each file of the build served at a
+    /// matching address with a 2xx or a 304 (never a page), the less specific route's first ([`WebSettings::headers_at`]).
+    pub headers: Vec<(String, Vec<(String, String)>)>,
+}
+
+impl WebSettings {
+    /// The headers of `web.headers` for the answer at `path` (a decoded path, `/sdk/voice-worklets/a.js`): every route that matches
+    /// it, the less specific first so a more specific one's value of the same header replaces it (the written order among
+    /// equals), each name once, as the last route that wrote it says.
+    pub fn headers_at(&self, path: &str) -> Vec<(String, String)> {
+        let mut matching: Vec<usize> =
+            (0..self.headers.len()).filter(|&at| address_matches(&self.headers[at].0, path)).collect();
+        matching.sort_by_key(|&at| (address_specificity(&self.headers[at].0), at));
+        let mut out: Vec<(String, String)> = Vec::new();
+        for headers in matching.into_iter().map(|at| &self.headers[at].1) {
+            for (name, value) in headers {
+                out.retain(|(seen, _)| !seen.eq_ignore_ascii_case(name));
+                out.push((name.clone(), value.clone()));
+            }
+        }
+        out
+    }
+}
+
+/// Whether `path` (decoded, a trailing slash the same address) is an address of `pattern`, in file-route syntax: a fixed segment
+/// itself, `[id]` one segment, `[...rest]` one or more, as the Worker's `redirectRule` reads it.
+pub fn address_matches(pattern: &str, path: &str) -> bool {
+    let want: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+    let have: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    for (at, segment) in want.iter().enumerate() {
+        if segment.starts_with("[...") {
+            return have.len() > at;
+        }
+        let Some(value) = have.get(at) else { return false };
+        if !(segment.starts_with('[') || segment == value) {
+            return false;
+        }
+    }
+    have.len() == want.len()
+}
+
+/// How specific an address in file-route syntax is: its fixed segments, then its one-segment values (`[id]` before `[...rest]`).
+fn address_specificity(address: &str) -> (usize, usize) {
+    let segments: Vec<&str> = address.split('/').filter(|s| !s.is_empty()).collect();
+    let values = segments.iter().filter(|s| s.starts_with('[')).count();
+    let one = segments.iter().filter(|s| s.starts_with('[') && !s.starts_with("[...")).count();
+    (segments.len() - values, one)
+}
+
+/// Headers `web.headers` may not set: the connection's own and the body's (the server writes them), a redirect's and a cookie
+/// (a header file never signs anyone in or sends anyone away), and those `web.security` decides.
+const OWNED_HEADERS: &[&str] = &[
+    "connection",
+    "keep-alive",
+    "transfer-encoding",
+    "content-length",
+    "content-encoding",
+    "content-type",
+    "location",
+    "set-cookie",
+    "content-security-policy",
+    "x-frame-options",
+    "strict-transport-security",
+    "x-content-type-options",
+    "referrer-policy",
+    "permissions-policy",
+    "cross-origin-resource-policy",
+];
+
+/// Whether `host` is a host name `web.hostRedirects` takes: lowercase labels of letters, digits and `-`, at least two, no scheme,
+/// port or path.
+fn host_name(host: &str) -> bool {
+    let labels: Vec<&str> = host.split('.').collect();
+    labels.len() >= 2
+        && labels.iter().all(|l| {
+            !l.is_empty()
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+                && l.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        })
 }
 
 /// `web.security`.
@@ -1333,6 +1418,113 @@ fn web_settings_of(value: &Json, errors: &mut Vec<Diagnostic>) -> WebSettings {
                 error("B0811", redirects.span, "`web.redirects` is an object of addresses")
                     .label(format!("this is {}", redirects.describe()))
                     .help("write `{ \"/old\": \"/new\", \"/post/[id]\": \"/p/[id]\" }`"),
+            ),
+        }
+    }
+    if let Some(hosts) = value.get("hostRedirects") {
+        match &hosts.kind {
+            Kind::Object(entries) => {
+                for (from, span, to) in entries {
+                    let Some(target) = to.as_str() else {
+                        errors.push(
+                            error(
+                                "B0811",
+                                to.span,
+                                format!("the redirect of the host `{from}` is a host name"),
+                            )
+                            .label(format!("this is {}", to.describe()))
+                            .help("write `{ \"www.example.com\": \"example.com\" }`"),
+                        );
+                        continue;
+                    };
+                    let problem = if !host_name(from) || !host_name(target) {
+                        Some(format!(
+                            "`{from}` → `{target}`: a host redirect names two host names, lowercase, with no scheme, port or path"
+                        ))
+                    } else if from == target {
+                        Some(format!("`{from}` redirects to itself"))
+                    } else if entries.iter().any(|(other, _, _)| other == target) {
+                        Some(format!("`{target}` redirects too: `{from}` names the host it ends at"))
+                    } else if settings.host_redirects.iter().any(|(other, _)| other == from) {
+                        Some(format!("`{from}` is written twice"))
+                    } else {
+                        None
+                    };
+                    match problem {
+                        Some(message) => errors.push(error("B0811", *span, message).label("this host")),
+                        None => settings.host_redirects.push((from.clone(), target.to_string())),
+                    }
+                }
+            }
+            _ => errors.push(
+                error("B0811", hosts.span, "`web.hostRedirects` is an object of host names")
+                    .label(format!("this is {}", hosts.describe()))
+                    .help("write `{ \"www.example.com\": \"example.com\" }`"),
+            ),
+        }
+    }
+    if let Some(headers) = value.get("headers") {
+        match &headers.kind {
+            Kind::Object(entries) => {
+                for (address, span, fields) in entries {
+                    let problem = if !address.starts_with('/') {
+                        Some(format!("`{address}`: an address starts with `/`"))
+                    } else if settings.headers.iter().any(|(other, _)| other == address) {
+                        Some(format!("`{address}` is written twice"))
+                    } else {
+                        pattern_values(address).err()
+                    };
+                    if let Some(message) = problem {
+                        errors.push(error("B0811", *span, message).label("this address"));
+                        continue;
+                    }
+                    let Kind::Object(pairs) = &fields.kind else {
+                        errors.push(
+                            error("B0811", fields.span, format!("the headers of `{address}` are an object"))
+                                .label(format!("this is {}", fields.describe()))
+                                .help("write `{ \"Access-Control-Allow-Origin\": \"*\" }`"),
+                        );
+                        continue;
+                    };
+                    let mut said = Vec::new();
+                    for (name, name_span, value) in pairs {
+                        let problem = if name.is_empty()
+                            || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                        {
+                            Some(format!("`{name}` is no header name"))
+                        } else if OWNED_HEADERS.contains(&name.to_ascii_lowercase().as_str()) {
+                            Some(format!(
+                                "`{name}` is not the app's to set: the server writes it, or `web.security` decides it"
+                            ))
+                        } else if said
+                            .iter()
+                            .any(|(other, _): &(String, String)| other.eq_ignore_ascii_case(name))
+                        {
+                            Some(format!("`{name}` is written twice"))
+                        } else {
+                            match value.as_str() {
+                                Some(text)
+                                    if !text.is_empty() && text.chars().all(|c| (' '..='~').contains(&c)) =>
+                                {
+                                    said.push((name.clone(), text.to_string()));
+                                    None
+                                }
+                                _ => Some(format!(
+                                    "the value of `{name}` is text on one line, printable ASCII"
+                                )),
+                            }
+                        };
+                        if let Some(message) = problem {
+                            errors.push(error("B0811", *name_span, message).label("this header"));
+                        }
+                    }
+                    settings.headers.push((address.clone(), said));
+                }
+            }
+            _ => errors.push(
+                error("B0811", headers.span, "`web.headers` is an object of addresses")
+                    .label(format!("this is {}", headers.describe()))
+                    .help("write `{ \"/sdk/[...rest]\": { \"Access-Control-Allow-Origin\": \"*\" } }`"),
             ),
         }
     }
@@ -1606,6 +1798,96 @@ mod web_tests {
             web_settings(r#"{ "web": { "notFound": ["/clips", "/clips/[id]/[index]"] } }"#).unwrap();
         assert_eq!(settings.not_found, vec!["/clips".to_string(), "/clips/[id]/[index]".to_string()]);
         assert_eq!(web_settings(r#"{ "name": "Shop" }"#).unwrap(), WebSettings::default());
+    }
+
+    #[test]
+    fn web_host_redirects_send_a_whole_host_to_another() {
+        let settings =
+            web_settings(r#"{ "web": { "hostRedirects": { "www.gemies.ai": "gemies.ai" } } }"#).unwrap();
+        assert_eq!(settings.host_redirects, vec![("www.gemies.ai".to_string(), "gemies.ai".to_string())]);
+        let said = |json: &str| web_settings(json).unwrap_err();
+        assert!(
+            said(r#"{ "web": { "hostRedirects": { "https://www.a.com": "a.com" } } }"#)
+                .contains("two host names")
+        );
+        assert!(
+            said(r#"{ "web": { "hostRedirects": { "www.a.com": "a.com/home" } } }"#)
+                .contains("two host names")
+        );
+        assert!(
+            said(r#"{ "web": { "hostRedirects": { "WWW.a.com": "a.com" } } }"#).contains("two host names")
+        );
+        assert!(said(r#"{ "web": { "hostRedirects": { "a.com": "a.com" } } }"#).contains("to itself"));
+        assert!(
+            said(r#"{ "web": { "hostRedirects": { "www.a.com": "b.a.com", "b.a.com": "a.com" } } }"#)
+                .contains("redirects too")
+        );
+        assert!(said(r#"{ "web": { "hostRedirects": { "www.a.com": 1 } } }"#).contains("is a host name"));
+        assert!(said(r#"{ "web": { "hostRedirects": ["www.a.com"] } }"#).contains("object of host names"));
+    }
+
+    #[test]
+    fn web_headers_are_added_at_their_addresses_the_most_specific_last() {
+        let settings = web_settings(
+            r#"{ "web": { "headers": {
+                 "/sdk/voice-worklets/[...rest]": { "Cache-Control": "public, max-age=31536000, immutable" },
+                 "/sdk/[...rest]": { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache" },
+                 "/p/[id]": { "X-Robots-Tag": "noindex" } } } }"#,
+        )
+        .unwrap();
+        assert_eq!(settings.headers.len(), 3);
+        assert_eq!(
+            settings.headers_at("/sdk/voice-worklets/0123456789abcdef.js"),
+            vec![
+                ("Access-Control-Allow-Origin".to_string(), "*".to_string()),
+                ("Cache-Control".to_string(), "public, max-age=31536000, immutable".to_string()),
+            ]
+        );
+        assert_eq!(
+            settings.headers_at("/sdk/other.js"),
+            vec![
+                ("Access-Control-Allow-Origin".to_string(), "*".to_string()),
+                ("Cache-Control".to_string(), "no-cache".to_string()),
+            ]
+        );
+        assert_eq!(settings.headers_at("/p/1/"), vec![("X-Robots-Tag".to_string(), "noindex".to_string())]);
+        assert!(settings.headers_at("/sdk").is_empty(), "a catch-all takes one segment or more");
+        assert!(settings.headers_at("/p/1/likes").is_empty());
+        assert!(settings.headers_at("/").is_empty());
+        let said = |json: &str| web_settings(json).unwrap_err();
+        assert!(
+            said(r#"{ "web": { "headers": { "sdk/[...rest]": { "A": "b" } } } }"#)
+                .contains("starts with `/`")
+        );
+        assert!(said(r#"{ "web": { "headers": { "/a[b]": { "A": "b" } } } }"#).contains("whole segment"));
+        assert!(said(r#"{ "web": { "headers": { "/a": "b" } } }"#).contains("are an object"));
+        assert!(
+            said(r#"{ "web": { "headers": { "/a": { "Set-Cookie": "x=1" } } } }"#).contains("not the app's")
+        );
+        assert!(
+            said(r#"{ "web": { "headers": { "/a": { "content-security-policy": "x" } } } }"#)
+                .contains("not the app's")
+        );
+        assert!(said(r#"{ "web": { "headers": { "/a": { "X Y": "1" } } } }"#).contains("no header name"));
+        assert!(said(r#"{ "web": { "headers": { "/a": { "X-A": "1\n2" } } } }"#).contains("one line"));
+        assert!(
+            said(r#"{ "web": { "headers": { "/a": { "X-A": "1", "x-a": "2" } } } }"#)
+                .contains("written twice")
+        );
+        assert!(said(r#"{ "web": { "headers": ["/a"] } }"#).contains("object of addresses"));
+    }
+
+    #[test]
+    fn an_address_matches_as_the_worker_reads_it() {
+        assert!(address_matches("/", "/"));
+        assert!(address_matches("/", ""));
+        assert!(!address_matches("/", "/a"));
+        assert!(address_matches("/a/[id]", "/a/1"));
+        assert!(address_matches("/a/[id]", "/a/1/"));
+        assert!(!address_matches("/a/[id]", "/a"));
+        assert!(address_matches("/a/[...rest]", "/a/b/c"));
+        assert!(!address_matches("/a/[...rest]", "/a"));
+        assert!(!address_matches("/a/[...rest]", "/ab/c"));
     }
 
     #[test]

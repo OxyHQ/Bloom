@@ -24,6 +24,8 @@ fn the_web_build_writes_the_apps_worker() {
   "web": {
     "documents": { "origin": "https://api.garden.example", "host": "garden.example" },
     "redirects": { "/post/[id]": "/p/[id]", "/old": "/" },
+    "hostRedirects": { "www.garden.example": "garden.example" },
+    "headers": { "/sdk/[...rest]": { "Access-Control-Allow-Origin": "*" } },
   },"#;
     fs::write(app.join("bloom.json"), manifest.replacen('{', web, 1)).unwrap();
     for (file, source) in [
@@ -50,6 +52,8 @@ fn the_web_build_writes_the_apps_worker() {
     for part in [
         r#""documents":{"host":"garden.example","origin":"https://api.garden.example"}"#,
         r#""redirects":[["/post/[id]","/p/[id]"],["/old","/"]]"#,
+        r#""hostRedirects":[["www.garden.example","garden.example"]]"#,
+        r#""headers":[["/sdk/[...rest]",[["Access-Control-Allow-Origin","*"]]]]"#,
         r#""/p/:id""#,
         r#""/search/:query?""#,
         r#""/""#,

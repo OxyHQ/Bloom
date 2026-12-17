@@ -26,7 +26,8 @@ pub fn source(config: &Value) -> String {
     SOURCE.replace(TEST_EXPORT, &format!("export default createWorker({});", write(config)))
 }
 
-/// The settings and routes the Worker takes: `documents` (or null), `redirects` as `[from, to]` pairs, `notFound` the
+/// The settings and routes the Worker takes: `documents` (or null), `redirects` as `[from, to]` pairs, `hostRedirects` as
+/// `[from host, to host]` pairs, `headers` as `[address, [[name, value]…]]` pairs, `notFound` the
 /// addresses a route draws that are no page, `routes` the addresses the app answers (null: an app with no route table, one
 /// page that answers every address), and `routeChunks` the chunks a page at each route's address asks for with its entry, as
 /// `[pattern, [href…]]` pairs. `pages` are `web.pages` as `[address, html]` pairs, the HTML their bundle wrote. `security`
@@ -93,8 +94,30 @@ pub fn config(
             ])
         })
         .collect();
+    let host_redirects = settings
+        .host_redirects
+        .iter()
+        .map(|(from, to)| Value::Array(vec![from.as_str().into(), to.as_str().into()]))
+        .collect();
+    let headers = settings
+        .headers
+        .iter()
+        .map(|(address, fields)| {
+            Value::Array(vec![
+                address.as_str().into(),
+                Value::Array(
+                    fields
+                        .iter()
+                        .map(|(name, value)| Value::Array(vec![name.as_str().into(), value.as_str().into()]))
+                        .collect(),
+                ),
+            ])
+        })
+        .collect();
     object([
         ("documents", documents),
+        ("headers", Value::Array(headers)),
+        ("hostRedirects", Value::Array(host_redirects)),
         ("notFound", Value::Array(not_found)),
         (
             "pages",
@@ -226,11 +249,16 @@ mod tests {
             not_found: vec!["/clips".into()],
             security: None,
             pages: Vec::new(),
+            host_redirects: vec![("www.example.com".into(), "example.com".into())],
+            headers: vec![(
+                "/sdk/[...rest]".into(),
+                vec![("Access-Control-Allow-Origin".into(), "*".into())],
+            )],
         };
         let worker = source(&config(&settings, Some(vec!["/".into(), "/p/:id".into()]), &[], &[]));
         assert!(!worker.contains("bloom:test-only"));
         assert!(worker.trim_end().ends_with(
-            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"notFound\":[\"/clips\"],\"pages\":[],\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routeChunks\":[],\"routes\":[\"/\",\"/p/:id\"],\"security\":null});"
+            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"headers\":[[\"/sdk/[...rest]\",[[\"Access-Control-Allow-Origin\",\"*\"]]]],\"hostRedirects\":[[\"www.example.com\",\"example.com\"]],\"notFound\":[\"/clips\"],\"pages\":[],\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routeChunks\":[],\"routes\":[\"/\",\"/p/:id\"],\"security\":null});"
         ), "{}", &worker[worker.len().saturating_sub(300)..]);
         assert!(worker.contains("function createWorker(config)"));
     }
@@ -265,7 +293,7 @@ mod tests {
     fn an_app_without_settings_or_routes_is_one_page() {
         let worker = source(&config(&WebSettings::default(), None, &[], &[]));
         assert!(worker.contains(
-            "createWorker({\"documents\":null,\"notFound\":[],\"pages\":[],\"redirects\":[],\"routeChunks\":[],\"routes\":null,\"security\":null});"
+            "createWorker({\"documents\":null,\"headers\":[],\"hostRedirects\":[],\"notFound\":[],\"pages\":[],\"redirects\":[],\"routeChunks\":[],\"routes\":null,\"security\":null});"
         ));
     }
 }

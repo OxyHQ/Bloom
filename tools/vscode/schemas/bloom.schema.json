@@ -125,6 +125,33 @@
             }
           }
         },
+        "headers": {
+          "description": "Response headers by address, written as the file routes are (`/sdk/voice-worklets/[...rest]`): each file of the build served at a matching address with a 2xx or a 304 gets them, from the Worker and from `bloom dev web` alike; every matching address's, a more specific address's value of a header over a less specific one's. Never a page's (its headers are the Worker's), never a header the server writes (`Content-Type`, `Content-Length`, `Set-Cookie`, `Location`) or `security` decides. In place of a Cloudflare `_headers` file.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^/"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9-]+$"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "hostRedirects": {
+          "description": "Hosts answered only with a permanent redirect to another host, the path and the query kept (`{ \"www.gemies.ai\": \"gemies.ai\" }`): 301 for a GET or a HEAD, 308 for any other method. Lowercase host names, no scheme, port or path; the host it names never redirects itself. The Worker answers them before anything else; `bloom dev web` has no such host.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          }
+        },
         "notFound": {
           "description": "Addresses a route of the app draws that are still no page (`/clips`, which the app sends on to a clip): the Worker answers them 404 with `noindex`, the body still the app. Written as the file routes are (`/clips/[id]/[index]`).",
           "type": "array",
