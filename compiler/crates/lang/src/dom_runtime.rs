@@ -76,6 +76,8 @@ pub const SPECIFIERS: &[(&str, &str)] = &[
     (WORKER, "worker-module.ts"),
     // `SecretVault`'s store, which the standard library re-exports and a worker's module opens its keys with.
     (SECRET_VAULT, "secret-vault.ts"),
+    // `IsolatedKey`'s store, which the standard library re-exports and a worker's module seals what it holds with.
+    (ISOLATED_KEY, "isolated-key.ts"),
 ];
 
 /// The specifier of a worker module's two sides (`workerModule`, `serveWorkerModule`): what `bloom-worker:<path>` and the worker
@@ -84,6 +86,9 @@ pub const WORKER: &str = "@oxy.so/bloom-language/dom/worker";
 
 /// The specifier of `SecretVault`'s store on the web, for a module that runs in a worker.
 pub const SECRET_VAULT: &str = "@oxy.so/bloom-language/dom/secret-vault";
+
+/// The specifier of `IsolatedKey`'s store on the web (non-extractable `CryptoKey`s), for a module that runs in a worker.
+pub const ISOLATED_KEY: &str = "@oxy.so/bloom-language/dom/isolated-key";
 
 /// The prefix of the module the lowering of a `@worker extern module "<path>"` imports (`bloom-worker:<path>`): its one export,
 /// `call(name, …args)`, runs the module's function in the module's worker. Each web build resolves it (the bundle's plugin, `bloom

@@ -454,6 +454,29 @@ fn an_app_that_keeps_secrets_links_the_keystore_vault_only_then() {
     assert!(!plain.files.iter().any(|f| f.ends_with("std/SecretVaultExterns.kt")), "{:?}", plain.files);
 }
 
+const ISOLATED: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let key = IsolatedKey(name: \"allo.state\")\n      do {\n        try await key.create()\n        let sealed = try await key.seal([1, 2, 3], context: \"state\")\n        let opened = try await key.open(sealed, context: \"state\")\n        let kept = try await key.exists()\n        try await IsolatedKey(name: \"allo.moved\").importKey(SecureRandom.bytes(32))\n        try await key.delete()\n        shown = \"\\(opened.count) \\(kept)\"\n      } catch IsolatedKeyError.wrongKey {\n        shown = \"wrong key\"\n      } catch {\n        shown = \"failed\"\n      }\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_seals_with_an_isolated_key_links_the_keystore_keys_only_then() {
+    let p = project("isolated-key", ISOLATED, &["IsolatedKey", "SecureRandom"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/IsolatedKeyExterns.kt")), "{:?}", p.files);
+    for call in [
+        "isolatedKeyState(",
+        "isolatedKeyCreate(",
+        "isolatedKeyImport(",
+        "isolatedKeySeal(",
+        "isolatedKeyOpen(",
+        "isolatedKeyDelete(",
+    ] {
+        assert!(p.std.contains(call), "{call}\n{}", p.std);
+    }
+    // The Keystore needs no permission or library.
+    let plain = project("isolated-key-none", PLAIN, &[]);
+    assert_eq!(p.manifest, plain.manifest);
+    assert_eq!(p.gradle, plain.gradle);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/IsolatedKeyExterns.kt")), "{:?}", plain.files);
+}
+
 const INSTALLED: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      shown = InstalledApps.isInstalled(android: \"so.oxy.allo\", ios: \"allo\") ? \"Allo\" : \"here\"\n    }\n  }\n}\n";
 
 #[test]

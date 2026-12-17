@@ -277,3 +277,12 @@ export {
   secretVaultPut,
   secretVaultWipe,
 } from './secret-vault';
+// `IsolatedKey`'s web store, for the standard library's `isolated-key.ts`; a module in a worker imports `/dom/isolated-key` itself.
+export {
+  isolatedKeyCreate,
+  isolatedKeyDelete,
+  isolatedKeyImport,
+  isolatedKeyOpen,
+  isolatedKeySeal,
+  isolatedKeyState,
+} from './isolated-key';

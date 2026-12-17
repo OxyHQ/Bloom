@@ -4,13 +4,15 @@
 // web` bundles the script on its own, `bloom dev web` serves it, `bloom test` runs it in a Bun worker); that script imports the
 // module and hands it to `serveWorkerModule`.
 //
-// What the module holds (a wasm engine's memory, the keys it opens from a `SecretVault`, `secret-vault.ts`) stays in the worker:
+// What the module holds (a wasm engine's memory, the keys it opens from a `SecretVault`, `secret-vault.ts`, what it seals under an
+// `IsolatedKey`, `isolated-key.ts`) stays in the worker:
 // the page only sends arguments and receives answers, by structured clone. The worker starts at the first call, so a page that never
 // calls the module never loads it; one worker serves every call of the page, concurrently, as the module's own functions would run
 // on the page.
 //
 // A worker opens the page's vaults (`SecretVault`, the same IndexedDB). Where there is no IndexedDB (`bloom test` in Bun), the
-// worker's vault records are the page's, asked for across (`PageRecords`), so a test sees one vault as a browser does.
+// worker's vault records (and its isolated keys) are the page's, asked for across (`PageRecords`), so a test sees one vault as a
+// browser does, and a key outlives the worker that made it.
 
 import {
   installSecretVaultRecords,
@@ -26,10 +28,15 @@ interface WorkerCall {
   readonly args: readonly unknown[];
 }
 
-/** The worker's answer to call `id`: its value, or what it threw. */
+/**
+ * The worker's answer to call `id`: its value, or what it threw. An `Error` crosses as its name and message (`error`); any other
+ * thrown value (a Bloom error: a fieldless enum's case is its name, a struct a plain object of its fields) crosses as itself
+ * (`thrown`), so the page's `catch let e as T` and `catch T.case` match it as they would on the page.
+ */
 type WorkerAnswer =
   | { readonly id: number; readonly value: unknown }
-  | { readonly id: number; readonly error: { readonly name: string; readonly message: string } };
+  | { readonly id: number; readonly error: { readonly name: string; readonly message: string } }
+  | { readonly id: number; readonly thrown: unknown };
 
 /** What crosses back of a thrown value: its name and message (an `Error`'s own fields do not survive structured cloning whole). */
 interface Described {
@@ -46,6 +53,9 @@ const RECORD_OPS = [
   'delete',
   'keys',
   'wipe',
+  'isolatedKey',
+  'keepIsolatedKey',
+  'dropIsolatedKey',
 ] as const;
 type RecordOp = (typeof RECORD_OPS)[number];
 
@@ -110,7 +120,8 @@ export function workerModule(
       if (!call) return;
       pending.delete(answer.id);
       if (pending.size === 0) started.unref?.();
-      if ('error' in answer) call.reject(errorOf(answer.error));
+      if ('thrown' in answer) call.reject(answer.thrown as Error);
+      else if ('error' in answer) call.reject(errorOf(answer.error));
       else call.resolve(answer.value);
     };
     started.onerror = (event: ErrorEvent) => {
@@ -223,6 +234,15 @@ class PageRecords implements SealedRecords {
   wipe(vault: string): Promise<void> {
     return this.ask('wipe', vault);
   }
+  isolatedKey(name: string): Promise<CryptoKey | undefined> {
+    return this.ask('isolatedKey', name);
+  }
+  keepIsolatedKey(name: string, key: CryptoKey): Promise<CryptoKey> {
+    return this.ask('keepIsolatedKey', name, key);
+  }
+  dropIsolatedKey(name: string): Promise<void> {
+    return this.ask('dropIsolatedKey', name);
+  }
 }
 
 /**
@@ -249,7 +269,16 @@ export function serveWorkerModule(module: Readonly<Record<string, unknown>>): vo
       const value = await (fn as (...args: readonly unknown[]) => unknown)(...args);
       scope.postMessage({ id, value });
     } catch (error) {
-      scope.postMessage({ id, error: described(error) });
+      if (error instanceof Error || error === null || error === undefined) {
+        scope.postMessage({ id, error: described(error) });
+        return;
+      }
+      try {
+        // A Bloom error value crosses as itself; one that cannot be cloned (a function, a class instance with one) as a description.
+        scope.postMessage({ id, thrown: error });
+      } catch {
+        scope.postMessage({ id, error: described(error) });
+      }
     }
   };
 }

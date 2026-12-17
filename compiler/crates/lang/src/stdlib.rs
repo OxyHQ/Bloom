@@ -36,6 +36,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     // Bytes kept secret on the device, async, never readable at rest (`SecretVault`): IndexedDB under a non-extractable
     // `CryptoKey` on the web, the Keystore on Android, the Keychain on iOS.
     ("SecretVault.bloom", include_str!("../../../../stdlib/Bloom/SecretVault.bloom")),
+    // A key the platform's key store holds and never lets out (`IsolatedKey`): a non-extractable `CryptoKey` in IndexedDB on
+    // the web (a worker's module seals with it there), the Keystore on Android, the Keychain on iOS.
+    ("IsolatedKey.bloom", include_str!("../../../../stdlib/Bloom/IsolatedKey.bloom")),
     // Push notifications (`Notifications`): the device's token, each new one, a tapped notification's data, the icon's badge.
     ("Notifications.bloom", include_str!("../../../../stdlib/Bloom/Notifications.bloom")),
     // Whether another app is on this device (`InstalledApps`): the package manager on Android, `canOpenURL` on iOS, never on the web.
@@ -143,6 +146,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("secure-random.ts", include_str!("../../../../stdlib/Bloom/secure-random.ts")),
     // `SecretVault`'s store: IndexedDB and WebCrypto (memory where there is no IndexedDB, as in `bloom test`), no React.
     ("secret-vault.ts", include_str!("../../../../stdlib/Bloom/secret-vault.ts")),
+    // `IsolatedKey`'s store: non-extractable `CryptoKey`s in IndexedDB (memory where there is none, as in `bloom test`), no React.
+    ("isolated-key.ts", include_str!("../../../../stdlib/Bloom/isolated-key.ts")),
     // `Notifications` on the web: no push yet, the Badging API for the icon's number.
     ("push-notifications.ts", include_str!("../../../../stdlib/Bloom/push-notifications.ts")),
     // `InstalledApps` on the web: no other app is visible to a page.
