@@ -5268,8 +5268,6 @@
       "style": "featureFilterStyle"
     },
     "floorFilter": { "constructors": ["FloorFilter"], "modifiers": ["disabled"] },
-    "evictionReportCard": { "constructors": ["EvictionReportCard"], "modifiers": ["lines"] },
-    "evictionTimeline": { "constructors": ["EvictionTimeline"], "modifiers": [] },
     "callScreen": {
       "constructors": ["CallScreen"],
       "modifiers": [
@@ -5965,8 +5963,6 @@
     "AvailabilityFilter": ["binding", "value?"],
     "FeatureFilter": ["binding", "value?"],
     "FloorFilter": ["binding", "value?"],
-    "EvictionReportCard": ["value"],
-    "EvictionTimeline": ["value", "value?"],
     "CallScreen": ["string", "value", "value?"],
     "CallMinimisedPill": ["string?", "value?"],
     "GroupCallGrid": ["value", "value?"],

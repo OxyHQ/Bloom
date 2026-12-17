@@ -1,0 +1,36 @@
+import Eviction
+import Tenancy
+
+test("a status's badge: its tone, solid only when executed, and its word") {
+  let warning: Tone = .warning
+  let success: Tone = .success
+  let neutral: Tone = .neutral
+  #expect(evictionStatusTone(.scheduled) == warning)
+  #expect(evictionStatusTone(.suspended) == success)
+  #expect(evictionStatusTone(.cancelled) == neutral)
+  #expect(evictionStatusSolid(.executed))
+  #expect(!evictionStatusSolid(.cancelled))
+  #expect(evictionStatusWord(.executed) == "Executed")
+}
+
+test("each history entry has its marker") {
+  let calendar: Glyph = .calendar
+  #expect(evictionEventGlyph(.dateSet) == calendar)
+  #expect(evictionEventTone(.postponed) == TenancyTone.info)
+  #expect(evictionEventTone(.executed) == TenancyTone.neutral)
+  #expect(EvictionEventKind(rawValue: "date-set") == EvictionEventKind.dateSet)
+  #expect(evictionSourceWords("Court notice") == "Source: Court notice")
+}
+
+test("a history entry becomes a tenancy entry with its marker, its source beside its date, hollow when upcoming") {
+  let mapped = evictionTimelineEvents([
+    EvictionEvent(id: "1", kind: .dateSet, title: "Date set", date: "14 Aug", source: "Court notice"),
+    EvictionEvent(kind: .executed, title: "Carried out", upcoming: true),
+  ])
+  #expect(mapped[0].actor == "Source: Court notice")
+  #expect(mapped[0].tone == TenancyTone.warning)
+  let calendar: Glyph = .calendar
+  #expect(mapped[0].icon == calendar)
+  #expect(mapped[1].state == TenancyTimelineState.upcoming)
+  #expect(evictionTimelineEvents([EvictionEvent(kind: .update, title: "x", source: "Homiio")], sourceWords: { $0 })[0].actor == "Homiio")
+}

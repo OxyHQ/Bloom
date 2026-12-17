@@ -1,0 +1,166 @@
+// EvictionReportCard: a published report of an upcoming eviction, so neighbours and support groups can turn up.
+//
+//     EvictionReportCard(date: "Tuesday, 23 September", status: .scheduled, area: "Carabanchel, Madrid", time: "09:00",
+//                        relativeLabel: "in 3 days", attendeesLabel: "12 people will attend")
+//
+//   card        an outlined card, 20 in with a 20 corner, 16 between blocks
+//   top         the status Badge (its tone, subtle; executed solid) and, at the end, the community-verified mark (a 14 shield in the
+//               success text and its words, caption 1 medium)
+//   when        the date (title 2 semibold, a heading), then a 16 clock and the time (body medium) and the relative line (body 2
+//               semibold in the status's text colour), a dot between them
+//   area        a 16 pin and the COARSE area (body medium, two lines)
+//   household   small subtle Chips, 6 apart, wrapping
+//   description body, clamped to `lines` (3; 0 never clamps)
+//   support     16 glyphs and their counters (body 2 medium, muted)
+//   actions     under a hairline: the attend toggle (Bloom's Button, pressed while attending), Share and Contact support group; wraps
+//
+// PRIVACY: the card takes `area`, never an address, and has no field for a door number: how precise it is is decided upstream.
+
+/// The card's padding and the markers' side.
+let EVICTION_CARD_GLYPH = 16.0
+
+public struct EvictionReportCard: View {
+  /// The day, formatted and prominent ("Tuesday, 23 September"): the app owns the locale.
+  public let date: String
+  public let status: EvictionStatus
+  /// The COARSE area: a neighbourhood and city, or a street without a number.
+  public let area: String
+  /// "09:00".
+  public var time: String? = none
+  /// "in 3 days": the app's; the card never reads the clock.
+  public var relativeLabel: String? = none
+  /// The status's word, in place of Bloom's.
+  public var statusLabel: String? = none
+  /// Short words drawn as chips ("Family with minors").
+  public var household: [String] = []
+  public var description: String? = none
+  /// The description's lines: 3 by default, 0 never clamps.
+  public var lines: Int = 3
+  /// "12 people will attend", "3 organisations supporting".
+  public var attendeesLabel: String? = none
+  public var organisationsLabel: String? = none
+  /// Whether the reader said they will attend; the toggle is drawn with `onAttendingChange`.
+  public var attending: Bool = false
+  public var onAttendingChange: ((Bool) -> Void)? = none
+  public var attendLabel: String? = none
+  public var onShare: (() -> Void)? = none
+  public var shareLabel: String? = none
+  public var onContactSupport: (() -> Void)? = none
+  public var contactSupportLabel: String? = none
+  /// Checked by the community (neighbours, a housing group), NOT by an authority: its words say so.
+  public var verified: Bool = false
+  public var verifiedLabel: String? = none
+
+  public var body: some View {
+    Card {
+      VStack(alignment: .leading, spacing: .lg) {
+        HStack(alignment: .center, spacing: .md) {
+          Badge(statusLabel ?? evictionStatusWord(status))
+            .tint(evictionStatusTone(status))
+            .style(evictionStatusSolid(status) ? .solid : .subtle)
+            .size(.md)
+          if verified {
+            HStack(alignment: .center, spacing: .xs) {
+              Icon(.shieldCheckFill).size(.xs).foreground(.successText)
+              Text(verifiedLabel ?? evictionVerifiedWord()).font("caption-1").weight(.medium).foreground(.muted).lines(1)
+            }
+            .shrink(.normal)
+            .label(verifiedLabel ?? evictionVerifiedWord())
+          }
+        }
+        .justify(.between)
+        .frame(width: .full)
+        VStack(alignment: .leading, spacing: .xs) {
+          Text(date).font("title-2").weight(.semibold).foreground(.foreground).role(.header)
+          if time != none || relativeLabel != none {
+            HStack(alignment: .center, spacing: .sm) {
+              if let t = time {
+                HStack(alignment: .center, spacing: .xs) {
+                  Icon(.time).size(.sm).foreground(.muted)
+                  Text(t).font(.body).weight(.medium).foreground(.foreground)
+                }
+              }
+              if time != none && relativeLabel != none { Text("·").font("body-2").foreground(.muted).accessibilityHidden(true) }
+              if let r = relativeLabel { Text(r).font("body-2").weight(.semibold).foreground(evictionStatusSolid(status) || status == .cancelled ? .muted : evictionStatusText(status)) }
+            }
+            .wrap()
+          }
+        }
+        HStack(alignment: .center, spacing: .xsPlus) {
+          Icon(.mapPin).size(.sm).foreground(.muted)
+          Text(area).font(.body).weight(.medium).foreground(.foreground).lines(2).shrink(.normal)
+        }
+        if !household.isEmpty {
+          HStack(alignment: .center, spacing: .xsPlus) {
+            for item in household { Chip(Text(item)).size(.sm).style(.subtle).id(item) }
+          }
+          .wrap()
+          .role(.list)
+        }
+        if let words = description, !words.isEmpty {
+          if lines > 0 {
+            Text(words).font(.body).foreground(.foreground).lines(lines)
+          } else {
+            Text(words).font(.body).foreground(.foreground)
+          }
+        }
+        if attendeesLabel != none || organisationsLabel != none {
+          HStack(alignment: .center, spacing: .lg) {
+            if let a = attendeesLabel { EvictionCounter(glyph: .group, text: a) }
+            if let o = organisationsLabel { EvictionCounter(glyph: .handHeart, text: o) }
+          }
+          .wrap()
+        }
+        if onAttendingChange != none || onShare != none || onContactSupport != none {
+          VStack(alignment: .leading, spacing: .lg) {
+            Divider()
+            HStack(alignment: .center, spacing: .sm) {
+              if let change = onAttendingChange {
+                Button(Icon(attending ? .check : .handHeart), Text(attendLabel ?? evictionAttendWord()))
+                  .style(attending ? .solid : .outline)
+                  .size(.compact)
+                  .selected(attending)
+                  .onPress { change(!attending) }
+              }
+              if let share = onShare {
+                Button(Icon(.share), Text(shareLabel ?? evictionShareWord())).style(.outline).size(.compact).onPress { share() }
+              }
+              if let contact = onContactSupport {
+                Button(Icon(.chat3), Text(contactSupportLabel ?? evictionContactSupportWord())).style(.outline).size(.compact).onPress { contact() }
+              }
+            }
+            .wrap()
+          }
+        }
+      }
+      .padding(.all, .xl)
+    }
+    .style(.outline)
+    .radius(.xl)
+    .elevation(.none)
+    .frame(width: .full)
+  }
+}
+
+/// A status's text colour (the relative line): its tone's text role.
+public func evictionStatusText(_ status: EvictionStatus) -> ColorRole {
+  switch status {
+  case .scheduled: return .warningText
+  case .postponed: return .infoText
+  case .suspended: return .successText
+  case .executed, .cancelled: return .muted
+  }
+}
+
+/// A support counter: its glyph and words.
+struct EvictionCounter: View {
+  let glyph: Glyph
+  let text: String
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .xsPlus) {
+      Icon(glyph).size(.sm).foreground(.muted)
+      Text(text).font("body-2").weight(.medium).foreground(.muted)
+    }
+  }
+}
