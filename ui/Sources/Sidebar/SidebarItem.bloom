@@ -37,7 +37,9 @@ public struct SidebarItem: View {
     .padding(.vertical, square ? metrics.rowPadding : metrics.rowPaddingVertical)
     .frame(width: .full, minHeight: square ? metrics.rowSquare : metrics.rowMinHeight)
     .background(selected && !groupedSelection ? .primary : .transparent)
+    // Round the selection and hover paint, leaving the glyph badge and its ring free of that mask.
     .corner(.full)
+    .clipped(false)
     .when(.focused) { v in v.ring(.primary, .thick) }
     .id("sidebar-item")
     .interactionStates(true)
@@ -101,5 +103,6 @@ public struct SidebarGlyph: View {
       }
     }
     .glyphBadge(item.badge, selected)
+    .frame(width: side, height: side)
   }
 }

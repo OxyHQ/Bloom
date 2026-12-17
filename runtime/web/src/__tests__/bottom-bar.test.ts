@@ -334,6 +334,14 @@ test('nothing seats a badge out of the flow or clips it between the glyph and th
   expect(seat).toContain('place-self: start end;');
   expect(seat).toContain('calc(100% - var(--bl-badge-h) / 2 - var(--bl-glyph) * 0.07)');
   expect(seat).toContain('calc(var(--bl-glyph) * 0.07 - 50%)');
+  // An inline count beside a label has the opposite constraint: its outer edge stays fixed
+  // in both directions, including when the digits are wider than the glyph's own grid track.
+  expect(rules(/\.bl-glyph-badged\s*$/).join('')).toContain(
+    'grid-template-columns: minmax(0, 1fr)',
+  );
+  const beside = rules(/\.bl-glyph-badge:not\(\.bl-bottom-tab-badge\)/).join('');
+  expect(beside).toContain('calc(var(--bl-badge-h) / 2 - var(--bl-glyph) * 0.07)');
+  expect(beside).toContain('calc(var(--bl-glyph) * 0.07 - var(--bl-badge-h) / 2)');
   for (const body of rules(/bl-(destination|glyph|bottom-tab)-badge/)) {
     expect(body).not.toMatch(/position:|inset|z-index|margin/);
   }

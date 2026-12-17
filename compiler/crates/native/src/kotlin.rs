@@ -8468,10 +8468,11 @@ impl<'a> Emitter<'a> {
         // Several `.corner`s on one view (`.corner(.xl).corner(.xs, .topTrailing)`, a bubble in its run): one shape, set corner by
         // corner, a later side over an earlier one (`CornerRadii`), where two clips would cut each corner by the larger radius.
         let merged = merge_corners(&mut layout);
+        let mut unclipped_corner = false;
         // A border on a rounded view follows its corner (`.border(…).corner(.lg)`), and the
         // corners it rounds (`.corner(.sm, .bottomLeading)`).
-        if let Some(corner) = layout.iter().find_map(|m| {
-            m.strip_prefix(".bloomCorner(").and_then(|r| r.strip_suffix(')')).map(str::to_string)
+        if let Some((at, corner)) = layout.iter().enumerate().find_map(|(i, m)| {
+            m.strip_prefix(".bloomCorner(").and_then(|r| r.strip_suffix(')')).map(|r| (i, r.to_string()))
         }) {
             // The press's state layer is drawn in the view's corner whatever the order (`BloomStateLayer`), as its ring is.
             let state_shape =
@@ -8491,9 +8492,13 @@ impl<'a> Emitter<'a> {
             }
             // A background written after the corner (`.corner(.infinite).when(c, { v in
             // v.background(…) })`) is drawn outside its clip; React Native rounds a view's
-            // background whatever the order, so that one is drawn in the corner's shape.
-            let at = layout.iter().position(|m| m.starts_with(".bloomCorner(")).unwrap_or(usize::MAX);
-            for m in layout.iter_mut().skip(at.saturating_add(1)) {
+            // background whatever the order. Without a clip, even earlier backgrounds need that shape.
+            unclipped_corner = layout[at + 1..]
+                .iter()
+                .rfind(|m| m.starts_with(".bloomClipped("))
+                .is_some_and(|m| m == ".bloomClipped(false)");
+            let start = if unclipped_corner { 0 } else { at + 1 };
+            for m in layout.iter_mut().skip(start) {
                 *m = round_calls(m, ".bloomBackground(", &radius, &rounds);
             }
             // A ring follows the corner whatever the order, as a box shadow follows the border radius.
@@ -8538,6 +8543,11 @@ impl<'a> Emitter<'a> {
                 None => ".bloomFocusLook()".to_string(),
             };
             layout.push(look);
+        }
+        // A final explicit `.clipped(false)` leaves the content free to overflow. Only discard Compose's
+        // clipping modifiers once the fill, press and focus shapes have all read the corner.
+        if unclipped_corner {
+            layout.retain(|m| !m.starts_with(".bloomCorner(") && !m.starts_with(".bloomClipped("));
         }
         // A border's width is room in the view's layout on React Native, as its padding is (the
         // runtime's `room`). A frame inside the border (`.frame(height: h).border(…, .bottom)`) is

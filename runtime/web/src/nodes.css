@@ -2301,7 +2301,7 @@
   display: grid;
   place-items: center;
   min-width: 8px;
-  width: auto;
+  width: max-content;
   padding-inline: 4px;
   font: 700 10px / var(--bl-badge-h) var(--bloom-font-sans);
   color: var(--primary-foreground, #000);
@@ -2319,13 +2319,14 @@
   background: var(--info, var(--primary));
 }
 /* Its seat, on a tab's glyph and on any other (.glyphBadge, a sidebar row's): a layer of the glyph's own cell (`--bl-glyph` its side), in flow, from
-   the cell's top end corner. One rule on every host (Android's `badgeFrame`, SwiftUI's `GlyphBadgePlacement`): its leading round is centred
-   0.07 of the glyph in from that corner (0.86 of the glyph's half out from its centre), and a number grows from there toward the end, away
-   from the glyph. It hangs past the cell into the room of what holds it (a tab, a row), which clips nothing of it. On a tab the glyph is cut
+   the cell's top end corner. One rule on every host (Android's `badgeFrame`, SwiftUI's `GlyphBadgePlacement`): the dot or a single digit is centred
+   0.07 of the glyph in from that corner (0.86 of the glyph's half out from its centre), and a tab's number grows from there toward the end.
+   A standalone glyph has a label beside it, so its number grows inward from the same outer edge. It hangs past the cell into the room of what holds it (a tab, a row), which clips nothing of it. On a tab the glyph is cut
    by a ring of the plate's colour; on the accent's fill (a row in front) it takes the colour on that fill and a ring of it. */
 .bl-glyph-badged {
   --bl-glyph: 22px;
   display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
 }
 .bl-glyph-badged > * {
@@ -2339,6 +2340,12 @@
 [dir="rtl"] .bl-glyph-badge {
   translate: calc(var(--bl-badge-h) / 2 + var(--bl-glyph) * 0.07 - 100%)
     calc(var(--bl-glyph) * 0.07 - 50%);
+}
+.bl-glyph-badge:not(.bl-bottom-tab-badge) {
+  translate: calc(var(--bl-badge-h) / 2 - var(--bl-glyph) * 0.07) calc(var(--bl-glyph) * 0.07 - 50%);
+}
+[dir="rtl"] .bl-glyph-badge:not(.bl-bottom-tab-badge) {
+  translate: calc(var(--bl-glyph) * 0.07 - var(--bl-badge-h) / 2) calc(var(--bl-glyph) * 0.07 - 50%);
 }
 .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab[aria-selected="true"] .bl-glyph-badge {
   --bl-tab-cut: var(--bl-bar-plate);

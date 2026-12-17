@@ -32,6 +32,52 @@ fn kotlin_hands_the_press_its_corner_and_its_states() {
 }
 
 #[test]
+fn swiftui_unclipped_rows_round_the_background_and_press_without_clipping_the_badge() {
+    let root = package(
+        "swift-overflow",
+        r#"
+public struct Destinations: View {
+  let selected: Bool
+  let open: () -> Unit
+  var body: some View {
+    VStack {
+      HStack { Icon(.notification3).glyphBadge(TabBadge.count(3), selected) }
+        .background(selected ? .primary : .transparent)
+        .corner(.full)
+        .clipped(false)
+        .when(.focused) { v in v.ring(.primary, .thick) }
+        .interactionStates(true)
+        .onPress { open() }
+      ZStack { Icon(.notification3).glyphBadge(TabBadge.count(42)) }
+        .corner(.full)
+        .clipped(false)
+        .when(.hovered) { v in v.background(.popover) }
+      HStack { Text("Default") }.background(.primary).corner(.lg)
+      HStack { Text("Clipped") }.corner(.sm).clipped()
+    }
+  }
+}
+"#,
+    );
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::swift::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{problems:?}");
+    let view = &files.iter().find(|file| file.text.contains("struct Destinations:")).unwrap().text;
+    assert!(view.contains(".bloomGlyphBadge("), "{view}");
+    // Both fills (normal and hover) and the focus ring take the same outline.
+    assert_eq!(view.matches(", corners: [BloomCornerLayer(.full)])").count(), 3, "{view}");
+    assert!(view.contains(".bloomUnclippedCorners([BloomCornerLayer(.full)])"), "{view}");
+    assert!(view.contains(".bloomPressCorners([BloomCornerLayer(.full)])"), "{view}");
+    assert!(view.contains(".bloomRing(.primary, .thick, corners: [BloomCornerLayer(.full)])"), "{view}");
+    assert!(view.contains(".bloomBackground(.popover, corners: [BloomCornerLayer(.full)])"), "{view}");
+    assert!(!view.contains(".bloomCorner(.full)"), "{view}");
+    assert!(view.contains(".bloomCorner(.lg)"), "{view}");
+    assert!(view.contains(".bloomCorner(.sm)"), "{view}");
+    assert!(view.contains(".bloomClipped()"), "{view}");
+}
+
+#[test]
 fn swiftui_puts_the_corner_and_the_states_on_the_press() {
     let root = package("swift", ROWS);
     let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));

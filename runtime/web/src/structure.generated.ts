@@ -928,15 +928,17 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-bottom-bar[data-appearance=bare] .bl-bottom-tab .bl-glyph-badged{--bl-glyph: 24px}
 .bl-bottom-bar[data-appearance=bare] .bl-bottom-tab .bl-glyph-badged>:is(svg,.bl-icon){width:var(--bl-glyph);height:var(--bl-glyph)}
 .bl-destination-badge{--bl-badge-h: 6.5px;box-sizing:content-box;width:var(--bl-badge-h);height:var(--bl-badge-h);border-radius:999px;background:var(--primary);box-shadow:0 0 0 1.5px var(--bl-tab-cut, var(--background));pointer-events:none}
-.bl-destination-badge[data-count]{--bl-badge-h: 16px;display:grid;place-items:center;min-width:8px;width:auto;padding-inline:4px;font:700 10px / var(--bl-badge-h) var(--bloom-font-sans);color:var(--primary-foreground, #000)}
+.bl-destination-badge[data-count]{--bl-badge-h: 16px;display:grid;place-items:center;min-width:8px;width:max-content;padding-inline:4px;font:700 10px / var(--bl-badge-h) var(--bloom-font-sans);color:var(--primary-foreground, #000)}
 .bl-destination-badge[data-tone=success]{background:var(--success, var(--primary))}
 .bl-destination-badge[data-tone=warning]{background:var(--warning, var(--primary))}
 .bl-destination-badge[data-tone=danger]{background:var(--error, var(--primary))}
 .bl-destination-badge[data-tone=info]{background:var(--info, var(--primary))}
-.bl-glyph-badged{--bl-glyph: 22px;display:inline-grid;place-items:center}
+.bl-glyph-badged{--bl-glyph: 22px;display:inline-grid;grid-template-columns:minmax(0,1fr);place-items:center}
 .bl-glyph-badged>*{grid-area:1 / 1}
 .bl-glyph-badge{place-self:start end;translate:calc(100% - var(--bl-badge-h) / 2 - var(--bl-glyph) * 0.07) calc(var(--bl-glyph) * 0.07 - 50%)}
 [dir=rtl] .bl-glyph-badge{translate:calc(var(--bl-badge-h) / 2 + var(--bl-glyph) * 0.07 - 100%) calc(var(--bl-glyph) * 0.07 - 50%)}
+.bl-glyph-badge:not(.bl-bottom-tab-badge){translate:calc(var(--bl-badge-h) / 2 - var(--bl-glyph) * 0.07) calc(var(--bl-glyph) * 0.07 - 50%)}
+[dir=rtl] .bl-glyph-badge:not(.bl-bottom-tab-badge){translate:calc(var(--bl-glyph) * 0.07 - var(--bl-badge-h) / 2) calc(var(--bl-glyph) * 0.07 - 50%)}
 .bl-bottom-bar[data-appearance=bare] .bl-bottom-tab[aria-selected=true] .bl-glyph-badge{--bl-tab-cut: var(--bl-bar-plate)}
 .bl-glyph-badged[data-selected]>.bl-glyph-badge{--bl-tab-cut: var(--primary);background:var(--primary-foreground, #fff);color:var(--primary)}
 .bl-bottom-action:empty,.bl-bottom-search:empty,.bl-bottom-accessory:empty{display:none}
