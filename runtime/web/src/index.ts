@@ -14,9 +14,11 @@ export {
   type Node,
 } from './core';
 export {
+  $colorScheme,
   $env,
   $provide,
   $reduceMotion,
+  type ColorScheme,
   defineEnvironment,
   type EnvironmentKey,
   environmentValues,

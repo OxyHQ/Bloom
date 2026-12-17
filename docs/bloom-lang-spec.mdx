@@ -1563,7 +1563,11 @@ tabs (on Android a sheet of the stack too); outside a stack it answers `false`. 
 row; `scrollTo` is the screen's request, made by any of its views;
 `accessibilityReduceMotion`, SwiftUI's, a `Bool`: the person asked the system for less motion (iOS's Reduce Motion, Android's
 animations off, the web's `prefers-reduced-motion: reduce`, followed as it changes), what a view that moves on its own (a
-carousel's autoplay) holds still for; or the
+carousel's autoplay) holds still for;
+`colorScheme`, SwiftUI's, a `ColorScopeMode` (`.light` or `.dark`): the scheme the view is drawn in, the nearest
+`.colorScope(…)` that names one (an app's root gives `Appearance`'s choice there; `.colorScope(nil)` keeps the scheme above),
+else the system's (the web's `prefers-color-scheme`, Android's night mode, iOS's trait collection), followed as either changes:
+what a view that draws its own colours (a map's light or dark style) picks them by; or the
 environment key named `k` that the file declares or imports, typed by the key's default: an app
 declares one at module level as `public let session = EnvironmentKey("session", default: Session.signedOut)`. A call takes more trailing closures
 after the first, each labelled on the same line (`Button { … } label: { … }`, Swift's form); they

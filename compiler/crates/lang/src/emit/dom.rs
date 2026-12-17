@@ -890,8 +890,9 @@ struct LinkChain<'e> {
 
 /// The modifiers that set an environment value for what is inside the view (spec §7.4): the chain
 /// they are in is built under `$provide`. `.disabled()` is also the view's own.
+/// `.colorScope(…)` is one too: what is inside it reads its scheme as `@Environment(\.colorScheme)` (none keeps the one above).
 const ENVIRONMENT_SETTERS: &[&str] =
-    &["environment", "disabled", "controlSize", "buttonStyle", "rootToolbarLeading"];
+    &["environment", "disabled", "controlSize", "buttonStyle", "rootToolbarLeading", "colorScope"];
 
 /// The kinds of the DOM's nodes that take `disabled` themselves and keep it from what they hold
 /// (`ENVIRONMENT_TAKERS.disabled` but a stack: render.tsx `handsDownDisabled`). A test reads the
@@ -1670,6 +1671,17 @@ impl Emitter<'_> {
                         {
                             let reduce = self.dom_import("$reduceMotion");
                             self.push_stmt(Frag::at(state.span, format!("const {name} = {reduce}();")));
+                            self.dom.as_mut().expect("the view").getters.insert(local);
+                            return;
+                        }
+                        // `\.colorScheme`: the scheme of the nearest `.colorScope(…)` that names one, else the page's
+                        // `prefers-color-scheme`, a getter that follows both.
+                        if matches!(self.ck.env_keys.get(&state.span).copied(), Some(None))
+                            && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
+                                if matches!(path.as_slice(), [key] if key.name == "colorScheme"))
+                        {
+                            let scheme = self.dom_import("$colorScheme");
+                            self.push_stmt(Frag::at(state.span, format!("const {name} = {scheme}();")));
                             self.dom.as_mut().expect("the view").getters.insert(local);
                             return;
                         }
@@ -3345,6 +3357,12 @@ impl Emitter<'_> {
                         (None, None) => Frag::of("undefined"),
                     };
                     (Frag::of(member_path(&values, name)), value)
+                }
+                // The scheme the chain names (none: the one above, which the key's `inherit` keeps), as `\.colorScheme`.
+                "colorScope" => {
+                    let Some(arg) = positional.first() else { continue };
+                    let values = self.dom_import("environmentValues");
+                    (Frag::of(member_path(&values, "colorScheme")), self.dom_placed(&arg.value))
                 }
                 _ => {
                     let values = self.dom_import("environmentValues");

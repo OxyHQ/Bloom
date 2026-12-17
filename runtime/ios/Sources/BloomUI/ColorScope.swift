@@ -64,6 +64,10 @@ extension EnvironmentValues {
     get { self[RecipeKey.self] }
     set { self[RecipeKey.self] = newValue }
   }
+
+  /// Bloom's built-in `\.colorScheme`, a `Tokens.ColorScopeMode`: SwiftUI's scheme where the view draws, the nearest
+  /// `bloomColorScope` that names one (it sets `\.colorScheme`), else the trait collection's (the system's).
+  public var bloomColorScheme: Tokens.ColorScopeMode { colorScheme == .dark ? .dark : .light }
 }
 
 struct BloomColorScope<Content: View>: View {

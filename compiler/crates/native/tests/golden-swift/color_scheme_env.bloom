@@ -1,0 +1,11 @@
+// `@Environment(\.colorScheme)` (SwiftUI's): the scheme the view is drawn in, a `ColorScopeMode`. SwiftUI reads BloomUI's
+// `\.bloomColorScheme` (its own `\.colorScheme`, which `bloomColorScope` sets, as a `Tokens.ColorScopeMode`); a view that draws its
+// own colours (a map's light or dark style) picks them by it.
+
+public struct Tiles: View {
+  @Environment(\.colorScheme) var scheme
+
+  var body: some View {
+    Text(scheme == .dark ? "night" : "day")
+  }
+}
