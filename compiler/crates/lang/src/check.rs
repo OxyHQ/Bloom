@@ -495,6 +495,9 @@ pub struct CheckResult {
     pub switch_breaks: HashMap<Span, Span>,
     /// `date + seconds` / `date - seconds`: a `Date` that much later or earlier.
     pub date_arithmetic: HashSet<ExprId>,
+    /// `.frame(height: .window(0.75))` (and `minHeight:`, `maxHeight:`): a height that is that share of the window's, the call's
+    /// id; its argument is the share (a `Double` from 0 to 1).
+    pub window_lengths: HashSet<ExprId>,
     /// `if x is T`: the narrowed local and the one it narrows.
     pub narrowed: HashMap<ExprId, (LocalId, LocalId)>,
     /// Every narrowed local and the one it narrows, wherever the narrowing was read.

@@ -3,6 +3,9 @@
 // `LengthFraction` or `LengthFit`. `Tokens.Space`, `Tokens.Padding`, `Tokens.Margin`… are its aliases (generated), so a
 // `Space` an app declares holds `"55%"` as Android and the web do, and a frame reads it as a share of the parent.
 import Foundation
+#if canImport(UIKit)
+  import UIKit
+#endif
 
 extension Tokens {
   ///
@@ -93,5 +96,19 @@ extension Tokens {
     public static func == (a: Length, b: Length) -> Bool { a.measure == b.measure }
 
     public func hash(into hasher: inout Hasher) { hasher.combine(measure) }
+  }
+}
+
+extension Tokens.Length {
+  /// A share of the window's height (`.frame(height: .window(0.75))`, the web's `75dvh`, Android's `LengthWindow`): that many points of
+  /// the screen's height, read as the view is drawn. TODO(ios): follow the window's own height (an iPad's split view, a rotation) as
+  /// SwiftUI's `containerRelativeFrame` does, not the screen's.
+  @MainActor
+  public static func window(_ share: Double) -> Tokens.Length {
+    #if canImport(UIKit)
+      return Tokens.Length(points: UIScreen.main.bounds.height * share)
+    #else
+      return Tokens.Length(fraction: share)
+    #endif
   }
 }

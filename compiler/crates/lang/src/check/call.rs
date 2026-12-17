@@ -4516,6 +4516,14 @@ impl Checker<'_> {
                             );
                             continue;
                         }
+                        // `.frame(height: .window(0.75))`: a share of the window's height (SwiftUI's `containerRelativeFrame` of
+                        // the window), for a height and its bounds only.
+                        if name.name == "frame"
+                            && let Some(share) = window_length(&arg.value)
+                        {
+                            self.window_length(&arg.value, share, &label.name);
+                            continue;
+                        }
                         match &set {
                             Some(set) if points => self.points_arg(&arg.value, set, &name.name),
                             Some(set) => self.token_arg(&arg.value, set, &name.name),
@@ -5185,6 +5193,37 @@ impl Checker<'_> {
             }
         }
         Some(true)
+    }
+
+    /// `.window(share)` as a frame's `key`: a height (`height`, `minHeight`, `maxHeight`) that is `share` of the window's, a
+    /// `Double` from 0 to 1 (a written one is checked here).
+    fn window_length(&mut self, value: &Expr, share: &Expr, key: &str) {
+        self.expr(share, Some(&Ty::Float));
+        if !matches!(key, "height" | "minHeight" | "maxHeight") {
+            self.report(
+                Diagnostic::error(
+                    "B0502",
+                    value.span,
+                    format!("`.window(_)` is a share of the window's height, and `{key}:` is no height"),
+                )
+                .label("a height only")
+                .help("write it as `height:`, `minHeight:` or `maxHeight:`; a width relative to the parent is a fraction (`\"1/2\"`, `\"48%\"`)")
+                .docs(ui::modifier_docs("frame")),
+            );
+            return;
+        }
+        if let Some(n) = written_number(share).and_then(|n| n.parse::<f64>().ok())
+            && !(0.0..=1.0).contains(&n)
+        {
+            self.report(
+                Diagnostic::error("B0502", share.span, format!("`.window({n})` is no share of the window"))
+                    .label("from 0 to 1")
+                    .help("a share of the window's height is from 0 to 1: three quarters is `.window(0.75)`")
+                    .docs(ui::modifier_docs("frame")),
+            );
+        }
+        self.out.window_lengths.insert(value.id);
+        self.out.types.insert(value.id, Ty::Unknown);
     }
 
     /// A parameter that takes points (a computed number) or a token.
@@ -6413,6 +6452,19 @@ fn names_display_face(value: &Expr) -> bool {
 }
 
 /// A number written out (`16`, `-8`) where a token goes.
+/// The share of `.window(share)`, a frame's length that is a share of the window's height; none for any other value.
+pub(crate) fn window_length(value: &Expr) -> Option<&Expr> {
+    let ExprKind::Call(call) = &value.kind else { return None };
+    let ExprKind::ImplicitMember(member) = &call.callee.kind else { return None };
+    if member.name != "window" || call.trailing.is_some() {
+        return None;
+    }
+    match call.args.as_slice() {
+        [arg] if arg.label.is_none() => Some(&arg.value),
+        _ => None,
+    }
+}
+
 fn written_number(value: &Expr) -> Option<String> {
     match &value.kind {
         ExprKind::Int(v) => Some(v.to_string()),

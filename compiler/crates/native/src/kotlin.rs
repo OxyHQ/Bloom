@@ -15598,6 +15598,10 @@ impl<'a> Emitter<'a> {
                     }
                 }
             }
+            // `.frame(height: .window(0.75))`: that share of the window's height (`bloomFrame` reads the window's).
+            ExprKind::Call(call) if self.file.checked.window_lengths.contains(&e.id) => {
+                format!("LengthWindow(({}).toFloat())", self.expr(&call.args[0].value))
+            }
             ExprKind::Call(call) => self.call(e, call),
             ExprKind::InOut(_) if let Some(b) = self.inout_boxes.get(&e.id) => b.clone(),
             // `{}` where a patch is expected (`Partial<Style>`): an empty one.

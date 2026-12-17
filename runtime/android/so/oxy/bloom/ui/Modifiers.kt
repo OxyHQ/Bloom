@@ -122,6 +122,8 @@ fun Modifier.bloomMargin(value: Double): Modifier = bloomPadding(value.dp)
 internal fun length(value: Any?): Dp? = when (value) {
   null -> null
   is Dp -> value
+  // A share of the window's height (`.window(0.75)`), at the window's height now.
+  is LengthWindow -> value.dp
   is Double -> value.dp
   is Long -> value.toInt().dp
   is Int -> value.dp
@@ -130,7 +132,8 @@ internal fun length(value: Any?): Dp? = when (value) {
 }
 
 /**
- * `.frame(width:height:minWidth:maxWidth:minHeight:maxHeight:)`: each a token or points.
+ * `.frame(width:height:minWidth:maxWidth:minHeight:maxHeight:)`: each a token or points; a height (and its bounds) may be a
+ * share of the window's ([LengthWindow], `.window(0.75)`).
  * `Length.full` fills the parent; `Length.auto` is the content's own; a width's or a height's
  * `LengthFraction` is that fraction of the parent; as a bound (`minWidth`, `maxWidth`, `minHeight`, `maxHeight`) it is that fraction of
  * what the parent offers (its incoming constraint), and the view still hugs its content up to it: a bubble's `.frame(maxWidth: "4/5")`.

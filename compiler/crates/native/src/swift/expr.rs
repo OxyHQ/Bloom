@@ -359,6 +359,10 @@ impl Emitter<'_> {
                 let t = self.swift_type_text(self.type_at(call.args[0].value.span).unwrap_or_default());
                 format!("{t}.encode({})", self.args(call))
             }
+            // `.frame(height: .window(0.75))`: that share of the window's height (`Tokens.Length.window`).
+            ExprKind::Call(call) if self.file.checked.window_lengths.contains(&e.id) => {
+                format!("Tokens.Length.window(Double({}))", self.expr(&call.args[0].value))
+            }
             ExprKind::Call(call) => self.call(e, call),
             ExprKind::Closure(c) => self.closure(c, e.span, self.indent),
             ExprKind::If(i) => {

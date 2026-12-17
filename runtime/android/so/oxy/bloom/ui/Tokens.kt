@@ -51,6 +51,15 @@ object LengthFit
 /** A length that is a fraction of the parent's (`.frame(width: "3/4")`, React's `75%`). */
 data class LengthFraction(val fraction: Float)
 
+/**
+ * A height that is a share of the window's (`.frame(height: .window(0.75))`, the web's `75dvh`): that share of the window's height in dp
+ * ([so.oxy.bloom.std.BloomWindow.heightDp], given by the root before the first frame and followed as the window changes).
+ */
+data class LengthWindow(val share: Float) {
+  /** The height it is now; read in a composition, which is drawn again when the window's height changes. */
+  val dp: Dp get() = Dp(so.oxy.bloom.std.BloomWindow.heightDp * share)
+}
+
 enum class Edge { all, horizontal, vertical, top, bottom, leading, trailing }
 
 /** A VStack's alignment of its children across. */
@@ -231,9 +240,10 @@ fun BloomThemeProvider(
   contrast: Double? = null,
   content: @Composable () -> Unit,
 ) {
-  // The window's width for `Viewport`, given before anything below reads it: the first frame is laid out for this window, and a resize is
+  // The window's width for `Viewport` and its height for `.window(_)` lengths, given before anything below reads them: the first frame is laid out for this window, and a resize is
   // seen in the composition it causes (a colour scope nested inside gives the same width again, which changes nothing).
-  so.oxy.bloom.std.BloomWindow.follow(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
+  val window = androidx.compose.ui.platform.LocalConfiguration.current
+  so.oxy.bloom.std.BloomWindow.follow(window.screenWidthDp, window.screenHeightDp)
   val preset0 = BloomPresets.palette(preset, dark) ?: BloomTheme.defaultPalette(dark)
   // A seed's theme (a colour the person picked, an ambient accent), resolved on the device by
   // Bloom's colour engine, the one the TypeScript engine's goldens hold. A preset that is only
