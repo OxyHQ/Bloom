@@ -724,12 +724,12 @@
     "owner": "Homiio's community helper: BloomUI Reviews module"
   },
   "MapClusterMarker": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's stdlib-map helper: the standard library's MapView"
+    "missing": ["ios"],
+    "owner": "the iOS agent: MapView on iOS (TODO(ios-map), docs/ios-status.md)"
   },
   "MapPriceMarker": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's stdlib-map helper: the standard library's MapView"
+    "missing": ["ios"],
+    "owner": "the iOS agent: MapView on iOS (TODO(ios-map), docs/ios-status.md)"
   },
   "MapSearchAreaButton": {
     "missing": ["web", "android", "ios"],
