@@ -9,6 +9,10 @@
 //   run_worker_first = true
 //   not_found_handling = "none"
 //
+// A host of `web.hostRedirects` (`www.gemies.ai`) is answered, whatever the method and the address, with a permanent redirect to
+// the same path and query on the host it names (`https://gemies.ai/…`): 301 for a GET or a HEAD, 308 (the method and body kept)
+// for any other. Nothing else is asked.
+//
 // What it answers, in order, for a GET or a HEAD:
 //
 // 1. An address that moved (`web.redirects`): 301 to where it is now, the query kept.
@@ -16,7 +20,15 @@
 //    it, 200, `no-cache`, never the app's page and never asked of the document origin; its scripts are files of the build.
 // 3. A file of the build: served as it is; a hashed chunk (`/chunk-<hash>.js`) for a year. A hashed name the build does
 //    not have, or an HTML page under one, is a chunk of another release (an old tab asking for the last release's): 404,
-//    never cached, and never the page, even where a route like `/:handle` would answer the address.
+//    never cached, and never the page, even where a route like `/:handle` would answer the address. A file the build does
+//    not have whose name has a dot (`/logo.png`, `/sw.js`), asked for by anything but a navigation (an `Accept` without
+//    `text/html`: an image, a script, a fetch), is a 404 too, never cached, unless a route of the app answers that address
+//    (`/@ana@mastodon.social` is a profile) or the app has a document origin, which says what the address is (robots.txt, a
+//    sitemap, its own 404): a script tag or an image never gets the page. A navigation to such an address
+//    no route has gets the page with its 404, the app's own not-found screen, as `bloom dev web` does.
+//    The headers `web.headers` gives an address (file-route syntax: `/sdk/voice-worklets/[...rest]` → CORS and a year's cache)
+//    are added to each file of the build served there with a 2xx or a 304, every matching route's, a more specific
+//    route's value of a header over a less specific one's; never to a page, whose headers are the Worker's.
 // 4. Every other address is a page: the build's own `index.html` (asked for as `/`, so `/@pepe` never reaches the asset
 //    server, which would answer `/%40pepe`), its status from the app's routes (404 for an address no route has; the
 //    not-found route counts for none, and an address of `web.notFound` is none though a route draws it: 404, `noindex`). With a document origin (`web.documents`), the origin is asked for the page's
@@ -116,6 +128,17 @@ function createWorker(config) {
   const documents = config.documents ?? null;
   const routes = Array.isArray(config.routes) ? config.routes.map(routeMatcher) : null;
   const redirects = (config.redirects ?? []).map(([from, to]) => redirectRule(from, to));
+  /** `web.hostRedirects`: each host answered only with a redirect to another. */
+  const hostRedirects = new Map(config.hostRedirects ?? []);
+  /** `web.headers`: each address's headers, the less specific first (the written order among equals), so a more specific one's win. */
+  const fileHeaders = (config.headers ?? [])
+    .map(([address, headers], at) => ({
+      matches: redirectRule(address, '/'),
+      headers,
+      rank: specificity(address),
+      at,
+    }))
+    .sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.at - b.at);
   const notFound = (config.notFound ?? []).map((address) => redirectRule(address, '/'));
   /** `web.pages`: each address answered by an HTML page of its own, and its inline scripts' hashes once they are read. */
   const pages = (config.pages ?? []).map(([address, html]) => ({
@@ -171,6 +194,19 @@ function createWorker(config) {
     return securityRoutes.find((route) => route.matches(pathname) !== null)?.security ?? security;
   }
 
+  /** A file of the build as it is served at `pathname`: with the headers `web.headers` gives that address, when it was found. */
+  function withFileHeaders(file, pathname) {
+    if (fileHeaders.length === 0 || !(file.ok || file.status === 304)) return file;
+    const path = decodedPath(pathname);
+    const rules = fileHeaders.filter((rule) => rule.matches(path) !== null);
+    if (rules.length === 0) return file;
+    const served = new Response(file.body, file);
+    for (const rule of rules) {
+      for (const [name, value] of rule.headers) served.headers.set(name, value);
+    }
+    return served;
+  }
+
   /**
    * Whether a route of the app answers `pathname`: an app with no route table is one page, which answers every address. An address of
    * `web.notFound` is none, though a route draws it (an address the app sends on, as `/clips` to a clip).
@@ -184,7 +220,10 @@ function createWorker(config) {
 
   async function answer(request, env, ctx, url) {
     const reading = request.method === 'GET' || request.method === 'HEAD';
-    if (!reading) return documents ? forward(request, url, env) : env.ASSETS.fetch(request);
+    if (!reading)
+      return documents
+        ? forward(request, url, env)
+        : withFileHeaders(await env.ASSETS.fetch(request), url.pathname);
 
     for (const rule of redirects) {
       const to = rule(url.pathname);
@@ -199,6 +238,17 @@ function createWorker(config) {
       if (asset.status === 404 && HASHED.test(url.pathname)) {
         return text('Not found', 404, { 'cache-control': 'no-store' });
       }
+      // A file the build does not have, asked for by an image, a script or a fetch: no route answers it, so it is no page. With a
+      // document origin the origin says what it is (robots.txt, a sitemap, its own 404).
+      if (
+        asset.status === 404 &&
+        !documents &&
+        namesFile(url.pathname) &&
+        !navigates(request) &&
+        !(routes && routed(url.pathname))
+      ) {
+        return text('Not found', 404, { 'cache-control': 'no-store' });
+      }
       if (asset.status !== 404) {
         const html = isHtml(asset);
         if (HASHED.test(url.pathname)) {
@@ -206,10 +256,11 @@ function createWorker(config) {
           const served = new Response(asset.body, asset);
           if (asset.status === 200 || asset.status === 304)
             served.headers.set('cache-control', IMMUTABLE);
-          return served;
+          return withFileHeaders(served, url.pathname);
         }
         // The build's own page answers `/`: that address is a page like any other, with its document.
-        if (!(html && (url.pathname === '/' || url.pathname === '/index.html'))) return asset;
+        if (!(html && (url.pathname === '/' || url.pathname === '/index.html')))
+          return withFileHeaders(asset, url.pathname);
       }
     }
     return page(request, env, ctx, url);
@@ -484,6 +535,15 @@ function createWorker(config) {
   return {
     async fetch(request, env, ctx) {
       const url = new URL(request.url);
+      const host = hostRedirects.get(url.hostname);
+      if (host) {
+        const to = `https://${host}${url.pathname}${url.search}`;
+        const reading = request.method === 'GET' || request.method === 'HEAD';
+        const response = reading
+          ? moved(to)
+          : new Response(null, { status: 308, headers: { location: to } });
+        return finish(security ? secured(response, security, null) : response, request, url);
+      }
       if (!security) return finish(await answer(request, env, ctx, url), request, url);
       const here = securityAt(url.pathname);
       // A page of its own allows its own inline scripts, never the app's page's; any other address the app's page's.
@@ -842,6 +902,16 @@ function finish(response, request, url) {
     served = new Response(null, { status: served.status, headers: served.headers });
   }
   return served;
+}
+
+/** Whether the last segment of `pathname` names a file: it has a dot (`/logo.png`, `/robots.txt`), as `bloom dev web` reads it. */
+function namesFile(pathname) {
+  return (pathname.split('/').pop() ?? '').includes('.');
+}
+
+/** Whether `request` is a navigation (a browser opening the address, a crawler reading the page): its `Accept` takes HTML. */
+function navigates(request) {
+  return (request.headers.get('accept') ?? '').toLowerCase().includes('text/html');
 }
 
 /** The path with each segment decoded (`%40` is `@`), so a route is matched as the router reads the address. */

@@ -25,6 +25,11 @@ porque esas decisiones necesitan datos que la API pública no expone.
   producción desde una beta (la caché de la zona es una sola); en producción es la dirección pública, así la purga de esa URL la purga, y una beta
   guarda su copia 60 s como mucho; sirve lo caducado dentro de
   `stale-while-revalidate` mientras vuelve a pedirlo.
+- **Hosts, archivos y cabeceras (2026-12-17, para gemies.ai):** `web.hostRedirects` (`{ "www.gemies.ai": "gemies.ai" }`) manda todo un host a
+  otro con 301 (308 si no es GET ni HEAD), con ruta y query; un archivo que el build no tiene (último segmento con punto) pedido por algo que no es
+  una navegación (una imagen, un script, un fetch) es un 404 sin caché, nunca la página, salvo que una ruta de la app responda esa dirección o haya
+  origen de documentos; `web.headers` da cabeceras por dirección (sintaxis de rutas de archivo) a los archivos del build, igual en el Worker y en
+  `bloom dev web`, en lugar de un `_headers`. Un prefijo literal ya hace 404 real lo demás: `app/@[handle]/index.bloom` es `/@:handle`.
 - **En el navegador**, el head que escribió el servidor (marcado `data-bloom-head="server"`) manda en su dirección: los `.documentTitle`/`.documentMeta`…
   de lo mismo esperan. Al ir a otra dirección se retira y se aplican los de las vistas.
 

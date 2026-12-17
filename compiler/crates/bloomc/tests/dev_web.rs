@@ -343,3 +343,52 @@ fn a_page_in_an_editors_preview_loads_the_preview_bridge() {
     let (_, info) = get(dev.port, "/@m/@dev/info.ts", &host);
     assert!(info.contains("__bloomPreview"), "{info}");
 }
+
+/// One GET's whole head (status line and headers), `Connection: close`.
+fn head_of(port: u16, path: &str, host: &str) -> String {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    write!(stream, "GET {path} HTTP/1.1\r\nHost: {host}\r\nAccept: */*\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    text.split_once("\r\n\r\n").map_or(text.to_string(), |(head, _)| head.to_string())
+}
+
+/// `web.headers`: `bloom dev web` adds a file's headers at its address as the Worker does (CORS, a year's cache), the more
+/// specific route's value of a header over the less specific one's, and a file at no address of it is as it was.
+#[test]
+fn the_dev_server_adds_the_headers_of_web_headers_to_the_files_at_their_addresses() {
+    let dir = std::env::temp_dir().join(format!("bloom-dev-web-headers-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Garden"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Garden");
+    let manifest = fs::read_to_string(app.join("bloom.json")).unwrap();
+    let web = r#"{
+  "web": {
+    "headers": {
+      "/sdk/voice-worklets/[...rest]": { "Cache-Control": "public, max-age=31536000, immutable" },
+      "/sdk/[...rest]": { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache" },
+    },
+  },"#;
+    fs::write(app.join("bloom.json"), manifest.replacen('{', web, 1)).unwrap();
+    fs::create_dir_all(app.join("public/sdk/voice-worklets")).unwrap();
+    fs::write(app.join("public/sdk/voice-worklets/0123456789abcdef.js"), "registerProcessor()\n").unwrap();
+    fs::write(app.join("public/robots.txt"), "User-agent: *\n").unwrap();
+    let dev = start(&app);
+    let host = format!("localhost:{}", dev.port);
+    let worklet = head_of(dev.port, "/sdk/voice-worklets/0123456789abcdef.js", &host).to_lowercase();
+    assert!(worklet.starts_with("http/1.1 200"), "{worklet}");
+    assert!(worklet.contains("\r\naccess-control-allow-origin: *"), "{worklet}");
+    assert!(worklet.contains("\r\ncache-control: public, max-age=31536000, immutable"), "{worklet}");
+    assert_eq!(worklet.matches("cache-control").count(), 1, "{worklet}");
+    let robots = head_of(dev.port, "/robots.txt", &host).to_lowercase();
+    assert!(robots.contains("cache-control: no-cache") && !robots.contains("access-control"), "{robots}");
+    let gone = head_of(dev.port, "/sdk/voice-worklets/ffffffffffffffff.js", &host).to_lowercase();
+    assert!(gone.starts_with("http/1.1 404") && !gone.contains("access-control"), "{gone}");
+    drop(dev);
+    let _ = fs::remove_dir_all(&dir);
+}

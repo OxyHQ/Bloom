@@ -478,6 +478,142 @@ test('a chunk the build does not have is a 404, even where a route like /:handle
   assert.equal((await worker.fetch(get('/ana'), assets())).status, 200);
 });
 
+test('a host of web.hostRedirects is a permanent redirect to the same path and query on its host, and nothing else', async () => {
+  const files = assets();
+  const asked = origin(() => parts({ document: 'app' }));
+  const worker = createWorker({
+    documents: DOCUMENTS,
+    routes: ROUTES,
+    hostRedirects: [['www.gemies.ai', 'gemies.ai']],
+  });
+  const page = await worker.fetch(get('/@pepe/details?ref=x', { host: 'www.gemies.ai' }), files);
+  assert.equal(page.status, 301);
+  assert.equal(page.headers.get('location'), 'https://gemies.ai/@pepe/details?ref=x');
+  const file = await worker.fetch(
+    get('/entry.js', { host: 'www.gemies.ai', accept: '*/*' }),
+    files,
+  );
+  assert.equal(file.status, 301);
+  assert.equal(file.headers.get('location'), 'https://gemies.ai/entry.js');
+  const post = await worker.fetch(get('/api', { host: 'www.gemies.ai', method: 'POST' }), files);
+  assert.equal(post.status, 308, 'any other method keeps its method and body');
+  assert.equal(post.headers.get('location'), 'https://gemies.ai/api');
+  assert.deepEqual(files.asked, []);
+  assert.equal(asked.length, 0);
+  // The host it names answers as it always does.
+  assert.equal((await worker.fetch(get('/entry.js', { host: 'gemies.ai' }), files)).status, 200);
+  // Under web.security the redirect carries the security headers too (HSTS on `www`).
+  const secure = await createWorker({
+    routes: ROUTES,
+    hostRedirects: [['www.gemies.ai', 'gemies.ai']],
+    security: { sensitive: false, sources: [], routes: [] },
+  }).fetch(get('/', { host: 'www.gemies.ai' }), assets());
+  assert.equal(secure.status, 301);
+  assert.match(secure.headers.get('strict-transport-security'), /max-age=31536000/);
+});
+
+test('a route with a literal prefix (/@:handle) answers /@pepe, and /pepe is a real 404', async () => {
+  const worker = createWorker({ documents: null, routes: ['/', '/@:handle', '/@:handle/details'] });
+  assert.equal((await worker.fetch(get('/@pepe'), assets())).status, 200);
+  assert.equal((await worker.fetch(get('/%40pepe'), assets())).status, 200);
+  assert.equal((await worker.fetch(get('/@pepe/details'), assets())).status, 200);
+  const bare = await worker.fetch(get('/pepe'), assets());
+  assert.equal(bare.status, 404);
+  assert.equal(bare.headers.get('x-robots-tag'), 'noindex');
+  assert.equal((await worker.fetch(get('/pepe/details'), assets())).status, 404);
+});
+
+test('a file the build does not have is a 404 to an image, a script or a fetch, never the page', async () => {
+  const worker = createWorker({ documents: null, routes: ['/', '/@:handle', '/p/:id'] });
+  for (const accept of ['image/avif,image/webp,*/*', '*/*', 'application/json']) {
+    const missing = await worker.fetch(get('/apple-touch-icon.png', { accept }), assets());
+    assert.equal(missing.status, 404, accept);
+    assert.equal(missing.headers.get('cache-control'), 'no-store');
+    assert.equal(await missing.text(), 'Not found');
+  }
+  assert.equal((await worker.fetch(get('/deep/sw.js', { accept: '*/*' }), assets())).status, 404);
+  // A navigation to it is the app's not-found page, with its 404.
+  const opened = await worker.fetch(get('/apple-touch-icon.png'), assets());
+  assert.equal(opened.status, 404);
+  assert.match(await opened.text(), /<div id="root">/);
+  // A route that answers a dotted address keeps it a page, whoever asks (an unfurler's `*/*` for a profile).
+  assert.equal((await worker.fetch(get('/p/a.b', { accept: '*/*' }), assets())).status, 200);
+  // A file the build has is served; an address with no dot is a page.
+  assert.equal(
+    await (await worker.fetch(get('/entry.js', { accept: '*/*' }), assets())).text(),
+    'x()',
+  );
+  assert.equal((await worker.fetch(get('/p/1', { accept: '*/*' }), assets())).status, 200);
+  // An app with no route table is one page at every address, but a missing file is still no page.
+  const onePage = createWorker({ routes: null });
+  assert.equal(
+    (await onePage.fetch(get('/logo.png', { accept: 'image/png' }), assets())).status,
+    404,
+  );
+  assert.equal((await onePage.fetch(get('/anything'), assets())).status, 200);
+  // With a document origin the origin says what the address is (robots.txt, a sitemap, its own 404).
+  const asked = origin(
+    () => new Response('User-agent: *', { headers: { 'content-type': 'text/plain' } }),
+  );
+  const robots = await createWorker({ documents: DOCUMENTS, routes: ROUTES }).fetch(
+    get('/robots.txt', { accept: '*/*' }),
+    assets(),
+  );
+  assert.equal(await robots.text(), 'User-agent: *');
+  assert.equal(asked.length, 1);
+});
+
+test('web.headers adds its headers to the files at its addresses, the most specific route last, never to a page', async () => {
+  const worklet = '/sdk/voice-worklets/0123456789abcdef.js';
+  const files = () =>
+    assets({
+      [worklet]: ['registerProcessor()', 'text/javascript'],
+      '/sdk/readme.txt': ['hi', 'text/plain'],
+    });
+  const worker = createWorker({
+    documents: null,
+    routes: ['/', '/sdk/:page'],
+    headers: [
+      ['/sdk/voice-worklets/[...rest]', [['Cache-Control', 'public, max-age=31536000, immutable']]],
+      [
+        '/sdk/[...rest]',
+        [
+          ['Access-Control-Allow-Origin', '*'],
+          ['Cache-Control', 'no-cache'],
+        ],
+      ],
+    ],
+  });
+  const served = await worker.fetch(get(worklet, { accept: '*/*' }), files());
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('access-control-allow-origin'), '*');
+  assert.equal(served.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.equal(await served.text(), 'registerProcessor()');
+  const readme = await worker.fetch(get('/sdk/readme.txt', { accept: '*/*' }), files());
+  assert.equal(readme.headers.get('access-control-allow-origin'), '*');
+  assert.equal(readme.headers.get('cache-control'), 'no-cache');
+  // A worklet this deploy does not have is a 404 no one keeps a year.
+  const gone = await worker.fetch(
+    get('/sdk/voice-worklets/ffffffffffffffff.js', { accept: '*/*' }),
+    files(),
+  );
+  assert.equal(gone.status, 404);
+  assert.equal(gone.headers.get('cache-control'), 'no-store');
+  assert.equal(gone.headers.get('access-control-allow-origin'), null);
+  // A page at a matching address keeps the Worker's own headers.
+  const page = await worker.fetch(get('/sdk/intro'), files());
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('cache-control'), 'no-cache');
+  assert.equal(page.headers.get('access-control-allow-origin'), null);
+  // A file at no address of web.headers is as it was.
+  assert.equal(
+    (await worker.fetch(get('/entry.js', { accept: '*/*' }), files())).headers.get(
+      'access-control-allow-origin',
+    ),
+    null,
+  );
+});
+
 test('without a document origin a page is the build with the routes status', async () => {
   const worker = createWorker({ documents: null, redirects: [], routes: ROUTES });
   const home = await worker.fetch(get('/'), assets());

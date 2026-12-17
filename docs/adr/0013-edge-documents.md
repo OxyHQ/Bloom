@@ -1,6 +1,6 @@
 # ADR 0013: A page per address at the edge, from the app's document origin
 
-- **Status:** accepted 2026-12-10. Built: bloom.json's `web`, the Worker `bloom build web` writes, the DOM runtime's handoff of the server's head;
+- **Status:** accepted 2026-12-10. Built (2026-12-17 also `web.hostRedirects`, `web.headers`, a missing file never the page): bloom.json's `web`, the Worker `bloom build web` writes, the DOM runtime's handoff of the server's head;
   2026-12-11 the first load (each address's chunks, the stylesheet off the paint's path); 2026-12-12 an origin's first frame never shown to a reader,
   `web.security.routes` (a policy per route), `web.pages` (pages of their own).
   Not built: server rendering of Bloom screens, a `head(params)` of a route written in Bloom (below, Later).
@@ -34,6 +34,10 @@ that origin's document of each address into the build's own page.**
   "documents": { "origin": "https://api.mention.org", "host": "mention.org" },
   // Addresses that moved (optional): 301, the query kept; written as the file routes are.
   "redirects": { "/videos": "/watch", "/post/[id]": "/p/[id]" },
+  // Hosts that only send people to another (optional): 301 (308 for a method other than GET and HEAD), the path and query kept.
+  "hostRedirects": { "www.gemies.ai": "gemies.ai" },
+  // Response headers for the build's files at some addresses (optional), written as the file routes are; in place of `_headers`.
+  "headers": { "/sdk/voice-worklets/[...rest]": { "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=31536000, immutable" } },
   // Addresses a route draws that are still no page (optional): 404 with `noindex`, the body the app (`/clips` sends on to a clip).
   "notFound": ["/clips", "/clips/[postId]/[mediaIndex]"],
   // Security headers (optional): the sources each directive adds to the page's own; `sensitive` for an identity provider;
@@ -83,6 +87,32 @@ address (the most fixed segments, then the most one-segment values: `/devices/[i
 the written order among equals) for the page's policy and headers, and the app's settings everywhere else; the page's scripts' hashes are the
 same for every route (the build's page, read once). `bloom check` names a mistake in a route (B0811): an address that does not start with `/` or
 is no file route, one written twice, a key a route does not take, a flag that is not a boolean, a source that is a keyword.
+
+### Hosts that redirect, missing files and headers by address (added 2026-12-17)
+
+Added for gemies.ai, whose Expo Worker did these by hand, so an app drops its own Worker and `_headers` file:
+
+- **`web.hostRedirects`** (`{ "www.gemies.ai": "gemies.ai" }`): a host the Worker answers (a custom domain of its `wrangler.toml`) that
+  only sends people to the app's one origin, the one Oxy's registry and the API's CORS list admit. Every request on it, any address, is a
+  301 to `https://<the host it names><path><query>` (308 for a method other than GET and HEAD, which keeps the method and the body), before
+  anything else is asked; under `web.security` it carries the security headers (HSTS on `www`). `bloom check` names a host that is not a
+  lowercase name (a scheme, a port, a path), one that sends to itself, and a chain (B0811). `bloom dev web` serves `localhost` only.
+- **A file the build does not have is no page.** An address whose last segment has a dot (`/apple-touch-icon.png`, `/sw.js`), that no
+  file of the build is and no route of the app answers, asked for by anything but a navigation (an `Accept` without `text/html`: an
+  image, a script, a fetch), is a plain 404, never cached: before, a one-page app (or a route like `/:handle`) answered a script tag with
+  the page and a 200. A navigation to it still gets the app's page with its 404 (the app's own not-found screen), and an address a route
+  answers stays a page whoever asks (`/@ana@mastodon.social`, an unfurler's `*/*`). With a document origin the origin says what the
+  address is (its robots.txt, sitemaps, its own 404). `bloom dev web` already answered a file the page asks for this way.
+- **A literal prefix in a route** already makes the rest a real 404: `app/@[handle]/index.bloom` is `/@:handle`, so `/@pepe` and
+  `/%40pepe` are the gemie's page and `/pepe` is a 404 unless another route claims it (ADR 0010's `@[handle].bloom`).
+- **`web.headers`**: response headers by address, in file-route syntax (`/sdk/voice-worklets/[...rest]`), for the build's files
+  (`public/` and its own): each file served at a matching address with a 2xx or a 304 gets every matching address's headers, a more
+  specific address's value of a header over a less specific one's (the most fixed segments, then the most one-segment values; the
+  written order among equals). A 404 gets none (a worklet a deploy does not have is never kept a year), and a page never does: its
+  headers are the Worker's (its cache, its policy, its robots). `bloom dev web` adds the same headers to the same files
+  (`WebSettings::headers_at`). `bloom check` refuses a header the server writes (`Content-Type`, `Content-Length`, `Content-Encoding`,
+  `Transfer-Encoding`, `Location`, `Set-Cookie`) or `web.security` decides (its policy, framing, sniffing, referrer, HSTS, permissions,
+  resource policy), a name that is no token and a value that is not one line of printable ASCII (B0811).
 
 ### Pages of their own (`web.pages`)
 
@@ -236,6 +266,10 @@ pushed screen's chunks were asked for only once the entry ran; and at the first 
 
 ## Tests
 
+- `compiler/test/edge-worker.test.mjs`: `web.hostRedirects` (any address and method, nothing asked), a `/@:handle` route and `/pepe`, a missing
+  file to an image, a script or a fetch (a navigation, a route's dotted address and a document origin kept), `web.headers` (the most specific
+  last, never a 404 or a page). `crates/bloomc/tests/dev_web.rs`: `bloom dev web` adds `web.headers` to the same files. `crates/lang`
+  `layout::web_tests`: both settings and their mistakes, `headers_at`.
 - `compiler/test/edge-worker.test.mjs` (node): the merge, the statuses (the origin's 404, the routes' 404, a 503), redirects, an origin's redirect on
   a beta, an origin that answers HTML, relayed robots.txt, sitemaps and ActivityPub, `/@` never asked of the assets, chunks, a beta, a HEAD, the edge
   cache fresh and stale, other methods.

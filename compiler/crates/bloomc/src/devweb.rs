@@ -567,6 +567,8 @@ struct Site {
     page: crate::site::Site,
     /// Static files of the page (`bloom.css`, fonts, pictures, the manifest and icons, `public/`), by route.
     public: BTreeMap<String, PathBuf>,
+    /// bloom.json's `web`: the headers `web.headers` gives the files at some addresses, as the Worker adds them.
+    web: bloom_lang::layout::WebSettings,
     rev: u64,
     /// Rendered JavaScript by module, valid for the version it was rendered at.
     rendered: Mutex<HashMap<String, (u64, Arc<String>)>>,
@@ -738,6 +740,7 @@ fn build_site(package: &Package, options: &DevOptions, seen: &Stamps) -> Result<
         problems: Vec::new(),
         page,
         public: BTreeMap::new(),
+        web: web_settings(package)?,
         rev: 0,
         rendered: Mutex::new(HashMap::new()),
     };
@@ -774,6 +777,17 @@ fn build_site(package: &Package, options: &DevOptions, seen: &Stamps) -> Result<
 }
 
 /// The page's stylesheet, fonts and pictures in `.bloom/dev-web/public/`, and their routes.
+/// bloom.json's `web` of `package` (the default when it says none).
+fn web_settings(package: &Package) -> Result<bloom_lang::layout::WebSettings, String> {
+    let manifest = package.root.join("bloom.json");
+    match std::fs::read_to_string(&manifest) {
+        Ok(source) => {
+            bloom_lang::layout::web_settings(&source).map_err(|e| format!("{}: web: {e}", manifest.display()))
+        }
+        Err(_) => Ok(bloom_lang::layout::WebSettings::default()),
+    }
+}
+
 fn publish_files(site: &Site) -> Result<BTreeMap<String, PathBuf>, String> {
     let package = &site.package;
     let dir = package.dot().join("dev-web").join("public");
@@ -1428,8 +1442,29 @@ fn respond(
     body: &[u8],
     head_only: bool,
 ) -> std::io::Result<()> {
+    respond_with(stream, status, content_type, cache, &[], body, head_only)
+}
+
+/// [`respond`] with `extra` headers (`web.headers`'), a `Cache-Control` among them in place of `cache`.
+fn respond_with(
+    stream: &mut TcpStream,
+    status: &str,
+    content_type: &str,
+    cache: &str,
+    extra: &[(String, String)],
+    body: &[u8],
+    head_only: bool,
+) -> std::io::Result<()> {
+    let cache = extra
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("cache-control"))
+        .map_or(cache, |(_, value)| value.as_str());
+    let mut more = String::new();
+    for (name, value) in extra.iter().filter(|(name, _)| !name.eq_ignore_ascii_case("cache-control")) {
+        more.push_str(&format!("{name}: {value}\r\n"));
+    }
     let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: {cache}\r\nX-Content-Type-Options: nosniff\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: {cache}\r\nX-Content-Type-Options: nosniff\r\n{more}\r\n",
         body.len()
     );
     stream.write_all(head.as_bytes())?;
@@ -1589,9 +1624,16 @@ fn handle(shared: &Shared, mut stream: TcpStream) {
             let site = shared.site.read().expect("the site");
             if let Some(file) = site.public.get(path) {
                 match std::fs::read(file) {
-                    Ok(bytes) => {
-                        respond(&mut stream, "200 OK", content_type(path), "no-cache", &bytes, head_only)
-                    }
+                    // With the headers `web.headers` gives this address, as the Worker serves the file.
+                    Ok(bytes) => respond_with(
+                        &mut stream,
+                        "200 OK",
+                        content_type(path),
+                        "no-cache",
+                        &site.web.headers_at(path),
+                        &bytes,
+                        head_only,
+                    ),
                     Err(_) => respond(
                         &mut stream,
                         "404 Not Found",
