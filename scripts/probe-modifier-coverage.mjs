@@ -731,13 +731,14 @@ export function swiftVerdict(types, node, body, bare) {
 
 // ---- the run ----------------------------------------------------------------------------------------------------------
 
+/** A binary of the compiler: absolute, as each is run from the probes' own directory. */
 function tool(name) {
   const dir =
     process.env.BLOOM_BIN_DIR ??
     (process.env.CARGO_TARGET_DIR
       ? join(process.env.CARGO_TARGET_DIR, 'debug')
       : join(root, 'target/debug'));
-  return join(dir, name);
+  return resolve(dir, name);
 }
 
 function run(command, args, cwd) {
