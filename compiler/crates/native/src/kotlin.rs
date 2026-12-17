@@ -15824,6 +15824,45 @@ impl<'a> Emitter<'a> {
                 let replacing = if *replace { ", replacing = true" } else { "" };
                 return format!("so.oxy.bloom.ui.navigationAddress({href}{replacing})");
             }
+            // `all(a, b)`, `race(a, b)` and `catching { … }`: not lowered on Android yet, so reported here (`bloom check --platform
+            // android`), never written for kotlinc to meet with no function behind it. Concurrent `async let`s and a `Result` returned
+            // with `ok`/`err` do the same work and are drawn.
+            Some(
+                bloom_lang::backend::CallRes::All
+                | bloom_lang::backend::CallRes::Race
+                | bloom_lang::backend::CallRes::Catching,
+            ) => {
+                let what = match self.file.checked.calls.get(&_e.id) {
+                    Some(bloom_lang::backend::CallRes::All) => "`all(…)` (wait for `async let`s together)",
+                    Some(bloom_lang::backend::CallRes::Race) => "`race(…)`",
+                    _ => "`catching { … }` (return a `Result` with `ok`/`err`)",
+                };
+                return self.unsupported(call.callee.span, what);
+            }
+            // `navigate("/p/[id]", id: post.id, replace: true)`: a press that goes to the place (the DOM's `$navigate`): the runtime's
+            // `navigateAddress`, the path's `[name]` segments filled from the labelled arguments and the rest the query (`routeHref`),
+            // read when it is pressed.
+            Some(bloom_lang::backend::CallRes::Navigate) => {
+                let href = call
+                    .args
+                    .iter()
+                    .find(|a| a.label.is_none())
+                    .map_or_else(|| "\"/\"".to_string(), |a| self.expr(&a.value));
+                let mut params = Vec::new();
+                let mut replacing = String::new();
+                for a in &call.args {
+                    let Some(label) = &a.label else { continue };
+                    let value = self.expr(&a.value);
+                    if label.name == "replace" {
+                        replacing = format!(", replacing = {value}");
+                    } else {
+                        params.push(format!("{:?} to {value}", label.name));
+                    }
+                }
+                let params =
+                    if params.is_empty() { String::new() } else { format!(", mapOf({})", params.join(", ")) };
+                return format!("{{ so.oxy.bloom.ui.navigateAddress({href}{params}{replacing}) }}");
+            }
             // `Int(exactly: x)`: `x` when it is a whole number in `Int`'s range, else `none`.
             Some(bloom_lang::backend::CallRes::Exactly) if call.args.len() == 1 => {
                 return format!("bloomExactly(({}).toDouble())", self.expr(&call.args[0].value));

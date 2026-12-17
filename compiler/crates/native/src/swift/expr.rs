@@ -991,6 +991,45 @@ impl Emitter<'_> {
                 None => format!("Binding({})", items.join(", ")),
             };
         }
+        // `all(a, b)`, `race(a, b)` and `fail(e)`: not lowered on iOS yet, so reported here (`bloom check --platform ios`), never
+        // written for swiftc to meet with no function behind it. Concurrent `async let`s do `all`'s work, and a `Result` returned with
+        // `err(e)` does `fail`'s.
+        if let Some(
+            res @ (bloom_lang::backend::CallRes::All
+            | bloom_lang::backend::CallRes::Race
+            | bloom_lang::backend::CallRes::Fail),
+        ) = self.file.checked.calls.get(&e.id)
+        {
+            let what = match res {
+                bloom_lang::backend::CallRes::All => "`all(…)` (wait for `async let`s together)",
+                bloom_lang::backend::CallRes::Race => "`race(…)`",
+                _ => "`fail(e)` (return `err(e)` from a function that returns a `Result`)",
+            };
+            return self.unsupported(call.callee.span, what);
+        }
+        // `navigate("/p/[id]", id: post.id, replace: true)`: a press that goes to the place (the DOM's `$navigate`): BloomUI's
+        // `navigateAddress`, the path's `[name]` segments filled from the labelled arguments and the rest the query (`routeHref`), read
+        // when it is pressed.
+        if let Some(bloom_lang::backend::CallRes::Navigate) = self.file.checked.calls.get(&e.id) {
+            let href = call
+                .args
+                .iter()
+                .find(|a| a.label.is_none())
+                .map_or_else(|| "\"/\"".to_string(), |a| self.expr(&a.value));
+            let mut params = Vec::new();
+            let mut replacing = String::new();
+            for a in &call.args {
+                let Some(label) = &a.label else { continue };
+                let value = self.expr(&a.value);
+                if label.name == "replace" {
+                    replacing = format!(", replacing: {value}");
+                } else {
+                    params.push(format!("({:?}, {value})", label.name));
+                }
+            }
+            let params = if params.is_empty() { String::new() } else { format!(", [{}]", params.join(", ")) };
+            return format!("{{ BloomUI.navigateAddress({href}{params}{replacing}) }}");
+        }
         // The standard library's dialogs (`alert(title:)`, `confirm(…)`, `choose(…)`): BloomUI's, by its name, since inside a view
         // SwiftUI's `alert` modifier is the name's first meaning.
         if let ExprKind::Name(n) = &call.callee.kind
