@@ -1,0 +1,30 @@
+// `PhoneInput` over one stored string (`+<calling code> <number>`): the country select and the number field it draws are the two
+// parts of the string (`PhoneNumber`), and either edit writes the string back. The country chosen is held by the field, since several
+// countries share a calling code (`+1`): the one the person picked cannot be read back from the string.
+
+/// A phone number field over a stored `+<dial> <number>` string.
+public struct PhoneNumberField: View {
+  /// The number as it is kept ("+34 600 111 222", or "" for none): the screen owns it.
+  @Binding var stored: String
+  /// Its visible label and name.
+  public let title: String
+  /// The country shown for a number with no calling code (and for none at all).
+  public var fallbackCountry: String = "US"
+  /// Drawn in the field while it is empty.
+  public var placeholder: String? = none
+
+  @State private var chosen: String? = none
+
+  public var body: some View {
+    let country = chosen ?? PhoneNumber.parse(stored, fallbackCountry: fallbackCountry).country
+    let parts = PhoneNumber.parse(stored, fallbackCountry: country)
+    PhoneInput(Binding(get: parts.number, set: { typed in stored = PhoneNumber.join(country: parts.country, number: typed) }), title)
+      .country(
+        Binding(get: parts.country, set: { next in
+          chosen = next
+          stored = PhoneNumber.join(country: next, number: parts.number)
+        }),
+      )
+      .placeholder(placeholder ?? "")
+  }
+}

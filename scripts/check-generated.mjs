@@ -112,6 +112,14 @@ export const GENERATORS = [
     command: ['node', ['scripts/generate.mjs', '--check']],
     touches: /^(tools\/tmlanguage\/|compiler\/spec\/)/,
   },
+  {
+    name: 'Calling codes for PhoneNumber (runtime/web phone/calling-codes)',
+    cwd: 'runtime/web',
+    command: ['bun', ['scripts/phone/calling-codes.ts', '--check']],
+    touches:
+      /^(runtime\/web\/(src\/country-data\.ts|scripts\/phone\/)|ui\/Sources\/PhoneNumber\/CallingCodes\.generated\.bloom$)/,
+    outputs: /^ui\/Sources\/PhoneNumber\/CallingCodes\.generated\.bloom$/,
+  },
 ];
 
 /**
