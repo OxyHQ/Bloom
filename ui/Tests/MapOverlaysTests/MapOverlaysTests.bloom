@@ -1,0 +1,15 @@
+import MapOverlays
+
+test("the map controls and the area search speak their words") {
+  #expect(MapOverlaysText.group() == "Map controls")
+  #expect(MapOverlaysText.locate() == "Show my location")
+  #expect(MapOverlaysText.following() == "Stop following my location")
+  #expect(MapOverlaysText.zoomIn() == "Zoom in")
+  #expect(MapOverlaysText.tiltOff() == "Flatten the map")
+  #expect(MapOverlaysText.searchThisArea() == "Search this area")
+  #expect(MapOverlaysText.searchAsMapMoves() == "Search as I move the map")
+}
+
+test("the area search's pill is 40 tall") {
+  #expect(MAP_SEARCH_PILL_HEIGHT == 40.0)
+}

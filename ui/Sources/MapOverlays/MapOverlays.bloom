@@ -1,0 +1,172 @@
+// The controls over a map, outside it: the stack of round buttons at its side (find me, zoom, tilt) and the pill that ties the results
+// to the visible area. The app owns the map and what each press does; with Bloom's `MapView` it calls its `MapController` (`zoom(by:)`,
+// `move(to:)`), and stands these over the map in its own `ZStack`.
+//
+//     ZStack {
+//       MapView(style: styleURL, controller: map, markers: pins, onCameraChanged: { c in if c.isFinal && c.source == .user { moved = true } })
+//       MapControls(onLocate: { locate() }, onZoomIn: { map.zoom(by: 1.0) }, onZoomOut: { map.zoom(by: -1.0) })
+//       if moved { MapSearchAreaButton(onPress: { search() }) }
+//     }
+//
+//   controls  a column (or a row, `axis: .horizontal`) of Bloom's large outline buttons 8 apart, parked at the map's end side
+//             (`align: .start` the other): find me (pressed while the map follows the person), zoom in over zoom out 4 apart (a group),
+//             tilt (pressed while tilted), then the app's own buttons (`content`); a group named "Map controls"
+//   search    "Search this area": Bloom's outline button with the search glyph. Or, with `asYouMove`, the pill 40 tall (a hairline,
+//             12 in at the start and 16 at the end) holding Bloom's checkbox and "Search as I move the map" (body 2, semibold)
+
+/// Which side of the map the controls stand against.
+public enum MapControlsAlign: Equatable {
+  case start
+  case end
+}
+
+/// The pill's height in its "search as I move" form.
+public let MAP_SEARCH_PILL_HEIGHT: Double = 40.0
+
+/// The map controls' words, in English by default and in an app's language through its catalogs (`mapOverlays.*`).
+public struct MapOverlaysText {
+  public static func group() -> String {
+    String(localized: "mapOverlays.group", defaultValue: "Map controls")
+  }
+  public static func locate() -> String {
+    String(localized: "mapOverlays.locate", defaultValue: "Show my location")
+  }
+  public static func following() -> String {
+    String(localized: "mapOverlays.following", defaultValue: "Stop following my location")
+  }
+  public static func zoom() -> String {
+    String(localized: "mapOverlays.zoom", defaultValue: "Zoom")
+  }
+  public static func zoomIn() -> String {
+    String(localized: "mapOverlays.zoomIn", defaultValue: "Zoom in")
+  }
+  public static func zoomOut() -> String {
+    String(localized: "mapOverlays.zoomOut", defaultValue: "Zoom out")
+  }
+  public static func tilt() -> String {
+    String(localized: "mapOverlays.tilt", defaultValue: "Tilt the map")
+  }
+  public static func tiltOff() -> String {
+    String(localized: "mapOverlays.tiltOff", defaultValue: "Flatten the map")
+  }
+  public static func searchThisArea() -> String {
+    String(localized: "mapOverlays.searchThisArea", defaultValue: "Search this area")
+  }
+  public static func searchAsMapMoves() -> String {
+    String(localized: "mapOverlays.searchAsMapMoves", defaultValue: "Search as I move the map")
+  }
+}
+
+/// The round buttons at a map's side.
+public struct MapControls: View {
+  public var axis: Axis = .vertical
+  public var align: MapControlsAlign = .end
+  /// Draws "find me"; `following` presses it.
+  public var onLocate: (() -> Void)? = none
+  public var following: Bool = false
+  /// Both draw the zoom pair.
+  public var onZoomIn: (() -> Void)? = none
+  public var onZoomOut: (() -> Void)? = none
+  public var canZoomIn: Bool = true
+  public var canZoomOut: Bool = true
+  /// Draws tilt; `tilted` presses it.
+  public var onTiltChange: ((Bool) -> Void)? = none
+  public var tilted: Bool = false
+  /// The app's own buttons after Bloom's.
+  public var content: (() -> View)? = none
+
+  /// Zoom in over zoom out (side by side in a row), 4 apart, a group named "Zoom".
+  func zoomPair(_ zoomIn: () -> Void, _ zoomOut: () -> Void) -> View {
+    let plus = Button(Icon(.add))
+      .size(.lg)
+      .style(.outline)
+      .iconOnly()
+      .disabled(!canZoomIn)
+      .label(MapOverlaysText.zoomIn())
+      .onPress { zoomIn() }
+    let minus = Button(Icon(.subtract))
+      .size(.lg)
+      .style(.outline)
+      .iconOnly()
+      .disabled(!canZoomOut)
+      .label(MapOverlaysText.zoomOut())
+      .onPress { zoomOut() }
+    if axis == .horizontal {
+      return HStack(alignment: .center, spacing: .xs) {
+        plus
+        minus
+      }.label(MapOverlaysText.zoom())
+    }
+    return VStack(alignment: .center, spacing: .xs) {
+      plus
+      minus
+    }.label(MapOverlaysText.zoom())
+  }
+
+  func buttons() -> View {
+    Group {
+      if let onLocate {
+        Button(Icon(.focus3))
+        .size(.lg)
+        .style(.outline)
+        .iconOnly()
+        .pressed(following)
+        .label(following ? MapOverlaysText.following() : MapOverlaysText.locate())
+        .onPress { onLocate() }
+      }
+      if let onZoomIn, let onZoomOut { zoomPair(onZoomIn, onZoomOut) }
+      if let onTiltChange {
+        Button(Icon(.box3))
+        .size(.lg)
+        .style(.outline)
+        .iconOnly()
+        .pressed(tilted)
+        .label(tilted ? MapOverlaysText.tiltOff() : MapOverlaysText.tilt())
+        .onPress { onTiltChange(!tilted) }
+      }
+      if let content { content() }
+    }
+  }
+
+  public var body: some View {
+    if axis == .horizontal {
+      HStack(alignment: .center, spacing: .sm) { buttons() }.label(MapOverlaysText.group())
+    } else {
+      VStack(alignment: align == .start ? .leading : .trailing, spacing: .sm) { buttons() }
+      .label(MapOverlaysText.group())
+    }
+  }
+}
+
+/// The control that ties the results to the map's visible area.
+public struct MapSearchAreaButton: View {
+  /// "Search this area".
+  public var onPress: (() -> Void)? = none
+  /// The "search as I move the map" form: its checkbox's state.
+  public var asYouMove: Binding<Bool>? = none
+  /// Its words over the default.
+  public var label: String? = none
+  public var disabled: Bool = false
+
+  public var body: some View {
+    if let asYouMove {
+      HStack(alignment: .center, spacing: .sm) {
+        Checkbox(asYouMove, label ?? MapOverlaysText.searchAsMapMoves())
+        .size(.sm)
+        .disabled(disabled)
+      }
+      .padding(.leading, .md)
+      .padding(.trailing, .lg)
+      .frame(height: MAP_SEARCH_PILL_HEIGHT)
+      .background(.card)
+      .border(.border, .thin)
+      .corner(.full)
+      .opacity(disabled ? .half : .opaque)
+    } else {
+      Button(Icon(.search), Text(label ?? MapOverlaysText.searchThisArea()))
+      .style(.outline)
+      .disabled(disabled)
+      .onPress { onPress?.() }
+    }
+  }
+}

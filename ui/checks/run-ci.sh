@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The shell's, SettingsDialog's, the top chrome stack's, the agent editor's, the chat cards', AgentTurn's, TripCard's, the calendars', the stepper's, the housing search's, the range slider's, the choice list's, Explore's parts' and BloomSocial's stories viewer's browser-level checks, for CI (a GitHub runner with Playwright's browser installed; never run on a person's machine): builds each check app with the compiler
+# The shell's, SettingsDialog's, the top chrome stack's, the agent editor's, the chat cards', AgentTurn's, TripCard's, the calendars', the stepper's, the housing search's, the range slider's, the choice list's, Explore's parts', the map overlays' and BloomSocial's stories viewer's browser-level checks, for CI (a GitHub runner with Playwright's browser installed; never run on a person's machine): builds each check app with the compiler
 # and runs its check against the build. Usage, from the repository's root, with `bloom` built (BLOOM=path/to/bloom) and `playwright-core` installed under $BLOOM_CHECK_REQUIRE's folder:
 #   BLOOM=compiler/target/debug/bloom BLOOM_CHECK_REQUIRE=/tmp/pw/package.json ui/checks/run-ci.sh
 set -euo pipefail
@@ -21,6 +21,7 @@ checks=(
   "Explore:ExploreParts:explore-parts.mjs"
   "Floating:FloatingList:floating-list.mjs"
   "Home:HomeSearch:home-search.mjs"
+  "Map:MapOverlays:map-overlays.mjs"
   "Panels:ShellPanels:shell-panels.mjs"
   "Settings:SettingsDialog:settings-dialog.mjs"
   "Stack:ChromeStack:chrome-stack.mjs"

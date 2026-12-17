@@ -798,7 +798,6 @@
   "period": ["value: Binding<Any>"],
   "quantity": ["value: Binding<Any>"],
   "date": ["value: Binding<Date?>"],
-  "tilted": ["value: Binding<Any>"],
   "speaker": ["value: Binding<Any>"],
   "videoOn": ["value: Binding<Any>"],
   "screenSharing": ["value: Binding<Any>"],

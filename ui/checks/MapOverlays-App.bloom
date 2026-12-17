@@ -1,0 +1,35 @@
+import Bloom
+import MapOverlays
+
+// The map overlays' browser check (map-overlays.mjs): the controls stack and both forms of the area search, over a plain box.
+struct App: View {
+  @State private var zoom = 10
+  @State private var following = false
+  @State private var tilted = false
+  @State private var live = false
+  @State private var searched = 0
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .xl) {
+      HStack(alignment: .top, spacing: .lg) {
+        Text("zoom \(zoom)").testID("zoom")
+        MapControls(
+          onLocate: { following = !following },
+          following: following,
+          onZoomIn: { zoom = zoom + 1 },
+          onZoomOut: { zoom = zoom - 1 },
+          canZoomOut: zoom > 0,
+          onTiltChange: { on in tilted = on },
+          tilted: tilted,
+        )
+      }
+      .justify(.between)
+      .frame(width: .full)
+      MapSearchAreaButton(onPress: { searched = searched + 1 })
+      MapSearchAreaButton(asYouMove: $live)
+      Text("searched \(searched) live \(live)").testID("state")
+    }
+    .padding(.all, .xl)
+    .frame(width: .full)
+  }
+}
