@@ -64,7 +64,7 @@ const parts = (id) =>
     const value = [...root.querySelectorAll('*')].find(
       (e) => e.children.length === 0 && /^\d+$/.test(e.textContent.trim()),
     );
-    return { root: box(root), buttons, value: value && { text: value.textContent, box: box(value.parentElement) } };
+    return { root: box(root), buttons, value: value && { text: value.textContent, box: box(value) } };
   }, id);
 
 const md = await parts('md');

@@ -123,11 +123,28 @@ public struct Stepper: View {
   }
 
   public var body: some View {
+    if style == .outline {
+      controls()
+      .padding(.horizontal, .sm)
+      .border(.border, .thin)
+      .background(.background)
+      .corner(.full)
+      .label(label)
+    } else {
+      controls().label(label)
+    }
+  }
+
+  /// The `−`, the value and the `+`.
+  func controls() -> View {
     let canDecrement = !disabled && value > minValue
     let canIncrement = !disabled && belowMax()
     let removes = onRemove != none && !disabled && value <= minValue
     let shown = valueFormat.map { $0(value) } ?? "\(value)"
-    HStack(alignment: .center, spacing: style == .outline ? .none : (size == .sm ? .sm : .md)) {
+    return HStack(
+      alignment: .center,
+      spacing: style == .outline ? .none : (size == .sm ? .sm : .md),
+    ) {
       if removes, let remove = onRemove {
         action(
           .deleteBinLine,
@@ -176,11 +193,6 @@ public struct Stepper: View {
         run: { press(value + step) },
       )
     }
-    .padding(.horizontal, style == .outline ? .sm : .none)
-    .border(style == .outline ? .border : .transparent, .thin)
-    .background(style == .outline ? .background : .transparent)
-    .corner(.full)
-    .label(label)
   }
 }
 
