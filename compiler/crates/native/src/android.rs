@@ -2159,9 +2159,12 @@ dependencies {{
             base.push("android.permission.ACCESS_FINE_LOCATION");
         }
     }
-    // An app that shows notifications asks for them (Android 13+; `Permissions.request(.notifications)`).
+    // An app that shows notifications asks for them (Android 13+; `Permissions.request(.notifications)`), and sets its local
+    // notifications' alarms again at boot (a permission the system grants at install, for a receiver enabled only while one is
+    // scheduled). It declares no exact alarms (`SCHEDULE_EXACT_ALARM`, which the person grants in the system's settings).
     if notifications {
         base.push("android.permission.POST_NOTIFICATIONS");
+        base.push("android.permission.RECEIVE_BOOT_COMPLETED");
     }
     let mut uses = bloom_lang::package::android_uses_permissions(&base, &app.permissions);
     if camera {
@@ -2261,7 +2264,8 @@ dependencies {{
         )?;
     }
     // Push (`Notifications`): FCM's service, the channel and the small icon of what FCM shows while the app is not in front, and
-    // the Firebase config of the app's id, written as the resources Firebase starts from.
+    // the Firebase config of the app's id, written as the resources Firebase starts from. Its local notifications: the alarm's
+    // receiver, and the one that sets the alarms again at boot, disabled until the app schedules one.
     let push = if notifications {
         let icon = if app.adaptive_icon.as_ref().is_some_and(|icon| icon.monochrome.is_some()) {
             "    <meta-data android:name=\"com.google.firebase.messaging.default_notification_icon\" android:resource=\"@mipmap/ic_launcher_monochrome\" />\n"
@@ -2269,7 +2273,7 @@ dependencies {{
             ""
         };
         format!(
-            "    <!-- Notifications' push (so/oxy/bloom/std/NotificationsExterns.kt): FCM's events, its channel and small icon. -->\n    <service android:name=\"so.oxy.bloom.std.BloomMessagingService\" android:exported=\"false\">\n      <intent-filter>\n        <action android:name=\"com.google.firebase.MESSAGING_EVENT\" />\n      </intent-filter>\n    </service>\n    <meta-data android:name=\"com.google.firebase.messaging.default_notification_channel_id\" android:value=\"default\" />\n{icon}"
+            "    <!-- Notifications' push (so/oxy/bloom/std/NotificationsExterns.kt): FCM's events, its channel and small icon. -->\n    <service android:name=\"so.oxy.bloom.std.BloomMessagingService\" android:exported=\"false\">\n      <intent-filter>\n        <action android:name=\"com.google.firebase.MESSAGING_EVENT\" />\n      </intent-filter>\n    </service>\n    <meta-data android:name=\"com.google.firebase.messaging.default_notification_channel_id\" android:value=\"default\" />\n{icon}    <!-- Notifications' local notifications: their alarms, and setting them again at boot while one is scheduled. -->\n    <receiver android:name=\"so.oxy.bloom.std.BloomNotificationAlarm\" android:exported=\"false\" />\n    <receiver android:name=\"so.oxy.bloom.std.BloomNotificationReschedule\" android:enabled=\"false\" android:exported=\"false\">\n      <intent-filter>\n        <action android:name=\"android.intent.action.BOOT_COMPLETED\" />\n      </intent-filter>\n    </receiver>\n"
         )
     } else {
         String::new()

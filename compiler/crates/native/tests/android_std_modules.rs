@@ -524,6 +524,63 @@ fn an_app_that_takes_push_links_firebase_messaging_only_then() {
     assert!(!plain.files.iter().any(|f| f.ends_with("std/NotificationsExterns.kt")), "{:?}", plain.files);
 }
 
+const LOCAL: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let later = await Notifications.schedule(title: \"Viewing\", body: \"At 10:00\", data: [\"path\": \"/v/1\"], trigger: .after(.hours(1)))\n      let daily = await Notifications.schedule(title: \"Daily\", body: \"New homes\", trigger: .every(.days(1)))\n      for upcoming in await Notifications.scheduled() {\n        shown = upcoming.title\n      }\n      if let later { await Notifications.cancel(later) }\n      if daily != none { await Notifications.cancelAll() }\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_schedules_local_notifications_sets_alarms_without_asking_for_exact_ones() {
+    let p = project("local-notifications", LOCAL, &["Notifications"]);
+    for call in [
+        "localNotificationSchedule(",
+        "localNotificationsPending(",
+        "localNotificationCancel(",
+        "localNotificationsCancelAll(",
+    ] {
+        assert!(p.std.contains(call), "{call}\n{}", p.std);
+    }
+    // The alarm's receiver, and the boot one declared disabled: the runtime enables it only while a notification is scheduled.
+    assert!(
+        p.manifest.contains(
+            "<receiver android:name=\"so.oxy.bloom.std.BloomNotificationAlarm\" android:exported=\"false\" />"
+        ),
+        "{}",
+        p.manifest
+    );
+    assert!(
+        p.manifest.contains("<receiver android:name=\"so.oxy.bloom.std.BloomNotificationReschedule\" android:enabled=\"false\" android:exported=\"false\">"),
+        "{}",
+        p.manifest
+    );
+    assert!(p.manifest.contains("android.intent.action.BOOT_COMPLETED"), "{}", p.manifest);
+    assert!(p.manifest.contains("android.permission.RECEIVE_BOOT_COMPLETED"), "{}", p.manifest);
+    // No exact alarms asked for: the person would grant them in the system's settings, and the store restricts USE_EXACT_ALARM.
+    assert!(
+        !p.manifest.contains("SCHEDULE_EXACT_ALARM") && !p.manifest.contains("USE_EXACT_ALARM"),
+        "{}",
+        p.manifest
+    );
+    let externs = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../runtime/android/so/oxy/bloom/std/NotificationsExterns.kt"),
+    )
+    .expect("NotificationsExterns.kt");
+    for needed in [
+        "canScheduleExactAlarms()",
+        "setAndAllowWhileIdle(",
+        "COMPONENT_ENABLED_STATE_DISABLED",
+        "BloomLocalNotifications.restore(",
+    ] {
+        assert!(externs.contains(needed), "{needed}");
+    }
+    // An app that never names Notifications declares neither receiver nor the boot permission.
+    let plain = project("local-notifications-none", PLAIN, &[]);
+    assert!(
+        !plain.manifest.contains("BloomNotificationAlarm")
+            && !plain.manifest.contains("RECEIVE_BOOT_COMPLETED"),
+        "{}",
+        plain.manifest
+    );
+}
+
 /// `app.googleServices`: the client of the app's id is the release build's Firebase resources, `<id>.dev`'s the development
 /// build's; a file without the id's client, or no file, builds without them.
 #[test]

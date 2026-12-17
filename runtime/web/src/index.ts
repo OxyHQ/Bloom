@@ -72,6 +72,7 @@ export {
   scrollToTopAction,
 } from './navigator';
 export {
+  notificationOpened,
   observeWebPushOpens,
   observeWebPushSubscriptions,
   serviceWorkerRegistration,

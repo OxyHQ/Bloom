@@ -1,5 +1,6 @@
 // Bloom (stdlib/Bloom/Notifications.bloom) on iOS. APNs comes later (iOS is paused): until then this platform has no push token and
-// no notification is opened through it. The icon's badge is the system's (`UNUserNotificationCenter.setBadgeCount`).
+// no notification is opened through it. The icon's badge is the system's (`UNUserNotificationCenter.setBadgeCount`). Local
+// notifications come with the opens (`UNUserNotificationCenter`'s requests and its delegate): until then none is scheduled.
 import Foundation
 
 #if canImport(UserNotifications)
@@ -64,6 +65,33 @@ public struct PushToken: Sendable, Hashable {
   }
 }
 
+/// When a local notification is shown (`Notifications.schedule`).
+public enum NotificationTrigger: Sendable, Hashable {
+  case now
+  case at(Date)
+  case after(Duration)
+  case every(Duration)
+}
+
+/// A local notification still to come (`Notifications.scheduled()`).
+public struct ScheduledNotification: Sendable, Hashable {
+  public let id: String
+  public let title: String
+  public let body: String
+  public let data: [String: String]
+  public let date: Date
+  public let repeatsEvery: Duration?
+
+  public init(id: String, title: String, body: String, data: [String: String], date: Date, repeatsEvery: Duration?) {
+    self.id = id
+    self.title = title
+    self.body = body
+    self.data = data
+    self.date = date
+    self.repeatsEvery = repeatsEvery
+  }
+}
+
 /// The device's push notifications.
 public enum Notifications {
   /// No token until APNs lands here.
@@ -84,4 +112,22 @@ public enum Notifications {
     try? await UNUserNotificationCenter.current().setBadgeCount(max(0, count))
     #endif
   }
+
+  /// No local notification until they land here with the opens: nothing is scheduled or shown.
+  @discardableResult
+  public static func schedule(
+    title: String,
+    body: String,
+    data: [String: String] = [:],
+    trigger: NotificationTrigger
+  ) async -> String? { nil }
+
+  /// None scheduled until local notifications land here.
+  public static func scheduled() async -> [ScheduledNotification] { [] }
+
+  /// Nothing to cancel until local notifications land here.
+  public static func cancel(_ id: String) async {}
+
+  /// Nothing to cancel until local notifications land here.
+  public static func cancelAll() async {}
 }
