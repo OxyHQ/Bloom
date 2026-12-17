@@ -1,10 +1,12 @@
 // `Markdown(source)`: Bloom's `Markdown` as blocks drawn in the page's own colours (headings,
-// paragraphs, lists, quotes, rules and code blocks), its spans as the runs of a `Text` (strong, emphasis,
+// paragraphs, lists, quotes, rules, code blocks and tables), its spans as the runs of a `Text` (strong, emphasis,
 // strike, code, links). The parser is `MarkdownParser.kt`. A link opens outside the app unless
 // `.onLinkPress` says what it does; `.streaming()` draws a text still arriving as it will close.
 package so.oxy.bloom.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -133,8 +136,74 @@ private fun MarkdownBlock(block: MdBlock, size: MarkdownSize, open: (String) -> 
       }
     }
     MdBlock.Rule -> Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.border))
+    is MdBlock.Table -> MarkdownTable(block, size, open, ink, link, codeFill)
   }
 }
+
+/** A table's narrowest column, as the DOM's `.bl-md-cell` (`min-width: 96px`). */
+private val TABLE_MIN_COLUMN = 96.dp
+
+/**
+ * A GFM table as the DOM draws it (`markdown.ts`, `.bl-md-table`): a 1-wide border round it at an 8 corner, the header row on the
+ * surface fill in semibold, a 1 rule above each other row, each cell padded 10 across and 6 down, its spans aligned as its column's
+ * delimiter says. The columns share the width the table is given, never narrower than 96 each; wider than its room, the table
+ * scrolls sideways inside its own box, so a long row never pushes the reply past the column.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun MarkdownTable(block: MdBlock.Table, size: MarkdownSize, open: (String) -> Unit, ink: Color, link: Color, codeFill: Color) {
+  val columns = block.header.size.coerceAtLeast(1)
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // Unbounded (inside a sideways scroll of the app's own), each column takes its narrowest.
+    // The border is inside the table's box (`box-sizing: border-box`), so the columns share what is left of the width.
+    val column = if (constraints.hasBoundedWidth) maxOf(TABLE_MIN_COLUMN, (maxWidth - 2.dp) / columns) else TABLE_MIN_COLUMN
+    val shape = RoundedCornerShape(8.dp)
+    Box(Modifier.horizontalScroll(rememberScrollState())) {
+      Column(Modifier.width(column * columns + 2.dp).clip(shape).border(1.dp, Colors.border, shape).padding(1.dp)) {
+        MarkdownTableRow(block.header, block.align, column, header = true, size, open, ink, link, codeFill)
+        for (cells in block.rows) MarkdownTableRow(cells, block.align, column, header = false, size, open, ink, link, codeFill)
+      }
+    }
+  }
+}
+
+/** One row of a table: the header's on the surface fill in semibold, any other under a 1 rule. */
+@Composable @androidx.compose.ui.UiComposable
+private fun MarkdownTableRow(
+  cells: List<List<MdInline>>,
+  aligns: List<MdAlign?>,
+  column: androidx.compose.ui.unit.Dp,
+  header: Boolean,
+  size: MarkdownSize,
+  open: (String) -> Unit,
+  ink: Color,
+  link: Color,
+  codeFill: Color,
+) {
+  val rule = Colors.border
+  Row(if (header) Modifier.fillMaxWidth().background(Colors.surface) else Modifier.fillMaxWidth().drawBehindTopRule(rule).padding(top = 1.dp)) {
+    cells.forEachIndexed { index, cell ->
+      val align = when (aligns.getOrNull(index)) {
+        MdAlign.left -> TextAlignment.left
+        MdAlign.center -> TextAlignment.center
+        MdAlign.right -> TextAlignment.right
+        null -> null
+      }
+      Text(
+        runs(cell, link, codeFill, open),
+        font = size.body,
+        weight = if (header) FontWeight.SemiBold else null,
+        foreground = ink,
+        textAlign = align,
+        modifier = Modifier.width(column).padding(horizontal = 10.dp, vertical = 6.dp),
+      )
+    }
+  }
+}
+
+/** The 1-wide rule above a table's row (the DOM's `border-top`), drawn in the row's own box. */
+private fun Modifier.drawBehindTopRule(color: Color): Modifier = this.then(
+  Modifier.drawBehind { drawRect(color, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) },
+)
 
 /**
  * `Text(InlineMarkdown(source))`: the spans of [source] as the runs of the `Text` it is in (strong,
