@@ -79,3 +79,48 @@ test("the calendar's words and names") {
   #expect(calendarWeekdays(locale: "en-US")[0].short == "Sun")
   #expect(calendarWeekdays(.monday, locale: "en-US")[0].long == "Monday")
 }
+
+test("a range is two days in either order, both ends counted") {
+  let r = calendarRange(day(2026, 8, 17), day(2026, 8, 12))
+  #expect(r.start.components().day == 12)
+  #expect(r.end.components().day == 17)
+  #expect(calendarRangeDays(r) == 6)
+  #expect(calendarRangeDays(calendarRange(day(2026, 8, 31), day(2026, 9, 2))) == 3)
+  #expect(calendarSameRange(r, DateRange(start: day(2026, 8, 12), end: day(2026, 8, 17))))
+  let s = calendarRangeState(day(2026, 8, 12), r)
+  #expect(s.selected && s.start && !s.end)
+  #expect(calendarRangeState(day(2026, 8, 14), r).selected)
+  #expect(!calendarRangeState(day(2026, 8, 18), r).selected)
+  #expect(!calendarRangeState(day(2026, 8, 14), none).selected)
+}
+
+test("a day outside the bounds is disabled") {
+  let bounds = CalendarBounds(
+    minDate: day(2026, 8, 10),
+    maxDate: day(2026, 8, 20),
+    isUnavailable: { d in d.components().day == 15 },
+  )
+  #expect(calendarDayDisabled(day(2026, 8, 9), bounds))
+  #expect(!calendarDayDisabled(day(2026, 8, 10), bounds))
+  #expect(calendarDayDisabled(day(2026, 8, 15), bounds))
+  #expect(calendarDayDisabled(day(2026, 8, 21), bounds))
+}
+
+test("the quick-select presets on a day") {
+  let now = day(2026, 8, 11)
+  let lastWeek = dateRangePreset(.lastWeek, now: now)
+  #expect(lastWeek.start.components().day == 4)
+  #expect(lastWeek.end.components().day == 10)
+  let lastMonth = dateRangePreset(.lastMonth, now: now)
+  #expect(lastMonth.start.components().month == 7)
+  #expect(lastMonth.end.components().day == 31)
+  #expect(dateRangePreset(.lastYear, now: now).start.components().year == 2025)
+  #expect(calendarRangeDays(dateRangePreset(.today, now: now)) == 1)
+  #expect(DatePickerText.daysSelected(1) == "1 day selected")
+  #expect(DatePickerText.daysSelected(6) == "6 days selected")
+  #expect(dateRangeTriggerText(none, placeholder: "Select date range") == "Select date range")
+  #expect(
+    dateRangeTriggerText(lastWeek, placeholder: "", locale: "en-US") ==
+      "Aug 4, 2026 - Aug 10, 2026",
+  )
+}

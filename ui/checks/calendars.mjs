@@ -1,6 +1,8 @@
 // node calendars.mjs <dist> : BloomUI's CalendarView in the browser, at 1280 (xl) and 320 (dense). Its header titles the month and the
 // switcher pages it; the grid is seven weekday columns over six weeks of day cards, each 128 tall at least at xl (76 in the compact grid)
 // and 8 apart, flush (no gap) below sm; a day with five events draws the last four chips under "+1 more"; a chip is a press; no card draws a shadow.
+// The range calendar's panel is 328 wide with 32 days; two presses choose a range whose band runs on between its days; an unavailable day
+// takes no press; the date range picker's popover offers the presets from lg and Apply writes the range to its trigger.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -157,6 +159,62 @@ for (const [w, h] of [
     c && c.days.length >= 42 && c.days.every((d) => d.box.height >= 76 - 0.5),
     JSON.stringify(c?.days.map((d) => d.box.height)),
   );
+  // The range calendar: two presses, the 12th then the 17th.
+  const day = (n) => p.locator('[data-testid="range"]').getByRole('button', { name: new RegExp(`August ${n}, 2026`) });
+  await day(12).click();
+  await day(17).click();
+  await p.waitForTimeout(300);
+  const stay = await p.evaluate(() => document.querySelector('[data-testid="stay"]')?.textContent);
+  check(`${tag}: two presses choose a range (${stay})`, stay === '12-17', '');
+  const band = await p.evaluate(() => {
+    const root = document.querySelector('[data-testid="range"]');
+    if (!root) return undefined;
+    const r = root.getBoundingClientRect();
+    const days = [...root.querySelectorAll('[role="button"], button')].filter((e) => /August \d+, 2026/.test(e.getAttribute('aria-label') ?? ''));
+    const fill = (e) => {
+      for (let at = e; at && at !== root; at = at.parentElement) {
+        const c = getComputedStyle(at).backgroundColor;
+        if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
+      }
+      return 'none';
+    };
+    const of = (n) => days.find((e) => (e.getAttribute('aria-label') ?? '').includes(`August ${n}, 2026`));
+    return {
+      width: r.width,
+      day: of(13) && { w: of(13).getBoundingClientRect().width, h: of(13).getBoundingClientRect().height },
+      inside: [13, 14].map((n) => of(n) && fill(of(n))),
+      outside: of(20) && fill(of(20)),
+      unavailable: of(15) && (of(15).disabled || of(15).getAttribute('aria-disabled') === 'true'),
+    };
+  });
+  check(`${tag}: the range panel is 328 wide`, band && near(band.width, 328), JSON.stringify(band));
+  check(`${tag}: a day is 32 square`, band?.day && near(band.day.w, 32) && near(band.day.h, 32), JSON.stringify(band?.day));
+  check(
+    `${tag}: the band fills the days inside the range, not after it`,
+    band && band.inside.every((c) => c && c !== 'none') && band.inside[0] !== band.outside,
+    JSON.stringify(band),
+  );
+  check(`${tag}: an unavailable day takes no press`, band?.unavailable === true, JSON.stringify(band));
+  // The date range picker: its popover, a preset and Apply.
+  await p.getByRole('button', { name: /^Date range, Select date range/ }).click();
+  await p.waitForTimeout(500);
+  if (w >= 1024) {
+    await p.getByRole('button', { name: 'Last week', exact: true }).click();
+    await p.waitForTimeout(200);
+  } else {
+    const first = p.getByRole('button', { name: /, 20\d\d$/ }).first();
+    await first.click();
+    await first.click();
+  }
+  await p.getByRole('button', { name: 'Apply', exact: true }).click();
+  await p.waitForTimeout(400);
+  const trigger = await p.evaluate(
+    () =>
+      [...document.querySelectorAll('button')]
+        .map((b) => b.getAttribute('aria-label') ?? '')
+        .find((n) => n.startsWith('Date range, ')) ?? '',
+  );
+  check(`${tag}: Apply writes the range to the trigger (${trigger})`, / - /.test(trigger) && !trigger.includes('Select'), '');
   if (wide) {
     await p.getByRole('button', { name: 'Next month' }).first().click();
     await p.waitForTimeout(300);
