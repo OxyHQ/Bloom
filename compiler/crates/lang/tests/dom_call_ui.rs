@@ -3,15 +3,15 @@
 //! but not usable now stays in its place as Bloom's disabled Button. All in flow: no offset, margin, absolute box or stacking order.
 
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use bloom_lang::{Options, compile};
 
 const UI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources");
 
-/// The module as BloomUI declares it, copied into a package of its own (one for each file: the tests run side by side).
-fn package(file: &str) -> PathBuf {
-    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-call-ui").join(file);
-    let _ = std::fs::remove_dir_all(&root);
+/// Both tests compile CallScreen.bloom in parallel. Copy the module once before either test reads it.
+static CALL_UI: LazyLock<PathBuf> = LazyLock::new(|| {
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-call-ui");
     let to = root.join("Sources").join("CallUI");
     std::fs::create_dir_all(&to).unwrap();
     std::fs::write(
@@ -23,12 +23,12 @@ fn package(file: &str) -> PathBuf {
         let file = file.unwrap().path();
         std::fs::copy(&file, to.join(file.file_name().unwrap())).unwrap();
     }
-    root
-}
+    to
+});
 
 /// One file of the module compiled for the web, on a thread with a main thread's stack (the checker recurses deep on a long file).
 fn compiled(file: &str) -> bloom_lang::Output {
-    let path = package(file).join("Sources").join("CallUI").join(file);
+    let path = CALL_UI.join(file);
     let source = std::fs::read_to_string(&path).unwrap();
     let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     std::thread::Builder::new()
