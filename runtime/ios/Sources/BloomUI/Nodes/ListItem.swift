@@ -29,6 +29,12 @@ public enum BloomListItemMetrics {
 /// 10 apart, 10 across and 8 down, at least 56 tall (`compact`: 8 apart, 6 across, `compactPadding` down, 30 tall). The row is 28 round;
 /// a press tints it with the selected fill, as `active` does; `disabled` dims it to half and takes no press. A hold
 /// (`.onLongPress`) is one gesture with the press.
+///
+/// `.checkable($picked)` (the kit's `checked`/`onCheckedChange`): Bloom's checkbox in the leading 36 box. A row with a `prefix` (a
+/// person's avatar) shows the prefix until it is checked or the list is `.selecting(true)`; then the checkbox in its place. A checked
+/// row takes the selected fill. A press of the row toggles it while the list is selecting or when the row has no `.onPress`: the row
+/// is then the checkbox, named `.selectionLabel` (else its name); otherwise the press is the row's own and the box a control of its
+/// own beside it, as on the web (`rows.ts`) and on Android (`ListItem.kt`).
 public struct ListItem: View {
   let title: String
   private var subtitleText: String?
@@ -44,7 +50,19 @@ public struct ListItem: View {
   private var accessibilityName: String?
   private var press: (@MainActor () -> Void)?
   private var hold: (@MainActor () -> Void)?
+  private var check: Binding<Bool>?
+  private var isSelecting = false
+  private var selectionName: String?
   @Environment(\.bloomPalette) private var palette
+
+  /// Whether a press of the row toggles it: a checkable row while the list selects, or one with no press of its own.
+  private var toggles: Bool { check != nil && (isSelecting || press == nil) }
+  private var isChecked: Bool { check?.wrappedValue ?? false }
+  /// The row's press: the toggle while the row is the checkbox, else its own.
+  private var rowTap: (@MainActor () -> Void)? {
+    guard toggles, let check else { return press }
+    return { check.wrappedValue.toggle() }
+  }
 
   public init(_ title: String = "") { self.title = title }
 
@@ -53,36 +71,58 @@ public struct ListItem: View {
     let selected = palette.rgba(.surfaceFill).mixed(with: palette.rgba(.foreground), BloomListItemMetrics.selectedAmount(dark: palette.scheme == .dark)).color
     let row = rowContent
       .frame(maxWidth: .infinity, minHeight: CGFloat(BloomListItemMetrics.minHeight(rowDensity)), alignment: .leading)
-      .background { if isActive { shape.fill(selected) } }
+      .background { if isActive || isChecked { shape.fill(selected) } }
       .contentShape(shape)
+    let tap = rowTap
+    let name = toggles ? (selectionName ?? accessibilityName ?? title) : (accessibilityName ?? title)
     Group {
-      if press == nil && hold == nil {
+      if tap == nil && hold == nil {
         row.modifier(BloomListItemName(name: accessibilityName))
       } else if let hold, !isDisabled {
         // A list row takes the interaction states (`docs/interaction-states.mdx`).
-        BloomPressTarget(label: row, tap: press ?? {}, hold: hold).bloomInteractionStates(true)
-          .modifier(BloomListItemName(name: accessibilityName ?? title))
+        BloomPressTarget(label: row, tap: tap ?? {}, hold: hold).bloomInteractionStates(true)
+          .modifier(BloomListItemName(name: name))
       } else {
         // The row's controls (its trailing Follow, its ⋯) are presses inside the row's (`BloomPressScope`): the row's fill stays off
         // while one is held, and a tap on one is that control's alone.
         BloomPressScopeHost(label: row) { inner, innerHeld in
-          SwiftUI.Button(action: { press?() }) { inner }
+          SwiftUI.Button(action: { tap?() }) { inner }
             .buttonStyle(BloomListItemPress(shape: shape, fill: selected, innerHeld: innerHeld))
         }
-        .modifier(BloomListItemName(name: accessibilityName ?? title))
+        .modifier(BloomListItemName(name: name))
       }
     }
     .opacity(isDisabled ? 0.5 : 1)
     .disabled(isDisabled)
-    .bloomInertControl(isDisabled && (press != nil || hold != nil))
-    .bloomControlFrame(press != nil || hold != nil)
-    .accessibilityAddTraits(isActive ? [.isSelected] : [])
+    .bloomInertControl(isDisabled && (tap != nil || hold != nil))
+    .bloomControlFrame(tap != nil || hold != nil)
+    .accessibilityAddTraits(isActive || (toggles && isChecked) ? [.isSelected] : [])
+    .modifier(BloomListItemCheckState(on: toggles ? isChecked : nil))
+  }
+
+  /// The leading box of a checkable row: the checkbox, or the prefix until the row is checked or the list selects.
+  @ViewBuilder private var selectionBox: some View {
+    if let check {
+      Group {
+        if prefixView == nil || isChecked || isSelecting {
+          // The row is the control while a press toggles it: its box is drawn, never a second element for VoiceOver.
+          Checkbox(check).bloomDisabled(isDisabled)
+            .accessibilityLabel(selectionName ?? accessibilityName ?? title)
+            .accessibilityHidden(toggles)
+        } else if let prefixView {
+          prefixView
+        }
+      }
+      .frame(minWidth: CGFloat(BloomListItemMetrics.prefixBox), minHeight: CGFloat(BloomListItemMetrics.prefixBox))
+    }
   }
 
   private var rowContent: some View {
     let compact = rowDensity == .compact
     return SwiftUI.HStack(spacing: CGFloat(BloomListItemMetrics.gap(rowDensity))) {
-      if let prefixView {
+      if check != nil {
+        selectionBox
+      } else if let prefixView {
         if compact {
           prefixView
         } else {
@@ -134,6 +174,23 @@ public struct ListItem: View {
   public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Self { var r = self; r.press = action; return r }
   /// `.onLongPress { … }`: a hold on the row, one gesture with its press.
   public func bloomOnLongPress(_ action: (@MainActor () -> Void)?) -> Self { var r = self; r.hold = action; return r }
+  /// `.checkable($picked)`: Bloom's checkbox in the leading box over `binding`.
+  public func checkable(_ binding: Binding<Bool>) -> Self { var r = self; r.check = binding; return r }
+  /// `.selecting(true)`: the list is in selection mode: every row shows its checkbox, and a press of the row toggles it.
+  public func selecting(_ value: Bool = true) -> Self { var r = self; r.isSelecting = value; return r }
+  /// `.selectionLabel("…")`: the checkbox's name (the row's name otherwise).
+  public func selectionLabel(_ text: String) -> Self { var r = self; r.selectionName = text; return r }
+
+  /// What a press of the row does, for the tests: toggles the binding while the row is the checkbox, else the row's own press.
+  var pressToggles: Bool { toggles }
+}
+
+/// A row that is a checkbox says its state, as Bloom's `Checkbox` does.
+private struct BloomListItemCheckState: ViewModifier {
+  let on: Bool?
+  func body(content: Content) -> some View {
+    if let on { content.accessibilityValue(BloomCheckboxMetrics.stateWord(on: on, indeterminate: false)) } else { content }
+  }
 }
 
 private struct BloomListItemName: ViewModifier {

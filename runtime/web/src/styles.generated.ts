@@ -2663,6 +2663,11 @@ a.bl-button[aria-disabled=true]{--bl-fill: var(--bl-btn-d);color:var(--bl-btn-df
 .bl-li-active{background-color:var(--bl-li-selected)}
 .bl-li-pressable:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .bl-li-disabled{opacity:0.5;cursor:default}
+.bl-li-portrait,.bl-li-check{display:flex;align-items:center;justify-content:center}
+.bl-li-has-portrait.bl-li-checkable .bl-li-check,.bl-li-checkable:is(.bl-li-checked,[data-selecting=true],:has(:focus-visible)) .bl-li-portrait{display:none}
+.bl-li-checkable:is(.bl-li-checked,[data-selecting=true],:has(:focus-visible)) .bl-li-check{display:flex}
+@media(hover:hover){.bl-li-checkable:hover .bl-li-portrait{display:none}.bl-li-checkable:hover .bl-li-check{display:flex}}
+.bl-li-checked{background-color:var(--bl-li-selected)}
 .bl-li-disabled *{pointer-events:none}
 /*end*/
 

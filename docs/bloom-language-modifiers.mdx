@@ -5169,7 +5169,7 @@ Warm what the row opens (on hover, on press in).
 
 ### `checkable`
 
-A checkbox that selects the row.
+Bloom's checkbox in the row's leading box, over the binding: a row with a `.prefix` (an avatar) shows the prefix until the row is checked or the list selects (on the web also under a pointer or the keyboard). A checked row takes the selected fill; a press of the row toggles it while the list selects or when the row has no `.onPress`, and the row is then the checkbox.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
@@ -5178,7 +5178,7 @@ A checkbox that selects the row.
 
 ### `selecting`
 
-Selection mode: every row shows its checkbox.
+Selection mode: every row shows its checkbox, and a press of the row toggles it.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
@@ -5187,7 +5187,7 @@ Selection mode: every row shows its checkbox.
 
 ### `selectionLabel`
 
-The checkbox's name.
+The checkbox's name (the row's name otherwise).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value

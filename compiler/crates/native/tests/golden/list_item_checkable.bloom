@@ -1,0 +1,23 @@
+// A list row with Bloom's checkbox (`.checkable`), as Allo's person picker writes it: a person's avatar in the leading box until the
+// row is checked or the list selects, the checkbox's name, and a row whose own press opens the person while the list is not selecting.
+public struct Picker: View {
+  let name: String
+  let avatar: String
+  @State var picked = false
+  @State var selecting = false
+  @State var opened = 0
+
+  var body: some View {
+    VStack {
+      ListItem(name)
+      .supporting("@\(name)")
+      .prefix(Avatar(avatar, { name: name }))
+      .checkable($picked)
+      .selectionLabel("Pick \(name)")
+      ListItem(name)
+      .checkable($picked)
+      .selecting(selecting)
+      .onPress { opened += 1 }
+    }
+  }
+}

@@ -1,7 +1,7 @@
 //! Bloom's `ListItem` on the Kotlin backend.
 
-/// A list row's swipe and row actions, its selection and its link are not drawn on Kotlin yet: each
-/// is a problem naming it, not a parameter kotlinc would reject.
+/// A list row's swipe and row actions and its link are not drawn on Kotlin yet: each is a problem naming it, not a parameter kotlinc
+/// would reject. Its selection is drawn (`kotlin_list_item_checkable.rs`).
 #[test]
 fn a_list_row_reports_what_it_does_not_draw() {
     let root = std::env::temp_dir().join(format!("bloom-native-list-item-{}", std::process::id()));
@@ -22,11 +22,5 @@ fn a_list_row_reports_what_it_does_not_draw() {
     let (_, problems) = bloom_native::kotlin::emit_all(&program);
     let _ = std::fs::remove_dir_all(&root);
     let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
-    assert_eq!(
-        messages,
-        [
-            "kotlin-compose: a list row's `.link` is not supported by this backend yet",
-            "kotlin-compose: a list row's `.selecting` is not supported by this backend yet",
-        ],
-    );
+    assert_eq!(messages, ["kotlin-compose: a list row's `.link` is not supported by this backend yet"],);
 }

@@ -5,7 +5,7 @@
 import { glass } from './glass';
 import { bind, type Child, el, insert, variant } from './core';
 import { yieldToInner } from './inner-press';
-import { Icon, own, type BloomElement } from './nodes';
+import { Checkbox, Icon, own, type BloomElement } from './nodes';
 import { $v, type Value } from './reactive';
 
 // ---- IconCircle -------------------------------------------------------------------------------------
@@ -94,6 +94,12 @@ export function ButtonGroup(...children: Child[]): BloomElement {
  * caller's `.content`, and `.trailing`; 10 apart, 10 across and 8 down, at least 56 tall (`.density(.compact)`: 8 apart, 6
  * across, `.compactPadding` down, 30 tall). The row is 28 round; a press tints it with the selected fill, as `.active` does;
  * `.disabled` dims it to half and takes no press. Its name is its title (or `.label`), read as a button when it has a press.
+ *
+ * `.checkable($picked)` (the kit's `checked`/`onCheckedChange`): Bloom's checkbox in the row's leading box. A row with a `.prefix` (a
+ * person's avatar) shows the prefix until the row is checked, the list is `.selecting(true)` or a pointer or the keyboard is on the
+ * row; then the checkbox stands in its place. A checked row takes the selected fill. Pressing the row toggles it while the list is
+ * selecting or when the row has no `.onPress` of its own: the row is then a checkbox, named by `.selectionLabel` (else its name);
+ * otherwise the row's press is its own and the checkbox is a control of its own beside it.
  */
 export function ListItem(title?: Value<string>): BloomElement {
   // As wide as it is offered (its `width: 100%`), and so the stacks around it (`bl-wide`, `core.ts`), as the kit's row and a SwiftUI list's
@@ -101,6 +107,9 @@ export function ListItem(title?: Value<string>): BloomElement {
   // right rail, "Who to follow": 407 wide in a 350 rail).
   const e: BloomElement = el('div', 'bl-list-item bl-wide');
   const prefix = el('span', 'bl-li-prefix');
+  // The prefix's view, beside the checkbox of `.checkable` in the same 36 box: one shows at a time (`nodes.css`).
+  const portrait = el('span', 'bl-li-portrait');
+  prefix.appendChild(portrait);
   const body = el('div', 'bl-li-body');
   const trailing = el('span', 'bl-li-trailing');
   prefix.hidden = true;
@@ -116,10 +125,12 @@ export function ListItem(title?: Value<string>): BloomElement {
   // A person's line under their name (the kit's `person.subtitle`: the handle), one line in the supporting's type.
   const second = el('span', 'bl-li-supporting');
   const sub = el('span', 'bl-li-supporting');
+  /** `.label`: the row's name in place of its title. */
+  let labelText: string | null | undefined = null;
+  let titled: () => void = () => {};
   bind(title ?? '', (t) => {
     heading.textContent = t;
-    if (!e.hasAttribute('aria-label') && e.getAttribute('role') === 'button')
-      e.setAttribute('aria-label', t);
+    titled();
   });
   const drawBody = () => {
     if (content !== null) {
@@ -142,13 +153,82 @@ export function ListItem(title?: Value<string>): BloomElement {
     }
   };
   drawBody();
-  const slot = (box: HTMLElement) => (view: Child) => {
-    box.replaceChildren();
-    insert(box, view);
-    box.hidden = false;
-    box.classList.remove('bl-hidden');
+  const slot =
+    (box: HTMLElement, into: HTMLElement = box) =>
+    (view: Child) => {
+      into.replaceChildren();
+      insert(into, view);
+      box.hidden = false;
+      box.classList.remove('bl-hidden');
+    };
+  const showPrefix = () => {
+    prefix.hidden = false;
+    prefix.classList.remove('bl-hidden');
   };
-  let pressed: (() => unknown) | null | undefined;
+  /** The row's own press (`.onPress`), `.checkable`'s binding and checkbox, and whether the list is selecting. */
+  let action: Value<(() => unknown) | null | undefined> = null;
+  let check: readonly [Value<boolean>, (on: boolean) => unknown] | null = null;
+  let mark: BloomElement | null = null;
+  let checked = false;
+  let selecting = false;
+  let selectionLabel: string | null | undefined = null;
+  let armed = false;
+  /** Whether a press of the row toggles it: a checkable row while the list selects, or one with no press of its own. */
+  const toggles = () => check !== null && (selecting || !$v(action));
+  const nameOf = () => labelText || (title === undefined ? '' : $v(title)) || '';
+  /** The row's role and name, and its checkbox's: the row is the checkbox while a press toggles it, else its own button. */
+  const sync = () => {
+    e.classList.toggle('bl-li-checked', checked);
+    e.dataset.selecting = String(selecting);
+    if (!armed) return;
+    const name = nameOf();
+    if (toggles()) {
+      e.setAttribute('role', 'checkbox');
+      e.setAttribute('aria-checked', String(checked));
+      const said = selectionLabel || name;
+      if (said) e.setAttribute('aria-label', said);
+      // The row is the control: its box is drawn, never a second stop for the keyboard or a screen reader.
+      if (mark) {
+        mark.setAttribute('aria-hidden', 'true');
+        mark.tabIndex = -1;
+      }
+    } else {
+      e.setAttribute('role', 'button');
+      e.removeAttribute('aria-checked');
+      if (name) e.setAttribute('aria-label', name);
+      if (mark) {
+        mark.removeAttribute('aria-hidden');
+        mark.tabIndex = 0;
+        mark.setAttribute('aria-label', selectionLabel || name);
+      }
+    }
+  };
+  /** The row takes presses (a press of its own, or `.checkable`'s): once, whichever comes first. */
+  const arm = () => {
+    if (armed) return;
+    armed = true;
+    titled = sync;
+    e.classList.add('bl-li-pressable');
+    e.tabIndex = 0;
+    e.addEventListener('click', (event) => {
+      if (e.getAttribute('aria-disabled') === 'true') return;
+      // A control in the row (its trailing button, a menu's trigger, its own checkbox) takes its own click (`inner-press.ts`).
+      if (yieldToInner(event, e)) return;
+      event.stopPropagation();
+      if (toggles() && check) {
+        void check[1](!checked);
+        return;
+      }
+      const run = $v(action);
+      if (run) void run();
+    });
+    e.addEventListener('keydown', (event) => {
+      if (event.target === e && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        e.click();
+      }
+    });
+  };
   return own(e, {
     subtitle: (v: Value<string | null | undefined>) => {
       subtitle = v;
@@ -166,10 +246,42 @@ export function ListItem(title?: Value<string>): BloomElement {
       content = view;
       drawBody();
     },
-    prefix: slot(prefix),
+    prefix: (view: Child) => {
+      slot(prefix, portrait)(view);
+      e.classList.add('bl-li-has-portrait');
+    },
     trailing: slot(trailing),
     label: (v: Value<string | null | undefined>) =>
-      bind(v, (l) => (l ? e.setAttribute('aria-label', l) : e.removeAttribute('aria-label'))),
+      bind(v, (l) => {
+        labelText = l;
+        if (armed) sync();
+        else if (l) e.setAttribute('aria-label', l);
+        else e.removeAttribute('aria-label');
+      }),
+    checkable: (binding: readonly [Value<boolean>, (on: boolean) => unknown]) => {
+      check = binding;
+      mark = Checkbox(binding);
+      const box = el('span', 'bl-li-check');
+      box.appendChild(mark);
+      prefix.insertBefore(box, portrait);
+      e.classList.add('bl-li-checkable');
+      showPrefix();
+      arm();
+      bind(binding[0], (on) => {
+        checked = !!on;
+        sync();
+      });
+    },
+    selecting: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        selecting = !!on;
+        sync();
+      }),
+    selectionLabel: (v: Value<string | null | undefined>) =>
+      bind(v, (l) => {
+        selectionLabel = l;
+        sync();
+      }),
     density: (v: Value<string>) =>
       bind(v, (d) => e.classList.toggle('bl-li-compact', d === 'compact')),
     compactPadding: (v: Value<number | string>) =>
@@ -185,28 +297,11 @@ export function ListItem(title?: Value<string>): BloomElement {
         e.classList.toggle('bl-li-disabled', !!d);
         e.setAttribute('aria-disabled', d ? 'true' : 'false');
       }),
-    onPress: (action: Value<(() => unknown) | null | undefined>) => {
-      pressed = $v(action);
-      if (!pressed) return;
-      e.classList.add('bl-li-pressable');
-      e.tabIndex = 0;
-      e.setAttribute('role', 'button');
-      const name = title === undefined ? '' : $v(title);
-      if (name && !e.hasAttribute('aria-label')) e.setAttribute('aria-label', name);
-      e.addEventListener('click', (event) => {
-        if (e.getAttribute('aria-disabled') === 'true') return;
-        // A control in the row (its trailing button, a menu's trigger) takes its own click (`inner-press.ts`).
-        if (yieldToInner(event, e)) return;
-        event.stopPropagation();
-        const run = $v(action);
-        if (run) void run();
-      });
-      e.addEventListener('keydown', (event) => {
-        if (event.target === e && (event.key === 'Enter' || event.key === ' ')) {
-          event.preventDefault();
-          e.click();
-        }
-      });
+    onPress: (press: Value<(() => unknown) | null | undefined>) => {
+      if (!$v(press)) return;
+      action = press;
+      arm();
+      sync();
     },
   });
 }
