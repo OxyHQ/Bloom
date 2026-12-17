@@ -30,10 +30,16 @@ test("a Rust table's names, its comments left out", () => {
   assert.deepEqual([...rustTable(text, 'const NODES: &[&str] = &[')], ['Text', 'Button']);
 });
 
-test('the public types a Swift source declares, whatever their attributes; a private one is no node', () => {
+test('the public views a Swift source declares at its top level, whatever their attributes; a private one is no node', () => {
   const text =
-    'public struct Kbd: View {}\n@MainActor public final class Store {}\n  public func Helper() {}\nprivate struct Stack: View {}\nstruct Fill {}\nlet x = Text("y")';
-  assert.deepEqual([...swiftDeclarations(text)].sort(), ['Helper', 'Kbd', 'Store']);
+    'public struct Kbd: View {}\n@MainActor public func Helper() -> some View {}\npublic typealias Meter = Kbd\nprivate struct Stack: View {}\nstruct Fill {}\nlet x = Text("y")';
+  assert.deepEqual([...swiftDeclarations(text)].sort(), ['Helper', 'Kbd', 'Meter']);
+});
+
+test('a class, an enum or a member nested in a type is no node (the window `Viewport`, the token enum `ToolbarSpacer`)', () => {
+  const text =
+    '@MainActor public final class Viewport {}\npublic enum Tokens {\n  public enum ToolbarSpacer: String {}\n  public struct Inner: View {}\n}';
+  assert.deepEqual([...swiftDeclarations(text)], []);
 });
 
 test('the public views a .bloom source declares, and only views', () => {

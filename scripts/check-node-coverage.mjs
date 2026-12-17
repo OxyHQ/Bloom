@@ -9,8 +9,8 @@
  * A constructor is drawn on a platform when:
  * - **web**: the DOM emitter's `NODES` (`compiler/crates/lang/src/emit/dom.rs`) lists it;
  * - **android**: the Compose backend's `NODES` (`compiler/crates/native/src/kotlin.rs`) lists it;
- * - **ios**: BloomUI's SwiftUI runtime (`runtime/ios/Sources`) declares it public (a struct, a function,
- *   a class, an enum or a type alias of that name), the Swift backend's calls going to it by name;
+ * - **ios**: BloomUI's SwiftUI runtime (`runtime/ios/Sources`) declares it public at a file's top level (a struct, a function
+ *   or a type alias of that name; never a class, an enum or a nested member), the Swift backend's calls going to it by name;
  * - **any**: a public `View` of BloomUI (`ui/Sources`) or the standard library (`stdlib/`) has its
  *   name, in the file the platform reads (`X.web.bloom`, `X.native.bloom`, `X.android.bloom`,
  *   `X.ios.bloom` before `X.bloom`, as `bloom_lang::modules::for_platform` chooses);
@@ -42,6 +42,13 @@ export const LOWERED = [
   // The web: `List` is BloomUI's `VirtualList` (`bloomui.rs`), and a `TabView`'s `Tab` is read by its navigation.
   { platform: 'web', node: 'List', file: 'compiler/crates/lang/src/bloomui.rs', text: '"List" =>' },
   { platform: 'web', node: 'Tab', file: 'compiler/crates/lang/src/emit.rs', text: 'name == "Tab"' },
+  // The web: `TabContent` is the standard library's function over the navigator (`navigationTabContent`), no view struct.
+  {
+    platform: 'web',
+    node: 'TabContent',
+    file: 'stdlib/Bloom/Navigation.bloom',
+    text: 'public func TabContent<R>(of route: R, content: (R) -> View) -> View',
+  },
   // Android: the presentations and the chrome, each lowered from where it is written (`.sheet`, `.dialog`, `.bottomToolbar`).
   {
     platform: 'android',
@@ -90,6 +97,20 @@ export const LOWERED = [
     node: 'Group',
     file: 'compiler/crates/native/src/kotlin.rs',
     text: 'let group = chain.name == "Group"',
+  },
+  // Android: a `Tab` is the runtime's value the stack and the shell read (`tabs: [Tab]`), and `TabContent` the runtime's composable;
+  // `Navigation` is a module the Compose runtime declares, never compiled from its `.bloom`.
+  {
+    platform: 'android',
+    node: 'Tab',
+    file: 'runtime/android/so/oxy/bloom/ui/Navigation.kt',
+    text: 'class Tab<out T>(',
+  },
+  {
+    platform: 'android',
+    node: 'TabContent',
+    file: 'runtime/android/so/oxy/bloom/ui/Navigation.kt',
+    text: 'fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit)',
   },
   // Android: the one compiled composer (`portable_composer`), a view handed in, and a hover card's trigger (a touch screen has no hover).
   {
@@ -203,11 +224,12 @@ export function specConstructors(spec) {
   return out;
 }
 
-/** The public types and functions a Swift source declares: what an app's emitted Swift can name (one file's `private struct Stack` is
- * no node). */
+/** The views a Swift source declares at its top level, public: a struct, a function or a type alias an app's emitted Swift can name.
+ * One file's `private struct Stack` is no node, nor a member nested in a type (the token enum `ToolbarSpacer` in
+ * `Tokens.generated.swift`), nor a class or an enum (the standard library's window, `Viewport`): SwiftUI draws no class or enum. */
 export function swiftDeclarations(text) {
   const declared =
-    /^\s*(?:@\w+\s+)*(?:(?:final|indirect)\s+)*public\s+(?:(?:final|indirect)\s+)*(?:struct|func|class|enum|typealias)\s+([A-Z][A-Za-z0-9]*)/gm;
+    /^(?:@\w+[ \t]+)*public[ \t]+(?:struct|func|typealias)[ \t]+([A-Z][A-Za-z0-9]*)/gm;
   return new Set([...text.matchAll(declared)].map((m) => m[1]));
 }
 
