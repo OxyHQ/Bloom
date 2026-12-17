@@ -1,5 +1,34 @@
 # Changelog
 
+## 3.7.0
+
+### Added
+
+- BloomUI's `AgentTurn` (`import AgentTurn`): an agent's turn while it works, on the web, Android and iOS from one source.
+  `AgentProgress(steps:completedCount:…)` is the plan's card that ticks its steps off (each step's ring filling over its
+  estimate, the plan's ring the whole of it, a minimized bar); `AgentProgressLoadingText(text:)` the working label's shimmer;
+  `AgentThinking(label:variant:…)` the line that says what the agent is doing (the dot grid's wave or spin, or the stars, the
+  shimmering label, the timer), and once done how long it thought, its reasoning folded under it. Ported from the original
+  kit's components with their numbers ([AgentTurn](docs/agent-turn.mdx)).
+- `Icon(.sparkle)`: a 4-point sparkle, Oxy's own drawing (`AgentThinking`'s stars).
+- BloomUI's `ChartCards`: `LineChartCard` (one series as a line over its fill, a period switcher of `LineRange`s, a headline that
+  follows the hovered point, `pointTitle`, `format`, `formatAxisValue`, `shape`, `hue`, and `stats` under it) and `ChartStatTiles`
+  (`ChartStatTile(label:value:hue:)`, three to a row from the small window up and two below it, the last row's tiles sharing its
+  width), with their scale's functions (`lineChartTicks`, `lineChartYLabels`, `lineChartMonthTitle`, `chartStatTileRows`…).
+- BloomUI's `AgentLog` (`import AgentLog`): `TaskList` (an agent's tasks, each header over the steps and chips that land under it,
+  collapsing `.each` or `.all`) and `WebSearch` (its queries and visits under an optional heading, each step's sources behind a
+  toggle of their icons, then their links), beside a tree guide, driven by `revealed` from real events or pacing themselves. On the
+  web and Android from one source, as Gemies' chat draws them.
+- `m$toastHost(node)`, what `.toastHost()` is on the DOM: the view hosts the toasts while its screen is in front (`screenActive`) and
+  can be reached (not `inert` behind a modal). The one region moves into the host that came in front last: a box of no height at the start
+  of its bottom toolbar (`.bl-toast-slot`, the stack hanging up from it and taking no room, 16px above the bar's controls), else sticky at
+  its foot; back to the end of the body (the app's root, unchanged) when no host is in front.
+- `@oxy.so/bloom-language/dom/worker`: the two sides of a module that runs in a worker (`workerModule`, `serveWorkerModule`), which
+  the builds of a `@worker extern module` use. A call in flight keeps Bun's process alive; a worker that fails rejects the calls in
+  flight and the next call starts a new one. In `bloom test` (Bun, no IndexedDB) a worker's vault records are the test's.
+- `@oxy.so/bloom-language/dom/secret-vault`: `SecretVault`'s web store, now in the runtime (the standard library's `secret-vault.ts`
+  re-exports it, unchanged), so a worker's module opens the app's vaults there and a key it unwraps stays in the worker.
+
 ## 3.6.0
 
 ### Compatibility

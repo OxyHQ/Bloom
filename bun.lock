@@ -16,7 +16,7 @@
     },
     "compiler": {
       "name": "@oxy.so/bloom-language-compiler",
-      "version": "2.6.0",
+      "version": "2.7.0",
       "bin": {
         "bloom": "./js/bloomc.js",
         "bloomc": "./js/bloomc.js",
@@ -45,23 +45,23 @@
     },
     "compiler/npm/darwin-arm64": {
       "name": "@oxy.so/bloom-language-compiler-darwin-arm64",
-      "version": "2.6.0",
+      "version": "2.7.0",
     },
     "compiler/npm/darwin-x64": {
       "name": "@oxy.so/bloom-language-compiler-darwin-x64",
-      "version": "2.6.0",
+      "version": "2.7.0",
     },
     "compiler/npm/linux-arm64-gnu": {
       "name": "@oxy.so/bloom-language-compiler-linux-arm64-gnu",
-      "version": "2.6.0",
+      "version": "2.7.0",
     },
     "compiler/npm/linux-x64-gnu": {
       "name": "@oxy.so/bloom-language-compiler-linux-x64-gnu",
-      "version": "2.6.0",
+      "version": "2.7.0",
     },
     "compiler/npm/wasm32-wasi": {
       "name": "@oxy.so/bloom-language-compiler-wasm32-wasi",
-      "version": "2.6.0",
+      "version": "2.7.0",
       "dependencies": {
         "@emnapi/core": "2.0.0-beta.3",
         "@emnapi/runtime": "2.0.0-beta.3",
@@ -70,7 +70,7 @@
     },
     "compiler/npm/win32-x64-msvc": {
       "name": "@oxy.so/bloom-language-compiler-win32-x64-msvc",
-      "version": "2.6.0",
+      "version": "2.7.0",
     },
     "runtime/editor-model": {
       "name": "@oxy.so/bloom-editor",
@@ -84,7 +84,7 @@
     },
     "runtime/web": {
       "name": "@oxy.so/bloom-language",
-      "version": "3.6.0",
+      "version": "3.7.0",
       "devDependencies": {
         "lottie-web": "5.13.0",
       },
