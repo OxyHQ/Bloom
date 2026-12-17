@@ -119,6 +119,8 @@ extern module "./file-bytes" {
   private func fileBytesSize(_ url: String) async throws -> Int
   private func fileBytesFetch(_ url: String, _ headers: [String], _ name: String, _ mimeType: String, _ signal: TaskSignal?, _ onProgress: (Int) -> Void) async throws -> [String]
   private func fileBytesSave(_ url: String, _ name: String, _ mimeType: String) async throws -> Bool
+  /// The system's share sheet for the file at `url`, else what the platform can do with it: a `FileShareOutcome`'s raw value.
+  private func fileBytesShare(_ url: String, _ name: String, _ mimeType: String, _ title: String) async throws -> String
   private func fileWriterCreate(_ name: String, _ mimeType: String) async throws -> String
   private func fileWriterAppend(_ id: String, _ base64: String) async throws
   private func fileWriterFinish(_ id: String) async throws -> [String]
@@ -177,6 +179,35 @@ public enum FileBytes {
   public static func save(_ url: URL, name: String, mimeType: String) async throws -> Bool {
     try await fileBytesSave(url.absoluteString, name, mimeType)
   }
+
+  /// Hands the file at `url` (an app-owned or picked one: a `FileWriter`'s, `FileBytes.fetch`'s, a `PickedDocument`'s) to the
+  /// system's share sheet, as a file and not a link (expo-sharing's `shareAsync`, SwiftUI's `ShareLink(item: url)`): Android's
+  /// `ACTION_SEND` of the file (`EXTRA_STREAM`, read through the app's file provider) in the system's chooser, `title` its subject; the
+  /// web's `navigator.share({ files })` where the browser shares files. A browser that does not shows the file in a new tab
+  /// (`.opened`) and else downloads it (`.saved`): the person always gets the file.
+  ///
+  ///     let document = try await writer.finish()
+  ///     if await FileBytes.share(document.url, name: document.name, mimeType: document.mimeType ?? "application/pdf") == .failed {
+  ///       toast.error(couldNotOpen)
+  ///     }
+  public static func share(_ url: URL, name: String, mimeType: String, title: String? = none) async -> FileShareOutcome {
+    let outcome = (try? await fileBytesShare(url.absoluteString, name, mimeType, title ?? "")) ?? "failed"
+    return FileShareOutcome(rawValue: outcome) ?? .failed
+  }
+}
+
+/// What became of a `FileBytes.share`.
+public enum FileShareOutcome: String {
+  /// The system's share sheet took the file (Android does not say whether the person then picked an app).
+  case shared
+  /// The person closed the share sheet without sharing (the web says so; Android never does).
+  case dismissed
+  /// This browser shares no files: the file was shown in a new tab instead.
+  case opened
+  /// This browser shares no files and opened no tab: the file was downloaded instead.
+  case saved
+  /// Nothing could take the file (no sheet, no tab, no download), or it could not be read.
+  case failed
 }
 
 /// A file the app writes a slice at a time into its own temporary storage (web: parts of a Blob; Android: a file under

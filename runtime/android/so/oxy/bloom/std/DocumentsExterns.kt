@@ -6,6 +6,7 @@
 // (`FileWriter`, `FileBytes.fetch`, in `cacheDir/bloom-files`) is deleted by `release()`.
 package so.oxy.bloom.std
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -388,6 +389,40 @@ internal suspend fun fileBytesSave(url: String, name: String, mimeType: String):
     }
   }
   return true
+}
+
+/**
+ * `FileBytes.share`: an `ACTION_SEND` of the file at [url] (`EXTRA_STREAM`, its type [mimeType], [title] the subject) in the system's
+ * chooser, the receiving app granted read access for this share only. A `content:` URL (a picked document) is shared as it is; a
+ * `file:` one under the app's `cacheDir/bloom-files` (`FileWriter`, `FileBytes.fetch`) through the app's file provider
+ * (`${applicationId}.bloom-files`, written into the manifest of an app that uses `Documents`). Anything else, or no chooser, fails.
+ */
+internal suspend fun fileBytesShare(url: String, name: String, mimeType: String, title: String): String {
+  val context = BloomPlatform.context
+  val uri = shareableUri(url) ?: return "failed"
+  val send = Intent(Intent.ACTION_SEND).apply {
+    type = mimeType.ifEmpty { "application/octet-stream" }
+    putExtra(Intent.EXTRA_STREAM, uri)
+    if (title.isNotEmpty()) putExtra(Intent.EXTRA_SUBJECT, title)
+    clipData = android.content.ClipData.newUri(context.contentResolver, name, uri)
+    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  }
+  val chooser = Intent.createChooser(send, title.ifEmpty { null })
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  val shared = withContext(Dispatchers.Main.immediate) { runCatching { context.startActivity(chooser) }.isSuccess }
+  return if (shared) "shared" else "failed"
+}
+
+/** The URI another app may read [url] through: a `content:` one as it is, an app file under `cacheDir/bloom-files` through the provider. */
+internal fun shareableUri(url: String): android.net.Uri? {
+  val parsed = runCatching { android.net.Uri.parse(url) }.getOrNull() ?: return null
+  if (parsed.scheme == "content") return parsed
+  if (parsed.scheme != "file") return null
+  val context = BloomPlatform.context
+  val file = java.io.File(parsed.path ?: return null).canonicalFile
+  val shared = java.io.File(context.cacheDir, "bloom-files").canonicalFile
+  if (!file.path.startsWith(shared.path + java.io.File.separator)) return null
+  return runCatching { androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.bloom-files", file) }.getOrNull()
 }
 
 /** A file being written: its file, its open stream and what the finished document is called. */
