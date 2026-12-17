@@ -63,6 +63,8 @@ an SDK or an app needs is released within minutes, not when a person gets to it.
   `major` bump, or a codemod release (a person moves its peer). Its description lists why.
 - **It never publishes.** Merging it is the release: Release packages publishes it from CI with npm trusted publishing (OIDC);
   the workflow holds no npm credential and no id-token.
+- **It leaves an open release pull request alone** while it already releases exactly the pending fragments and merges
+  cleanly, so a push to `main` that brings no fragment does not restart its CI (on a busy `main` it never went green).
 - **It cannot loop.** It runs only on a push to `main` (or by hand), does nothing when no fragment waits (and closes a release
   pull request that no longer has one), and skips the push its own release makes, which consumed the fragments.
 - With the bun-autoupdate App's credentials (`BUN_BOT_CLIENT_ID`, `BUN_BOT_PRIVATE_KEY`) it works as the App; without them a

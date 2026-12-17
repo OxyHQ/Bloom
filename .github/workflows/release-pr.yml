@@ -72,9 +72,31 @@ jobs:
         run: |
           number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           [ -z "$number" ] || gh pr close "$number" --comment "main holds no changelog fragment any more: nothing to release."
+      # The open release pull request already releases exactly these fragments and still merges cleanly: leave it, so a push to
+      # main that brings no fragment does not restart its CI (on a busy main it never went green). The queue builds it on the
+      # newest main anyway, and changelog:check drops it there if a fragment merged ahead of it.
+      - name: Is the open release pull request already this release?
+        id: same
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+        run: |
+          set -euo pipefail
+          number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          # The branch is main at some point plus one release commit; that commit's deletions are the fragments it releases.
+          if [ -z "$number" ] || ! git fetch -q --depth=2 origin "$BRANCH"; then echo "same=false" >>"$GITHUB_OUTPUT"; exit 0; fi
+          mergeable=$(gh pr view "$number" --json mergeable --jq .mergeable)
+          released=$(git show --format= --name-only --diff-filter=D "origin/$BRANCH" -- changes/ | sort)
+          pending=$(git ls-files changes/ | grep -v '^changes/README.md$' | sort)
+          if [ "$released" = "$pending" ] && [ -n "$pending" ] && [ "$mergeable" != CONFLICTING ]; then
+            echo "#$number already releases these $(wc -l <<<"$pending") fragment(s) and merges cleanly: left as it is."
+            echo "same=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "same=false" >>"$GITHUB_OUTPUT"
+          fi
       - name: The release commit
         id: commit
-        if: steps.plan.outputs.release == 'true'
+        if: steps.plan.outputs.release == 'true' && steps.same.outputs.same != 'true'
         env:
           TITLE: ${{ steps.plan.outputs.title }}
         run: |
@@ -91,7 +113,7 @@ jobs:
           git push --force origin "$BRANCH"
       - name: Open or update the pull request
         id: pr
-        if: steps.plan.outputs.release == 'true'
+        if: steps.plan.outputs.release == 'true' && steps.same.outputs.same != 'true'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           TITLE: ${{ steps.plan.outputs.title }}
@@ -107,7 +129,7 @@ jobs:
           echo "number=$number" >>"$GITHUB_OUTPUT"
       # Only without the App: the App's push has already started it.
       - name: Start CI on the branch
-        if: steps.plan.outputs.release == 'true' && steps.app.outputs.token == ''
+        if: steps.plan.outputs.release == 'true' && steps.same.outputs.same != 'true' && steps.app.outputs.token == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run validate.yml --ref "$BRANCH" || echo "::warning::could not dispatch validate.yml on $BRANCH"
