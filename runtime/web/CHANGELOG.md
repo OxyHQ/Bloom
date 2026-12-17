@@ -1,5 +1,128 @@
 # Changelog
 
+## 3.8.0
+
+### Added
+
+- The DOM's live audio stream (`audio-stream.ts`, `AudioStream`'s externs: `audioStreamOpen`, `audioStreamStart`,
+  `audioStreamPlay`, `audioStreamFlush`, `audioStreamMuteInput`, `audioStreamStop`) and its worklets
+  (`audio-stream-worklet.js`); the audio session tells who waits for the sound when its holder lets it go (`whenAudioFree`).
+- `DateFormat.timeZone(_:)` (Swift's `.timeZone(.specificName(.short))`): a date's time-zone name among its fields, in the zone
+  `formatted`'s `timeZone:` names (else the device's), so a time written in another place's zone says which one it is
+  (`.dateTime.hour().minute(.twoDigits).timeZone()` in New York is "1:30 PM EST"). `TimeZoneStyle` is the name at the date
+  (`.specificName(.short)` "EST", `.long` "Eastern Standard Time"), the name for the whole year (`.genericName`, "ET") or the
+  offset from GMT (`.localizedGMT`, "GMT-5"), as Intl's `timeZoneName` writes it: on the web through Intl, on Android and iOS as
+  ICU's skeleton letters (`z`, `zzzz`, `v`, `vvvv`, `O`, `OOOO`).
+- `.homiio`: Homiio's mark (the house), an Oxy drawing in the theme's ink like `.mention` and `.inbosh`, for the app's
+  sidebar logo.
+- `.bed`, `.homeHeart`, `.heartPulse` and `.contract` (Material's `bed`, `family_home`, `ecg_heart` and `contract`, outline and
+  filled), the glyphs Homiio's sidebar draws for Stays, My home, Consumer Health Data Privacy and Terms (Remix's `hotel-bed`,
+  `home-heart`, `heart-pulse` and `file-paper-2` in its Expo app).
+- `htmlPlainText(_:)` (standard library `HTML`): HTML as the plain text a mail client shows for it, its lines kept (a `<br>`, a block
+  and a list item end a line, paragraphs and headings leave a blank one, items start with `- ` or their number as `start`, `reversed`
+  and `value` give it, a quote's lines with `> `, preformatted text as it is), read by `parseHTML`, never made live.
+- BloomUI `ListingEditor` (`ui/Sources/ListingEditor`): `ListingQualityMeter` (a score ring, the checklist that takes the person to each open step, tips), with `listingQualityScore` and
+  `listingQualitySummary`. BloomUI `SortableMedia` (`ui/Sources/SortableMedia`): `SortablePhotoGrid`, the photos in order with the
+  cover's pill, a tile per upload in flight or failed (Retry), the add tile, move buttons everywhere and dragging with a mouse or a pen
+  on the web. Ported from the kit's code; drawn from Bloom's nodes on the web, Android and iOS.
+- `notificationOpened(data, href)`: a notification the page showed itself (a local one, with no service worker) is opened as the
+  worker's are: the window moves to its route and its data reaches `Notifications.onOpen`, or waits for the first observer.
+- BloomUI `Mail`'s `MailRow` takes, opt-in, choosing rows (`onCheckedChange`, `checked`, `selecting`, `selectionLabel`: the picture
+  turns into a checkbox under a pointer and while chosen or choosing, a long press chooses, a press toggles while choosing), its
+  actions (`actions: [MailRowAction]`, `onAction`: a "⋮" menu in the time's place under a pointer or the keyboard's focus, and a right
+  click's menu, on the web) and swipes (`swipe: MailRowSwipe`: the action under each side, revealed by a short drag and run by a long
+  one), from the kit's `ListItem` commands and `SwipeRow` ([Mail](docs/mail.mdx)). A row given none of them is drawn as before.
+- The DOM's map (`map.ts`, `MapView`'s externs: `mapSession`, `mapSurface`, `mapOpen`, `mapStyle`, `mapCamera`, `mapAnchor`):
+  maplibre-gl 6.21.0 vendored (`vendor/maplibre-gl.min.js`, BSD-3-Clause, `bun run vendor:maplibre`) and its tile worker as text,
+  both fetched as chunks of their own the first time a map is drawn, the worker started from a `blob:` URL; the map's rules
+  (`bl-map`) kept only on a page that draws one. `MapPriceMarker` and `MapClusterMarker` (`map-markers.ts`): Bloom's map markers,
+  a pill with a hairline and no shadow, inverted when active, muted when visited.
+- `.mouseDrags(false)`: a mouse (or a trackpad) never drags the view; a finger and a pen still do, so a row that swipes under a
+  finger keeps, for a pointer, its clicks, its text selection and its hover. It changes what `.drag` and `.onDragEnded` hear, on the
+  web (Pointer Events' `pointerType`) and Android (a mouse on a Chromebook or a tablet); SwiftUI draws it as it is
+  ([modifiers](docs/bloom-language-modifiers.mdx#mousedrags)).
+- The DOM's `AmbientField` takes `input` and `output` voice levels: each blob's colour is drawn in a swell (`.bl-ambient-swell`) that the
+  level, eased in CSS (`--bl-ambient-level`), swells and a 900 ms pulse beats while there is a voice (`data-live`).
+- The DOM's live audio stream says why it ended (`audioStreamOpen`'s `onStopped`: `requested`, `routeLost` when the microphone's
+  track ends, `failed` when a worklet fails or the system closes its context) and mutes the call's sound in its playback worklet
+  (`audioStreamMuteOutput`).
+- The DOM's bottom bars draw the view shown from anywhere (`bottomAccessoryShow`, `bottomAccessoryHide`: `bottom-accessory.ts`) in their
+  accessory, each bar building it in its own scope; a panel's bar (`.inPanel()`) draws none.
+- The DOM's sound (`sound-player.ts`, `SoundPlayer`'s externs: `soundPlay`, `soundStop`): an `<audio>` element for a packed sound or an
+  address; a ringtone claims the app's audio session while it rings.
+- `printDocument(html:title:)` (Documents): prints an HTML document through the system's print dialog, the web from a hidden
+  sandboxed frame that may not run script, Android from a `WebView` with JavaScript off through `PrintManager`. A mail client prints
+  a message with it (Inbosh's Print) without its markup ever running as the app.
+- BloomUI's [RichTextEditor](../docs/rich-text-editor.mdx): `RichTextEditor` (the standard library's `RichTextField` under its
+  formatting toolbar: bold, italic, underline, strikethrough, the two lists, a link with its dialog, clear formatting; no toolbar where
+  the field writes plain text) and `FormattingToolbar` (one `ButtonGroup` that folds what does not fit, measured on the row itself, into
+  a More menu; `splitFormattingActions`).
+- BloomUI's `Mail` gains `MailQuoteToggle` (the trimmed content's toggle, now public; `MailMessage` draws it as before) and `MailComposeSurface`: the frame a message is written in (the app's content, the attached files as chips, and
+  Send, Attach, the app's actions and Discard), its title and close the presenting toolbar's.
+- `TagField` takes `leadingLabel`, `trailing`, `tagLabel`, `isValidTag`, `keyboard` and `onTextChange`, a mail's recipients as a tag
+  field of addresses. Without them it draws as before.
+- `RichText` in the standard library: `RichTextField(html:controller:placeholder:label:lines:autoFocus:policy:)`, text a person writes
+  with formatting, held as HTML in a binding, and `RichTextController`, what the controls around it act through (`toggle(.bold)`,
+  `link(_:)`, `clearFormatting()`, `focus()`, the formats active at the caret, `isComposing`). The web writes in a `contenteditable`
+  element (a paste is plain text, an app's value is drawn from its sanitised tree, the field's own value is never written back under
+  the caret); Android writes plain text in `TextEditor`, shown from the HTML and written back as HTML (`controller.formats` is false
+  there). `richTextFromPlain(_:)` and `richTextLinkURL(_:)` go with it.
+- `environmentValues.rootToolbarLeading`: a builder a shell gives the views it holds (`.rootToolbarLeading { … }`). A top toolbar built there
+  that is not a sheet's, a section's or a media's builds its own control first in its leading row (`.bl-top-toolbar-root-leading`, a box of no
+  layout of its own); a dialog takes it away as it gives its close. With a Back in the row the stylesheet does not draw it, under
+  `[data-no-back]` it does. It is the host's control, as Back is: a toolbar that holds only it is `data-toolbar="back"`.
+- `FileBytes.share(_:name:mimeType:title:)`: hands a file of the app's (a `FileWriter`'s, `FileBytes.fetch`'s, a picked document's)
+  to the system's share sheet as a file, not a link (expo-sharing's `shareAsync`): Android's `ACTION_SEND` of the file in the chooser,
+  read by the receiving app through the app's file provider (`${applicationId}.bloom-files`, now also serving `cacheDir/bloom-files`
+  in an app that uses `Documents`) with a read grant for that share only; the web's `navigator.share({ files })`. A browser that shares
+  no files shows the file in a new tab, else downloads it, so the person always gets it. `FileShareOutcome` says which (`shared`,
+  `dismissed`, `opened`, `saved`, `failed`).
+- BloomUI's `Tenancy` (`import Tenancy`): the kit's tenancy cards, ported from its code, on the web and Android from one source.
+  `LeaseSummaryCard` is a rental at a glance (the address, the parties, the period and its elapsed share, the rent, the deposit and
+  the next payment with its status, the screen's actions); `RentPaymentList` the rent payments with the year's totals, as columns
+  from the `sm` window and stacked rows below it, each with its status and an optional receipt button; `DocumentList` the
+  tenancy's papers with their status and their Sign, view and download buttons; `TenancyTimeline` a history of events, complete,
+  current or upcoming, in two densities; `MaintenanceRequestCard` a repair from the report to the fix (its category, priority,
+  photos, the four stages as a timeline, the comment count and the screen's actions). Their words are `tenancy.` keys with their
+  English as the default, every one replaceable by the app's ([the tenancy cards](docs/tenancy.mdx)).
+- `Icon(.filePdf)`, `Icon(.fridge)` and `Icon(.tempHot)`, from Material (a PDF file, a kitchen appliance, a thermostat).
+- `toast(…)` asks with two answers and waits for one: `secondaryAction:` with `onSecondaryAction:` is a second, quieter button before
+  `action:` (the old kit's `cancel`: "Ahora no" beside "Buscarlos"), the two a row of their own (subtle and neutral, then solid in the
+  accent, compact, 8 apart; after the title, or under the description), each running and taking the toast away; `persistent: true`
+  keeps the toast with no timer until a button, its dismissal or `toast.dismiss` takes it away. On the DOM (`$toast`, `toast.ts`), in the host
+  that draws the toasts (`.toastHost()`). A toast with only `action:` is drawn as before.
+- A `@worker extern module` that throws a Bloom error value (a fieldless enum's case by its name, a struct as a plain object)
+  reaches the page as that value, so `catch MyError.case` and `catch let e as MyError` match it across the worker; an `Error`
+  still crosses as its name and message. `@oxy.so/bloom-language/dom/isolated-key` is the worker's side of `IsolatedKey`
+  (`sealWithIsolatedKey`, `openWithIsolatedKey`, `createIsolatedKey`, `importIsolatedKey`, `hasIsolatedKey`,
+  `deleteIsolatedKey`), whose keys a `bloom test` worker keeps on the test's side, so they outlive the worker.
+
+### Changed
+
+- BloomUI `Mail`'s `MailRow` swipes under a finger or a pen only (`.mouseDrags(false)`): a mouse clicks the row and reaches its
+  actions by its "⋮" menu and a right click, as the kit's swipe row did (`useSwipeAvailable`). Only a row given `swipe:` changes.
+
+### Performance
+
+- The web colour engine derives its 255 sRGB boundaries once from the same
+  transfer function as the colour channels, saving about 2.7 KB compressed.
+
+### Fixed
+
+- `AccordionTrigger(view)`: a heading titled by a view (a glyph beside its words) is drawn as the view on the web, Android and
+  iOS, as the nodes page says. The DOM wrote the element as text (`[object HTMLDivElement]`) and Kotlin's `AccordionTrigger`
+  took only a `String`, so an app with a view title failed to compile for Android. A string title is drawn as before.
+- `parseHTML` reads a nested list as a browser does: an item of an inner `ul`/`ol` (or a `dt`/`dd` of an inner `dl`) closes only up to
+  its own list, where it closed the outer item and list too.
+- `Segmented(…).tabs()` builds for Android: the control is announced to TalkBack as a group of tabs and each option as a tab (as the
+  DOM's `tablist` and `tab`), not as a choice of radios; it draws as before. The Kotlin backend refused the modifier ("the runtime's
+  `Segmented` takes no `tabs`"), so an app that used it did not build for Android.
+- Long counts on a glyph stay clear of the adjacent label, including in
+  right-to-left layouts. The glyph keeps its size and position.
+- The page background and browser chrome follow the root view's palette and light
+  or dark mode even when an overlay or underlay wraps it. Colours chosen by the
+  decorative layers stay local.
+
 ## 3.7.0
 
 ### Added

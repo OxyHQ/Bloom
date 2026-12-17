@@ -1,5 +1,374 @@
 # Changelog
 
+## 2.8.0
+
+### Compatibility
+
+- The language's `TenancyTimeline`, `LeaseSummaryCard`, `RentPaymentList`, `MaintenanceRequestCard` and `DocumentList` nodes and the
+  `tenancyLayout` and `rentOutstandingTone` token sets, which no runtime drew (B0960 on the web, nothing on Android or iOS), are
+  gone from the spec, with the `@oxy.so/bloom-language/tenancy` entry: the names are BloomUI's `Tenancy` module's views
+  (`import Tenancy`).
+
+### Breaking
+
+- The language's `SortablePhotoGrid` and `ListingQualityMeter` nodes, and the `onRetry`, `onAdd`, `addHint` and
+  `imageVariant` modifiers only the grid took, which no runtime drew, are gone from the spec: the names are BloomUI's `SortableMedia`
+  and `ListingEditor` modules' views (`import SortableMedia`, `import ListingEditor`).
+
+### Added
+
+- `ActivityHeatmap(days)` is drawn on Android, as the DOM draws it: weeks as columns of seven rounded cells (a quarter of the cell, 2 at
+  least) coloured by the thresholds a day's count meets (`.levels`, 3/6/10 by default) over `.colorScale` (four steps of the primary
+  colour by default) or `.emptyTint` (the muted fill), in UTC and ending on `.endDate` (else the latest day given, never the clock),
+  `.days` back, from `.weekStart`'s weekday; `.cellSize` and `.spacing` (12 and 3), a 16 row of month names (10, the faint ink, the
+  locale's or `.labels`'), a 26 column of weekday names when `.labels` gives them, and with `.onPressDay` each populated day a button
+  named "date: count" handed the day. The app's days are its own structs with a `date` and a `count`. Before, `bloom check --platform
+  android` stopped at "the `ActivityHeatmap` node is not supported by this backend yet".
+- `TabItem(…).icon(.name)` is drawn on Android, as the DOM draws it: the glyph before the label, 18 across and 6 from it, in the
+  label's ink. Before, `bloom check --platform android` stopped at "the runtime's `TabItem` takes no `icon`", so an app's tabs had
+  to drop their icons on every platform (Homiio's roommates).
+- `siteName:` (`App(…)` and `bloom.json`'s `app`): the short name the site goes by where `displayName:` is the app's full name
+  (`"Inbosh"` beside `"Inbosh by Oxy"`). The web build writes it as `og:site_name`, `apple-mobile-web-app-title` and the web
+  manifest's `short_name`; `application-name` and the manifest's `name` stay `displayName:`. An app that names none writes
+  `displayName:` in all of them, as before.
+- `AudioStream` (`stdlib/Bloom/AudioStream.bloom`): the microphone and the speaker as live PCM16 streams (24 kHz mono by default),
+  for a voice call over the app's own `WebSocket`. `start(cancellation:)` asks for the microphone through `Permissions`, `onFrame`
+  hears each 40 ms frame as bytes `sendBytes` takes, `play(_:item:)` queues what arrives behind an 80 ms jitter buffer,
+  `interrupt()` silences the speaker at once and says how much of the item was heard (`PlaybackPosition`), and `state`,
+  `inputLevel` and `outputLevel` are observed. The voice path's echo cancellation and noise suppression on the web (two
+  AudioWorklets the build serves as `bloom-audio-stream.js`) and Android (`AudioRecord` from `VOICE_COMMUNICATION`, `AudioTrack`
+  for voice, the audio focus and the communication route; the manifest declares `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`). It
+  holds the app's audio session (ADR 0017) and is `interrupted` by a call or another sound. iOS has the API, and answers
+  `.unavailable` until its engine is built.
+- BloomUI's `Booking` (`import Booking`), ported from the kit's booking family in `.bloom` on Bloom's bases, so the web, Android and
+  iOS draw one source. `TripCard`: a stay booked, upcoming or past, as a Card (a 16 corner, 12 in) with its photo (176 by 132 beside
+  the text from the `sm` window, the card's width at 3:2 over it below; `orientation` holds either) and its text (a subtle status
+  Badge, the place, the host line, the dates), the host's actions under it; with `onPress` the whole card is one press named from
+  the place, the dates and the status, its actions their own Buttons.
+- `PriceBreakdown(rows:total:totalLabel:)` (`import Booking`): a quote itemised, each `PriceBreakdownRow` its label (a text button
+  with `onPressLabel`, a popover with `details`) and its amount (a `discount` in the success colour with a leading minus), 12 apart,
+  then a hairline and the total in headline semibold.
+- `Icon(.whatsapp.brand)`: a brand's mark of the icon set drawn in its brand colour, as the brand's own logo is: its filled form in the
+  colour Bloom's `runtime/icons/glyphs.txt` declares with the glyph (`whatsapp … brand=#25D366`, `telegram … brand=#26A5E4`), the same
+  in light and dark, on the web, Android and iOS (it reads as `Icon(.whatsappFill).foreground(Color(hex: "#25D366"))` on every
+  backend). A ternary of marks takes each its colour (`Icon(telegram ? .telegram.brand : .whatsapp.brand)`). The app never writes the
+  colour. Every other glyph, and a mark without `.brand`, still follows the theme's ink; `.brand` on a glyph with no brand colour or on
+  a control's glyph (`.icon(…)`) is B0502.
+- BloomUI's `Calendars` picks dates too, ported from the kit's date pickers: `RangeCalendar(selection: $range)` (month panels, 328
+  wide with 32 days 12 apart; a span chosen by two presses in either order, its band following the pointer between them and joined
+  across the days of a week; `minDate`, `maxDate`, `isUnavailable`, `weekStart`, `months: 2`), `DayCalendar(selection: $day)` (one
+  day), and `DateRangePicker(selection: $range)` (an outline Button that opens the calendar in a popover with the quick-select presets
+  and two months from `lg`, the pending range's chips and day count, Cancel and Apply). `DateRange`, `calendarRange`,
+  `calendarRangeDays`, `dateRangePreset` and the others are their rules.
+- BloomUI's `Calendars` (`import Calendars`), ported from the kit's calendar in `.bloom` on Bloom's bases, so the web, Android and
+  iOS draw one source: `CalendarView` (a calendar page's header over its month of events, 1300 wide at most), `CalendarViewHeader`
+  (a `TopToolbar` in the page: the month as its title, the host's actions, "New event", the month switcher), `CalendarViewMonthSwitcher`
+  (the month's chevrons around its title, which opens the month's days in a popover from `sm`) and `CalendarViewMonthGrid` (seven
+  weekdays over six weeks of day cards: a hairline lattice below `sm`, cards 8 apart and 94 to 164 tall from it; each day's events as
+  subtle Buttons in their tint, the last four under "+N more" past three; a day pulsed for 3 s). `CalendarViewEvent` is an event, and
+  `calendarMonthGrid`, `calendarAddMonths` and the other `calendar…` functions the date maths they share.
+- BloomUI's `CallUI` (`ui/Sources/CallUI`, docs/call-ui.mdx), ported from the original Bloom's call family: `CallScreen`
+  (a voice call on a dark stage: the avatar over a halo that follows the voice heard, the name, the status line with its timer, and
+  mute, the loudspeaker and the end as Bloom Buttons), `CallMinimisedPill`, and `CallDock` with `CallDockPill`, which keep a minimised
+  call above the bottom toolbar (`BottomBar(…).accessory { CallDockPill() }`), its presses the call's own.
+- `@Environment(\.colorScheme)` (SwiftUI's): the scheme a view is drawn in, a `ColorScopeMode`: the nearest `.colorScope(…)` that
+  names one (an app's root gives `Appearance`'s choice there; `.colorScope(nil)` keeps the scheme above), else the system's, followed
+  as either changes. The web reads the runtime's `$colorScheme()` (a `.colorScope` now gives its scheme to what is inside it, else
+  `prefers-color-scheme`), Android `Environment.colorScheme` (the scheme the palette is drawn in), iOS BloomUI's `\.bloomColorScheme`
+  (SwiftUI's own `\.colorScheme`, which a scope sets). A view that draws its own colours (a map's light or dark style) picks them by it.
+- `DeviceContacts.search(_:limit:)` and `DeviceCalendar.events(from:to:limit:)` in the standard library: the device's address book
+  (each contact's name, phone numbers and email addresses, matched by name) and the events of its calendars in a range (a repeating
+  event once for each time it happens; title, start, end, all day, location, calendar), each after asking for its permission
+  (`Permission.calendar` is new), throwing `.denied` when the person did not allow it and `.unavailable` where the platform has
+  none to read (the web). Android reads `ContactsContract` and `CalendarContract.Instances`; iOS the Contacts framework and
+  EventKit. An Android app that uses one declares `READ_CONTACTS` or `READ_CALENDAR`, and an iOS app writes
+  `NSContactsUsageDescription` or `NSCalendarsFullAccessUsageDescription`, only then. No call log or SMS is read (Play keeps
+  them for the default phone and messages apps): a call or a message goes to the system's app with `openURL("tel:…")`,
+  `openURL("sms:…")`.
+- `Device.current` (`Device.bloom`): what the app runs on, typed and read once, so an app never reads a user agent string itself:
+  its `platform` (`.web`, `.android`, `.ios`), its `os` (`OperatingSystem`: `.android`, `.ios`, `.ipados`, `.macos`, `.windows`,
+  `.linux`, `.chromeos`, `.other`) and `osVersion`, the device's `model` on Android (`Build.MODEL`, "Pixel 10 Pro") and iOS
+  ("iPhone", "iPad"), and on the web the `browser` (`BrowserIdentity`: `family` `.chrome`, `.edge`, `.firefox`, `.safari`,
+  `.samsungInternet`, `.opera` or `.other`, and its major `version`), from Client Hints where the browser has them, else its user
+  agent string. `OperatingSystem.displayName` and `BrowserFamily.displayName` are their names as people write them ("Chrome on macOS"). An iPad
+  asking for desktop pages is iPadOS; macOS and Windows have no version in a browser (both freeze it).
+- `FileDrop(onDrop:onPaste:)`: with `onPaste`, a paste into the content (a field in it focused, a composer's) that carries files hands
+  them over as a drop does, each a `PickedDocument` (its `blob:` URL, name, size and MIME type), every file and not only pictures, and
+  the browser writes none of them into the field; a paste of words alone stays the field's. Without `onPaste` a paste is the field's,
+  as before. Android and iOS draw the content as they do: a phone's files come from the pickers, and Compose takes a keyboard's or the
+  clipboard's pictures only in `TextFieldState` fields, which Bloom's are not.
+- A height relative to the window: `.frame(height: .window(0.75))`, and as `minHeight:` and `maxHeight:` (SwiftUI's
+  `containerRelativeFrame(.vertical)` of the window), a `Double` share from 0 to 1. The DOM draws CSS's dynamic viewport height
+  (`75dvh`); Compose the window's height in dp (`LengthWindow`, the configuration's, given by the root before the first frame and
+  followed as the window changes); SwiftUI the screen's height (`Tokens.Length.window`). A width, or a written share outside 0 to 1,
+  is B0502.
+- `HapticsPreference`: whether presses vibrate, as the person chose it, kept across launches in a `KeyValueStore`
+  (`bloom.haptics`) as `Appearance` keeps the appearance. A settings screen's Haptics row reads `HapticsPreference.shared.enabled`
+  (observed) and writes `setEnabled(_:)`, which keeps the choice and applies it to `Haptics.isEnabled` at once; `reset()` forgets
+  it. `Haptics.isEnabled` starts from the kept choice (true when there is none), so an app starts with it without naming the
+  preference. `Haptics.setEnabled(_:)` stays the moment's switch and keeps nothing.
+- `Haptics.isAvailable`: whether presses can vibrate on this platform, from the runtime: true on Android and iOS, false on the
+  web and in a test, so a settings screen greys its Haptics row where it cannot (no app-local `hapticsAvailable()`).
+- `HTTPClient.uploadFiles(_:_:files:fields:query:cancellation:onProgress:)`: several files as one `multipart/form-data` request, the
+  text fields first and then each `HTTPUploadFile` (its file, its part's field name, its file name and type) as its own part, in order, as a form
+  with several file parts sends them (`<input multiple>`, an API's `upload-multiple`). Each file is streamed, not held whole, and
+  `onProgress` hears the share sent, on the web, Android and iOS. `upload` is unchanged: on the web and Android it is now the same
+  request with one file.
+- `IllustrationView(art, size:, height:)` draws an illustration in a box of its own, and `illustrationHeight(art, width:)` gives its
+  height at its own aspect; `IllustrationView(art, size:)` is the square it always was. `bloom gen illustrations --aspect` writes
+  views whose `size` is their width and whose height is the art's aspect (a wordmark), their skeleton that box; without the flag
+  the views are the squares they were.
+- iOS: the Swift runtime has #2176's calls, as the web and Android do: `HTTPClient.streamBytes` (the head, then the body as bytes
+  whatever the status, over URLSession), `HTTPClient.reachable` (any answer, a redirect unfollowed, nothing of the app's sent), and
+  Socket.IO's binary attachments (`emit(…, attachments:)` with `socketIOPlaceholder`, `onBinary`, `binaryAck:`, binary events and acks
+  read whole once every attachment arrived, Engine.IO's `b`+base64 frames sent as binary WebSocket messages).
+- `IsolatedKey(name:)` in the standard library: a non-extractable AES-256-GCM key the platform's key store holds (a `CryptoKey`
+  kept in IndexedDB on the web, which `exportKey` refuses; an AndroidKeyStore key; a Keychain key on iOS), with `create()`,
+  `importKey(_:)`, `seal(_:context:)`, `open(_:context:)` (`IsolatedKeyError.wrongKey` under another key or context), `exists()`
+  and `delete()`. A `@worker extern module` seals with it inside its worker (`@oxy.so/bloom-language/dom/isolated-key`), so what it
+  holds at rest (a wasm engine's state) never reaches the page.
+- A list row's selection draws on the web, Android and iOS: `ListItem(…).checkable($picked)` puts Bloom's checkbox in the row's
+  leading 36 box (the kit's `checked`/`onCheckedChange`). A row with a `.prefix` (a person's avatar) shows the prefix until it is
+  checked or the list is `.selecting(true)` (on the web also under a pointer or the keyboard), then the checkbox in its place; a
+  checked row takes the selected fill. A press of the row toggles it while the list selects or when the row has no `.onPress`, and
+  the row is then the checkbox, named by `.selectionLabel` (else its name); otherwise the press is the row's and the box a control
+  of its own. Until now the three were documented but no platform drew them (Kotlin reported them unsupported).
+- Local notifications in `Notifications`: `schedule(title:body:data:trigger:)` shows one of the app's own at once (`.now`), at a
+  date (`.at`), after a while (`.after`) or every so often (`.every`, a minute at least) and gives its id; `scheduled()` lists those
+  still to come (`ScheduledNotification`: id, title, body, data, next date, repeat), and `cancel(_:)` and `cancelAll()` cancel them.
+  A tap reaches `onOpen` with its data. Android sets them as the system's alarms, exact where the system lets the app (no
+  `SCHEDULE_EXACT_ALARM` asked for; from Android 12 an hour late at most), kept in the app's storage and set again at boot (a
+  receiver enabled only while one is scheduled) and when the app starts after a force-stop. The web shows one due now through the
+  Notifications API and schedules none for later (`none`); iOS schedules none yet. An app using `Notifications` now declares
+  `RECEIVE_BOOT_COMPLETED` and the two receivers on Android; nothing runs until it schedules one.
+- `MapView(leadingOverlay:)`: a second view over the map, at its bottom leading corner across from `overlay`, whatever
+  `overlayAlignment` says: a provider's mark beside its credit (GoWay draws both on every map). It is a layer of the map's stack
+  that takes no press outside its view.
+- `MapView` (`stdlib/Bloom/Map.bloom`, [maps](docs/maps.mdx)): a map from any MapLibre style's URL, with markers given as data
+  (`MapMarker`), `selectedId`, an `onMarkerPress`, optional clustering (`MapClustering`, `MapCluster`, a press zooms in to it) and
+  the app's own marker view (`marker:` gets a `MapMarkerItem` and the press to call); a camera that opens on `camera` or `initial`
+  and follows `camera` by value (`MapCamera.center`/`.bounds`), a `MapController` for the app's own presses (`fitBounds`,
+  `move(to:zoom:)`, `zoom(by:)`), `onCameraChanged` with the centre, zoom, box on screen, whether it settled and who moved it
+  (`MapMoveSource.user`/`.app`), `onPress` with the coordinate, and an `overlay` at `overlayAlignment` for a credit or a mark. The
+  web draws it (maplibre-gl, loaded only when a map is drawn), Android too (MapLibre Native, linked into an app that uses it
+  only); iOS does not draw it yet (`TODO(ios-map)`).
+- The DOM and Android draw `MapPriceMarker` (`.style`, `.size`) and `MapClusterMarker` (`.style`), which were in the spec only.
+- `Item(…).leadingView(view)`: a menu row with a view of the app in the glyph's place (a gemie's `AgentAvatar`, a picture), centred in
+  its 20 pt box, over `.avatar` and `.icon`, as the kit's `DropdownMenuItem leading={…}` drew one. Bloom's menu on the web, the lens
+  menu (the row's picture slot) and the sheet's on Android draw the view; the system menu on iOS draws it as the row's picture, in the
+  theme of the menu's place and its own colours.
+- `Notifications.onForeground { data in … }` (`Notifications.bloom`): decides whether a push that arrives while the app is in
+  front is shown, like Expo's `setNotificationHandler`. Each call gets the push's data before anything is shown. The push is
+  shown unless one answers `false`, and every call is asked (one may note the message as announced). A push that arrives while the
+  app is not in front is still the system's, and its tap still reaches `onOpen`. On Android, FCM hands a push in front to the
+  app's service, which now asks these on the main thread first. The web's service worker shows every push, as before. Without a
+  call nothing changes: every push in front is shown.
+- BloomUI's `PhoneNumber` (`ui/Sources/PhoneNumber`, docs/phone-number.mdx): a phone number kept as one string, `+<calling code>
+  <number>`, split into the country and the number `PhoneInput` holds apart (`PhoneNumber.parse(_:fallbackCountry:)`) and joined
+  back (`PhoneNumber.join(country:number:)`, `stored`), with `callingCode(of:)` and `PhoneNumberField(stored:title:fallbackCountry:placeholder:)`,
+  `PhoneInput` over the string. Its calling codes are generated from the table `PhoneInput` draws (`country-data.ts`).
+  `PhoneCountry` reads the same table: `PhoneCountry.all` (every `PhoneCountry`, its ISO code, English name and calling code), `PhoneCountry.find(_:)`
+  and `PhoneCountry.find(name:)` (case aside), and `PhoneCountry.matching(digits:)` (the countries a string of digits starts with the calling
+  code of, the longest first).
+- `AmbientField` answers a voice: `input` and `output` (0 to 1, `AudioStream.inputLevel` and `outputLevel`) give the louder of the
+  two, eased as Gemies' meter is (60 ms up, 200 ms down), which swells each blob by its reach, beats it on a 900 ms pulse,
+  brightens it by half again at most and keeps the field drifting while there is a voice, as Gemies' original `AmbientField.tsx`
+  and `useAmbientWave` did. At silence nothing changes. Kotlin, SwiftUI and the DOM draw it (the DOM eases the level and runs the
+  pulse in CSS: `--bl-ambient-level`, `--bl-ambient-pulse`).
+- `AudioStream` says why it ended, once (`stopReason`, `onStopped`, typed `AudioStreamStopReason`): `.requested` for the
+  program's own stop or its task leaving, and for a stop nobody asked for `.routeLost` (the microphone or the speaker went away),
+  `.interrupted` (a phone call answered over it takes the audio for good) or `.failed` (the audio system failed). The web and
+  Android tell it; iOS's engine follows in its own pull request. `setOutputMuted` silences the call's sound while what is queued
+  plays on (a barge-in still says how much was heard); `outputLevel` reads 0 while it is muted. The Android gate's bench now
+  compiles AudioStream's Kotlin.
+- `BottomAccessory.show(id) { view }` and `hide(id)` (BottomAccessory.bloom): a view the app's bottom toolbar keeps above its island on
+  every screen, written from anywhere, drawn by whatever bar the app has (NavigationStack's tabs or its own `BottomBar`) on its own
+  glass capsule in every mode but `.hidden`, in place of the bar's own `.accessory` while it is up (the one shown last in front), its room
+  the page's too. The DOM, Android and iOS draw it. BloomUI's `CallDock.minimise()` shows the call's pill there itself and `restore()`,
+  `expand()` and `end()` take it away, so a minimised call rides above the tabs as the person navigates, with no app glue
+  (`pillStatusLabels`, `pillLabels` are its words). An app that placed `CallDockPill` itself (Gemies' chat) drops that placement.
+- BloomUI's `CallScreen` takes the callee's own look: `avatarView`, their avatar as the app draws it elsewhere (a gemie's face), in
+  place of `Avatar`, and `color` (`#rrggbb`), which seeds the stage's roles, its halo and controls. It can mute the call's sound
+  (`outputMuted`, `onOutputMutedChange`: a control after the loudspeaker), and a control the call cannot use now stays in its place
+  disabled (`muteDisabled`, `speakerDisabled`, `outputMuteDisabled`, `endDisabled`). `CallDock.screenShows()` is whether the
+  call's screen is up, so the screen is a full-screen sheet driven by the call's state with no route
+  (`.sheet(CallDock.shared.screenShows(), { BottomSheet(CallScreen(…)).sizing(.fullScreen) })`), and `begin`'s `onExpand` is optional.
+- `SoundPlayer` (Sound.bloom): a short sound or one that loops (a ringtone, a ringback), from a sound the app packs, by its name
+  (`SoundPlayer("voice-connect")`), or an address; `play()`, `stop()`, `isPlaying`, `onEnded`. What it is for (`SoundUse`) says how it
+  shares the device's sound, coherent with `AudioStream`'s session: `.effect` plays beside whatever plays and holds nothing, `.callTone`
+  comes out where the call's voice does, and `.ringtone` holds the sound while it rings (a video yields, the person's music pauses). The
+  web plays an `<audio>` element, Android a `MediaPlayer` with the use's audio attributes, iOS an `AVAudioPlayer` within a call's
+  session or in the use's category. `assets/` and `App(resources:)` now pack sounds (`.mp3`, `.m4a`, `.aac`, `.wav`, `.ogg`) beside
+  pictures, and `bloom dev web` serves them under their audio types.
+- Keyed queries can wait for the network: with `QueryCache.shared.configure(pausesOffline: true)` a read due while the device is
+  offline waits instead of failing, its `QueryState`/`PagedQueryState` saying `isPaused` (and not `isFetching`) until the device
+  is back online (react-query's `networkMode: 'online'`, `fetchStatus: 'paused'`). On the web and Android (which then follows
+  the default network); off by default, `isPaused` is never set without it. For Inbosh's "waiting for a connection" notices.
+- `RadioGroup($choice) { Option(…) }` is drawn on Android and iOS, as the DOM draws it: its options 8 apart as rows (the radio mark on
+  the label's first line, the description under the label), cards (`.style(.card)`: the label at the start, the mark at the end),
+  outlined chips (`.chip`, 32 to 44 tall, the chosen one in the text's ink) or swatches (`.swatch`, discs in each option's `.tint`, the
+  chosen one with a white dot); `.size` sets the type; a disabled option or group is at half opacity and chooses nothing. An `Option`
+  in a group is the group's row; its `.description` and `.tint` reach Compose. Before, `bloom check --platform android` stopped at
+  "the `RadioGroup` node is not supported by this backend yet".
+- `Rating(…)` is drawn on Android and iOS, as the DOM draws it: a star (or five, `.style(.stars)`, each filled to its share from the
+  line's start), the value in semibold and the count (`(128)`, or `· 128 reviews` with `.countStyle(.reviews)`), 4 apart; `sm` a 14
+  star over body 2, `md` a 16 star over body; `.tint`, `.starTint`, `.countTint`, `.emptyTint`, `.starSize`, `.fillValue`,
+  `.showsValue`; one name for a screen reader ("Rated 4.9 out of 5, 128 reviews"). Before, `bloom check --platform android` stopped at
+  "the `Rating` node is not supported by this backend yet".
+- The shell puts the sidebar's menu button on its root screens: `AppShell(menuButton: true, menuLabel:)` gives every root screen of its main
+  panel (a top toolbar that shows no Back: the stack's root, a tab's page, a screen with `.navigationBarBackButtonHidden()`) the
+  `SidebarMenuButton` first in its row, where a pushed screen has Back, opening `drawerOpen`; a pushed screen, a sheet, a dialog, a section's
+  and a media's toolbar have none. It is drawn while the sidebar is a drawer (below `md` under `.reveal`, below `lg` under `.overlay`): a
+  `.when` variant, a media query on the web and the window's width on Android. Apps stop placing a menu button by hand. Off by default.
+- `.rootToolbarLeading { view }` (the language, the environment): what leads the top toolbar of every root screen drawn inside, each toolbar
+  building its own; `none` takes it away within. The DOM provides it as `environmentValues.rootToolbarLeading`, Kotlin as
+  `LocalRootToolbarLeading`; on iOS (paused) it is accepted and not drawn yet. An app that draws `AiChatShell` itself puts it on its content.
+- `SidebarMenuButton(state:label:onPress:drawer:)`: `state` is optional, `onPress` opens another drawer (a shell's binding), and
+  `drawer: .belowLg` (`SidebarDrawerReach`) draws it up to `lg` for an overlay drawer; `SidebarMenuButton(state:label:)` is as before.
+- `Locale.localizedString(forCurrencyCode:)`: the name of a currency (an ISO 4217 code, `EUR`) in the locale's language, beside
+  `localizedString(forRegionCode:)` and built the same way: `Intl.DisplayNames` (type `currency`) on the web,
+  `java.util.Currency.getDisplayName` on Android, Foundation's on iOS. `none` for a code that names no currency, and where the
+  engine has no names (the caller shows the code: `Locale.current.localizedString(forCurrencyCode: code) ?? code`).
+- BloomUI's `Stepper` (`import Stepper`), ported from the kit's in `.bloom` on Bloom's Button, so the web, Android and iOS draw one
+  source: `Stepper(value: $n, minValue:maxValue:step:size:style:valueFormat:label:onRemove:)`, round − and + outline Buttons (32 and
+  8 apart `sm`, 36 and 12 `md`) round a tabular value that keeps its width, disabled at their bounds, or a bordered capsule
+  (`style: .outline`); the value is the one keyboard stop (the arrows step it, a screen reader's Increase and Decrease adjust it), a
+  press that changes it ticks the selection haptic, and with `onRemove` the − at the floor is a Remove button. `StepperRow`: the
+  stepper labelled by a title over a description, 16 above and below, with an optional hairline.
+- `toast(…)`'s `secondaryAction:` with `onSecondaryAction:` (a second, quieter answer before `action:`, "Ahora no" beside "Buscarlos")
+  and `persistent: true` (no timer until a button, a swipe or `toast.dismiss`) on Android (`ui/Toast.kt`, `ToastAnswers`) and iOS
+  (`Nodes/Toast.swift`, `BloomToastAnswers`), as on the web: the two answers a row of their own (subtle and neutral, then solid in the
+  accent, compact, 8 apart; after the title, or under the description), in the stack the toast host draws. A toast with only `action:`
+  is drawn as before.
+- BloomUI `ToolbarActions` (`import ToolbarActions`): a top toolbar's commands that fold into More as the room narrows (the kit's
+  `ToolbarActions`), by priority and group, with persistent controls before them; `toolbarActionLayout` is its packing. Inbosh's
+  conversation toolbar is the first.
+- `.onToolbarRoom` on Android: a top toolbar's action is told the width the trailing controls give it (`Modifier.bloomOnToolbarRoom`),
+  none outside a toolbar's actions; it was reported as not drawn. BloomUI's `ToolbarActions` folds by it on Android as on the web.
+- `ViewSnapshot.render(content, width:, height:)`: a view that is nowhere on screen (a gemie's avatar for its bot's photo) drawn as a
+  PNG of `width` × `height` pixels, laid out in a frame of that many points and centred, in the app's theme, once its pictures and
+  fonts are in and it has drawn nothing new for a moment (2 s at most). Android composes it in a host at the app's root that takes
+  no room and records it without drawing it on screen (`BloomSnapshotHost`, only in an app that uses `MediaRender`); iOS renders it
+  with `ImageRenderer` in the theme the root keeps (`bloomSnapshotHost()`); the web mounts it in a frame the page never shows and
+  draws it as `ViewSnapshot.image` does. A JPEG of it is `ImageManipulator.manipulate(photo.url, format: .jpeg)` (white where it
+  was clear), its bytes `FileBytes.read`.
+- `web.headers` (`{ "/sdk/voice-worklets/[...rest]": { "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=31536000, immutable" } }`):
+  response headers by address, in file-route syntax, for the build's files (`public/` and its own). The Worker and `bloom dev web` add them
+  alike to each file served at a matching address with a 2xx or a 304, a more specific address's value of a header over a less specific
+  one's; never to a 404 or a page. In place of a Cloudflare `_headers` file. A header the server writes (`Content-Type`, `Set-Cookie`,
+  `Location`…) or `web.security` decides is B0811.
+- `web.hostRedirects` (`{ "www.gemies.ai": "gemies.ai" }`): a host the app's Worker answers only with a permanent redirect to another
+  host, the path and the query kept (301; 308 for a method other than GET and HEAD), before anything else is asked, with the security
+  headers under `web.security`. An app drops the hand-written Worker it kept for `www`. A host with a scheme, a port, a path or capitals,
+  one that sends to itself and a chain are B0811.
+- `web.noindex` (`bloom.json`): the addresses, in file-route syntax, whose page the app keeps out of search results
+  (`["/[...rest]"]`: every page but `/`, as a mail client's private screens beside its public home page). The Worker `bloom build web`
+  writes answers a page there with `X-Robots-Tag: noindex, follow` (a 404 stays `noindex`; the build's files are untouched) where
+  it writes the page's headers; a document origin's answer says its own. A wrong address is B0811. An app that names none is
+  served as before.
+
+### Fixed
+
+- Android compiles four things `bloom check --platform android` already passed and kotlinc refused (Homiio#919), each drawn as
+  the DOM draws it: a view as a list row's title (`ListItem(Text(t).weight(.bold).lines(1))`, the runtime's new `titleView`), an
+  accent tone's `default` tint (`GroupedSectionIcon(g).tint(.default)`, the primary), `date + seconds` / `date - seconds` (a new
+  `Date`), and a dialog button's colour chosen by a condition (`color: reject ? "destructive" : "default"`, each branch's spec string).
+- `Markdown(source)` draws GFM tables on Android, as the DOM draws them: a header row with a `|` over a delimiter row of as many
+  cells (`:--`, `--:`, `:-:` align its column), then rows until a blank line or another block; a short row is filled, a long one cut,
+  `\|` is a pipe in a cell, and a cell's spans (strong, code, links) are drawn as a paragraph's. The table has a 1 border at an 8
+  corner, its header on the surface fill in semibold, a 1 rule between rows and cells padded 10 by 6; its columns share the width,
+  96 at the narrowest, and a wider table scrolls sideways in its own box. Before, Android drew the rows as paragraphs of pipes.
+- Android draws `.id(…)` on a view held as a value (a `View` prop, or one a closure gives back and `if let` unwraps:
+  `if let drawn = listRow(item) { drawn.id(item.messageId) }`) as Compose's `key(v) { … }` around it, as a node's `.id`. The
+  Compose backend reported it as uncovered (`bloom check --platform android` failed) and apps wrapped the value in a stack to key
+  it (Inbox#390). The golden `view_value_id` holds the case to kotlinc.
+- A label an enum case does not declare (`.ok(out: out)` of `case ok(fields: …)`) is B0207, naming the case's labels. It passed
+  `bloom check`, and the value was stored under the wrong label on the web and missing from the case in Kotlin.
+- Kotlin: a function that gives back a theme colour (`func fill(_ t: Tone) -> Color { .error }`) is
+  `@Composable @ReadOnlyComposable`, as the theme's colour getters are: a view's body calls it, where kotlinc refused the call of a
+  composable getter from a plain function.
+- Kotlin: a parameter that gives back a view or none (`row: (Item) -> View?`) is a composable lambda giving back the lambda that draws
+  the view (or `null`), and a closure passed for it that draws a view hands that lambda back: its closure may call the view's own
+  functions, which compose; kotlinc refused them from a plain lambda.
+- Web: a `Set` or dictionary field defaulted to an empty `[]` or `[:]` is the declaring file's own default where another module builds
+  the struct, not a bare array or object literal (`hidden.has is not a function` on a `Set<String> = []` field).
+- The web compiles a list row's `.checkable(_:)` and `.selectionLabel(_:)`: the DOM runtime drew them (#2205) but the DOM emitter
+  did not lower them, so an app that wrote them failed `bloom check --platform web` with B0960 ("the DOM renderer does not draw
+  `.selectionLabel` yet"). A test now holds every modifier the runtime declares its own to one the emitter lowers.
+- `ErrorBoundary` on Android catches what its content's effects throw (`.onAppear`, `effect { }`, `.onChange`), as the DOM's boundary
+  takes an effect's, and draws its fallback in the content's place: `.fallback { context in … }` (`context.error`, `context.retry()`,
+  `context.retryCount`) or, with none, the DOM's centred title, message and solid retry button, worded by `.title`, `.message` and
+  `.retryLabel` (which `bloom check --platform android` refused before); `.onError` is told once per failure, and a retry draws the
+  content anew. Its content is a column, as on the DOM (several children were drawn on top of each other). Before, Android drew the
+  content and never the fallback, and an effect's throw was logged (`.onAppear`) or ended the app (`.onChange`). Compose cannot catch a
+  throw while it composes: that one still ends the app. A `.task`'s throw is the task's, on the DOM as on Android.
+- `ErrorBoundary` builds for iOS: a SwiftUI view cannot fail while it draws (Swift's errors are values), so the boundary draws its
+  content, takes its modifiers, and a new `.resetKey` draws it anew. Before, the Swift backend refused it, and a screen with one (a
+  feed's rows) did not build for iOS.
+- `#expect(a == b)` in `bloom test` holds `none` as the language does: a struct built without a defaulted optional field now equals
+  one built with `none` there, and a decoded `null` equals `none` (the test runtime's deep equal told an absent key, `undefined` and
+  `null` apart). A failure still shows both values.
+- A `JSONValue?` held in a local or a parameter, tested against `none` and then read with `?.` (`input != none && input?.object == none`), reads the standard
+  library's property, `none` with the value, as `input.object` and `body["input"]?.object` do. The web emitted the TS field
+  `.object`, always `undefined`; the Android emission is unchanged.
+- Kotlin: a view whose first `.corner` names a side (`.corner(.sm, .leading).corner(.none, .trailing)`) compiles; its corners
+  started as `CornerRadii(0.dp)`, and an app's file has no `dp` import.
+- Android (Kotlin): a `var` that starts as an `if let` binding in a condition list (`if let v = x, !v.isEmpty { var name = v }`)
+  or in an `if let` used as a value takes the binding's type, as one in an `if let` alone already did; Kotlin read the binding's
+  declared nullable type and refused it, while `bloom check` passed (Inbox's search folder chip).
+- Android: a dictionary write keyed by `??` (`ready[conversation ?? ""] = []`) keeps the key whole, `ready + ((conversation ?: "")
+  to …)`: Kotlin's `to` binds tighter than `?:`, and kotlinc refused `conversation ?: ("" to …)`.
+- Android: a closure's shorthand parameter called (`starLabel.map { $0(star) } ?? …`) is the lambda's `it`, never `$0`, which
+  kotlinc refused.
+- The Kotlin backend compiles Orbit's Android app (OxyHQ/Peable#370), whose Kotlin failed with 536 errors:
+  - a view's task scope is `bloomScope` (`val bloomScope = rememberBloomScope()`), so a view property named `scope` stays the
+    property in a task, an awaiting handler and a press (302 errors);
+  - an enum name two modules declare with different cases (oxy's and Orbit's `LinkFormResult`) is the one the file's checker
+    resolved, in patterns and constructions, not whichever module was read last;
+  - a name one imported module declares `public` and another imported module keeps to itself is imported by its name, so the
+    two star imports are not ambiguous to kotlinc;
+  - an `inout` of an alias of a dictionary or array holds the mutable collection, as the `var` passed to it;
+  - a corner whose radius is a call with commas (`.corner(cornerOf(min(radius, 18.0)))`) is drawn whole;
+  - a text's font chosen by a condition (`.font(mono ? "mono" : "body-2")`) is each branch's whole style;
+  - the BigInt module's externs read Kotlin's `Regex`, not the language's, when an app loads both.
+- Android: the Kotlin the backend writes around an app's code (a `guard`'s else, an `if let` or a `switch` as a value, an
+  `inout` argument, a route table) calls Kotlin's own `kotlin.run { … }` and `kotlin.error(…)`, so an app's function named `run`
+  (Allo's `run(_ action:)`, a member that takes one closure) or `error` is never called in its place, and no app renames a
+  function for Android. A golden (`scope_function_names`) holds members and top-level functions named `run`, `apply`, `also`,
+  `with` and `takeIf` to kotlinc; `let` is a Bloom keyword, so no app names one.
+- Android (Kotlin): a view passed to `ScrollArea` or `ScrollView` in place of a trailing builder (`ScrollArea(HStack { … })`) is
+  its content, as a builder's; it filled the runtime's first parameter (`ScrollArea`'s `axis`) and the Kotlin did not compile. A
+  `var` that starts as an `if let`'s binding (`if let v = mailbox { var name = v … }`) takes the binding's type; Kotlin inferred the
+  nullable one and refused it. `bloom check` passed both (Inbox's search and Subscriptions).
+- Android: a view or struct name two modules declare (an app's `AccountSettings` beside OxyServices' own) is called, in each
+  file, with the declaration that file sees: its own module's, else the one module it imports that declares it. A library's
+  call with a trailing closure no longer has it land, unnamed, in another parameter of the app's view of that name, which Kotlin
+  refused (`Function0<Unit>` where `AccountArchiveOptions` was expected).
+- Android: `Text(…).strikethrough()` draws a line through the text (with `.underline()` too when both are written). Compose's `Text`
+  took no `strikethrough`, so `bloom check --platform android` reported it undrawn and an earlier price struck through beside a price
+  did not build.
+- `navigate("/posts/[id]", id: post.id, replace: true)` works on Android and iOS: a press that goes to the place, its `[name]`
+  segments filled from the labelled arguments and the rest the query (the runtimes' `routeHref` and `navigateAddress`, ported from
+  the DOM's). It passed `bloom check --platform android` and kotlinc stopped at "Unresolved reference 'navigate'".
+- A builtin a native backend does not lower is reported by `bloom check --platform android|ios` instead of reaching kotlinc or swiftc:
+  `all(…)`, `race(…)` and `catching { … }` on Android, `all(…)`, `race(…)` and `fail(e)` on iOS (each report names what does the same
+  work and is drawn). A test reads every way the checker resolves a call from its enum and fails until a new one is classified for
+  both backends.
+- Sidebar rows and rail indicators keep the whole notification count visible on
+  rounded buttons. Native stacks with `.corner(…).clipped(false)` keep their
+  rounded fill without masking their contents.
+- A standard library file reads a member of its own type whatever another library file's type names its members
+  (`part.field` beside Time.bloom's internal `DateFormat.field`): the library's files are one module, whose `internal` names
+  are exported for one another, as their offers already said. The sibling's member was offered by its name and refused as
+  B0603 (`"./Time.bloom" has no pub item DateFormat$field`).
+- The Swift backend writes a `toast(…)`'s options (and `toast.error(…)`'s…) in the order BloomUI's `toast` declares them, as Bloom takes
+  them in any: `toast.error(m, action:, onAction:, id:)` no longer fails to compile on iOS.
+- The web Worker answers a file the build does not have (its last segment has a dot: `/apple-touch-icon.png`, `/sw.js`) with a plain
+  404 that nothing keeps when an image, a script or a fetch asks for it and no route of the app answers the address, as `bloom dev web`
+  does: a script tag never gets the app's page, and a one-page app never answers it with a 200. A navigation to it still gets the app's
+  not-found page with its 404, a route's dotted address (`/@ana@mastodon.social`) stays a page, and with a document origin the origin
+  says what the address is.
+
 ## 2.7.0
 
 ### Compatibility
