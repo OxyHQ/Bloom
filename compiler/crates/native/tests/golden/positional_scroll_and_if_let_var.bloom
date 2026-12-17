@@ -1,0 +1,34 @@
+// A view passed to `ScrollArea` or `ScrollView` in place of a trailing builder is its content, as a builder's (the runtime's `content`,
+// never its first parameter: `ScrollArea`'s `axis`). And a `var` that starts as an `if let`'s binding takes the binding's checked type:
+// Kotlin's `val v = …` before `if (v != null)` is nullable and only smart-cast, so a bare `var name = v` would be `String?`.
+
+struct Folder: Equatable {
+  let id: String
+  let name: String
+}
+
+func folderLabel(_ wanted: String?, _ folders: [Folder]) -> [String] {
+  var out: [String] = []
+  if let v = wanted {
+    var name = v
+    for folder in folders where folder.id == v { name = folder.name }
+    out.append(name)
+  }
+  return out
+}
+
+struct Strip: View {
+  let words: [String]
+
+  var body: some View {
+    VStack {
+      ScrollArea(
+        HStack(alignment: .center, spacing: .sm) {
+          for word in words { Text(word).id(word) }
+        },
+      )
+      .axis(.horizontal)
+      ScrollView(VStack { Text("Rows") })
+    }
+  }
+}
