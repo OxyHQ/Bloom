@@ -56,7 +56,7 @@ export function soundPlay(
 ): SoundHandle {
   const kind: SoundUse = use === 'ringtone' || use === 'callTone' ? use : 'effect';
   const handle: SoundHandle = { use: kind, element: null, ended: false, onEnded };
-  const Audio = (globalThis as { Audio?: typeof HTMLAudioElement }).Audio;
+  const Audio = (globalThis as { Audio?: new (src?: string) => HTMLAudioElement }).Audio;
   const url = soundURL(source);
   if (!Audio || !url) {
     queueMicrotask(() => finish(handle));
