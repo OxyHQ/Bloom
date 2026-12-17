@@ -814,6 +814,8 @@ fn an_app_that_draws_a_map_links_maplibre_and_its_externs_only_then() {
     let other = project("no-map", PLAIN, &[]);
     assert!(!other.gradle.contains("maplibre"), "{}", other.gradle);
     assert!(!other.files.iter().any(|f| f.ends_with("std/MapExterns.kt")), "{:?}", other.files);
+}
+
 #[test]
 fn an_app_that_plays_sounds_links_the_media_player_only_then() {
     let p = project("sound", SOUND, &["Sound"]);
