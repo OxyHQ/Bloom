@@ -12376,7 +12376,10 @@ impl<'a> Emitter<'a> {
                 // in any overload (`AccordionTrigger(label: String)` once) is reported, not written as a call kotlinc refuses.
                 (_, None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     if crate::android::runtime_takes_view(node) == Some(false) {
-                        self.unsupported(a.value.span, format!("a view as `{node}`'s argument (the runtime's `{node}` takes none)"));
+                        self.unsupported(
+                            a.value.span,
+                            format!("a view as `{node}`'s argument (the runtime's `{node}` takes none)"),
+                        );
                         continue;
                     }
                     self.view_arg(&a.value, indent)
@@ -15774,8 +15777,12 @@ impl<'a> Emitter<'a> {
                     return self.unsupported(a.value.span, "an unlabelled argument to `String(localized:)`");
                 };
                 let value = self.expr(&a.value);
-                // `count` is a `Double?` (an `Int` widens to it).
+                // `count` is a `Double?` (an `Int` widens to it). A conditional of `Int`s (`isFailed ? failed.count : pending.count`)
+                // is typed by the parameter, `Double?`, but its branches are `Long`s to kotlinc: it widens as an `Int` does.
+                let int_branches = matches!(&a.value.kind, ExprKind::Ternary(_, then, otherwise)
+                    if [then, otherwise].iter().all(|b| matches!(self.ty_of(b), Some(Ty::Int))));
                 let value = match (label.as_str(), self.ty_of(&a.value)) {
+                    ("count", _) if int_branches => format!("({value}).toDouble()"),
                     ("count", Some(Ty::Int)) => format!("({value}).toDouble()"),
                     ("count", Some(Ty::Option(inner))) if matches!(inner.as_ref(), Ty::Int) => {
                         format!("({value})?.toDouble()")

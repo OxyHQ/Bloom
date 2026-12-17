@@ -2710,3 +2710,19 @@ dependencies {{
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod view_argument_tests {
+    use super::runtime_takes_view;
+
+    /// A node whose every overload takes text is known to take no view; one with a composable content takes one; a name the runtime
+    /// does not declare is unknown (nothing to report on).
+    #[test]
+    fn the_runtime_says_which_nodes_take_a_view() {
+        assert_eq!(runtime_takes_view("CardTitle"), Some(false));
+        assert_eq!(runtime_takes_view("Kbd"), Some(false));
+        assert_eq!(runtime_takes_view("Button"), Some(true));
+        assert_eq!(runtime_takes_view("Badge"), Some(true));
+        assert_eq!(runtime_takes_view("NoSuchNodeAnywhere"), None);
+    }
+}
