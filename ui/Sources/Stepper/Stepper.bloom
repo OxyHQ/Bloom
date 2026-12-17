@@ -140,7 +140,7 @@ public struct Stepper: View {
     let canDecrement = !disabled && value > minValue
     let canIncrement = !disabled && belowMax()
     let removes = onRemove != none && !disabled && value <= minValue
-    let shown = valueFormat.map { $0(value) } ?? "\(value)"
+    let shown = valueFormat?(value) ?? "\(value)"
     return HStack(
       alignment: .center,
       spacing: style == .outline ? .none : (size == .sm ? .sm : .md),
