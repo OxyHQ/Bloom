@@ -42,6 +42,10 @@ The owner paused iOS app work. This is where it stands and what comes next; the 
    a ⋯ menu or a Follow in such a row runs the row's press instead of its own. The web and Android give the press to the innermost control (Bloom's
    `inner-press.ts`, Compose's own consumption). Make the tap and the hold leave a touch that lands on a control in the content to
    that control, and test it with a button inside such a row.
+7. **Maps** (`TODO(ios-map)`): `MapView` (`Map.bloom`, [maps](maps.mdx)) has no Swift yet: an app that draws one does not build for iOS.
+   It needs MapLibre Native for iOS (`MLNMapView` in a `UIViewRepresentable`), the camera's reports with their source (a gesture's
+   `regionDidChange` with `animated` and the gesture recognisers, the app's own moves marked), and the markers' anchors placed from
+   `convert(_:toPointTo:)` as the web and Android place them. Built and measured on a Mac with a device.
 
 ## How to build
 

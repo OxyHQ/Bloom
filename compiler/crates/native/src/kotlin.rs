@@ -907,6 +907,9 @@ const NODES: &[&str] = &[
     "Video",
     // A Lottie animation (`Lottie.kt`): Oxy's stickers.
     "Lottie",
+    // Bloom's map markers (`MapMarkers.kt`): a price pill and a cluster's count, `MapView`'s.
+    "MapPriceMarker",
+    "MapClusterMarker",
     "LinearGradient",
     "EdgeScrim",
     "SVGIcon",
@@ -1216,6 +1219,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Badge", "size") => "BadgeSize",
         ("Chip", "size") => "ChipSize",
         ("Badge", "style") => "BadgeStyle",
+        ("MapPriceMarker" | "MapClusterMarker", "style") => "MapMarkerState",
+        ("MapPriceMarker", "size") => "MapPriceMarkerSize",
         ("Chip", "style") => "ChipStyle",
         ("Segmented", "style") => "SegmentedStyle",
         ("Pager", "pageTransition") => "PageTransition",

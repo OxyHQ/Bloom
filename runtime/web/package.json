@@ -34,12 +34,14 @@
     "generate:dom": "bun scripts/dom/generate.ts",
     "generate:graphemes": "node scripts/generate-graphemes.mjs",
     "generate:emoji": "node scripts/generate-emoji.mjs",
-    "vendor:lottie": "bun scripts/vendor/lottie.ts"
+    "vendor:lottie": "bun scripts/vendor/lottie.ts",
+    "vendor:maplibre": "bun scripts/vendor/maplibre.ts"
   },
   "publishConfig": {
     "access": "public"
   },
   "devDependencies": {
-    "lottie-web": "5.13.0"
+    "lottie-web": "5.13.0",
+    "maplibre-gl": "6.21.0"
   }
 }

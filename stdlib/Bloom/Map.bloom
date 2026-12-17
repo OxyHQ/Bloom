@@ -1,0 +1,414 @@
+// Bloom (maps): a map of the world in the app's layout, drawn from any MapLibre style, with markers given as data.
+//
+//     MapView(
+//       style: scheme == .dark ? darkStyleURL : lightStyleURL,
+//       camera: .center(place, zoom: 16),
+//       markers: [MapMarker(id: "home", coordinate: place, label: "€950")],
+//       onPress: { coordinate in pick(coordinate) },
+//     )
+//
+//     @State private var map = MapController()
+//     MapView(style: styleURL, controller: map, markers: results, selectedId: picked, clustering: MapClustering(),
+//             onCameraChanged: { change in if change.isFinal && change.source == .user { pending = change.bounds } })
+//     Button("Search this area").onPress { map.fitBounds(searched) }
+//
+// The style is a MapLibre style document's URL: what the map looks like, its tiles and its labels, in light or dark as the caller
+// picks it (the map follows the theme only through the URL it is given). A new URL restyles the map where it is: the camera stays.
+//
+// The camera opens on `camera`, else on `initial`, else on the whole world, and then follows `camera` by value: when its value
+// changes (`==`, never the identity of what holds it) the map moves there, animated, and a value equal to the last one never moves
+// a map the person has panned. To frame the same place again after a pan (a "back to the searched area"), call the
+// controller's `fitBounds` from the press that asks for it. `onCameraChanged` reports the camera while it moves (`isFinal` false,
+// at most ten times a second) and once when it settles (`isFinal`), with where it is (centre, zoom, the box on screen) and who
+// moved it: `.user` for the person's own gesture, `.app` for the app's camera (`camera`, the controller, a cluster's zoom) and the
+// map's own (it opened there, its frame was resized). A "Search this area" arms on a settled `.user` move only. The camera the map
+// opens at is reported once, settled and `.app`, when the map has loaded.
+//
+// `onPress` gives the coordinate of a press on the map that no marker took (a tap-to-pick map). Markers are data (`MapMarker`: an
+// id, a coordinate, a short label): each is drawn by Bloom's `MapPriceMarker` (its label; a compact pill without one), `active`
+// when it is `selectedId` and `visited` once pressed on this map. With `clustering`, the markers within `radius` points of one
+// another at the map's zoom are drawn as one `MapClusterMarker` with their count, up to `maxZoom`; the selected marker is never
+// folded into a cluster, and a press on a cluster zooms in to its markers. `marker:` draws a marker or a cluster with the app's
+// own view instead (call the closure it is given from the view's press, so the marker is remembered as visited and a cluster
+// opens). The active marker is drawn above the others.
+//
+// `overlay` is a view over the map, at `overlayAlignment` (bottom trailing by default): the credit a style's data asks for, a
+// brand's mark. The map takes every press the overlay's own views do not.
+//
+// The map fills the frame it is given (`.frame(height:)`, or a stack's room) and has that size from its first frame: its surface is
+// drawn while the style loads, never a spinner. On the web the map is maplibre-gl 6, loaded as a chunk of its own the first time a
+// map is drawn (a page with no map never fetches it); on Android it is MapLibre Native, linked into an app that uses this module
+// only. iOS does not draw it yet (TODO(ios-map): MapLibre Native for iOS in BloomUI).
+
+extern module "./map-view" {
+  private func mapSession() -> MapSession
+  /// The map's surface, over `session`, with `layer` (the markers, each placed by `mapAnchor`) drawn on it. `onCamera` gets the
+  /// camera (latitude, longitude, zoom, west, south, east, north), whether the person moved it and whether it settled; `onPress`
+  /// the latitude and longitude of a press on the map that no marker took.
+  private func mapSurface(
+    _ session: MapSession,
+    _ onCamera: ([Double], Bool, Bool) -> Void,
+    _ onPress: (Double, Double) -> Void,
+    _ layer: View,
+  ) -> View
+  /// What the map opens on: its style's URL and its first camera (`cameraParts`; empty for the whole world).
+  private func mapOpen(_ session: MapSession, _ style: String, _ camera: [Double])
+  /// Draws the map with another style, where it is.
+  private func mapStyle(_ session: MapSession, _ style: String)
+  /// Moves the camera (`cameraParts`), animated or at once.
+  private func mapCamera(_ session: MapSession, _ camera: [Double], _ animated: Bool)
+  /// `content`, centred on the point at `latitude`, `longitude` of the session's map, and kept there as the map moves.
+  private func mapAnchor(_ session: MapSession, _ latitude: Double, _ longitude: Double, _ content: View) -> View
+}
+
+/// The runtime's map: its engine and its markers (maplibre-gl on the web, MapLibre Native on Android).
+public typealias MapSession = Foreign<"any">
+
+/// A point on the Earth, in WGS 84 degrees.
+public struct GeoCoordinate: Equatable {
+  public let latitude: Double
+  public let longitude: Double
+}
+
+/// A box on the Earth, in WGS 84 degrees: its west and east longitudes and its south and north latitudes.
+public struct GeoBounds: Equatable {
+  public let west: Double
+  public let south: Double
+  public let east: Double
+  public let north: Double
+
+  /// The box around `coordinates`; none when there are none.
+  public static func around(_ coordinates: [GeoCoordinate]) -> GeoBounds? {
+    guard let first = coordinates.first else { return none }
+    var west = first.longitude
+    var east = first.longitude
+    var south = first.latitude
+    var north = first.latitude
+    for c in coordinates {
+      west = min(west, c.longitude)
+      east = max(east, c.longitude)
+      south = min(south, c.latitude)
+      north = max(north, c.latitude)
+    }
+    return GeoBounds(west: west, south: south, east: east, north: north)
+  }
+}
+
+/// Where a map's camera is to be: a point at a zoom, or a box framed with `padding` points of room on each side (a box with no
+/// area is its centre, close in).
+public enum MapCamera: Equatable {
+  case center(GeoCoordinate, zoom: Double)
+  case bounds(GeoBounds, padding: Double)
+}
+
+/// Who moved a map's camera.
+public enum MapMoveSource: Equatable {
+  /// The person: a drag, a pinch, a scroll, a double tap, the keyboard.
+  case user
+  /// The app (`camera`, the controller, a cluster's zoom) or the map itself (it opened there, its frame changed size).
+  case app
+}
+
+/// Where a map's camera is, as `onCameraChanged` reports it.
+public struct MapCameraChange: Equatable {
+  /// The point at the middle of the map.
+  public let center: GeoCoordinate
+  /// The zoom (0 is the whole world in 512 points; each more is twice as close).
+  public let zoom: Double
+  /// The box on screen.
+  public let bounds: GeoBounds
+  /// Who moved it.
+  public let source: MapMoveSource
+  /// Whether the camera has settled (the end of a gesture or an animation); false while it moves.
+  public let isFinal: Bool
+}
+
+/// A point drawn on a map as a marker.
+public struct MapMarker: Equatable, Identifiable {
+  public let id: String
+  public let coordinate: GeoCoordinate
+  /// A short text in the marker: a price, a name. None: a compact marker.
+  public var label: String? = none
+}
+
+/// Markers drawn as one, as `MapView(clustering:)` groups them.
+public struct MapCluster: Equatable, Identifiable {
+  /// Stable while the cluster's first marker and the zoom are.
+  public let id: String
+  /// The middle of its markers.
+  public let coordinate: GeoCoordinate
+  /// How many markers it holds.
+  public let count: Int
+  /// The ids of its markers.
+  public let markerIds: [String]
+  /// The box around its markers.
+  public let bounds: GeoBounds
+}
+
+/// What a map draws a marker for: one marker or a cluster of them, and its state (`active` is the selected marker; `visited` a
+/// marker pressed before on this map).
+public enum MapMarkerItem: Equatable {
+  case point(MapMarker, state: MapMarkerState)
+  case cluster(MapCluster, state: MapMarkerState)
+}
+
+/// How a map groups its markers: those within `radius` points of one another are one cluster when there are at least
+/// `minPoints` of them, at every zoom up to `maxZoom` (closer in, every marker is drawn).
+public struct MapClustering: Equatable {
+  public var radius: Double = 50
+  public var maxZoom: Int = 14
+  public var minPoints: Int = 2
+}
+
+extension MapClustering {
+  /// What a map draws at the whole zoom `zoom`: each marker, or the cluster that holds it, in the order given, the selected
+  /// marker last (it is drawn above the others). A marker not yet in a cluster gathers the markers within `radius` points of it
+  /// (Web Mercator, 512 points across the world at zoom 0) that are not in one either; with at least `minPoints` they are one
+  /// cluster, at the middle of its markers. The selected marker never joins one; past `maxZoom` every marker is drawn.
+  public func items(_ markers: [MapMarker], zoom: Int, selectedId: String? = none, visited: [String] = []) -> [MapMarkerItem] {
+    mapSlots(markers, zoom: zoom, clustering: self, selectedId: selectedId, visited: visited).map { $0.item }
+  }
+}
+
+/// A map's camera, driven from the app's own presses: frame an area, move to a point. Hold it in a `@State`; give it to one
+/// `MapView(controller:)`. What follows the app's state is `MapView(camera:)` instead.
+@Observable
+public final class MapController {
+  /// The runtime's map.
+  public let session: MapSession
+
+  public init() {
+    self.session = mapSession()
+  }
+
+  /// Frames `bounds`, with `padding` points of room on each side, never closer than `maxZoom`.
+  public func fitBounds(_ bounds: GeoBounds, padding: Double = 0, maxZoom: Double? = none, animated: Bool = true) {
+    mapCamera(self.session, mapBoundsParts(bounds, padding: padding, maxZoom: maxZoom), animated)
+  }
+
+  /// Moves to `center`, at `zoom` (none: the zoom it is at).
+  public func move(to center: GeoCoordinate, zoom: Double? = none, animated: Bool = true) {
+    mapCamera(self.session, [0, center.latitude, center.longitude, zoom ?? -1], animated)
+  }
+
+  /// Zooms in by `levels` (out when negative) about the middle of the map: a map's + and − buttons.
+  public func zoom(by levels: Double, animated: Bool = true) {
+    mapCamera(self.session, [2, levels], animated)
+  }
+}
+
+/// A box as the runtime takes it: `[1, west, south, east, north, padding, maxZoom]` (a max zoom under 0 is none).
+func mapBoundsParts(_ bounds: GeoBounds, padding: Double, maxZoom: Double?) -> [Double] {
+  [1, bounds.west, bounds.south, bounds.east, bounds.north, padding, maxZoom ?? -1]
+}
+
+/// A camera as the runtime takes it: `[0, latitude, longitude, zoom]` or a box (`mapBoundsParts`); empty for none.
+func mapCameraParts(_ camera: MapCamera?) -> [Double] {
+  guard let camera else { return [] }
+  switch camera {
+  case .center(let at, let zoom):
+    return [0, at.latitude, at.longitude, zoom]
+  case .bounds(let box, let padding):
+    return mapBoundsParts(box, padding: padding, maxZoom: none)
+  }
+}
+
+/// One thing a map draws: a marker or a cluster, keyed.
+struct MapSlot: Equatable, Identifiable {
+  let id: String
+  let coordinate: GeoCoordinate
+  let item: MapMarkerItem
+}
+
+/// A coordinate as points on the world drawn `scale` points across: Web Mercator, as MapLibre's zoom is defined on 512-point
+/// tiles (the poles cut at 85.051129°).
+func mapProject(_ c: GeoCoordinate, scale: Double) -> [Double] {
+  let lat = max(-85.051129, min(85.051129, c.latitude)) * Double.pi / 180
+  let x = (c.longitude + 180) / 360 * scale
+  let y = (1 - log(tan(lat) + 1 / cos(lat)) / Double.pi) / 2 * scale
+  return [x, y]
+}
+
+/// A marker as a map draws it: `active` when it is the selected one, `visited` once pressed.
+func mapPointSlot(_ m: MapMarker, selectedId: String?, visited: [String]) -> MapSlot {
+  let state: MapMarkerState = m.id == selectedId ? .active : visited.contains(m.id) ? .visited : .default
+  return MapSlot(id: "point:\(m.id)", coordinate: m.coordinate, item: .point(m, state: state))
+}
+
+/// What a map draws at the whole zoom `zoom`: each marker, or the cluster that holds it, in the order given, the selected
+/// marker last (drawn above the others). A marker not yet in a cluster gathers the markers within `radius` points of it that are
+/// not in one either, in the order given; with at least `minPoints` they are one cluster. The selected marker never joins one.
+func mapSlots(
+  _ markers: [MapMarker],
+  zoom: Int,
+  clustering: MapClustering?,
+  selectedId: String?,
+  visited: [String],
+) -> [MapSlot] {
+  var slots: [MapSlot] = []
+  var raised: [MapSlot] = []
+  guard let clustering, zoom <= clustering.maxZoom else {
+    for m in markers {
+      let slot = mapPointSlot(m, selectedId: selectedId, visited: visited)
+      if m.id == selectedId { raised.append(slot) } else { slots.append(slot) }
+    }
+    return slots + raised
+  }
+  let radius = max(clustering.radius, 1)
+  let scale = 512 * pow(2, Double(zoom))
+  var at: [[Double]] = []
+  var cells: [String: [Int]] = [:]
+  for (i, m) in markers.enumerated() {
+    let p = mapProject(m.coordinate, scale: scale)
+    at.append(p)
+    let key = "\(Int(floor(p[0] / radius))):\(Int(floor(p[1] / radius)))"
+    cells[key] = (cells[key] ?? []) + [i]
+  }
+  var taken: [Bool] = markers.map { _ in false }
+  for (i, m) in markers.enumerated() {
+    if taken[i] { continue }
+    taken[i] = true
+    var members: [Int] = [i]
+    if m.id != selectedId {
+      let column = Int(floor(at[i][0] / radius))
+      let row = Int(floor(at[i][1] / radius))
+      for dx in -1...1 {
+        for dy in -1...1 {
+          for j in cells["\(column + dx):\(row + dy)"] ?? [] {
+            if taken[j] || markers[j].id == selectedId { continue }
+            let x = at[j][0] - at[i][0]
+            let y = at[j][1] - at[i][1]
+            if x * x + y * y <= radius * radius { members.append(j) }
+          }
+        }
+      }
+    }
+    if members.count < max(clustering.minPoints, 2) {
+      let slot = mapPointSlot(m, selectedId: selectedId, visited: visited)
+      if m.id == selectedId { raised.append(slot) } else { slots.append(slot) }
+      continue
+    }
+    var latitude = 0.0
+    var longitude = 0.0
+    var ids: [String] = []
+    var coordinates: [GeoCoordinate] = []
+    for j in members {
+      taken[j] = true
+      latitude += markers[j].coordinate.latitude
+      longitude += markers[j].coordinate.longitude
+      ids.append(markers[j].id)
+      coordinates.append(markers[j].coordinate)
+    }
+    let count = Double(members.count)
+    let middle = GeoCoordinate(latitude: latitude / count, longitude: longitude / count)
+    let box = GeoBounds.around(coordinates) ?? GeoBounds(west: middle.longitude, south: middle.latitude, east: middle.longitude, north: middle.latitude)
+    let cluster = MapCluster(id: "cluster:\(m.id)", coordinate: middle, count: members.count, markerIds: ids, bounds: box)
+    slots.append(MapSlot(id: cluster.id, coordinate: middle, item: .cluster(cluster, state: .default)))
+  }
+  return slots + raised
+}
+
+/// A map of the world, from a MapLibre style, with the app's markers on it.
+public struct MapView: View {
+  /// The style: a MapLibre style document's URL (the caller's light or dark one).
+  public let style: String
+  /// Where the map opens when `camera` is none: none is the whole world.
+  public var initial: MapCamera? = none
+  /// Where the camera is: it opens there, and moves there whenever the value changes.
+  public var camera: MapCamera? = none
+  /// The camera the app drives from its own presses (`fitBounds`, `move`).
+  public var controller: MapController? = none
+  /// The markers.
+  public var markers: [MapMarker] = []
+  /// The marker drawn active (and never folded into a cluster).
+  public var selectedId: String? = none
+  /// Group nearby markers into clusters; none draws every marker.
+  public var clustering: MapClustering? = none
+  /// The app's own view for a marker or a cluster, given what it draws and the press to call from its own press.
+  public var marker: ((MapMarkerItem, () -> Void) -> View)? = none
+  /// A view over the map (a credit, a brand's mark), at `overlayAlignment`.
+  public var overlay: View? = none
+  public var overlayAlignment: OverlayAlignment = .bottomTrailing
+  /// The camera while it moves and when it settles.
+  public var onCameraChanged: ((MapCameraChange) -> Void)? = none
+  /// A press on the map that no marker took, at its coordinate.
+  public var onPress: ((GeoCoordinate) -> Void)? = none
+  /// A marker was pressed (it is remembered as visited).
+  public var onMarkerPress: ((MapMarker) -> Void)? = none
+  /// A cluster was pressed (the map zooms in to its markers).
+  public var onClusterPress: ((MapCluster) -> Void)? = none
+
+  @State private var own = MapController()
+  /// The whole zoom the map is at; none until the map has a camera (no marker is drawn before).
+  @State private var zoomLevel: Int? = none
+  @State private var visited: [String] = []
+
+  public var body: some View {
+    // The overlay is the stack's other child, never an argument of the surface: a new overlay is drawn again on its own, and the map
+    // under it stays.
+    ZStack {
+      mapSurface(
+        session(),
+        { reading, user, settled in reported(reading, user: user, settled: settled) },
+        { latitude, longitude in onPress?(GeoCoordinate(latitude: latitude, longitude: longitude)) },
+        Group {
+          for slot in slots() {
+            // A row is a node keyed by its slot: the anchor in it is built again when the slot changes.
+            Group { mapAnchor(session(), slot.coordinate.latitude, slot.coordinate.longitude, drawn(slot.item)) }.id(slot.id)
+          }
+        },
+      )
+      if let overlay { overlay }
+    }
+    .alignment(overlayAlignment)
+    .task { mapOpen(session(), style, mapCameraParts(camera ?? initial)) }
+    .onChange(of: style) { _, now in mapStyle(session(), now) }
+    .onChange(of: camera) { _, now in
+      if let now { mapCamera(session(), mapCameraParts(now), true) }
+    }
+  }
+
+  func session() -> MapSession { controller?.session ?? own.session }
+
+  func slots() -> [MapSlot] {
+    guard let zoomLevel else { return [] }
+    return mapSlots(markers, zoom: zoomLevel, clustering: clustering, selectedId: selectedId, visited: visited)
+  }
+
+  func reported(_ reading: [Double], user: Bool, settled: Bool) {
+    if reading.count < 7 { return }
+    let level = Int(floor(reading[2]))
+    if zoomLevel != level { zoomLevel = level }
+    onCameraChanged?(
+      MapCameraChange(
+        center: GeoCoordinate(latitude: reading[0], longitude: reading[1]),
+        zoom: reading[2],
+        bounds: GeoBounds(west: reading[3], south: reading[4], east: reading[5], north: reading[6]),
+        source: user ? .user : .app,
+        isFinal: settled,
+      ),
+    )
+  }
+
+  func pressed(_ item: MapMarkerItem) {
+    switch item {
+    case .point(let m, _):
+      if !visited.contains(m.id) { visited = visited + [m.id] }
+      onMarkerPress?(m)
+    case .cluster(let c, _):
+      let deeper = Double((clustering?.maxZoom ?? 14) + 1)
+      mapCamera(session(), mapBoundsParts(c.bounds, padding: 48, maxZoom: deeper), true)
+      onClusterPress?(c)
+    }
+  }
+
+  func drawn(_ item: MapMarkerItem) -> View {
+    if let marker { return marker(item, { pressed(item) }) }
+    switch item {
+    case .point(let m, let state):
+      return MapPriceMarker(m.label ?? "").style(state).size(m.label == none ? .compact : .default).onPress { pressed(item) }
+    case .cluster(let c, let state):
+      return MapClusterMarker(c.count).style(state).onPress { pressed(item) }
+    }
+  }
+}

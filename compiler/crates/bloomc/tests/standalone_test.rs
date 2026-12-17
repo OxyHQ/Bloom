@@ -204,6 +204,28 @@ fn the_commerce_pieces_of_the_standard_library_run_in_bloom_test() {
     fs::remove_dir_all(&root).unwrap();
 }
 
+/// The standard library's map clustering runs in `bloom test`: `MapClustering.items` groups the markers within its radius at a zoom,
+/// keeps the selected marker apart and last, draws every marker past `maxZoom`, and `GeoBounds.around` boxes coordinates.
+#[test]
+fn the_map_clustering_of_the_standard_library_runs_in_bloom_test() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-map-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/map-package");
+    for file in ["Package.bloom", "Sources/Places/Places.bloom", "Tests/PlacesTests/PlacesTests.bloom"] {
+        let to = root.join(file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(fixture.join(file), &to).unwrap();
+    }
+    let tested = bloom(&root, &["test"]);
+    let report = log(&tested);
+    assert!(tested.status.success() && report.contains(" 0 fail"), "{report}");
+    fs::remove_dir_all(&root).unwrap();
+}
+
 /// The standard library's `HTML` runs in `bloom test`: markup read as a browser reads it for display, and made safe to draw (scripts,
 /// handlers and active elements gone, links only http(s), mailto and tel, every remote picture through the proxy, stylesheets that could
 /// run or load something unrouted dropped), held to XSS and tracking vectors.

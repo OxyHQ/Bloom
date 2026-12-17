@@ -99,6 +99,17 @@ export {
   type LiveAudioSession,
   setLiveKitLoader,
 } from './live-audio';
+// Map.bloom's `MapView` (`stdlib/Bloom/map-view.ts` hands its externs here): maplibre-gl, loaded when a map is drawn.
+export {
+  mapAnchor,
+  mapCamera,
+  mapOpen,
+  type MapSession,
+  mapSession,
+  mapStyle,
+  mapSurface,
+  setMapLoader,
+} from './map';
 // AudioStream.bloom's microphone and speaker as live PCM16 streams (`stdlib/Bloom/audio-stream.ts` hands its externs here).
 export {
   AUDIO_STREAM_WORKLET,
@@ -125,6 +136,8 @@ export { FollowButton, type FollowButtonOptions } from './follow-button';
 export { SVGIcon } from './svg-icon';
 export { Video } from './video';
 export { Lottie } from './lottie';
+// Bloom's map markers: a price pill and a cluster's count (`map-markers.ts`), what `MapView` draws for its markers.
+export { MapClusterMarker, MapPriceMarker } from './map-markers';
 export {
   DeckAdd,
   DeckHandle,

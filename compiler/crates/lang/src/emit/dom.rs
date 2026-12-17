@@ -139,6 +139,9 @@ pub(crate) const NODES: &[&str] = &[
     "Video",
     // A Lottie animation (`lottie.ts`): Oxy's stickers.
     "Lottie",
+    // Bloom's map markers (`map-markers.ts`): a price pill and a cluster's count, `MapView`'s.
+    "MapPriceMarker",
+    "MapClusterMarker",
     // BloomUI's `Deck` (`deck.ts`): its row, panel, divider and grip.
     "DeckRow",
     "DeckPanel",
