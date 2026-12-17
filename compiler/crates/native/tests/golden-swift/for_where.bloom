@@ -1,0 +1,22 @@
+public struct Entry {
+  let id: String
+  let name: String
+  let shown: Bool
+}
+
+/// `for x in xs where …`: an element the condition rejects is skipped (Swift's own `where`). The iOS backend dropped the condition and
+/// ran every element (HTML.bloom's `attribute(_:)` answered the first attribute's value whatever its name).
+public func firstValue(_ entries: [Entry], named name: String) -> String? {
+  for entry in entries where entry.name == name {
+    return entry.id
+  }
+  return none
+}
+
+public func shownCount(_ entries: [Entry]) -> Int {
+  var count = 0
+  for (index, entry) in entries.enumerated() where entry.shown && index > 0 {
+    count += 1
+  }
+  return count
+}

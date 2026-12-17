@@ -135,9 +135,12 @@ impl Emitter<'_> {
                     }
                     None => self.expr(&f.iter),
                 };
+                // `for x in xs where x > 0`: Swift's own `where`, an element it rejects skipped (it was dropped, and every element ran).
+                let filter =
+                    f.filter.as_ref().map(|cond| format!(" where {}", self.expr(cond))).unwrap_or_default();
                 let body = self.block(&f.body.stmts, indent + 1, Mode::Unit);
                 let label = f.label.as_ref().map(|l| format!("{}: ", kw(&l.name))).unwrap_or_default();
-                format!("{p}{label}for {pat} in {iter} {{\n{body}{p}}}\n")
+                format!("{p}{label}for {pat} in {iter}{filter} {{\n{body}{p}}}\n")
             }
             StmtKind::Guard(g) => {
                 let cond = self.cond(&g.cond);
