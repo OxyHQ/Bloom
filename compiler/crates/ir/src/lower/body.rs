@@ -3952,7 +3952,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             | Some(CallRes::View { .. })
             | Some(CallRes::Task)
             | Some(CallRes::OnChange(_)) => self.ui(fx, e),
-            Some(CallRes::Binding) => {
+            Some(CallRes::Binding { .. }) => {
                 let mut args = Vec::new();
                 let mut labels = Vec::new();
                 for a in &call.args {
@@ -4276,7 +4276,7 @@ fn call_res_name(c: &CallRes) -> &'static str {
         CallRes::Partial(_) => "`Partial`",
         CallRes::Keyed { .. } => "a key path's `with`",
         CallRes::Component => "a TypeScript component",
-        CallRes::Binding => "`Binding`",
+        CallRes::Binding { .. } => "`Binding`",
         CallRes::Witness { .. } => "a protocol requirement through its witness",
         _ => "this kind",
     }

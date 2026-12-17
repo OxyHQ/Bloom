@@ -188,6 +188,13 @@ class Binding<T>(val get: () -> T, val set: (T) -> Unit) {
 }
 
 /**
+ * `Binding(get: v, set: f)` whose getter may be `none` (an optional selection: nothing chosen yet, `String?`) and whose setter takes
+ * a chosen value (`(String) -> Unit`), as Bloom's checker types it: a `Binding<T?>` (what a `Picker` over a `String?` reads) that
+ * hands [set] a value and never `null`.
+ */
+fun <T : Any> optionalBinding(get: () -> T?, set: (T) -> Unit): Binding<T?> = Binding(get) { value -> if (value != null) set(value) }
+
+/**
  * An actor's serial executor: its jobs one at a time, re-entrant at a suspension (Swift's), on
  * `Dispatchers.Default`. A call to an idle actor starts it through the caller's dispatcher, after
  * the caller's turn ends, as the TypeScript runtime's `actorQueue` starts after the current job

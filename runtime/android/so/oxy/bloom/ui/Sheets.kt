@@ -692,6 +692,8 @@ fun BloomDialog(
   presented: Binding<Boolean>,
   label: String? = null,
   title: String? = null,
+  /** `.message(text)`: the muted line under the title, before the content (none, or empty: no line). */
+  message: String? = null,
   illustration: (@Composable () -> Unit)? = null,
   dismissOnBackdrop: Boolean = true,
   scrollable: Boolean = false,
@@ -711,7 +713,7 @@ fun BloomDialog(
   val actions = remember { DialogActions() }
   val gone: () -> Unit = { actions.gone(onDismissed) }
   val body: @Composable () -> Unit = {
-    DialogBody(illustration, title, buttons, content) { button -> actions.press(button.shouldCloseOnPress, button.onPress) { presented.set(false) } }
+    DialogBody(illustration, title, message, buttons, content) { button -> actions.press(button.shouldCloseOnPress, button.onPress) { presented.set(false) } }
   }
   if (presentsAsPanel(chosen, width)) {
     PlacedDialogPanel(
@@ -758,6 +760,7 @@ internal fun Modifier.animateDialogSize(): Modifier =
 private fun DialogBody(
   illustration: (@Composable () -> Unit)?,
   title: String?,
+  message: String?,
   buttons: List<DialogButton>,
   content: @Composable () -> Unit,
   onAction: (DialogButton) -> Unit,
@@ -765,8 +768,14 @@ private fun DialogBody(
   if (illustration != null) {
     Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = Alignment.Center) { illustration() }
   }
+  // The title is 16 above the content, 4 above a message; the message (16 on 22, the muted ink) is 16 above the content (`dialog.css`'s
+  // `bl-dialog-title-over-message` and `bl-dialog-message`, SwiftUI's `BloomDialog`).
+  val said = message?.takeIf { it.isNotEmpty() }
   if (title != null) {
-    Text(title, font = fontOfSize(22.0), leading = leadingOf(30.0), weight = Weight.semibold, modifier = Modifier.padding(bottom = 16.dp))
+    Text(title, font = fontOfSize(22.0), leading = leadingOf(30.0), weight = Weight.semibold, modifier = Modifier.padding(bottom = if (said != null) 4.dp else 16.dp))
+  }
+  if (said != null) {
+    Text(said, font = fontOfSize(16.0), leading = leadingOf(22.0), foreground = Colors.muted, modifier = Modifier.padding(bottom = 16.dp))
   }
   content()
   if (buttons.isNotEmpty()) {

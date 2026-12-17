@@ -7637,11 +7637,11 @@ impl<'a> Emitter<'a> {
                 }
                 out
             }
-            CallRes::Binding if self.in_dom_view() => {
+            CallRes::Binding { .. } if self.in_dom_view() => {
                 let values: Vec<Frag> = call.args.iter().map(|a| self.dom_placed(&a.value)).collect();
                 Frag::join(values, ", ").wrap("[", "] as const")
             }
-            CallRes::Binding => {
+            CallRes::Binding { .. } => {
                 let values = self.args(call);
                 Frag::join(values, ", ").wrap("[", "] as const")
             }
