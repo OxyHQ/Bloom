@@ -11,6 +11,18 @@ Button("Upload") { toast.loading("Uploading…", id: "upload") }
 Button("Done") { toast.success("Uploaded", id: "upload") }          // replaces the loading toast in place
 Button("Remove") { toast("Removed", action: "Undo", onAction: { undo() }) }
 Button("Clear") { toast.dismiss() }                                   // toast.dismiss("upload") takes one
+
+// A question that waits for its answer: two buttons, no timer.
+toast(
+  String(localized: "models.localInvite.title"),
+  description: String(localized: "models.localInvite.body"),
+  action: String(localized: "models.localInvite.accept"),        // "Buscarlos": filled, in the accent
+  onAction: { consent = .granted },
+  secondaryAction: String(localized: "models.localInvite.decline"),   // "Ahora no": quieter, before it
+  onSecondaryAction: { consent = .declined },
+  id: "local-models-invite",
+  persistent: true,
+)
 ```
 
 | Option | Meaning | Default |
@@ -21,7 +33,11 @@ Button("Clear") { toast.dismiss() }                                   // toast.d
 | `id:` | a toast with the id of one on screen replaces it (same place, its time starts again) | a counter |
 | `dismissible:` | `false`: no close button, swipe or Escape (the duration and `toast.dismiss` still take it) | `true` |
 | `action:` and `onAction:` | a button on the toast; it runs `onAction` and the toast goes | none |
+| `secondaryAction:` and `onSecondaryAction:` | a second, quieter answer before the first (the old kit's `cancel`: "Not now" beside "Look for them"); it runs and the toast goes. With it the two are a row of their own: the second subtle and neutral, the first solid in the accent, both compact, 8 apart; after the title, or under the description (10 below it) when there is one | none |
+| `persistent:` | `true`: no timer, whatever `duration` says; the toast stays until one of its buttons, its dismissal or `toast.dismiss` takes it away (a question waits for its answer, as the old kit's `duration: Infinity`) | `false` |
 | `toast.dismiss(id)` / `toast.dismiss()` | take one, or every, toast away | |
+
+`secondaryAction:`, `onSecondaryAction:` and `persistent:` (2026-12-17, Gemies' local models invitation, `use-local-models-invite.ts` on Gemies `main`) are the same on the web, Android (`ui/Toast.kt`) and iOS (`Nodes/Toast.swift`, whose backend writes a toast's options in the order Swift declares them); a toast with only `action:` is drawn as before.
 
 `action:`, `onAction:` and `toast.dismiss` are new in this change on both platforms (Kotlin: `BloomToast.action`, `toast.dismiss`; React: Bloom's own `toast` already had `dismiss`). A `.bloom` file written once builds for Android and the DOM (`crates/native/tests/golden/toast_actions.bloom` is the Kotlin golden, `crates/lang/tests/dom_toast.rs` holds the same calls on the DOM).
 
@@ -77,7 +93,8 @@ lines()
 
 ## Tests
 
-- `runtime/web/src/__tests__/toast.test.ts` (jsdom): region, roles, replacement, timers and pause, stack order, dismissal, the action, the stylesheet as a golden.
+- `runtime/web/src/__tests__/toast.test.ts` (jsdom): region, roles, replacement, timers and pause, stack order, dismissal, the action, two answers and their order and look, a persistent toast, the stylesheet as a golden.
+- `runtime/ios/Tests/BloomUITests/ToastTests.swift`: a persistent toast's duration, two answers on the entry, the callable's options. `crates/native/tests/golden/toast_answers.kt` and `golden-swift/toast_answers.swift`: the same calls on Kotlin and SwiftUI (the options in Swift's order).
 - `runtime/web/src/__tests__/toast-host.test.ts` (jsdom): the host in front drawn last draws, in its bar or at its foot, the one under it again once it goes, none behind a modal or out of front, one region.
 - `crates/native/tests/toast_host.rs`: `.toastHost()` is `BloomToastHost` around the screen's chrome on Kotlin and `.bloomHostsToasts()` on SwiftUI; `crates/native/scripts/toast-placement-conformance.sh` holds Android's placement to the old kit's geometry.
 - `crates/bloomc/scripts/toast-chrome.mjs` (Chrome, not part of `cargo test`): the real stack heights, the 8px steps, the place above the composer, over a modal, Escape, reduced motion, dark, and that a page with no `toast` carries none of it.

@@ -1955,6 +1955,8 @@ html:not(.bl-bounded,#root.bl-bounded) .bl-suggestion-deck[data-has-items]:not(.
 .bl-toast-title{font-weight:500;color:var(--foreground)}
 .bl-toast-description{font-weight:400;color:var(--muted-foreground)}
 .bl-toast-action,.bl-toast-close{flex:none}
+.bl-toast-actions{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.bl-toast-body>.bl-toast-actions{padding-top:6px}
 @keyframes bl-toast-in{from{opacity:0;translate:0 50px}}
 @keyframes bl-toast-out{to{opacity:0;translate:0 50px}}
 @media(prefers-reduced-motion:reduce){.bl-toast,.bl-toast[data-leaving]{animation:none;transition:none}.bl-toast[data-leaving]{opacity:0}}

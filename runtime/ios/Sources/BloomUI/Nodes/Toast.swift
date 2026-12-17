@@ -27,13 +27,20 @@ public struct BloomToast: Sendable {
   public var id: (any Hashable & Sendable)?
   /// `false`: no swipe takes it away.
   public var dismissible: Bool?
+  /// `true`: no timer; it stays until one of its buttons, a swipe or `toast.dismiss` takes it away (`duration` is not read).
+  public var persistent: Bool?
   /// A button on the toast: its label, and what it does (the toast goes after it).
   public var action: String?
   public var onAction: (@MainActor @Sendable () -> Void)?
+  /// A second button, before the first and quieter (a question's "Not now"): its label, and what it does (the toast goes after it). With
+  /// it the two are a row of their own, the first one filled in the accent.
+  public var secondaryAction: String?
+  public var onSecondaryAction: (@MainActor @Sendable () -> Void)?
 
   public init(
     type: String?, title: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
-    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+    dismissible: Bool? = nil, persistent: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil,
+    secondaryAction: String? = nil, onSecondaryAction: (@MainActor @Sendable () -> Void)? = nil
   ) {
     self.type = type
     self.title = title
@@ -41,8 +48,11 @@ public struct BloomToast: Sendable {
     self.duration = duration
     self.id = id
     self.dismissible = dismissible
+    self.persistent = persistent
     self.action = action
     self.onAction = onAction
+    self.secondaryAction = secondaryAction
+    self.onSecondaryAction = onSecondaryAction
   }
 }
 
@@ -52,44 +62,56 @@ public struct BloomToastFunction: Sendable {
 
   public func callAsFunction(
     _ message: String, type: String? = nil, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
-    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+    dismissible: Bool? = nil, persistent: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil,
+    secondaryAction: String? = nil, onSecondaryAction: (@MainActor @Sendable () -> Void)? = nil
   ) {
-    post(BloomToast(type: type, title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+    post(BloomToast(type: type, title: message, description: description, duration: duration, id: id, dismissible: dismissible, persistent: persistent, action: action, onAction: onAction,
+      secondaryAction: secondaryAction, onSecondaryAction: onSecondaryAction))
   }
 
   public func success(
     _ message: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
-    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+    dismissible: Bool? = nil, persistent: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil,
+    secondaryAction: String? = nil, onSecondaryAction: (@MainActor @Sendable () -> Void)? = nil
   ) {
-    post(BloomToast(type: "success", title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+    post(BloomToast(type: "success", title: message, description: description, duration: duration, id: id, dismissible: dismissible, persistent: persistent, action: action, onAction: onAction,
+      secondaryAction: secondaryAction, onSecondaryAction: onSecondaryAction))
   }
 
   public func error(
     _ message: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
-    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+    dismissible: Bool? = nil, persistent: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil,
+    secondaryAction: String? = nil, onSecondaryAction: (@MainActor @Sendable () -> Void)? = nil
   ) {
-    post(BloomToast(type: "error", title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+    post(BloomToast(type: "error", title: message, description: description, duration: duration, id: id, dismissible: dismissible, persistent: persistent, action: action, onAction: onAction,
+      secondaryAction: secondaryAction, onSecondaryAction: onSecondaryAction))
   }
 
   public func warning(
     _ message: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
-    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+    dismissible: Bool? = nil, persistent: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil,
+    secondaryAction: String? = nil, onSecondaryAction: (@MainActor @Sendable () -> Void)? = nil
   ) {
-    post(BloomToast(type: "warning", title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+    post(BloomToast(type: "warning", title: message, description: description, duration: duration, id: id, dismissible: dismissible, persistent: persistent, action: action, onAction: onAction,
+      secondaryAction: secondaryAction, onSecondaryAction: onSecondaryAction))
   }
 
   public func info(
     _ message: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
-    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+    dismissible: Bool? = nil, persistent: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil,
+    secondaryAction: String? = nil, onSecondaryAction: (@MainActor @Sendable () -> Void)? = nil
   ) {
-    post(BloomToast(type: "info", title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+    post(BloomToast(type: "info", title: message, description: description, duration: duration, id: id, dismissible: dismissible, persistent: persistent, action: action, onAction: onAction,
+      secondaryAction: secondaryAction, onSecondaryAction: onSecondaryAction))
   }
 
   public func loading(
     _ message: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
-    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+    dismissible: Bool? = nil, persistent: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil,
+    secondaryAction: String? = nil, onSecondaryAction: (@MainActor @Sendable () -> Void)? = nil
   ) {
-    post(BloomToast(type: "loading", title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+    post(BloomToast(type: "loading", title: message, description: description, duration: duration, id: id, dismissible: dismissible, persistent: persistent, action: action, onAction: onAction,
+      secondaryAction: secondaryAction, onSecondaryAction: onSecondaryAction))
   }
 
   /// `toast.dismiss(id)` takes the toast `id` off the screen, `toast.dismiss()` every toast.
@@ -125,6 +147,9 @@ public struct BloomToastEntry: Identifiable {
   public let dismissible: Bool
   public let action: String?
   public let onAction: (@MainActor @Sendable () -> Void)?
+  /// The quieter second answer (`secondaryAction:`): with it the two are a row of their own.
+  public let secondaryAction: String?
+  public let onSecondaryAction: (@MainActor @Sendable () -> Void)?
   /// Which showing of `id` it is: a replacement is a new one (its timer starts again).
   let generation: Int
 }
@@ -160,8 +185,9 @@ public final class BloomToasts {
   /// `toastDefaults.duration`.
   public nonisolated static let defaultDurationMs = 3000.0
 
-  /// How long `toast` stays: its own duration, else a `loading` one until dismissed, else 3 s.
+  /// How long `toast` stays: a `persistent` one until dismissed, else its own duration, else a `loading` one until dismissed, else 3 s.
   public nonisolated static func duration(of toast: BloomToast) -> Double? {
+    if toast.persistent == true { return nil }
     if let ms = toast.duration { return ms }
     return toast.type == "loading" ? nil : defaultDurationMs
   }
@@ -174,7 +200,8 @@ public final class BloomToasts {
     let key = toast.id.map { AnyHashable($0) } ?? AnyHashable(BloomToastAutoKey(n: next))
     let entry = BloomToastEntry(
       id: key, title: toast.title, type: toast.type, description: toast.description, durationMs: Self.duration(of: toast),
-      dismissible: toast.dismissible != false, action: toast.action, onAction: toast.onAction, generation: next)
+      dismissible: toast.dismissible != false, action: toast.action, onAction: toast.onAction,
+      secondaryAction: toast.secondaryAction, onSecondaryAction: toast.onSecondaryAction, generation: next)
     withAnimation(BloomToastMetrics.enter) {
       if let at = entries.firstIndex(where: { $0.id == key }) { entries[at] = entry } else { entries.append(entry) }
     }
@@ -480,11 +507,16 @@ private struct BloomToastCard: View {
       Text(entry.title).bloomFont(.body).bloomWeight(.medium).bloomForeground(BloomColor(.foreground))
       if let description = entry.description {
         Text(description).bloomFont(.body).bloomWeight(.regular).bloomForeground(BloomColor(.muted))
+        // Two answers under the description, 10 below it (the column's 4 and 6 more).
+        if entry.secondaryAction != nil { BloomToastAnswers(entry: entry).padding(.top, 6) }
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    // The action: Bloom's Button, plain and compact in the accent (ADR 0015); it runs and the toast goes.
-    if let action = entry.action {
+    if entry.secondaryAction != nil {
+      // Two answers with no description: a row after the title.
+      if entry.description == nil { BloomToastAnswers(entry: entry) }
+    } else if let action = entry.action {
+      // The action: Bloom's Button, plain and compact in the accent (ADR 0015); it runs and the toast goes.
       let id = entry.id
       let run = entry.onAction
       Button(action) {
@@ -494,6 +526,38 @@ private struct BloomToastCard: View {
       .size(.compact)
       .style(.plain)
       .tint(.accent)
+    }
+  }
+}
+
+/// A toast's two answers (`secondaryAction:` beside `action:`, the old kit's `cancel` and `action`): Bloom's Button, compact, the quieter
+/// one first (subtle, neutral), then the first (solid, in the accent), 8 apart. Each runs and the toast goes.
+private struct BloomToastAnswers: View {
+  let entry: BloomToastEntry
+
+  var body: some View {
+    let id = entry.id
+    SwiftUI.HStack(spacing: 8) {
+      if let secondary = entry.secondaryAction {
+        let run = entry.onSecondaryAction
+        Button(secondary) {
+          run?()
+          BloomToasts.shared.dismiss(id)
+        }
+        .size(.compact)
+        .style(.subtle)
+        .tint(.neutral)
+      }
+      if let action = entry.action {
+        let run = entry.onAction
+        Button(action) {
+          run?()
+          BloomToasts.shared.dismiss(id)
+        }
+        .size(.compact)
+        .style(.solid)
+        .tint(.accent)
+      }
     }
   }
 }

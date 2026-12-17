@@ -9579,6 +9579,18 @@ html:not(.bl-bounded, #root.bl-bounded)
 .bl-toast-close {
   flex: none;
 }
+/* Two answers (`secondaryAction:`): the quieter first, 8 apart; after the title, or under the description 10 below it (the body's gap
+   and 6 more), wrapping when the card is narrow. */
+.bl-toast-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bl-toast-body > .bl-toast-actions {
+  padding-top: 6px;
+}
 @keyframes bl-toast-in {
   from {
     opacity: 0;

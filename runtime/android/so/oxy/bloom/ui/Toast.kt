@@ -80,6 +80,14 @@ data class BloomToast(
   /** A button on the toast: its label, and what it does (the toast goes after it). */
   val action: String? = null,
   val onAction: (() -> Unit)? = null,
+  /** `true`: no timer; it stays until one of its buttons, a swipe or `toast.dismiss` takes it away (`duration` is not read). */
+  val persistent: Boolean? = null,
+  /**
+   * A second button, before the first and quieter (a question's "Not now"): its label, and what it does (the toast goes after it).
+   * With it the two are a row of their own, the first one filled in the accent.
+   */
+  val secondaryAction: String? = null,
+  val onSecondaryAction: (() -> Unit)? = null,
 )
 
 /** Where a program's toasts go. */
@@ -112,23 +120,23 @@ object BloomToaster {
 /** Bloom's `toast` (the prelude's): the callable and its typed members. */
 @Suppress("ClassName")
 object toast {
-  operator fun invoke(message: String, type: String? = null, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
-    BloomToaster.post(BloomToast(type, message, description, duration, id, dismissible, action, onAction))
+  operator fun invoke(message: String, type: String? = null, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null, persistent: Boolean? = null, secondaryAction: String? = null, onSecondaryAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast(type, message, description, duration, id, dismissible, action, onAction, persistent, secondaryAction, onSecondaryAction))
 
-  fun success(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
-    BloomToaster.post(BloomToast("success", message, description, duration, id, dismissible, action, onAction))
+  fun success(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null, persistent: Boolean? = null, secondaryAction: String? = null, onSecondaryAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast("success", message, description, duration, id, dismissible, action, onAction, persistent, secondaryAction, onSecondaryAction))
 
-  fun error(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
-    BloomToaster.post(BloomToast("error", message, description, duration, id, dismissible, action, onAction))
+  fun error(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null, persistent: Boolean? = null, secondaryAction: String? = null, onSecondaryAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast("error", message, description, duration, id, dismissible, action, onAction, persistent, secondaryAction, onSecondaryAction))
 
-  fun warning(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
-    BloomToaster.post(BloomToast("warning", message, description, duration, id, dismissible, action, onAction))
+  fun warning(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null, persistent: Boolean? = null, secondaryAction: String? = null, onSecondaryAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast("warning", message, description, duration, id, dismissible, action, onAction, persistent, secondaryAction, onSecondaryAction))
 
-  fun info(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
-    BloomToaster.post(BloomToast("info", message, description, duration, id, dismissible, action, onAction))
+  fun info(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null, persistent: Boolean? = null, secondaryAction: String? = null, onSecondaryAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast("info", message, description, duration, id, dismissible, action, onAction, persistent, secondaryAction, onSecondaryAction))
 
-  fun loading(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
-    BloomToaster.post(BloomToast("loading", message, description, duration, id, dismissible, action, onAction))
+  fun loading(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null, persistent: Boolean? = null, secondaryAction: String? = null, onSecondaryAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast("loading", message, description, duration, id, dismissible, action, onAction, persistent, secondaryAction, onSecondaryAction))
 
   /** `toast.dismiss(id)` takes the toast `id` off the screen, `toast.dismiss()` every toast. */
   fun dismiss(id: Any? = null) = BloomMain.post(Runnable { BloomToasts.dismiss(id) })
@@ -145,6 +153,8 @@ class ToastEntry internal constructor(
   val dismissible: Boolean = true,
   val action: String? = null,
   val onAction: (() -> Unit)? = null,
+  val secondaryAction: String? = null,
+  val onSecondaryAction: (() -> Unit)? = null,
 )
 
 /** The toasts on screen, newest last (`toast-store.ts`). The host that draws ([hosts]' last, else the root's [BloomToastStack]) draws this one stack. */
@@ -176,17 +186,21 @@ object BloomToasts {
   }
 
   /**
-   * Puts [toast] on the stack: 3 s by default (`toastDefaults.duration`), a `loading` one until it
+   * Puts [toast] on the stack: 3 s by default (`toastDefaults.duration`), a `loading` or `persistent` one until it
    * is dismissed or replaced; one with the `id` of a toast on screen replaces it.
    */
   fun show(toast: BloomToast) {
     add({ key ->
       val ms = when {
+        toast.persistent == true -> null
         toast.duration != null -> toast.duration.toLong()
         toast.type == "loading" -> null
         else -> TOAST_DURATION_MS
       }
-      ToastEntry(key, toast.title, toast.type, toast.description, ms, toast.dismissible != false, toast.action, toast.onAction)
+      ToastEntry(
+        key, toast.title, toast.type, toast.description, ms, toast.dismissible != false, toast.action, toast.onAction,
+        toast.secondaryAction, toast.onSecondaryAction,
+      )
     }, toast.id)
   }
 
@@ -462,9 +476,14 @@ private fun ToastCard(entry: ToastEntry, contentVisible: Boolean) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       BasicText(entry.title, style = style(Font.bodyMedium, p.foreground))
       if (entry.description != null) BasicText(entry.description, style = style(Font.bodyRegular, p.mutedForeground))
+      // Two answers under the description, 10 below it (the column's 4 and 6 more).
+      if (entry.secondaryAction != null && entry.description != null) ToastAnswers(entry, Modifier.padding(top = 6.dp))
     }
-    // The action: Bloom's Button, plain and compact in the accent (ADR 0015); it runs and the toast goes.
-    if (entry.action != null) {
+    if (entry.secondaryAction != null) {
+      // Two answers with no description: a row after the title.
+      if (entry.description == null) ToastAnswers(entry, Modifier)
+    } else if (entry.action != null) {
+      // The action: Bloom's Button, plain and compact in the accent (ADR 0015); it runs and the toast goes.
       Button(
         entry.action,
         onPress = {
@@ -479,3 +498,41 @@ private fun ToastCard(entry: ToastEntry, contentVisible: Boolean) {
   }
 }
 
+/**
+ * A toast's two answers (`secondaryAction:` beside `action:`, the old kit's `cancel` and `action`): Bloom's Button, compact, the quieter
+ * one first (subtle, neutral), then the first (solid, in the accent), 8 apart, wrapping when the card is narrow. Each runs and the toast
+ * goes.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable @androidx.compose.ui.UiComposable
+private fun ToastAnswers(entry: ToastEntry, modifier: Modifier) {
+  androidx.compose.foundation.layout.FlowRow(
+    modifier,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    val secondary = entry.secondaryAction ?: return@FlowRow
+    Button(
+      secondary,
+      onPress = {
+        entry.onSecondaryAction?.invoke()
+        BloomToasts.dismiss(entry.id)
+      },
+      size = ButtonSize.compact,
+      style = ButtonStyle.subtle,
+      tint = Tone.neutral,
+    )
+    if (entry.action != null) {
+      Button(
+        entry.action,
+        onPress = {
+          entry.onAction?.invoke()
+          BloomToasts.dismiss(entry.id)
+        },
+        size = ButtonSize.compact,
+        style = ButtonStyle.solid,
+        tint = Tone.accent,
+      )
+    }
+  }
+}

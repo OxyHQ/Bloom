@@ -1,0 +1,23 @@
+// A toast that asks (`secondaryAction:` beside `action:`) and one that waits for its answer (`persistent: true`), as Gemies' local
+// models invitation asks: the same call on the DOM (`runtime/web/src/__tests__/toast.test.ts`) and on SwiftUI (`golden-swift`).
+public struct Invitation: View {
+  @State private var answer = ""
+  var body: some View {
+    VStack {
+      Button("Ask") {
+        toast(
+          "Models on your own computer",
+          description: "Your Gemies can answer with them.",
+          action: "Look for them",
+          onAction: { answer = "granted" },
+          secondaryAction: "Not now",
+          onSecondaryAction: { answer = "declined" },
+          id: "local-models-invite",
+          persistent: true,
+        )
+      }
+      Button("Quiet") { toast.info("Saved", secondaryAction: "Dismiss", persistent: true) }
+      Button("Remove") { toast.error("Couldn't remove", description: "Try again", action: "Retry", onAction: { answer = "retry" }, id: "remove") }
+    }
+  }
+}

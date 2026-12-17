@@ -1,7 +1,9 @@
 // `toast(…)` on the DOM (ADR 0004): the same call and the same semantics as Kotlin's (`ui/Toast.kt`): `toast("Saved")`,
 // `toast("Couldn't save", type: "error", description: "Try again later")`, the typed members `toast.success`, `.error`, `.warning`,
 // `.info` and `.loading`, an `id` that replaces the toast on screen, `duration` in ms (3000 by default, none for a `loading`
-// toast), `dismissible: false`, and `action:` with `onAction:` (a button on the toast). A toast is an event, not a view: it is
+// toast), `dismissible: false`, `action:` with `onAction:` (a button on the toast), `secondaryAction:` with `onSecondaryAction:` (a
+// second, quieter one before it: a question's "Not now") and `persistent: true` (no timer: it stays until one of its buttons, its
+// dismissal or `toast.dismiss` takes it away). A toast is an event, not a view: it is
 // drawn into one region at the end of the body that the first call makes, so a page that never calls `toast` has neither this
 // file, its rules (`/*needs:bl-toast*/`) nor a node in the document.
 //
@@ -33,7 +35,7 @@ import {
   GlyphInfoFill,
 } from './glyphs';
 import { element } from './core';
-import { m$iconOnly, m$shape, m$size, m$style } from './modifiers';
+import { m$iconOnly, m$shape, m$size, m$style, m$tint } from './modifiers';
 import { Button, Icon, type BloomElement } from './nodes';
 import { context, effect, isGetter, onCleanup, untrack, type Value } from './reactive';
 import { spinnerGlyph } from './spinner';
@@ -53,6 +55,15 @@ export interface ToastOptions {
   /** A button on the toast: its label, and what it does (the toast goes after). */
   readonly action?: string | null;
   readonly onAction?: (() => unknown) | null;
+  /**
+   * A second button, before the first and quieter (a question's "Not now" beside its "Look for them"): its label, and what it does (the
+   * toast goes after). With it the two are a row of their own, the first one filled in the accent: after the title, or under the
+   * description when there is one.
+   */
+  readonly secondaryAction?: string | null;
+  readonly onSecondaryAction?: (() => unknown) | null;
+  /** `true`: no timer; the toast stays until one of its buttons, its dismissal or `toast.dismiss` takes it away (`duration` is not read). */
+  readonly persistent?: boolean | null;
 }
 
 /** The members' options: the type is the member's. */
@@ -284,7 +295,19 @@ function fill(entry: Entry): void {
   body.appendChild(text('p', 'bl-toast-title', entry.title));
   if (options.description) body.appendChild(text('p', 'bl-toast-description', options.description));
   parts.push(body);
-  if (options.action) {
+  if (options.secondaryAction) {
+    // Two answers (the old kit's `action` and `cancel`): the quieter one first, then the first, filled in the accent; Bloom's Button,
+    // compact. A row of their own after the title, or under the description when there is one.
+    const actions = document.createElement('div');
+    actions.className = 'bl-toast-actions';
+    actions.appendChild(
+      answer(entry, options.secondaryAction, options.onSecondaryAction, 'subtle', 'neutral'),
+    );
+    if (options.action)
+      actions.appendChild(answer(entry, options.action, options.onAction, 'solid', 'accent'));
+    if (options.description) body.appendChild(actions);
+    else parts.push(actions);
+  } else if (options.action) {
     // Bloom's Button (ADR 0015): plain, compact, in the accent.
     const action = m$size(
       m$style(Button(document.createTextNode(options.action)), 'plain'),
@@ -311,6 +334,29 @@ function fill(entry: Entry): void {
     parts.push(close);
   }
   card.replaceChildren(...parts);
+}
+
+/** One of a toast's two answers: Bloom's Button, compact, in `style` and `tint`; it runs `run` and the toast goes. */
+function answer(
+  entry: Entry,
+  label: string,
+  run: (() => unknown) | null | undefined,
+  style: 'solid' | 'subtle',
+  tint: 'accent' | 'neutral',
+): HTMLElement {
+  const button = m$tint(
+    m$size(m$style(Button(document.createTextNode(label)), style), 'compact'),
+    tint,
+  );
+  button.classList.add('bl-toast-answer');
+  button.addEventListener('click', () => {
+    try {
+      void run?.();
+    } finally {
+      dismiss(entry.key);
+    }
+  });
+  return button;
 }
 
 /** A swipe to the left past a third of the toast takes it away (`swipeToDismissDirection`); a shorter one lets it go back. */
@@ -368,7 +414,9 @@ function open(message: string, options: ToastOptions): string | number {
   // No page to show it on (`bloom test`, a server's render): a toast is told and drawn nowhere, never an error in the code that told it.
   if (typeof document === 'undefined') return options.id ?? ++counter;
   const where = ensureRegion();
-  const duration = options.duration ?? (options.type === 'loading' ? null : DEFAULT_MS);
+  const duration = options.persistent
+    ? null
+    : (options.duration ?? (options.type === 'loading' ? null : DEFAULT_MS));
   const existing = options.id == null ? undefined : entries.find((e) => e.key === options.id);
   if (existing) {
     // Replaced in place: the same card, the same place in the stack, its time started again.
