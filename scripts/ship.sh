@@ -16,7 +16,9 @@
 #    GitHub enqueues it once its checks pass, and the queue merges it with the PRs around it (squash).
 # 4. With --wait, polls until it is merged (exit 0, the merge commit printed), closed or dequeued (exit 1),
 #    or SHIP_TIMEOUT minutes pass (default 90; exit 2, it stays enqueued). The branch is deleted after the
-#    merge (the repository deletes merged head branches too).
+#    merge (the repository deletes merged head branches too). Only a merge exits 0.
+# A call to GitHub that fails for a transient reason (its proxy's 502/503/504, a CONNECT tunnel or connection error) is retried
+# up to five times, then fails the script (exit 3 while waiting: the pull request's state cannot be read).
 #
 # In Bloom, the printed pull request number is what an app's push waits for when it needs this change on main:
 #   BLOOM_WAIT_FOR=<number> git push      (Gemies/Mention scripts/check-bloom-against-origin.sh --wait-for)
@@ -55,6 +57,30 @@ while [[ $# -gt 0 ]]; do
 done
 
 say() { echo "ship: $*" >&2; }
+# --- retry (scripts/test-ship.mjs runs this block on its own) ---
+# Runs a command (gh, git fetch/push), again after a transient failure of GitHub or the network, at most five times; any other
+# failure, or the fifth, is returned at once. Only the error stream is read: a push's pre-push hook output never says these.
+SHIP_TRANSIENT='Gateway Timeout|Bad Gateway|Service Unavailable|HTTP 50[234]|returned error: 50[234]|CONNECT tunnel failed|Connection reset|Could not resolve host|i/o timeout|TLS handshake timeout|RPC failed'
+retry() {
+  local attempt status err
+  err="$(mktemp "${TMPDIR:-/tmp}/ship-err.XXXXXX")"
+  for attempt in 1 2 3 4 5; do
+    if "$@" 2>"$err"; then
+      rm -f "$err"
+      return 0
+    else
+      status=$?
+    fi
+    if ! grep -Eq "$SHIP_TRANSIENT" "$err" || ((attempt == 5)); then
+      cat "$err" >&2
+      rm -f "$err"
+      return "$status"
+    fi
+    say "$(grep -Eo "$SHIP_TRANSIENT" "$err" | head -1) from GitHub; trying again (${attempt} of 5)…"
+    sleep "$((attempt * ${SHIP_RETRY_SECONDS:-10}))"
+  done
+}
+# --- end retry ---
 remote="${SHIP_REMOTE:-origin}"
 # owner/name from the remote's URL (https://github.com/OxyHQ/Bloom.git, git@github.com:OxyHQ/Bloom.git).
 origin_url="$(git remote get-url "$remote" 2>/dev/null || true)"
@@ -71,7 +97,7 @@ if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   exit 2
 fi
 
-git fetch --quiet "$remote" "$base"
+retry git fetch --quiet "$remote" "$base"
 upstream="$remote/$base"
 if [[ -z "$(git rev-list "$upstream..HEAD")" ]]; then
   say "HEAD adds nothing to $upstream; nothing to ship."
@@ -94,7 +120,7 @@ fi
 
 say "pushing $(git rev-list --count "$upstream..HEAD") commit(s) to $branch (the pre-push hook runs)…"
 # The ship branch is this worktree's alone: a second run after an amend replaces it.
-git push --quiet --force "$remote" "HEAD:refs/heads/$branch"
+retry git push --quiet --force "$remote" "HEAD:refs/heads/$branch"
 
 body="$(mktemp "${TMPDIR:-/tmp}/ship-body.XXXXXX")"
 trap 'rm -f "$body" "$body.log" "$body.err"' EXIT
@@ -110,18 +136,24 @@ fi
 } >"$body"
 rm -f "$body.log"
 # A second run on the same branch (after a fix) reuses its open pull request.
-number="$(gh pr list --repo "$repo" --head "$branch" --state open --json number --jq '.[0].number // empty' 2>/dev/null)"
+number="$(retry gh pr list --repo "$repo" --head "$branch" --state open --json number --jq '.[0].number // empty')"
 if [[ -n "$number" ]]; then
   url="https://github.com/$repo/pull/$number"
 else
-  if ! url="$(gh pr create --repo "$repo" --base "$base" --head "$branch" --title "$title" --body-file "$body" 2>"$body.err")"; then
-    cat "$body.err" >&2
-    say "could not open the pull request; $branch is pushed."
-    exit 1
+  if url="$(retry gh pr create --repo "$repo" --base "$base" --head "$branch" --title "$title" --body-file "$body" 2>"$body.err")"; then
+    number="${url##*/}"
+  else
+    # A create GitHub answered with a timeout may have opened it all the same.
+    number="$(retry gh pr list --repo "$repo" --head "$branch" --state open --json number --jq '.[0].number // empty' || true)"
+    if [[ -z "$number" ]]; then
+      cat "$body.err" >&2
+      say "could not open the pull request; $branch is pushed."
+      exit 1
+    fi
+    url="https://github.com/$repo/pull/$number"
   fi
-  number="${url##*/}"
 fi
-gh pr merge "$number" --repo "$repo" --auto >/dev/null 2>&1 || gh pr merge "$number" --repo "$repo" --auto --squash >/dev/null
+retry gh pr merge "$number" --repo "$repo" --auto >/dev/null 2>&1 || retry gh pr merge "$number" --repo "$repo" --auto --squash >/dev/null
 say "pull request #$number ($url): auto-merge on, it joins the queue once its checks pass."
 echo "$number"
 
@@ -129,8 +161,11 @@ $wait || exit 0
 
 deadline=$((SECONDS + ${SHIP_TIMEOUT:-90} * 60))
 while :; do
-  state="$(gh pr view "$number" --repo "$repo" --json state,mergeCommit,autoMergeRequest \
-    --jq '"\(.state) \(.mergeCommit.oid // "") \(if .autoMergeRequest then "auto" else "noauto" end)"')"
+  if ! state="$(retry gh pr view "$number" --repo "$repo" --json state,mergeCommit,autoMergeRequest \
+    --jq '"\(.state) \(.mergeCommit.oid // "") \(if .autoMergeRequest then "auto" else "noauto" end)"')" || [[ -z "$state" ]]; then
+    say "cannot read #$number's state from GitHub (above); it is not known to be merged."
+    exit 3
+  fi
   read -r pr_state merge_commit auto <<<"$state"
   case "$pr_state" in
     MERGED)
@@ -143,9 +178,9 @@ while :; do
       exit 1
       ;;
   esac
-  queued="$(gh api graphql -f query="{repository(owner:\"${repo%%/*}\",name:\"${repo##*/}\"){pullRequest(number:$number){isInMergeQueue}}}" \
+  queued="$(retry gh api graphql -f query="{repository(owner:\"${repo%%/*}\",name:\"${repo##*/}\"){pullRequest(number:$number){isInMergeQueue}}}" \
     --jq .data.repository.pullRequest.isInMergeQueue 2>/dev/null || echo unknown)"
-  checks="$(gh pr checks "$number" --repo "$repo" --json name,bucket --jq '[.[]|select(.name=="CI complete")|.bucket]|first // "pending"' 2>/dev/null || echo pending)"
+  checks="$(retry gh pr checks "$number" --repo "$repo" --json name,bucket --jq '[.[]|select(.name=="CI complete")|.bucket]|first // "pending"' 2>/dev/null || echo pending)"
   if [[ "$auto" == noauto && "$queued" == false ]]; then
     say "#$number left the queue without merging (its checks: CI complete $checks); fix it and run ship.sh again, or re-enable auto-merge."
     exit 1
