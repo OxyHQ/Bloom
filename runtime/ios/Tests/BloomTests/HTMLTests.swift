@@ -35,7 +35,7 @@ private func safe(_ html: String) -> String { serializeHTML(sanitizeHTML(html, p
     #expect(safe("<a href=data:text/html,<script>alert(1)</script>>x</a>") == "<a>alert(1)&gt;x</a>")
     #expect(
       safe("<a href=mailto:a@b.example>x</a><a href=tel:+34600>y</a><a href=#top>z</a>")
-        == #"<a href="mailto:a@b.example">x</a><a href="tel:+34600">y</a><a href="#top">z</a>"#)
+        == ##"<a href="mailto:a@b.example">x</a><a href="tel:+34600">y</a><a href="#top">z</a>"##)
     #expect(safeLinkURL("https://") == nil)
   }
 
