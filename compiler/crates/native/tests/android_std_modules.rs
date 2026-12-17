@@ -784,7 +784,7 @@ fn an_app_that_streams_audio_declares_the_microphone_and_its_routing_and_links_t
     );
 }
 
-const MAP: &str = "public struct App: View {\n  @State private var map = MapController()\n  @State private var picked: String? = none\n  public var body: some View {\n    MapView(\n      style: \"https://tiles.example/style.json\",\n      camera: .center(GeoCoordinate(latitude: 41.4, longitude: 2.17), zoom: 15),\n      controller: map,\n      markers: [MapMarker(id: \"a\", coordinate: GeoCoordinate(latitude: 41.4, longitude: 2.17), label: \"€950\")],\n      selectedId: picked,\n      clustering: MapClustering(),\n      overlay: Text(\"©\"),\n      onCameraChanged: { change in if change.isFinal && change.source == .user { picked = none } },\n      onPress: { at in picked = \"\\(at.latitude)\" },\n      onMarkerPress: { m in picked = m.id },\n    )\n    .task { map.zoom(by: 1) }\n  }\n}\n";
+const MAP: &str = "public struct App: View {\n  @State private var map = MapController()\n  @State private var picked: String? = none\n  public var body: some View {\n    MapView(\n      style: \"https://tiles.example/style.json\",\n      camera: .center(GeoCoordinate(latitude: 41.4, longitude: 2.17), zoom: 15),\n      controller: map,\n      markers: [MapMarker(id: \"a\", coordinate: GeoCoordinate(latitude: 41.4, longitude: 2.17), label: \"€950\")],\n      selectedId: picked,\n      clustering: MapClustering(),\n      overlay: Text(\"©\"),\n      leadingOverlay: Text(\"Mark\"),\n      onCameraChanged: { change in if change.isFinal && change.source == .user { picked = none } },\n      onPress: { at in picked = \"\\(at.latitude)\" },\n      onMarkerPress: { m in picked = m.id },\n    )\n    .task { map.zoom(by: 1) }\n  }\n}\n";
 
 #[test]
 fn an_app_that_draws_a_map_links_maplibre_and_its_externs_only_then() {
@@ -798,6 +798,14 @@ fn an_app_that_draws_a_map_links_maplibre_and_its_externs_only_then() {
     {
         assert!(p.std.contains(call), "{call}\n{}", p.std);
     }
+    // `leadingOverlay` is a layer of the map's stack at its bottom leading corner: a press outside its view reaches the map.
+    assert!(p.std.contains("leadingOverlay"), "{}", p.std);
+    assert!(
+        p.std.contains("bloomLayerAlignment(0.0, 1.0)")
+            || p.std.contains("bloomLayerAlignment(x = 0.0, y = 1.0)"),
+        "{}",
+        p.std
+    );
     // A map asks for no permission: the device's location is the app's own `Geolocation`.
     assert!(!p.manifest.contains("LOCATION"), "{}", p.manifest);
     // An app that draws no map links none of it.
