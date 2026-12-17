@@ -204,6 +204,51 @@ fn the_commerce_pieces_of_the_standard_library_run_in_bloom_test() {
     fs::remove_dir_all(&root).unwrap();
 }
 
+/// `#expect(a == b)` holds `none` as the language does: a struct built without a defaulted optional field equals one built with
+/// `none` there (the DOM's object has no key for the one, `undefined` for the other, which the deep equal told apart), and a failure
+/// still shows both sides.
+#[test]
+fn expect_holds_none_as_the_language_does() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-equal-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let files = [
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Pins\",\n  platforms: [.web],\n  targets: [.module(\"Pins\"), .tests(\"PinsTests\", dependencies: [\"Pins\"])]\n)\n",
+        ),
+        (
+            "Sources/Pins/Pins.bloom",
+            "public enum Shade: Equatable {\n  case light\n  case dark\n}\n\npublic struct Pin: Equatable {\n  public let id: String\n  public var label: String? = none\n  public var shade: Shade? = none\n}\n\npublic func pins() -> [Pin] { [Pin(id: \"a\")] }\n\npublic func pin(_ label: String?) -> Pin { Pin(id: \"a\", label: label) }\n",
+        ),
+        (
+            "Tests/PinsTests/PinsTests.bloom",
+            "import Pins\n\ntest(\"an absent optional is none\") {\n  #expect(Pin(id: \"a\") == Pin(id: \"a\", label: none))\n  #expect(pins() == [Pin(id: \"a\", label: none, shade: none)])\n  #expect(Pin(id: \"a\").shade == none)\n  #expect(pin(none) == Pin(id: \"a\"))\n  #expect([pin(none)] == [Pin(id: \"a\")])\n  #expect(Pin(id: \"a\", shade: .dark).shade == Shade.dark)\n}\n",
+        ),
+    ];
+    for (file, text) in files {
+        let to = root.join(file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::write(&to, text).unwrap();
+    }
+    let tested = bloom(&root, &["test"]);
+    let report = log(&tested);
+    assert!(tested.status.success() && report.contains("1 pass") && report.contains(" 0 fail"), "{report}");
+    fs::write(
+        root.join("Tests/PinsTests/Unequal.bloom"),
+        "import Pins\n\ntest(\"a failure shows both sides\") {\n  #expect(Pin(id: \"a\", shade: .light).shade == Shade.dark)\n}\n",
+    )
+    .unwrap();
+    let failing = bloom(&root, &["test"]);
+    let report = log(&failing);
+    assert!(!failing.status.success() && report.contains("1 fail"), "{report}");
+    assert!(report.contains("light") && report.contains("dark"), "{report}");
+    fs::remove_dir_all(&root).unwrap();
+}
+
 /// The standard library's map clustering runs in `bloom test`: `MapClustering.items` groups the markers within its radius at a zoom,
 /// keeps the selected marker apart and last, draws every marker past `maxZoom`, and `GeoBounds.around` boxes coordinates.
 #[test]
