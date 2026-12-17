@@ -129,6 +129,11 @@
           "propertyNames": { "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$" },
           "additionalProperties": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$" }
         },
+        "noindex": {
+          "description": "Addresses whose page the app keeps out of search results (`[\"/[...rest]\"]`: every page but `/`): the Worker answers the page there with `X-Robots-Tag: noindex, follow` where it writes the page's headers (a document origin's answer says its own). Written as the file routes are.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^/" }
+        },
         "notFound": {
           "description": "Addresses a route of the app draws that are still no page (`/clips`, which the app sends on to a clip): the Worker answers them 404 with `noindex`, the body still the app. Written as the file routes are (`/clips/[id]/[index]`).",
           "type": "array",
