@@ -40,6 +40,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Notifications.bloom", include_str!("../../../../stdlib/Bloom/Notifications.bloom")),
     // Whether another app is on this device (`InstalledApps`): the package manager on Android, `canOpenURL` on iOS, never on the web.
     ("InstalledApps.bloom", include_str!("../../../../stdlib/Bloom/InstalledApps.bloom")),
+    // What the app runs on (`Device.current`): the platform, the operating system and its version, the model, the browser.
+    ("Device.bloom", include_str!("../../../../stdlib/Bloom/Device.bloom")),
     // A short tap of the vibration motor (`Haptics.selection()`, `Haptics.impact(.medium)`).
     ("Haptics.bloom", include_str!("../../../../stdlib/Bloom/Haptics.bloom")),
     // A QR code's modules and the view that draws them, pure Bloom (`QRCode`, `QRCodeView`).
@@ -147,6 +149,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("push-notifications.ts", include_str!("../../../../stdlib/Bloom/push-notifications.ts")),
     // `InstalledApps` on the web: no other app is visible to a page.
     ("installed-apps.ts", include_str!("../../../../stdlib/Bloom/installed-apps.ts")),
+    // `Device.current` on the web: Client Hints, else the user agent string, read here alone.
+    ("device-identity.ts", include_str!("../../../../stdlib/Bloom/device-identity.ts")),
     // `Haptics`' effects on the web, `navigator.vibrate` where the browser has it.
     ("haptic-feedback.ts", include_str!("../../../../stdlib/Bloom/haptic-feedback.ts")),
     // `AppLifecycle`'s page visibility, and `Browser`'s `window.open` and popup messages (no React).

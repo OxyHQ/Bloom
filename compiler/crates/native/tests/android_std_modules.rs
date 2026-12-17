@@ -469,6 +469,22 @@ fn an_app_that_asks_for_another_app_links_the_package_manager_only_then() {
     assert!(!plain.files.iter().any(|f| f.ends_with("std/InstalledAppsExterns.kt")), "{:?}", plain.files);
 }
 
+const DEVICE: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let device = Device.current\n      if let browser = device.browser {\n        shown = \"\\(browser.family.displayName) on \\(device.os.displayName)\"\n      } else {\n        shown = device.model ?? \"\\(device.os.displayName) \\(device.osVersion ?? \"\")\"\n      }\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_reads_its_device_links_the_build_reading_only_then() {
+    let p = project("device", DEVICE, &["Device"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/DeviceExterns.kt")), "{:?}", p.files);
+    for read in ["deviceOS(", "deviceOSVersion(", "deviceModel(", "deviceBrowser("] {
+        assert!(p.std.contains(read), "{read}\n{}", p.std);
+    }
+    // No permission and no library: `Build` is the platform's. An app that never names it links no Kotlin for it.
+    let plain = project("device-none", PLAIN, &[]);
+    assert_eq!(p.manifest, plain.manifest);
+    assert_eq!(p.gradle, plain.gradle);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/DeviceExterns.kt")), "{:?}", plain.files);
+}
+
 const PUSH: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let stop = Notifications.onOpen { data in shown = data[\"url\"] ?? \"\" }\n      defer { stop() }\n      if let token = await Notifications.pushToken() {\n        shown = token.value\n      }\n      await Notifications.setBadge(2)\n    }\n  }\n}\n";
 
 #[test]

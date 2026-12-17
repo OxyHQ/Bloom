@@ -174,6 +174,8 @@ EOF
     printf '      let _ = try? await vault.get("k")\n      let _ = try? await vault.keys()\n'
     printf '      try? await vault.delete("k")\n      try? await vault.wipe()\n'
     printf '      let _ = InstalledApps.isInstalled(android: "so.oxy.allo", ios: "allo")\n'
+    printf '      let device = Device.current\n'
+    printf '      let _ = "\\(device.platform.rawValue) \\(device.os.displayName) \\(device.osVersion ?? "") \\(device.model ?? "") \\(device.browser?.family.displayName ?? "") \\(device.browser?.version ?? "")"\n'
     printf '      if let clip = URL.parse("file:///uibench.mp4") {\n'
     printf '        let _ = await MediaRender.transcode(clip, maxShortSide: 720, bitrate: 2500000)\n      }\n'
     printf '      let stopOpens = Notifications.onOpen { _ in }\n      defer { stopOpens() }\n'

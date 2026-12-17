@@ -992,6 +992,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/InstalledAppsExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/InstalledAppsExterns.kt"),
     ),
+    // Device.bloom's reading: the release and the model (`Build`).
+    (
+        "Device",
+        "so/oxy/bloom/std/DeviceExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/DeviceExterns.kt"),
+    ),
     // Haptics.bloom's effects: the system's predefined vibrations.
     (
         "Haptics",
