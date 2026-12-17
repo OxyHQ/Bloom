@@ -6541,19 +6541,21 @@ impl<'a> Emitter<'a> {
                 if self.is_owned(base) || self.is_owned_field(base) {
                     return (format!("{b}[{i}]"), value);
                 }
-                // The value as the right of `to`, which binds tighter than `?:`, comparisons and the logic.
+                // The key and the value as the operands of `to`, which binds tighter than `?:`, comparisons and the logic:
+                // `d[a ?? ""] = v` is `d + ((a ?: "") to v)`, never `a ?: ("" to v)`.
                 let entry = loose_text(&value);
+                let key = infix_operand(index, i.clone());
                 let rebuilt = match self.ty_of(base) {
                     // A `DoubleKeyMap`'s copy is one too.
                     t if double_keyed(t) => format!("{b}.setting({i}, {value})"),
-                    Some(Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..)) => format!("{b} + ({i} to {entry})"),
+                    Some(Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..)) => format!("{b} + ({key} to {entry})"),
                     _ if self.file.checked.map_writes.contains(&index.id) => {
-                        format!("{b} + ({i} to {entry})")
+                        format!("{b} + ({key} to {entry})")
                     }
                     // A local whose type the checker keeps by its declaration, not this span:
                     // a string key is a dictionary's (`out[k] = v` on `[String: String]`).
                     None if matches!(self.ty_of(index), Some(Ty::Str | Ty::Strings(_))) => {
-                        format!("{b} + ({i} to {entry})")
+                        format!("{b} + ({key} to {entry})")
                     }
                     _ => format!("{b}.replacing({i}, {value})"),
                 };
@@ -16131,7 +16133,19 @@ impl<'a> Emitter<'a> {
                 }
                 let mut args = self.call_args(n, call);
                 args.extend(self.witness_args(_e.id));
-                format!("{}({})", kw(n), args.join(", "))
+                // A closure's shorthand parameter called (`starLabel.map { $0(star) }`): read as its name is anywhere else, `it`
+                // (or `p0`), never `$0`, which Kotlin reads as no name of the lambda's.
+                let shorthand = n
+                    .strip_prefix('$')
+                    .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+                let callee = if shorthand && n == "$0" && self.shorthand_it {
+                    "it".to_string()
+                } else if shorthand {
+                    kw(&n.replace('$', "p"))
+                } else {
+                    kw(n)
+                };
+                format!("{callee}({})", args.join(", "))
             }
             ExprKind::Field(_, method)
                 if let Some(bloom_lang::backend::FieldRes::Static(name)) =
