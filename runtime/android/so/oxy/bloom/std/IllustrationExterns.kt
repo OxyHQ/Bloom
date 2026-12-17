@@ -34,13 +34,13 @@ import so.oxy.bloom.ui.BloomTheme
 import so.oxy.bloom.ui.LocalThemeColors
 
 /**
- * `art` fitted whole and centred in a `size` dp square (SVG's `xMidYMid meet`), hidden from accessibility. The square keeps its size in a
- * smaller room (SwiftUI's `.frame`), its top-leading corner where the room's is and the rest past its trailing and bottom edges for the
- * parent to clip: `Modifier.size` shrank it to the room, which scaled the art down and moved it (a story's drawing, a square as tall as
- * the 9:16 frame, came out at 0.56 of the finger's place).
+ * `art` fitted whole and centred in a `width` × `height` dp box (SVG's `xMidYMid meet`; a square unless the view asks for its art's
+ * aspect), hidden from accessibility. The box keeps its size in a smaller room (SwiftUI's `.frame`), its top-leading corner where the
+ * room's is and the rest past its trailing and bottom edges for the parent to clip: `Modifier.size` shrank it to the room, which scaled
+ * the art down and moved it (a story's drawing, a square as tall as the 9:16 frame, came out at 0.56 of the finger's place).
  */
 @Composable @androidx.compose.ui.UiComposable
-internal fun illustrationCanvas(art: Illustration, size: Double) {
+internal fun illustrationCanvas(art: Illustration, width: Double, height: Double) {
   val host = LocalThemeColors.current
   val palette = BloomTheme.palette
   val surface = host["primaryLight"]?.let { Color(it) } ?: palette.surface
@@ -55,7 +55,7 @@ internal fun illustrationCanvas(art: Illustration, size: Double) {
     it[IllustrationRole.primary.ordinal] = primary.toArgb() and 0xffffff
   }
   val painted = remember(shapes, roles[0], roles[1], roles[2], roles[3]) { shapes.map { it.painted(roles) } }
-  Canvas(Modifier.keepSquare(size).clearAndSetSemantics {}) {
+  Canvas(Modifier.keepSize(width, height).clearAndSetSemantics {}) {
     if (art.width <= 0.0 || art.height <= 0.0) return@Canvas
     val s = minOf(this.size.width / art.width.toFloat(), this.size.height / art.height.toFloat())
     translate((this.size.width - art.width.toFloat() * s) / 2f, (this.size.height - art.height.toFloat() * s) / 2f) {
@@ -157,11 +157,12 @@ private inline fun DrawScope.transformed(m: Matrix?, crossinline block: DrawScop
   if (m == null) block() else withTransform({ transform(m) }) { block() }
 }
 
-/** A `side` dp square however small its room: measured at its size, laid out as what the room takes, placed at its top-leading corner. */
-private fun Modifier.keepSquare(side: Double): Modifier = layout { measurable, constraints ->
-  val px = side.dp.roundToPx().coerceAtLeast(0)
-  val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(px, px))
-  val width = px.coerceIn(constraints.minWidth, constraints.maxWidth)
-  val height = px.coerceIn(constraints.minHeight, constraints.maxHeight)
+/** A `w` × `h` dp box however small its room: measured at its size, laid out as what the room takes, placed at its top-leading corner. */
+private fun Modifier.keepSize(w: Double, h: Double): Modifier = layout { measurable, constraints ->
+  val wide = w.dp.roundToPx().coerceAtLeast(0)
+  val tall = h.dp.roundToPx().coerceAtLeast(0)
+  val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(wide, tall))
+  val width = wide.coerceIn(constraints.minWidth, constraints.maxWidth)
+  val height = tall.coerceIn(constraints.minHeight, constraints.maxHeight)
   layout(width, height) { placeable.place(0, 0) }
 }

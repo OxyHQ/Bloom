@@ -93,6 +93,36 @@ fn the_output_is_deterministic_and_formatted() {
     assert!(badge.contains("IllustrationColor(hex: \"#aabbcc\", role: .vivid, strength: 40)"), "{badge}");
 }
 
+/// `--aspect`: a wordmark is drawn `size` wide at its own aspect, not fitted in a square: the art's view asks for its height, and
+/// the placeholder is the box the art will fill. Without the flag every view is a square, as it always was.
+#[test]
+fn aspect_draws_the_art_at_its_own_shape() {
+    let svg = fixtures().join("svg");
+    let out = scratch("aspect");
+    let run =
+        bloom(&["gen", "illustrations", svg.to_str().unwrap(), "--out", out.to_str().unwrap(), "--aspect"]);
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    let files = text(&out);
+    let file = |name: &str| files.iter().find(|(n, _)| n == name).map(|(_, t)| t.clone()).unwrap();
+    let feed = file("FeedIllustrationArt.bloom");
+    assert!(
+        feed.contains("IllustrationView(art, size: size, height: illustrationHeight(art, width: size))"),
+        "{feed}"
+    );
+    let view = file("FeedIllustration.bloom");
+    assert!(view.contains("Skeleton(\"box\").frame(width: size, height: size * 440 / 512)"), "{view}");
+    assert!(
+        view.contains("Bloom's skeleton in its box (`size` wide, at the art's aspect) until then."),
+        "{view}"
+    );
+    let fmt = bloom(&["fmt", "--check", out.to_str().unwrap()]);
+    assert!(fmt.status.success(), "{}", String::from_utf8_lossy(&fmt.stderr));
+    // `--check` holds the same flag: the square output is out of date against it.
+    let square =
+        bloom(&["gen", "illustrations", svg.to_str().unwrap(), "--out", out.to_str().unwrap(), "--check"]);
+    assert_eq!(square.status.code(), Some(1));
+}
+
 #[test]
 fn check_reports_a_changed_and_a_stale_file() {
     let svg = fixtures().join("svg");

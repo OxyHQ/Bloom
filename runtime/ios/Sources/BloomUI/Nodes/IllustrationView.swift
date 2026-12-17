@@ -1,5 +1,5 @@
-// `IllustrationView(art, size:)` (stdlib/Bloom/Illustration.bloom): the art fitted whole and centred in a `size` square (SVG's
-// `xMidYMid meet`), hidden from accessibility, drawn on a Canvas as Kotlin's `illustrationCanvas` and the web's inline `<svg>`. A
+// `IllustrationView(art, size:height:)` (stdlib/Bloom/Illustration.bloom): the art fitted whole and centred in a `size` square, or a
+// `size` wide, `height` tall box (SVG's `xMidYMid meet`), hidden from accessibility, drawn on a Canvas as Kotlin's `illustrationCanvas` and the web's inline `<svg>`. A
 // role is the theme's `primaryLight` (`surface`), `vivid`, `secondary` or `primary`.
 #if canImport(SwiftUI)
 import SwiftUI
@@ -8,11 +8,13 @@ import Bloom
 public struct IllustrationView: View {
   let art: Illustration
   let size: Double
+  let height: Double?
   @Environment(\.bloomPalette) private var palette
 
-  public init(_ art: Illustration, size: Double) {
+  public init(_ art: Illustration, size: Double, height: Double? = nil) {
     self.art = art
     self.size = size
+    self.height = height
   }
 
   public var body: some View {
@@ -29,7 +31,7 @@ public struct IllustrationView: View {
       context.scaleBy(x: s, y: s)
       for node in art.nodes { draw(node, in: &context, roles: roles) }
     }
-    .frame(width: size, height: size)
+    .frame(width: size, height: height ?? size)
     .accessibilityHidden(true)
   }
 

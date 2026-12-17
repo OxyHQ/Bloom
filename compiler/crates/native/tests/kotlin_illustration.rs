@@ -38,7 +38,8 @@ fn an_illustration_is_kotlin_data_and_one_top_level_value() {
         "sealed interface IllustrationPaint {",
         "data class Linear(val x1: Double, val y1: Double, val x2: Double, val y2: Double, val stops: List<IllustrationStop>) : IllustrationPaint",
         "sealed interface IllustrationNode {\n  data class Path(val _0: IllustrationPath) : IllustrationNode\n  data class Group(val _0: IllustrationGroup) : IllustrationNode\n}",
-        "@Composable fun IllustrationView(art: Illustration, size: Double) {\n  illustrationCanvas(art, size)\n}",
+        "@Composable fun IllustrationView(art: Illustration, size: Double, height: Double? = null) {\n  illustrationCanvas(art, size, height ?: size)\n}",
+        "fun illustrationHeight(art: Illustration, width: Double): Double {",
     ] {
         assert!(std.contains(expected), "{expected}\n{std}");
     }
