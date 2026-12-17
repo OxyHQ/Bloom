@@ -1,0 +1,4 @@
+// Listing: the room between a shelf's items on the web (`ShelfGap.bloom` is Android's and iOS's).
+
+/// The room between a shelf's items: 16 on the web.
+public let SHELF_GAP: Space = .lg

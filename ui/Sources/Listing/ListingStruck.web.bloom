@@ -1,0 +1,11 @@
+// Listing: a price line's original price on the web, muted and struck through (`ListingStruck.bloom` is Android's and iOS's).
+
+/// The price the listing had before, muted and struck through.
+struct ListingStruckPrice: View {
+  let text: String
+  let small: Bool
+
+  var body: some View {
+    Text(text).font(small ? "body-2" : "body").foreground(.muted).strikethrough().lines(1)
+  }
+}

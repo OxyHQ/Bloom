@@ -1,0 +1,12 @@
+// Listing: the photo's previous and next buttons on Android and iOS: none, a swipe pages the photos (`ListingArrows.web.bloom` is the
+// web's, under the pointer).
+
+/// Nothing over the photo: a touch screen pages it by a swipe.
+struct ListingPhotoArrows: View {
+  let previous: Bool
+  let next: Bool
+  let labels: ListingCardLabels
+  let onStep: (Int) -> Void
+
+  var body: some View { EmptyView() }
+}

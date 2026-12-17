@@ -319,14 +319,14 @@ fn what_the_runtime_does_not_draw_is_an_error_naming_it() {
             ("Package.bloom", MANIFEST),
             (
                 "Sources/Settings/Chart.bloom",
-                "public struct Chart: View {\n  var body: some View {\n    Carousel(Text(\"a\"))\n  }\n}\n",
+                "public struct Chart: View {\n  var body: some View {\n    CarouselItem(Text(\"a\"))\n  }\n}\n",
             ),
         ],
     );
     let out = build(&root, "Sources/Settings/Chart.bloom", &dom());
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`Carousel`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics[0].message.contains("`CarouselItem`"), "{}", out.diagnostics[0].message);
 }
 
 /// `.sticky` on a view (not only a shell's panel): the runtime's `m$sticky`, its edge as written.

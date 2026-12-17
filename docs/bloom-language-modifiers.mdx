@@ -710,7 +710,6 @@ The gap between children.
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
   [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [virtualList](bloom-language-nodes.mdx#virtuallist),
-  [carousel](bloom-language-nodes.mdx#carousel),
   [activityHeatmap](bloom-language-nodes.mdx#activityheatmap),
   [choiceList](bloom-language-nodes.mdx#choicelist),
   [categoryBar](bloom-language-nodes.mdx#categorybar),
@@ -718,8 +717,6 @@ The gap between children.
   [chatFolderTabs](bloom-language-nodes.mdx#chatfoldertabs),
   [storiesRow](bloom-language-nodes.mdx#storiesrow),
   [sharedMediaGrid](bloom-language-nodes.mdx#sharedmediagrid),
-  [shelf](bloom-language-nodes.mdx#shelf),
-  [shelfSkeleton](bloom-language-nodes.mdx#shelfskeleton),
   [groupCallGrid](bloom-language-nodes.mdx#groupcallgrid)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
@@ -736,13 +733,11 @@ The children's place across the axis.
   [card](bloom-language-nodes.mdx#card),
   [tableColumn](bloom-language-nodes.mdx#tablecolumn),
   [tableCell](bloom-language-nodes.mdx#tablecell),
-  [carousel](bloom-language-nodes.mdx#carousel),
   [hoverCard](bloom-language-nodes.mdx#hovercard),
   [mapControls](bloom-language-nodes.mdx#mapcontrols)
 - Narrower on: [divider](bloom-language-nodes.mdx#divider) ([dividerAlign](bloom-language-tokens.mdx#divideralign)),
   [tableColumn](bloom-language-nodes.mdx#tablecolumn) ([tableAlign](bloom-language-tokens.mdx#tablealign)),
   [tableCell](bloom-language-nodes.mdx#tablecell) ([tableAlign](bloom-language-tokens.mdx#tablealign)),
-  [carousel](bloom-language-nodes.mdx#carousel) ([carouselAlign](bloom-language-tokens.mdx#carouselalign)),
   [hoverCard](bloom-language-nodes.mdx#hovercard) ([floatingAlign](bloom-language-tokens.mdx#floatingalign))),
   [mapControls](bloom-language-nodes.mdx#mapcontrols) ([mapControlsAlign](bloom-language-tokens.mdx#mapcontrolsalign))
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
@@ -1003,8 +998,6 @@ The intrinsic pixel size, once loaded.
   [mapClusterMarker](bloom-language-nodes.mdx#mapclustermarker),
   [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker),
   [followButton](bloom-language-nodes.mdx#followbutton),
-  [shelf](bloom-language-nodes.mdx#shelf),
-  [shelfSkeleton](bloom-language-nodes.mdx#shelfskeleton),
   [priceRangeFilter](bloom-language-nodes.mdx#pricerangefilter),
   [featureFilter](bloom-language-nodes.mdx#featurefilter),
   [callScreen](bloom-language-nodes.mdx#callscreen),
@@ -1019,7 +1012,6 @@ The intrinsic pixel size, once loaded.
   [mailComposeSurface](bloom-language-nodes.mdx#mailcomposesurface),
   [tripCard](bloom-language-nodes.mdx#tripcard),
   [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator),
-  [listingCard](bloom-language-nodes.mdx#listingcard),
   [offeringBadge](bloom-language-nodes.mdx#offeringbadge),
   [activityFeed](bloom-language-nodes.mdx#activityfeed),
   [orderStatusBar](bloom-language-nodes.mdx#orderstatusbar),
@@ -1974,7 +1966,6 @@ Busy: the label gives way to Bloom's spinner and presses are ignored.
   [listingActionBar](bloom-language-nodes.mdx#listingactionbar),
   [rentalActionCard](bloom-language-nodes.mdx#rentalactioncard),
   [saleActionCard](bloom-language-nodes.mdx#saleactioncard),
-  [listingCard](bloom-language-nodes.mdx#listingcard),
   [addressList](bloom-language-nodes.mdx#addresslist),
   [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist)
 
@@ -3253,8 +3244,6 @@ The control's geometry over the nearest Bloom scope's: `default` or `compact`.
   [listItem](bloom-language-nodes.mdx#listitem),
   [mailRow](bloom-language-nodes.mdx#mailrow),
   [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar),
-  [listingCard](bloom-language-nodes.mdx#listingcard),
-  [listingCardGrid](bloom-language-nodes.mdx#listingcardgrid),
   [activityFeed](bloom-language-nodes.mdx#activityfeed),
   [orderStatusTimeline](bloom-language-nodes.mdx#orderstatustimeline),
   [calendarView](bloom-language-nodes.mdx#calendarview),
@@ -3711,8 +3700,7 @@ Plays again from the start each time it ends.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: none
 - Signature: `.loop()`
-- Taken by: [lottie](bloom-language-nodes.mdx#lottie),
-  [carousel](bloom-language-nodes.mdx#carousel)
+- Taken by: [lottie](bloom-language-nodes.mdx#lottie)
 
 ### `speed`
 
@@ -4144,7 +4132,6 @@ A page of a dialog that navigates (Bloom's `frame`: its key, header and travel).
 - Signature: `.page(_ value: DialogScreenFrame? = none)`
 - Taken by: [dialog](bloom-language-nodes.mdx#dialog),
   [destination](bloom-language-nodes.mdx#destination),
-  [carousel](bloom-language-nodes.mdx#carousel),
   [gallery](bloom-language-nodes.mdx#gallery)
 
 ### `sideOffset`
@@ -4218,7 +4205,6 @@ The padding at both ends, inside the scroll.
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.contentInset(_ value: Space)`
 - Taken by: [chipRow](bloom-language-nodes.mdx#chiprow),
-  [carousel](bloom-language-nodes.mdx#carousel),
   [factStrip](bloom-language-nodes.mdx#factstrip)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
@@ -5967,7 +5953,6 @@ Wording of your own for its buttons and month chevrons (Bloom speaks them in `lo
   [rangeCalendar](bloom-language-nodes.mdx#rangecalendar),
   [rating](bloom-language-nodes.mdx#rating),
   [ratingSummary](bloom-language-nodes.mdx#ratingsummary),
-  [carousel](bloom-language-nodes.mdx#carousel),
   [carouselDots](bloom-language-nodes.mdx#carouseldots),
   [rangeSlider](bloom-language-nodes.mdx#rangeslider),
   [stepper](bloom-language-nodes.mdx#stepper),
@@ -6467,8 +6452,7 @@ The index down the side that jumps between sections.
 - Parameters: a value
 - Signature: `.headerContent(_ value: View)`
 - Taken by: [list](bloom-language-nodes.mdx#list),
-  [virtualList](bloom-language-nodes.mdx#virtuallist),
-  [carousel](bloom-language-nodes.mdx#carousel)
+  [virtualList](bloom-language-nodes.mdx#virtuallist)
 
 ### `footerContent`
 
@@ -6476,8 +6460,7 @@ The index down the side that jumps between sections.
 - Parameters: a value
 - Signature: `.footerContent(_ value: View)`
 - Taken by: [list](bloom-language-nodes.mdx#list),
-  [virtualList](bloom-language-nodes.mdx#virtuallist),
-  [carousel](bloom-language-nodes.mdx#carousel)
+  [virtualList](bloom-language-nodes.mdx#virtuallist)
 
 ### `loadingRows`
 
@@ -6598,55 +6581,7 @@ Slides one arrow press moves.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.groupSize(_ value: Double)`
-- Taken by: [carousel](bloom-language-nodes.mdx#carousel),
-  [inputOtp](bloom-language-nodes.mdx#inputotp)
-
-### `arrows`
-
-Where the prev/next arrows sit (`overlay` by default), or `false` for none.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.arrows(_ value: Any)`
-- Taken by: [carousel](bloom-language-nodes.mdx#carousel)
-
-### `arrowsVisibility`
-
-`hover` shows overlay arrows only under the pointer.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: [arrowsVisibility](bloom-language-tokens.mdx#arrowsvisibility)
-- Signature: `.arrowsVisibility(_ value: ArrowsVisibility)`
-- Taken by: [carousel](bloom-language-nodes.mdx#carousel)
-- `arrowsVisibility` tokens: `'always'`, `'hover'`
-
-### `arrowsInset`
-
-How far overlay arrows sit from the edges.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: [space](bloom-language-tokens.mdx#space)
-- Signature: `.arrowsInset(_ value: Space)`
-- Taken by: [carousel](bloom-language-nodes.mdx#carousel)
-- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
-
-### `hidesUnavailableArrows`
-
-Hide an arrow that has nowhere to go (kept, disabled, by default).
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: none
-- Signature: `.hidesUnavailableArrows()`
-- Taken by: [carousel](bloom-language-nodes.mdx#carousel)
-
-### `dots`
-
-The position dots under the slides.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value (optional)
-- Signature: `.dots(_ value: Bool? = none)`
-- Taken by: [carousel](bloom-language-nodes.mdx#carousel)
+- Taken by: [inputOtp](bloom-language-nodes.mdx#inputotp)
 
 ### `streaming`
 
@@ -8024,24 +7959,6 @@ The wide bloom alone, with no line or tight glow.
 - Signature: `.bloomOnly(_ value: Bool? = none)`
 - Taken by: [composerLoader](bloom-language-nodes.mdx#composerloader)
 
-### `round`
-
-Round covers (artists).
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value (optional)
-- Signature: `.round(_ value: Bool? = none)`
-- Taken by: [shelfSkeleton](bloom-language-nodes.mdx#shelfskeleton)
-
-### `eyebrow`
-
-The eyebrow's placeholder.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value (optional)
-- Signature: `.eyebrow(_ value: Bool? = none)`
-- Taken by: [shelfSkeleton](bloom-language-nodes.mdx#shelfskeleton)
-
 ### `sidebarScrollbarSide`
 
 The side the sidebar's web scrollbar is drawn on: `end` or `start`.
@@ -8321,8 +8238,7 @@ Text over several lines, the field growing with it (React Native's `multiline`).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.favorite(_ value: Binding<Any>)`
-- Taken by: [placeCard](bloom-language-nodes.mdx#placecard),
-  [listingCard](bloom-language-nodes.mdx#listingcard)
+- Taken by: [placeCard](bloom-language-nodes.mdx#placecard)
 
 ### `starred`
 

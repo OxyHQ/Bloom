@@ -391,25 +391,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .solid }
   }
 
-  /// `arrowsPlacement`: 3 token(s).
-  public enum ArrowsPlacement: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case header = "header"
-    case overlay = "overlay"
-    case footer = "footer"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .header }
-  }
-
-  /// `arrowsVisibility`: 2 token(s).
-  public enum ArrowsVisibility: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case always = "always"
-    case hover = "hover"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .always }
-  }
-
   /// `attachmentLayout`: 2 token(s).
   public enum AttachmentLayout: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case grid = "grid"
@@ -789,15 +770,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
-  }
-
-  /// `carouselAlign`: 2 token(s).
-  public enum CarouselAlign: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case start = "start"
-    case center = "center"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .start }
   }
 
   /// `chartPlotStyle`: 3 token(s).
@@ -2235,15 +2207,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .primary }
   }
 
-  /// `listingCardLayout`: 2 token(s).
-  public enum ListingCardLayout: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case vertical = "vertical"
-    case horizontal = "horizontal"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .vertical }
-  }
-
   /// `listingHeaderSize`: 2 token(s).
   public enum ListingHeaderSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case large = "large"
@@ -3361,16 +3324,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .content }
-  }
-
-  /// `shelfLayout`: 3 token(s).
-  public enum ShelfLayout: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case row = "row"
-    case grid = "grid"
-    case paged = "paged"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .row }
   }
 
   /// `shellBreakpoint`: 4 token(s).

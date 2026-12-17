@@ -212,9 +212,6 @@ Every value a modifier takes is a token of a named set: a Bloom rung, never a pi
 [tableStyle](#tablestyle),
 [columnWidthExtra](#columnwidthextra),
 [listSeparator](#listseparator),
-[arrowsPlacement](#arrowsplacement),
-[arrowsVisibility](#arrowsvisibility),
-[carouselAlign](#carouselalign),
 [dotsShape](#dotsshape),
 [dotsStyle](#dotsstyle),
 [markdownSize](#markdownsize),
@@ -258,7 +255,6 @@ Every value a modifier takes is a token of a named set: a Bloom rung, never a pi
 [mapMarkerState](#mapmarkerstate),
 [mapPriceMarkerSize](#mappricemarkersize),
 [followButtonSize](#followbuttonsize),
-[shelfLayout](#shelflayout),
 [priceScale](#pricescale),
 [featureFilterStyle](#featurefilterstyle),
 [filterTriggerSize](#filtertriggersize),
@@ -279,7 +275,6 @@ Every value a modifier takes is a token of a named set: a Bloom rung, never a pi
 [noteToolbarSize](#notetoolbarsize),
 [tripCardOrientation](#tripcardorientation),
 [mortgageLayout](#mortgagelayout),
-[listingCardLayout](#listingcardlayout),
 [offeringBadgeSize](#offeringbadgesize),
 [offeringBadgeStyle](#offeringbadgestyle),
 [activityFeedGrouping](#activityfeedgrouping),
@@ -410,7 +405,6 @@ Taken by: [`.ring()`](bloom-language-modifiers.mdx#ring),
 [`.starSize()`](bloom-language-modifiers.mdx#starsize),
 [`.compactPadding()`](bloom-language-modifiers.mdx#compactpadding),
 [`.scrollHeight()`](bloom-language-modifiers.mdx#scrollheight),
-[`.arrowsInset()`](bloom-language-modifiers.mdx#arrowsinset),
 [`.thumbSize()`](bloom-language-modifiers.mdx#thumbsize),
 [`.cellSize()`](bloom-language-modifiers.mdx#cellsize),
 [`.minItemWidth()`](bloom-language-modifiers.mdx#minitemwidth).
@@ -2249,22 +2243,6 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [table](bloom-la
 
 Taken by these nodes' own parameters: [list](bloom-language-nodes.mdx#list) `.separator()`.
 
-### `arrowsPlacement`
-
-`'header'`, `'overlay'`, `'footer'`
-
-### `arrowsVisibility`
-
-`'always'`, `'hover'`
-
-Taken by: [`.arrowsVisibility()`](bloom-language-modifiers.mdx#arrowsvisibility).
-
-### `carouselAlign`
-
-`'start'`, `'center'`
-
-Taken by these nodes' own parameters: [carousel](bloom-language-nodes.mdx#carousel) `.align()`.
-
 ### `dotsShape`
 
 `'pill'`, `'dot'`
@@ -2537,13 +2515,6 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [mapPriceMarker]
 
 Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [followButton](bloom-language-nodes.mdx#followbutton).
 
-### `shelfLayout`
-
-`'row'`, `'grid'`, `'paged'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [shelf](bloom-language-nodes.mdx#shelf),
-[shelfSkeleton](bloom-language-nodes.mdx#shelfskeleton).
-
 ### `priceScale`
 
 `'linear'`, `'log'`
@@ -2666,12 +2637,6 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [tripCard](bloom
 `'auto'`, `'stacked'`, `'split'`
 
 Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator).
-
-### `listingCardLayout`
-
-`'vertical'`, `'horizontal'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [listingCard](bloom-language-nodes.mdx#listingcard).
 
 ### `offeringBadgeSize`
 
