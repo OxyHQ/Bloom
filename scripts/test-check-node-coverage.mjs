@@ -30,9 +30,9 @@ test("a Rust table's names, its comments left out", () => {
   assert.deepEqual([...rustTable(text, 'const NODES: &[&str] = &[')], ['Text', 'Button']);
 });
 
-test('the types a Swift source declares, whatever their attributes', () => {
+test('the public types a Swift source declares, whatever their attributes; a private one is no node', () => {
   const text =
-    'public struct Kbd: View {}\n@MainActor public final class Store {}\n  func Helper() {}\nlet x = Text("y")';
+    'public struct Kbd: View {}\n@MainActor public final class Store {}\n  public func Helper() {}\nprivate struct Stack: View {}\nstruct Fill {}\nlet x = Text("y")';
   assert.deepEqual([...swiftDeclarations(text)].sort(), ['Helper', 'Kbd', 'Store']);
 });
 
@@ -83,8 +83,21 @@ test('the allowlist only shrinks: an entry for a drawn platform, a node gone or 
     Gone: { missing: ['web'], owner: 'someone' },
     VStack: { missing: [], owner: ' ' },
   });
-  assert.equal(problems.length, 3);
+  assert.equal(problems.length, 4);
   assert.match(problems[0], /`RangeCalendar` is drawn on web now/);
+  assert.match(problems[3], /`VStack` is drawn on every platform now: remove its entry/);
+  // An entry for a node every platform draws, whatever it lists, is stale too.
+  const everywhere = coverage(
+    spec,
+    sets(
+      ['HStack', 'VStack', 'RangeCalendar'],
+      ['HStack', 'VStack', 'RangeCalendar'],
+      ['HStack', 'VStack', 'RangeCalendar'],
+    ),
+  );
+  const stale = compare(everywhere, { RangeCalendar: { missing: [], owner: 'node-coverage' } });
+  assert.equal(stale.length, 1);
+  assert.match(stale[0], /`RangeCalendar` is drawn on every platform now: remove its entry/);
   assert.match(problems[1], /`Gone` is no longer a node of the spec/);
   assert.match(problems[2], /`VStack` names no owner/);
 });
