@@ -1,0 +1,15 @@
+// `Segmented(…).tabs()`: the control switches what is shown below it (a profile's posts, replies and media), so it is announced as tabs,
+// each option a tab, not a choice. It draws as any segmented control.
+
+public struct ProfileTabs: View {
+  @State private var tab = "posts"
+
+  var body: some View {
+    Segmented($tab) {
+      Option("posts", "Posts")
+      Option("replies", "Replies")
+      Option("media", "Media")
+    }
+    .tabs()
+  }
+}
