@@ -1067,18 +1067,6 @@
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
   },
-  "CalendarView": {
-    "missing": ["web", "android", "ios"],
-    "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
-  },
-  "CalendarViewHeader": {
-    "missing": ["web", "android", "ios"],
-    "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
-  },
-  "CalendarViewMonthGrid": {
-    "missing": ["web", "android", "ios"],
-    "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
-  },
   "VoiceControls": {
     "missing": ["web", "android", "ios"],
     "owner": "Gemies' lead: the app ports it, or it leaves the spec"

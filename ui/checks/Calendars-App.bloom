@@ -1,0 +1,50 @@
+import Bloom
+import Calendars
+
+/// calendars.mjs's page: August 2026's CalendarView with one event on the 3rd, three on the 11th and five on the 20th (two of them
+/// hidden under "+2 more"), and a compact grid of the same month.
+public struct App: View {
+  @State var month: Date = Calendar.current.date(year: 2026, month: 8, day: 1)
+  @State var picked: String = ""
+
+  func day(_ d: Int) -> Date { Calendar.current.date(year: 2026, month: 8, day: d) }
+
+  func events() -> [CalendarViewEvent] {
+    [
+      CalendarViewEvent(id: "a", date: day(3), title: "Standup", time: "09:00", color: .blue),
+      CalendarViewEvent(
+        id: "b",
+        date: day(11),
+        title: "Design review",
+        time: "10:00",
+        color: .purple,
+      ),
+      CalendarViewEvent(id: "c", date: day(11), title: "Lunch", time: "12:30", color: .lime),
+      CalendarViewEvent(id: "d", date: day(11), title: "Offsite", color: .emerald),
+      CalendarViewEvent(id: "e", date: day(20), title: "One", time: "08:00", color: .pink),
+      CalendarViewEvent(id: "f", date: day(20), title: "Two", time: "09:00", color: .blue),
+      CalendarViewEvent(id: "g", date: day(20), title: "Three", time: "10:00", color: .blue),
+      CalendarViewEvent(id: "h", date: day(20), title: "Four", time: "11:00", color: .blue),
+      CalendarViewEvent(id: "i", date: day(20), title: "Five", time: "12:00", color: .blue),
+    ]
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .lg) {
+        CalendarView(
+          events: events(),
+          month: $month,
+          onSelectEvent: { event in picked = event.id },
+          onNewEvent: {},
+          locale: "en-US",
+        )
+        .testID("calendar")
+        Text(picked).testID("picked")
+        CalendarViewMonthGrid(month: day(1), events: events(), compact: true, locale: "en-US")
+        .testID("compact")
+      }
+      .padding(.all, .lg)
+    }
+  }
+}

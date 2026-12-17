@@ -14,6 +14,7 @@ let package = Package(
     .tests("AppShellTests", dependencies: ["AppShell"]),
     .tests("AvatarPartsTests", dependencies: ["AvatarParts"]),
     .tests("BookingTests", dependencies: ["Booking"]),
+    .tests("CalendarsTests", dependencies: ["Calendars"]),
     .tests("CallUITests", dependencies: ["CallUI"]),
     .tests("CarouselTests", dependencies: ["Carousel"]),
     .tests("ChartCardsTests", dependencies: ["ChartCards"]),

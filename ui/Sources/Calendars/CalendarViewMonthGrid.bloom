@@ -1,0 +1,279 @@
+// CalendarViewMonthGrid: a month's events on a calendar page. Seven weekday pills over an always-six-week grid of day cards (the card
+// keeps its height every month), each card listing its day's events as tinted chips.
+//
+//     CalendarViewMonthGrid(month: month, events: events, onSelectEvent: { event in open(event) })
+//
+// Two layouts, switched at the `sm` window (640):
+//
+//                  below sm (dense)                 sm and up
+//   grid           a hairline lattice, no gaps      8 apart, no lines (each card's hairline, the border colour)
+//   weekday        caption 2, 4 above and below     body 2, a pill with a 12 corner, 5 above and below, 10 across
+//   day card       square, 72 tall at least         a 12 corner, 94 tall at least (lg 105, xl 128, 2xl 164)
+//   day number     caption 2 medium, 6 in           body 2 medium, 8 above and 10 before
+//   chips          caption 2, a 4 corner, 2 by 4,   body 2 medium title and its time (caption 1 medium, 70 %), a 6 corner, 2 by 6,
+//                  2 apart, no time                 4 between title and time, 5 apart
+//   events inset   4 at the sides and foot          8
+//
+// `compact` holds every day card at 76 (an embedded preview). In-month days sit on the card fill, the others on the popover fill (dense:
+// the surface's own); the lattice is the border colour. More than three events shows the last four under a "+N more" line, at the
+// card's foot. A highlighted day pulses a 2 ring in the primary colour three times over 3 s (held still under reduced motion), then
+// calls `onHighlightEnd`. Pressing a chip calls `onSelectEvent`.
+
+/// A day card's least height, by window.
+let CALENDAR_DAY_DENSE: Double = 72.0
+let CALENDAR_DAY_SM: Double = 94.0
+let CALENDAR_DAY_LG: Double = 105.0
+let CALENDAR_DAY_XL: Double = 128.0
+let CALENDAR_DAY_2XL: Double = 164.0
+let CALENDAR_DAY_COMPACT: Double = 76.0
+/// How long a highlighted day pulses, in milliseconds.
+public let CALENDAR_PULSE_MS: Double = 3000.0
+
+/// The pulse: opacity 0, 1, .35, 1, .35, 1, 0 over 3 s, each step on an ease-in-out.
+func calendarPulse() -> KeyframeTrack {
+  let times = [0.0, 0.08, 0.28, 0.4, 0.6, 0.72, 1.0]
+  let values = [0.0, 1.0, 0.35, 1.0, 0.35, 1.0, 0.0]
+  var keyframes: [Keyframe] = []
+  for i in 1..<times.count {
+    keyframes
+    .append(
+      Keyframe.timingCurve(
+        values[i],
+        0.42,
+        0.0,
+        0.58,
+        1.0,
+        duration: (times[i] - times[i - 1]) * CALENDAR_PULSE_MS,
+      ),
+    )
+  }
+  return KeyframeTrack.opacity(from: 0.0, keyframes)
+}
+
+/// The dense grid's shared row height for a day's events: the 22 of its number, then each 16 chip and the 12 "+N more" line 2 apart
+/// over a 4 inset (every dense row is as tall as its tallest card).
+public func calendarDenseCardHeight(_ events: [CalendarViewEvent]) -> Double {
+  let shown = calendarVisibleEvents(events)
+  if shown.events.isEmpty { return 22.0 }
+  let more = shown.hidden > 0
+  let lines = Double(shown.events.count) * 16.0 + (more ? 12.0 : 0.0)
+  let gaps = Double(shown.events.count + (more ? 1 : 0) - 1) * 2.0
+  return 22.0 + lines + gaps + 4.0
+}
+
+/// The dense grid's row height: its tallest card's, 72 at least (76 when compact).
+public func calendarDenseRowHeight(
+  _ weeks: [[CalendarGridDay]],
+  _ byDay: [String: [CalendarViewEvent]],
+  compact: Bool,
+) -> Double {
+  var tallest = compact ? CALENDAR_DAY_COMPACT : CALENDAR_DAY_DENSE
+  for week in weeks {
+    for day in week {
+      tallest = max(tallest, calendarDenseCardHeight(byDay[calendarDayKey(day.date)] ?? []))
+    }
+  }
+  return tallest
+}
+
+/// One event's chip: Bloom's subtle Button in the event's tint, its title (and its time from `sm`, at 70 %) between its ends.
+struct CalendarEventChip: View {
+  let event: CalendarViewEvent
+  let onPress: () -> Void
+
+  public var body: some View {
+    Button(
+      HStack(alignment: .center, spacing: "2xs") {
+        Text(event.title)
+        .font("caption-2")
+        .weight(.regular)
+        .lines(1)
+        .shrink(.normal)
+        .when(.sm) { v in v.font("body-2").weight(.medium) }
+        if let time = event.time {
+          Text(time)
+          .font("caption-1")
+          .weight(.medium)
+          .opacity("70")
+          .lines(1)
+          .shrink(.never)
+          .hidden()
+          .when(.sm) { v in v.hidden(false) }
+        }
+      }
+        .justify(.between)
+        .frame(width: .full)
+        .when(.sm) { v in v.spacing(.xs) },
+    )
+    .style(.subtle)
+    .tint(calendarEventTint(event.color))
+    .size(.xs)
+    .shape(.rounded)
+    .frame(width: .full)
+    .label(event.time.map { "\(event.title), \($0)" } ?? event.title)
+    .onPress { onPress() }
+  }
+}
+
+/// One day of the month grid.
+struct CalendarDayCell: View {
+  let day: CalendarGridDay
+  let events: [CalendarViewEvent]
+  let highlighted: Bool
+  let compact: Bool
+  let denseHeight: Double
+  let onSelectEvent: (CalendarViewEvent) -> Void
+  let onHighlightEnd: () -> Void
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public var body: some View {
+    let shown = calendarVisibleEvents(events)
+    VStack(alignment: .leading, spacing: .none) {
+      Text("\(day.date.components().day)")
+      .font("caption-2")
+      .weight(.medium)
+      .foreground(day.inMonth ? .foreground : .muted)
+      .padding(.top, .xsPlus)
+      .padding(.leading, .xsPlus)
+      .when(.sm) { v in v.font("body-2").padding(.top, .sm).padding(.leading, .smPlus) }
+      if !events.isEmpty {
+        VStack(alignment: .leading, spacing: "2xs") {
+          if shown.hidden > 0 {
+            Text(CalendarText.moreEvents(shown.hidden))
+            .font("caption-2")
+            .weight(.medium)
+            .foreground(.muted)
+            .when(.sm) { v in v.font("body-2") }
+          }
+          for event in shown.events {
+            CalendarEventChip(event: event, onPress: { onSelectEvent(event) }).id(event.id)
+          }
+        }
+        .padding(.horizontal, .xs)
+        .padding(.bottom, .xs)
+        .frame(width: .full)
+        .when(.sm) { v in v.spacing(.xsPlus).padding(.horizontal, .sm).padding(.bottom, .sm) }
+      }
+    }
+    .justify(.between)
+    .frame(width: .full, minHeight: compact ? CALENDAR_DAY_COMPACT : denseHeight)
+    .background(day.inMonth ? .card : .surface)
+    .border(.border, .hairline)
+    .clipped()
+    .when(.sm) {
+      v in
+      v
+      .frame(width: .full, minHeight: compact ? CALENDAR_DAY_COMPACT : CALENDAR_DAY_SM)
+      .background(day.inMonth ? .card : .popover)
+      .border(.transparent, .hairline)
+      .corner(.md)
+    }
+    .when(.lg) {
+      v in
+      v.frame(width: .full, minHeight: compact ? CALENDAR_DAY_COMPACT : CALENDAR_DAY_LG)
+    }
+    .when(.xl) {
+      v in
+      v.frame(width: .full, minHeight: compact ? CALENDAR_DAY_COMPACT : CALENDAR_DAY_XL)
+    }
+    .when("2xl") {
+      v in
+      v.frame(width: .full, minHeight: compact ? CALENDAR_DAY_COMPACT : CALENDAR_DAY_2XL)
+    }
+    .overlay(
+      ZStack {}
+        .frame(width: .full, height: .full)
+        .border(.primary, .thick)
+        .when(.sm) { v in v.corner(.md) }
+        .opacity(highlighted && reduceMotion ? .opaque : .transparent)
+        .keyframes(calendarPulse(), highlighted && !reduceMotion)
+        .allowsHitTesting(false)
+        .accessibilityHidden(),
+    )
+    .task(id: highlighted) {
+      if !highlighted { return }
+      do { try await sleep(for: .milliseconds(Int(CALENDAR_PULSE_MS))) } catch { return }
+      onHighlightEnd()
+    }
+  }
+}
+
+public struct CalendarViewMonthGrid: View {
+  /// Any day of the month to show.
+  public let month: Date
+  public let events: [CalendarViewEvent]
+  /// The day to pulse for 3 s (a "you jumped here" cue, not a selection); `onHighlightEnd` is called after.
+  public var highlightedDate: Date? = none
+  public var onHighlightEnd: () -> Void = {}
+  /// Every day card 76 tall, for an embedded preview.
+  public var compact: Bool = false
+  /// A chip pressed.
+  public var onSelectEvent: (CalendarViewEvent) -> Void = { _ in }
+  /// The weekday names' language (`""`: the device's).
+  public var locale: String = ""
+
+  public var body: some View {
+    let byDay = calendarEventsByDay(events)
+    let weeks = calendarMonthGrid(month, sixWeeks: true)
+    let denseHeight = calendarDenseRowHeight(weeks, byDay, compact: compact)
+    VStack(alignment: .leading, spacing: .none) {
+      Grid {
+        for weekday in calendarWeekdays(locale: locale) {
+          Text(weekday.short)
+          .font("caption-2")
+          .foreground(.muted)
+          .lines(1)
+          .padding(.vertical, .xs)
+          .padding(.horizontal, "2xs")
+          .frame(width: .full)
+          .textAlign(.center)
+          .background(.surface)
+          .border(.border, .hairline)
+          .label(weekday.long)
+          .when(.sm) {
+            v in
+            v
+            .font("body-2")
+            .padding(.vertical, .xsPlus)
+            .padding(.horizontal, .smPlus)
+            .corner(.md)
+            .border(.transparent, .hairline)
+          }
+          .id(weekday.long)
+        }
+      }
+      .fixedColumns(7)
+      .spacing(.none)
+      .stretchItems()
+      .frame(width: .full)
+      .when(.sm) { v in v.spacing(.sm) }
+      Grid {
+        for week in weeks {
+          for day in week {
+            CalendarDayCell(
+              day: CalendarGridDay(
+                date: day.date,
+                inMonth: day.inMonth && calendarSameMonth(day.date, month),
+              ),
+              events: byDay[calendarDayKey(day.date)] ?? [],
+              highlighted: calendarSameDay(day.date, highlightedDate),
+              compact: compact,
+              denseHeight: denseHeight,
+              onSelectEvent: onSelectEvent,
+              onHighlightEnd: onHighlightEnd,
+            )
+            .id(calendarDayKey(day.date))
+          }
+        }
+      }
+      .fixedColumns(7)
+      .spacing(.none)
+      .stretchItems()
+      .frame(width: .full)
+      .when(.sm) { v in v.spacing(.sm) }
+    }
+    .frame(width: .full)
+    .label(CalendarText.month())
+    .when(.sm) { v in v.spacing(.sm) }
+  }
+}
