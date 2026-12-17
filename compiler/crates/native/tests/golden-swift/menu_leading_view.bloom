@@ -1,0 +1,17 @@
+// A conversation's menu on Swift: each gemie in it a row with its avatar in the glyph's place (`.leadingView`), beside rows with a
+// glyph, as the kit's `DropdownMenuItem leading={<AgentAvatar … size={20} />}` drew them.
+public struct InThisConversation: View {
+  let preset: String
+  @State var editing = ""
+
+  var body: some View {
+    Menu(Text("More")) {
+      Section {
+        Item("Edit Pepe").leadingView(AgentAvatar({ preset: preset }).size(.xs)).onPress { editing = "pepe" }
+        Item("Edit Alia").leadingView(AgentAvatar({ preset: "blue_beret" }).size(.xs).paused(true)).subtitle("Gemie").onPress { editing = "alia" }
+      }
+      .title("In this conversation")
+      Item("Search").icon(.searchLine).onPress { editing = "" }
+    }
+  }
+}

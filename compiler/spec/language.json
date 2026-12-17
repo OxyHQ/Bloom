@@ -3153,6 +3153,7 @@
       "universal": false,
       "modifiers": [
         "avatar",
+        "leadingView",
         "icon",
         "iconSize",
         "iconForeground",

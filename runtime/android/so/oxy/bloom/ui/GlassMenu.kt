@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -89,6 +90,8 @@ internal class MenuRow(
   /** A person's or a workspace's picture in the glyph's place (`.avatar(…)`), and its silhouette. */
   val avatar: DestinationAvatar? = null,
   val avatarShape: AvatarShape? = null,
+  /** A view of the app in the glyph's place (`.leadingView(…)`): drawn as the row's picture is, over it. */
+  val leading: (@Composable () -> Unit)? = null,
   val press: () -> Unit = {},
 ) {
   /** The child of the anchor's icon host the engine draws in the glyph's place, when the row has a picture ([assignFaces]). */
@@ -97,7 +100,7 @@ internal class MenuRow(
 
   /** Numbers each row with a picture, in order through the tree, adding its picture to [faces]: its slot in the icon host. */
   fun assignFaces(faces: MutableList<MenuRow>) {
-    iconSlot = avatar?.let { faces.add(this); faces.size - 1 }
+    iconSlot = if (leading != null || avatar != null) faces.add(this).let { faces.size - 1 } else null
     children?.forEach { it.assignFaces(faces) }
   }
 
@@ -118,7 +121,7 @@ internal class MenuRow(
   }
 
   /** The row's look as one string, for telling a changed menu from the same one composed again. */
-  fun look(): String = "$title|$subtitle|${icon?.paths}|$avatar|${avatarShape?.name}|$checked|$destructive|$disabled|$keepOpen|$separator|$heading|${children?.joinToString(";", "[", "]") { it.look() }}"
+  fun look(): String = "$title|$subtitle|${icon?.paths}|$avatar|${avatarShape?.name}|${leading?.let { System.identityHashCode(it) }}|$checked|$destructive|$disabled|$keepOpen|$separator|$heading|${children?.joinToString(";", "[", "]") { it.look() }}"
 }
 
 /** The rows of the menu being composed, in order: a section sets itself apart from its neighbours by a separator, as the sheet's does. */
@@ -259,6 +262,11 @@ private class LensIconHost(context: android.content.Context) : android.widget.Fr
         it.setParentCompositionContext(parent)
         it.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         addView(it, LayoutParams(side, side))
+      }
+      val leading = row.leading
+      if (leading != null) {
+        view.setContent { Box(Modifier.size(MenuGeometry.leading), contentAlignment = Alignment.Center) { leading() } }
+        return@forEachIndexed
       }
       val avatar = row.avatar ?: return@forEachIndexed
       view.setContent { MenuAvatar(avatar, row.avatarShape) }

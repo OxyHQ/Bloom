@@ -51,7 +51,11 @@ public struct BloomMenuItem: View {
   /// `.subtitle(…)`: the line under the title.
   private var detail: String?
   private var tagValue: String?
+  /// `.leadingView(AgentAvatar(…))`: a view of the app in the glyph's place, drawn as the picture the system's row shows.
+  private var leading: AnyView?
   @Environment(\.bloomMenuSelection) private var selection
+  @Environment(\.bloomRecipe) private var recipe
+  @Environment(\.bloomPalette) private var palette
 
   public init(_ title: String) { self.title = title }
 
@@ -68,6 +72,8 @@ public struct BloomMenuItem: View {
     }) {
       if chosen {
         SwiftUI.Label { rowText } icon: { SwiftUI.Image(systemName: "checkmark") }
+      } else if let leading, let image = bloomMenuViewImage(leading, recipe: recipe, palette: palette) {
+        SwiftUI.Label { rowText } icon: { image }
       } else if detail != nil {
         if let glyph, let image = bloomMenuGlyphImage(glyph) {
           SwiftUI.Label { rowText } icon: { image }
@@ -106,6 +112,9 @@ public struct BloomMenuItem: View {
   /// draw their title and subtitle, and the picture is not drawn.
   public func avatar(_ value: DestinationAvatar?, _ shape: Tokens.ShapeName? = nil) -> Self { self }
   public func bloomTestID(_ value: String) -> Self { self }
+  /// `.leadingView(AgentAvatar(…))`: the view in the glyph's place, the system's row drawing it as a picture (its own colours).
+  public func leadingView<V: View>(_ view: V) -> Self { var row = self; row.leading = AnyView(view); return row }
+  public func leadingView<V: View>(@ViewBuilder _ view: () -> V) -> Self { leadingView(view()) }
 
   /// The title, and the subtitle under it when there is one.
   @ViewBuilder private var rowText: some View {

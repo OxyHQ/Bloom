@@ -6,7 +6,8 @@
 //   (`TriggerSlot`): a button that toggles the menu (`aria-haspopup="menu"`, `aria-expanded`).
 // - **Rows** (`floating/menu-rows.tsx`, `shared.tsx`): `Item`s, 28px at `md`, 8px in, a 20px glyph
 //   8px before the label in the menu's quiet ink (`.icon`), or a person's or a workspace's picture
-//   in its place (`.avatar`: Bloom's `Avatar`, 20 across, round or the silhouette it is given), a
+//   in its place (`.avatar`: Bloom's `Avatar`, 20 across, round or the silhouette it is given) or any
+//   view of the app (`.leadingView`: an agent's avatar, a picture, centred in the same 20px box), a
 //   second line under the label in the quiet ink (`.subtitle`, the caption), a negative label and
 //   glyph (`.destructive`), a disabled label in the palette's disabled ink. A `.checked` row is a
 //   `menuitemcheckbox` with Bloom's check in a 36px gutter; a `Section` with a `.selection` holds
@@ -139,6 +140,14 @@ export function Item(title: Value<string>): BloomElement {
         if (shape !== undefined) ownCall(face, 'shape', [shape]);
         box.replaceChildren(face);
       });
+      row.insertBefore(box, copy ?? text);
+    },
+    // `.leadingView(AgentAvatar(…))`: a view of the app in the glyph's place (the kit's row `leading`, a gemie's avatar), centred in
+    // the glyph's 20px box; the row's label says what it is, so the view is not read again.
+    leadingView: (...views: Child[]) => {
+      const box = el('span', 'bl-menu-leading');
+      box.setAttribute('aria-hidden', 'true');
+      insert(box, views);
       row.insertBefore(box, copy ?? text);
     },
     // `.subtitle("Admin")`: a second line under the label (the kit's row `description`), the caption in the menu's quiet ink; the row
