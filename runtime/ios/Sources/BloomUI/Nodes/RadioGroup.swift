@@ -133,7 +133,7 @@ struct BloomRadioRow: View {
         let dot: Double = switch scope.size { case .xs, .sm: 6; case .lg, .xl: 10; case .md: 8 }
         Circle().fill(palette.color(swatch ?? BloomColor(.foreground)))
           .frame(width: CGFloat(disc), height: CGFloat(disc))
-          .overlay { if chosen { Circle().fill(Color.white).frame(width: CGFloat(dot), height: CGFloat(dot)) } }
+          .overlay { if chosen { Circle().fill(SwiftUI.Color.white).frame(width: CGFloat(dot), height: CGFloat(dot)) } }
       default:
         SwiftUI.HStack(alignment: .top, spacing: 8) {
           RadioIndicator(chosen).size(scope.size).frame(height: CGFloat(type.line))
