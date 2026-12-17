@@ -38,6 +38,25 @@ callingCode(of: "ES")                                                     // "34
   `+` as it is; else `+<dial> <number>` (trimmed), or the number alone for a country with no calling code.
 - **`callingCode(of: String) -> String?`**: a country's calling code, without `+`.
 
+## The countries
+
+`PhoneCountry` reads the same table, for a screen that names or picks a country by itself (an address's country, a code typed apart):
+
+```swift
+PhoneCountry.all                       // every country, [PhoneCountry(iso2: "AF", name: "Afghanistan", dial: "93"), …], by English name
+PhoneCountry.find("es")                // PhoneCountry(iso2: "ES", name: "Spain", dial: "34")
+PhoneCountry.find(name: "spain")       // the same, by its English name
+PhoneCountry.matching(digits: "+1 242") // [BS, CA, UM, US]: the longest calling code first, then the table's order
+```
+
+- **`PhoneCountry`**: `iso2` (`ES`), `name` (the English name, `Spain`) and `dial` (`34`, without `+`).
+- **`PhoneCountry.all: [PhoneCountry]`**: every country `PhoneInput` offers, in the table's order (by English name).
+- **`PhoneCountry.find(_ iso2: String) -> PhoneCountry?`** and **`PhoneCountry.find(name: String) -> PhoneCountry?`**: by ISO code or by English
+  name, case aside (and, for a name, the spaces around it).
+- **`PhoneCountry.matching(digits: String) -> [PhoneCountry]`**: every country whose calling code starts the digits (spaces and a leading `+`
+  passed over), the longest code first and, among codes of one length, the table's order, so a caller takes the first or its own
+  default when it is among them (`PhoneNumber.parse` does exactly that).
+
 ## PhoneNumberField
 
 `PhoneNumberField(stored:title:fallbackCountry:placeholder:)` draws `PhoneInput` (the DOM's and Android's, the country select in its

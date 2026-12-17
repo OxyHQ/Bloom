@@ -47,3 +47,25 @@ test("calling codes are PhoneInput's table") {
   #expect(callingCode(of: "us") == "1")
   #expect(callingCode(of: "ZZ") == none)
 }
+
+test("every country of the table, in its order, with its English name and calling code") {
+  #expect(PhoneCountry.all.count == 252)
+  #expect(PhoneCountry.all.first == PhoneCountry(iso2: "AF", name: "Afghanistan", dial: "93"))
+}
+
+test("a country is found by its code or its English name, case aside") {
+  #expect(PhoneCountry.find("es")?.name == "Spain")
+  #expect(PhoneCountry.find("ZZ") == none)
+  #expect(PhoneCountry.find(name: "  spain ")?.iso2 == "ES")
+  #expect(PhoneCountry.find(name: "türkiye")?.iso2 == "TR")
+  #expect(PhoneCountry.find(name: "") == none)
+  #expect(PhoneCountry.find(name: "Atlantis") == none)
+}
+
+test("the countries a string of digits starts with the calling code of, longest code first") {
+  #expect(PhoneCountry.matching(digits: "+1 242 555").map { $0.iso2 } == ["BS", "CA", "UM", "US"])
+  #expect(PhoneCountry.matching(digits: "34600").map { $0.iso2 } == ["ES"])
+  #expect(PhoneCountry.matching(digits: "44").map { $0.iso2 } == ["GG", "IM", "JE", "GB"])
+  #expect(PhoneCountry.matching(digits: "").isEmpty)
+  #expect(PhoneCountry.matching(digits: "999").isEmpty)
+}
