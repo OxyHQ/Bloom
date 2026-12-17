@@ -28,7 +28,7 @@ pub fn source(config: &Value) -> String {
 
 /// The settings and routes the Worker takes: `documents` (or null), `redirects` as `[from, to]` pairs, `hostRedirects` as
 /// `[from host, to host]` pairs, `headers` as `[address, [[name, value]…]]` pairs, `notFound` the
-/// addresses a route draws that are no page, `routes` the addresses the app answers (null: an app with no route table, one
+/// addresses a route draws that are no page, `noindex` the addresses whose page is kept out of search results, `routes` the addresses the app answers (null: an app with no route table, one
 /// page that answers every address), and `routeChunks` the chunks a page at each route's address asks for with its entry, as
 /// `[pattern, [href…]]` pairs. `pages` are `web.pages` as `[address, html]` pairs, the HTML their bundle wrote. `security`
 /// (or null) is `web.security`, its `routes` as `[address, { appSources, sensitive, webAssembly, trustedTypes, sources }]` pairs,
@@ -54,6 +54,7 @@ pub fn config(
         .collect();
     let routes = routes.map_or(Value::Null, |r| Value::Array(r.into_iter().map(Value::from).collect()));
     let not_found = settings.not_found.iter().map(|a| Value::from(a.as_str())).collect();
+    let noindex = settings.noindex.iter().map(|a| Value::from(a.as_str())).collect();
     let security = match &settings.security {
         Some(s) => object([
             ("sensitive", Value::Bool(s.sensitive)),
@@ -119,6 +120,7 @@ pub fn config(
         ("headers", Value::Array(headers)),
         ("hostRedirects", Value::Array(host_redirects)),
         ("notFound", Value::Array(not_found)),
+        ("noindex", Value::Array(noindex)),
         (
             "pages",
             Value::Array(
@@ -247,6 +249,7 @@ mod tests {
             }),
             redirects: vec![("/post/[id]".into(), "/p/[id]".into())],
             not_found: vec!["/clips".into()],
+            noindex: vec!["/[...rest]".into()],
             security: None,
             pages: Vec::new(),
             host_redirects: vec![("www.example.com".into(), "example.com".into())],
@@ -258,7 +261,7 @@ mod tests {
         let worker = source(&config(&settings, Some(vec!["/".into(), "/p/:id".into()]), &[], &[]));
         assert!(!worker.contains("bloom:test-only"));
         assert!(worker.trim_end().ends_with(
-            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"headers\":[[\"/sdk/[...rest]\",[[\"Access-Control-Allow-Origin\",\"*\"]]]],\"hostRedirects\":[[\"www.example.com\",\"example.com\"]],\"notFound\":[\"/clips\"],\"pages\":[],\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routeChunks\":[],\"routes\":[\"/\",\"/p/:id\"],\"security\":null});"
+            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"headers\":[[\"/sdk/[...rest]\",[[\"Access-Control-Allow-Origin\",\"*\"]]]],\"hostRedirects\":[[\"www.example.com\",\"example.com\"]],\"noindex\":[\"/[...rest]\"],\"notFound\":[\"/clips\"],\"pages\":[],\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routeChunks\":[],\"routes\":[\"/\",\"/p/:id\"],\"security\":null});"
         ), "{}", &worker[worker.len().saturating_sub(300)..]);
         assert!(worker.contains("function createWorker(config)"));
     }
@@ -293,7 +296,7 @@ mod tests {
     fn an_app_without_settings_or_routes_is_one_page() {
         let worker = source(&config(&WebSettings::default(), None, &[], &[]));
         assert!(worker.contains(
-            "createWorker({\"documents\":null,\"headers\":[],\"hostRedirects\":[],\"notFound\":[],\"pages\":[],\"redirects\":[],\"routeChunks\":[],\"routes\":null,\"security\":null});"
+            "createWorker({\"documents\":null,\"headers\":[],\"hostRedirects\":[],\"noindex\":[],\"notFound\":[],\"pages\":[],\"redirects\":[],\"routeChunks\":[],\"routes\":null,\"security\":null});"
         ));
     }
 }

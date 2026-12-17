@@ -888,6 +888,34 @@ test('an address of web.notFound is a 404 though a route draws it, the body stil
   assert.equal((await plain.fetch(get('/clips/1'), assets())).status, 200);
 });
 
+test('a page at an address of web.noindex is kept out of search results, its links followed', async () => {
+  const worker = createWorker({
+    routes: ['/', '/:folder', '/conversation/:id'],
+    noindex: ['/[...rest]'],
+  });
+  const home = await worker.fetch(get('/'), assets());
+  assert.equal(home.status, 200);
+  assert.equal(home.headers.get('x-robots-tag'), null);
+  for (const path of ['/sent', '/conversation/1', '/conversation/1/']) {
+    const page = await worker.fetch(get(path), assets());
+    assert.equal(page.status, 200, path);
+    assert.equal(page.headers.get('x-robots-tag'), 'noindex, follow', path);
+  }
+  // A 404 stays `noindex`; a file of the build is no page.
+  assert.equal(
+    (await worker.fetch(get('/a/b/c'), assets())).headers.get('x-robots-tag'),
+    'noindex',
+  );
+  const file = await worker.fetch(
+    get('/robots.txt'),
+    assets({ '/robots.txt': ['User-agent: *', 'text/plain'] }),
+  );
+  assert.equal(file.headers.get('x-robots-tag'), null);
+  // Without the setting, nothing changes.
+  const plain = createWorker({ routes: ['/', '/:folder'] });
+  assert.equal((await plain.fetch(get('/sent'), assets())).headers.get('x-robots-tag'), null);
+});
+
 /** The CSP source of an inline script, as a browser computes it. */
 async function scriptHash(body) {
   const { createHash } = await import('node:crypto');

@@ -61,7 +61,7 @@ const TOP_KEYS: &[&str] =
     &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules", "web", "config"];
 /// What `web` says (ADR 0013).
 const WEB_KEYS: &[&str] =
-    &["documents", "redirects", "hostRedirects", "notFound", "headers", "security", "pages"];
+    &["documents", "redirects", "hostRedirects", "notFound", "noindex", "headers", "security", "pages"];
 const DOCUMENTS_KEYS: &[&str] = &["origin", "host"];
 /// What `web.security` says: its flags ([`SECURITY_FLAGS`]), `embeds`, `routes` and each key of [`SECURITY_SOURCES`].
 const SECURITY_KEYS: &[&str] = &[
@@ -1094,6 +1094,10 @@ pub struct WebSettings {
     /// Addresses a route of the app draws that are still no page (`/clips`, which the app sends on to a clip): the Worker answers them
     /// 404 and `noindex`, the body still the app. In file-route syntax, in the order written.
     pub not_found: Vec<String>,
+    /// Addresses whose page the app keeps out of search results (`["/[...rest]"]`: every page but `/`): the Worker answers the
+    /// page there with `X-Robots-Tag: noindex, follow`, its links still followed. Only where the Worker writes the page's own
+    /// headers: a document origin's answer says its own. In file-route syntax, in the order written.
+    pub noindex: Vec<String>,
     /// The security headers the Worker sends on every answer (a Content Security Policy with the hashes of the page's own
     /// inline scripts, HSTS, framing, sniffing and referrer rules); none when `web.security` is not written.
     pub security: Option<WebSecurity>,
@@ -1554,6 +1558,32 @@ fn web_settings_of(value: &Json, errors: &mut Vec<Diagnostic>) -> WebSettings {
             ),
         }
     }
+    if let Some(noindex) = value.get("noindex") {
+        match &noindex.kind {
+            Kind::Array(items) => {
+                for item in items {
+                    let problem = match item.as_str() {
+                        None => Some(format!("an address is a string, this is {}", item.describe())),
+                        Some(address) if !address.starts_with('/') => {
+                            Some("an address kept out of search results starts with `/`".to_string())
+                        }
+                        Some(address) => pattern_values(address).err(),
+                    };
+                    match problem {
+                        Some(message) => {
+                            errors.push(error("B0811", item.span, message).label("this address"))
+                        }
+                        None => settings.noindex.push(item.as_str().unwrap_or_default().to_string()),
+                    }
+                }
+            }
+            _ => errors.push(
+                error("B0811", noindex.span, "`web.noindex` is a list of addresses")
+                    .label(format!("this is {}", noindex.describe()))
+                    .help("write `[\"/[...rest]\"]` (every page but `/`)"),
+            ),
+        }
+    }
     if let Some(security) = value.get("security") {
         settings.security = web_security_of(security, errors);
     }
@@ -1798,6 +1828,17 @@ mod web_tests {
             web_settings(r#"{ "web": { "notFound": ["/clips", "/clips/[id]/[index]"] } }"#).unwrap();
         assert_eq!(settings.not_found, vec!["/clips".to_string(), "/clips/[id]/[index]".to_string()]);
         assert_eq!(web_settings(r#"{ "name": "Shop" }"#).unwrap(), WebSettings::default());
+    }
+
+    #[test]
+    fn web_noindex_names_the_pages_kept_out_of_search_results() {
+        let settings = web_settings(r#"{ "web": { "noindex": ["/[...rest]", "/c/[id]"] } }"#).unwrap();
+        assert_eq!(settings.noindex, vec!["/[...rest]".to_string(), "/c/[id]".to_string()]);
+        let said = |json: &str| web_settings(json).unwrap_err();
+        assert!(said(r#"{ "web": { "noindex": ["sent"] } }"#).contains("starts with `/`"));
+        assert!(said(r#"{ "web": { "noindex": [1] } }"#).contains("an address is a string"));
+        assert!(said(r#"{ "web": { "noindex": "/[...rest]" } }"#).contains("list of addresses"));
+        assert!(web_settings(r#"{ "name": "Shop" }"#).unwrap().noindex.is_empty());
     }
 
     #[test]

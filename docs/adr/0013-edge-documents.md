@@ -147,7 +147,9 @@ not_found_handling = "none"
 For a GET or a HEAD it answers, in order: a redirect of `web.redirects`; a file of the build (a hashed chunk for a year; HTML under a hashed name is
 a 404 never cached); else **a page**: the build's `index.html` (asked for as `/`: `/@pepe` never reaches the asset server, which answers
 `/%40pepe`), its status from the app's routes, a 404 with `noindex` for an address no route has (the not-found route counts for none) or one of
-`web.notFound` (a route draws it, but it is no page: Mention's bare `/clips`, as on the Expo app's backend). The routes
+`web.notFound` (a route draws it, but it is no page: Mention's bare `/clips`, as on the Expo app's backend). A page at an
+address of `web.noindex` (Inbosh's `/[...rest]`: every page but its public home page) answers `X-Robots-Tag: noindex, follow`, as the
+Expo app's Worker did; with a document origin, the origin's answer says the page's robots instead. The routes
 are the file routes' `Route` enum (or a hand-written `Routable` one) at build time, an Optional value's segment optional.
 
 With a document origin, the origin is asked for the page (`GET <origin><path>`, `X-Bloom-Document: parts`, the request's `Accept`,

@@ -31,7 +31,9 @@
 //    route's value of a header over a less specific one's; never to a page, whose headers are the Worker's.
 // 4. Every other address is a page: the build's own `index.html` (asked for as `/`, so `/@pepe` never reaches the asset
 //    server, which would answer `/%40pepe`), its status from the app's routes (404 for an address no route has; the
-//    not-found route counts for none, and an address of `web.notFound` is none though a route draws it: 404, `noindex`). With a document origin (`web.documents`), the origin is asked for the page's
+//    not-found route counts for none, and an address of `web.notFound` is none though a route draws it: 404, `noindex`); a page
+//    at an address of `web.noindex` (`/[...rest]`: every page but `/`) is kept out of search results, `noindex, follow`, where the
+//    Worker writes the page's headers (a document origin's answer says its own). With a document origin (`web.documents`), the origin is asked for the page's
 //    document (`X-Bloom-Document: parts`) and its answer decides:
 //    - `application/vnd.bloom.document+json`: `{ document: "page" | "app", head, body, noscript, lang, interfaceLang }`, merged into the
 //      page (its `lang` on `<html>`, marked `data-bloom-lang="server"`, the content's language the runtime keeps over
@@ -140,6 +142,8 @@ function createWorker(config) {
     }))
     .sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.at - b.at);
   const notFound = (config.notFound ?? []).map((address) => redirectRule(address, '/'));
+  /** `web.noindex`: the addresses whose page is kept out of search results (`noindex, follow`). */
+  const noindex = (config.noindex ?? []).map((address) => redirectRule(address, '/'));
   /** `web.pages`: each address answered by an HTML page of its own, and its inline scripts' hashes once they are read. */
   const pages = (config.pages ?? []).map(([address, html]) => ({
     matches: redirectRule(address, '/'),
@@ -292,9 +296,14 @@ function createWorker(config) {
       url.pathname,
     );
     const status = routed(url.pathname) ? 200 : 404;
+    const kept = noindex.some((rule) => rule(url.pathname) !== null);
     const appHeaders = (code) => ({
       'cache-control': 'no-cache',
-      ...(code === 404 ? { 'x-robots-tag': 'noindex' } : {}),
+      ...(code === 404
+        ? { 'x-robots-tag': 'noindex' }
+        : kept
+          ? { 'x-robots-tag': 'noindex, follow' }
+          : {}),
     });
     if (!documents) return htmlPage(shell, status, appHeaders(status));
 
