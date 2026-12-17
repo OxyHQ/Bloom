@@ -4374,6 +4374,7 @@ The name `Locale.HourCycle` had before types nested.
 - `var regionCode: String?`: The region part (`ES` of `es-ES`), or `none`.
 - `func pluralCategory(_ n: Double) -> String`: The CLDR plural category of `n` here: `zero`, `one`, `two`, `few`, `many` or `other`.
 - `func localizedString(forRegionCode code: String) -> String?`: The name of the region `code` (an ISO 3166-1 alpha-2 code: `ES`) in this locale's language (`Locale(identifier: "es").localizedString(forRegionCode: "DE")` is "Alemania"), as Swift's `Locale.localizedString(forRegionCode:)` answers it: `Intl.DisplayNames` on the web, `java.util.Locale.getDisplayCountry` on Android, Foundation's on iOS. `none` for a code that names no region, and where the engine has no names (the caller shows the code: `Locale.current.localizedString(forRegionCode: code) ?? code`).
+- `func localizedString(forCurrencyCode code: String) -> String?`: The name of the currency `code` (an ISO 4217 code: `EUR`) in this locale's language (`Locale(identifier: "en").localizedString(forCurrencyCode: "EUR")` is "Euro", in `es` "euro"), as Swift's `Locale.localizedString(forCurrencyCode:)` answers it: `Intl.DisplayNames` on the web, `java.util.Currency.getDisplayName` on Android, Foundation's on iOS. `none` for a code that names no currency, and where the engine has no names (the caller shows the code: `Locale.current.localizedString(forCurrencyCode: code) ?? code`).
 
 ### `extension String`
 

@@ -31,5 +31,6 @@ fn a_region_is_named_by_the_runtime_in_the_locales_language() {
             || text.contains("regionNameOf(code, identifier)"),
         "{text}"
     );
-    assert!(text.contains("localizedString(") && text.contains("?: country"), "{text}");
+    // `Locale` has two `localizedString` overloads (`forRegionCode:`, `forCurrencyCode:`), so Kotlin names each by its label.
+    assert!(text.contains("localizedString_0_forRegionCode(") && text.contains("?: country"), "{text}");
 }

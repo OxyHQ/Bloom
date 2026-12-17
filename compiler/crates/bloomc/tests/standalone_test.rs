@@ -385,6 +385,54 @@ test("the moment's switch keeps nothing") {
     fs::remove_dir_all(&root).unwrap();
 }
 
+/// The standard library's `Locale.localizedString(forCurrencyCode:)` runs in `bloom test`: a currency named in the locale's language
+/// (`Intl.DisplayNames` on the web), whatever the code's case, and none for a code that names no currency or is not a code.
+#[test]
+fn a_currency_is_named_in_the_locales_language_in_bloom_test() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-currency-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let files: &[(&str, &str)] = &[
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Money\",\n  platforms: [.web],\n  targets: [\n    .module(\"Money\"),\n    .tests(\"MoneyTests\", dependencies: [\"Money\"]),\n  ]\n)\n",
+        ),
+        (
+            "Sources/Money/Money.bloom",
+            "public func currencyLabel(_ code: String, in locale: String) -> String {\n  Locale(identifier: locale).localizedString(forCurrencyCode: code) ?? code\n}\n",
+        ),
+        (
+            "Tests/MoneyTests/MoneyTests.bloom",
+            r#"import Money
+
+test("a currency is named in the locale's language") {
+  #expect(Locale(identifier: "en").localizedString(forCurrencyCode: "EUR") == "Euro")
+  #expect(Locale(identifier: "es").localizedString(forCurrencyCode: "usd") == "dólar estadounidense")
+}
+
+test("a code that names no currency is none, and the caller shows the code") {
+  #expect(Locale(identifier: "en").localizedString(forCurrencyCode: "QQQ") == none)
+  #expect(Locale(identifier: "en").localizedString(forCurrencyCode: "Euro") == none)
+  #expect(Locale(identifier: "en").localizedString(forCurrencyCode: "") == none)
+  #expect(currencyLabel("QQQ", in: "en") == "QQQ")
+}
+"#,
+        ),
+    ];
+    for (file, text) in files {
+        let to = root.join(file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::write(&to, text).unwrap();
+    }
+    let tested = bloom(&root, &["test"]);
+    let report = log(&tested);
+    assert!(tested.status.success() && report.contains("2 pass") && report.contains(" 0 fail"), "{report}");
+    fs::remove_dir_all(&root).unwrap();
+}
+
 /// No test loads an installed React or React Native: a module whose TypeScript imports a package from `node_modules` that imports
 /// them (a theme that names React Native's `Platform`) gets the page's stand-in, past the build's own aliases. Here the installed
 /// packages throw as they load, so a run that reached one fails before its first test (Mention's did, through `@oxy.so/bloom/theme`).

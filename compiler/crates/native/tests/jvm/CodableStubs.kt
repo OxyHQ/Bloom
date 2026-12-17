@@ -91,3 +91,4 @@ internal fun localize(
 internal fun pluralCategoryOf(n: Double, locale: String): String = if (n == 1.0) "one" else "other"
 
 internal fun regionNameOf(code: String, locale: String): String? = null
+internal fun currencyNameOf(code: String, locale: String): String? = null

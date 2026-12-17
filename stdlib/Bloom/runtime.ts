@@ -1932,6 +1932,39 @@ export function regionName(code: string, locale: string): string | undefined {
   }
 }
 
+const currencyNames = new Map<string, { of(code: string): string | undefined } | null>();
+
+/**
+ * The name of the currency `code` (an ISO 4217 code, `EUR`) written in `locale` (`""`: the device's): `Intl.DisplayNames`'
+ * currency names. `undefined` for a code that names no currency, a code that is not one, and an engine with no
+ * `Intl.DisplayNames` (the caller shows the code). A code is read in either case, as Kotlin and Swift read it.
+ */
+export function currencyName(code: string, locale: string): string | undefined {
+  const currency = code.toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) return undefined;
+  let names = currencyNames.get(locale);
+  if (names === undefined) {
+    try {
+      names =
+        typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
+          ? new Intl.DisplayNames(locale === '' ? undefined : [locale], {
+              type: 'currency',
+              fallback: 'none',
+            })
+          : null;
+    } catch {
+      names = null;
+    }
+    currencyNames.set(locale, names);
+  }
+  try {
+    const name = names?.of(currency);
+    return name === currency ? undefined : name;
+  } catch {
+    return undefined;
+  }
+}
+
 // ---- actors -------------------------------------------------------------------
 
 /**
