@@ -13189,9 +13189,13 @@ thread_local! {
         ts::thread_cache(HashMap::default());
 }
 
-/// How many `.bloom` modules' signatures were read (not found cached), across threads: what the
-/// performance gate bounds (`signature_reads`).
-pub static SIGNATURE_READS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+thread_local! {
+    /// How many `.bloom` modules' signatures this thread read (not found in its cache, [`MODULES`]): what the
+    /// performance gate bounds (`signature_reads`). Per thread like the cache it measures: a count of the whole
+    /// process also counted the reads of every other compile running beside the one measured (the tests of one
+    /// binary run side by side).
+    pub static SIGNATURE_READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
 
 /// `path` without its `.` and `..` segments, as written (no file system read).
 fn normalized(path: &Path) -> PathBuf {
@@ -13255,7 +13259,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         sig.checked.set(epoch);
         return Some(sig);
     }
-    SIGNATURE_READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    SIGNATURE_READS.with(|n| n.set(n.get() + 1));
     let source = std::fs::read_to_string(path).ok()?;
     if !cycle {
         READING.with(|r| r.borrow_mut().insert(path.to_path_buf()));

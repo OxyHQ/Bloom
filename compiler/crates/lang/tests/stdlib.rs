@@ -490,7 +490,7 @@ fn the_reference_is_generated_from_the_sources() {
     }
     assert!(
         std::fs::read_to_string(&path).unwrap_or_default() == reference,
-        "docs/bloom-stdlib.mdx is stale: run BLOOM_BLESS=1 cargo test -p bloom_lang --test stdlib reference"
+        "docs/bloom-stdlib.mdx is stale: run BLOOM_BLESS=1 cargo test -p bloom_lang --test lang stdlib::the_reference_is_generated_from_the_sources"
     );
 }
 

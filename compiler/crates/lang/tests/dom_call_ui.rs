@@ -8,9 +8,15 @@ use bloom_lang::{Options, compile};
 
 const UI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources");
 
-/// The module as BloomUI declares it, copied into a package of its own (one for each file: the tests run side by side).
+/// The module as BloomUI declares it, copied into a package of its own for each call: the tests run side by side, and two of
+/// them compile `CallScreen.bloom` (one package per file had a test delete the other's copy as it compiled it: B0602, `cannot
+/// read "../../.bloom/std/Bloom/Core.bloom"`).
 fn package(file: &str) -> PathBuf {
-    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-call-ui").join(file);
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR"))
+        .join("dom-call-ui")
+        .join(format!("{file}-{next}"));
     let _ = std::fs::remove_dir_all(&root);
     let to = root.join("Sources").join("CallUI");
     std::fs::create_dir_all(&to).unwrap();

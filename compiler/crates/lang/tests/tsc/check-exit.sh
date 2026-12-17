@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Type-checks the exit check's emitted TS (tests/fixtures/exit, ADR 0002's three examples) with
-# tsc, beside the standard library's (written by `cargo test -p bloom_lang --test stdlib`) and
+# tsc, beside the standard library's (written by `cargo test -p bloom_lang --test lang stdlib::`) and
 # the real runtime. Run from anywhere: crates/lang/tests/tsc/check-exit.sh
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -8,7 +8,7 @@ compiler="$(cd "$here/../../../.." && pwd)"
 repo="$(cd "$compiler/.." && pwd)"
 std="${CARGO_TARGET_TMPDIR:-${CARGO_TARGET_DIR:-$repo/target}/tmp}/stdlib-emitted"
 if [ ! -f "$std/Core.ts" ]; then
-  echo "no emitted standard library at $std: run cargo test -p bloom_lang --test stdlib first" >&2
+  echo "no emitted standard library at $std: run cargo test -p bloom_lang --test lang stdlib:: first" >&2
   exit 1
 fi
 out="$here/out-exit"
