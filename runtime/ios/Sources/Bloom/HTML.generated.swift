@@ -203,6 +203,12 @@ nonisolated public func parseHTML(_ html: String) -> [HTMLNode] {
       if stack[k].name == "table" && name != "table" {
         return false
       }
+      if name == "li" && (stack[k].name == "ul" || stack[k].name == "ol") {
+        return false
+      }
+      if (name == "dd" || name == "dt") && stack[k].name == "dl" {
+        return false
+      }
       k -= 1
     }
     return false
