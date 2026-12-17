@@ -128,8 +128,10 @@ fun Rating(
                 edge,
                 starInk,
                 Modifier.drawWithContent {
-                  val width = size.width * share
-                  if (rtl) clipRect(left = size.width - width) { this@drawWithContent.drawContent() }
+                  // The draw scope's own size (the function's `size` is the rating's rung).
+                  val full = this.size.width
+                  val width = full * share
+                  if (rtl) clipRect(left = full - width) { this@drawWithContent.drawContent() }
                   else clipRect(right = width) { this@drawWithContent.drawContent() }
                 },
               )
