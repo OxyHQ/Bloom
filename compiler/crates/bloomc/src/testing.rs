@@ -18,8 +18,43 @@ exports.expect = (condition, source) => {
   if (!condition) throw new Error(`#expect(${source}) failed`);
 };
 
+// What `==` compares in a Bloom value, for a structural deep equal: `none` is one value however it is held (an optional field
+// left at its default has no key, one written `none` holds `undefined`, a decoded one `null`), so a key holding none is no key and
+// a none anywhere is `undefined`. Arrays, maps, sets and objects are rebuilt (an object keeps its prototype); the rest is as it is.
+const bloomValue = (value, seen = new Map()) => {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value !== 'object') return value;
+  if (seen.has(value)) return seen.get(value);
+  if (value instanceof Date || value instanceof RegExp || ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return value;
+  if (Array.isArray(value)) {
+    const out = [];
+    seen.set(value, out);
+    for (const item of value) out.push(bloomValue(item, seen));
+    return out;
+  }
+  if (value instanceof Map) {
+    const out = new Map();
+    seen.set(value, out);
+    for (const [key, item] of value) out.set(bloomValue(key, seen), bloomValue(item, seen));
+    return out;
+  }
+  if (value instanceof Set) {
+    const out = new Set();
+    seen.set(value, out);
+    for (const item of value) out.add(bloomValue(item, seen));
+    return out;
+  }
+  const out = Object.create(Object.getPrototypeOf(value));
+  seen.set(value, out);
+  for (const key of Object.keys(value)) {
+    const item = bloomValue(value[key], seen);
+    if (item !== undefined) out[key] = item;
+  }
+  return out;
+};
+
 exports.expectEqual = (actual, expected, source) => {
-  if (!util.isDeepStrictEqual(actual, expected)) {
+  if (!util.isDeepStrictEqual(bloomValue(actual), bloomValue(expected))) {
     throw new Error(`#expect(${source}) failed: ${util.inspect(actual)} is not ${util.inspect(expected)}`);
   }
 };

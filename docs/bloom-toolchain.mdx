@@ -1125,7 +1125,9 @@ test("greets by name") {
 ```
 
 `bloom test` checks the package and runs them with Jest underneath. A test is an
-`async` function (it may `await`); `#expect(a == b)` reports both values when it
+`async` function (it may `await`); `#expect(a == b)` compares the two values field by
+field, `none` one value however it is held (an optional field left at its default
+equals one written `none`, as `==` holds them in the app), and reports both when it
 fails, and `#expect(condition)` the condition as written. A test outside a `.tests`
 target is an error (B0823).
 
