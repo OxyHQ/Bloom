@@ -38,6 +38,8 @@ public struct CallControlLabels: Equatable {
   public var unmute: String = "Unmute"
   public var speakerOn: String = "Turn speaker on"
   public var speakerOff: String = "Turn speaker off"
+  public var muteSound: String = "Mute call sound"
+  public var unmuteSound: String = "Unmute call sound"
   public var endCall: String = "End call"
   public var minimise: String = "Minimise call"
   public var returnToCall: String = "Return to call"
@@ -95,12 +97,14 @@ public func callReturnLabel(_ name: String, returnToCall: String = "Return to ca
 public func callHaloScale(_ level: Double) -> Double { 1.0 + 0.2 * min(1.0, max(0.0, level)) }
 
 /// The call's round control, Bloom's one Button: a glass circle on the stage, `pressed` for a toggle that is on (a muted microphone, the
-/// loudspeaker), the danger tint for the end. Its glyph is the whole button, so `label` names it.
+/// loudspeaker), the danger tint for the end. Its glyph is the whole button, so `label` names it. `disabled` draws it dimmed and
+/// unpressable in its place (Button's own disabled state, announced).
 struct CallControl: View {
   let icon: Glyph
   let label: String
   var pressed: Bool? = none
   var end: Bool = false
+  var disabled: Bool = false
   /// The small one (the top bar, the pill) rather than the stage's large one.
   var small: Bool = false
   let onPress: () -> Void
@@ -115,6 +119,7 @@ struct CallControl: View {
       .tint(.danger)
       .size(small ? .sm : .lg)
       .label(label)
+      .disabled(disabled)
       .onPress { onPress() }
     } else if let on = pressed {
       Button(Icon(icon))
@@ -126,6 +131,7 @@ struct CallControl: View {
       .size(small ? .sm : .lg)
       .pressed(on)
       .label(label)
+      .disabled(disabled)
       .onPress { onPress() }
     } else {
       Button(Icon(icon))
@@ -135,6 +141,7 @@ struct CallControl: View {
       .tint(.neutral)
       .size(small ? .sm : .lg)
       .label(label)
+      .disabled(disabled)
       .onPress { onPress() }
     }
   }

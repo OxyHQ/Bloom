@@ -94,3 +94,25 @@ test("an ended call's pill goes, and minimising with no call does nothing") {
   dock.update(status: .ended)
   #expect(!dock.shows())
 }
+
+test("the call's screen is up while a call is on and its screen is not away: no route") {
+  let dock = CallDock()
+  #expect(!dock.screenShows())
+  dock.begin(name: "Alia", onEndCall: {})
+  #expect(dock.screenShows() && !dock.shows())
+  dock.update(status: .active, duration: "0:05")
+  dock.minimise()
+  #expect(!dock.screenShows() && dock.shows())
+  // The pill's press with no `onExpand`: the screen comes back by itself, as its presentation follows the state.
+  dock.expand()
+  #expect(dock.screenShows() && !dock.shows())
+  dock.end()
+  #expect(!dock.screenShows())
+}
+
+test("the call's sound control speaks the app's language") {
+  var words = CallControlLabels()
+  #expect(words.muteSound == "Mute call sound" && words.unmuteSound == "Unmute call sound")
+  words.muteSound = "Silenciar la llamada"
+  #expect(words.muteSound == "Silenciar la llamada")
+}

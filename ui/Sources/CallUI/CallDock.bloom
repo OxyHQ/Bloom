@@ -5,11 +5,13 @@
 // own actions (back to its screen, mute, the end): the app writes no glue between the two.
 //
 //     // the call's screen
-//     .task { CallDock.shared.begin(name: gemie.name, onExpand: { push(href: "/call") }, onEndCall: { hangUp() },
+//     .task { CallDock.shared.begin(name: gemie.name, onEndCall: { hangUp() },
 //       onMutedChange: { on in stream.setInputMuted(on) }) }
 //     .task(id: "\(call.status) \(call.seconds) \(stream.isInputMuted)") {
 //       CallDock.shared.update(status: call.status, duration: callDuration(call.seconds), muted: stream.isInputMuted) }
-//     CallScreen(…, onMinimise: { CallDock.shared.minimise(); back() })
+//     // the screen, with no route: up while the call's screen is not away (the pill's press brings it back)
+//     .sheet(CallDock.shared.screenShows(), { BottomSheet(CallScreen(…, onMinimise: { CallDock.shared.minimise() })).sizing(.fullScreen) },
+//       { onDismiss: { CallDock.shared.minimise() } })
 //
 //     // the app's bottom toolbar
 //     BottomBar(…).accessory { CallDockPill() }
@@ -40,7 +42,7 @@ public final class CallDock {
   /// A call starts: who it is with and what the pill's presses do (`onExpand` brings its screen back).
   public func begin(
     name: String,
-    onExpand: () -> Void,
+    onExpand: () -> Void = {},
     onEndCall: () -> Void,
     onMutedChange: ((Bool) -> Void)? = none,
   ) {
@@ -106,6 +108,10 @@ public final class CallDock {
 
   /// Whether the pill shows: a live call whose screen is away.
   public func shows() -> Bool { active && minimised && callIsLive(status) }
+
+  /// Whether the call's screen is up: a call on whose screen is not away. The state a full-screen presentation of `CallScreen`
+  /// follows, with no route: `.sheet(CallDock.shared.screenShows(), { BottomSheet(CallScreen(…)).sizing(.fullScreen) })`.
+  public func screenShows() -> Bool { active && !minimised }
 
   /// The pill's line: the timer while active (or the app's text), else the status's own words.
   public func pillLine(_ labels: CallStatusLabels = CallStatusLabels()) -> String {

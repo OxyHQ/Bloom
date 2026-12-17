@@ -9,6 +9,11 @@
 //       level: stream.outputLevel, muted: stream.isInputMuted, onMutedChange: { on in stream.setInputMuted(on) },
 //       speaker: stream.activeRoute == .speaker, onSpeakerChange: { on in stream.setRoute(on ? .speaker : .earpiece) },
 //       onEndCall: { hangUp() }, onMinimise: { CallDock.shared.minimise(); back() })
+//
+// The callee's own look: `avatarView` draws their avatar as the app draws it everywhere else (a gemie's animated face) in place of
+// `Avatar`, at the stage's side; `color` (`#rrggbb`, `seedColor`) gives the stage the callee's colour, the halo and the controls'
+// tints, as `.seed` themes a screen. A control the call cannot use yet (the route before the audio runs) is drawn disabled
+// (`muteDisabled`, `speakerDisabled`, `outputMuteDisabled`, `endDisabled`) rather than gone, so the row never jumps.
 
 /// The avatar's side on the stage.
 public let CALL_AVATAR: Double = 128.0
@@ -21,6 +26,10 @@ public struct CallScreen: View {
   var subtitle: String = ""
   /// The avatar's address or file id; none draws the name's initials.
   var avatar: String? = none
+  /// The callee's own avatar, as the app draws it elsewhere (a gemie's face), in place of `avatar`; drawn at `CALL_AVATAR` square.
+  var avatarView: View? = none
+  /// The callee's colour (`#rrggbb`, `seedColor`): the stage's roles, its halo and controls, from it; none keeps the app's.
+  var color: String? = none
   let status: CallStatus
   /// The elapsed time as the app formats it (`callDuration`): drawn only while active.
   var duration: String = ""
@@ -36,8 +45,16 @@ public struct CallScreen: View {
   /// The loudspeaker is on; `onSpeakerChange` draws its control.
   var speaker: Bool = false
   var onSpeakerChange: ((Bool) -> Void)? = none
+  /// The sound of the call is off (`AudioStream.isOutputMuted`); `onOutputMutedChange` draws its control, after the loudspeaker.
+  var outputMuted: Bool = false
+  var onOutputMutedChange: ((Bool) -> Void)? = none
   /// Hangs up; draws the end control, last.
   var onEndCall: (() -> Void)? = none
+  /// A control drawn but not usable now (dimmed, its press ignored, announced as unavailable).
+  var muteDisabled: Bool = false
+  var speakerDisabled: Bool = false
+  var outputMuteDisabled: Bool = false
+  var endDisabled: Bool = false
   /// Leaves the screen with the call going on (the pill takes it, `CallDock`); draws the minimise control.
   var onMinimise: (() -> Void)? = none
   var statusLabels: CallStatusLabels = CallStatusLabels()
@@ -68,7 +85,11 @@ public struct CallScreen: View {
           .scale(callHaloScale(level))
           .accessibilityHidden(true)
           .testID("call-screen-halo")
-          Avatar(avatar, { name: name }).size(CALL_AVATAR)
+          if let face = avatarView {
+            face.frame(width: CALL_AVATAR, height: CALL_AVATAR).testID("call-screen-avatar-view")
+          } else {
+            Avatar(avatar, { name: name }).size(CALL_AVATAR)
+          }
         }
         CallIdentity(
           name: name,
@@ -91,7 +112,13 @@ public struct CallScreen: View {
           onMutedChange: onMutedChange,
           speaker: speaker,
           onSpeakerChange: onSpeakerChange,
+          outputMuted: outputMuted,
+          onOutputMutedChange: onOutputMutedChange,
           onEndCall: onEndCall,
+          muteDisabled: muteDisabled,
+          speakerDisabled: speakerDisabled,
+          outputMuteDisabled: outputMuteDisabled,
+          endDisabled: endDisabled,
           labels: labels,
         )
         .padding(.horizontal, .md)
@@ -101,6 +128,7 @@ public struct CallScreen: View {
     }
     .frame(width: .full, height: .full)
     .background(.background)
+    .seed(color)
     .colorScope(.dark)
     .testID("call-screen")
   }
@@ -141,14 +169,20 @@ struct CallIdentity: View {
   }
 }
 
-/// The controls at the foot of a call: each drawn when the app hands its handler, in the original's order (mute, the loudspeaker), and
-/// the end last, always.
+/// The controls at the foot of a call: each drawn when the app hands its handler, in the original's order (mute, the loudspeaker), then
+/// the call's sound, and the end last, always. A disabled one stays in its place, dimmed.
 public struct CallControlsRow: View {
   var muted: Bool = false
   var onMutedChange: ((Bool) -> Void)? = none
   var speaker: Bool = false
   var onSpeakerChange: ((Bool) -> Void)? = none
+  var outputMuted: Bool = false
+  var onOutputMutedChange: ((Bool) -> Void)? = none
   var onEndCall: (() -> Void)? = none
+  var muteDisabled: Bool = false
+  var speakerDisabled: Bool = false
+  var outputMuteDisabled: Bool = false
+  var endDisabled: Bool = false
   var labels: CallControlLabels = CallControlLabels()
 
   public var body: some View {
@@ -159,6 +193,7 @@ public struct CallControlsRow: View {
             icon: muted ? .micOff : .mic,
             label: muted ? labels.unmute : labels.mute,
             pressed: muted,
+            disabled: muteDisabled,
             onPress: { mute(!muted) },
           )
           .testID("call-control-mute")
@@ -168,12 +203,23 @@ public struct CallControlsRow: View {
             icon: speaker ? .volumeUp : .volumeDown,
             label: speaker ? labels.speakerOff : labels.speakerOn,
             pressed: speaker,
+            disabled: speakerDisabled,
             onPress: { loud(!speaker) },
           )
           .testID("call-control-speaker")
         }
+        if let sound = onOutputMutedChange {
+          CallControl(
+            icon: .volumeMute,
+            label: outputMuted ? labels.unmuteSound : labels.muteSound,
+            pressed: outputMuted,
+            disabled: outputMuteDisabled,
+            onPress: { sound(!outputMuted) },
+          )
+          .testID("call-control-sound")
+        }
         if let end = onEndCall {
-          CallControl(icon: .phone, label: labels.endCall, end: true, onPress: { end() })
+          CallControl(icon: .phone, label: labels.endCall, end: true, disabled: endDisabled, onPress: { end() })
           .testID("call-control-end")
         }
       }

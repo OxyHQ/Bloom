@@ -32,8 +32,8 @@ CallScreen(
 
 | | |
 | --- | --- |
-| `CallScreen(name:subtitle:avatar:status:duration:statusText:encryption:level:muted:onMutedChange:speaker:onSpeakerChange:onEndCall:onMinimise:statusLabels:labels:)` | The whole call, its voice stage. A dark stage in both modes (`.colorScope(.dark)`, the theme still tinting it): light chrome stays legible whatever the app's mode. At the top the minimise control (`onMinimise`, a small glass circle); in the middle the 128 avatar (`CALL_AVATAR`) over a halo of the primary colour at 24 % that grows with `level`, the voice heard now (`callHaloScale`: none in silence, a fifth at full voice); the name (`title1`, semibold, one line), the subtitle, the status line (tabular figures, announced as it changes) and the encryption line with a lock. At the foot `CallControlsRow`. Each control appears when the app hands its handler. |
-| `CallControlsRow(muted:onMutedChange:speaker:onSpeakerChange:onEndCall:labels:)` | The controls at the foot: mute, then the loudspeaker, then the end, last, always. Each is Bloom's Button, a large glass circle, the toggles `pressed` (announced) and drawn inverted while on (a muted microphone, the loudspeaker); the end is the danger tint with the handset laid down (the phone turned 135°). The row goes once the call has ended (`callIsLive`). |
+| `CallScreen(name:subtitle:avatar:avatarView:color:status:duration:statusText:encryption:level:muted:onMutedChange:speaker:onSpeakerChange:outputMuted:onOutputMutedChange:onEndCall:onMinimise:muteDisabled:speakerDisabled:outputMuteDisabled:endDisabled:statusLabels:labels:)` | The whole call, its voice stage. A dark stage in both modes (`.colorScope(.dark)`, the theme still tinting it): light chrome stays legible whatever the app's mode. At the top the minimise control (`onMinimise`, a small glass circle); in the middle the 128 avatar (`CALL_AVATAR`) over a halo of the primary colour at 24 % that grows with `level`, the voice heard now (`callHaloScale`: none in silence, a fifth at full voice); the name (`title1`, semibold, one line), the subtitle, the status line (tabular figures, announced as it changes) and the encryption line with a lock. At the foot `CallControlsRow`. Each control appears when the app hands its handler. `avatarView` is the callee's own avatar as the app draws it elsewhere (a gemie's face), drawn at `CALL_AVATAR` square in place of `Avatar`. `color` (`#rrggbb`, `seedColor`) gives the stage the callee's colour: its roles, so the halo and the controls, come from it as `.seed` themes a screen; none keeps the app's. |
+| `CallControlsRow(muted:onMutedChange:speaker:onSpeakerChange:outputMuted:onOutputMutedChange:onEndCall:muteDisabled:speakerDisabled:outputMuteDisabled:endDisabled:labels:)` | The controls at the foot: mute, then the loudspeaker, then the call's sound (`onOutputMutedChange`, `AudioStream.setOutputMuted`), then the end, last, always. A control the call cannot use now (`muteDisabled`, `speakerDisabled`, `outputMuteDisabled`, `endDisabled`) stays in its place dimmed and unpressable, Button's own disabled state, so the row never jumps. Each is Bloom's Button, a large glass circle, the toggles `pressed` (announced) and drawn inverted while on (a muted microphone, the loudspeaker); the end is the danger tint with the handset laid down (the phone turned 135°). The row goes once the call has ended (`callIsLive`). |
 | `callStatusLine(_:duration:statusText:labels:)` | The one line under the name, by precedence: the app's `statusText`; `ended` and `reconnecting`, never a timer (a call that is over has no elapsed time, and a timer while the audio is down is a lie the person can see); `active` with its `duration` (its label until the first tick); any other status, its label. |
 | `CallStatus` | `calling`, `ringing`, `connecting`, `active`, `reconnecting`, `onHold`, `ended`. |
 | `callDuration(_:)` | Elapsed seconds as a call's timer reads: `m:ss` under an hour, `h:mm:ss` from one. |
@@ -42,11 +42,35 @@ CallScreen(
 The screen draws the voice stage. The original's video stage (the remote picture, the local picture in a corner) and its chat and
 participants buttons are not ported yet.
 
+## The screen without a route
+
+The call's screen is a full-screen presentation driven by the call's state, not a route: no `/call` address, no history entry, and
+navigating underneath it leaves the call alone. `CallDock.shared.screenShows()` is whether it is up (a call on whose screen is not
+away); minimising hides it and the pill takes the call, the pill's press brings it back.
+
+```swift
+RootView()
+.sheet(
+  CallDock.shared.screenShows(),
+  {
+    BottomSheet(CallScreen(…, onMinimise: { CallDock.shared.minimise() }))
+    .sizing(.fullScreen)
+    .scrollable(false)
+    .label("Call")
+  },
+  { onDismiss: { CallDock.shared.minimise() } },
+)
+```
+
+A sheet sized `.fullScreen` is the window edge to edge on every platform (SwiftUI's `fullScreenCover`, Android's full-screen `BloomSheet`),
+and hides the bottom toolbar while it is up ([toolbar contract §10](toolbar-contract.md#10-the-bottom-toolbars-modes-one-island-that-morphs)).
+A drag down or Back minimises the call, as WhatsApp's does.
+
 ## The call kept above the bottom toolbar
 
 | | |
 | --- | --- |
-| `CallDock.shared` | The app's call, as the shell sees it: the call's screen writes it, the pill reads it. `begin(name:onExpand:onEndCall:onMutedChange:)` as the call starts, `update(status:duration:statusText:muted:)` as it goes, `minimise()` as its screen leaves with the call going on, `restore()` when the screen is in front again, `end()` when it is over. `shows()` is whether the pill draws: a live call whose screen is away. |
+| `CallDock.shared` | The app's call, as the shell sees it: the call's screen writes it, the pill reads it. `begin(name:onExpand:onEndCall:onMutedChange:)` as the call starts (`onExpand` is optional: a screen presented from `screenShows()` comes back by itself), `update(status:duration:statusText:muted:)` as it goes, `minimise()` as its screen leaves with the call going on, `restore()` when the screen is in front again, `end()` when it is over. `shows()` is whether the pill draws: a live call whose screen is away; `screenShows()` whether its screen is up. |
 | `CallDockPill(statusLabels:labels:)` | The pill where the app placed it, above the bottom toolbar: `BottomBar(…).accessory { CallDockPill() }`, on the bar's glass capsule as the mini player is. It draws the dock's call as a `CallMinimisedPill`. Its press brings the call's screen back (`onExpand`), and its mute and end are the call's own. It draws nothing otherwise. The app writes no glue between the screen and the pill. |
 | `CallMinimisedPill(name:duration:statusText:muted:onMutedChange:onExpand:onEndCall:labels:)` | The call as one row: the handset in a round well, the name over the timer in tabular figures (a clock that jitters sideways is the one thing a row parked over the content must not do), a press on them returning to the call ("Return to call with <name>", `callReturnLabel`), then mute and the end as small round controls. Without `onMutedChange` a muted call shows the struck microphone. It never moves itself: its place is the app's. |
 
