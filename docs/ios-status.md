@@ -14,6 +14,9 @@ The owner paused iOS app work. This is where it stands and what comes next; the 
   `optimistic:`, `reconcile:` and `rollback:` (#1946); a public async function that is the main actor's is written `@MainActor`
   (#1953) and an `Int` handed to a `Double` parameter is converted, as the language widens it (#1962; both in
   [ADR 0016](adr/0016-swiftui-mappings.md)). See [Bloom stores](bloom-data-stores.mdx).
+- **Local models' calls in Swift** (2026-12-17): `HTTPClient.streamBytes` and `HTTPClient.reachable` over URLSession, and Socket.IO's
+  binary attachments (`emit(…, attachments:)`, `onBinary`, `binaryAck:`, `socketIOPlaceholder`, `engineIOBinaryFrame`), as #2176 gave
+  the web and Android; HTTPTests and StdParityTests check them.
 - **Video keepAlive** (a docked video plays on, as Android's and the web's) and the **back swipe** answering `present()`,
   `canDismiss()` and `.onBack` (`BackGesture.swift`, `Present.swift`), with Swift tests.
 

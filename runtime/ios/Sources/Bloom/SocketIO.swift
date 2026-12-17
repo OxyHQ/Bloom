@@ -2,7 +2,11 @@
 // dependency: Engine.IO v4 on the WebSocket transport, falling back to HTTP long-polling (and upgrading from it) where a WebSocket
 // cannot open, namespaces multiplexed over one connection, events and their acknowledgements, the handshake's `auth` asked anew on
 // every connection, the server's heartbeat watched, reconnection with a backoff, rooms joined while a view wants them and joined
-// again after every reconnection, a pause while the app is in the background and a wait while the device is offline.
+// again after every reconnection, a pause while the app is in the background and a wait while the device is offline, and binary
+// attachments (Socket.IO's binary events and acks: bytes beside an event's JSON, each in its own frame): `emit(name, data,
+// attachments: [bytes])` with `socketIOPlaceholder(0)` in `data`, and `onBinary(name)` hears an event with the attachments it carried.
+// A transport carries Engine.IO's frames as text, a binary frame in Engine.IO's own text form (`b` and its base64, as long-polling
+// sends it); the WebSocket transport sends and reads those as binary messages.
 //
 // The client and its transports live on the main actor, where the program's code runs and where `WebSocket` delivers its events;
 // the frame codec (`decodeSocketIOFrame`, `encodeSocketIOEvent`, …) is pure.
@@ -31,15 +35,83 @@ public enum SocketIOPacket: Equatable, Hashable, Sendable {
   case other
 }
 
-/// A frame and the namespace it belongs to (`/`, the default one, for Engine.IO's own frames).
+/// A frame and the namespace it belongs to (`/`, the default one, for Engine.IO's own frames), with the binary attachments that follow
+/// it: a binary event (`451-["name",{"_placeholder":true,"num":0}]`) is an `.event`, and a binary ack (`461-3[…]`) an `.ack`, whose
+/// `attachments` frames come next, each one binary.
 public struct SocketIOFrame: Equatable, Hashable, Sendable {
   public let namespace: String
   public let packet: SocketIOPacket
+  /// How many binary frames follow this one (0 for a frame with none).
+  public let attachments: Int
 
-  public init(namespace: String, packet: SocketIOPacket) {
+  public init(namespace: String, packet: SocketIOPacket, attachments: Int = 0) {
     self.namespace = namespace
     self.packet = packet
+    self.attachments = attachments
   }
+}
+
+/// Where an attachment sits in an event's data: `{"_placeholder":true,"num":index}`, the `index`th of the `attachments` an `emit` sends
+/// (Socket.IO's binary placeholder; a server's socket.io reads the attachment's bytes there).
+public func socketIOPlaceholder(_ index: Int) -> JSONValue {
+  JSON.parse("{\"_placeholder\":true,\"num\":\(index)}")
+}
+
+/// Engine.IO's text form of a binary frame (`b` and the bytes' base64, as long-polling carries one): what a transport hands over for a
+/// binary message and takes to send one.
+public func engineIOBinaryFrame(_ bytes: [Int]) -> String {
+  "b" + engineIOBase64(bytes)
+}
+
+/// The bytes of a binary frame in Engine.IO's text form (`b…`), or `none` for a text frame or a base64 that does not read.
+public func engineIOFrameBytes(_ frame: String) -> [Int]? {
+  guard frame.hasPrefix("b") else { return nil }
+  return engineIOBase64Bytes(frame.dropFirst())
+}
+
+private let ENGINE_IO_BASE64 = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+
+/// `bytes` (each 0 to 255) as base64 with its padding (RFC 4648 section 4), as SocketIO.bloom writes it.
+private func engineIOBase64(_ bytes: [Int]) -> String {
+  var out = ""
+  var i = 0
+  while i + 2 < bytes.count {
+    let n = ((bytes[i] & 255) << 16) | ((bytes[i + 1] & 255) << 8) | (bytes[i + 2] & 255)
+    for shift in [18, 12, 6, 0] { out.append(ENGINE_IO_BASE64[(n >> shift) & 63]) }
+    i += 3
+  }
+  let rest = bytes.count - i
+  if rest == 1 {
+    let n = (bytes[i] & 255) << 16
+    out.append(ENGINE_IO_BASE64[(n >> 18) & 63])
+    out.append(ENGINE_IO_BASE64[(n >> 12) & 63])
+    out += "=="
+  } else if rest == 2 {
+    let n = ((bytes[i] & 255) << 16) | ((bytes[i + 1] & 255) << 8)
+    out.append(ENGINE_IO_BASE64[(n >> 18) & 63])
+    out.append(ENGINE_IO_BASE64[(n >> 12) & 63])
+    out.append(ENGINE_IO_BASE64[(n >> 6) & 63])
+    out += "="
+  }
+  return out
+}
+
+/// The bytes of a base64 text (padded or not, read up to its first `=`), or `none` when a character is not base64's.
+private func engineIOBase64Bytes(_ text: Substring) -> [Int]? {
+  var out: [Int] = []
+  var buffer = 0
+  var bits = 0
+  for character in text {
+    if character == "=" { break }
+    guard let value = ENGINE_IO_BASE64.firstIndex(of: character) else { return nil }
+    buffer = ((buffer << 6) | value) & 16_777_215
+    bits += 6
+    if bits >= 8 {
+      bits -= 8
+      out.append((buffer >> bits) & 255)
+    }
+  }
+  return out
 }
 
 /// The WebSocket URL of a Socket.IO server: `https://host` and `/socket.io/` become
@@ -81,6 +153,15 @@ public func decodeSocketIOFrame(_ text: String) -> SocketIOFrame {
   if engine != "4" || chars.count < 2 { return SocketIOFrame(namespace: root, packet: .other) }
   let kind = chars[1]
   var rest = Substring(text.dropFirst(2))
+  // A binary event or ack (`5`, `6`) says first how many attachments follow it, up to its dash (`451-…`).
+  var attachments = 0
+  if kind == "5" || kind == "6" {
+    let count = rest.prefix { $0 >= "0" && $0 <= "9" }
+    rest = rest.dropFirst(count.count)
+    guard rest.hasPrefix("-") else { return SocketIOFrame(namespace: root, packet: .other) }
+    rest = rest.dropFirst()
+    attachments = Int(count) ?? 0
+  }
   var namespace = root
   // A namespace other than the default one comes first, up to its comma (`/rooms,…`, or a bare `/rooms`).
   if rest.hasPrefix("/") {
@@ -99,26 +180,32 @@ public func decodeSocketIOFrame(_ text: String) -> SocketIOFrame {
   case "4":
     let refusal = rest.isEmpty ? JSONValue.null : JSON.parse(String(rest))
     return SocketIOFrame(namespace: namespace, packet: .connectError(message: refusal["message"].string ?? "connection refused"))
-  case "2":
+  case "2", "5":
     guard let args = JSON.parse(String(rest)).array, let name = args.first?.string else {
       return SocketIOFrame(namespace: namespace, packet: .other)
     }
-    return SocketIOFrame(namespace: namespace, packet: .event(name: name, data: args.count > 1 ? args[1] : .null, ack: id))
-  case "3":
+    return SocketIOFrame(
+      namespace: namespace, packet: .event(name: name, data: args.count > 1 ? args[1] : .null, ack: id), attachments: attachments)
+  case "3", "6":
     guard let ackId = id else { return SocketIOFrame(namespace: namespace, packet: .other) }
     let args = JSON.parse(String(rest)).array ?? []
-    return SocketIOFrame(namespace: namespace, packet: .ack(id: ackId, data: args.first ?? .null))
+    return SocketIOFrame(namespace: namespace, packet: .ack(id: ackId, data: args.first ?? .null), attachments: attachments)
   default:
     return SocketIOFrame(namespace: namespace, packet: .other)
   }
 }
 
-/// An event frame: `42["name",data]`, `42<ack>["name",data]` when it asks for an answer, `42/rooms,…` on another namespace.
-public func encodeSocketIOEvent(_ name: String, _ data: JSONValue, ack: Int? = nil, namespace: String = "/") -> String {
+/// An event frame: `42["name",data]`, `42<ack>["name",data]` when it asks for an answer, `42/rooms,…` on another namespace. With
+/// `attachments`, a binary event (`45<attachments>-…`), its `data` holding their placeholders (`socketIOPlaceholder`): the attachments
+/// follow it, each in its own binary frame.
+public func encodeSocketIOEvent(
+  _ name: String, _ data: JSONValue, ack: Int? = nil, namespace: String = "/", attachments: Int = 0
+) -> String {
   let args = JSON.stringify(.array([.string(name), data == .absent ? .null : data]))
   let space = socketIONamespacePrefix(namespace)
-  if let id = ack { return "42\(space)\(id)\(args)" }
-  return "42\(space)\(args)"
+  let head = attachments > 0 ? "45\(attachments)-" : "42"
+  if let id = ack { return "\(head)\(space)\(id)\(args)" }
+  return "\(head)\(space)\(args)"
 }
 
 /// The frame that connects a namespace, with the handshake's `auth` when there is one: `40{"token":"…"}`, `40/rooms,{…}`.
@@ -155,13 +242,14 @@ public struct SocketIOTransport: Sendable {
     self.open = open
   }
 
-  /// The platform's WebSocket (`WebSocket.connect`).
+  /// The platform's WebSocket (`WebSocket.connect`): a binary message is a binary frame in its text form (`engineIOBinaryFrame`), and
+  /// such a frame is sent as a binary message.
   public static var webSocket: SocketIOTransport {
     SocketIOTransport(open: { url, onMessage, onClose in
       let socket = WebSocket.connect(
-        url, onOpen: {}, onMessage: { text in onMessage(text) }, onBinary: { _ in }, onClose: { _, _ in onClose() },
-        onError: { _ in })
-      return SocketIOLink(send: { text in socket.send(text) }, close: { socket.close() })
+        url, onOpen: {}, onMessage: { text in onMessage(text) }, onBinary: { bytes in onMessage(engineIOBinaryFrame(bytes)) },
+        onClose: { _, _ in onClose() }, onError: { _ in })
+      return SocketIOLink(send: { text in engineIOSend(socket, text) }, close: { socket.close() })
     })
   }
 
@@ -215,15 +303,22 @@ public struct EngineIOSocket: Sendable {
     self.open = open
   }
 
-  /// The platform's WebSocket (`WebSocket.connect`).
+  /// The platform's WebSocket (`WebSocket.connect`), its binary messages read and sent as `SocketIOTransport.webSocket`'s are.
   public static var webSocket: EngineIOSocket {
     EngineIOSocket(open: { url, onOpen, onMessage, onClose in
       let socket = WebSocket.connect(
-        url, onOpen: { onOpen() }, onMessage: { text in onMessage(text) }, onBinary: { _ in }, onClose: { _, _ in onClose() },
-        onError: { _ in })
-      return SocketIOLink(send: { text in socket.send(text) }, close: { socket.close() })
+        url, onOpen: { onOpen() }, onMessage: { text in onMessage(text) }, onBinary: { bytes in onMessage(engineIOBinaryFrame(bytes)) },
+        onClose: { _, _ in onClose() }, onError: { _ in })
+      return SocketIOLink(send: { text in engineIOSend(socket, text) }, close: { socket.close() })
     })
   }
+}
+
+/// Sends one Engine.IO frame on a WebSocket: a binary one (`b…`) as a binary message of its bytes, any other as text.
+@MainActor
+private func engineIOSend(_ socket: WebSocket, _ frame: String) -> Bool {
+  if let bytes = engineIOFrameBytes(frame) { return socket.sendBytes(bytes) }
+  return socket.send(frame)
 }
 
 /// Engine.IO's separator between the frames of one polling body.
@@ -498,13 +593,27 @@ private final class SocketIOListener {
   let id: Int
   let namespace: String
   let event: String
-  let call: (JSONValue) -> Void
+  /// It hears events that carried attachments (`onBinary`); an `on` listener hears only those that carried none.
+  let binary: Bool
+  let call: (JSONValue, [[Int]]) -> Void
 
-  init(id: Int, namespace: String, event: String, call: @escaping (JSONValue) -> Void) {
+  init(id: Int, namespace: String, event: String, binary: Bool, call: @escaping (JSONValue, [[Int]]) -> Void) {
     self.id = id
     self.namespace = namespace
     self.event = event
+    self.binary = binary
     self.call = call
+  }
+}
+
+/// A binary event or ack being read: its frame, and the attachments that have arrived of those it said follow it.
+@MainActor
+private final class SocketIOAssembly {
+  let frame: SocketIOFrame
+  var attachments: [[Int]] = []
+
+  init(frame: SocketIOFrame) {
+    self.frame = frame
   }
 }
 
@@ -578,8 +687,11 @@ public final class SocketIOClient {
   @ObservationIgnored private var asked: [String] = []
   @ObservationIgnored private var accepted: [String] = []
   @ObservationIgnored private var everAccepted: [String] = []
-  @ObservationIgnored private var waiting: [String: [String]] = [:]
-  @ObservationIgnored private var acks: [Int: (JSONValue) -> Void] = [:]
+  /// What waits for each namespace's connection: each emit's frames together (a binary event's attachments follow its own frame).
+  @ObservationIgnored private var waiting: [String: [[String]]] = [:]
+  @ObservationIgnored private var acks: [Int: (JSONValue, [[Int]]) -> Void] = [:]
+  /// The binary event or ack whose attachments are arriving, on the current link.
+  @ObservationIgnored private var assembling: SocketIOAssembly?
   @ObservationIgnored private var nextId = 0
   @ObservationIgnored private var attempt = 0
   @ObservationIgnored private var refusals: [String: Int] = [:]
@@ -616,11 +728,27 @@ public final class SocketIOClient {
   /// Whether `namespace` has accepted the current connection.
   public func connected(_ namespace: String) -> Bool { accepted.contains(namespace) }
 
-  /// Calls `listener` with the first argument of every `event` the server sends on `namespace`; returns the call that stops it.
+  /// Calls `listener` with the first argument of every `event` the server sends on `namespace`; returns the call that stops it. An
+  /// event that carried binary attachments reaches `onBinary`'s listeners, not this one.
   public func on(_ event: String, namespace: String = "/", _ listener: @escaping (JSONValue) -> Void) -> () -> Void {
+    listen(event, namespace, false, { data, _ in listener(data) })
+  }
+
+  /// Calls `listener` with the first argument of every `event` the server sends on `namespace` and the binary attachments it carried,
+  /// in order (none for an event without): the bytes a server's socket.io sent as a `Buffer`, each placeholder's `num` an index into
+  /// them. Returns the call that stops it.
+  public func onBinary(
+    _ event: String, namespace: String = "/", _ listener: @escaping (JSONValue, [[Int]]) -> Void
+  ) -> () -> Void {
+    listen(event, namespace, true, listener)
+  }
+
+  private func listen(
+    _ event: String, _ namespace: String, _ binary: Bool, _ listener: @escaping (JSONValue, [[Int]]) -> Void
+  ) -> () -> Void {
     nextId += 1
     let id = nextId
-    listeners.append(SocketIOListener(id: id, namespace: namespace, event: event, call: listener))
+    listeners.append(SocketIOListener(id: id, namespace: namespace, event: event, binary: binary, call: listener))
     use(namespace)
     return {
       MainActor.assumeIsolated {
@@ -683,18 +811,40 @@ public final class SocketIOClient {
     wanted.filter { $0.active && $0.room.namespace == namespace }.map(\.room.key)
   }
 
-  /// Sends an event on `namespace`, now when it is connected, else on its next connection. With `ack`, the server's answer reaches it.
-  public func emit(_ event: String, _ data: JSONValue, namespace: String = "/", ack: ((JSONValue) -> Void)? = nil) {
+  /// Sends an event on `namespace`, now when it is connected, else on its next connection. With `ack`, the server's answer reaches it
+  /// (one that carried binary attachments reaches `binaryAck`, with them, and not `ack`). With `attachments`, a binary event: `data`
+  /// holds their placeholders (`socketIOPlaceholder(0)`…) and each attachment's bytes follow in a binary frame, all of it sent together.
+  public func emit(
+    _ event: String,
+    _ data: JSONValue,
+    attachments: [[Int]] = [],
+    namespace: String = "/",
+    ack: ((JSONValue) -> Void)? = nil,
+    binaryAck: ((JSONValue, [[Int]]) -> Void)? = nil
+  ) {
     var id: Int?
-    if let answer = ack {
+    if let answer = binaryAck {
       nextId += 1
       acks[nextId] = answer
       id = nextId
+    } else if let answer = ack {
+      nextId += 1
+      // An answer that carried attachments is `binaryAck`'s, as a binary event is `onBinary`'s.
+      acks[nextId] = { reply, attachments in if attachments.isEmpty { answer(reply) } }
+      id = nextId
     }
-    let frame = encodeSocketIOEvent(event, data, ack: id, namespace: namespace)
-    if accepted.contains(namespace), let open = link, open.send(frame) { return }
-    waiting[namespace, default: []].append(frame)
+    var frames = [encodeSocketIOEvent(event, data, ack: id, namespace: namespace, attachments: attachments.count)]
+    for bytes in attachments { frames.append(engineIOBinaryFrame(bytes)) }
+    if accepted.contains(namespace), let open = link, sendAll(open, frames) { return }
+    waiting[namespace, default: []].append(frames)
     use(namespace)
+  }
+
+  /// Sends one emit's frames in order; `false` when the link took none of them, the emit then waits whole for the next connection. A
+  /// link that fails partway is dropping, and a server reads nothing of a binary event whose attachments did not all arrive.
+  private func sendAll(_ open: SocketIOLink, _ frames: [String]) -> Bool {
+    for frame in frames where !open.send(frame) { return false }
+    return true
   }
 
   /// Opens the connection with the default namespace. Calling it again does nothing.
@@ -743,7 +893,7 @@ public final class SocketIOClient {
     for item in listeners where !names.contains(item.namespace) { names.append(item.namespace) }
     for item in hooks where !names.contains(item.namespace) { names.append(item.namespace) }
     for item in wanted where !names.contains(item.room.namespace) { names.append(item.room.namespace) }
-    for (name, frames) in waiting where !frames.isEmpty && !names.contains(name) { names.append(name) }
+    for (name, emits) in waiting where !emits.isEmpty && !names.contains(name) { names.append(name) }
     return names
   }
 
@@ -801,7 +951,26 @@ public final class SocketIOClient {
 
   private func receive(_ text: String) {
     lastHeard = Date().timeIntervalSince1970 * 1000
+    // A binary frame is the next attachment of the event or ack being read; one nothing waits for is dropped.
+    if let bytes = engineIOFrameBytes(text) {
+      guard let assembly = assembling else { return }
+      assembly.attachments.append(bytes)
+      if assembly.attachments.count >= assembly.frame.attachments {
+        assembling = nil
+        deliver(assembly.frame, assembly.attachments)
+      }
+      return
+    }
     let frame = decodeSocketIOFrame(text)
+    if frame.attachments > 0 {
+      assembling = SocketIOAssembly(frame: frame)
+      return
+    }
+    deliver(frame, [])
+  }
+
+  /// A frame read whole, with its attachments (none for a frame that carried none).
+  private func deliver(_ frame: SocketIOFrame, _ attachments: [[Int]]) {
     let namespace = frame.namespace
     switch frame.packet {
     case .open(let interval, let timeout):
@@ -814,9 +983,11 @@ public final class SocketIOClient {
     case .connect:
       admitted(namespace)
     case .event(let name, let data, _):
-      for item in listeners where item.namespace == namespace && item.event == name { item.call(data) }
+      for item in listeners where item.namespace == namespace && item.event == name && (item.binary || frame.attachments == 0) {
+        item.call(data, attachments)
+      }
     case .ack(let id, let data):
-      if let answer = acks.removeValue(forKey: id) { answer(data) }
+      if let answer = acks.removeValue(forKey: id) { answer(data, attachments) }
     case .connectError:
       refused(namespace)
     case .disconnect:
@@ -838,10 +1009,10 @@ public final class SocketIOClient {
     state = .connected
     let resumed = everAccepted.contains(namespace)
     if !resumed { everAccepted.append(namespace) }
-    let frames = waiting[namespace] ?? []
+    let emits = waiting[namespace] ?? []
     waiting[namespace] = []
-    for frame in frames {
-      if let open = link, !open.send(frame) { waiting[namespace, default: []].append(frame) }
+    for frames in emits {
+      if let open = link, !sendAll(open, frames) { waiting[namespace, default: []].append(frames) }
     }
     for entry in wanted where entry.active && entry.room.namespace == namespace {
       emit(entry.room.join, entry.room.payload, namespace: namespace)
@@ -880,6 +1051,7 @@ public final class SocketIOClient {
     asked = []
     accepted = []
     acks = [:]
+    assembling = nil
     open?.close()
     for name in had { lost(name) }
     if !reconnecting || closed { return }

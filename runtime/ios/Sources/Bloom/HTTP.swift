@@ -5,6 +5,10 @@
 // timeout (`URLError(.timedOut)`) or a cancellation (`CancellationError`) throws the
 // platform's error. `cancellation:` stops the request when its signal fires; the task's own
 // cancellation does too.
+//
+// A response handed on as it is, whatever its status (another server's answer relayed, a local model's stream passed to the app's
+// server), is `streamBytes`: its status and headers first, then its body as bytes, a chunk at a time. `HTTPClient.reachable(url)`
+// says whether any server answers there at all, to tell nothing running from a server that refuses this app.
 import Foundation
 
 #if canImport(FoundationNetworking)
@@ -59,6 +63,16 @@ public protocol HTTPTransport: Sendable {
     _ request: HTTPRequest, fromFile body: Foundation.URL, cancellation: TaskSignal?, onProgress: ((Int) -> Void)?,
     isolation: isolated (any Actor)?
   ) async throws -> HTTPReply
+  /// `request`, whatever its status: `onHead` hears the status and the headers once, then `onChunk` each piece of the body as bytes
+  /// (each 0 to 255) as it arrives, on the caller's actor; the reply's `text` is empty. A transport that has no streaming of its own
+  /// (a test's) answers with `send` and hands its body over as one chunk.
+  func streamBytes(
+    _ request: HTTPRequest, cancellation: TaskSignal?, onHead: (Int, OrderedDictionary<String, String>) -> Void,
+    onChunk: ([Int]) -> Void, isolation: isolated (any Actor)?
+  ) async throws -> HTTPReply
+  /// Whether any server answers a GET of `url`, whatever its status (its body unread, a redirect not followed): `false` when nothing
+  /// answered (refused, no such host, `timeoutSeconds`); a cancellation throws. A transport with none of its own (a test's) asks `send`.
+  func reachable(_ url: String, cancellation: TaskSignal?, timeoutSeconds: Double) async throws -> Bool
 }
 
 extension HTTPTransport {
@@ -82,6 +96,28 @@ extension HTTPTransport {
     let reply = try await send(whole, cancellation: cancellation)
     onProgress?(data.count)
     return reply
+  }
+
+  public func streamBytes(
+    _ request: HTTPRequest, cancellation: TaskSignal?, onHead: (Int, OrderedDictionary<String, String>) -> Void,
+    onChunk: ([Int]) -> Void, isolation: isolated (any Actor)?
+  ) async throws -> HTTPReply {
+    let reply = try await send(request, cancellation: cancellation)
+    onHead(reply.status, reply.headers)
+    let bytes = Array(reply.text.utf8)
+    if !bytes.isEmpty { onChunk(bytes.map { Int($0) }) }
+    return HTTPReply(status: reply.status, text: "", headers: reply.headers)
+  }
+
+  public func reachable(_ url: String, cancellation: TaskSignal?, timeoutSeconds: Double) async throws -> Bool {
+    let request = HTTPRequest(method: "GET", url: url, headers: [:], body: nil, timeoutSeconds: timeoutSeconds)
+    do {
+      _ = try await send(request, cancellation: cancellation)
+      return true
+    } catch {
+      if error is CancellationError || cancellation?.aborted == true || Task.isCancelled { throw CancellationError() }
+      return false
+    }
   }
 }
 
@@ -734,6 +770,53 @@ extension HTTPClient {
     return response
   }
 
+  /// One request whose answer is handed on as it is, whatever its status: `onHead` hears the status and the headers (lower-cased
+  /// names) once, before any chunk, and `onChunk` each piece of the body as bytes (each 0 to 255) while the request is open, on the
+  /// caller's actor; the call returns the status and headers (its `text` empty) when the body ends. A status outside 200–299 is not
+  /// an error here: its body streams like any other, for the caller to hand on (a relay) or to read. Its body is `json`, or `text`,
+  /// sent as the client's `content-type` header names it (`text/plain` when it names none). The authorizer is asked as for `send`; a
+  /// 401 is not refreshed, since its body is already the caller's. A network failure, a timeout (the silence between chunks) or a
+  /// cancellation (`cancellation`, or the task's) throws the platform's error and stops the body.
+  @discardableResult
+  public func streamBytes(
+    _ method: HTTPMethod,
+    _ path: String,
+    query: OrderedDictionary<String, String> = [:],
+    json body: JSONValue? = nil,
+    text plain: String? = nil,
+    cancellation: TaskSignal? = nil,
+    onHead: ((Int, OrderedDictionary<String, String>) -> Void)? = nil,
+    onChunk: ([Int]) -> Void,
+    isolation: isolated (any Actor)? = #isolation
+  ) async throws -> HTTPResponse {
+    let target = url(path, query: query)
+    let named = self.headers.keys.contains { $0.lowercased() == "content-type" }
+    let headers =
+      body != nil
+      ? self.headers.setting("content-type", "application/json")
+      : (plain != nil && !named ? self.headers.setting("content-type", "text/plain;charset=UTF-8") : self.headers)
+    let request = try await authorized(
+      HTTPRequest(
+        method: method.rawValue, url: target.absoluteString, headers: headers, body: body.map { JSON.stringify($0) } ?? plain,
+        timeoutSeconds: timeoutSeconds))
+    let reply = try await HTTPClient.transport.streamBytes(
+      request, cancellation: cancellation, onHead: { status, fields in onHead?(status, fields) }, onChunk: onChunk,
+      isolation: isolation)
+    return HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
+  }
+
+  /// Whether any server answers at `url`, whatever it answers: after a request there failed, what tells "nothing is running there"
+  /// from "a server is running and refuses this app". A GET whose status, any status, is an answer (a redirect is not followed, its
+  /// body is not read). `false` when nothing answered: the connection refused, no such host, or `timeout` seconds without an answer.
+  /// Nothing of a client's goes along (no header, no cookie, no credentials). A cancellation throws.
+  ///
+  ///     if try await HTTPClient.reachable(models) { failure = .refused } else { failure = .unreachable }
+  public static func reachable(_ url: BloomURL, timeout: Double = 10.0, cancellation: TaskSignal? = nil) async throws -> Bool {
+    try cancellation?.checkCancellation()
+    try Task.checkCancellation()
+    return try await HTTPClient.transport.reachable(url.absoluteString, cancellation: cancellation, timeoutSeconds: timeout)
+  }
+
   /// A file as `multipart/form-data` (`POST` by default): `file`, a `file:` URL (a picked document, a captured photo, a
   /// recording), is the part `field` (`file`) called `name`, of type `mimeType` (`application/octet-stream` when none), and
   /// `fields` are the form's text fields, written first; the client's headers go along (`Authorization`, the authorizer's too),
@@ -968,6 +1051,97 @@ extension URLSessionTransport {
     return HTTPReply(status: status, text: body, headers: headers)
   }
 
+  public func streamBytes(
+    _ request: HTTPRequest, cancellation: TaskSignal?, onHead: (Int, OrderedDictionary<String, String>) -> Void,
+    onChunk: ([Int]) -> Void, isolation: isolated (any Actor)? = #isolation
+  ) async throws -> HTTPReply {
+    guard let url = Foundation.URL(string: request.url) else { throw URLError(.badURL) }
+    // The timeout is the silence between chunks (URLSession's request timeout), as Android's read timeout.
+    let timeout = request.timeoutSeconds > 0 ? request.timeoutSeconds : 60
+    var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+    r.httpMethod = request.method
+    for (name, value) in request.headers { r.setValue(value, forHTTPHeaderField: name) }
+    r.httpBody = request.body.map { Data($0.utf8) }
+    try cancellation?.checkCancellation()
+    try Task.checkCancellation()
+    let (events, sink) = AsyncThrowingStream<HTTPStreamEvent, any Error>.makeStream()
+    let configuration = URLSessionConfiguration.default
+    configuration.urlCache = nil
+    configuration.timeoutIntervalForRequest = timeout
+    let session = URLSession(configuration: configuration, delegate: HTTPStreamDelegate(sink), delegateQueue: nil)
+    defer { session.invalidateAndCancel() }
+    let task = session.dataTask(with: r)
+    let unsubscribe = cancellation?.onCancel { task.cancel() }
+    defer { unsubscribe?() }
+    var status = 0
+    var headers: OrderedDictionary<String, String> = [:]
+    do {
+      try await withTaskCancellationHandler {
+        task.resume()
+        for try await event in events {
+          switch event {
+          case .response(let code, let names):
+            status = code
+            headers = names
+            onHead(code, names)
+          case .data(let bytes):
+            try cancellation?.checkCancellation()
+            if !bytes.isEmpty { onChunk(bytes.map { Int($0) }) }
+          }
+        }
+      } onCancel: {
+        task.cancel()
+      }
+    } catch {
+      if cancellation?.aborted == true || Task.isCancelled { throw CancellationError() }
+      throw error
+    }
+    guard status != 0 else { throw URLError(.badServerResponse) }
+    return HTTPReply(status: status, text: "", headers: headers)
+  }
+
+  public func reachable(_ url: String, cancellation: TaskSignal?, timeoutSeconds: Double) async throws -> Bool {
+    guard let target = Foundation.URL(string: url) else { return false }
+    let timeout = timeoutSeconds > 0 ? timeoutSeconds : 10
+    var r = URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+    r.httpMethod = "GET"
+    r.httpShouldHandleCookies = false
+    try cancellation?.checkCancellation()
+    try Task.checkCancellation()
+    // Nothing of the app's goes along: no cookie store, no credentials, no cache; the whole ask ends at the timeout.
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.urlCache = nil
+    configuration.httpCookieStorage = nil
+    configuration.urlCredentialStorage = nil
+    configuration.timeoutIntervalForRequest = timeout
+    configuration.timeoutIntervalForResource = timeout
+    let (events, sink) = AsyncThrowingStream<HTTPStreamEvent, any Error>.makeStream()
+    let session = URLSession(
+      configuration: configuration, delegate: HTTPStreamDelegate(sink, followsRedirects: false), delegateQueue: nil)
+    defer { session.invalidateAndCancel() }
+    let task = session.dataTask(with: r)
+    let unsubscribe = cancellation?.onCancel { task.cancel() }
+    defer { unsubscribe?() }
+    do {
+      return try await withTaskCancellationHandler {
+        task.resume()
+        // The first answer, its status whatever it is, is the server's: the body is never read.
+        for try await event in events {
+          if case .response = event {
+            task.cancel()
+            return true
+          }
+        }
+        return false
+      } onCancel: {
+        task.cancel()
+      }
+    } catch {
+      if cancellation?.aborted == true || Task.isCancelled { throw CancellationError() }
+      return false
+    }
+  }
+
   public func upload(
     _ request: HTTPRequest, fromFile body: Foundation.URL, cancellation: TaskSignal?, onProgress: ((Int) -> Void)?,
     isolation: isolated (any Actor)? = #isolation
@@ -1019,8 +1193,20 @@ enum HTTPStreamEvent: Sendable {
 /// A streamed request's delegate: every event into the stream the request reads, and its end (or failure) once.
 private final class HTTPStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   private let sink: AsyncThrowingStream<HTTPStreamEvent, any Error>.Continuation
+  /// Whether a redirect is followed (a stream's), or is itself the answer (`reachable`'s).
+  private let followsRedirects: Bool
 
-  init(_ sink: AsyncThrowingStream<HTTPStreamEvent, any Error>.Continuation) { self.sink = sink }
+  init(_ sink: AsyncThrowingStream<HTTPStreamEvent, any Error>.Continuation, followsRedirects: Bool = true) {
+    self.sink = sink
+    self.followsRedirects = followsRedirects
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) {
+    completionHandler(followsRedirects ? request : nil)
+  }
 
   func urlSession(
     _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
