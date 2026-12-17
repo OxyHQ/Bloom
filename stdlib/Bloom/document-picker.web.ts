@@ -132,3 +132,31 @@ export async function documentSave(text: string, name: string, mimeType: string)
   setTimeout(() => URL.revokeObjectURL(url), 0);
   return true;
 }
+
+/**
+ * `printDocument(html:title:)` on the web: the document in a hidden frame, sandboxed so nothing in it runs (`allow-same-origin` lets this
+ * page call the frame's `print()`, and no `allow-scripts`), printed once it has loaded; the frame goes after the dialog, which is modal in
+ * every browser. A blank window opened for it shares the app's origin, so markup written there (an `onerror` in a mail) would run as the app.
+ */
+export async function documentPrint(html: string, title: string): Promise<void> {
+  const doc = (globalThis as { document?: Document }).document;
+  if (!doc?.body) throw new Error('Bloom: nowhere to print here (no DOM)');
+  const frame = doc.createElement('iframe');
+  frame.setAttribute('sandbox', 'allow-same-origin allow-modals');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.setAttribute('tabindex', '-1');
+  frame.title = title;
+  // Out of the page's layout and out of sight: a frame of no size, fixed so it moves nothing.
+  frame.style.cssText =
+    'position:fixed;width:0;height:0;border:0;right:0;bottom:0;visibility:hidden';
+  await new Promise<void>((resolve) => {
+    frame.onload = () => {
+      frame.contentWindow?.focus();
+      frame.contentWindow?.print();
+      setTimeout(() => frame.remove(), 1000);
+      resolve();
+    };
+    frame.srcdoc = html;
+    doc.body.appendChild(frame);
+  });
+}

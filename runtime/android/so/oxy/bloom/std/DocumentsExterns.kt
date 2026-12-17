@@ -52,6 +52,35 @@ internal suspend fun documentSave(text: String, name: String, mimeType: String):
   return true
 }
 
+/** The page last handed to the print dialog, kept alive while the dialog lays it out. */
+private var printing: android.webkit.WebView? = null
+
+/**
+ * `printDocument(html:title:)`: [html] laid out in a `WebView` with JavaScript off (nothing in it runs), then handed to the system's print
+ * dialog (`PrintManager`) as the job [title] once it has loaded. The activity prints; with none (no activity yet) it throws.
+ */
+internal suspend fun documentPrint(html: String, title: String) {
+  val host = BloomResults.current ?: throw IllegalStateException("Bloom: no activity to print from")
+  withContext(Dispatchers.Main) {
+    val loaded = kotlinx.coroutines.CompletableDeferred<android.webkit.WebView>()
+    val view = android.webkit.WebView(host)
+    view.settings.javaScriptEnabled = false
+    view.settings.allowFileAccess = false
+    view.settings.allowContentAccess = false
+    view.webViewClient = object : android.webkit.WebViewClient() {
+      override fun onPageFinished(page: android.webkit.WebView, url: String?) {
+        if (!loaded.isCompleted) loaded.complete(page)
+      }
+    }
+    view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+    val page = loaded.await()
+    // Held until the next print: PrintManager reads the page through its adapter after this returns.
+    printing = page
+    val manager = host.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
+    manager.print(title, page.createPrintDocumentAdapter(title), android.print.PrintAttributes.Builder().build())
+  }
+}
+
 /** A React Native port's own picker: a native build has the system's, so it is not used. */
 internal fun documentsInstall(picker: JSONValue) {}
 

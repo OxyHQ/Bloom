@@ -20,6 +20,7 @@ extern module "./document-picker" {
   private func documentsRelease(_ url: String)
   private func documentDataURL(_ url: String, _ mimeType: String, _ maxSide: Int, _ quality: Int) async throws -> String
   private func documentSave(_ text: String, _ name: String, _ mimeType: String) async throws -> Bool
+  private func documentPrint(_ html: String, _ title: String) async throws
 }
 
 /// A kind of document, as Uniform Type Identifiers name them: what a picker offers.
@@ -253,4 +254,15 @@ public func pickedDocuments(_ flat: [String]) -> [PickedDocument] {
     i += 4
   }
   return out
+}
+
+/// Prints an HTML document through the system's print dialog (the browser's, Android's `PrintManager`): the web
+/// prints it from a hidden sandboxed frame, Android from a `WebView`, the job named `title`. Nothing in `html` runs on any platform (the
+/// frame may not run script, the `WebView` has JavaScript off), so a document made of someone else's markup (a mail) prints without acting
+/// as the app; make it safe first all the same (`sanitizeHTML`), as its pictures still load. It returns once the dialog is handed the
+/// document; it throws where there is no printing (a server, a test).
+///
+///     try await printDocument(html: "<!DOCTYPE html><html><body>\(serializeHTML(safe.nodes))</body></html>", title: subject)
+public func printDocument(html: String, title: String) async throws {
+  try await documentPrint(html, title)
 }

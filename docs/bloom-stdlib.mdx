@@ -5146,6 +5146,10 @@ Saves `data` as a file the person keeps, named `name` and of the MIME type `type
 
 The native side's four strings per document (URL, name, size, MIME type), as `PickedDocument`s (one whose URL does not parse is left out): what the pickers (`DocumentPicker`, `PhotoPicker`) turn their platform's answer into.
 
+### `func printDocument(html: String, title: String) async throws`
+
+Prints an HTML document through the system's print dialog (the browser's, Android's `PrintManager`): the web prints it from a hidden sandboxed frame, Android from a `WebView`, the job named `title`. Nothing in `html` runs on any platform (the frame may not run script, the `WebView` has JavaScript off), so a document made of someone else's markup (a mail) prints without acting as the app; make it safe first all the same (`sanitizeHTML`), as its pictures still load. It returns once the dialog is handed the document; it throws where there is no printing (a server, a test).  try await printDocument(html: "<!DOCTYPE html><html><body>\(serializeHTML(safe.nodes))</body></html>", title: subject)
+
 ## DocumentPickerNative
 
 Bloom (I/O): the native side of `DocumentPicker` (Documents.bloom), its own file so that no
