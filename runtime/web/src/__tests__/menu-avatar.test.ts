@@ -10,6 +10,7 @@ import {
   m$checked,
   m$destructive,
   m$icon,
+  m$leadingView,
   m$subtitle,
   Menu,
   mount,
@@ -34,6 +35,30 @@ function open(rows: () => Node) {
     },
   };
 }
+
+describe('a menu row with a view of its own', () => {
+  it("draws the view in the glyph's place, before the label and its second line, hidden from the reader", () => {
+    const face = () => {
+      const avatar = document.createElement('span');
+      avatar.className = 'probe-agent-avatar';
+      return avatar;
+    };
+    const { rows, done } = open(() =>
+      Section(m$subtitle(m$leadingView(Item('Edit Pepe'), face()), 'Gemie'), Item('Search')),
+    );
+    const row = rows[0]!;
+    const leading = row.querySelector(':scope > .bl-menu-leading') as HTMLElement;
+    expect(leading).not.toBeNull();
+    expect(leading.getAttribute('aria-hidden')).toBe('true');
+    expect(leading.querySelector('.probe-agent-avatar')).not.toBeNull();
+    expect(row.firstElementChild).toBe(leading);
+    expect(leading.nextElementSibling?.classList.contains('bl-menu-copy')).toBe(true);
+    expect(row.textContent).toContain('Edit Pepe');
+    // A row without one draws none.
+    expect(rows[1]!.querySelector('.bl-menu-leading')).toBeNull();
+    done();
+  });
+});
 
 describe('a menu row with a picture', () => {
   it('draws the avatar 20 across in the glyph place, before the label and its second line', () => {

@@ -337,6 +337,8 @@ fun Item(
   onPress: (() -> Unit)? = null,
   avatar: DestinationAvatar? = null,
   avatarShape: AvatarShape? = null,
+  /** `.leadingView(AgentAvatar(…))`: a view of the app in the glyph's place, centred in its 20dp box (over `.avatar` and `.icon`). */
+  leadingView: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val selection = LocalMenuSelection.current
@@ -352,6 +354,7 @@ fun Item(
         checked = if (choice) selection!!.get() == tag else checked,
         avatar = avatar,
         avatarShape = avatarShape,
+        leading = leadingView,
         press = { if (choice) selection!!.set(tag!!); onPress?.invoke() },
       ),
     )
@@ -399,7 +402,9 @@ fun Item(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(MenuGeometry.itemGap),
     ) {
-      if (avatar != null) {
+      if (leadingView != null) {
+        Box(Modifier.size(MenuGeometry.leading), contentAlignment = Alignment.Center) { leadingView() }
+      } else if (avatar != null) {
         Box(Modifier.size(MenuGeometry.leading), contentAlignment = Alignment.Center) { MenuAvatar(avatar, avatarShape) }
       } else if (icon != null) {
         Box(Modifier.size(MenuGeometry.leading), contentAlignment = Alignment.Center) {

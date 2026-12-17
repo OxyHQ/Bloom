@@ -21,6 +21,28 @@ func bloomMenuGlyphImage(_ glyph: Glyph) -> SwiftUI.Image? {
   #endif
 }
 
+/// A view of the app as the picture a system menu row draws (`Item(…).leadingView(…)`): the view in the glyph's 20 pt box, in the
+/// theme of the menu's place, in its own colours (never a template the menu tints).
+@MainActor
+func bloomMenuViewImage(_ view: AnyView, recipe: BloomRecipe, palette: BloomPalette) -> SwiftUI.Image? {
+  let renderer = ImageRenderer(
+    content: view
+      .frame(width: 20, height: 20)
+      .environment(\.bloomRecipe, recipe)
+      .environment(\.bloomPalette, palette)
+  )
+  renderer.scale = 3
+  #if canImport(UIKit)
+  guard let image = renderer.uiImage else { return nil }
+  return SwiftUI.Image(uiImage: image).renderingMode(.original)
+  #elseif canImport(AppKit)
+  guard let image = renderer.nsImage else { return nil }
+  return SwiftUI.Image(nsImage: image).renderingMode(.original)
+  #else
+  return nil
+  #endif
+}
+
 /// A menu row's title and glyph, as the system menu lays them out.
 struct BloomMenuRowLabel: View {
   let title: String
