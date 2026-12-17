@@ -940,7 +940,8 @@ fn infer_assets(root: &Path, app: Option<&Json>, manifest: &mut Manifest) {
             file.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
         if ["ttf", "otf"].contains(&extension.as_str()) && !named("fonts") {
             settings.fonts.push(relative);
-        } else if ["png", "jpg", "jpeg", "webp", "mp3", "m4a", "aac", "wav", "ogg"].contains(&extension.as_str())
+        } else if ["png", "jpg", "jpeg", "webp", "mp3", "m4a", "aac", "wav", "ogg"]
+            .contains(&extension.as_str())
             && !named("resources")
             && !taken.contains(&relative)
         {
