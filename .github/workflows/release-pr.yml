@@ -1,0 +1,130 @@
+name: Release pull request
+
+# Opens (or updates) the release pull request when `main` holds changelog fragments, so a Bloom change an SDK or app needs is
+# released within minutes instead of waiting for a person to cut it (docs/releasing.mdx#automatic-release-pull-requests).
+# scripts/auto-release.mjs decides the versions and whether it merges by itself: new API and fixes (`existing: unchanged`, or
+# `changed` with its `opt-in:`) are enqueued once CI is green; a `Breaking` entry, an `approved:` global change, a major or the
+# codemod wait for a person.
+#
+# It never publishes. Merging the pull request is the release, and Release packages (release-packages.yml) publishes it from
+# CI with npm trusted publishing (OIDC); this workflow holds no npm credential and no id-token.
+#
+# It cannot loop: it runs only on a push to `main` (and by hand), does nothing when no fragment waits, and skips the push its own
+# release makes (`chore(release):`, which consumes the fragments). One branch, `release/auto`, is force-moved to `main` plus the
+# release commit, so there is never more than one release pull request; a newer push supersedes a running one.
+#
+# Credentials, as OxyHQ/oxy's dep-pin.yml: a pull request or merge-queue entry made with GITHUB_TOKEN starts no workflow, so with
+# the bun-autoupdate App's credentials (BUN_BOT_CLIENT_ID, BUN_BOT_PRIVATE_KEY) everything is done as the App and auto-merge
+# enqueues it. Without them CI is dispatched on the branch and a person enqueues it.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: true
+
+jobs:
+  release-pr:
+    name: Release pull request
+    if: github.repository == 'OxyHQ/Bloom' && !startsWith(github.event.head_commit.message, 'chore(release):')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      BRANCH: release/auto
+      BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      HAS_APP: ${{ secrets.BUN_BOT_CLIENT_ID != '' && secrets.BUN_BOT_PRIVATE_KEY != '' }}
+    steps:
+      - name: The bun-autoupdate App's token, when the repository has its credentials
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.BUN_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BUN_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-merge-queues: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          token: ${{ steps.app.outputs.token || github.token }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - name: What the fragments ask for
+        id: plan
+        run: node scripts/auto-release.mjs plan
+      - name: Close a release pull request main no longer needs
+        if: steps.plan.outputs.release == 'false'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+        run: |
+          number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          [ -z "$number" ] || gh pr close "$number" --comment "main holds no changelog fragment any more: nothing to release."
+      - name: The release commit
+        id: commit
+        if: steps.plan.outputs.release == 'true'
+        env:
+          TITLE: ${{ steps.plan.outputs.title }}
+        run: |
+          set -euo pipefail
+          node scripts/auto-release.mjs apply
+          bun run changelog:release
+          # The lockfile's workspace versions.
+          bun install --ignore-scripts --lockfile-only
+          git config user.name "github-actions[bot]"
+          git config user.email "$BOT_EMAIL"
+          git checkout -q -B "$BRANCH"
+          git add -A
+          git commit -q -m "$TITLE" -m "Opened by release-pr.yml (scripts/auto-release.mjs); merging it is the release, published from CI."
+          git push --force origin "$BRANCH"
+      - name: Open or update the pull request
+        id: pr
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          TITLE: ${{ steps.plan.outputs.title }}
+          BODY_FILE: ${{ steps.plan.outputs.body_file }}
+        run: |
+          set -euo pipefail
+          number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            number=$(gh pr create --head "$BRANCH" --base main --title "$TITLE" --body-file "$BODY_FILE" | grep -oE '[0-9]+$')
+          else
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f title="$TITLE" -F "body=@$BODY_FILE" >/dev/null
+          fi
+          echo "number=$number" >>"$GITHUB_OUTPUT"
+      # Only without the App: the App's push has already started it.
+      - name: Start CI on the branch
+        if: steps.plan.outputs.release == 'true' && steps.app.outputs.token == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run validate.yml --ref "$BRANCH" || echo "::warning::could not dispatch validate.yml on $BRANCH"
+      - name: Enqueue when green, or hold for a person
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          AUTOMERGE: ${{ steps.plan.outputs.automerge }}
+        run: |
+          set -euo pipefail
+          if [ "$AUTOMERGE" != true ]; then
+            echo "::notice::#$NUMBER waits for a person: an entry in it is Breaking, global or unclassified (its description says which)."
+            exit 0
+          fi
+          if [ "$HAS_APP" != true ]; then
+            echo "::notice::#$NUMBER is ready; without the App's credentials a person enqueues it (GITHUB_TOKEN starts no queue run)."
+            exit 0
+          fi
+          out="$(gh pr merge "$NUMBER" --auto 2>&1)" || grep -qi "already queued" <<<"$out" || { echo "$out"; exit 1; }
