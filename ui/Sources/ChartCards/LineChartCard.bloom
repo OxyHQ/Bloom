@@ -1,0 +1,341 @@
+// LineChartCard: one series as a line over a soft fill, a period switcher (Weekly · Monthly · Yearly), and a headline that follows
+// the hovered point.
+//
+//     @State private var period = "monthly"
+//
+//     LineChartCard(
+//       title: "Revenue",
+//       ranges: [
+//         LineRange(id: "weekly", label: "Weekly", data: week, headline: 4210.0, delta: 0.031),
+//         LineRange(id: "monthly", label: "Monthly", data: months, headline: 18240.0, delta: 0.094),
+//       ],
+//       defaultRange: period,
+//       onRangeChange: { period = $0 },
+//     )
+//
+//   card     the card fill, a 16 corner, 16 in at the top and sides and 12 at the foot, 24 between the header and the chart (8 at the
+//            sides and the foot around the tiles, when there are some)
+//   header   the label (body medium, muted) over the number (title 1 medium, tabular) and its delta chip, 2 apart; from the small
+//            window up the period switcher (Bloom's `Segmented`) at its trailing end, 2 from it, top-aligned; under it below, 12 apart
+//   chart    221 tall: the plot box 4 in from its top and 6 from its trailing edge, 30 over its floor for the X axis
+//   plot     Bloom's `ChartPlot` in its line look (`.shape(.curved)`, a monotone cubic, or `.sharp`), in the theme's second chart colour:
+//            the value axis `[0, max × 1.1]`, no grid
+//   Y axis   a 44 column beside it: four ticks from 0 at an adaptive step and the axis' top (`lineChartTicks`), each in 12 type on an
+//            18 line, its top 8 over its tick, its trailing end 8 from the plot; the top one pulled down into the chart and any that
+//            would crowd the one above it (5 apart) dropped (`lineChartYLabels`)
+//   X axis   13.5 under the plot, the categories in 13 type, at most five: the first, the last and an even stride between
+//   tiles    `ChartStatTiles` under the chart, when `stats` has some
+//
+// Hovering a point (the pointer, or a finger pressed and drawn across the plot) puts its title in the header (`pointTitle`, or the
+// month's full name for an English abbreviation, "Jul" is "July"), its value in the number and hides the chip; the cursor and the
+// dot stand on it. Leaving the plot clears it; so does choosing another period.
+
+/// One point of a `LineChartCard`: its X label ("Jul") and its value.
+public struct LinePoint: Equatable {
+  public let label: String
+  public let value: Double
+}
+
+/// A period of a `LineChartCard`'s switcher: its segment's id and label, and the points, headline and delta it shows.
+public struct LineRange: Equatable {
+  public let id: String
+  public let label: String
+  public let data: [LinePoint]
+  /// The number at rest: the sum of `data` by default.
+  public var headline: Double? = none
+  /// The change against the previous period, as a ratio (`0.094` is "+9.4%"); no chip without one.
+  public var delta: Double? = none
+}
+
+/// How a line chart's line runs between its points: a monotone curve, or straight segments.
+public enum LineChartShape: Equatable {
+  case curved
+  case sharp
+}
+
+/// The chart's height under the header, its plot box's inset from the chart's top and trailing edge, the X axis' room under the
+/// plot, and where its labels start under the plot.
+let LINE_CHART_HEIGHT: Double = 221.0
+let LINE_PLOT_TOP: Double = 4.0
+let LINE_PLOT_TRAILING: Double = 6.0
+let LINE_X_AXIS_HEIGHT: Double = 30.0
+let LINE_X_LABEL_TOP: Double = 13.5
+/// The Y axis: its ticks, its column's width, its labels' line and how far each label's top sits over its tick, and the least gap
+/// between two labels.
+let LINE_TICK_COUNT = 4
+let LINE_Y_AXIS_WIDTH: Double = 44.0
+let LINE_TICK_LINE: Double = 18.0
+let LINE_TICK_RISE: Double = 8.0
+let LINE_TICK_GAP: Double = 5.0
+/// How far over the highest point the value axis reaches.
+let LINE_HEADROOM: Double = 1.1
+/// The categories the X axis writes at most.
+let LINE_AXIS_LABELS = 5
+/// The theme's chart colour the line and its fill take.
+let LINE_HUE = 2
+
+/// A tick label of a value axis: the tick's value and where the label's centre sits, from the top of the chart.
+public struct ChartAxisLabel: Equatable {
+  public let value: Double
+  public let center: Double
+}
+
+/// The ticks of an axis whose domain is fixed to `[min, max]`: from `min` at an adaptive step (`max − min` over `tickCount − 1`,
+/// rounded up to 1, 2, 2.5, 5 … of its power of ten) while under `max`, then `max` itself (`[0, 7000, 14000, 20064]` for a peak of
+/// 18,240 grown by a tenth). A flat domain is its one value.
+public func lineChartTicks(_ min: Double, _ max: Double, tickCount: Int) -> [Double] {
+  if !min.isFinite || !max.isFinite { return [] }
+  if min == max { return [min] }
+  let count = tickCount < 2 ? 2 : tickCount
+  let step = chartNiceStep((max - min) / Double(count - 1), correction: 0.0)
+  if step <= 0.0 { return [min, max] }
+  var ticks: [Double] = []
+  var value = min
+  var index = 0
+  while value < max && index < 100000 {
+    ticks.append(value)
+    index += 1
+    value = chartClean(min + step * Double(index))
+  }
+  ticks.append(max)
+  return ticks
+}
+
+/// Where a value sits down a chart `height` tall whose plot box runs from `LINE_PLOT_TOP` to `LINE_X_AXIS_HEIGHT` over its foot,
+/// the axis `[0, max]` (its floor for an empty axis).
+public func lineChartY(_ value: Double, max: Double, height: Double) -> Double {
+  let floor = height - LINE_X_AXIS_HEIGHT
+  if max <= 0.0 { return floor }
+  return floor - value / max * (floor - LINE_PLOT_TOP)
+}
+
+/// Whether a label `size` tall centred at `position` sits wholly between `start` and `end` along an axis running `sign`.
+func chartLabelFits(_ sign: Double, _ position: Double, _ size: Double, _ start: Double, _ end: Double) -> Bool {
+  if sign * position < sign * start || sign * position > sign * end { return false }
+  return sign * (position - sign * size / 2.0 - start) >= 0.0 && sign * (position + sign * size / 2.0 - end) <= 0.0
+}
+
+/// The tick labels a value axis writes beside a chart `height` tall, top first: the top tick's label pulled down inside the chart,
+/// then each lower one kept when it clears the one above it by `LINE_TICK_GAP` (walking down from the top, so the axis' top always
+/// shows).
+public func lineChartYLabels(_ ticks: [Double], max: Double, height: Double) -> [ChartAxisLabel] {
+  if ticks.isEmpty { return [] }
+  let places = ticks.map { lineChartY($0, max: max, height: height) }
+  let rise = ticks.count >= 2 ? places[1] - places[0] : 1.0
+  let sign = rise < 0.0 ? -1.0 : 1.0
+  let start = sign > 0.0 ? 0.0 : height
+  var end = sign > 0.0 ? height : 0.0
+  var shown: [ChartAxisLabel] = []
+  var i = ticks.count - 1
+  while i >= 0 {
+    var place = places[i]
+    if i == ticks.count - 1 {
+      let over = sign * (place + sign * LINE_TICK_LINE / 2.0 - end)
+      if over > 0.0 { place = place - over * sign }
+    }
+    if chartLabelFits(sign, place, LINE_TICK_LINE, start, end) {
+      end = place - sign * (LINE_TICK_LINE / 2.0 + LINE_TICK_GAP)
+      shown.append(ChartAxisLabel(value: ticks[i], center: place))
+    }
+    i -= 1
+  }
+  return sign < 0.0 ? shown : shown.reversed()
+}
+
+/// The English abbreviations chart data names its months by, and the day each one's middle falls on in 2001 (its first day of the
+/// year counted from 0).
+let LINE_MONTHS: [String] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+let LINE_MONTH_DAYS: [Int] = [14, 45, 73, 104, 134, 165, 195, 226, 257, 287, 318, 348]
+/// 2001-01-01 at noon, UTC, in seconds.
+let LINE_MONTHS_YEAR: Double = 978350400.0
+
+/// A label that is an English month abbreviation ("Jul", how chart data names its points) is that month's full name in `locale`
+/// ("July", "julio"); any other label is the app's own and stays as it is.
+public func lineChartMonthTitle(_ label: String, locale: String = "") -> String {
+  guard let month = LINE_MONTHS.firstIndex(of: label) else { return label }
+  let seconds = LINE_MONTHS_YEAR + Double(LINE_MONTH_DAYS[month]) * 86400.0
+  return Date(timeIntervalSince1970: seconds).formatted(.dateTime.month(.wide), locale: locale, timeZone: "UTC")
+}
+
+/// A headline in dollars, whole: "$18,240".
+public func lineChartDollars(_ value: Double, locale: String = "") -> String {
+  value.formatted(fractionDigits: 0...0, currency: "USD", locale: locale)
+}
+
+/// An axis tick in dollars: "$0", whole under a thousand, else compact and rounded to its unit ("$6K" for 5,500).
+public func lineChartCompactDollars(_ value: Double, locale: String = "") -> String {
+  let size = abs(value)
+  if size < 1000.0 { return lineChartDollars(value, locale: locale) }
+  var unit = 1000.0
+  for step in [1000000.0, 1000000000.0, 1000000000000.0] {
+    if size >= step { unit = step }
+  }
+  return ((value / unit).rounded() * unit).compact(currency: "USD", locale: locale)
+}
+
+/// One series as a line over a soft fill, with its period switcher and an optional row of tiles: Bloom's `ChartPlot` between its
+/// axes, under a `ChartHeadline`.
+public struct LineChartCard: View {
+  /// `.curved` (a monotone curve, the default) or `.sharp` (straight segments).
+  public var shape: LineChartShape = .curved
+  /// The header's label at rest ("Revenue" by default).
+  public var title: String? = none
+  /// The points, left to right, when there are no `ranges`.
+  public var data: [LinePoint] = []
+  /// The number at rest, when there are no `ranges`: the sum of the points by default.
+  public var headline: Double? = none
+  /// The change against the previous period as a ratio, when there are no `ranges`; no chip without one.
+  public var delta: Double? = none
+  /// The periods of the switcher: each brings its own points, headline and delta.
+  public var ranges: [LineRange]? = none
+  /// The period chosen first (the first by default).
+  public var defaultRange: String? = none
+  public var onRangeChange: ((String) -> Void)? = none
+  /// The switcher's name ("<title> period" by default).
+  public var rangesLabel: String? = none
+  /// The header's label for a hovered point: the month's full name for an English abbreviation ("Jul"), else its label, by default.
+  public var pointTitle: ((LinePoint, Int) -> String)? = none
+  /// How the header writes a value: whole dollars ("$18,240") by default.
+  public var format: ((Double) -> String)? = none
+  /// How the Y axis writes a tick: compact dollars ("$6K") by default.
+  public var formatAxisValue: ((Double) -> String)? = none
+  /// The theme's chart colour of the line and its fill (`chart2` by default).
+  public var hue: Int = LINE_HUE
+  /// The plot's name for assistive tech ("<title> line chart" by default).
+  public var accessibilityLabel: String? = none
+  /// Tiles under the chart (`ChartStatTiles`), none by default.
+  public var stats: [ChartStatTile] = []
+
+  @State private var chosenRange: String = defaultRange ?? ""
+  @State private var hovered: Int? = none
+
+  public var body: some View {
+    let current = ranges?.first(where: { $0.id == chosenRange }) ?? ranges?.first
+    let points: [LinePoint] = current?.data ?? data
+    let values: [Double] = points.map { $0.value }
+    let highest: Double = values.reduce(0.0) { max($0, $1) }
+    let peak = highest * LINE_HEADROOM
+    let ticks = lineChartTicks(0.0, peak, tickCount: LINE_TICK_COUNT)
+    let line = values.map { peak > 0.0 ? $0 / peak : 0.0 }
+    let at = hovered.flatMap { $0 >= 0 && $0 < points.count ? $0 : none }
+    let heading = title ?? String(localized: "chartCards.revenue", defaultValue: "Revenue")
+    let resting: Double = restingHeadline(current) ?? values.reduce(0.0) { $0 + $1 }
+    let change: Double? = restingDelta(current)
+    let label = at.map { titleOf(points[$0], index: $0) } ?? heading
+    Card {
+      VStack(alignment: .leading, spacing: .xxl) {
+        VStack(alignment: .leading, spacing: .md) {
+          ChartHeadline(label: label, value: written(at.map { values[$0] } ?? resting), delta: change.map { chartDeltaLabel($0) }, hovering: at != none)
+            .grow()
+          if let ranges, !ranges.isEmpty {
+            let chosen = (ranges.first(where: { $0.id == chosenRange }) ?? ranges[0]).id
+            Segmented(Binding(get: chosen, set: { chooseRange($0) })) {
+              for r in ranges {
+                Option(r.id, r.label)
+              }
+            }
+            .label(rangesLabel ?? String(localized: "chartCards.periodOf", args: ["title": heading], defaultValue: "{title} period"))
+            .shrink(.never)
+          }
+        }
+        .frame(width: .full)
+        .axis(.vertical)
+        .when(.sm) { v in v.axis(.horizontal).spacing(.xxs) }
+        .padding(.horizontal, .sm)
+        HStack(alignment: .top, spacing: .none) {
+          LineChartYAxis(labels: lineChartYLabels(ticks, max: peak, height: LINE_CHART_HEIGHT), format: tick)
+          VStack(alignment: .leading, spacing: .none) {
+            ChartPlot([line], $hovered)
+              .style(.line)
+              .shape(shape == .sharp ? .sharp : .curved)
+              .palette(hue)
+              .padding(.top, LINE_PLOT_TOP)
+              .padding(.trailing, LINE_PLOT_TRAILING)
+              .frame(width: .full, height: LINE_CHART_HEIGHT - LINE_X_AXIS_HEIGHT)
+              .label(accessibilityLabel ?? String(localized: "chartCards.lineChart", args: ["title": heading], defaultValue: "{title} line chart"))
+            ChartXAxis(labels: points.map { $0.label }, indices: chartAxisLabelIndices(points.count, maxLabels: LINE_AXIS_LABELS))
+              .padding(.top, LINE_X_LABEL_TOP)
+          }
+          .grow()
+          .shrink(.normal)
+        }
+        .frame(width: .full)
+        .padding(.horizontal, .sm)
+        if !stats.isEmpty {
+          ChartStatTiles(items: stats)
+        }
+      }
+      .padding(.top, .lg)
+      .padding(.horizontal, .sm)
+      .padding(.bottom, stats.isEmpty ? .md : .sm)
+    }
+    .radius(.lg)
+    .elevation(.none)
+    .frame(width: .full)
+  }
+
+  /// The header's label for the hovered point.
+  func titleOf(_ point: LinePoint, index: Int) -> String {
+    if let pointTitle { return pointTitle(point, index) }
+    return lineChartMonthTitle(point.label)
+  }
+
+  /// The number at rest: the period's, else the card's own.
+  func restingHeadline(_ current: LineRange?) -> Double? {
+    if let current { return current.headline }
+    return headline
+  }
+
+  /// The change the chip shows: the period's, else the card's own.
+  func restingDelta(_ current: LineRange?) -> Double? {
+    if let current { return current.delta }
+    return delta
+  }
+
+  /// A value as the header writes it.
+  func written(_ value: Double) -> String {
+    if let format { return format(value) }
+    return lineChartDollars(value)
+  }
+
+  /// A Y tick as the axis writes it.
+  func tick(_ value: Double) -> String {
+    if let formatAxisValue { return formatAxisValue(value) }
+    return lineChartCompactDollars(value)
+  }
+
+  /// Another period chosen: its points show, nothing hovered.
+  func chooseRange(_ id: String) {
+    chosenRange = id
+    hovered = none
+    onRangeChange?(id)
+  }
+}
+
+/// The value axis beside a line chart: each label (top first) in 12 type on an 18 line at the column's trailing end, 8 from the
+/// plot, its top `LINE_TICK_RISE` over its tick. Each label's line runs down to the next one's top, so the column lays them out in
+/// flow.
+struct LineChartYAxis: View {
+  let labels: [ChartAxisLabel]
+  let format: (Double) -> String
+
+  var body: some View {
+    let tops = labels.map { max(0.0, $0.center - LINE_TICK_RISE) }
+    VStack(alignment: .trailing, spacing: .none) {
+      for (index, label) in labels.enumerated() {
+        let next = index + 1 < tops.count ? tops[index + 1] : tops[index] + LINE_TICK_LINE
+        Text(format(label.value))
+          .font("xs")
+          .leading("18px")
+          .foreground(.textTertiary)
+          .monospacedDigit()
+          .lines(1)
+          .frame(height: max(LINE_TICK_LINE, next - tops[index]))
+      }
+    }
+    .padding(.top, tops.first ?? 0.0)
+    .padding(.trailing, .sm)
+    .frame(width: LINE_Y_AXIS_WIDTH, height: LINE_CHART_HEIGHT)
+    .shrink(.never)
+  }
+}

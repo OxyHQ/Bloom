@@ -2365,10 +2365,10 @@ fn the_chat_composer_family_is_checked() {
 
 #[test]
 fn chart_cards_are_checked() {
-    let imports = "import { ChartCardSurface, ChartPlot, ChartStatTiles, LineChartCard, RadarChartCard, Sparkline, StepsCard, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { ChartCardSurface, ChartPlot, HeatmapChartCard, RadarChartCard, Sparkline, StepsCard, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (d) => VStack(ChartPlot(d).style('overlap').shape('sharp').gridLines([0, 1]).palette(6).tint('positive').referenceLine(0.5).bars([0.1]).labels(['a']), ChartCardSurface(d).spacing('sm'), LineChartCard().shape('curved').tint('primary').activeTint('error/half'), RadarChartCard().style('score'), Sparkline(d).tint('negative'), StepsCard(d).tint('info').activeTint('primary'), ChartStatTiles(d).activeIndex([1, d]));\n",
+        "export const x = (d) => VStack(ChartPlot(d).style('overlap').shape('sharp').gridLines([0, 1]).palette(6).tint('positive').referenceLine(0.5).bars([0.1]).labels(['a']), ChartCardSurface(d).spacing('sm'), HeatmapChartCard(d).tint('primary').activeTint('error/half'), RadarChartCard().style('score'), Sparkline(d).tint('negative'), StepsCard(d).tint('info').activeTint('primary'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -2378,7 +2378,7 @@ fn chart_cards_are_checked() {
         ("ChartPlot(d).filled()", "ChartPlot has no modifier .filled()"),
         ("RadarChartCard().style('filled-dots')", "Unknown radarVariant token 'filled-dots' for .style()"),
         ("Sparkline(d).tint('primary')", "Unknown sparklineTone token 'primary' for .tint()"),
-        ("LineChartCard().activeTint('gold')", "Unknown color token 'gold' for .activeTint()"),
+        ("HeatmapChartCard(d).activeTint('gold')", "Unknown color token 'gold' for .activeTint()"),
         ("ChartCardSurface(d).spacing('roomy')", "Unknown space token 'roomy' for .spacing()"),
         ("RadarChartCard().tint('primary')", "RadarChartCard has no modifier .tint()"),
     ];
@@ -2979,17 +2979,15 @@ fn the_other_secondary_looks_are_checked() {
 }
 
 #[test]
-fn the_task_list_web_search_and_voice_controls_are_checked() {
-    let imports = "import { TaskList, WebSearch, VoiceControls } from '@oxy.so/bloom-language';\n";
+fn the_voice_controls_are_checked() {
+    let imports = "import { VoiceControls } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (t, s) => [TaskList(t).padding('md'), WebSearch(s), VoiceControls('listening').size('sm').disabled()];\n",
-    );
+    let valid = check("export const x = () => [VoiceControls('listening').size('sm').disabled()];\n");
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let output = check("export const x = () => VoiceControls().size('xs');\n");
     assert_eq!(output.diagnostics[0].message, "Unknown voiceSize token 'xs' for .size()");
-    let output = check("export const x = (t) => TaskList(t).style('plain');\n");
-    assert_eq!(output.diagnostics[0].message, "TaskList has no modifier .style()");
+    let output = check("export const x = () => VoiceControls().style('plain');\n");
+    assert_eq!(output.diagnostics[0].message, "VoiceControls has no modifier .style()");
 }
 
 #[test]

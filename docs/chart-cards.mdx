@@ -1,6 +1,6 @@
 ---
 title: Chart cards
-description: BloomUI's dashboard chart cards, in Bloom's language — the breakdown list, the area chart, the daily tokens line and the price chart, on the web and Android from one source, over one drawing primitive (ChartPlot) that moves and scrubs.
+description: BloomUI's dashboard chart cards, in Bloom's language — the breakdown list, the area chart, the line chart with its tiles, the daily tokens line and the price chart, on the web and Android from one source, over one drawing primitive (ChartPlot) that moves and scrubs.
 order: 100
 ---
 
@@ -124,6 +124,102 @@ The header's number is the period's total (the first series' when they overlap);
 - **X axis:** 4 under the plot, the categories in 13 type, at most five (`chartAxisLabelIndices`: the first, the last, an even stride between), spread from the plot's leading edge to the card's.
 - **Legend:** centred, wrapping, 16 between items and 4 between lines: a 12 swatch (a 4 corner, the series' chart colour), the label (body regular, muted) and the value (body medium, tabular), 6 apart.
 
+## LineChartCard
+
+One series as a line over a soft fill, a period switcher (Weekly · Monthly · Yearly), a headline that follows the hovered point, and
+optional tiles under the chart: what a revenue card, a market quote or a generated chart in a conversation draws.
+
+```swift
+import ChartCards
+
+@State private var period = "monthly"
+
+LineChartCard(
+  title: "Revenue",
+  ranges: [
+    LineRange(id: "weekly", label: "Weekly", data: week, headline: 4210, delta: 0.031),
+    LineRange(id: "monthly", label: "Monthly", data: months, headline: 18240, delta: 0.094),
+  ],
+  defaultRange: period,
+  onRangeChange: { period = $0 },
+)
+
+// One series, the screen's own numbers, its point titles as the data says them, and tiles under it.
+LineChartCard(
+  title: quote.name,
+  data: quote.points.map { LinePoint(label: $0.time, value: $0.price) },
+  pointTitle: { point, _ in point.label },
+  format: { $0.formatted(currency: quote.currency) },
+  formatAxisValue: { $0.compact(currency: quote.currency) },
+  stats: [ChartStatTile(label: "Open", value: open), ChartStatTile(label: "Volume", value: volume)],
+)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `shape` | `.curved` | `.curved` (a monotone curve) or `.sharp` (straight segments). |
+| `title` | "Revenue" | The header's label at rest. |
+| `data` | `[]` | The points (`LinePoint(label:, value:)`), left to right, when there are no `ranges`. |
+| `headline` | the sum of the points | The number at rest, when there are no `ranges`. |
+| `delta` | `none` | The change against the previous period as a ratio ("+9.4%" for `0.094`); no chip without one. |
+| `ranges` | `none` | The switcher's periods (`LineRange(id:, label:, data:, headline:, delta:)`), each with its own points, number and chip. |
+| `defaultRange`, `onRangeChange` | the first | The period shown first, and what the screen hears when another is chosen. |
+| `rangesLabel` | "<title> period" | The switcher's name. |
+| `pointTitle` | the month's full name | The header's label for a hovered point (`(LinePoint, Int) -> String`); by default an English month abbreviation ("Jul") is its full name in the reader's language ("July", "julio") and any other label stays as it is. |
+| `format` | whole dollars ("$18,240") | How the header writes a value. |
+| `formatAxisValue` | compact dollars ("$6K") | How the value axis writes a tick. |
+| `hue` | 2 | The theme's chart colour of the line and its fill. |
+| `accessibilityLabel` | "<title> line chart" | The plot's name. |
+| `stats` | `[]` | Tiles under the chart (`ChartStatTile`, below). |
+
+Hovering a point (the pointer, or a finger pressed and drawn across the plot) puts its title in the header and its value in the
+number and hides the chip; the cursor and the dot stand on it. Leaving the plot clears it, and so does choosing another period.
+
+The functions: `lineChartTicks` (the value axis' ticks), `lineChartY` and `lineChartYLabels` (where each tick's label sits, and which
+ones are written), `lineChartMonthTitle`, `lineChartDollars`, `lineChartCompactDollars`.
+
+### The geometry
+
+- **Card:** the card fill, a 16 corner, 16 in at the top and the sides and 12 at the foot, 24 between the header and the chart; with
+  tiles, 8 at the sides and the foot around them (the header and the chart keep their 16).
+- **Header:** the label (body medium, muted) over the number (title 1 medium, tabular) and its delta chip, 2 apart; from the small
+  window up the switcher (Bloom's `Segmented`) at its trailing end, 2 from it, top-aligned; below it, under the headline, 12 apart.
+- **Chart:** 221 tall: the plot box 4 under its top, 6 in from its trailing edge and 30 over its foot for the X axis.
+- **Plot:** `ChartPlot(…).style(.line).palette(2)`, curved or sharp, no grid: the value axis runs from 0 to the highest point and a
+  tenth more.
+- **Value axis:** a 44 column beside the plot: four ticks from 0 at an adaptive step (`max − min` over three, rounded up to 1, 2,
+  2.5, 5… of its power of ten: 0 · 7K · 14K for a top of 20,064) and the axis' top itself; each label in 12 type on an 18 line, its
+  top 8 over its tick, its trailing end 8 from the plot. The top label is pulled down to 9 under the chart's top, and walking down
+  from it a label that would come closer than 5 to the one above it is dropped.
+- **X axis:** 13.5 under the plot, the categories in 13 type, at most five (`chartAxisLabelIndices`), from the plot's leading edge
+  to the card's.
+
+## ChartStatTiles
+
+The row of tiles under a chart, each a figure it sums up.
+
+```swift
+ChartStatTiles(items: [
+  ChartStatTile(label: "Revenue", value: "$18,240", hue: 2),
+  ChartStatTile(label: "Orders", value: "1,204", hue: 3),
+  ChartStatTile(label: "Refunds", value: "12"),
+])
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `items` | | The tiles: `ChartStatTile(label:, value:, hue:)`, the value as the screen writes it, `hue` the theme's chart colour of its swatch (none draws none). |
+| `activeIndex` | `none` | The active tile, when the screen owns it (a chart's hovered series). |
+| `onActiveChange` | `none` | A tile hovered (its index) or left (`none`). |
+
+- **Rows:** three to a row from the small window up, two below it, 8 apart both ways; a row's tiles share its width, so the last
+  row's are as wide as it lets them (5 is 3 + 2, 4 is 3 + 1, an odd last tile spans its row): `chartStatTileRows`.
+- **Tile:** the fill a level over the card (`raisedFill`), a 10 corner, 8 in at the top and the foot and 10 at the sides; the swatch
+  (12, a 4 corner, the series' chart colour) and the label (body regular, muted, one line) 6 apart, 1 over the value (body medium,
+  tabular).
+- **Active:** hovering a tile makes it the active one: the others fade to 40% and its swatch takes its colour's emphasis
+  (`chartActiveColorRole`).
+
 ## TokensChartCard
 
 Daily token usage: a sharp line over a fading area, every run of idle days (zero) a dashed baseline, the plot across the card's whole width.
@@ -232,4 +328,8 @@ The values every runtime must reproduce (the line between its points, the morph,
 - **Android (Compose):** everything: `ChartPlot.kt` draws the plot in a canvas and reads the pointer and a finger; `Meter` takes `.barCorner`, `Tabs` `.separator(.none)`.
 - **iOS (SwiftUI):** `ChartPlot` and `Sparkline` (`Charts.swift`, `PlotMotion.swift`): a `Canvas` in a `TimelineView` that runs only while a draw-in or a morph plays, the drag scrub with a selection haptic, VoiceOver's adjustable action; `Text(…).contentTransition` is SwiftUI's own. No iOS app imports the module yet.
 
-Not ported: what no consumer uses: the list's per-row colour and icon, its single-ink look (`mono`), its summary tiles (`stats`) and a controlled tab; the area chart's `shape` (it is curved), its headline override, its tiles under the plot and a controlled hovered category; the tokens card's delta chip, its colours and its plot height. The cards' own motion snaps (the bars growing in, the number rolling to its value, the tokens plot's pulsing dot, the chevron's turn); their plots draw in and morph as `ChartPlot` does. The X axis writes at most five categories at an even stride rather than measuring each label: a view does not measure its text in flow.
+Not ported: the line card's look of its own beside `ChartPlot`'s line: its fill (35% to nothing, here `ChartPlot`'s 32%), its line
+(2.5 thick in the colour's emphasis, here 2 in the colour), its dashed cursor's colour and its pulsing dot (a 5 dot ringed 3 with a
+halo, here `ChartPlot`'s 4 dot ringed 2); a value axis label kept over the axes while the pointer is there; its controlled hovered
+point and its colours as values (`hue` is a chart colour); the card's fixed 329 (the chart keeps its 221 and the card is as tall as
+its content, so a header stacked on a phone makes it taller). Not ported elsewhere either, as no consumer uses it: the list's per-row colour and icon, its single-ink look (`mono`), its summary tiles (`stats`) and a controlled tab; the area chart's `shape` (it is curved), its headline override, its tiles under the plot and a controlled hovered category; the tokens card's delta chip, its colours and its plot height. The cards' own motion snaps (the bars growing in, the number rolling to its value, the tokens plot's pulsing dot, the chevron's turn); their plots draw in and morph as `ChartPlot` does. The X axis writes at most five categories at an even stride rather than measuring each label: a view does not measure its text in flow.

@@ -1,0 +1,78 @@
+import AgentLog
+
+let tasks = [
+  TaskListTask(title: "Found project files", runningTitle: "Finding project files", steps: [
+    TaskListStep(label: "Scanning 52 files"),
+    TaskListStep(label: "Reading", chips: [TaskListChip(label: "package.json")]),
+  ]),
+  TaskListTask(title: "Ran the tests", steps: []),
+  TaskListTask(title: "Wrote the summary", steps: [TaskListStep(label: "Drafted")]),
+]
+
+test("each task is a header unit and one unit per step, in order") {
+  #expect(taskListSpans(tasks) == [
+    TaskListSpan(head: 0, end: 3),
+    TaskListSpan(head: 3, end: 4),
+    TaskListSpan(head: 4, end: 6),
+  ])
+  #expect(taskListSpans([]).isEmpty)
+}
+
+test("the screen's count is held to the log; without one the ticker's counts") {
+  #expect(agentLogShown(4, ticked: 0, total: 6) == 4)
+  #expect(agentLogShown(9, ticked: 0, total: 6) == 6)
+  #expect(agentLogShown(-2, ticked: 0, total: 6) == 0)
+  #expect(agentLogShown(none, ticked: 3, total: 7) == 3)
+  #expect(agentLogShown(none, ticked: 9, total: 7) == 7)
+}
+
+test("a task closes as its own steps land, or with the whole log") {
+  let first = TaskListSpan(head: 0, end: 3)
+  #expect(!taskListCollapsed(.never, span: first, shown: 6, total: 6))
+  #expect(!taskListCollapsed(.each, span: first, shown: 2, total: 6))
+  #expect(taskListCollapsed(.each, span: first, shown: 3, total: 6))
+  #expect(!taskListCollapsed(.all, span: first, shown: 5, total: 6))
+  #expect(taskListCollapsed(.all, span: first, shown: 6, total: 6))
+}
+
+test("a task's guide ends on its newest step") {
+  let first = TaskListSpan(head: 0, end: 3)
+  #expect(taskListLastShown(first, steps: 2, shown: 1) == none)
+  #expect(taskListLastShown(first, steps: 2, shown: 2) == 0)
+  #expect(taskListLastShown(first, steps: 2, shown: 3) == 1)
+  #expect(taskListLastShown(first, steps: 2, shown: 6) == 1)
+}
+
+let results = [
+  WebSearchSource(title: "The best GPUs", domain: "www.pcgamer.com", href: "https://www.pcgamer.com/best"),
+  WebSearchSource(title: "GPU hierarchy", domain: "www.tomshardware.com"),
+]
+
+let search = [
+  WebSearchStep(label: "Researching", heading: true),
+  WebSearchStep(label: "Searched the web", query: "best budget gpu", meta: "2 results", sources: results),
+  WebSearchStep(label: "Visited", query: "pcgamer.com", dwell: 2000.0),
+]
+
+test("a step is a unit, and its sources another unless it heads the trail") {
+  let units = webSearchUnits(search)
+  #expect(units == [
+    WebSearchUnit(step: 0, sources: false),
+    WebSearchUnit(step: 1, sources: false),
+    WebSearchUnit(step: 1, sources: true),
+    WebSearchUnit(step: 2, sources: false),
+  ])
+  #expect(webSearchUnitOf(units, step: 1, sources: true) == 2)
+  #expect(webSearchUnitOf(units, step: 2, sources: true) == none)
+  let headed = webSearchUnits([WebSearchStep(label: "Head", sources: results, heading: true)])
+  #expect(headed == [WebSearchUnit(step: 0, sources: false)])
+}
+
+test("the ticker waits its start, a beat before a step's sources, then the step's dwell") {
+  let units = webSearchUnits(search)
+  #expect(webSearchDelay(0, units: units, steps: search, startDelay: 320.0, stepInterval: 850.0) == 320.0)
+  #expect(webSearchDelay(1, units: units, steps: search, startDelay: 320.0, stepInterval: 850.0) == 850.0)
+  #expect(webSearchDelay(2, units: units, steps: search, startDelay: 320.0, stepInterval: 850.0) == 900.0)
+  #expect(webSearchDelay(3, units: units, steps: search, startDelay: 320.0, stepInterval: 850.0) == 850.0)
+  #expect(webSearchDelay(4, units: units, steps: search, startDelay: 320.0, stepInterval: 850.0) == 2000.0)
+}

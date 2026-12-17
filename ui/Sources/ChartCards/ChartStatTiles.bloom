@@ -1,0 +1,146 @@
+// ChartStatTiles: the row of tiles under a chart, each a figure the chart sums up (a series' total, a period's best day).
+//
+//     ChartStatTiles(items: [
+//       ChartStatTile(label: "Revenue", value: "$18,240", hue: 2),
+//       ChartStatTile(label: "Orders", value: "1,204"),
+//     ])
+//
+//   rows     three to a row from the small window up, two below it, 8 apart both ways; each tile of a row as wide as the others,
+//            the last row's tiles sharing its whole width (5 is 3 + 2, 4 is 3 + 1, an odd last tile spanning its row)
+//   tile     the fill a level over the card (`raisedFill`), a 10 corner, 8 in at the top and foot and 10 at the sides; the name row
+//            (a 12 swatch with a 4 corner in the series' chart colour, then the label in body regular, muted, one line), 1 over the
+//            value (body medium, tabular)
+//
+// Hovering a tile (the pointer) makes it the active one: the others fade to 40% and its swatch takes its colour's emphasis.
+
+/// One tile of `ChartStatTiles`: its label, its value as the screen writes it, and the theme's chart colour of its swatch (none
+/// draws no swatch).
+public struct ChartStatTile: Equatable {
+  public let label: String
+  public let value: String
+  public var hue: Int? = none
+}
+
+/// The tile's insets, and the gap between its name row and its value.
+let STAT_TILE_INSET_SIDE: Double = 10.0
+let STAT_TILE_INSET_TOP: Double = 8.0
+let STAT_TILE_LINE_GAP: Double = 1.0
+/// The tiles to a row below the small window, and from it up.
+let STAT_TILES_NARROW = 2
+let STAT_TILES_WIDE = 3
+
+/// The theme's chart colour `n`'s emphasis (1 … 9, wrapping): `chart1Active` … `chart9Active`.
+public func chartActiveColorRole(_ n: Int) -> ColorRole {
+  switch ((n - 1) % 9 + 9) % 9 {
+  case 0: return .chart1Active
+  case 1: return .chart2Active
+  case 2: return .chart3Active
+  case 3: return .chart4Active
+  case 4: return .chart5Active
+  case 5: return .chart6Active
+  case 6: return .chart7Active
+  case 7: return .chart8Active
+  default: return .chart9Active
+  }
+}
+
+/// The tiles' rows, `perRow` at a time: each row the indices of its tiles, the last one holding what is left.
+public func chartStatTileRows(_ count: Int, perRow: Int) -> [[Int]] {
+  let step = max(1, perRow)
+  var rows: [[Int]] = []
+  var start = 0
+  while start < count {
+    rows.append(Array(start..<min(start + step, count)))
+    start += step
+  }
+  return rows
+}
+
+/// The tile row under a chart: rows of equal tiles, three to a row from the small window up and two below it.
+public struct ChartStatTiles: View {
+  public let items: [ChartStatTile]
+  /// The active tile, when the screen owns it (a chart's hovered series); hovering a tile sets the tiles' own otherwise.
+  public var activeIndex: Int? = none
+  /// A tile hovered (its index) or left (none).
+  public var onActiveChange: ((Int?) -> Void)? = none
+
+  @State private var hovered: Int? = none
+
+  public var body: some View {
+    let active = activeIndex ?? hovered
+    VStack(alignment: .leading, spacing: .none) {
+      ChartStatTileRows(items: items, perRow: STAT_TILES_NARROW, active: active, hover: { hoverTile($0) }).when(.sm) { v in v.hidden() }
+      ChartStatTileRows(items: items, perRow: STAT_TILES_WIDE, active: active, hover: { hoverTile($0) })
+        .hidden()
+        .when(.sm) { v in v.hidden(false) }
+    }
+    .frame(width: .full)
+  }
+
+  /// A tile hovered or left: the tiles' own active one, and the screen hears it.
+  func hoverTile(_ index: Int?) {
+    hovered = index
+    onActiveChange?(index)
+  }
+}
+
+/// The tiles `perRow` to a row, 8 apart both ways, each row's tiles sharing its width.
+struct ChartStatTileRows: View {
+  let items: [ChartStatTile]
+  let perRow: Int
+  let active: Int?
+  let hover: (Int?) -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      for row in chartStatTileRows(items.count, perRow: perRow) {
+        HStack(alignment: .top, spacing: .sm) {
+          for index in row {
+            ChartStatTileView(item: items[index], active: active == index, dimmed: active != none && active != index)
+              .flex("1")
+              .onHover({ hover(index) }, { hover(none) })
+              .id(index)
+          }
+        }
+        .frame(width: .full)
+        .id(row[0])
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// One tile: its swatch and label over its value, faded while another tile is the active one.
+struct ChartStatTileView: View {
+  let item: ChartStatTile
+  let active: Bool
+  let dimmed: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      HStack(alignment: .center, spacing: .xsPlus) {
+        if let hue = item.hue {
+          Shape("square")
+            .fill(active ? chartActiveColorRole(hue) : chartColorRole(hue))
+            .size(.md)
+            .corner(.xs)
+            .shrink(.never)
+        }
+        Text(item.label).font(.body).foreground(.muted).lines(1).shrink(.normal)
+      }
+      Text(item.value)
+        .font(.body)
+        .weight(.medium)
+        .foreground(.foreground)
+        .monospacedDigit()
+        .lines(1)
+        .padding(.top, STAT_TILE_LINE_GAP)
+    }
+    .padding(.vertical, STAT_TILE_INSET_TOP)
+    .padding(.horizontal, STAT_TILE_INSET_SIDE)
+    .frame(width: .full)
+    .background(.raisedFill)
+    .corner(.smPlus)
+    .opacity(dimmed ? "40" : .opaque)
+  }
+}

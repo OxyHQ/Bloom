@@ -1,0 +1,89 @@
+import Bloom
+import ChartCards
+import AgentLog
+
+// The chat cards on one page (`chat-cards.mjs` reads them): the line chart card with its period switcher and with its tiles, a task list,
+// a web search under a heading with its sources, and a web search that ticks by itself.
+
+let months = [
+  LinePoint(label: "Jan", value: 9200.0), LinePoint(label: "Feb", value: 11800.0), LinePoint(label: "Mar", value: 10400.0),
+  LinePoint(label: "Apr", value: 13900.0), LinePoint(label: "May", value: 12600.0), LinePoint(label: "Jun", value: 15400.0),
+  LinePoint(label: "Jul", value: 18240.0),
+]
+let week = [
+  LinePoint(label: "Mon", value: 520.0), LinePoint(label: "Tue", value: 610.0), LinePoint(label: "Wed", value: 580.0),
+  LinePoint(label: "Thu", value: 720.0), LinePoint(label: "Fri", value: 690.0), LinePoint(label: "Sat", value: 540.0),
+  LinePoint(label: "Sun", value: 550.0),
+]
+
+struct App: View {
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .xl) {
+        LineChartCard(
+          title: "Revenue",
+          ranges: [
+            LineRange(id: "weekly", label: "Weekly", data: week, headline: 4210.0, delta: 0.031),
+            LineRange(id: "monthly", label: "Monthly", data: months, headline: 18240.0, delta: 0.094),
+          ],
+          defaultRange: "monthly",
+        )
+        .testID("line-card")
+        LineChartCard(
+          shape: .sharp,
+          title: "Orders",
+          data: week,
+          format: { $0.formatted() },
+          formatAxisValue: { $0.formatted() },
+          stats: [
+            ChartStatTile(label: "Best day", value: "720", hue: 2),
+            ChartStatTile(label: "Average", value: "601", hue: 3),
+            ChartStatTile(label: "Total", value: "4,210"),
+            ChartStatTile(label: "Returns", value: "12"),
+            ChartStatTile(label: "Refunds", value: "3"),
+          ],
+        )
+        .testID("line-card-stats")
+        TaskList(
+          tasks: [
+            TaskListTask(title: "Found project files", runningTitle: "Finding project files", icon: .fileText, steps: [
+              TaskListStep(label: "Scanning 52 files"),
+              TaskListStep(label: "Reading", chips: [TaskListChip(label: "package.json"), TaskListChip(label: "src/index.ts", icon: .code)]),
+            ]),
+            TaskListTask(title: "Ran the tests", runningTitle: "Running the tests", icon: .terminalBox, steps: [TaskListStep(label: "bun test")]),
+          ],
+          revealed: 9,
+          showsWorking: false,
+        )
+        .testID("task-list")
+        WebSearch(
+          steps: [
+            WebSearchStep(label: "Researching GPUs", icon: .bookOpen, heading: true),
+            WebSearchStep(label: "Searched the web", query: "best budget gpu 2026", icon: .search, meta: "8 results", sources: [
+              WebSearchSource(title: "The best graphics cards", domain: "www.pcgamer.com", href: "https://www.pcgamer.com/"),
+              WebSearchSource(title: "GPU hierarchy", domain: "www.tomshardware.com"),
+              WebSearchSource(title: "r/buildapc", domain: "www.reddit.com"),
+              WebSearchSource(title: "Benchmarks", domain: "www.techpowerup.com"),
+              WebSearchSource(title: "Prices", domain: "pcpartpicker.com"),
+              WebSearchSource(title: "Reviews", domain: "www.anandtech.com"),
+              WebSearchSource(title: "More", domain: "www.example.com"),
+              WebSearchSource(title: "And more", domain: "www.example.org"),
+            ]),
+            WebSearchStep(label: "Visited", query: "pcgamer.com", icon: .global),
+          ],
+          revealed: 4,
+          working: "Working",
+        )
+        .testID("web-search")
+        WebSearch(
+          steps: [
+            WebSearchStep(label: "Searched the web", query: "bloom", icon: .search, meta: "No results"),
+          ],
+        )
+        .testID("web-search-ticker")
+      }
+      .padding(.all, .lg)
+      .frame(width: .full)
+    }
+  }
+}

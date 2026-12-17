@@ -1,0 +1,251 @@
+// TaskList: an agent's working log as it happens, to sit inline in a chat thread. One entry per task ("Found project files"), each
+// holding the steps the agent took; a task shows its `runningTitle` while its steps are still arriving and its `title` once they all
+// have.
+//
+//     TaskList(
+//       tasks: calls.map { call in
+//         TaskListTask(title: call.doneLabel, runningTitle: call.runningLabel, icon: .tools, steps: [
+//           TaskListStep(label: "Input", chips: [TaskListChip(label: call.fileName)]),
+//         ])
+//       },
+//       revealed: arrived,
+//       collapseOnComplete: .all,
+//       showsWorking: false,
+//     )
+//
+//   tasks    a column, 5 apart
+//   header   the whole width, a button: 2 above and below, the task's glyph (16, muted), 8, its title (body medium, muted, one
+//            line), the chevron (16, the tertiary text, muted under the pointer) turned half while open, 300 ms
+//   steps    2 under the header, 8 in (under the glyph's centre), each a row of the log (`AgentLogLine`): its words (body regular,
+//            muted), 4 above and below, and its chips after them
+//   chip     3 after the words and 5 between chips: a 6 corner, a 1 border (the input colour, the border colour under the pointer)
+//            on the surface fill (the popover fill under the pointer), 2 above and below, 6 at the sides (4 before a glyph), its
+//            glyph (14, 4 from the label) and label (caption 2 medium, one line)
+//
+// The log counts units: each task one for its header and one per step, so a header lands a tick ahead of its steps. `revealed` is
+// the screen's count, from real events; without it the log ticks one unit every `stepInterval` ms after `startDelay`, and holds one
+// tick past its last unit. Collapsing (`collapseOnComplete`): `.each` closes a task as its own steps land, `.all` closes every task
+// together once the whole log has landed; pressing a header opens or closes it from then on.
+
+/// A resource a step names, inline after its words: a file's name, a command.
+public struct TaskListChip: Equatable {
+  public let label: String
+  /// A glyph before it (14).
+  public var icon: Glyph? = none
+}
+
+/// One step of a task: its words ("Scanning 52 files") and the chips after them.
+public struct TaskListStep: Equatable {
+  public let label: String
+  public var chips: [TaskListChip] = []
+}
+
+/// One task of a `TaskList`: its title once its steps have landed, its title while they arrive, its glyph and its steps.
+public struct TaskListTask: Equatable {
+  public let title: String
+  /// The title while its steps are still arriving (`title` by default).
+  public var runningTitle: String? = none
+  /// The header's glyph (16, muted); none keeps no room for one.
+  public var icon: Glyph? = none
+  public var steps: [TaskListStep] = []
+}
+
+/// When a task list closes its finished tasks down to their headers.
+public enum TaskListCollapse: Equatable {
+  /// Never: every task stays open.
+  case never
+  /// Each task as its own steps land.
+  case each
+  /// Every task together, once the whole log has landed.
+  case all
+}
+
+/// One task's units: its header's, and the one after its last step's.
+public struct TaskListSpan: Equatable {
+  public let head: Int
+  public let end: Int
+}
+
+/// Each task's units, in order: a header unit, then one per step.
+public func taskListSpans(_ tasks: [TaskListTask]) -> [TaskListSpan] {
+  var offset = 0
+  var spans: [TaskListSpan] = []
+  for entry in tasks {
+    let head = offset
+    offset += 1 + entry.steps.count
+    spans.append(TaskListSpan(head: head, end: offset))
+  }
+  return spans
+}
+
+/// Whether a task is closed by `collapse` once `shown` of `total` units have landed (its own steps all landed at its span's end).
+public func taskListCollapsed(_ collapse: TaskListCollapse, span: TaskListSpan, shown: Int, total: Int) -> Bool {
+  switch collapse {
+  case .never: return false
+  case .each: return shown >= span.end
+  case .all: return shown >= total
+  }
+}
+
+/// The last step of a task the log shows (its guide ends on it), or none before its first step lands.
+public func taskListLastShown(_ span: TaskListSpan, steps: Int, shown: Int) -> Int? {
+  let last = min(shown - span.head - 2, steps - 1)
+  return last >= 0 ? last : none
+}
+
+/// An agent's working log: its tasks, each a header over the steps that land under it, as they land.
+public struct TaskList: View {
+  public let tasks: [TaskListTask]
+  /// How many units have landed, from real events; none lets the log tick by itself.
+  public var revealed: Int? = none
+  /// Pauses (false) and resumes the log's own ticker.
+  public var run: Bool = true
+  /// The ticker's milliseconds between units, and before the first.
+  public var stepInterval: Double = 850.0
+  public var startDelay: Double = 320.0
+  public var collapseOnComplete: TaskListCollapse = .never
+  /// Whether the line at the log's foot shows while it runs, and its words ("Working" by default).
+  public var showsWorking: Bool = true
+  public var working: String? = none
+  /// Once, when the last unit lands.
+  public var onComplete: (() -> Void)? = none
+
+  @State private var ticked = 0
+  @State private var completed = false
+
+  public var body: some View {
+    let spans = taskListSpans(tasks)
+    let rows = spans.last?.end ?? 0
+    let total = rows + (revealed == none ? 1 : 0)
+    let shown = agentLogShown(revealed, ticked: ticked, total: total)
+    VStack(alignment: .leading, spacing: agentLogTokens.space.taskGap) {
+      for (index, entry) in tasks.enumerated() {
+        if shown > spans[index].head {
+          TaskListSection(entry: entry, span: spans[index], shown: shown, total: total, collapse: collapseOnComplete).id(index)
+        }
+      }
+      if showsWorking && shown > 0 && shown < total {
+        AgentLogWorking(label: working ?? agentLogWorkingLabel())
+      }
+    }
+    .frame(width: .full)
+    .task(id: "\(shown):\(total):\(run)") {
+      if total > 0 && shown >= total {
+        if !completed {
+          completed = true
+          onComplete?()
+        }
+        return
+      }
+      completed = false
+      guard revealed == none, run else { return }
+      do { try await sleep(for: .milliseconds(shown == 0 ? startDelay : stepInterval)) } catch { return }
+      if !Task.isCancelled { ticked = shown + 1 }
+    }
+  }
+}
+
+/// One task: its header, and its steps under it. It holds what the reader chose: none until they press the header, so the list's
+/// collapsing stays in charge until then.
+struct TaskListSection: View {
+  let entry: TaskListTask
+  let span: TaskListSpan
+  let shown: Int
+  let total: Int
+  let collapse: TaskListCollapse
+
+  @State private var chosen: Bool? = none
+  @State private var hovered = false
+
+  var body: some View {
+    let done = shown >= span.end
+    let open = chosen ?? !taskListCollapsed(collapse, span: span, shown: shown, total: total)
+    let label = done ? entry.title : (entry.runningTitle ?? entry.title)
+    let lastShown = taskListLastShown(span, steps: entry.steps.count, shown: shown)
+    Collapsible(true) {
+      VStack(alignment: .leading, spacing: .none) {
+        HStack(alignment: .center, spacing: .sm) {
+          if let icon = entry.icon {
+            Icon(icon).size(.sm).foreground(.muted).shrink(.never)
+          }
+          Text(label).font(.body).weight(.medium).foreground(.muted).lines(1).grow().shrink(.normal)
+          Icon(.arrowDownS)
+            .size(.sm)
+            .foreground(hovered ? .muted : .textTertiary)
+            .rotation(open ? .half : .none)
+            .shrink(.never)
+        }
+        .padding(.vertical, .xxs)
+        .frame(width: .full)
+        .label(label)
+        .accessibilityState(expanded: open)
+        .onHover({ hovered = true }, { hovered = false })
+        .onPress { chosen = !open }
+        Collapsible(open) {
+          VStack(alignment: .leading, spacing: .none) {
+            for (index, step) in entry.steps.enumerated() {
+              if shown > span.head + 1 + index {
+                AgentLogLine(last: lastShown == index) {
+                  TaskListStepRow(step: step)
+                }
+                .id(index)
+              }
+            }
+          }
+          .padding(.top, .xxs)
+          .padding(.leading, .sm)
+          .role(.list)
+          .liveRegion(.polite)
+        }
+      }
+      .frame(width: .full)
+    }
+    .revealsOnAppear()
+  }
+}
+
+/// A step's words, then its chips, wrapping as one line of the log.
+struct TaskListStepRow: View {
+  let step: TaskListStep
+
+  var body: some View {
+    HStack(alignment: .center, spacing: agentLogTokens.space.chipLead) {
+      Text(step.label).font(.body).foreground(.muted).shrink(.normal)
+      if !step.chips.isEmpty {
+        HStack(alignment: .center, spacing: agentLogTokens.space.chipGap) {
+          for chip in step.chips {
+            TaskListChipView(chip: chip)
+          }
+        }
+        .wrap()
+        .verticalSpacing(.xxs)
+        .shrink(.normal)
+      }
+    }
+    .wrap()
+    .verticalSpacing(.xxs)
+    .padding(.vertical, .xs)
+  }
+}
+
+/// A chip after a step's words.
+struct TaskListChipView: View {
+  let chip: TaskListChip
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .xs) {
+      if let icon = chip.icon {
+        Icon(icon).size("14").shrink(.never)
+      }
+      Text(chip.label).font("caption-2").weight(.medium).foreground(.foreground).lines(1).shrink(.normal)
+    }
+    .padding(.vertical, .xxs)
+    .padding(.leading, chip.icon != none ? .xs : .xsPlus)
+    .padding(.trailing, .xsPlus)
+    .background(.surface)
+    .border(.input, .thin)
+    .corner(.xsPlus)
+    .when(.hovered) { v in v.background(.popover).border(.border, .thin) }
+    .shrink(.normal)
+  }
+}

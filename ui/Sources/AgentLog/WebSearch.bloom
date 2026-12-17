@@ -1,0 +1,358 @@
+// WebSearch: where an agent went, as it goes, the research counterpart to `TaskList`. Each step is a query it ran or a page it
+// opened, and a step can carry the sources it surfaced, listed under it behind their icons; a leading heading step is the root the
+// trail hangs from.
+//
+//     WebSearch(
+//       steps: [
+//         WebSearchStep(label: "Searched the web", query: "best budget gpu", icon: .search, meta: "5 results", sources: results),
+//         WebSearchStep(label: "Visited", query: "pcgamer.com", icon: .global),
+//       ],
+//       revealed: arrived,
+//       showsWorking: turnWorking,
+//       sourcesLabel: "Sources",
+//     )
+//
+//   step     a row of the log (`AgentLogLine`, its content 14 in: the guide's 16 less the glyph's air), 4 above and below: its glyph
+//            (16, muted, 2 down), 8, its words (body regular, muted) and the query 6 after them (caption 1 in the monospaced face, the
+//            tertiary text), the tally at the trailing end (body regular, tabular, the tertiary text, 1 down)
+//   heading  the first step marked `heading`: no guide of its own, 4 above and below; the trail hangs 7 in under it (its glyph's
+//            axis), the guide running down from under its glyph
+//   sources  2 under their step, 7 in, a row of the log: its guide runs from under the step's glyph. 4 above and below: the toggle
+//            ("Sources", body regular, muted; then 8 after it the first six sources' icons, 20 faces overlapping, and "+N" for the
+//            rest, 8 after them, tabular in the tertiary text; the chevron, 16, 4 after, muted under the pointer and turned half
+//            while open), and under it the links: each 4 in, a 6 corner (the surface fill under the pointer), its mark (20 round, a 1
+//            border in the input colour on the card fill, the site's icon at 12 with a 2 corner, or an 8 dot in the tertiary text),
+//            8, its title (body regular, muted, one line) and from the small window up its domain (caption 1, the tertiary text)
+//
+// The log counts units: every step is one, and a step (not the heading) with sources two, its sources landing as their own unit a
+// beat after it. `revealed` is the screen's count, from real events; without it the log ticks by itself (`startDelay`, then each
+// step's `dwell` or `stepInterval`, 900 between a step and its sources) and holds one tick past its last unit.
+
+/// A page a step surfaced: its title, its domain ("www.pcgamer.com"), where it opens, and its site's icon.
+public struct WebSearchSource: Equatable {
+  public let title: String
+  public let domain: String
+  /// Opens the source (a link); none leaves the row still.
+  public var href: String? = none
+  /// The site's icon, drawn at 12 in the mark; none (or one that fails to load) is a quiet dot.
+  public var faviconUrl: String? = none
+}
+
+/// One step of a `WebSearch`: a query it ran or a page it opened.
+public struct WebSearchStep: Equatable {
+  /// The words ("Searched the web").
+  public let label: String
+  /// The query as the agent sent it, after the words in the monospaced face.
+  public var query: String? = none
+  /// The leading glyph (16, muted); none keeps its room.
+  public var icon: Glyph? = none
+  /// The tally at the trailing end ("5 results").
+  public var meta: String? = none
+  /// How long the step holds before the next one arrives, in ms, when the log ticks by itself (`stepInterval` by default).
+  public var dwell: Double? = none
+  /// What the step turned up: a sources row under it.
+  public var sources: [WebSearchSource] = []
+  /// The head of the trail (the first step only): everything after it nests under it, and it carries no sources.
+  public var heading: Bool = false
+}
+
+/// One unit of a web search's log: a step's own row, or its sources.
+public struct WebSearchUnit: Equatable {
+  public let step: Int
+  public let sources: Bool
+}
+
+/// The trail's nesting under its heading (and the sources' under their step); a step line's tally and glyph under its top (its 4
+/// and their own 1 and 2), its 4 above and below, and the 2 between it and its sources; the beat between a step and its sources;
+/// and how many icons the sources' toggle shows.
+let WEB_SEARCH_NEST: Double = 7.0
+let WEB_SEARCH_META_TOP: Double = 5.0
+let WEB_SEARCH_GLYPH_TOP: Double = 6.0
+let WEB_SEARCH_ROW_INSET: Double = 4.0
+let WEB_SEARCH_SOURCES_GAP: Double = 2.0
+let WEB_SEARCH_SOURCES_BEAT: Double = 900.0
+let WEB_SEARCH_STACK = 6
+/// The step's glyph column, a source's mark, the site's icon in it, and the dot without one.
+let WEB_SEARCH_GLYPH: Double = 16.0
+let WEB_SEARCH_MARK: Double = 20.0
+let WEB_SEARCH_ICON: Double = 12.0
+let WEB_SEARCH_DOT: Double = 8.0
+
+/// The units of a search's steps, in order: each step, then its sources when it has some and is not the heading.
+public func webSearchUnits(_ steps: [WebSearchStep]) -> [WebSearchUnit] {
+  var units: [WebSearchUnit] = []
+  for (index, step) in steps.enumerated() {
+    units.append(WebSearchUnit(step: index, sources: false))
+    if !step.sources.isEmpty && !step.heading { units.append(WebSearchUnit(step: index, sources: true)) }
+  }
+  return units
+}
+
+/// The unit of `step`'s row (or its sources'), or none.
+public func webSearchUnitOf(_ units: [WebSearchUnit], step: Int, sources: Bool) -> Int? {
+  units.firstIndex(where: { $0.step == step && $0.sources == sources })
+}
+
+/// How long the log's own ticker waits before unit `index` lands: `startDelay` before the first, the beat between a step and its
+/// sources, else the step before's `dwell` or `stepInterval`.
+public func webSearchDelay(_ index: Int, units: [WebSearchUnit], steps: [WebSearchStep], startDelay: Double, stepInterval: Double) -> Double {
+  if index == 0 { return startDelay }
+  if index - 1 >= units.count { return stepInterval }
+  let previous = units[index - 1]
+  let step = steps[previous.step]
+  if !previous.sources && !step.sources.isEmpty && !step.heading { return WEB_SEARCH_SOURCES_BEAT }
+  return step.dwell ?? stepInterval
+}
+
+/// What an agent looked at, as it looks: a trail of steps, each with the sources it found.
+public struct WebSearch: View {
+  public let steps: [WebSearchStep]
+  /// How many units have landed, from real events; none lets the log tick by itself.
+  public var revealed: Int? = none
+  /// Pauses (false) and resumes the log's own ticker.
+  public var run: Bool = true
+  /// The ticker's milliseconds between units, and before the first.
+  public var stepInterval: Double = 850.0
+  public var startDelay: Double = 320.0
+  /// Whether the line at the trail's foot shows while it runs, and its words ("Working" by default).
+  public var showsWorking: Bool = true
+  public var working: String? = none
+  /// The sources toggle's words ("Sources" by default).
+  public var sourcesLabel: String? = none
+  /// Once, when the last unit lands.
+  public var onComplete: (() -> Void)? = none
+
+  @State private var ticked = 0
+  @State private var completed = false
+
+  public var body: some View {
+    let units = webSearchUnits(steps)
+    let total = units.count + (revealed == none ? 1 : 0)
+    let shown = agentLogShown(revealed, ticked: ticked, total: total)
+    let head = steps.first?.heading ?? false
+    let offset = head ? 1 : 0
+    let landed = steps.indices.filter { $0 >= offset && shown > (webSearchUnitOf(units, step: $0, sources: false) ?? 0) }
+    let lastLanded = landed.last ?? -1
+    let words = sourcesLabel ?? String(localized: "agentLog.sources", defaultValue: "Sources")
+    VStack(alignment: .leading, spacing: .none) {
+      if head {
+        if shown > 0 {
+          Collapsible(true) {
+            WebSearchStepLine(step: steps[0], bridge: shown > 1)
+          }
+          .revealsOnAppear()
+        }
+        if shown > 1 {
+          trail(landed: landed, lastLanded: lastLanded, units: units, shown: shown, words: words).padding(.leading, WEB_SEARCH_NEST)
+        }
+      } else {
+        trail(landed: landed, lastLanded: lastLanded, units: units, shown: shown, words: words)
+      }
+      if showsWorking && shown > 0 && shown < total {
+        AgentLogWorking(label: working ?? agentLogWorkingLabel())
+          .padding(.leading, head ? 0.0 : AGENT_LOG_STEP_INDENT)
+      }
+    }
+    .frame(width: .full)
+    .task(id: "\(shown):\(total):\(run)") {
+      if total > 0 && shown >= total {
+        if !completed {
+          completed = true
+          onComplete?()
+        }
+        return
+      }
+      completed = false
+      guard revealed == none, run else { return }
+      let wait = webSearchDelay(shown, units: units, steps: steps, startDelay: startDelay, stepInterval: stepInterval)
+      do { try await sleep(for: .milliseconds(wait)) } catch { return }
+      if !Task.isCancelled { ticked = shown + 1 }
+    }
+  }
+
+  /// The steps that have landed, each a row of the log, the newest ending the guide.
+  func trail(landed: [Int], lastLanded: Int, units: [WebSearchUnit], shown: Int, words: String) -> View {
+    VStack(alignment: .leading, spacing: .none) {
+      for index in landed {
+        let sourcesUnit = webSearchUnitOf(units, step: index, sources: true)
+        AgentLogLine(last: index == lastLanded, inset: AGENT_LOG_STEP_INDENT) {
+          WebSearchStepRow(step: steps[index], showsSources: sourcesUnit.map { shown > $0 } ?? false, sourcesLabel: words)
+        }
+        .id(index)
+      }
+    }
+    .frame(width: .full)
+    .role(.list)
+    .liveRegion(.polite)
+  }
+}
+
+/// A step's own line, 4 under its top and `bottom` over its foot: its glyph 2 lower (with the guide running down from under it to
+/// the line's foot when something hangs below, `bridge`), its words and query, and its tally.
+struct WebSearchStepLine: View {
+  let step: WebSearchStep
+  var bridge: Bool = false
+  var bottom: Double = WEB_SEARCH_ROW_INSET
+
+  var body: some View {
+    HStack(alignment: .top, spacing: .sm) {
+      VStack(alignment: .leading, spacing: .none) {
+        if let icon = step.icon {
+          Icon(icon).size(.sm).foreground(.muted)
+        }
+        if bridge {
+          VStack(alignment: .leading, spacing: .none) {
+            ZStack {}.frame(width: AGENT_LOG_LINE).grow().background(.border)
+          }
+          .padding(.leading, WEB_SEARCH_NEST)
+          .grow()
+        }
+      }
+      .padding(.top, WEB_SEARCH_GLYPH_TOP)
+      .frame(width: WEB_SEARCH_GLYPH)
+      .alignSelf(.stretch)
+      .shrink(.never)
+      .accessibilityHidden(true)
+      HStack(alignment: .firstTextBaseline, spacing: .xsPlus) {
+        Text(step.label).font(.body).foreground(.muted).shrink(.normal)
+        if let query = step.query {
+          Text(query).font("caption-1").font(.mono).foreground(.textTertiary).shrink(.normal)
+        }
+      }
+      .wrap()
+      .padding(.top, WEB_SEARCH_ROW_INSET)
+      .padding(.bottom, bottom)
+      .grow()
+      .shrink(.normal)
+      if let meta = step.meta {
+        Text(meta).font(.body).foreground(.textTertiary).monospacedDigit().shrink(.never).padding(.top, WEB_SEARCH_META_TOP)
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A step of the trail: its line, and its sources under it (2 under the line, 4 over the row's foot) once they have landed.
+struct WebSearchStepRow: View {
+  let step: WebSearchStep
+  let showsSources: Bool
+  let sourcesLabel: String
+
+  var body: some View {
+    let sources = showsSources && !step.sources.isEmpty
+    VStack(alignment: .leading, spacing: .none) {
+      WebSearchStepLine(step: step, bridge: sources, bottom: sources ? WEB_SEARCH_SOURCES_GAP : WEB_SEARCH_ROW_INSET)
+      if sources {
+        AgentLogLine(last: true) {
+          WebSearchSources(sources: step.sources, label: sourcesLabel)
+        }
+        .padding(.leading, WEB_SEARCH_NEST)
+        .padding(.bottom, WEB_SEARCH_ROW_INSET)
+        .role(.list)
+      }
+    }
+  }
+}
+
+/// The sources a step found: their icons first, the links behind the toggle.
+struct WebSearchSources: View {
+  let sources: [WebSearchSource]
+  let label: String
+
+  @State private var open = false
+  @State private var hovered = false
+
+  var body: some View {
+    let stacked = Array(sources.prefix(WEB_SEARCH_STACK))
+    let overflow = sources.count - stacked.count
+    VStack(alignment: .leading, spacing: .none) {
+      HStack(alignment: .center, spacing: .xs) {
+        HStack(alignment: .center, spacing: .sm) {
+          Text(label).font(.body).foreground(.muted).lines(1)
+          if !open {
+            AvatarGroup(stacked.enumerated().map { WebSearchFace(id: "\($0.offset)", name: $0.element.domain, uri: $0.element.faviconUrl) })
+              .size(WEB_SEARCH_MARK)
+              .max(WEB_SEARCH_STACK)
+              .overflow(.truncate)
+              .initials()
+              .ringColor(.background)
+              .accessibilityHidden(true)
+            if overflow > 0 {
+              Text("+\(overflow)").font(.body).foreground(.textTertiary).monospacedDigit()
+            }
+          }
+        }
+        .padding(.trailing, open ? .sm : .none)
+        Icon(.arrowDownS).size(.sm).foreground(hovered ? .muted : .textTertiary).rotation(open ? .half : .none)
+      }
+      .label(label)
+      .accessibilityState(expanded: open)
+      .onHover({ hovered = true }, { hovered = false })
+      .onPress { open = !open }
+      Collapsible(open) {
+        VStack(alignment: .leading, spacing: .none) {
+          for (index, source) in sources.enumerated() {
+            WebSearchLink(source: source).id(index)
+          }
+        }
+        .frame(width: .full)
+        .role(.list)
+      }
+    }
+    .padding(.vertical, .xs)
+    .frame(width: .full)
+  }
+}
+
+/// A source's face in the toggle's stack: its site's icon, or its domain's initial.
+struct WebSearchFace: Identifiable, Equatable {
+  let id: String
+  let name: String
+  var uri: String? = none
+}
+
+/// One source's link: its mark, its title and, from the small window up, its domain.
+struct WebSearchLink: View {
+  let source: WebSearchSource
+
+  var body: some View {
+    let row = HStack(alignment: .center, spacing: .sm) {
+      WebSearchMark(faviconUrl: source.faviconUrl)
+      Text(source.title).font(.body).foreground(.muted).lines(1).grow().shrink(.normal)
+      Text(source.domain).font("caption-1").foreground(.textTertiary).lines(1).shrink(.never).hidden(true).when(.sm) { v in v.hidden(false) }
+    }
+    .padding(.all, .xs)
+    .frame(width: .full)
+    .corner(.xsPlus)
+    .when(.hovered) { v in v.background(.surface) }
+    .label("\(source.title), \(source.domain)")
+    if let href = source.href {
+      row.link(href)
+    } else {
+      row
+    }
+  }
+}
+
+/// A source's mark: a 20 disc ringed in the input colour on the card fill, holding its site's icon at 12 or, without one, a dot.
+struct WebSearchMark: View {
+  let faviconUrl: String?
+
+  @State private var failed = false
+
+  var body: some View {
+    ZStack {
+      if let url = faviconUrl, !failed {
+        Image(url).contentFit(.contain).frame(width: WEB_SEARCH_ICON, height: WEB_SEARCH_ICON).corner(.xxs).onError { _ in failed = true }
+      } else {
+        ZStack {}.frame(width: WEB_SEARCH_DOT, height: WEB_SEARCH_DOT).background(.textTertiary).corner(.full)
+      }
+    }
+    .frame(width: WEB_SEARCH_MARK, height: WEB_SEARCH_MARK)
+    .background(.card)
+    .border(.input, .thin)
+    .corner(.full)
+    .shrink(.never)
+    .accessibilityHidden(true)
+  }
+}

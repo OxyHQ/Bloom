@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (445), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (441), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 Every node is part of the language: a `.bloom` file writes it with no import, and each backend draws it with its own runtime (the DOM's, Compose's, SwiftUI's). BloomUI's components (`AppShell`, `Conversation`, `MediaCard`…) are not nodes: they are `.bloom` modules an app imports by name.
 
@@ -238,10 +238,8 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [chartPlot](#chartplot) | `ChartPlot` |
 | [chartCardSurface](#chartcardsurface) | `ChartCardSurface` |
 | [chartHeadline](#chartheadline) | `ChartHeadline` |
-| [chartStatTiles](#chartstattiles) | `ChartStatTiles` |
 | [contributionsCard](#contributionscard) | `ContributionsCard` |
 | [heatmapChartCard](#heatmapchartcard) | `HeatmapChartCard` |
-| [lineChartCard](#linechartcard) | `LineChartCard` |
 | [radarChartCard](#radarchartcard) | `RadarChartCard` |
 | [sleepScoreCard](#sleepscorecard) | `SleepScoreCard` |
 | [sparkline](#sparkline) | `Sparkline` |
@@ -413,8 +411,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [calendarView](#calendarview) | `CalendarView` |
 | [calendarViewHeader](#calendarviewheader) | `CalendarViewHeader` |
 | [calendarViewMonthGrid](#calendarviewmonthgrid) | `CalendarViewMonthGrid` |
-| [taskList](#tasklist) | `TaskList` |
-| [webSearch](#websearch) | `WebSearch` |
 | [voiceControls](#voicecontrols) | `VoiceControls` |
 | [agentProfile](#agentprofile) | `AgentProfile` |
 | [agentReplyIdentity](#agentreplyidentity) | `AgentReplyIdentity` |
@@ -4083,16 +4079,6 @@ And every universal modifier.
 
 Takes the universal modifiers.
 
-### `chartStatTiles`
-
-- `ChartStatTiles(items: readonly ChartStatTile[], options: ChartStatTilesOptions = {})`
-
-Modifiers:
-
-- [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<ChartStatTilesProps, 'activeIndex'>)`: The hovered or pressed tile's index (`null`: none): a binding, the pointer writing it.
-
-And every universal modifier.
-
 ### `contributionsCard`
 
 - `ContributionsCard(options: ContributionsCardOptions = {})`
@@ -4122,24 +4108,6 @@ Modifiers:
 - [`.activeTint()`](bloom-language-modifiers.mdx#activetint) `(value: ColorToken)`: The active point's colour.
 - [`.range()`](bloom-language-modifiers.mdx#range) `(value: Bound<HeatmapChartCardProps, 'range'>)`
 - [`.activeCell()`](bloom-language-modifiers.mdx#activecell) `(value: Bound<HeatmapChartCardProps, 'activeCell'>)`
-
-And every universal modifier.
-
-### `lineChartCard`
-
-- `LineChartCard(options: LineChartCardOptions = {})`
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-- `.shape()`: [chartShape](bloom-language-tokens.mdx#chartshape), `'curved'`, `'sharp'`
-
-Modifiers:
-
-- [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ChartShape)`
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The series' colour: a colour role (Bloom's chart colour by default).
-- [`.activeTint()`](bloom-language-modifiers.mdx#activetint) `(value: ColorToken)`: The active point's colour.
-- [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<LineChartCardProps, 'activeIndex'>)`
 
 And every universal modifier.
 
@@ -6081,18 +6049,6 @@ Modifiers:
 - [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'calendarViewMonthGrid'>)`
 
 And every universal modifier.
-
-### `taskList`
-
-- `TaskList(tasks: readonly TaskListTask[], options: TaskListOptions = {})`: Bloom `TaskList` of `tasks`, in order (a chip's `icon` is a React element: `toElement(view)`).
-
-Takes the universal modifiers.
-
-### `webSearch`
-
-- `WebSearch(steps: readonly WebSearchStep[], options: WebSearchOptions = {})`: Bloom `WebSearch` of `steps`, in order (a source's `icon` is a React element: `toElement(view)`).
-
-Takes the universal modifiers.
 
 ### `voiceControls`
 

@@ -1,0 +1,98 @@
+// What `TaskList` and `WebSearch` share: a line of an agent's work drawing itself down the page. Rows (units) arrive one at a time,
+// each opening from nothing, beside a tree guide; a single counter (`revealed`) says how many have arrived, driven by the screen from
+// real events or, without one, by the log's own ticker. Everything is flow: the guide is a column beside each row as tall as it.
+//
+//   guide     a column 16 wide (14 beside a search's steps) at each row's leading edge, in the border colour: a corner 12 wide whose
+//             line runs down the column's leading edge and turns on a 6 corner into a branch 14 under the row's top (half its 20 line
+//             and its 4 of padding), out to the row; a 1 trunk down the whole row below it on every row but the list's last, so the
+//             guide ends on the newest corner
+//   unit      Bloom's `Collapsible`, open, opening from nothing as it mounts (its height and its fade)
+//   working   while the log runs, off the guide at its foot: Bloom's sparkle glyph at 21, 10 from the words (body medium,
+//             muted), 4 above and below
+
+/// The gaps the logs share, named once: between a task list's tasks, before a step's chips and between them.
+let agentLogTokens = defineTokens({
+  space: {
+    taskGap: 5,
+    chipLead: 3,
+    chipGap: 5,
+  },
+})
+
+/// The guide's column beside a row (beside a search's step, the glyph's air less), and its corner: its width, and how far under
+/// the row's top its branch runs (its line's centre).
+let AGENT_LOG_ROW_INDENT: Double = 16.0
+let AGENT_LOG_STEP_INDENT: Double = 14.0
+let AGENT_LOG_BRANCH_WIDTH: Double = 12.0
+let AGENT_LOG_BRANCH_Y: Double = 14.0
+let AGENT_LOG_LINE: Double = 1.0
+
+/// How many units a log shows: the screen's count (`revealed`, held between 0 and `total`) when it drives it, else the ticker's.
+public func agentLogShown(_ revealed: Int?, ticked: Int, total: Int) -> Int {
+  if let revealed { return max(0, min(revealed, total)) }
+  return min(ticked, total)
+}
+
+/// The words at a running log's foot, in the reader's language.
+func agentLogWorkingLabel() -> String {
+  String(localized: "agentLog.working", defaultValue: "Working")
+}
+
+/// The tree guide beside one row, `width` wide: its corner, and its trunk down the row unless it is its list's `last`.
+struct AgentLogGuide: View {
+  let last: Bool
+  let width: Double
+
+  var body: some View {
+    ZStack {
+      if !last {
+        ZStack {}.frame(width: AGENT_LOG_LINE, height: .full).background(.border)
+      }
+      ZStack {}
+        .frame(width: AGENT_LOG_BRANCH_WIDTH, height: AGENT_LOG_BRANCH_Y + AGENT_LOG_LINE / 2.0)
+        .border(.border, .thin, .leading)
+        .border(.border, .thin, .bottom)
+        .corner(.xsPlus, .bottomLeading)
+    }
+    .alignment(.topLeading)
+    .frame(width: width)
+    .alignSelf(.stretch)
+    .shrink(.never)
+    .accessibilityHidden(true)
+  }
+}
+
+/// One row of a log: it opens as it arrives, its guide beside it, its content `inset` from the log's edge.
+struct AgentLogLine: View {
+  let last: Bool
+  var inset: Double = AGENT_LOG_ROW_INDENT
+  let content: () -> View
+
+  var body: some View {
+    Collapsible(true) {
+      HStack(alignment: .top, spacing: .none) {
+        AgentLogGuide(last: last, width: inset)
+        VStack(alignment: .leading, spacing: .none) { content() }.grow().shrink(.normal)
+      }
+      .frame(width: .full)
+    }
+    .revealsOnAppear()
+  }
+}
+
+/// The log's tail while it runs: the sparkle beside the words, off the guide.
+struct AgentLogWorking: View {
+  let label: String
+
+  var body: some View {
+    Collapsible(true) {
+      HStack(alignment: .center, spacing: .smPlus) {
+        Icon(.sparkling).size("21").foreground(.muted)
+        Text(label).font(.body).weight(.medium).foreground(.muted).lines(1)
+      }
+      .padding(.vertical, .xs)
+      .liveRegion(.polite)
+    }
+    .revealsOnAppear()
+  }
+}
