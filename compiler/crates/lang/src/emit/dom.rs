@@ -647,6 +647,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "initials",
     "variant",
     "selecting",
+    // A list row's own selection (`rows.ts`): the binding that makes the row a checkbox, and its accessible name.
+    "checkable",
+    "selectionLabel",
     "onToggle",
     "revealOnHover",
     // A hover card's own.
@@ -3800,6 +3803,27 @@ mod tests {
         kinds.sort_unstable();
         keepers.sort_unstable();
         assert_eq!(kinds, keepers);
+    }
+
+    /// The other way: every modifier the DOM runtime declares its own (`ownModifier('name')` in `modifiers.ts`) is one the
+    /// emitter lowers. Bloom #2205 drew a list row's `.checkable` and `.selectionLabel` in the runtime but left them out of
+    /// `MODIFIERS`, so every app that wrote them failed B0960 ("the DOM renderer does not draw `.selectionLabel` yet").
+    #[test]
+    fn every_modifier_the_runtime_draws_is_one_the_emitter_lowers() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../runtime/web/src/modifiers.ts");
+        let source = std::fs::read_to_string(path).expect("the DOM runtime's modifiers");
+        let mut missing: Vec<&str> = source
+            .split("ownModifier('")
+            .skip(1)
+            .filter_map(|rest| rest.split('\'').next())
+            .filter(|name| !super::MODIFIERS.contains(name))
+            .collect();
+        missing.sort_unstable();
+        missing.dedup();
+        assert!(
+            missing.is_empty(),
+            "the runtime draws these but `MODIFIERS` does not lower them (B0960): {missing:?}"
+        );
     }
 
     /// Every node the emitter lowers is a runtime export, and every modifier an `m$` function of
