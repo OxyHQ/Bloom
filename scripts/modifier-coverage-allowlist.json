@@ -176,7 +176,7 @@
     "owner": "unassigned (coordinator): Mention or Allo uses it"
   },
   "*.onToolbarRoom": {
-    "missing": ["android", "ios"],
+    "missing": ["ios"],
     "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
   },
   "*.overlay": {
@@ -1272,7 +1272,7 @@
     "owner": "modifier-coverage (Bloom agent): no app uses it yet"
   },
   "Rating.labels": {
-    "missing": ["web"],
+    "missing": ["android", "ios", "web"],
     "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
   },
   "RawText.contentTransition": {
@@ -1285,10 +1285,6 @@
   },
   "RawText.selectable": {
     "missing": ["web"],
-    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
-  },
-  "RawText.strikethrough": {
-    "missing": ["android"],
     "owner": "modifier-coverage (Bloom agent): no app uses it yet"
   },
   "RawText.textStyle": {
@@ -1638,10 +1634,6 @@
   "Text.noWrap": {
     "missing": ["android", "ios", "web"],
     "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
-  },
-  "Text.strikethrough": {
-    "missing": ["android"],
-    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
   },
   "Text.textStyle": {
     "missing": ["android", "ios", "web"],
