@@ -1,0 +1,133 @@
+// Bloom (I/O): `Device.current`, what the app runs on, typed and read once: the platform, the operating system and its version, the
+// device's model on Android and iOS, and the browser's family and major version on the web. An app names a device or adapts to a
+// browser with it, never by reading a user agent string itself.
+//
+//     let device = Device.current
+//     if device.browser?.family == .safari { SafariNotice() }
+//     Text(device.browser.map { "\($0.family.displayName) on \(device.os.displayName)" } ?? device.model ?? device.os.displayName)
+//
+// - **Web**: the browser's User-Agent Client Hints (`navigator.userAgentData`: brands, platform) where it has them, else its
+//   user agent string, read by Bloom alone. `osVersion` only where the browser still says it (Android, iOS and iPadOS; macOS and
+//   Windows freeze theirs); `model` is none (browsers no longer say it). An iPad that asks for desktop pages (it says "Macintosh"
+//   and takes touches) is iPadOS.
+// - **Android**: `Build.VERSION.RELEASE` and `Build.MODEL` ("Pixel 10 Pro"); no browser.
+// - **iOS**: `UIDevice`'s system version and model ("iPhone", "iPad"; iPadOS on an iPad); no browser.
+// - **Tests** (`bloom test`): the web's reading of Bun's or Node's agent: the family `.other`.
+//
+// It is descriptive, never identifying: what tells two of a person's own devices apart in a list ("Chrome on macOS", "Pixel 10 Pro"),
+// never a fingerprint.
+
+extern module "./device-identity" {
+  /// `DevicePlatform`'s raw value: "web", "android" or "ios".
+  private func devicePlatform() -> String
+  /// `OperatingSystem`'s raw value.
+  private func deviceOS() -> String
+  /// The operating system's version ("15", "18.2"), or none where it is not said.
+  private func deviceOSVersion() -> String?
+  /// The device's model ("Pixel 10 Pro", "iPhone"), or none on the web.
+  private func deviceModel() -> String?
+  /// `BrowserFamily`'s raw value on the web; none elsewhere.
+  private func deviceBrowser() -> String?
+  /// The browser's major version ("131"), or none where it does not say it; none off the web.
+  private func deviceBrowserVersion() -> String?
+}
+
+/// Where the app runs.
+public enum DevicePlatform: String {
+  case web
+  case android
+  case ios
+}
+
+/// The operating system the app runs on (on the web, the browser's).
+public enum OperatingSystem: String {
+  case android
+  case ios
+  case ipados
+  case macos
+  case windows
+  case linux
+  case chromeos
+  /// One Bloom does not name (or a test's runtime).
+  case other
+
+  /// Its name as people write it, the same in every language: "Android", "iOS", "iPadOS", "macOS", "Windows", "Linux",
+  /// "ChromeOS"; "Unknown" for `.other`.
+  public var displayName: String {
+    switch self {
+    case .android: return "Android"
+    case .ios: return "iOS"
+    case .ipados: return "iPadOS"
+    case .macos: return "macOS"
+    case .windows: return "Windows"
+    case .linux: return "Linux"
+    case .chromeos: return "ChromeOS"
+    case .other: return "Unknown"
+    }
+  }
+}
+
+/// A browser's family: the engine's maker's browser, not its fork's name (Brave, Arc and Vivaldi are `.other`; a Chromium that
+/// says no other brand is `.chrome`).
+public enum BrowserFamily: String {
+  case chrome
+  case edge
+  case firefox
+  case safari
+  case samsungInternet
+  case opera
+  /// One Bloom does not name.
+  case other
+
+  /// Its name as people write it, the same in every language: "Chrome", "Edge", "Firefox", "Safari", "Samsung Internet",
+  /// "Opera"; "Browser" for `.other`.
+  public var displayName: String {
+    switch self {
+    case .chrome: return "Chrome"
+    case .edge: return "Edge"
+    case .firefox: return "Firefox"
+    case .safari: return "Safari"
+    case .samsungInternet: return "Samsung Internet"
+    case .opera: return "Opera"
+    case .other: return "Browser"
+    }
+  }
+}
+
+/// The browser a web app runs in.
+public struct BrowserIdentity {
+  public let family: BrowserFamily
+  /// Its major version ("131", "18"), or none where it does not say it.
+  public let version: String?
+}
+
+/// What the app runs on: `Device.current`.
+public struct DeviceIdentity {
+  public let platform: DevicePlatform
+  public let os: OperatingSystem
+  /// The operating system's version ("15", "18.2"), or none where it is not said (macOS and Windows in a browser).
+  public let osVersion: String?
+  /// The device's model on Android ("Pixel 10 Pro") and iOS ("iPhone", "iPad"); none on the web.
+  public let model: String?
+  /// The browser on the web; none on Android and iOS.
+  public let browser: BrowserIdentity?
+}
+
+/// The device the app runs on.
+public struct Device {
+  /// What the app runs on, read once when it is first asked for.
+  public static let current: DeviceIdentity = Device.read()
+
+  private static func read() -> DeviceIdentity {
+    let browser = deviceBrowser().map { family in
+      BrowserIdentity(family: BrowserFamily(rawValue: family) ?? .other, version: deviceBrowserVersion())
+    }
+    return DeviceIdentity(
+      platform: DevicePlatform(rawValue: devicePlatform()) ?? .web,
+      os: OperatingSystem(rawValue: deviceOS()) ?? .other,
+      osVersion: deviceOSVersion(),
+      model: deviceModel(),
+      browser: browser,
+    )
+  }
+}

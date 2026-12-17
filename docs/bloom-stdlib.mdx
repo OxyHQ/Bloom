@@ -1659,6 +1659,103 @@ The other apps on this device.
 
 - `static func isInstalled(android: String, ios: String) -> Bool`: Whether another app is installed: on Android the application id `android` (listed in `bloom.json`'s `queries` as a `package`), on iOS an app that opens the URL scheme `ios` (listed there as a `scheme`). Always false on the web.
 
+## Device
+
+Bloom (I/O): `Device.current`, what the app runs on, typed and read once: the platform, the operating system and its version, the
+device's model on Android and iOS, and the browser's family and major version on the web. An app names a device or adapts to a
+browser with it, never by reading a user agent string itself.
+
+```swift
+let device = Device.current
+if device.browser?.family == .safari { SafariNotice() }
+Text(device.browser.map { "\($0.family.displayName) on \(device.os.displayName)" } ?? device.model ?? device.os.displayName)
+
+```
+
+- **Web**: the browser's User-Agent Client Hints (`navigator.userAgentData`: brands, platform) where it has them, else its
+  user agent string, read by Bloom alone. `osVersion` only where the browser still says it (Android, iOS and iPadOS; macOS and
+  Windows freeze theirs); `model` is none (browsers no longer say it). An iPad that asks for desktop pages (it says "Macintosh"
+  and takes touches) is iPadOS.
+- **Android**: `Build.VERSION.RELEASE` and `Build.MODEL` ("Pixel 10 Pro"); no browser.
+- **iOS**: `UIDevice`'s system version and model ("iPhone", "iPad"; iPadOS on an iPad); no browser.
+- **Tests** (`bloom test`): the web's reading of Bun's or Node's agent: the family `.other`.
+
+It is descriptive, never identifying: what tells two of a person's own devices apart in a list ("Chrome on macOS", "Pixel 10 Pro"),
+never a fingerprint.
+
+### `enum DevicePlatform: String`
+
+Where the app runs.
+
+- `case web`
+- `case android`
+- `case ios`
+
+### `enum OperatingSystem: String`
+
+The operating system the app runs on (on the web, the browser's).
+
+- `case android`
+- `case ios`
+- `case ipados`
+- `case macos`
+- `case windows`
+- `case linux`
+- `case chromeos`
+- `case other`: One Bloom does not name (or a test's runtime).
+- `var displayName: String`: Its name as people write it, the same in every language: "Android", "iOS", "iPadOS", "macOS", "Windows", "Linux", "ChromeOS"; "Unknown" for `.other`.
+- `case .android: return "Android"`
+- `case .ios: return "iOS"`
+- `case .ipados: return "iPadOS"`
+- `case .macos: return "macOS"`
+- `case .windows: return "Windows"`
+- `case .linux: return "Linux"`
+- `case .chromeos: return "ChromeOS"`
+- `case .other: return "Unknown"`
+
+### `enum BrowserFamily: String`
+
+A browser's family: the engine's maker's browser, not its fork's name (Brave, Arc and Vivaldi are `.other`; a Chromium that says no other brand is `.chrome`).
+
+- `case chrome`
+- `case edge`
+- `case firefox`
+- `case safari`
+- `case samsungInternet`
+- `case opera`
+- `case other`: One Bloom does not name.
+- `var displayName: String`: Its name as people write it, the same in every language: "Chrome", "Edge", "Firefox", "Safari", "Samsung Internet", "Opera"; "Browser" for `.other`.
+- `case .chrome: return "Chrome"`
+- `case .edge: return "Edge"`
+- `case .firefox: return "Firefox"`
+- `case .safari: return "Safari"`
+- `case .samsungInternet: return "Samsung Internet"`
+- `case .opera: return "Opera"`
+- `case .other: return "Browser"`
+
+### `struct BrowserIdentity`
+
+The browser a web app runs in.
+
+- `let family: BrowserFamily`
+- `let version: String?`: Its major version ("131", "18"), or none where it does not say it.
+
+### `struct DeviceIdentity`
+
+What the app runs on: `Device.current`.
+
+- `let platform: DevicePlatform`
+- `let os: OperatingSystem`
+- `let osVersion: String?`: The operating system's version ("15", "18.2"), or none where it is not said (macOS and Windows in a browser).
+- `let model: String?`: The device's model on Android ("Pixel 10 Pro") and iOS ("iPhone", "iPad"); none on the web.
+- `let browser: BrowserIdentity?`: The browser on the web; none on Android and iOS.
+
+### `struct Device`
+
+The device the app runs on.
+
+- `static let current: DeviceIdentity`: What the app runs on, read once when it is first asked for.
+
 ## Haptics
 
 Bloom (I/O): a short tap of the phone's vibration motor the program asks for, for the moments a finger meets something: a

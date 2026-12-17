@@ -788,6 +788,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("InstalledApps", &["Core"]),
     ("Notifications", &["Core"]),
     ("Haptics", &["Core"]),
+    ("Device", &["Core"]),
     ("QRCode", &["Core"]),
     ("Appearance", &["Core", "Storage"]),
     ("AppLifecycle", &["Core"]),
