@@ -1,0 +1,19 @@
+// `.onToolbarRoom`: a top toolbar's action told the room it may grow to (`Modifier.bloomOnToolbarRoom`), here a row of commands that
+// keeps the width it is told.
+
+public struct Commands: View {
+  @State var room: Double? = none
+
+  public var body: some View {
+    Text("Inbox")
+      .topToolbar(
+        TopToolbar("Inbox").toolbar(
+          HStack(spacing: .sm) {
+            Button(Icon(.archive)).label("Archive")
+            Button(Icon(.deleteBin)).label("Delete")
+          }
+          .onToolbarRoom { width in room = width },
+        ),
+      )
+  }
+}

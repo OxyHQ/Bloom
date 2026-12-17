@@ -113,6 +113,45 @@ pub(crate) fn runtime_function(name: &str) -> bool {
     })
 }
 
+/// Whether some overload of the runtime's top-level `fun name(` takes a view (a parameter of a composable, function or any type): `None`
+/// when the runtime has no such function. A node called with a view (`AccordionTrigger(HStack { … })`) whose every overload takes
+/// none is reported by `bloom check --platform android`, never left to kotlinc's "Argument type mismatch" in the app's build.
+pub(crate) fn runtime_takes_view(name: &str) -> Option<bool> {
+    let needle = format!("fun {name}(");
+    let mut found = false;
+    for text in runtime_texts() {
+        for (at, _) in text.match_indices(&needle) {
+            // A whole name: not the tail of a longer one (`fun MyAccordionTrigger(`).
+            if text[..at].chars().last().is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+                continue;
+            }
+            found = true;
+            let open = at + needle.len();
+            let mut depth = 1;
+            let mut end = open;
+            for (i, c) in text[open..].char_indices() {
+                match c {
+                    '(' => depth += 1,
+                    ')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            end = open + i;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let params = &text[open..end];
+            // A composable or function parameter, or one of any type (`Badge(content: Any?)`), takes the lambda a view is written as.
+            if params.contains("@Composable") || params.contains("-> Unit") || params.contains(": Any") {
+                return Some(true);
+            }
+        }
+    }
+    if found { Some(false) } else { None }
+}
+
 /// The parameter names of the runtime's top-level function `name` (each overload's, together), or `None` when it has none.
 pub(crate) fn runtime_params(name: &str) -> Option<std::collections::HashSet<String>> {
     type Cache =

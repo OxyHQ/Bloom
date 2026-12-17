@@ -1272,7 +1272,7 @@ The screen's title: the navigation bar's on iOS, the top toolbar's elsewhere.
 
 ### `onToolbarRoom`
 
-The widest the top toolbar action this view is in can grow before it takes room from the toolbar's title or its leading views (the action's width, the room between the actions and what leads, less the row's gap), measured by the runtime after each layout that changes it; none outside a top toolbar's actions. Ask Alia's launcher grows to a phrase as far as that room. Drawn by the DOM backend.
+The widest the top toolbar action this view is in can grow before it takes room from the toolbar's title or its leading views (the action's width, the room between the actions and what leads, less the row's gap), measured by the runtime after each layout that changes it; none outside a top toolbar's actions. Ask Alia's launcher grows to a phrase as far as that room, BloomUI's `ToolbarActions` folds its commands into More by it. Drawn by the DOM backend and Kotlin's (the width the trailing controls give the view as they measure it).
 
 - Category: `identity`, the view's identity and host: its key, ref and layout callback
 - Parameters: a value

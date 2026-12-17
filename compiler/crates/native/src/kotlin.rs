@@ -1069,6 +1069,8 @@ fn universal(name: &str) -> bool {
     // runtime draws on any view; `scale` and `anchor` alone are not yet.
     name == "onTapGesture"
         || matches!(name, "disabled" | "testID" | "liveRegion" | "accessibilityState" | "onLayout")
+        // The room a top toolbar's action may grow to (`Modifier.bloomOnToolbarRoom`, Chrome.kt), on any view.
+        || name == "onToolbarRoom"
         || matches!(category(name), "layout" | "paint")
         || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation" | "scale"))
         || name == "allowsHitTesting"
@@ -12370,8 +12372,13 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
-                // A view passed to a node (`Button(Text("Like"))`): a composable lambda.
+                // A view passed to a node (`Button(Text("Like"))`): a composable lambda. A node whose runtime function takes no view
+                // in any overload (`AccordionTrigger(label: String)` once) is reported, not written as a call kotlinc refuses.
                 (_, None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    if crate::android::runtime_takes_view(node) == Some(false) {
+                        self.unsupported(a.value.span, format!("a view as `{node}`'s argument (the runtime's `{node}` takes none)"));
+                        continue;
+                    }
                     self.view_arg(&a.value, indent)
                 }
                 (_, None) => self.expr(&a.value),
