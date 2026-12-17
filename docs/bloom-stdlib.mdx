@@ -4072,24 +4072,29 @@ Pictures and videos made on the device.
 
 ## FileDrop
 
-Bloom (I/O): files dropped onto a view from the desktop or another window, as a browser's drag and drop gives them.
+Bloom (I/O): files dropped onto a view from the desktop or another window, as a browser's drag and drop gives them, and files
+pasted into it.
 
 ```swift
-FileDrop(onDrop: { files in if let picture = files.first { attach(picture) } }) {
-  Editor()
+FileDrop(onDrop: { files in attach(files) }, onPaste: { files in attach(files) }) {
+  Composer()
 }
 
 ```
 
 Each file is a `PickedDocument` (Documents.bloom), as a picker's: its `blob:` URL on the web, its name, size and MIME type. The web
-listens for the drop on the content (a file dragged over it is taken, a drop of anything else is left to the page); Android and iOS
-draw the content as it is (a phone's files come from the pickers).
+listens for the drop on the content (a file dragged over it is taken, a drop of anything else is left to the page). With `onPaste`, a
+paste into the content (a field in it focused) that carries files (a copied picture, a file copied in the file manager) hands them
+over, every file and not only pictures, and the browser writes none of them into the field; a paste of words alone is the field's.
+Android and iOS draw the content as it is: a phone's files come from the pickers (Compose's fields that take a keyboard's pictures
+are the `TextFieldState` ones, which Bloom's fields are not).
 
 ### `struct FileDrop: View`
 
-Its content, taking the files dropped onto it (the web's drag and drop).
+Its content, taking the files dropped onto it (the web's drag and drop) and, with `onPaste`, the files pasted into it.
 
 - `let onDrop: ([PickedDocument]) -> Void`: The files dropped, in their order.
+- `var onPaste: (([PickedDocument]) -> Void)?`: The files pasted into the content (a field in it focused), in their order. None: a paste is the field's own.
 - `let content: View`
 - `var body: some View`
 
