@@ -30,7 +30,11 @@ public struct WebSocket: Sendable {
     onClose: @escaping (Int, String) -> Void,
     onError: @escaping (String) -> Void
   ) -> WebSocket {
+    // The program's closures go to the main thread with the connection, which calls them there (as the program's code runs): carried
+    // across unchecked, since Swift cannot see that the caller is the main thread too.
+    let handlers = BloomUncheckedBox((onOpen, onMessage, onBinary, onClose, onError, headers))
     let open = { @MainActor () -> WebSocket in
+      let (onOpen, onMessage, onBinary, onClose, onError, headers) = handlers.value
       let connection = BloomSocketConnection(
         onOpen: onOpen, onText: onMessage, onBinary: onBinary, onClose: onClose, onError: onError)
       connection.open(url, headers: headers, protocols: protocols, cancellation: cancellation)
