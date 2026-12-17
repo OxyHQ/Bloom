@@ -228,6 +228,10 @@ pub struct Decls {
     pub shared_struct_names: BTreeSet<String>,
     /// The views two files of the program declare (Mention's `Cards` and `widgets` each have a `FeedCard`).
     pub shared_view_names: BTreeSet<String>,
+    /// Each view's props by the file that declares it, and each struct's fields by its file: where two modules declare one name
+    /// (an app's `AccountSettings` beside OxyServices' own), a file's call takes the declaration it sees ([`Decls::seen_by`]).
+    pub view_decls: BTreeMap<String, Vec<(PathBuf, Vec<ParamInfo>)>>,
+    pub struct_decls: BTreeMap<String, Vec<(PathBuf, Vec<ParamInfo>)>>,
     /// Each type's protocols: its declaration's and its extensions'.
     pub conforms: BTreeMap<String, Vec<String>>,
     /// Each protocol's requirements' names, with its inherited protocols' (an implementation
@@ -384,6 +388,50 @@ fn param_info(p: &Param, func: bool) -> ParamInfo {
 }
 
 impl Decls {
+    /// The table as one file sees it: each view and struct name two modules declare is the declaration of the file's own module
+    /// when it has one, else of the one module it imports that has one, and is then no longer shared for that file. A name the
+    /// file reaches in no way, or in two imported modules, stays shared (each argument named). `own` holds the paths of the
+    /// file's module, `imported` those of the modules it imports. None when nothing changes.
+    pub fn seen_by(&self, own: &[&Path], imported: &[&Path]) -> Option<Decls> {
+        fn pick<'a>(
+            decls: &'a [(PathBuf, Vec<ParamInfo>)],
+            own: &[&Path],
+            imported: &[&Path],
+        ) -> Option<&'a Vec<ParamInfo>> {
+            if let Some((_, params)) = decls.iter().find(|(p, _)| own.contains(&p.as_path())) {
+                return Some(params);
+            }
+            let mut seen = decls.iter().filter(|(p, _)| imported.contains(&p.as_path()));
+            match (seen.next(), seen.next()) {
+                (Some((_, params)), None) => Some(params),
+                _ => None,
+            }
+        }
+        let views: Vec<(String, Vec<ParamInfo>)> = self
+            .shared_view_names
+            .iter()
+            .filter_map(|n| Some((n.clone(), pick(self.view_decls.get(n)?, own, imported)?.clone())))
+            .collect();
+        let structs: Vec<(String, Vec<ParamInfo>)> = self
+            .shared_struct_names
+            .iter()
+            .filter_map(|n| Some((n.clone(), pick(self.struct_decls.get(n)?, own, imported)?.clone())))
+            .collect();
+        if views.is_empty() && structs.is_empty() {
+            return None;
+        }
+        let mut d = self.clone();
+        for (name, params) in views {
+            d.shared_view_names.remove(&name);
+            d.views.insert(name, params);
+        }
+        for (name, params) in structs {
+            d.shared_struct_names.remove(&name);
+            d.structs.insert(name, params);
+        }
+        Some(d)
+    }
+
     /// Whether `ty` is declared in the file at `path` (its extensions there go in its class).
     pub fn declared_here(&self, ty: &str, path: &Path) -> bool {
         self.declared_in.get(ty).is_some_and(|p| p == path)
@@ -412,7 +460,7 @@ impl Decls {
         for item in all.iter().copied() {
             match &item.kind {
                 ItemKind::Struct(s) => {
-                    let fields = s
+                    let fields: Vec<ParamInfo> = s
                         .fields
                         .iter()
                         .map(|f| ParamInfo {
@@ -425,6 +473,10 @@ impl Decls {
                     if self.structs.contains_key(&s.name.name) {
                         self.shared_struct_names.insert(s.name.name.clone());
                     }
+                    self.struct_decls
+                        .entry(s.name.name.clone())
+                        .or_default()
+                        .push((path.to_path_buf(), fields.clone()));
                     self.structs.insert(s.name.name.clone(), fields);
                     self.declared.insert(s.name.name.clone());
                     if let Some(surface) = &s.surface {
@@ -538,7 +590,11 @@ impl Decls {
                             closure: is_closure_type(&p.ty) || is_view_type(&p.ty),
                             ..param_info(p, false)
                         })
-                        .collect();
+                        .collect::<Vec<_>>();
+                    self.view_decls
+                        .entry(v.name.name.clone())
+                        .or_default()
+                        .push((path.to_path_buf(), props.clone()));
                     self.views.insert(v.name.name.clone(), props);
                     if root_grows(&v.body) {
                         self.grows.insert(v.name.name.clone());
