@@ -1,4 +1,5 @@
-// Sections that open under their headings: one at a time with a String binding, each on its own with a list, and a disabled one.
+// Sections that open under their headings: one at a time with a String binding, each on its own with a list, a disabled one, and a
+// heading titled by a view.
 
 public struct Faq: View {
   @State var open: String = "ship"
@@ -17,6 +18,11 @@ public struct Faq: View {
       }
       Accordion($many) {
         AccordionItem("a") { AccordionTrigger("A"); AccordionContent { Text("a") } }
+        // A heading titled by a view: a glyph beside its words.
+        AccordionItem("b") {
+          AccordionTrigger(HStack(alignment: .center, spacing: .xs) { Icon(.sparkling); Text("Summary") })
+          AccordionContent { Text("b") }
+        }
       }
     }
   }

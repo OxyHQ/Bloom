@@ -86,17 +86,25 @@ public struct AccordionItem<Content: View>: View {
 }
 
 /// `AccordionTrigger("Shipping")`: the section's heading, a button that opens and closes it, its chevron turning as it does.
+///
+/// `AccordionTrigger(HStack { Icon(.sparkling); Text("Summary") })`: a heading titled by a view, drawn as it is in the title's place.
 public struct AccordionTrigger: View {
-  let label: String
+  let label: AnyView
   @Environment(\.bloomAccordionItem) private var item
   @Environment(\.bloomPalette) private var palette
 
-  public init(_ label: String) { self.label = label }
+  public init(_ label: String) {
+    self.label = AnyView(Text(label).bloomFont(.md).bloomWeight(.medium).bloomForeground(.foreground))
+  }
+
+  public init<Label: View>(_ label: Label) { self.label = AnyView(label.bloomForeground(.foreground)) }
+
+  public init<Label: View>(@ViewBuilder _ label: () -> Label) { self.init(label()) }
 
   public var body: some View {
     let open = item?.open ?? false
     SwiftUI.HStack(spacing: 8) {
-      Text(label).bloomFont(.md).bloomWeight(.medium).bloomForeground(.foreground)
+      label
         .frame(maxWidth: .infinity, alignment: .leading)
       Chevron().stroke(palette.color(.muted), style: StrokeStyle(lineWidth: 1.5, lineCap: .square))
         .frame(width: 7, height: 7)
