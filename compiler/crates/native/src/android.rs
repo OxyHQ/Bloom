@@ -992,6 +992,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/SecretVaultExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/SecretVaultExterns.kt"),
     ),
+    // IsolatedKey.bloom's keys: an AndroidKeyStore AES-256-GCM key per name, never readable.
+    (
+        "IsolatedKey",
+        "so/oxy/bloom/std/IsolatedKeyExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/IsolatedKeyExterns.kt"),
+    ),
     // Notifications.bloom's push: Firebase Cloud Messaging (its library linked only then, below), its service and the tapped intents.
     (
         "Notifications",

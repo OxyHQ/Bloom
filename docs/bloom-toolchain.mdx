@@ -1068,17 +1068,42 @@ reaches the page's thread:
 Each function is `async throws` (its call crosses to the worker) and there are no
 constants (B0825); arguments and results cross by structured clone (strings,
 numbers, booleans, arrays, plain records: a value arrives as data, without its
-prototype), and what the module throws arrives as an error with its name and
-message. The worker starts at the first call, so a page that never calls the module
+prototype). An `Error` the module throws arrives as an error with its name and
+message; any other value it throws arrives as itself, so a Bloom error keeps its
+type: throw a fieldless enum's case by its name (`throw 'wrongKey'`) or a struct as a
+plain object of its fields, and the caller's `catch IsolatedKeyError.wrongKey` or
+`catch let e as MyError` matches it. The worker starts at the first call, so a page that never calls the module
 never loads it, and one worker serves every call of the page. The module is a TS file
 of the package, written as any other; it may open a `SecretVault` there with
 `@oxy.so/bloom-language/dom/secret-vault` (the vaults the app's Bloom code opens, the
 same IndexedDB), so a value it unwraps stays in the worker.
 
+To keep what the module holds at rest without it ever reaching the page (a wasm
+engine's state), seal it in the worker under an `IsolatedKey` with
+`@oxy.so/bloom-language/dom/isolated-key`: a non-extractable AES-256-GCM `CryptoKey`
+kept in IndexedDB as the object, which `exportKey` refuses. The page names the key
+and receives only sealed bytes:
+
+```ts
+import { createIsolatedKey, openWithIsolatedKey, sealWithIsolatedKey } from '@oxy.so/bloom-language/dom/isolated-key';
+
+export async function exportState(key: string): Promise<number[]> {
+  await createIsolatedKey(key); // kept once; an existing key stays
+  return [...(await sealWithIsolatedKey(key, engine.state(), 'state'))];
+}
+```
+
+`sealWithIsolatedKey` and `openWithIsolatedKey` take and give `Uint8Array`s and
+throw `IsolatedKeyError`'s cases by name (`'absent'`, `'wrongKey'`), which reach the
+page typed. The same `IsolatedKey` on Android is a Keystore key and on iOS a Keychain
+one, so a module that seals in Bloom there (`IsolatedKey(name:).seal(_:context:)`)
+and in the worker on the web keeps one format of call ([`IsolatedKey`](bloom-stdlib.mdx#isolatedkey)).
+
 Each build makes the worker: `bloom build web` bundles the module on its own as
 `worker-<hash>.js` beside the page's chunks (the page's `script-src 'self'` covers it),
 `bloom dev web` serves it from memory, and `bloom test` runs it in a Bun worker, whose
-vaults are the test's (Bun has no IndexedDB: the worker asks the test's records across). `@worker` is the web's: on Android
+vaults and isolated keys are the test's (Bun has no IndexedDB: the worker asks the test's records across, so a key
+outlives the worker that made it). `@worker` is the web's: on Android
 and iOS a module reaches native code through `extern native`.
 
 ## Tests

@@ -499,3 +499,112 @@ fn a_worker_module_runs_in_its_own_worker_in_tests_and_in_the_build() {
     assert!(!page.contains("pool-module-body"), "the module stays out of the page's chunks");
     fs::remove_dir_all(&root).unwrap();
 }
+
+/// A worker module seals what it holds under an `IsolatedKey` and the page never sees it: in `bloom test` the module makes the key
+/// in its worker, seals and opens there (a round trip), the key it reads back is a non-extractable `CryptoKey` (`exportKey`
+/// refuses it), a wrong context fails with `IsolatedKeyError.wrongKey` caught by type on the page's side (a thrown Bloom error
+/// crosses the worker as itself), and the key outlives the worker: after the worker dies, a new one (with fresh module state) opens
+/// what the first sealed, as a reload would.
+#[test]
+fn an_isolated_key_seals_in_its_worker_and_outlives_it() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-isolated-key-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let files: &[(&str, &str)] = &[
+        (
+            "Package.bloom",
+            r#"let package = Package(
+  name: "Sealer",
+  platforms: [.web],
+  targets: [
+    .bindings("SealerWeb", npm: "sealer-web@1.0.0"),
+    .module("Sealer", dependencies: ["SealerWeb"]),
+    .tests("SealerTests", dependencies: ["Sealer", "SealerWeb"]),
+  ]
+)
+"#,
+        ),
+        (
+            "Bindings/SealerWeb/SealerWeb.bloom",
+            r#"@worker extern module "./sealer" {
+  public func makeKey(_ name: String) async throws -> Bool
+  public func sealText(_ name: String, _ text: String) async throws -> [Int]
+  public func openText(_ name: String, _ sealed: [Int], _ context: String) async throws -> String
+  public func exportable(_ name: String) async throws -> Bool
+  public func mark(_ text: String) async throws -> String
+  public func die() async throws -> Bool
+}
+"#,
+        ),
+        (
+            "Bindings/SealerWeb/sealer.ts",
+            r#"import { createIsolatedKey, openWithIsolatedKey, sealWithIsolatedKey } from '@oxy.so/bloom-language/dom/isolated-key';
+import { secretVaultRecords } from '@oxy.so/bloom-language/dom/secret-vault';
+let held = '';
+export async function makeKey(name: string): Promise<boolean> { await createIsolatedKey(name); return true; }
+export async function sealText(name: string, text: string): Promise<number[]> {
+  return [...(await sealWithIsolatedKey(name, new TextEncoder().encode(text), 'state'))];
+}
+export async function openText(name: string, sealed: number[], context: string): Promise<string> {
+  return new TextDecoder().decode(await openWithIsolatedKey(name, new Uint8Array(sealed), context));
+}
+export async function exportable(name: string): Promise<boolean> {
+  const key = await secretVaultRecords().isolatedKey(name);
+  if (!key || key.extractable) return true;
+  try { await crypto.subtle.exportKey('raw', key); return true; } catch { return false; }
+}
+export async function mark(text: string): Promise<string> { const before = held; held = text; return before; }
+export async function die(): Promise<boolean> {
+  setTimeout(() => { throw new Error('the worker dies'); }, 0);
+  return new Promise(() => {});
+}
+"#,
+        ),
+        (
+            "Sources/Sealer/Sealer.bloom",
+            "import SealerWeb\n\npublic func sealerKey() -> IsolatedKey { IsolatedKey(name: \"sealer.state\") }\n",
+        ),
+        (
+            "Tests/SealerTests/SealerTests.bloom",
+            r#"import Sealer
+import SealerWeb
+
+test("an isolated key seals in its worker and outlives it") {
+  #expect(try await makeKey("sealer.state"))
+  let sealed = try await sealText("sealer.state", "the engine's state")
+  #expect(try await openText("sealer.state", sealed, "state") == "the engine's state")
+  #expect(!(try await exportable("sealer.state")))
+  var typed = false
+  do {
+    let _ = try await openText("sealer.state", sealed, "another context")
+  } catch IsolatedKeyError.wrongKey {
+    typed = true
+  }
+  #expect(typed)
+  #expect(try await sealerKey().exists())
+  #expect(try await mark("first worker") == "")
+  var died = false
+  do {
+    let _ = try await die()
+  } catch {
+    died = true
+  }
+  #expect(died)
+  #expect(try await mark("second worker") == "")
+  #expect(try await openText("sealer.state", sealed, "state") == "the engine's state")
+}
+"#,
+        ),
+    ];
+    for (file, text) in files {
+        let to = root.join(file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::write(&to, text).unwrap();
+    }
+    let tested = bloom(&root, &["test"]);
+    assert!(tested.status.success() && log(&tested).contains("1 pass"), "{}", log(&tested));
+    fs::remove_dir_all(&root).unwrap();
+}

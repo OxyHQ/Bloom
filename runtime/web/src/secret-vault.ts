@@ -46,12 +46,19 @@ export interface SealedRecords {
   keys(vault: string): Promise<string[]>;
   /** Removes the vault's values and its wrapping key. */
   wipe(vault: string): Promise<void>;
+  /** The `IsolatedKey` named `name` (`isolated-key.ts`), or `undefined`. Never a vault's wrapping key. */
+  isolatedKey(name: string): Promise<CryptoKey | undefined>;
+  /** Keeps `key` as the `IsolatedKey` `name` unless one is kept already, atomically: the one kept after the call. */
+  keepIsolatedKey(name: string, key: CryptoKey): Promise<CryptoKey>;
+  /** Removes the `IsolatedKey` `name`: what it sealed can never be opened again. */
+  dropIsolatedKey(name: string): Promise<void>;
 }
 
 /** The records in memory: Bun, Node and tests. `vaults` and `wrappingKeys` are what a disk would hold. */
 export class MemorySealedRecords implements SealedRecords {
   readonly vaults = new Map<string, Map<string, SealedRecord>>();
   readonly wrappingKeys = new Map<string, CryptoKey>();
+  readonly isolatedKeys = new Map<string, CryptoKey>();
 
   async wrappingKey(vault: string): Promise<CryptoKey | undefined> {
     return this.wrappingKeys.get(vault);
@@ -89,6 +96,21 @@ export class MemorySealedRecords implements SealedRecords {
     this.vaults.delete(vault);
     this.wrappingKeys.delete(vault);
   }
+
+  async isolatedKey(name: string): Promise<CryptoKey | undefined> {
+    return this.isolatedKeys.get(name);
+  }
+
+  async keepIsolatedKey(name: string, key: CryptoKey): Promise<CryptoKey> {
+    const kept = this.isolatedKeys.get(name);
+    if (kept) return kept;
+    this.isolatedKeys.set(name, key);
+    return key;
+  }
+
+  async dropIsolatedKey(name: string): Promise<void> {
+    this.isolatedKeys.delete(name);
+  }
 }
 
 const DATABASE = 'bloom.secret-vault';
@@ -111,8 +133,9 @@ function done(tx: IDBTransaction): Promise<void> {
 }
 
 /**
- * The records in IndexedDB: the store `keys` holds each vault's `CryptoKey` under the vault's name, the store `values`
- * each sealed value under `[vault, key]`.
+ * The records in IndexedDB: the store `keys` holds each vault's `CryptoKey` under the vault's name and each `IsolatedKey`
+ * under `['isolated-key', name]` (an array key, never equal to a vault's name), the store `values` each sealed value under
+ * `[vault, key]`.
  */
 export class IndexedDBSealedRecords implements SealedRecords {
   private opened: Promise<IDBDatabase> | undefined;
@@ -207,6 +230,30 @@ export class IndexedDBSealedRecords implements SealedRecords {
     tx.objectStore(KEYS).delete(vault);
     await done(tx);
   }
+
+  async isolatedKey(name: string): Promise<CryptoKey | undefined> {
+    const db = await this.db();
+    return (await request(
+      db.transaction(KEYS, 'readonly').objectStore(KEYS).get(['isolated-key', name]),
+    )) as CryptoKey | undefined;
+  }
+
+  async keepIsolatedKey(name: string, key: CryptoKey): Promise<CryptoKey> {
+    const db = await this.db();
+    const tx = db.transaction(KEYS, 'readwrite');
+    const store = tx.objectStore(KEYS);
+    const kept = (await request(store.get(['isolated-key', name]))) as CryptoKey | undefined;
+    if (!kept) store.add(key, ['isolated-key', name]);
+    await done(tx);
+    return kept ?? key;
+  }
+
+  async dropIsolatedKey(name: string): Promise<void> {
+    const db = await this.db();
+    const tx = db.transaction(KEYS, 'readwrite');
+    tx.objectStore(KEYS).delete(['isolated-key', name]);
+    await done(tx);
+  }
 }
 
 let installed: SealedRecords | undefined;
@@ -270,7 +317,7 @@ async function wrappingKeyFor(
 let persistAsked = false;
 
 /** Asks the browser, once per page, to keep the site's storage under pressure (a vault's key lost is its values lost). */
-function askPersistence(): void {
+export function askPersistence(): void {
   if (persistAsked) return;
   persistAsked = true;
   const storage = (globalThis as { navigator?: { storage?: { persist?: () => Promise<boolean> } } })
@@ -381,7 +428,7 @@ export async function secretVaultKeys(vault: string): Promise<string[]> {
 }
 
 /** A browser that will not open IndexedDB for the page (a private window of some browsers, a sandboxed frame) is `UNAVAILABLE`. */
-function failureOf(error: unknown): number {
+export function failureOf(error: unknown): number {
   const name = (error as { name?: string } | null)?.name;
   if (name === 'SecurityError' || name === 'InvalidStateError' || name === 'NotSupportedError')
     return UNAVAILABLE;

@@ -784,6 +784,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Validation", &["JSON", "Core", "Localization", "Regex", "URL"]),
     ("SecureRandom", &["Core"]),
     ("SecretVault", &["Core"]),
+    ("IsolatedKey", &["Core"]),
     ("InstalledApps", &["Core"]),
     ("Notifications", &["Core"]),
     ("Haptics", &["Core"]),

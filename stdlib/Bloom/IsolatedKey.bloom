@@ -1,0 +1,132 @@
+// Bloom (I/O): `IsolatedKey`, a key the platform's key store holds and never lets out: code seals and opens bytes with it, and
+// no code, page or disk ever sees its own bytes.
+//
+//     let key = IsolatedKey(name: "allo.\(accountId).state")
+//     try await key.create()                                         // made once; an existing key stays
+//     let sealed = try await key.seal(bytes, context: "state")      // [Int], AES-256-GCM, a fresh IV
+//     let bytes = try await key.open(sealed, context: "state")      // throws .wrongKey under another key or context
+//     try await key.delete()                                         // what it sealed never opens again
+//
+// Use it to keep at rest what a `SecretVault` cannot hold whole (a database, an engine's state): seal a fresh data key with it
+// (envelope), or the bytes themselves. Every call is asynchronous; a sealed value is `[1, IV (12 bytes), ciphertext, tag
+// (16 bytes)]` with additional data binding the key's name and the `context`, so a value moved to another key or context, or
+// altered, does not open.
+//
+// - **Web**: one AES-256-GCM `CryptoKey` made (or imported) with `extractable: false` and kept in IndexedDB as the object
+//   (database `bloom.secret-vault`, beside the vaults' wrapping keys), so `crypto.subtle.exportKey` refuses it and its bytes never
+//   reach script or disk. A module that runs in a worker (`@worker extern module`) uses the same keys there
+//   (`@oxy.so/bloom-language/dom/isolated-key`: `sealWithIsolatedKey`, `openWithIsolatedKey`, which throw this enum's cases), so
+//   what it seals (a wasm engine's state) never reaches the page: the page only names the key. Like a vault, this does not stop a
+//   malicious script of the same origin, which can use the key (never read it) as the app does. Without WebCrypto (plain `http`)
+//   every call throws `.unavailable`.
+// - **Android**: one AndroidKeyStore AES-256-GCM key (StrongBox where the device has one, else the TEE; usable while locked, no
+//   user authentication), its alias derived from the name; an imported key is kept there with `KeyProtection` and is no longer
+//   readable either. The app's process is the boundary: there is no page to keep it from.
+// - **iOS**: a 256-bit key in the Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronizable), used
+//   with CryptoKit's AES-GCM in the app's process. The Secure Enclave holds only P-256 keys; wrapping this key with one is later.
+// - **Tests** (`bloom test`): the web's, over the test's records; a worker module's keys are the test's, so one outlives the
+//   worker that made it.
+
+extern module "./isolated-key" {
+  /// `0` when the key is kept, `1` when not, or a failure's code (`isolatedKeyFailure`).
+  private func isolatedKeyState(_ name: String) async throws -> Int
+  /// Makes the key unless it is kept: `0`, or a failure's code.
+  private func isolatedKeyCreate(_ name: String) async throws -> Int
+  /// Keeps `bytes` (32) as the key: `0`, `5` when one is kept, or a failure's code.
+  private func isolatedKeyImport(_ name: String, _ bytes: [Int]) async throws -> Int
+  /// `[0, sealed…]`, or `[code]`.
+  private func isolatedKeySeal(_ name: String, _ bytes: [Int], _ context: String) async throws -> [Int]
+  /// `[0, bytes…]`, or `[code]` (`3` when it does not open).
+  private func isolatedKeyOpen(_ name: String, _ sealed: [Int], _ context: String) async throws -> [Int]
+  /// Removes the key: `0`, or a failure's code.
+  private func isolatedKeyDelete(_ name: String) async throws -> Int
+}
+
+/// Why an `IsolatedKey` call failed.
+public enum IsolatedKeyError: Error, Equatable {
+  /// This platform cannot keep keys here: no WebCrypto (a page over plain `http`), no IndexedDB the browser lets the page open,
+  /// no usable key store.
+  case unavailable
+  /// There is no key of this name (never made, deleted, or the site's storage cleared): `create()` one.
+  case absent
+  /// The sealed value does not open under this key and context: another key or context sealed it, or it was altered.
+  case wrongKey
+  /// `importKey` found a key of this name kept already: delete it first.
+  case exists
+  /// `importKey` was given anything but 32 bytes, or a byte outside 0 to 255 was given.
+  case invalidValue
+  /// The store refused the call (the disk full, the database closed under it).
+  case failed
+}
+
+/// A non-extractable AES-256-GCM key the platform's key store holds under one name: its bytes never leave the store.
+public struct IsolatedKey: Equatable {
+  /// The key's name (`"allo.<accountId>.state"`): keys with different names are different keys.
+  public let name: String
+}
+
+/// The error a module's failure code stands for.
+private func isolatedKeyFailure(_ code: Int) -> IsolatedKeyError {
+  if code == 1 { return .absent }
+  if code == 2 { return .unavailable }
+  if code == 3 { return .wrongKey }
+  if code == 5 { return .exists }
+  if code == 6 { return .invalidValue }
+  return .failed
+}
+
+/// Throws `.invalidValue` for a byte outside 0 to 255.
+private func checkBytes(_ bytes: [Int]) throws {
+  for byte in bytes {
+    if byte < 0 || byte > 255 { throw IsolatedKeyError.invalidValue }
+  }
+}
+
+extension IsolatedKey {
+  /// Whether the key is kept.
+  public func exists() async throws -> Bool {
+    let code = (try? await isolatedKeyState(self.name)) ?? 4
+    if code == 0 { return true }
+    if code == 1 { return false }
+    throw isolatedKeyFailure(code)
+  }
+
+  /// Makes the key (random, in the key store) unless it is kept already, which stays.
+  public func create() async throws {
+    let code = (try? await isolatedKeyCreate(self.name)) ?? 4
+    if code != 0 { throw isolatedKeyFailure(code) }
+  }
+
+  /// Keeps `bytes` (32, each 0 to 255) as the key, never readable again (`.exists` when one is kept). The bytes were known
+  /// before: prefer `create()`, and import only what must move into the store (a key kept elsewhere until now).
+  public func importKey(_ bytes: [Int]) async throws {
+    try checkBytes(bytes)
+    if bytes.count != 32 { throw IsolatedKeyError.invalidValue }
+    let code = (try? await isolatedKeyImport(self.name, bytes)) ?? 4
+    if code != 0 { throw isolatedKeyFailure(code) }
+  }
+
+  /// `bytes` (each 0 to 255) sealed under the key for `context` (`.absent` when there is no key).
+  public func seal(_ bytes: [Int], context: String) async throws -> [Int] {
+    try checkBytes(bytes)
+    let answer = (try? await isolatedKeySeal(self.name, bytes, context)) ?? [4]
+    let code = answer.first ?? 4
+    if code != 0 { throw isolatedKeyFailure(code) }
+    return answer.dropFirst()
+  }
+
+  /// What `seal(_:context:)` sealed under this key and `context` (`.wrongKey` when it does not open).
+  public func open(_ sealed: [Int], context: String) async throws -> [Int] {
+    try checkBytes(sealed)
+    let answer = (try? await isolatedKeyOpen(self.name, sealed, context)) ?? [4]
+    let code = answer.first ?? 4
+    if code != 0 { throw isolatedKeyFailure(code) }
+    return answer.dropFirst()
+  }
+
+  /// Removes the key (nothing when there is none): what it sealed can never be opened again.
+  public func delete() async throws {
+    let code = (try? await isolatedKeyDelete(self.name)) ?? 4
+    if code != 0 { throw isolatedKeyFailure(code) }
+  }
+}
