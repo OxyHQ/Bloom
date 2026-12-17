@@ -30,7 +30,10 @@ import Testing
     try await other.importKey(Array(repeating: 7, count: 32))
     let sealed = try await key.seal([1, 2, 3, 255], context: "state")
     #expect(sealed.first == 1)
-    #expect(sealed.count == 1 + 12 + 4 + 16)
+    // A version byte, the 12-byte nonce, the 4 bytes sealed and the 16-byte tag (one constant: the sum written in the macro took the type
+    // checker past its time limit, and macOS' `swift test` stopped before any test ran).
+    let sealedCount: Int = 33
+    #expect(sealed.count == sealedCount)
     #expect(try await key.open(sealed, context: "state") == [1, 2, 3, 255])
     await #expect(throws: IsolatedKeyError.wrongKey) { try await key.open(sealed, context: "other") }
     await #expect(throws: IsolatedKeyError.wrongKey) { try await other.open(sealed, context: "state") }
