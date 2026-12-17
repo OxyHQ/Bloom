@@ -886,6 +886,8 @@ const NODES: &[&str] = &[
     "Kbd",
     // A contribution graph: weeks of days coloured by their counts (`ActivityHeatmap.kt`).
     "ActivityHeatmap",
+    // A rating on a 5 scale: a star or five, the value and its count (`Rating.kt`).
+    "Rating",
     // A table of columns and rows (`Table.kt`).
     "Table",
     "TableHeader",

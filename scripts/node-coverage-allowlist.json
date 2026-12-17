@@ -191,10 +191,6 @@
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
   },
-  "Rating": {
-    "missing": ["android", "ios"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
-  },
   "RatingInput": {
     "missing": ["web", "android", "ios"],
     "owner": "Gemies' lead and Homiio's lead: the app ports it, or it leaves the spec"
