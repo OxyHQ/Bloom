@@ -745,3 +745,25 @@ fn an_app_that_streams_audio_declares_the_microphone_and_its_routing_and_links_t
         plain.manifest
     );
 }
+
+const MAP: &str = "public struct App: View {\n  @State private var map = MapController()\n  @State private var picked: String? = none\n  public var body: some View {\n    MapView(\n      style: \"https://tiles.example/style.json\",\n      camera: .center(GeoCoordinate(latitude: 41.4, longitude: 2.17), zoom: 15),\n      controller: map,\n      markers: [MapMarker(id: \"a\", coordinate: GeoCoordinate(latitude: 41.4, longitude: 2.17), label: \"€950\")],\n      selectedId: picked,\n      clustering: MapClustering(),\n      overlay: Text(\"©\"),\n      onCameraChanged: { change in if change.isFinal && change.source == .user { picked = none } },\n      onPress: { at in picked = \"\\(at.latitude)\" },\n      onMarkerPress: { m in picked = m.id },\n    )\n    .task { map.zoom(by: 1) }\n  }\n}\n";
+
+#[test]
+fn an_app_that_draws_a_map_links_maplibre_and_its_externs_only_then() {
+    let p = project("map", MAP, &["Map"]);
+    assert!(p.gradle.contains("implementation(\"org.maplibre.gl:android-sdk:"), "{}", p.gradle);
+    assert!(p.files.iter().any(|f| f.ends_with("std/MapExterns.kt")), "{:?}", p.files);
+    // The markers are Bloom's own nodes, drawn by the runtime every app carries.
+    assert!(p.files.iter().any(|f| f.ends_with("ui/MapMarkers.kt")), "{:?}", p.files);
+    for call in
+        ["mapSurface(", "mapAnchor(", "mapOpen(", "mapCamera(", "MapPriceMarker(", "MapClusterMarker("]
+    {
+        assert!(p.std.contains(call), "{call}\n{}", p.std);
+    }
+    // A map asks for no permission: the device's location is the app's own `Geolocation`.
+    assert!(!p.manifest.contains("LOCATION"), "{}", p.manifest);
+    // An app that draws no map links none of it.
+    let other = project("no-map", PLAIN, &[]);
+    assert!(!other.gradle.contains("maplibre"), "{}", other.gradle);
+    assert!(!other.files.iter().any(|f| f.ends_with("std/MapExterns.kt")), "{:?}", other.files);
+}

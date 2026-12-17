@@ -1,0 +1,33 @@
+/// Markers a test clusters: three near one another in Barcelona, one in Madrid.
+public func places() -> [MapMarker] {
+  [
+    MapMarker(id: "a", coordinate: GeoCoordinate(latitude: 41.3870, longitude: 2.1700), label: "€1"),
+    MapMarker(id: "b", coordinate: GeoCoordinate(latitude: 41.3875, longitude: 2.1705)),
+    MapMarker(id: "c", coordinate: GeoCoordinate(latitude: 41.3880, longitude: 2.1710), label: "€3"),
+    MapMarker(id: "m", coordinate: GeoCoordinate(latitude: 40.4168, longitude: -3.7038), label: "€4"),
+  ]
+}
+
+/// Each item as text: `cluster:<id>:<count>:<state>` or `point:<id>:<state>`.
+public func described(_ items: [MapMarkerItem]) -> [String] {
+  items.map { item in
+    switch item {
+    case .point(let m, let state):
+      return "point:\(m.id):\(state)"
+    case .cluster(let c, let state):
+      return "cluster:\(c.id):\(c.count):\(state)"
+    }
+  }
+}
+
+public func clusterOf(_ items: [MapMarkerItem]) -> MapCluster? {
+  for item in items {
+    switch item {
+    case .cluster(let c, _):
+      return c
+    case .point:
+      continue
+    }
+  }
+  return none
+}

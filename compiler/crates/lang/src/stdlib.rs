@@ -81,6 +81,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Permissions.bloom", include_str!("../../../../stdlib/Bloom/Permissions.bloom")),
     ("Media.bloom", include_str!("../../../../stdlib/Bloom/Media.bloom")),
     ("Camera.bloom", include_str!("../../../../stdlib/Bloom/Camera.bloom")),
+    ("Map.bloom", include_str!("../../../../stdlib/Bloom/Map.bloom")),
     ("Audio.bloom", include_str!("../../../../stdlib/Bloom/Audio.bloom")),
     // The microphone and the speaker as live PCM16 streams, for a voice call over the app's own socket (`AudioStream`).
     ("AudioStream.bloom", include_str!("../../../../stdlib/Bloom/AudioStream.bloom")),
@@ -126,6 +127,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     // `VideoProbe` on the web: a detached `<video>` reading only the file's metadata (no React).
     ("video-probe.ts", include_str!("../../../../stdlib/Bloom/video-probe.ts")),
     ("camera-surface.ts", include_str!("../../../../stdlib/Bloom/camera-surface.ts")),
+    ("map-view.ts", include_str!("../../../../stdlib/Bloom/map-view.ts")),
     // `AudioRecorder` on the web: `getUserMedia`, `MediaRecorder` and an analyser for the level (no React).
     ("audio-recorder.ts", include_str!("../../../../stdlib/Bloom/audio-recorder.ts")),
     // `AudioStream` on the web: the DOM runtime's stream, a capture and a playback AudioWorklet in one context (no React).

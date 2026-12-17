@@ -572,6 +572,11 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/BloomAudio.kt"),
     ),
     ("so/oxy/bloom/ui/Lottie.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Lottie.kt")),
+    // Bloom's map markers (`MapPriceMarker`, `MapClusterMarker`): what `MapView` draws for its markers, and an app on its own.
+    (
+        "so/oxy/bloom/ui/MapMarkers.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/MapMarkers.kt"),
+    ),
     (
         "so/oxy/bloom/ui/VideoControls.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/VideoControls.kt"),
@@ -811,6 +816,13 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "LiveAudio",
         "so/oxy/bloom/std/LiveAudioExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/LiveAudioExterns.kt"),
+    ),
+    // Map.bloom's `MapView`: MapLibre Native's `MapView` in an `AndroidView`, its markers composables placed on their points (its
+    // dependency is written into the build file of an app that compiles the module only).
+    (
+        "Map",
+        "so/oxy/bloom/std/MapExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/MapExterns.kt"),
     ),
     // Geolocation.bloom: one fix from LocationManager, its permission asked through the same activity results.
     (
@@ -1326,6 +1338,8 @@ const EXIFINTERFACE: &str = "1.3.7";
 /// Its audio routing (`com.github.davidliu:audioswitch`) is published on JitPack only, so that app's build also reads JitPack, for that
 /// group alone.
 const LIVEKIT: &str = "2.31.0";
+/// MapLibre Native for Android, which `MapView` draws through (`MapExterns.kt`): in an app that compiles `Map` only.
+const MAPLIBRE: &str = "13.8.0";
 
 /// The Kotlin runtime's sources, as files under a source root (`so/oxy/bloom/ui/Views.kt`).
 /// Bloom's colour engine, written once in Bloom (`runtime/theme-engine`) and emitted by this
@@ -1979,6 +1993,10 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
                 "  implementation(\"androidx.exifinterface:exifinterface:{EXIFINTERFACE}\")\n"
             ));
         }
+    }
+    // Map: MapLibre Native (its OkHttp is the one `WebSocket` links).
+    if compiles_std(program, "Map") {
+        std_dependencies.push_str(&format!("  implementation(\"org.maplibre.gl:android-sdk:{MAPLIBRE}\")\n"));
     }
     let mut std_repositories = String::new();
     if compiles_std(program, "LiveAudio") {

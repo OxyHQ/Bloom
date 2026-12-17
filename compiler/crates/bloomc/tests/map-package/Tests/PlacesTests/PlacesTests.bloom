@@ -1,0 +1,31 @@
+import Places
+
+test("close markers are one cluster at a city's zoom, far ones stay apart") {
+  let items = MapClustering().items(places(), zoom: 10)
+  #expect(described(items) == ["cluster:cluster:a:3:default", "point:m:default"])
+  let c = clusterOf(items)
+  #expect(c?.markerIds == ["a", "b", "c"])
+  #expect(c?.bounds == GeoBounds(west: 2.17, south: 41.387, east: 2.171, north: 41.388))
+  let latitude = c?.coordinate.latitude ?? 0.0
+  #expect(latitude > 41.387 && latitude < 41.388)
+}
+test("past maxZoom every marker is drawn") {
+  #expect(described(MapClustering(maxZoom: 9).items(places(), zoom: 10)) == ["point:a:default", "point:b:default", "point:c:default", "point:m:default"])
+}
+test("at street zoom markers a few metres apart are apart") {
+  #expect(described(MapClustering(maxZoom: 20).items(places(), zoom: 20)).count == 4)
+}
+test("the selected marker never joins a cluster and is drawn last") {
+  #expect(described(MapClustering().items(places(), zoom: 10, selectedId: "b")) == ["cluster:cluster:a:2:default", "point:m:default", "point:b:active"])
+}
+test("minPoints keeps a pair apart") {
+  #expect(described(MapClustering(minPoints: 4).items(places(), zoom: 10, visited: ["m"])) == ["point:a:default", "point:b:default", "point:c:default", "point:m:visited"])
+}
+test("at the whole world's zoom everything is one cluster") {
+  let items = MapClustering().items(places(), zoom: 0)
+  #expect(described(items) == ["cluster:cluster:a:4:default"])
+}
+test("a box around coordinates") {
+  #expect(GeoBounds.around([]) == none)
+  #expect(GeoBounds.around([GeoCoordinate(latitude: 1, longitude: 2), GeoCoordinate(latitude: -1, longitude: 5)]) == GeoBounds(west: 2, south: -1, east: 5, north: 1))
+}

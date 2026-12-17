@@ -1,0 +1,101 @@
+---
+title: Maps
+description: MapView, a map of the world from any MapLibre style, with markers given as data, clusters, a camera that follows the app's state and reports who moved it.
+---
+
+# Maps
+
+`MapView` (the standard library's `Map.bloom`) draws a map from any [MapLibre style](https://maplibre.org/maplibre-style-spec/)
+document. It is provider-neutral: the style's URL says what the map looks like, its tiles and its labels; a provider's style, its
+mark and its credit come from that provider's own package, not from Bloom.
+
+```bloom
+MapView(
+  style: scheme == .dark ? darkStyle : lightStyle,
+  camera: .center(place, zoom: 16),
+  markers: [MapMarker(id: "home", coordinate: place, label: "€950")],
+)
+.frame(height: "240")
+```
+
+## The frame
+
+The map fills the frame it is given (`.frame(…)`, or a stack's room) and has that size from its first frame: its surface is drawn
+in the muted fill while the style loads, never a spinner. It is north up and flat (no rotation, no tilt) and draws no controls of
+its own.
+
+## The style
+
+`style` is a style document's URL. Light and dark follow the theme only through the URL the caller passes; a new URL restyles the
+map where it is, and the camera stays.
+
+## The camera
+
+- `camera: MapCamera?` is where the camera is: `.center(GeoCoordinate, zoom:)` or `.bounds(GeoBounds, padding:)`. The map opens on
+  it, and moves there, animated, whenever its **value** changes (`==`): an equal value never moves a map the person has panned.
+- `initial: MapCamera?` is where it opens when there is no `camera`; with neither it opens on the whole world.
+- `controller: MapController` drives the camera from the app's own presses: `fitBounds(_:padding:maxZoom:animated:)`,
+  `move(to:zoom:animated:)` and `zoom(by:)` (a map's + and − buttons). To frame the same area again after a pan (a "back to the searched
+  area"), call `fitBounds` from that press.
+
+```bloom
+@State private var map = MapController()
+
+MapView(style: style, camera: searched, controller: map, onCameraChanged: { change in
+  if change.isFinal && change.source == .user { pending = change.bounds }
+})
+Button("Search this area").onPress { map.fitBounds(searchedBounds) }
+```
+
+`onCameraChanged` gets a `MapCameraChange` while the camera moves (`isFinal` false, at most ten a second) and once when it settles
+(`isFinal`): its `center`, `zoom`, the `bounds` on screen and its `source`. `.user` is the person's own gesture (a drag, a pinch, a
+scroll, a double tap, the keyboard, the glide after them); `.app` is the app's camera (`camera`, the controller, a cluster's zoom)
+and the map's own (it opened there, its frame changed size). The camera the map opens at is reported once, settled and `.app`, when
+the map has loaded. A "Search this area" arms on a settled `.user` move only, so opening a search never arms it.
+
+## Presses
+
+`onPress` gets the `GeoCoordinate` of a press on the map that no marker took: a map to pick a place on.
+
+## Markers
+
+Markers are data, `MapMarker(id:coordinate:label:)`, never views the app positions. Each is drawn by Bloom's `MapPriceMarker` (its
+label; a compact pill without one), centred on its point: `active` when it is `selectedId`, `visited` once pressed on this map. The
+active marker is drawn above the others. `onMarkerPress` gets the marker.
+
+With `clustering: MapClustering(radius:maxZoom:minPoints:)` (50 points, up to zoom 14, two markers), the markers within `radius`
+points of one another at the map's whole zoom are drawn as one `MapClusterMarker` with their count. The selected marker is never
+folded into a cluster. A press on a cluster zooms in to its markers by itself; `onClusterPress` only says which (`MapCluster`: its
+`count`, `markerIds` and `bounds`).
+
+`marker:` draws a marker or a cluster with the app's own view. It gets a `MapMarkerItem` (`.point(MapMarker, state:)` or
+`.cluster(MapCluster, state:)`) and the press to call from the view's own press, so a marker is remembered as visited and a cluster
+opens:
+
+```bloom
+MapView(style: style, markers: results, clustering: MapClustering(), marker: { item, press in
+  switch item {
+  case .point(let m, let state):
+    MapPriceMarker(m.label ?? "").style(state).onPress { press() }
+  case .cluster(let c, let state):
+    MapClusterMarker(c.count).style(state).accessibilityLabel("\(c.count) homes").onPress { press() }
+  }
+})
+```
+
+## Overlays
+
+`overlay:` is a view over the map at `overlayAlignment` (bottom trailing by default): the credit a style's data asks for, a brand's
+mark. It is the map's stack's other child, sized to itself, so the map takes every press around it. Controls and buttons a screen
+lays over its map (zoom, a "Search this area") are the screen's own stack around the `MapView`.
+
+## Platforms
+
+- **Web**: maplibre-gl 6.21.0, vendored (`runtime/web/src/vendor`), loaded as a chunk of its own the first time a map is drawn, with its
+  tile worker started from a `blob:` URL. A page with no map loads neither, and carries none of the map's rules. The worker needs
+  the page's CSP to allow `worker-src blob:`; a page that enforces Trusted Types for scripts (`require-trusted-types-for 'script'`)
+  cannot start it yet.
+- **Android**: MapLibre Native 13.8.0 (`org.maplibre.gl:android-sdk`), its `MapView` in an `AndroidView` (a `TextureView`, which the
+  frame's corners clip), linked into an app that uses the module only. The markers are composables over it, placed again in the
+  layout's placement phase as the camera moves. A drag that starts on a marker does not pan the map (the marker takes it).
+- **iOS**: not drawn yet (`TODO(ios-map)`, [iOS status](ios-status.md)).

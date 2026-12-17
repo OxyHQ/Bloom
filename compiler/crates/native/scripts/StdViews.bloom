@@ -11,6 +11,7 @@ struct StdViews: View {
   private let snapshot = ViewSnapshot()
   private let noteEditor = RichTextController()
   @State private var note = ""
+  private let map = MapController()
 
   var body: some View {
     VStack {
@@ -26,6 +27,32 @@ struct StdViews: View {
       Filtered(matrix: ColorMatrix.identity) { Text("filtered") }
       Placed(layout: MediaLayout(x: 0.4, scale: 1.2)) { Text("placed") }
       if let page = URL.parse("https://bloom.example") { WebContent(url: page).frame(height: "200") }
+      MapView(
+        style: "https://bloom.example/map/style.json",
+        camera: .center(GeoCoordinate(latitude: 41.39, longitude: 2.17), zoom: 12),
+        controller: map,
+        markers: [MapMarker(id: "a", coordinate: GeoCoordinate(latitude: 41.39, longitude: 2.17), label: "€950")],
+        selectedId: "a",
+        clustering: MapClustering(),
+        overlay: Text("© the map's data"),
+        onCameraChanged: { change in let _ = change.isFinal && change.source == .user },
+        onPress: { at in let _ = at.latitude },
+      )
+      .frame(height: "200")
+      MapView(
+        style: "https://bloom.example/map/style.json",
+        initial: .bounds(GeoBounds(west: 2.0, south: 41.3, east: 2.3, north: 41.5), padding: 24),
+        markers: [MapMarker(id: "b", coordinate: GeoCoordinate(latitude: 41.4, longitude: 2.2))],
+        marker: { item, press in
+          switch item {
+          case .point(let m, let state):
+            MapPriceMarker(m.label ?? "·").style(state).size(.compact).onPress { press() }
+          case .cluster(let c, let state):
+            MapClusterMarker(c.count).style(state).onPress { press() }
+          }
+        },
+      )
+      .frame(height: "200")
       HTMLContent(content: sanitizeHTML("<p>Hello <a href=https://bloom.example>there</a></p>"), label: "A document")
       RichTextField(html: $note, controller: noteEditor, placeholder: "Write", label: "A note", lines: 4)
     }
