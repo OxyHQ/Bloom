@@ -8078,6 +8078,8 @@ impl<'a> Emitter<'a> {
                 "interactionStates" => {}
                 // A media card's hover is the web's (a mouse's, `docs/interaction-states.mdx`): Android draws none.
                 "mediaCardHover" => {}
+                // Read by the drag it is beside (`gesture_modifier`); alone it changes nothing.
+                "mouseDrags" => {}
                 // `.hitSlop(.md)`, `.hitSlop(.top, 12)`: Compose widens every press to 48 dp around its view
                 // (the minimum touch target, centred, which moves no layout), which is what a slop of the
                 // control scale asks for (a 24 dp control and the `lg` slop, 12 each side, are 48). A press
@@ -10238,6 +10240,11 @@ impl<'a> Emitter<'a> {
                 }
                 None => args.push(format!("axis = {}", self.expr(&a.value))),
             }
+        }
+        // `.mouseDrags(false)`: a mouse never starts the drag (`LayerGestures.kt`'s `mouse`).
+        if !pinch && let Some((_, call)) = mods.iter().find(|(n, _)| *n == "mouseDrags") {
+            let value = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+            args.push(format!("mouse = {value}"));
         }
         if let Some(action) = handler(self, moving) {
             args.push(format!("onChange = {action}"));

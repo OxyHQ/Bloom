@@ -28,6 +28,7 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 
 /**
@@ -90,18 +91,19 @@ fun Modifier.bloomLayerAlignment(x: Double, y: Double): Modifier =
  * `.drag { d in … }` with `.onDragEnded { d in … }` (SwiftUI's `DragGesture().onChanged`/`.onEnded`), as the DOM's: [onChange] is told,
  * as a finger moves the view, how far it has gone since it went down, how fast it goes and where it went down from the view's top
  * leading corner, `(x, y, velocityX, velocityY, startX, startY)` in dp and dp a second; [onEnded] the same where it lets go (no speed
- * when the drag was cancelled). [axis] `"horizontal"` or `"vertical"` drags along
+ * when the drag was cancelled). [mouse] `false` leaves a mouse's press to the view (`.mouseDrags(false)`). [axis] `"horizontal"` or `"vertical"` drags along
  * that axis only, the other reading 0, and leaves a move along the other to the scroll around the view. The drag starts past the
  * platform's touch slop and consumes its moves, so nothing under it scrolls or presses meanwhile.
  */
 fun Modifier.bloomDrag(
   axis: String? = null,
+  mouse: Boolean = true,
   onChange: ((Tuple6<Double, Double, Double, Double, Double, Double>) -> Unit)? = null,
   onEnded: ((Tuple6<Double, Double, Double, Double, Double, Double>) -> Unit)? = null,
 ): Modifier = composed {
   val change by rememberUpdatedState(onChange)
   val ended by rememberUpdatedState(onEnded)
-  pointerInput(axis) {
+  pointerInput(axis, mouse) {
     val along = { start: Offset, moved: Offset, speed: Velocity ->
       val dx = (moved.x / density).toDouble()
       val dy = (moved.y / density).toDouble()
@@ -117,6 +119,8 @@ fun Modifier.bloomDrag(
     }
     awaitEachGesture {
       val down = awaitFirstDown(requireUnconsumed = false)
+      // `.mouseDrags(false)`: a mouse's press stays a click (a Chromebook's, a tablet's); a finger and a pen drag.
+      if (!mouse && down.type == PointerType.Mouse) return@awaitEachGesture
       val tracker = VelocityTracker()
       tracker.addPosition(down.uptimeMillis, down.position)
       val started = when (axis) {

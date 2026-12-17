@@ -167,6 +167,7 @@ export {
   type DragValue,
   m$drag,
   m$layerAlignment,
+  m$mouseDrags,
   m$onDragEnded,
   m$onPinchEnded,
   m$onPressingChanged,

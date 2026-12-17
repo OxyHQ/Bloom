@@ -71,7 +71,8 @@ MailRow(
 - **Swipes** (`swipe`, a `MailRowSwipe` with the action under each side: `left` is uncovered by dragging right): the row follows the
   drag over its action's pane (the tone's fill), rests open past `MAIL_SWIPE_COMMIT_FRACTION` of `MAIL_SWIPE_ACTION_WIDTH` (56), its
   button then running it, and runs it when let go past most of the row (`mailFullSwipeThreshold`: 72% of it, and at least 48 past the
-  action); short of either it closes. A swipe's action is in the row's menu too (`mailRowCommands`), so it is never the only way to it.
+  action); short of either it closes. A swipe's action is in the row's menu too (`mailRowCommands`), so it is never the only way to it. A swipe is a finger's and a pen's: a
+  mouse never drags the row (`.mouseDrags(false)`), it clicks and reaches the actions by the menu.
 
 ## MailMessage
 

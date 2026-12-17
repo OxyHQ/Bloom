@@ -226,6 +226,16 @@ fn a_vector_mark_is_drawn() {
     assert!(out.code.contains("m$foreground("), "{}", out.code);
 }
 
+/// `.mouseDrags(false)`: a row that swipes under a finger leaves a mouse its click (`gestures.ts`' `m$mouseDrags`).
+#[test]
+fn a_drag_a_mouse_never_starts_is_drawn() {
+    let source = "public struct Sample: View {\n  @State var x: Double = 0\n  public var body: some View {\n    Text(\"row\").drag(.horizontal) { d in x = d.x }.mouseDrags(false)\n  }\n}\n";
+    let out = build("mouse-drags", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$mouseDrags("), "{}", out.code);
+    assert!(out.code.contains(", false)"), "{}", out.code);
+}
+
 #[test]
 fn a_drag_a_pinch_and_a_double_taps_point_are_drawn_and_typed() {
     let source = "public struct Sample: View {\n  @State var x: Double = 0\n  @State var zoom: Double = 1\n  public var body: some View {\n    VStack {\n      Text(\"card\").drag(.horizontal) { d in x = d.x }.onDragEnded { d in x = d.velocityX.rounded() }\n      Text(\"photo\").pinch { p in zoom = p.scale }.onPinchEnded { p in zoom = p.velocity }\n      Text(\"reel\").onDoubleTap { point in x = point.y }\n    }\n  }\n}\n";

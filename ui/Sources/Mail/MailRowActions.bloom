@@ -116,7 +116,8 @@ struct MailSwipePane: View {
 }
 
 /// A row that follows a horizontal drag over its swipe actions (the kit's `SwipeRow`): it travels with the finger, rests open past a
-/// part of the action's width (its button then runs it), runs the action past most of its own width, and closes otherwise.
+/// part of the action's width (its button then runs it), runs the action past most of its own width, and closes otherwise. A finger's
+/// and a pen's: a mouse never drags it (`.mouseDrags(false)`).
 public struct MailSwipeFrame: View {
   let swipe: MailRowSwipe
   let onAction: (MailRowAction) -> Void
@@ -175,5 +176,7 @@ public struct MailSwipeFrame: View {
     .onLayout { e in width = e.nativeEvent.layout.width }
     .drag(.horizontal) { d in travel = mailSwipeTravel(restedAt + d.x, rowWidth: width, swipe: swipe) }
     .onDragEnded { _ in rest(mailSwipeEnd(travel, rowWidth: width)) }
+    // A swipe is a finger's (the kit's `useSwipeAvailable`): a mouse keeps its clicks and reaches the actions by the row's menu.
+    .mouseDrags(false)
   }
 }
