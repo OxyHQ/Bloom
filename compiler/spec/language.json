@@ -1239,7 +1239,6 @@
     "mailComposeStyle": ["sheet", "docked"],
     "noteToolbarSize": ["md", "sm"],
     "tripCardOrientation": ["auto", "horizontal", "vertical"],
-    "searchModeTabsStyle": ["tabs", "segmented"],
     "mortgageLayout": ["auto", "stacked", "split"],
     "listingCardLayout": ["vertical", "horizontal"],
     "offeringBadgeSize": ["sm", "md"],
@@ -2531,7 +2530,6 @@
     "rate": ["value"],
     "speed": ["value"],
     "transcriptOpen": ["value"],
-    "highlightedIndex": ["value"],
     "favorite": ["value"],
     "starred": ["value"],
     "expandedIds": ["value"],
@@ -5347,13 +5345,6 @@
       "style": "featureFilterStyle"
     },
     "floorFilter": { "constructors": ["FloorFilter"], "modifiers": ["disabled"] },
-    "staySearchCompact": { "constructors": ["StaySearchCompact"], "modifiers": [] },
-    "staySearchPanel": { "constructors": ["StaySearchPanel"], "modifiers": [] },
-    "staySearchStep": { "constructors": ["StaySearchStep"], "modifiers": [] },
-    "destinationSuggestions": {
-      "constructors": ["DestinationSuggestions"],
-      "modifiers": ["highlightedIndex"]
-    },
     "guestPicker": {
       "constructors": ["GuestPicker"],
       "modifiers": ["size"],
@@ -5482,17 +5473,6 @@
       "modifiers": ["loading", "disabled"]
     },
     "priceBreakdown": { "constructors": ["PriceBreakdown"], "modifiers": [] },
-    "homeSearchBar": { "constructors": ["HomeSearchBar"], "modifiers": ["query"] },
-    "searchModeTabs": {
-      "constructors": ["SearchModeTabs"],
-      "modifiers": ["style"],
-      "style": "searchModeTabsStyle"
-    },
-    "propertyTypePicker": {
-      "constructors": ["PropertyTypePicker"],
-      "modifiers": ["columns", "disabled"]
-    },
-    "savedSearchCard": { "constructors": ["SavedSearchCard"], "modifiers": [] },
     "listingActionBar": {
       "constructors": ["ListingActionBar"],
       "modifiers": ["loading", "disabled"]
@@ -5517,10 +5497,6 @@
     },
     "wishlistCard": { "constructors": ["WishlistCard"], "modifiers": ["tint"], "tint": "color" },
     "listingPreviewPane": { "constructors": ["ListingPreviewPane"], "modifiers": ["mode"] },
-    "propertyTypeSelector": {
-      "constructors": ["PropertyTypeSelector"],
-      "modifiers": ["columns", "disabled"]
-    },
     "offeringBadge": {
       "constructors": ["OfferingBadge"],
       "modifiers": ["size", "style"],
@@ -6112,10 +6088,6 @@
     "AvailabilityFilter": ["binding", "value?"],
     "FeatureFilter": ["binding", "value?"],
     "FloorFilter": ["binding", "value?"],
-    "StaySearchCompact": ["value?"],
-    "StaySearchPanel": ["view", "value?"],
-    "StaySearchStep": ["string", "view", "value"],
-    "DestinationSuggestions": ["value", "value"],
     "GuestPicker": ["binding", "value?"],
     "EvictionReportCard": ["value"],
     "EvictionTimeline": ["value", "value?"],
@@ -6154,10 +6126,6 @@
     "BookingCard": ["string", "string", "value?"],
     "BookingBar": ["string", "value?"],
     "PriceBreakdown": ["value", "value?"],
-    "HomeSearchBar": ["value", "binding", "value?"],
-    "SearchModeTabs": ["binding", "value?"],
-    "PropertyTypePicker": ["binding", "value?"],
-    "SavedSearchCard": ["string", "value?"],
     "ListingActionBar": ["string", "string", "value?"],
     "MortgageCalculator": ["value?"],
     "RentalActionCard": ["string", "value?"],
@@ -6166,7 +6134,6 @@
     "ListingCardGrid": ["view"],
     "WishlistCard": ["string", "value", "value?"],
     "ListingPreviewPane": ["value", "value?"],
-    "PropertyTypeSelector": ["binding", "value?"],
     "OfferingBadge": ["value", "value?"],
     "PriceEstimate": ["number", "number", "value", "value?"],
     "PricePerAreaComparison": ["value"],

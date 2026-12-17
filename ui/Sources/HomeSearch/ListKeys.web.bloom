@@ -1,0 +1,13 @@
+// The destination list's Return on the web: while the focus is in the list, Return chooses the highlighted row.
+
+/// The list's Return key round its rows.
+struct ListKeys: View {
+  let onEnter: () -> Void
+  let content: () -> View
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) { content() }
+    .frame(width: .full)
+    .keyboardShortcut("Enter", "scoped") { onEnter() }
+  }
+}

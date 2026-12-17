@@ -1,0 +1,124 @@
+---
+title: HomeSearch
+description: BloomUI's housing search — the wide bar of segments and its panel, the modes, the narrow pill and its steps, destination suggestions, property types for a search and for a listing, and a saved search — on the web, Android and iOS from one source.
+order: 106
+---
+
+# HomeSearch
+
+`HomeSearch` (`ui/Sources/HomeSearch`, `import HomeSearch`) is the housing search of a home app (renting, buying, stays, swaps). It is
+ordinary Bloom on Bloom's bases (Button, Card, Chip, Badge, Tabs, Segmented, Grid, ListItem, TextField, Popover), so the DOM, Compose
+and SwiftUI draw the same source. The app owns every value, already formatted ("€800 – €1,200", "Oct 12 – 16"), and what a search does;
+the views draw them and say what was pressed.
+
+```swift
+import HomeSearch
+
+@State private var mode = "rent"
+@State private var open: String? = none
+
+VStack(alignment: .leading, spacing: .lg) {
+  SearchModeTabs(value: $mode)
+  HomeSearchBar(
+    segments: homeSearchSegments(mode, values: ["location": place, "budget": budget]),
+    activeSegment: $open,
+    onSearch: { search() },
+    panel: {
+      StaySearchPanel(width: 420) {
+        DestinationSuggestions(items: places, onSelect: { p in choose(p) }, heading: "Suggested destinations")
+      }
+    },
+  )
+}
+```
+
+## The wide bar
+
+`HomeSearchBar(segments:activeSegment:onSearch:searchLabel:query:onQueryChange:panel:dismissible:)` is one full pill split into
+`HomeSearchSegment(key:label:value:placeholder:flex:panelAlign:)`s:
+
+- **The bar** is 66 tall with its hairline, on the card fill; while a segment is open the bar behind turns to the surface fill and the
+  open segment is a pill of the card fill. A segment under the pointer takes the surface fill (the next step up while one is open): a
+  change of colour only, no shadow.
+- **A segment** is as wide as its share (`flex`): its small bold label (caption 1, semibold) over its value or, while it has none, its
+  placeholder (body, muted), one line each, 32 in for the first and 24 for the others. A press writes its key to `activeSegment`, and
+  it is announced as expanded while open.
+- **The separators** are 1 by 32 between two segments and hide beside a segment that is open or under the pointer, so a filled pill
+  never has a line at its edge.
+- **The search button** is Bloom's accent Button, large (44), 10 from the trailing edge in the last segment: round with the glyph at
+  rest, the glyph and "Search" while a segment is open.
+- **The panel** (`panel`) is presented in Bloom's popover 12 under the bar while a segment is open: at the bar's start for the first
+  segment, its end for the last and its centre between, or where the segment's `panelAlign` says. A press outside it and Escape write
+  `none` to `activeSegment` (`dismissible: false` keeps it open).
+- With `onQueryChange`, the open first segment is a text field that takes the focus, its placeholder the segment's value.
+
+`homeSearchSegments(mode, values:)` gives each mode's preset segments with their values filled in by key:
+
+| Mode | Segments (keys) |
+| --- | --- |
+| `rent` | Location (`location`), Move-in (`moveIn`), Budget (`budget`) |
+| `buy` | Location (`location`), Price (`price`), Property type (`propertyType`) |
+| `stays` | Where (`destination`), Check in (`checkIn`), Check out (`checkOut`), Who (`guests`) |
+| `swap` | Where (`destination`), Dates (`dates`), Home size (`homeSize`) |
+
+`segmentPanelAlign(segments, index)` and `segmentText(segment)` are the bar's rules.
+
+## The modes
+
+`SearchModeTabs(value:modes:labels:style:label:)`: Rent, Buy, Vacation rentals and Swap (`HOME_SEARCH_MODES`) as Bloom's underline
+`Tabs`, or with `style: .segmented` a large `Segmented` as wide as its row, for a phone. `labels` gives an app's own words by mode, and
+a mode of the app's own reads its id (`homeSearchModeLabel`).
+
+## The narrow screen
+
+- `StaySearchCompact(onPress:title:summary:onFilterPress:filterLabel:filterIcon:label:)`: a full pill 56 tall with a hairline, the 20
+  search glyph and a bold title ("Where to?") over the summary (caption 1, muted); pressing it opens the app's search flow. With
+  `onFilterPress`, a round outline filter button sits 8 from its trailing end, a sibling of the pill's press, never inside it.
+- `StaySearchStep(label:summary:title:expanded:onPress:content:)`: one card of that flow, the card fill with a hairline, corner 20.
+  Collapsed it is a row at least 56 tall, the label (body, medium, muted) at the leading end and the summary (body, semibold) at the
+  trailing end, one press that expands it. Expanded it is the title (title 2, semibold, a heading) over the content, 24 in, 16 apart.
+  The app keeps which step is open.
+- `StaySearchPanel(width:padding:label:content:)`: what an open bar segment drops: its content 16 in, as wide as it is or `width`. The
+  bar's popover is its surface.
+
+## Destinations
+
+`DestinationSuggestions(items:onSelect:heading:highlightedIndex:onHighlightedIndexChange:label:)` lists
+`DestinationSuggestion(id:title:description:icon:disabled:disabledReason:)`s as Bloom's list rows: the 48 tile (corner 12, the surface
+fill, the 22 glyph, a pin by default) and the title (body, medium) over the description. It is a listbox that takes the focus: the up
+and down arrows move one highlight (`nextSelectable`: over disabled rows, going round), the pointer moves it too, and a press or Return
+(on the web) chooses. A disabled row ("Use my location" while location is off) stays in the list at half opacity, answers no press, is
+never highlighted, and says why: `disabledReason` takes the description's place and is read after the title.
+
+## Property types
+
+- `PropertyTypePicker(value:options:columns:label:disabled:)` is a search's: several kinds may be chosen and none means any type. The
+  eight kinds of `propertySearchTypes()` (apartment, house, room, studio, duplex or penthouse, coliving, hostel, land or other) are
+  toggle tiles at least 96 wide and 92 tall (room for a two-line label, so every row matches), up to four to a row in Bloom's `Grid`:
+  corner 12, 12 in, the 24 glyph over the label (body 2, medium). A chosen tile has a 2 wide edge in the text colour (its hairline and
+  a ring outside it, which takes no room, so the content never moves) over the surface fill. `toggledPropertyTypes` keeps the choice in
+  the options' order.
+- `PropertyTypeSelector(value:options:columns:label:error:disabled:)` is a listing's: exactly one of the nine kinds of
+  `propertyListingTypes()`, as radios at least 112 tall, corner 16, 16 in: the 28 glyph at the top leading corner (the check circle at
+  the trailing one while chosen) over the label (body, semibold) and the option's `description`, two to four to a row as the width
+  allows. `error` is drawn under them in the error colour and announced once.
+
+A kind is a `PropertyTypeOption(id:label:icon:description:disabled:)`; `columns` fixes the tiles to a row.
+
+## A saved search
+
+`SavedSearchCard(title:criteria:newCount:formatNewCount:alertFrequency:alertsOffLabel:icon:onPress:onEdit:onDelete:editLabel:deleteLabel:)`:
+the card fill, corner 16. The header is a 44 tile (corner 12, the surface fill, the 22 glyph), the title (body, semibold, two lines) and,
+while there are new results, a solid accent badge ("3 new") at its trailing end; with `onPress` it is the press that opens the search,
+named "<title>, 3 new". The criteria are outline chips 6 apart, wrapping. Under a hairline, a bell (struck while alerts are off) and the
+frequency (body 2, muted), then an outline "Edit" button and an outline delete button, each named after the search ("Edit 2-bed flats
+in Old Halden").
+
+The words are `homeSearch.*` keys with English defaults; "Search", "Edit", "Delete" and "Close" are the standard library's common words.
+
+## Not drawn yet
+
+- `GuestPicker` (adults, children, infants and pets, the one-adult rule and a guest cap) follows once Bloom's `Stepper` is drawn on
+  every platform; until then it stays a spec node.
+- The bar has no narrow form of its own: below a tablet's width an app shows `StaySearchCompact` and its steps.
+- On a phone, Return on a hardware keyboard does not choose a destination (the web's `ListKeys`).

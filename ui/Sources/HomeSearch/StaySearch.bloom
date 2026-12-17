@@ -1,0 +1,154 @@
+// The stays search on a narrow screen and the panel a wide bar drops: `StaySearchCompact` is the pill that opens the app's search
+// flow, `StaySearchStep` one card of that flow (Where, When, Who; one open at a time, the app's choice), and `StaySearchPanel` the
+// content box of what a `HomeSearchBar` segment drops (the bar presents it in Bloom's popover, whose surface it is).
+//
+//     StaySearchCompact(onPress: { searching = true }, summary: "Anywhere · Any week · Add guests", onFilterPress: { filtering = true })
+//     StaySearchStep(label: "Where", summary: place ?? "I'm flexible", title: "Where to?", expanded: step == "where",
+//                    onPress: { step = "where" }) { DestinationSuggestions(items: places, onSelect: { p in choose(p) }) }
+//
+//   compact   a full pill 56 tall, a hairline, the card fill: the 20 search glyph, a bold title (body, semibold) over the summary
+//             (caption 1, muted), 12 apart, 20 in; the round outline filter button 8 from the trailing end, a sibling of the pill's
+//             press, never inside it
+//   step      the card fill with a hairline, corner 20. Collapsed: a row at least 56 tall, 20 in, the label (body, medium, muted) at the
+//             leading end and the summary (body, semibold) at the trailing end, one press that expands it. Expanded: the title
+//             (title 2, semibold, a heading) over the content, 24 in, 16 apart
+//   panel     16 in by default, as wide as its content or `width`
+
+/// A compact stays search's pill.
+public let STAY_SEARCH_COMPACT_HEIGHT: Double = 56.0
+
+/// A collapsed step's least height.
+public let STAY_SEARCH_STEP_HEIGHT: Double = 56.0
+
+/// The narrow-screen search's pill: what to search for, and a filter button beside it.
+public struct StaySearchCompact: View {
+  /// Opens the app's search flow.
+  public let onPress: () -> Void
+  /// The bold line ("Where to?" by default).
+  public var title: String? = none
+  /// The line under it ("Anywhere · Any week · Add guests").
+  public var summary: String? = none
+  /// Draws the round filter button at the trailing end.
+  public var onFilterPress: (() -> Void)? = none
+  /// The filter button's name ("Filters" by default).
+  public var filterLabel: String? = none
+  public var filterIcon: Glyph = .equalizer
+  /// The pill's name: its title and summary by default.
+  public var label: String? = none
+
+  public var body: some View {
+    let heading = title ?? HomeSearchText.whereTo()
+    HStack(alignment: .center, spacing: .none) {
+      Card {
+        HStack(alignment: .center, spacing: .md) {
+          Icon(.search).size(.md).foreground(.foreground).shrink(.never)
+          VStack(alignment: .leading, spacing: .none) {
+            Text(heading).font(.body).weight(.semibold).foreground(.foreground).lines(1)
+            if let summary { Text(summary).font("caption-1").foreground(.muted).lines(1) }
+          }
+          .grow()
+          .shrink(.normal)
+        }
+        .padding(.leading, .xl)
+        .padding(.trailing, onFilterPress == none ? .xl : .sm)
+        .frame(width: .full, height: .full)
+      }
+      .style(.plain)
+      .corner(.full)
+      .role(.button)
+      .label(label ?? (summary == none ? heading : "\(heading), \(summary)"))
+      .onPress { onPress() }
+      .grow()
+      .shrink(.normal)
+      .alignSelf(.stretch)
+      if let onFilterPress {
+        Button(Icon(filterIcon))
+        .size(.md)
+        .style(.outline)
+        .shape(.circle)
+        .iconOnly()
+        .label(filterLabel ?? HomeSearchText.filters())
+        .onPress { onFilterPress() }
+        .shrink(.never)
+      }
+    }
+    .padding(.trailing, onFilterPress == none ? .none : .sm)
+    .frame(width: .full, height: STAY_SEARCH_COMPACT_HEIGHT)
+    .background(.card)
+    .border(.border, .thin)
+    .corner(.full)
+  }
+}
+
+/// One card of the narrow-screen search flow, collapsed to its summary or open on its content.
+public struct StaySearchStep: View {
+  /// The collapsed row's label ("Where").
+  public let label: String
+  /// The collapsed row's value ("I'm flexible").
+  public var summary: String? = none
+  /// The open card's heading ("Where to?"); the label by default.
+  public var title: String? = none
+  public let expanded: Bool
+  /// Pressing the collapsed row: expand this step.
+  public let onPress: () -> Void
+  /// The open card's content.
+  public let content: () -> View
+
+  public var body: some View {
+    if expanded {
+      VStack(alignment: .leading, spacing: .lg) {
+        Text(title ?? label).font("title-2").weight(.semibold).foreground(.foreground).role(.header)
+        content()
+      }
+      .padding(.all, .xxl)
+      .frame(width: .full)
+      .background(.card)
+      .border(.border, .thin)
+      .corner(.xl)
+    } else {
+      Card {
+        HStack(alignment: .center, spacing: .lg) {
+          Text(label).font(.body).weight(.medium).foreground(.muted).lines(1).shrink(.never)
+          Text(summary ?? "")
+          .font(.body)
+          .weight(.semibold)
+          .foreground(.foreground)
+          .lines(1)
+          .textAlign(.end)
+          .grow()
+          .shrink(.normal)
+        }
+        .padding(.horizontal, .xl)
+        .frame(width: .full, minHeight: STAY_SEARCH_STEP_HEIGHT)
+      }
+      .style(.plain)
+      .corner(.xl)
+      .role(.button)
+      .label(summary == none ? label : "\(label), \(summary)")
+      .accessibilityState(expanded: false)
+      .onPress { onPress() }
+      .frame(width: .full)
+      .background(.card)
+      .border(.border, .thin)
+      .corner(.xl)
+    }
+  }
+}
+
+/// What an open `HomeSearchBar` segment drops: its content, 16 in, as wide as it is or `width`. The bar's popover is its surface.
+public struct StaySearchPanel: View {
+  /// A fixed width; by default the content's own.
+  public var width: Double? = none
+  /// The room round the content.
+  public var padding: Space = .lg
+  /// The panel's name for assistive technology.
+  public var label: String? = none
+  public let content: () -> View
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .none) { content() }
+    .padding(.all, padding)
+    .frame(width: width, maxWidth: .full)
+    .label(label)
+  }
+}

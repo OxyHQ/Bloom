@@ -22,6 +22,7 @@ algorithm            oxy-meta:algorithm
 anchor               material:anchor
 apps                 material:apps
 archive              material:archive
+armchair             material:chair
 arrowDown            material:arrow_downward
 arrowDownCircle      material:arrow_circle_down
 arrowDownS           oxy-meta:chevrondownpano
@@ -112,6 +113,7 @@ devices              material:devices
 direct               oxy-meta:directpano
 directClip           oxy-meta:direct_clip
 disc                 material:album
+doorOpen             material:door_open
 dotsHorizontal       oxy-meta:morehorizontalpano
 doubleQuotesL        material:format_quote
 download             material:download
@@ -193,6 +195,7 @@ home4                oxy-meta:homeprism
 home5                oxy-meta:homeprism
 homeHeart            material:family_home
 homiio               oxy:homiio
+hotel                material:hotel
 idCard               material:id_card
 image                material:image
 imageAdd             material:add_photo_alternate
@@ -324,6 +327,7 @@ skipBack             material:skip_previous
 skipForward          material:skip_next
 smartphone           oxy-meta:devicephonepano,material:smartphone
 snowflake            material:ac_unit
+sofa                 material:weekend
 spaceBar             material:space_bar
 spam                 material:report
 sparkle              oxy:sparkle

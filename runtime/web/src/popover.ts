@@ -11,7 +11,8 @@
 // - **Presented by its binding.** The binding alone opens and closes it; a press of the view it hangs from does neither (the view is
 //   where its owner works: a text a suggestion list is shown over). A press outside the panel and Escape write the binding `false`.
 // - **Placement** (`floating.ts`'s anchored presentation): on `.side` of the view (`bottom` unless it says `top`), aligned to its start,
-//   centre or end (`.side(.top, .end)`), `.sideOffset` away from it (4 by default) and shifted `.alignOffset` along it; flipped to the
+//   centre or end (`.side(.top, .end)`, which may change while it is shown: it is placed again), `.sideOffset` away from it (4 by
+//   default) and shifted `.alignOffset` along it; flipped to the
 //   other side when it does not fit there, clamped 8px inside the viewport, as wide as the view unless `.frame` gives it a width of its
 //   own, and placed again once a frame while anything scrolls or the viewport changes. A panel over its view hangs from its bottom edge,
 //   so one whose rows change grows away from it.
@@ -41,6 +42,8 @@ interface PopoverBody {
   label?: string;
   testID?: string;
   frame?: readonly [Value<unknown>, Value<string | number> | undefined];
+  /** Places the shown panel again: its side, alignment or offsets changed while it is open. */
+  moved?: () => void;
 }
 const bodies = new WeakMap<BloomElement, PopoverBody>();
 
@@ -71,20 +74,24 @@ export function Popover(...children: Child[]): BloomElement {
     side: (side: Value<string>, align?: Value<string>) => {
       bind(side, (s) => {
         body.side = s === 'top' ? 'top' : 'bottom';
+        body.moved?.();
       });
       if (align !== undefined)
         bind(align, (a) => {
           body.align =
             a === 'end' || a === 'trailing' ? 'end' : a === 'center' ? 'center' : 'start';
+          body.moved?.();
         });
     },
     sideOffset: (v: Value<string | number>) =>
       bind(v, (o) => {
         body.sideOffset = points(o, SIDE_OFFSET);
+        body.moved?.();
       }),
     alignOffset: (v: Value<string | number>) =>
       bind(v, (o) => {
         body.alignOffset = points(o, 0);
+        body.moved?.();
       }),
     label: (v: Value<string | null | undefined>) =>
       bind(v, (l) => {
@@ -149,11 +156,21 @@ export function m$popover(
       trigger: anchor,
       panel,
       minWidth: 0,
+      // Read at each placing, so a side or an alignment that changes while it is shown (a search bar's panel moving under the
+      // segment opened next) places it there, and one that changes in the same update as its binding is never a step behind.
       anchored: {
-        side: body.side,
-        align: body.align,
-        offset: body.sideOffset,
-        alignOffset: body.alignOffset,
+        get side() {
+          return body.side;
+        },
+        get align() {
+          return body.align;
+        },
+        get offset() {
+          return body.sideOffset;
+        },
+        get alignOffset() {
+          return body.alignOffset;
+        },
         matchWidth: !ownWidth,
       },
       dismiss,
@@ -164,6 +181,7 @@ export function m$popover(
     floating?.close();
     floating = null;
   };
+  body.moved = () => floating?.place();
   bind(open, (wanted) => (wanted ? present() : retract()));
   // Its rows changed (a new query's suggestions): it is placed again, still against its side.
   const resize =

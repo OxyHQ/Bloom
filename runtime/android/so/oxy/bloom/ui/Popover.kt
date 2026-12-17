@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -88,7 +89,8 @@ private const val ANCHOR_PRESS_MS = 300L
 /**
  * `.popover($open, Popover { … })`: while [presented] holds, [content] in a panel against [side] of the view [anchor] records,
  * aligned to its start, centre or end, [sideOffset] away and shifted [alignOffset] along it, flipped when it does not fit, clamped
- * inside the window, as wide as the view unless it has a [width] of its own. It takes no focus (a text field under it keeps the
+ * inside the window, as wide as the view unless it has a [width] of its own or [fitWidth] (as wide as its content, at most the window
+ * less its gutters: `.frame(width: .fit)`, a search bar's panel under one of its segments). It takes no focus (a text field under it keeps the
  * keyboard and its typing), a press outside it writes [presented] false, a press on the view leaves it open. Its material is the
  * anchored menu's glass, as the web's popover is the menus' surface.
  */
@@ -101,6 +103,7 @@ fun BloomPopover(
   sideOffset: Dp = POPOVER_OFFSET,
   alignOffset: Dp = 0.dp,
   width: Dp? = null,
+  fitWidth: Boolean = false,
   label: String? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -134,9 +137,14 @@ fun BloomPopover(
   ) {
     var glassOrigin by remember { mutableStateOf<Offset?>(null) }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(POPOVER_CORNER)
+    val sized =
+      if (fitWidth) {
+        Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp.dp - POPOVER_GUTTER * 2).coerceAtLeast(0.dp))
+      } else {
+        Modifier.width(panelWidth)
+      }
     Box(
-      Modifier
-        .width(panelWidth)
+      sized
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
         .clip(shape)
         .bloomSheetGlass(presenter, POPOVER_CORNER, true) { glassOrigin }

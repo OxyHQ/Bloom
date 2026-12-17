@@ -330,10 +330,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [availabilityFilter](#availabilityfilter) | `AvailabilityFilter` |
 | [featureFilter](#featurefilter) | `FeatureFilter` |
 | [floorFilter](#floorfilter) | `FloorFilter` |
-| [staySearchCompact](#staysearchcompact) | `StaySearchCompact` |
-| [staySearchPanel](#staysearchpanel) | `StaySearchPanel` |
-| [staySearchStep](#staysearchstep) | `StaySearchStep` |
-| [destinationSuggestions](#destinationsuggestions) | `DestinationSuggestions` |
 | [guestPicker](#guestpicker) | `GuestPicker` |
 | [evictionReportCard](#evictionreportcard) | `EvictionReportCard` |
 | [evictionTimeline](#evictiontimeline) | `EvictionTimeline` |
@@ -372,10 +368,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [bookingCard](#bookingcard) | `BookingCard` |
 | [bookingBar](#bookingbar) | `BookingBar` |
 | [priceBreakdown](#pricebreakdown) | `PriceBreakdown` |
-| [homeSearchBar](#homesearchbar) | `HomeSearchBar` |
-| [searchModeTabs](#searchmodetabs) | `SearchModeTabs` |
-| [propertyTypePicker](#propertytypepicker) | `PropertyTypePicker` |
-| [savedSearchCard](#savedsearchcard) | `SavedSearchCard` |
 | [listingActionBar](#listingactionbar) | `ListingActionBar` |
 | [mortgageCalculator](#mortgagecalculator) | `MortgageCalculator` |
 | [rentalActionCard](#rentalactioncard) | `RentalActionCard` |
@@ -384,7 +376,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [listingCardGrid](#listingcardgrid) | `ListingCardGrid` |
 | [wishlistCard](#wishlistcard) | `WishlistCard` |
 | [listingPreviewPane](#listingpreviewpane) | `ListingPreviewPane` |
-| [propertyTypeSelector](#propertytypeselector) | `PropertyTypeSelector` |
 | [offeringBadge](#offeringbadge) | `OfferingBadge` |
 | [priceEstimate](#priceestimate) | `PriceEstimate` |
 | [pricePerAreaComparison](#priceperareacomparison) | `PricePerAreaComparison` |
@@ -5113,34 +5104,6 @@ And every universal modifier.
 
 Takes the universal modifiers.
 
-### `staySearchCompact`
-
-- `StaySearchCompact(options: StaySearchCompactOptions = {})`: Bloom `StaySearchCompact`, its words and filter button as options.
-
-Takes the universal modifiers.
-
-### `staySearchPanel`
-
-- `StaySearchPanel(content: Child, options: StaySearchPanelOptions = {})`: Bloom `StaySearchPanel` around `content`.
-
-Takes the universal modifiers.
-
-### `staySearchStep`
-
-- `StaySearchStep(label: string, content: Child, options: StaySearchStepOptions)`: Bloom `StaySearchStep` named `label`: a row while collapsed, `content` in a card while expanded.
-
-Takes the universal modifiers.
-
-### `destinationSuggestions`
-
-- `DestinationSuggestions(items: readonly DestinationSuggestion[], options: DestinationSuggestionsOptions)`: Bloom `DestinationSuggestions` of `items`; its `onSelect` takes the one chosen.
-
-Modifiers:
-
-- [`.highlightedIndex()`](bloom-language-modifiers.mdx#highlightedindex) `(value: Bound<DestinationSuggestionsProps, 'highlightedIndex'>)`
-
-And every universal modifier.
-
 ### `guestPicker`
 
 - `GuestPicker(guests: Binding<GuestCounts>, options: GuestPickerOptions = {})`: Bloom `GuestPicker`, the guests the binding holds (the one-adult rule applied).
@@ -5578,46 +5541,6 @@ And every universal modifier.
 
 Takes the universal modifiers.
 
-### `homeSearchBar`
-
-- `HomeSearchBar(segments: readonly HomeSearchSegment<K>[], active: Binding<K | null>, options: HomeSearchBarOptions<K> = {})`: Bloom `HomeSearchBar` of `segments`; `active` is the open segment, `null` at rest.
-
-Modifiers:
-
-- [`.query()`](bloom-language-modifiers.mdx#query) `(value: Bound<HomeSearchBarProps, 'query'>)`
-
-And every universal modifier.
-
-### `searchModeTabs`
-
-- `SearchModeTabs(mode: Binding<K>, options: SearchModeTabsOptions<K> = {})`: Bloom `SearchModeTabs`: `mode` is the selected one.
-
-Token sets:
-
-- `.style()`: [searchModeTabsStyle](bloom-language-tokens.mdx#searchmodetabsstyle), `'tabs'`, `'segmented'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: SearchModeTabsStyle)`: `tabs` (default): text tabs with an underline; `segmented`: a pill, for a phone.
-
-And every universal modifier.
-
-### `propertyTypePicker`
-
-- `PropertyTypePicker(types: Binding<T[]>, options: PropertyTypePickerOptions<T> = {})`: Bloom `PropertyTypePicker`: `types` are the selected ones (none is any type).
-
-Modifiers:
-
-- [`.columns()`](bloom-language-modifiers.mdx#columns) `(value: number)`: Tiles per row; by default as many as fit.
-
-And every universal modifier.
-
-### `savedSearchCard`
-
-- `SavedSearchCard(title: string, options: SavedSearchCardOptions = {})`: Bloom `SavedSearchCard` of the search named `title`.
-
-Takes the universal modifiers.
-
 ### `listingActionBar`
 
 - `ListingActionBar(price: string, primaryLabel: string, options: ListingActionBarOptions = {})`: Bloom's listing `ActionBar` at `price` (pre-formatted), its primary action `primaryLabel`.
@@ -5719,16 +5642,6 @@ And every universal modifier.
 Modifiers:
 
 - [`.mode()`](bloom-language-modifiers.mdx#mode) `(value: Bound<ListingPreviewPaneProps, 'mode'>)`
-
-And every universal modifier.
-
-### `propertyTypeSelector`
-
-- `PropertyTypeSelector(type: Binding<T | null>, options: PropertyTypeSelectorOptions<T> = {})`: Bloom `PropertyTypeSelector`: `type` is the selected one (`null` before one is chosen).
-
-Modifiers:
-
-- [`.columns()`](bloom-language-modifiers.mdx#columns) `(value: number)`: Tiles per row; by default as many as fit.
 
 And every universal modifier.
 

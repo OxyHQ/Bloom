@@ -1,0 +1,97 @@
+import HomeSearch
+
+test("each mode has its preset segments, their values filled in by key") {
+  let rent = homeSearchSegments(
+    "rent",
+    values: ["location": "Old Halden", "budget": "€800 – €1,200"],
+  )
+  #expect(rent.map { s in s.key } == ["location", "moveIn", "budget"])
+  #expect(rent[0].value == "Old Halden")
+  #expect(rent[1].value == none)
+  #expect(rent[2].flex == 1.5)
+  #expect(homeSearchSegments("buy").map { s in s.key } == ["location", "price", "propertyType"])
+  #expect(
+    homeSearchSegments("stays").map { s in s.key } ==
+      ["destination", "checkIn", "checkOut", "guests"],
+  )
+  #expect(homeSearchSegments("swap").map { s in s.key } == ["destination", "dates", "homeSize"])
+}
+
+test("a segment shows its value, or its placeholder while it has none") {
+  let segments = homeSearchSegments("rent", values: ["location": "Old Halden", "moveIn": ""])
+  #expect(segmentText(segments[0]) == "Old Halden")
+  #expect(segmentText(segments[1]) == "Add date")
+  #expect(segmentText(segments[2]) == "Add budget")
+}
+
+test("a panel sits at the start for the first segment, the end for the last and the centre between, unless the segment says") {
+  let segments = homeSearchSegments("stays")
+  #expect(segmentPanelAlign(segments, 0) == HomeSearchPanelAlign.start)
+  #expect(segmentPanelAlign(segments, 1) == HomeSearchPanelAlign.center)
+  #expect(segmentPanelAlign(segments, 3) == HomeSearchPanelAlign.end)
+  let own = [
+    HomeSearchSegment(key: "a", label: "A", placeholder: "", panelAlign: .end),
+    HomeSearchSegment(key: "b", label: "B", placeholder: ""),
+  ]
+  #expect(segmentPanelAlign(own, 0) == HomeSearchPanelAlign.end)
+}
+
+test("the modes read Rent, Buy, Vacation rentals and Swap, and an app's own mode its id") {
+  #expect(
+    HOME_SEARCH_MODES.map { m in homeSearchModeLabel(m) } ==
+      ["Rent", "Buy", "Vacation rentals", "Swap"],
+  )
+  #expect(homeSearchModeLabel("lease") == "lease")
+}
+
+test("a search offers eight kinds of home and a listing nine") {
+  #expect(propertySearchTypes().count == 8)
+  #expect(propertyListingTypes().count == 9)
+  #expect(propertySearchTypes()[4].label == "Duplex / Penthouse")
+}
+
+test("choosing a kind adds it in the options' order, and choosing it again takes it out") {
+  let options = propertySearchTypes()
+  let one = toggledPropertyTypes([], "house", options: options)
+  #expect(one == ["house"])
+  let two = toggledPropertyTypes(one, "apartment", options: options)
+  #expect(two == ["apartment", "house"])
+  #expect(toggledPropertyTypes(two, "house", options: options) == ["apartment"])
+}
+
+test("the arrows step over disabled destinations and go round") {
+  let items = [
+    DestinationSuggestion(
+      id: "here",
+      title: "Use my location",
+      disabled: true,
+      disabledReason: "Location is off",
+    ),
+    DestinationSuggestion(id: "a", title: "Old Halden"),
+    DestinationSuggestion(id: "b", title: "Bergen"),
+  ]
+  #expect(nextSelectable(items, -1, 1) == 1)
+  #expect(nextSelectable(items, -1, -1) == 2)
+  #expect(nextSelectable(items, 2, 1) == 1)
+  #expect(nextSelectable(items, 1, -1) == 2)
+  #expect(nextSelectable([items[0]], -1, 1) == -1)
+  #expect(nextSelectable([], -1, 1) == -1)
+}
+
+test("a disabled destination says why in place of its description") {
+  let off = DestinationSuggestion(
+    id: "here",
+    title: "Use my location",
+    description: "Nearby",
+    disabled: true,
+    disabledReason: "Location is off",
+  )
+  #expect(destinationSecondLine(off) == "Location is off")
+  let on = DestinationSuggestion(id: "a", title: "Old Halden", description: "Norway")
+  #expect(destinationSecondLine(on) == "Norway")
+}
+
+test("a saved search's badge and actions are named after it") {
+  #expect(HomeSearchText.newCount(3) == "3 new")
+  #expect(HomeSearchText.actionOn("Edit", "Flats in Halden") == "Edit Flats in Halden")
+}
