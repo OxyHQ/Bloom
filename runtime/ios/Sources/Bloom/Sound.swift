@@ -140,7 +140,10 @@ public final class SoundPlayer: @unchecked Sendable {
     #if os(iOS)
     guard tookSession else { return }
     tookSession = false
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    // A call that took the session while it rang (`playAndRecord`) keeps it: deactivating it would cut the call.
+    let session = AVAudioSession.sharedInstance()
+    if session.category == .playAndRecord { return }
+    try? session.setActive(false, options: .notifyOthersOnDeactivation)
     #endif
   }
   #endif
