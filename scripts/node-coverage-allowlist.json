@@ -179,15 +179,7 @@
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
   },
-  "DateRangePicker": {
-    "missing": ["web", "android", "ios"],
-    "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
-  },
   "Calendar": {
-    "missing": ["web", "android", "ios"],
-    "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
-  },
-  "RangeCalendar": {
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
   },

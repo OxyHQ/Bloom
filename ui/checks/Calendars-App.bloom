@@ -1,11 +1,14 @@
 import Bloom
 import Calendars
 
-/// calendars.mjs's page: August 2026's CalendarView with one event on the 3rd, three on the 11th and five on the 20th (two of them
-/// hidden under "+2 more"), and a compact grid of the same month.
+/// calendars.mjs's page: a date range picker, August 2026's CalendarView with one event on the 3rd, three on the 11th and five on the
+/// 20th (one of them hidden under "+1 more"), a compact grid of the same month and a range calendar on August 2026 (the 15th
+/// unavailable).
 public struct App: View {
   @State var month: Date = Calendar.current.date(year: 2026, month: 8, day: 1)
   @State var picked: String = ""
+  @State var stay: DateRange? = none
+  @State var dates: DateRange? = none
 
   func day(_ d: Int) -> Date { Calendar.current.date(year: 2026, month: 8, day: d) }
 
@@ -32,6 +35,8 @@ public struct App: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: .lg) {
+        // First, so its popover opens below it with the window's room under it.
+        DateRangePicker(selection: $dates, locale: "en-US").testID("picker")
         CalendarView(
           events: events(),
           month: $month,
@@ -43,6 +48,15 @@ public struct App: View {
         Text(picked).testID("picked")
         CalendarViewMonthGrid(month: day(1), events: events(), compact: true, locale: "en-US")
         .testID("compact")
+        RangeCalendar(
+          selection: $stay,
+          isUnavailable: { d in d.components().month == 8 && d.components().day == 15 },
+          locale: "en-US",
+          initialMonth: day(1),
+        )
+        .testID("range")
+        Text(stay.map { "\($0.start.components().day)-\($0.end.components().day)" } ?? "none")
+        .testID("stay")
       }
       .padding(.all, .lg)
     }

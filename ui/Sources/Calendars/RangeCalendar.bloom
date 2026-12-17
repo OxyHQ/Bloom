@@ -1,0 +1,358 @@
+// RangeCalendar and DayCalendar: month panels a person picks a span of days or one day on.
+//
+//     RangeCalendar(selection: $stay, minDate: calendarToday(), isUnavailable: { day in booked(day) }, weekStart: .monday)
+//     DayCalendar(selection: $day)
+//
+//   panel        328 wide, a 16 corner, 16 in, the card fill; the header (the previous and next month's chevrons round the month's
+//                title, body medium) 20 over the grid
+//   grid         the weekdays' 24 row (body medium, muted) over the weeks; days 32 square with a 8 corner, 12 apart both ways
+//   range        the chosen days on the primary's subtle fill, joined across the 12 between two days of a week: rounded at the
+//                range's ends and at the week's ends, square between
+//   months       `months: 2` lays two panels 8 apart; only the outer chevrons page, so the two stay adjacent
+//
+// A range is two presses in either order; between them the band follows the pointer from the first. A day before `minDate`, after
+// `maxDate` or that `isUnavailable` names is drawn faint and takes no press. The chevrons disable when the month beyond lies wholly
+// outside the bounds. A week shows only the month's days: the first stands at the grid's trailing end, the last at its leading.
+
+/// A span of calendar days, `start` on or before `end` (each at midnight).
+public struct DateRange: Equatable {
+  public let start: Date
+  public let end: Date
+}
+
+/// `a` and `b` ordered into a range.
+public func calendarRange(_ a: Date, _ b: Date) -> DateRange {
+  calendarCompareDays(a, b) <= 0 ? DateRange(
+    start: calendarStartOfDay(a),
+    end: calendarStartOfDay(b),
+  ) : DateRange(start: calendarStartOfDay(b), end: calendarStartOfDay(a))
+}
+
+/// How many days a range holds, both ends counted (a one-day range is 1).
+public func calendarRangeDays(_ range: DateRange) -> Int {
+  var days = 1
+  var at = range.start
+  while calendarCompareDays(at, range.end) < 0 {
+    at = calendarAddDays(at, 1)
+    days += 1
+  }
+  return days
+}
+
+/// Whether `a` and `b` are the same span of days.
+public func calendarSameRange(_ a: DateRange?, _ b: DateRange?) -> Bool {
+  guard let a = a, let b = b else { return false }
+  return calendarSameDay(a.start, b.start) && calendarSameDay(a.end, b.end)
+}
+
+/// Where a day stands in a selection: in it, at its start, at its end.
+public struct CalendarDayState: Equatable {
+  public let selected: Bool
+  public let start: Bool
+  public let end: Bool
+}
+
+/// A day's place in `range` (none: no selection).
+public func calendarRangeState(_ date: Date, _ range: DateRange?) -> CalendarDayState {
+  guard let range = range else {
+    return CalendarDayState(selected: false, start: false, end: false)
+  }
+  let inside = calendarCompareDays(date, range.start) >= 0 &&
+    calendarCompareDays(date, range.end) <= 0
+  return CalendarDayState(
+    selected: inside,
+    start: calendarSameDay(date, range.start),
+    end: calendarSameDay(date, range.end),
+  )
+}
+
+/// The bounds a calendar holds a person to: before `minDate`, after `maxDate`, or a day `isUnavailable` names, is not chosen.
+public struct CalendarBounds {
+  public var minDate: Date? = none
+  public var maxDate: Date? = none
+  public var isUnavailable: (Date) -> Bool = { _ in false }
+}
+
+/// Whether `date` is outside `bounds`.
+public func calendarDayDisabled(_ date: Date, _ bounds: CalendarBounds) -> Bool {
+  if let low = bounds.minDate, calendarCompareDays(date, low) < 0 { return true }
+  if let high = bounds.maxDate, calendarCompareDays(date, high) > 0 { return true }
+  return bounds.isUnavailable(date)
+}
+
+/// The panel's geometry.
+public let CALENDAR_PANEL_WIDTH: Double = 328.0
+let CALENDAR_DAY: Double = 32.0
+/// Half the 12 between two days: the band's bridge to its neighbour.
+let CALENDAR_BRIDGE: Double = 6.0
+let CALENDAR_WEEKDAY_ROW: Double = 24.0
+/// Seven days 12 apart.
+let CALENDAR_GRID_WIDTH: Double = 296.0
+
+/// One day of a panel: the 32 day Button and, at its sides, the halves of the 12 between it and its neighbours, which the range's
+/// band fills where it runs on (never past the week's ends).
+struct CalendarPanelDay: View {
+  let day: CalendarGridDay
+  let column: Int
+  let state: CalendarDayState
+  let range: Bool
+  let disabled: Bool
+  let locale: String
+  let onPress: (Date) -> Void
+  let onHover: (Date) -> Void
+
+  public var body: some View {
+    let single = range ? state.start && state.end : state.selected
+    let edge = range ? state.start || state.end : state.selected
+    let bandBefore = range && state.selected && !state.start && column != 0
+    let bandAfter = range && state.selected && !state.end && column != 6
+    let roundLeading = single || state.start || column == 0 || !state.selected
+    let roundTrailing = single || state.end || column == 6 || !state.selected
+    HStack(alignment: .center, spacing: .none) {
+      if column != 0 {
+        HStack {}
+        .frame(width: CALENDAR_BRIDGE, height: CALENDAR_DAY)
+        .background(bandBefore ? .primarySubtle : .transparent)
+      }
+      HStack(alignment: .center, spacing: .none) {
+        Button(
+          Text("\(day.date.components().day)")
+            .font(.body)
+            .weight(.medium)
+            .foreground(disabled ? .textTertiary : .foreground),
+        )
+        .style(.plain)
+        .tint(.neutral)
+        .size(.sm)
+        .iconOnly()
+        .disabled(disabled)
+        .label(calendarAccessibleDate(day.date, locale: locale))
+        .accessibilityState(selected: state.selected)
+        .onHover({ onHover(day.date) }, none)
+        .onPress { onPress(day.date) }
+      }
+      .justify(.center)
+      .frame(width: CALENDAR_DAY, height: CALENDAR_DAY)
+      .background(state.selected || edge ? .primarySubtle : .transparent)
+      .corner(roundLeading ? .sm : .none, .leading)
+      .corner(roundTrailing ? .sm : .none, .trailing)
+      if column != 6 {
+        HStack {}
+        .frame(width: CALENDAR_BRIDGE, height: CALENDAR_DAY)
+        .background(bandAfter ? .primarySubtle : .transparent)
+      }
+    }
+  }
+}
+
+/// One month panel: its header and its grid.
+struct CalendarPanel: View {
+  let month: Date
+  let range: Bool
+  let selection: DateRange?
+  let bounds: CalendarBounds
+  let weekStart: CalendarWeekStart
+  let locale: String
+  let onPrevious: (() -> Void)?
+  let onNext: (() -> Void)?
+  let previousDisabled: Bool
+  let nextDisabled: Bool
+  let onPress: (Date) -> Void
+  let onHover: (Date) -> Void
+
+  func chevron(_ glyph: Glyph, _ name: String, _ run: (() -> Void)?, disabled: Bool) -> View {
+    Button(Icon(glyph))
+    .style(.plain)
+    .tint(.neutral)
+    .size(.xs)
+    .iconOnly()
+    .disabled(disabled || run == none)
+    .opacity(run == none ? .transparent : .opaque)
+    .accessibilityHidden(run == none)
+    .label(name)
+    .onPress { if let run = run { run() } }
+  }
+
+  public var body: some View {
+    let title = calendarMonthTitle(month, locale: locale)
+    VStack(alignment: .leading, spacing: .xl) {
+      HStack(alignment: .center, spacing: .none) {
+        chevron(.arrowLeftS, CalendarText.previousMonth(), onPrevious, disabled: previousDisabled)
+        Text(title)
+        .font(.body)
+        .weight(.medium)
+        .foreground(.foreground)
+        .textAlign(.center)
+        .frame(width: .full)
+        .headingLevel(3)
+        chevron(.arrowRightS, CalendarText.nextMonth(), onNext, disabled: nextDisabled)
+      }
+      .justify(.between)
+      .frame(width: .full)
+      VStack(alignment: .leading, spacing: .md) {
+        HStack(alignment: .center, spacing: .md) {
+          for weekday in calendarWeekdays(weekStart, locale: locale) {
+            Text(weekday.short)
+            .font(.body)
+            .weight(.medium)
+            .foreground(.muted)
+            .lines(1)
+            .textAlign(.center)
+            .frame(width: CALENDAR_DAY, height: CALENDAR_WEEKDAY_ROW)
+            .label(weekday.long)
+            .id(weekday.long)
+          }
+        }
+        let weeks = calendarMonthGrid(month, start: weekStart)
+        for (row, week) in weeks.enumerated() {
+          // Only the month's days: its first week stands at the grid's trailing end, its last at the leading.
+          HStack(alignment: .center, spacing: .none) {
+            for (column, day) in week.enumerated() {
+              if day.inMonth {
+                CalendarPanelDay(
+                  day: day,
+                  column: column,
+                  state: calendarRangeState(day.date, selection),
+                  range: range,
+                  disabled: calendarDayDisabled(day.date, bounds),
+                  locale: locale,
+                  onPress: onPress,
+                  onHover: onHover,
+                )
+                .id(calendarDayKey(day.date))
+              }
+            }
+          }
+          .justify(row == 0 ? .end : .start)
+          .frame(width: CALENDAR_GRID_WIDTH)
+          .id(calendarDayKey(week[0].date))
+        }
+      }
+      .label(title)
+    }
+    .padding(.all, .lg)
+    .frame(width: CALENDAR_PANEL_WIDTH)
+    .background(.card)
+    .corner(.lg)
+    .shrink(.never)
+  }
+}
+
+/// The panels of one or two adjacent months, paged by their outer chevrons; what a press and a hover do is the calendar's.
+struct CalendarPanels: View {
+  let range: Bool
+  let selection: DateRange?
+  let bounds: CalendarBounds
+  let weekStart: CalendarWeekStart
+  let locale: String
+  let months: Int
+  let initialMonth: Date
+  let onPress: (Date) -> Void
+  let onHover: (Date) -> Void
+
+  @State private var first: Date? = none
+
+  public var body: some View {
+    let shown = first ?? calendarStartOfMonth(initialMonth)
+    let last = calendarAddMonths(shown, months - 1)
+    let previousDisabled = bounds.minDate.map {
+      calendarCompareDays(calendarEndOfMonth(calendarAddMonths(shown, -1)), $0) < 0
+    } ??
+      false
+    let nextDisabled = bounds.maxDate.map {
+      calendarCompareDays(calendarAddMonths(last, 1), $0) > 0
+    } ??
+      false
+    HStack(alignment: .top, spacing: .sm) {
+      for index in 0..<months {
+        let month = calendarAddMonths(shown, index)
+        CalendarPanel(
+          month: month,
+          range: range,
+          selection: selection,
+          bounds: bounds,
+          weekStart: weekStart,
+          locale: locale,
+          onPrevious: index == 0 ? { first = calendarAddMonths(shown, -1) } : none,
+          onNext: index == months - 1 ? { first = calendarAddMonths(shown, 1) } : none,
+          previousDisabled: previousDisabled,
+          nextDisabled: nextDisabled,
+          onPress: onPress,
+          onHover: onHover,
+        )
+        .id(calendarDayKey(month))
+      }
+    }
+  }
+}
+
+public struct RangeCalendar: View {
+  /// The span chosen; none while nothing is.
+  @Binding public var selection: DateRange?
+  public var minDate: Date? = none
+  public var maxDate: Date? = none
+  public var isUnavailable: (Date) -> Bool = { _ in false }
+  public var weekStart: CalendarWeekStart = .sunday
+  /// The month names' language (`""`: the device's).
+  public var locale: String = ""
+  /// The month shown first; none: the selection's, else today's.
+  public var initialMonth: Date? = none
+  /// One panel or two side by side.
+  public var months: Int = 1
+
+  /// The first day pressed, while the second is awaited, and the day under the pointer since.
+  @State private var anchor: Date? = none
+  @State private var preview: Date? = none
+
+  func press(_ date: Date) {
+    if let first = anchor {
+      anchor = none
+      preview = none
+      selection = calendarRange(first, date)
+    } else {
+      anchor = date
+      preview = date
+    }
+  }
+
+  public var body: some View {
+    let shown = anchor.map { calendarRange($0, preview ?? $0) } ?? selection
+    CalendarPanels(
+      range: true,
+      selection: shown,
+      bounds: CalendarBounds(minDate: minDate, maxDate: maxDate, isUnavailable: isUnavailable),
+      weekStart: weekStart,
+      locale: locale,
+      months: max(1, min(2, months)),
+      initialMonth: initialMonth ?? selection?.start ?? calendarToday(),
+      onPress: { day in press(day) },
+      onHover: { day in if anchor != none { preview = day } },
+    )
+  }
+}
+
+/// One day chosen on a month panel (the kit's `Calendar`).
+public struct DayCalendar: View {
+  @Binding public var selection: Date?
+  public var minDate: Date? = none
+  public var maxDate: Date? = none
+  public var isUnavailable: (Date) -> Bool = { _ in false }
+  public var weekStart: CalendarWeekStart = .sunday
+  public var locale: String = ""
+  public var initialMonth: Date? = none
+
+  public var body: some View {
+    let chosen = selection.map { DateRange(start: $0, end: $0) }
+    CalendarPanels(
+      range: false,
+      selection: chosen,
+      bounds: CalendarBounds(minDate: minDate, maxDate: maxDate, isUnavailable: isUnavailable),
+      weekStart: weekStart,
+      locale: locale,
+      months: 1,
+      initialMonth: initialMonth ?? selection ?? calendarToday(),
+      onPress: { day in selection = day },
+      onHover: { _ in },
+    )
+  }
+}

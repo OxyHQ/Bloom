@@ -1,6 +1,6 @@
 ---
 title: Calendars
-description: BloomUI's calendars — CalendarView (a calendar page's header and month of events), its header, month grid and month switcher, and the date maths they share — on the web, Android and iOS from one source.
+description: BloomUI's calendars — CalendarView (a calendar page's header and month of events), RangeCalendar, DayCalendar and DateRangePicker (a span or a day chosen), and the date maths they share — on the web, Android and iOS from one source.
 order: 106
 ---
 
@@ -72,6 +72,44 @@ warning, `emerald` success), so every colour preset turns it; pressing it calls 
 four at the card's foot under "+N more". `highlightedDate` pulses a 2 ring in the primary colour three times over 3 s (held still under
 reduced motion), then calls `onHighlightEnd`.
 
+## RangeCalendar and DayCalendar
+
+Month panels a person picks a span of days (`RangeCalendar(selection: $range)`, a `DateRange?`) or one day
+(`DayCalendar(selection: $day)`, the kit's `Calendar`) on.
+
+```swift
+RangeCalendar(selection: $stay, minDate: calendarToday(), isUnavailable: { day in booked(day) }, weekStart: .monday, months: 2)
+```
+
+- **The panel**: 328 wide, a 16 corner, 16 in, the card fill. Its header (the previous and next month's chevrons, plain Buttons, round
+  the month's title in body medium) sits 20 over the grid: the weekdays' 24 row (body medium, muted) over the weeks, days 32 square
+  12 apart both ways. A week shows only the month's days: the first stands at the grid's trailing end, the last at its leading.
+- **The range**: the chosen days on the primary's subtle fill, joined across the 12 between two days of a week (each day carries the
+  halves of the room beside it), rounded at the range's ends and at the week's ends. Two presses choose a range, in either order;
+  between them the band follows the pointer from the first day.
+- **Bounds**: a day before `minDate`, after `maxDate` or that `isUnavailable` names is faint and takes no press; the chevrons disable
+  when the month beyond lies wholly outside the bounds.
+- `weekStart` (`.sunday` or `.monday`), `locale`, `initialMonth` (the selection's, else today's), `months` (1, or 2 side by side 8
+  apart: only the outer chevrons page, so the two stay adjacent).
+
+## DateRangePicker
+
+A field that opens a range calendar in a popover, the choice pending until Apply.
+
+```swift
+DateRangePicker(selection: $dates, minDate: calendarToday())
+```
+
+- **The trigger**: Bloom's outline Button (neutral, md) with the calendar glyph, the range ("Oct 12, 2026 - Oct 17, 2026") or the
+  `placeholder` ("Select date range"), named with `label` ("Date range, …").
+- **The popover**: from the `lg` window the quick-select column (118 wide, 16 from its top and leading edge, its rows 6 apart: Today,
+  Yesterday, Last week, This month, Last month, This year, Last year, All time; `quickSelect: false` draws none) and two months; below
+  it one month. Under the months the pending start and end as chips round a "-", "N days selected" from `lg`, then Cancel and Apply.
+- Opening it starts from the applied range; Cancel drops what was chosen since; Apply writes it to the binding.
+
+`calendarRange`, `calendarRangeDays`, `calendarSameRange`, `calendarRangeState`, `calendarDayDisabled` (with `CalendarBounds`),
+`dateRangePreset` and `dateRangeTriggerText` are their rules.
+
 ## The date maths
 
 Plain `Date`s at the device's local midnight, the same on every platform: `calendarMonthGrid(month, start:, sixWeeks:)` (week rows of
@@ -83,6 +121,8 @@ shorter month), `calendarStartOfMonth`, `calendarEndOfMonth`, `calendarDaysInMon
 ## Words
 
 `CalendarText` holds the fixed words ("New event", "+N more", "Jump to date", "Previous month", "Next month", "…, choose a date"),
-English by default and the app's language through its catalogs (`calendar.*`). Month and weekday names come from the locale.
+and `DatePickerText` the pickers' ("Select date range", "Date range", "Start date", "End date", "Apply", "N days selected", the
+presets), English by default and the app's language through its catalogs (`calendar.*`, `datePicker.*`). Month and weekday names come from the locale.
 
-Not ported from the original kit: the event details popover and the inbox menu (no app drew them).
+Not ported from the original kit: the event details popover and the inbox menu (no app drew them); the range picker's editable date
+chips (the chips show the dates; the calendar picks them); the grid's one roving keyboard stop (each day is its own Button).

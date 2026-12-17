@@ -1,0 +1,314 @@
+// DateRangePicker: a field that opens a range calendar in a popover, the choice pending until Apply.
+//
+//     DateRangePicker(selection: $dates, minDate: calendarToday())
+//
+//   trigger    Bloom's outline Button (neutral, md) with the calendar glyph: "Oct 12, 2026 - Oct 17, 2026", or the placeholder ("Select
+//              date range"); named "Date range, …"
+//   popover    the surface fill: from the `lg` window the quick-select column (118 wide, 16 from the top and the leading edge, rows 6
+//              apart: Today, Yesterday, Last week, This month, Last month, This year, Last year, All time) and two months 8 apart; below
+//              it one month
+//   footer     12 under the months: the pending start and end as chips 6 apart round a "-", "N days selected" (from `lg`), then Cancel
+//              (subtle, neutral) and Apply 10 apart
+//
+// Opening it starts from the committed range; Cancel drops what was chosen since, Apply writes it to the binding.
+
+/// A quick-select range, relative to today.
+public enum DateRangePreset: Equatable {
+  case today
+  case yesterday
+  case lastWeek
+  case thisMonth
+  case lastMonth
+  case thisYear
+  case lastYear
+  case allTime
+}
+
+/// The quick-select column's width.
+let DATE_RANGE_PRESETS_WIDTH: Double = 118.0
+
+/// The presets in the column's order.
+public let DATE_RANGE_PRESETS: [DateRangePreset] = [
+  .today,
+  .yesterday,
+  .lastWeek,
+  .thisMonth,
+  .lastMonth,
+  .thisYear,
+  .lastYear,
+  .allTime,
+]
+
+/// A preset's range on `now`'s day.
+public func dateRangePreset(_ preset: DateRangePreset, now: Date) -> DateRange {
+  let today = calendarStartOfDay(now)
+  let yesterday = calendarAddDays(today, -1)
+  let c = today.components()
+  switch preset {
+  case .today:
+    return DateRange(start: today, end: today)
+  case .yesterday:
+    return DateRange(start: yesterday, end: yesterday)
+  case .lastWeek:
+    return DateRange(start: calendarAddDays(today, -7), end: yesterday)
+  case .thisMonth:
+    return DateRange(start: calendarStartOfMonth(today), end: calendarEndOfMonth(today))
+  case .lastMonth:
+    let last = calendarAddMonths(today, -1)
+    return DateRange(start: calendarStartOfMonth(last), end: calendarEndOfMonth(last))
+  case .thisYear:
+    return DateRange(
+      start: Calendar.current.date(year: c.year, month: 1, day: 1),
+      end: Calendar.current.date(year: c.year, month: 12, day: 31),
+    )
+  case .lastYear:
+    return DateRange(
+      start: Calendar.current.date(year: c.year - 1, month: 1, day: 1),
+      end: Calendar.current.date(year: c.year - 1, month: 12, day: 31),
+    )
+  case .allTime:
+    return DateRange(start: calendarAddMonths(today, -120), end: today)
+  }
+}
+
+/// The date picker family's words, in the app's language through its catalogs (`datePicker.*`).
+public struct DatePickerText {
+  public static func rangePlaceholder() -> String {
+    String(localized: "datePicker.rangePlaceholder", defaultValue: "Select date range")
+  }
+  public static func rangeLabel() -> String {
+    String(localized: "datePicker.rangeLabel", defaultValue: "Date range")
+  }
+  public static func startDate() -> String {
+    String(localized: "datePicker.startDate", defaultValue: "Start date")
+  }
+  public static func endDate() -> String {
+    String(localized: "datePicker.endDate", defaultValue: "End date")
+  }
+  public static func apply() -> String {
+    String(localized: "datePicker.apply", defaultValue: "Apply")
+  }
+  public static func daysSelected(_ days: Int) -> String {
+    String(
+      localized: "datePicker.daysSelected",
+      count: Double(days),
+      defaultValue: days == 1 ? "{count} day selected" : "{count} days selected",
+    )
+  }
+  public static func preset(_ preset: DateRangePreset) -> String {
+    switch preset {
+    case .today:
+      return String(localized: "datePicker.presets.today", defaultValue: "Today")
+    case .yesterday:
+      return String(localized: "datePicker.presets.yesterday", defaultValue: "Yesterday")
+    case .lastWeek:
+      return String(localized: "datePicker.presets.lastWeek", defaultValue: "Last week")
+    case .thisMonth:
+      return String(localized: "datePicker.presets.thisMonth", defaultValue: "This month")
+    case .lastMonth:
+      return String(localized: "datePicker.presets.lastMonth", defaultValue: "Last month")
+    case .thisYear:
+      return String(localized: "datePicker.presets.thisYear", defaultValue: "This year")
+    case .lastYear:
+      return String(localized: "datePicker.presets.lastYear", defaultValue: "Last year")
+    case .allTime:
+      return String(localized: "datePicker.presets.allTime", defaultValue: "All time")
+    }
+  }
+}
+
+/// `Oct 12, 2026`: a day on the trigger and in a chip.
+public func calendarShortDate(_ date: Date, locale: String = "") -> String {
+  date.formatted(.dateTime.month(.abbreviated).day().year(), locale: locale)
+}
+
+/// The trigger's words: the range, or the placeholder.
+public func dateRangeTriggerText(
+  _ range: DateRange?,
+  placeholder: String,
+  locale: String = "",
+) -> String {
+  guard let range = range else { return placeholder }
+  return "\(calendarShortDate(range.start, locale: locale)) - \(calendarShortDate(range.end, locale: locale))"
+}
+
+/// The popover's content: the presets, the months and the footer, over a pending range.
+struct DateRangePanel: View {
+  let committed: DateRange?
+  let minDate: Date?
+  let maxDate: Date?
+  let isUnavailable: (Date) -> Bool
+  let weekStart: CalendarWeekStart
+  let locale: String
+  let quickSelect: Bool
+  let onCancel: () -> Void
+  let onApply: (DateRange?) -> Void
+
+  @State private var pending: DateRange? = none
+  @State private var started: Bool = false
+  /// Bumped by a preset, so the months page to it.
+  @State private var turn: Int = 0
+
+  func current() -> DateRange? { started ? pending : committed }
+
+  func choose(_ range: DateRange?) {
+    started = true
+    pending = range
+  }
+
+  func chip(_ date: Date, _ name: String) -> View {
+    Text(calendarShortDate(date, locale: locale))
+    .font(.body)
+    .weight(.medium)
+    .foreground(.foreground)
+    .lines(1)
+    .padding(.vertical, .xsPlus)
+    .padding(.horizontal, .smPlus)
+    .border(.border, .thin)
+    .corner(.md)
+    .label("\(name), \(calendarAccessibleDate(date, locale: locale))")
+  }
+
+  func months(_ count: Int) -> View {
+    RangeCalendar(
+      selection: Binding(get: current(), set: { range in choose(range) }),
+      minDate: minDate,
+      maxDate: maxDate,
+      isUnavailable: isUnavailable,
+      weekStart: weekStart,
+      locale: locale,
+      initialMonth: current()?.start,
+      months: count,
+    )
+    .id("\(turn)-\(count)")
+  }
+
+  public var body: some View {
+    let range = current()
+    HStack(alignment: .top, spacing: .md) {
+      if quickSelect {
+        VStack(alignment: .leading, spacing: .xsPlus) {
+          for preset in DATE_RANGE_PRESETS {
+            let value = dateRangePreset(preset, now: Date.now)
+            Button(DatePickerText.preset(preset))
+            .style(calendarSameRange(range, value) ? .subtle : .plain)
+            .tint(.neutral)
+            .size(.sm)
+            .shape(.rounded)
+            .frame(width: .full)
+            .accessibilityState(selected: calendarSameRange(range, value))
+            .onPress {
+              choose(value)
+              turn += 1
+            }
+            .id(DatePickerText.preset(preset))
+          }
+        }
+        .frame(width: DATE_RANGE_PRESETS_WIDTH)
+        .padding(.top, .lg)
+        .padding(.leading, .lg)
+        .hidden()
+        .when(.lg) { v in v.hidden(false) }
+      }
+      VStack(alignment: .leading, spacing: .md) {
+        VStack(alignment: .leading, spacing: .none) { months(1) }.when(.lg) { v in v.hidden() }
+        VStack(alignment: .leading, spacing: .none) { months(2) }
+        .hidden()
+        .when(.lg) { v in v.hidden(false) }
+        HStack(alignment: .center, spacing: .md) {
+          if let range = range {
+            HStack(alignment: .center, spacing: .smPlus) {
+              HStack(alignment: .center, spacing: .xsPlus) {
+                chip(range.start, DatePickerText.startDate())
+                Text("-").font(.body).foreground(.muted)
+                chip(range.end, DatePickerText.endDate())
+              }
+              Text(DatePickerText.daysSelected(calendarRangeDays(range)))
+              .font(.body)
+              .weight(.medium)
+              .foreground(.muted)
+              .lines(1)
+              .padding(.all, .sm)
+              .background(.popover)
+              .corner(.md)
+              .hidden()
+              .when(.lg) { v in v.hidden(false) }
+            }
+          }
+          HStack(alignment: .center, spacing: .smPlus) {
+            Button(String.common(.cancel)).style(.subtle).tint(.neutral).onPress { onCancel() }
+            Button(DatePickerText.apply())
+            .style(.solid)
+            .tint(.accent)
+            .disabled(range == none)
+            .onPress { onApply(range) }
+          }
+        }
+        .justify(.between)
+        .wrap()
+        .padding(.horizontal, .lg)
+        .frame(width: .full)
+      }
+      .padding(.top, .sm)
+      .padding(.trailing, .sm)
+      .padding(.bottom, .md)
+    }
+  }
+}
+
+public struct DateRangePicker: View {
+  /// The range applied; none while there is none.
+  @Binding public var selection: DateRange?
+  public var minDate: Date? = none
+  public var maxDate: Date? = none
+  public var isUnavailable: (Date) -> Bool = { _ in false }
+  public var weekStart: CalendarWeekStart = .sunday
+  public var locale: String = ""
+  /// The trigger's words while there is no range ("Select date range" by default).
+  public var placeholder: String? = none
+  /// The control's name ("Date range" by default).
+  public var label: String? = none
+  /// The quick-select column, from the `lg` window.
+  public var quickSelect: Bool = true
+  public var disabled: Bool = false
+
+  @State private var open: Bool = false
+
+  public var body: some View {
+    let name = label ?? DatePickerText.rangeLabel()
+    let text = dateRangeTriggerText(
+      selection,
+      placeholder: placeholder ?? DatePickerText.rangePlaceholder(),
+      locale: locale,
+    )
+    Button(Icon(.calendarLine), Text(text).lines(1))
+    .style(.outline)
+    .tint(.neutral)
+    .size(.md)
+    .disabled(disabled)
+    .label("\(name), \(text)")
+    .accessibilityState(expanded: open)
+    .onPress { open = true }
+    .popover(
+      $open,
+      Popover(
+        DateRangePanel(
+          committed: selection,
+          minDate: minDate,
+          maxDate: maxDate,
+          isUnavailable: isUnavailable,
+          weekStart: weekStart,
+          locale: locale,
+          quickSelect: quickSelect,
+          onCancel: { open = false },
+          onApply: { range in
+            selection = range
+            open = false
+          },
+        ),
+      )
+        .label(name)
+        .side(.bottom, .end),
+    )
+  }
+}

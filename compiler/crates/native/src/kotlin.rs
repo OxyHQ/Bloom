@@ -17363,7 +17363,8 @@ fn merge_corners(layout: &mut Vec<String>) -> bool {
     if at.len() < 2 {
         return false;
     }
-    let mut corners = String::from("CornerRadii(0.dp)");
+    // Square where no `.corner` reaches yet. A Dp written out: an app's file imports no `dp` extension.
+    let mut corners = String::from("CornerRadii(androidx.compose.ui.unit.Dp(0f))");
     for &i in &at {
         let call = &layout[i];
         let args = top_level_args(&call[".bloomCorner(".len()..call.len() - 1]);
