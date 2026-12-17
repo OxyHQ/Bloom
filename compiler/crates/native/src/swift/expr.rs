@@ -6,6 +6,21 @@ use bloom_lang::ast::*;
 
 use super::{Emitter, Mode, kw, label, labelled, pad, renamed_member, renamed_type, value_rename};
 
+/// The options of BloomUI's `toast` and its members, in the order `Toast.swift` declares them: Swift reads labelled arguments in that
+/// order, and Bloom takes them in any (`toast.error(m, action:, onAction:, id:)`).
+const TOAST_OPTIONS: &[&str] = &[
+    "type",
+    "description",
+    "duration",
+    "id",
+    "dismissible",
+    "persistent",
+    "action",
+    "onAction",
+    "secondaryAction",
+    "onSecondaryAction",
+];
+
 /// Swift's precedence of a binary operator (higher binds tighter), and whether it groups
 /// to the right. Bloom's table differs: `??` is Bloom's loosest and binds tighter than a
 /// comparison in Swift, so a tree Bloom parsed is parenthesised by Swift's table.
@@ -1029,6 +1044,19 @@ impl Emitter<'_> {
             {
                 let args: Vec<Arg> =
                     order.iter().flatten().filter_map(|i| call.args.get(*i).cloned()).collect();
+                Some(Call { args, ..call.clone() })
+            }
+            // Bloom's `toast(m, …)` and `toast.error(m, …)`: its options in the order BloomUI's `toast` declares them (`Toast.swift`).
+            Some(bloom_lang::backend::CallRes::Toast | bloom_lang::backend::CallRes::ToastKind(_))
+                if call.args.iter().all(|a| !a.spread) =>
+            {
+                let mut args = call.args.clone();
+                args.sort_by_key(|a| match &a.label {
+                    None => 0,
+                    Some(label) => {
+                        1 + TOAST_OPTIONS.iter().position(|o| *o == label.name).unwrap_or(TOAST_OPTIONS.len())
+                    }
+                });
                 Some(Call { args, ..call.clone() })
             }
             // A struct's memberwise `init`: its fields' order, from the struct the checker resolved.

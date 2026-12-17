@@ -129,6 +129,62 @@ describe('a toast', () => {
     expect(cards()).toHaveLength(0);
   });
 
+  it('asks with two answers: the quieter first, the other filled in the accent; each runs and the toast goes', () => {
+    const calls: string[] = [];
+    // The old kit's `action` and `cancel` (Gemies' local models invitation): a question with a description, waiting for its answer.
+    $toast('Models on your own computer', {
+      id: 'local-models-invite',
+      description: 'If you run Ollama, LM Studio or similar, your Gemies can answer with it.',
+      persistent: true,
+      action: 'Look for them',
+      onAction: () => calls.push('granted'),
+      secondaryAction: 'Not now',
+      onSecondaryAction: () => calls.push('declined'),
+    });
+    const card = last();
+    const body = card.querySelector('.bl-toast-body')!;
+    // Under the description, inside the text's column.
+    const row = body.querySelector<HTMLElement>(':scope > .bl-toast-actions')!;
+    expect(row).not.toBeNull();
+    const [quiet, first] = [...row.querySelectorAll<HTMLButtonElement>('button')];
+    expect([quiet!.textContent, first!.textContent]).toEqual(['Not now', 'Look for them']);
+    expect(quiet!.className).toMatch(/\bbl-button-subtle\b/);
+    expect(quiet!.className).toMatch(/\bbl-tone-neutral\b/);
+    expect(first!.className).toMatch(/\bbl-button-solid\b/);
+    expect(first!.className).toMatch(/\bbl-tone-accent\b/);
+    expect(card.querySelector('.bl-toast-action')).toBeNull();
+    // It waits for its answer: no timer takes it away.
+    jest.advanceTimersByTime(60_000);
+    expect(cards()).toHaveLength(1);
+    quiet!.click();
+    expect(calls).toEqual(['declined']);
+    expect(cards()).toHaveLength(0);
+
+    $toast('Saved', {
+      action: 'Open',
+      secondaryAction: 'Dismiss',
+      onAction: () => calls.push('open'),
+    });
+    // With no description the answers are a row after the title.
+    const inline = last().querySelector<HTMLElement>(':scope > .bl-toast-actions')!;
+    expect([...inline.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      'Dismiss',
+      'Open',
+    ]);
+    inline.querySelectorAll<HTMLButtonElement>('button')[1]!.click();
+    expect(calls).toEqual(['declined', 'open']);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('stays while `persistent`, whatever its duration, until it is dismissed', () => {
+    $toast('Waiting', { persistent: true, duration: 500 });
+    $toast.loading('Working', { persistent: true });
+    jest.advanceTimersByTime(600_000);
+    expect(visible().map(title)).toEqual(['Waiting', 'Working']);
+    $toast.dismiss();
+    expect(cards()).toHaveLength(0);
+  });
+
   it('closes with Escape while focus is in the stack, unless it is not dismissible', () => {
     $toast('Escapable');
     document

@@ -12,6 +12,28 @@ import Testing
     #expect(BloomToasts.duration(of: BloomToast(type: "loading", title: "Uploading", duration: 500)) == 500)
   }
 
+  @Test func aPersistentToastStaysUntilDismissedWhateverItsDuration() {
+    #expect(BloomToasts.duration(of: BloomToast(type: nil, title: "Models", persistent: true)) == nil)
+    #expect(BloomToasts.duration(of: BloomToast(type: nil, title: "Models", duration: 500, persistent: true)) == nil)
+    #expect(BloomToasts.duration(of: BloomToast(type: nil, title: "Models", persistent: false)) == 3000)
+  }
+
+  @Test func aToastAsksWithTwoAnswers() {
+    let store = BloomToasts()
+    store.show(BloomToast(
+      type: nil, title: "Models on your own computer", description: "Your Gemies can answer with it.", id: "local-models-invite",
+      persistent: true, action: "Look for them", onAction: {}, secondaryAction: "Not now", onSecondaryAction: {}))
+    let entry = store.entries[0]
+    #expect(entry.action == "Look for them")
+    #expect(entry.secondaryAction == "Not now")
+    #expect(entry.onSecondaryAction != nil)
+    #expect(entry.durationMs == nil)
+    // The callable takes the same options, in the order it declares them.
+    toast("Saved", persistent: true, action: "Open", onAction: {}, secondaryAction: "Dismiss", onSecondaryAction: {})
+    toast.info("Saved", persistent: true, secondaryAction: "Dismiss")
+    toast.dismiss()
+  }
+
   @Test func aToastWithTheIdOfOneOnScreenReplacesIt() {
     let store = BloomToasts()
     let first = store.show(BloomToast(type: "info", title: "Saved to A", id: "watch-save"))
