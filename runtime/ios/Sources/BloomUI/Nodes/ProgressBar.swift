@@ -22,6 +22,7 @@ public struct ProgressBar: View {
   var scrub: (@MainActor (Double) -> Void)? = nil
   var shares: [Double]? = nil
   var shareTints: [BloomColor?] = []
+  var corner: Double? = nil
 
   public init(_ value: Double, _ total: Double = 1) {
     self.value = value
@@ -33,6 +34,9 @@ public struct ProgressBar: View {
   public func thickness(_ space: Tokens.Space) -> Self { var c = self; c.height = space.value; return c }
   public func thickness(_ points: Double) -> Self { var c = self; c.height = points; return c }
   public func decorative() -> Self { var c = self; c.silent = true; return c }
+  /// `.barCorner(.sm)`: the track's and the fill's corner, half the thickness (a capsule) unless it says (Android's and the DOM's).
+  public func barCorner(_ token: Tokens.Corner) -> Self { var c = self; c.corner = token.value; return c }
+  public func barCorner(_ points: Double) -> Self { var c = self; c.corner = points; return c }
   public func valueText(_ text: String) -> Self { var c = self; c.reading = text; return c }
   public func timer(_ milliseconds: Double) -> Self { var c = self; c.length = milliseconds; return c }
   public func paused(_ paused: Bool) -> Self { var c = self; c.held = paused; return c }
@@ -48,7 +52,9 @@ public struct ProgressBar: View {
 
   public var body: some View {
     if let scrub {
-      return AnyView(ScrubFill(value: value, total: total, tint: tint, track: track, height: height, scrub: scrub))
+      return AnyView(
+        ScrubFill(value: value, total: total, tint: tint, track: track, height: height, scrub: scrub)
+          .environment(\.bloomMeterCorner, corner))
     }
     let fraction = total > 0 ? min(max(value / total, 0), 1) : 0
     let bar = Group {
@@ -60,10 +66,11 @@ public struct ProgressBar: View {
         Fill(fraction: fraction, tint: tint, track: track, height: height)
       }
     }
+    let shaped = bar.environment(\.bloomMeterCorner, corner)
     if silent {
-      return AnyView(bar.accessibilityHidden(true))
+      return AnyView(shaped.accessibilityHidden(true))
     } else {
-      return AnyView(bar.accessibilityElement().accessibilityValue(reading ?? "\(Int((fraction * 100).rounded()))%"))
+      return AnyView(shaped.accessibilityElement().accessibilityValue(reading ?? "\(Int((fraction * 100).rounded()))%"))
     }
   }
 }
@@ -79,17 +86,18 @@ private struct ScrubFill: View {
   let scrub: @MainActor (Double) -> Void
   @State private var preview: Double? = nil
   @Environment(\.bloomPalette) private var palette
+  @Environment(\.bloomMeterCorner) private var barCorner
 
   var body: some View {
     let fraction = total > 0 ? min(max((preview ?? value) / total, 0), 1) : 0
     GeometryReader { box in
       let width = box.size.width
       ZStack(alignment: .leading) {
-        Capsule().fill(palette.color(track))
+        MeterShape(corner: barCorner).fill(palette.color(track))
           .overlay(alignment: .leading) {
-            Capsule().fill(palette.color(tint)).scaleEffect(x: fraction, y: 1, anchor: .leading)
+            MeterShape(corner: barCorner).fill(palette.color(tint)).scaleEffect(x: fraction, y: 1, anchor: .leading)
           }
-          .clipShape(Capsule())
+          .clipShape(MeterShape(corner: barCorner))
           .scaleEffect(x: 1, y: preview == nil ? 1 : 2.5, anchor: .bottom)
         if preview != nil {
           Circle().fill(palette.color(tint)).frame(width: 12, height: 12).offset(x: width * fraction - 6)
@@ -124,14 +132,15 @@ private struct Fill: View {
   let track: BloomColor
   let height: Double
   @Environment(\.bloomPalette) private var palette
+  @Environment(\.bloomMeterCorner) private var barCorner
 
   var body: some View {
-    Capsule().fill(palette.color(track))
+    MeterShape(corner: barCorner).fill(palette.color(track))
       .overlay(alignment: .leading) {
-        Capsule().fill(palette.color(tint)).scaleEffect(x: fraction, y: 1, anchor: .leading)
+        MeterShape(corner: barCorner).fill(palette.color(tint)).scaleEffect(x: fraction, y: 1, anchor: .leading)
       }
       .frame(height: height)
-      .clipShape(Capsule())
+      .clipShape(MeterShape(corner: barCorner))
   }
 }
 
@@ -156,9 +165,10 @@ private struct SegmentsFill: View {
   let track: BloomColor
   let height: Double
   @Environment(\.bloomPalette) private var palette
+  @Environment(\.bloomMeterCorner) private var barCorner
 
   var body: some View {
-    Capsule().fill(palette.color(track))
+    MeterShape(corner: barCorner).fill(palette.color(track))
       .overlay(alignment: .leading) {
         SharesLayout(shares: shares.filter { $0 > 0 }) {
           ForEach(Array(shares.enumerated()).filter { $0.element > 0 }, id: \.offset) { item in
@@ -167,7 +177,7 @@ private struct SegmentsFill: View {
         }
       }
       .frame(height: height)
-      .clipShape(Capsule())
+      .clipShape(MeterShape(corner: barCorner))
   }
 }
 
@@ -202,6 +212,7 @@ private struct TimedFill: View {
   let height: Double
   let done: (@MainActor () -> Void)?
   @Environment(\.bloomPalette) private var palette
+  @Environment(\.bloomMeterCorner) private var barCorner
   @State private var scale: Double = 0
   /// The milliseconds already played, and when the current run started.
   @State private var played: Double = 0
@@ -209,12 +220,12 @@ private struct TimedFill: View {
   @State private var run = 0
 
   var body: some View {
-    Capsule().fill(palette.color(track))
+    MeterShape(corner: barCorner).fill(palette.color(track))
       .overlay(alignment: .leading) {
-        Capsule().fill(palette.color(tint)).scaleEffect(x: scale, y: 1, anchor: .leading)
+        MeterShape(corner: barCorner).fill(palette.color(tint)).scaleEffect(x: scale, y: 1, anchor: .leading)
       }
       .frame(height: height)
-      .clipShape(Capsule())
+      .clipShape(MeterShape(corner: barCorner))
       .onAppear { sync() }
       .onChange(of: held) { _, _ in sync() }
       .onChange(of: length) { _, _ in sync() }
@@ -238,6 +249,32 @@ private struct TimedFill: View {
     withAnimation(.linear(duration: left / 1000)) { scale = 1 } completion: {
       if mine == run { done?() }
     }
+  }
+}
+/// The track's and the fill's shape: a capsule (half the thickness) unless `.barCorner` names a corner.
+struct MeterShape: Shape {
+  let corner: Double?
+
+  func path(in rect: CGRect) -> Path {
+    RoundedRectangle(cornerRadius: meterCornerRadius(corner, in: rect), style: .continuous).path(in: rect)
+  }
+}
+
+/// A meter's corner in `rect`: `corner` points, at most half the bar's thickness, which is also what none is (a capsule).
+func meterCornerRadius(_ corner: Double?, in rect: CGRect) -> CGFloat {
+  let half = min(rect.width, rect.height) / 2
+  return max(0, corner.map { min(CGFloat($0), half) } ?? half)
+}
+
+private struct BloomMeterCornerKey: EnvironmentKey {
+  static var defaultValue: Double? { nil }
+}
+
+extension EnvironmentValues {
+  /// A meter's `.barCorner`, which its track and fill read.
+  var bloomMeterCorner: Double? {
+    get { self[BloomMeterCornerKey.self] }
+    set { self[BloomMeterCornerKey.self] = newValue }
   }
 }
 #endif

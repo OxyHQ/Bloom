@@ -75,48 +75,17 @@ public struct SettingsSelect<Item, Value: Hashable>: View {
   @ViewBuilder private func choices(_ dismiss: @escaping () -> Void) -> some View {
     ForEach(items, id: value) { item in
       let key = item[keyPath: value]
-      SwiftUI.Button {
+      BloomSelectChoice(label: item[keyPath: label], chosen: key == selection, disabled: false) {
         if enabled && !disabledField { selection = key }
         dismiss()
-      } label: {
-        SwiftUI.HStack(spacing: 8) {
-          SwiftUI.Text(verbatim: item[keyPath: label])
-          SwiftUI.Spacer(minLength: 8)
-          if key == selection { Icon(.check).size(16).accessibilityHidden(true) }
-        }
-        .font(BloomTextStyle.step(.body, weight: 500).font)
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .frame(minHeight: 44).contentShape(Rectangle())
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel(item[keyPath: label])
-      .accessibilityAddTraits(key == selection ? .isSelected : [])
     }
   }
 
   var field: some View {
-    let metrics: (font: Tokens.Font, side: CGFloat, top: CGFloat, gap: CGFloat, icon: Double, height: CGFloat) = switch overrideSize ?? inheritedSize {
-    case .xs: (.caption1, 8, 5, 4, 14, 28)
-    case .sm: (.body2, 10, 6, 6, 16, 32)
-    case .md: (.body, 12, 7, 8, 18, 36)
-    case .lg, .xl: (.headline, 16, 10, 8, 20, 44)
+    BloomSelectField(size: overrideSize ?? inheritedSize, compact: compactField, active: enabled && !disabledField) {
+      SwiftUI.Text(verbatim: display)
     }
-    #if os(iOS)
-    let height: CGFloat = max(44, metrics.height)
-    #else
-    let height = metrics.height
-    #endif
-    let active = enabled && !disabledField
-    return SwiftUI.HStack(spacing: compactField ? 4 : metrics.gap) {
-      SwiftUI.Text(verbatim: display).font(BloomTextStyle.step(metrics.font, weight: 500).font)
-        .lineLimit(1).foregroundStyle(palette.color(active ? "text" : "textTertiary"))
-      Icon(.arrowDownS).size(metrics.icon).bloomForeground(.muted).accessibilityHidden(true)
-    }
-    .padding(.horizontal, metrics.side + 1).padding(.vertical, (compactField ? 5 : metrics.top) + 1)
-    .frame(minHeight: height)
-    .background(Capsule().fill(palette.color("backgroundSecondary")))
-    .overlay(Capsule().inset(by: 0.5).stroke(palette.color("borderLight"), lineWidth: 1))
-    .contentShape(Capsule())
   }
 
   public func compact(_ on: Bool = true) -> Self { var result = self; result.compactField = on; return result }
@@ -127,8 +96,69 @@ public struct SettingsSelect<Item, Value: Hashable>: View {
   public func width(_ width: Double) -> Self { self }
 }
 
+/// The select family's pill (`SettingsSelect`, `Picker`): the chosen words and a chevron on the secondary fill with a hairline, at the
+/// control's four heights (`xs` 28, `sm` 32, `md` 36, `lg` 44; 44 under a finger), `compact` (a settings row's) tighter.
+struct BloomSelectField<Label: View>: View {
+  let size: Tokens.ControlSize
+  let compact: Bool
+  let active: Bool
+  @ViewBuilder let label: Label
+  @Environment(\.bloomPalette) private var palette
+
+  var body: some View {
+    let metrics: (font: Tokens.Font, side: CGFloat, top: CGFloat, gap: CGFloat, icon: Double, height: CGFloat) = switch size {
+    case .xs: (.caption1, 8, 5, 4, 14, 28)
+    case .sm: (.body2, 10, 6, 6, 16, 32)
+    case .md: (.body, 12, 7, 8, 18, 36)
+    case .lg, .xl: (.headline, 16, 10, 8, 20, 44)
+    }
+    #if os(iOS)
+    let height: CGFloat = max(44, metrics.height)
+    #else
+    let height = metrics.height
+    #endif
+    return SwiftUI.HStack(spacing: compact ? 4 : metrics.gap) {
+      label.font(BloomTextStyle.step(metrics.font, weight: 500).font)
+        .lineLimit(1).foregroundStyle(palette.color(active ? "text" : "textTertiary"))
+      Icon(.arrowDownS).size(metrics.icon).bloomForeground(.muted).accessibilityHidden(true)
+    }
+    .padding(.horizontal, metrics.side + 1).padding(.vertical, (compact ? 5 : metrics.top) + 1)
+    .frame(minHeight: height)
+    .background(Capsule().fill(palette.color("backgroundSecondary")))
+    .overlay(Capsule().inset(by: 0.5).stroke(palette.color("borderLight"), lineWidth: 1))
+    .contentShape(Capsule())
+  }
+}
+
+/// One choice of the select family's list: its words, a check when it is the chosen one, faded and pressing nothing when off.
+struct BloomSelectChoice: View {
+  let label: String
+  let chosen: Bool
+  let disabled: Bool
+  let action: () -> Void
+
+  var body: some View {
+    SwiftUI.Button(action: action) {
+      SwiftUI.HStack(spacing: 8) {
+        SwiftUI.Text(verbatim: label)
+        SwiftUI.Spacer(minLength: 8)
+        if chosen { Icon(.check).size(16).accessibilityHidden(true) }
+      }
+      .font(BloomTextStyle.step(.body, weight: 500).font)
+      .padding(.horizontal, 12).padding(.vertical, 6)
+      .frame(minHeight: 44).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(disabled)
+    .opacity(disabled ? 0.4 : 1)
+    .accessibilityLabel(label)
+    .accessibilityAddTraits(chosen ? .isSelected : [])
+  }
+}
+
 #if os(iOS)
-private struct SettingsChoicesSheet<Choices: View>: View {
+/// The select family's list on a phone: the detached Bloom sheet, its title (when there is one) over the choices.
+struct SettingsChoicesSheet<Choices: View>: View {
   let title: String
   let close: () -> Void
   @ViewBuilder let choices: (@escaping () -> Void) -> Choices
@@ -151,8 +181,10 @@ private struct SettingsChoicesSheet<Choices: View>: View {
 
   private var content: some View {
     SwiftUI.VStack(alignment: .leading, spacing: 2) {
-      SwiftUI.Text(verbatim: title).font(BloomTextStyle.step(.headline, weight: 600).font)
-        .padding(.horizontal, 12).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+      if !title.isEmpty {
+        SwiftUI.Text(verbatim: title).font(BloomTextStyle.step(.headline, weight: 600).font)
+          .padding(.horizontal, 12).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+      }
       choices { visible = false }
     }
   }

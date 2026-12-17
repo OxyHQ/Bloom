@@ -125,6 +125,7 @@ public struct Option<Value: Equatable>: View {
   private var identifier: String?
   @Environment(\.bloomSegmentedScope) private var scope
   @Environment(\.bloomRadioScope) private var radio
+  @Environment(\.bloomPickerScope) private var picker
 
   public init(_ value: Value, _ label: String) {
     self.value = value
@@ -132,7 +133,9 @@ public struct Option<Value: Equatable>: View {
   }
 
   public var body: some View {
-    if let radio {
+    if let picker {
+      inPicker(picker)
+    } else if let radio {
       BloomRadioRow(
         scope: radio,
         chosen: radio.isChosen(value),
@@ -144,6 +147,19 @@ public struct Option<Value: Equatable>: View {
       )
     } else {
       segment
+    }
+  }
+
+  /// Inside a `Picker`: its label in the pill while it is the chosen one (nothing otherwise), its row in the list.
+  @ViewBuilder private func inPicker(_ picker: BloomPickerScope) -> some View {
+    let chosen = picker.isChosen(value)
+    switch picker.place {
+    case .pill:
+      if chosen { SwiftUI.Text(verbatim: label).preference(key: BloomPickerChosenKey.self, value: true) }
+    case .list:
+      BloomSelectChoice(label: label, chosen: chosen, disabled: isDisabled || picker.disabled) { [value] in picker.choose(value) }
+        .accessibilityHint(detail ?? "")
+        .accessibilityIdentifier(identifier ?? "")
     }
   }
 
