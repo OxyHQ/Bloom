@@ -11449,7 +11449,10 @@ impl<'a> Emitter<'a> {
                     for field in fields {
                         match field {
                             RecordEntry::Field { key, value }
-                                if matches!(key.name.as_str(), "entrance" | "paused" | "intensity" | "input" | "output") =>
+                                if matches!(
+                                    key.name.as_str(),
+                                    "entrance" | "paused" | "intensity" | "input" | "output"
+                                ) =>
                             {
                                 args.push(format!("{} = {}", key.name, self.expr(value)));
                             }
