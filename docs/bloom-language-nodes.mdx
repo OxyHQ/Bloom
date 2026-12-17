@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (423), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (418), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 Every node is part of the language: a `.bloom` file writes it with no import, and each backend draws it with its own runtime (the DOM's, Compose's, SwiftUI's). BloomUI's components (`AppShell`, `Conversation`, `MediaCard`…) are not nodes: they are `.bloom` modules an app imports by name.
 
@@ -335,11 +335,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [staySearchStep](#staysearchstep) | `StaySearchStep` |
 | [destinationSuggestions](#destinationsuggestions) | `DestinationSuggestions` |
 | [guestPicker](#guestpicker) | `GuestPicker` |
-| [tenancyTimeline](#tenancytimeline) | `TenancyTimeline` |
-| [leaseSummaryCard](#leasesummarycard) | `LeaseSummaryCard` |
-| [rentPaymentList](#rentpaymentlist) | `RentPaymentList` |
-| [maintenanceRequestCard](#maintenancerequestcard) | `MaintenanceRequestCard` |
-| [documentList](#documentlist) | `DocumentList` |
 | [evictionReportCard](#evictionreportcard) | `EvictionReportCard` |
 | [evictionTimeline](#evictiontimeline) | `EvictionTimeline` |
 | [placeReviewSummary](#placereviewsummary) | `PlaceReviewSummary` |
@@ -5157,70 +5152,6 @@ Token sets:
 Modifiers:
 
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: GuestPickerSize)`: The steppers' size: `md` (default) or `sm` (a popover).
-
-And every universal modifier.
-
-### `tenancyTimeline`
-
-- `TenancyTimeline(events: readonly TenancyTimelineEvent[], options: TenancyTimelineOptions = {})`: Bloom `TenancyTimeline` of `events`, in order.
-
-Token sets:
-
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'tenancyTimeline'>)`: `comfortable` or `compact` rows.
-
-And every universal modifier.
-
-### `leaseSummaryCard`
-
-- `LeaseSummaryCard(options: LeaseSummaryCardOptions)`: Bloom `LeaseSummaryCard` of the lease its options describe; `actions` is a language child.
-
-Token sets:
-
-- `.style()`: [tenancyLayout](bloom-language-tokens.mdx#tenancylayout), `'auto'`, `'wide'`, `'narrow'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: TenancyLayout)`: `auto` (default: from its width), `wide` or `narrow`.
-
-And every universal modifier.
-
-### `rentPaymentList`
-
-- `RentPaymentList(payments: readonly RentPayment[], options: RentPaymentListOptions = {})`: Bloom `RentPaymentList` of `payments`, newest first as given.
-
-Token sets:
-
-- `.tint()`: [rentOutstandingTone](bloom-language-tokens.mdx#rentoutstandingtone), `'default'`, `'error'`
-- `.style()`: [tenancyLayout](bloom-language-tokens.mdx#tenancylayout), `'auto'`, `'wide'`, `'narrow'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: TenancyLayout)`
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: RentOutstandingTone)`: The outstanding amount's tone: `default`, or `error` when it is late.
-
-And every universal modifier.
-
-### `maintenanceRequestCard`
-
-- `MaintenanceRequestCard(options: MaintenanceRequestCardOptions)`: Bloom `MaintenanceRequestCard` of the request its options describe; `actions` is a language child.
-
-Takes the universal modifiers.
-
-### `documentList`
-
-- `DocumentList(documents: readonly TenancyDocument[], options: DocumentListOptions = {})`: Bloom `DocumentList` of `documents`.
-
-Token sets:
-
-- `.style()`: [tenancyLayout](bloom-language-tokens.mdx#tenancylayout), `'auto'`, `'wide'`, `'narrow'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: TenancyLayout)`
 
 And every universal modifier.
 

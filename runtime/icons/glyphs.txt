@@ -147,6 +147,7 @@ fileGif              material:gif_box
 fileImage            material:image
 fileList2            material:list_alt
 fileList3            material:article
+filePdf              material:picture_as_pdf
 fileText             oxy-meta:documentpano,material:description
 film                 material:movie
 filter               material:filter_alt
@@ -165,6 +166,7 @@ fontSize             material:format_size
 footprint            material:footprint
 forbid               oxy-meta:blockpano,material:block
 formatClear          material:format_clear
+fridge               material:kitchen
 fullscreen           material:fullscreen
 functions            material:functions
 gallery              material:photo_library
@@ -344,6 +346,7 @@ table                material:table
 tablet               material:tablet
 team                 oxy-meta:userspano
 telegram             remix:telegram brand=#26A5E4
+tempHot              material:thermostat
 terminalBox          material:terminal
 text                 material:title
 thumbDown            material:thumb_down

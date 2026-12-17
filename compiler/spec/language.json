@@ -1224,8 +1224,6 @@
     "featureFilterStyle": ["chips", "checkboxes"],
     "filterTriggerSize": ["sm", "md", "lg"],
     "guestPickerSize": ["sm", "md"],
-    "tenancyLayout": ["auto", "wide", "narrow"],
-    "rentOutstandingTone": ["default", "error"],
     "callMode": ["voice", "video"],
     "callControlSize": ["sm", "md", "lg"],
     "groupCallLayout": ["grid", "spotlight"],
@@ -5356,28 +5354,6 @@
       "modifiers": ["size"],
       "size": "guestPickerSize"
     },
-    "tenancyTimeline": {
-      "constructors": ["TenancyTimeline"],
-      "modifiers": ["density"],
-      "densities": ["comfortable", "compact"]
-    },
-    "leaseSummaryCard": {
-      "constructors": ["LeaseSummaryCard"],
-      "modifiers": ["style"],
-      "style": "tenancyLayout"
-    },
-    "rentPaymentList": {
-      "constructors": ["RentPaymentList"],
-      "modifiers": ["style", "tint"],
-      "style": "tenancyLayout",
-      "tint": "rentOutstandingTone"
-    },
-    "maintenanceRequestCard": { "constructors": ["MaintenanceRequestCard"], "modifiers": [] },
-    "documentList": {
-      "constructors": ["DocumentList"],
-      "modifiers": ["style"],
-      "style": "tenancyLayout"
-    },
     "evictionReportCard": { "constructors": ["EvictionReportCard"], "modifiers": ["lines"] },
     "evictionTimeline": { "constructors": ["EvictionTimeline"], "modifiers": [] },
     "placeReviewSummary": { "constructors": ["PlaceReviewSummary"], "modifiers": [] },
@@ -6136,11 +6112,6 @@
     "StaySearchStep": ["string", "view", "value"],
     "DestinationSuggestions": ["value", "value"],
     "GuestPicker": ["binding", "value?"],
-    "TenancyTimeline": ["value", "value?"],
-    "LeaseSummaryCard": ["value"],
-    "RentPaymentList": ["value", "value?"],
-    "MaintenanceRequestCard": ["value"],
-    "DocumentList": ["value", "value?"],
     "EvictionReportCard": ["value"],
     "EvictionTimeline": ["value", "value?"],
     "PlaceReviewSummary": ["value", "value?"],

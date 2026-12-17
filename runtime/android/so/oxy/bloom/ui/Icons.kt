@@ -818,6 +818,12 @@ object Icons {
   val fileList3Fill = IconData(listOf("M5 21q-.825 0-1.4125-.5875T3 19v-14q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5Zm2-4h7v-2H7v2Zm0-4h10v-2H7v2Zm0-4h10v-2H7v2Z"), 24f, 24f, null)
   /** `.fileList3Line`: GlyphArticle. */
   val fileList3Line = fileList3
+  /** `.filePdf`: GlyphPictureAsPdf. */
+  val filePdf = IconData(listOf("M9 12.5h1v-2h1q.425 0 .7125-.2875T12 9.5v-1q0-.425-.2875-.7125T11 7.5h-2v5Zm1-3v-1h1v1h-1Zm3 3h2q.425 0 .7125-.2875T16 11.5v-3q0-.425-.2875-.7125T15 7.5h-2v5Zm1-1v-3h1v3h-1Zm3 1h1v-2h1v-1h-1v-1h1v-1h-2v5ZM8 18q-.825 0-1.4125-.5875T6 16v-12q0-.825.5875-1.4125T8 2h12q.825 0 1.4125.5875T22 4v12q0 .825-.5875 1.4125T20 18H8Zm0-2h12v-12H8v12ZM4 22q-.825 0-1.4125-.5875T2 20v-14h2v14h14v2H4Zm4-18v12v-12Z"), 24f, 24f, null)
+  /** `.filePdfFill`: GlyphPictureAsPdfFill. */
+  val filePdfFill = IconData(listOf("M9 12.5h1v-2h1q.425 0 .7125-.2875T12 9.5v-1q0-.425-.2875-.7125T11 7.5h-2v5Zm1-3v-1h1v1h-1Zm3 3h2q.425 0 .7125-.2875T16 11.5v-3q0-.425-.2875-.7125T15 7.5h-2v5Zm1-1v-3h1v3h-1Zm3 1h1v-2h1v-1h-1v-1h1v-1h-2v5ZM8 18q-.825 0-1.4125-.5875T6 16v-12q0-.825.5875-1.4125T8 2h12q.825 0 1.4125.5875T22 4v12q0 .825-.5875 1.4125T20 18H8ZM4 22q-.825 0-1.4125-.5875T2 20v-14h2v14h14v2H4Z"), 24f, 24f, null)
+  /** `.filePdfLine`: GlyphPictureAsPdf. */
+  val filePdfLine = filePdf
   /** `.fileText`: GlyphMetaDocumentpano. */
   val fileText = draft
   /** `.fileTextFill`: GlyphDescriptionFill. */
@@ -926,6 +932,12 @@ object Icons {
   val formatClearFill = IconData(listOf("M13.2 10.35l-2.325-2.325l-3.025-3.025h12.15v3H14.2l-1 2.35ZM19.8 22.6L11.5 14.3l-2 4.7H6.225l2.975-7L1.4 4.2l1.4-1.4l18.4 18.4l-1.4 1.4Z"), 24f, 24f, null)
   /** `.formatClearLine`: GlyphFormatClear. */
   val formatClearLine = formatClear
+  /** `.fridge`: GlyphKitchen. */
+  val fridge = IconData(listOf("M8 8v-3h2v3h-2Zm0 9v-5h2v5h-2ZM6 22q-.825 0-1.4125-.5875T4 20v-16q0-.825.5875-1.4125T6 2h12q.825 0 1.4125.5875T20 4v16q0 .825-.5875 1.4125T18 22H6Zm0-2h12v-9H6v9Zm0-11h12v-5H6v5Z"), 24f, 24f, null)
+  /** `.fridgeFill`: GlyphKitchenFill. */
+  val fridgeFill = IconData(listOf("M8 8h2v-3h-2v3Zm0 9h2v-5h-2v5ZM6 22q-.825 0-1.4125-.5875T4 20v-9h16v9q0 .825-.5875 1.4125T18 22H6Zm-2-13v-5q0-.825.5875-1.4125T6 2h12q.825 0 1.4125.5875T20 4v5H4Z"), 24f, 24f, null)
+  /** `.fridgeLine`: GlyphKitchen. */
+  val fridgeLine = fridge
   /** `.fullscreen`: GlyphFullscreen. */
   val fullscreen = IconData(listOf("M3 21v-5h2v3h3v2H3Zm13 0v-2h3v-3h2v5H16ZM3 8v-5h5v2H5v3h-2Zm16 0v-3H16v-2h5v5h-2Z"), 24f, 24f, null)
   /** `.fullscreenFill`: GlyphFullscreenFill. */
@@ -1988,6 +2000,12 @@ object Icons {
   val telegramFill = IconData(listOf("M22 12c0 5.52-4.48 10-10 10s-10-4.48-10-10s4.48-10 10-10s10 4.48 10 10zM12.36 9.38c-.97.41-2.92 1.24-5.83 2.51c-.48.19-.72.38-.75.56c-.04.3.35.42.86.58c.08.03.15.05.22.07c.51.17 1.2.36 1.56.37c.32.01.68-.12 1.08-.4c2.73-1.84 4.13-2.77 4.22-2.79c.06-.01.15-.03.21.02c.06.06.05.15.04.18c-.03.16-1.53 1.55-2.3 2.27c-.23.22-.46.44-.69.65c-.47.46-.83.8.02 1.36c.86.57 1.73 1.14 2.57 1.74c.42.29.79.56 1.25.52c.27-.03.54-.28.68-1.03c.33-1.77.98-5.61 1.14-7.19c.01-.14-.01-.32-.02-.39c-.01-.08-.04-.19-.14-.27c-.12-.1-.31-.12-.39-.12c-.38.01-.95.21-3.73 1.36z"), 24f, 24f, null)
   /** `.telegramLine`: GlyphRemixTelegram. */
   val telegramLine = telegram
+  /** `.tempHot`: GlyphThermostat. */
+  val tempHot = IconData(listOf("M13 11v-2h5v2H13Zm0-4v-2h8v2H13ZM8 21q-2.075 0-3.5375-1.4625T3 16q0-1.2.525-2.2375t1.475-1.7625v-6q0-1.25.875-2.125t2.125-.875q1.25 0 2.125.875t.875 2.125v6q.95.725 1.475 1.7625t.525 2.2375q0 2.075-1.4625 3.5375T8 21ZM5 16h6q0-.725-.3125-1.35T9.8 13.6l-.8-.6v-7q0-.425-.2875-.7125T8 5q-.425 0-.7125.2875T7 6v7l-.8.6q-.575.425-.8875 1.05T5 16Z"), 24f, 24f, null)
+  /** `.tempHotFill`: GlyphThermostatFill. */
+  val tempHotFill = IconData(listOf("M13 11v-2h5v2H13Zm0-4v-2h8v2H13ZM8 21q-2.075 0-3.5375-1.4625T3 16q0-1.2.525-2.2375t1.475-1.7625v-6q0-1.25.875-2.125t2.125-.875q1.25 0 2.125.875t.875 2.125v6q.95.725 1.475 1.7625t.525 2.2375q0 2.075-1.4625 3.5375T8 21ZM5 16h6q0-.725-.3125-1.35T9.8 13.6l-.8-.6v-7q0-.425-.2875-.7125T8 5q-.425 0-.7125.2875T7 6v7l-.8.6q-.575.425-.8875 1.05T5 16Z"), 24f, 24f, null)
+  /** `.tempHotLine`: GlyphThermostat. */
+  val tempHotLine = tempHot
   /** `.terminalBox`: GlyphTerminal. */
   val terminalBox = IconData(listOf("M4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4Zm0-2h16v-10H4v10Zm3.5-1l-1.4-1.4l2.575-2.6l-2.6-2.6l1.425-1.4l4 4l-4 4Zm4.5 0v-2h6v2H12Z"), 24f, 24f, null)
   /** `.terminalBoxFill`: GlyphTerminalFill. */
@@ -2388,6 +2406,7 @@ object Icons {
     icon === unpin -> unpinFill
     icon === key2 -> key2Fill
     icon === keyboard -> keyboardFill
+    icon === fridge -> fridgeFill
     icon === landscape -> landscapeFill
     icon === sun -> sunFill
     icon === lightbulb -> lightbulbFill
@@ -2476,6 +2495,7 @@ object Icons {
     icon === userSearch -> userSearchFill
     icon === phoneLock -> phoneLockFill
     icon === gallery -> galleryFill
+    icon === filePdf -> filePdfFill
     icon === pictureInPicture -> pictureInPictureFill
     icon === mapPin2 -> mapPin2Fill
     icon === pictureInPictureExit -> pictureInPictureExitFill
@@ -2554,6 +2574,7 @@ object Icons {
     icon === tablet -> tabletFill
     icon === hashtag -> hashtagFill
     icon === terminalBox -> terminalBoxFill
+    icon === tempHot -> tempHotFill
     icon === thumbDown -> thumbDownFill
     icon === thumbUp -> thumbUpFill
     icon === timer -> timerFill
@@ -2858,6 +2879,8 @@ object Icons {
     "fileList2Line" -> fileList2Line to fileList2Fill
     "fileList3" -> fileList3 to fileList3Fill
     "fileList3Line" -> fileList3Line to fileList3Fill
+    "filePdf" -> filePdf to filePdfFill
+    "filePdfLine" -> filePdfLine to filePdfFill
     "fileText" -> fileText to fileTextFill
     "fileTextLine" -> fileTextLine to draftFill
     "film" -> film to filmFill
@@ -2894,6 +2917,8 @@ object Icons {
     "forbidLine" -> forbidLine to forbidFill
     "formatClear" -> formatClear to formatClearFill
     "formatClearLine" -> formatClearLine to formatClearFill
+    "fridge" -> fridge to fridgeFill
+    "fridgeLine" -> fridgeLine to fridgeFill
     "fullscreen" -> fullscreen to fullscreenFill
     "fullscreenLine" -> fullscreenLine to fullscreenFill
     "functions" -> functions to functionsFill
@@ -3246,6 +3271,8 @@ object Icons {
     "teamLine" -> teamLine to groupFill
     "telegram" -> telegram to telegramFill
     "telegramLine" -> telegramLine to telegramFill
+    "tempHot" -> tempHot to tempHotFill
+    "tempHotLine" -> tempHotLine to tempHotFill
     "terminalBox" -> terminalBox to terminalBoxFill
     "terminalBoxLine" -> terminalBoxLine to terminalBoxFill
     "text" -> text to textFill

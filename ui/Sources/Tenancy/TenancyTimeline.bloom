@@ -1,0 +1,168 @@
+// TenancyTimeline: a tenancy's history, oldest first, as a vertical list of events.
+//
+//     TenancyTimeline(events: [
+//       TenancyTimelineEvent(title: "Lease signed", date: "2 Sep 2025", actor: "Marta, landlord", tone: .success),
+//       TenancyTimelineEvent(title: "First rent due", date: "1 Oct 2025", state: .upcoming),
+//     ])
+//
+//   marker     comfortable: a 12 dot in a 24 column, or a 24 disc with a 14 glyph when the event has one; compact: an 8 dot in a 16
+//              column. `complete` is filled with the tone; `current` is filled, 6 larger, with a 3 halo in the tone's soft colour;
+//              `upcoming` is hollow (a 1.5 ring of the border colour on the surface) and its text is muted
+//   connector  a 2 wide line of the border colour with a 1 corner, from 4 under the marker to the next event, at least 8 long
+//   text       the title (body medium, compact body 2 medium; semibold while `current`), the date and actor joined by " · " (body 2,
+//              compact caption 1, muted), the description (body 2, 2 under)
+//   rhythm     20 between events (compact 12), 12 between the marker and the text; the marker centred on the title's first line
+//
+// A list of list items. Each marker is an image named by its state ("Done", "In progress", "Not yet"), so a screen reader hears the
+// state before the title it belongs to.
+
+/// The connector's width and its least length.
+let CONNECTOR_WIDTH: Double = 2.0
+let CONNECTOR_MIN: Double = 8.0
+
+/// The geometry of one density.
+struct TimelineGeometry {
+  let column: Double
+  let dot: Double
+  /// The title's first line, which the marker is centred on.
+  let line: Double
+  /// Between one event's text and the next.
+  let gap: Double
+  let compact: Bool
+}
+
+func timelineGeometry(_ density: TenancyTimelineDensity) -> TimelineGeometry {
+  switch density {
+  case .comfortable:
+    return TimelineGeometry(column: 24.0, dot: 12.0, line: 20.0, gap: 20.0, compact: false)
+  case .compact:
+    return TimelineGeometry(column: 16.0, dot: 8.0, line: 18.0, gap: 12.0, compact: true)
+  }
+}
+
+/// A marker's diameter: the column with a glyph, the dot 6 larger while current, else the dot.
+public func timelineMarkerSize(
+  _ density: TenancyTimelineDensity,
+  state: TenancyTimelineState,
+  hasIcon: Bool,
+) -> Double {
+  let g = timelineGeometry(density)
+  if hasIcon && density == .comfortable { return g.column }
+  return state == .current ? g.dot + 6.0 : g.dot
+}
+
+/// A tenancy's history.
+public struct TenancyTimeline: View {
+  public let events: [TenancyTimelineEvent]
+  public var density: TenancyTimelineDensity = .comfortable
+  /// Names the list.
+  public var label: String? = none
+  /// The markers' names in place of Bloom's ("In progress", "Not yet"), by state.
+  public var currentLabel: String? = none
+  public var upcomingLabel: String? = none
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      for (index, event) in events.enumerated() {
+        TimelineRow(
+          event: event,
+          density: density,
+          last: index == events.count - 1,
+          stateName: stateName(event.state),
+        )
+        .id(event.id ?? "\(index)")
+      }
+    }
+    .role(.list)
+    .label(label ?? "")
+    .frame(width: .full)
+  }
+
+  func stateName(_ state: TenancyTimelineState) -> String {
+    switch state {
+    case .complete:
+      return timelineStateWord(.complete)
+    case .current:
+      return currentLabel ?? timelineStateWord(.current)
+    case .upcoming:
+      return upcomingLabel ?? timelineStateWord(.upcoming)
+    }
+  }
+}
+
+/// One event: the marker and its connector in the column, the text beside them.
+struct TimelineRow: View {
+  let event: TenancyTimelineEvent
+  let density: TenancyTimelineDensity
+  let last: Bool
+  let stateName: String
+
+  var body: some View {
+    let g = timelineGeometry(density)
+    let hasIcon = event.icon != none && density == .comfortable
+    let size = timelineMarkerSize(density, state: event.state, hasIcon: hasIcon)
+    let box = max(g.line, size)
+    let upcoming = event.state == .upcoming
+    let meta = tenancyJoin([event.date, event.actor], " · ")
+    HStack(alignment: .stretch, spacing: .md) {
+      VStack(alignment: .center, spacing: .xs) {
+        HStack(alignment: .center, spacing: .none) { marker(size: size, hasIcon: hasIcon) }
+        .justify(.center)
+        .frame(height: box)
+        if !last {
+          VStack(spacing: .none) {}
+          .frame(width: CONNECTOR_WIDTH, minHeight: CONNECTOR_MIN)
+          .grow()
+          .background(.border)
+          .corner(.full)
+        }
+      }
+      .frame(width: g.column)
+      .shrink(.never)
+      VStack(alignment: .leading, spacing: "2xs") {
+        title(upcoming: upcoming, compact: g.compact)
+        if !meta.isEmpty { Text(meta).font(g.compact ? "caption-1" : "body-2").foreground(.muted) }
+        if let description = event.description {
+          Text(description)
+          .font("body-2")
+          .foreground(upcoming ? .muted : .foreground)
+          .padding(.top, "2xs")
+        }
+      }
+      .padding(.top, (box - g.line) / 2.0)
+      .padding(.bottom, last ? 0.0 : g.gap)
+      .grow()
+      .shrink(.normal)
+    }
+    .frame(width: .full)
+  }
+
+  func title(upcoming: Bool, compact: Bool) -> View {
+    Text(event.title)
+    .font(compact ? "body-2" : .body)
+    .weight(event.state == .current ? .semibold : .medium)
+    .foreground(upcoming ? .muted : .foreground)
+  }
+
+  func marker(size: Double, hasIcon: Bool) -> View {
+    let upcoming = event.state == .upcoming
+    let halo = event.state == .current && !hasIcon
+    var disc = HStack(alignment: .center, spacing: .none) {
+      if hasIcon, let glyph = event.icon {
+        Icon(glyph).size("14").foreground(upcoming ? .muted : tenancyToneInk(event.tone))
+      }
+    }
+      .justify(.center)
+      .frame(width: size, height: size)
+      .background(upcoming ? .surfaceFill : tenancyToneFill(event.tone))
+      .corner(.full)
+      .role(.image)
+      .label(stateName)
+    if upcoming {
+      disc = disc.border(.border, "1.5")
+    } else if halo {
+      disc = disc.border(tenancyToneTint(event.tone), "3")
+    }
+    return disc
+  }
+}

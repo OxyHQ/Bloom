@@ -2937,15 +2937,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `rentOutstandingTone`: 2 token(s).
-  public enum RentOutstandingTone: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case `default` = "default"
-    case error = "error"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .`default` }
-  }
-
   /// `resizeHandleStyle`: 2 token(s).
   public enum ResizeHandleStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case grip = "grip"
@@ -3659,16 +3650,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .bottomToolbar }
-  }
-
-  /// `tenancyLayout`: 3 token(s).
-  public enum TenancyLayout: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case auto = "auto"
-    case wide = "wide"
-    case narrow = "narrow"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .auto }
   }
 
   /// `textAlign`: 6 token(s).
