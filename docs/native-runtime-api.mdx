@@ -514,14 +514,19 @@ fully native host (ADR 0004) gives Kotlin a screen of its own:
   target they are reported as not covered (the marker `ADR 0004` in `crates/native/src/kotlin.rs`),
   and they become a native title, header and toolbar there. `crates/native/tests/emit.rs` holds
   both cases.
-- **`ErrorBoundary` does not catch.** Compose has no error boundary: an exception thrown while
-  composing is not recoverable from a parent composable. The runtime's `ErrorBoundary` draws its
-  content, and a new `resetKey` draws it anew; `onError` and `fallback` are kept for the API and
-  never run. Proposal for the native host: each boundary hosts its content in a child composition
-  of its own (an `AbstractComposeView` child with its own `Recomposer`, whose effect context holds
-  a `CoroutineExceptionHandler`); a failure disposes that child, reports `onError`, and the parent
-  draws `fallback`, whose `retry()` creates a new child. A crash in a measure or draw pass would
-  still need the host's handler.
+- **`ErrorBoundary` catches its content's effects, not its composition.** The runtime's
+  `ErrorBoundary` (`Controls.kt`) draws its content in a column and gives it `LocalBoundaryFailure`:
+  a throw of an `.onAppear`, an `effect { }` (the runtime's `BloomEffect`) or an `.onChange` inside
+  goes there, as the DOM's boundary takes an effect's, and the boundary draws its fallback in the
+  content's place (`.fallback { context in … }`, or a centred title, message and retry button that
+  `.title`, `.message` and `.retryLabel` word), then tells `.onError` once. `context.retry()` draws
+  the content anew under a new key (its state and effects thrown away) and counts in
+  `context.retryCount`; a new `.resetKey` draws the boundary anew. A `.task`'s throw is the task's
+  (logged), on the DOM as here. Compose cannot catch a throw while it composes (a `try` around a
+  composable call does not compile, and the recomposer gives up on the composition), so such a
+  throw still ends the app, as a SwiftUI view's would. On iOS a view cannot fail while it draws
+  (Swift's errors are values), so the SwiftUI `ErrorBoundary` draws its content and takes the
+  modifiers, and its fallback is never needed.
 
 
 ### Building an Apple island

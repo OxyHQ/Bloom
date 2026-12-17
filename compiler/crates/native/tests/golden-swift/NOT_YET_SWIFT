@@ -9,7 +9,7 @@ record_spread_override  # a record spread with an override
 keyed_match        # `Partial<T>`
 collections        # JS `Map<K, V>`
 # BloomUI nodes not on SwiftUI yet.
-inline_view        # ErrorBoundary
+inline_view        # ErrorBoundary is SwiftUI's now; not yet type-checked on a Mac
 mixed_runs         # RawText
 optional_binding   # MenuContent
 # Emitter gaps.

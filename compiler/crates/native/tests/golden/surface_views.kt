@@ -37,9 +37,9 @@ fun Composer(isOn: Binding<Boolean>, modifier: Modifier = Modifier) {
     draft = ""
     isOn.set(false)
   }
-  LaunchedEffect(Unit) { bloomCatching {
+  BloomEffect(Unit) {
     sent = 0L
-  } }
+  }
   VStack(modifier = modifier) {
     Text("${title}: ${sent}")
     TextField(Binding({ draft }, { draft = it }), "Write")

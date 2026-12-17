@@ -59,9 +59,9 @@ class Counter {
 @Composable @androidx.compose.ui.UiComposable
 fun FeedScreen(modifier: Modifier = Modifier) {
   var model by remember { mutableStateOf(FeedModel(source = "home")) }
-  LaunchedEffect(Unit) { bloomCatching {
+  BloomEffect(Unit) {
     model.load()
-  } }
+  }
   VStack(modifier = modifier) {
     if (model.isLoading) {
       Text("Loading")
