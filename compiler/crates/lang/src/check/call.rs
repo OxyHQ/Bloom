@@ -3057,6 +3057,29 @@ impl Checker<'_> {
                     self.expr(&arg.value, Some(&ty));
                 }
                 None => {
+                    // A label the case does not declare (Orbit's `.ok(out: out)` of `case ok(fields: …)`): the value was
+                    // stored under that label on the web and dropped by kotlinc's named argument, never the case's own.
+                    if let Some(label) = &arg.label {
+                        let labels: Vec<String> = variant
+                            .payload
+                            .iter()
+                            .filter_map(|(n, _)| n.as_ref().map(|n| format!("`{n}:`")))
+                            .collect();
+                        self.report(
+                            Diagnostic::error(
+                                "B0207",
+                                label.span,
+                                format!("`.{}` has no value labelled `{}`", variant.name, label.name),
+                            )
+                            .label("not a label of this case")
+                            .help(if labels.is_empty() {
+                                format!("`.{}` takes its values without labels", variant.name)
+                            } else {
+                                format!("`.{}` takes {}", variant.name, labels.join(", "))
+                            })
+                            .spec("45-enums-option-and-result"),
+                        );
+                    }
                     self.boundary(&arg.value, None);
                 }
             }

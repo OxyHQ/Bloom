@@ -9,7 +9,7 @@
 //! | `func f(of name: String) async throws -> T` | `suspend fun f(of: String): T`: labels are Kotlin parameter names |
 //! | `struct Row: View { let post: Post; @State var x = 0; func f() {…}; var body … }` | `@Composable fun Row(post: Post, modifier: Modifier = Modifier)`, `var x by remember { mutableStateOf(0) }`, a local `fun f()` |
 //! | `.task { … }`, `.onAppear { … }`, `.onChange(of: v) { old, new in … }` | `LaunchedEffect(Unit) { … }`, `OnChange(v) { old, new -> … }` |
-//! | `task { await f() }` | `scope.launch { f() }` over `rememberBloomScope()` (a throw is logged) |
+//! | `task { await f() }` | `bloomScope.launch { f() }` over `val bloomScope = rememberBloomScope()` (a throw is logged) |
 //! | `VStack(spacing: .lg) { … }.padding(.horizontal, .lg)` | `VStack(spacing = Space.lg, modifier = Modifier.bloomPadding(Edge.horizontal, Space.lg)) { … }` |
 //! | `switch x { case .a: …; case .b(let v): … }` | `when (val s = x) { X.a -> …; is X.B -> { val v = s.v; … } }` |
 //!
@@ -200,6 +200,31 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
         .filter(|(_, packages)| packages.len() == 1)
         .filter_map(|(name, packages)| Some((name.as_str(), packages.iter().next()?.clone())))
         .collect();
+    // Each module's free functions and constants by name, with whether each is `public`: a name one module declares
+    // `public` and another imported module keeps to itself (Orbit's RiskKit `public func decisionTone` beside Payments' own
+    // `func decisionTone`) is one name to Bloom, which sees only the public one across modules, but two to Kotlin's star
+    // imports, which see both. The public one is imported by its name, which Kotlin prefers to a star import.
+    let mut top_level: HashMap<String, Vec<(String, bool)>> = HashMap::new();
+    for module in program.modules.iter().filter(|m| !m.std) {
+        for file in &module.files {
+            for item in &file.ast.items {
+                let name = match &item.kind {
+                    ItemKind::Fn(f) => &f.name.name,
+                    ItemKind::Const(c) => &c.name.name,
+                    _ => continue,
+                };
+                if item.visibility == Visibility::Private {
+                    continue;
+                }
+                let public = matches!(item.visibility, Visibility::Public | Visibility::PubDefault);
+                let entry = top_level.entry(name.clone()).or_default();
+                if !entry.contains(&(package_for(module), public)) {
+                    entry.push((package_for(module), public));
+                }
+            }
+        }
+    }
+    top_level.retain(|_, packages| packages.len() > 1 && packages.iter().any(|(_, public)| !public));
     // Each package's record shapes, once (the std's modules share one package).
     let mut records_done: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
     for module in &program.modules {
@@ -261,6 +286,28 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
             {
                 let at = at + "\nimport so.oxy.bloom.std.*\n".len();
                 text.insert_str(at, &named.concat());
+            }
+            // A name an imported module declares `public` and another imported module keeps to itself: the public one, by
+            // its name (`top_level`). The file's own package's declaration is Kotlin's first choice already, as it is Bloom's.
+            let star = |p: &str| text.contains(&format!("\nimport {p}.*\n"));
+            let mut chosen: Vec<String> = top_level
+                .iter()
+                .filter(|(_, packages)| !packages.iter().any(|(p, _)| *p == package))
+                .filter_map(|(name, packages)| {
+                    let seen: Vec<&(String, bool)> = packages.iter().filter(|(p, _)| star(p)).collect();
+                    let public: Vec<&&(String, bool)> = seen.iter().filter(|(_, public)| *public).collect();
+                    match public.as_slice() {
+                        [(p, _)] if seen.len() > 1 => Some(format!("import {p}.{}\n", kw(name))),
+                        _ => None,
+                    }
+                })
+                .collect();
+            chosen.sort();
+            if !chosen.is_empty()
+                && let Some(at) = text.find("\nimport so.oxy.bloom.std.*\n")
+            {
+                let at = at + "\nimport so.oxy.bloom.std.*\n".len();
+                text.insert_str(at, &chosen.concat());
             }
             // The module's record shapes go in its first file, with the types of other modules they hold
             // (`Record_VirtualListRowPostUser(item: PostUser)`) imported by name.
@@ -3351,7 +3398,7 @@ impl<'a> Emitter<'a> {
             .decls
             .enums
             .get(&self.qualified(name))
-            .or_else(|| self.decls.enums.get(name))
+            .or_else(|| self.enum_info(name))
             .cloned()
             .unwrap_or_default();
         let members = self.members_of(name, &e.members);
@@ -3698,7 +3745,7 @@ impl<'a> Emitter<'a> {
             .decls
             .enums
             .get(&self.qualified(&e.name.name))
-            .or_else(|| self.decls.enums.get(&e.name.name))
+            .or_else(|| self.enum_info(&e.name.name))
             .cloned()
             .unwrap_or_default();
         let mut order: Vec<(u8, usize, usize, &Variant)> = e
@@ -4738,8 +4785,9 @@ impl<'a> Emitter<'a> {
                 out.push(format!("vararg {}: {elem}", kw(&name)));
                 continue;
             }
-            // `inout`: the caller's place in a box; an array or a dictionary is written in place.
-            let ty = if p.inout { format!("InOut<{}>", mutable_ty(&ty)) } else { ty };
+            // `inout`: the caller's place in a box; an array or a dictionary is written in place, and so is an alias of one
+            // (`inout errors: LinkFormErrors` of `typealias LinkFormErrors = [String: String]`, Kotlin's read-only `Map`).
+            let ty = if p.inout { format!("InOut<{}>", self.mutable_written(&p.ty)) } else { ty };
             let ty = self.unsafe_variance.iter().fold(ty, |t, g| {
                 if mentions(&t, g) { replace_ident(&t, g, &format!("@UnsafeVariance {g}")) } else { t }
             });
@@ -5000,7 +5048,7 @@ impl<'a> Emitter<'a> {
     fn task_scope(&mut self) -> &'static str {
         if self.in_view {
             self.needs_scope = true;
-            "scope"
+            "bloomScope"
         } else {
             "bloomDetachedTasks"
         }
@@ -5287,7 +5335,7 @@ impl<'a> Emitter<'a> {
         self.modifier_content = outer_content;
         self.dropped_refs.clear();
         self.locals.pop();
-        let scope_line = if self.needs_scope { "  val scope = rememberBloomScope()\n" } else { "" };
+        let scope_line = if self.needs_scope { "  val bloomScope = rememberBloomScope()\n" } else { "" };
         // A stateless one-node view (the TypeScript backend's `inlineView`) is an inline
         // composable: no restart scope or skipping of its own, its body drawn in its caller's,
         // as it costs no component on React Native. Its lambdas are `noinline` (they are passed
@@ -6432,7 +6480,7 @@ impl<'a> Emitter<'a> {
         let Some(Ty::List(inner)) = self.ty_of(iter) else { return None };
         let Ty::Adt(def, _) = inner.as_ref() else { return None };
         let name = self.file.checked.defs.get(*def)?.name.to_string();
-        self.decls.enums.get(&name).map(|info| (name, info.clone()))
+        self.enum_info(&name).map(|info| (name.clone(), info.clone()))
     }
 
     /// An `if`'s test, then its branches.
@@ -6642,12 +6690,38 @@ impl<'a> Emitter<'a> {
         self.enum_named(&name)
     }
 
+    /// The enum `name` names in this file. A name two modules declare with different cases (`Decls::shared_enums`) is the
+    /// declaration whose cases are those of the enum this file's checker resolved it to, not whichever was collected last.
+    fn enum_info(&self, name: &str) -> Option<&EnumInfo> {
+        let Some(all) = self.decls.shared_enums.get(name) else { return self.decls.enums.get(name) };
+        let checked = self.file.checked.defs.iter().find_map(|d| match &d.kind {
+            bloom_lang::backend::DefKind::Enum(variants) if d.name == name => Some(
+                variants
+                    .iter()
+                    .map(|v| {
+                        let payload = v
+                            .payload
+                            .iter()
+                            .enumerate()
+                            .map(|(i, (n, _))| n.clone().unwrap_or(format!("_{i}")))
+                            .collect::<Vec<_>>();
+                        (v.name.clone(), payload)
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        });
+        checked
+            .and_then(|cases| all.iter().find(|info| info.cases == cases))
+            .or_else(|| self.decls.enums.get(name))
+    }
+
     fn enum_named(&self, ty: &str) -> Option<(String, EnumInfo)> {
         let ty = ty.trim_end_matches('?').to_string();
         // `Change<T>`, `Paged<String>.Step`: the enum by its name, as Kotlin's pattern names it.
         if !ty.starts_with("Result<") && ty.contains('<') {
             let plain = strip_type_args(&ty);
-            return self.decls.enums.get(&plain).map(|info| (plain, info.clone()));
+            return self.enum_info(&plain).map(|info| (plain.clone(), info.clone()));
         }
         // Bloom's `Result`: the runtime's `BloomResult.Ok(value)` / `BloomResult.Err(error)`.
         if ty.starts_with("Result<") {
@@ -6657,7 +6731,7 @@ impl<'a> Emitter<'a> {
             ];
             return Some(("BloomResult".into(), EnumInfo { cases, ..Default::default() }));
         }
-        self.decls.enums.get(&ty).map(|info| (ty, info.clone()))
+        self.enum_info(&ty).map(|info| (ty.clone(), info.clone()))
     }
 
     fn arm_head(
@@ -8483,10 +8557,7 @@ impl<'a> Emitter<'a> {
                 m.pop();
                 m.push_str(&format!(", stateShape = {state_shape})"));
             }
-            let (radius, side) = match (merged, corner.split_once(", ")) {
-                (true, _) | (false, None) => (corner, None),
-                (false, Some((radius, side))) => (radius.to_string(), Some(side.to_string())),
-            };
+            let (radius, side) = if merged { (corner, None) } else { corner_parts(&corner) };
             let rounds = side.map(|s| format!(", cornerSide = {s}")).unwrap_or_default();
             for m in layout.iter_mut().filter(|m| m.starts_with(".bloomBorder(") && m.ends_with(')')) {
                 m.pop();
@@ -8536,11 +8607,11 @@ impl<'a> Emitter<'a> {
                 Some(corner) if corner.starts_with("CornerRadii(") => {
                     format!(".bloomFocusLook(corner = {corner})")
                 }
-                Some(corner) => match corner.split_once(", ") {
-                    Some((radius, side)) => {
+                Some(corner) => match corner_parts(&corner) {
+                    (radius, Some(side)) => {
                         format!(".bloomFocusLook(corner = {radius}, cornerSide = {side})")
                     }
-                    None => format!(".bloomFocusLook(corner = {corner})"),
+                    (corner, None) => format!(".bloomFocusLook(corner = {corner})"),
                 },
                 None => ".bloomFocusLook()".to_string(),
             };
@@ -9260,13 +9331,35 @@ impl<'a> Emitter<'a> {
     }
 
     /// A text's `.font(…)`s, in order, as one style: a size or a role (`"36"`, `.title`) and a face (`.display`, `.mono`,
-    /// the spec's `fontFamily`), each the last written, as the DOM's font size and family are two properties.
+    /// the spec's `fontFamily`), each the last written, as the DOM's font size and family are two properties. A font chosen by
+    /// a condition (Orbit's `.font(mono ? "mono" : "body-2")`) is the style of each branch, chosen by it: a face in one branch
+    /// keeps the size written before it.
     fn text_font(&mut self, fonts: &[&Call]) -> String {
-        let mut size = None;
-        let mut face = None;
-        for call in fonts {
-            let Some(a) = call.args.first() else { continue };
-            let token = self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+        let values: Vec<&Expr> = fonts.iter().filter_map(|c| c.args.first().map(|a| &a.value)).collect();
+        self.font_style(&values, None, None)
+    }
+
+    fn font_style(
+        &mut self,
+        values: &[&Expr],
+        mut size: Option<String>,
+        mut face: Option<&'static str>,
+    ) -> String {
+        for (i, value) in values.iter().enumerate() {
+            if let ExprKind::Ternary(cond, then, otherwise) = &value.kind
+                && !self.file.checked.swift_tokens.contains_key(&value.id)
+            {
+                let rest = &values[i + 1..];
+                let mut then_values = vec![then.as_ref()];
+                then_values.extend_from_slice(rest);
+                let mut else_values = vec![otherwise.as_ref()];
+                else_values.extend_from_slice(rest);
+                let cond = self.expr(cond);
+                let then = self.font_style(&then_values, size.clone(), face);
+                let otherwise = self.font_style(&else_values, size, face);
+                return format!("(if ({cond}) {then} else {otherwise})");
+            }
+            let token = self.file.checked.swift_tokens.get(&value.id).cloned().or(match &value.kind {
                 ExprKind::ImplicitMember(m) => Some(m.name.clone()),
                 ExprKind::Str { parts, .. } => match parts.as_slice() {
                     [StrPart::Text(t)] => Some(t.clone()),
@@ -9278,7 +9371,7 @@ impl<'a> Emitter<'a> {
                 Some("display") => face = Some("TextFace.display"),
                 Some("mono") => face = Some("TextFace.mono"),
                 Some("system-mono") => face = Some("TextFace.systemMono"),
-                _ => size = Some(self.token_or_expr("Text", "font", &a.value)),
+                _ => size = Some(self.token_or_expr("Text", "font", value)),
             }
         }
         let size = size.unwrap_or_else(|| "Font.body".to_string());
@@ -9916,7 +10009,7 @@ impl<'a> Emitter<'a> {
         // Called by its own name: as a value it would be its reference (`::openAbout`).
         if is_async {
             self.needs_scope = true;
-            format!("{{ scope.launch {{ {name}() }} }}")
+            format!("{{ bloomScope.launch {{ {name}() }} }}")
         } else {
             format!("{{ {name}() }}")
         }
@@ -14480,7 +14573,7 @@ impl<'a> Emitter<'a> {
     fn enum_case_ty(&self, value: &Expr) -> Option<String> {
         let t @ Ty::Adt(def, _) = self.ty_of(value)? else { return None };
         let d = self.file.checked.defs.get(*def)?;
-        if !self.decls.enums.get(&d.name).is_some_and(|e| e.has_payload()) {
+        if !self.enum_info(&d.name).is_some_and(|e| e.has_payload()) {
             return None;
         }
         self.kty(t)
@@ -14581,7 +14674,7 @@ impl<'a> Emitter<'a> {
             self.return_label = saved_label;
             self.shorthand_it = saved;
             self.binding_closure = outer_binding;
-            return format!("{{ {head}scope.launch {label}@{{\n{body}}} }}");
+            return format!("{{ {head}bloomScope.launch {label}@{{\n{body}}} }}");
         }
         let text = if c.body.len() == 1
             && let StmtKind::Expr(e) = &c.body[0].kind
@@ -14701,13 +14794,17 @@ impl<'a> Emitter<'a> {
         }
         let ty = self.ty_of(e).map(|t| self.bloom_name(t)).or_else(|| self.type_at(e.span).map(String::from));
         match ty.map(|t| strip_type_args(t.trim_end_matches('?'))) {
-            Some(ty) => match self.decls.enums.get(&ty).inspect(|_| {
-                self.implicit_types.insert(ty.clone());
-            }) {
-                Some(info) if info.has_payload() => format!("{ty}.{}", info.class(&name.name)),
-                Some(_) => format!("{ty}.{}", case_ident(&name.name)),
-                _ => format!("{ty}.{}", kw(&name.name)),
-            },
+            Some(ty) => {
+                let info = self.enum_info(&ty).cloned();
+                if info.is_some() {
+                    self.implicit_types.insert(ty.clone());
+                }
+                match info {
+                    Some(info) if info.has_payload() => format!("{ty}.{}", info.class(&name.name)),
+                    Some(_) => format!("{ty}.{}", case_ident(&name.name)),
+                    _ => format!("{ty}.{}", kw(&name.name)),
+                }
+            }
             None => self.unsupported(e.span, format!("`.{}` (its type is unknown here)", name.name)),
         }
     }
@@ -15517,7 +15614,7 @@ impl<'a> Emitter<'a> {
         let string = ty == "String";
         // `PostKind.text`: a payload enum's case without a payload is an object.
         if let ExprKind::Name(n) = &base.kind
-            && let Some(info) = self.decls.enums.get(n)
+            && let Some(info) = self.enum_info(n).cloned()
         {
             // `PrefKey.allCases` (`CaseIterable`): an enum class's `entries`.
             if field.name == "allCases" {
@@ -15894,7 +15991,7 @@ impl<'a> Emitter<'a> {
                     let args = self.args_by(params.as_deref(), call);
                     return format!("{}<{}>({})", static_name(&lowered), types.join(", "), args.join(", "));
                 }
-                let (callee, params) = match self.decls.enums.get(&name.name) {
+                let (callee, params) = match self.enum_info(&name.name).cloned() {
                     Some(info) if info.has_payload() => {
                         (format!("{}.{}", name.name, info.class(&member.name)), None)
                     }
@@ -16099,7 +16196,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Field(base, method) => {
                 // `PostKind.image(url:aspect:)`: a payload case constructed.
                 if let ExprKind::Name(ty) = &base.kind
-                    && let Some(info) = self.decls.enums.get(ty)
+                    && let Some(info) = self.enum_info(ty).cloned()
                     && info.has_payload()
                 {
                     let args = self.args_by(None, call);
@@ -16914,6 +17011,15 @@ fn round_calls(m: &str, head: &str, radius: &str, rounds: &str) -> String {
 
 fn is_edge(name: &str) -> bool {
     matches!(name, "all" | "horizontal" | "vertical" | "top" | "bottom" | "leading" | "trailing")
+}
+
+/// A `.bloomCorner(…)`'s arguments as its radius and its side, split at the top-level comma: a radius that is a call
+/// (`cornerOf(minOf(radius, 18.0))`) keeps its own commas.
+fn corner_parts(corner: &str) -> (String, Option<String>) {
+    match top_level_args(corner).as_slice() {
+        [radius, side] => (radius.clone(), Some(side.clone())),
+        _ => (corner.to_string(), None),
+    }
 }
 
 /// The arguments of a call, split at its top-level commas (`(if (a) x else y), side(a, b)` is two).

@@ -17,11 +17,11 @@ fun report(count: Long) {
 
 @Composable @androidx.compose.ui.UiComposable
 fun Counter(modifier: Modifier = Modifier) {
-  val scope = rememberBloomScope()
+  val bloomScope = rememberBloomScope()
   var count by remember { mutableStateOf(0L) }
   Button("Add", modifier = modifier, onPress = { 
     count = Math.addExact(count, 1L)
-    scope.launch {
+    bloomScope.launch {
     report(count)
   }
 })

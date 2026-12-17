@@ -198,6 +198,10 @@ pub struct Decls {
     /// The parameters of every file's lowered static functions (`QuerySpec$$init$key$…`).
     pub lowered_params: BTreeMap<String, Vec<ParamInfo>>,
     pub enums: BTreeMap<String, EnumInfo>,
+    /// Every declaration of an enum name two modules both declare with different cases (oxy's `LinkFormResult` in
+    /// OxyAccountCenter and Orbit's in CatalogKit): `enums` holds only the last, so a lookup picks the one the file's
+    /// checker resolved the name to (`Kotlin::enum_info`).
+    pub shared_enums: BTreeMap<String, Vec<EnumInfo>>,
     pub funcs: BTreeMap<String, Vec<ParamInfo>>,
     /// Free functions overloaded by their labels (Swift's, `stride(from:to:)` beside
     /// `stride(from:through:)`): each is declared and called by its overload's Kotlin name
@@ -449,7 +453,17 @@ impl Decls {
                         })
                         .collect();
                     let names = enum_names(item, &all);
-                    self.enums.insert(e.name.name.clone(), EnumInfo { cases, names });
+                    let info = EnumInfo { cases, names };
+                    if let Some(earlier) = self.enums.get(&e.name.name)
+                        && earlier.cases != info.cases
+                    {
+                        let all = self.shared_enums.entry(e.name.name.clone()).or_default();
+                        if all.is_empty() {
+                            all.push(earlier.clone());
+                        }
+                        all.push(info.clone());
+                    }
+                    self.enums.insert(e.name.name.clone(), info);
                     self.declared.insert(e.name.name.clone());
                     self.conformances(&e.name.name, &e.conformances);
                 }

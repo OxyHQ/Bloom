@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 @Composable @androidx.compose.ui.UiComposable
 fun Meta(about: String?, onClose: () -> Unit, modifier: Modifier = Modifier) {
-  val scope = rememberBloomScope()
+  val bloomScope = rememberBloomScope()
   var opened by remember { mutableStateOf<Long>(0L) }
   fun openAbout() {
     opened = Math.addExact(opened, 1L)
@@ -24,7 +24,7 @@ fun Meta(about: String?, onClose: () -> Unit, modifier: Modifier = Modifier) {
       Icon(Icons.flower)
       Text("Joined")
     }
-    Button("Refresh", onPress = { scope.launch { refresh() } })
+    Button("Refresh", onPress = { bloomScope.launch { refresh() } })
     Button("Close", onPress = onClose)
     Text(buildList<TextRun> { add(TextRun("Read ")); add(TextRun("more", onPress = { openAbout() })); })
   }

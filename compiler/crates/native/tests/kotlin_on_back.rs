@@ -50,7 +50,7 @@ fn the_innermost_on_back_registers_last() {
     let source = "public struct Screen: View {\n  @State var open = false\n  let close: () -> Unit\n  func shut() async {\n    open = false\n  }\n  var body: some View {\n    VStack {\n      if open {\n        Text(\"Menu\").onBack(shut)\n      }\n    }\n    .onBack { close() }\n  }\n}\n";
     let text = emit("inner", source, None);
     let outer = text.find("OnBack({ close() })").unwrap_or_else(|| panic!("{text}"));
-    let inner = text.find("OnBack({ scope.launch { shut() } })").unwrap_or_else(|| panic!("{text}"));
+    let inner = text.find("OnBack({ bloomScope.launch { shut() } })").unwrap_or_else(|| panic!("{text}"));
     assert!(outer < inner, "{text}");
 }
 

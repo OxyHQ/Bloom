@@ -1,0 +1,32 @@
+// A view whose property is named `scope` (Orbit's `let scope: DashboardScope`): the view's task scope is the emitter's
+// `bloomScope`, so `scope` stays the property in a task, an awaiting handler and a function's reference (OxyHQ/Peable#370).
+public struct Dashboard {
+  public let applicationId: String
+  public let live: Bool
+}
+
+func save(_ scope: Dashboard) async -> String { scope.applicationId }
+
+public struct SettingsEditor: View {
+  let scope: Dashboard
+  @State private var saved = ""
+
+  func submit() {
+    Task {
+      saved = await save(scope)
+    }
+  }
+
+  func reload() async {
+    saved = await save(scope)
+  }
+
+  var body: some View {
+    VStack {
+      Text("\(scope.applicationId) \(saved)")
+      Button("Save") { await reload() }
+      Button("Submit") { submit() }
+    }
+    .task(id: scope.applicationId) { await reload() }
+  }
+}

@@ -34,7 +34,7 @@ suspend fun more(): List<String> {
 
 @Composable @androidx.compose.ui.UiComposable
 fun Tags(modifier: Modifier = Modifier) {
-  val scope = rememberBloomScope()
+  val bloomScope = rememberBloomScope()
   var tags by remember { mutableStateOf<List<String>>(listOf<String>()) }
   VStack(modifier = modifier) {
     Button({
@@ -44,7 +44,7 @@ fun Tags(modifier: Modifier = Modifier) {
 })
     Button({
       Text("Load")
-    }, onPress = { scope.launch {
+    }, onPress = { bloomScope.launch {
     tags = tags + more()
   } })
     Text("${tags.count}")

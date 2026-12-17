@@ -557,6 +557,10 @@ one's the one before plus one (from 0); each is a literal of the raw type, and u
 a case is its raw value, so the enum is TS's own string or number union. `tab.rawValue` is the value
 and `Tab(rawValue: s)` the case of that value, or `none`. A raw-value case has no payload (B0106).
 
+**A case's values** are given by position or under the labels its declaration writes: `.ok(fields: out)` or `.ok(out)` of
+`case ok(fields: [String: JSONValue])`. A label the case does not declare (`.ok(out: out)`) is B0207, which names the
+case's labels; a count that differs from its payload's is B0207 too.
+
 **An enum's TS form.** An enum of plain cases is a string union (`"loading" | "ready"`). One with
 payloads is TS's discriminated union, both ways: `enum Rows { case lane(post: Post); case
 sources(sources: [Source]); case empty }` is `{ kind: "lane"; post: Post } | { kind: "sources";

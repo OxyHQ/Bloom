@@ -1,0 +1,17 @@
+// A corner whose radius is a call with commas of its own (Orbit's `.corner(cornerOf(min(radius, 18.0)))`): the border and
+// background take the whole radius, not the text up to its first comma (OxyHQ/Peable#370).
+func cornerOf(_ radius: Double) -> Corner {
+  radius <= 0.0 ? .none : radius <= 4.0 ? .xs : .infinite
+}
+
+public struct Swatch: View {
+  let radius: Double
+
+  var body: some View {
+    VStack(spacing: .none) {}
+      .frame(width: "36", height: "36")
+      .background(.accent)
+      .border(.border)
+      .corner(cornerOf(min(radius, 18.0)))
+  }
+}

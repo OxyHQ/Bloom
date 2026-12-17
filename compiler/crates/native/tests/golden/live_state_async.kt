@@ -24,7 +24,7 @@ suspend fun fetchPosts(id: String): List<String> {
 
 @Composable @androidx.compose.ui.UiComposable
 fun ProfileScreen(modifier: Modifier = Modifier) {
-  val scope = rememberBloomScope()
+  val bloomScope = rememberBloomScope()
   var user by remember { mutableStateOf<Account?>(null) }
   var posts by remember { mutableStateOf<List<String>>(listOf<String>()) }
   var chosen by remember { mutableStateOf("posts") }
@@ -44,7 +44,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
   }
   fun select(key: String) {
     chosen = key
-    scope.launch {
+    bloomScope.launch {
     readPosts(true)
   }
   }
@@ -64,7 +64,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
     }
   } }
   OnChange(count) { _, _ ->
-    scope.launch {
+    bloomScope.launch {
     posts = fetchPosts(chosen)
   }
   }
