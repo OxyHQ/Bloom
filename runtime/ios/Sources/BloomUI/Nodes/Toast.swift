@@ -6,6 +6,11 @@
 // `BloomToastStack` is drawn as Bloom's toaster is on a phone (Android's `BloomToastStack`, src/toast): the notification card at its compact
 // scale, the newest in front at the bottom edge above the safe area, up to three stacked behind it, each dismissed after its duration or
 // with a swipe to the left. The app root draws it over `App` with `.bloomToastHost()`.
+//
+// A view can host the stack instead (`.toastHost()`, `.bloomHostsToasts()`): of the hosts on screen, the one that appeared last draws it
+// (a thread over the app's root, a sheet over the screen under it), in its own layout: directly above the bottom toolbar of the screen it
+// holds (the bar draws it, its foot 16 above the bar's top, so it rides the composer and the keyboard), else at its foot above the safe
+// area. Exactly one host or the root draws at a time (the old kit's single outlet), so a toast is never drawn twice.
 #if canImport(SwiftUI)
 import SwiftUI
 import Bloom
@@ -136,8 +141,21 @@ public final class BloomToasts {
   public private(set) var entries: [BloomToastEntry] = []
   @ObservationIgnored private var next = 0
   @ObservationIgnored private var timers: [AnyHashable: Task<Void, Never>] = [:]
+  /// The hosts on screen (`.bloomHostsToasts()`), in the order they appeared: the last one draws the stack, the root none meanwhile.
+  public private(set) var hosts: [ObjectIdentifier] = []
 
   public init() {}
+
+  /// A host appeared: it draws from now on, over every host that appeared before it.
+  public func enter(host: ObjectIdentifier) {
+    hosts.removeAll { $0 == host }
+    hosts.append(host)
+  }
+
+  /// A host is covered, or gone: the one that appeared before it draws again (the root's stack, with none).
+  public func leave(host: ObjectIdentifier) {
+    hosts.removeAll { $0 == host }
+  }
 
   /// `toastDefaults.duration`.
   public nonisolated static let defaultDurationMs = 3000.0
@@ -202,6 +220,8 @@ public enum BloomToastMetrics {
   public static let minStackScaleX = 0.8
   /// Above the bottom safe area.
   public static let bottomGap = 8.0
+  /// A host's stack above what holds its foot (its bottom toolbar, which holds the safe area): `windowEdgeGap(0, 8)`.
+  public static let hostGap = 16.0
   /// The enter's and the exit's travel (from and to 50 below).
   public static let travel = 50.0
 
@@ -250,19 +270,90 @@ public struct BloomToastStack: View {
   public init() {}
 
   public var body: some View {
-    let shown = BloomToasts.shared.shown
+    // A host on screen draws the stack in its place (`.bloomHostsToasts()`): the root draws none meanwhile.
+    BloomToastRows(shown: BloomToasts.shared.hosts.isEmpty ? BloomToasts.shared.shown : [])
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+      .padding(.bottom, BloomToastMetrics.bottomGap)
+      // Over the keyboard's region as Android draws it (the navigation bar's inset alone).
+      .ignoresSafeArea(.keyboard)
+      // A mutation's `success:` and `failure:` (Bloom's Query.swift) are toasts once the stack is drawn.
+      .onAppear { MutationNotices.show = { message, type in toast(message, type: type) } }
+  }
+}
+
+/// The rows, the newest in front, up to 432 wide.
+private struct BloomToastRows: View {
+  let shown: [BloomToastEntry]
+
+  var body: some View {
     BloomToastStackLayout {
       ForEach(Array(shown.enumerated()), id: \.element.id) { index, entry in
         BloomToastRow(entry: entry, behind: shown.count - 1 - index)
       }
     }
     .frame(maxWidth: BloomToastMetrics.maxRowWidth)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-    .padding(.bottom, BloomToastMetrics.bottomGap)
-    // Over the keyboard's region as Android draws it (the navigation bar's inset alone).
-    .ignoresSafeArea(.keyboard)
-    // A mutation's `success:` and `failure:` (Bloom's Query.swift) are toasts once the stack is drawn.
-    .onAppear { MutationNotices.show = { message, type in toast(message, type: type) } }
+  }
+}
+
+/// The host that draws the toasts around a view (`.bloomHostsToasts()`), for the bottom toolbar inside it to draw them above itself.
+private struct BloomToastHostKey: EnvironmentKey { static let defaultValue: ObjectIdentifier? = nil }
+
+extension EnvironmentValues {
+  var bloomToastHost: ObjectIdentifier? {
+    get { self[BloomToastHostKey.self] }
+    set { self[BloomToastHostKey.self] = newValue }
+  }
+}
+
+/// Whether a bottom toolbar inside the host draws its stack (`ScreenBottomToolbarDock`): the host then draws none at its foot.
+struct BloomToastBarDraws: PreferenceKey {
+  static let defaultValue = false
+  static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// A host's identity, kept for the view's life.
+private final class BloomToastHostToken {}
+
+/// `.toastHost()`: the view hosts the toasts while it is on screen; the bottom toolbar inside draws them above itself, else the view at
+/// its foot, above the safe area.
+private struct BloomHostsToasts: ViewModifier {
+  @State private var token = BloomToastHostToken()
+  @State private var barDraws = false
+
+  func body(content: Content) -> some View {
+    let host = ObjectIdentifier(token)
+    let draws = BloomToasts.shared.hosts.last == host
+    content
+      .environment(\.bloomToastHost, host)
+      .onPreferenceChange(BloomToastBarDraws.self) { inner in
+        if inner != barDraws { barDraws = inner }
+      }
+      // A host around this one has a bar of its own to ask about.
+      .transformPreference(BloomToastBarDraws.self) { $0 = false }
+      .overlay(alignment: .bottom) {
+        if draws && !barDraws {
+          BloomToastRows(shown: BloomToasts.shared.shown)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.bottom, BloomToastMetrics.bottomGap)
+        }
+      }
+      .onAppear { BloomToasts.shared.enter(host: host) }
+      .onDisappear { BloomToasts.shared.leave(host: host) }
+  }
+}
+
+/// What a screen's bottom toolbar draws for the host around it: the stack over the bar, its foot `hostGap` above the bar's top, while
+/// that host draws.
+struct BloomToastsAboveBar: View {
+  let host: ObjectIdentifier
+
+  var body: some View {
+    if BloomToasts.shared.hosts.last == host {
+      BloomToastRows(shown: BloomToasts.shared.shown)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.bottom, BloomToastMetrics.hostGap)
+        .alignmentGuide(.top) { $0[.bottom] }
+    }
   }
 }
 
@@ -412,5 +503,9 @@ extension View {
   public func bloomToastHost() -> some View {
     overlay(alignment: .bottom) { BloomToastStack() }
   }
+
+  /// `.toastHost()`: the view hosts the toasts raised while it is on screen (a thread above its composer, a sheet inside itself); of the
+  /// hosts on screen, the one that appeared last draws them, the app's root with none.
+  public func bloomHostsToasts() -> some View { modifier(BloomHostsToasts()) }
 }
 #endif

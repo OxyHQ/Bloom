@@ -7,7 +7,14 @@
 // [BloomToastStack] is that toaster, drawn as Bloom's React Native toaster is on a phone (src/toast):
 // the notification card at its compact scale, the newest in front at the bottom edge, up to three
 // stacked behind it, each dismissed after its duration or with a swipe to the left. The generated
-// MainActivity draws it over `App`.
+// MainActivity draws it over `App`: the app's root.
+//
+// A view can host the stack instead (`.toastHost()`, [BloomToastHost]): of the hosts whose screen is in
+// front, the one drawn last draws it (a thread over the app's root, a sheet, which is a window of its
+// own, over the screen under it), in its own layout: directly above the bottom toolbar of the screen
+// it holds (the bar's room is claimed to it as the old kit's bottom edge was, so the stack rides the
+// composer and the keyboard), else at its foot. Exactly one host or the root draws at a time (the old
+// kit's single outlet), so a toast is never drawn twice.
 package so.oxy.bloom.ui
 
 import androidx.compose.animation.core.Animatable
@@ -23,9 +30,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -83,7 +93,8 @@ object BloomToaster {
   internal fun post(toast: BloomToast) {
     BloomMain.post(
       Runnable {
-        val host = show
+        // A host drawn without the root's toaster (an island's view) still draws Bloom's stack.
+        val host = show ?: if (BloomToasts.hosts.isNotEmpty()) BloomToasts::show else null
         if (host != null) {
           host(toast)
           return@Runnable
@@ -136,10 +147,25 @@ class ToastEntry internal constructor(
   val onAction: (() -> Unit)? = null,
 )
 
-/** The toasts on screen, newest last (`toast-store.ts`). Every [BloomToastStack] draws this one stack. */
+/** The toasts on screen, newest last (`toast-store.ts`). The host that draws ([hosts]' last, else the root's [BloomToastStack]) draws this one stack. */
 object BloomToasts {
   val entries = mutableStateListOf<ToastEntry>()
   private var next = 0L
+
+  /** The hosts whose screen is in front ([BloomToastHost]), in the order they came in front: the last one draws. */
+  internal val hosts = mutableStateListOf<BloomToastHostState>()
+
+  /** [host] came in front: it draws from now on, over every host that came before it. */
+  internal fun enter(host: BloomToastHostState) {
+    val entered = toastHostsEntered(hosts, host)
+    hosts.clear()
+    hosts.addAll(entered)
+  }
+
+  /** [host] is covered, or gone: the one that came in front before it draws again (the root's stack, with none). */
+  internal fun leave(host: BloomToastHostState) {
+    hosts.remove(host)
+  }
 
   internal fun add(entry: (Any) -> ToastEntry, id: Any?): Any {
     val key: Any = id ?: synchronized(this) { ++next }
@@ -191,6 +217,8 @@ fun BloomToastStack(modifier: Modifier = Modifier) {
     BloomToaster.show = show
     onDispose { if (BloomToaster.show === show) BloomToaster.show = null }
   }
+  // A host in front draws the stack in its place ([BloomToastHost]): the root draws nothing meanwhile.
+  if (BloomToasts.hosts.isNotEmpty()) return
   val entries = BloomToasts.entries
   val shown = entries.takeLast(VISIBLE_TOASTS)
   // The rows bottom-right, the front one (the last) measured first: a collapsed stack shows the rows behind at its height, their
@@ -216,6 +244,121 @@ fun BloomToastStack(modifier: Modifier = Modifier) {
     }
   }
 }
+
+/**
+ * A view that hosts the toasts (`.toastHost()`): what its bottom toolbars claim of its foot, by claimant ([claimBottomToolbar]), read
+ * while it is laid out.
+ */
+@androidx.compose.runtime.Stable
+class BloomToastHostState internal constructor() {
+  private val claims = androidx.compose.runtime.mutableStateMapOf<Any, () -> Int>()
+
+  /** [claimant] holds [room] px at the host's foot (a screen's bottom toolbar, from its top to the screen's foot), read at layout. */
+  internal fun claim(claimant: Any, room: () -> Int) {
+    claims[claimant] = room
+  }
+
+  internal fun release(claimant: Any) {
+    claims.remove(claimant)
+  }
+
+  /**
+   * The room claimed at the foot, the largest claim (the old kit's bottom edge: claims at one edge overlap, the tallest is what
+   * the stack clears). Read in a layout block: a composer growing, or the keyboard it rides, moves the stack with no recomposition.
+   */
+  internal fun room(): Int = claims.values.maxOfOrNull { it() } ?: 0
+}
+
+/** The host around a view ([BloomToastHost]): a screen's chrome claims its bottom toolbar's room to it. */
+val LocalBloomToastHost = androidx.compose.runtime.staticCompositionLocalOf<BloomToastHostState?> { null }
+
+/** The stack's place in a host's layout ([BloomToastHost]). */
+private object ToastHostSlot
+
+/**
+ * `.toastHost()`: [content] hosts the toasts raised while its screen is in front ([LocalBackInFront]); of the hosts in front, the one
+ * that came in front last draws them. It lays the stack out itself, sized as [content] is (a pass-through for its parent): the rows
+ * bottom-right, up to 432 wide, with their foot `windowEdgeGap(0, 8)` (16) above the room the screen inside claims for its bottom
+ * toolbar, which already holds the system's insets; with none, `max(inset + 8, 16)` above its foot (the navigation bar's and the
+ * keyboard's inset, none in a sheet, which sits above both).
+ */
+@Composable @androidx.compose.ui.UiComposable
+fun BloomToastHost(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  val host = remember { BloomToastHostState() }
+  val inFront = LocalBackInFront.current
+  androidx.compose.runtime.DisposableEffect(host, inFront) {
+    if (inFront) BloomToasts.enter(host)
+    onDispose { BloomToasts.leave(host) }
+  }
+  val draws = drawingToastHost(BloomToasts.hosts) === host
+  val inSheet = LocalSheetContent.current
+  val system = WindowInsets.navigationBars.union(WindowInsets.ime)
+  Layout(
+    content = {
+      androidx.compose.runtime.CompositionLocalProvider(LocalBloomToastHost provides host) {
+        Box(propagateMinConstraints = true) { content() }
+      }
+      if (draws) ToastRows(BloomToasts.entries.takeLast(VISIBLE_TOASTS), Modifier.layoutId(ToastHostSlot))
+    },
+    modifier = modifier,
+  ) { measurables, constraints ->
+    val body = measurables.first { it.layoutId != ToastHostSlot }.measure(constraints)
+    val rows = measurables.firstOrNull { it.layoutId == ToastHostSlot }
+      ?.measure(androidx.compose.ui.unit.Constraints(maxWidth = body.width, maxHeight = body.height))
+    layout(body.width, body.height) {
+      body.place(0, 0)
+      if (rows != null) {
+        // Read as it is placed: the claim follows the bar (the keyboard rising under it) in the same frame, with no recomposition.
+        val inset = if (inSheet) 0 else system.getBottom(this@Layout)
+        val top = toastStackTop(body.height, rows.height, host.room(), inset, TOAST_EDGE_GAP.roundToPx(), TOAST_MIN_GAP.roundToPx())
+        rows.place(body.width - rows.width, top)
+      }
+    }
+  }
+}
+
+/**
+ * A screen's bottom toolbar claims its room at the foot of the host around it ([BloomToastHostState.claim]) while it is drawn:
+ * [room] read at layout, 0 while the bar is not shown.
+ */
+@Composable @androidx.compose.ui.UiComposable
+internal fun ClaimToastHostRoom(room: () -> Int) {
+  val host = LocalBloomToastHost.current ?: return
+  val latest = androidx.compose.runtime.rememberUpdatedState(room)
+  androidx.compose.runtime.DisposableEffect(host) {
+    val claimant = Any()
+    host.claim(claimant) { latest.value() }
+    onDispose { host.release(claimant) }
+  }
+}
+
+/** The rows over each other, the front one (the last) measured first ([BloomToastStack]'s rows, at their own size, for a host to place). */
+@Composable @androidx.compose.ui.UiComposable
+private fun ToastRows(shown: List<ToastEntry>, modifier: Modifier) {
+  Layout(
+    content = {
+      for ((index, entry) in shown.withIndex()) {
+        key(entry.id) { ToastRow(entry, behind = shown.size - 1 - index) }
+      }
+    },
+    modifier = modifier,
+  ) { measurables, constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val front = measurables.lastOrNull()?.measure(loose)
+    val frontHeight = front?.height?.coerceAtMost(constraints.maxHeight) ?: 0
+    val behind = if (frontHeight > 0) loose.copy(minHeight = frontHeight, maxHeight = frontHeight) else loose
+    val placeables = measurables.dropLast(1).map { it.measure(behind) } + listOfNotNull(front)
+    val w = placeables.maxOfOrNull { it.width } ?: 0
+    val h = placeables.maxOfOrNull { it.height } ?: 0
+    layout(w, h) {
+      for (placeable in placeables) placeable.place(w - placeable.width, h - placeable.height)
+    }
+  }
+}
+
+/** The stack's foot above what holds the host's foot (`TOAST_EDGE_GAP`), and its least distance from it (`EDGE_GAP`, `windowEdgeGap`). */
+private val TOAST_EDGE_GAP = 8.dp
+private val TOAST_MIN_GAP = 16.dp
 
 @Composable @androidx.compose.ui.UiComposable
 private fun ToastRow(entry: ToastEntry, behind: Int) {

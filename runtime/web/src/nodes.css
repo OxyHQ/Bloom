@@ -9449,6 +9449,33 @@ html:not(.bl-bounded, #root.bl-bounded)
     bottom: anchor(--bl-toast-above top, var(--bl-toast-floor));
   }
 }
+/* A host's place for the stack (`.toastHost()`, `toast.ts`): a box of no height the stack hangs up from, so it takes no room in the host's
+   flow. In the host's bottom toolbar it is the bar's first row: the stack stands 16px above the bar's controls (the old kit's
+   `windowEdgeGap(0, 8)` above what claimed the edge; the bar already holds the safe area) and goes wherever the bar goes (the keyboard,
+   the tabs under it). Without a bar it is the host's last row, sticky at the room the chrome keeps at the bottom, the stack the safe
+   area and 8px above it, 16px at the least. The region in it is in the flow: not fixed, no layer of its own. */
+.bl-toast-slot {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 0;
+  min-width: 0;
+  pointer-events: none;
+}
+.bl-toast-slot[data-at="end"] {
+  position: sticky;
+  bottom: var(--bl-chrome-bottom, 0px);
+}
+.bl-toast-slot > .bl-toast-region {
+  position: static;
+  z-index: auto;
+  flex: none;
+  margin-bottom: 0;
+  padding-bottom: 16px;
+}
+.bl-toast-slot[data-at="end"] > .bl-toast-region {
+  padding-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 8px), 16px);
+}
 .bl-toast {
   --bl-behind: 0;
   --bl-toast-scale: 1;

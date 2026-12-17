@@ -830,6 +830,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "burnInDrift",
     // A shell's own layer (an `AppShell` corner) steps aside for a full-screen route (`bottom-toolbar-mode.ts`, toolbar contract §10).
     "stepsAsideForFullScreen",
+    // The view hosts the toasts raised while it is in front (`toast.ts`): above its bottom toolbar, else at its foot.
+    "toastHost",
     // Whether the view is on screen past a share of it (`geometry.ts`, an `IntersectionObserver`).
     "onVisible",
     // What the view does, in a tooltip and its description (`help.ts`).
@@ -3828,6 +3830,7 @@ mod tests {
             "bottom-bar.ts",
             "bottom-toolbar-mode.ts",
             "list.ts",
+            "toast.ts",
         ]
         .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {
