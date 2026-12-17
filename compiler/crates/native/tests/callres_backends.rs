@@ -163,6 +163,12 @@ fn every_callres_variant_is_classified() {
         "classify each new CallRes variant here, for Kotlin and Swift: {unlisted:?}"
     );
     assert!(gone.is_empty(), "no longer variants of CallRes: {gone:?}");
+    // A variant a native build never meets says why.
+    for (name, kind) in TABLE {
+        if let Kind::NotNative(why) = kind {
+            assert!(!why.trim().is_empty(), "`{name}` is not native: say why");
+        }
+    }
 }
 
 /// Whether a runtime declares `name` as something callable at its top level: a function (`fun name(` in Kotlin, `func name(` in
