@@ -1,0 +1,36 @@
+/// The web's frame of a row with actions (the kit's `ListItemBase` with a fine pointer): the pointer over the row, or the keyboard's
+/// focus in it, puts its "⋮" menu in the time's place, and a right click opens the same actions as a menu at the pointer.
+/// `MailRowMenu.bloom` is the native one.
+
+/// The frame that hears the pointer over the row, or the keyboard's focus in it (a finger hovers nothing).
+struct MailRowHoverFrame: View {
+  let onHover: (Bool) -> Void
+  let inner: View
+
+  var body: some View {
+    inner.onHover({ onHover(true) }, { onHover(false) })
+  }
+}
+
+/// The menu a right click opens on the row: its actions, a delete in the negative ink.
+struct MailRowContextMenu: View {
+  let commands: [MailRowAction]
+  let onAction: (MailRowAction) -> Void
+  let inner: View
+
+  var body: some View {
+    if commands.isEmpty {
+      inner
+    } else {
+      ContextMenu(inner) {
+        for action in commands {
+          if action.tone == .negative {
+            Item(action.label).icon(action.icon).destructive().onPress { onAction(action) }.id(action.key)
+          } else {
+            Item(action.label).icon(action.icon).onPress { onAction(action) }.id(action.key)
+          }
+        }
+      }
+    }
+  }
+}

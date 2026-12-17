@@ -48,3 +48,34 @@ test("a person in a message is their name, else their address") {
   #expect(mailPersonName(MailPerson(name: "Ada", address: "ada@x.com")) == "Ada")
   #expect(mailPersonName(MailPerson(address: "bo@x.com")) == "bo@x.com")
 }
+
+let archiveAction = MailRowAction(key: "archive", label: "Archive", icon: .archiveLine, tone: .accent)
+let deleteAction = MailRowAction(key: "delete", label: "Delete", icon: .deleteBinLine, tone: .negative)
+
+test("a swipe moves the row only toward a side with an action, and no further than the row or the action") {
+  let swipe = MailRowSwipe(left: archiveAction)
+  #expect(mailSwipeTravel(40.0, rowWidth: 400.0, swipe: swipe) == 40.0)
+  #expect(mailSwipeTravel(900.0, rowWidth: 400.0, swipe: swipe) == 400.0)
+  #expect(mailSwipeTravel(-40.0, rowWidth: 400.0, swipe: swipe) == 0.0)
+  // Not measured yet: no full swipe, so no further than the action.
+  #expect(mailSwipeTravel(300.0, rowWidth: 0.0, swipe: swipe) == MAIL_SWIPE_ACTION_WIDTH)
+}
+
+test("a released row closes under the slop, rests open past part of the action, and runs it past most of the row") {
+  #expect(mailSwipeEnd(5.0, rowWidth: 400.0) == MailSwipeEnd.closed)
+  #expect(mailSwipeEnd(20.0, rowWidth: 400.0) == MailSwipeEnd.closed)
+  #expect(mailSwipeEnd(30.0, rowWidth: 400.0) == MailSwipeEnd.open("left"))
+  #expect(mailSwipeEnd(-200.0, rowWidth: 400.0) == MailSwipeEnd.open("right"))
+  #expect(mailSwipeEnd(-300.0, rowWidth: 400.0) == MailSwipeEnd.run("right"))
+  #expect(mailFullSwipeThreshold(400.0) == 288.0)
+  // Too narrow for a deliberate full swipe: it only reveals.
+  #expect(!mailCanFullSwipe(100.0))
+  #expect(mailSwipeEnd(99.0, rowWidth: 100.0) == MailSwipeEnd.open("left"))
+}
+
+test("a row's menu holds its actions, then its swipes' it does not already have") {
+  let read = MailRowAction(key: "read", label: "Mark as read", icon: .mailOpenLine)
+  let commands = mailRowCommands([archiveAction, read], MailRowSwipe(left: archiveAction, right: deleteAction))
+  #expect(commands.map { $0.key } == ["archive", "read", "delete"])
+  #expect(mailRowCommands([], none).isEmpty)
+}

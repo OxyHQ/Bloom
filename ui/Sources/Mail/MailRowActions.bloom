@@ -1,0 +1,179 @@
+// What a mail row offers besides its press (the kit's `ListItem` commands, `src/list/ListItemBase.tsx`, and its `SwipeRow`,
+// `src/swipe-row`): the actions the app gives it (`MailRowAction`), drawn as a "⋮" menu in place of the time while a pointer is over the
+// row or the keyboard's focus is in it, and as the menu a right click opens on the web; and the action under each side of a swipe
+// (`MailRowSwipe`), which a short drag reveals as a button and a long one runs. All of it is opt-in: a row given none of it is drawn as it
+// always was.
+
+/// How loudly an action is painted: the quiet fill, the accent, or the negative ink (a delete).
+public enum MailRowTone: Equatable {
+  case neutral
+  case accent
+  case negative
+}
+
+/// One action of a row (`ListAction`): its key (what `onAction` is told), its words (its name too) and its glyph.
+public struct MailRowAction: Equatable, Identifiable {
+  public let key: String
+  public let label: String
+  public let icon: Glyph
+  public var tone: MailRowTone = .neutral
+
+  public var id: String { key }
+}
+
+/// The action under each side of a swipe (the Expo app's swipe preferences): `left` is uncovered by dragging right, `right` by dragging
+/// left. A side with none does not move.
+public struct MailRowSwipe: Equatable {
+  public var left: MailRowAction? = none
+  public var right: MailRowAction? = none
+}
+
+/// How wide a revealed action is (`actionWidth` of a list row's swipe).
+public let MAIL_SWIPE_ACTION_WIDTH = 56.0
+
+/// Below this the drag was a nudge, and the row closes (`SWIPE_TAP_SLOP`).
+public let MAIL_SWIPE_TAP_SLOP = 10.0
+
+/// The share of the action's width a drag must pass to leave it open (`SWIPE_COMMIT_FRACTION`).
+public let MAIL_SWIPE_COMMIT_FRACTION = 0.4
+
+/// Where a full swipe runs the action (`fullSwipeThreshold`): most of the row, and always past the revealed action by a deliberate
+/// distance.
+public func mailFullSwipeThreshold(_ rowWidth: Double) -> Double {
+  max(rowWidth * 0.72, MAIL_SWIPE_ACTION_WIDTH + 48.0)
+}
+
+/// Whether the row is wide enough for a full swipe (`canFullSwipe`): not before it is measured.
+public func mailCanFullSwipe(_ rowWidth: Double) -> Bool {
+  rowWidth > 0.0 && mailFullSwipeThreshold(rowWidth) < rowWidth
+}
+
+/// How far a drag moves the row: as far as the finger went, up to the whole row where a full swipe fits (else the action's width), and
+/// not at all toward a side with no action.
+public func mailSwipeTravel(_ dragged: Double, rowWidth: Double, swipe: MailRowSwipe) -> Double {
+  let reach = mailCanFullSwipe(rowWidth) ? rowWidth : MAIL_SWIPE_ACTION_WIDTH
+  if dragged > 0.0 { return swipe.left == none ? 0.0 : min(dragged, reach) }
+  if dragged < 0.0 { return swipe.right == none ? 0.0 : max(dragged, -reach) }
+  return 0.0
+}
+
+/// Where a released row comes to rest.
+public enum MailSwipeEnd: Equatable {
+  /// Back in place.
+  case closed
+  /// Its action showing, on that side (`left` or `right`), until it is pressed or the row is.
+  case open(String)
+  /// Past the full swipe: the action on that side runs.
+  case run(String)
+}
+
+/// Where a row let go after `travel` comes to rest (the drag's `onEnd`).
+public func mailSwipeEnd(_ travel: Double, rowWidth: Double) -> MailSwipeEnd {
+  let distance = abs(travel)
+  if distance < MAIL_SWIPE_TAP_SLOP { return .closed }
+  let side = travel > 0.0 ? "left" : "right"
+  if mailCanFullSwipe(rowWidth) && distance >= mailFullSwipeThreshold(rowWidth) { return .run(side) }
+  if distance >= MAIL_SWIPE_ACTION_WIDTH * MAIL_SWIPE_COMMIT_FRACTION { return .open(side) }
+  return .closed
+}
+
+/// The rows of a row's menu: its actions, then its swipes' that are not among them (the first of a key wins), so a swipe is never the
+/// only way to an action.
+public func mailRowCommands(_ actions: [MailRowAction], _ swipe: MailRowSwipe?) -> [MailRowAction] {
+  var out: [MailRowAction] = []
+  var all = actions
+  if let s = swipe {
+    if let l = s.left { all.append(l) }
+    if let r = s.right { all.append(r) }
+  }
+  for action in all where !out.contains(where: { a in a.key == action.key }) { out.append(action) }
+  return out
+}
+
+/// The pane behind a moving row: the action's fill across the row, its glyph and words at the side it was uncovered from, a button
+/// once the row rests open.
+struct MailSwipePane: View {
+  let action: MailRowAction
+  let leading: Bool
+  let onRun: () -> Void
+
+  var body: some View {
+    // The tone's pair: the quiet fill, the accent, or the negative one (read in the view: a colour is the theme's, as it draws).
+    let fill: Color = action.tone == .negative ? .error : action.tone == .accent ? .primary : .mutedFill
+    let ink: Color = action.tone == .negative ? .onError : action.tone == .accent ? .onPrimary : .foreground
+    HStack(alignment: .center, spacing: .none) {
+      Button(Icon(action.icon).size(.md).foreground(ink))
+        .iconOnly()
+        .style(.plain)
+        .label(action.label)
+        .onPress { onRun() }
+        .frame(width: MAIL_SWIPE_ACTION_WIDTH, height: .full)
+    }
+    .justify(leading ? .start : .end)
+    .frame(width: .full, height: .full)
+    .background(fill)
+  }
+}
+
+/// A row that follows a horizontal drag over its swipe actions (the kit's `SwipeRow`): it travels with the finger, rests open past a
+/// part of the action's width (its button then runs it), runs the action past most of its own width, and closes otherwise.
+public struct MailSwipeFrame: View {
+  let swipe: MailRowSwipe
+  let onAction: (MailRowAction) -> Void
+  let content: View
+  @State private var travel: Double = 0.0
+  /// Where the row rested when the drag began: an open row is dragged on from there.
+  @State private var restedAt: Double = 0.0
+  @State private var width: Double = 0.0
+  @State private var settled: Int = 0
+
+  func rest(_ end: MailSwipeEnd) {
+    var next = 0.0
+    switch end {
+    case .closed:
+      next = 0.0
+    case let .open(side):
+      next = side == "left" ? MAIL_SWIPE_ACTION_WIDTH : -MAIL_SWIPE_ACTION_WIDTH
+    case let .run(side):
+      next = 0.0
+      if let action = side == "left" ? swipe.left : swipe.right { onAction(action) }
+    }
+    travel = next
+    restedAt = next
+    settled += 1
+  }
+
+  func run(_ action: MailRowAction?) {
+    travel = 0.0
+    restedAt = 0.0
+    settled += 1
+    if let a = action { onAction(a) }
+  }
+
+  func pane() -> View {
+    if travel > 0.0, let action = swipe.left {
+      MailSwipePane(action: action, leading: true, onRun: { run(action) })
+    } else if travel < 0.0, let action = swipe.right {
+      MailSwipePane(action: action, leading: false, onRun: { run(action) })
+    } else {
+      HStack(spacing: .none) {}
+    }
+  }
+
+  public var body: some View {
+    // The pane under the row, the row over it: layered, the pane filling the row's own size.
+    ZStack {
+      pane().frame(width: .full, height: .full)
+      VStack(alignment: .leading, spacing: .none) { content }
+        // Opaque while it moves, or the pane under it reads through its words.
+        .background(travel == 0.0 ? .transparent : .surfaceFill)
+        .offset(x: travel)
+        .animation(.easeOut(duration: 160), settled)
+    }
+    .corner("3xl")
+    .clipped()
+    .onLayout { e in width = e.nativeEvent.layout.width }
+    .drag(.horizontal) { d in travel = mailSwipeTravel(restedAt + d.x, rowWidth: width, swipe: swipe) }
+    .onDragEnded { _ in rest(mailSwipeEnd(travel, rowWidth: width)) }
+  }
+}

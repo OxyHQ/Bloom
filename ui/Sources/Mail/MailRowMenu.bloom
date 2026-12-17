@@ -1,0 +1,19 @@
+/// Where there is no pointer to hover or right-click (the app on Android): the row as it is. Its actions are its swipes and, chosen, the
+/// app's toolbar. `MailRowMenu.web.bloom` is the web's.
+
+/// The frame that hears the pointer over the row (or the keyboard's focus in it): nothing where there is no hover.
+struct MailRowHoverFrame: View {
+  let onHover: (Bool) -> Void
+  let inner: View
+
+  var body: some View { inner }
+}
+
+/// The menu a right click opens on the row: none where there is no right click.
+struct MailRowContextMenu: View {
+  let commands: [MailRowAction]
+  let onAction: (MailRowAction) -> Void
+  let inner: View
+
+  var body: some View { inner }
+}
