@@ -1,6 +1,7 @@
 // `Segmented($value, Option(a, "A"), Option(b, "B"))` on Android, as the DOM's `segmented.ts`: a ButtonGroup of Buttons (ADR 0015), one
 // Button an option, the chosen one `pressed` (it stands on the group's selected fill). `plain` draws no island. Each option is a radio for
-// TalkBack. Its sizes are the group's control size.
+// TalkBack; with `.tabs()` (the control switches what is shown below it) the group is announced as tabs and each option as a tab, as the
+// DOM's `role="tablist"` and `role="tab"`. Its sizes are the group's control size.
 package so.oxy.bloom.ui
 
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selectableGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -20,13 +22,14 @@ import so.oxy.bloom.std.Binding
 
 enum class SegmentedStyle { solid, plain }
 
-private class SegmentedScope(val selection: Binding<Any?>)
+private class SegmentedScope(val selection: Binding<Any?>, val tabs: Boolean)
 
 private val LocalSegmented = staticCompositionLocalOf<SegmentedScope?> { null }
 
 /**
  * The control: its options in a ButtonGroup, the one whose value [selection] holds chosen. The options are its arguments
  * (`Segmented($x, Option(…), Option(…))`) or its trailing builder's views ([content], `Segmented($x) { Option(…) … }`), in order.
+ * [tabs] (`.tabs()`): it switches what is shown below it, so TalkBack hears a group of tabs, not a choice; it draws the same.
  */
 @Suppress("UNCHECKED_CAST", "UNUSED_PARAMETER")
 @Composable @androidx.compose.ui.UiComposable
@@ -35,20 +38,22 @@ fun <T> Segmented(
   vararg options: @Composable () -> Unit,
   size: ControlSize = ControlSize.md,
   style: SegmentedStyle = SegmentedStyle.solid,
+  tabs: Boolean = false,
   modifier: Modifier = Modifier,
   content: (@Composable () -> Unit)? = null,
 ) {
-  CompositionLocalProvider(LocalSegmented provides SegmentedScope(selection as Binding<Any?>)) {
+  val group = if (tabs) modifier.semantics { selectableGroup() } else modifier
+  CompositionLocalProvider(LocalSegmented provides SegmentedScope(selection as Binding<Any?>, tabs)) {
     val segments: @Composable () -> Unit = {
       options.forEach { it() }
       content?.invoke()
     }
     if (style == SegmentedStyle.plain) {
       CompositionLocalProvider(LocalButtonGroup provides true) {
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) { segments() }
+        Row(group, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) { segments() }
       }
     } else {
-      ButtonGroup(modifier) { segments() }
+      ButtonGroup(group) { segments() }
     }
   }
 }
@@ -90,7 +95,7 @@ fun <T> Option(
     iconOnly = alone,
     modifier = modifier
       .semantics {
-        role = Role.RadioButton
+        role = if (scope.tabs) Role.Tab else Role.RadioButton
         selected = chosen
       }
       .then(if (disabled) Modifier.alpha(0.5f) else Modifier),

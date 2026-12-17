@@ -29,3 +29,13 @@ fn a_segmented_control_is_the_runtimes_with_its_options() {
     assert!(text.contains("Option(true, \"Annual\")"), "{text}");
     assert!(text.contains("size = ControlSize.sm, style = SegmentedStyle.plain"), "{text}");
 }
+
+#[test]
+fn a_segmented_control_that_switches_what_is_below_it_is_announced_as_tabs() {
+    let (text, problems) = emit(
+        "public struct Shell: View {\n  @State var tab = \"posts\"\n  public var body: some View {\n    Segmented($tab) {\n      Option(\"posts\", \"Posts\")\n      Option(\"media\", \"Media\")\n    }\n    .tabs()\n  }\n}\n",
+    );
+    // The runtime's `Segmented` takes `tabs`: written, never reported as unsupported.
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(text.contains("tabs = true"), "{text}");
+}
