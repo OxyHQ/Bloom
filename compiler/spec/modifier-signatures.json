@@ -286,6 +286,7 @@
   "onDragEnded": [
     "action: ((x: Double, y: Double, velocityX: Double, velocityY: Double, startX: Double, startY: Double)) -> Void"
   ],
+  "mouseDrags": ["enabled: Bool"],
   "onPinchEnded": ["action: ((scale: Double, velocity: Double, rotation: Double)) -> Void"],
   "onVisible": ["threshold: Double", "action: (Bool) -> Void"],
   "help": ["text: String?"],

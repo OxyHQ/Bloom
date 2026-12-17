@@ -91,6 +91,8 @@ type Handler<T> = Value<((value: T) => unknown) | undefined | null>;
 
 interface Gestures {
   axis: Value<string | undefined | null>;
+  /** A mouse drags the view too (`.mouseDrags`, true unless it says `false`); a finger and a pen always do. */
+  mouse: Value<boolean | undefined | null>;
   drag?: Handler<DragValue>;
   dragEnded?: Handler<DragValue>;
   pinch?: Handler<PinchValue>;
@@ -141,7 +143,7 @@ function call<T>(handler: Handler<T> | undefined, value: T): void {
 function gestures(e: BloomElement): Gestures {
   const known = gestureTrackers.get(e);
   if (known) return known;
-  const g: Gestures = { axis: undefined };
+  const g: Gestures = { axis: undefined, mouse: undefined };
   gestureTrackers.set(e, g);
   const doc = e.ownerDocument;
   const pointers = new Map<number, { x: number; y: number }>();
@@ -283,7 +285,9 @@ function gestures(e: BloomElement): Gestures {
       doc.addEventListener('pointercancel', up, true);
     }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pointers.size === 1 && (g.drag || g.dragEnded)) {
+    // `.mouseDrags(false)`: a mouse's press stays a click (and its text a selection); only a finger or a pen drags the view.
+    const mouseDrags = event.pointerType !== 'mouse' || $v(g.mouse) !== false;
+    if (pointers.size === 1 && (g.drag || g.dragEnded) && mouseDrags) {
       const box = e.getBoundingClientRect();
       drag = {
         id: event.pointerId,
@@ -367,8 +371,11 @@ function touchAction(e: BloomElement, g: Gestures): void {
             ? 'pan-x'
             : 'none';
     e.style.touchAction = pan;
-    // A drag selects no text under the pointer.
-    if (drags) e.style.userSelect = 'none';
+  });
+  // A drag selects no text under the pointer; one a mouse never starts leaves a mouse its selection.
+  bind(g.mouse, (mouse) => {
+    const drags = !!(g.drag || g.dragEnded);
+    e.style.userSelect = drags && mouse !== false ? 'none' : '';
   });
 }
 
@@ -385,6 +392,21 @@ export function m$drag(
     g.axis = axisOrAction as Value<string | undefined | null>;
     g.drag = action;
   }
+  touchAction(e, g);
+  return e;
+}
+
+/**
+ * `.mouseDrags(false)`: a mouse never drags the view, a finger and a pen still do. A row that swipes under a finger keeps, for a mouse,
+ * its clicks, its text and its hover (BloomUI's `MailRow`, whose actions a pointer reaches by its menu). `.mouseDrags()` is `true`.
+ */
+export function m$mouseDrags(
+  node: Node,
+  value: Value<boolean | undefined | null> = true,
+): BloomElement {
+  const e = element(node);
+  const g = gestures(e);
+  g.mouse = value;
   touchAction(e, g);
   return e;
 }

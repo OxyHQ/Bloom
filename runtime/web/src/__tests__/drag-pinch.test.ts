@@ -5,6 +5,7 @@
 
 import {
   m$drag,
+  m$mouseDrags,
   m$onDragEnded,
   m$onPinchEnded,
   m$onShake,
@@ -142,6 +143,34 @@ describe('drag', () => {
     pointer(document, 'pointerup', 10, 10, { pointerType: 'mouse' });
     view.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(press).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+
+  it('leaves a mouse its click and its text under .mouseDrags(false), and still drags under a finger', () => {
+    const changes: (readonly number[])[] = [];
+    const press = jest.fn();
+    const { view, dispose } = mounted(() =>
+      m$mouseDrags(
+        m$drag(m$onPress(VStack(Text('row')), press), 'horizontal', (d: readonly number[]) =>
+          changes.push(d),
+        ),
+        false,
+      ),
+    );
+    // A mouse's text stays selectable: no drag takes it.
+    expect(view.style.userSelect).toBe('');
+    pointer(view, 'pointerdown', 10, 10, { pointerType: 'mouse' });
+    pointer(document, 'pointermove', 60, 10, { pointerType: 'mouse' });
+    pointer(document, 'pointerup', 60, 10, { pointerType: 'mouse' });
+    expect(changes).toEqual([]);
+    // Its click is the view's press, never swallowed as a drag's.
+    view.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(press).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(1);
+    pointer(view, 'pointerdown', 10, 10);
+    pointer(document, 'pointermove', 60, 10);
+    expect(changes.at(-1)?.slice(0, 2)).toEqual([50, 0]);
+    pointer(document, 'pointerup', 60, 10);
     dispose();
   });
 

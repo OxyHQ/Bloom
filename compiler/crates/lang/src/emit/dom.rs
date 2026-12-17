@@ -816,6 +816,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A finger dragging the view and two pinching it, as they move and where they let go (`gestures.ts`).
     "drag",
     "onDragEnded",
+    // Whether a mouse drags the view too, or only a finger and a pen (`gestures.ts`).
+    "mouseDrags",
     "pinch",
     "onPinchEnded",
     // The device shaken while the view is drawn (`gestures.ts`, `devicemotion`).
