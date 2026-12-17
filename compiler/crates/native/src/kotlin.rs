@@ -429,6 +429,9 @@ struct Emitter<'a> {
     /// The current function's `inout` parameters, by their names' spans: each an `InOut` box, read
     /// and written as `.value`.
     inout_params: std::collections::HashSet<Span>,
+    /// The `if let` bindings, by their span: Kotlin's `val x = v` before `if (x != null)` declares `x` nullable and only
+    /// smart-casts it, so a `var y = x` inside would infer the nullable type (Inbox's `var name = v`, `String?` where `String` was meant).
+    nullable_bindings: std::collections::HashSet<Span>,
     /// `&place` arguments of the call being emitted: the `InOut` box each one passes.
     inout_boxes: HashMap<bloom_lang::backend::ExprId, String>,
     /// The assignment being emitted writes through this `inout` parameter's box: its bare name as
@@ -1357,6 +1360,7 @@ impl<'a> Emitter<'a> {
             app_root: false,
             cow: kotlin_copy_on_write(&file.lowered, &file.checked),
             inout_params: Default::default(),
+            nullable_bindings: Default::default(),
             inout_boxes: HashMap::new(),
             boxed_target: None,
             init_mode: None,
@@ -5728,6 +5732,18 @@ impl<'a> Emitter<'a> {
                 {
                     ty = format!(": {k}");
                 }
+                // A `var` that starts as an `if let`'s binding (`if let v = mailbox { var name = v … }`): its checked type, as
+                // Kotlin would infer the binding's declared nullable one and refuse the `var` where the type is wanted.
+                if v.ty.is_none()
+                    && ty.is_empty()
+                    && self
+                        .local_of(&v.value)
+                        .and_then(|l| self.file.checked.locals.get(l))
+                        .is_some_and(|l| self.nullable_bindings.contains(&l.span))
+                    && let Some(t) = self.binding_ty(v.name.span)
+                {
+                    ty = format!(": {t}");
+                }
                 if v.ty.is_none() {
                     self.annotate_closure = self.closure_param_types(&v.value);
                 }
@@ -6188,6 +6204,7 @@ impl<'a> Emitter<'a> {
             };
             let v = self.expr(value);
             let name = kw(&n.name);
+            self.nullable_bindings.insert(n.span);
             // In a class's `init` (`if let given = transport { self.registry = given } else { … }`): a `when` on the
             // value, whose branches assign the `let` fields as Kotlin's definite assignment reads them (not a lambda).
             if self.in_class_init && mode == Mode::Unit {
@@ -11989,6 +12006,13 @@ impl<'a> Emitter<'a> {
                     } else {
                         args.push(format!("text = {}", self.expr(&a.value)));
                     }
+                    continue;
+                }
+                // `ScrollArea(HStack { … })`, `ScrollView(VStack { … })`: its views are its content, as a trailing
+                // builder's. Passed as a lambda in the first place they filled the runtime's first parameter (`ScrollArea`'s `axis`) and left `content` empty.
+                ("ScrollArea" | "ScrollView", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    positional += 1;
+                    children.push(&a.value);
                     continue;
                 }
                 // `Card(VStack { … })`: its views are its content.
