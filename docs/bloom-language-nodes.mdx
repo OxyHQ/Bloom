@@ -2845,9 +2845,9 @@ Modifiers:
 - [`.active()`](bloom-language-modifiers.mdx#active) `(value: boolean | undefined)`: The current row (the open conversation).
 - [`.link()`](bloom-language-modifiers.mdx#link) `(href: string)`: A link: an anchor on the web, opened on native unless `.onPress` is set.
 - [`.onPrefetch()`](bloom-language-modifiers.mdx#onprefetch) `(value: () => void)`: Warm what the row opens (on hover, on press in).
-- [`.checkable()`](bloom-language-modifiers.mdx#checkable) `(value: Binding<boolean>)`: A checkbox that selects the row.
-- [`.selecting()`](bloom-language-modifiers.mdx#selecting) `(value: boolean)`: Selection mode: every row shows its checkbox.
-- [`.selectionLabel()`](bloom-language-modifiers.mdx#selectionlabel) `(value: string)`: The checkbox's name.
+- [`.checkable()`](bloom-language-modifiers.mdx#checkable) `(value: Binding<boolean>)`: Bloom's checkbox in the row's leading box, over the binding: a row with a `.prefix` (an avatar) shows the prefix until the row is checked or the list selects (on the web also under a pointer or the keyboard). A checked row takes the selected fill; a press of the row toggles it while the list selects or when the row has no `.onPress`, and the row is then the checkbox.
+- [`.selecting()`](bloom-language-modifiers.mdx#selecting) `(value: boolean)`: Selection mode: every row shows its checkbox, and a press of the row toggles it.
+- [`.selectionLabel()`](bloom-language-modifiers.mdx#selectionlabel) `(value: string)`: The checkbox's name (the row's name otherwise).
 - [`.rowActions()`](bloom-language-modifiers.mdx#rowactions) `(actions: readonly ListAction[], onAction: (key: string) => void)`: The row's trailing action buttons, and what choosing one does (by key).
 - [`.swipeActions()`](bloom-language-modifiers.mdx#swipeactions) `(actions: SwipeRowActions, full?: SwipeRowProps['fullSwipeAction'])`: Actions revealed by a swipe, and the one a full swipe runs.
 - [`.swipeEnabled()`](bloom-language-modifiers.mdx#swipeenabled) `(value: boolean)`: `false` keeps the row's swipe actions from a swipe (they stay in its menu).
@@ -2877,9 +2877,9 @@ Modifiers:
 - [`.active()`](bloom-language-modifiers.mdx#active) `(value: boolean | undefined)`: The current row (the open conversation).
 - [`.link()`](bloom-language-modifiers.mdx#link) `(href: string)`: A link: an anchor on the web, opened on native unless `.onPress` is set.
 - [`.onPrefetch()`](bloom-language-modifiers.mdx#onprefetch) `(value: () => void)`: Warm what the row opens (on hover, on press in).
-- [`.checkable()`](bloom-language-modifiers.mdx#checkable) `(value: Binding<boolean>)`: A checkbox that selects the row.
-- [`.selecting()`](bloom-language-modifiers.mdx#selecting) `(value: boolean)`: Selection mode: every row shows its checkbox.
-- [`.selectionLabel()`](bloom-language-modifiers.mdx#selectionlabel) `(value: string)`: The checkbox's name.
+- [`.checkable()`](bloom-language-modifiers.mdx#checkable) `(value: Binding<boolean>)`: Bloom's checkbox in the row's leading box, over the binding: a row with a `.prefix` (an avatar) shows the prefix until the row is checked or the list selects (on the web also under a pointer or the keyboard). A checked row takes the selected fill; a press of the row toggles it while the list selects or when the row has no `.onPress`, and the row is then the checkbox.
+- [`.selecting()`](bloom-language-modifiers.mdx#selecting) `(value: boolean)`: Selection mode: every row shows its checkbox, and a press of the row toggles it.
+- [`.selectionLabel()`](bloom-language-modifiers.mdx#selectionlabel) `(value: string)`: The checkbox's name (the row's name otherwise).
 - [`.rowActions()`](bloom-language-modifiers.mdx#rowactions) `(actions: readonly ListAction[], onAction: (key: string) => void)`: The row's trailing action buttons, and what choosing one does (by key).
 - [`.swipeActions()`](bloom-language-modifiers.mdx#swipeactions) `(actions: SwipeRowActions, full?: SwipeRowProps['fullSwipeAction'])`: Actions revealed by a swipe, and the one a full swipe runs.
 - [`.swipeEnabled()`](bloom-language-modifiers.mdx#swipeenabled) `(value: boolean)`: `false` keeps the row's swipe actions from a swipe (they stay in its menu).

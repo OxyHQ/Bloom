@@ -2601,6 +2601,9 @@ export const m$supportingLines = /* @__PURE__ */ ownModifier('supportingLines');
 export const m$density = /* @__PURE__ */ ownModifier('density');
 export const m$compactPadding = /* @__PURE__ */ ownModifier('compactPadding');
 export const m$active = /* @__PURE__ */ ownModifier('active');
+// A list row's selection (`rows.ts`): its checkbox over a binding and the checkbox's name (`.selecting` is below, an avatar selection's too).
+export const m$checkable = /* @__PURE__ */ ownModifier('checkable');
+export const m$selectionLabel = /* @__PURE__ */ ownModifier('selectionLabel');
 export const m$dividers = /* @__PURE__ */ ownModifier('dividers');
 export const m$separated = /* @__PURE__ */ ownModifier('separated');
 export const m$toggle = /* @__PURE__ */ ownModifier('toggle');

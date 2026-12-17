@@ -61,6 +61,7 @@ fun Checkbox(
   readOnly: Boolean = false,
   indeterminate: Boolean = false,
   disabled: Boolean = false,
+  accessibilityName: String? = null,
   modifier: Modifier = Modifier,
 ) {
   val field = LocalFieldControl.current
@@ -84,7 +85,8 @@ fun Checkbox(
     ControlSize.md -> Font.bodyMedium to Font.bodyRegular
     ControlSize.lg, ControlSize.xl -> Font.headlineMedium to Font.bodyRegular
   }
-  val name = label.ifEmpty { field?.label ?: "" }
+  // `accessibilityName`: what a box with no label of its own is called (a list row's, `ListItem.checkable`), never drawn.
+  val name = label.ifEmpty { accessibilityName ?: field?.label ?: "" }
   val state = when {
     indeterminate -> ToggleableState.Indeterminate
     on -> ToggleableState.On

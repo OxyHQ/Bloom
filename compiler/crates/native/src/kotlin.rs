@@ -12975,8 +12975,8 @@ impl<'a> Emitter<'a> {
                 }
                 (
                     "ListItem",
-                    "footnote" | "attachments" | "link" | "onPrefetch" | "checkable" | "selecting"
-                    | "selectionLabel" | "rowActions" | "swipeActions" | "swipeEnabled" | "contextMenu",
+                    "footnote" | "attachments" | "link" | "onPrefetch" | "rowActions" | "swipeActions"
+                    | "swipeEnabled" | "contextMenu",
                     _,
                 ) => {
                     self.unsupported(m.callee.span, format!("a list row's `.{name}`"));

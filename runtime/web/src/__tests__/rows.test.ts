@@ -3,6 +3,7 @@
 
 import {
   $provide,
+  $signal,
   Button,
   ButtonGroup,
   environmentValues,
@@ -12,13 +13,17 @@ import {
   ListItem,
   m$active,
   m$axis,
+  m$checkable,
   m$compactPadding,
   m$content,
   m$density,
   m$dividers,
   m$disabled,
   m$onPress,
+  m$label,
   m$prefix,
+  m$selecting,
+  m$selectionLabel,
   m$separated,
   m$size,
   m$supporting,
@@ -139,6 +144,101 @@ describe('ListItem', () => {
     (off.host.querySelector('.bl-list-item') as HTMLElement).click();
     expect(press).toHaveBeenCalledTimes(1);
     off.dispose();
+  });
+
+  describe('checkable', () => {
+    const flush = () => new Promise<void>((done) => setTimeout(done, 0));
+    const row = (host: HTMLElement) => host.querySelector('.bl-list-item') as HTMLElement;
+
+    it('draws its checkbox in the leading box, and a press of the row toggles it when the row has no press of its own', async () => {
+      const [picked, setPicked] = $signal(false);
+      const { host, dispose } = mounted(() =>
+        m$selectionLabel(m$checkable(ListItem('Ana'), [picked, setPicked] as const), 'Pick Ana'),
+      );
+      const e = row(host);
+      const box = host.querySelector('.bl-li-prefix') as HTMLElement;
+      expect(box.hidden).toBe(false);
+      const mark = box.querySelector('.bl-li-check .bl-checkbox') as HTMLElement;
+      expect(mark).not.toBeNull();
+      // The row is the checkbox, named by its selection label; its box is drawn, never a second stop.
+      expect(e.getAttribute('role')).toBe('checkbox');
+      expect(e.getAttribute('aria-checked')).toBe('false');
+      expect(e.getAttribute('aria-label')).toBe('Pick Ana');
+      expect(e.tabIndex).toBe(0);
+      expect(mark.getAttribute('aria-hidden')).toBe('true');
+      expect(mark.tabIndex).toBe(-1);
+      e.click();
+      await flush();
+      expect(picked()).toBe(true);
+      expect(e.getAttribute('aria-checked')).toBe('true');
+      expect(mark.getAttribute('aria-checked')).toBe('true');
+      // A checked row takes the selected fill.
+      expect(e.classList.contains('bl-li-checked')).toBe(true);
+      // A press on the box is the box's alone: one toggle, not two.
+      mark.click();
+      await flush();
+      expect(picked()).toBe(false);
+      e.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      await flush();
+      expect(picked()).toBe(true);
+      dispose();
+    });
+
+    it("keeps the row's own press until the list is selecting, the box a control of its own", async () => {
+      const [picked, setPicked] = $signal(false);
+      const [selecting, setSelecting] = $signal(false);
+      const open = jest.fn();
+      const { host, dispose } = mounted(() =>
+        m$selecting(
+          m$onPress(
+            m$prefix(m$checkable(ListItem('Ana'), [picked, setPicked] as const), Text('avatar')),
+            open,
+          ),
+          selecting,
+        ),
+      );
+      const e = row(host);
+      const mark = host.querySelector('.bl-li-check .bl-checkbox') as HTMLElement;
+      expect(e.getAttribute('role')).toBe('button');
+      expect(e.getAttribute('aria-label')).toBe('Ana');
+      expect(mark.getAttribute('aria-hidden')).toBeNull();
+      expect(mark.getAttribute('aria-label')).toBe('Ana');
+      // The prefix shows until the row is checked or the list selects (`nodes.css`); both are in the leading box.
+      expect(host.querySelector('.bl-li-portrait')!.textContent).toBe('avatar');
+      expect(e.classList.contains('bl-li-has-portrait')).toBe(true);
+      expect(e.dataset.selecting).toBe('false');
+      e.click();
+      await flush();
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(picked()).toBe(false);
+      mark.click();
+      await flush();
+      expect(picked()).toBe(true);
+      expect(open).toHaveBeenCalledTimes(1);
+      setSelecting(true);
+      await flush();
+      expect(e.dataset.selecting).toBe('true');
+      expect(e.getAttribute('role')).toBe('checkbox');
+      e.click();
+      await flush();
+      expect(picked()).toBe(false);
+      expect(open).toHaveBeenCalledTimes(1);
+      dispose();
+    });
+
+    it('is named by its label when it has no selection label, and a row without it is as before', () => {
+      const [picked, setPicked] = $signal(true);
+      const named = mounted(() =>
+        m$label(m$checkable(ListItem('Ana'), [picked, setPicked] as const), 'Ana Pérez'),
+      );
+      expect(row(named.host).getAttribute('aria-label')).toBe('Ana Pérez');
+      expect(row(named.host).getAttribute('aria-checked')).toBe('true');
+      named.dispose();
+      const plain = mounted(() => ListItem('Ana'));
+      expect(row(plain.host).getAttribute('role')).toBeNull();
+      expect(plain.host.querySelector('.bl-li-check')).toBeNull();
+      plain.dispose();
+    });
   });
 
   it('is compact, active and tuned by its own modifiers', () => {

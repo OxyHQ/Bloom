@@ -22,12 +22,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import so.oxy.bloom.std.Binding
 
 /** `ListItem.density`: the comfortable row (56) or the compact one (30). */
 enum class ListItemDensity { comfortable, compact }
@@ -47,6 +51,12 @@ object ListItemLines {
  * text colour over the surface at 6%, 9% in the dark), as `active` does; `disabled` dims it to
  * half and takes no press. Its name is `title` (or `label`), read as a button when it has a press. `onLongPress` is a hold on the
  * row (a chat's row opens its menu), one gesture with the press: a hold runs it and not the tap.
+ *
+ * `checkable` (`.checkable($picked)`, the kit's `checked`/`onCheckedChange`): Bloom's checkbox in the leading 36 box. A row with a
+ * `prefix` (a person's avatar) shows the prefix until it is checked or the list is `selecting`; then the checkbox in its place. A
+ * checked row takes the selected fill. A press of the row toggles it while the list is selecting or when the row has no `onPress`:
+ * the row is then the checkbox, named `selectionLabel` (else its name); otherwise the press is the row's own and the box a control
+ * of its own beside it, as on the web (`rows.ts`) and in SwiftUI (`ListItem.swift`).
  */
 @Composable @androidx.compose.ui.UiComposable
 fun ListItem(
@@ -61,6 +71,9 @@ fun ListItem(
   disabled: Boolean = false,
   onPress: (() -> Unit)? = null,
   onLongPress: (() -> Unit)? = null,
+  checkable: Binding<Boolean>? = null,
+  selecting: Boolean = false,
+  selectionLabel: String? = null,
   prefix: (@Composable () -> Unit)? = null,
   content: (@Composable () -> Unit)? = null,
   trailing: (@Composable () -> Unit)? = null,
@@ -73,16 +86,27 @@ fun ListItem(
   val interaction = remember { MutableInteractionSource() }
   val pressed by interaction.collectIsPressedAsState()
   val shape = RoundedCornerShape(28.dp)
-  val pressable = onPress != null || onLongPress != null
-  val fill = if (active || (pressed && pressable && !disabled)) selectedFill else Color.Transparent
+  val checked = checkable?.get() == true
+  // A press of the row toggles it: a checkable row while the list selects, or one with no press of its own.
+  val toggles = checkable != null && (selecting || onPress == null)
+  val rowPress: (() -> Unit)? = if (toggles) ({ checkable!!.set(!checked) }) else onPress
+  val pressable = rowPress != null || onLongPress != null
+  val fill = if (active || checked || (pressed && pressable && !disabled)) selectedFill else Color.Transparent
   var row = modifier
     .fillMaxWidth()
     .heightIn(min = if (compact) 30.dp else 56.dp)
     .alpha(if (disabled) 0.5f else 1f)
     .clip(shape)
     .background(fill)
-  row = if (pressable) {
-    row.bloomNodePress(onPress, onLongPress, enabled = !disabled, interactionSource = interaction, role = Role.Button)
+  row = if (toggles) {
+    row.bloomNodePress(rowPress, onLongPress, enabled = !disabled, interactionSource = interaction, role = Role.Checkbox)
+      .semantics {
+        val said = selectionLabel ?: name
+        if (said.isNotEmpty()) contentDescription = said
+        toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+      }
+  } else if (pressable) {
+    row.bloomNodePress(rowPress, onLongPress, enabled = !disabled, interactionSource = interaction, role = Role.Button)
       .semantics {
         if (name.isNotEmpty()) contentDescription = name
         if (active) selected = true
@@ -98,7 +122,18 @@ fun ListItem(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
   ) {
-    if (prefix != null) {
+    if (checkable != null) {
+      Box(Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 36.dp), contentAlignment = Alignment.Center) {
+        if (prefix == null || checked || selecting) {
+          // The row is the control while a press toggles it: its box is drawn, never a second node for TalkBack.
+          Box(if (toggles) Modifier.clearAndSetSemantics {} else Modifier) {
+            Checkbox(checkable, disabled = disabled, accessibilityName = selectionLabel ?: name)
+          }
+        } else {
+          prefix()
+        }
+      }
+    } else if (prefix != null) {
       Box(
         if (compact) Modifier else Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 36.dp),
         contentAlignment = Alignment.Center,
