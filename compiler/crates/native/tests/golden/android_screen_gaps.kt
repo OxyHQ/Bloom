@@ -38,7 +38,7 @@ object gapSizes {
 
 @Composable @androidx.compose.ui.UiComposable
 fun ScreenGaps(modifier: Modifier = Modifier) {
-  val scope = rememberBloomScope()
+  val bloomScope = rememberBloomScope()
   var open by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
   var refreshing by remember { mutableStateOf(false) }
@@ -51,7 +51,7 @@ fun ScreenGaps(modifier: Modifier = Modifier) {
     return (if (value == null) null else true)
   }
   fun move(value: String?) {
-    scope.launch {
+    bloomScope.launch {
     if ((save(value)) != null) {
       busy = false
     }
@@ -60,7 +60,7 @@ fun ScreenGaps(modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     ScrollView(refreshing = refreshing, onRefresh = { 
     refreshing = true
-    scope.launch {
+    bloomScope.launch {
     refreshing = false
   }
 }) {
@@ -83,7 +83,7 @@ fun ScreenGaps(modifier: Modifier = Modifier) {
       val value = value
       if (value != null) {
         if (!busy) {
-          scope.launch {
+          bloomScope.launch {
     save(value)
   }
         }

@@ -1,0 +1,13 @@
+// A text's face chosen by a condition (Orbit's `.font("body-2").font(mono ? "mono" : "body-2")`): each branch is a whole style,
+// the mono branch the body-2 size in the mono face, not a `Font.mono` the runtime has no such size for (OxyHQ/Peable#370).
+public struct Field: View {
+  let value: String
+  var mono: Bool = false
+
+  var body: some View {
+    VStack {
+      Text(value).font("body-2").font(mono ? "mono" : "body-2")
+      Text(value).font(mono ? .caption1 : .body2)
+    }
+  }
+}

@@ -18,7 +18,7 @@ enum class Tab {
 
 @Composable @androidx.compose.ui.UiComposable
 fun Branches(on: Boolean, name: String?, tab: Tab, modifier: Modifier = Modifier) {
-  val scope = rememberBloomScope()
+  val bloomScope = rememberBloomScope()
   if (on) {
     Text("on", modifier = modifier)
     LaunchedEffect(Unit) { bloomCatching {
@@ -32,7 +32,7 @@ fun Branches(on: Boolean, name: String?, tab: Tab, modifier: Modifier = Modifier
         load(name)
       } }
       OnChange(name) { old, new ->
-        scope.launch {
+        bloomScope.launch {
     load(new)
   }
       }

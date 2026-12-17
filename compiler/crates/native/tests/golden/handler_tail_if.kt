@@ -22,7 +22,7 @@ enum class Mode {
 
 @Composable @androidx.compose.ui.UiComposable
 inline fun Row(id: String?, mode: Mode, modifier: Modifier = Modifier) {
-  val scope = rememberBloomScope()
+  val bloomScope = rememberBloomScope()
   VStack(modifier = modifier) {
     Button({
       Text("a")
@@ -30,7 +30,7 @@ inline fun Row(id: String?, mode: Mode, modifier: Modifier = Modifier) {
     kotlin.run {
       val id = id
       if (id != null) {
-        scope.launch {
+        bloomScope.launch {
     work(id)
   }
       } else {
@@ -46,7 +46,7 @@ inline fun Row(id: String?, mode: Mode, modifier: Modifier = Modifier) {
         note("on")
       }
       Mode.off -> {
-        scope.launch {
+        bloomScope.launch {
     work("off")
   }
       }

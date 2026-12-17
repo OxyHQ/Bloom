@@ -11,11 +11,11 @@ import so.oxy.bloom.std.*
 
 @Composable @androidx.compose.ui.UiComposable
 fun Saver(modifier: Modifier = Modifier) {
-  val scope = rememberBloomScope()
+  val bloomScope = rememberBloomScope()
   var status by remember { mutableStateOf("ready") }
   var count by remember { mutableStateOf(0L) }
   fun save() {
-    scope.launch {
+    bloomScope.launch {
     status = "saved"
   }
   }

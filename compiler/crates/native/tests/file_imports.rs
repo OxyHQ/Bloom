@@ -51,3 +51,50 @@ fn a_file_imports_only_the_modules_it_imports() {
     assert!(items.contains("import bloom.imports.post.*"), "{items}");
     assert!(!items.contains("import bloom.imports.feed.*"), "{items}");
 }
+
+/// A name one imported module declares `public` and another imported module keeps to itself (Orbit's RiskKit `public func
+/// decisionTone` and Payments' own `func decisionTone`, both imported by Risk's RiskParts): Bloom sees only the public one,
+/// Kotlin's two star imports both, which kotlinc called ambiguous (OxyHQ/Peable#370). The public one is imported by its name.
+#[test]
+fn a_public_name_beside_another_modules_own_is_imported_by_its_name() {
+    let root = std::env::temp_dir().join(format!("bloom-native-file-imports-own-{}", std::process::id()));
+    for (path, text) in [
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Own\",\n  platforms: [.android(26)],\n  targets: [.module(\"Payments\"), .module(\"RiskKit\"), .module(\"Risk\", dependencies: [\"Payments\", \"RiskKit\"])]\n)\n",
+        ),
+        (
+            "Sources/Payments/PaymentDetail.bloom",
+            "func decisionTone(_ decision: String) -> Int {\n  decision.count\n}\n\npublic func paymentTone(_ decision: String) -> Int {\n  decisionTone(decision)\n}\n",
+        ),
+        (
+            "Sources/RiskKit/Reviews.bloom",
+            "public func decisionTone(_ decision: String) -> Int {\n  decision.isEmpty ? 0 : 1\n}\n",
+        ),
+        (
+            "Sources/Risk/RiskParts.bloom",
+            "import Payments\nimport RiskKit\n\npublic func tones(_ decision: String) -> Int {\n  decisionTone(decision) + paymentTone(decision)\n}\n",
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("package");
+        std::fs::write(path, text).expect("source");
+    }
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let file = |stem: &str| {
+        files
+            .iter()
+            .find(|f| f.path.file_stem().is_some_and(|s| s == stem))
+            .map(|f| f.text.clone())
+            .unwrap_or_else(|| panic!("no {stem}.kt"))
+    };
+    let risk = file("RiskParts");
+    assert!(risk.contains("import bloom.own.riskkit.decisionTone\n"), "{risk}");
+    assert!(!risk.contains("import bloom.own.payments.decisionTone"), "{risk}");
+    // Payments' own file calls its own, as Kotlin's same package does without an import.
+    let payments = file("PaymentDetail");
+    assert!(!payments.contains("import bloom.own.riskkit.decisionTone"), "{payments}");
+}

@@ -18,14 +18,14 @@ cargo build -q --manifest-path "$C/Cargo.toml" -p bloom_native
 rm -rf "$W/app/src/main/kotlin"
 # The standard library's Bloom modules compile through the backend beside the bench (Storage too:
 # its externs over BloomStorage's stores; Pasteboard, its externs over the ClipboardManager), Regex
-# with Core and Localization as an app loads them: the language's `Regex` lands in the package of
+# with Core, Localization and BigInt as an app loads them: the language's `Regex` lands in the package of
 # their hand-written externs, which name Kotlin's own in full (`kotlin.text.Regex`) or kotlinc reads
 # the language's there (native-screens-search-2). Dialogs too: its host (DialogHost.kt, Compose) and
 # the activity that places it. Illustration: its tree and the runtime's Canvas, which the illustration
 # goldens draw with. Gallery: the media viewer (Gallery.kt) the gallery cover golden presents. Animation: its timings and
 # `bloomMotion` (AnimationModifiers.kt), which `.animation(.fade, v)` plays. The JVM programs' stubs have
 # no Compose or ICU.
-"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Storage,Localization,Regex,Validation,Pasteboard,Dialogs,Illustration,Bundle,WebSocket,Gallery,Animation --android-project "$W" --app-id so.bloom.goldens
+"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Storage,Localization,Regex,BigInt,Validation,Pasteboard,Dialogs,Illustration,Bundle,WebSocket,Gallery,Animation --android-project "$W" --app-id so.bloom.goldens
 mkdir -p "$W/app/src/main/kotlin/goldens"
 for kt in "$HERE"/tests/golden/*.kt; do
   # A golden with uncovered constructs has TODO()s; it still has to compile.

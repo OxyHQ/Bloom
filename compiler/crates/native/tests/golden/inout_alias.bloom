@@ -1,0 +1,14 @@
+// An `inout` of an alias of a dictionary (Orbit's `inout errors: LinkFormErrors`, `typealias LinkFormErrors = [String: String]`):
+// its box holds the mutable map, as the `var` passed to it does, so a write in place compiles (OxyHQ/Peable#370).
+public typealias FormErrors = [String: String]
+
+func require(_ value: String, _ field: String, _ errors: inout FormErrors) {
+  if value.isEmpty { errors[field] = "required" }
+}
+
+public func validate(_ name: String, _ email: String) -> FormErrors {
+  var errors: FormErrors = [:]
+  require(name, "name", &errors)
+  require(email, "email", &errors)
+  return errors
+}

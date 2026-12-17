@@ -11,10 +11,10 @@ import so.oxy.bloom.std.*
 
 @Composable @androidx.compose.ui.UiComposable
 fun Reload(load: suspend () -> Unit, modifier: Modifier = Modifier) {
-  val scope = rememberBloomScope()
+  val bloomScope = rememberBloomScope()
   var loaded by remember { mutableStateOf(false) }
   VStack(modifier = modifier) {
-    Button("Reload", onPress = { scope.launch {
+    Button("Reload", onPress = { bloomScope.launch {
     load()
   } })
     Text((if (loaded) "Loaded" else "Loading"))

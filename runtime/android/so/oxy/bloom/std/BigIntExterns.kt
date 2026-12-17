@@ -11,7 +11,7 @@ import java.text.DecimalFormat
 import java.text.NumberFormat
 import java.util.Locale
 
-private val WHOLE = Regex("^[+-]?[0-9]+$")
+private val WHOLE = kotlin.text.Regex("^[+-]?[0-9]+$")
 
 internal fun bigParse(text: String): String? {
   val trimmed = text.trim()

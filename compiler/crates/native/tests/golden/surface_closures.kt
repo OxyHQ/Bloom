@@ -15,14 +15,14 @@ fun row(action: () -> Unit, label: () -> String): String {
 
 @Composable @androidx.compose.ui.UiComposable
 fun Pane(onTap: suspend () -> Unit, modifier: Modifier = Modifier) {
-  val scope = rememberBloomScope()
+  val bloomScope = rememberBloomScope()
   val disabled = Environment.disabled
   VStack(modifier = modifier) {
     Text(row(label = { "Go" }, action = { 
 }))
     Button({
       Text((if (disabled) "Off" else "On"))
-    }, onPress = { scope.launch {
+    }, onPress = { bloomScope.launch {
     onTap()
   } })
   }
