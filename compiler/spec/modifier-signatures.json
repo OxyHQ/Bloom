@@ -281,6 +281,7 @@
     "signature": ".pinch(_ action: ((scale: Double, velocity: Double, rotation: Double)) -> Void)",
     "why": "Its spec entry is the TypeScript form (a MotionValue); the checker reads Bloom's gesture: an optional axis and a closure."
   },
+  "onTap": ["action: ((x: Double, y: Double)) -> Void"],
   "onDoubleTap": ["action: () -> Void"],
   "accessibilityAction": ["name: String", "action: () -> Void"],
   "onDragEnded": [

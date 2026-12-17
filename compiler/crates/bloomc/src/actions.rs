@@ -112,6 +112,7 @@ const OUTERMOST: &[&str] = &[
     "drag",
     "swipe",
     "pinch",
+    "onTap",
     "onDoubleTap",
     "pressScale",
 ];

@@ -922,6 +922,18 @@ fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
   }
 }
 
+/**
+ * `.onTap { point in … }`: a single tap on the view, given where it went down (dp, from the view's top left corner): a live screenshot
+ * whose taps are clicks at the same point, a map. Compose's `detectTapGestures(onTap)`, which a child that takes the tap (a button)
+ * keeps for itself; the view is no button (an action is `.onPress`).
+ */
+fun Modifier.bloomOnTap(action: (Pair<Double, Double>) -> Unit): Modifier = composed {
+  val run by androidx.compose.runtime.rememberUpdatedState(action)
+  pointerInput(Unit) {
+    detectTapGestures(onTap = { at -> run(Pair((at.x / density).toDouble(), (at.y / density).toDouble())) })
+  }
+}
+
 /** `.onDoubleTap { }` on a view with no `.onPress`: the double tap alone; a single tap passes through. */
 fun Modifier.bloomOnDoubleTap(action: () -> Unit): Modifier = composed {
   val run by androidx.compose.runtime.rememberUpdatedState(action)

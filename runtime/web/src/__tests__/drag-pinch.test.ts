@@ -14,7 +14,7 @@ import {
   shaken,
   turnBetween,
 } from '../gestures';
-import { m$onDoubleTap, m$onPress } from '../modifiers';
+import { m$onDoubleTap, m$onPress, m$onTap } from '../modifiers';
 import { mount } from '../core';
 import { Text, VStack } from '../nodes';
 import { $signal } from '../reactive';
@@ -321,6 +321,51 @@ describe('double tap', () => {
       new MouseEvent('click', { bubbles: true, detail: 2, clientX: 60, clientY: 140 }),
     );
     expect(points).toEqual([[40, 40]]);
+    dispose();
+  });
+});
+
+describe('tap', () => {
+  it('is given the point of each tap, from the view’s top left corner, and is no button', () => {
+    const points: (readonly number[])[] = [];
+    const { view, dispose } = mounted(() =>
+      m$onTap(VStack(Text('page')), (p: readonly [number, number]) => points.push(p)),
+    );
+    view.getBoundingClientRect = () => ({ left: 20, top: 100 }) as DOMRect;
+    view.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, detail: 1, clientX: 50, clientY: 150 }),
+    );
+    view.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, detail: 1, clientX: 320, clientY: 900 }),
+    );
+    expect(points).toEqual([
+      [30, 50],
+      [300, 800],
+    ]);
+    // A tap names no action: the view takes no role and no tab stop.
+    expect(view.hasAttribute('role')).toBe(false);
+    expect(view.tabIndex).toBe(-1);
+    dispose();
+  });
+
+  it('leaves a click the keyboard makes, which has no point, and a tap on a control inside it', () => {
+    const points: (readonly number[])[] = [];
+    const pressed = jest.fn();
+    const { view, dispose } = mounted(() =>
+      m$onTap(
+        VStack(Text('page'), m$onPress(Text('reload'), pressed)),
+        (p: readonly [number, number]) => points.push(p),
+      ),
+    );
+    view.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, detail: 0, clientX: 5, clientY: 5 }),
+    );
+    const control = view.querySelector('[role="button"]') as HTMLElement;
+    control.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, detail: 1, clientX: 5, clientY: 5 }),
+    );
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(points).toEqual([]);
     dispose();
   });
 });

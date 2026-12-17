@@ -1375,6 +1375,28 @@ export function m$inverted(node: Node, v: Value<boolean> = true): BloomElement {
 }
 
 /**
+ * `.onTap { point in … }`: a single tap on the view, given where it went down, from the view's top left corner (`point.x`,
+ * `point.y`, px): a live screenshot whose taps are clicks at the same point, a map, a canvas. The pointer's `click` only: one the
+ * keyboard or a screen reader makes (`detail` 0) has no point and is not a tap, so the view is not made a button (an action is
+ * `.onPress`). A tap on a control inside the view is the control's (`inner-press.ts`).
+ */
+export function m$onTap(
+  node: Node,
+  action: Value<((point: readonly [x: number, y: number]) => unknown) | undefined | null>,
+): BloomElement {
+  const e = element(node);
+  e.addEventListener('click', (event) => {
+    if (event.detail === 0 || e.getAttribute('aria-disabled') === 'true') return;
+    if (innerControl(event, e)) return;
+    const run = $v(action);
+    if (!run) return;
+    const box = e.getBoundingClientRect();
+    void run([event.clientX - box.left, event.clientY - box.top]);
+  });
+  return e;
+}
+
+/**
  * `.onDoubleTap { }`: a second tap within the platform's double-tap window. With a `.onPress` on the same view
  * the two are one gesture: its tap waits out the window (as React Native's deferred single tap does) and runs when
  * no second one came; a double tap alone runs at once. Bloom counts the taps on its own window, never the browser's

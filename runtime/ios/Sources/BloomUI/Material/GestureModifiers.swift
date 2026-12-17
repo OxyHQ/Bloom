@@ -119,6 +119,12 @@ extension View {
     modifier(PinchReader(changed: nil, ended: action))
   }
 
+  /// `.onTap { point in … }`: a single tap on the view, given where it went down (points, from the view's top left corner): a live
+  /// screenshot whose taps are clicks at the same point, a map. The view is no button (an action is `.onPress`).
+  public func bloomOnTap(_ action: @escaping @MainActor ((x: Double, y: Double)) -> Void) -> some View {
+    contentShape(Rectangle()).onTapGesture(coordinateSpace: .local) { at in action((x: Double(at.x), y: Double(at.y))) }
+  }
+
   /// `.onDoubleTap { … }`.
   public func bloomOnDoubleTap(_ action: @escaping @MainActor () -> Void) -> some View {
     simultaneousGesture(TapGesture(count: 2).onEnded { action() })

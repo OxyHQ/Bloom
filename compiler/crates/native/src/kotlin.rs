@@ -1090,6 +1090,8 @@ fn universal(name: &str) -> bool {
         || name == "onShake"
         // A pointer coming over the view and leaving it (a mouse or a stylus held above the screen), on any view.
         || name == "onHover"
+        // A single tap given where it went down (`Modifiers.kt`'s `bloomOnTap`), on any view.
+        || name == "onTap"
         // The D-pad's focus and the remote's keys (`Focus.kt`, `docs/tv.mdx`), on any view.
         || matches!(
             name,

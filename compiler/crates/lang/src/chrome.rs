@@ -641,6 +641,7 @@ fn file_rules(file: &File) -> Vec<Diagnostic> {
                                 n.name.as_str(),
                                 "onPress"
                                     | "onLongPress"
+                                    | "onTap"
                                     | "onDoubleTap"
                                     | "drag"
                                     | "swipe"

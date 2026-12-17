@@ -6555,8 +6555,8 @@ fn modifier_closure(kind: &str, modifier: &str, arity: usize, recv: &Ty) -> Opti
         };
         return (arity <= params.len()).then(|| fn_of(params.into_iter().take(arity).collect(), Ty::Unknown));
     }
-    // A gesture's value, on any view (`gestures.ts`, `LayerGestures.kt`): `.onDoubleTap { point in … }` the point tapped, from the
-    // view's top leading corner; `.drag { d in … }` and `.onDragEnded { d in … }` how far the finger has moved since it went down
+    // A gesture's value, on any view (`gestures.ts`, `LayerGestures.kt`): `.onTap { point in … }` and `.onDoubleTap { point in … }` the
+    // point tapped, from the view's top leading corner; `.drag { d in … }` and `.onDragEnded { d in … }` how far the finger has moved since it went down
     // and how fast (points a second), and where it went down (`startX`, `startY`, from the view's top leading corner); `.pinch { p in
     // … }` and `.onPinchEnded { p in … }` the fingers' spread as a factor of where it began, how fast it changes (a second) and their
     // turn since it began (`rotation`, degrees, clockwise). Labelled tuples, so `d.velocityY` reads as written on every backend.
@@ -6584,7 +6584,7 @@ fn modifier_closure(kind: &str, modifier: &str, arity: usize, recv: &Ty) -> Opti
 fn gesture_value(modifier: &str) -> Option<Ty> {
     let tuple = |labels: &[&str]| Ty::Tuple(vec![Ty::Float; labels.len()], Labels::of(labels));
     match modifier {
-        "onDoubleTap" => Some(tuple(&["x", "y"])),
+        "onTap" | "onDoubleTap" => Some(tuple(&["x", "y"])),
         "drag" | "onDragEnded" => Some(tuple(&["x", "y", "velocityX", "velocityY", "startX", "startY"])),
         "pinch" | "onPinchEnded" => Some(tuple(&["scale", "velocity", "rotation"])),
         // `.onVisible { visible in … }`: whether the view is on screen past its threshold.
