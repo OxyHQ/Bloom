@@ -77,7 +77,7 @@ A person still cuts a release by hand when they want one sooner or shaped differ
 ## A release
 
 One release at a time, made in a worktree on `origin/main` and shipped like any change
-(`scripts/ship.sh`, through the merge queue).
+(`bun run ship`, through the merge queue).
 
 1. **See what is pending.** `bun run changelog:plan` lists each package's fragments and the
    version their largest bump asks for, from the package's last released heading.
@@ -102,7 +102,7 @@ One release at a time, made in a worktree on `origin/main` and shipped like any 
    (the task catalog's version, `verify:package`), and `bun run check`
    (lint, typecheck and test), plus the changed packages' own tests.
 5. **Ship.** Commit it titled with every version (`chore(release): the language compiler 2.1.0, the
-   language 3.1.0`) and ship it (`scripts/ship.sh --wait`). Once the queue merged it, Release packages
+   language 3.1.0`) and ship it (`bun run ship --wait`). Once the queue merged it, Release packages
    publishes it; check each package in the release job's log (`+ @oxy.so/<name>@<version>`) and with
    `npm view <name> version`.
 
@@ -117,7 +117,7 @@ release.
 
 - **A release** is a pull request to `main` that bumps `tools/vscode/package.json`'s `version`
   alone (a fix is a patch, a feature a minor), titled `chore(release): the VS Code extension
-  0.2.0`, its body listing what changed for people using it, shipped as any change (`scripts/ship.sh`).
+  0.2.0`, its body listing what changed for people using it, shipped as any change (`bun run ship`).
 - **What runs**: on that push to `main`, [`vscode-extension-release.yml`](../.github/workflows/vscode-extension-release.yml)
   asks both registries whether they have the version. When one does not, it waits for Validate
   Bloom to have passed on the commit (the npm release's own check), packages one `.vsix` with the

@@ -51,7 +51,7 @@ permissions:
 # On `main`, where pushes come minutes apart, a run is never cancelled: the next waits and only the newest waiting one
 # runs (a cancelled run left no result at all). A pull request's runs share one group by its number: a newer commit cancels its
 # older run, and its closing (`closed`, which runs no job) cancels a run still waiting, so a merged pull request (each of
-# scripts/ship.sh's) leaves nothing in the macOS line, where its main run builds the same tree.
+# `bun run ship`'s) leaves nothing in the macOS line, where its main run builds the same tree.
 concurrency:
   group: ios-apps-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

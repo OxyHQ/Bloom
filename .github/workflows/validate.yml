@@ -7,7 +7,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   # main lands through a merge queue whose one required check is `CI complete`.
   merge_group:
-  # main moves only through the merge queue (scripts/ship.sh opens the pull
+  # main moves only through the merge queue (`bun run ship`, oxy-queue, opens the pull
   # request and enqueues it); a push to main is the group the queue verified.
   push:
     branches: [main]
@@ -271,7 +271,7 @@ jobs:
       #   bumped) edits a CHANGELOG.md (scripts/changelog.mjs, docs/releasing.mdx);
       # - a `*.generated.*` file is edited only by its generator: one this change touches that no generator writes
       #   fails (scripts/check-generated.mjs --edited HEAD^; the language job runs every generator's --check);
-      # - scripts/ship.sh runs under any locale (a bare `$name` before non-ASCII text broke it outside UTF-8);
+      # - every shell script runs under any locale (a bare `$name` before non-ASCII text broke it outside UTF-8);
       # - scripts/update-mirrors.sh (the LaunchAgent that keeps the shared checkouts read-only mirrors) never
       #   touches anyone's work;
       # - bunfig.toml exempts every first-party package from the install quarantine by exact name
@@ -283,7 +283,7 @@ jobs:
       # - every node of the spec is drawn on the web, Android and iOS (scripts/check-node-coverage.mjs): a node a
       #   platform lacks fails unless scripts/node-coverage-allowlist.json names it with its owner, and the list only shrinks.
       # The changelog and generated-file guards diff against the commit before this one (fetch-depth: 2).
-      - name: Changelog, generated files, ship.sh, mirror updater, install quarantine, advisories and node coverage
+      - name: Changelog, generated files, shell scripts, mirror updater, install quarantine, advisories and node coverage
         run: bun run validate:repo
       # Biome formatting + lint (config: biome.jsonc, which extends @oxy.so/doctor/biome), before the slower
       # build: `bun run lint:biome`, the half of `bun run lint` that needs no Rust (the language job runs
