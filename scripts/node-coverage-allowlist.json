@@ -19,10 +19,6 @@
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
   },
-  "Tab": {
-    "missing": ["android"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
-  },
   "ActionGroup": {
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
@@ -102,10 +98,6 @@
   "GroupedSectionDivider": {
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
-  },
-  "TabContent": {
-    "missing": ["web", "android"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
   },
   "SelectionCard": {
     "missing": ["web", "android", "ios"],
@@ -424,8 +416,8 @@
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
   },
   "Viewport": {
-    "missing": ["web", "android"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
+    "missing": ["web", "android", "ios"],
+    "owner": "node-coverage (Bloom agent): drawn nowhere (iOS's match was the standard library's window class) and no app uses it; it leaves the spec unless the coordinator keeps it"
   },
   "GlassGroup": {
     "missing": ["web", "android", "ios"],
@@ -436,8 +428,8 @@
     "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec"
   },
   "ToolbarSpacer": {
-    "missing": ["web", "android"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
+    "missing": ["web", "android", "ios"],
+    "owner": "node-coverage (Bloom agent): drawn nowhere (iOS's match was a token enum) and no app uses it; it leaves the spec unless the coordinator keeps it"
   },
   "ConfirmationDialog": {
     "missing": ["web", "android", "ios"],
