@@ -122,6 +122,22 @@ extension HTTPTransport {
 }
 
 /// A response: its status, headers (lower-cased names) and body.
+/// One file of a multipart upload with several (`HTTPClient.uploadFiles`): `file`, a `file:` URL (a picked photo), sent as the part
+/// `fieldName` called `name`, of type `mimeType` (`application/octet-stream` when none). Several files may share one `fieldName`.
+public struct HTTPUploadFile: Equatable, Hashable, Sendable {
+  public let file: BloomURL
+  public var name: String
+  public var fieldName: String
+  public var mimeType: String?
+
+  public init(file: BloomURL, name: String = "file", fieldName: String = "file", mimeType: String? = nil) {
+    self.file = file
+    self.name = name
+    self.fieldName = fieldName
+    self.mimeType = mimeType
+  }
+}
+
 public struct HTTPResponse: Equatable, Hashable, Sendable {
   public let status: Int
   public let headers: OrderedDictionary<String, String>
@@ -867,6 +883,105 @@ extension HTTPClient {
       throw HTTPError(status: reply.status, body: reply.text, message: "\(method.rawValue) \(request.url): \(reply.status)", response: response)
     }
     return response
+  }
+
+  /// Several files as one `multipart/form-data` request (`POST` by default), as a form with several file parts sends them: the text
+  /// `fields` first, then each of `files` in order, each its own part (`HTTPUploadFile`: the file, its part's field name, its file name and
+  /// type). The client's headers go along (`Authorization`, the authorizer's too), and its `content-type` is the multipart's own.
+  /// Each file is streamed, not held whole. `onProgress` hears the share sent (0 to 1, on the caller's actor); `cancellation` (or
+  /// the task's cancellation) stops it. Throws an `HTTPError` unless the status is 200–299. A 401 is not retried, as `upload`'s.
+  @discardableResult
+  public func uploadFiles(
+    _ method: HTTPMethod = .post,
+    _ path: String,
+    files: [HTTPUploadFile],
+    fields: OrderedDictionary<String, String> = [:],
+    query: OrderedDictionary<String, String> = [:],
+    cancellation: TaskSignal? = nil,
+    onProgress: ((Double) -> Void)? = nil,
+    isolation: isolated (any Actor)? = #isolation
+  ) async throws -> HTTPResponse {
+    var parts: [HTTPClient.MultipartFile] = []
+    for file in files {
+      guard let source = HTTPClient.putRangeFileURL(file.file) else { throw URLError(.fileDoesNotExist) }
+      parts.append(
+        HTTPClient.MultipartFile(
+          field: file.fieldName, fileName: file.name, mimeType: file.mimeType ?? "application/octet-stream", source: source))
+    }
+    try cancellation?.checkCancellation()
+    try Task.checkCancellation()
+    let target = url(path, query: query)
+    let boundary = "----bloom" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    let headers = self.headers.filter { name, _ in name.lowercased() != "content-type" }
+      .setting("content-type", "multipart/form-data; boundary=\(boundary)")
+    let request = try await authorized(
+      HTTPRequest(method: method.rawValue, url: target.absoluteString, headers: headers, body: nil, timeoutSeconds: timeoutSeconds))
+    let form = FileManager.default.temporaryDirectory.appendingPathComponent("bloom-form-\(UUID().uuidString.lowercased())")
+    defer { try? FileManager.default.removeItem(at: form) }
+    let files = parts
+    // Off the caller's actor (the main one, for a screen's upload): each file is copied into the form a slice at a time.
+    let length = try await Task.detached {
+      try HTTPClient.writeMultipart(to: form, boundary: boundary, fields: fields, files: files, cancellation: cancellation)
+    }.value
+    onProgress?(0.0)
+    let share: ((Int) -> Void)? = onProgress.map { report in
+      { sent in if length > 0 { report(Swift.min(1.0, Swift.max(0.0, Double(sent) / Double(length)))) } }
+    }
+    let reply = try await HTTPClient.transport.upload(
+      request, fromFile: form, cancellation: cancellation, onProgress: share, isolation: isolation)
+    onProgress?(1.0)
+    let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
+    if !response.isSuccess {
+      throw HTTPError(status: reply.status, body: reply.text, message: "\(method.rawValue) \(request.url): \(reply.status)", response: response)
+    }
+    return response
+  }
+
+  /// One file part of a multipart form: where its bytes are, and how its part names it.
+  struct MultipartFile: Sendable {
+    let field: String
+    let fileName: String
+    let mimeType: String
+    let source: Foundation.URL
+  }
+
+  /// The `multipart/form-data` body with several files written to `destination`: the text `fields`, then each of `files` (copied a
+  /// slice at a time, never held whole) as its own part, in order, then the closing boundary. Answers the body's length in bytes.
+  static func writeMultipart(
+    to destination: Foundation.URL, boundary: String, fields: OrderedDictionary<String, String>, files: [MultipartFile],
+    cancellation: TaskSignal? = nil
+  ) throws -> Int {
+    guard FileManager.default.createFile(atPath: destination.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+    let writer = try FileHandle(forWritingTo: destination)
+    defer { try? writer.close() }
+    var written = 0
+    func write(_ data: Data) throws {
+      try writer.write(contentsOf: data)
+      written += data.count
+    }
+    var head = ""
+    for (name, value) in fields {
+      head += "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(multipartQuoted(name))\"\r\n\r\n\(value)\r\n"
+    }
+    try write(Data(head.utf8))
+    for file in files {
+      let part =
+        "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(multipartQuoted(file.field))\"; filename=\"\(multipartQuoted(file.fileName))\"\r\n"
+        + "Content-Type: \(file.mimeType)\r\n\r\n"
+      try write(Data(part.utf8))
+      let reader = try FileHandle(forReadingFrom: file.source)
+      defer { try? reader.close() }
+      while true {
+        try cancellation?.checkCancellation()
+        try Task.checkCancellation()
+        let slice = try reader.read(upToCount: 1 << 20) ?? Data()
+        if slice.isEmpty { break }
+        try write(slice)
+      }
+      try write(Data("\r\n".utf8))
+    }
+    try write(Data("--\(boundary)--\r\n".utf8))
+    return written
   }
 
   /// A request that outlives the screen (`POST` by default): what a report flushed as the app leaves the front is sent with (an

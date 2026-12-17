@@ -1,10 +1,10 @@
 /**
  * @jest-environment jsdom
  *
- * `HTTPClient.upload` on the web (`requestUpload` in `stdlib/Bloom/runtime.ts`): a `multipart/form-data` request over `XMLHttpRequest`, whose upload events
- * are its progress. jsdom's XMLHttpRequest does no network, so it is replaced by one that records what it was given and answers on demand.
+ * `HTTPClient.upload` and `.uploadFiles` on the web (`requestUpload` and `requestUploadFiles` in `stdlib/Bloom/runtime.ts`): a `multipart/form-data`
+ * request over `XMLHttpRequest`, whose upload events are its progress. jsdom's XMLHttpRequest does no network, so it is replaced by one that records what it was given and answers on demand.
  */
-import { requestUpload } from '../../stdlib/Bloom/runtime';
+import { requestUpload, requestUploadFiles } from '../../stdlib/Bloom/runtime';
 
 const g = globalThis as Record<string, unknown>;
 
@@ -110,5 +110,63 @@ describe('requestUpload', () => {
     const slow = go();
     (await sent(slow)).ontimeout?.();
     await expect(slow).rejects.toThrow('timeout');
+  });
+
+  it('sends several files as one form, each its own part in order, after the fields', async () => {
+    g.fetch = jest.fn(async (url: string) => ({
+      blob: async () => new Blob([url === 'blob:one' ? 'first' : 'second!'], { type: 'image/png' }),
+    }));
+    const shares: number[] = [];
+    const run = requestUploadFiles(
+      'POST',
+      'https://api.test/api/images/upload-multiple',
+      { Authorization: 'Bearer abc', 'Content-Type': 'application/json' },
+      { folder: 'properties' },
+      ['images', 'images'],
+      ['blob:one', 'blob:two'],
+      ['image0.jpg', 'image1.jpg'],
+      ['image/jpeg', 'image/jpeg'],
+      undefined,
+      5000,
+      (share) => shares.push(share),
+    );
+    const xhr = await sent(run);
+    expect(xhr.headers).toEqual({ Authorization: 'Bearer abc' });
+    expect(xhr.body?.get('folder')).toBe('properties');
+    const files = (xhr.body?.getAll('images') ?? []) as File[];
+    expect(files.map((file) => [file.name, file.type, file.size])).toEqual([
+      ['image0.jpg', 'image/jpeg', 5],
+      ['image1.jpg', 'image/jpeg', 7],
+    ]);
+    expect([...(xhr.body?.keys() ?? [])]).toEqual(['folder', 'images', 'images']);
+    xhr.upload.onprogress?.({ lengthComputable: true, loaded: 3, total: 12 });
+    xhr.status = 201;
+    xhr.responseText = '{"success":true}';
+    xhr.onload?.();
+    expect((await run).status).toBe(201);
+    expect(shares).toEqual([0, 0.25, 1]);
+  });
+
+  it('sends each file under its own field when the fields differ', async () => {
+    const run = requestUploadFiles(
+      'PUT',
+      'https://api.test/up',
+      {},
+      {},
+      ['cover', 'clip'],
+      ['blob:a', 'blob:b'],
+      ['a.jpg', 'b.m4a'],
+      ['', 'audio/mp4'],
+      undefined,
+      0,
+      () => undefined,
+    );
+    const xhr = await sent(run);
+    expect(xhr.method).toBe('PUT');
+    expect((xhr.body?.get('cover') as File).name).toBe('a.jpg');
+    expect((xhr.body?.get('clip') as File).type).toBe('audio/mp4');
+    xhr.status = 200;
+    xhr.onload?.();
+    await run;
   });
 });

@@ -15,6 +15,7 @@ import bloom.httpjvm.streams.readChunks
 import bloom.httpjvm.streams.readLines
 import bloom.httpjvm.streams.uploadFailure
 import bloom.httpjvm.streams.uploaded
+import bloom.httpjvm.streams.uploadedMany
 import bloom.httpjvm.streams.relayBytes
 import bloom.httpjvm.streams.answers
 import com.sun.net.httpserver.HttpServer
@@ -102,6 +103,27 @@ fun main() {
     exchange.sendResponseHeaders(200, reply.size.toLong())
     exchange.responseBody.use { it.write(reply) }
   }
+  // /uploads: every file part of a multipart request in order (field, name, type, size), and its text fields, answered back as text.
+  server.createContext("/uploads") { exchange ->
+    val type = exchange.requestHeaders.getFirst("Content-Type") ?: ""
+    val body = exchange.requestBody.readBytes()
+    val boundary = "--" + type.substringAfter("boundary=")
+    val text = String(body, Charsets.ISO_8859_1)
+    val seen = mutableListOf<String>()
+    for (part in text.split(boundary).filter { it.contains("Content-Disposition") }) {
+      val head = part.substringBefore("\r\n\r\n")
+      val data = part.substringAfter("\r\n\r\n").removeSuffix("\r\n")
+      val name = Regex("name=\"([^\"]*)\"").find(head)?.groupValues?.get(1) ?: continue
+      val filename = Regex("filename=\"([^\"]*)\"").find(head)?.groupValues?.get(1)
+      if (filename != null) {
+        val fileType = Regex("Content-Type: ([^\r\n]*)").find(head)!!.groupValues[1]
+        seen.add("$name:$filename:$fileType:${data.length}")
+      } else seen.add("$name=$data")
+    }
+    val reply = seen.joinToString(" ").toByteArray()
+    exchange.sendResponseHeaders(200, reply.size.toLong())
+    exchange.responseBody.use { it.write(reply) }
+  }
   server.createContext("/refuse") { exchange ->
     exchange.requestBody.readBytes()
     val body = "too big".toByteArray()
@@ -171,6 +193,17 @@ fun main() {
     check("the progress is heard in steps while the file goes", shares.size >= 4, true)
     check("an upload refused has the status and body", uploadFailure(base, "refuse", file.toURI().toString()), "413 too big")
     check("a file that is not there fails", uploadFailure(base, "upload", file.toURI().toString().replace(".m4a", ".nowhere")).startsWith("other"), true)
+    // 6. Several files in one request: the fields first, then each file its own part, in order, with its name, type and bytes whole.
+    val second = java.io.File.createTempFile("bloom-upload", ".jpg")
+    second.writeBytes(ByteArray(3_000) { 7 })
+    val manyShares = mutableListOf<Double>()
+    check(
+      "several files go as one form, in order",
+      uploadedMany(base, "uploads", file.toURI().toString(), second.toURI().toString()) { manyShares.add(it) },
+      "200 folder=properties images:image0.jpg:image/jpeg:100000 images:image1.jpg:image/jpeg:3000",
+    )
+    check("several files' progress runs from 0 to 1", manyShares.first() == 0.0 && manyShares.last() == 1.0 && manyShares.zipWithNext().all { it.first <= it.second }, true)
+    second.delete()
     file.delete()
     // 7. `streamBytes` (a local model's relay): the head first, then the body as bytes, the cut character's halves as they came; a status
     // outside 200-299 is no error, its body streamed. `reachable`: a server that answers anything, and a port where nothing listens.
