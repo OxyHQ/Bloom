@@ -940,11 +940,11 @@ fn infer_assets(root: &Path, app: Option<&Json>, manifest: &mut Manifest) {
             file.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
         if ["ttf", "otf"].contains(&extension.as_str()) && !named("fonts") {
             settings.fonts.push(relative);
-        } else if ["png", "jpg", "jpeg", "webp"].contains(&extension.as_str())
+        } else if ["png", "jpg", "jpeg", "webp", "mp3", "m4a", "aac", "wav", "ogg"].contains(&extension.as_str())
             && !named("resources")
             && !taken.contains(&relative)
         {
-            // `Image("pepe")` draws a picture by its name: the first of a name is the one.
+            // `Image("pepe")` draws a picture by its name, `SoundPlayer("ding")` plays a sound by its: the first of a name is the one.
             let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             if !stems.contains(&stem) {
                 stems.push(stem);

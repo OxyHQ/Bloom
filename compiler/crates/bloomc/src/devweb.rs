@@ -1488,6 +1488,12 @@ fn content_type(path: &str) -> &'static str {
         "jpg" | "jpeg" => "image/jpeg",
         "svg" => "image/svg+xml",
         "gif" => "image/gif",
+        // A sound the app packs (`SoundPlayer("ding")`): an `<audio>` element plays it only under its own type.
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
         "json" => "application/json",
         "html" => "text/html; charset=utf-8",
         // A script of `public/` (an app's own `sw.js`, a page it frames): served with `nosniff`, the browser runs it only
@@ -1818,6 +1824,15 @@ struct Child: View {
         assert_eq!(content_type("/robots.txt"), "text/plain; charset=utf-8");
         assert_eq!(content_type("/sitemap.xml"), "application/xml");
         assert_eq!(content_type("/blob.bin"), "application/octet-stream");
+    }
+
+    /// A sound the app packs plays: an `<audio>` element under `nosniff` takes it only under an audio type.
+    #[test]
+    fn a_packed_sound_is_served_as_audio() {
+        assert_eq!(content_type("/resources/voice-connect.mp3"), "audio/mpeg");
+        assert_eq!(content_type("/resources/ring.m4a"), "audio/mp4");
+        assert_eq!(content_type("/resources/tick.wav"), "audio/wav");
+        assert_eq!(content_type("/resources/tick.ogg"), "audio/ogg");
     }
 
     fn env(name: &str, files: &[(&str, &str)]) -> (Env, PathBuf) {

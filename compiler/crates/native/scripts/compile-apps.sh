@@ -191,6 +191,8 @@ EOF
     printf '      let _ = "\\(people.first?.name ?? "") \\(people.first?.phoneNumbers.count ?? 0) \\(week.first?.title ?? "") \\(week.first?.allDay ?? false)"\n'
     printf '      if let clip = URL.parse("file:///uibench.mp4") {\n'
     printf '        let _ = await MediaRender.transcode(clip, maxShortSide: 720, bitrate: 2500000)\n      }\n'
+    # Sound's externs (SoundPlayerExterns.kt): a packed sound or an address, by MediaPlayer, for each use.
+    printf '      let ring = SoundPlayer("uibench", use: .ringtone, loops: true, onEnded: {})\n      ring.play()\n      ring.stop()\n'
     printf '      let stopOpens = Notifications.onOpen { _ in }\n      defer { stopOpens() }\n'
     printf '      let stopTokens = Notifications.onPushTokenChange { _ in }\n      defer { stopTokens() }\n'
     printf '      let _ = await Notifications.pushToken()\n      await Notifications.setBadge(0)\n'

@@ -58,7 +58,7 @@ Demo/
   components/Feed/       module Feed (each folder of a source root is a module)
   lib/greeting/          module Greeting, and Greeting.test.bloom beside it (GreetingTests)
   state/                 module State (a source root's loose files)
-  assets/                fonts and pictures the app packs
+  assets/                fonts, pictures and sounds the app packs
   locales/en.json        the strings, read as Bloom's catalogs
   public/                files the web build serves as they are
   .bloom/                generated, git-ignored: the routes, build/, cache/, dist/
@@ -128,7 +128,9 @@ The values are checked by `Package.bloom`'s own evaluator, and each error points
 - **Platform files** are `X.web.bloom`, `X.native.bloom`, `X.android.bloom`, `X.ios.bloom` (they replace `nativeExclude:`).
 - **Tests** are `*.test.bloom` beside the code: the test target `<Module>Tests` shares the module's folder and takes them; the module leaves them out.
 - **Native modules** are `modules/<Name>/` folders with `android/` or `ios/` beside their `extern native` interface.
-- **Assets** are `assets/`: its `.ttf`/`.otf` are `fonts:` and its `.png`/`.jpg`/`.webp` `resources:` (the icon and splash aside) unless `app` names them.
+- **Assets** are `assets/`: its `.ttf`/`.otf` are `fonts:` and its `.png`/`.jpg`/`.webp` pictures and `.mp3`/`.m4a`/`.aac`/`.wav`/`.ogg`
+  sounds `resources:` (the icon and splash aside) unless `app` names them. A picture is drawn by its name (`Image("welcome")`) and a sound
+  played by its (`SoundPlayer("voice-connect")`); `.ogg` plays on the web and Android only.
   A package's own `assets/` pictures are packed by every app that depends on it by `path:` (a sign-in card's photos in the account
   package), after the app's own: `Image("name")` draws the first of a name, the app's over a package's, a nearer package's over a
   farther one's, so a package names its pictures after itself (`oxy-sign-in-1`).
