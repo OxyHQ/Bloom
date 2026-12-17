@@ -281,11 +281,15 @@ jobs:
       #   acknowledgement the audit no longer needs fails too, so the lists only shrink and an audit that
       #   returned nothing is red. `bun audit` reads bun.lock, not node_modules;
       # - every node of the spec is drawn on the web, Android and iOS (scripts/check-node-coverage.mjs): a node a
-      #   platform lacks fails unless scripts/node-coverage-allowlist.json names it with its owner, and the list only shrinks.
+      #   platform lacks fails unless scripts/node-coverage-allowlist.json names it with its owner, and the list only shrinks;
+      # - every modifier of the spec is drawn on each of its nodes on the platforms it means something on
+      #   (scripts/check-modifier-coverage.mjs, over scripts/modifier-coverage.generated.json, which the language job
+      #   measures): a pair a platform lacks fails unless scripts/modifier-coverage-allowlist.json names it with its owner,
+      #   and the list only shrinks.
       # - each compiler crate's integration tests are one binary, tests/main.rs (scripts/check-test-targets.mjs): with
       #   autotests = false a test file no `mod` declares would never run, so it fails, naming the line to add.
       # The changelog and generated-file guards diff against the commit before this one (fetch-depth: 2).
-      - name: Changelog, generated files, shell scripts, mirror updater, install quarantine, advisories and node coverage
+      - name: Changelog, generated files, shell scripts, mirror updater, install quarantine, advisories, node and modifier coverage
         run: bun run validate:repo
       # Biome formatting + lint (config: biome.jsonc, which extends @oxy.so/doctor/biome), before the slower
       # build: `bun run lint:biome`, the half of `bun run lint` that needs no Rust (the language job runs
@@ -401,6 +405,14 @@ jobs:
       # checked fresh), highlight.js and its dist/ builds, and Prism.
       - name: Tests
         run: bun run test
+      # What each platform draws of every modifier (scripts/probe-modifier-coverage.mjs: a call of each on each of its
+      # constructors, checked for the three platforms, its Kotlin and Swift held to the runtimes, its DOM run in jsdom) is
+      # scripts/modifier-coverage.generated.json, which validate:repo holds to its allowlist: a change to the compiler, a
+      # runtime or the spec that draws a modifier, or stops drawing one, regenerates it.
+      - name: Modifier coverage is measured from this compiler and these runtimes
+        run: |
+          cargo build -p bloomc -p bloom_native --bins --locked
+          BLOOM_BIN_DIR=target/debug node scripts/probe-modifier-coverage.mjs --check
       # The extension as an installable .vsix, kept as this run's artifact
       # (Extensions: Install from VSIX...). vscode-extension-release.yml publishes
       # it once its version is new on main.

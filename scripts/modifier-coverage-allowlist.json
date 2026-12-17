@@ -1,0 +1,1914 @@
+{
+  "$comment": [
+    "The pairs (a node's modifier, `*.name` a universal one) a platform does not draw yet, held by scripts/check-modifier-coverage.mjs to scripts/modifier-coverage.generated.json: each with the platforms it lacks and who is drawing it now. The list only shrinks.",
+    "Who: 'leaves the spec' (drawn nowhere and used by no app, or refused by the checker: removed in its own pull request), the modifier-coverage agent (the ones apps use most, and the Android or web gaps no app's lead owns), the iOS agent (a gap only iOS has), an app's lead (a gap its .bloom code reaches: it is drawn, or the app stops using it), or the coordinator (Mention and Allo)."
+  ],
+  "*.accessibilityElement": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.accessibilityOnly": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.accessibilityValue": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.alert": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.aliaVoice": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "*.anchor": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.animatesColors": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.backLabel": {
+    "missing": ["ios"],
+    "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next"
+  },
+  "*.badge": {
+    "missing": ["android", "web"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "*.borderColor": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.borderStyle": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.buttonStyle": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.collapsable": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.colorPalette": {
+    "missing": ["android", "ios"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "*.confirmationDialog": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.contentClearance": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.cornerCurve": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.defaultFocus": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "*.delay": {
+    "missing": ["android", "ios"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "*.dialog": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "*.documentScroll": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.expandedPanel": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "*.floatingAction": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.font": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next"
+  },
+  "*.glassTransition": {
+    "missing": ["android", "ios"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "*.glassUnion": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.help": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "*.hint": {
+    "missing": ["android"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "*.hitSlop": {
+    "missing": ["android"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "*.hoverGroup": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.inContent": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.initialBottomToolbarHeight": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.initialTopToolbarHeight": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.interactionStates": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.keyboardAvoiding": {
+    "missing": ["android", "web"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "*.leading": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next"
+  },
+  "*.margin": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "*.mask": {
+    "missing": ["android", "ios"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "*.matchedGeometry": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.mediaCardHover": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.modifier": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.navigationScope": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.onReselect": {
+    "missing": ["android", "ios", "web"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "*.onToolbarRoom": {
+    "missing": ["android", "ios"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "*.overlay": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "*.ownScreen": {
+    "missing": ["ios", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.panelGap": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.phases": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.position": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "*.pressFade": {
+    "missing": ["android"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "*.pressScale": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.provider": {
+    "missing": ["android", "ios", "web"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "*.ref": {
+    "missing": ["android", "ios", "web"],
+    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
+  },
+  "*.repeatForever": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.reselectTop": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.screenActive": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.screenBackground": {
+    "missing": ["web"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "*.screenKind": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.screenScroll": {
+    "missing": ["ios", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.scrollEdge": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "*.shadow": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.sticky": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "*.swipe": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.tabBarStyle": {
+    "missing": ["android"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "*.titleDisplay": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.toolbarLeading": {
+    "missing": ["ios"],
+    "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next"
+  },
+  "*.topToolbar": {
+    "missing": ["ios"],
+    "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next"
+  },
+  "*.tracking": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next"
+  },
+  "*.transition": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "*.weight": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next"
+  },
+  "*.zIndex": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Accordion.allowsMultiple": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Accordion.revealMotion": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Accordion.size": {
+    "missing": ["android", "ios", "web"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "AccordionTrigger.indicator": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "AiChatShell.panelOpen": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "AiChatShell.sidebarScrollbarSide": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "AiChatShell.sidebarSurface": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "AiChatShell.surface": {
+    "missing": ["android", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "AppLayout.sidebar": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Avatar.cornerRadius": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Avatar.live": {
+    "missing": ["android", "ios", "web"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "Avatar.liveBadge": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Avatar.motion": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Avatar.presence": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Avatar.tint": {
+    "missing": ["android", "ios"],
+    "owner": "Inbox's lead (a9cc82a99b3f3b209): the app uses it"
+  },
+  "Avatar.verified": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "AvatarGroup.hoverCard": {
+    "missing": ["ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "AvatarGroup.itemAction": {
+    "missing": ["ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "AvatarGroup.onPressItem": {
+    "missing": ["ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "AvatarGroup.variant": {
+    "missing": ["ios", "web"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "Badge.color": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Badge.placement": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "BottomBar.hide": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "BottomBar.inPanel": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "BottomBar.minimize": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "BottomBar.progress": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "BottomBar.style": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "BottomSheet.bleed": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "BottomSheet.bottomToolbar": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "BottomSheet.dragIndicator": {
+    "missing": ["android", "ios"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "BottomSheet.id": {
+    "missing": ["android", "ios"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "BottomSheet.interactiveDismissDisabled": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "BottomSheet.keyboardAvoiding": {
+    "missing": ["android", "ios"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "BottomSheet.manualActivation": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "BottomSheet.material": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "BottomSheet.maxHeightRatio": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "BottomSheet.maxWidth": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "BottomSheet.onDismissAttempt": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "BottomSheet.presentationBackground": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "BottomSheet.presentationCornerRadius": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "BottomSheet.progress": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "BottomSheet.scrollable": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "BottomSheet.sizing": {
+    "missing": ["android", "ios"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "BottomToolbar.contentMargins": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "BottomToolbar.ignoresSafeArea": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "BottomToolbar.pinning": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Breadcrumb.labels": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Button.badge": {
+    "missing": ["android", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Button.density": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Button.hoverForeground": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Button.iconSize": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Button.lines": {
+    "missing": ["android"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "Button.loadingIndicator": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Button.stopPropagation": {
+    "missing": ["android", "ios"],
+    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
+  },
+  "Button.underline": {
+    "missing": ["android", "ios"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "ButtonGroup.axis": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ButtonGroup.dividers": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Calendar.bounds": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Calendar.initialMonth": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Calendar.labels": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Calendar.locale": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Calendar.unavailable": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Calendar.weekStart": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Card.align": {
+    "missing": ["android"],
+    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
+  },
+  "Card.justify": {
+    "missing": ["android"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "Card.pinned": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Card.tint": {
+    "missing": ["android", "web"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "ChatComposer.activeIndex": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ChatComposer.autoGrow": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Chip.hue": {
+    "missing": ["android", "ios", "web"],
+    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
+  },
+  "ChipRow.keyboardTaps": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Collapsible.revealMotion": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Composer.autoGrow": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Composer.effort": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Composer.frosted": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Composer.layout": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Composer.model": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Composer.permission": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Composer.surface": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Composer.voiceState": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ContextMenu.actions": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ContextMenu.presentedAt": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "DeckPanel.deckActive": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Dialog.bottomToolbar": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Dialog.control": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Dialog.detached": {
+    "missing": ["android", "ios", "web"],
+    "owner": "Inbox's lead (a9cc82a99b3f3b209): the app uses it"
+  },
+  "Dialog.frame": {
+    "missing": ["android"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "Dialog.id": {
+    "missing": ["android"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "Dialog.page": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Dialog.panelFrame": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Dialog.presentAt": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Dialog.presented": {
+    "missing": ["android"],
+    "owner": "Inbox's lead (a9cc82a99b3f3b209): the app uses it"
+  },
+  "Dialog.sideGutter": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Dialog.testID": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Dialog.topToolbar": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Divider.axis": {
+    "missing": ["web"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "Divider.lineStyle": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Divider.tint": {
+    "missing": ["web"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "EmptyState.suggestions": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "EmptyState.suggestionsLabel": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ErrorBoundary.fallback": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ErrorBoundary.message": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ErrorBoundary.onError": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ErrorBoundary.retryLabel": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "FAB.collapsed": {
+    "missing": ["android", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "FAB.shape": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "FAB.size": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "FAB.style": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "FAB.tint": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "FollowButton.iconOnly": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "FollowButton.material": {
+    "missing": ["android", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Gallery.labels": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Gallery.nativeControls": {
+    "missing": ["ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Gallery.sourceAnchors": {
+    "missing": ["ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Gallery.videoOverlay": {
+    "missing": ["ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Grid.flow": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.backLabel": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.bottomToolbar": {
+    "missing": ["android"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "Group.colorPalette": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.colorPreset": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Group.colorVariant": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Group.contentClearance": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.contrast": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Group.documentScroll": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.expandedPanel": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Group.floatingAction": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.headingLevel": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.imageSeed": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Group.initialBottomToolbarHeight": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.initialTopToolbarHeight": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.keyboardAvoiding": {
+    "missing": ["android", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.navigationBarBackButtonHidden": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.navigationScope": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.onBack": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.onReselect": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.ownScreen": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.provider": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.reselectTop": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.screenActive": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.screenBackground": {
+    "missing": ["android", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.screenKind": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.screenScroll": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.scrollEdge": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.secondarySeed": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Group.seed": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Group.subtitle": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.tabBarStyle": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.tertiarySeed": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Group.testID": {
+    "missing": ["android"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "Group.title": {
+    "missing": ["android"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "Group.titleDisplay": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Group.toolbar": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.toolbarLeading": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.topToolbar": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.topToolbarPlacement": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Group.underlay": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "GroupedSection.density": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "GroupedSection.radius": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "GroupedSection.style": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "GroupedSectionItem.destructive": {
+    "missing": ["web"],
+    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
+  },
+  "GroupedSectionItem.hint": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "HStack.avoidsKeyboard": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "HStack.axis": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "HStack.childSpacing": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "HStack.hoverHighlight": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "HStack.listMarker": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "HoverCard.align": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "HoverCard.closeDelay": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "HoverCard.disabled": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "HoverCard.openDelay": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "HoverCard.padded": {
+    "missing": ["android"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "HoverCard.presented": {
+    "missing": ["android"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "HoverCard.side": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Image.crossFade": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Image.onLoad": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Image.tint": {
+    "missing": ["android", "ios"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "ImageMessage.bubbleTint": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ImageMessage.contentTint": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ImageMessage.placeholderTint": {
+    "missing": ["android", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ImageMessage.tint": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "InlineMarkdown.linkView": {
+    "missing": ["web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "InlineMarkdown.plainRun": {
+    "missing": ["web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "InlineMarkdown.suffix": {
+    "missing": ["web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Item.avatar": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Item.iconForeground": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Item.iconSize": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Item.shortcut": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Label.required": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Label.size": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "List.safeAreaBar": {
+    "missing": ["android"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "List.safeAreaInset": {
+    "missing": ["android"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ListItem.attachments": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ListItem.checkable": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ListItem.contextMenu": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ListItem.footnote": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ListItem.link": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ListItem.onPrefetch": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ListItem.rowActions": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ListItem.selectionLabel": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ListItem.swipeActions": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ListItem.swipeEnabled": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Markdown.codeBlock": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Menu.actions": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Menu.menuStyle": {
+    "missing": ["ios", "web"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "Menu.menuWidth": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Menu.presented": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "MessageBubble.metaOverlay": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "MessageBubble.senderTint": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "MessageBubble.tail": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Meter.fillDuration": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Meter.indeterminate": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Meter.onComplete": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Meter.paused": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Meter.reveal": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Meter.revealMotion": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Meter.timer": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "MeterRing.backdrop": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "MeterRing.cap": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "MeterRing.content": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "MeterRing.fillDuration": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "MeterRing.indeterminate": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "MeterRing.onStop": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "MeterRing.progress": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "NavItem.activeIcon": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "NavItem.badge": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "NavItem.id": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "NavItem.link": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "NavItem.onLongPress": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "NavItem.onPress": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "NavItem.secondary": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "NavItem.shortcut": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Option.description": {
+    "missing": ["android"],
+    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
+  },
+  "Option.foreground": {
+    "missing": ["android"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "Option.tint": {
+    "missing": ["android"],
+    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
+  },
+  "PhoneInput.size": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Popover.alignOffset": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Popover.sideOffset": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "ProgressBar.barCorner": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ProgressBar.fillDuration": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ProgressBar.indeterminate": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ProgressBar.reveal": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ProgressBar.revealMotion": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ProgressRing.backdrop": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ProgressRing.cap": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ProgressRing.content": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ProgressRing.fillDuration": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ProgressRing.indeterminate": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ProgressRing.onStop": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ProgressRing.progress": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "RadioIndicator.disabled": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Rating.labels": {
+    "missing": ["web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "RawText.contentTransition": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "RawText.noWrap": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "RawText.selectable": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "RawText.strikethrough": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "RawText.textStyle": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "RawText.truncation": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ResizeHandle.thickness": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ScrollArea.contentGrows": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ScrollArea.contentMargins": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "ScrollArea.focusScrollAnchor": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "ScrollArea.keyboardTaps": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ScrollArea.restorationKey": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "ScrollArea.safeAreaBar": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ScrollArea.safeAreaInset": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ScrollArea.scrollDismissesKeyboard": {
+    "missing": ["android", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ScrollArea.scrollbar": {
+    "missing": ["android"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "ScrollArea.scrollbarSide": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ScrollArea.size": {
+    "missing": ["android", "ios", "web"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "ScrollArea.spacing": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "ScrollView.contentGrows": {
+    "missing": ["web"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "ScrollView.contentMargins": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ScrollView.contentView": {
+    "missing": ["ios", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ScrollView.focusScrollAnchor": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "ScrollView.keyboardTaps": {
+    "missing": ["android", "ios", "web"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "ScrollView.onEndReached": {
+    "missing": ["web"],
+    "owner": "Inbox's lead (a9cc82a99b3f3b209): the app uses it"
+  },
+  "ScrollView.refreshable": {
+    "missing": ["web"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "ScrollView.restorationKey": {
+    "missing": ["ios", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ScrollView.safeAreaBar": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ScrollView.safeAreaInset": {
+    "missing": ["ios", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "ScrollView.scrollDismissesKeyboard": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ScrollView.scrollIndicators": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ScrollView.spacing": {
+    "missing": ["android", "ios"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "ScrollView.stickyIndices": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Search.autoFocus": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Search.inputMode": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Search.inputRef": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Search.keyboard": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Search.maxLength": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Search.onSelectionChange": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Search.presented": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Search.size": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Search.tokens": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Search.trailing": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Search.trigger": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "SecureField.caret": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "SecureField.completion": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "SecureField.editable": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "SecureField.icon": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "SecureField.inputMode": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "SecureField.inputRef": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "SecureField.keyboard": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "SecureField.multiline": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "SecureField.onKeyCommand": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "SecureField.onSelectionChange": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "SecureField.prefix": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "SecureField.size": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "SecureField.suffix": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "SecureField.textContentType": {
+    "missing": ["ios", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "SecureField.trailingIcon": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Segmented.size": {
+    "missing": ["android"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "Segmented.tabs": {
+    "missing": ["android", "ios"],
+    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
+  },
+  "SettingsItem.content": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "SettingsItem.disabled": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "SettingsItem.fullBleed": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "SettingsItem.id": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "SettingsItem.onPress": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "SettingsItem.title": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "SettingsSection.inset": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "SettingsSelect.compact": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "SettingsSelect.menuStyle": {
+    "missing": ["ios", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "SettingsSelect.width": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "SidebarMode.id": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "SidebarMode.shortcut": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "SocialButton.link": {
+    "missing": ["web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "SplitBar.rangeLabels": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "SplitBar.trailing": {
+    "missing": ["android", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Submenu.iconForeground": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Submenu.iconSize": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Tab.activeIcon": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Tab.avatar": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Tab.badge": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Tab.id": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Tab.testID": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "TabItem.icon": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "TabItem.iconOnly": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "TabItem.reorderable": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TabItem.trailing": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Tabs.dragTranslation": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Tabs.onReorder": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Tabs.pressOpenTab": {
+    "missing": ["web"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "Text.noWrap": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Text.strikethrough": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Text.textStyle": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "Text.truncation": {
+    "missing": ["android", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Text.wordBreak": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "TextEditor.description": {
+    "missing": ["ios", "web"],
+    "owner": "Homiio's lead (a940e211bfeb0ae77): the app uses it"
+  },
+  "TextEditor.inputMode": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "TextEditor.inputRef": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TextEditor.keyboard": {
+    "missing": ["android", "ios"],
+    "owner": "Inbox's lead (a9cc82a99b3f3b209): the app uses it"
+  },
+  "TextEditor.onSelectionChange": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TextEditor.required": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TextEditor.resize": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TextEditor.showCount": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TextEditor.size": {
+    "missing": ["android", "ios"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "TextEditor.textShadow": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "TextField.completion": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TextField.inputRef": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TextField.onSelectionChange": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TextField.revealable": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "TextField.size": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "TextField.suffix": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "TextField.textContentType": {
+    "missing": ["android", "web"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "Toggle.size": {
+    "missing": ["android", "web"],
+    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
+  },
+  "Toggle.tint": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Tooltip.openDelay": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "TopToolbar.accessory": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "TopToolbar.headingLevel": {
+    "missing": ["android"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "TopToolbar.id": {
+    "missing": ["android"],
+    "owner": "Inbox's lead (a9cc82a99b3f3b209): the app uses it"
+  },
+  "TopToolbar.inPage": {
+    "missing": ["android", "web"],
+    "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next"
+  },
+  "TopToolbar.presentation": {
+    "missing": ["android"],
+    "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next"
+  },
+  "TopToolbar.safeArea": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "TopToolbar.scrimColor": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TopToolbar.scrimFalloff": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TopToolbar.scrollY": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "TopToolbar.titleWeight": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "VStack.avoidsKeyboard": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "VStack.axis": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "VStack.childSpacing": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "VStack.horizontalSpacing": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "VStack.hoverHighlight": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "VStack.listMarker": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "VStack.verticalSpacing": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "VStack.wrap": {
+    "missing": ["android", "ios"],
+    "owner": "Inbox's lead (a9cc82a99b3f3b209): the app uses it"
+  },
+  "Video.hoverPreview": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "Viewport.id": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "Viewport.root": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
+  },
+  "VirtualList.columns": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "VirtualList.contentGrows": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "VirtualList.contentMargins": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "VirtualList.estimatedItemSize": {
+    "missing": ["android"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "VirtualList.headerFitsContent": {
+    "missing": ["android", "ios", "web"],
+    "owner": "Inbox's lead (a9cc82a99b3f3b209): the app uses it"
+  },
+  "VirtualList.itemLayout": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "VirtualList.itemType": {
+    "missing": ["ios", "web"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "VirtualList.keyboardNavigation": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "VirtualList.keyboardTaps": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "VirtualList.onAwayFromTop": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  },
+  "VirtualList.restorationKey": {
+    "missing": ["ios", "web"],
+    "owner": "Inbox's lead (a9cc82a99b3f3b209): the app uses it"
+  },
+  "VirtualList.safeAreaBar": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "VirtualList.safeAreaInset": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "VirtualList.screen": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "VirtualList.scrollDismissesKeyboard": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "VirtualList.scrollbar": {
+    "missing": ["android", "ios"],
+    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
+  },
+  "VirtualList.spacing": {
+    "missing": ["android", "ios"],
+    "owner": "unassigned (coordinator): Mention or Allo uses it"
+  },
+  "VirtualList.tuning": {
+    "missing": ["android", "ios", "web"],
+    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
+  },
+  "ZStack.hoverHighlight": {
+    "missing": ["ios"],
+    "owner": "the iOS agent (a45031c2369212bf8)"
+  }
+}
