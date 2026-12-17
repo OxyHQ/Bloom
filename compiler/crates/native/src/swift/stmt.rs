@@ -32,6 +32,10 @@ impl Emitter<'_> {
             self.view_lets.insert(name.span, l.value.clone());
         }
         let value = self.expr_value(&l.value, indent);
+        // A local of a class member's name shadows it from here on (`StmtKind::Var`'s rule).
+        if let PatternKind::Bind(name) = &l.pattern.kind {
+            self.class_members.remove(name.name.as_str());
+        }
         let word = if l.is_async { "async let" } else { "let" };
         let ty = l.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
         match &l.pattern.kind {
@@ -79,6 +83,9 @@ impl Emitter<'_> {
             StmtKind::Var(v) => {
                 let ty = v.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
                 let value = self.expr_value(&v.value, indent);
+                // A local of a class member's name (`var audio` in `func audio(_:)`) is the name from here on, `self.` never written
+                // for it: the checker does not resolve an assignment's root (`audio.setInputMuted = …`), which read as the member.
+                self.class_members.remove(v.name.name.as_str());
                 format!("{p}var {}{ty} = {value}\n", kw(&v.name.name))
             }
             StmtKind::Assign(a) => {
