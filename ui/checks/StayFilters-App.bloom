@@ -1,0 +1,71 @@
+import Bloom
+import RangeSlider
+import StayFilters
+
+// The housing filters' browser check (stay-filters.mjs): the trigger, a price with its histogram, an open area, the pills, the
+// counts, a switch and the offering badges, over the footer.
+struct App: View {
+  @State private var price = SliderRange(lower: 1000.0, upper: 3000.0)
+  @State private var area = OpenRange(lower: none, upper: none)
+  @State private var amenities: [String] = ["storage"]
+  @State private var bedrooms: Int? = none
+  @State private var floors: [String] = []
+  @State private var instant = false
+  @State private var applied = 0
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: .none) {
+          FilterTriggerButton(count: 3, onPress: {})
+          FilterSection(title: "Price range", description: "Monthly rent before bills") {
+            PriceRangeFilter(
+              buckets: [2.0, 5.0, 9.0, 12.0, 7.0, 4.0, 2.0, 1.0],
+              min: 0.0,
+              max: 4000.0,
+              value: $price,
+              formatPrice: { p in "€\(Int(p))" },
+              step: 50.0,
+            )
+          }
+          FilterSection(title: "Area") { AreaRangeFilter(value: $area) }
+          FilterSection(title: "Amenities") {
+            AmenityFilter(options: housingFeatureOptions(), value: $amenities, label: "Amenities")
+          }
+          FilterSection(title: "Rooms") { CountFilter(title: "Bedrooms", value: $bedrooms) }
+          FilterSection(title: "Floor") { FloorFilter(value: $floors) }
+          FilterSection(title: "Booking", divider: false) {
+            VStack(alignment: .leading, spacing: .lg) {
+              SwitchFilterRow(
+                title: "Instant Book",
+                description: "Book without waiting",
+                value: $instant,
+              )
+              HStack(alignment: .center, spacing: .sm) {
+                OfferingBadge(offering: .longTermRent)
+                OfferingBadge(offering: .sale, size: .small)
+              }
+            }
+          }
+          Text(
+            "\(Int(price.lower))-\(Int(price.upper)) \(sliderNumberOrNone(area.lower))-\(sliderNumberOrNone(area.upper)) \(amenities.joined(separator: ",")) \(bedrooms ?? 0) \(floors.joined(separator: ",")) \(instant) \(applied)",
+          )
+          .testID("state")
+        }
+        .padding(.horizontal, .xxl)
+      }
+      .grow()
+      FilterFooter(
+        resultsLabel: "Show 1,000+ homes",
+        onApply: { applied = applied + 1 },
+        onClear: {},
+      )
+    }
+    .frame(width: .full, height: .full)
+  }
+}
+
+func sliderNumberOrNone(_ v: Double?) -> String {
+  if let v { return "\(Int(v))" }
+  return "none"
+}

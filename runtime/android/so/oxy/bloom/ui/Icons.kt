@@ -716,6 +716,12 @@ object Icons {
   val eighteenPlusFill = eighteenPlus
   /** `.eighteenPlusLine`: GlyphMeta18plus. */
   val eighteenPlusLine = eighteenPlus
+  /** `.elevator`: GlyphElevator. */
+  val elevator = IconData(listOf("M7 18h3v-4h1v-2.5q0-.825-.5875-1.4125T9 9.5h-1q-.825 0-1.4125.5875T6 11.5v2.5h1v4Zm1.5-9.5q.525 0 .8875-.3625T9.75 7.25q0-.525-.3625-.8875T8.5 6q-.525 0-.8875.3625T7.25 7.25q0 .525.3625.8875T8.5 8.5Zm4.5 2.5h5L15.5 7L13 11Zm2.5 6l2.5-4H13l2.5 4ZM5 21q-.825 0-1.4125-.5875T3 19v-14q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5Zm0-2h14v-14H5v14Zm0 0v-14v14Z"), 24f, 24f, null)
+  /** `.elevatorFill`: GlyphElevatorFill. */
+  val elevatorFill = IconData(listOf("M7 18h3v-4h1v-2.5q0-.825-.5875-1.4125T9 9.5h-1q-.825 0-1.4125.5875T6 11.5v2.5h1v4Zm1.5-9.5q.525 0 .8875-.3625T9.75 7.25q0-.525-.3625-.8875T8.5 6q-.525 0-.8875.3625T7.25 7.25q0 .525.3625.8875T8.5 8.5Zm4.5 2.5h5L15.5 7L13 11Zm2.5 6l2.5-4H13l2.5 4ZM5 21q-.825 0-1.4125-.5875T3 19v-14q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5Z"), 24f, 24f, null)
+  /** `.elevatorLine`: GlyphElevator. */
+  val elevatorLine = elevator
   /** `.emotion`: GlyphMetaReactionaddpano. */
   val emotion = chatSmile2
   /** `.emotionFill`: GlyphAddReactionFill. */
@@ -1394,6 +1400,12 @@ object Icons {
   val logoutCircleFill = IconData(listOf("M5 21q-.825 0-1.4125-.5875T3 19v-4h2v4h14v-14H5v4h-2v-4q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5Zm5.5-4l-1.4-1.45l2.55-2.55H3v-2h8.65L9.1 8.45l1.4-1.45l5 5l-5 5Z"), 24f, 24f, null)
   /** `.logoutCircleLine`: GlyphExitToApp. */
   val logoutCircleLine = logoutCircle
+  /** `.luggage`: GlyphLuggage. */
+  val luggage = IconData(listOf("M7 21q-.825 0-1.4125-.5875T5 19v-11q0-.825.5875-1.4125T7 6h2v-2q0-.825.5875-1.4125T11 2h2q.825 0 1.4125.5875T15 4v2h2q.825 0 1.4125.5875T19 8v11q0 .825-.5875 1.4125T17 21q0 .425-.2875.7125T16 22q-.425 0-.7125-.2875T15 21H9q0 .425-.2875.7125T8 22q-.425 0-.7125-.2875T7 21Zm0-2h10v-11H7v11Zm2-1h2v-9h-2v9Zm4 0h2v-9h-2v9Zm-2-12h2v-2h-2v2Zm1 7.5Z"), 24f, 24f, null)
+  /** `.luggageFill`: GlyphLuggageFill. */
+  val luggageFill = IconData(listOf("M7 21q-.825 0-1.4125-.5875T5 19v-11q0-.825.5875-1.4125T7 6h2v-2q0-.825.5875-1.4125T11 2h2q.825 0 1.4125.5875T15 4v2h2q.825 0 1.4125.5875T19 8v11q0 .825-.5875 1.4125T17 21q0 .425-.2875.7125T16 22q-.425 0-.7125-.2875T15 21H9q0 .425-.2875.7125T8 22q-.425 0-.7125-.2875T7 21Zm2-3h2v-9h-2v9Zm4 0h2v-9h-2v9Zm-2-12h2v-2h-2v2Z"), 24f, 24f, null)
+  /** `.luggageLine`: GlyphLuggage. */
+  val luggageLine = luggage
   /** `.magic`: GlyphAutoFixHigh. */
   val magic = IconData(listOf("M20 7l-.95-2.05L17 4l2.05-.95L20 1l.95 2.05L23 4l-2.05.95ZM8.5 7l-.95-2.05L5.5 4l2.05-.95L8.5 1l.95 2.05L11.5 4l-2.05.95ZM20 18.5l-.95-2.05L17 15.5l2.05-.95l.95-2.05l.95 2.05l2.05.95l-2.05.95ZM5.1 21.7l-2.8-2.8q-.3-.3-.3-.725t.3-.725L13.45 6.3q.3-.3.725-.3t.725.3l2.8 2.8q.3.3.3.725t-.3.725L6.55 21.7q-.3.3-.725.3t-.725-.3Zm.75-2.1L13 12.4L11.6 11l-7.2 7.15Z"), 24f, 24f, null)
   /** `.magicFill`: GlyphAutoFixHighFill. */
@@ -1582,6 +1594,12 @@ object Icons {
   val paletteFill = IconData(listOf("M12 22q-2.05 0-3.875-.7875t-3.1875-2.15Q3.575 17.7 2.7875 15.875T2 12q0-2.075.8125-3.9t2.2-3.175Q6.4 3.575 8.25 2.7875T12.2 2q2 0 3.775.6875t3.1125 1.9q1.3375 1.2125 2.125 2.875T22 11.05q0 2.875-1.75 4.4125T16 17h-1.85q-.225 0-.3125.125t-.0875.275q0 .3.375.8625t.375 1.2875q0 1.25-.6875 1.85T12 22ZM6.5 13q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm3-4q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm5 0q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm3 4q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Z"), 24f, 24f, null)
   /** `.paletteLine`: GlyphPalette. */
   val paletteLine = palette
+  /** `.parking`: GlyphLocalParking. */
+  val parking = IconData(listOf("M6 21v-18h7q2.5 0 4.25 1.75t1.75 4.25q0 2.5-1.75 4.25t-4.25 1.75H10v6H6Zm4-10h3.2q.825 0 1.4125-.5875T15.2 9q0-.825-.5875-1.4125T13.2 7H10v4Z"), 24f, 24f, null)
+  /** `.parkingFill`: GlyphLocalParkingFill. */
+  val parkingFill = IconData(listOf("M6 21v-18h7q2.5 0 4.25 1.75t1.75 4.25q0 2.5-1.75 4.25t-4.25 1.75H10v6H6Zm4-10h3.2q.825 0 1.4125-.5875T15.2 9q0-.825-.5875-1.4125T13.2 7H10v4Z"), 24f, 24f, null)
+  /** `.parkingLine`: GlyphLocalParking. */
+  val parkingLine = parking
   /** `.password`: GlyphPassword. */
   val password = IconData(listOf("M2 19v-2h20v2H2Zm1.15-6.05l-1.3-.75l.85-1.5H1v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Zm8 0l-1.3-.75l.85-1.5h-1.7v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Zm8 0l-1.3-.75l.85-1.5h-1.7v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Z"), 24f, 24f, null)
   /** `.passwordFill`: GlyphPasswordFill. */
@@ -1606,6 +1624,12 @@ object Icons {
   val pencilFill = IconData(listOf("M4.2 20.975q-.525.125-.9125-.2625T3.025 19.8l.875-4.25l4.55 4.55l-4.25.875Zm5.875-2.1L5.125 13.925l10.325-10.325q.575-.575 1.425-.575t1.425.575l2.1 2.1q.575.575.575 1.425t-.575 1.425L10.075 18.875Z"), 24f, 24f, null)
   /** `.pencilLine`: GlyphStylus. */
   val pencilLine = pencil
+  /** `.pets`: GlyphPets. */
+  val pets = IconData(listOf("M4.5 12.125q-1.05 0-1.775-.725t-.725-1.775q0-1.05.725-1.775t1.775-.725q1.05 0 1.775.725t.725 1.775q0 1.05-.725 1.775t-1.775.725Zm4.5-4q-1.05 0-1.775-.725t-.725-1.775q0-1.05.725-1.775t1.775-.725q1.05 0 1.775.725t.725 1.775q0 1.05-.725 1.775t-1.775.725Zm6 0q-1.05 0-1.775-.725t-.725-1.775q0-1.05.725-1.775t1.775-.725q1.05 0 1.775.725t.725 1.775q0 1.05-.725 1.775t-1.775.725Zm4.5 4q-1.05 0-1.775-.725t-.725-1.775q0-1.05.725-1.775t1.775-.725q1.05 0 1.775.725t.725 1.775q0 1.05-.725 1.775t-1.775.725ZM6.65 22.125q-1.125 0-1.8875-.8625T4 19.225q0-1.3.8875-2.275t1.7625-1.925q.725-.775 1.25-1.6875t1.25-1.7125q.55-.65 1.275-1.075t1.575-.425q.85 0 1.575.4t1.275 1.05q.7.8 1.2375 1.725t1.2625 1.725q.875.95 1.7625 1.925t.8875 2.275q0 1.175-.7625 2.0375T17.35 22.125q-1.35 0-2.675-.225t-2.675-.225q-1.35 0-2.675.225t-2.675.225Z"), 24f, 24f, null)
+  /** `.petsFill`: GlyphPetsFill. */
+  val petsFill = IconData(listOf("M4.5 12.125q-1.05 0-1.775-.725t-.725-1.775q0-1.05.725-1.775t1.775-.725q1.05 0 1.775.725t.725 1.775q0 1.05-.725 1.775t-1.775.725Zm4.5-4q-1.05 0-1.775-.725t-.725-1.775q0-1.05.725-1.775t1.775-.725q1.05 0 1.775.725t.725 1.775q0 1.05-.725 1.775t-1.775.725Zm6 0q-1.05 0-1.775-.725t-.725-1.775q0-1.05.725-1.775t1.775-.725q1.05 0 1.775.725t.725 1.775q0 1.05-.725 1.775t-1.775.725Zm4.5 4q-1.05 0-1.775-.725t-.725-1.775q0-1.05.725-1.775t1.775-.725q1.05 0 1.775.725t.725 1.775q0 1.05-.725 1.775t-1.775.725ZM6.65 22.125q-1.125 0-1.8875-.8625T4 19.225q0-1.3.8875-2.275t1.7625-1.925q.725-.775 1.25-1.6875t1.25-1.7125q.55-.65 1.275-1.075t1.575-.425q.85 0 1.575.4t1.275 1.05q.7.8 1.2375 1.725t1.2625 1.725q.875.95 1.7625 1.925t.8875 2.275q0 1.175-.7625 2.0375T17.35 22.125q-1.35 0-2.675-.225t-2.675-.225q-1.35 0-2.675.225t-2.675.225Z"), 24f, 24f, null)
+  /** `.petsLine`: GlyphPets. */
+  val petsLine = pets
   /** `.phone`: GlyphCall. */
   val phone = IconData(listOf("M19.95 21q-3.125 0-6.175-1.3625T8.225 15.775Q5.725 13.275 4.3625 10.225T3 4.05q0-.45.3-.75t.75-.3h4.05q.35 0 .625.2375t.325.5625l.65 3.5q.05.4-.025.675t-.275.475l-2.425 2.45q.5.925 1.1875 1.7875T9.675 14.35q.775.775 1.625 1.4375t1.8 1.2125l2.35-2.35q.225-.225.5875-.3375T16.75 14.25l3.45.7q.35.1.575.3625t.225.5875v4.05q0 .45-.3.75t-.75.3ZM6.025 9l1.65-1.65l-.425-2.35h-2.225q.125 1.025.35 2.025t.65 1.975Zm8.95 8.95q.975.425 1.9875.675t2.0375.325v-2.2l-2.35-.475l-1.675 1.675ZM6.025 9Zm8.95 8.95Z"), 24f, 24f, null)
   /** `.phoneFill`: GlyphCallFill. */
@@ -2519,6 +2543,7 @@ object Icons {
     icon === alarmWarning -> alarmWarningFill
     icon === heartPulse -> heartPulseFill
     icon === leaf -> leafFill
+    icon === elevator -> elevatorFill
     icon === lightbulbFlash -> lightbulbFlashFill
     icon === calendarEvent -> calendarEventFill
     icon === logoutCircle -> logoutCircleFill
@@ -2570,12 +2595,14 @@ object Icons {
     icon === liveRoom -> liveRoomFill
     icon === fire -> fireFill
     icon === flower -> flowerFill
+    icon === parking -> parkingFill
     icon === community -> communityFill
     icon === mapPin -> mapPinFill
     icon === lockUnlock -> lockUnlockFill
     icon === lockPerson -> lockPersonFill
     icon === loginBox -> loginBoxFill
     icon === logoutBoxR -> logoutBoxRFill
+    icon === luggage -> luggageFill
     icon === mail -> mailFill
     icon === mailLock -> mailLockFill
     icon === manageAccounts -> manageAccountsFill
@@ -2649,6 +2676,7 @@ object Icons {
     icon === userOff -> userOffFill
     icon === userUnfollow -> userUnfollowFill
     icon === userSearch -> userSearchFill
+    icon === pets -> petsFill
     icon === phoneLock -> phoneLockFill
     icon === gallery -> galleryFill
     icon === filePdf -> filePdfFill
@@ -3020,6 +3048,8 @@ object Icons {
     "editLine" -> editLine to editBoxFill
     "eighteenPlus" -> eighteenPlus to eighteenPlus
     "eighteenPlusLine" -> eighteenPlusLine to eighteenPlusLine
+    "elevator" -> elevator to elevatorFill
+    "elevatorLine" -> elevatorLine to elevatorFill
     "emotion" -> emotion to emotionFill
     "emotionHappy" -> emotionHappy to emotionHappyFill
     "emotionHappyLine" -> emotionHappyLine to chatSmile2Fill
@@ -3246,6 +3276,8 @@ object Icons {
     "logoutBoxRLine" -> logoutBoxRLine to logoutBoxRFill
     "logoutCircle" -> logoutCircle to logoutCircleFill
     "logoutCircleLine" -> logoutCircleLine to logoutCircleFill
+    "luggage" -> luggage to luggageFill
+    "luggageLine" -> luggageLine to luggageFill
     "magic" -> magic to magicFill
     "magicLine" -> magicLine to magicFill
     "magnifyingGlass" -> magnifyingGlass to magnifyingGlassFill
@@ -3308,6 +3340,8 @@ object Icons {
     "notionLine" -> notionLine to notionFill
     "palette" -> palette to paletteFill
     "paletteLine" -> paletteLine to paletteFill
+    "parking" -> parking to parkingFill
+    "parkingLine" -> parkingLine to parkingFill
     "password" -> password to passwordFill
     "passwordLine" -> passwordLine to passwordFill
     "pause" -> pause to pauseFill
@@ -3316,6 +3350,8 @@ object Icons {
     "penNibLine" -> penNibLine to penNibFill
     "pencil" -> pencil to pencilFill
     "pencilLine" -> pencilLine to pencilFill
+    "pets" -> pets to petsFill
+    "petsLine" -> petsLine to petsFill
     "phone" -> phone to phoneFill
     "phoneLine" -> phoneLine to phoneFill
     "phoneLock" -> phoneLock to phoneLockFill

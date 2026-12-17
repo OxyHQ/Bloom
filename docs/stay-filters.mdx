@@ -1,0 +1,94 @@
+---
+title: StayFilters
+description: BloomUI's housing filters — the filters surface's sections, footer and trigger, the price and area ranges, pill filters (amenities, counts, features, floors), availability and how a home is offered — on the web, Android and iOS from one source.
+order: 109
+---
+
+# StayFilters
+
+`StayFilters` (`ui/Sources/StayFilters`, `import StayFilters`) is the filters of a home app's search: the surface's frame, the ranges,
+the pills, availability and the badge that says how a home is offered. It is ordinary Bloom on
+Bloom's bases (Button, Chip, ChipRow, Badge, Toggle, Checkbox, DatePicker, TextField, ScrollArea, Grid) and BloomUI's
+[RangeSlider](range-slider.mdx), so the DOM, Compose and SwiftUI draw the same source. The app owns every value and what applying
+does; prices and areas are formatted by its own functions.
+
+```swift
+import RangeSlider
+import StayFilters
+
+@State private var price = SliderRange(lower: 800.0, upper: 1600.0)
+@State private var bedrooms: Int? = none
+@State private var features: [String] = []
+
+VStack(alignment: .leading, spacing: .none) {
+  ScrollView {
+    VStack(alignment: .leading, spacing: .none) {
+      FilterSection(title: "Price range", description: "Monthly rent before bills") {
+        PriceRangeFilter(buckets: counts, min: 0.0, max: 4000.0, value: $price, formatPrice: { p in "€\(Int(p))" }, step: 50.0)
+      }
+      FilterSection(title: "Rooms") { CountFilter(title: "Bedrooms", value: $bedrooms) }
+      FilterSection(title: "Features", divider: false) { FeatureFilter(value: $features) }
+    }
+    .padding(.horizontal, .xxl)
+  }
+  FilterFooter(resultsLabel: "Show 1,000+ homes", onApply: { apply() }, onClear: { clear() }, loading: counting)
+}
+```
+
+## The surface
+
+- `FilterSection(title:description:divider:content:)`: 32 above and below; the title (headline, semibold, a heading) over the
+  description (body, muted), 4 apart; the content 24 under them; a hairline under the section unless `divider: false` (the last). It has
+  no side inset: the surface owns it, so a section lines up with that surface's toolbar and footer.
+- `FilterFooter(resultsLabel:onApply:onClear:clearLabel:clearDisabled:loading:applyDisabled:)`: a hairline above, the page fill, 16
+  above and below and 24 in; "Clear all" as a plain button in the text colour at the leading end, the accent large button with the results at
+  the trailing end, its own spinner while `loading`. It stays put by its place: after the scrolling body, outside it.
+- `FilterTriggerButton(count:onPress:label:size:disabled:)`: Bloom's outline button with the equalizer glyph before "Filters" and, while
+  filters apply, a solid count badge over its top trailing corner; named "Filters, 3 applied" then, since the badge is a drawn number.
+- `SwitchFilterRow(title:description:value:disabled:label:)`: the title (body, medium) over the description (body, muted) and Bloom's
+  switch at the trailing end, 16 apart; the switch is named by the title, a sibling and never its label.
+
+## Ranges
+
+- `PriceRangeFilter(buckets:min:max:value:onCommit:formatPrice:step:scale:minLabel:maxLabel:label:histogramHeight:disabled:)`: the
+  histogram (`PriceHistogram`: a bar per bucket 2 apart, as tall as its share of the tallest in a 64 box, a bucket with any listing at
+  least 2, the chart's sixth series colour while its middle price is in the range and the tertiary text colour outside it; decorative),
+  the `RangeSlider` whose rail meets the bars' baseline and spans the same prices, and a Minimum and a Maximum field 24 under it.
+  `scale: .log` is for sale prices: equal slider distance is an equal ratio over 200 positions (`pricePosition`, `priceAtPosition`;
+  from 0 offset by one so 0 stays reachable), each price snapped to `step`.
+- `AreaRangeFilter(min:max:value:onCommit:step:slider:formatArea:minLabel:maxLabel:label:disabled:)`: the fields, and a slider over them
+  with `slider: true`. Either end is open (`OpenRange`): an emptied field and a thumb at its end are "no minimum" or "no maximum".
+- **The fields** float their labels. At rest a field shows the formatted value; focused, the bare number. The typed text is a draft until
+  the field is left or submitted, then read (`parseAmountInput`), snapped (`snapToStep`) and held to its own side of the range
+  (`commitRangeField`); a price's draft that does not parse restores the value.
+
+## Pills
+
+Every pill is Bloom's `Chip` at its regular rung (44 tall, a full pill, an optional glyph before the label) in its `inverted` look: at
+rest the outline on the neutral glass, chosen the solid glass in the accent tone, as every Bloom chip.
+
+- `ToggleChipGroup(options:value:label:disabled:)`: several of `FilterChipOption(value:label:icon:disabled:)`s, wrapped 8 apart, a group
+  named by `label`, each pill a toggle; the selection keeps the options' order (`toggledFilterValues`).
+- `AmenityFilter(options:value:label:collapsedCount:showMoreLabel:showLessLabel:defaultExpanded:disabled:)`: the first
+  `collapsedCount` (6) and any chosen one past them (`amenityVisibleOptions`), and "Show more" 24 under the pills, which shows the rest
+  and turns into "Show less".
+- `CountFilter(title:value:max:min:anyLabel:formatCount:disabled:)`: the title (body) 16 above "Any" and `min`…`max` in one row that
+  scrolls sideways (Bloom's `ChipRow`), the last reading "8+"; one chosen, none for "Any"; a radio group named by the title.
+- `FeatureFilter(value:options:style:label:disabled:)`: the eleven housing features with their glyphs (`housingFeatureOptions`) as pills,
+  or `style: .checkboxes`, two columns of Bloom's checkboxes 16 apart.
+- `FloorFilter(value:options:label:disabled:)`: Ground, Middle, Top and With elevator (`floorOptions`); none is any floor.
+
+## Availability
+
+`AvailabilityFilter(availableNow:date:availableNowLabel:availableNowDescription:dateLabel:datePlaceholder:minDate:disabled:)`:
+"Available now" as a switch row and, 24 under it, "Available from" with Bloom's date picker. While now is on, the date row's title is
+muted and the picker is off and shows no day; the app keeps the day, so turning the switch off brings it back.
+
+## How a home is offered
+
+`OfferingBadge(offering:label:showsIcon:size:style:)`: Bloom's `Badge` at its label rungs (`small` 20 tall with caption text, `medium`
+24 with body 2) with the offering's glyph before its word: For rent (a key), For sale (a price tag), Vacation rental (a suitcase), Swap
+(two arrows). The tones are fixed, never the preset's brand colour, so "blue means rent" holds in every app: rent the info tone, sale
+success, a vacation rental warning, a swap the neutral. `style: .onMedia` is the light pill over a photo. It is text, not a control.
+
+The words are `stayFilters.*` keys with English defaults; "Show more" is the standard library's common word.

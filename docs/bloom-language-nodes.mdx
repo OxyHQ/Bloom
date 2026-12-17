@@ -304,18 +304,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [cardFormPostcode](#cardformpostcode) | `CardFormPostcode` |
 | [cardFormHostedField](#cardformhostedfield) | `CardFormHostedField` |
 | [checkoutSheet](#checkoutsheet) | `CheckoutSheet` |
-| [filterSection](#filtersection) | `FilterSection` |
-| [priceRangeFilter](#pricerangefilter) | `PriceRangeFilter` |
-| [countFilter](#countfilter) | `CountFilter` |
-| [toggleChipGroup](#togglechipgroup) | `ToggleChipGroup` |
-| [amenityFilter](#amenityfilter) | `AmenityFilter` |
-| [switchFilterRow](#switchfilterrow) | `SwitchFilterRow` |
-| [filterFooter](#filterfooter) | `FilterFooter` |
-| [filterTriggerButton](#filtertriggerbutton) | `FilterTriggerButton` |
-| [areaRangeFilter](#arearangefilter) | `AreaRangeFilter` |
-| [availabilityFilter](#availabilityfilter) | `AvailabilityFilter` |
-| [featureFilter](#featurefilter) | `FeatureFilter` |
-| [floorFilter](#floorfilter) | `FloorFilter` |
 | [callScreen](#callscreen) | `CallScreen` |
 | [callMinimisedPill](#callminimisedpill) | `CallMinimisedPill` |
 | [groupCallGrid](#groupcallgrid) | `GroupCallGrid` |
@@ -350,7 +338,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [rentalActionCard](#rentalactioncard) | `RentalActionCard` |
 | [saleActionCard](#saleactioncard) | `SaleActionCard` |
 | [listingPreviewPane](#listingpreviewpane) | `ListingPreviewPane` |
-| [offeringBadge](#offeringbadge) | `OfferingBadge` |
 | [priceEstimate](#priceestimate) | `PriceEstimate` |
 | [pricePerAreaComparison](#priceperareacomparison) | `PricePerAreaComparison` |
 | [projectBoard](#projectboard) | `ProjectBoard`, `GroupedProjectBoard`, `ProjectBoardTemplate` |
@@ -4773,114 +4760,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `filterSection`
-
-- `FilterSection(title: string, content: Child, options: FilterSectionOptions = {})`: Bloom `FilterSection` titled `title`, its controls the content.
-
-Modifiers:
-
-- [`.dividers()`](bloom-language-modifiers.mdx#dividers) `(value?: boolean)`: `false` draws no hairline under the section (the last one).
-
-And every universal modifier.
-
-### `priceRangeFilter`
-
-- `PriceRangeFilter(range: Binding<[number, number]>, options: PriceRangeFilterOptions)`: Bloom `PriceRangeFilter`, its range the binding holds.
-
-Token sets:
-
-- `.style()`: [priceScale](bloom-language-tokens.mdx#pricescale), `'linear'`, `'log'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: PriceScale)`: How the slider spreads its prices: `linear` (default) or `log`.
-
-And every universal modifier.
-
-### `countFilter`
-
-- `CountFilter(title: string, count: Binding<number | null>, options: CountFilterOptions = {})`: Bloom `CountFilter` titled `title`, its count (`null` for any) the binding holds.
-
-Takes the universal modifiers.
-
-### `toggleChipGroup`
-
-- `ToggleChipGroup(choices: readonly ToggleChipOption[], selection: Binding<string[]>, options: ToggleChipGroupOptions = {})`: Bloom `ToggleChipGroup` of `choices`, the chosen values the binding holds.
-
-Takes the universal modifiers.
-
-### `amenityFilter`
-
-- `AmenityFilter(choices: readonly ToggleChipOption[], selection: Binding<string[]>, options: AmenityFilterOptions = {})`: Bloom `AmenityFilter` of `choices`, folded after its first few.
-
-Takes the universal modifiers.
-
-### `switchFilterRow`
-
-- `SwitchFilterRow(title: string, on: Binding<boolean>, options: SwitchFilterRowOptions = {})`: Bloom `SwitchFilterRow` titled `title`, on as the binding holds.
-
-Takes the universal modifiers.
-
-### `filterFooter`
-
-- `FilterFooter(resultsLabel: string, options: FilterFooterOptions)`: Bloom `FilterFooter`: clear all, and apply with the results' label.
-
-Modifiers:
-
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`: The result count is being fetched: the apply button's loading state.
-
-And every universal modifier.
-
-### `filterTriggerButton`
-
-- `FilterTriggerButton(count?: number, options: FilterTriggerButtonOptions = {})`: Bloom `FilterTriggerButton`, a badge with `count` while filters apply.
-
-Token sets:
-
-- `.size()`: [filterTriggerSize](bloom-language-tokens.mdx#filtertriggersize), `'sm'`, `'md'`, `'lg'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: FilterTriggerSize)`: `sm`, `md` (default) or `lg`.
-
-And every universal modifier.
-
-### `areaRangeFilter`
-
-- `AreaRangeFilter(range: Binding<[number | null, number | null]>, options: AreaRangeFilterOptions = {})`: Bloom `AreaRangeFilter`, its range (`null` open-ended) the binding holds.
-
-Takes the universal modifiers.
-
-### `availabilityFilter`
-
-- `AvailabilityFilter(availableNow: Binding<boolean>, options: AvailabilityFilterOptions = {})`: Bloom `AvailabilityFilter`: available now as its binding holds, else from its `.date()`.
-
-Modifiers:
-
-- [`.date()`](bloom-language-modifiers.mdx#date) `(value: Binding<Date | null>)`: The date it is available from, when not now (`null` none yet): a binding Bloom requires.
-
-And every universal modifier.
-
-### `featureFilter`
-
-- `FeatureFilter(selection: Binding<string[]>, options: FeatureFilterOptions = {})`: Bloom `FeatureFilter`, the chosen features the binding holds.
-
-Token sets:
-
-- `.style()`: [featureFilterStyle](bloom-language-tokens.mdx#featurefilterstyle), `'chips'`, `'checkboxes'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: FeatureFilterStyle)`: `chips` (default): pills with icons; `checkboxes`: a two-column list.
-
-And every universal modifier.
-
-### `floorFilter`
-
-- `FloorFilter(selection: Binding<string[]>, options: FloorFilterOptions = {})`: Bloom `FloorFilter`, the chosen floors the binding holds.
-
-Takes the universal modifiers.
-
 ### `callScreen`
 
 - `CallScreen(name: string, status: CallStatus, options: CallScreenOptions = {})`: Bloom `CallScreen`: the call with `name`, at `status`.
@@ -5281,22 +5160,6 @@ And every universal modifier.
 Modifiers:
 
 - [`.mode()`](bloom-language-modifiers.mdx#mode) `(value: Bound<ListingPreviewPaneProps, 'mode'>)`
-
-And every universal modifier.
-
-### `offeringBadge`
-
-- `OfferingBadge(offering: Offering, options: OfferingBadgeOptions = {})`: Bloom `OfferingBadge` of `offering`.
-
-Token sets:
-
-- `.size()`: [offeringBadgeSize](bloom-language-tokens.mdx#offeringbadgesize), `'sm'`, `'md'`
-- `.style()`: [offeringBadgeStyle](bloom-language-tokens.mdx#offeringbadgestyle), `'tinted'`, `'onMedia'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: OfferingBadgeSize)`: `sm` or `md`; by default the nearest appearance scope's.
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: OfferingBadgeStyle)`: `tinted` (default) on a surface, `onMedia` over a photo.
 
 And every universal modifier.
 

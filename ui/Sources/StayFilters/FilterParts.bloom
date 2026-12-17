@@ -1,0 +1,129 @@
+// The frame of a filters surface: its sections, the action bar under them, the button that opens it and an on/off row.
+//
+//     FilterTriggerButton(count: applied, onPress: { filtering = true })
+//     FilterSection(title: "Price range", description: "Nightly prices before fees") { PriceRangeFilter(…) }
+//     SwitchFilterRow(title: "Instant Book", value: $instant)
+//     FilterFooter(resultsLabel: "Show 1,000+ places", onApply: { apply() }, onClear: { clear() }, loading: counting)
+//
+//   section  32 above and below; the title (headline, semibold, a heading) over the description (body, muted), 4 apart; the content
+//            24 under them; a hairline under the section (`divider: false` on the last). No side inset: the surface the sections
+//            stack in owns it, so a section lines up with its toolbar and its footer
+//   footer   a hairline above, the page fill, 16 above and below and 24 in: "Clear all" (a plain button in the text colour)
+//            at the leading end, the accent large button with the results at the trailing end (its own spinner while `loading`).
+//            Placed after the scrolling body, outside it, so it stays while the sections scroll
+//   trigger  Bloom's outline button, the equalizer glyph before "Filters", a solid count badge over its top trailing corner while
+//            filters apply; named "Filters, 3 applied" then, since the badge is a drawn number
+//   switch   the title (body, medium) over the description (body, muted), Bloom's switch at the trailing end, 16 apart; the switch is
+//            named by the title (a sibling, never its label)
+
+/// One block of a filters surface.
+public struct FilterSection: View {
+  public let title: String
+  public var description: String? = none
+  /// The hairline under the section; off on the last.
+  public var divider: Bool = true
+  public let content: () -> View
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .xxl) {
+      VStack(alignment: .leading, spacing: .xs) {
+        Text(title).font(.headline).weight(.semibold).foreground(.foreground).role(.header)
+        if let description { Text(description).font(.body).foreground(.muted) }
+      }
+      content()
+    }
+    .padding(.vertical, .xxxl)
+    .frame(width: .full)
+    .border(divider ? .border : .transparent, .thin, .bottom)
+    .label(title)
+  }
+}
+
+/// The action bar under a filters surface.
+public struct FilterFooter: View {
+  /// The apply button's words, formatted by the app ("Show 1,000+ places").
+  public let resultsLabel: String
+  public let onApply: () -> Void
+  public let onClear: () -> Void
+  public var clearLabel: String? = none
+  /// Nothing is applied: "Clear all" is off.
+  public var clearDisabled: Bool = false
+  /// The count is being fetched: the apply button shows its spinner.
+  public var loading: Bool = false
+  public var applyDisabled: Bool = false
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .lg) {
+      Button(Text(clearLabel ?? FilterText.clearAll()))
+      .style(.plain)
+      .linkTone(.text)
+      .size(.sm)
+      .disabled(clearDisabled)
+      .onPress { onClear() }
+      Button(Text(resultsLabel))
+      .size(.lg)
+      .style(.solid)
+      .tint(.accent)
+      .loading(loading)
+      .disabled(applyDisabled)
+      .label(resultsLabel)
+      .onPress { onApply() }
+    }
+    .justify(.between)
+    .padding(.vertical, .lg)
+    .padding(.horizontal, .xxl)
+    .frame(width: .full)
+    .background(.background)
+    .border(.border, .thin, .top)
+  }
+}
+
+/// The button that opens the filters, with how many apply.
+public struct FilterTriggerButton: View {
+  /// How many filters apply; a badge shows above 0.
+  public var count: Int = 0
+  public let onPress: () -> Void
+  /// Its words ("Filters" by default).
+  public var label: String? = none
+  public var size: ButtonSize = .md
+  public var disabled: Bool = false
+
+  public var body: some View {
+    let words = label ?? FilterText.filters()
+    let button = Button(Icon(.equalizer), Text(words))
+      .size(size)
+      .style(.outline)
+      .disabled(disabled)
+      .label(count > 0 ? FilterText.filtersApplied(words, count) : words)
+      .onPress { onPress() }
+    if count > 0 {
+      button
+      .overlay(Badge(count).max(99).style(.solid).tint(.neutral).alignSelf(.end), .topTrailing)
+    } else {
+      button
+    }
+  }
+}
+
+/// An on/off filter row.
+public struct SwitchFilterRow: View {
+  public let title: String
+  public var description: String? = none
+  @Binding public var value: Bool
+  public var disabled: Bool = false
+  /// The switch's name: the title by default.
+  public var label: String? = none
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .lg) {
+      VStack(alignment: .leading, spacing: .xxs) {
+        Text(title).font(.body).weight(.medium).foreground(.foreground).lines(2)
+        if let description { Text(description).font(.body).foreground(.muted) }
+      }
+      .grow()
+      .shrink(.normal)
+      Toggle($value).disabled(disabled).label(label ?? title)
+    }
+    .frame(width: .full)
+  }
+}

@@ -1,0 +1,104 @@
+import StayFilters
+
+test("choosing a pill adds it in the options' order, and choosing it again takes it out") {
+  let options = floorOptions()
+  let one = toggledFilterValues([], "top", options: options)
+  #expect(one == ["top"])
+  #expect(toggledFilterValues(one, "ground", options: options) == ["ground", "top"])
+  #expect(toggledFilterValues(["ground", "top"], "top", options: options) == ["ground"])
+}
+
+test("a folded amenity list shows the first few and a chosen one past them") {
+  let options = housingFeatureOptions()
+  #expect(options.count == 11)
+  let folded = amenityVisibleOptions(
+    options,
+    selected: ["storage"],
+    collapsedCount: 6,
+    expanded: false,
+  )
+  #expect(
+    folded.map { o in o.value } ==
+      ["elevator", "parking", "terrace", "garden", "pool", "furnished", "storage"],
+  )
+  #expect(
+    amenityVisibleOptions(options, selected: [], collapsedCount: 6, expanded: true).count == 11,
+  )
+  #expect(
+    amenityVisibleOptions(floorOptions(), selected: [], collapsedCount: 6, expanded: false).count ==
+      4,
+  )
+}
+
+test("a count pill reads its number, the highest with a plus") {
+  #expect(countFilterLabel(3, isMax: false) == "3")
+  #expect(countFilterLabel(8, isMax: true) == "8+")
+}
+
+test("a typed amount is read from its digits") {
+  #expect(parseAmountInput("$1,200") == 1200.0)
+  #expect(parseAmountInput("12.5 m²") == 12.5)
+  #expect(parseAmountInput("abc") == none)
+  #expect(parseAmountInput(".") == none)
+}
+
+test("a typed amount is snapped and held to its side of the range") {
+  let range = OpenRange(lower: 100.0, upper: 400.0)
+  #expect(
+    commitRangeField(range, 0, 512.0, min: 0.0, max: 1000.0, step: 50.0) ==
+      OpenRange(lower: 400.0, upper: 400.0),
+  )
+  #expect(
+    commitRangeField(range, 0, 128.0, min: 0.0, max: 1000.0, step: 50.0) ==
+      OpenRange(lower: 150.0, upper: 400.0),
+  )
+  #expect(
+    commitRangeField(range, 1, 20.0, min: 0.0, max: 1000.0, step: 50.0) ==
+      OpenRange(lower: 100.0, upper: 100.0),
+  )
+  #expect(
+    commitRangeField(
+      OpenRange(lower: none, upper: none),
+      1,
+      5000.0,
+      min: 0.0,
+      max: 1000.0,
+      step: 5.0,
+    ) ==
+      OpenRange(lower: none, upper: 1000.0),
+  )
+  #expect(snapToStep(0.30000000000000004, origin: 0.0, step: 0.1) == 0.3)
+}
+
+test("a log scale runs over 200 positions and gives back snapped prices") {
+  #expect(pricePosition(500.0, scale: .linear, min: 0.0, max: 1000.0) == 500.0)
+  #expect(pricePosition(50000.0, scale: .log, min: 50000.0, max: 2000000.0) == 0.0)
+  #expect(pricePosition(2000000.0, scale: .log, min: 50000.0, max: 2000000.0) == 200.0)
+  #expect(priceAtPosition(0.0, scale: .log, min: 50000.0, max: 2000000.0, step: 5000.0) == 50000.0)
+  #expect(
+    priceAtPosition(200.0, scale: .log, min: 50000.0, max: 2000000.0, step: 5000.0) == 2000000.0,
+  )
+  let middle = priceAtPosition(100.0, scale: .log, min: 50000.0, max: 2000000.0, step: 5000.0)
+  #expect(middle == 315000.0)
+  #expect(priceAtPosition(10.0, scale: .log, min: 0.0, max: 1000.0, step: 1.0) >= 0.0)
+}
+
+test("the histogram colours the buckets whose middle is in the range, and keeps a small bucket visible") {
+  #expect(
+    histogramSelection(4, min: 0.0, max: 400.0, lower: 100.0, upper: 250.0) ==
+      [false, true, true, false],
+  )
+  #expect(histogramBarHeight(0.0, tallest: 10.0, height: 64.0) == 0.0)
+  #expect(histogramBarHeight(0.1, tallest: 10.0, height: 64.0) == 2.0)
+  #expect(histogramBarHeight(5.0, tallest: 10.0, height: 64.0) == 32.0)
+}
+
+test("each offering has its word") {
+  #expect(
+    OFFERINGS.map { o in offeringLabel(o) } == ["For rent", "For sale", "Vacation rental", "Swap"],
+  )
+}
+
+test("the trigger names how many filters apply") {
+  #expect(FilterText.filtersApplied("Filters", 3) == "Filters, 3 applied")
+}

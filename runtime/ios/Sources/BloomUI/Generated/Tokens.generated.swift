@@ -1704,15 +1704,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .circle }
   }
 
-  /// `featureFilterStyle`: 2 token(s).
-  public enum FeatureFilterStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case chips = "chips"
-    case checkboxes = "checkboxes"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .chips }
-  }
-
   /// `fieldShape`: 2 token(s).
   public enum FieldShape: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case rounded = "rounded"
@@ -1720,16 +1711,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .rounded }
-  }
-
-  /// `filterTriggerSize`: 3 token(s).
-  public enum FilterTriggerSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case sm = "sm"
-    case md = "md"
-    case lg = "lg"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
   /// `flex`: 5 token(s).
@@ -2523,24 +2504,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .neutral }
   }
 
-  /// `offeringBadgeSize`: 2 token(s).
-  public enum OfferingBadgeSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case sm = "sm"
-    case md = "md"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
-  }
-
-  /// `offeringBadgeStyle`: 2 token(s).
-  public enum OfferingBadgeStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case tinted = "tinted"
-    case onMedia = "onMedia"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .tinted }
-  }
-
   /// `opacity`: 3 token(s).
   public enum Opacity: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case transparent = "transparent"
@@ -2757,15 +2720,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .`default` }
-  }
-
-  /// `priceScale`: 2 token(s).
-  public enum PriceScale: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case linear = "linear"
-    case log = "log"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .linear }
   }
 
   /// `primaryActionPlacement`: 2 token(s).

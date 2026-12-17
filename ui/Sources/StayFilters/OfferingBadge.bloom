@@ -1,0 +1,95 @@
+// How a home is offered, as a small pill: for rent, for sale, as a vacation rental or for a swap. It is Bloom's `Badge` at its label
+// rungs (20 tall with caption text, 24 with body 2), its glyph before the word; the tones are FIXED, never the preset's brand colour,
+// so "blue means rent" holds in every app: rent the info tone, sale success, a vacation rental warning, a swap the neutral. Text, not
+// a control: the glyph is hidden from assistive technology, so it reads as its word.
+//
+//     OfferingBadge(offering: .longTermRent)
+//     OfferingBadge(offering: .sale, size: .small, style: .onMedia)
+
+/// What a listing is offered as.
+public enum Offering: Equatable {
+  case longTermRent
+  case sale
+  case shortTermRent
+  case exchange
+}
+
+/// An offering badge's rung.
+public enum OfferingBadgeSize: Equatable {
+  /// 20 tall, caption text.
+  case small
+  /// 24 tall, body 2 text.
+  case medium
+}
+
+/// An offering badge's look.
+public enum OfferingBadgeStyle: Equatable {
+  /// The offering's own tint on the page.
+  case tinted
+  /// A light pill over a photo, the same in both schemes.
+  case onMedia
+}
+
+/// Every offering, in the order a listing lists them.
+public let OFFERINGS: [Offering] = [.longTermRent, .sale, .shortTermRent, .exchange]
+
+/// An offering's word: For rent, For sale, Vacation rental, Swap.
+public func offeringLabel(_ offering: Offering) -> String {
+  switch offering {
+  case .longTermRent:
+    return String(localized: "stayFilters.offering.longTermRent", defaultValue: "For rent")
+  case .sale:
+    return String(localized: "stayFilters.offering.sale", defaultValue: "For sale")
+  case .shortTermRent:
+    return String(localized: "stayFilters.offering.shortTermRent", defaultValue: "Vacation rental")
+  case .exchange:
+    return String(localized: "stayFilters.offering.exchange", defaultValue: "Swap")
+  }
+}
+
+/// An offering's glyph: a key, a price tag, a suitcase, two arrows.
+public func offeringIcon(_ offering: Offering) -> Glyph {
+  switch offering {
+  case .longTermRent:
+    return .key2
+  case .sale:
+    return .priceTag3
+  case .shortTermRent:
+    return .luggage
+  case .exchange:
+    return .arrowLeftRight
+  }
+}
+
+/// An offering's fixed tone.
+public func offeringTone(_ offering: Offering) -> Tone {
+  switch offering {
+  case .longTermRent:
+    return .info
+  case .sale:
+    return .success
+  case .shortTermRent:
+    return .warning
+  case .exchange:
+    return .neutral
+  }
+}
+
+/// How a home is offered.
+public struct OfferingBadge: View {
+  public let offering: Offering
+  /// The word over the offering's own.
+  public var label: String? = none
+  /// The offering's glyph before the word.
+  public var showsIcon: Bool = true
+  public var size: OfferingBadgeSize = .medium
+  public var style: OfferingBadgeStyle = .tinted
+
+  public var body: some View {
+    let badge = Badge(label ?? offeringLabel(offering))
+      .size(size == .small ? .labelSmall : .labelMedium)
+      .tint(offeringTone(offering))
+      .style(style == .onMedia ? .onMedia : .subtle)
+    if showsIcon { badge.icon(offeringIcon(offering)) } else { badge }
+  }
+}

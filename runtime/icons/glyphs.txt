@@ -130,6 +130,7 @@ earth                oxy-meta:globe,material:public
 edit                 oxy-meta:editprism,material:edit
 editBox              oxy-meta:editprism,material:edit
 eighteenPlus         oxy-meta:18plus
+elevator             material:elevator
 emotion              oxy-meta:reactionaddpano,material:add_reaction
 emotionHappy         oxy-meta:reactionaddpano,material:add_reaction
 emotionUnhappy       material:sentiment_dissatisfied
@@ -243,6 +244,7 @@ lockUnlock           material:lock_open_right
 loginBox             material:login
 logoutBoxR           material:logout
 logoutCircle         material:exit_to_app
+luggage              material:luggage
 magic                material:auto_fix_high
 magnifyingGlass      oxy-meta:search
 mail                 material:mail
@@ -275,10 +277,12 @@ notification3        oxy-meta:threads_like
 notificationOff      material:notifications_off
 notion               remix:notion
 palette              material:palette
+parking              material:local_parking
 password             material:password
 pause                oxy-meta:pause,material:pause
 pencil               material:stylus
 penNib               material:stylus_fountain_pen
+pets                 material:pets
 phone                material:call
 phoneLock            material:phonelink_lock
 pictureInPicture     material:picture_in_picture

@@ -1158,14 +1158,12 @@ fn the_screen_and_its_scroll_view_are_checked_against_the_spec() {
 fn a_nodes_other_editable_values_are_binding_modifiers() {
     let check = |body: &str| {
         compile(
-            &format!(
-                "import {{ AvailabilityFilter, ReviewCard, Sidebar, NavItem }} from '@oxy.so/bloom-language';\n{body}"
-            ),
+            &format!("import {{ ReviewCard, Sidebar, NavItem }} from '@oxy.so/bloom-language';\n{body}"),
             "row.tsx",
         )
     };
     let valid = check(
-        "export const x = (r, t, now, day, open, liked, mode, I) => [ReviewCard('Ana', 'Lovely', r).expanded(open), AvailabilityFilter(now).date(day), Sidebar(NavItem('Home', I)).mode(mode).collapsed(open)];\n",
+        "export const x = (r, t, now, day, open, liked, mode, I) => [ReviewCard('Ana', 'Lovely', r).expanded(open), Sidebar(NavItem('Home', I)).mode(mode).collapsed(open)];\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -2474,24 +2472,6 @@ fn a_gradient_is_checked_colour_by_colour() {
 }
 
 #[test]
-fn the_stay_filters_are_checked() {
-    let imports =
-        "import { FeatureFilter, FilterTriggerButton, PriceRangeFilter } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (s, r) => [FeatureFilter(s).style('checkboxes'), \
-         FilterTriggerButton(2).size('lg').disabled(), PriceRangeFilter(r, { min: 0, max: 9 }).style('log')];\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (s) => FeatureFilter(s).style('grid');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown featureFilterStyle token 'grid' for .style()");
-    let output = check("export const x = () => FilterTriggerButton(1).size('xl');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown filterTriggerSize token 'xl' for .size()");
-    let output = check("export const x = (r) => PriceRangeFilter(r, {}).tint('accent');\n");
-    assert_eq!(output.diagnostics[0].message, "PriceRangeFilter has no modifier .tint()");
-}
-
-#[test]
 fn the_project_board_and_the_activity_feed_are_checked() {
     let imports =
         "import { ProjectBoard, BoardDragHandle, ActivityFeed, Text } from '@oxy.so/bloom-language';\n";
@@ -2653,21 +2633,13 @@ fn the_listing_actions_are_checked() {
 }
 
 #[test]
-fn the_listing_editor_and_the_offering_badge_are_checked() {
-    let imports = "import { ListingPreviewPane, OfferingBadge, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (l, i, t) => VStack(ListingPreviewPane(l), OfferingBadge('sale').size('sm').style('onMedia'));\n",
+fn the_listing_editor_is_checked() {
+    let imports = "import { ListingPreviewPane, VStack } from '@oxy.so/bloom-language';\n";
+    let valid = compile(
+        &format!("{imports}export const x = (l, i, t) => VStack(ListingPreviewPane(l));\n"),
+        "row.tsx",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("OfferingBadge('sale').size('lg')", "Unknown offeringBadgeSize token 'lg' for .size()"),
-        ("OfferingBadge('sale').style('solid')", "Unknown offeringBadgeStyle token 'solid' for .style()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (i) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
 }
 
 #[test]

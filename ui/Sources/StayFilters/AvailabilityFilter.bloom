@@ -1,0 +1,48 @@
+// When the home has to be free: "Available now" as a switch row, and under it "Available from" with Bloom's date picker, 24 apart.
+// While "now" is on, the date row's title turns muted and the picker is off and shows no day: now is already the earliest day. The app
+// keeps the day, so turning the switch off brings it back.
+//
+//     AvailabilityFilter(availableNow: $now, date: $from)
+
+/// When the home has to be free.
+public struct AvailabilityFilter: View {
+  @Binding public var availableNow: Bool
+  /// Free from this day at the latest; ignored while `availableNow`.
+  @Binding public var date: Date?
+  public var availableNowLabel: String? = none
+  public var availableNowDescription: String? = none
+  public var dateLabel: String? = none
+  /// The picker's words with no day chosen ("Any date" by default).
+  public var datePlaceholder: String? = none
+  /// Days before it cannot be chosen.
+  public var minDate: Date? = none
+  public var disabled: Bool = false
+
+  public var body: some View {
+    let title = dateLabel ?? FilterText.availableFrom()
+    VStack(alignment: .leading, spacing: .xxl) {
+      SwitchFilterRow(
+        title: availableNowLabel ?? FilterText.availableNow(),
+        description: availableNowDescription ?? FilterText.availableNowDescription(),
+        value: $availableNow,
+        disabled: disabled,
+      )
+      HStack(alignment: .center, spacing: .lg) {
+        Text(title)
+        .font(.body)
+        .weight(.medium)
+        .foreground(availableNow ? .muted : .foreground)
+        .lines(1)
+        .grow()
+        .shrink(.normal)
+        DatePicker(Binding(get: availableNow ? none : date, set: { day in date = day }))
+        .bounds(minDate)
+        .placeholder(datePlaceholder ?? FilterText.anyDate())
+        .disabled(disabled || availableNow)
+        .label(title)
+      }
+      .frame(width: .full)
+    }
+    .frame(width: .full)
+  }
+}

@@ -940,11 +940,9 @@ The intrinsic pixel size, once loaded.
   [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker),
   [followButton](bloom-language-nodes.mdx#followbutton),
   [trustBadge](bloom-language-nodes.mdx#trustbadge),
-  [filterTriggerButton](bloom-language-nodes.mdx#filtertriggerbutton),
   [callScreen](bloom-language-nodes.mdx#callscreen),
   [directionsSteps](bloom-language-nodes.mdx#directionssteps),
   [placePicker](bloom-language-nodes.mdx#placepicker),
-  [offeringBadge](bloom-language-nodes.mdx#offeringbadge),
   [lockup](bloom-language-nodes.mdx#lockup),
   [lockupSkeleton](bloom-language-nodes.mdx#lockupskeleton),
   [voiceControls](bloom-language-nodes.mdx#voicecontrols),
@@ -991,8 +989,6 @@ The intrinsic pixel size, once loaded.
   [mapClusterMarker](bloom-language-nodes.mdx#mapclustermarker),
   [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker),
   [followButton](bloom-language-nodes.mdx#followbutton),
-  [priceRangeFilter](bloom-language-nodes.mdx#pricerangefilter),
-  [featureFilter](bloom-language-nodes.mdx#featurefilter),
   [callScreen](bloom-language-nodes.mdx#callscreen),
   [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill),
   [groupCallGrid](bloom-language-nodes.mdx#groupcallgrid),
@@ -1004,7 +1000,6 @@ The intrinsic pixel size, once loaded.
   [placeCard](bloom-language-nodes.mdx#placecard),
   [tripCard](bloom-language-nodes.mdx#tripcard),
   [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator),
-  [offeringBadge](bloom-language-nodes.mdx#offeringbadge),
   [activityFeed](bloom-language-nodes.mdx#activityfeed),
   [orderStatusBar](bloom-language-nodes.mdx#orderstatusbar),
   [outlineNav](bloom-language-nodes.mdx#outlinenav),
@@ -1903,16 +1898,6 @@ Disables the view and every control inside it (SwiftUI's `disabled`): a control 
   [cardFormCountry](bloom-language-nodes.mdx#cardformcountry),
   [cardFormPostcode](bloom-language-nodes.mdx#cardformpostcode),
   [cardFormHostedField](bloom-language-nodes.mdx#cardformhostedfield),
-  [priceRangeFilter](bloom-language-nodes.mdx#pricerangefilter),
-  [countFilter](bloom-language-nodes.mdx#countfilter),
-  [toggleChipGroup](bloom-language-nodes.mdx#togglechipgroup),
-  [amenityFilter](bloom-language-nodes.mdx#amenityfilter),
-  [switchFilterRow](bloom-language-nodes.mdx#switchfilterrow),
-  [filterTriggerButton](bloom-language-nodes.mdx#filtertriggerbutton),
-  [areaRangeFilter](bloom-language-nodes.mdx#arearangefilter),
-  [availabilityFilter](bloom-language-nodes.mdx#availabilityfilter),
-  [featureFilter](bloom-language-nodes.mdx#featurefilter),
-  [floorFilter](bloom-language-nodes.mdx#floorfilter),
   [placeList](bloom-language-nodes.mdx#placelist),
   [placePicker](bloom-language-nodes.mdx#placepicker),
   [bookingCard](bloom-language-nodes.mdx#bookingcard),
@@ -1940,7 +1925,6 @@ Busy: the label gives way to Bloom's spinner and presses are ignored.
   [suggestionList](bloom-language-nodes.mdx#suggestionlist),
   [playButton](bloom-language-nodes.mdx#playbutton),
   [followButton](bloom-language-nodes.mdx#followbutton),
-  [filterFooter](bloom-language-nodes.mdx#filterfooter),
   [placeCard](bloom-language-nodes.mdx#placecard),
   [bookingCard](bloom-language-nodes.mdx#bookingcard),
   [bookingBar](bloom-language-nodes.mdx#bookingbar),
@@ -3276,8 +3260,7 @@ The hairlines between controls (on by default).
   [stepperRow](bloom-language-nodes.mdx#stepperrow),
   [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar),
   [chatFolderTabs](bloom-language-nodes.mdx#chatfoldertabs),
-  [documentGrid](bloom-language-nodes.mdx#documentgrid),
-  [filterSection](bloom-language-nodes.mdx#filtersection)
+  [documentGrid](bloom-language-nodes.mdx#documentgrid)
 
 ### `separated`
 
@@ -8337,15 +8320,6 @@ Starred: a binding; bound, its star is a button writing it.
 - Taken by: [cartLine](bloom-language-nodes.mdx#cartline),
   [menuItemRow](bloom-language-nodes.mdx#menuitemrow),
   [menuItemOptions](bloom-language-nodes.mdx#menuitemoptions)
-
-### `date`
-
-The date it is available from, when not now (`null` none yet): a binding Bloom requires.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.date(_ value: Binding<Date?>)`
-- Taken by: [availabilityFilter](bloom-language-nodes.mdx#availabilityfilter)
 
 ### `tilted`
 

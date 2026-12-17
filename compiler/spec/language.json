@@ -1216,9 +1216,6 @@
     "mapMarkerState": ["default", "active", "visited"],
     "mapPriceMarkerSize": ["default", "compact"],
     "followButtonSize": ["sm", "md", "lg"],
-    "priceScale": ["linear", "log"],
-    "featureFilterStyle": ["chips", "checkboxes"],
-    "filterTriggerSize": ["sm", "md", "lg"],
     "callMode": ["voice", "video"],
     "callControlSize": ["sm", "md", "lg"],
     "groupCallLayout": ["grid", "spotlight"],
@@ -1233,8 +1230,6 @@
     "supportingLines": ["adaptive"],
     "tripCardOrientation": ["auto", "horizontal", "vertical"],
     "mortgageLayout": ["auto", "stacked", "split"],
-    "offeringBadgeSize": ["sm", "md"],
-    "offeringBadgeStyle": ["tinted", "onMedia"],
     "activityFeedGrouping": ["day", "none"],
     "orderStatusBarStyle": ["surface", "plain"],
     "lockupSize": ["sm", "md", "lg"],
@@ -2531,7 +2526,6 @@
     "month": ["value"],
     "period": ["value"],
     "quantity": ["value"],
-    "date": ["value"],
     "tilted": ["value"],
     "speaker": ["value"],
     "videoOn": ["value"],
@@ -5246,33 +5240,6 @@
       "constructors": ["CheckoutSheet"],
       "modifiers": ["methodTitleAlign", "methodTitleVariant"]
     },
-    "filterSection": { "constructors": ["FilterSection"], "modifiers": ["dividers"] },
-    "priceRangeFilter": {
-      "constructors": ["PriceRangeFilter"],
-      "modifiers": ["style", "disabled"],
-      "style": "priceScale"
-    },
-    "countFilter": { "constructors": ["CountFilter"], "modifiers": ["disabled"] },
-    "toggleChipGroup": { "constructors": ["ToggleChipGroup"], "modifiers": ["disabled"] },
-    "amenityFilter": { "constructors": ["AmenityFilter"], "modifiers": ["disabled"] },
-    "switchFilterRow": { "constructors": ["SwitchFilterRow"], "modifiers": ["disabled"] },
-    "filterFooter": { "constructors": ["FilterFooter"], "modifiers": ["loading"] },
-    "filterTriggerButton": {
-      "constructors": ["FilterTriggerButton"],
-      "modifiers": ["size", "disabled"],
-      "size": "filterTriggerSize"
-    },
-    "areaRangeFilter": { "constructors": ["AreaRangeFilter"], "modifiers": ["disabled"] },
-    "availabilityFilter": {
-      "constructors": ["AvailabilityFilter"],
-      "modifiers": ["disabled", "date"]
-    },
-    "featureFilter": {
-      "constructors": ["FeatureFilter"],
-      "modifiers": ["style", "disabled"],
-      "style": "featureFilterStyle"
-    },
-    "floorFilter": { "constructors": ["FloorFilter"], "modifiers": ["disabled"] },
     "callScreen": {
       "constructors": ["CallScreen"],
       "modifiers": [
@@ -5389,12 +5356,6 @@
     "rentalActionCard": { "constructors": ["RentalActionCard"], "modifiers": ["loading"] },
     "saleActionCard": { "constructors": ["SaleActionCard"], "modifiers": ["loading"] },
     "listingPreviewPane": { "constructors": ["ListingPreviewPane"], "modifiers": ["mode"] },
-    "offeringBadge": {
-      "constructors": ["OfferingBadge"],
-      "modifiers": ["size", "style"],
-      "size": "offeringBadgeSize",
-      "style": "offeringBadgeStyle"
-    },
     "priceEstimate": { "constructors": ["PriceEstimate"], "modifiers": ["expanded"] },
     "pricePerAreaComparison": { "constructors": ["PricePerAreaComparison"], "modifiers": [] },
     "projectBoard": {
@@ -5954,18 +5915,6 @@
     "CardFormPostcode": ["binding", "value?"],
     "CardFormHostedField": ["string", "boolean", "value"],
     "CheckoutSheet": ["value"],
-    "FilterSection": ["string", "view", "value?"],
-    "PriceRangeFilter": ["binding", "value"],
-    "CountFilter": ["string", "binding", "value?"],
-    "ToggleChipGroup": ["value", "binding", "value?"],
-    "AmenityFilter": ["value", "binding", "value?"],
-    "SwitchFilterRow": ["string", "binding", "value?"],
-    "FilterFooter": ["string", "value"],
-    "FilterTriggerButton": ["number?", "value?"],
-    "AreaRangeFilter": ["binding", "value?"],
-    "AvailabilityFilter": ["binding", "value?"],
-    "FeatureFilter": ["binding", "value?"],
-    "FloorFilter": ["binding", "value?"],
     "CallScreen": ["string", "value", "value?"],
     "CallMinimisedPill": ["string?", "value?"],
     "GroupCallGrid": ["value", "value?"],
@@ -6000,7 +5949,6 @@
     "RentalActionCard": ["string", "value?"],
     "SaleActionCard": ["string", "value?"],
     "ListingPreviewPane": ["value", "value?"],
-    "OfferingBadge": ["value", "value?"],
     "PriceEstimate": ["number", "number", "value", "value?"],
     "PricePerAreaComparison": ["value"],
     "ProjectBoard": ["value", "value"],
