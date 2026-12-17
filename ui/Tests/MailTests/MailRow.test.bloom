@@ -79,3 +79,8 @@ test("a row's menu holds its actions, then its swipes' it does not already have"
   #expect(commands.map { $0.key } == ["archive", "read", "delete"])
   #expect(mailRowCommands([], none).isEmpty)
 }
+
+test("an attached file's chip reads its name, and its caption after it") {
+  #expect(attachmentText(MailComposeAttachment(id: "f1", name: "plan.pdf", caption: "2 MB")) == "plan.pdf · 2 MB")
+  #expect(attachmentText(MailComposeAttachment(id: "f1", name: "plan.pdf")) == "plan.pdf")
+}

@@ -48,6 +48,19 @@ public struct TagField: View {
   public var invalid: Bool = false
   /// A chip's remove button's name, given its tag ("Remove design" by default).
   public var removeLabel: ((String) -> String)? = none
+  /// Words before the chips, on their line (a mail's "To").
+  public var leadingLabel: String? = none
+  /// A view after the caret, on its line (a mail's "Cc / Bcc" reveal).
+  public var trailing: View? = none
+  /// What a chip reads for its tag (a contact's name for an address); the tag itself by default.
+  public var tagLabel: ((String) -> String)? = none
+  /// Whether a committed tag is usable (an address that parses): one that is not is drawn in the danger tone, and the field is
+  /// announced invalid. Every tag is by default.
+  public var isValidTag: ((String) -> Bool)? = none
+  /// The keyboard the caret asks for (`.emailAddress` for addresses).
+  public var keyboard: Keyboard? = none
+  /// Told the text typed and not yet a tag, as it changes (an app that keeps a half-typed address in its draft).
+  public var onTextChange: ((String) -> Void)? = none
 
   @State private var text: String = ""
   @State private var focused: Bool = false
@@ -78,12 +91,19 @@ public struct TagField: View {
 
   func remove(_ tag: String) { tags = tags.filter { $0 != tag } }
 
+  /// The typed text, written and told.
+  func setText(_ next: String) {
+    if next == text { return }
+    text = next
+    onTextChange?(next)
+  }
+
   /// What is typed: a comma commits what comes before it.
   func typed(_ next: String) {
     let result = typeTags(tags, next, normalize: normalize, max: max, allowsCreate: allowsCreate, known: known())
     if result.full { onMaxReached?() }
     if result.tags != tags { tags = result.tags }
-    text = result.text
+    setText(result.text)
     active = -1
   }
 
@@ -91,12 +111,12 @@ public struct TagField: View {
     let shown = offered()
     let typed = text
     let committed = active >= 0 && active < shown.count ? add(shown[active].value) : add(typed)
-    if committed { text = "" }
+    if committed { setText("") }
     active = -1
   }
 
   func choose(_ suggestion: TagSuggestion) {
-    if add(suggestion.value) { text = "" }
+    if add(suggestion.value) { setText("") }
     active = -1
     focused = true
   }
@@ -113,8 +133,10 @@ public struct TagField: View {
   }
 
   func remover(_ tag: String) -> String {
-    removeLabel?(tag) ?? String(localized: "tagField.remove", args: ["tag": tag], defaultValue: "Remove {tag}")
+    removeLabel?(tag) ?? String(localized: "tagField.remove", args: ["tag": tagLabel?(tag) ?? tag], defaultValue: "Remove {tag}")
   }
+
+  func usable(_ tag: String) -> Bool { isValidTag?(tag) ?? true }
 
   func suggestionRow(_ suggestion: TagSuggestion, _ index: Int) -> View {
     ListItem(suggestion.label ?? suggestion.value)
@@ -131,10 +153,13 @@ public struct TagField: View {
     VStack(alignment: .leading, spacing: .xsPlus) {
       InputGroup {
         HStack(alignment: .center, spacing: .xsPlus) {
+          if let leading = leadingLabel {
+            Text(leading).font(.body).foreground(.muted).accessibilityHidden(true)
+          }
           for tag in tags {
-            Chip(Text(tag))
-              .style(.subtle)
-              .tint(tint ?? .neutral)
+            Chip(Text(tagLabel?(tag) ?? tag))
+              .style(usable(tag) ? .subtle : .outline)
+              .tint(usable(tag) ? (tint ?? .neutral) : .danger)
               .disabled(disabled)
               .onClose(disabled ? none : { remove(tag) }, remover(tag))
           }
@@ -167,15 +192,17 @@ public struct TagField: View {
               return false
             }
             .onSubmit { submit() }
+            .keyboard(keyboard ?? .default)
             .frame(minWidth: "120")
             .grow()
+          if let after = trailing { after }
         }
         .wrap()
         .padding(.vertical, size == .xs ? .none : size == .sm ? .xxs : .xs)
         .frame(width: .full)
       }
       .size(size == .xs ? .xs : size == .sm ? .sm : size == .lg ? .lg : .md)
-      .invalid(invalid)
+      .invalid(invalid || tags.contains { !usable($0) })
       .disabled(disabled)
       if isFull, let max {
         Text(String(localized: "tagField.full", args: ["max": "\(max)"], defaultValue: "{max} maximum"))

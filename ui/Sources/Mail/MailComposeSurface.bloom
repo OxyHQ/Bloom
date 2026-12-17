@@ -1,0 +1,123 @@
+// MailComposeSurface: the frame a message is written in (the kit's `src/mail-compose/MailComposeSurface.tsx`, its `sheet` variant): the
+// content (the addressing and the editor, the app's), the files attached, and a row with Send, Attach, the app's own actions and Discard
+// at its end, a hairline above it. The title and the close are the toolbar's of what presents it (a screen's `TopToolbar(title)`, whose
+// Back or close Bloom draws; a sheet's), never a row of its own. It draws no frame: it fills what presents it (a routed screen, a sheet,
+// a place in a conversation), and never places itself.
+//
+//     MailComposeSurface(title: "New message", strings: strings, content: fields, onSend: { session.send() })
+//       .topToolbar(TopToolbar("New message"))
+
+/// The words the frame draws and announces, in the app's language.
+public struct MailComposeStrings {
+  public let send: String
+  /// Send's label while the message is on its way.
+  public let sending: String
+  /// The attach button's name.
+  public let attach: String
+  public let discard: String
+  /// A file's remove button's name, given its name ("Remove plan.pdf").
+  public let removeAttachment: (String) -> String
+  /// Names the attached files.
+  public let attachments: String
+}
+
+/// A file attached to the message, as its chip shows it.
+public struct MailComposeAttachment: Equatable, Identifiable {
+  public let id: String
+  public let name: String
+  /// Drawn after the name, quietly ("2 MB").
+  public var caption: String? = none
+}
+
+/// What an attached file's chip reads: its name, and its caption after it.
+public func attachmentText(_ file: MailComposeAttachment) -> String {
+  if let caption = file.caption { return "\(file.name) · \(caption)" }
+  return file.name
+}
+
+/// The frame a message is written in (see the top of this file).
+public struct MailComposeSurface: View {
+  /// Names the frame for assistive technology (the toolbar shows it).
+  public let title: String
+  public let strings: MailComposeStrings
+  /// The addressing and the editor: the app's, as tall as the frame gives it (a screen's scrolls inside).
+  public let content: View
+  public var onSend: (() -> Void)? = none
+  /// The message is on its way: Send says so and waits.
+  public var sending: Bool = false
+  /// Send is off without anything in flight (no recipient yet).
+  public var sendDisabled: Bool = false
+  public var onAttach: (() -> Void)? = none
+  public var attachments: [MailComposeAttachment] = []
+  public var onAttachmentRemove: ((String) -> Void)? = none
+  public var onDiscard: (() -> Void)? = none
+  /// The app's actions after Attach (templates, save, more send options).
+  public var footer: View? = none
+
+  func remover(_ file: MailComposeAttachment) -> (() -> Void)? {
+    guard let remove = onAttachmentRemove else { return none }
+    return { remove(file.id) }
+  }
+
+  func files() -> View {
+    HStack(alignment: .center, spacing: .xs) {
+      for file in attachments {
+        Chip(Icon(.attachment), Text(attachmentText(file)))
+        .style(.subtle)
+        .onClose(remover(file), strings.removeAttachment(file.name))
+        .id(file.id)
+      }
+    }
+    .wrap()
+    .padding(.horizontal, .lg)
+    .padding(.vertical, .sm)
+    .role(.list)
+    .label(strings.attachments)
+  }
+
+  func actions() -> View {
+    HStack(alignment: .center, spacing: .sm) {
+      HStack(alignment: .center, spacing: .sm) {
+        if let send = onSend {
+          Button(Icon(.sendPlane), Text(sending ? strings.sending : strings.send))
+          .style(.solid)
+          .tint(.accent)
+          .disabled(sending || sendDisabled)
+          .onPress { send() }
+        }
+        if let attach = onAttach {
+          Button(Icon(.attachment))
+          .style(.plain)
+          .shape(.circle)
+          .label(strings.attach)
+          .help(strings.attach)
+          .onPress { attach() }
+        }
+        if let more = footer { more }
+      }
+      .wrap()
+      .grow()
+      if let discard = onDiscard {
+        Button(Icon(.deleteBin))
+        .style(.plain)
+        .shape(.circle)
+        .label(strings.discard)
+        .help(strings.discard)
+        .onPress { discard() }
+      }
+    }
+    .padding(.horizontal, .lg)
+    .padding(.vertical, .sm)
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      VStack(alignment: .leading, spacing: .none) { content }.grow()
+      if !attachments.isEmpty { files() }
+      Divider()
+      actions()
+    }
+    .frame(width: .full)
+    .label(title)
+  }
+}

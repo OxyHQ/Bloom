@@ -60,6 +60,27 @@ TagField(tags: $uris, label: "Redirect URIs", placeholder: "https://example.com/
 | `size` | `.md` | `TagFieldSize`: `.xs`, `.sm`, `.md`, `.lg`. |
 | `disabled`, `invalid` | `false` | |
 | `removeLabel` | `none` | A chip's remove button's name, given its tag ("Remove {tag}" by default). |
+| `leadingLabel` | `none` | Words before the chips, on their line (a mail's "To"). |
+| `trailing` | `none` | A view after the caret, on its line (a mail's "Cc / Bcc" reveal). |
+| `tagLabel` | `none` | What a chip reads for its tag (a contact's name for an address); the tag itself by default. |
+| `isValidTag` | `none` | Whether a committed tag is usable: one that is not is drawn outlined in the danger tone, and the field is invalid. |
+| `keyboard` | `none` | The keyboard the caret asks for (`.emailAddress` for addresses). |
+| `onTextChange` | `none` | Told the text typed and not yet a tag, as it changes (an app that keeps a half-typed address in its draft). |
+
+A mail's recipients are a tag field of addresses:
+
+```swift
+TagField(
+  tags: $to,
+  label: "To",
+  suggestions: contacts.map { TagSuggestion(value: $0.address, label: $0.name, meta: $0.address) },
+  leadingLabel: "To",
+  tagLabel: { address in nameOf(address) ?? address },
+  isValidTag: { address in isEmailAddress(address) },
+  keyboard: .emailAddress,
+  onTextChange: { typed in query = typed },
+)
+```
 
 ## Platforms
 

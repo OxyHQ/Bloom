@@ -1,0 +1,49 @@
+import RichTextEditor
+
+func action(_ key: String, pinned: Bool = false) -> FormattingAction {
+  FormattingAction(key: key, label: key, icon: .bold, alwaysVisible: pinned, onPress: {})
+}
+
+func keys(_ actions: [FormattingAction]) -> [String] { actions.map { $0.key } }
+
+test("an unmeasured row draws every action: the first frame") {
+  let split = splitFormattingActions([action("a"), action("b"), action("c")], none)
+  #expect(keys(split.inline) == ["a", "b", "c"])
+  #expect(split.overflow.isEmpty)
+}
+
+test("a row that holds every action folds nothing") {
+  let split = splitFormattingActions([action("a"), action("b"), action("c")], 3)
+  #expect(keys(split.inline) == ["a", "b", "c"])
+  #expect(split.overflow.isEmpty)
+}
+
+test("once anything folds, More takes one item's room") {
+  let split = splitFormattingActions([action("a"), action("b"), action("c"), action("d")], 3)
+  #expect(keys(split.inline) == ["a", "b"])
+  #expect(keys(split.overflow) == ["c", "d"])
+}
+
+test("pinned actions never fold, and the row keeps the caller's order") {
+  let split = splitFormattingActions(
+    [action("a"), action("b"), action("c", pinned: true), action("d")],
+    3,
+  )
+  #expect(keys(split.inline) == ["a", "c"])
+  #expect(keys(split.overflow) == ["b", "d"])
+  let tight = splitFormattingActions(
+    [action("a", pinned: true), action("b", pinned: true), action("c")],
+    1,
+  )
+  #expect(keys(tight.inline) == ["a", "b"])
+  #expect(keys(tight.overflow) == ["c"])
+}
+
+test("a width that holds nothing folds everything") {
+  #expect(formattingCapacity(20, 30) == 0)
+  #expect(formattingCapacity(95, 30) == 3)
+  #expect(formattingCapacity(100, 0) == 0)
+  let split = splitFormattingActions([action("a"), action("b")], 0)
+  #expect(split.inline.isEmpty)
+  #expect(keys(split.overflow) == ["a", "b"])
+}

@@ -1,0 +1,153 @@
+// FormattingToolbar: the row of formatting actions around a writing surface (the kit's note-editor toolbar, ported from its code): one
+// ButtonGroup of icon-only buttons and, the moment they stop fitting, a More button at the group's end that opens the rest as a menu.
+//
+//     FormattingToolbar(label: "Formatting", actions: [
+//       FormattingAction(key: "bold", label: "Bold", icon: .bold, active: editor.isActive(.bold), onPress: { editor.toggle(.bold) }),
+//       FormattingAction(key: "link", label: "Insert link", icon: .link, onPress: { linking = true }),
+//     ])
+//
+//   room       measured on the row itself (`.onLayout`), never the window: a toolbar in a narrow side panel on a wide desktop folds as
+//              it would on a phone; an item is as wide as the first button measures (the control height of the group's size, finer
+//              under a mouse than under touch)
+//   first      the frame before the row is measured draws every action, the row clipping what does not fit rather than pushing the
+//              page (starting folded would flash a More button on every desktop)
+//   toggles    an action with `active` set (even to false) is a toggle: its button is announced pressed or not, its menu row checked
+//              or not; an action without it is a plain action
+//
+// Sticky behaviour is the caller's: the toolbar has no opinion about scroll.
+
+/// One action of a `FormattingToolbar`.
+public struct FormattingAction {
+  /// Stable: the button's and the menu row's identity.
+  public let key: String
+  /// The action in words: names the icon-only button and labels its menu row.
+  public let label: String
+  public let icon: Glyph
+  /// A toggle's state (bold is on); `none` for a one-shot action (insert a link).
+  public var active: Bool? = none
+  public var disabled: Bool = false
+  /// Never folded into More (bold and the lists usually earn it). More of these than the row holds overflow the row: the toolbar
+  /// cannot fold what it was told to keep.
+  public var alwaysVisible: Bool = false
+  public let onPress: () -> Void
+}
+
+/// What a row of `capacity` items draws, and what its More menu gets.
+public struct FormattingSplit {
+  /// Drawn in the row, in the caller's order.
+  public let inline: [FormattingAction]
+  /// In the More menu, in the caller's order.
+  public let overflow: [FormattingAction]
+}
+
+/// How many items of `itemWidth` fit in `width`; 0 for a width that holds none (the bottom of a split pane).
+public func formattingCapacity(_ width: Double, _ itemWidth: Double) -> Int {
+  if itemWidth <= 0 { return 0 }
+  let count = Int(floor(width / itemWidth))
+  return count < 0 ? 0 : count
+}
+
+/// The actions split between the row and the More menu. `alwaysVisible` actions never fold; once anything folds, the More button
+/// takes one item's room, so the rest are measured against one less. `capacity` of `none` is "not measured yet": everything inline,
+/// the first frame's state.
+public func splitFormattingActions(
+  _ actions: [FormattingAction],
+  _ capacity: Int?,
+) -> FormattingSplit {
+  guard let capacity else { return FormattingSplit(inline: actions, overflow: []) }
+  if actions.count <= capacity { return FormattingSplit(inline: actions, overflow: []) }
+  let pinned = actions.filter { $0.alwaysVisible }.count
+  var room = capacity - 1 - pinned
+  if room < 0 { room = 0 }
+  var inline: [FormattingAction] = []
+  var overflow: [FormattingAction] = []
+  for action in actions {
+    if action.alwaysVisible {
+      inline.append(action)
+    } else if room > 0 {
+      inline.append(action)
+      room -= 1
+    } else {
+      overflow.append(action)
+    }
+  }
+  return FormattingSplit(inline: inline, overflow: overflow)
+}
+
+/// A row of formatting actions that folds what does not fit into a More menu (see the top of this file).
+public struct FormattingToolbar: View {
+  /// Names the toolbar: a row of glyphs has no name of its own.
+  public let label: String
+  public let actions: [FormattingAction]
+  /// The group's control size.
+  public var size: ControlSize = .sm
+  /// Disables every action and the More button.
+  public var disabled: Bool = false
+  /// The More button's and its menu's name ("More formatting").
+  public var moreLabel: String? = none
+
+  @State private var width: Double? = none
+  @State private var itemWidth: Double? = none
+
+  func capacity() -> Int? {
+    guard let width, let itemWidth else { return none }
+    return formattingCapacity(width, itemWidth)
+  }
+
+  /// The first button measures one item's width (the group's control size, finer under a mouse than under touch).
+  func measured(_ width: Double, _ first: Bool) {
+    if first { itemWidth = width }
+  }
+
+  func button(_ action: FormattingAction, _ first: Bool) -> View {
+    let off = disabled || action.disabled
+    if let active = action.active {
+      return Button(Icon(action.icon))
+        .label(action.label)
+        .help(action.label)
+        .pressed(active)
+        .disabled(off)
+        .onPress { action.onPress() }
+        .onLayout { e in measured(e.nativeEvent.layout.width, first) }
+        .id(action.key)
+    }
+    return Button(Icon(action.icon))
+      .label(action.label)
+      .help(action.label)
+      .disabled(off)
+      .onPress { action.onPress() }
+      .onLayout { e in measured(e.nativeEvent.layout.width, first) }
+      .id(action.key)
+  }
+
+  func row(_ action: FormattingAction) -> View {
+    let off = disabled || action.disabled
+    if let active = action.active {
+      return Item(action.label).icon(action.icon).checked(active).disabled(off).onPress { action.onPress() }.id(action.key)
+    }
+    return Item(action.label).icon(action.icon).disabled(off).onPress { action.onPress() }.id(action.key)
+  }
+
+  public var body: some View {
+    let split = splitFormattingActions(actions, capacity())
+    let more = moreLabel ??
+      String(localized: "formattingToolbar.more", defaultValue: "More formatting")
+    HStack(alignment: .center, spacing: .none) {
+      ButtonGroup {
+        for (index, action) in split.inline.enumerated() { button(action, index == 0) }
+        if !split.overflow.isEmpty {
+          Menu(Button(Icon(.more2)).label(more).help(more).disabled(disabled)) {
+            for action in split.overflow { row(action) }
+          }
+          .menuStyle(.dropdown)
+          .label(more)
+        }
+      }
+      .size(size)
+    }
+    .frame(width: .full)
+    .clipped()
+    .onLayout { e in width = e.nativeEvent.layout.width }
+    .label(label)
+  }
+}
