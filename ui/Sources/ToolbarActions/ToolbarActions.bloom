@@ -1,0 +1,157 @@
+// A top toolbar's commands that fold into More as the room narrows (the old kit's `ToolbarActions`, once `HeaderActions`): each command
+// is a glyph button while it fits, its group kept together, and More holds what does not fit, by group, in the commands' order. The room
+// is the runtime's (`.onToolbarRoom`): the most the commands may take before they reach the toolbar's title or its leading views. Low
+// priorities fold first, and of equal ones the later; `.never` stays, `.always` is in More whatever the room. Until the room is known
+// (and where the platform does not tell it) every command that may be inline is.
+//
+//     TopToolbar("").toolbar(
+//       ToolbarActions(
+//         actions: [
+//           ToolbarAction(id: "archive", label: "Archive", icon: .archive, group: "mail", priority: 90, onPress: { archive() }),
+//           ToolbarAction(id: "delete", label: "Delete", icon: .deleteBin, group: "mail", onPress: { delete() }),
+//           ToolbarAction(id: "print", label: "Print", icon: .printer, group: "more", overflow: .always, onPress: { print() }),
+//         ],
+//         overflowLabel: "More actions",
+//       ),
+//     )
+//
+// Pure flow: the commands are a row of button groups; nothing is measured off screen, and nothing is absolute.
+
+/// Where a command may be (`overflow`): in the row while it fits (`auto`), always in the row (`never`), always in More (`always`).
+public enum ToolbarOverflow: Equatable {
+  case auto
+  case never
+  case always
+}
+
+/// One command of a toolbar.
+public struct ToolbarAction: Identifiable {
+  /// What names it across languages and sizes; unique in its toolbar.
+  public let id: String
+  /// Its name: the button's accessible name, and its row's words in More.
+  public let label: String
+  /// Its glyph. A command without one is only in More: a toolbar's row is glyph buttons.
+  public var icon: Glyph? = none
+  /// Commands of one group stand together in the row and in More.
+  public var group: String = ""
+  /// Higher keeps its place in the row longer (0 by default).
+  public var priority: Int = 0
+  public var overflow: ToolbarOverflow = .auto
+  /// False leaves it out (a Reply with nothing to reply to).
+  public var visible: Bool = true
+  public var disabled: Bool = false
+  /// A toggle's state (Star): announced as pressed; none for a command.
+  public var selected: Bool? = none
+  public let onPress: () -> Void
+}
+
+/// Which commands are in the row and which in More.
+public struct ToolbarActionLayout: Equatable {
+  public let inline: [String]
+  public let overflow: [String]
+}
+
+/// How many groups of `ids` stand in the row, by the commands' groups.
+func groupCount(_ actions: [ToolbarAction], _ ids: [String]) -> Int {
+  var seen: [String] = []
+  for action in actions where ids.contains(action.id) && !seen.contains(action.group) { seen.append(action.group) }
+  return seen.count
+}
+
+/// The width the row takes with `inline` in it and More when `folded` (each command a glyph button `itemWidth` wide, groups and More
+/// `gap` apart), and `reserved` (the persistent controls before the commands, a gap after them).
+func rowWidth(_ actions: [ToolbarAction], _ inline: [String], folded: Bool, itemWidth: Double, gap: Double, reserved: Double) -> Double {
+  let items = Double(inline.count + (folded ? 1 : 0))
+  let parts = groupCount(actions, inline) + (folded ? 1 : 0) + (reserved > 0.0 ? 1 : 0)
+  return items * itemWidth + Double(max(parts - 1, 0)) * gap + reserved
+}
+
+/// The packing (`resolveToolbarActionLayout`): the visible commands in the row while they fit in `room`, the rest in More, each list in the
+/// commands' order. With no room known, every command that may be inline is.
+public func toolbarActionLayout(
+  _ actions: [ToolbarAction],
+  room: Double?,
+  itemWidth: Double,
+  gap: Double,
+  reserved: Double = 0.0,
+) -> ToolbarActionLayout {
+  let visible = actions.filter { a in a.visible }
+  var folded: Set<String> = []
+  for action in visible where action.overflow == .always || (action.icon == none && action.overflow != .never) { folded.insert(action.id) }
+  let inlineIds = { () -> [String] in visible.filter { a in !folded.contains(a.id) }.map { a in a.id } }
+  if let budget = room {
+    // Low priorities yield first; of equal ones, the later.
+    let order = visible.enumerated().sorted { a, b in
+      a.element.priority != b.element.priority ? a.element.priority < b.element.priority : a.offset > b.offset
+    }
+    for (_, action) in order {
+      if rowWidth(visible, inlineIds(), folded: !folded.isEmpty, itemWidth: itemWidth, gap: gap, reserved: reserved) <= budget { break }
+      if action.overflow == .never || folded.contains(action.id) { continue }
+      folded.insert(action.id)
+    }
+  }
+  return ToolbarActionLayout(inline: inlineIds(), overflow: visible.filter { a in folded.contains(a.id) }.map { a in a.id })
+}
+
+/// The groups of `ids`, in the commands' order, each its commands.
+func grouped(_ actions: [ToolbarAction], _ ids: [String]) -> [[ToolbarAction]] {
+  var order: [String] = []
+  var byGroup: [String: [ToolbarAction]] = [:]
+  for action in actions where ids.contains(action.id) {
+    if byGroup[action.group] == none { order.append(action.group) }
+    byGroup[action.group] = (byGroup[action.group] ?? []) + [action]
+  }
+  return order.map { g in byGroup[g] ?? [] }
+}
+
+/// A toolbar's commands, folding into More by room: `persistent` (a folder or a label picker, a menu of its own) stands before them and
+/// never folds.
+public struct ToolbarActions: View {
+  let actions: [ToolbarAction]
+  /// More's accessible name.
+  let overflowLabel: String
+  var persistent: (() -> View)? = none
+  @State private var room: Double? = none
+  @State private var itemWidth: Double = 0.0
+  @State private var reserved: Double = 0.0
+
+  public var body: some View {
+    // Until a glyph button has been measured, the row holds every command it may (the room is not known to fold by yet).
+    let layout = toolbarActionLayout(actions, room: itemWidth > 0.0 ? room : none, itemWidth: itemWidth, gap: 8.0, reserved: reserved)
+    HStack(alignment: .center, spacing: .sm) {
+      if let lead = persistent {
+        HStack(alignment: .center, spacing: .sm) { lead() }.onLayout { frame in reserved = frame.width }
+      }
+      for group in grouped(actions, layout.inline) {
+        ButtonGroup {
+          for action in group {
+            Button(Icon(action.icon ?? .more))
+              .label(action.label)
+              .pressed(action.selected ?? false)
+              .disabled(action.disabled)
+              .onPress { action.onPress() }
+              .id(action.id)
+          }
+        }
+        .id(group.first?.group ?? "")
+      }
+      if !layout.overflow.isEmpty {
+        Menu(Button(Icon(.more)).label(overflowLabel).onLayout { frame in itemWidth = frame.width }) {
+          for section in grouped(actions, layout.overflow) {
+            Section {
+              for action in section {
+                if let glyph = action.icon {
+                  Item(action.label).icon(glyph).disabled(action.disabled).checked(action.selected ?? false).onPress { action.onPress() }.id(action.id)
+                } else {
+                  Item(action.label).disabled(action.disabled).checked(action.selected ?? false).onPress { action.onPress() }.id(action.id)
+                }
+              }
+            }
+            .id(section.first?.group ?? "")
+          }
+        }
+      }
+    }
+    .onToolbarRoom { width in room = width }
+  }
+}

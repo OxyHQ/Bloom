@@ -1227,6 +1227,39 @@ internal val LocalSeparatedButtonGroup = staticCompositionLocalOf { false }
 /** Layout of the action slots only, outside an individual button's label or the toolbar title. */
 internal val LocalToolbarActions = staticCompositionLocalOf { false }
 
+/** Inside a top toolbar's trailing controls (its actions), where `.onToolbarRoom` reports a room. */
+internal val LocalTopToolbarTrailing = staticCompositionLocalOf { false }
+
+/**
+ * `.onToolbarRoom { width in … }`: the widest the top toolbar action this view is in can grow before it takes room from the title or
+ * the leading views, as the DOM's (`geometry.ts`): the width the trailing controls give it ([TrailingToolbarItems] measures each
+ * control with what the ones after it leave), told after each layout that changes it; none outside a top toolbar's actions. It is
+ * read from the constraints the view is measured with, never from its own size, so a view that grows to the room it is told does not
+ * change it.
+ */
+fun Modifier.bloomOnToolbarRoom(handler: (Double?) -> Unit): Modifier = composed {
+  val call by androidx.compose.runtime.rememberUpdatedState(handler)
+  val last = remember { arrayOf<Any?>(Unit) }
+  val report = { room: Double? ->
+    if (last[0] != room) {
+      last[0] = room
+      call(room)
+    }
+  }
+  if (!LocalTopToolbarTrailing.current) {
+    androidx.compose.runtime.SideEffect { report(null) }
+    this
+  } else {
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    layout { measurable, constraints ->
+      val room = if (constraints.hasBoundedWidth) kotlin.math.floor(constraints.maxWidth / density + 0.01).toDouble() else null
+      report(room)
+      val placeable = measurable.measure(constraints)
+      layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+  }
+}
+
 /** A surrounding stack's control size. A group can set its own for its whole island. */
 val LocalBloomControlSize = staticCompositionLocalOf<ControlSize?> { null }
 
@@ -1495,7 +1528,9 @@ fun TopToolbar(
         }
         val trailingControls: @Composable () -> Unit = {
           TrailingToolbarItems(m.topToolbarGap) {
-            if (!searching && toolbar != null) CompositionLocalProvider(LocalToolbarActions provides true) { toolbar() }
+            if (!searching && toolbar != null) {
+              CompositionLocalProvider(LocalToolbarActions provides true, LocalTopToolbarTrailing provides true) { toolbar() }
+            }
             if (search != null) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
             // A toolbar drawn in a sheet is the sheet's chrome: it ends with the sheet's close (`LocalSheetDismiss`, `Sheets.kt`).
             if (!searching && sheetClose != null) TopToolbarIconButton(Icons.close, so.oxy.bloom.std.BloomWords.close, sheetClose)

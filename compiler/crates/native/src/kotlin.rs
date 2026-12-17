@@ -1077,6 +1077,8 @@ fn universal(name: &str) -> bool {
     // runtime draws on any view; `scale` and `anchor` alone are not yet.
     name == "onTapGesture"
         || matches!(name, "disabled" | "testID" | "liveRegion" | "accessibilityState" | "onLayout")
+        // The room a top toolbar's action may grow to (`Modifier.bloomOnToolbarRoom`, Chrome.kt), on any view.
+        || name == "onToolbarRoom"
         || matches!(category(name), "layout" | "paint")
         || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation" | "scale"))
         || name == "allowsHitTesting"
@@ -12432,8 +12434,16 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
-                // A view passed to a node (`Button(Text("Like"))`): a composable lambda.
+                // A view passed to a node (`Button(Text("Like"))`): a composable lambda. A node whose runtime function takes no view
+                // in any overload (`AccordionTrigger(label: String)` once) is reported, not written as a call kotlinc refuses.
                 (_, None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    if crate::android::runtime_takes_view(node) == Some(false) {
+                        self.unsupported(
+                            a.value.span,
+                            format!("a view as `{node}`'s argument (the runtime's `{node}` takes none)"),
+                        );
+                        continue;
+                    }
                     self.view_arg(&a.value, indent)
                 }
                 (_, None) => self.expr(&a.value),
@@ -15917,8 +15927,12 @@ impl<'a> Emitter<'a> {
                     return self.unsupported(a.value.span, "an unlabelled argument to `String(localized:)`");
                 };
                 let value = self.expr(&a.value);
-                // `count` is a `Double?` (an `Int` widens to it).
+                // `count` is a `Double?` (an `Int` widens to it). A conditional of `Int`s (`isFailed ? failed.count : pending.count`)
+                // is typed by the parameter, `Double?`, but its branches are `Long`s to kotlinc: it widens as an `Int` does.
+                let int_branches = matches!(&a.value.kind, ExprKind::Ternary(_, then, otherwise)
+                    if [then, otherwise].iter().all(|b| matches!(self.ty_of(b), Some(Ty::Int))));
                 let value = match (label.as_str(), self.ty_of(&a.value)) {
+                    ("count", _) if int_branches => format!("({value}).toDouble()"),
                     ("count", Some(Ty::Int)) => format!("({value}).toDouble()"),
                     ("count", Some(Ty::Option(inner))) if matches!(inner.as_ref(), Ty::Int) => {
                         format!("({value})?.toDouble()")

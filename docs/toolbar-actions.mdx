@@ -1,0 +1,44 @@
+---
+title: ToolbarActions
+description: BloomUI's toolbar commands that fold into More as the room narrows, ported from the kit's ToolbarActions.
+order: 99
+---
+
+# ToolbarActions
+
+`ToolbarActions` (`ui/Sources/ToolbarActions`, `import ToolbarActions`) is a top toolbar's row of commands that fold into More as
+the room narrows, the kit's `ToolbarActions` (once `HeaderActions`) in Bloom. A mail client's conversation holds a dozen commands
+(Reply, Archive, Snooze, Delete, Star, Pin, Print…): on a wide window they are glyph buttons in a row, on a phone the ones that do
+not fit are rows of More. The app owns the commands and what they do; `ToolbarActions` owns which are in the row.
+
+```swift
+import ToolbarActions
+
+TopToolbar("").toolbar(
+  ToolbarActions(
+    actions: [
+      ToolbarAction(id: "reply", label: "Reply", icon: .reply, group: "reply", priority: 100, onPress: { reply() }),
+      ToolbarAction(id: "archive", label: "Archive", icon: .archive, group: "mail", priority: 90, onPress: { archive() }),
+      ToolbarAction(id: "delete", label: "Delete", icon: .deleteBin, group: "mail", onPress: { delete() }),
+      ToolbarAction(id: "star", label: "Star", icon: .star, group: "mail", selected: starred, onPress: { toggleStar() }),
+      ToolbarAction(id: "print", label: "Print", icon: .printer, group: "more", overflow: .always, onPress: { print() }),
+    ],
+    overflowLabel: "More actions",
+    persistent: { FolderMenu() },
+  ),
+)
+```
+
+## What folds, and when
+
+- The room is the runtime's `.onToolbarRoom`: the most the commands may take before they reach the toolbar's title or its leading
+  views. Each command in the row is a glyph button as wide as More's; groups stand together (a `ButtonGroup` each), 8 apart.
+- Low priorities fold first, and of equal ones the later. `.never` stays in the row; `.always` is in More whatever the room; a
+  command without a glyph is only in More.
+- More lists what folded by group (a section each), in the commands' order; a toggle's row is checked.
+- `persistent` stands before the commands and never folds (a folder picker, a label picker: a menu of its own); its width is kept
+  from the room.
+- Until the room is known (the first frame, or a platform that does not tell it yet), every command that may be inline is: the row
+  is what a wide window shows.
+
+`toolbarActionLayout(_:room:itemWidth:gap:reserved:)` is the packing on its own (pure, tested in `ToolbarActionsTests`).
