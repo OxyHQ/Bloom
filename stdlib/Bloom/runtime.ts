@@ -890,6 +890,94 @@ export async function requestStream(
 }
 
 /**
+ * `HTTPClient.streamBytes`: `request`, whatever its status, the status and headers handed to `onHead` once and then the body to
+ * `onChunk` as bytes (numbers 0 to 255) as it arrives, over `fetch`'s `ReadableStream`. A `fetch` with no stream body (React Native's)
+ * delivers the whole body as one chunk. The timeout is the connection's: a body that is flowing is not cut off by it.
+ */
+export async function requestBytes(
+  method: string,
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  body: string | undefined,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  onHead: (status: number, headers: Record<string, string>) => void,
+  onChunk: (bytes: number[]) => void,
+): Promise<HTTPReply> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
+  const timer = timeoutMs > 0 ? setTimeout(abort, timeoutMs) : undefined;
+  try {
+    const response = await fetch(url, { method, headers, body, signal: controller.signal });
+    if (timer !== undefined) clearTimeout(timer);
+    const out: Record<string, string> = {};
+    response.headers.forEach((value, key) => {
+      out[key] = value;
+    });
+    onHead(response.status, out);
+    const reader = response.body?.getReader();
+    if (reader === undefined) {
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length > 0) onChunk(Array.from(bytes));
+    } else {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value !== undefined && value.length > 0) onChunk(Array.from(value));
+      }
+    }
+    return { status: response.status, text: '', headers: out };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+/** A browser's page (a `document` and a `window`), where `fetch` speaks CORS; not Node's, Bun's or React Native's `fetch`. */
+const inBrowser = (): boolean =>
+  typeof (globalThis as { document?: unknown }).document !== 'undefined' &&
+  typeof (globalThis as { window?: unknown }).window !== 'undefined';
+
+/**
+ * `HTTPClient.reachable`: whether any server answers a GET of `url`. In a browser the request is `no-cors`, a simple request with no
+ * preflight that the browser sends whatever the origin and resolves, opaque, once any server answered: a server that refuses this
+ * page's origin by CORS resolves it, a port where nothing listens rejects it. (A request CORS refused and one to a dead port both
+ * fail with the same `TypeError: Failed to fetch`, which is why a caller asks this after a failure.) Outside a browser there is no
+ * CORS: any status is an answer. Nothing of the caller's goes along. A cancellation (`signal`) throws; a failure or the timeout is
+ * `false`.
+ */
+export async function requestReachable(
+  url: string,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+): Promise<boolean> {
+  if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
+  const timer = timeoutMs > 0 ? setTimeout(abort, timeoutMs) : undefined;
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: controller.signal,
+      ...(inBrowser() ? { mode: 'no-cors' as const } : {}),
+    });
+    // The answer is all this asks: its body (none to read when opaque) is let go.
+    await response.body?.cancel().catch(() => undefined);
+    return true;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return false;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+/**
  * `HTTPClient.upload`: a `multipart/form-data` request over `XMLHttpRequest` (its upload events are the progress `fetch` has none of): the text `fields`
  * and the file at `fileURL` (a `blob:` URL a picker, the camera or the recorder gave) as the part `fileField` named `fileName`. The `content-type` is the
  * browser's own (it writes the boundary); `onProgress` hears the share sent, 0 to 1; an aborted `signal` or the timeout ends it.

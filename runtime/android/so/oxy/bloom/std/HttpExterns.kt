@@ -221,6 +221,102 @@ internal suspend fun requestStream(
   }
 }
 
+/**
+ * `request`, whatever its status (`HTTPClient.streamBytes`, as the TypeScript runtime's `requestBytes` over `fetch`'s stream): the
+ * status and headers handed to [onHead] once, then the body to [onChunk] as bytes (numbers 0 to 255) as it arrives, the error body
+ * of a status outside 200–299 too. The blocking read ends when the coroutine is cancelled (the connection is closed), and a [signal]
+ * that was aborted stops it between chunks. The host's [BloomHttp.intercept] answers a test's request whole, as one chunk. The timeout
+ * is the connection's and the silence between chunks.
+ */
+internal suspend fun requestBytes(
+  method: String,
+  url: String,
+  headers: Map<String, String>,
+  body: String?,
+  signal: TaskSignal?,
+  timeoutMs: Double,
+  onHead: (Long, Map<String, String>) -> Unit,
+  onChunk: (List<Long>) -> Unit,
+): HTTPReply = withContext(Dispatchers.IO) {
+  BloomHttp.intercept?.invoke(method, url, body)?.let { reply ->
+    onHead(reply.status, reply.headers)
+    val bytes = reply.text.toByteArray(Charsets.UTF_8)
+    if (bytes.isNotEmpty()) onChunk(bytes.map { (it.toInt() and 0xFF).toLong() })
+    return@withContext HTTPReply(reply.status, "", reply.headers)
+  }
+  val connection = URI(url).toURL().openConnection() as HttpURLConnection
+  // A closed connection ends a read that is blocked: cancelling the call must not wait for the server.
+  val closing = coroutineContext.job.invokeOnCompletion { connection.disconnect() }
+  try {
+    connection.requestMethod = method
+    connection.instanceFollowRedirects = true
+    if (timeoutMs > 0) {
+      connection.connectTimeout = timeoutMs.toInt()
+      connection.readTimeout = timeoutMs.toInt()
+    }
+    for ((name, value) in headers) connection.setRequestProperty(name, value)
+    if (body != null) {
+      connection.doOutput = true
+      connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+    }
+    val status = connection.responseCode
+    val out = LinkedHashMap<String, String>()
+    for ((name, values) in connection.headerFields) {
+      if (name != null) out[name.lowercase()] = values.joinToString(", ")
+    }
+    onHead(status.toLong(), out)
+    val stream = if (status in 200..399) connection.inputStream else connection.errorStream
+    stream?.use { input ->
+      val buffer = ByteArray(8192)
+      while (true) {
+        coroutineContext.ensureActive()
+        if (signal?.aborted == true) throw CancellationException("cancelled")
+        val read = input.read(buffer)
+        if (read < 0) break
+        if (read > 0) onChunk(List(read) { (buffer[it].toInt() and 0xFF).toLong() })
+      }
+    }
+    HTTPReply(status.toLong(), "", out)
+  } finally {
+    closing.dispose()
+    connection.disconnect()
+  }
+}
+
+/**
+ * `HTTPClient.reachable`: whether any server answers a GET of [url], whatever its status (its body unread). There is no CORS here, so
+ * the answer itself says it; a refused connection, an unknown host or the timeout is `false`, a cancellation throws.
+ */
+internal suspend fun requestReachable(url: String, signal: TaskSignal?, timeoutMs: Double): Boolean = withContext(Dispatchers.IO) {
+  if (signal?.aborted == true) throw CancellationException("cancelled")
+  val connection = try {
+    URI(url).toURL().openConnection() as HttpURLConnection
+  } catch (_: Exception) {
+    return@withContext false
+  }
+  val closing = coroutineContext.job.invokeOnCompletion { connection.disconnect() }
+  try {
+    connection.requestMethod = "GET"
+    connection.instanceFollowRedirects = false
+    connection.useCaches = false
+    if (timeoutMs > 0) {
+      connection.connectTimeout = timeoutMs.toInt()
+      connection.readTimeout = timeoutMs.toInt()
+    }
+    connection.responseCode
+    true
+  } catch (error: CancellationException) {
+    throw error
+  } catch (_: java.io.IOException) {
+    coroutineContext.ensureActive()
+    if (signal?.aborted == true) throw CancellationException("cancelled")
+    false
+  } finally {
+    closing.dispose()
+    connection.disconnect()
+  }
+}
+
 /** A file's bytes for an upload: a `file:` URL's, else the host's opener (`content:`). */
 private fun openForUpload(url: String): java.io.InputStream? =
   if (url.startsWith("file:")) java.io.File(URI(url)).inputStream() else BloomFiles.contentOpener?.invoke(url)
