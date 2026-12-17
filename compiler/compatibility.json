@@ -236,6 +236,68 @@
         }
       ],
       "unclassified": 0
+    },
+    "2.8.0": {
+      "previous": "2.7.0",
+      "changes": [
+        {
+          "file": "changes/case-label-check.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- A label an enum case does not declare (`.ok(out: out)` of `case ok(fields: …)`) is B0207, naming the case's labels. It passed\n  `bloom check`, and the value was stored under the wrong label on the web and missing from the case in Kotlin.",
+          "approved": "the coordinator, for OxyHQ/Peable#370: a label a case does not declare lost its value on the web and in Kotlin, so refusing it is global by design"
+        },
+        {
+          "file": "changes/language-listing-editor-entries.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- The language's `SortablePhotoGrid` and `ListingQualityMeter` nodes, and the `onRetry`, `onAdd`, `addHint` and\n  `imageVariant` modifiers only the grid took, which no runtime drew, are gone from the spec: the names are BloomUI's `SortableMedia`\n  and `ListingEditor` modules' views (`import SortableMedia`, `import ListingEditor`).",
+          "optIn": "import ListingEditor, import SortableMedia"
+        },
+        {
+          "file": "changes/platform-call-dock-tabs.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `BottomAccessory.show(id) { view }` and `hide(id)` (BottomAccessory.bloom): a view the app's bottom toolbar keeps above its island on\n  every screen, written from anywhere, drawn by whatever bar the app has (NavigationStack's tabs or its own `BottomBar`) on its own\n  glass capsule in every mode but `.hidden`, in place of the bar's own `.accessory` while it is up (the one shown last in front), its room\n  the page's too. The DOM, Android and iOS draw it. BloomUI's `CallDock.minimise()` shows the call's pill there itself and `restore()`,\n  `expand()` and `end()` take it away, so a minimised call rides above the tabs as the person navigates, with no app glue\n  (`pillStatusLabels`, `pillLabels` are its words). An app that placed `CallDockPill` itself (Gemies' chat) drops that placement.",
+          "approved": "the owner, 2026-12-17 (through the coordinator, for Gemies #372): a call goes on while the person navigates, its minimised pill above the tabs on every screen, as WhatsApp does; global because the pill belongs to the call, not to a screen"
+        },
+        {
+          "file": "changes/sidebar-badge.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Sidebar rows and rail indicators keep the whole notification count visible on\n  rounded buttons. Native stacks with `.corner(…).clipped(false)` keep their\n  rounded fill without masking their contents.",
+          "approved": "The owner requested that the sidebar show the whole activity badge without changing its button."
+        },
+        {
+          "file": "changes/mail-row-swipe-touch.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- BloomUI `Mail`'s `MailRow` swipes under a finger or a pen only (`.mouseDrags(false)`): a mouse clicks the row and reaches its\n  actions by its \"⋮\" menu and a right click, as the kit's swipe row did (`useSwipeAvailable`). Only a row given `swipe:` changes.",
+          "optIn": "MailRow(swipe:)"
+        },
+        {
+          "file": "changes/sidebar-glyph.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- Long counts on a glyph stay clear of the adjacent label, including in\n  right-to-left layouts. The glyph keeps its size and position.",
+          "approved": "The owner requested that sidebar notification badges remain fully legible."
+        },
+        {
+          "file": "changes/web-theme-through-decorations.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- The page background and browser chrome follow the root view's palette and light\n  or dark mode even when an overlay or underlay wraps it. Colours chosen by the\n  decorative layers stay local.",
+          "approved": "The owner requested that decorating the app root preserve its theme on the whole page, across apps."
+        },
+        {
+          "file": "changes/worker-typed-errors.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- A `@worker extern module` that throws a Bloom error value (a fieldless enum's case by its name, a struct as a plain object)\n  reaches the page as that value, so `catch MyError.case` and `catch let e as MyError` match it across the worker; an `Error`\n  still crosses as its name and message. `@oxy.so/bloom-language/dom/isolated-key` is the worker's side of `IsolatedKey`\n  (`sealWithIsolatedKey`, `openWithIsolatedKey`, `createIsolatedKey`, `importIsolatedKey`, `hasIsolatedKey`,\n  `deleteIsolatedKey`), whose keys a `bloom test` worker keeps on the test's side, so they outlive the worker.",
+          "optIn": "a `@worker extern module` that throws a value which is not an `Error`"
+        }
+      ],
+      "unclassified": 0
     }
   }
 }
