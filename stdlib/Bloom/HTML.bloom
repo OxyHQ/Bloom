@@ -200,6 +200,9 @@ public func parseHTML(_ html: String) -> [HTMLNode] {
       if stack[k].name == name { return true }
       // A table is a boundary: a cell's `p` is not closed by what comes after the table.
       if stack[k].name == "table" && name != "table" { return false }
+      // A list is a boundary for its items (the list item scope): an item of a nested list closes only up to that list.
+      if name == "li" && (stack[k].name == "ul" || stack[k].name == "ol") { return false }
+      if (name == "dd" || name == "dt") && stack[k].name == "dl" { return false }
       k -= 1
     }
     return false
@@ -857,4 +860,273 @@ public struct HTMLContent: View {
   public var body: some View {
     htmlContentSurface(JSON.encode(JSONValue.self, htmlTreeJSON(content.nodes)), serializeHTML(content.nodes), htmlLoadedHosts(content.nodes), label)
   }
+}
+
+// ---- Plain text -------------------------------------------------------------------
+
+/// Elements that end a line before and after them.
+private let PLAIN_BLOCK: Set<String> = [
+  "address", "article", "aside", "center", "dd", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2",
+  "h3", "h4", "h5", "h6", "header", "main", "nav", "ol", "p", "pre", "section", "table", "tbody", "tfoot", "thead", "tr", "ul",
+]
+
+/// Blocks that keep a blank line around them, as their margins do on screen.
+private let PLAIN_PARAGRAPH: Set<String> = ["p", "h1", "h2", "h3", "h4", "h5", "h6"]
+
+/// Elements whose content is never text the reader sees.
+private let PLAIN_SKIPPED: Set<String> = ["head", "noscript", "script", "style", "template", "title"]
+
+/// The text written so far, a character at a time: whether each is preformatted (kept as it is when the whitespace is tidied) and
+/// whether a line break is one a `<br>` asked for (a run of those is never shortened).
+private final class PlainWriter {
+  var chars: [String] = []
+  var kept: [Bool] = []
+  var explicit: [Bool] = []
+
+  init() {}
+
+  func atLineStart() -> Bool { chars.isEmpty || chars[chars.count - 1] == "\n" }
+
+  /// Ends the current line, unless nothing is on it yet.
+  func lineBreak() {
+    if !atLineStart() { write("\n") }
+  }
+
+  /// Leaves one blank line, unless there already is one (or nothing before it).
+  func paragraphBreak() {
+    if chars.isEmpty { return }
+    lineBreak()
+    if !(chars.count >= 2 && chars[chars.count - 2] == "\n") { write("\n") }
+  }
+
+  func write(_ text: String, preserve: Bool = false, explicitBreak: Bool = false) {
+    for c in text.characters {
+      chars.append("\(c)")
+      kept.append(preserve)
+      explicit.append(explicitBreak && text == "\n")
+    }
+  }
+
+  /// Characters `start..<end` written to `other` as they are, with what they carry.
+  func copy(to other: PlainWriter, _ start: Int, _ end: Int) {
+    var i = start
+    while i < end {
+      other.chars.append(chars[i])
+      other.kept.append(kept[i])
+      other.explicit.append(explicit[i])
+      i += 1
+    }
+  }
+
+  /// The text with the whitespace a document's source adds tidied away, never inside preformatted text: spaces at a line's end,
+  /// more than one blank line in a row (unless each break was a `<br>`), and the breaks before the first line and after the last.
+  func normalized() -> String {
+    let n = chars.count
+    var removed: [Bool] = Array(repeating: false, count: n)
+    var i = 0
+    while i < n {
+      if chars[i] != " " && chars[i] != "\t" {
+        i += 1
+        continue
+      }
+      var end = i
+      while end < n && (chars[end] == " " || chars[end] == "\t") { end += 1 }
+      if end == n || chars[end] == "\n" {
+        // What follows the run's last preformatted character goes.
+        var cut = i
+        var k = i
+        while k < end {
+          if kept[k] { cut = k + 1 }
+          k += 1
+        }
+        k = cut
+        while k < end {
+          removed[k] = true
+          k += 1
+        }
+      }
+      i = end
+    }
+    i = 0
+    while i < n {
+      if chars[i] != "\n" {
+        i += 1
+        continue
+      }
+      var end = i
+      var anyKept = false
+      var allExplicit = true
+      while end < n && chars[end] == "\n" {
+        if kept[end] { anyKept = true }
+        if !explicit[end] { allExplicit = false }
+        end += 1
+      }
+      if end - i >= 3 && !anyKept && !allExplicit {
+        var k = i + 2
+        while k < end {
+          removed[k] = true
+          k += 1
+        }
+      }
+      i = end
+    }
+    var leading = 0
+    while leading < n && chars[leading] == "\n" && !kept[leading] {
+      removed[leading] = true
+      leading += 1
+    }
+    var trailing = n
+    while trailing > leading && chars[trailing - 1] == "\n" && !kept[trailing - 1] {
+      removed[trailing - 1] = true
+      trailing -= 1
+    }
+    var out = ""
+    i = 0
+    while i < n {
+      if !removed[i] { out += chars[i] }
+      i += 1
+    }
+    return out
+  }
+}
+
+/// The integer at the start of `value`, as HTML reads a list's `start` and an item's `value` (leading whitespace, a sign, digits).
+private func plainListInteger(_ value: String?) -> Int? {
+  guard let value else { return none }
+  let units = value.utf16.codeUnits
+  var i = 0
+  while i < units.count && isHtmlSpace(units[i]) { i += 1 }
+  var sign = 1
+  if i < units.count && (units[i] == 43 || units[i] == 45) {
+    if units[i] == 45 { sign = -1 }
+    i += 1
+  }
+  let start = i
+  var result = 0
+  while i < units.count && isAsciiDigit(units[i]) && i - start < 15 {
+    result = result * 10 + (units[i] - 48)
+    i += 1
+  }
+  return i > start ? sign * result : none
+}
+
+/// The numbers an ordered list gives its items, `start`, `reversed` and each item's own `value` read.
+private func plainListOrdinals(_ list: HTMLElement) -> [Int] {
+  var items: [HTMLElement] = []
+  for child in list.children {
+    if case let .element(e) = child, e.name == "li" { items.append(e) }
+  }
+  let reversed = list.attribute("reversed") != none
+  let step = reversed ? -1 : 1
+  var ordinal = plainListInteger(list.attribute("start")) ?? (reversed ? items.count : 1)
+  var result: [Int] = []
+  for item in items {
+    ordinal = plainListInteger(item.attribute("value")) ?? ordinal
+    result.append(ordinal)
+    ordinal += step
+  }
+  return result
+}
+
+/// A run of text outside `pre`: its whitespace collapsed to single spaces (a no-break space is a space here).
+private func plainCollapsed(_ text: String) -> String {
+  let nbsp = "\u{A0}"
+  let formFeed = "\u{C}"
+  var out = ""
+  var inSpace = false
+  for c in text.characters {
+    let s = "\(c)"
+    if s == " " || s == "\t" || s == "\n" || s == "\u{D}" || s == "\u{D}\n" || s == nbsp || s == formFeed {
+      if !inSpace { out += " " }
+      inSpace = true
+    } else {
+      out += s
+      inSpace = false
+    }
+  }
+  return out
+}
+
+private func plainRender(_ nodes: [HTMLNode], _ w: PlainWriter, _ pre: Bool, _ skipFirstLineFeed: Bool, _ ordinals: [Int]?) {
+  var index = 0
+  var item = 0
+  for node in nodes {
+    let first = index == 0
+    index += 1
+    switch node {
+    case let .text(t):
+      if pre {
+        var data = t.replacingOccurrences(of: "\u{D}\n", with: "\n")
+        // The parser's rule: a newline straight after `<pre>` is not content.
+        if skipFirstLineFeed && first && data.hasPrefix("\n") { data = data.dropFirst() }
+        w.write(data, preserve: true)
+      } else {
+        let collapsed = plainCollapsed(t)
+        // Whitespace at the start of a line is source formatting, not text.
+        w.write(w.atLineStart() && collapsed.hasPrefix(" ") ? collapsed.dropFirst() : collapsed)
+      }
+    case let .element(e):
+      let name = e.name
+      if PLAIN_SKIPPED.contains(name) { continue }
+      if name == "br" {
+        w.write("\n", preserve: pre, explicitBreak: true)
+      } else if name == "hr" {
+        w.lineBreak()
+        w.write("---\n")
+      } else if name == "blockquote" {
+        let inner = PlainWriter()
+        plainRender(e.children, inner, pre, false, none)
+        var end = inner.chars.count
+        while end > 0 && inner.chars[end - 1] == "\n" && !inner.kept[end - 1] { end -= 1 }
+        w.lineBreak()
+        if end > 0 {
+          var start = 0
+          while start <= end {
+            var stop = start
+            while stop < end && inner.chars[stop] != "\n" { stop += 1 }
+            w.write(start < stop ? "> " : ">")
+            inner.copy(to: w, start, stop)
+            if stop == end {
+              w.write("\n")
+              break
+            }
+            inner.copy(to: w, stop, stop + 1)
+            start = stop + 1
+          }
+        }
+      } else if name == "li" {
+        w.lineBreak()
+        if let ordinals {
+          w.write("\(item < ordinals.count ? ordinals[item] : 1). ")
+        } else {
+          w.write("- ")
+        }
+        item += 1
+        plainRender(e.children, w, pre, false, none)
+        w.lineBreak()
+      } else if name == "td" || name == "th" {
+        // The cells of a row stay on one line.
+        if !w.atLineStart() { w.write("\t") }
+        plainRender(e.children, w, pre, false, none)
+      } else if PLAIN_BLOCK.contains(name) {
+        let paragraph = PLAIN_PARAGRAPH.contains(name)
+        if paragraph { w.paragraphBreak() } else { w.lineBreak() }
+        plainRender(e.children, w, pre || name == "pre", name == "pre", name == "ol" ? plainListOrdinals(e) : none)
+        if paragraph { w.paragraphBreak() } else { w.lineBreak() }
+      } else {
+        plainRender(e.children, w, pre, false, none)
+      }
+    }
+  }
+}
+
+/// `html` as the plain text a mail client shows for it: the text part of a message written as HTML, a draft's body in a plain-text
+/// editor. The lines are the point: a `<br>`, a block and a list item each end a line (a paragraph and a heading leave a blank one), a
+/// list item starts with `- ` or its number, a quote's lines with `> `, a table row's cells are one line apart by tabs, and preformatted
+/// text keeps its spaces and breaks. Scripts, styles and the head are not text. The markup is read by `parseHTML`, never made live.
+public func htmlPlainText(_ html: String) -> String {
+  if html.isEmpty { return "" }
+  let writer = PlainWriter()
+  plainRender(parseHTML(html), writer, false, false, none)
+  return writer.normalized()
 }

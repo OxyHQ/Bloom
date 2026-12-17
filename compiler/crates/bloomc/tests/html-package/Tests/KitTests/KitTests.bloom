@@ -5,6 +5,8 @@ import Kit
 test("markup reads as a browser reads it for display") {
   #expect(serializeHTML(parseHTML("<p>One<p>Two")) == "<p>One</p><p>Two</p>")
   #expect(serializeHTML(parseHTML("<ul><li>a<li>b</ul>")) == "<ul><li>a</li><li>b</li></ul>")
+  #expect(serializeHTML(parseHTML("<ol><li>a<ol><li>b</ol><li>c</ol>")) == "<ol><li>a<ol><li>b</li></ol></li><li>c</li></ol>")
+  #expect(serializeHTML(parseHTML("<dl><dt>a<dd>b<dl><dt>c</dl><dd>d</dl>")) == "<dl><dt>a</dt><dd>b<dl><dt>c</dt></dl></dd><dd>d</dd></dl>")
   #expect(serializeHTML(parseHTML("<table><tr><td>1<td>2<tr><td>3</table>")) == "<table><tr><td>1</td><td>2</td></tr><tr><td>3</td></tr></table>")
   #expect(serializeHTML(parseHTML("<div>a</span>b</div>")) == "<div>ab</div>")
   #expect(serializeHTML(parseHTML("<b>bold<i>both</b>")) == "<b>bold<i>both</i></b>")
@@ -124,4 +126,58 @@ test("a drawn document loads pictures only from the hosts the sanitizer routed t
     policy: mailPolicy(),
   ).nodes
   #expect(htmlLoadedHosts(nodes) == ["api.oxy.so", "cloud.oxy.so", "oxy.so"])
+}
+
+// ---- Plain text ------------------------------------------------------------------
+
+test("plain text keeps every line break the document shows") {
+  #expect(htmlPlainText("Hi Ann<br><br>Thanks,<div>Line two</div><br>--<br>Nate") == "Hi Ann\n\nThanks,\nLine two\n\n--\nNate")
+  #expect(htmlPlainText("<div>a</div><div><br></div><div>b</div>") == "a\n\nb")
+  #expect(htmlPlainText("") == "")
+}
+
+test("plain text quotes a blockquote with \"> \"") {
+  #expect(htmlPlainText("Hi<div>Bob wrote:</div><blockquote type=\"cite\">one<br>two</blockquote>") == "Hi\nBob wrote:\n> one\n> two")
+}
+
+test("plain text decodes references, spaces paragraphs, lists items and drops what is never shown") {
+  #expect(htmlPlainText("<p>One &amp; two</p><ul><li>x</li><li>y</li></ul><ol><li>a</li></ol>") == "One & two\n\n- x\n- y\n1. a")
+  #expect(htmlPlainText("<style>p{}</style><script>x()</script>It&#39;s <b>fine</b>") == "It's fine")
+  #expect(htmlPlainText("<p>Hi Ann</p><p>The <b>plan</b> is ready.</p>") == "Hi Ann\n\nThe plan is ready.")
+  #expect(htmlPlainText("<img src=x onerror=alert(1)>&lt;b&gt;") == "<b>")
+}
+
+test("plain text keeps preformatted text as it is") {
+  #expect(htmlPlainText("<pre>first  \n\n\n  second\t\nthird</pre>") == "first  \n\n\n  second\t\nthird")
+  #expect(htmlPlainText("<pre><code>first  </code><br><br><br>  second\t</pre>") == "first  \n\n\n  second\t")
+  #expect(htmlPlainText("<p>Before</p><pre>one\n\n\ntwo</pre><p>After</p>") == "Before\n\none\n\n\ntwo\n\nAfter")
+  #expect(htmlPlainText("<blockquote><pre>first  \n\n\nsecond</pre></blockquote>") == "> first  \n>\n>\n> second")
+  #expect(htmlPlainText("<pre>\nfirst\n\n</pre>") == "first\n\n")
+  #expect(htmlPlainText("<pre>a&nbsp;\tb</pre>") == "a\u{A0}\tb")
+}
+
+test("plain text numbers a list as the document does") {
+  #expect(htmlPlainText("<ol start=\"5\"><li>Fifth</li><li>Sixth</li></ol>") == "5. Fifth\n6. Sixth")
+  #expect(htmlPlainText("<ol start=\"5\"><li>A</li><li value=\"12\">B</li><li>C</li></ol>") == "5. A\n12. B\n13. C")
+  #expect(htmlPlainText("<ol reversed><li>A</li><li>B</li><li>C</li></ol>") == "3. A\n2. B\n1. C")
+  #expect(htmlPlainText("<ol reversed start=\"8\"><li>A</li><li value=\"3\">B</li><li>C</li></ol>") == "8. A\n3. B\n2. C")
+  #expect(htmlPlainText("<ol start=\"bad\"><li>A<ol start=\"7\"><li>Inner</li></ol></li><li value=\"bad\">B</li></ol>") == "1. A\n7. Inner\n2. B")
+  #expect(htmlPlainText("<ol start=\"  -2tail\"><li>A</li><li value=\"+0x\">B</li><li>C</li></ol>") == "-2. A\n0. B\n1. C")
+  #expect(htmlPlainText("<ol><li>A</li><li value=\"+ 3\">B</li><li>C</li></ol>") == "1. A\n2. B\n3. C")
+}
+
+// ---- Rich text -------------------------------------------------------------------
+
+test("plain text goes into a rich text field escaped, its lines as breaks") {
+  #expect(richTextFromPlain("Hi <b>you</b>\nBye & thanks") == "Hi &lt;b&gt;you&lt;/b&gt;<br>Bye &amp; thanks")
+  #expect(richTextFromPlain("a\u{D}\nb") == "a<br>b")
+  #expect(htmlPlainText(richTextFromPlain("one\n\ntwo")) == "one\n\ntwo")
+}
+
+test("a link is made only to an address a press may open") {
+  #expect(richTextLinkURL("https://oxy.so/a") == "https://oxy.so/a")
+  #expect(richTextLinkURL("  oxy.so/a ") == "https://oxy.so/a")
+  #expect(richTextLinkURL("mailto:ann@oxy.so") == "mailto:ann@oxy.so")
+  #expect(richTextLinkURL("javascript:alert(1)") == none)
+  #expect(richTextLinkURL("   ") == none)
 }
