@@ -111,17 +111,26 @@ export function AccordionItem(id: Value<string>, ...children: Child[]): BloomEle
   return item;
 }
 
-/** `AccordionTrigger("Shipping")`: the section's heading, a button that opens and closes it. */
-export function AccordionTrigger(label: Value<string>): BloomElement {
+/**
+ * `AccordionTrigger("Shipping")`: the section's heading, a button that opens and closes it. Its title is a string in the trigger's
+ * type, or a view (`AccordionTrigger(HStack { Icon(.sparkling); Text("Summary") })`), drawn as it is in the title's place.
+ */
+export function AccordionTrigger(
+  label: Value<string> | globalThis.Node | readonly Child[],
+): BloomElement {
   const heading: BloomElement = el('div', 'bl-acc-heading');
   heading.setAttribute('role', 'heading');
   heading.setAttribute('aria-level', '3');
   const button = el('button', 'bl-acc-trigger') as HTMLButtonElement;
   button.type = 'button';
   const text = el('span', 'bl-acc-label');
-  effect(() => {
-    text.textContent = String($v(label) ?? '');
-  });
+  if (label instanceof globalThis.Node || Array.isArray(label)) {
+    insert(text, label as Node);
+  } else {
+    effect(() => {
+      text.textContent = String($v(label as Value<string>) ?? '');
+    });
+  }
   const chevron = el('span', 'bl-acc-chevron');
   chevron.setAttribute('aria-hidden', 'true');
   button.append(text, chevron);

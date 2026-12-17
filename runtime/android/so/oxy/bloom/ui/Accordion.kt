@@ -95,6 +95,23 @@ fun AccordionItem(id: String, modifier: Modifier = Modifier, content: @Composabl
 /** `AccordionTrigger("Shipping")`: the section's heading, a button that opens and closes it, its chevron turning as it does. */
 @Composable @androidx.compose.ui.UiComposable
 fun AccordionTrigger(label: String, modifier: Modifier = Modifier) {
+  AccordionTrigger(
+    {
+      BasicText(
+        label,
+        style = TextStyle(color = Colors.foreground, fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = BloomFonts.sans()),
+      )
+    },
+    modifier,
+  )
+}
+
+/**
+ * `AccordionTrigger(HStack { Icon(.sparkling); Text("Summary") })`: a heading titled by a view, drawn as it is in the title's place,
+ * in the heading's ink.
+ */
+@Composable @androidx.compose.ui.UiComposable
+fun AccordionTrigger(label: @Composable () -> Unit, modifier: Modifier = Modifier) {
   val item = LocalAccordionItem.current
   val open = item?.open ?: false
   val turn by animateFloatAsState(if (open) 225f else 45f, tween(200), label = "accordionChevron")
@@ -111,11 +128,7 @@ fun AccordionTrigger(label: String, modifier: Modifier = Modifier) {
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    BasicText(
-      label,
-      Modifier.weight(1f),
-      style = TextStyle(color = Colors.foreground, fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = BloomFonts.sans()),
-    )
+    Box(Modifier.weight(1f)) { CompositionLocalProvider(LocalForeground provides Colors.foreground) { label() } }
     Box(
       Modifier.size(7.dp).rotate(turn).drawBehind {
         val w = 1.5.dp.toPx()

@@ -35,6 +35,17 @@ fun Faq(modifier: Modifier = Modifier) {
           Text("a")
         }
       }
+      AccordionItem("b") {
+        AccordionTrigger({
+          HStack(alignment = VAlign.center, spacing = Space.xs) {
+            Icon(Icons.sparkling)
+            Text("Summary")
+          }
+        })
+        AccordionContent() {
+          Text("b")
+        }
+      }
     }
   }
 }

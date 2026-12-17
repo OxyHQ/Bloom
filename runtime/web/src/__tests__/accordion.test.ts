@@ -86,3 +86,43 @@ test('a section opens by its grid row, and the chevron turns with it', () => {
   expect(css).toContain('.bl-acc-item[data-open] > .bl-acc-content { grid-template-rows: 1fr; }');
   expect(css).toContain('.bl-acc-clip { overflow: hidden; min-height: 0; }');
 });
+
+test('a trigger titled by a view draws the view in the title, inside the button', () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const glyph = document.createElement('i');
+  const stop = mount(
+    (() =>
+      Accordion(
+        $signal<unknown>('a') as never,
+        AccordionItem(
+          'a',
+          AccordionTrigger([glyph, Text('Summary')]),
+          AccordionContent(Text('more')),
+        ),
+      )) as never,
+    host,
+  );
+  const label = host.querySelector('.bl-acc-trigger .bl-acc-label');
+  expect(label?.firstChild).toBe(glyph);
+  expect(label?.textContent).toBe('Summary');
+  expect(label?.textContent).not.toContain('[object');
+  stop();
+  host.remove();
+});
+
+test('a trigger titled by one element draws it', () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const title = document.createElement('b');
+  title.textContent = 'Shipping';
+  const stop = mount(
+    (() =>
+      Accordion(
+        $signal<unknown>('') as never,
+        AccordionItem('s', AccordionTrigger(title)),
+      )) as never,
+    host,
+  );
+  expect(host.querySelector('.bl-acc-label')?.firstChild).toBe(title);
+  stop();
+  host.remove();
+});
