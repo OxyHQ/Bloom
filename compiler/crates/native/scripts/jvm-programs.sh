@@ -126,6 +126,8 @@ bash "$HERE/scripts/illustration-blend-conformance.sh" || status=1
 bash "$HERE/scripts/markdown-conformance.sh" || status=1
 # A grid's column count (ResponsiveGrid's rule).
 bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
+# ActivityHeatmap's grid (the DOM's weeks, levels and blank days).
+bash "$HERE/scripts/activity-heatmap-conformance.sh" || status=1
 # The top chrome stack's one derivation (ChromeStack.kt) against the cases the web and iOS pass: the toolbar's fill and edge, the live pinned
 # row, the floating line of an "N new posts" pill (ADR 0020).
 bash "$HERE/scripts/chrome-stack-conformance.sh" || status=1

@@ -300,8 +300,8 @@
     "owner": "the iOS agent (SwiftUI runtime)"
   },
   "ActivityHeatmap": {
-    "missing": ["android", "ios"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
+    "missing": ["ios"],
+    "owner": "the iOS agent (SwiftUI runtime)"
   },
   "InputOtp": {
     "missing": ["web"],
