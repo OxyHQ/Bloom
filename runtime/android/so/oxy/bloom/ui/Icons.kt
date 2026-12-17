@@ -1052,6 +1052,12 @@ object Icons {
   val homeFill = home4Fill
   /** `.homeLine`: GlyphMetaHomeprism. */
   val homeLine = home
+  /** `.homiio`: GlyphHomiio. */
+  val homiio = IconData(listOf("M21.0942 24H10.9158L10.8103 23.895V17.0742H6.8934V23.895L6.788 24H2.9058V4.9364L15.8859 0L16.0969.0708L21.0942 5.1464V24Z"), 24f, 24f, null)
+  /** `.homiioFill`: GlyphHomiio. */
+  val homiioFill = homiio
+  /** `.homiioLine`: GlyphHomiio. */
+  val homiioLine = homiio
   /** `.idCard`: GlyphIdCard. */
   val idCard = IconData(listOf("M14 13h5v-2H14v2Zm0-3h5v-2H14v2ZM5 16h8v-.55q0-1.125-1.1-1.7875T9 13q-1.8 0-2.9.6625T5 15.45v.55Zm4-4q.825 0 1.4125-.5875T11 10q0-.825-.5875-1.4125T9 8q-.825 0-1.4125.5875T7 10q0 .825.5875 1.4125T9 12ZM4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4Zm0-2h16v-12H4v12Zm0 0v-12v12Z"), 24f, 24f, null)
   /** `.idCardFill`: GlyphIdCardFill. */
@@ -2902,6 +2908,8 @@ object Icons {
     "home5" -> home5 to home5Fill
     "home5Line" -> home5Line to home4Fill
     "homeLine" -> homeLine to home4Fill
+    "homiio" -> homiio to homiio
+    "homiioLine" -> homiioLine to homiioLine
     "idCard" -> idCard to idCardFill
     "idCardLine" -> idCardLine to idCardFill
     "image" -> image to imageFill
