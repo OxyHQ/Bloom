@@ -6394,6 +6394,8 @@ impl<'a> Emitter<'a> {
                 PatternKind::Bind(n) => {
                     let name = kw(&n.name);
                     let v = self.expr(value);
+                    // Nullable as declared, only smart-cast below: a `var` it starts takes its checked type (`nullable_bindings`).
+                    self.nullable_bindings.insert(n.span);
                     (format!("{p}val {name} = {v}\n{p}if ({name} != null) {{\n"), 1)
                 }
                 PatternKind::Wildcard => (format!("{p}if (({}) != null) {{\n", self.expr(value)), 1),
@@ -15645,6 +15647,7 @@ impl<'a> Emitter<'a> {
             return self.unsupported(pat.span, "this `if let` pattern");
         };
         let v = self.expr(value);
+        self.nullable_bindings.insert(n.span);
         let then = self.value_of(&i.then.stmts);
         let otherwise = match i.otherwise.as_deref() {
             Some(Else::Block(b)) => self.value_of(&b.stmts),

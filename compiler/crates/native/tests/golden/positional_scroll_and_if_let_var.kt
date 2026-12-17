@@ -31,6 +31,24 @@ fun folderLabel(wanted: String?, folders: List<Folder>): List<String> {
   return out
 }
 
+fun folderChip(wanted: String?, folders: List<Folder>): List<String> {
+  var out: MutableList<String> = mutableListOf<String>()
+  kotlin.run if1@{
+    val v = wanted
+    if (v != null) {
+      if (!v.isEmpty()) {
+        var name: String = v
+        for (folder in folders) {
+          if (!(folder.id == v)) continue
+          name = folder.name
+        }
+        out.bloomAppend(name)
+      }
+    }
+  }
+  return out
+}
+
 @Composable @androidx.compose.ui.UiComposable
 inline fun Strip(words: List<String>, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
