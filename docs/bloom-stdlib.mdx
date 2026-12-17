@@ -1498,8 +1498,10 @@ app that uses this module declares by itself on Android.
   while the app is in front is shown as one that arrives while it is not (FCM's own): in the channel `default`, which the app
   creates under its name, with the adaptive icon's monochrome layer as its small icon. A tap opens the app and hands its data to
   `onOpen`, the one that started the app too: an open that arrives before anything observes waits for the first observer.
-  Android has no number on an app's icon: the launcher draws a dot while a notification is in the shade, so `setBadge` does
-  nothing there.
+  The launcher draws the app's badge from its notifications in the shade (their channel's badge): a dot, or a number on a
+  launcher that draws one. `setBadge` puts the count on the notifications shown (`Notification.number`, the newest carrying
+  what the others do not, one each); with none shown there is no badge to put it on, and the badge goes only with them (0
+  leaves each counting one). A server's notification names its own (FCM's `android.notification.notification_count`).
 - **Web**: Web Push, once `bloom.json`'s `config` names the server's VAPID public key (`"vapidPublicKey": "BN…"`, one per build
   or the same in both): the web build then writes a service worker (`sw.js` at the app's base) and the page registers it,
   replacing any earlier worker of that scope and deleting its caches (the worker keeps none and answers no request). The
@@ -1509,7 +1511,8 @@ app that uses this module declares by itself on Android.
   `body` with its `data` (FCM's shape), or a flat `{ "title", "body", … }` whose other keys are the data. A tap brings the
   app's window to the front, or opens one, at the data's `path` (a path of the app, `/c/42`), and hands the data to `onOpen`.
   `setBadge` is the Badging API (`navigator.setAppBadge`), where the browser has it: an installed web app's icon.
-- **iOS**: APNs comes later (iOS is paused): no token, no opens, no badge.
+- **iOS**: APNs comes later (iOS is paused): no token and no opens. `setBadge` is the number on the app's icon
+  (`UNUserNotificationCenter.setBadgeCount`), once the person allowed notifications (`Permissions.request(.notifications)`).
 - **Tests** (`bloom test`): no service worker: no token, no opens, no badge.
 
 ### `enum PushService: String`
@@ -1551,7 +1554,7 @@ The device's push notifications.
 - `static func pushToken() async -> PushToken?`: The device's push token now, or `none` where there is none: a platform without push (iOS for now), an app built without a Firebase config for its id or a web app without a VAPID key, a device without Play services, a browser without Web Push or a person who has not allowed notifications there, or no network to get one.
 - `static func onPushTokenChange(_ action: (PushToken) -> Void) -> () -> Void`: Calls `action` with each new token the platform hands out from now on (the old one stops working): the server is told again. Returns the call that stops it.
 - `static func onOpen(_ action: ([String: String]) -> Void) -> () -> Void`: Calls `action` with the data of each notification the person taps (the strings its server put in it), the one that started the app included: one tapped before anything observed is handed to the first observer. Returns the call that stops it.
-- `static func setBadge(_ count: Int) async`: Puts `count` on the app's icon (0 takes it off), where the platform draws one: an installed web app. Nothing elsewhere.
+- `static func setBadge(_ count: Int) async`: Puts `count` on the app's icon (0 takes it off), by the platform's rules: iOS's number on the icon, an installed web app's badge (the Badging API), and on Android the count on the app's notifications in the shade, which the launcher draws as a dot or a number (the badge goes there only with the notifications). Nothing where the platform draws no badge.  .task(id: unread) { await Notifications.setBadge(unread) }
 
 ## InstalledApps
 

@@ -478,6 +478,14 @@ fn an_app_that_takes_push_links_firebase_messaging_only_then() {
     for call in ["pushTokenNow(", "observePushOpens(", "setAppBadge("] {
         assert!(p.std.contains(call), "{call}\n{}", p.std);
     }
+    // The badge is the count on the app's notifications in the shade, posted again silently: no launcher's private broadcast.
+    let externs = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../runtime/android/so/oxy/bloom/std/NotificationsExterns.kt"),
+    )
+    .expect("NotificationsExterns.kt");
+    assert!(externs.contains("BloomNotifications.badge(") && externs.contains("FLAG_ONLY_ALERT_ONCE"));
+    assert!(!externs.contains("BADGE_COUNT_UPDATE") && !p.gradle.contains("shortcutbadger"), "{}", p.gradle);
     assert!(p.gradle.contains("com.google.firebase:firebase-messaging:"), "{}", p.gradle);
     assert!(p.manifest.contains("android.permission.POST_NOTIFICATIONS"), "{}", p.manifest);
     assert!(p.manifest.contains("so.oxy.bloom.std.BloomMessagingService"), "{}", p.manifest);

@@ -118,9 +118,12 @@ object BloomNotifications {
     launch.putExtra(SHOWN, id)
     val tap =
       PendingIntent.getActivity(context, id.hashCode(), launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    // The count the server gave it (FCM's `notification_count`), for a launcher that draws a number.
+    val number = notification.notificationCount ?: 0
     val shown =
       NotificationCompat
         .Builder(context, notification.channelId ?: CHANNEL)
+        .setNumber(number)
         .setSmallIcon(smallIcon(context))
         .setContentTitle(notification.title)
         .setContentText(notification.body)
@@ -133,6 +136,37 @@ object BloomNotifications {
       NotificationManagerCompat.from(context).notify(id.hashCode(), shown)
     } catch (_: SecurityException) {
       // POST_NOTIFICATIONS withdrawn between the check and the post: nothing is shown, as FCM shows nothing then.
+    }
+  }
+
+  /**
+   * `Notifications.setBadge(count)`. Android draws an app's badge from its notifications in the shade, through their channel
+   * (`setShowBadge`: the channel `default` has it): a dot, or on a launcher that draws a number the sum of each notification's
+   * `number` (one at least). There is no badge without a notification and no official call that sets one (no launcher's private
+   * broadcast here), so the count is put on the notifications shown: the newest carries what the others (one each) do not, each
+   * posted again without sound or vibration (`FLAG_ONLY_ALERT_ONCE`). With more notifications than [count], or [count] 0, each
+   * counts one: the badge goes only with the notifications (the person dismissing them, the app cancelling them). A group's
+   * summary is not counted (launchers skip it).
+   */
+  fun badge(context: Context, count: Int) {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    val counted =
+      runCatching { manager.activeNotifications.toList() }
+        .getOrDefault(emptyList())
+        .filter { it.packageName == context.packageName }
+        .filter { it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0 }
+        .sortedByDescending { it.postTime }
+    counted.forEachIndexed { index, shown ->
+      val number = if (count <= 0) 0 else if (index == 0) maxOf(1, count - (counted.size - 1)) else 1
+      if (shown.notification.number == number) return@forEachIndexed
+      val again = shown.notification.clone()
+      again.number = number
+      again.flags = again.flags or android.app.Notification.FLAG_ONLY_ALERT_ONCE
+      try {
+        manager.notify(shown.tag, shown.id, again)
+      } catch (_: SecurityException) {
+        // POST_NOTIFICATIONS withdrawn: the shade keeps what it has.
+      }
     }
   }
 
@@ -178,8 +212,12 @@ internal fun observePushToken(onChange: (String) -> Unit): () -> Unit = BloomNot
 
 internal fun observePushOpens(onOpen: (Map<String, String>) -> Unit): () -> Unit = BloomNotifications.observeOpens(onOpen)
 
-/** Android has no number on an app's icon: the launcher draws a dot while one of its notifications is in the shade. */
-internal suspend fun setAppBadge(count: Long) {}
+/** `Notifications.setBadge(_:)`: the count on the app's notifications in the shade ([BloomNotifications.badge]). */
+internal suspend fun setAppBadge(count: Long) {
+  kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+    BloomNotifications.badge(BloomPlatform.context, count.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
+  }
+}
 
 /** Android's tokens are FCM's: none is a Web Push subscription. */
 internal fun webPushParts(token: String): Map<String, String> = emptyMap()
