@@ -56,7 +56,8 @@ fun <T> Segmented(
 /**
  * One choice of the control it is in: its [label], chosen while the selection holds [value], a Button of the group. [leadingView] is drawn
  * before the label (the kit's item takes any children: a glyph); [iconOnly] draws it alone, the label then the segment's name for TalkBack.
- * A [disabled] one is faded and chooses nothing. In a `Picker` it is the picker's data (its list's row), not drawn here.
+ * A [disabled] one is faded and chooses nothing. In a `Picker` it is the picker's data (its list's row), not drawn here; in a `RadioGroup`
+ * it is the group's row (its [description] under the label, its [tint] a swatch's colour: `RadioGroup.kt`).
  */
 @Composable @androidx.compose.ui.UiComposable
 fun <T> Option(
@@ -66,7 +67,14 @@ fun <T> Option(
   leadingView: (@Composable () -> Unit)? = null,
   iconOnly: Boolean = false,
   disabled: Boolean = false,
+  description: String? = null,
+  tint: androidx.compose.ui.graphics.Color? = null,
 ) {
+  val radio = LocalRadioGroup.current
+  if (radio != null) {
+    RadioRow(radio, value, label, description, tint, disabled, modifier)
+    return
+  }
   val picker = LocalPickerCollector.current
   if (picker != null) {
     LocalPickerPass.current

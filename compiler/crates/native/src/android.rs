@@ -365,6 +365,11 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Picker.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Picker.kt")),
     ("so/oxy/bloom/ui/Command.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Command.kt")),
     ("so/oxy/bloom/ui/Kbd.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Kbd.kt")),
+    // One choice of its options, as rows, cards, chips or swatches (`RadioGroup.kt`).
+    (
+        "so/oxy/bloom/ui/RadioGroup.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/RadioGroup.kt"),
+    ),
     (
         "so/oxy/bloom/ui/SortableChipRow.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/SortableChipRow.kt"),

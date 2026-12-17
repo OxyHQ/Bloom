@@ -83,10 +83,6 @@
     "missing": ["ios"],
     "owner": "the iOS agent (SwiftUI runtime)"
   },
-  "RadioGroup": {
-    "missing": ["android", "ios"],
-    "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
-  },
   "Picker": {
     "missing": ["ios"],
     "owner": "the iOS agent (SwiftUI runtime)"
