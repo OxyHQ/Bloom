@@ -97,6 +97,24 @@ public struct MailRow: View {
   public var footer: View? = none
   /// The files and the card, under the text.
   public var attachments: View? = none
+  /// Choosing rows (opt-in; none keeps the row as it was): with it, the picture turns into a checkbox under a pointer and while the
+  /// row is `checked` or the list is `selecting`, a long press chooses the row, and while `selecting` a press toggles it.
+  public var onCheckedChange: ((Bool) -> Void)? = none
+  /// The row is chosen.
+  public var checked: Bool = false
+  /// The list is choosing rows: every row shows its checkbox, a press toggles it, and the actions and swipes rest.
+  public var selecting: Bool = false
+  /// The checkbox's name; the sender's by default.
+  public var selectionLabel: String? = none
+  /// The row's actions (opt-in): a "⋮" menu in the time's place while a pointer is over the row or the keyboard's focus is in it, and
+  /// a right click's menu, on the web.
+  public var actions: [MailRowAction] = []
+  /// The action under each side of a swipe (opt-in).
+  public var swipe: MailRowSwipe? = none
+  /// What choosing an action does, by its key.
+  public var onAction: ((String) -> Void)? = none
+  @State private var hovered: Bool = false
+  @State private var overPicture: Bool = false
 
 
   /// The subject, and after it the snippet (" · Draft …"), one run of text.
@@ -178,14 +196,102 @@ public struct MailRow: View {
     .accessibilityHidden(true)
   }
 
-  public var body: some View {
+  /// The picture, or the checkbox in its place when the row can be chosen and is, the list is choosing, or a pointer is over it.
+  func prefix() -> View {
+    let picture = Avatar(data.avatar ?? "", { name: data.sender }).size(36).accessibilityHidden(true)
+    if let change = onCheckedChange {
+      MailRowHoverFrame(
+        onHover: { over in overPicture = over },
+        inner: VStack(alignment: .center, spacing: .none) {
+          if checked || selecting || overPicture {
+            Checkbox(Binding(get: checked, set: { on in change(on) })).label(selectionLabel ?? data.sender)
+          } else {
+            picture
+          }
+        }
+        .frame(width: "36", height: "36"),
+      )
+    } else {
+      picture
+    }
+  }
+
+  /// The row's "⋮" menu of its actions.
+  func moreMenu(_ commands: [MailRowAction]) -> View {
+    let more = String(localized: "rowActions.more", defaultValue: "More actions")
+    let menuName = String(localized: "rowActions.moreFor", args: ["label": more, "name": data.sender], defaultValue: "{label} for {name}")
+    Menu(Button(icon: .more2Line, label: menuName).help(more)) {
+      for action in commands {
+        if action.tone == .negative {
+          Item(action.label).icon(action.icon).destructive().onPress { if let run = onAction { run(action.key) } }.id(action.key)
+        } else {
+          Item(action.label).icon(action.icon).onPress { if let run = onAction { run(action.key) } }.id(action.key)
+        }
+      }
+    }
+    .menuStyle(.dropdown)
+    .label(menuName)
+  }
+
+  func perform(_ action: MailRowAction) {
+    if let run = onAction { run(action.key) }
+  }
+
+  func press() {
+    if selecting, let change = onCheckedChange {
+      change(!checked)
+    } else if let run = onPress {
+      run()
+    }
+  }
+
+  func hold() {
+    if let change = onCheckedChange {
+      if !selecting { change(true) }
+    } else if let run = onLongPress {
+      run()
+    }
+  }
+
+  func row(_ commands: [MailRowAction]) -> View {
     ListItem(data.sender)
-      .prefix(Avatar(data.avatar ?? "", { name: data.sender }).size(36).accessibilityHidden(true))
+      .prefix(prefix())
       .content(content())
-      .trailing(trailing())
-      .active(active)
+      .trailing(hovered && !selecting && !commands.isEmpty ? moreMenu(commands) : trailing())
+      .active(active || checked)
       .label(mailRowName(data, strings))
-      .onPress { if let press = onPress { press() } }
-      .onLongPress { if let hold = onLongPress { hold() } }
+      .onPress { press() }
+      .onLongPress { hold() }
+  }
+
+  public var body: some View {
+    let commands = selecting ? [] : mailRowCommands(actions, swipe)
+    if commands.isEmpty && onCheckedChange == none {
+      // The row as it always was.
+      ListItem(data.sender)
+        .prefix(Avatar(data.avatar ?? "", { name: data.sender }).size(36).accessibilityHidden(true))
+        .content(content())
+        .trailing(trailing())
+        .active(active)
+        .label(mailRowName(data, strings))
+        .onPress { if let press = onPress { press() } }
+        .onLongPress { if let hold = onLongPress { hold() } }
+    } else if let s = swipe, !selecting {
+      MailSwipeFrame(
+        swipe: s,
+        onAction: { action in perform(action) },
+        content: MailRowContextMenu(
+          commands: commands,
+          onAction: { action in perform(action) },
+          inner: MailRowHoverFrame(onHover: { over in hovered = over }, inner: row(commands)),
+        ),
+      )
+    } else {
+      MailRowContextMenu(
+        commands: commands,
+        onAction: { action in perform(action) },
+        inner: MailRowHoverFrame(onHover: { over in hovered = over }, inner: row(commands)),
+      )
+    }
   }
 }

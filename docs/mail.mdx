@@ -41,6 +41,38 @@ MailRow(
   (the files and a card, under the text). `active` marks the row of the conversation open beside the list; `onLongPress` is a touch's
   way into choosing rows.
 
+### Choosing rows, actions and swipes
+
+All three are opt-in: a row given none of them is drawn as it always was.
+
+```swift
+MailRow(
+  data: data,
+  strings: strings,
+  onPress: { open(message) },
+  onCheckedChange: { on in toggle(message.id, on) },
+  checked: chosen.contains(message.id),
+  selecting: !chosen.isEmpty,
+  actions: [
+    MailRowAction(key: "archive", label: "Archive", icon: .archiveLine),
+    MailRowAction(key: "delete", label: "Delete", icon: .deleteBinLine, tone: .negative),
+  ],
+  swipe: MailRowSwipe(left: MailRowAction(key: "archive", label: "Archive", icon: .archiveLine, tone: .accent)),
+  onAction: { key in run(key, message) },
+)
+```
+
+- **Choosing** (`onCheckedChange`, `checked`, `selecting`, `selectionLabel`): the picture turns into a checkbox under a pointer
+  and while the row is `checked` or the list is `selecting`; a long press chooses the row, and while `selecting` a press toggles it
+  (instead of `onPress`). A chosen row is drawn as the active one. While `selecting` the actions and the swipes rest.
+- **Actions** (`actions`, each a `MailRowAction` with its `key`, words, glyph and `tone`): on the web a "⋮" menu takes the time's
+  place while a pointer is over the row or the keyboard's focus is in it, and a right click opens the same menu at the pointer (a
+  `negative` one in the negative ink). `onAction` is told the key.
+- **Swipes** (`swipe`, a `MailRowSwipe` with the action under each side: `left` is uncovered by dragging right): the row follows the
+  drag over its action's pane (the tone's fill), rests open past `MAIL_SWIPE_COMMIT_FRACTION` of `MAIL_SWIPE_ACTION_WIDTH` (56), its
+  button then running it, and runs it when let go past most of the row (`mailFullSwipeThreshold`: 72% of it, and at least 48 past the
+  action); short of either it closes. A swipe's action is in the row's menu too (`mailRowCommands`), so it is never the only way to it.
+
 ## MailMessage
 
 One message of a conversation, collapsed or open (the kit's `src/mail-thread/MailMessage.tsx`), a card of the panel's radius on the solid
