@@ -1574,6 +1574,8 @@ fun Text(
   underline: Boolean = false,
   // `.italic()`: the face's italic, as a run's.
   italic: Boolean = false,
+  // `.strikethrough()`: a line through the text (an earlier price), as a run's.
+  strikethrough: Boolean = false,
   // `.wordBreak(.all)`: each line filled before it breaks, inside a word where it must.
   wordBreak: WordBreak? = null,
   // `.textBoxTrim(.cap)`: the text's box from its capitals' top to its baseline (`capTrimmed`).
@@ -1587,7 +1589,17 @@ fun Text(
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
-  if (link != null || underline) style = style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+  val underlined = link != null || underline
+  if (underlined || strikethrough) {
+    style = style.copy(
+      textDecoration = androidx.compose.ui.text.style.TextDecoration.combine(
+        listOfNotNull(
+          androidx.compose.ui.text.style.TextDecoration.Underline.takeIf { underlined },
+          androidx.compose.ui.text.style.TextDecoration.LineThrough.takeIf { strikethrough },
+        ),
+      ),
+    )
+  }
   if (italic) style = style.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (trackingPoints != null) style = style.copy(letterSpacing = trackingPoints.trackingSp())
