@@ -1,7 +1,15 @@
 /** @jest-environment jsdom */
-// `BottomAccessory.show(id, view)`: a view the app's bottom toolbar keeps above its island on every screen (a call minimised),
+// `BottomAccessory.show(id) { view }`: a view the app's bottom toolbar keeps above its island on every screen (a call minimised),
 // written from anywhere and drawn by whatever bar the app has, in place of the bar's own `.accessory` while it is up.
-import { BottomBar, barTab, bottomAccessoryHide, bottomAccessoryShow, m$accessory, m$inPanel, Text } from '../index';
+import {
+  BottomBar,
+  barTab,
+  bottomAccessoryHide,
+  bottomAccessoryShow,
+  m$accessory,
+  m$inPanel,
+  Text,
+} from '../index';
 import { resetShellAccessories } from '../bottom-accessory';
 
 /** Signals flush in a microtask. */
