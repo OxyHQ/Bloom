@@ -59,7 +59,7 @@ public final class SoundPlayer {
   public private(set) var isPlaying: Bool = false
   private var handle: SoundHandle? = none
   /// How many times it was started: the one playing now is the last.
-  private var plays: Int = 0
+  private var startCount: Int = 0
   private let onEnded: () -> Void
 
   /// `onEnded` hears it end, however it ends: played to its end, stopped, refused.
@@ -72,11 +72,11 @@ public final class SoundPlayer {
 
   /// Plays it from its beginning; playing already, it starts again.
   public func play() {
-    self.plays += 1
-    let mine = self.plays
+    self.startCount += 1
+    let mine = self.startCount
     if let playing = self.handle { soundStop(playing) }
     self.isPlaying = true
-    self.handle = soundPlay(self.source, self.use.rawValue, self.loops, { self.ended(mine) })
+    self.handle = soundPlay(self.source, self.use.rawValue, self.loops, { self.soundEnded(mine) })
   }
 
   /// Ends it where it is. Safe to call when it is not playing.
@@ -84,9 +84,9 @@ public final class SoundPlayer {
     if let playing = self.handle { soundStop(playing) }
   }
 
-  func ended(_ play: Int) {
+  func soundEnded(_ play: Int) {
     // A sound started again ends the one before: only the one playing now says it ended.
-    guard play == self.plays, self.handle != none else { return }
+    guard play == self.startCount, self.handle != none else { return }
     self.handle = none
     self.isPlaying = false
     self.onEnded()
