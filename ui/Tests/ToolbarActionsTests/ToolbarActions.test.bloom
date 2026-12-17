@@ -1,0 +1,49 @@
+import ToolbarActions
+
+func cmd(_ id: String, group: String = "mail", priority: Int = 0, overflow: ToolbarOverflow = .auto, icon: Glyph? = .archive, visible: Bool = true) -> ToolbarAction {
+  ToolbarAction(id: id, label: id, icon: icon, group: group, priority: priority, overflow: overflow, visible: visible, onPress: {})
+}
+
+let mail = [
+  cmd("reply", group: "reply", priority: 100),
+  cmd("replyAll", group: "reply"),
+  cmd("archive", priority: 90),
+  cmd("snooze"),
+  cmd("delete"),
+  cmd("pin", group: "more", overflow: .always),
+  cmd("download", group: "more", icon: none),
+]
+
+test("with no room known, every command that may be inline is; .always and glyphless ones are in More") {
+  let layout = toolbarActionLayout(mail, room: none, itemWidth: 40.0, gap: 8.0)
+  #expect(layout.inline == ["reply", "replyAll", "archive", "snooze", "delete"])
+  #expect(layout.overflow == ["pin", "download"])
+}
+
+test("a wide room keeps them all inline beside More") {
+  // 5 commands + More = 6 × 40, three parts (reply, mail, More) 2 gaps = 256.
+  let layout = toolbarActionLayout(mail, room: 256.0, itemWidth: 40.0, gap: 8.0)
+  #expect(layout.inline.count == 5)
+}
+
+test("as the room narrows, low priorities fold first, the later of equal ones first, and the order stays the caller's") {
+  let narrower = toolbarActionLayout(mail, room: 255.0, itemWidth: 40.0, gap: 8.0)
+  #expect(narrower.inline == ["reply", "replyAll", "archive", "snooze"])
+  #expect(narrower.overflow == ["delete", "pin", "download"])
+  let narrow = toolbarActionLayout(mail, room: 140.0, itemWidth: 40.0, gap: 8.0)
+  #expect(narrow.inline == ["reply", "archive"])
+  #expect(narrow.overflow == ["replyAll", "snooze", "delete", "pin", "download"])
+}
+
+test("a command that never folds stays, and a hidden one is nowhere") {
+  let actions = [cmd("a", priority: 0, overflow: .never), cmd("b", priority: 5), cmd("c", visible: false)]
+  let layout = toolbarActionLayout(actions, room: 0.0, itemWidth: 40.0, gap: 8.0)
+  #expect(layout.inline == ["a"])
+  #expect(layout.overflow == ["b"])
+}
+
+test("persistent controls before the commands take their room") {
+  let actions = [cmd("a", priority: 1), cmd("b")]
+  #expect(toolbarActionLayout(actions, room: 80.0, itemWidth: 40.0, gap: 8.0).inline == ["a", "b"])
+  #expect(toolbarActionLayout(actions, room: 80.0, itemWidth: 40.0, gap: 8.0, reserved: 40.0).inline == [])
+}
