@@ -120,8 +120,9 @@ func formatDateFields(_ ms: Double, _ locale: String, _ options: [String: String
   digits(hour, options["hour"])
   digits("m", options["minute"])
   digits("s", options["second"])
-  // Intl with no field options writes the numeric date (`.dateTime.locale(_:)` alone).
+  // Intl with no field options writes the numeric date (`.dateTime.locale(_:)` alone); a zone's name alone does not change that.
   if skeleton.isEmpty { skeleton = "yMd" }
+  skeleton += zoneSkeleton(options["timeZoneName"])
   let styleLocale = options["locale"] ?? ""
   let tag = formattingLocale(styleLocale.isEmpty ? locale : styleLocale)
   let twoDigitHour = options["hour"] == "2-digit"
@@ -136,6 +137,20 @@ func formatDateFields(_ ms: Double, _ locale: String, _ options: [String: String
     return pattern
   }
   return plainSpaces(text)
+}
+
+/// The skeleton letters of Intl's `timeZoneName` (`DateFormat.timeZone(_:)`): the specific name (`z`, `zzzz`: "CEST"), the
+/// generic one (`v`, `vvvv`: "CET") or the GMT offset (`O`, `OOOO`: "GMT+2"), as V8 asks ICU for them; none for no name.
+func zoneSkeleton(_ name: String?) -> String {
+  switch name {
+  case "short": return "z"
+  case "long": return "zzzz"
+  case "shortGeneric": return "v"
+  case "longGeneric": return "vvvv"
+  case "shortOffset": return "O"
+  case "longOffset": return "OOOO"
+  default: return ""
+  }
 }
 
 /// An ICU pattern with every hour field (`h`, `H`, `k`, `K`) written with `letter`; quoted text kept.

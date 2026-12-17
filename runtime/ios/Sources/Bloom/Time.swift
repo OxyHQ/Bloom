@@ -193,6 +193,31 @@ public struct HourStyle: Sendable, Hashable {
   public static var twoDigitsNoAMPM: HourStyle { HourStyle(digits: "2-digit", amPM: .omitted) }
 }
 
+/// How long a time zone's name is (Swift's `Date.FormatStyle.Symbol.TimeZone.Width`).
+public enum TimeZoneWidth: Sendable, Hashable, CaseIterable {
+  /// "CEST", "CET", "GMT+2".
+  case short
+  /// "Central European Summer Time", "Central European Time", "GMT+02:00".
+  case long
+}
+
+/// How a time zone is named (Swift's `Date.FormatStyle.Symbol.TimeZone`): its name at the date, its name for the whole year, or its
+/// offset from GMT, as Intl's `timeZoneName` writes it for the locale.
+public struct TimeZoneStyle: Sendable, Hashable {
+  let intl: String
+
+  /// The zone's name at the date, summer time included: "CEST" (Intl's `short`, `long`).
+  public static func specificName(_ width: TimeZoneWidth) -> TimeZoneStyle { TimeZoneStyle(intl: width == .short ? "short" : "long") }
+  /// The zone's name whatever the season: "CET" (Intl's `shortGeneric`, `longGeneric`).
+  public static func genericName(_ width: TimeZoneWidth) -> TimeZoneStyle {
+    TimeZoneStyle(intl: width == .short ? "shortGeneric" : "longGeneric")
+  }
+  /// The zone's offset from GMT: "GMT+2" (Intl's `shortOffset`, `longOffset`).
+  public static func localizedGMT(_ width: TimeZoneWidth) -> TimeZoneStyle {
+    TimeZoneStyle(intl: width == .short ? "shortOffset" : "longOffset")
+  }
+}
+
 /// How a month is written (Swift's `Date.FormatStyle.Symbol.Month`).
 public enum MonthStyle: Sendable, Hashable, CaseIterable {
   /// "11" (Intl's `numeric`).
@@ -329,6 +354,9 @@ public struct DateFormat: Sendable, Hashable {
   public func minute(_ style: DigitStyle = .defaultDigits) -> DateFormat { field("minute", style.intlName) }
   /// The second: "05".
   public func second(_ style: DigitStyle = .defaultDigits) -> DateFormat { field("second", style.intlName) }
+  /// The time zone's name, "CEST" by default (Swift's `.timeZone(.specificName(.short))`): the zone `formatted`'s `timeZone:`
+  /// names, else the device's.
+  public func timeZone(_ style: TimeZoneStyle = .specificName(.short)) -> DateFormat { field("timeZoneName", style.intl) }
   /// Written for `locale` (Swift's `Date.FormatStyle.locale(_:)`), over `formatted`'s `locale:`;
   /// its hour cycle, if it has one, is the clock:
   /// `.locale(BloomLocale(identifier: "en", hourCycle: .zeroToTwentyThree))` is "18:30".
