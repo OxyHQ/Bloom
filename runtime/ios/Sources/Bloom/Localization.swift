@@ -69,6 +69,17 @@ public struct BloomLocale: Equatable, Hashable, Sendable, Codable {
     return name
   }
 
+  /// The name of the currency `code` (an ISO 4217 code: `EUR`) in this locale's language: Foundation's
+  /// `Locale.localizedString(forCurrencyCode:)`, as the web's `Intl.DisplayNames` answers it. `nil` for a code that names no
+  /// currency (the caller shows the code).
+  public func localizedString(forCurrencyCode code: String) -> String? {
+    let currency = code.uppercased()
+    guard currency.count == 3, currency.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
+    let locale = identifier.isEmpty ? Foundation.Locale.current : foundationLocale
+    guard let name = locale.localizedString(forCurrencyCode: currency), !name.isEmpty, name != currency else { return nil }
+    return name
+  }
+
   /// The locale as Foundation's.
   public var foundationLocale: Foundation.Locale { Foundation.Locale(identifier: identifier) }
 }

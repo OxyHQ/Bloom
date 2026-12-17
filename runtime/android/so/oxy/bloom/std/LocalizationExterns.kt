@@ -175,6 +175,23 @@ internal fun regionNameOf(code: String, locale: String): String? {
 }
 
 
+/**
+ * The name of the currency `code` (an ISO 4217 code) in `locale`'s language (`Intl.DisplayNames`' currency names on the web,
+ * Swift's `Locale.localizedString(forCurrencyCode:)`): the JDK's `Currency.getDisplayName`, which answers the code itself for a
+ * currency it cannot name (the web's `fallback: "none"`: null, the caller shows the code).
+ */
+internal fun currencyNameOf(code: String, locale: String): String? {
+  val currency = code.uppercase()
+  if (!(currency.length == 3 && currency.all { it in 'A'..'Z' })) return null
+  val known = try {
+    java.util.Currency.getInstance(currency)
+  } catch (_: IllegalArgumentException) {
+    return null
+  }
+  val name = known.getDisplayName(java.util.Locale.forLanguageTag(formattingLocale(locale)))
+  return name.takeIf { it.isNotEmpty() && it != currency }
+}
+
 /** Where the Android project carries the package's catalogs (`Resources/Localizable/<locale>.json`). */
 private const val BUNDLED_CATALOGS = "bloom/localizable"
 

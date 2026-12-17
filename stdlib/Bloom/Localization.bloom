@@ -24,6 +24,7 @@ extern module "./runtime" {
   private func preferredLocale() -> String
   @extern("pluralCategory") private func pluralCategoryOf(_ n: Double, _ locale: String) -> String
   @extern("regionName") private func regionNameOf(_ code: String, _ locale: String) -> String?
+  @extern("currencyName") private func currencyNameOf(_ code: String, _ locale: String) -> String?
 }
 
 /// A language and region (`en`, `es-ES`, `pt-BR`), as BCP 47 writes it, and the clock its times
@@ -73,6 +74,14 @@ extension Locale {
   /// names no region, and where the engine has no names (the caller shows the code:
   /// `Locale.current.localizedString(forRegionCode: code) ?? code`).
   public func localizedString(forRegionCode code: String) -> String? { regionNameOf(code, self.identifier) }
+
+  /// The name of the currency `code` (an ISO 4217 code: `EUR`) in this locale's language
+  /// (`Locale(identifier: "en").localizedString(forCurrencyCode: "EUR")` is "Euro", in `es` "euro"), as Swift's
+  /// `Locale.localizedString(forCurrencyCode:)` answers it: `Intl.DisplayNames` on the web,
+  /// `java.util.Currency.getDisplayName` on Android, Foundation's on iOS. `none` for a code that names no
+  /// currency, and where the engine has no names (the caller shows the code:
+  /// `Locale.current.localizedString(forCurrencyCode: code) ?? code`).
+  public func localizedString(forCurrencyCode code: String) -> String? { currencyNameOf(code, self.identifier) }
 }
 
 extension String {

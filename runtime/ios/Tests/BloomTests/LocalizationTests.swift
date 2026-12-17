@@ -33,6 +33,15 @@ import Testing
     #expect(BloomLocale(identifier: "en").localizedString(forRegionCode: "Spain") == nil)
     #expect(BloomLocale(identifier: "en").localizedString(forRegionCode: "") == nil)
   }
+
+  /// A currency's name in the locale's language, as the web's `Intl.DisplayNames` writes it; `nil` for a code that names none.
+  @Test func namesACurrencyInTheLocalesLanguage() {
+    #expect(BloomLocale(identifier: "en").localizedString(forCurrencyCode: "EUR") == "Euro")
+    #expect(BloomLocale(identifier: "es").localizedString(forCurrencyCode: "usd") == "dólar estadounidense")
+    #expect(BloomLocale(identifier: "en").localizedString(forCurrencyCode: "QQQ") == nil)
+    #expect(BloomLocale(identifier: "en").localizedString(forCurrencyCode: "Euro") == nil)
+    #expect(BloomLocale(identifier: "en").localizedString(forCurrencyCode: "") == nil)
+  }
 }
 
 @Suite(.serialized) struct LoggerTests {
