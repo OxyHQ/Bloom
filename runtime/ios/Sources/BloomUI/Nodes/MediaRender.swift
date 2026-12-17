@@ -31,6 +31,58 @@ import Bloom
     guard let url = BloomURL(string: file.absoluteString) else { return nil }
     return RenderedMedia(url: url, name: name, size: data.count, mimeType: "image/png", duration: 0)
   }
+
+  /// The theme the app's root draws in (`bloomSnapshotHost()`), which a view drawn off screen takes: `ImageRenderer` draws outside the
+  /// app's views, so it inherits none of their environment.
+  fileprivate static var theme: (recipe: BloomRecipe, palette: BloomPalette)?
+
+  /// `content` drawn off screen, never shown, as a PNG of `width` × `height` pixels (clear where it draws nothing): laid out in a
+  /// frame of `width` × `height` points, centred, one pixel a point, in the app's theme. `ImageRenderer` draws it at once (its
+  /// pictures as they are when it is asked). None when it cannot be drawn.
+  public static func render<Content: View>(_ content: Content, width: Double, height: Double) async -> RenderedMedia? {
+    guard width > 0, height > 0 else { return nil }
+    let framed = content.frame(width: CGFloat(width), height: CGFloat(height))
+    let themed: AnyView = if let theme = Self.theme {
+      AnyView(framed.environment(\.bloomRecipe, theme.recipe).environment(\.bloomPalette, theme.palette))
+    } else {
+      AnyView(framed)
+    }
+    let renderer = ImageRenderer(content: themed)
+    renderer.scale = 1
+    renderer.isOpaque = false
+    return written(renderer)
+  }
+
+  /// What `renderer` draws, written as a PNG file of the app's: none when it draws nothing.
+  private static func written(_ renderer: ImageRenderer<AnyView>) -> RenderedMedia? {
+    #if canImport(UIKit)
+    guard let data = renderer.uiImage?.pngData() else { return nil }
+    #else
+    guard let cg = renderer.cgImage, let data = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { return nil }
+    #endif
+    let name = "snapshot-\(UUID().uuidString).png"
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+    do { try data.write(to: file) } catch { return nil }
+    guard let url = BloomURL(string: file.absoluteString) else { return nil }
+    return RenderedMedia(url: url, name: name, size: data.count, mimeType: "image/png", duration: 0)
+  }
+}
+
+/// Keeps the theme the app's root draws in for `ViewSnapshot.render` (the app's entry puts it on its root).
+private struct BloomSnapshotHost: ViewModifier {
+  @Environment(\.bloomRecipe) private var recipe
+  @Environment(\.bloomPalette) private var palette
+
+  func body(content: Content) -> some View {
+    // Kept, not state: recording it invalidates nothing.
+    let _ = ViewSnapshot.theme = (recipe, palette)
+    content
+  }
+}
+
+extension View {
+  /// The app's root: its theme is the one a view drawn off screen takes (`ViewSnapshot.render`).
+  public func bloomSnapshotHost() -> some View { modifier(BloomSnapshotHost()) }
 }
 
 /// Its content, drawn as it is, and recorded for its `ViewSnapshot`.

@@ -2508,6 +2508,12 @@ dependencies {{
     };
     // A program that awaits `confirm`/`alert` has the host's dialogs at its root.
     let root = if compiles_std(program, "Dialogs") { "App(); so.oxy.bloom.ui.DialogHost()" } else { "App()" };
+    // A program that draws views off screen (`ViewSnapshot.render`) has their host at its root: it takes no room.
+    let root = if compiles_std(program, "MediaRender") {
+        format!("{root}; so.oxy.bloom.std.BloomSnapshotHost()")
+    } else {
+        root.to_string()
+    };
     // The TV bundle's host (docs/tv.mdx §1): the overscan in the safe area (`bloomSafeDrawing`), the dark scheme unless the app says
     // otherwise, and the page's colour to the screen's edges.
     let (theme_provider, tv_host, tv_host_end, tv_bundle) = if tv.is_some() {

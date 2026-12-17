@@ -32,9 +32,16 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -87,6 +94,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -227,6 +235,90 @@ internal suspend fun snapshotCapture(session: Any?, width: Double, height: Doubl
     val plain = if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
     file.outputStream().use { plain.compress(Bitmap.CompressFormat.PNG, 100, it) }
     described(file, "image/png")
+  }
+}
+
+// MARK: Off screen
+
+/** One view `ViewSnapshot.render` draws off screen: its content, its frame in pixels, what it recorded and when it last drew. */
+internal class OffscreenRender(val content: @Composable () -> Unit, val width: Int, val height: Int) {
+  val rig = SnapshotRig()
+  @Volatile var drawnAt = 0L
+}
+
+/** The views being drawn off screen, which the root's `BloomSnapshotHost` composes. */
+private val offscreenRenders = kotlinx.coroutines.flow.MutableStateFlow<List<OffscreenRender>>(emptyList())
+
+/** Whether a root composes `BloomSnapshotHost` (the app's entry does): without one nothing is drawn off screen. */
+@Volatile private var snapshotHosted = false
+
+/** How long a view drawn off screen draws nothing new before it is captured, and the longest it is waited for. */
+private const val OFFSCREEN_QUIET_MS = 100L
+private const val OFFSCREEN_LIMIT_MS = 2000L
+
+/**
+ * The root's host of the views `ViewSnapshot.render` draws off screen: each composed in the app's theme, laid out in its frame at
+ * one pixel a dp, and recorded into a layer that is never drawn on screen. It takes no room: its layout is 0 × 0.
+ */
+@Composable @androidx.compose.ui.UiComposable
+fun BloomSnapshotHost() {
+  DisposableEffect(Unit) {
+    snapshotHosted = true
+    onDispose { snapshotHosted = false }
+  }
+  val renders by offscreenRenders.collectAsState()
+  for (render in renders) key(render) { OffscreenSurface(render) }
+}
+
+@Composable @androidx.compose.ui.UiComposable
+private fun OffscreenSurface(render: OffscreenRender) {
+  val rig = render.rig
+  val layer = rememberGraphicsLayer()
+  val graphics = LocalGraphicsContext.current
+  val unit = Density(1f, LocalDensity.current.fontScale)
+  DisposableEffect(layer, graphics) {
+    rig.layer = layer
+    rig.graphics = graphics
+    onDispose { if (rig.layer === layer) rig.layer = null }
+  }
+  rig.density = unit
+  CompositionLocalProvider(LocalDensity provides unit) {
+    Box(
+      Modifier
+        // Laid out in its frame, and no room taken where the host stands.
+        .layout { measurable, _ ->
+          val placeable = measurable.measure(Constraints.fixed(render.width, render.height))
+          layout(0, 0) { placeable.place(0, 0) }
+        }
+        // Recorded, never drawn: the layer is only replayed by the capture.
+        .drawWithContent {
+          layer.record { this@drawWithContent.drawContent() }
+          rig.size = IntSize(size.width.roundToInt(), size.height.roundToInt())
+          render.drawnAt = android.os.SystemClock.uptimeMillis()
+        },
+      contentAlignment = Alignment.Center,
+    ) { render.content() }
+  }
+}
+
+/** `content` drawn off screen in a frame of `width` × `height` dp at one pixel a dp, once it has drawn nothing new for a moment, as a PNG. */
+internal suspend fun snapshotRender(content: @Composable () -> Unit, width: Double, height: Double): List<String> {
+  if (!snapshotHosted) return emptyList()
+  val render = OffscreenRender(content, width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1))
+  offscreenRenders.update { it + render }
+  try {
+    val started = android.os.SystemClock.uptimeMillis()
+    while (true) {
+      kotlinx.coroutines.delay(16)
+      val now = android.os.SystemClock.uptimeMillis()
+      val drawn = render.drawnAt
+      if (drawn > 0 && now - drawn >= OFFSCREEN_QUIET_MS) break
+      if (now - started >= OFFSCREEN_LIMIT_MS) break
+    }
+    if (render.drawnAt == 0L) return emptyList()
+    return snapshotCapture(render.rig, width, height)
+  } finally {
+    offscreenRenders.update { list -> list.filter { it !== render } }
   }
 }
 

@@ -8,6 +8,8 @@
 // (MP4 where the browser records it, else WebM). `transcode` plays a video once into a canvas of its new size (its short side
 // capped) and records it the same way at the bitrate asked. A boomerang and a join (the native camera's) give none here.
 
+import { mount } from '@oxy.so/bloom-language/dom';
+
 /** A view as the DOM runtime hands it: its node, or a function that builds it. */
 type Content = unknown;
 
@@ -174,6 +176,81 @@ export async function snapshotCapture(
     'image/png',
     '0',
   ];
+}
+
+/** How long a view drawn off screen changes nothing before it is captured, and the longest it is waited for. */
+const OFFSCREEN_QUIET_MS = 100;
+const OFFSCREEN_LIMIT_MS = 2000;
+
+/** Resolves once `frame` has changed nothing for `quiet` ms (its pictures loaded, its fonts in), or after `limit` ms. */
+async function settled(frame: HTMLElement, quiet: number, limit: number): Promise<void> {
+  const document = frame.ownerDocument;
+  const started = Date.now();
+  let changedAt = Date.now();
+  const watcher =
+    typeof MutationObserver === 'function'
+      ? new MutationObserver(() => {
+          changedAt = Date.now();
+        })
+      : undefined;
+  watcher?.observe(frame, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+  try {
+    await (document as Document & { fonts?: { ready?: Promise<unknown> } }).fonts?.ready;
+    for (const picture of Array.from(frame.querySelectorAll('img'))) {
+      try {
+        await picture.decode();
+      } catch {}
+    }
+    while (Date.now() - changedAt < quiet && Date.now() - started < limit) {
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
+  } finally {
+    watcher?.disconnect();
+  }
+}
+
+/**
+ * `ViewSnapshot.render`: `content` mounted in a frame of `width` × `height` CSS pixels the page never shows (fixed at the page's
+ * corner, transparent, inert and hidden from assistive technology, taking no room), centred in it, then captured as `image` captures a
+ * `SnapshotView` once it has settled, and unmounted.
+ */
+export async function snapshotRender(
+  content: Content,
+  width: number,
+  height: number,
+): Promise<string[]> {
+  const document = doc();
+  if (!document?.body || !(width > 0) || !(height > 0)) return [];
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  const host = document.createElement('div');
+  host.setAttribute('aria-hidden', 'true');
+  host.setAttribute('inert', '');
+  host.setAttribute('data-bloom-offscreen', '');
+  host.style.cssText = `position:fixed;left:0;top:0;width:${w}px;height:${h}px;opacity:0;pointer-events:none;overflow:hidden;contain:strict`;
+  const session: SnapshotSession = {};
+  document.body.appendChild(host);
+  const unmount = mount(() => {
+    // The frame is what is captured: the content centred in it, the picture exactly the frame.
+    const frame = document.createElement('div');
+    frame.style.cssText = `display:grid;place-items:center;width:${w}px;height:${h}px`;
+    frame.appendChild(contentNode(content));
+    session.box = frame;
+    return frame;
+  }, host);
+  try {
+    if (!session.box) return [];
+    await settled(session.box, OFFSCREEN_QUIET_MS, OFFSCREEN_LIMIT_MS);
+    return await snapshotCapture(session, w, h);
+  } finally {
+    unmount();
+    host.remove();
+  }
 }
 
 let filters = 0;
