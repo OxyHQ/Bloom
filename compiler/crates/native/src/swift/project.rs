@@ -317,10 +317,16 @@ fn usage_descriptions(program: &Program, display: &str) -> String {
             format!("{display} uses the camera for the photos and videos you take in it."),
         );
     }
-    if uses(&["AudioRecorder", "Permission.microphone", ".microphone)", "startRecording(audio: true"]) {
+    if uses(&[
+        "AudioRecorder",
+        "AudioStream",
+        "Permission.microphone",
+        ".microphone)",
+        "startRecording(audio: true",
+    ]) {
         key(
             "NSMicrophoneUsageDescription",
-            format!("{display} uses the microphone for what you dictate and record in it."),
+            format!("{display} uses the microphone for what you dictate, record and say in a call in it."),
         );
     }
     if uses(&["Permission.photos", ".photos)", "PhotoPicker", "pickPhotos", "saveToPhotos"]) {

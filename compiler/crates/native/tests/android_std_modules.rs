@@ -80,6 +80,7 @@ const PERMISSIONS: &str = "public struct App: View {\n  public var body: some Vi
 const AUDIO: &str = "public struct App: View {\n  @State private var level = 0.0\n  public var body: some View {\n    Text(\"x\").task {\n      let recorder = AudioRecorder(onLevel: { l in level = l })\n      let started = await recorder.start()\n      let clip = await recorder.stop()\n    }\n  }\n}\n";
 const IMAGES: &str = "public struct App: View {\n  @State private var side = 0\n  public var body: some View {\n    Text(\"x\").task {\n      if let url = URL.parse(\"file:///photo.jpg\") {\n        let size = try? await ImageManipulator.size(of: url)\n        let image = try? await ImageManipulator.manipulate(url, [.crop(x: 0, y: 0, width: 10, height: 10), .resize(width: 512), .fit(maxSide: 256), .rotate(degrees: 90), .flip(.horizontal)], format: .webp, quality: 0.8)\n        side = image?.width ?? size?.width ?? 0\n        image?.release()\n      }\n    }\n  }\n}\n";
 const LOCATION: &str = "public struct App: View {\n  @State private var here = \"\"\n  public var body: some View {\n    Text(here).task {\n      do {\n        let fix = try await Geolocation.current(highAccuracy: true, timeout: 10)\n        here = \"\\(fix.latitude),\\(fix.longitude) ±\\(fix.accuracy)\"\n      } catch let failure as GeolocationError {\n        here = failure == .denied ? \"denied\" : \"none\"\n      } catch {\n        here = \"none\"\n      }\n    }\n  }\n}\n";
+const AUDIO_STREAM: &str = "public struct App: View {\n  @State private var level = 0.0\n  public var body: some View {\n    Text(\"\\(level)\").task {\n      let stream = AudioStream(onFrame: { frame in let _ = frame.count })\n      let started = await stream.start(cancellation: Task.signal)\n      if started == .blocked { await Permissions.openSettings() }\n      stream.play([0, 0, 1, 0], item: \"a\")\n      let heard = await stream.interrupt()\n      level = stream.inputLevel\n      stream.setInputMuted(true)\n      stream.setRoute(.earpiece)\n      let out = stream.activeRoute == .bluetooth\n      stream.stop()\n    }\n  }\n}\n";
 const LIVE_AUDIO: &str = "public struct App: View {\n  @State private var speaking: [String] = []\n  public var body: some View {\n    Text(\"\\(speaking.count)\").task {\n      let room = LiveAudioRoom.join(\"wss://lk.example.com\", token: \"t\", cancellation: Task.signal, onState: { state in if state == .disconnected { speaking = [] } }, onSpeakers: { ids in speaking = ids })\n      let mic = await room.setMicrophone(true)\n      if mic == .blocked { await Permissions.openSettings() }\n      room.leave()\n    }\n  }\n}\n";
 const PLAIN: &str = "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n";
 
@@ -610,5 +611,37 @@ fn a_store_release_carries_its_native_symbols_in_the_bundle() {
         p.gradle.contains("File(it, \"ndk\").listFiles()") && p.gradle.contains("ndkVersion = it.name"),
         "{}",
         p.gradle
+    );
+}
+
+#[test]
+fn an_app_that_streams_audio_declares_the_microphone_and_its_routing_and_links_them_only_then() {
+    let p = project("audio-stream", AUDIO_STREAM, &["AudioStream"]);
+    for permission in ["android.permission.RECORD_AUDIO\"", "android.permission.MODIFY_AUDIO_SETTINGS\""] {
+        assert_eq!(p.manifest.matches(permission).count(), 1, "{permission} in {}", p.manifest);
+    }
+    assert!(
+        p.manifest.contains(
+            "<uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\" />"
+        ),
+        "{}",
+        p.manifest
+    );
+    for file in ["std/AudioStreamExterns.kt", "std/PcmStream.kt", "std/PermissionsExterns.kt"] {
+        assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
+    }
+    assert!(p.std.contains("audioStreamOpen("), "{}", p.std);
+    // Nothing of LiveKit: the stream is the platform's own audio.
+    assert!(!p.gradle.contains("livekit"), "{}", p.gradle);
+    let plain = project("no-audio-stream", PERMISSIONS, &["Permissions"]);
+    assert!(
+        !plain.files.iter().any(|f| f.contains("AudioStream") || f.contains("PcmStream")),
+        "{:?}",
+        plain.files
+    );
+    assert!(
+        !plain.manifest.contains("RECORD_AUDIO") && !plain.manifest.contains("MODIFY_AUDIO_SETTINGS"),
+        "{}",
+        plain.manifest
     );
 }

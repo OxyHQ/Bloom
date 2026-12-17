@@ -1,0 +1,283 @@
+// Bloom (media): `AudioStream`, the microphone and the speaker as live streams of PCM16 frames, for a voice call over the app's own
+// connection (a gemie's call on `WebSocket`, any future voice feature). Frames go out as they are captured and come in as they arrive.
+//
+//     @State private var stream: AudioStream? = none
+//     ...
+//     .task {
+//       let socket = WebSocket.connect(url, cancellation: Task.signal, onOpen: {}, onMessage: { text in … },
+//         onBinary: { bytes in stream?.play(bytes, item: itemOf(bytes)) }, onClose: { _, _ in }, onError: { _ in })
+//       let call = AudioStream(onFrame: { frame in socket.sendBytes(frame) })
+//       stream = call
+//       switch await call.start(cancellation: Task.signal) {          // the stream stops when the task leaves (the screen goes)
+//       case .started: break
+//       case .blocked: await Permissions.openSettings()
+//       default: say("The microphone is not available")
+//       }
+//     }
+//     ...
+//     guard let call = stream else { return }
+//     if let heard = await call.interrupt() { tell(heard.item, heard.playedMs) }      // the person spoke over it: silent at once
+//     VoiceMeter(input: stream?.inputLevel ?? 0, output: stream?.outputLevel ?? 0)
+//
+// The audio is PCM16, little-endian, mono, at `sampleRate` (24 kHz by default) both ways: a frame out is `frameMs` of the microphone
+// (40 ms: 1920 bytes), as numbers 0 to 255, as `WebSocket.sendBytes` takes them; what comes in may be any length (a binary message as
+// the server cut it; an odd last byte is dropped). `play` queues it behind what is queued, as part of an `item` (an answer: the app's
+// name for it); a burst waits until `prebufferMs` of it is queued, or until nothing more comes for 100 ms, so the network's jitter does
+// not stutter it.
+// `interrupt()` drops everything queued and the speaker is silent at once (a barge-in), and says how much of the item playing was heard.
+// `onPlaybackStarted` hears the first sample of each item as it plays, `onPlaybackIdle` when everything queued was played.
+// `inputLevel` and `outputLevel` are the levels of what the microphone hears and what the speaker plays, 0 to 1 (dBFS over a -60
+// floor, `AudioRecorder`'s scale), about 25 times a second.
+//
+// The microphone is the platform's voice path, with echo cancellation, noise suppression and gain control, so the speaker's own sound is
+// not sent back: one audio stack holds both. `start` asks for the microphone's permission when the person can still be asked
+// (`Permissions.request(.microphone)`). `onFrame` runs on the capture's own thread (Android, iOS) or the event loop (the web), as
+// `WebSocket`'s closures do, and never while `isInputMuted` or `.interrupted`, so it hands the frame on and keeps no state of its own;
+// the state, the route and the levels change on the main thread.
+//
+// The app's audio session (ADR 0017): a stream is a call, not media, so the media's mute (`AudioSession.isMuted`) does not silence it.
+// While it runs it holds the sound: a video playing with its sound yields, and the person's music pauses. Another sound that takes it
+// (a phone call, another app's call, a video the person plays) makes the stream `.interrupted`: the microphone's frames are held back and
+// the speaker is silent, nothing queued is lost, and it runs again by itself once that sound is over. A short sound ducks it. The
+// speaker is the loudspeaker (`route: .speaker`) or the earpiece (`.earpiece`, `setRoute` during the call), and a headset or a
+// Bluetooth device wins over both; `activeRoute` says where it comes out now and follows each re-route.
+//
+// - **Web.** One `AudioContext`: `getUserMedia` with the browser's echo cancellation feeds an AudioWorklet that resamples to the stream's
+//   rate; another plays from the jitter buffer. The build serves the worklets from the app's own origin (`bloom-audio-stream.js`). A page
+//   cannot choose the speaker: `route` is the browser's.
+// - **Android.** `AudioRecord` from `VOICE_COMMUNICATION` with the platform's echo canceller and noise suppressor, and `AudioTrack` for
+//   voice, under the communication mode and the system's audio focus while it runs. The build declares `RECORD_AUDIO` and
+//   `MODIFY_AUDIO_SETTINGS` in an app that uses this module.
+// - **iOS.** `AVAudioEngine` with the input's voice processing, under the audio session's voice-chat mode.
+
+extern module "./audio-stream" {
+  private func audioStreamOpen(
+    _ sampleRate: Int,
+    _ frameMs: Int,
+    _ prebufferMs: Int,
+    _ route: String,
+    _ signal: TaskSignal?,
+    _ onFrame: ([Int]) -> Void,
+    _ onState: (String) -> Void,
+    _ onLevels: (Double, Double) -> Void,
+    _ onPlayback: (String, String) -> Void,
+    _ onRoute: (String) -> Void,
+  ) -> AudioStreamHandle
+  private func audioStreamStart(_ stream: AudioStreamHandle) async throws
+  private func audioStreamPlay(_ stream: AudioStreamHandle, _ item: String, _ pcm: [Int])
+  private func audioStreamFlush(_ stream: AudioStreamHandle) async throws -> [String]
+  private func audioStreamMuteInput(_ stream: AudioStreamHandle, _ muted: Bool)
+  private func audioStreamSetRoute(_ stream: AudioStreamHandle, _ route: String)
+  private func audioStreamStop(_ stream: AudioStreamHandle)
+}
+
+/// The runtime's stream.
+public typealias AudioStreamHandle = Foreign<"any">
+
+/// Where a stream is.
+public enum AudioStreamState: String {
+  /// Made, not started.
+  case idle
+  /// Opening the microphone and the speaker.
+  case starting
+  /// The microphone's frames go out and the speaker plays.
+  case running
+  /// Another sound has it for now (a phone call, another app's, a video the person plays): no frames go out and the speaker is
+  /// silent, nothing queued is lost. It runs again by itself.
+  case interrupted
+  /// Over: stopped by the program or its task, or the microphone went away. Said once, last.
+  case stopped
+}
+
+/// How `start` ended.
+public enum AudioStreamStart {
+  /// The stream runs.
+  case started
+  /// The person said no, and can be asked again.
+  case denied
+  /// The person said no for good: only the system's settings can allow it (`Permissions.openSettings()`).
+  case blocked
+  /// There is no microphone or no live audio here, it is in use, or the stream was stopped (or had started) before.
+  case unavailable
+}
+
+/// Where the speaker's sound comes out when no headset or Bluetooth device is connected.
+public enum AudioStreamRoute: String {
+  /// The loudspeaker, a speakerphone call's.
+  case speaker
+  /// The earpiece, held to the ear (a phone's; a device without one plays on its speaker).
+  case earpiece
+}
+
+/// Where the speaker's sound comes out now.
+public enum AudioStreamOutput: String {
+  /// The loudspeaker.
+  case speaker
+  /// The earpiece.
+  case earpiece
+  /// A wired or USB headset or headphones.
+  case headset
+  /// A Bluetooth headset, earbuds or a hearing aid.
+  case bluetooth
+}
+
+/// How much of an item was heard when the speaker was interrupted.
+public struct PlaybackPosition: Equatable {
+  /// The item that was playing.
+  public let item: String
+  /// How many milliseconds of it were played.
+  public let playedMs: Int
+}
+
+/// The microphone and the speaker as live PCM16 streams: `start` it, hand its frames on, `play` what arrives, `stop` it.
+@Observable
+public final class AudioStream {
+  /// Samples a second, both ways.
+  public let sampleRate: Int
+  /// Milliseconds of the microphone in each frame out.
+  public let frameMs: Int
+  /// Milliseconds a burst waits to have queued before it plays.
+  public let prebufferMs: Int
+  /// The speaker without a headset (`setRoute`).
+  public private(set) var route: AudioStreamRoute
+  /// Where the stream is.
+  public private(set) var state: AudioStreamState = .idle
+  /// The microphone's level now, 0 to 1 (0 while its frames are held back).
+  public private(set) var inputLevel: Double = 0
+  /// The speaker's level now, 0 to 1.
+  public private(set) var outputLevel: Double = 0
+  /// The item the speaker plays now; none when it is silent.
+  public private(set) var playingItem: String? = none
+  /// Where the sound comes out now, as the device says (a headset or Bluetooth device wins over `route`); none before it runs and
+  /// on the web, where the browser chooses.
+  public private(set) var activeRoute: AudioStreamOutput? = none
+  /// Whether the microphone's frames are held back (`setInputMuted`).
+  public private(set) var isInputMuted: Bool = false
+  private var handle: AudioStreamHandle? = none
+  private let onFrame: ([Int]) -> Void
+  private let onPlaybackStarted: (String) -> Void
+  private let onPlaybackIdle: () -> Void
+
+  /// `onFrame` hears each frame of the microphone while the stream runs (on the capture's thread).
+  public init(
+    sampleRate: Int = 24000,
+    frameMs: Int = 40,
+    prebufferMs: Int = 80,
+    route: AudioStreamRoute = .speaker,
+    onFrame: ([Int]) -> Void,
+    onPlaybackStarted: (String) -> Void = { _ in },
+    onPlaybackIdle: () -> Void = {},
+  ) {
+    self.sampleRate = sampleRate
+    self.frameMs = frameMs
+    self.prebufferMs = prebufferMs
+    self.route = route
+    self.onFrame = onFrame
+    self.onPlaybackStarted = onPlaybackStarted
+    self.onPlaybackIdle = onPlaybackIdle
+  }
+
+  /// Asks for the microphone's permission when it can be asked, then opens the microphone and the speaker. A stream starts once;
+  /// `cancellation` (`Task.signal`) stops it when the task leaves.
+  public func start(cancellation: TaskSignal? = none) async -> AudioStreamStart {
+    if self.handle != none { return .unavailable }
+    let answer = await Permissions.request(.microphone)
+    if answer == .blocked { return .blocked }
+    if answer != .granted { return .denied }
+    if self.handle != none || self.state != .idle { return .unavailable }
+    let stream = audioStreamOpen(
+      self.sampleRate,
+      self.frameMs,
+      self.prebufferMs,
+      self.route.rawValue,
+      cancellation,
+      self.onFrame,
+      { state in self.changed(state) },
+      { input, output in self.measured(input, output) },
+      { event, item in self.played(event, item) },
+      { output in self.routed(output) },
+    )
+    self.handle = stream
+    if self.isInputMuted { audioStreamMuteInput(stream, true) }
+    do {
+      try await audioStreamStart(stream)
+      return .started
+    } catch {
+      audioStreamStop(stream)
+      return .unavailable
+    }
+  }
+
+  /// Queues `pcm` (PCM16 little-endian bytes) behind what is queued, as part of `item`. Nothing plays before `start` or after `stop`.
+  public func play(_ pcm: [Int], item: String = "") {
+    if let stream = self.handle { audioStreamPlay(stream, item, pcm) }
+  }
+
+  /// Barge-in: everything queued is dropped and the speaker is silent at once. Gives how much of the item playing was heard; none
+  /// when nothing was playing.
+  public func interrupt() async -> PlaybackPosition? {
+    guard let stream = self.handle else { return none }
+    do {
+      let heard = try await audioStreamFlush(stream)
+      self.playingItem = none
+      self.outputLevel = 0
+      guard heard.count >= 2 else { return none }
+      return PlaybackPosition(item: heard[0], playedMs: Int(heard[1]) ?? 0)
+    } catch {
+      return none
+    }
+  }
+
+  /// Holds the microphone's frames back (`true`) or sends them again; the microphone stays open, so it is instant.
+  public func setInputMuted(_ muted: Bool) {
+    self.isInputMuted = muted
+    if let stream = self.handle { audioStreamMuteInput(stream, muted) }
+  }
+
+  /// The speaker or the earpiece when no headset or Bluetooth device is connected, now or once it starts (the call screen's audio
+  /// output); `activeRoute` follows.
+  public func setRoute(_ route: AudioStreamRoute) {
+    self.route = route
+    if let stream = self.handle { audioStreamSetRoute(stream, route.rawValue) }
+  }
+
+  /// Closes the microphone and the speaker and lets the sound go; `state` is `.stopped`. Safe to call more than once.
+  public func stop() {
+    if let stream = self.handle {
+      audioStreamStop(stream)
+    } else if self.state != .stopped {
+      self.state = .stopped
+    }
+  }
+
+  func changed(_ state: String) {
+    let next = AudioStreamState(rawValue: state) ?? .stopped
+    if next != self.state { self.state = next }
+    if next == .stopped { self.activeRoute = none }
+    if next == .stopped || next == .interrupted {
+      self.inputLevel = 0
+      self.outputLevel = 0
+    }
+  }
+
+  func routed(_ output: String) {
+    let next = AudioStreamOutput(rawValue: output)
+    if next != self.activeRoute { self.activeRoute = next }
+  }
+
+  func measured(_ input: Double, _ output: Double) {
+    if input != self.inputLevel { self.inputLevel = input }
+    if output != self.outputLevel { self.outputLevel = output }
+  }
+
+  func played(_ event: String, _ item: String) {
+    if event == "started" {
+      self.playingItem = item
+      self.onPlaybackStarted(item)
+    } else {
+      self.playingItem = none
+      self.outputLevel = 0
+      self.onPlaybackIdle()
+    }
+  }
+}

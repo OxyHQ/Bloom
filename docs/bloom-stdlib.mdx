@@ -3103,6 +3103,113 @@ A recording, as a file the app owns.
 
 The microphone: `start` it, `stop` it for the clip.
 
+## AudioStream
+
+Bloom (media): `AudioStream`, the microphone and the speaker as live streams of PCM16 frames, for a voice call over the app's own
+connection (a gemie's call on `WebSocket`, any future voice feature). Frames go out as they are captured and come in as they arrive.
+
+```swift
+@State private var stream: AudioStream? = none
+...
+.task {
+  let socket = WebSocket.connect(url, cancellation: Task.signal, onOpen: {}, onMessage: { text in … },
+    onBinary: { bytes in stream?.play(bytes, item: itemOf(bytes)) }, onClose: { _, _ in }, onError: { _ in })
+  let call = AudioStream(onFrame: { frame in socket.sendBytes(frame) })
+  stream = call
+  switch await call.start(cancellation: Task.signal) {          // the stream stops when the task leaves (the screen goes)
+  case .started: break
+  case .blocked: await Permissions.openSettings()
+  default: say("The microphone is not available")
+  }
+}
+...
+guard let call = stream else { return }
+if let heard = await call.interrupt() { tell(heard.item, heard.playedMs) }      // the person spoke over it: silent at once
+VoiceMeter(input: stream?.inputLevel ?? 0, output: stream?.outputLevel ?? 0)
+
+```
+
+The audio is PCM16, little-endian, mono, at `sampleRate` (24 kHz by default) both ways: a frame out is `frameMs` of the microphone
+(40 ms: 1920 bytes), as numbers 0 to 255, as `WebSocket.sendBytes` takes them; what comes in may be any length (a binary message as
+the server cut it; an odd last byte is dropped). `play` queues it behind what is queued, as part of an `item` (an answer: the app's
+name for it); a burst waits until `prebufferMs` of it is queued, or until nothing more comes for 100 ms, so the network's jitter does
+not stutter it.
+`interrupt()` drops everything queued and the speaker is silent at once (a barge-in), and says how much of the item playing was heard.
+`onPlaybackStarted` hears the first sample of each item as it plays, `onPlaybackIdle` when everything queued was played.
+`inputLevel` and `outputLevel` are the levels of what the microphone hears and what the speaker plays, 0 to 1 (dBFS over a -60
+floor, `AudioRecorder`'s scale), about 25 times a second.
+
+The microphone is the platform's voice path, with echo cancellation, noise suppression and gain control, so the speaker's own sound is
+not sent back: one audio stack holds both. `start` asks for the microphone's permission when the person can still be asked
+(`Permissions.request(.microphone)`). `onFrame` runs on the capture's own thread (Android, iOS) or the event loop (the web), as
+`WebSocket`'s closures do, and never while `isInputMuted` or `.interrupted`, so it hands the frame on and keeps no state of its own;
+the state, the route and the levels change on the main thread.
+
+The app's audio session (ADR 0017): a stream is a call, not media, so the media's mute (`AudioSession.isMuted`) does not silence it.
+While it runs it holds the sound: a video playing with its sound yields, and the person's music pauses. Another sound that takes it
+(a phone call, another app's call, a video the person plays) makes the stream `.interrupted`: the microphone's frames are held back and
+the speaker is silent, nothing queued is lost, and it runs again by itself once that sound is over. A short sound ducks it. The
+speaker is the loudspeaker (`route: .speaker`) or the earpiece (`.earpiece`, `setRoute` during the call), and a headset or a
+Bluetooth device wins over both; `activeRoute` says where it comes out now and follows each re-route.
+
+- **Web.** One `AudioContext`: `getUserMedia` with the browser's echo cancellation feeds an AudioWorklet that resamples to the stream's
+  rate; another plays from the jitter buffer. The build serves the worklets from the app's own origin (`bloom-audio-stream.js`). A page
+  cannot choose the speaker: `route` is the browser's.
+- **Android.** `AudioRecord` from `VOICE_COMMUNICATION` with the platform's echo canceller and noise suppressor, and `AudioTrack` for
+  voice, under the communication mode and the system's audio focus while it runs. The build declares `RECORD_AUDIO` and
+  `MODIFY_AUDIO_SETTINGS` in an app that uses this module.
+- **iOS.** `AVAudioEngine` with the input's voice processing, under the audio session's voice-chat mode.
+
+### `typealias AudioStreamHandle`
+
+The runtime's stream.
+
+### `enum AudioStreamState: String`
+
+Where a stream is.
+
+- `case idle`: Made, not started.
+- `case starting`: Opening the microphone and the speaker.
+- `case running`: The microphone's frames go out and the speaker plays.
+- `case interrupted`: Another sound has it for now (a phone call, another app's, a video the person plays): no frames go out and the speaker is silent, nothing queued is lost. It runs again by itself.
+- `case stopped`: Over: stopped by the program or its task, or the microphone went away. Said once, last.
+
+### `enum AudioStreamStart`
+
+How `start` ended.
+
+- `case started`: The stream runs.
+- `case denied`: The person said no, and can be asked again.
+- `case blocked`: The person said no for good: only the system's settings can allow it (`Permissions.openSettings()`).
+- `case unavailable`: There is no microphone or no live audio here, it is in use, or the stream was stopped (or had started) before.
+
+### `enum AudioStreamRoute: String`
+
+Where the speaker's sound comes out when no headset or Bluetooth device is connected.
+
+- `case speaker`: The loudspeaker, a speakerphone call's.
+- `case earpiece`: The earpiece, held to the ear (a phone's; a device without one plays on its speaker).
+
+### `enum AudioStreamOutput: String`
+
+Where the speaker's sound comes out now.
+
+- `case speaker`: The loudspeaker.
+- `case earpiece`: The earpiece.
+- `case headset`: A wired or USB headset or headphones.
+- `case bluetooth`: A Bluetooth headset, earbuds or a hearing aid.
+
+### `struct PlaybackPosition: Equatable`
+
+How much of an item was heard when the speaker was interrupted.
+
+- `let item: String`: The item that was playing.
+- `let playedMs: Int`: How many milliseconds of it were played.
+
+### `final class AudioStream`
+
+The microphone and the speaker as live PCM16 streams: `start` it, hand its frames on, `play` what arrives, `stop` it.
+
 ## LiveAudio
 
 Bloom (media): a live audio room, people talking and listening together in real time over WebRTC, on a LiveKit server (an SFU).

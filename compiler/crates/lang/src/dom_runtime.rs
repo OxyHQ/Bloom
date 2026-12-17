@@ -97,6 +97,16 @@ pub fn worker_script(module: &str, runtime: &str) -> String {
     )
 }
 
+/// The name a page loads `AudioStream`'s worklets under, from its own origin (`audio-stream.ts`' `AUDIO_STREAM_WORKLET`): never a `blob:`
+/// URL, which a page whose policy allows only its own scripts refuses. `bloom build web` writes the file when its bundle names it, and
+/// `bloom dev web` serves it.
+pub const AUDIO_STREAM_WORKLET: &str = "bloom-audio-stream.js";
+
+/// The worklets' source (`runtime/web/src/audio-stream-worklet.js`), written as [`AUDIO_STREAM_WORKLET`].
+pub fn audio_stream_worklet() -> &'static str {
+    SOURCES.iter().find(|(file, _)| *file == "audio-stream-worklet.js").map_or("", |(_, text)| *text)
+}
+
 /// The specifier of the video pool (`VideoPlayer`'s `videoAttach`, `videoPlay`, `videoPause`, `videoSeek`).
 pub const VIDEO: &str = "@oxy.so/bloom-language/video-view";
 
@@ -201,6 +211,26 @@ mod tests {
             missing.is_empty(),
             "the embedded runtime imports modules it does not embed:\n{}",
             missing.join("\n")
+        );
+    }
+
+    /// The worklets a page loads for `AudioStream` are the runtime's file, under the name the runtime asks for.
+    #[test]
+    fn the_audio_stream_worklets_are_served_under_the_name_the_runtime_loads() {
+        let worklet = super::audio_stream_worklet();
+        for processor in
+            ["registerProcessor('bloom-audio-capture'", "registerProcessor('bloom-audio-playback'"]
+        {
+            assert!(worklet.contains(processor), "{processor}");
+        }
+        let runtime = super::SOURCES
+            .iter()
+            .find(|(file, _)| *file == "audio-stream.ts")
+            .map(|(_, text)| *text)
+            .unwrap();
+        assert!(
+            runtime.contains(&format!("AUDIO_STREAM_WORKLET = '{}'", super::AUDIO_STREAM_WORKLET)),
+            "audio-stream.ts loads another name"
         );
     }
 

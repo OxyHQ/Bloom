@@ -793,6 +793,18 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/AudioExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/AudioExterns.kt"),
     ),
+    // AudioStream.bloom: the microphone (`AudioRecord`, voice communication) and the speaker (`AudioTrack`) as live PCM16 streams, their
+    // buffers in a file of their own with no Android (`PcmStream.kt`, which a JVM test reads). Its permission is `Permissions`'.
+    (
+        "AudioStream",
+        "so/oxy/bloom/std/PcmStream.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/PcmStream.kt"),
+    ),
+    (
+        "AudioStream",
+        "so/oxy/bloom/std/AudioStreamExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/AudioStreamExterns.kt"),
+    ),
     // LiveAudio.bloom's room: no LiveKit client is linked on Android yet, so a room says so and ends (`LiveAudioExterns.kt`). Its
     // microphone's permission is `Permissions`' (a module it depends on).
     (
@@ -2119,14 +2131,17 @@ dependencies {{
     if camera {
         base.push("android.permission.CAMERA");
     }
-    // An app that records the microphone, or speaks in a live audio room, declares it, and that a device without one still installs it.
+    // An app that records the microphone, streams it, or speaks in a live audio room, declares it, and that a device without one still
+    // installs it.
     let live_audio = compiles_std(program, "LiveAudio");
-    let microphone = compiles_std(program, "Audio") || live_audio;
+    let audio_stream = compiles_std(program, "AudioStream");
+    let microphone = compiles_std(program, "Audio") || live_audio || audio_stream;
     if microphone {
         base.push("android.permission.RECORD_AUDIO");
     }
-    // A live room routes its audio (speaker, earpiece, headset): WebRTC's audio device sets the audio mode.
-    if live_audio {
+    // A live room or an audio stream routes its audio (speaker, earpiece, headset) and sets the communication mode: WebRTC's audio
+    // device for a room, `AudioStreamExterns.kt` for a stream.
+    if live_audio || audio_stream {
         base.push("android.permission.MODIFY_AUDIO_SETTINGS");
     }
     // An app that reads the device's location declares both of its permissions: the precise one is asked with the

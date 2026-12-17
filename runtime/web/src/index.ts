@@ -98,6 +98,18 @@ export {
   type LiveAudioSession,
   setLiveKitLoader,
 } from './live-audio';
+// AudioStream.bloom's microphone and speaker as live PCM16 streams (`stdlib/Bloom/audio-stream.ts` hands its externs here).
+export {
+  AUDIO_STREAM_WORKLET,
+  type AudioStreamHandle,
+  audioStreamFlush,
+  audioStreamMuteInput,
+  audioStreamOpen,
+  audioStreamPlay,
+  audioStreamSetRoute,
+  audioStreamStart,
+  audioStreamStop,
+} from './audio-stream';
 export { timingOf, type AnimationValue } from './timing';
 export { m$when } from './variants';
 export { ButtonGroup, GroupedSectionIcon, IconCircle, ListItem } from './rows';
