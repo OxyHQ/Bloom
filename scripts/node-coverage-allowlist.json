@@ -947,19 +947,11 @@
     "missing": ["web", "android", "ios"],
     "owner": "Inbox's lead: the app ports it, or it leaves the spec"
   },
-  "TripCard": {
-    "missing": ["web", "android", "ios"],
-    "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
-  },
   "BookingCard": {
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
   },
   "BookingBar": {
-    "missing": ["web", "android", "ios"],
-    "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
-  },
-  "PriceBreakdown": {
     "missing": ["web", "android", "ios"],
     "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules"
   },

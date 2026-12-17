@@ -1,0 +1,167 @@
+// TripCard: a stay booked, upcoming or past. A Bloom Card (a 16 corner, no elevation, 12 in), its photo and 16 after it its text: a
+// subtle status Badge, the place (headline semibold, two lines), the host line (body 2, muted) and the dates (body 2 medium), then the
+// host's actions 8 apart, wrapping.
+//
+//     TripCard(title: "Cliffside cabin in Val Serena", subtitle: "Hosted by Marisol", dates: "Oct 12 – 17, 2026",
+//       image: stay.photo, status: .confirmed, onPress: { open(stay) },
+//       actions: { Button("Message host").style(.outline).size(.sm) })
+//
+//   photo        a 12 corner on the raised fill while it loads or when there is none; 176 by 132 beside the text, the card's width at
+//                3:2 over it
+//   orientation  `horizontal`, `vertical`, or `auto` (the default): beside the text from the `sm` window, over it below
+//   press        with `onPress` the whole card is one press, named from the place, the dates and the status; its actions stay their own
+//                Buttons (Bloom's nested press)
+
+/// How a trip card lays its photo and its text out.
+public enum TripCardOrientation: Equatable {
+  /// Beside the text from the `sm` window, over it below.
+  case auto
+  case horizontal
+  case vertical
+}
+
+/// Where a stay is: its badge's tint and words.
+public enum TripStatus: Equatable {
+  case confirmed
+  case pending
+  case cancelled
+  case completed
+}
+
+/// The photo's size beside the text.
+public let TRIP_PHOTO_WIDTH: Double = 176.0
+public let TRIP_PHOTO_HEIGHT: Double = 132.0
+
+/// A status's badge tint: confirmed success, pending warning, cancelled danger, completed neutral.
+public func tripStatusTone(_ status: TripStatus) -> Tone {
+  switch status {
+  case .confirmed:
+    return .success
+  case .pending:
+    return .warning
+  case .cancelled:
+    return .danger
+  case .completed:
+    return .neutral
+  }
+}
+
+/// A status's words ("Confirmed", "Pending", "Cancelled", "Completed"), in the app's language.
+public func tripStatusLabel(_ status: TripStatus) -> String {
+  switch status {
+  case .confirmed:
+    return String(localized: "booking.tripStatus.confirmed", defaultValue: "Confirmed")
+  case .pending:
+    return String(localized: "booking.tripStatus.pending", defaultValue: "Pending")
+  case .cancelled:
+    return String(localized: "booking.tripStatus.cancelled", defaultValue: "Cancelled")
+  case .completed:
+    return String(localized: "booking.tripStatus.completed", defaultValue: "Completed")
+  }
+}
+
+/// A pressable trip card's name: the place, the dates and the status, those it has.
+public func tripCardName(title: String, dates: String?, status: String?) -> String {
+  var parts = [title]
+  if let dates = dates, !dates.isEmpty { parts.append(dates) }
+  if let status = status, !status.isEmpty { parts.append(status) }
+  return parts.joined(separator: ", ")
+}
+
+public struct TripCard: View {
+  /// The place ("Cliffside cabin in Val Serena").
+  public let title: String
+  /// The host line ("Hosted by Marisol").
+  public var subtitle: String? = none
+  /// The dates, written by the app ("Oct 12 – 17, 2026").
+  public var dates: String? = none
+  /// The photo's address; none draws the raised fill.
+  public var image: String? = none
+  public var status: TripStatus? = none
+  /// The badge's words; none is the status's own.
+  public var statusLabel: String? = none
+  public var orientation: TripCardOrientation = .auto
+  /// The whole card as one press; its actions stay their own.
+  public var onPress: (() -> Void)? = none
+  /// The pressable card's name; none is the place, the dates and the status.
+  public var label: String? = none
+  /// Buttons under the text ("Message host", "Get directions").
+  public var actions: (() -> View)? = none
+
+  func photo(beside: Bool) -> View {
+    ZStack {
+      if let image = image { Image(image).contentFit(.cover).frame(width: .full, height: .full) }
+    }
+    .frame(width: beside ? TRIP_PHOTO_WIDTH : .full, height: beside ? TRIP_PHOTO_HEIGHT : .auto)
+    .aspectRatio(beside ? TRIP_PHOTO_WIDTH / TRIP_PHOTO_HEIGHT : 3.0 / 2.0)
+    .background(.raisedFill)
+    .corner(.md)
+    .clipped()
+    .shrink(.never)
+    .accessibilityHidden()
+  }
+
+  func text() -> View {
+    let shownStatus = statusLabel ?? status.map { tripStatusLabel($0) }
+    VStack(alignment: .leading, spacing: .md) {
+      VStack(alignment: .leading, spacing: .xs) {
+        if let status = status, let words = shownStatus {
+          Badge(words).style(.subtle).tint(tripStatusTone(status)).size(.md).padding(.bottom, .xs)
+        }
+        Text(title).font("headline").weight(.semibold).foreground(.foreground).lines(2)
+        if let subtitle = subtitle { Text(subtitle).font("body-2").foreground(.muted).lines(1) }
+        if let dates = dates {
+          Text(dates).font("body-2").weight(.medium).foreground(.foreground).lines(1)
+        }
+      }
+      .accessibilityHidden(onPress != none)
+      if let actions = actions { HStack(alignment: .center, spacing: .sm) { actions() }.wrap() }
+    }
+    .frame(width: .full)
+    .shrink(.normal)
+  }
+
+  func arranged() -> View {
+    switch orientation {
+    case .horizontal:
+      return HStack(alignment: .center, spacing: .lg) {
+        photo(beside: true)
+        text()
+      }
+    case .vertical:
+      return VStack(alignment: .leading, spacing: .lg) {
+        photo(beside: false)
+        text()
+      }
+    case .auto:
+      return VStack(alignment: .leading, spacing: .none) {
+        VStack(alignment: .leading, spacing: .lg) {
+          photo(beside: false)
+          text()
+        }
+        .when(.sm) { v in v.hidden() }
+        HStack(alignment: .center, spacing: .lg) {
+          photo(beside: true)
+          text()
+        }
+        .hidden()
+        .when(.sm) { v in v.hidden(false) }
+      }
+    }
+  }
+
+  public var body: some View {
+    let shownStatus = statusLabel ?? status.map { tripStatusLabel($0) }
+    if let press = onPress {
+      Card { arranged().padding(.all, .md) }
+      .radius(.lg)
+      .elevation(.none)
+      .frame(width: .full)
+      .role(.button)
+      .label(label ?? tripCardName(title: title, dates: dates, status: shownStatus))
+      .onPress { press() }
+    } else {
+      Card { arranged().padding(.all, .md) }.radius(.lg).elevation(.none).frame(width: .full)
+    }
+  }
+}

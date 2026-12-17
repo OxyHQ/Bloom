@@ -1,0 +1,53 @@
+import Bloom
+import Booking
+
+/// booking.mjs's page: a trip card laid out by the window (`auto`), one held vertical, a pressable one with an action, and a price
+/// breakdown with a discount, a pressable label and a total.
+public struct App: View {
+  @State var pressed: String = ""
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .lg) {
+        TripCard(
+          title: "Cliffside cabin in Val Serena",
+          subtitle: "Hosted by Marisol",
+          dates: "Oct 12 – 17, 2026",
+          status: .confirmed,
+        )
+        .testID("auto")
+        TripCard(
+          title: "Loft by the canal",
+          dates: "Nov 2 – 4, 2026",
+          status: .pending,
+          orientation: .vertical,
+        )
+        .testID("vertical")
+        TripCard(
+          title: "Harbour flat",
+          dates: "Dec 1 – 3, 2026",
+          onPress: { pressed = "card" },
+          actions: {
+            Button("Message host").style(.outline).size(.sm).onPress { pressed = "action" }
+          },
+        )
+        .testID("press")
+        Text(pressed).testID("pressed")
+        PriceBreakdown(
+          rows: [
+            PriceBreakdownRow(label: "$180 x 5 nights", amount: "$900"),
+            PriceBreakdownRow(label: "Weekly discount", amount: "$42", tone: .discount),
+            PriceBreakdownRow(
+              label: "Cleaning fee",
+              amount: "$60",
+              onPressLabel: { pressed = "fee" },
+            ),
+          ],
+          total: "$918",
+        )
+        .testID("breakdown")
+      }
+      .padding(.all, .lg)
+    }
+  }
+}
