@@ -1,17 +1,49 @@
-/// The round button at the start of a root screen's top toolbar that opens the menu (the sidebar's reveal drawer, `SidebarState.open`,
-/// which the shell's `.navOpen` binds), as Gemies' and Allo's root screens lead with it. From `md` (768) the sidebar is on screen beside the
-/// page (docked in `AiChatShell`, docked or its rail in `AppShell`), so there is no drawer to open and the button is not drawn: a `.when(.md)` variant, a media query on the
+/// Where a sidebar's drawer is: below the width from which the sidebar is on screen beside the page, so there is no drawer to open.
+public enum SidebarDrawerReach {
+  /// Below `md` (768): the reveal drawer (`AiChatShell`, and `AppShell(drawer: .reveal)`), whose sidebar is docked from 768.
+  case belowMd
+  /// Below `lg` (1024): `AppShell`'s overlay drawer (`drawer: .overlay`), whose sidebar is docked from `lg`.
+  case belowLg
+}
+
+/// The round button at the start of a root screen's top toolbar that opens the menu (the sidebar's drawer), as Gemies' and Allo's root screens lead
+/// with it: one view for every app. It opens `state`'s drawer (`SidebarState.open`, which the shell's `.navOpen` binds), or does `onPress` (a shell's own
+/// drawer: `AppShell(menuButton: true)` gives it to its root screens itself, `.rootToolbarLeading`). Where the sidebar is on screen beside the page
+/// (`drawer`: from `md`, or from `lg` under an overlay drawer) there is no drawer to open and the button is not drawn: a `.when` variant, a media query on the
 /// web and the window's width on Android, decided before the first frame. `label` names it for assistive technology, in the app's words.
 public struct SidebarMenuButton: View {
-  let state: SidebarState
+  /// The sidebar whose drawer it opens; `none` when `onPress` opens it.
+  var state: SidebarState? = none
   let label: String
+  /// What a press does instead of `state.show()`: a shell's own drawer (`AppShell`'s `drawerOpen`).
+  var onPress: (() -> Unit)? = none
+  /// Below which width the sidebar is a drawer, and the button is drawn.
+  var drawer: SidebarDrawerReach = .belowMd
+
+  func open() {
+    if let onPress {
+      onPress()
+    } else if let state {
+      state.show()
+    }
+  }
 
   var body: some View {
-    ButtonGroup {
-      Button(Icon(.menuLine))
-      .label(label)
-      .onPress { state.show() }
+    // Each width written out on its own group: a function that returns a view is a region on the DOM, and a variant chained after it would act on the region's wrapper.
+    if drawer == .belowLg {
+      ButtonGroup {
+        Button(Icon(.menuLine))
+        .label(label)
+        .onPress { open() }
+      }
+      .when(.lg) { v in v.hidden() }
+    } else {
+      ButtonGroup {
+        Button(Icon(.menuLine))
+        .label(label)
+        .onPress { open() }
+      }
+      .when(.md) { v in v.hidden() }
     }
-    .when(.md) { v in v.hidden() }
   }
 }

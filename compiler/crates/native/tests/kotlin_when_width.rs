@@ -71,6 +71,45 @@ fn the_app_shell_emits_for_android() {
     let shell = shell.unwrap_or_else(|| panic!("no AppShell among {} files", files.len()));
     assert!(shell.contains("Environment.windowWidthDp >= 1024"), "{shell}");
     assert!(shell.contains(".bloomHidden("), "{shell}");
+    // `menuButton`: the main screen's root toolbars lead with the sidebar's menu button (`LocalRootToolbarLeading`, `Chrome.kt`), which is hidden from the
+    // width the sidebar docks at (768 under the reveal drawer, `lg` under the overlay one): the window's width, read as it composes.
+    assert!(shell.contains("LocalRootToolbarLeading provides"), "{shell}");
+    assert!(shell.contains("SidebarMenuButton("), "{shell}");
+    let button = files.iter().find(|f| f.text.contains("fun SidebarMenuButton(")).map(|f| f.text.as_str());
+    let button = button.unwrap_or_else(|| panic!("no SidebarMenuButton among {} files", files.len()));
+    assert!(button.contains("Environment.windowWidthDp >= 768"), "{button}");
+    assert!(button.contains("Environment.windowWidthDp >= 1024"), "{button}");
+}
+
+/// `.rootToolbarLeading { view }` on any view: Compose's `LocalRootToolbarLeading` around it, the composable that draws the view; `none` is `null`.
+#[test]
+fn a_root_toolbar_leading_is_a_composition_local() {
+    let (text, problems) = emit(
+        "public struct Shell: View {\n  let menu: Bool\n  public var body: some View {\n    VStack {\n      Text(\"main\")\n      VStack { Text(\"player\") }.rootToolbarLeading(none)\n      VStack { Text(\"tab\") }.rootToolbarLeading { Text(\"own\") }\n    }\n    .rootToolbarLeading(menu ? { Text(\"menu\") } : none)\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(text.contains("LocalRootToolbarLeading provides (if (menu) ({"), "{text}");
+    assert!(text.contains("LocalRootToolbarLeading provides null"), "{text}");
+    // A trailing builder too.
+    assert_eq!(text.matches("LocalRootToolbarLeading provides").count(), 3, "{text}");
+    let chrome = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../runtime/android/so/oxy/bloom/ui/Chrome.kt"
+    ))
+    .unwrap();
+    assert!(chrome.contains(
+        "val LocalRootToolbarLeading = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }"
+    ));
+    // A root screen's toolbar (no Back, no sheet's close) draws it first, where Back is.
+    assert!(chrome.contains(
+        "val rootLeading = if (back == null && sheetClose == null) LocalRootToolbarLeading.current else null"
+    ));
+    let sheets = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../runtime/android/so/oxy/bloom/ui/Sheets.kt"
+    ))
+    .unwrap();
+    assert_eq!(sheets.matches("LocalRootToolbarLeading provides null").count(), 2);
 }
 
 #[test]

@@ -78,6 +78,14 @@ export const environmentValues = Object.freeze({
     name: 'bottomToolbarSlot',
     defaultValue: undefined,
   }) as EnvironmentKey<ToolbarSlot | null | undefined>,
+  /**
+   * `.rootToolbarLeading { view }`: what leads the top toolbar of every root screen inside (a shell's menu button, BloomUI's `AppShell(menuButton:)`), where a
+   * pushed screen has its Back. Each toolbar builds its own (`top-toolbar.ts`); a sheet and a dialog draw none, and `none` on a screen takes it away there.
+   */
+  rootToolbarLeading: Object.freeze({
+    name: 'rootToolbarLeading',
+    defaultValue: undefined,
+  }) as EnvironmentKey<(() => unknown) | null | undefined>,
   /** What closes the sheet a view is in: the sheet gives it to its content, and a top toolbar drawn there ends with its close (`sheet.ts`). */
   sheetDismiss: Object.freeze({
     name: 'sheetDismiss',

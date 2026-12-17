@@ -807,6 +807,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "overlay",
     // The environment (`$provide`, around the chain).
     "environment",
+    // What leads a root screen's top toolbar inside (`environmentValues.rootToolbarLeading`, `top-toolbar.ts`): the environment too.
+    "rootToolbarLeading",
     "buttonStyle",
     // A press held and let go, and a layer placed by a fraction of its stack (`gestures.ts`).
     "onPressingChanged",
@@ -883,7 +885,8 @@ struct LinkChain<'e> {
 
 /// The modifiers that set an environment value for what is inside the view (spec §7.4): the chain
 /// they are in is built under `$provide`. `.disabled()` is also the view's own.
-const ENVIRONMENT_SETTERS: &[&str] = &["environment", "disabled", "controlSize", "buttonStyle"];
+const ENVIRONMENT_SETTERS: &[&str] =
+    &["environment", "disabled", "controlSize", "buttonStyle", "rootToolbarLeading"];
 
 /// The kinds of the DOM's nodes that take `disabled` themselves and keep it from what they hold
 /// (`ENVIRONMENT_TAKERS.disabled` but a stack: render.tsx `handsDownDisabled`). A test reads the
@@ -3008,7 +3011,10 @@ impl Emitter<'_> {
                     return Some(receiver);
                 }
                 // A value for what is inside: its chain is built under `$provide`, which holds it.
-                if matches!(name.name.as_str(), "environment" | "controlSize" | "buttonStyle") {
+                if matches!(
+                    name.name.as_str(),
+                    "environment" | "controlSize" | "buttonStyle" | "rootToolbarLeading"
+                ) {
                     return Some(receiver);
                 }
                 let mut out = self.dom_apply_modifier(expr, call, name, object, receiver);
@@ -3325,6 +3331,16 @@ impl Emitter<'_> {
                     (self.expr(&key.value), self.dom_placed(&value.value))
                 }
                 "disabled" if !hands_down => continue,
+                // `.rootToolbarLeading { view }`: the builder each root screen's top toolbar inside builds its leading item with; `none` takes it away.
+                "rootToolbarLeading" => {
+                    let values = self.dom_import("environmentValues");
+                    let value = match (positional.first(), &call.trailing) {
+                        (Some(arg), _) => self.dom_placed(&arg.value),
+                        (None, Some(trailing)) => self.closure(trailing),
+                        (None, None) => Frag::of("undefined"),
+                    };
+                    (Frag::of(member_path(&values, name)), value)
+                }
                 _ => {
                     let values = self.dom_import("environmentValues");
                     let value = match positional.first() {
@@ -3837,7 +3853,7 @@ mod tests {
         ]
         .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {
-            if matches!(*name, "environment" | "buttonStyle") {
+            if matches!(*name, "environment" | "buttonStyle" | "rootToolbarLeading") {
                 continue;
             }
             let exported = [

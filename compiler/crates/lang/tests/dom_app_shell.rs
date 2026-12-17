@@ -26,10 +26,11 @@ fn package(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/Shell")).unwrap();
     std::fs::create_dir_all(root.join("Sources/Deck")).unwrap();
+    std::fs::create_dir_all(root.join("Sources/Sidebar")).unwrap();
     // The shell draws the Deck as its first panel's neighbour (`import Deck`): the two modules, as BloomUI declares them.
     std::fs::write(
         root.join("Package.bloom"),
-        "let package = Package(\n  name: \"Bench\",\n  platforms: [.web],\n  targets: [\n    .module(\"Shell\", dependencies: [\"Deck\"]),\n    .module(\"Deck\"),\n  ]\n)\n",
+        "let package = Package(\n  name: \"Bench\",\n  platforms: [.web],\n  targets: [\n    .module(\"Shell\", dependencies: [\"Deck\", \"Sidebar\"]),\n    .module(\"Deck\"),\n    .module(\"Sidebar\"),\n  ]\n)\n",
     )
     .unwrap();
     std::fs::write(root.join("Sources/Shell/AppShell.bloom"), SHELL).unwrap();
@@ -41,6 +42,14 @@ fn package(name: &str) -> PathBuf {
             && file.file_name() != Some("AppShell.bloom".as_ref())
         {
             std::fs::copy(&file, root.join("Sources/Shell").join(file.file_name().unwrap())).unwrap();
+        }
+    }
+    // Its menu button is the sidebar's (`SidebarMenuButton`, `import Sidebar`): that module, as BloomUI has it.
+    let sidebar = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../ui/Sources/Sidebar");
+    for entry in std::fs::read_dir(&sidebar).unwrap().flatten() {
+        let file = entry.path();
+        if file.extension().is_some_and(|e| e == "bloom") {
+            std::fs::copy(&file, root.join("Sources/Sidebar").join(file.file_name().unwrap())).unwrap();
         }
     }
     std::fs::write(root.join("Sources/Deck/Deck.bloom"), DECK).unwrap();
@@ -213,4 +222,52 @@ fn the_main_panels_foot_holds_the_declared_reply_on_the_web() {
     // The bare main panel's foot is the reply, in the panel's scope (the panel's bottom toolbar, never the page's).
     assert!(reply.code.contains("PanelReply("), "{}", reply.code);
     assert!(reply.code.contains("\"panel\""), "{}", reply.code);
+}
+
+/// `AppShell(menuButton: true)`: the shell gives its main screen's root toolbars the sidebar's menu button (`.rootToolbarLeading`, the environment the
+/// DOM's top toolbar reads), opening `drawerOpen`, drawn below `md` under the reveal drawer and below `lg` under the overlay one: two `.when` variants,
+/// media queries. Off, it gives none.
+#[test]
+fn the_shell_gives_its_root_screens_the_menu_button() {
+    let root = package("menu");
+    let path = root.join("Sources/Shell/AppShell.bloom");
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compiled(path, options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("environmentValues.rootToolbarLeading"), "{}", out.code);
+    assert!(out.code.contains("SidebarMenuButton"), "{}", out.code);
+    assert!(out.code.contains("\"belowLg\""), "{}", out.code);
+    // The menu button's own widths, in the sidebar's module.
+    let button = root.join("Sources/Sidebar/SidebarMenuButton.bloom");
+    let source = std::fs::read_to_string(&button).unwrap();
+    let out = std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || {
+            compile(
+                &source,
+                &button.to_string_lossy(),
+                &Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() },
+            )
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("\"md\", (v) => v.hidden())"), "{}", out.code);
+    assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
+}
+
+/// `.rootToolbarLeading { view }` written by an app around what its own `AiChatShell` holds (a trailing builder), and `none` on a screen inside: both
+/// are the environment the DOM's top toolbar reads, provided around the chain, never a modifier of the view.
+#[test]
+fn a_root_toolbar_leading_is_the_environment_on_the_dom() {
+    let root = package("leading");
+    let path = root.join("Sources/Shell/Leading.bloom");
+    let source = "public struct Leading: View {\n  var body: some View {\n    VStack {\n      Text(\"main\")\n      VStack { Text(\"player\") }.rootToolbarLeading(none)\n    }\n    .rootToolbarLeading { Text(\"menu\") }\n  }\n}\n";
+    std::fs::write(&path, source).unwrap();
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compile(source, &path.to_string_lossy(), &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("environmentValues.rootToolbarLeading").count(), 2, "{}", out.code);
+    assert!(!out.code.contains("m$rootToolbarLeading"), "{}", out.code);
 }

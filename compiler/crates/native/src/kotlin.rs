@@ -1069,6 +1069,7 @@ fn group_applies(name: &str) -> bool {
             | "fullScreenCover"
             | "environment"
             | "controlSize"
+            | "rootToolbarLeading"
             | "haptics"
             | "colorPreset"
             | "seed"
@@ -8337,6 +8338,16 @@ impl<'a> Emitter<'a> {
                 "haptics" if let [a] = call.args.as_slice() => {
                     haptics = Some(self.expr(&a.value));
                 }
+                // `.rootToolbarLeading { view }`: what leads the top toolbar of every root screen within (a shell's menu button), Compose's
+                // `LocalRootToolbarLeading` (`Chrome.kt`); `none` takes it away within.
+                "rootToolbarLeading" => {
+                    let value = match (call.args.first(), &call.trailing) {
+                        (Some(a), _) => self.root_leading_value(&a.value),
+                        (None, Some(trailing)) => self.view_closure(trailing, 1),
+                        (None, None) => "null".to_string(),
+                    };
+                    env_provides.push(format!("LocalRootToolbarLeading provides {value}"));
+                }
                 // A container sets the size of its controls, including controls a child view builds.
                 // A leaf's own size still belongs to that control.
                 "controlSize"
@@ -13961,6 +13972,23 @@ impl<'a> Emitter<'a> {
     }
 
     /// A closure that draws a view: `{ post -> PostRow(…) }`.
+    /// The builder `.rootToolbarLeading(…)` provides: a closure is the composable that draws its view, `none` is `null`, a condition each of its
+    /// branches (`menu ? { … } : none`), and anything else the builder it holds.
+    fn root_leading_value(&mut self, e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::None => "null".to_string(),
+            ExprKind::Paren(inner) => self.root_leading_value(inner),
+            ExprKind::Closure(c) => self.view_closure(c, 1),
+            // Each branch in parentheses: `if (c) { … }` would read a lambda as the branch's block, not as the value it is.
+            ExprKind::Ternary(c, a, b) => {
+                let c = self.expr(c);
+                let (a, b) = (self.root_leading_value(a), self.root_leading_value(b));
+                format!("(if ({c}) ({a}) else ({b}))")
+            }
+            _ => self.expr(e),
+        }
+    }
+
     fn view_closure(&mut self, c: &Closure, indent: usize) -> String {
         let p = pad(indent);
         let params: Vec<String> = c.params.iter().map(|q| kw(&q.name.name)).collect();
