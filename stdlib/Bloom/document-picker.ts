@@ -95,3 +95,10 @@ export async function documentSave(
     'Bloom: no file saver in this build (the web downloads, Android asks where to save)',
   );
 }
+
+/** `printDocument(html:title:)` where Bloom has no printing (React Native without the native layer): the web's and Android's are the build's. */
+export async function documentPrint(_html: string, _title: string): Promise<void> {
+  throw new Error(
+    'Bloom: no printing in this build (the web prints from a sandboxed frame, Android through PrintManager)',
+  );
+}
