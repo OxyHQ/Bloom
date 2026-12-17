@@ -16,6 +16,13 @@ private final class AnsweringTransport: HTTPTransport, @unchecked Sendable {
   }
 }
 
+/// A transport no server answers: every request fails as a refused connection does.
+private struct RefusingTransport: HTTPTransport {
+  func send(_ request: HTTPRequest, cancellation: TaskSignal?) async throws -> HTTPReply {
+    throw URLError(.cannotConnectToHost)
+  }
+}
+
 private func temporaryFile(_ text: String) throws -> Foundation.URL {
   let file = FileManager.default.temporaryDirectory.appendingPathComponent("bloom-std-\(UUID().uuidString.lowercased()).txt")
   try Data(text.utf8).write(to: file)
@@ -84,6 +91,26 @@ private final class FakeSocketIOServer {
     chunks = []
     let failed = try await failing.stream(request, cancellation: nil, onChunk: { chunks.append($0) }, isolation: nil)
     #expect(chunks.isEmpty && failed.text == "boom" && failed.status == 500)
+  }
+
+  @Test func defaultStreamBytesHandsTheHeadThenTheBodyWhateverItsStatus() async throws {
+    let request = HTTPClient(baseURL: BloomURL.parse("https://x.test")!).request(.post, "v1/chat", json: ["a": 1])
+    for (status, text) in [(200, "é!"), (502, "bad")] {
+      let answering = AnsweringTransport { _ in HTTPReply(status: status, text: text, headers: ["x-a": "1"]) }
+      var seen: [String] = []
+      let reply = try await answering.streamBytes(
+        request, cancellation: nil, onHead: { code, headers in seen.append("head \(code) \(headers["x-a"] ?? "")") },
+        onChunk: { seen.append("chunk \($0)") }, isolation: nil)
+      #expect(seen == ["head \(status) 1", "chunk \(Array(text.utf8).map { Int($0) })"])
+      #expect(reply.status == status && reply.text == "")
+    }
+  }
+
+  @Test func defaultReachableIsAnyAnswer() async throws {
+    let answering = AnsweringTransport { _ in HTTPReply(status: 404, text: "", headers: [:]) }
+    #expect(try await answering.reachable("https://x.test/models", cancellation: nil, timeoutSeconds: 1))
+    #expect(answering.sent.withLock { $0 }.map(\.headers) == [[:]])
+    #expect(try await !RefusingTransport().reachable("https://x.test/models", cancellation: nil, timeoutSeconds: 1))
   }
 
   @Test func sendCarriesPlainText() {
@@ -269,6 +296,99 @@ private final class FakeSocketIOServer {
     #expect(engineIOFrames("2\u{1E}42[\"a\",1]") == ["2", "42[\"a\",1]"] && engineIOFrames("") == [])
     let room = SocketIORoom(key: "post:1", join: "joinPost", leave: "leavePost", payload: "1")
     #expect(room.namespace == "/" && room.leave == "leavePost")
+  }
+
+  @Test func socketIOBinaryFrames() {
+    let chunk = JSONValue.object(["runId": "r", "data": socketIOPlaceholder(0)])
+    #expect(
+      encodeSocketIOEvent("user-runtime:chunk", chunk, attachments: 1)
+        == #"451-["user-runtime:chunk",{"runId":"r","data":{"_placeholder":true,"num":0}}]"#)
+    #expect(encodeSocketIOEvent("parts", .null, ack: 4, namespace: "/files", attachments: 2) == #"452-/files,4["parts",null]"#)
+    let event = decodeSocketIOFrame(#"452-/files,7["parts",{"a":{"_placeholder":true,"num":0}}]"#)
+    #expect(event.attachments == 2 && event.namespace == "/files")
+    #expect(event.packet == .event(name: "parts", data: ["a": socketIOPlaceholder(0)], ack: 7))
+    let ack = decodeSocketIOFrame(#"461-3[{"_placeholder":true,"num":0}]"#)
+    #expect(ack == SocketIOFrame(namespace: "/", packet: .ack(id: 3, data: socketIOPlaceholder(0)), attachments: 1))
+    #expect(decodeSocketIOFrame(#"42["x"]"#).attachments == 0)
+    #expect(decodeSocketIOFrame(#"45x["x"]"#).packet == .other)
+    // Engine.IO's text form of a binary frame: `b` and the bytes' base64, padded; read back to the same bytes.
+    #expect(engineIOBinaryFrame([]) == "b")
+    #expect(engineIOBinaryFrame([100, 97, 116, 97, 58, 32, 195]) == "bZGF0YTogww==")
+    #expect(engineIOBinaryFrame([0, 255, 128]) == "bAP+A")
+    #expect(engineIOBinaryFrame([1, 2]) == "bAQI=")
+    #expect(engineIOFrameBytes("bZGF0YTogww==") == [100, 97, 116, 97, 58, 32, 195])
+    #expect(engineIOFrameBytes("bAP+A") == [0, 255, 128])
+    #expect(engineIOFrameBytes("bAQI") == [1, 2])
+    #expect(engineIOFrameBytes(#"42["x"]"#) == nil)
+    #expect(engineIOFrameBytes("b*") == nil)
+  }
+
+  @MainActor @Test func socketIOClientSendsAndHearsAttachments() async throws {
+    let server = FakeSocketIOServer()
+    let client = SocketIOClient("https://api.test")
+    client.backgroundPause = nil
+    client.transport = SocketIOTransport(open: { _, onMessage, _ in
+      server.deliver = onMessage
+      return SocketIOLink(send: { frame in server.sent.append(frame); return true }, close: {})
+    })
+    func deliver(_ text: String) { server.deliver?(text) }
+    var heard: [String] = []
+    var bytes: [[Int]] = []
+    let stopBinary = client.onBinary("user-runtime:request") { data, attachments in
+      heard.append("binary \(data["runId"].string ?? "")")
+      bytes = attachments
+    }
+    let stopPlain = client.on("user-runtime:request") { data in heard.append("plain \(JSON.stringify(data["body"] == .absent ? .null : data["body"]))") }
+    // Before the namespace is connected, the whole emit waits: its frame and its attachments go together on the connection.
+    client.emit("user-runtime:chunk", .object(["runId": "r1", "data": socketIOPlaceholder(0)]), attachments: [[104, 105]])
+    guard NetworkStatus.isOnline else {  // a machine with no network never opens the link
+      stopBinary()
+      stopPlain()
+      return client.close()
+    }
+    deliver(#"0{"sid":"s","pingInterval":25000,"pingTimeout":20000}"#)
+    #expect(server.sent == ["40"])
+    deliver(#"40{"sid":"a"}"#)
+    #expect(Array(server.sent.dropFirst()) == [#"451-["user-runtime:chunk",{"runId":"r1","data":{"_placeholder":true,"num":0}}]"#, "baGk="])
+    let before = server.sent.count
+    client.emit("pair", .object(["a": socketIOPlaceholder(0), "b": socketIOPlaceholder(1)]), attachments: [[1], [2, 3]])
+    #expect(
+      Array(server.sent.dropFirst(before))
+        == [#"452-["pair",{"a":{"_placeholder":true,"num":0},"b":{"_placeholder":true,"num":1}}]"#, "bAQ==", "bAgM="])
+
+    // Nothing is heard until every attachment has arrived.
+    deliver(#"452-["user-runtime:request",{"runId":"r2","body":{"_placeholder":true,"num":0}}]"#)
+    #expect(heard.isEmpty)
+    deliver("bAQI=")
+    #expect(heard.isEmpty)
+    deliver("bAw==")
+    #expect(heard == ["binary r2"] && bytes == [[1, 2], [3]])
+    // A plain event reaches both, onBinary with no attachments; a binary frame nothing waits for is dropped.
+    deliver(#"42["user-runtime:request",{"runId":"r3"}]"#)
+    #expect(heard == ["binary r2", "binary r3", "plain null"] && bytes.isEmpty)
+    deliver("bAQ==")
+    #expect(heard.count == 3)
+
+    // A binary ack's attachments reach `binaryAck`; a plain `ack` never hears an answer that carried some.
+    var answered: [String] = []
+    var answeredBytes: [[Int]] = []
+    client.emit("upload", .null, binaryAck: { data, attachments in
+      answered.append(JSON.stringify(data))
+      answeredBytes = attachments
+    })
+    let id = server.sent.last.flatMap { frame in Int(frame.dropFirst(2).prefix { $0.isNumber }) } ?? 0
+    deliver("461-\(id)[{\"_placeholder\":true,\"num\":0}]")
+    deliver("bBw==")
+    #expect(answered == [#"{"_placeholder":true,"num":0}"#] && answeredBytes == [[7]])
+    var plain: [JSONValue] = []
+    client.emit("ask", .null, ack: { plain.append($0) })
+    let plainId = server.sent.last.flatMap { frame in Int(frame.dropFirst(2).prefix { $0.isNumber }) } ?? 0
+    deliver("461-\(plainId)[{\"_placeholder\":true,\"num\":0}]")
+    deliver("bBw==")
+    #expect(plain.isEmpty)
+    stopBinary()
+    stopPlain()
+    client.close()
   }
 
   @Test func backoffDoublesToItsCeiling() {

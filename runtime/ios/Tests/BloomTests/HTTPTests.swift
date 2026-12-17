@@ -88,10 +88,47 @@ private final class FakeTransport: HTTPTransport, @unchecked Sendable {
       #expect(error.code == .timedOut)
     }
   }
+
+  /// HTTP.bloom's `streamBytes` and `reachable` over URLSession (#2176 on the web and Android): every status's body streams as bytes
+  /// after its head, a text body keeps the client's own `content-type`, and any answer (a redirect unfollowed) is a server there.
+  @Test func streamBytesAndReachableOverURLSession() async throws {
+    guard let server = LocalServer.start() else {
+      Issue.record("python3 http server did not start")
+      return
+    }
+    defer { server.stop() }
+    let base = "http://127.0.0.1:\(server.port)"
+    let api = HTTPClient(baseURL: BloomURL.parse(base)!).adding(header: "content-type", value: "application/x-ndjson")
+    var heads: [Int] = []
+    var bytes: [Int] = []
+    let teapot = try await api.streamBytes(.get, "status/418", onHead: { status, headers in
+      heads.append(status)
+      #expect(headers["x-bloom"] == "yes")
+    }) { chunk in bytes += chunk }
+    #expect(heads == [418] && teapot.status == 418 && teapot.text == "")
+    #expect(String(decoding: bytes.map { UInt8($0) }, as: UTF8.self) == #"{"error":"teapot"}"#)
+    bytes = []
+    _ = try await api.streamBytes(.get, "bytes") { chunk in bytes += chunk }
+    #expect(bytes == [0, 255, 128, 10])
+    bytes = []
+    _ = try await api.streamBytes(.post, "echo", text: "{}\n") { chunk in bytes += chunk }
+    let echo = try JSON.decode(Echo.self, from: String(decoding: bytes.map { UInt8($0) }, as: UTF8.self))
+    #expect(echo.body == "{}\n" && echo.contentType == "application/x-ndjson" && echo.method == "POST")
+
+    #expect(try await HTTPClient.reachable(BloomURL.parse("\(base)/status/404")!))
+    // A redirect is an answer: its target (a port where nothing listens) is never asked.
+    #expect(try await HTTPClient.reachable(BloomURL.parse("\(base)/redirect")!))
+    #expect(try await !HTTPClient.reachable(BloomURL.parse("http://127.0.0.1:9/")!, timeout: 3))
+    let signal = TaskSignal()
+    signal.cancel()
+    await #expect(throws: CancellationError.self) {
+      try await HTTPClient.reachable(BloomURL.parse(base)!, cancellation: signal)
+    }
+  }
 }
 
 /// `python3`'s http.server answering `/echo…` with the request, `/status/<n>` with that
-/// status and `/slow` after two seconds.
+/// status, `/slow` after two seconds, `/bytes` with four bytes that are no text and `/redirect` with a 302 to a closed port.
 private struct LocalServer {
   let process: Process
   let port: Int
@@ -107,6 +144,11 @@ class H(http.server.BaseHTTPRequestHandler):
             code = int(self.path.split('/')[2]); data = b'{"error":"teapot"}'
         elif self.path == '/slow':
             time.sleep(2); code = 200; data = b'{}'
+        elif self.path == '/bytes':
+            code = 200; data = bytes([0, 255, 128, 10])
+        elif self.path == '/redirect':
+            self.send_response(302); self.send_header('Location', 'http://127.0.0.1:9/'); self.send_header('Content-Length', '0')
+            self.end_headers(); return
         else:
             code = 200
             data = json.dumps({'method': self.command, 'path': self.path, 'body': body,
