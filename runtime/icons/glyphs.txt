@@ -44,6 +44,7 @@ bankCard             material:credit_card
 barChart             material:bar_chart
 barChartBox          material:analytics
 barChartHorizontal   material:align_horizontal_left
+bed                  material:bed
 bell                 material:notifications
 bluetooth            material:bluetooth
 bold                 material:format_bold
@@ -95,6 +96,7 @@ community            material:location_city
 compass3             material:explore
 computer             material:desktop_windows
 contacts             material:contacts
+contract             material:contract
 cookie               material:cookie
 cornerDownRight      material:subdirectory_arrow_right
 cpu                  material:memory
@@ -182,10 +184,12 @@ hashtag              material:tag
 headphone            material:headphones
 heart                oxy-meta:heartpano
 heart3               oxy-meta:heart
+heartPulse           material:ecg_heart
 history              material:history
 home                 oxy-meta:homeprism
 home4                oxy-meta:homeprism
 home5                oxy-meta:homeprism
+homeHeart            material:family_home
 homiio               oxy:homiio
 idCard               material:id_card
 image                material:image
