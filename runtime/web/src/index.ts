@@ -110,6 +110,8 @@ export {
   mapSurface,
   setMapLoader,
 } from './map';
+// BottomAccessory.bloom: a view the app's bottom toolbar keeps above its island on every screen (`stdlib/Bloom/bottom-accessory.ts`).
+export { bottomAccessoryHide, bottomAccessoryShow } from './bottom-accessory';
 // AudioStream.bloom's microphone and speaker as live PCM16 streams (`stdlib/Bloom/audio-stream.ts` hands its externs here).
 export {
   AUDIO_STREAM_WORKLET,

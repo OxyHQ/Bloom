@@ -335,7 +335,10 @@ tabs first.
 - The keyboard's inset lifts a focused field mode (search, reply) 12 above the keyboard; the island keeps its height.
 - A full-screen presentation (`.fullScreenCover`, `Gallery`, a `BottomSheet` sized `.fullScreen` such as the stories viewer, a video in
   full screen) hides the toolbar while it is up, through the same motion as `.hidden`, and gives it back as it closes.
-- The accessory (`.accessory`, a mini player) docks above the island in every mode but `.hidden`, and moves with it.
+- The accessory (`.accessory`, a mini player) docks above the island in every mode but `.hidden`, and moves with it. A view the app
+  shows from anywhere (`BottomAccessory.show(id) { view }`: CallUI's minimised call) is drawn there by whatever bar the app has, the
+  stack's tabs or its own `BottomBar`, in place of the bar's own accessory while it is up (the one shown last in front), and its room is
+  the page's too (DOM `bottom-accessory.ts`, Android `ShellAccessories`, SwiftUI `BloomShellAccessories`).
 - The toolbar's own controls say Bloom's words, never an English literal: Close (×), Send, Expand, and its search's name when the app gives
   none, are `bloom.close`, `bloom.send`, `bloom.expand` and `bloom.search` of the catalogs every build registers in the languages the app
   ships (`runtime/assets/strings.json`, `String.common`), read in the reader's language and again when it changes, English where no catalog

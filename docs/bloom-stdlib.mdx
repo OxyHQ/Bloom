@@ -3580,6 +3580,38 @@ A recording, as a file the app owns.
 
 The microphone: `start` it, `stop` it for the clip.
 
+## BottomAccessory
+
+Bloom (navigation): `BottomAccessory`, a view the app's bottom toolbar keeps above its island wherever the person goes (a call
+minimised, a song playing), written from anywhere: the shell's own `.accessory`, with no view of the app's to place it in.
+
+```swift
+// a call's screen leaves with the call going on: the pill rides above the tabs on every screen
+BottomAccessory.show("call") { CallDockPill() }
+// back on the call's screen, or the call is over
+BottomAccessory.hide("call")
+
+```
+
+The view sits on its own capsule of the toolbar's glass, above the island, the bar's width, as `BottomBar(…).accessory { … }`
+draws it, in every mode but `.hidden` (a full-screen route or presentation hides it with the toolbar), and moves with it. It is
+drawn by the toolbar the app has, whoever drew it: `NavigationStack`'s tabs, or a `BottomBar` the app draws itself. One shows at a
+time: the one shown last, in place of the bar's own `.accessory` while it is up; hiding it gives the one before it back. Showing
+again under the same `id` replaces its view in its place. The view reads what it shows as any view does, so it follows its state
+(a call's timer) without being shown again. `content` builds the view for each bar that draws it, inside the bar, so the view lives
+and ends with it.
+
+- **Web.** The DOM's `BottomBar` (`bottom-bar.ts`), the stack's and the app's own, draws it in its `.bl-bottom-accessory`.
+- **Android.** `FloatingBottomBar` (`Navigation.kt`), the stack's toolbar and the app's `BottomBar`, draws it in its accessory slot.
+- **iOS.** The bottom bar's accessory capsule (`BottomBarMetrics`) draws it.
+
+### `enum BottomAccessory`
+
+The view the app's bottom toolbar keeps above its island, on every screen.
+
+- `static func show(_ id: String, _ content: () -> View)`: Shows the view `content` builds above the bottom toolbar's island under `id`, in front of any shown before it (shown again under the same `id`, its view is replaced in its place).
+- `static func hide(_ id: String)`: Takes the view shown under `id` away; the one shown before it, or the bar's own `.accessory`, comes back. Nothing shown under `id` changes nothing.
+
 ## AudioStream
 
 Bloom (media): `AudioStream`, the microphone and the speaker as live streams of PCM16 frames, for a voice call over the app's own

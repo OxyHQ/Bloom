@@ -567,7 +567,8 @@ extension BloomTabItem {
 /// A bar placed by a screen, using the same descriptors, selection and scrub as its tab navigator, drawn as the stack's toolbar is (the
 /// island on the one glass, BottomToolbarModes.swift) in `.tabs`. Its companion slot holds `.onSearch(action, label)` (search, the one
 /// Button, round, on the toolbar's glass in the neutral tone, as tall as the island and folding with it) or else `.action(view)` (a FAB);
-/// `.accessory(view)` is a view on its own glass capsule docked above the island (a mini player), as the DOM and Android draw them.
+/// `.accessory(view)` is a view on its own glass capsule docked above the island (a mini player), as the DOM and Android draw them; the
+/// view the app shows from anywhere (`BottomAccessory`, a call minimised) takes its place while it is up.
 public struct BottomBar: View {
   let tabs: [Bloom.Tab<String>]
   private var binding: Binding<String>?
@@ -612,13 +613,9 @@ public struct BottomBar: View {
                             set: { index in if tabs.indices.contains(index) { binding?.wrappedValue = tabs[index].route } })
     let items = tabs.map { BloomTabItem($0) }
     SwiftUI.VStack(spacing: BottomBarMetrics.accessoryGap) {
-      if let aboveView {
-        SwiftUI.HStack(spacing: 0) { aboveView }
-          .padding(.horizontal, 8)
-          .padding(.vertical, 4)
-          .frame(maxWidth: BottomBarMetrics.accessoryMaxWidth, minHeight: BottomBarMetrics.accessoryHeight)
-          .bloomGlass()
-          .padding(.horizontal, CGFloat(BloomTabBarMetrics.margin))
+      // The view the app shows from anywhere (`BottomAccessory`) in place of the bar's own while it is up.
+      if let above = BloomShellAccessories.shared.front ?? aboveView {
+        BottomAccessoryCapsule(view: above)
       }
       GeometryReader { proxy in
         let scene = scene(width: Double(proxy.size.width))

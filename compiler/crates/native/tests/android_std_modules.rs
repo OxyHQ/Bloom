@@ -82,6 +82,7 @@ const IMAGES: &str = "public struct App: View {\n  @State private var side = 0\n
 const LOCATION: &str = "public struct App: View {\n  @State private var here = \"\"\n  public var body: some View {\n    Text(here).task {\n      do {\n        let fix = try await Geolocation.current(highAccuracy: true, timeout: 10)\n        here = \"\\(fix.latitude),\\(fix.longitude) ±\\(fix.accuracy)\"\n      } catch let failure as GeolocationError {\n        here = failure == .denied ? \"denied\" : \"none\"\n      } catch {\n        here = \"none\"\n      }\n    }\n  }\n}\n";
 const AUDIO_STREAM: &str = "public struct App: View {\n  @State private var level = 0.0\n  public var body: some View {\n    Text(\"\\(level)\").task {\n      let stream = AudioStream(onFrame: { frame in let _ = frame.count }, onStopped: { reason in level = reason == .routeLost ? 1.0 : 0.0 })\n      let started = await stream.start(cancellation: Task.signal)\n      if started == .blocked { await Permissions.openSettings() }\n      stream.play([0, 0, 1, 0], item: \"a\")\n      let heard = await stream.interrupt()\n      level = stream.inputLevel\n      stream.setInputMuted(true)\n      stream.setRoute(.earpiece)\n      stream.setOutputMuted(stream.stopReason == none)\n      let out = stream.activeRoute == .bluetooth\n      stream.stop()\n    }\n  }\n}\n";
 const LIVE_AUDIO: &str = "public struct App: View {\n  @State private var speaking: [String] = []\n  public var body: some View {\n    Text(\"\\(speaking.count)\").task {\n      let room = LiveAudioRoom.join(\"wss://lk.example.com\", token: \"t\", cancellation: Task.signal, onState: { state in if state == .disconnected { speaking = [] } }, onSpeakers: { ids in speaking = ids })\n      let mic = await room.setMicrophone(true)\n      if mic == .blocked { await Permissions.openSettings() }\n      room.leave()\n    }\n  }\n}\n";
+const BOTTOM_ACCESSORY: &str = "public struct App: View {\n  @State private var on = false\n  public var body: some View {\n    Text(\"x\").onPress {\n      if on { BottomAccessory.hide(\"call\") } else { BottomAccessory.show(\"call\") { Text(\"On a call\").padding(.sm) } }\n      on = !on\n    }\n  }\n}\n";
 const PLAIN: &str = "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n";
 
 #[test]
@@ -769,4 +770,21 @@ fn an_app_that_draws_a_map_links_maplibre_and_its_externs_only_then() {
     let other = project("no-map", PLAIN, &[]);
     assert!(!other.gradle.contains("maplibre"), "{}", other.gradle);
     assert!(!other.files.iter().any(|f| f.ends_with("std/MapExterns.kt")), "{:?}", other.files);
+}
+
+#[test]
+fn a_view_shown_above_the_bottom_toolbar_from_anywhere_reaches_the_toolbars_channel() {
+    let p = project("bottom-accessory", BOTTOM_ACCESSORY, &["BottomAccessory"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/BottomAccessoryExterns.kt")), "{:?}", p.files);
+    // The view is handed over as a composable, drawn by the toolbar (`ShellAccessories`), not where it was written.
+    assert!(p.std.contains("bottomAccessoryShow("), "{}", p.std);
+    // The builder is a composable the toolbar draws, never a view built where `show` is called.
+    assert!(
+        p.std.contains("fun BottomAccessory__show(id: String, content: @Composable () -> Unit)"),
+        "{}",
+        p.std
+    );
+    assert!(p.std.contains("bottomAccessoryHide("), "{}", p.std);
+    let plain = project("no-bottom-accessory", PLAIN, &[]);
+    assert!(!plain.files.iter().any(|f| f.contains("BottomAccessory")), "{:?}", plain.files);
 }
