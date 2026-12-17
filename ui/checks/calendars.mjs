@@ -1,6 +1,6 @@
 // node calendars.mjs <dist> : BloomUI's CalendarView in the browser, at 1280 (xl) and 320 (dense). Its header titles the month and the
 // switcher pages it; the grid is seven weekday columns over six weeks of day cards, each 128 tall at least at xl (76 in the compact grid)
-// and 8 apart, flush (no gap) below sm; a day with five events draws four chips under "+2 more"; a chip is a press; no card draws a shadow.
+// and 8 apart, flush (no gap) below sm; a day with five events draws the last four chips under "+1 more"; a chip is a press; no card draws a shadow.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -84,7 +84,7 @@ const measure = (rootId) => {
     root: box(root),
     weekdays: byText('Sun').map(box),
     days,
-    more: byText('+2 more').map(box),
+    more: byText('+1 more').map(box),
     chipTitles: ['One', 'Two', 'Three', 'Four', 'Five'].map((t) => byText(t).length),
     august: byText('August 2026').length,
     september: byText('September 2026').length,
@@ -132,7 +132,7 @@ for (const [w, h] of [
     '',
   );
   check(
-    `${tag}: five events draw four chips under "+2 more"`,
+    `${tag}: five events draw the last four chips under "+1 more"`,
     m.more.length === 1 &&
       m.chipTitles.filter((n) => n === 1).length === 4 &&
       m.chipTitles[0] === 0,
