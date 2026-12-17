@@ -297,6 +297,72 @@ fn the_account_scope_of_the_standard_library_runs_in_bloom_test() {
     fs::remove_dir_all(&root).unwrap();
 }
 
+/// The standard library's `HapticsPreference` runs in `bloom test`: true until the person chooses, the choice kept in its store and
+/// read again by the next launch's preference, applied to `Haptics.isEnabled` at once, `reset()` forgetting it; and
+/// `Haptics.setEnabled`, the moment's switch, keeps nothing; and a test, as the web, has no haptics (`Haptics.isAvailable`).
+#[test]
+fn the_haptics_preference_of_the_standard_library_runs_in_bloom_test() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-haptics-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let files: &[(&str, &str)] = &[
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Prefs\",\n  platforms: [.web],\n  targets: [\n    .module(\"Prefs\"),\n    .tests(\"PrefsTests\", dependencies: [\"Prefs\"]),\n  ]\n)\n",
+        ),
+        (
+            "Sources/Prefs/Prefs.bloom",
+            "public func preferenceStore() -> KeyValueStore { KeyValueStore(name: \"prefs.haptics\") }\n",
+        ),
+        (
+            "Tests/PrefsTests/PrefsTests.bloom",
+            r#"import Prefs
+
+test("presses vibrate until the person chooses") {
+  preferenceStore().clear()
+  #expect(HapticsPreference(store: preferenceStore()).enabled)
+}
+
+test("the choice is kept, applied at once and read again by the next launch") {
+  preferenceStore().clear()
+  let preference = HapticsPreference(store: preferenceStore())
+  preference.setEnabled(false)
+  #expect(!preference.enabled)
+  #expect(!Haptics.isEnabled)
+  #expect(!HapticsPreference(store: preferenceStore()).enabled)
+  preference.reset()
+  #expect(preference.enabled)
+  #expect(Haptics.isEnabled)
+  #expect(HapticsPreference(store: preferenceStore()).enabled)
+}
+
+test("a test, as the web, has no haptics to offer") {
+  #expect(!Haptics.isAvailable)
+}
+
+test("the moment's switch keeps nothing") {
+  Haptics.setEnabled(false)
+  #expect(!Haptics.isEnabled)
+  #expect(HapticsPreference.shared.enabled)
+  Haptics.setEnabled(true)
+}
+"#,
+        ),
+    ];
+    for (file, text) in files {
+        let to = root.join(file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::write(&to, text).unwrap();
+    }
+    let tested = bloom(&root, &["test"]);
+    let report = log(&tested);
+    assert!(tested.status.success() && report.contains("4 pass") && report.contains(" 0 fail"), "{report}");
+    fs::remove_dir_all(&root).unwrap();
+}
+
 /// No test loads an installed React or React Native: a module whose TypeScript imports a package from `node_modules` that imports
 /// them (a theme that names React Native's `Platform`) gets the page's stand-in, past the build's own aliases. Here the installed
 /// packages throw as they load, so a run that reached one fails before its first test (Mention's did, through `@oxy.so/bloom/theme`).

@@ -48,3 +48,6 @@ internal fun hapticPlay(effect: String) {
     // A haptic is never worth an error.
   }
 }
+
+/** Android vibrates for the program (`Haptics.isAvailable`). */
+internal fun hapticsHardware(): Boolean = true

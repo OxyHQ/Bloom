@@ -13,3 +13,8 @@ export function hapticPlay(effect: string): void {
     // A page not yet touched by the person may refuse: a haptic is never worth an error.
   }
 }
+
+/** The web keeps no haptics setting: `navigator.vibrate` is no preference a person keeps, and a test has none. */
+export function hapticsHardware(): boolean {
+  return false;
+}

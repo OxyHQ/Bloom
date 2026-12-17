@@ -1823,6 +1823,23 @@ on Android) and does nothing elsewhere. `Haptics.isEnabled` (true by default) is
 vibration sets it, and every call does nothing while it is false. A view's `.haptics(false)` turns off the runtime's own
 vibrations below it (a long press, a material press); a call here is the program's, and only `isEnabled` holds it.
 
+The person's choice, kept across launches, is `HapticsPreference.shared` (a settings screen's Haptics row):
+
+```swift
+struct HapticsRow: View {
+  private let haptics = HapticsPreference.shared   // observed: the row is drawn again when it changes
+  var body: some View {
+    GroupedSectionItem("Haptics").trailing(Toggle(Binding(get: haptics.enabled, set: { on in haptics.setEnabled(on) })))
+  }
+}
+
+```
+
+It is kept in a `KeyValueStore` (`bloom.haptics`) as `Appearance` keeps the appearance, and `isEnabled` starts from it, so an
+app that never names the preference still starts with the person's choice (every store is synchronous: no first press against
+it). `Haptics.setEnabled` stays the moment's switch and keeps nothing. `Haptics.isAvailable` says whether the platform vibrates
+for the program at all (Android and iOS, not the web), for the row to be greyed where it cannot.
+
 ### `enum HapticImpact`
 
 How firm an `impact` is.
@@ -1835,13 +1852,18 @@ How firm an `impact` is.
 
 The vibration motor's short effects.
 
-- `static var isEnabled: Bool`: The app's switch for every call here (its own vibration preference): false makes each a no-op. Set it with `setEnabled`.
+- `static var isEnabled: Bool`: The app's switch for every call here (its own vibration preference): false makes each a no-op. Set it with `setEnabled`. It starts from the person's kept choice (`HapticsPreference`), true when there is none.
+- `static var isAvailable: Bool`: Whether presses can vibrate on this platform: true on Android and iOS, false on the web (a browser's `navigator.vibrate` is no setting a person keeps) and in a test. A settings screen's Haptics row is greyed where it is false.
 - `static func setEnabled(_ on: Bool)`: Turns every call here on or off (the app's vibration preference, read at launch and when the person changes it).
 - `static func selection()`: The lightest tick, for a selection changing or a snap.
 - `static func impact(_ style: HapticImpact = .light)`: A knock, for something landing (`.light`), crossing a line it acts on (`.medium`) or a heavy action (`.heavy`).
 - `case .light:`
 - `case .medium:`
 - `case .heavy:`
+
+### `final class HapticsPreference`
+
+Whether presses vibrate, as the person chose it, kept across launches: a settings screen's Haptics row reads `enabled` and writes `setEnabled`, which keeps the choice and sets `Haptics.isEnabled` with it.
 
 ## QRCode
 

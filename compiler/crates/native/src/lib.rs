@@ -787,7 +787,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("IsolatedKey", &["Core"]),
     ("InstalledApps", &["Core"]),
     ("Notifications", &["Core"]),
-    ("Haptics", &["Core"]),
+    ("Haptics", &["Core", "Storage"]),
     ("Device", &["Core"]),
     ("QRCode", &["Core"]),
     ("Appearance", &["Core", "Storage"]),

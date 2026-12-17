@@ -16,9 +16,20 @@ public enum HapticImpact: Sendable, Hashable, CaseIterable {
 
 /// The vibration motor's short effects.
 public struct Haptics: Sendable {
-  private static let enabled = Locked(true)
+  /// Starts from the person's kept choice (`HapticsPreference`, `bloom.haptics`), true when there is none.
+  private static let enabled = Locked(KeyValueStore(name: "bloom.haptics").bool("enabled") ?? true)
 
-  /// The app's switch for every call here (its own vibration preference): false makes each a no-op. Set it with `setEnabled`.
+  /// Whether presses can vibrate on this platform: the Taptic Engine on iOS, nothing elsewhere (macOS, a test).
+  public static var isAvailable: Bool {
+    #if canImport(UIKit) && os(iOS)
+    true
+    #else
+    false
+    #endif
+  }
+
+  /// The app's switch for every call here (its own vibration preference): false makes each a no-op. Set it with `setEnabled`. It
+  /// starts from the person's kept choice (`HapticsPreference`), true when there is none.
   public static var isEnabled: Bool {
     get { enabled.withLock { $0 } }
     set { enabled.withLock { $0 = newValue } }
