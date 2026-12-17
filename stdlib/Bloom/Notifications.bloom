@@ -10,6 +10,7 @@
 //     }
 //     let stopTokens = Notifications.onPushTokenChange { token in register(token) }
 //     let stopOpens = Notifications.onOpen { data in open(data["path"]) }
+//     let stopShown = Notifications.onForeground { data in data["chat"] != openChat }
 //
 // Asking the person is `Permissions.request(.notifications)` (Android 13's POST_NOTIFICATIONS, the browser's prompt), which an
 // app that uses this module declares by itself on Android.
@@ -22,8 +23,9 @@
 //   with nothing said. A release (`bloom build android --release`) says so with a warning, and a store release (`--store`, what
 //   reaches people) fails. A notification that arrives
 //   while the app is in front is shown as one that arrives while it is not (FCM's own): in the channel `default`, which the app
-//   creates under its name, with the adaptive icon's monochrome layer as its small icon. A tap opens the app and hands its data to
-//   `onOpen`, the one that started the app too: an open that arrives before anything observes waits for the first observer.
+//   creates under its name, with the adaptive icon's monochrome layer as its small icon, unless the app said otherwise
+//   (`onForeground`, which nothing asks without it). A tap opens the app and hands its data to `onOpen`, the one that started the
+//   app too: an open that arrives before anything observes waits for the first observer.
 //   The launcher draws the app's badge from its notifications in the shade (their channel's badge): a dot, or a number on a
 //   launcher that draws one. `setBadge` puts the count on the notifications shown (`Notification.number`, the newest carrying
 //   what the others do not, one each); with none shown there is no badge to put it on, and the badge goes only with them (0
@@ -72,6 +74,8 @@ extern module "./push-notifications" {
   private func pushTokenService() -> String
   private func observePushToken(_ onChange: (String) -> Void) -> () -> Void
   private func observePushOpens(_ onOpen: ([String: String]) -> Void) -> () -> Void
+  /// Each push that arrives while the app is in front, asked before it is shown; `false` from any keeps it from the shade.
+  private func observePushArrivals(_ decide: ([String: String]) -> Bool) -> () -> Void
   private func setAppBadge(_ count: Int) async throws
   /// A Web Push token's parts (`endpoint`, `p256dh`, `auth`), none for any other token.
   private func webPushParts(_ token: String) -> [String: String]
@@ -243,6 +247,16 @@ public struct Notifications {
   /// stops it.
   public static func onOpen(_ action: ([String: String]) -> Void) -> () -> Void {
     observePushOpens(action)
+  }
+
+  /// Decides whether a push that arrives while the app is in front is shown (Expo's `setNotificationHandler`): `shouldShow` gets its
+  /// data (the strings its server put in it) before anything is shown, and the push is shown unless one of the calls answers
+  /// `false`, every one asked. The app is already telling the person (a toast, the list they are looking at) and the same news
+  /// twice is noise. A push that arrives while the app is not in front is the system's, shown without asking, and its tap still
+  /// reaches `onOpen`. Without a call, every push is shown, as before. Android: FCM hands a push in front to the app. The web's
+  /// service worker shows every push and asks nothing; tests have no pushes. Returns the call that stops it.
+  public static func onForeground(_ shouldShow: ([String: String]) -> Bool) -> () -> Void {
+    observePushArrivals(shouldShow)
   }
 
   /// Puts `count` on the app's icon (0 takes it off), by the platform's rules: iOS's number on the icon, an installed web app's
