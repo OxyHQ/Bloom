@@ -13,6 +13,8 @@ struct Project {
     files: Vec<String>,
     /// What the program and the standard library's Bloom emit as Kotlin, all in one text.
     std: String,
+    /// The file provider's paths (`res/xml/bloom_files.xml`), empty when the app shares none.
+    file_paths: String,
 }
 
 fn project(tag: &str, view: &str, std: &[&str]) -> Project {
@@ -54,6 +56,8 @@ fn project_asking(tag: &str, view: &str, std: &[&str], asks: &str) -> Project {
         activity,
         files,
         std,
+        file_paths: std::fs::read_to_string(out.join("app/src/main/res/xml/bloom_files.xml"))
+            .unwrap_or_default(),
     };
     let _ = std::fs::remove_dir_all(&root);
     project
@@ -335,6 +339,32 @@ fn an_app_that_takes_a_photo_with_the_system_camera_shares_its_cache_with_it() {
     // An app that picks no media shares nothing.
     let plain = project("capture-none", PLAIN, &[]);
     assert!(!plain.manifest.contains("FileProvider"), "{}", plain.manifest);
+}
+
+const SHARE_FILE: &str = "public struct App: View {\n  @State private var outcome = \"\"\n  public var body: some View {\n    Text(outcome).task {\n      if let writer = try? await FileWriter.create(name: \"lease.pdf\", mimeType: \"application/pdf\") {\n        if let file = try? await writer.finish() {\n          outcome = (await FileBytes.share(file.url, name: file.name, mimeType: \"application/pdf\", title: \"Lease\")).rawValue\n          file.release()\n        }\n      }\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_shares_a_file_of_its_own_lets_the_receiving_app_read_it() {
+    let p = project("share-file", SHARE_FILE, &["Documents"]);
+    for want in [
+        "android:name=\"androidx.core.content.FileProvider\"",
+        "android:authorities=\"${applicationId}.bloom-files\"",
+        "android:grantUriPermissions=\"true\"",
+        "android:resource=\"@xml/bloom_files\"",
+    ] {
+        assert!(p.manifest.contains(want), "{want}\n{}", p.manifest);
+    }
+    // The app's files (`FileWriter`, `FileBytes.fetch`) are shared from `cacheDir/bloom-files`; the camera's path is not there.
+    assert!(p.file_paths.contains("<cache-path name=\"files\" path=\"bloom-files/\" />"), "{}", p.file_paths);
+    assert!(!p.file_paths.contains("bloom-capture/"), "{}", p.file_paths);
+    assert!(p.std.contains("fileBytesShare("), "{}", p.std);
+    // An app that takes a photo with the camera and keeps files shares both folders.
+    let both = project("share-file-capture", CAPTURE, &["Media", "Documents"]);
+    assert!(
+        both.file_paths.contains("bloom-capture/") && both.file_paths.contains("bloom-files/"),
+        "{}",
+        both.file_paths
+    );
 }
 
 const WEB: &str = "public struct App: View {\n  @State private var line = WebContentChannel()\n  @State private var height = 200.0\n  public var body: some View {\n    VStack {\n      if let url = URL.parse(\"https://js.provider.example/fields\") {\n        WebContent(url: url, channel: line, permissions: [.payment], title: \"Card\", onMessage: { message in height = message.data[\"height\"]?.number ?? height })\n          .frame(height: height)\n      }\n      Button(\"Pay\") { _ = line.post(message: jsonObject([\"type\": String.encode(\"confirm\")])) }\n    }\n  }\n}\n";

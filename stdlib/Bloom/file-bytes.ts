@@ -144,6 +144,50 @@ export async function fileBytesSave(
   return true;
 }
 
+/**
+ * `FileBytes.share`: the browser's share sheet with the file itself (`navigator.share({ files })`) where it shares files, else the
+ * file in a new tab (`opened`), else downloaded (`saved`). `dismissed` when the person closes the sheet; a sheet that fails otherwise
+ * (no press around the call) falls back as a browser without one does.
+ */
+export async function fileBytesShare(
+  url: string,
+  name: string,
+  mimeType: string,
+  title: string,
+): Promise<string> {
+  const nav = (globalThis as { navigator?: Navigator }).navigator;
+  if (
+    typeof nav?.share === 'function' &&
+    typeof nav.canShare === 'function' &&
+    typeof File === 'function'
+  ) {
+    try {
+      const blob = await (await fetch(url)).blob();
+      const file = new File([blob], name, { type: mimeType || blob.type });
+      const data: ShareData = { files: [file], ...(title ? { title } : {}) };
+      if (nav.canShare(data)) {
+        await nav.share(data);
+        return 'shared';
+      }
+    } catch (error) {
+      if ((error as { name?: string } | undefined)?.name === 'AbortError') return 'dismissed';
+    }
+  }
+  const open = (globalThis as { open?: (url: string, target: string) => Window | null }).open;
+  const tab = typeof open === 'function' ? open(url, '_blank') : null;
+  if (tab) {
+    // The tab shows the file and never reaches back into this page.
+    tab.opener = null;
+    return 'opened';
+  }
+  try {
+    await fileBytesSave(url, name, mimeType);
+    return 'saved';
+  } catch {
+    return 'failed';
+  }
+}
+
 /** A file being written: what is written so far is a Blob, the latest slices waiting beside it. */
 interface Writing {
   name: string;
