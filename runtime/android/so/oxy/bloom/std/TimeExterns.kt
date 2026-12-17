@@ -115,6 +115,9 @@ internal fun formatDateFields(ms: Double, locale: String, options: Map<String, S
   digits(hour, options["hour"])
   digits('m', options["minute"])
   digits('s', options["second"])
+  // Intl with no field options writes the numeric date; a zone's name alone does not change that.
+  if (skeleton.isEmpty()) skeleton.append("yMd")
+  skeleton.append(zoneSkeleton(options["timeZoneName"]))
   val l = uLocale(options["locale"]?.takeIf { it.isNotEmpty() } ?: locale)
   // A two-digit hour keeps its width ("06:30 PM", as Intl writes it); ICU's best pattern narrows it.
   val match = if (options["hour"] == "2-digit") android.icu.text.DateTimePatternGenerator.MATCH_HOUR_FIELD_LENGTH else 0
@@ -126,6 +129,21 @@ internal fun formatDateFields(ms: Double, locale: String, options: Map<String, S
   format.timeZone = zone(timeZone)
   return format.format(java.util.Date(ms.toLong()))
 }
+
+/**
+ * The skeleton letters of Intl's `timeZoneName` (`DateFormat.timeZone(_:)`): the specific name (`z`, `zzzz`: "CEST"), the
+ * generic one (`v`, `vvvv`: "CET") or the GMT offset (`O`, `OOOO`: "GMT+2"), as V8 asks ICU for them; none for no name.
+ */
+internal fun zoneSkeleton(name: String?): String =
+  when (name) {
+    "short" -> "z"
+    "long" -> "zzzz"
+    "shortGeneric" -> "v"
+    "longGeneric" -> "vvvv"
+    "shortOffset" -> "O"
+    "longOffset" -> "OOOO"
+    else -> ""
+  }
 
 /** An ICU pattern with every hour field (`h`, `H`, `k`, `K`) written with `letter`; quoted text kept. */
 internal fun withHourLetter(pattern: String, letter: Char): String {

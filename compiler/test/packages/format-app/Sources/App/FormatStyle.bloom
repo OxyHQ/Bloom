@@ -64,3 +64,16 @@ public func hourOnly(_ d: Date, _ locale: String) -> String {
 public func hourNoAMPM(_ d: Date, _ locale: String) -> String {
   d.formatted(.dateTime.hour(.defaultDigitsNoAMPM).minute(.twoDigits), locale: locale, timeZone: "UTC")
 }
+/// A time in another place's zone, saying which: `.timeZone()` is its short specific name ("1:30 PM EST").
+public func zoned(_ d: Date, _ locale: String) -> String {
+  d.formatted(.dateTime.hour().minute(.twoDigits).timeZone(), locale: locale, timeZone: "America/New_York")
+}
+public func zonedLong(_ d: Date, _ locale: String) -> String {
+  d.formatted(.dateTime.hour().minute(.twoDigits).timeZone(.specificName(.long)), locale: locale, timeZone: "America/New_York")
+}
+public func zonedGeneric(_ d: Date, _ locale: String) -> String {
+  d.formatted(.dateTime.hour().minute(.twoDigits).timeZone(.genericName(.short)), locale: locale, timeZone: "America/New_York")
+}
+public func zonedOffset(_ d: Date, _ locale: String) -> String {
+  d.formatted(.dateTime.hour().minute(.twoDigits).timeZone(.localizedGMT(.short)), locale: locale, timeZone: "America/New_York")
+}

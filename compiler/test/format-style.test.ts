@@ -36,6 +36,10 @@ const f = require('./packages/format-app/Sources/App/FormatStyle.bloom') as {
   clock24: (d: D, locale: string) => string;
   hourOnly: (d: D, locale: string) => string;
   hourNoAMPM: (d: D, locale: string) => string;
+  zoned: (d: D, locale: string) => string;
+  zonedLong: (d: D, locale: string) => string;
+  zonedGeneric: (d: D, locale: string) => string;
+  zonedOffset: (d: D, locale: string) => string;
 };
 
 const LOCALES = ['en', 'es', 'ja', 'ar'];
@@ -198,6 +202,20 @@ describe.each(LOCALES)('%s', (locale) => {
         timeZone: 'UTC',
       }),
     );
+    // `.timeZone(_:)`: the zone `timeZone:` names, as Intl's `timeZoneName` writes it.
+    const zone = { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' } as const;
+    expect(f.zoned(date, locale)).toBe(
+      at.toLocaleTimeString(locale, { ...zone, timeZoneName: 'short' }),
+    );
+    expect(f.zonedLong(date, locale)).toBe(
+      at.toLocaleTimeString(locale, { ...zone, timeZoneName: 'long' }),
+    );
+    expect(f.zonedGeneric(date, locale)).toBe(
+      at.toLocaleTimeString(locale, { ...zone, timeZoneName: 'shortGeneric' }),
+    );
+    expect(f.zonedOffset(date, locale)).toBe(
+      at.toLocaleTimeString(locale, { ...zone, timeZoneName: 'shortOffset' }),
+    );
     expect(f.styled(date, locale)).toBe(
       at.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }),
     );
@@ -228,6 +246,12 @@ it("writes DateStyle.numeric as Swift does: the full year, not Intl's short styl
   expect(f.numericDate(date, 'en-US')).toBe('11/26/2026');
   expect(f.numericDateTime(date, 'en-US')).toBe('11/26/2026, 6:05 PM');
   expect(f.numericDate(date, 'es')).toBe('26/11/2026');
+});
+
+it('names the zone a time is written in', () => {
+  // 18:05 UTC on Nov 26 is 1:05 PM in New York, on its standard time.
+  expect(f.zoned(date, 'en-US')).toBe('1:05 PM EST');
+  expect(f.zonedOffset(date, 'en-US')).toBe('1:05 PM GMT-5');
 });
 
 it("writes an hour without its AM/PM for amPM: .omitted, in the locale's clock", () => {

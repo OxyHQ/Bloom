@@ -117,6 +117,34 @@ public struct HourStyle: Equatable {
   public static var twoDigitsNoAMPM: HourStyle { HourStyle(digits: "2-digit", amPM: .omitted) }
 }
 
+/// How long a time zone's name is (Swift's `Date.FormatStyle.Symbol.TimeZone.Width`).
+public enum TimeZoneWidth {
+  /// "CEST", "CET", "GMT+2".
+  case short
+  /// "Central European Summer Time", "Central European Time", "GMT+02:00".
+  case long
+}
+
+/// How a time zone is named (Swift's `Date.FormatStyle.Symbol.TimeZone`): its name at the date, its name for the whole year, or its
+/// offset from GMT, as Intl's `timeZoneName` writes it for the locale. A zone the locale has no short name for is written as its
+/// offset ("GMT+2"), as Intl and ICU write it.
+public struct TimeZoneStyle: Equatable {
+  let intl: String
+
+  /// The zone's name at the date, summer time included: "CEST", "Central European Summer Time" (Intl's `short`, `long`).
+  public static func specificName(_ width: TimeZoneWidth) -> TimeZoneStyle {
+    TimeZoneStyle(intl: width == .short ? "short" : "long")
+  }
+  /// The zone's name whatever the season: "CET", "Central European Time" (Intl's `shortGeneric`, `longGeneric`).
+  public static func genericName(_ width: TimeZoneWidth) -> TimeZoneStyle {
+    TimeZoneStyle(intl: width == .short ? "shortGeneric" : "longGeneric")
+  }
+  /// The zone's offset from GMT: "GMT+2", "GMT+02:00" (Intl's `shortOffset`, `longOffset`).
+  public static func localizedGMT(_ width: TimeZoneWidth) -> TimeZoneStyle {
+    TimeZoneStyle(intl: width == .short ? "shortOffset" : "longOffset")
+  }
+}
+
 /// How a month is written (Swift's `Date.FormatStyle.Symbol.Month`).
 public enum MonthStyle {
   /// "11" (Intl's `numeric`).
@@ -227,6 +255,9 @@ public struct DateFormat: Equatable {
   public func minute(_ style: DigitStyle = .defaultDigits) -> DateFormat { self.field("minute", digits(style)) }
   /// The second: "05".
   public func second(_ style: DigitStyle = .defaultDigits) -> DateFormat { self.field("second", digits(style)) }
+  /// The time zone's name, "CEST" by default (Swift's `.timeZone(.specificName(.short))`): the zone `formatted`'s `timeZone:` names,
+  /// else the device's, so a time written in another place's zone says which one it is ("Jun 11, 2026, 09:00 CEST").
+  public func timeZone(_ style: TimeZoneStyle = .specificName(.short)) -> DateFormat { self.field("timeZoneName", style.intl) }
   /// Written for `locale` (Swift's `Date.FormatStyle.locale(_:)`), over `formatted`'s `locale:`;
   /// its hour cycle, if it has one, is the clock: `.locale(Locale(identifier: "en", hourCycle: .zeroToTwentyThree))`
   /// is "18:30".

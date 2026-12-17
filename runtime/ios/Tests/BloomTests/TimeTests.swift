@@ -137,10 +137,19 @@ private let utc = TimeZone(identifier: "UTC")!
     #expect(d.formatted(.dateTime.month().day().locale(BloomLocale(identifier: "es-ES")), locale: "en-US", timeZone: "UTC") == "26 nov")
     #expect(d.formatted(.dateTime.locale(BloomLocale(identifier: "en-US")), timeZone: "UTC") == "11/26/2026")
     #expect(BloomLocale(identifier: "en", hourCycle: .oneToTwelve) != BloomLocale(identifier: "en"))
+    // `.timeZone(_:)` names the zone `timeZone:` writes it in, as Intl's `timeZoneName` does.
+    #expect(d.formatted(.dateTime.hour().minute(.twoDigits).timeZone(), locale: "en-US", timeZone: "America/New_York") == "1:30 PM EST")
+    #expect(
+      d.formatted(.dateTime.hour().minute(.twoDigits).timeZone(.localizedGMT(.short)), locale: "en-US", timeZone: "America/New_York")
+        == "1:30 PM GMT-5")
   }
 
   @Test func patternEdits() {
     #expect(withHourLetter("h:mm a 'h'", "H") == "H:mm a 'h'")
+    #expect(zoneSkeleton("short") == "z")
+    #expect(zoneSkeleton("longGeneric") == "vvvv")
+    #expect(zoneSkeleton("shortOffset") == "O")
+    #expect(zoneSkeleton(nil) == "")
     #expect(withHourWidth("h:mm a", 2) == "hh:mm a")
     #expect(withHourWidth("HH:mm", 2) == "HH:mm")
     #expect(withoutDayPeriod("h:mm a") == "h:mm")
