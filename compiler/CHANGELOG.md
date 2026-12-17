@@ -1,5 +1,81 @@
 # Changelog
 
+## 2.7.0
+
+### Compatibility
+
+- `AgentProgress`, `AgentProgressLoadingText` and `AgentThinking` leave the language's nodes, with the `.textVariant()`
+  modifier and the `agentThinkingStyle` and `agentThinkingTone` token sets only they took: no renderer drew them (the DOM
+  stopped with B0960, Compose drew nothing). BloomUI's `AgentTurn` module draws them, under the same names.
+- The language's `LineChartCard`, `ChartStatTiles`, `TaskList` and `WebSearch` nodes, which no runtime drew (B0960 on the web,
+  nothing on Android), are gone from the spec: the names are BloomUI's views (`import ChartCards`, `import AgentLog`).
+
+### Breaking
+
+- `.replacesBottomBar(…)` is removed: a screen says what it asks of the app's bottom toolbar with `.bottomToolbar(mode)` (`.hidden`,
+  `.docked`, `.reply(…)`…) or its own bar's options (`.bottomToolbar(view, { tabs: true })` keeps the tabs under it). A screen that
+  still writes it no longer compiles. Mention, Gemies and Allo moved first; no app writes it.
+
+### Added
+
+- `AgentAvatar` on Android draws every character the DOM draws: one built from its own parts (`shape`, `eyes`,
+  `eyewear`, `accessory`, `eyeSpacing`, or no preset) and any character in `.mood(.sad)` (the head shake, then the
+  dejected idle), which drew an empty box. The DOM's live engine is ported to Kotlin (the same composition, the same
+  idle, reaction and work clips on the 30 fps grid, the same eye ink; its frames are the DOM's path for path) and drawn
+  by the code that draws a preset; an exact preset keeps its baked frames, unchanged. A `.portrait()` composes the
+  idle's first frame only, once per look. An app packs the parts' catalogue (`bloom/avatar-parts/catalog.bac`, about
+  2 MiB in the APK) only when its sources draw such a character. `AgentAvatar(…).size(162)` takes a number of dp on
+  Kotlin, as `Avatar` does.
+- `cleartextHosts: ["localhost", "127.0.0.1"]` (`App(…)` and `bloom.json`'s `app`): the hosts an app talks plain `http://` to, a
+  server on the device or the person's network (a local model's Ollama). Android permits cleartext for those hosts alone, in the
+  network security config the build writes (`res/xml/bloom_network_security.xml`); iOS allows local networking and makes each other
+  named host an App Transport Security exception. A host with a scheme, a port or capitals is B0811. An app that names none stays
+  `https` only, as before.
+- `HTTPClient.streamBytes(method, path, json:/text:, onHead:) { bytes in … }`: a response handed on as it is, whatever its status
+  (a local model's stream relayed to the app's server): its status and headers first, then its body as bytes a chunk at a time while
+  the request is open, on the web over `fetch`'s stream and on Android over the connection's. A status outside 200–299 streams like
+  any other.
+- `HTTPClient.reachable(url)`: whether any server answers there at all, what tells "nothing is running" from "a server refuses this
+  app" after a request failed. On the web it is a `no-cors` GET, which a browser sends from any origin and resolves once any server
+  answered (a request refused by CORS fails exactly like one to a port where nothing listens); elsewhere any status is an answer.
+- `SocketIOClient` sends and hears Socket.IO's binary attachments (its binary events and acks), which Gemies' server reads for a
+  local model's relay: `emit(name, data, attachments: [bytes])`, `data` holding `socketIOPlaceholder(0)` where a server's socket.io
+  reads the first attachment as a `Buffer`, sends the event's frame and each attachment's bytes together (waiting whole for the
+  namespace's connection); `onBinary(name) { data, attachments in … }` hears an event with the attachments it carried, once all of
+  them have arrived, and `binaryAck:` an answer's. `on` and `ack` hear only what carried none, as before. Bytes are `[Int]`, each 0
+  to 255. On the WebSocket each attachment is a binary message; over long-polling, Engine.IO's text form, `b` and its base64
+  (`engineIOBinaryFrame`, `engineIOFrameBytes`); `decodeSocketIOFrame` reads a binary frame's `attachments` and
+  `encodeSocketIOEvent(…, attachments:)` writes one.
+- `.toastHost()`: a view hosts the toasts raised while it is in front, one pattern on the web, Android and iOS. A thread declares it on the
+  screen that holds its composer and a vote's "Thanks for your feedback!" stands above the composer, riding the keyboard with it; a sheet
+  declares it on its content and its toasts are drawn in the sheet (on Android a sheet is a window of its own, over the app root's stack).
+  Of the hosts in front, the one that came in front last draws; with none the app's root does, as before. The host lays the stack out in
+  its own flow (its foot 16 above the bottom toolbar, else `max(inset + 8, 16)` above its foot, the old kit's geometry): a box of no height
+  in the bar on the web, `BloomToastHost`'s layout over the room the screen's chrome claims on Android, `.bloomHostsToasts()` over the
+  screen bar on SwiftUI. Exactly one host or the root draws at a time, so a toast is never drawn twice. An app that declares no host sees
+  what it saw before.
+- `@worker extern module "./engine" { … }`: a binding module's package runs in a worker of its own on the web, so what it holds (a
+  wasm engine's memory, the keys it opens) never reaches the page's thread ([a module in a worker](../docs/bloom-toolchain.mdx#a-module-in-a-worker)).
+  Each function is `async throws` and crosses by structured clone; the worker starts at the first call and serves every call of the
+  page. `bloom build web` bundles it on its own as `worker-<hash>.js`, `bloom dev web` serves it from memory and `bloom test` runs it
+  in a Bun worker. Misuse (`@worker` elsewhere, a function that is not `async throws`, a constant) is B0825.
+
+### Fixed
+
+- Android: a `Dialog`'s `.message(text)` draws, as on the web and SwiftUI: the muted line (16 on 22) under the title, which sits 4
+  above it, and 16 above the content; a `none` or empty message draws no line. It was a problem ("`.message` on a `Dialog` is not
+  supported"), so an app that says it did not compile for Android.
+- Android: a selection that may be empty, `Picker(Binding(get: selected, set: { code in onSelect(code) }))` with `selected` a
+  `String?`, compiles: the checker types its setter's value as the chosen `String` (SwiftUI's optional selection), and Kotlin read
+  the two lambdas as one `Binding<String?>` and refused the setter's call (a type mismatch). The runtime's `optionalBinding` is that
+  binding, its setter handed only a chosen value; `Picker($country)` over a `String?` state and a binding that is never `none` are as
+  they were.
+- `Notifications.setBadge(_:)` on Android and iOS: iOS puts the number on the app's icon (`UNUserNotificationCenter.setBadgeCount`),
+  and Android puts the count on the app's notifications in the shade (`Notification.number`, posted again without sound), which the
+  launcher draws through their channel's badge as a dot or a number; a notification the app shows while in front takes the server's
+  count (FCM's `notification_count`). No launcher's private broadcast (`ShortcutBadger`): Android has no badge without a notification,
+  and it goes only with them. Before, both did nothing.
+
 ## 2.6.0
 
 ### Added
