@@ -1,0 +1,91 @@
+// A phone number kept as one string, `+<calling code> <number>` ("+34 600 111 222"), as the person's records keep it, and split into
+// the two parts `PhoneInput` holds apart: the country (its ISO code) and the number without the calling code. The calling codes are
+// the very table `PhoneInput` draws (`CallingCodes.generated.bloom`, generated from the DOM runtime's `country-data.ts`).
+//
+//     let parts = PhoneNumber.parse("+34 600 111 222", fallbackCountry: "ES")   // ES, "600 111 222"
+//     PhoneNumber.join(country: "ES", number: "600 111 222")                     // "+34 600 111 222"
+//
+// `PhoneNumberField` (PhoneNumberField.bloom) is `PhoneInput` over such a string.
+
+/// A country and its calling code (the dial digits, without `+`).
+public struct CallingCode: Equatable {
+  public let country: String
+  public let dial: String
+}
+
+/// The calling code of `country` (an ISO code, `ES`), without `+`; none for a country `PhoneInput` does not offer.
+public func callingCode(of country: String) -> String? {
+  let code = country.uppercased()
+  return CALLING_CODES.first { $0.country == code }?.dial
+}
+
+/// A stored phone number's two parts.
+public struct PhoneNumber: Equatable {
+  /// The country's ISO code (`ES`).
+  public let country: String
+  /// The number without its calling code, as it was typed ("600 111 222").
+  public let number: String
+
+  public init(country: String, number: String) {
+    self.country = country
+    self.number = number
+  }
+
+  /// The number as it is kept: `+<dial> <number>`; "" for no number.
+  public var stored: String { PhoneNumber.join(country: country, number: number) }
+
+  /// The parts of `stored`. A value that does not start with `+` keeps `fallbackCountry` and is the number exactly as stored. Else
+  /// the calling code it starts with names the country: `fallbackCountry`'s own when its code matches (a US number is never re-read
+  /// as a longer `+1` code it happens to begin with), else the longest code that matches (`+1 242…` is the Bahamas before `+1`).
+  /// Spaces inside the stored code are passed over. A code no country has keeps `fallbackCountry` and the whole value.
+  public static func parse(_ stored: String, fallbackCountry: String) -> PhoneNumber {
+    let raw = stored.trimmed()
+    if !raw.hasPrefix("+") { return PhoneNumber(country: fallbackCountry, number: raw) }
+    let digits = raw.dropFirst(1)
+    let compact = digits.replacingOccurrences(of: " ", with: "")
+    let fallback = fallbackCountry.uppercased()
+    var found: CallingCode? = none
+    if let preferred = CALLING_CODES.first(where: { $0.country == fallback }), compact.hasPrefix(preferred.dial) {
+      found = preferred
+    } else {
+      for code in longestFirst() {
+        if compact.hasPrefix(code.dial) {
+          found = code
+          break
+        }
+      }
+    }
+    guard let code = found else { return PhoneNumber(country: fallbackCountry, number: raw) }
+    var consumed = 0
+    var index = 0
+    for character in digits {
+      if consumed >= code.dial.count { break }
+      if character != " " { consumed += 1 }
+      index += 1
+    }
+    return PhoneNumber(country: code.country, number: digits.dropFirst(index).trimmed())
+  }
+
+  /// The string a number is kept as: "" for no number; a number typed with its own `+` as it is; else `+<dial> <number>`, or the
+  /// number alone for a country with no calling code.
+  public static func join(country: String, number: String) -> String {
+    let trimmed = number.trimmed()
+    if trimmed.isEmpty { return "" }
+    if trimmed.hasPrefix("+") { return trimmed }
+    guard let dial = callingCode(of: country) else { return trimmed }
+    return "+\(dial) \(trimmed)"
+  }
+}
+
+/// The table with its longest codes first, each length in the table's order.
+func longestFirst() -> [CallingCode] {
+  var out: [CallingCode] = []
+  var length = 4
+  while length > 0 {
+    for code in CALLING_CODES {
+      if code.dial.count == length { out.append(code) }
+    }
+    length -= 1
+  }
+  return out
+}

@@ -1,0 +1,53 @@
+---
+title: PhoneNumber
+description: BloomUI's phone number kept as one string, "+<calling code> <number>", split into the country and the number PhoneInput draws and joined back, with the same calling-code table, on the web and Android from one source.
+order: 99
+---
+
+# PhoneNumber
+
+`PhoneNumber` is one BloomUI module (`ui/Sources/PhoneNumber`, `import PhoneNumber`) for a phone number an app keeps as one string,
+`+<calling code> <number>` (`"+34 600 111 222"`), as records keep it. Bloom's `PhoneInput` holds the two parts apart: the number
+without its calling code (its binding) and the country's ISO code (`.country`). `PhoneNumber` splits the string into them and joins
+them back, and `PhoneNumberField` is `PhoneInput` over the string itself.
+
+```swift
+import PhoneNumber
+
+@State private var phone = "+34 600 111 222"
+
+PhoneNumberField(stored: $phone, title: "Phone", fallbackCountry: "ES", placeholder: "Phone number")
+```
+
+## The value
+
+```swift
+let parts = PhoneNumber.parse("+34 600 111 222", fallbackCountry: "ES")  // PhoneNumber(country: "ES", number: "600 111 222")
+parts.stored                                                              // "+34 600 111 222"
+PhoneNumber.join(country: "ES", number: "600 111 222")                    // "+34 600 111 222"
+callingCode(of: "ES")                                                     // "34"
+```
+
+- **`PhoneNumber.parse(_ stored: String, fallbackCountry: String) -> PhoneNumber`**: a value that does not start with `+` keeps
+  `fallbackCountry` and is the number exactly as stored. Else the calling code it starts with names the country:
+  `fallbackCountry`'s own when its code matches (a US number is never re-read as a longer `+1` code it happens to begin with), else
+  the longest code that matches (`+1 242…` is the Bahamas before `+1`). Countries that share a code are read as the table's first
+  (Guernsey before the United Kingdom for `+44`) unless the fallback is one of them. Spaces inside the stored code are passed over. A
+  code no country has keeps `fallbackCountry` and the whole value.
+- **`PhoneNumber.join(country: String, number: String) -> String`** and **`stored`**: `""` for no number; a number typed with its own
+  `+` as it is; else `+<dial> <number>` (trimmed), or the number alone for a country with no calling code.
+- **`callingCode(of: String) -> String?`**: a country's calling code, without `+`.
+
+## PhoneNumberField
+
+`PhoneNumberField(stored:title:fallbackCountry:placeholder:)` draws `PhoneInput` (the DOM's and Android's, the country select in its
+leading slot) over the string: typing a number or choosing a country writes the string back. The country chosen is held by the
+field, since several countries share a calling code (`+1`) and the one the person picked cannot be read back from the string;
+`fallbackCountry` is `US` unless the app names its own.
+
+## One table
+
+The calling codes are the table `PhoneInput` draws: `CallingCodes.generated.bloom` is written from the DOM runtime's
+`country-data.ts` (`COUNTRIES_JSON`, the same text the Android build packs) by `runtime/web/scripts/phone/calling-codes.ts`, and
+`scripts/check-generated.mjs` fails a change to either that is not regenerated (`bun scripts/phone/calling-codes.ts` in
+`runtime/web`).

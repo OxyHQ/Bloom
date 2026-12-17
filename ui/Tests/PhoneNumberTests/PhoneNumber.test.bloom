@@ -1,0 +1,49 @@
+import PhoneNumber
+
+test("a stored number splits into its country and the number after the calling code") {
+  #expect(PhoneNumber.parse("+34 600 111 222", fallbackCountry: "ES") == PhoneNumber(country: "ES", number: "600 111 222"))
+  #expect(PhoneNumber.parse("+49 30 1234 5678", fallbackCountry: "ES") == PhoneNumber(country: "DE", number: "30 1234 5678"))
+  // Countries that share a code are read as the table's first (Guernsey before the United Kingdom for +44) unless it is the one
+  // already chosen.
+  #expect(PhoneNumber.parse("+44 20 7946 0958", fallbackCountry: "GB") == PhoneNumber(country: "GB", number: "20 7946 0958"))
+}
+
+test("the longest calling code wins: +1 242 is the Bahamas before +1") {
+  #expect(PhoneNumber.parse("+1 242 555 0100", fallbackCountry: "ES").country == "BS")
+  #expect(PhoneNumber.parse("+1 242 555 0100", fallbackCountry: "ES").number == "555 0100")
+}
+
+test("the country already chosen wins when its code matches") {
+  #expect(PhoneNumber.parse("+1 242 555 0100", fallbackCountry: "US") == PhoneNumber(country: "US", number: "242 555 0100"))
+  #expect(PhoneNumber.parse("+7 495 123 4567", fallbackCountry: "KZ").country == "KZ")
+}
+
+test("spaces inside the stored calling code are passed over") {
+  #expect(PhoneNumber.parse("+3 4 600", fallbackCountry: "US") == PhoneNumber(country: "ES", number: "600"))
+}
+
+test("a value without + keeps the fallback country and is shown exactly as stored") {
+  #expect(PhoneNumber.parse(" 600 111 ", fallbackCountry: "ES") == PhoneNumber(country: "ES", number: "600 111"))
+  #expect(PhoneNumber.parse("", fallbackCountry: "ES") == PhoneNumber(country: "ES", number: ""))
+  #expect(PhoneNumber.parse("+999", fallbackCountry: "ES") == PhoneNumber(country: "ES", number: "+999"))
+}
+
+test("joining: nothing for no number, a number with its own + as it is, else +dial number") {
+  #expect(PhoneNumber.join(country: "ES", number: "  ") == "")
+  #expect(PhoneNumber.join(country: "ES", number: "+44 1") == "+44 1")
+  #expect(PhoneNumber.join(country: "es", number: " 600 111 222 ") == "+34 600 111 222")
+  #expect(PhoneNumber.join(country: "ZZ", number: "600") == "600")
+  #expect(PhoneNumber(country: "GB", number: "20").stored == "+44 20")
+}
+
+test("a stored number round-trips") {
+  for stored in ["+34 600 111 222", "+1242 555 0100", "+49 30 1234 5678", "+33 1 23 45 67 89"] {
+    #expect(PhoneNumber.parse(stored, fallbackCountry: "ES").stored == stored)
+  }
+}
+
+test("calling codes are PhoneInput's table") {
+  #expect(callingCode(of: "ES") == "34")
+  #expect(callingCode(of: "us") == "1")
+  #expect(callingCode(of: "ZZ") == none)
+}
