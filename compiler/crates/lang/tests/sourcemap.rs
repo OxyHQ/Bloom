@@ -27,7 +27,7 @@ fn the_map_decodes_to_the_source() {
 ///
 /// ```text
 /// RUSTFLAGS=-Zsanitizer=address cargo +nightly test --release -p bloom_lang --target x86_64-unknown-linux-gnu \
-///   --test sourcemap -- --ignored
+///   --test lang sourcemap:: -- --ignored
 /// ```
 #[test]
 #[ignore = "undefined behaviour upstream: only AddressSanitizer catches it"]

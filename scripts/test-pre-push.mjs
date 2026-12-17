@@ -17,6 +17,7 @@ import {
   runtimeSources,
   rustfmtEnv,
   touchedCrates,
+  touchesTestTargets,
   verdict,
 } from './pre-push.mjs';
 
@@ -111,6 +112,18 @@ assert.deepEqual(
   crates(['compiler/crates/lang/README.md', 'docs/a.mdx', 'runtime/web/jest.config.js']),
   [],
 );
+// A new or changed integration test file, or a crate's manifest, runs the one-binary guard (scripts/check-test-targets.mjs).
+assert.ok(touchesTestTargets('compiler/crates/lang/tests/new_case.rs'));
+assert.ok(touchesTestTargets('compiler/crates/bloomc/tests/common/mod.rs'));
+assert.ok(touchesTestTargets('compiler/crates/native/Cargo.toml'));
+assert.ok(!touchesTestTargets('compiler/crates/lang/src/lib.rs'));
+assert.ok(!touchesTestTargets('compiler/crates/lang/tests/fixtures/app/Package.bloom'));
+const targets = buildChecks({}, (f) => f === 'scripts/check-test-targets.mjs').find((c) =>
+  c.name.startsWith('Test targets'),
+);
+assert.ok(targets.when(['compiler/crates/lang/tests/new_case.rs']));
+assert.ok(!targets.when(['docs/x.mdx']));
+assert.deepEqual(targets.command([]), ['node', ['scripts/check-test-targets.mjs']]);
 const RUST = ['Cargo.toml', 'compiler/crates/lang/tests/tsc/check-stdlib.sh'];
 const rust = buildChecks({}, (f) => RUST.includes(f)).find((c) => c.name.startsWith('Rust tests'));
 assert.ok(rust);

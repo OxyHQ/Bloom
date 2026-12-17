@@ -142,7 +142,7 @@ export const CHECKED_ELSEWHERE = [
       /^runtime\/(web\/src\/(agent-avatars\/|agent-avatar-account-colors\.generated\.ts$)|android\/so\/oxy\/bloom\/ui\/AgentAvatarPresets\.generated\.kt$)/,
   },
   {
-    name: 'File routes fixture (BLOOM_BLESS=1 cargo test -p bloom_lang --test file_routes)',
+    name: 'File routes fixture (BLOOM_BLESS=1 cargo test -p bloom_lang --test lang file_routes::)',
     outputs: /^compiler\/crates\/lang\/tests\/fixtures\/.*\/Routes\.generated\.bloom$/,
   },
   {

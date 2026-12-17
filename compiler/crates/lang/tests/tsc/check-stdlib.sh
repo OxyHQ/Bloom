@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Type-checks the standard library's emitted TS with tsc, with its runtime.ts.
-# `cargo test -p bloom_lang --test stdlib` writes it (target/tmp/stdlib-emitted).
+# `cargo test -p bloom_lang --test lang stdlib::` writes it (target/tmp/stdlib-emitted).
 # Run from anywhere: crates/lang/tests/tsc/check-stdlib.sh
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -8,7 +8,7 @@ compiler="$(cd "$here/../../../.." && pwd)"
 repo="$(cd "$compiler/.." && pwd)"
 std="${CARGO_TARGET_TMPDIR:-${CARGO_TARGET_DIR:-$repo/target}/tmp}/stdlib-emitted"
 if [ ! -f "$std/Core.ts" ]; then
-  echo "no emitted standard library at $std: run cargo test -p bloom_lang --test stdlib first" >&2
+  echo "no emitted standard library at $std: run cargo test -p bloom_lang --test lang stdlib:: first" >&2
   exit 1
 fi
 out="$here/out-stdlib"

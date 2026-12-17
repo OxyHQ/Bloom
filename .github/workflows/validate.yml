@@ -282,6 +282,8 @@ jobs:
       #   returned nothing is red. `bun audit` reads bun.lock, not node_modules;
       # - every node of the spec is drawn on the web, Android and iOS (scripts/check-node-coverage.mjs): a node a
       #   platform lacks fails unless scripts/node-coverage-allowlist.json names it with its owner, and the list only shrinks.
+      # - each compiler crate's integration tests are one binary, tests/main.rs (scripts/check-test-targets.mjs): with
+      #   autotests = false a test file no `mod` declares would never run, so it fails, naming the line to add.
       # The changelog and generated-file guards diff against the commit before this one (fetch-depth: 2).
       - name: Changelog, generated files, shell scripts, mirror updater, install quarantine, advisories and node coverage
         run: bun run validate:repo

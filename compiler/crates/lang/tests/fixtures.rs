@@ -142,7 +142,7 @@ fn check_fixtures() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
-/// `BLOOM_FILE=… BLOOM_ROOT=… cargo test -p bloom_lang --test fixtures compile_one -- --ignored --nocapture`:
+/// `BLOOM_FILE=… BLOOM_ROOT=… cargo test -p bloom_lang --test lang fixtures::compile_one -- --ignored --nocapture`:
 /// compiles one file against a real project (its `tsconfig.json` paths), printing
 /// the diagnostics, then writing the TS (`BLOOM_OUT`, default: stdout).
 #[test]
@@ -170,7 +170,7 @@ fn compile_one() {
     }
 }
 
-/// `cargo test --release -p bloom_lang --test fixtures timing -- --ignored --nocapture`:
+/// `cargo test --release -p bloom_lang --test lang fixtures::timing -- --ignored --nocapture`:
 /// the compile time of each emit fixture, cold (the first compile reads the TS
 /// declarations it imports) and warm (the median of 200, declarations cached).
 #[test]

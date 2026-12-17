@@ -591,8 +591,8 @@ fn merge(syntax: Vec<Diagnostic>, checked: Vec<Diagnostic>) -> (Vec<Diagnostic>,
     if has_syntax { (syntax, warnings) } else { (errors, warnings) }
 }
 
-/// How many imported `.bloom` modules' signatures have been read so far (each read once while it
-/// is unchanged, however many files import it): the performance gate's measure.
+/// How many imported `.bloom` modules' signatures this thread has read so far (each read once while it
+/// is unchanged, however many files import it; each thread keeps its own cache): the performance gate's measure.
 pub fn signature_reads() -> u64 {
-    check::SIGNATURE_READS.load(std::sync::atomic::Ordering::Relaxed)
+    check::SIGNATURE_READS.with(std::cell::Cell::get)
 }
