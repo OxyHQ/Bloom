@@ -31,6 +31,7 @@ public final class AudioSession {
 
   #if canImport(AVFAudio) && !os(macOS)
   private var volume: NSKeyValueObservation?
+  private var released: NSObjectProtocol?
   #endif
 
   public init(store: KeyValueStore) {
@@ -45,6 +46,10 @@ public final class AudioSession {
         guard let self else { return }
         if now > before, self.isMuted { self.setMuted(false) } else if now <= 0, !self.isMuted { self.setMuted(true) }
       }
+    }
+    // A call (`AudioStream`) held the session: once it lets it go, the media's own choice is the session's again.
+    released = NotificationCenter.default.addObserver(forName: AudioStream.sessionReleased, object: nil, queue: .main) { [weak self] _ in
+      Task { @MainActor [weak self] in self?.apply() }
     }
     #endif
   }
@@ -63,6 +68,8 @@ public final class AudioSession {
 
   private func apply() {
     #if canImport(AVFAudio) && !os(macOS)
+    // A call holds the session (its `playAndRecord` voice chat): the media's category waits until it lets it go.
+    if AudioStream.holdsSession { return }
     let category: AVAudioSession.Category = isMuted || !unmutedNow ? .ambient : .playback
     try? AVAudioSession.sharedInstance().setCategory(category, mode: .moviePlayback)
     #endif
