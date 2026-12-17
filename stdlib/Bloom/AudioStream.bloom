@@ -221,7 +221,7 @@ public final class AudioStream {
       { input, output in self.measured(input, output) },
       { event, item in self.played(event, item) },
       { output in self.routed(output) },
-      { reason in self.ended(reason) },
+      { reason in self.stoppedFor(reason) },
     )
     self.handle = stream
     if self.isInputMuted { audioStreamMuteInput(stream, true) }
@@ -281,7 +281,7 @@ public final class AudioStream {
     if let stream = self.handle {
       audioStreamStop(stream)
     } else if self.state != .stopped {
-      self.ended(AudioStreamStopReason.requested.rawValue)
+      self.stoppedFor(AudioStreamStopReason.requested.rawValue)
       self.state = .stopped
     }
   }
@@ -297,7 +297,7 @@ public final class AudioStream {
   }
 
   /// The runtime says why the stream ends, just before it says `.stopped`: once.
-  func ended(_ reason: String) {
+  func stoppedFor(_ reason: String) {
     if self.stopReason != none { return }
     let why = AudioStreamStopReason(rawValue: reason) ?? .failed
     self.stopReason = why
