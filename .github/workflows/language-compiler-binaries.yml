@@ -28,8 +28,19 @@ name: Language compiler binaries
 # macOS and Windows jobs, five per group and kept by every rebuilt group the
 # queue dropped, sat in the org's shared hosted line ahead of live work (23
 # such runs, the oldest queued 3.5 hours, on 2026-12-02).
-# A new compiler version is still rebuilt and verified by the release that
-# publishes it.
+# A new compiler version is still verified by the release that publishes it,
+# but not rebuilt when this workflow's push run built its commit (2026-12-17:
+# the macOS builds of a release sat 1h45 in the hosted line, behind pull
+# request simulator runs, and blocked the next release, whose commit's own
+# push run had been cancelled by a later push):
+# - the macOS builds of a push or a dispatch run only when what a build is made
+#   of changed since the last released compiler version (`plan`);
+# - the release takes the builds of the push run of its own commit instead of
+#   building them again (`reuse`, scripts/reuse-prebuilt.sh): it waits for that
+#   run, checks each artifact's checksum, platform and files, and builds only
+#   what it could not take;
+# - a push run is cancelled by the next push to main, except the run of a
+#   commit that bumps the compiler's version, which a release may still need.
 
 on:
   pull_request:
@@ -73,20 +84,31 @@ concurrency:
   # -draft/-ready: a draft's run (which builds nothing) never cancels the
   # ready run fired seconds after it (validate.yml has the same split).
   # A pull request's runs share one group by its number, so its closing (`closed`, which runs no job) cancels a run still waiting.
-  group: language-compiler-binaries-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
-  cancel-in-progress: true
+  # A push to main shares one group with the next, which cancels it (the macOS builds were queued
+  # for hours, and each superseded tree's builds were wasted), except a commit that edits
+  # compiler/package.json (a version bump, whose release may still need these builds): it is
+  # its own group, never cancelled by a later push and never cancelling an earlier one.
+  group: language-compiler-binaries-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}${{ github.event_name == 'push' && contains(github.event.head_commit.modified, 'compiler/package.json') && format('-{0}', github.sha) || '' }}
+  # The release's own call is never cancelled: its builds are what it publishes.
+  cancel-in-progress: ${{ !inputs.release }}
 
 env:
   # The compiler's pinned toolchain (Oxc needs 1.97+), as validate.yml pins it.
   RUST_TOOLCHAIN: 1.99.0
+  PACKAGE: '@oxy.so/bloom-language-compiler'
 
 jobs:
   # Which platforms this run builds. The macOS ones wait longest in the org's
   # hosted line, so a pull request builds them only when it changes what can
   # differ on a Mac: the crates' manifests and lockfile, a build script, the
-  # build and pack scripts, the platform packages or this workflow. Every other
-  # run (main, a dispatch, the release's call) builds every platform; pack then
-  # requires all of them.
+  # build and pack scripts, the platform packages or this workflow. A push or a
+  # dispatch builds them only when what a build is made of (the compiler's
+  # crates, what it embeds, its build and pack scripts, its manifests) differs
+  # from the last released compiler version's commit (its tag
+  # `<package>@<version>`): otherwise the release that publishes it has nothing
+  # new for a Mac to build. The release's call builds every platform that
+  # `reuse` could not take from the push run of its commit; pack then
+  # requires all of them. Any doubt (no registry answer, no such tag) builds.
   plan:
     name: Plan
     if: github.event.pull_request.draft != true && github.event.action != 'closed'
@@ -104,6 +126,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          RELEASE: ${{ inputs.release }}
         run: |
           darwin=true
           if [ -n "$PR" ]; then
@@ -111,22 +134,101 @@ jobs:
             if ! grep -qE '^(compiler/Cargo\.(toml|lock)|compiler/crates/[^/]+/(Cargo\.toml|build\.rs)|compiler/scripts/|compiler/npm/|compiler/package\.json|\.github/workflows/language-compiler-binaries\.yml)' <<<"$files"; then
               darwin=false
             fi
+          elif [ "$RELEASE" != true ]; then
+            # What a build embeds: the crates (and their manifests and lockfile), the files they include
+            # (the Android and iOS runtimes, the standard library, BloomUI, the DOM runtime, the assets),
+            # the build, pack and platform-package files, and this workflow. compiler/js is not in it:
+            # it is the same on every platform.
+            inputs='^(Cargo\.(toml|lock)|compiler/(Cargo\.(toml|lock)|crates/|scripts/|npm/|schema/|spec/|package\.json|compatibility\.json)|runtime/|stdlib/|ui/|\.github/workflows/language-compiler-binaries\.yml)'
+            released=$(npm view "$PACKAGE" version --userconfig /dev/null 2>/dev/null || true)
+            if [ -n "$released" ] && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$PACKAGE@$released...$GITHUB_SHA" --paginate --jq '.files[].filename'); then
+              if ! grep -qE "$inputs" <<<"$files"; then
+                darwin=false
+              fi
+              echo "Changed since $PACKAGE@$released: $(grep -cE "$inputs" <<<"$files" || true) of $(grep -c . <<<"$files" || true) files are what a build is made of."
+            else
+              echo "No released version or tag to compare with: building the macOS targets."
+            fi
           fi
           build='[{"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"},{"runner":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-gnu"},{"runner":"windows-2025","target":"x86_64-pc-windows-msvc"},{"runner":"ubuntu-24.04","target":"wasm32-wasip1-threads"}]'
-          install='[{"runner":"ubuntu-24.04","platform":"linux-x64-gnu"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64-gnu"},{"runner":"windows-2025","platform":"win32-x64-msvc"}]'
+          # `target` of an install: the build it installs, so `reuse` can leave out the installs it has already seen pass.
+          install='[{"runner":"ubuntu-24.04","platform":"linux-x64-gnu","target":"x86_64-unknown-linux-gnu"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64-gnu","target":"aarch64-unknown-linux-gnu"},{"runner":"windows-2025","platform":"win32-x64-msvc","target":"x86_64-pc-windows-msvc"}]'
           if [ "$darwin" = true ]; then
             build=$(jq -c '. + [{"runner":"macos-15-intel","target":"x86_64-apple-darwin"},{"runner":"macos-15","target":"aarch64-apple-darwin"}]' <<<"$build")
-            install=$(jq -c '. + [{"runner":"macos-15-intel","platform":"darwin-x64"},{"runner":"macos-15","platform":"darwin-arm64"}]' <<<"$install")
+            install=$(jq -c '. + [{"runner":"macos-15-intel","platform":"darwin-x64","target":"x86_64-apple-darwin"},{"runner":"macos-15","platform":"darwin-arm64","target":"aarch64-apple-darwin"}]' <<<"$install")
           fi
           { echo "darwin=$darwin"; echo "build=$build"; echo "install=$install"; } >>"$GITHUB_OUTPUT"
           echo "macOS builds: $darwin"
+
+  # The release's builds that the push run of its own commit already made
+  # (scripts/reuse-prebuilt.sh): downloaded, checked (the artifact's checksum,
+  # and that its files are the complete build of its target) and staged for the
+  # release here, so `build` builds only the rest. It waits for that run to
+  # finish, because a build still queued there needs the same macOS runner as
+  # building it again. Its failure takes nothing: everything is built.
+  reuse:
+    name: Reuse the push run's builds
+    needs: plan
+    if: ${{ inputs.release && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    # The wait (WAIT_MINUTES) plus the downloads.
+    timeout-minutes: 75
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.remaining.outputs.build }}
+      install: ${{ steps.remaining.outputs.install }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: compiler
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.plan.outputs.build }}
+          WAIT_MINUTES: '60'
+        run: compiler/scripts/reuse-prebuilt.sh "$BUILD" "$RUNNER_TEMP/reused"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: addon-reused
+          path: ${{ runner.temp }}/reused/addons/
+          if-no-files-found: ignore
+      # A directory keeps its tree: the release downloads it into its checkout's root.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-prebuilt-reused
+          path: ${{ runner.temp }}/reused/staged/
+          if-no-files-found: ignore
+      # Last, so that a failure above leaves no outputs and `build` builds everything: a target counts as
+      # reused only once its files are uploaded. Build what was not taken. Install what was built here, and
+      # what was taken from a run that did not finish green (its install job did not vouch for it).
+      - id: remaining
+        env:
+          BUILD: ${{ needs.plan.outputs.build }}
+          INSTALL: ${{ needs.plan.outputs.install }}
+          REUSED: ${{ steps.reuse.outputs.reused }}
+          VERIFIED: ${{ steps.reuse.outputs.verified }}
+        run: |
+          build=$(jq -c --argjson reused "$REUSED" 'map(select(.target as $t | $reused | index($t) | not))' <<<"$BUILD")
+          install=$(jq -c --argjson reused "$REUSED" --argjson verified "$VERIFIED" 'map(select(.target as $t | ($verified and ($reused | index($t) != null)) | not))' <<<"$INSTALL")
+          { echo "build=$build"; echo "install=$install"; } >>"$GITHUB_OUTPUT"
+          echo "Still to build: $(jq -c 'map(.target)' <<<"$build"); still to install: $(jq -c 'map(.platform)' <<<"$install")"
 
   build:
     name: Build ${{ matrix.target }}
     # A draft pull request builds nothing, to spare the shared runners (plan,
     # pack and install skip with it). workflow_call and dispatch carry no pull
-    # request, so they always build.
-    needs: plan
+    # request, so they always build. A release builds only what `reuse` did not
+    # take from the push run of its commit (and nothing, when it took all).
+    needs: [plan, reuse]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.reuse.outputs.build || needs.plan.outputs.build) != '[]' }}
     # The two x86-64 Linux builds (gnu and the WASI fallback) take the
     # self-hosted seldon-ci pool under Seldon-first routing (validate.yml's
     # comment; OxyHQ/oxy docs/engineering/build-and-deploy.md): only while the
@@ -141,7 +243,7 @@ jobs:
       # Plan's list: Linux (x86-64, arm64), Windows, the WASI fallback (napi-rs
       # links emnapi, the devDependency, for it), and the two macOS targets.
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.build) }}
+        include: ${{ fromJSON(needs.reuse.outputs.build || needs.plan.outputs.build) }}
     defaults:
       run:
         shell: bash
@@ -191,7 +293,9 @@ jobs:
 
   pack:
     name: Pack
-    needs: [plan, build]
+    needs: [plan, reuse, build]
+    # A skipped build or reuse (a release that took every build, a run with no release) is not a failure.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.build.result) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -225,14 +329,17 @@ jobs:
 
   install:
     name: Install on ${{ matrix.platform }}
-    needs: [plan, pack]
+    needs: [plan, reuse, pack]
+    # Every platform built here, and (on a release) every one taken from a push run that did not finish green;
+    # one taken from a green run was installed there, from these very files.
+    if: ${{ !cancelled() && needs.pack.result == 'success' && (needs.reuse.outputs.install || needs.plan.outputs.install) != '[]' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      # Plan's list: each platform built, the macOS ones only where plan built them.
+      # Plan's list (less what a release took from a green push run): each platform built, the macOS ones only where plan built them.
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.install) }}
+        include: ${{ fromJSON(needs.reuse.outputs.install || needs.plan.outputs.install) }}
     defaults:
       run:
         shell: bash

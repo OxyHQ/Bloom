@@ -30,12 +30,14 @@ concurrency:
 jobs:
   # The compiler's platform packages carry addons built on five operating
   # systems, which the shared release's one Linux build cannot make. When the
-  # compiler's version is not on npm yet, `prebuilt` builds, packs and verifies
-  # them on each platform (language-compiler-binaries.yml) and stages each
-  # addon at its repository path; the release downloads them into its checkout
-  # (`prebuilt_artifacts`) before it packs. Otherwise both are skipped and the
-  # release runs as before. A platform package whose addon is missing fails
-  # the release's tarball inspection, so nothing ships without its build.
+  # compiler's version is not on npm yet, `prebuilt` takes the builds the push
+  # run of this commit already made (checksum, platform and files verified),
+  # builds the rest, packs and verifies them on each platform
+  # (language-compiler-binaries.yml) and stages each addon at its repository
+  # path; the release downloads them into its checkout (`prebuilt_artifacts`)
+  # before it packs. Otherwise both are skipped and the release runs as before.
+  # A platform package whose addon is missing fails the release's tarball
+  # inspection, so nothing ships without its build.
   compiler:
     name: Is the language compiler's version on npm?
     runs-on: ubuntu-latest
@@ -69,7 +71,9 @@ jobs:
     # Exactly what the called workflow's jobs ask for: its Plan job reads a pull request's files (`pull-requests: read`); a
     # called job may not ask for more than this job grants, and a run that would is refused at its start (every Release
     # packages run from #1992 until this line was a startup failure).
+    # `actions: read` is for `reuse`, which lists and downloads the push run's artifacts.
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     uses: ./.github/workflows/language-compiler-binaries.yml
