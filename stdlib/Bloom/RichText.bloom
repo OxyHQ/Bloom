@@ -1,0 +1,184 @@
+// Bloom (UI): text a person writes with formatting (a mail's body, a note), held as HTML. The app holds the HTML in a binding and a
+// `RichTextController` that the controls around the field act through: a toolbar's Bold asks the controller, which asks the field.
+//
+//     @State private var message = ""
+//     @State private var editor = RichTextController()
+//
+//     RichTextField(html: $message, controller: editor, placeholder: "Message", label: "Message body")
+//     Button(Icon(.bold)).pressed(editor.isActive(.bold)).onPress { editor.toggle(.bold) }
+//
+// The web writes in a `contenteditable` element: what the binding holds is its markup, reported as the person types (an input
+// method's composition is reported once it ends), and a paste is taken as plain text (markup from the clipboard would become live
+// on the page). HTML the app puts in the binding (a draft reopened, a template, a signature) is drawn from `sanitizeHTML`'s tree,
+// node by node, never parsed as markup; what the field reported itself is already on screen and is never written back, so the caret
+// stays where it is. Android writes in Bloom's plain-text editor (`TextEditor`): the binding's HTML is shown as its text
+// (`htmlPlainText`) and what is typed is written back as HTML (`richTextFromPlain`); `controller.formats` says whether the platform
+// formats, so a toolbar is drawn only where it acts.
+
+/// What a toolbar toggles in the text.
+public enum RichTextFormat: Equatable {
+  case bold
+  case italic
+  case underline
+  case strikethrough
+  case bulletList
+  case numberedList
+}
+
+/// The platform's editor of one field (the web's element, Android's state), which only this module makes.
+public typealias RichTextSession = Foreign<"any">
+
+extern module "./rich-text" {
+  private func richTextSession() -> RichTextSession
+  /// The field: `read` is the binding's HTML (read where it is observed), `write` reports the field's; `tree` is an app value's
+  /// sanitised tree as the web builds it; `toText` and `fromText` are Android's conversions; `onFormats` reports the formats active
+  /// at the caret (the web's command names) and `onComposing` an input method's composition.
+  private func richTextSurface(
+    _ session: RichTextSession,
+    _ read: () -> String,
+    _ write: (String) -> Void,
+    _ tree: (String) -> String,
+    _ toText: (String) -> String,
+    _ fromText: (String) -> String,
+    _ placeholder: String,
+    _ label: String,
+    _ lines: Int,
+    _ autoFocus: Bool,
+    _ onFormats: ([String]) -> Void,
+    _ onComposing: (Bool) -> Void,
+  ) -> View
+  /// Runs a formatting command (the web's `execCommand` names) on the field's selection, kept while a toolbar took the focus.
+  private func richTextRun(_ session: RichTextSession, _ command: String, _ argument: String)
+  private func richTextFocus(_ session: RichTextSession)
+  /// Whether this platform's field formats (the web) or writes plain text (Android).
+  private func richTextFormats() -> Bool
+}
+/// The field: `read` is the binding's HTML (read where it is observed), `write` reports the field's; `tree` is an app value's
+/// sanitised tree as the web builds it; `toText` and `fromText` are Android's conversions; `onFormats` reports the formats active
+/// at the caret (the web's command names) and `onComposing` an input method's composition.
+/// Runs a formatting command (the web's `execCommand` names) on the field's selection, kept while a toolbar took the focus.
+/// Whether this platform's field formats (the web) or writes plain text (Android).
+/// The web's command for a format, and the name it reports it active by.
+private func richTextCommand(_ format: RichTextFormat) -> String {
+  switch format {
+  case .bold:
+    return "bold"
+  case .italic:
+    return "italic"
+  case .underline:
+    return "underline"
+  case .strikethrough:
+    return "strikeThrough"
+  case .bulletList:
+    return "insertUnorderedList"
+  case .numberedList:
+    return "insertOrderedList"
+  }
+}
+
+private let RICH_TEXT_FORMATS: [RichTextFormat] = [
+  .bold,
+  .italic,
+  .underline,
+  .strikethrough,
+  .bulletList,
+  .numberedList,
+]
+
+/// Plain text as a field holds it: escaped (it is text, never markup) and its line breaks written as `<br>`.
+public func richTextFromPlain(_ text: String) -> String {
+  text
+  .replacingOccurrences(of: "&", with: "&amp;")
+  .replacingOccurrences(of: "<", with: "&lt;")
+  .replacingOccurrences(of: ">", with: "&gt;")
+  .replacingOccurrences(of: "\u{D}\n", with: "<br>")
+  .replacingOccurrences(of: "\n", with: "<br>")
+}
+
+/// The address a link is made with: an http(s), mailto or tel URL as it is, a bare host or path as https; none for anything else
+/// (a `javascript:` URL, a blank).
+public func richTextLinkURL(_ address: String) -> String? {
+  let trimmed = address.trimmed()
+  if trimmed.isEmpty { return none }
+  if let url = safeLinkURL(trimmed) { return url }
+  if trimmed.contains(":") { return none }
+  return safeLinkURL("https://\(trimmed)")
+}
+
+/// What the controls around a `RichTextField` act through: the formats at the caret, the commands, the focus.
+@Observable
+public final class RichTextController {
+  let session: RichTextSession
+  /// The formats active at the caret (Bold is on, the line is a list item), as the field reports them.
+  public private(set) var active: [RichTextFormat] = []
+  /// Whether an input method is composing in the field: what is typed is not in the binding until it ends.
+  public private(set) var isComposing: Bool = false
+
+  public init() { session = richTextSession() }
+
+  /// Whether the field formats here (the web); Android's field writes plain text, so a formatting toolbar has nothing to act on.
+  public var formats: Bool {
+    richTextFormats()
+  }
+
+  public func isActive(_ format: RichTextFormat) -> Bool { active.contains(format) }
+
+  /// Turns `format` on or off for the selection (or what is typed next).
+  public func toggle(_ format: RichTextFormat) { richTextRun(session, richTextCommand(format), "") }
+
+  /// Makes the selection a link to `address` (`richTextLinkURL`); false, and nothing done, for an address that cannot be one.
+  public func link(_ address: String) -> Bool {
+    guard let url = richTextLinkURL(address) else { return false }
+    richTextRun(session, "createLink", url)
+    return true
+  }
+
+  /// Takes every format and link off the selection.
+  public func clearFormatting() {
+    richTextRun(session, "removeFormat", "")
+    richTextRun(session, "unlink", "")
+  }
+
+  /// Puts the caret in the field.
+  public func focus() { richTextFocus(session) }
+
+  func report(_ names: [String]) {
+    let next = RICH_TEXT_FORMATS.filter { format in names.contains(richTextCommand(format)) }
+    if next != active { active = next }
+  }
+
+  func reportComposing(_ on: Bool) { if on != isComposing { isComposing = on } }
+}
+
+/// A field a person writes formatted text in, its HTML in `html` (see the top of this file). It is as wide as its column and at least
+/// `lines` lines tall, growing with what is written; `placeholder` shows while it is empty, `label` names it to a screen reader.
+/// Pictures in HTML the app puts in it load as `policy` routes them (none by default).
+public struct RichTextField: View {
+  @Binding var html: String
+  public let controller: RichTextController
+  public var placeholder: String = ""
+  public var label: String = ""
+  public var lines: Int = 8
+  public var autoFocus: Bool = false
+  public var policy: HTMLPolicy = HTMLPolicy()
+
+  public var body: some View {
+    richTextSurface(
+      controller.session,
+      { html },
+      { next in html = next },
+      {
+        markup in
+        JSON.encode(JSONValue.self, htmlTreeJSON(sanitizeHTML(markup, policy: policy).nodes))
+      },
+      { markup in htmlPlainText(markup) },
+      { text in richTextFromPlain(text) },
+      placeholder,
+      label,
+      lines,
+      autoFocus,
+      { names in controller.report(names) },
+      { on in controller.reportComposing(on) },
+    )
+  }
+}

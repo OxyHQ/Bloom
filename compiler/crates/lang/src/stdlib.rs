@@ -55,6 +55,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("WebContent.bloom", include_str!("../../../../stdlib/Bloom/WebContent.bloom")),
     // HTML from a stranger read and made safe to draw (`sanitizeHTML`, `SafeHTML`), pure Bloom; `HTMLContent` draws it.
     ("HTML.bloom", include_str!("../../../../stdlib/Bloom/HTML.bloom")),
+    // Formatted text a person writes, held as HTML (`RichTextField`, `RichTextController`); `rich-text.ts` draws it on the web.
+    ("RichText.bloom", include_str!("../../../../stdlib/Bloom/RichText.bloom")),
     // `Pasteboard`'s native interface, which no module imports (`system-clipboard.ts` calls its
     // bridge), so a web build carries no TurboModule.
     ("PasteboardNative.bloom", include_str!("../../../../stdlib/Bloom/PasteboardNative.bloom")),
@@ -165,6 +167,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("web-content.ts", include_str!("../../../../stdlib/Bloom/web-content.ts")),
     // `HTMLContent` on the web: a sanitised document built node by node in a shadow root (no markup parsed, no React).
     ("html-content.ts", include_str!("../../../../stdlib/Bloom/html-content.ts")),
+    // `RichTextField` on the web: a `contenteditable` element whose markup is the binding's value (no React).
+    ("rich-text.ts", include_str!("../../../../stdlib/Bloom/rich-text.ts")),
     // `BigInt`'s arithmetic and formatting, the platform's `bigint` (not `bigint.ts`: a case-blind file system reads it as
     // `BigInt.ts`).
     ("big-integer.ts", include_str!("../../../../stdlib/Bloom/big-integer.ts")),

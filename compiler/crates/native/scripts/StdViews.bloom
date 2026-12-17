@@ -9,6 +9,8 @@
 struct StdViews: View {
   private let camera = CameraController(facing: .front)
   private let snapshot = ViewSnapshot()
+  private let noteEditor = RichTextController()
+  @State private var note = ""
 
   var body: some View {
     VStack {
@@ -25,6 +27,7 @@ struct StdViews: View {
       Placed(layout: MediaLayout(x: 0.4, scale: 1.2)) { Text("placed") }
       if let page = URL.parse("https://bloom.example") { WebContent(url: page).frame(height: "200") }
       HTMLContent(content: sanitizeHTML("<p>Hello <a href=https://bloom.example>there</a></p>"), label: "A document")
+      RichTextField(html: $note, controller: noteEditor, placeholder: "Write", label: "A note", lines: 4)
     }
   }
 }

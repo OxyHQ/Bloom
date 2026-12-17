@@ -2194,6 +2194,71 @@ A document from a stranger, drawn safely in the theme (a mail's body). It takes 
 - `var label: String`: What it is, for a screen reader ("Email content").
 - `var body: some View`
 
+### `func htmlPlainText(_ html: String) -> String`
+
+`html` as the plain text a mail client shows for it: the text part of a message written as HTML, a draft's body in a plain-text editor. The lines are the point: a `<br>`, a block and a list item each end a line (a paragraph and a heading leave a blank one), a list item starts with `- ` or its number, a quote's lines with `> `, a table row's cells are one line apart by tabs, and preformatted text keeps its spaces and breaks. Scripts, styles and the head are not text. The markup is read by `parseHTML`, never made live.
+
+## RichText
+
+Bloom (UI): text a person writes with formatting (a mail's body, a note), held as HTML. The app holds the HTML in a binding and a
+`RichTextController` that the controls around the field act through: a toolbar's Bold asks the controller, which asks the field.
+
+```swift
+@State private var message = ""
+@State private var editor = RichTextController()
+
+RichTextField(html: $message, controller: editor, placeholder: "Message", label: "Message body")
+Button(Icon(.bold)).pressed(editor.isActive(.bold)).onPress { editor.toggle(.bold) }
+
+```
+
+The web writes in a `contenteditable` element: what the binding holds is its markup, reported as the person types (an input
+method's composition is reported once it ends), and a paste is taken as plain text (markup from the clipboard would become live
+on the page). HTML the app puts in the binding (a draft reopened, a template, a signature) is drawn from `sanitizeHTML`'s tree,
+node by node, never parsed as markup; what the field reported itself is already on screen and is never written back, so the caret
+stays where it is. Android writes in Bloom's plain-text editor (`TextEditor`): the binding's HTML is shown as its text
+(`htmlPlainText`) and what is typed is written back as HTML (`richTextFromPlain`); `controller.formats` says whether the platform
+formats, so a toolbar is drawn only where it acts.
+
+### `enum RichTextFormat: Equatable`
+
+What a toolbar toggles in the text.
+
+- `case bold`
+- `case italic`
+- `case underline`
+- `case strikethrough`
+- `case bulletList`
+- `case numberedList`
+
+### `typealias RichTextSession`
+
+The platform's editor of one field (the web's element, Android's state), which only this module makes.
+
+### `func richTextFromPlain(_ text: String) -> String`
+
+Plain text as a field holds it: escaped (it is text, never markup) and its line breaks written as `<br>`.
+
+### `func richTextLinkURL(_ address: String) -> String?`
+
+The address a link is made with: an http(s), mailto or tel URL as it is, a bare host or path as https; none for anything else (a `javascript:` URL, a blank).
+
+### `final class RichTextController`
+
+What the controls around a `RichTextField` act through: the formats at the caret, the commands, the focus.
+
+### `struct RichTextField: View`
+
+A field a person writes formatted text in, its HTML in `html` (see the top of this file). It is as wide as its column and at least `lines` lines tall, growing with what is written; `placeholder` shows while it is empty, `label` names it to a screen reader. Pictures in HTML the app puts in it load as `policy` routes them (none by default).
+
+- `let controller: RichTextController`
+- `var placeholder: String`
+- `var label: String`
+- `var lines: Int`
+- `var autoFocus: Bool`
+- `var policy: HTMLPolicy`
+- `var body: some View`
+
 ## PasteboardNative
 
 Bloom (I/O): the native side of `Pasteboard` (Pasteboard.bloom), its own file so that no module

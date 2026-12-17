@@ -20,3 +20,16 @@ public struct MailBody: View {
 
   public var body: some View { HTMLContent(content: sanitizeHTML(html, policy: mailPolicy()), label: "Email content") }
 }
+
+/// A message's body written with formatting, as a composer holds it.
+public struct MessageEditor: View {
+  @State private var message = ""
+  @State private var editor = RichTextController()
+
+  public var body: some View {
+    VStack {
+      Button("Bold") { editor.toggle(.bold) }.pressed(editor.isActive(.bold))
+      RichTextField(html: $message, controller: editor, placeholder: "Message", label: "Message body")
+    }
+  }
+}

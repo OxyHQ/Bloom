@@ -974,6 +974,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/HTMLExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/HTMLExterns.kt"),
     ),
+    // RichText.bloom's: the field as Bloom's plain-text `TextEditor`, its HTML shown as text and written back escaped.
+    (
+        "RichText",
+        "so/oxy/bloom/std/RichTextExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/RichTextExterns.kt"),
+    ),
     // BigInt.bloom's: exact integers over `java.math.BigInteger`, formatted from a `BigDecimal`.
     (
         "BigInt",
