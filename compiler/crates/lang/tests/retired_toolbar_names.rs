@@ -1,5 +1,5 @@
 //! The toolbar rename retired `.header`, `.footer`, `.headerPlacement`, `.initialHeaderHeight`,
-//! `.initialFooterHeight`, `Header`, `ChatHeader`, `AiChatHeader`, `AiChatMobileHeader` and `PageFooter`.
+//! `.initialFooterHeight`, `Header` and `PageFooter`.
 //! A use is B0952 (`@available(*, unavailable, renamed:)` in effect) with the new name as its fix-it
 //! and a help line naming `bloomc migrate --from 0.x`, not "has no modifier" or "cannot find"; the
 //! call is then checked as the new name, so its arguments raise no second error.
@@ -53,18 +53,12 @@ fn every_retired_name_is_b0952_with_its_replacement_as_the_fix() {
 }
 
 #[test]
-fn the_retired_nodes_name_their_replacements() {
-    for (old, new) in [
-        ("ChatHeader(\"Ana\")", "ChatTopToolbar(\"Ana\")"),
-        ("AiChatHeader(\"Ana\")", "AiChatTopToolbar(\"Ana\")"),
-        ("PageFooter(Text(\"a\"))", "BottomToolbar(Text(\"a\"))"),
-    ] {
-        let source =
-            format!("public struct Bar: View {{\n  var body: some View {{ VStack {{ {old} }} }}\n}}\n");
-        let diagnostics = errors(&source);
-        assert!(diagnostics.iter().any(|d| d.code == "B0952"), "{old}: {diagnostics:#?}");
-        assert!(fixed(&source, &diagnostics).contains(new), "{old}");
-    }
+fn the_retired_node_names_its_replacement() {
+    let source =
+        "public struct Bar: View {\n  var body: some View { VStack { PageFooter(Text(\"a\")) } }\n}\n";
+    let diagnostics = errors(source);
+    assert!(diagnostics.iter().any(|d| d.code == "B0952"), "{diagnostics:#?}");
+    assert!(fixed(source, &diagnostics).contains("BottomToolbar(Text(\"a\"))"));
 }
 
 #[test]

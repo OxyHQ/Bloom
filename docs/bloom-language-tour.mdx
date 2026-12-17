@@ -277,7 +277,6 @@ import {
   ZStack,
   Fill,
 } from '@oxy.so/bloom-language';
-import { ViewThatFits } from '@oxy.so/bloom-language/view-that-fits';
 import { GlyphMetaFbCross } from '@oxy.so/bloom/icons/GlyphMetaFbCross';
 
 export const header = HStack(Avatar('https://example.com/a.png', { name: 'Ana Lima' }).size('md'), Text('Ana Lima'))
@@ -297,8 +296,6 @@ export const avatarWithCount = Avatar('https://example.com/a.png', { name: 'Ana 
 export const card = ZStack(Fill().background('mutedFill'), Text('Over the fill'))
   .alignment('bottom-leading')
   .overlay(Button(Icon(GlyphMetaFbCross)).label('Close'), 'top-trailing');
-
-export const progress = ViewThatFits('horizontal', Text('12 of 40 done'), Text('12/40'));
 ```
 
 - `justify` distributes along the axis (`start` `center` `end` `between`
@@ -312,8 +309,6 @@ export const progress = ViewThatFits('horizontal', Text('12 of 40 done'), Text('
   `.offset({ x, y })` shifts it without moving its siblings.
 - A `ZStack` places its children at its `.alignment()` (`center` by default);
   `Fill()` covers the whole stack.
-- `ViewThatFits(axis, ...candidates)` draws the first candidate that fits
-  (content, not breakpoints; keep it to three or fewer, the compiler warns).
 
 ## Lists
 
@@ -344,7 +339,7 @@ export function Directory({ people, more }: { people: Person[]; more: () => void
 
 - `ListItem(title)` is Bloom's row: `.supporting()`, `.prefix()`,
   `.trailing()`, `.onPress()`, `.swipeActions()`, `.checkable(binding)`.
-  `PersonRow`, `ConversationRow`, `MailRow` are its recipes over Bloom's data.
+  BloomUI's `MailRow` is its recipe over Bloom's mail data.
 - `List(entries)` draws Bloom's list data with separators and empty states.
 - `VirtualList(data, row)`: keep `row` stable (module scope or
   `useCallback`) so rows re-render only when their item changes.
@@ -360,19 +355,11 @@ untouched.
 
 ```tsx check
 // app/(app)/_layout.tsx
-import { GlyphMetaEditprism } from '@oxy.so/bloom/icons/GlyphMetaEditprism';
-import { AppLayout, Sheet, Stack, layout } from '@oxy.so/bloom-language/router';
+import { Stack, layout } from '@oxy.so/bloom-language/router';
 
 export default layout(function App() {
-  return AppLayout(Stack('(tabs)', Sheet('compose'), 'post/[id]')).primaryAction(GlyphMetaEditprism, 'Compose', 'compose');
+  return Stack('(tabs)', 'post/[id]');
 });
-```
-
-```tsx check
-// app/(app)/(tabs)/_layout.tsx
-import { TabView, layout } from '@oxy.so/bloom-language/router';
-
-export default layout(() => TabView());
 ```
 
 ```tsx check
@@ -399,11 +386,7 @@ export default screen(function Home() {
 | Node | What it is |
 | --- | --- |
 | `layout(body)`, `screen(body)` | a route file's default export; the body may call hooks |
-| `AppLayout(navigator)` | Bloom's `AppShell` (sidebar, bottom bar, FAB); `.primaryAction()`, `.bottomBar(shown)`, `.panels()` |
-| `AppLayout { content }` | a shell view's: Bloom's `AppShell` around the page it is given, drawn as a screen in its main panel; the page's `.expandedPanel(.main)` fills the row |
 | `Stack(...routes)` | a stack: the native stack on iOS, predictive back on Android, in place on the web |
-| `Sheet(name)` | a route presented as a sheet (the system page sheet on iOS) |
-| `TabView()` | tabs: the system tab bar on iOS, Bloom's pager elsewhere |
 | `navigate(href, params?)` | a press that pushes a route: `.onPress(navigate('/post/[id]', { id }))` |
 
 **A screen's chrome** is modifiers on its body's root: `.title()`,
@@ -418,22 +401,9 @@ What a view presents is a modifier on it, shown while its binding holds:
 
 ```tsx check
 import { useState } from 'react';
-import { Button, Icon, Item, Text, toast } from '@oxy.so/bloom-language';
-import { ConfirmationDialog } from '@oxy.so/bloom-language/confirmation-dialog';
-import { Alert, Dialog, Popover } from '@oxy.so/bloom-language/overlays';
+import { Button, Icon, Text, toast } from '@oxy.so/bloom-language';
+import { Dialog, Popover } from '@oxy.so/bloom-language/overlays';
 import { GlyphMetaInfopano } from '@oxy.so/bloom/icons/GlyphMetaInfopano';
-
-export function DeleteButton({ remove }: { remove: () => void }) {
-  const confirming = useState(false);
-  return Button(Text('Delete'))
-    .style('subtle')
-    .tint('danger')
-    .onPress(() => confirming[1](true))
-    .alert(
-      confirming,
-      Alert('Delete post?').message('It cannot be undone.').confirmLabel('Delete').destructive().onConfirm(remove),
-    );
-}
 
 export function ShareButton() {
   const sharing = useState(false);
@@ -449,21 +419,14 @@ export function Details({ summary }: { summary: string }) {
     .popover(useState(false), Popover(Text(summary)).label('Details').side('bottom', 'end'));
 }
 
-export function MoreActions({ archive }: { archive: () => void }) {
-  const asking = useState(false);
-  return Button(Text('More'))
-    .onPress(() => asking[1](true))
-    .confirmationDialog(asking, ConfirmationDialog('Post actions', Item('Archive').onPress(archive)));
-}
-
 export const saved = () => toast.success('Saved');
 ```
 
-`.alert()`, `.dialog()`, `.popover()`, `.confirmationDialog()` and the
-screen's `.sheet()` are drawn beside the view; dismissing writes the binding
+`.dialog()`, `.popover()` and the screen's `.sheet()` are drawn beside the
+view; dismissing writes the binding
 false. A component that *is* a dialog returns
 `Dialog(...).presented([open, onClose])`. Toasts are events (`toast(...)`,
-`toast.success(...)`), not views. `ConnectionStatus()` goes once near the root.
+`toast.success(...)`), not views.
 
 ## Animation and gestures
 
@@ -535,32 +498,28 @@ export const tinted = HStack(Text('Recording')).padding('sm').glass(regular.tint
 export const overPhoto = Button(Icon(GlyphIosShare)).label('Share').glass();
 ```
 
-### Glass groups
+### Glass that arrives
 
-Nearby glasses go in one `GlassGroup`, so they render together and blend:
+A glass that arrives grows out of where a glass of its id was:
 
 ```tsx check
 import { useState } from 'react';
 import { Button, HStack, Icon, useNamespace } from '@oxy.so/bloom-language';
-import { GlassGroup } from '@oxy.so/bloom-language/glass-group';
 import { GlyphInkHighlighter } from '@oxy.so/bloom/icons/GlyphInkHighlighter';
 import { GlyphStylus } from '@oxy.so/bloom/icons/GlyphStylus';
 
 export function Tools() {
   const ns = useNamespace();
   const [marking, setMarking] = useState(false);
-  return GlassGroup(
-    HStack(
-      Button(Icon(GlyphStylus)).label('Draw').glass().glassID('pencil', ns).onPress(() => setMarking(!marking)),
-      marking ? Button(Icon(GlyphInkHighlighter)).label('Highlight').glass().glassID('marker', ns) : null,
-    ).spacing('xl'),
+  return HStack(
+    Button(Icon(GlyphStylus)).label('Draw').glass().glassID('pencil', ns).onPress(() => setMarking(!marking)),
+    marking ? Button(Icon(GlyphInkHighlighter)).label('Highlight').glass().glassID('marker', ns) : null,
   )
-    .blend('xl')
+    .spacing('xl')
     .animation('expand', marking);
 }
 ```
 
-`.blend(space)`: glasses closer than it flow into one shape.
 `.glassID(id, ns)`: a glass that arrives grows out of where its id was.
 `.glassUnion(id, ns)`: glasses with one id are one shape.
 
@@ -586,7 +545,6 @@ Apple's guidance, held by the compiler within one expression:
 | --- | --- |
 | No glass on glass | error |
 | Glass is chrome, not content (not inside a scroll, list or card) | warning; `.inContent()` says it is on purpose |
-| Nearby glasses share one `GlassGroup` | warning |
 | Every icon-only control has a `.label()` | error |
 | At most three `ToolbarGroup`s; text and icon actions apart | warning |
 | Clear glass over media is dimmed or tinted | warning |

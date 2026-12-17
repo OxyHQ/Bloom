@@ -35,7 +35,6 @@ pub enum Tour {
     Navigation,
     AnimationAndGestures,
     Glass,
-    GlassGroups,
     LiquidGlassRules,
     Accessibility,
 }
@@ -51,7 +50,6 @@ impl Tour {
         Tour::Navigation,
         Tour::AnimationAndGestures,
         Tour::Glass,
-        Tour::GlassGroups,
         Tour::LiquidGlassRules,
         Tour::Accessibility,
     ];
@@ -67,7 +65,6 @@ impl Tour {
             Tour::Navigation => "navigation",
             Tour::AnimationAndGestures => "animation-and-gestures",
             Tour::Glass => "glass",
-            Tour::GlassGroups => "glass-groups",
             Tour::LiquidGlassRules => "liquid-glass-rules",
             Tour::Accessibility => "accessibility",
         }

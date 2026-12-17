@@ -17,10 +17,8 @@ Every node takes these, except the nodes that take only their own ([emptyView](b
 [menuItem](bloom-language-nodes.mdx#menuitem),
 [menuSubmenu](bloom-language-nodes.mdx#menusubmenu),
 [menuSection](bloom-language-nodes.mdx#menusection),
-[alert](bloom-language-nodes.mdx#alert),
 [dialog](bloom-language-nodes.mdx#dialog),
 [popover](bloom-language-nodes.mdx#popover),
-[connectionStatus](bloom-language-nodes.mdx#connectionstatus),
 [menuContent](bloom-language-nodes.mdx#menucontent),
 [menuActions](bloom-language-nodes.mdx#menuactions),
 [topToolbar](bloom-language-nodes.mdx#toptoolbar),
@@ -32,51 +30,23 @@ Every node takes these, except the nodes that take only their own ([emptyView](b
 [tabItem](bloom-language-nodes.mdx#tabitem),
 [errorBoundary](bloom-language-nodes.mdx#errorboundary),
 [group](bloom-language-nodes.mdx#group),
-[appLayout](bloom-language-nodes.mdx#applayout),
 [navStack](bloom-language-nodes.mdx#navstack),
-[route](bloom-language-nodes.mdx#route),
-[tabView](bloom-language-nodes.mdx#tabview),
 [option](bloom-language-nodes.mdx#option),
-[optionGroup](bloom-language-nodes.mdx#optiongroup),
 [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon),
-[groupedSectionDivider](bloom-language-nodes.mdx#groupedsectiondivider),
 [groupedSectionCollapse](bloom-language-nodes.mdx#groupedsectioncollapse),
 [bottomSheet](bloom-language-nodes.mdx#bottomsheet),
 [sidebar](bloom-language-nodes.mdx#sidebar),
-[navItem](bloom-language-nodes.mdx#navitem),
 [treeSection](bloom-language-nodes.mdx#treesection),
-[treeFolder](bloom-language-nodes.mdx#treefolder),
-[treeItem](bloom-language-nodes.mdx#treeitem),
-[rail](bloom-language-nodes.mdx#rail),
-[railItem](bloom-language-nodes.mdx#railitem),
 [command](bloom-language-nodes.mdx#command),
 [commandItem](bloom-language-nodes.mdx#commanditem),
 [commandGroup](bloom-language-nodes.mdx#commandgroup),
-[settings](bloom-language-nodes.mdx#settings),
-[settingsGroup](bloom-language-nodes.mdx#settingsgroup),
-[settingsItem](bloom-language-nodes.mdx#settingsitem),
-[panel](bloom-language-nodes.mdx#panel),
-[destination](bloom-language-nodes.mdx#destination),
-[toolbarView](bloom-language-nodes.mdx#toolbarview),
-[stickySection](bloom-language-nodes.mdx#stickysection),
 [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar),
-[autoHideBar](bloom-language-nodes.mdx#autohidebar),
 [resizeHandle](bloom-language-nodes.mdx#resizehandle),
-[sidebarMode](bloom-language-nodes.mdx#sidebarmode),
-[settingsDateField](bloom-language-nodes.mdx#settingsdatefield),
-[fact](bloom-language-nodes.mdx#fact),
-[videoPlayback](bloom-language-nodes.mdx#videoplayback),
-[videoViewability](bloom-language-nodes.mdx#videoviewability),
-[videoViewabilityScope](bloom-language-nodes.mdx#videoviewabilityscope),
-[menubarMenu](bloom-language-nodes.mdx#menubarmenu),
-[mediaFlightLayer](bloom-language-nodes.mdx#mediaflightlayer),
-[avatarFlightLayer](bloom-language-nodes.mdx#avatarflightlayer),
 [gallery](bloom-language-nodes.mdx#gallery),
 [sortableChip](bloom-language-nodes.mdx#sortablechip),
 [viewport](bloom-language-nodes.mdx#viewport),
 [toolbarGroup](bloom-language-nodes.mdx#toolbargroup),
-[toolbarSpacer](bloom-language-nodes.mdx#toolbarspacer),
-[confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)):
+[toolbarSpacer](bloom-language-nodes.mdx#toolbarspacer):
 
 [`.padding()`](#padding),
 [`.safeAreaPadding()`](#safeareapadding),
@@ -425,7 +395,7 @@ Leaves the layout (`display: none`) while staying mounted; `hidden(false)` puts 
 - Category: `layout`, places or sizes the view in its parent: padding, frame, flex, position
 - Parameters: a value (optional)
 - Signature: `.hidden(_ value: Bool? = none)`
-- Taken by: every node (universal), and [panel](bloom-language-nodes.mdx#panel)
+- Taken by: every node (universal)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 
 ### `basis`
@@ -710,14 +680,10 @@ The gap between children.
   [cappedChipRow](bloom-language-nodes.mdx#cappedchiprow),
   [scrollView](bloom-language-nodes.mdx#scrollview),
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [virtualList](bloom-language-nodes.mdx#virtuallist),
   [activityHeatmap](bloom-language-nodes.mdx#activityheatmap),
   [chartCardSurface](bloom-language-nodes.mdx#chartcardsurface),
-  [chatFolderTabs](bloom-language-nodes.mdx#chatfoldertabs),
-  [storiesRow](bloom-language-nodes.mdx#storiesrow),
-  [sharedMediaGrid](bloom-language-nodes.mdx#sharedmediagrid),
-  [groupCallGrid](bloom-language-nodes.mdx#groupcallgrid)
+  [shelfSkeleton](bloom-language-nodes.mdx#shelfskeleton)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
@@ -788,10 +754,8 @@ Lays the children out along `horizontal` or `vertical`, over the constructor's o
   [actionBar](bloom-language-nodes.mdx#actionbar),
   [card](bloom-language-nodes.mdx#card),
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [resizeHandle](bloom-language-nodes.mdx#resizehandle),
-  [mapControls](bloom-language-nodes.mdx#mapcontrols),
-  [orderStatusTimeline](bloom-language-nodes.mdx#orderstatustimeline)
+  [mapControls](bloom-language-nodes.mdx#mapcontrols)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `axis` tokens: `'horizontal'`, `'vertical'`
 
@@ -809,10 +773,7 @@ At most `n` lines; what does not fit is cut where `truncation` says (the tail by
   [row](bloom-language-nodes.mdx#row),
   [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem),
   [cappedChipRow](bloom-language-nodes.mdx#cappedchiprow),
-  [expandableText](bloom-language-nodes.mdx#expandabletext),
-  [reviewCard](bloom-language-nodes.mdx#reviewcard),
-  [activityFeed](bloom-language-nodes.mdx#activityfeed),
-  [lockup](bloom-language-nodes.mdx#lockup)
+  [evictionReportCard](bloom-language-nodes.mdx#evictionreportcard)
 
 ### `noWrap`
 
@@ -831,13 +792,7 @@ How the image fills its box. Defaults to `cover`.
 - Parameters: [contentFit](bloom-language-tokens.mdx#contentfit)
 - Signature: `.contentFit(_ value: ContentFit)`
 - Taken by: [image](bloom-language-nodes.mdx#image),
-  [video](bloom-language-nodes.mdx#video),
-  [mediaFlightHost](bloom-language-nodes.mdx#mediaflighthost),
-  [mediaSurface](bloom-language-nodes.mdx#mediasurface),
-  [mediaPoster](bloom-language-nodes.mdx#mediaposter)
-- Narrower on: [mediaFlightHost](bloom-language-nodes.mdx#mediaflighthost) ([mediaContentFit](bloom-language-tokens.mdx#mediacontentfit)),
-  [mediaSurface](bloom-language-nodes.mdx#mediasurface) ([mediaContentFit](bloom-language-tokens.mdx#mediacontentfit)),
-  [mediaPoster](bloom-language-nodes.mdx#mediaposter) ([mediaContentFit](bloom-language-tokens.mdx#mediacontentfit))
+  [video](bloom-language-nodes.mdx#video))
 - `contentFit` tokens: `'cover'`, `'contain'`, `'fill'`, `'none'`, `'scale-down'`
 
 ### `aspectRatio`
@@ -847,8 +802,7 @@ The view's width to its height (`1` square, `1.6` landscape), in its frame's vie
 - Category: `layout`, places or sizes the view in its parent: padding, frame, flex, position
 - Parameters: a value
 - Signature: `.aspectRatio(_ value: Double)`
-- Taken by: every node (universal), and [image](bloom-language-nodes.mdx#image),
-  [groupCallGrid](bloom-language-nodes.mdx#groupcallgrid)
+- Taken by: every node (universal), and [image](bloom-language-nodes.mdx#image)
 
 ### `crossFade`
 
@@ -907,9 +861,7 @@ The intrinsic pixel size, once loaded.
   [picker](bloom-language-nodes.mdx#picker),
   [search](bloom-language-nodes.mdx#search),
   [sidebar](bloom-language-nodes.mdx#sidebar),
-  [toolbarView](bloom-language-nodes.mdx#toolbarview),
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [settingsSelect](bloom-language-nodes.mdx#settingsselect),
   [timeField](bloom-language-nodes.mdx#timefield),
   [rating](bloom-language-nodes.mdx#rating),
@@ -918,38 +870,23 @@ The intrinsic pixel size, once loaded.
   [markdown](bloom-language-nodes.mdx#markdown),
   [slider](bloom-language-nodes.mdx#slider),
   [accordion](bloom-language-nodes.mdx#accordion),
-  [stepper](bloom-language-nodes.mdx#stepper),
-  [stepperRow](bloom-language-nodes.mdx#stepperrow),
   [tooltip](bloom-language-nodes.mdx#tooltip),
   [breadcrumb](bloom-language-nodes.mdx#breadcrumb),
   [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem),
-  [animatedCheck](bloom-language-nodes.mdx#animatedcheck),
   [spinnerIcon](bloom-language-nodes.mdx#spinnericon),
   [phoneInput](bloom-language-nodes.mdx#phoneinput),
   [inputGroup](bloom-language-nodes.mdx#inputgroup),
   [socialButton](bloom-language-nodes.mdx#socialbutton),
   [agentAvatar](bloom-language-nodes.mdx#agentavatar),
   [agentAvatarSelection](bloom-language-nodes.mdx#agentavatarselection),
-  [composerIconButton](bloom-language-nodes.mdx#composericonbutton),
   [suggestionList](bloom-language-nodes.mdx#suggestionlist),
-  [emojiPicker](bloom-language-nodes.mdx#emojipicker),
-  [reactionPicker](bloom-language-nodes.mdx#reactionpicker),
-  [playButton](bloom-language-nodes.mdx#playbutton),
-  [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar),
   [listingHeader](bloom-language-nodes.mdx#listingheader),
   [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker),
   [followButton](bloom-language-nodes.mdx#followbutton),
   [trustBadge](bloom-language-nodes.mdx#trustbadge),
   [filterTriggerButton](bloom-language-nodes.mdx#filtertriggerbutton),
   [callScreen](bloom-language-nodes.mdx#callscreen),
-  [directionsSteps](bloom-language-nodes.mdx#directionssteps),
-  [placePicker](bloom-language-nodes.mdx#placepicker),
-  [offeringBadge](bloom-language-nodes.mdx#offeringbadge),
-  [lockup](bloom-language-nodes.mdx#lockup),
-  [lockupSkeleton](bloom-language-nodes.mdx#lockupskeleton),
-  [voiceControls](bloom-language-nodes.mdx#voicecontrols),
-  [addressRow](bloom-language-nodes.mdx#addressrow),
-  [addressList](bloom-language-nodes.mdx#addresslist)
+  [noteEditorToolbar](bloom-language-nodes.mdx#noteeditortoolbar)
 
 ### `style`
 
@@ -969,24 +906,10 @@ The intrinsic pixel size, once loaded.
   [tabs](bloom-language-nodes.mdx#tabs),
   [radioGroup](bloom-language-nodes.mdx#radiogroup),
   [segmented](bloom-language-nodes.mdx#segmented),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [resizeHandle](bloom-language-nodes.mdx#resizehandle),
   [rating](bloom-language-nodes.mdx#rating),
-  [carouselDots](bloom-language-nodes.mdx#carouseldots),
-  [stepper](bloom-language-nodes.mdx#stepper),
-  [stepperRow](bloom-language-nodes.mdx#stepperrow),
-  [expandableText](bloom-language-nodes.mdx#expandabletext),
   [socialButton](bloom-language-nodes.mdx#socialbutton),
   [gallery](bloom-language-nodes.mdx#gallery),
-  [attachmentMenu](bloom-language-nodes.mdx#attachmentmenu),
-  [radarChartCard](bloom-language-nodes.mdx#radarchartcard),
-  [playButton](bloom-language-nodes.mdx#playbutton),
-  [playbackProgress](bloom-language-nodes.mdx#playbackprogress),
-  [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar),
-  [chatBackground](bloom-language-nodes.mdx#chatbackground),
-  [chatDateHeader](bloom-language-nodes.mdx#chatdateheader),
-  [chatInfoPanel](bloom-language-nodes.mdx#chatinfopanel),
-  [videoMessage](bloom-language-nodes.mdx#videomessage),
   [listingPhotoGrid](bloom-language-nodes.mdx#listingphotogrid),
   [mapClusterMarker](bloom-language-nodes.mdx#mapclustermarker),
   [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker),
@@ -995,25 +918,8 @@ The intrinsic pixel size, once loaded.
   [featureFilter](bloom-language-nodes.mdx#featurefilter),
   [callScreen](bloom-language-nodes.mdx#callscreen),
   [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill),
-  [groupCallGrid](bloom-language-nodes.mdx#groupcallgrid),
-  [incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen),
-  [incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner),
-  [selectedChipsRow](bloom-language-nodes.mdx#selectedchipsrow),
-  [mapScaleBar](bloom-language-nodes.mdx#mapscalebar),
-  [locationPuck](bloom-language-nodes.mdx#locationpuck),
-  [placeCard](bloom-language-nodes.mdx#placecard),
-  [tripCard](bloom-language-nodes.mdx#tripcard),
   [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator),
-  [offeringBadge](bloom-language-nodes.mdx#offeringbadge),
-  [activityFeed](bloom-language-nodes.mdx#activityfeed),
-  [orderStatusBar](bloom-language-nodes.mdx#orderstatusbar),
-  [outlineNav](bloom-language-nodes.mdx#outlinenav),
-  [addressList](bloom-language-nodes.mdx#addresslist),
-  [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist),
-  [paymentStatusBar](bloom-language-nodes.mdx#paymentstatusbar),
-  [paymentStatusBlock](bloom-language-nodes.mdx#paymentstatusblock),
-  [rowActionButton](bloom-language-nodes.mdx#rowactionbutton),
-  [themeToggle](bloom-language-nodes.mdx#themetoggle)
+  [listingCard](bloom-language-nodes.mdx#listingcard)
 
 ### `shape`
 
@@ -1026,9 +932,7 @@ One of Bloom's silhouettes; the image and the fallback keep it.
   [avatarGroup](bloom-language-nodes.mdx#avatargroup),
   [button](bloom-language-nodes.mdx#button),
   [fab](bloom-language-nodes.mdx#fab),
-  [carouselDots](bloom-language-nodes.mdx#carouseldots),
-  [sparkline](bloom-language-nodes.mdx#sparkline),
-  [lockup](bloom-language-nodes.mdx#lockup)
+  [sparkline](bloom-language-nodes.mdx#sparkline)
 
 ### `tint`
 
@@ -1059,36 +963,16 @@ The initials disc's tint; derived from the name when not set.
   [progressOutline](bloom-language-nodes.mdx#progressoutline),
   [statBar](bloom-language-nodes.mdx#statbar),
   [slider](bloom-language-nodes.mdx#slider),
-  [animatedCheck](bloom-language-nodes.mdx#animatedcheck),
   [spinnerIcon](bloom-language-nodes.mdx#spinnericon),
   [composerBanner](bloom-language-nodes.mdx#composerbanner),
-  [composerIconButton](bloom-language-nodes.mdx#composericonbutton),
-  [contributionsCard](bloom-language-nodes.mdx#contributionscard),
-  [heatmapChartCard](bloom-language-nodes.mdx#heatmapchartcard),
   [sparkline](bloom-language-nodes.mdx#sparkline),
   [chartPlot](bloom-language-nodes.mdx#chartplot),
-  [stepsCard](bloom-language-nodes.mdx#stepscard),
   [aiChatMessageLine](bloom-language-nodes.mdx#aichatmessageline),
-  [chatBackground](bloom-language-nodes.mdx#chatbackground),
-  [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar),
-  [typingDots](bloom-language-nodes.mdx#typingdots),
-  [contactMessage](bloom-language-nodes.mdx#contactmessage),
-  [gifMessage](bloom-language-nodes.mdx#gifmessage),
   [imageMessage](bloom-language-nodes.mdx#imagemessage),
-  [locationMessage](bloom-language-nodes.mdx#locationmessage),
-  [pollMessage](bloom-language-nodes.mdx#pollmessage),
-  [videoMessage](bloom-language-nodes.mdx#videomessage),
-  [voiceMessage](bloom-language-nodes.mdx#voicemessage),
   [followButton](bloom-language-nodes.mdx#followbutton),
   [callScreen](bloom-language-nodes.mdx#callscreen),
   [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill),
-  [incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen),
-  [incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner),
-  [placeListCard](bloom-language-nodes.mdx#placelistcard),
-  [orderStatusBar](bloom-language-nodes.mdx#orderstatusbar),
-  [aiProfileCard](bloom-language-nodes.mdx#aiprofilecard),
-  [priceSummaryLine](bloom-language-nodes.mdx#pricesummaryline),
-  [swipeRow](bloom-language-nodes.mdx#swiperow)
+  [wishlistCard](bloom-language-nodes.mdx#wishlistcard)
 
 ### `count`
 
@@ -1108,8 +992,7 @@ The initials disc's tint; derived from the name when not set.
   [row](bloom-language-nodes.mdx#row),
   [listItem](bloom-language-nodes.mdx#listitem),
   [mailRow](bloom-language-nodes.mdx#mailrow),
-  [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem),
-  [rowActionButton](bloom-language-nodes.mdx#rowactionbutton)
+  [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem)
 
 ### `trailing`
 
@@ -1122,9 +1005,6 @@ The initials disc's tint; derived from the name when not set.
   [tabItem](bloom-language-nodes.mdx#tabitem),
   [search](bloom-language-nodes.mdx#search),
   [treeSection](bloom-language-nodes.mdx#treesection),
-  [treeFolder](bloom-language-nodes.mdx#treefolder),
-  [treeItem](bloom-language-nodes.mdx#treeitem),
-  [toolbarView](bloom-language-nodes.mdx#toolbarview),
   [settingsSection](bloom-language-nodes.mdx#settingssection),
   [statBar](bloom-language-nodes.mdx#statbar),
   [listItem](bloom-language-nodes.mdx#listitem),
@@ -1172,7 +1052,7 @@ The confirm button's label (Bloom's localized "Confirm" without it).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.confirmLabel(_ value: String)`
-- Taken by: [alert](bloom-language-nodes.mdx#alert)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `cancelLabel`
 
@@ -1181,8 +1061,6 @@ The cancel button's label (Bloom's localized "Cancel" without it).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.cancelLabel(_ value: String)`
-- Taken by: [alert](bloom-language-nodes.mdx#alert),
-  [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)
 
 ### `onConfirm`
 
@@ -1191,7 +1069,7 @@ Runs when the confirm button is pressed; the alert then closes.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onConfirm(_ value: (() -> Void)?)`
-- Taken by: [alert](bloom-language-nodes.mdx#alert)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `onCancel`
 
@@ -1200,7 +1078,7 @@ Runs when the alert is cancelled: the cancel button, Escape or the backdrop.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onCancel(_ value: (() -> Void)?)`
-- Taken by: [alert](bloom-language-nodes.mdx#alert)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `hideCancel`
 
@@ -1209,7 +1087,7 @@ Only the confirm button: an acknowledgement.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: none
 - Signature: `.hideCancel()`
-- Taken by: [alert](bloom-language-nodes.mdx#alert)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `defaultAction`
 
@@ -1218,7 +1096,7 @@ The action that takes the initial focus and Enter.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [alertDefault](bloom-language-tokens.mdx#alertdefault)
 - Signature: `.defaultAction(_ value: AlertDefault)`
-- Taken by: [alert](bloom-language-nodes.mdx#alert)
+- Taken by: no node (the nodes that took it left the spec)
 - `alertDefault` tokens: `'confirm'`, `'cancel'`
 
 ### `dismissible`
@@ -1228,8 +1106,6 @@ The action that takes the initial focus and Enter.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.dismissible(_ value: Bool)`
-- Taken by: [alert](bloom-language-nodes.mdx#alert),
-  [notification](bloom-language-nodes.mdx#notification)
 
 ### `buttons`
 
@@ -1238,8 +1114,7 @@ The action row: Bloom's `DialogAction`s, in order. A button closes the dialog, a
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.buttons(_ value: [DialogAction])`
-- Taken by: [dialog](bloom-language-nodes.mdx#dialog),
-  [notification](bloom-language-nodes.mdx#notification)
+- Taken by: [dialog](bloom-language-nodes.mdx#dialog)
 - Narrower on: [dialog](bloom-language-nodes.mdx#dialog) (a list of `dialogButton` (`label`: `string`, `color?`: [dialogActionColor](bloom-language-tokens.mdx#dialogactioncolor), `onPress?`: `action`, `disabled?`: `boolean`, `loading?`: `boolean`, `shouldCloseOnPress?`: `boolean`, `initialFocus?`: `boolean`, `testID?`: `string`))
 
 ### `presentAt`
@@ -1297,12 +1172,7 @@ A press of the view: a click, a tap, and Enter or Space from the keyboard. The i
 - Signature: `.onPress(_ value: (() async -> Void)?)`
 - Taken by: every node (universal), and [menuItem](bloom-language-nodes.mdx#menuitem),
   [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem),
-  [navItem](bloom-language-nodes.mdx#navitem),
-  [treeItem](bloom-language-nodes.mdx#treeitem),
-  [commandItem](bloom-language-nodes.mdx#commanditem),
-  [settingsItem](bloom-language-nodes.mdx#settingsitem),
-  [destination](bloom-language-nodes.mdx#destination),
-  [fact](bloom-language-nodes.mdx#fact)
+  [commandItem](bloom-language-nodes.mdx#commanditem)
 
 ### `onLongPress`
 
@@ -1311,14 +1181,8 @@ The action of a press held down, after `duration` (React Native's `delayLongPres
 - Category: `interaction`, presses, hovers, gestures and hit testing
 - Parameters: a value; [duration](bloom-language-tokens.mdx#duration) (optional)
 - Signature: `.onLongPress(_ value: (() -> Void)?, _ duration: DurationToken? = none)`
-- Taken by: every node (universal), and [tabItem](bloom-language-nodes.mdx#tabitem),
-  [navItem](bloom-language-nodes.mdx#navitem),
-  [treeItem](bloom-language-nodes.mdx#treeitem),
-  [destination](bloom-language-nodes.mdx#destination)
-- Narrower on: [tabItem](bloom-language-nodes.mdx#tabitem) (a value),
-  [navItem](bloom-language-nodes.mdx#navitem) (a value),
-  [treeItem](bloom-language-nodes.mdx#treeitem) (a value),
-  [destination](bloom-language-nodes.mdx#destination) (a value)
+- Taken by: every node (universal), and [tabItem](bloom-language-nodes.mdx#tabitem)
+- Narrower on: [tabItem](bloom-language-nodes.mdx#tabitem) (a value))
 - `duration` tokens: `'instant'`, `'fast'`, `'normal'`, `'slow'`, `'0'`, `'250'`, `'400'`, `'500'`, `'800'`, `'1000'`, `'2500'`, `'3000'`, `'4000'`
 
 ### `onHover`
@@ -1352,11 +1216,7 @@ Web: the pointer over this view is what `group-hover:` styles inside it answer (
   [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem),
   [bottomSheet](bloom-language-nodes.mdx#bottomsheet),
   [sidebar](bloom-language-nodes.mdx#sidebar),
-  [panel](bloom-language-nodes.mdx#panel),
-  [destination](bloom-language-nodes.mdx#destination),
-  [autoHideBar](bloom-language-nodes.mdx#autohidebar),
-  [resizeHandle](bloom-language-nodes.mdx#resizehandle),
-  [fact](bloom-language-nodes.mdx#fact)
+  [resizeHandle](bloom-language-nodes.mdx#resizehandle)
 
 ### `hint`
 
@@ -1688,7 +1548,7 @@ Web: held at its scroll container's `edge` (the top by default) once scrolled to
 - Category: `layout`, places or sizes the view in its parent: padding, frame, flex, position
 - Parameters: [stickyEdge](bloom-language-tokens.mdx#stickyedge) (optional)
 - Signature: `.sticky(_ edge: StickyEdge? = none)`
-- Taken by: every node (universal), and [panel](bloom-language-nodes.mdx#panel)
+- Taken by: every node (universal)
 - `stickyEdge` tokens: `'top'`, `'bottom'`
 
 ### `motion`
@@ -1741,7 +1601,6 @@ How far beyond its bounds a press reaches: Bloom's `sm` `md` `lg`, `none`, or an
 - Signature: `.testID(_ value: String)`
 - Taken by: every node (universal), and [menuItem](bloom-language-nodes.mdx#menuitem),
   [menuSubmenu](bloom-language-nodes.mdx#menusubmenu),
-  [alert](bloom-language-nodes.mdx#alert),
   [dialog](bloom-language-nodes.mdx#dialog),
   [popover](bloom-language-nodes.mdx#popover),
   [topToolbar](bloom-language-nodes.mdx#toptoolbar),
@@ -1751,23 +1610,13 @@ How far beyond its bounds a press reaches: Bloom's `sm` `md` `lg`, `none`, or an
   [tabItem](bloom-language-nodes.mdx#tabitem),
   [errorBoundary](bloom-language-nodes.mdx#errorboundary),
   [group](bloom-language-nodes.mdx#group),
-  [appLayout](bloom-language-nodes.mdx#applayout),
   [option](bloom-language-nodes.mdx#option),
   [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon),
   [groupedSectionCollapse](bloom-language-nodes.mdx#groupedsectioncollapse),
   [sidebar](bloom-language-nodes.mdx#sidebar),
-  [rail](bloom-language-nodes.mdx#rail),
   [command](bloom-language-nodes.mdx#command),
-  [settings](bloom-language-nodes.mdx#settings),
-  [panel](bloom-language-nodes.mdx#panel),
-  [toolbarView](bloom-language-nodes.mdx#toolbarview),
-  [stickySection](bloom-language-nodes.mdx#stickysection),
   [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar),
-  [autoHideBar](bloom-language-nodes.mdx#autohidebar),
-  [resizeHandle](bloom-language-nodes.mdx#resizehandle),
-  [settingsDateField](bloom-language-nodes.mdx#settingsdatefield),
-  [menubarMenu](bloom-language-nodes.mdx#menubarmenu),
-  [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)
+  [resizeHandle](bloom-language-nodes.mdx#resizehandle)
 
 ### `id`
 
@@ -1778,10 +1627,8 @@ How far beyond its bounds a press reaches: Bloom's `sm` `md` `lg`, `none`, or an
   [menuItem](bloom-language-nodes.mdx#menuitem),
   [menuSubmenu](bloom-language-nodes.mdx#menusubmenu),
   [menuSection](bloom-language-nodes.mdx#menusection),
-  [alert](bloom-language-nodes.mdx#alert),
   [dialog](bloom-language-nodes.mdx#dialog),
   [popover](bloom-language-nodes.mdx#popover),
-  [connectionStatus](bloom-language-nodes.mdx#connectionstatus),
   [topToolbar](bloom-language-nodes.mdx#toptoolbar),
   [bottomBar](bloom-language-nodes.mdx#bottombar),
   [tab](bloom-language-nodes.mdx#tab),
@@ -1791,50 +1638,22 @@ How far beyond its bounds a press reaches: Bloom's `sm` `md` `lg`, `none`, or an
   [tabItem](bloom-language-nodes.mdx#tabitem),
   [errorBoundary](bloom-language-nodes.mdx#errorboundary),
   [group](bloom-language-nodes.mdx#group),
-  [appLayout](bloom-language-nodes.mdx#applayout),
   [navStack](bloom-language-nodes.mdx#navstack),
-  [route](bloom-language-nodes.mdx#route),
-  [tabView](bloom-language-nodes.mdx#tabview),
   [option](bloom-language-nodes.mdx#option),
-  [optionGroup](bloom-language-nodes.mdx#optiongroup),
   [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon),
-  [groupedSectionDivider](bloom-language-nodes.mdx#groupedsectiondivider),
   [groupedSectionCollapse](bloom-language-nodes.mdx#groupedsectioncollapse),
   [bottomSheet](bloom-language-nodes.mdx#bottomsheet),
   [sidebar](bloom-language-nodes.mdx#sidebar),
-  [navItem](bloom-language-nodes.mdx#navitem),
   [treeSection](bloom-language-nodes.mdx#treesection),
-  [treeFolder](bloom-language-nodes.mdx#treefolder),
-  [treeItem](bloom-language-nodes.mdx#treeitem),
-  [rail](bloom-language-nodes.mdx#rail),
-  [railItem](bloom-language-nodes.mdx#railitem),
   [command](bloom-language-nodes.mdx#command),
   [commandItem](bloom-language-nodes.mdx#commanditem),
   [commandGroup](bloom-language-nodes.mdx#commandgroup),
-  [settings](bloom-language-nodes.mdx#settings),
-  [settingsGroup](bloom-language-nodes.mdx#settingsgroup),
-  [settingsItem](bloom-language-nodes.mdx#settingsitem),
-  [panel](bloom-language-nodes.mdx#panel),
-  [destination](bloom-language-nodes.mdx#destination),
-  [toolbarView](bloom-language-nodes.mdx#toolbarview),
-  [stickySection](bloom-language-nodes.mdx#stickysection),
   [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar),
-  [autoHideBar](bloom-language-nodes.mdx#autohidebar),
   [resizeHandle](bloom-language-nodes.mdx#resizehandle),
-  [sidebarMode](bloom-language-nodes.mdx#sidebarmode),
-  [settingsDateField](bloom-language-nodes.mdx#settingsdatefield),
-  [fact](bloom-language-nodes.mdx#fact),
-  [videoPlayback](bloom-language-nodes.mdx#videoplayback),
-  [videoViewability](bloom-language-nodes.mdx#videoviewability),
-  [videoViewabilityScope](bloom-language-nodes.mdx#videoviewabilityscope),
-  [menubarMenu](bloom-language-nodes.mdx#menubarmenu),
-  [mediaFlightLayer](bloom-language-nodes.mdx#mediaflightlayer),
-  [avatarFlightLayer](bloom-language-nodes.mdx#avatarflightlayer),
   [gallery](bloom-language-nodes.mdx#gallery),
   [viewport](bloom-language-nodes.mdx#viewport),
   [toolbarGroup](bloom-language-nodes.mdx#toolbargroup),
-  [toolbarSpacer](bloom-language-nodes.mdx#toolbarspacer),
-  [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)
+  [toolbarSpacer](bloom-language-nodes.mdx#toolbarspacer)
 
 ### `disabled`
 
@@ -1866,43 +1685,25 @@ Disables the view and every control inside it (SwiftUI's `disabled`): a control 
   [option](bloom-language-nodes.mdx#option),
   [search](bloom-language-nodes.mdx#search),
   [chipRow](bloom-language-nodes.mdx#chiprow),
-  [selectionCard](bloom-language-nodes.mdx#selectioncard),
-  [treeItem](bloom-language-nodes.mdx#treeitem),
   [commandItem](bloom-language-nodes.mdx#commanditem),
-  [settingsItem](bloom-language-nodes.mdx#settingsitem),
   [settingsSelect](bloom-language-nodes.mdx#settingsselect),
   [datePicker](bloom-language-nodes.mdx#datepicker),
-  [dateRangePicker](bloom-language-nodes.mdx#daterangepicker),
   [timeField](bloom-language-nodes.mdx#timefield),
   [listItem](bloom-language-nodes.mdx#listitem),
   [mailRow](bloom-language-nodes.mdx#mailrow),
   [slider](bloom-language-nodes.mdx#slider),
   [accordionItem](bloom-language-nodes.mdx#accordionitem),
-  [stepper](bloom-language-nodes.mdx#stepper),
-  [stepperRow](bloom-language-nodes.mdx#stepperrow),
   [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem),
   [inputOtp](bloom-language-nodes.mdx#inputotp),
   [contextMenu](bloom-language-nodes.mdx#contextmenu),
-  [dropZone](bloom-language-nodes.mdx#dropzone),
   [hoverCard](bloom-language-nodes.mdx#hovercard),
-  [menubarMenu](bloom-language-nodes.mdx#menubarmenu),
   [phoneInput](bloom-language-nodes.mdx#phoneinput),
   [inputGroup](bloom-language-nodes.mdx#inputgroup),
   [socialButton](bloom-language-nodes.mdx#socialbutton),
-  [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler),
   [sortableChipRow](bloom-language-nodes.mdx#sortablechiprow),
   [chatComposer](bloom-language-nodes.mdx#chatcomposer),
-  [compactComposer](bloom-language-nodes.mdx#compactcomposer),
-  [composerIconButton](bloom-language-nodes.mdx#composericonbutton),
   [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill),
-  [playButton](bloom-language-nodes.mdx#playbutton),
-  [playbackProgress](bloom-language-nodes.mdx#playbackprogress),
   [mapSearchAreaButton](bloom-language-nodes.mdx#mapsearchareabutton),
-  [cardForm](bloom-language-nodes.mdx#cardform),
-  [cardFormCountry](bloom-language-nodes.mdx#cardformcountry),
-  [cardFormPostcode](bloom-language-nodes.mdx#cardformpostcode),
-  [cardFormHostedField](bloom-language-nodes.mdx#cardformhostedfield),
   [priceRangeFilter](bloom-language-nodes.mdx#pricerangefilter),
   [countFilter](bloom-language-nodes.mdx#countfilter),
   [toggleChipGroup](bloom-language-nodes.mdx#togglechipgroup),
@@ -1913,19 +1714,8 @@ Disables the view and every control inside it (SwiftUI's `disabled`): a control 
   [availabilityFilter](bloom-language-nodes.mdx#availabilityfilter),
   [featureFilter](bloom-language-nodes.mdx#featurefilter),
   [floorFilter](bloom-language-nodes.mdx#floorfilter),
-  [placeList](bloom-language-nodes.mdx#placelist),
-  [placePicker](bloom-language-nodes.mdx#placepicker),
-  [bookingCard](bloom-language-nodes.mdx#bookingcard),
-  [bookingBar](bloom-language-nodes.mdx#bookingbar),
   [listingActionBar](bloom-language-nodes.mdx#listingactionbar),
-  [voiceControls](bloom-language-nodes.mdx#voicecontrols),
-  [addressRow](bloom-language-nodes.mdx#addressrow),
-  [paymentMethodRow](bloom-language-nodes.mdx#paymentmethodrow),
-  [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist),
-  [cartPromoField](bloom-language-nodes.mdx#cartpromofield),
-  [cartTipPicker](bloom-language-nodes.mdx#carttippicker),
-  [menuItemOptions](bloom-language-nodes.mdx#menuitemoptions),
-  [rowActionButton](bloom-language-nodes.mdx#rowactionbutton)
+  [propertyTypeSelector](bloom-language-nodes.mdx#propertytypeselector)
 
 ### `loading`
 
@@ -1938,17 +1728,12 @@ Busy: the label gives way to Bloom's spinner and presses are ignored.
   [treeSection](bloom-language-nodes.mdx#treesection),
   [list](bloom-language-nodes.mdx#list),
   [suggestionList](bloom-language-nodes.mdx#suggestionlist),
-  [playButton](bloom-language-nodes.mdx#playbutton),
   [followButton](bloom-language-nodes.mdx#followbutton),
   [filterFooter](bloom-language-nodes.mdx#filterfooter),
-  [placeCard](bloom-language-nodes.mdx#placecard),
-  [bookingCard](bloom-language-nodes.mdx#bookingcard),
-  [bookingBar](bloom-language-nodes.mdx#bookingbar),
   [listingActionBar](bloom-language-nodes.mdx#listingactionbar),
   [rentalActionCard](bloom-language-nodes.mdx#rentalactioncard),
   [saleActionCard](bloom-language-nodes.mdx#saleactioncard),
-  [addressList](bloom-language-nodes.mdx#addresslist),
-  [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist)
+  [listingCard](bloom-language-nodes.mdx#listingcard)
 
 ### `collapsed`
 
@@ -1958,10 +1743,7 @@ Folds the extended label away, keeping the action and its name.
 - Parameters: a value (optional)
 - Signature: `.collapsed(_ value: Bool? = none)`
 - Taken by: [fab](bloom-language-nodes.mdx#fab),
-  [sidebar](bloom-language-nodes.mdx#sidebar),
-  [autoHideBar](bloom-language-nodes.mdx#autohidebar),
-  [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar),
-  [themeToggle](bloom-language-nodes.mdx#themetoggle)
+  [sidebar](bloom-language-nodes.mdx#sidebar)
 
 ### `icon`
 
@@ -1973,17 +1755,12 @@ A glyph before the label, at the rung's size, in the label's ink.
 - Taken by: [badge](bloom-language-nodes.mdx#badge),
   [menuItem](bloom-language-nodes.mdx#menuitem),
   [menuSubmenu](bloom-language-nodes.mdx#menusubmenu),
-  [alert](bloom-language-nodes.mdx#alert),
   [emptyState](bloom-language-nodes.mdx#emptystate),
   [tabItem](bloom-language-nodes.mdx#tabitem),
   [textField](bloom-language-nodes.mdx#textfield),
-  [selectionCard](bloom-language-nodes.mdx#selectioncard),
-  [treeItem](bloom-language-nodes.mdx#treeitem),
   [commandItem](bloom-language-nodes.mdx#commanditem),
-  [destination](bloom-language-nodes.mdx#destination),
   [settingsValue](bloom-language-nodes.mdx#settingsvalue),
-  [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem),
-  [notification](bloom-language-nodes.mdx#notification)
+  [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem)
 
 ### `destructive`
 
@@ -1993,7 +1770,6 @@ Drawn in the theme's negative colour: an action that deletes or leaves.
 - Parameters: none
 - Signature: `.destructive()`
 - Taken by: [menuItem](bloom-language-nodes.mdx#menuitem),
-  [alert](bloom-language-nodes.mdx#alert),
   [row](bloom-language-nodes.mdx#row),
   [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem)
 
@@ -2026,8 +1802,7 @@ The screen's title: the navigation bar's on iOS, the top toolbar's elsewhere.
   [dialog](bloom-language-nodes.mdx#dialog),
   [groupedSection](bloom-language-nodes.mdx#groupedsection),
   [errorBoundary](bloom-language-nodes.mdx#errorboundary),
-  [group](bloom-language-nodes.mdx#group),
-  [settingsItem](bloom-language-nodes.mdx#settingsitem)
+  [group](bloom-language-nodes.mdx#group)
 
 ### `onToolbarRoom`
 
@@ -2045,9 +1820,7 @@ A Bloom `Badge` attached to the view, at the badge's `placement` (the top right 
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
 - Parameters: a value
 - Signature: `.badge(_ value: BadgeView)`
-- Taken by: every node (universal), and [tab](bloom-language-nodes.mdx#tab),
-  [navItem](bloom-language-nodes.mdx#navitem),
-  [destination](bloom-language-nodes.mdx#destination)
+- Taken by: every node (universal), and [tab](bloom-language-nodes.mdx#tab)
 
 ### `activeIcon`
 
@@ -2056,10 +1829,7 @@ The selected glyph, when the set draws selection by shape (an outline that fills
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.activeIcon(_ value: Glyph)`
-- Taken by: [tab](bloom-language-nodes.mdx#tab),
-  [navItem](bloom-language-nodes.mdx#navitem),
-  [railItem](bloom-language-nodes.mdx#railitem),
-  [destination](bloom-language-nodes.mdx#destination)
+- Taken by: [tab](bloom-language-nodes.mdx#tab)
 
 ### `selection`
 
@@ -2070,11 +1840,7 @@ One of the section's rows chosen, as SwiftUI's `Picker` in a `Menu` (a `UIMenu` 
 - Signature: `.selection(_ value: Any)`
 - Taken by: [menuSection](bloom-language-nodes.mdx#menusection),
   [bottomBar](bloom-language-nodes.mdx#bottombar),
-  [sidebar](bloom-language-nodes.mdx#sidebar),
-  [rail](bloom-language-nodes.mdx#rail),
-  [settings](bloom-language-nodes.mdx#settings),
-  [agentChatHistory](bloom-language-nodes.mdx#agentchathistory),
-  [agentChat](bloom-language-nodes.mdx#agentchat)
+  [sidebar](bloom-language-nodes.mdx#sidebar)
 
 ### `action`
 
@@ -2144,7 +1910,6 @@ The bar's presence, 0 (shown) to 1 (gone): it slides off its edge as a pager lea
   [topToolbar](bloom-language-nodes.mdx#toptoolbar),
   [row](bloom-language-nodes.mdx#row),
   [group](bloom-language-nodes.mdx#group),
-  [treeItem](bloom-language-nodes.mdx#treeitem),
   [commandItem](bloom-language-nodes.mdx#commanditem)
 
 ### `toolbar`
@@ -2177,8 +1942,7 @@ The back button's action; `null` shows none (a top-level destination).
 - Parameters: a value
 - Signature: `.onBack(_ value: (() -> Void)?)`
 - Taken by: every node (universal), and [topToolbar](bloom-language-nodes.mdx#toptoolbar),
-  [group](bloom-language-nodes.mdx#group),
-  [appLayout](bloom-language-nodes.mdx#applayout)
+  [group](bloom-language-nodes.mdx#group)
 
 ### `navigationBarBackButtonHidden`
 
@@ -2258,11 +2022,8 @@ The page's scroll offset, when the top toolbar is not in a Bloom `Screen`.
 - Parameters: [topToolbarPresentation](bloom-language-tokens.mdx#toptoolbarpresentation)
 - Signature: `.presentation(_ value: TopToolbarPresentation)`
 - Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar),
-  [settings](bloom-language-nodes.mdx#settings),
-  [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar),
-  [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar)
-- Narrower on: [settings](bloom-language-nodes.mdx#settings) ([settingsPresentation](bloom-language-tokens.mdx#settingspresentation)),
-  [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar) ([settingsPresentation](bloom-language-tokens.mdx#settingspresentation))
+  [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar)
+- Narrower on: [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar) ([settingsPresentation](bloom-language-tokens.mdx#settingspresentation))
 - `topToolbarPresentation` tokens: `'floating'`, `'bar'`, `'navigation'`, `'content'`
 
 ### `topToolbar`
@@ -2274,8 +2035,7 @@ The screen's top toolbar: a presentation of its title and toolbar (`floating`, t
 - Signature: `.topToolbar(_ value: ScreenTopToolbar)`
 - Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog),
   [group](bloom-language-nodes.mdx#group),
-  [sidebar](bloom-language-nodes.mdx#sidebar),
-  [rail](bloom-language-nodes.mdx#rail)
+  [sidebar](bloom-language-nodes.mdx#sidebar)
 
 ### `sheet`
 
@@ -2293,8 +2053,7 @@ Pressing the screen's destination while it is in front (after it scrolled back t
 - Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value
 - Signature: `.onReselect(_ value: (() -> Void)?)`
-- Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group),
-  [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 
 ### `primaryAction`
 
@@ -2303,8 +2062,7 @@ The prominent action (Bloom `AppShell`'s `primaryAction`): the bar's FAB and the
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value; a value; a value
 - Signature: `.primaryAction(_ icon: Glyph, _ label: String, _ action: Any)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout),
-  [sidebar](bloom-language-nodes.mdx#sidebar)
+- Taken by: [sidebar](bloom-language-nodes.mdx#sidebar)
 
 ### `bottomBar`
 
@@ -2313,7 +2071,7 @@ Whether the bottom bar shows on this route (the system tab bar on iOS draws itse
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.bottomBar(_ value: Bool)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `shell`
 
@@ -2322,7 +2080,7 @@ The shell's own options (panels, layout mode, error boundaries); `navigator` is 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.shell(_ value: ShellOptions)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `tag`
 
@@ -2341,9 +2099,7 @@ What its tagged rows do: an `actions()` view, whose body (it may call hooks) run
 - Parameters: a value
 - Signature: `.actions(_ value: MenuActionsView)`
 - Taken by: [menu](bloom-language-nodes.mdx#menu),
-  [contextMenu](bloom-language-nodes.mdx#contextmenu),
-  [menubar](bloom-language-nodes.mdx#menubar),
-  [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)
+  [contextMenu](bloom-language-nodes.mdx#contextmenu)
 
 ### `bottomToolbar`
 
@@ -2369,11 +2125,8 @@ PostScreen(post: post)
 - Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog),
   [group](bloom-language-nodes.mdx#group),
   [bottomSheet](bloom-language-nodes.mdx#bottomsheet),
-  [sidebar](bloom-language-nodes.mdx#sidebar),
-  [rail](bloom-language-nodes.mdx#rail),
-  [panel](bloom-language-nodes.mdx#panel)
-- Narrower on: [sidebar](bloom-language-nodes.mdx#sidebar) (a view, no token),
-  [panel](bloom-language-nodes.mdx#panel) (a view, no token)
+  [sidebar](bloom-language-nodes.mdx#sidebar)
+- Narrower on: [sidebar](bloom-language-nodes.mdx#sidebar) (a view, no token))
 
 ### `headingLevel`
 
@@ -2491,8 +2244,6 @@ A link to `href`: an anchor on the web (the address on hover, a new tab on a mid
 - Taken by: [stack](bloom-language-nodes.mdx#stack),
   [text](bloom-language-nodes.mdx#text),
   [button](bloom-language-nodes.mdx#button),
-  [navItem](bloom-language-nodes.mdx#navitem),
-  [treeItem](bloom-language-nodes.mdx#treeitem),
   [listItem](bloom-language-nodes.mdx#listitem),
   [mailRow](bloom-language-nodes.mdx#mailrow),
   [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem),
@@ -2619,10 +2370,7 @@ The most columns (Bloom's default: 2).
 - Parameters: a value
 - Signature: `.columns(_ value: Double)`
 - Taken by: [grid](bloom-language-nodes.mdx#grid),
-  [virtualList](bloom-language-nodes.mdx#virtuallist),
-  [attachmentMenu](bloom-language-nodes.mdx#attachmentmenu),
-  [sharedMediaGrid](bloom-language-nodes.mdx#sharedmediagrid),
-  [groupCallGrid](bloom-language-nodes.mdx#groupcallgrid)
+  [virtualList](bloom-language-nodes.mdx#virtuallist)
 
 ### `fixedColumns`
 
@@ -2715,7 +2463,7 @@ The most avatars before the `+N` chip.
 - Signature: `.max(_ value: Double)`
 - Taken by: [avatarGroup](bloom-language-nodes.mdx#avatargroup),
   [badge](bloom-language-nodes.mdx#badge),
-  [carouselDots](bloom-language-nodes.mdx#carouseldots)
+  [ratingBar](bloom-language-nodes.mdx#ratingbar)
 
 ### `placement`
 
@@ -2733,10 +2481,8 @@ Where an attached badge sits on its view.
 - Parameters: [avatarLayout](bloom-language-tokens.mdx#avatarlayout)
 - Signature: `.layout(_ value: AvatarLayout)`
 - Taken by: [avatarGroup](bloom-language-nodes.mdx#avatargroup),
-  [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill)
-- Narrower on: [composer](bloom-language-nodes.mdx#composer) ([composerLayout](bloom-language-tokens.mdx#composerlayout)),
-  [composerPill](bloom-language-nodes.mdx#composerpill) ([composerLayout](bloom-language-tokens.mdx#composerlayout))
+  [composer](bloom-language-nodes.mdx#composer)
+- Narrower on: [composer](bloom-language-nodes.mdx#composer) ([composerLayout](bloom-language-tokens.mdx#composerlayout)))
 - `avatarLayout` tokens: `'stack'`, `'row'`, `'cluster'`, `'conversation'`
 
 ### `total`
@@ -2999,7 +2745,6 @@ The chosen row of a list.
 - Signature: `.selected(_ value: Bool? = none)`
 - Taken by: [row](bloom-language-nodes.mdx#row),
   [chip](bloom-language-nodes.mdx#chip),
-  [selectionCard](bloom-language-nodes.mdx#selectioncard),
   [tableRow](bloom-language-nodes.mdx#tablerow)
 
 ### `highlighted`
@@ -3019,8 +2764,7 @@ The note under the rows (Bloom's `footer`).
 - Parameters: a value
 - Signature: `.caption(_ value: String)`
 - Taken by: [groupedSection](bloom-language-nodes.mdx#groupedsection),
-  [emptyState](bloom-language-nodes.mdx#emptystate),
-  [fact](bloom-language-nodes.mdx#fact)
+  [emptyState](bloom-language-nodes.mdx#emptystate)
 
 ### `separator`
 
@@ -3044,10 +2788,7 @@ The current value, at the trailing edge.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.value(_ value: String)`
-- Taken by: [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem),
-  [chatFolderTabs](bloom-language-nodes.mdx#chatfoldertabs),
-  [agentChat](bloom-language-nodes.mdx#agentchat),
-  [menuItemOptions](bloom-language-nodes.mdx#menuitemoptions)
+- Taken by: [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem)
 
 ### `chevron`
 
@@ -3081,8 +2822,7 @@ A filter chip: on or off, through its binding.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.toggle(_ value: Binding<Bool>)`
-- Taken by: [chip](bloom-language-nodes.mdx#chip),
-  [selectionCard](bloom-language-nodes.mdx#selectioncard)
+- Taken by: [chip](bloom-language-nodes.mdx#chip)
 
 ### `onClose`
 
@@ -3153,10 +2893,8 @@ The text under the title.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.message(_ value: String)`
-- Taken by: [alert](bloom-language-nodes.mdx#alert),
-  [dialog](bloom-language-nodes.mdx#dialog),
-  [errorBoundary](bloom-language-nodes.mdx#errorboundary),
-  [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)
+- Taken by: [dialog](bloom-language-nodes.mdx#dialog),
+  [errorBoundary](bloom-language-nodes.mdx#errorboundary)
 
 ### `retryLabel`
 
@@ -3193,8 +2931,7 @@ A toggle, on or off: announced as pressed on every platform.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.pressed(_ value: Bool)`
-- Taken by: [button](bloom-language-nodes.mdx#button),
-  [rowActionButton](bloom-language-nodes.mdx#rowactionbutton)
+- Taken by: [button](bloom-language-nodes.mdx#button)
 
 ### `when`
 
@@ -3247,23 +2984,9 @@ The control's geometry over the nearest Bloom scope's: `default` or `compact`.
 - Taken by: [button](bloom-language-nodes.mdx#button),
   [row](bloom-language-nodes.mdx#row),
   [groupedSection](bloom-language-nodes.mdx#groupedsection),
-  [selectionCard](bloom-language-nodes.mdx#selectioncard),
   [listItem](bloom-language-nodes.mdx#listitem),
   [mailRow](bloom-language-nodes.mdx#mailrow),
-  [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar),
-  [activityFeed](bloom-language-nodes.mdx#activityfeed),
-  [orderStatusTimeline](bloom-language-nodes.mdx#orderstatustimeline),
-  [calendarView](bloom-language-nodes.mdx#calendarview),
-  [calendarViewMonthGrid](bloom-language-nodes.mdx#calendarviewmonthgrid),
-  [routeStops](bloom-language-nodes.mdx#routestops),
-  [addressRow](bloom-language-nodes.mdx#addressrow),
-  [addressList](bloom-language-nodes.mdx#addresslist),
-  [paymentMethodMark](bloom-language-nodes.mdx#paymentmethodmark),
-  [paymentMethodRow](bloom-language-nodes.mdx#paymentmethodrow),
-  [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist),
-  [cartLine](bloom-language-nodes.mdx#cartline),
-  [cartPanel](bloom-language-nodes.mdx#cartpanel),
-  [menuItemRow](bloom-language-nodes.mdx#menuitemrow)
+  [listingCardGrid](bloom-language-nodes.mdx#listingcardgrid)
 
 ### `dividers`
 
@@ -3273,10 +2996,6 @@ The hairlines between controls (on by default).
 - Parameters: a value (optional)
 - Signature: `.dividers(_ value: Bool? = none)`
 - Taken by: [buttonGroup](bloom-language-nodes.mdx#buttongroup),
-  [stepperRow](bloom-language-nodes.mdx#stepperrow),
-  [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar),
-  [chatFolderTabs](bloom-language-nodes.mdx#chatfoldertabs),
-  [documentGrid](bloom-language-nodes.mdx#documentgrid),
   [filterSection](bloom-language-nodes.mdx#filtersection)
 
 ### `separated`
@@ -3520,7 +3239,7 @@ Whether the title shows: `automatic` (the platform's choice), `visible` or `hidd
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [titleVisibility](bloom-language-tokens.mdx#titlevisibility)
 - Signature: `.titleVisibility(_ value: TitleVisibility)`
-- Taken by: [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)
+- Taken by: no node (the nodes that took it left the spec)
 - `titleVisibility` tokens: `'automatic'`, `'visible'`, `'hidden'`
 
 ### `safeAreaInset`
@@ -3532,7 +3251,6 @@ SwiftUI's `safeAreaInset`: `view` pinned at the scroll's `edge`, and the content
 - Signature: `.safeAreaInset(_ edge: InsetEdge, _ view: View, _ spacing: Space? = none)`
 - Taken by: [scrollView](bloom-language-nodes.mdx#scrollview),
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [list](bloom-language-nodes.mdx#list),
   [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `insetEdge` tokens: `'top'`, `'bottom'`
@@ -3547,7 +3265,6 @@ SwiftUI's `safeAreaBar`: a `safeAreaInset` that is a bar, with Bloom's scroll ed
 - Signature: `.safeAreaBar(_ edge: InsetEdge, _ view: View)`
 - Taken by: [scrollView](bloom-language-nodes.mdx#scrollview),
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [list](bloom-language-nodes.mdx#list),
   [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `insetEdge` tokens: `'top'`, `'bottom'`
@@ -3730,8 +3447,7 @@ How fast a `Lottie` plays: 1 as it was made, 2 twice as fast (a value that is no
 - Signature: `.paused(_ value: Bool)`
 - Taken by: [lottie](bloom-language-nodes.mdx#lottie),
   [agentAvatar](bloom-language-nodes.mdx#agentavatar),
-  [ambientField](bloom-language-nodes.mdx#ambientfield),
-  [voiceControls](bloom-language-nodes.mdx#voicecontrols)
+  [ambientField](bloom-language-nodes.mdx#ambientfield)
 
 ### `fallback`
 
@@ -3758,11 +3474,9 @@ Shown while the field is empty; `null` shows none (not even the label, which Blo
   [search](bloom-language-nodes.mdx#search),
   [command](bloom-language-nodes.mdx#command),
   [datePicker](bloom-language-nodes.mdx#datepicker),
-  [dateRangePicker](bloom-language-nodes.mdx#daterangepicker),
   [timeField](bloom-language-nodes.mdx#timefield),
   [phoneInput](bloom-language-nodes.mdx#phoneinput),
-  [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill)
+  [composer](bloom-language-nodes.mdx#composer)
 
 ### `invalid`
 
@@ -3773,7 +3487,6 @@ Painted as wrong (the error ring) and announced as invalid.
 - Signature: `.invalid(_ value: Bool? = none)`
 - Taken by: [textField](bloom-language-nodes.mdx#textfield),
   [textEditor](bloom-language-nodes.mdx#texteditor),
-  [selectionCard](bloom-language-nodes.mdx#selectioncard),
   [inputOtp](bloom-language-nodes.mdx#inputotp),
   [phoneInput](bloom-language-nodes.mdx#phoneinput),
   [inputGroup](bloom-language-nodes.mdx#inputgroup)
@@ -3930,8 +3643,7 @@ The return key's action.
 - Signature: `.onSubmit(_ value: () -> Void)`
 - Taken by: [textField](bloom-language-nodes.mdx#textfield),
   [search](bloom-language-nodes.mdx#search),
-  [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill)
+  [composer](bloom-language-nodes.mdx#composer)
 
 ### `onClearText`
 
@@ -3974,11 +3686,8 @@ Takes the keyboard's focus when it appears.
   [field](bloom-language-nodes.mdx#field),
   [checkbox](bloom-language-nodes.mdx#checkbox),
   [option](bloom-language-nodes.mdx#option),
-  [selectionCard](bloom-language-nodes.mdx#selectioncard),
   [settingsSection](bloom-language-nodes.mdx#settingssection),
-  [phoneInput](bloom-language-nodes.mdx#phoneinput),
-  [notification](bloom-language-nodes.mdx#notification),
-  [newGroupForm](bloom-language-nodes.mdx#newgroupform)
+  [phoneInput](bloom-language-nodes.mdx#phoneinput)
 
 ### `error`
 
@@ -4076,16 +3785,10 @@ The menu open through a binding, SwiftUI's `isPresented`: the app opens it (sett
   [picker](bloom-language-nodes.mdx#picker),
   [search](bloom-language-nodes.mdx#search),
   [command](bloom-language-nodes.mdx#command),
-  [settings](bloom-language-nodes.mdx#settings),
-  [panel](bloom-language-nodes.mdx#panel),
   [datePicker](bloom-language-nodes.mdx#datepicker),
-  [dateRangePicker](bloom-language-nodes.mdx#daterangepicker),
   [tooltip](bloom-language-nodes.mdx#tooltip),
   [hoverCard](bloom-language-nodes.mdx#hovercard),
-  [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler),
-  [suggestionList](bloom-language-nodes.mdx#suggestionlist),
-  [attachmentMenu](bloom-language-nodes.mdx#attachmentmenu),
-  [messageContextMenu](bloom-language-nodes.mdx#messagecontextmenu)
+  [suggestionList](bloom-language-nodes.mdx#suggestionlist)
 
 ### `tokens`
 
@@ -4143,7 +3846,6 @@ A page of a dialog that navigates (Bloom's `frame`: its key, header and travel).
 - Parameters: a value (optional)
 - Signature: `.page(_ value: DialogScreenFrame? = none)`
 - Taken by: [dialog](bloom-language-nodes.mdx#dialog),
-  [destination](bloom-language-nodes.mdx#destination),
   [gallery](bloom-language-nodes.mdx#gallery)
 
 ### `sideOffset`
@@ -4173,21 +3875,21 @@ What the offline toast says (Bloom's localized words without it).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.offlineMessage(_ value: String)`
-- Taken by: [connectionStatus](bloom-language-nodes.mdx#connectionstatus)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `reconnectingMessage`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.reconnectingMessage(_ value: String)`
-- Taken by: [connectionStatus](bloom-language-nodes.mdx#connectionstatus)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `restoredMessage`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.restoredMessage(_ value: String)`
-- Taken by: [connectionStatus](bloom-language-nodes.mdx#connectionstatus)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `reconnectingDelay`
 
@@ -4196,7 +3898,7 @@ How long an outage lasts before the reconnecting toast shows: a duration token (
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [duration](bloom-language-tokens.mdx#duration)
 - Signature: `.reconnectingDelay(_ value: DurationToken)`
-- Taken by: [connectionStatus](bloom-language-nodes.mdx#connectionstatus)
+- Taken by: no node (the nodes that took it left the spec)
 - `duration` tokens: `'instant'`, `'fast'`, `'normal'`, `'slow'`, `'0'`, `'250'`, `'400'`, `'500'`, `'800'`, `'1000'`, `'2500'`, `'3000'`, `'4000'`
 
 ### `restoredDuration`
@@ -4206,7 +3908,7 @@ How long the restored toast stays: a duration token (`'2500'` by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [duration](bloom-language-tokens.mdx#duration)
 - Signature: `.restoredDuration(_ value: DurationToken)`
-- Taken by: [connectionStatus](bloom-language-nodes.mdx#connectionstatus)
+- Taken by: no node (the nodes that took it left the spec)
 - `duration` tokens: `'instant'`, `'fast'`, `'normal'`, `'slow'`, `'0'`, `'250'`, `'400'`, `'500'`, `'800'`, `'1000'`, `'2500'`, `'3000'`, `'4000'`
 
 ### `contentInset`
@@ -4217,7 +3919,7 @@ The padding at both ends, inside the scroll.
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.contentInset(_ value: Space)`
 - Taken by: [chipRow](bloom-language-nodes.mdx#chiprow),
-  [factStrip](bloom-language-nodes.mdx#factstrip)
+  [carousel](bloom-language-nodes.mdx#carousel)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `inset`
@@ -4225,8 +3927,7 @@ The padding at both ends, inside the scroll.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.inset(_ value: Space)`
-- Taken by: [groupedSectionDivider](bloom-language-nodes.mdx#groupedsectiondivider),
-  [settingsSection](bloom-language-nodes.mdx#settingssection)
+- Taken by: [settingsSection](bloom-language-nodes.mdx#settingssection)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `illustration`
@@ -4237,8 +3938,7 @@ A view above the title, in place of the icon (an image, a skeleton); a dialog's 
 - Parameters: a value
 - Signature: `.illustration(_ value: View)`
 - Taken by: [dialog](bloom-language-nodes.mdx#dialog),
-  [emptyState](bloom-language-nodes.mdx#emptystate),
-  [selectionCard](bloom-language-nodes.mdx#selectioncard)
+  [emptyState](bloom-language-nodes.mdx#emptystate)
 
 ### `suggestions`
 
@@ -4306,8 +4006,7 @@ Its mark: `check` or `radio` (by default, what it is).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [selectionIndicator](bloom-language-tokens.mdx#selectionindicator)
 - Signature: `.indicator(_ value: SelectionIndicator)`
-- Taken by: [selectionCard](bloom-language-nodes.mdx#selectioncard),
-  [accordionTrigger](bloom-language-nodes.mdx#accordiontrigger)
+- Taken by: [accordionTrigger](bloom-language-nodes.mdx#accordiontrigger)
 - Narrower on: [accordionTrigger](bloom-language-nodes.mdx#accordiontrigger) (a view, no token)
 - `selectionIndicator` tokens: `'check'`, `'radio'`
 
@@ -4318,7 +4017,7 @@ The colour its edges fade into on the web: a role or an app's own (the surface b
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [color](bloom-language-tokens.mdx#color)
 - Signature: `.fade(_ value: Color)`
-- Taken by: [scrollSurface](bloom-language-nodes.mdx#scrollsurface)
+- Taken by: no node (the nodes that took it left the spec)
 - `color` tokens: 46, listed under [color](bloom-language-tokens.mdx#color)
 
 ### `ringInset`
@@ -4341,7 +4040,6 @@ Whether a tap on a chip reaches it while the keyboard is open (`handled` by defa
 - Taken by: [chipRow](bloom-language-nodes.mdx#chiprow),
   [scrollView](bloom-language-nodes.mdx#scrollview),
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `keyboardTaps` tokens: `'always'`, `'never'`, `'handled'`
 
@@ -4362,7 +4060,7 @@ Its id, for a description or a label elsewhere to point at.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.nativeID(_ value: String)`
-- Taken by: [selectionCard](bloom-language-nodes.mdx#selectioncard)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `describedBy`
 
@@ -4371,7 +4069,7 @@ The id of what describes it (a field's hint or error).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.describedBy(_ value: String)`
-- Taken by: [selectionCard](bloom-language-nodes.mdx#selectioncard)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `sideGutter`
 
@@ -4586,7 +4284,6 @@ Room around the content, inside the scroll (the content container's padding).
 - Taken by: [scrollView](bloom-language-nodes.mdx#scrollview),
   [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar),
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `edge` tokens: `'all'`, `'horizontal'`, `'vertical'`, `'top'`, `'bottom'`, `'leading'`, `'trailing'`, `'left'`, `'right'`
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
@@ -4600,7 +4297,6 @@ The content container grows to fill the scroll (`flexGrow: 1` on React Native's 
 - Signature: `.contentGrows(_ on: Bool? = none)`
 - Taken by: [scrollView](bloom-language-nodes.mdx#scrollview),
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [virtualList](bloom-language-nodes.mdx#virtuallist)
 
 ### `refreshable`
@@ -4742,7 +4438,6 @@ A drag `immediately` dismisses the keyboard, or drags it away `interactively`; `
 - Signature: `.scrollDismissesKeyboard(_ value: KeyboardDismiss)`
 - Taken by: [scrollView](bloom-language-nodes.mdx#scrollview),
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `keyboardDismiss` tokens: `'never'`, `'immediately'`, `'interactively'`
 
@@ -4831,7 +4526,7 @@ Pinned at the sidebar's foot, under its other rows.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: none
 - Signature: `.secondary()`
-- Taken by: [navItem](bloom-language-nodes.mdx#navitem)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `shortcut`
 
@@ -4841,9 +4536,7 @@ The key chord that runs it from a menubar (`Mod+N`, `Mod+Shift+Z`), drawn beside
 - Parameters: a value
 - Signature: `.shortcut(_ value: String)`
 - Taken by: [menuItem](bloom-language-nodes.mdx#menuitem),
-  [navItem](bloom-language-nodes.mdx#navitem),
-  [commandItem](bloom-language-nodes.mdx#commanditem),
-  [sidebarMode](bloom-language-nodes.mdx#sidebarmode)
+  [commandItem](bloom-language-nodes.mdx#commanditem)
 
 ### `expanded`
 
@@ -4853,15 +4546,8 @@ Open: a binding (controlled); open at first otherwise.
 - Parameters: a value
 - Signature: `.expanded(_ value: Binding<Bool>)`
 - Taken by: [treeSection](bloom-language-nodes.mdx#treesection),
-  [treeFolder](bloom-language-nodes.mdx#treefolder),
-  [treeItem](bloom-language-nodes.mdx#treeitem),
-  [agentLimitsCard](bloom-language-nodes.mdx#agentlimitscard),
-  [agentLogToolCall](bloom-language-nodes.mdx#agentlogtoolcall),
-  [reviewCard](bloom-language-nodes.mdx#reviewcard),
-  [placeHours](bloom-language-nodes.mdx#placehours),
   [mailMessage](bloom-language-nodes.mdx#mailmessage),
-  [priceEstimate](bloom-language-nodes.mdx#priceestimate),
-  [priceSummary](bloom-language-nodes.mdx#pricesummary)
+  [priceEstimate](bloom-language-nodes.mdx#priceestimate)
 
 ### `emptyLabel`
 
@@ -4871,7 +4557,6 @@ What it says when it has no rows.
 - Parameters: a value
 - Signature: `.emptyLabel(_ value: String)`
 - Taken by: [treeSection](bloom-language-nodes.mdx#treesection),
-  [treeItem](bloom-language-nodes.mdx#treeitem),
   [command](bloom-language-nodes.mdx#command)
 
 ### `meta`
@@ -4881,7 +4566,7 @@ A quiet word at its end (a count, a time).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.meta(_ value: String?)`
-- Taken by: [treeItem](bloom-language-nodes.mdx#treeitem)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `variant`
 
@@ -4903,20 +4588,10 @@ The rendition the members' images load (Bloom's `variant`: `'thumb'` with none, 
 - Parameters: [sidebarSurface](bloom-language-tokens.mdx#sidebarsurface); a value (optional)
 - Signature: `.surface(_ value1: SidebarSurface, _ value2: Any? = none)`
 - Taken by: [sidebar](bloom-language-nodes.mdx#sidebar),
-  [reactionPicker](bloom-language-nodes.mdx#reactionpicker),
   [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill),
-  [aiChatShell](bloom-language-nodes.mdx#aichatshell),
-  [aiChatContainer](bloom-language-nodes.mdx#aichatcontainer),
-  [composerLoader](bloom-language-nodes.mdx#composerloader),
-  [agentChatHistory](bloom-language-nodes.mdx#agentchathistory)
-- Narrower on: [reactionPicker](bloom-language-nodes.mdx#reactionpicker) (a boolean, no token (optional)),
-  [composer](bloom-language-nodes.mdx#composer) (a boolean, no token (optional)),
-  [composerPill](bloom-language-nodes.mdx#composerpill) (a boolean, no token (optional)),
-  [aiChatShell](bloom-language-nodes.mdx#aichatshell) (a boolean, no token (optional)),
-  [aiChatContainer](bloom-language-nodes.mdx#aichatcontainer) (a boolean, no token (optional)),
-  [composerLoader](bloom-language-nodes.mdx#composerloader) (a boolean, no token (optional)),
-  [agentChatHistory](bloom-language-nodes.mdx#agentchathistory) (a boolean, no token (optional))
+  [aiChatShell](bloom-language-nodes.mdx#aichatshell)
+- Narrower on: [composer](bloom-language-nodes.mdx#composer) (a boolean, no token (optional)),
+  [aiChatShell](bloom-language-nodes.mdx#aichatshell) (a boolean, no token (optional)))
 - `sidebarSurface` tokens: `'card'`, `'plain'`, `'docked'`
 
 ### `searchable`
@@ -4958,15 +4633,11 @@ Its width; Bloom's 80 by default.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [columnWidth](bloom-language-tokens.mdx#columnwidth)
 - Signature: `.width(_ value: ColumnWidth)`
-- Taken by: [rail](bloom-language-nodes.mdx#rail),
-  [panel](bloom-language-nodes.mdx#panel),
-  [settingsSelect](bloom-language-nodes.mdx#settingsselect),
+- Taken by: [settingsSelect](bloom-language-nodes.mdx#settingsselect),
   [tableColumn](bloom-language-nodes.mdx#tablecolumn),
   [tableCell](bloom-language-nodes.mdx#tablecell),
   [carouselItem](bloom-language-nodes.mdx#carouselitem)
-- Narrower on: [rail](bloom-language-nodes.mdx#rail) ([space](bloom-language-tokens.mdx#space)),
-  [panel](bloom-language-nodes.mdx#panel) ([panelWidth](bloom-language-tokens.mdx#panelwidth)),
-  [settingsSelect](bloom-language-nodes.mdx#settingsselect) ([space](bloom-language-tokens.mdx#space)),
+- Narrower on: [settingsSelect](bloom-language-nodes.mdx#settingsselect) ([space](bloom-language-tokens.mdx#space)),
   [tableColumn](bloom-language-nodes.mdx#tablecolumn) ([tableWidth](bloom-language-tokens.mdx#tablewidth)),
   [tableCell](bloom-language-nodes.mdx#tablecell) ([tableWidth](bloom-language-tokens.mdx#tablewidth)),
   [carouselItem](bloom-language-nodes.mdx#carouselitem) ([space](bloom-language-tokens.mdx#space))
@@ -5000,10 +4671,7 @@ Its quick search's text, and what to tell when it changes (the app filters its o
 - Signature: `.query(_ value: Binding<String>)`
 - Taken by: [sidebar](bloom-language-nodes.mdx#sidebar),
   [command](bloom-language-nodes.mdx#command),
-  [emojiPicker](bloom-language-nodes.mdx#emojipicker),
-  [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar),
-  [placePicker](bloom-language-nodes.mdx#placepicker),
-  [agentChatHistory](bloom-language-nodes.mdx#agentchathistory)
+  [homeSearchBar](bloom-language-nodes.mdx#homesearchbar)
 
 ### `filter`
 
@@ -5030,8 +4698,7 @@ Its page's body, built while the page is shown.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.content(_ value: () -> View)`
-- Taken by: [settingsItem](bloom-language-nodes.mdx#settingsitem),
-  [meterRing](bloom-language-nodes.mdx#meterring),
+- Taken by: [meterRing](bloom-language-nodes.mdx#meterring),
   [listItem](bloom-language-nodes.mdx#listitem),
   [mailRow](bloom-language-nodes.mdx#mailrow)
 
@@ -5042,7 +4709,7 @@ Its page reaches the edges.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.fullBleed(_ value: Bool? = none)`
-- Taken by: [settingsItem](bloom-language-nodes.mdx#settingsitem)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `initialView`
 
@@ -5051,7 +4718,7 @@ Where a narrow screen starts: the `navigation` list (default) or the `page`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [settingsView](bloom-language-tokens.mdx#settingsview)
 - Signature: `.initialView(_ value: SettingsView)`
-- Taken by: [settings](bloom-language-nodes.mdx#settings)
+- Taken by: no node (the nodes that took it left the spec)
 - `settingsView` tokens: `'navigation'`, `'page'`
 
 ### `shellLayout`
@@ -5061,7 +4728,7 @@ The shell's semantic layout: `workspace`, `collection-detail`, `feed`, `deck`, `
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [shellLayout](bloom-language-tokens.mdx#shelllayout)
 - Signature: `.shellLayout(_ value: ShellLayout)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: no node (the nodes that took it left the spec)
 - `shellLayout` tokens: `'workspace'`, `'collection-detail'`, `'feed'`, `'deck'`, `'catalog'`, `'map-browser'`
 
 ### `shellPresentation`
@@ -5071,7 +4738,7 @@ How the shell frames its content: `continuous`, `framed` or `floating`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [shellPresentation](bloom-language-tokens.mdx#shellpresentation)
 - Signature: `.shellPresentation(_ value: ShellPresentation)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: no node (the nodes that took it left the spec)
 - `shellPresentation` tokens: `'continuous'`, `'framed'`, `'floating'`
 
 ### `panels`
@@ -5081,7 +4748,7 @@ The shell's panels, in order; a `Panel` without content holds the navigator. A p
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `children`
 - Signature: `.panels { … }`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `destinations`
 
@@ -5090,7 +4757,7 @@ The app's destinations (Bloom's `TabPagerProvider`): the pager's pages, the bar'
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `children`
 - Signature: `.destinations { … }`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `panelRole`
 
@@ -5099,7 +4766,7 @@ What the panel is: `main`, `collection`, `detail`, `inspector`, `context` or `ca
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [panelRole](bloom-language-tokens.mdx#panelrole)
 - Signature: `.panelRole(_ value: PanelRole)`
-- Taken by: [panel](bloom-language-nodes.mdx#panel)
+- Taken by: no node (the nodes that took it left the spec)
 - `panelRole` tokens: `'main'`, `'collection'`, `'detail'`, `'inspector'`, `'context'`, `'canvas'`
 
 ### `drawer`
@@ -5109,7 +4776,7 @@ How the sidebar arrives below the navigation's breakpoint: `overlay` (default) o
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [shellDrawer](bloom-language-tokens.mdx#shelldrawer)
 - Signature: `.drawer(_ value: ShellDrawer)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: no node (the nodes that took it left the spec)
 - `shellDrawer` tokens: `'overlay'`, `'reveal'`
 
 ### `gutter`
@@ -5119,8 +4786,7 @@ The room around the shell's framed panels (Bloom's `gutter`, 16 by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.gutter(_ value: Space)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
-- Narrower on: [appLayout](bloom-language-nodes.mdx#applayout) ([space](bloom-language-tokens.mdx#space))
+- Taken by: no node (the nodes that took it left the spec)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `panelGap`
@@ -5130,8 +4796,7 @@ The room between its panels (Bloom's `panelLayout.gap`; the gutter by default, `
 - Category: `environment`, a value set for the views inside: the environment, variants, control size, providers
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.panelGap(_ value: Space)`
-- Taken by: every node (universal), and [appLayout](bloom-language-nodes.mdx#applayout)
-- Narrower on: [appLayout](bloom-language-nodes.mdx#applayout) ([space](bloom-language-tokens.mdx#space))
+- Taken by: every node (universal)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `hideBelow`
@@ -5141,7 +4806,7 @@ Not drawn while the shell is narrower than this (a breakpoint, or points).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [breakpoint](bloom-language-tokens.mdx#breakpoint)
 - Signature: `.hideBelow(_ value: Breakpoint)`
-- Taken by: [panel](bloom-language-nodes.mdx#panel)
+- Taken by: no node (the nodes that took it left the spec)
 - `breakpoint` tokens: `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`
 
 ### `panelChrome`
@@ -5151,7 +4816,7 @@ A framed panel's edge: `elevated`, `border` or `none`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [panelChrome](bloom-language-tokens.mdx#panelchrome)
 - Signature: `.panelChrome(_ value: PanelChrome)`
-- Taken by: [panel](bloom-language-nodes.mdx#panel)
+- Taken by: no node (the nodes that took it left the spec)
 - `panelChrome` tokens: `'elevated'`, `'border'`, `'none'`
 
 ### `expandedPanel`
@@ -5169,12 +4834,10 @@ The shell's panel this page fills the row with while it is in front (Bloom's `pa
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.minWidth(_ value: Space)`
-- Taken by: [panel](bloom-language-nodes.mdx#panel),
-  [table](bloom-language-nodes.mdx#table),
+- Taken by: [table](bloom-language-nodes.mdx#table),
   [tableColumn](bloom-language-nodes.mdx#tablecolumn),
   [tableCell](bloom-language-nodes.mdx#tablecell)
-- Narrower on: [panel](bloom-language-nodes.mdx#panel) ([panelWidth](bloom-language-tokens.mdx#panelwidth)),
-  [table](bloom-language-nodes.mdx#table) ([tableWidth](bloom-language-tokens.mdx#tablewidth)),
+- Narrower on: [table](bloom-language-nodes.mdx#table) ([tableWidth](bloom-language-tokens.mdx#tablewidth)),
   [tableColumn](bloom-language-nodes.mdx#tablecolumn) ([tableWidth](bloom-language-tokens.mdx#tablewidth)),
   [tableCell](bloom-language-nodes.mdx#tablecell) ([tableWidth](bloom-language-tokens.mdx#tablewidth))
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
@@ -5184,8 +4847,7 @@ The shell's panel this page fills the row with while it is in front (Bloom's `pa
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.maxWidth(_ value: Space)`
-- Taken by: [panel](bloom-language-nodes.mdx#panel)
-- Narrower on: [panel](bloom-language-nodes.mdx#panel) ([panelWidth](bloom-language-tokens.mdx#panelwidth))
+- Taken by: no node (the nodes that took it left the spec)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `resizable`
@@ -5195,7 +4857,7 @@ The reader can drag its edge. A binding is its width as the app's state (Bloom's
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.resizable(_ value: Any? = none)`
-- Taken by: [panel](bloom-language-nodes.mdx#panel)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `resizeLabel`
 
@@ -5204,7 +4866,7 @@ Names its divider (Bloom's `resizeLabel`, `"Resize panes"` in English).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.resizeLabel(_ value: String)`
-- Taken by: [panel](bloom-language-nodes.mdx#panel)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `keepMounted`
 
@@ -5213,7 +4875,7 @@ Kept mounted while hidden.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.keepMounted(_ value: Bool? = none)`
-- Taken by: [panel](bloom-language-nodes.mdx#panel)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `preload`
 
@@ -5222,7 +4884,7 @@ Mounted before it is first shown.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.preload(_ value: Bool? = none)`
-- Taken by: [destination](bloom-language-nodes.mdx#destination)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `bar`
 
@@ -5231,7 +4893,7 @@ A tab of the bottom bar (and so a page of the pager).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.bar(_ value: Bool? = none)`
-- Taken by: [destination](bloom-language-nodes.mdx#destination)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `sidebar`
 
@@ -5240,9 +4902,6 @@ The shell's sidebar (Bloom `AppShell`'s `sidebar`), a `Sidebar` without rows of 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.sidebar(_ value: SidebarView? = none)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout),
-  [destination](bloom-language-nodes.mdx#destination)
-- Narrower on: [appLayout](bloom-language-nodes.mdx#applayout) (a value)
 
 ### `activeDestination`
 
@@ -5251,7 +4910,7 @@ The destination the route in front belongs to, selected in the sidebar (Bloom `A
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.activeDestination(_ name: String?)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `panelAppearance`
 
@@ -5260,9 +4919,6 @@ How the panels draw (Bloom's `panelLayout.appearance`): `separated` surfaces, on
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [panelAppearance](bloom-language-tokens.mdx#panelappearance)
 - Signature: `.panelAppearance(_ value: PanelAppearance)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout),
-  [panel](bloom-language-nodes.mdx#panel)
-- Narrower on: [panel](bloom-language-nodes.mdx#panel) ([panelSurface](bloom-language-tokens.mdx#panelsurface))
 - `panelAppearance` tokens: `'separated'`, `'joined'`, `'plain'`
 
 ### `navFrom`
@@ -5272,7 +4928,7 @@ The width from which the navigation is in flow, a sidebar or a rail (Bloom `AppS
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [shellBreakpoint](bloom-language-tokens.mdx#shellbreakpoint)
 - Signature: `.navFrom(_ value: ShellBreakpoint)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: no node (the nodes that took it left the spec)
 - `shellBreakpoint` tokens: `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 ### `contentMaxWidth`
@@ -5282,8 +4938,7 @@ The content column's widest (Bloom `AppShell`'s `contentMaxWidth`); `'none'` is 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.contentMaxWidth(_ value: Space)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout),
-  [virtualList](bloom-language-nodes.mdx#virtuallist)
+- Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `reserveBottomBarSpace`
@@ -5293,7 +4948,7 @@ Whether the content keeps the bottom bar's height under it (Bloom `AppShell`'s `
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.reserveBottomBarSpace(_ value: Bool? = none)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `sidebarAfter`
 
@@ -5302,7 +4957,7 @@ Its sidebar row goes after this destination's.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.sidebarAfter(_ value: String)`
-- Taken by: [destination](bloom-language-nodes.mdx#destination)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `search`
 
@@ -5339,8 +4994,7 @@ A row under the top toolbar's row, across the bar (a page's tabs: `TopToolbar("C
 - Parameters: views
 - Signature: `.accessory { … }`
 - Taken by: [bottomBar](bloom-language-nodes.mdx#bottombar),
-  [topToolbar](bloom-language-nodes.mdx#toptoolbar),
-  [toolbarView](bloom-language-nodes.mdx#toolbarview)
+  [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 
 On a `BottomBar` it is a view on its own capsule of the toolbar's glass, a row of the bar above the tabs, the bar's width (560 at most): a mini player (BloomUI's `MiniPlayer`). It stays while the capsule folds. The DOM, Android and SwiftUI draw it.
 
@@ -5426,7 +5080,6 @@ Whether the screen is in front (Bloom `Screen`'s `active`): a retained screen (`
 - Parameters: a value (optional)
 - Signature: `.screenActive(_ value: Bool? = none)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
-
 
 ### `screenBackground`
 
@@ -5533,7 +5186,6 @@ When its bar shows: as it scrolls (`scroll`, default), on `hover`, `always`, `ne
 - Parameters: [scrollbarVisibility](bloom-language-tokens.mdx#scrollbarvisibility)
 - Signature: `.scrollbar(_ value: ScrollbarVisibility)`
 - Taken by: [scrollArea](bloom-language-nodes.mdx#scrollarea),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `scrollbarVisibility` tokens: `'scroll'`, `'hover'`, `'always'`, `'never'`
 
@@ -5563,9 +5215,7 @@ The inline edge a vertical bar sits on (`end` by default); the web's, as the pla
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [scrollbarSide](bloom-language-tokens.mdx#scrollbarside)
 - Signature: `.scrollbarSide(_ value: ScrollbarSide)`
-- Taken by: [scrollArea](bloom-language-nodes.mdx#scrollarea),
-  [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
-  [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: [scrollArea](bloom-language-nodes.mdx#scrollarea)
 - `scrollbarSide` tokens: `'end'`, `'start'`
 
 ### `stickyHeader`
@@ -5575,7 +5225,7 @@ Kept at its top while it fits beside the footer.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.stickyHeader(_ value: View)`
-- Taken by: [scrollSurface](bloom-language-nodes.mdx#scrollsurface)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `stickyFooter`
 
@@ -5584,7 +5234,7 @@ Kept at its foot; chrome too tall to keep scrolls.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.stickyFooter(_ value: View)`
-- Taken by: [scrollSurface](bloom-language-nodes.mdx#scrollsurface)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `fadeHeight`
 
@@ -5593,7 +5243,7 @@ The depth of each end's fade (24 by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.fadeHeight(_ value: Space)`
-- Taken by: [scrollSurface](bloom-language-nodes.mdx#scrollsurface)
+- Taken by: no node (the nodes that took it left the spec)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `fadeBottom`
@@ -5603,7 +5253,7 @@ Whether its foot fades too (it does by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.fadeBottom(_ value: Bool? = none)`
-- Taken by: [scrollSurface](bloom-language-nodes.mdx#scrollsurface)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `matchSurfacePaint`
 
@@ -5612,7 +5262,7 @@ The fade takes the paint of the nearest material, not the surface's colour.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.matchSurfacePaint(_ value: Bool? = none)`
-- Taken by: [scrollSurface](bloom-language-nodes.mdx#scrollsurface)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `summary`
 
@@ -5621,7 +5271,7 @@ What the collapsed strip shows; a string is drawn muted.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.summary(_ value: Any)`
-- Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `onReveal`
 
@@ -5630,7 +5280,7 @@ The strip was pressed: the owner clears `collapsed`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onReveal(_ value: () -> Void)`
-- Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `peek`
 
@@ -5639,7 +5289,7 @@ Hovering the strip shows the bar over the body for a while (on by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.peek(_ value: Bool? = none)`
-- Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `barHeight`
 
@@ -5648,7 +5298,7 @@ The bar's height (41 by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.barHeight(_ value: Space)`
-- Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `band`
@@ -5658,7 +5308,7 @@ The band behind the bar: a role or an app's own (the fill of the surface it sits
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [color](bloom-language-tokens.mdx#color)
 - Signature: `.band(_ value: Color)`
-- Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `color` tokens: 46, listed under [color](bloom-language-tokens.mdx#color)
 
 ### `peekDelay`
@@ -5668,7 +5318,7 @@ How long the pointer rests on the strip before the bar peeks: a duration token (
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [duration](bloom-language-tokens.mdx#duration)
 - Signature: `.peekDelay(_ value: DurationToken)`
-- Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `duration` tokens: `'instant'`, `'fast'`, `'normal'`, `'slow'`, `'0'`, `'250'`, `'400'`, `'500'`, `'800'`, `'1000'`, `'2500'`, `'3000'`, `'4000'`
 
 ### `unpeekDelay`
@@ -5678,7 +5328,7 @@ How long after the pointer leaves a peeked bar it collapses again: a duration to
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [duration](bloom-language-tokens.mdx#duration)
 - Signature: `.unpeekDelay(_ value: DurationToken)`
-- Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `duration` tokens: `'instant'`, `'fast'`, `'normal'`, `'slow'`, `'0'`, `'250'`, `'400'`, `'500'`, `'800'`, `'1000'`, `'2500'`, `'3000'`, `'4000'`
 
 ### `hideMotion`
@@ -5688,7 +5338,7 @@ How it collapses: a motion token (Bloom's own ease-out over 150ms by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [motion](bloom-language-tokens.mdx#motion)
 - Signature: `.hideMotion(_ value: Motion)`
-- Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `motion` tokens: `'press'`, `'select'`, `'expand'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`, `'recede'`
 
 ### `showMotion`
@@ -5698,7 +5348,7 @@ How it comes back, revealed or peeked: a motion token (Bloom's own ease-out over
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [motion](bloom-language-tokens.mdx#motion)
 - Signature: `.showMotion(_ value: Motion)`
-- Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `motion` tokens: `'press'`, `'select'`, `'expand'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`, `'recede'`
 
 ### `collapsedHeight`
@@ -5708,7 +5358,7 @@ The strip's height (20 by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.collapsedHeight(_ value: Space)`
-- Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `thickness`
@@ -5761,7 +5411,6 @@ The key of the selected `SidebarMode` (its switcher under the top toolbar): a bi
 - Parameters: a value
 - Signature: `.mode(_ value: Binding<String>)`
 - Taken by: [sidebar](bloom-language-nodes.mdx#sidebar),
-  [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar),
   [listingPreviewPane](bloom-language-nodes.mdx#listingpreviewpane)
 
 ### `modePresentation`
@@ -5799,8 +5448,7 @@ The team: its card at the foot and the menu it opens (Bloom's `SidebarTeam`).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [teamPlacement](bloom-language-tokens.mdx#teamplacement)
 - Signature: `.teamPlacement(_ value: TeamPlacement)`
-- Taken by: [sidebar](bloom-language-nodes.mdx#sidebar),
-  [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: [sidebar](bloom-language-nodes.mdx#sidebar)
 - `teamPlacement` tokens: `'bottomToolbar'`, `'topToolbar'`
 
 ### `plan`
@@ -5837,7 +5485,7 @@ It can be dragged (the sidebar's `.onDrop` takes it): a long press lifts it on t
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.draggable(_ value: Bool? = none)`
-- Taken by: [treeItem](bloom-language-nodes.mdx#treeitem)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `droppable`
 
@@ -5846,8 +5494,7 @@ It can be dragged (the sidebar's `.onDrop` takes it): a long press lifts it on t
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.droppable(_ value: Bool? = none)`
-- Taken by: [treeSection](bloom-language-nodes.mdx#treesection),
-  [treeItem](bloom-language-nodes.mdx#treeitem)
+- Taken by: [treeSection](bloom-language-nodes.mdx#treesection)
 
 ### `dropBeside`
 
@@ -5856,7 +5503,7 @@ It can be dragged (the sidebar's `.onDrop` takes it): a long press lifts it on t
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.dropBeside(_ value: Bool? = none)`
-- Taken by: [treeItem](bloom-language-nodes.mdx#treeitem)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `muted`
 
@@ -5869,8 +5516,7 @@ In the secondary ink (a truncated device id).
   [video](bloom-language-nodes.mdx#video),
   [callScreen](bloom-language-nodes.mdx#callscreen),
   [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill),
-  [storyViewer](bloom-language-nodes.mdx#storyviewer),
-  [voiceControls](bloom-language-nodes.mdx#voicecontrols)
+  [storyViewer](bloom-language-nodes.mdx#storyviewer)
 
 ### `compact`
 
@@ -5888,21 +5534,21 @@ The modal's saved toast on a commit (shown by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.savedToast(_ value: Bool? = none)`
-- Taken by: [settingsDateField](bloom-language-nodes.mdx#settingsdatefield)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `minDate`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.minDate(_ value: Date)`
-- Taken by: [settingsDateField](bloom-language-nodes.mdx#settingsdatefield)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `maxDate`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.maxDate(_ value: Date)`
-- Taken by: [settingsDateField](bloom-language-nodes.mdx#settingsdatefield)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `dateFormat`
 
@@ -5911,7 +5557,7 @@ How the date reads; the locale's long date by default.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.dateFormat(_ value: (Date) -> String)`
-- Taken by: [settingsDateField](bloom-language-nodes.mdx#settingsdatefield)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `bounds`
 
@@ -5921,14 +5567,8 @@ Days before `min` and after `max` cannot be chosen; `null` leaves that end open.
 - Parameters: a value; a value (optional)
 - Signature: `.bounds(_ min: Date?, _ max: Date? = none)`
 - Taken by: [datePicker](bloom-language-nodes.mdx#datepicker),
-  [dateRangePicker](bloom-language-nodes.mdx#daterangepicker),
-  [calendar](bloom-language-nodes.mdx#calendar),
-  [rangeCalendar](bloom-language-nodes.mdx#rangecalendar),
   [timeField](bloom-language-nodes.mdx#timefield),
-  [slider](bloom-language-nodes.mdx#slider),
-  [stepper](bloom-language-nodes.mdx#stepper),
-  [stepperRow](bloom-language-nodes.mdx#stepperrow),
-  [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler)
+  [slider](bloom-language-nodes.mdx#slider)
 
 ### `unavailable`
 
@@ -5937,11 +5577,7 @@ Days that cannot be chosen (weekends, holidays).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.unavailable(_ value: (Date) -> Bool)`
-- Taken by: [datePicker](bloom-language-nodes.mdx#datepicker),
-  [dateRangePicker](bloom-language-nodes.mdx#daterangepicker),
-  [calendar](bloom-language-nodes.mdx#calendar),
-  [rangeCalendar](bloom-language-nodes.mdx#rangecalendar),
-  [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler)
+- Taken by: [datePicker](bloom-language-nodes.mdx#datepicker)
 
 ### `weekStart`
 
@@ -5951,11 +5587,7 @@ The grid's first column: `0` Sunday (the default) … `6` Saturday.
 - Parameters: a value
 - Signature: `.weekStart(_ value: WeekStart)`
 - Taken by: [datePicker](bloom-language-nodes.mdx#datepicker),
-  [dateRangePicker](bloom-language-nodes.mdx#daterangepicker),
-  [calendar](bloom-language-nodes.mdx#calendar),
-  [rangeCalendar](bloom-language-nodes.mdx#rangecalendar),
-  [activityHeatmap](bloom-language-nodes.mdx#activityheatmap),
-  [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler)
+  [activityHeatmap](bloom-language-nodes.mdx#activityheatmap)
 
 ### `locale`
 
@@ -5964,11 +5596,7 @@ The BCP 47 locale its months, weekdays and Bloom's own strings speak; the provid
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.locale(_ value: String)`
-- Taken by: [datePicker](bloom-language-nodes.mdx#datepicker),
-  [dateRangePicker](bloom-language-nodes.mdx#daterangepicker),
-  [calendar](bloom-language-nodes.mdx#calendar),
-  [rangeCalendar](bloom-language-nodes.mdx#rangecalendar),
-  [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler)
+- Taken by: [datePicker](bloom-language-nodes.mdx#datepicker)
 
 ### `labels`
 
@@ -5978,21 +5606,12 @@ Wording of your own for its buttons and month chevrons (Bloom speaks them in `lo
 - Parameters: a value
 - Signature: `.labels(_ value: DatePickerLabels)`
 - Taken by: [datePicker](bloom-language-nodes.mdx#datepicker),
-  [dateRangePicker](bloom-language-nodes.mdx#daterangepicker),
-  [calendar](bloom-language-nodes.mdx#calendar),
-  [rangeCalendar](bloom-language-nodes.mdx#rangecalendar),
   [rating](bloom-language-nodes.mdx#rating),
   [ratingSummary](bloom-language-nodes.mdx#ratingsummary),
-  [carouselDots](bloom-language-nodes.mdx#carouseldots),
-  [stepper](bloom-language-nodes.mdx#stepper),
-  [stepperRow](bloom-language-nodes.mdx#stepperrow),
   [breadcrumb](bloom-language-nodes.mdx#breadcrumb),
   [activityHeatmap](bloom-language-nodes.mdx#activityheatmap),
-  [expandableText](bloom-language-nodes.mdx#expandabletext),
   [phoneInput](bloom-language-nodes.mdx#phoneinput),
-  [notification](bloom-language-nodes.mdx#notification),
   [gallery](bloom-language-nodes.mdx#gallery),
-  [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler),
   [video](bloom-language-nodes.mdx#video),
   [chartPlot](bloom-language-nodes.mdx#chartplot)
 
@@ -6003,26 +5622,22 @@ The quick-select column (Today, Last week…); shown by default.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.quickSelect(_ value: Bool)`
-- Taken by: [dateRangePicker](bloom-language-nodes.mdx#daterangepicker)
 
-### `initialMonth`
+- Taken by: ### `initialMonth`
 
 The month shown first; the chosen day's, else today's, by default.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.initialMonth(_ value: Date)`
-- Taken by: [calendar](bloom-language-nodes.mdx#calendar),
-  [rangeCalendar](bloom-language-nodes.mdx#rangecalendar)
 
-### `months`
+- Taken by: ### `months`
 
 Months side by side: `1` (default) or `2`.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.months(_ value: Any)`
-- Taken by: [rangeCalendar](bloom-language-nodes.mdx#rangecalendar)
 
 ### `step`
 
@@ -6032,10 +5647,7 @@ Minutes an arrow moves and the grid a typed time snaps to (`15`, `30`); 1 by def
 - Parameters: a value
 - Signature: `.step(_ value: Double)`
 - Taken by: [timeField](bloom-language-nodes.mdx#timefield),
-  [slider](bloom-language-nodes.mdx#slider),
-  [stepper](bloom-language-nodes.mdx#stepper),
-  [stepperRow](bloom-language-nodes.mdx#stepperrow),
-  [questionnaire](bloom-language-nodes.mdx#questionnaire)
+  [slider](bloom-language-nodes.mdx#slider)
 
 ### `hourFormat`
 
@@ -6044,8 +5656,7 @@ How the time is drawn: `24h` (default) or `12h`; the value stays 24h.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [hourFormat](bloom-language-tokens.mdx#hourformat)
 - Signature: `.hourFormat(_ value: HourFormat)`
-- Taken by: [timeField](bloom-language-nodes.mdx#timefield),
-  [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler)
+- Taken by: [timeField](bloom-language-nodes.mdx#timefield)
 - `hourFormat` tokens: `'12h'`, `'24h'`
 
 ### `countStyle`
@@ -6328,8 +5939,7 @@ The line under the title.
 - Parameters: a value
 - Signature: `.supporting(_ value: ListText)`
 - Taken by: [listItem](bloom-language-nodes.mdx#listitem),
-  [mailRow](bloom-language-nodes.mdx#mailrow),
-  [stepperRow](bloom-language-nodes.mdx#stepperrow)
+  [mailRow](bloom-language-nodes.mdx#mailrow)
 
 ### `supportingLines`
 
@@ -6699,9 +6309,7 @@ The value's text in its bubble.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.valueFormat(_ value: (Double) -> String)`
-- Taken by: [slider](bloom-language-nodes.mdx#slider),
-  [stepper](bloom-language-nodes.mdx#stepper),
-  [stepperRow](bloom-language-nodes.mdx#stepperrow)
+- Taken by: [slider](bloom-language-nodes.mdx#slider)
 
 ### `allowsMultiple`
 
@@ -6731,8 +6339,6 @@ At the lowest count, − becomes a remove button that does this.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onRemove(_ value: () -> Void)`
-- Taken by: [stepper](bloom-language-nodes.mdx#stepper),
-  [stepperRow](bloom-language-nodes.mdx#stepperrow)
 
 ### `separatorView`
 
@@ -6826,8 +6432,6 @@ The platform's playback controls over it.
 - Parameters: a value
 - Signature: `.nativeControls(_ value: Bool)`
 - Taken by: [video](bloom-language-nodes.mdx#video),
-  [mediaFlightHost](bloom-language-nodes.mdx#mediaflighthost),
-  [mediaSurface](bloom-language-nodes.mdx#mediasurface),
   [gallery](bloom-language-nodes.mdx#gallery)
 
 ### `onTimeUpdate`
@@ -7169,7 +6773,7 @@ The media types of files it takes (`image/png`, `image/*`); files of any type by
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.fileTypes(_ value: [String])`
-- Taken by: [dropZone](bloom-language-nodes.mdx#dropzone)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `dragActions`
 
@@ -7178,7 +6782,7 @@ The actions a drop may take, and the one it prefers.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value; [dragAction](bloom-language-tokens.mdx#dragaction) (optional)
 - Signature: `.dragActions(_ value: [DragAction], _ preferred: DragAction? = none)`
-- Taken by: [dropZone](bloom-language-nodes.mdx#dropzone)
+- Taken by: no node (the nodes that took it left the spec)
 - `dragAction` tokens: `'copy'`, `'move'`, `'link'`
 
 ### `folder`
@@ -7188,7 +6792,7 @@ Where a native platform puts dropped files (a folder of the app's).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.folder(_ value: String)`
-- Taken by: [dropZone](bloom-language-nodes.mdx#dropzone)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `onDragEnter`
 
@@ -7197,7 +6801,7 @@ A drag it would take came over it.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onDragEnter(_ value: (DropTargetDragEvent) -> Void)`
-- Taken by: [dropZone](bloom-language-nodes.mdx#dropzone)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `onDragOver`
 
@@ -7206,7 +6810,7 @@ That drag moved over it.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onDragOver(_ value: (DropTargetDragEvent) -> Void)`
-- Taken by: [dropZone](bloom-language-nodes.mdx#dropzone)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `onDragLeave`
 
@@ -7215,7 +6819,7 @@ That drag left without dropping.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onDragLeave(_ value: () -> Void)`
-- Taken by: [dropZone](bloom-language-nodes.mdx#dropzone)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `opaque`
 
@@ -7224,7 +6828,7 @@ The full-contrast border, to line up with opaque borders beside it (softened by 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.opaque(_ value: Bool? = none)`
-- Taken by: [mediaInsetBorder](bloom-language-nodes.mdx#mediainsetborder)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `mediaCorner`
 
@@ -7233,10 +6837,8 @@ The corner of the media it edges, so the hairline follows it (Bloom's `sm` by de
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [corner](bloom-language-tokens.mdx#corner)
 - Signature: `.mediaCorner(_ value: Corner)`
-- Taken by: [mediaInsetBorder](bloom-language-nodes.mdx#mediainsetborder),
-  [gallery](bloom-language-nodes.mdx#gallery)
-- Narrower on: [mediaInsetBorder](bloom-language-nodes.mdx#mediainsetborder) ([cornerRadius](bloom-language-tokens.mdx#cornerradius)),
-  [gallery](bloom-language-nodes.mdx#gallery) ([cornerRadius](bloom-language-tokens.mdx#cornerradius))
+- Taken by: [gallery](bloom-language-nodes.mdx#gallery)
+- Narrower on: [gallery](bloom-language-nodes.mdx#gallery) ([cornerRadius](bloom-language-tokens.mdx#cornerradius))
 - `corner` tokens: `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'full'`, `'concentric'`, `'infinite'`, `'6'`, `'7'`, `'10'`, `'14'`, `'15'`, `'18'`, `'22'`
 
 ### `minItemWidth`
@@ -7246,8 +6848,9 @@ The narrowest a fact gets before the strip scrolls (`96` by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.minItemWidth(_ value: Space)`
-- Taken by: [factStrip](bloom-language-nodes.mdx#factstrip)
+- Taken by: no node (the nodes that took it left the spec)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `autoplay`
 
@@ -7258,7 +6861,6 @@ Plays while it is on screen and pauses off it, the one audible video at a time. 
 - Parameters: a value
 - Signature: `.autoplay(_ value: Bool)`
 - Taken by: [video](bloom-language-nodes.mdx#video),
-  [videoPlayback](bloom-language-nodes.mdx#videoplayback),
   [lottie](bloom-language-nodes.mdx#lottie)
 - Narrower on: [video](bloom-language-nodes.mdx#video) (a value (optional))
 
@@ -7297,7 +6899,7 @@ The open menu's id (its title unless `.id()` says otherwise), `undefined` while 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.openMenu(_ value: Binding<String?>)`
-- Taken by: [menubar](bloom-language-nodes.mdx#menubar)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `readoutFormat`
 
@@ -7306,7 +6908,7 @@ The readout of the chosen segment, from its amount and its share (0 to 100).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.readoutFormat(_ value: (Double, Double) -> String)`
-- Taken by: [compositionBar](bloom-language-nodes.mdx#compositionbar)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `country`
 
@@ -7342,8 +6944,6 @@ Android's video surface: `textureView` (default; it clips and transforms) or `su
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [videoSurface](bloom-language-tokens.mdx#videosurface)
 - Signature: `.surfaceType(_ value: VideoSurface)`
-- Taken by: [mediaFlightHost](bloom-language-nodes.mdx#mediaflighthost),
-  [mediaSurface](bloom-language-nodes.mdx#mediasurface)
 - `videoSurface` tokens: `'textureView'`, `'surfaceView'`
 
 ### `flightId`
@@ -7353,8 +6953,6 @@ The flight this surface lands from: it shows its poster while that flight is in 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.flightId(_ value: String)`
-- Taken by: [mediaFlightHost](bloom-language-nodes.mdx#mediaflighthost),
-  [mediaSurface](bloom-language-nodes.mdx#mediasurface)
 
 ### `videoSlot`
 
@@ -7363,8 +6961,6 @@ Draws the video yourself, with the player Bloom hands it (a view of your own).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.videoSlot(_ value: VideoSlot)`
-- Taken by: [mediaFlightHost](bloom-language-nodes.mdx#mediaflighthost),
-  [mediaSurface](bloom-language-nodes.mdx#mediasurface)
 
 ### `divider`
 
@@ -7373,9 +6969,7 @@ A hairline on its inner edge (for a button).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.divider(_ value: Bool? = none)`
-- Taken by: [inputGroupAddon](bloom-language-nodes.mdx#inputgroupaddon),
-  [lockup](bloom-language-nodes.mdx#lockup),
-  [lockupSkeleton](bloom-language-nodes.mdx#lockupskeleton)
+- Taken by: [inputGroupAddon](bloom-language-nodes.mdx#inputgroupaddon)
 
 ### `flush`
 
@@ -7393,7 +6987,7 @@ Muted text after the title (`2m ago`).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.timestamp(_ value: String)`
-- Taken by: [notification](bloom-language-nodes.mdx#notification)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `status`
 
@@ -7402,7 +6996,7 @@ The leading disc's colour, and its glyph unless `.icon()` (`neutral` by default)
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [notificationStatus](bloom-language-tokens.mdx#notificationstatus)
 - Signature: `.status(_ value: NotificationStatus)`
-- Taken by: [notification](bloom-language-nodes.mdx#notification)
+- Taken by: no node (the nodes that took it left the spec)
 - `notificationStatus` tokens: `'neutral'`, `'information'`, `'success'`, `'warning'`, `'error'`
 
 ### `avatar`
@@ -7412,8 +7006,7 @@ An avatar in place of the disc (Bloom's avatar, with its presence).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.avatar(_ value: NotificationAvatar)`
-- Taken by: [notification](bloom-language-nodes.mdx#notification),
-  [menuItem](bloom-language-nodes.mdx#menuitem)
+- Taken by: [menuItem](bloom-language-nodes.mdx#menuitem)
 
 ### `onDismiss`
 
@@ -7422,7 +7015,7 @@ What dismissing it does, once its exit has played.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onDismiss(_ value: () -> Void)`
-- Taken by: [notification](bloom-language-nodes.mdx#notification)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `autoDismiss`
 
@@ -7431,7 +7024,7 @@ It dismisses itself after a duration token's wait, a countdown bar along its foo
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [duration](bloom-language-tokens.mdx#duration)
 - Signature: `.autoDismiss(_ value: DurationToken)`
-- Taken by: [notification](bloom-language-nodes.mdx#notification)
+- Taken by: no node (the nodes that took it left the spec)
 - `duration` tokens: `'instant'`, `'fast'`, `'normal'`, `'slow'`, `'0'`, `'250'`, `'400'`, `'500'`, `'800'`, `'1000'`, `'2500'`, `'3000'`, `'4000'`
 
 ### `introDelay`
@@ -7441,7 +7034,7 @@ It plays its entrance, after a duration token's wait (`'0'`: at once).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [duration](bloom-language-tokens.mdx#duration)
 - Signature: `.introDelay(_ value: DurationToken)`
-- Taken by: [notification](bloom-language-nodes.mdx#notification)
+- Taken by: no node (the nodes that took it left the spec)
 - `duration` tokens: `'instant'`, `'fast'`, `'normal'`, `'slow'`, `'0'`, `'250'`, `'400'`, `'500'`, `'800'`, `'1000'`, `'2500'`, `'3000'`, `'4000'`
 
 ### `liveRole`
@@ -7449,7 +7042,7 @@ It plays its entrance, after a duration token's wait (`'0'`: at once).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [liveRole](bloom-language-tokens.mdx#liverole)
 - Signature: `.liveRole(_ value: LiveRole)`
-- Taken by: [notification](bloom-language-nodes.mdx#notification)
+- Taken by: no node (the nodes that took it left the spec)
 - `liveRole` tokens: `'alert'`, `'status'`
 
 ### `coverFill`
@@ -7459,7 +7052,7 @@ The cover fills the height the card is given, the text a footer under it (a fixe
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.coverFill(_ value: Bool? = none)`
-- Taken by: [linkPreview](bloom-language-nodes.mdx#linkpreview)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `intent`
 
@@ -7511,7 +7104,7 @@ The bookable times, 24h `"HH:mm"` (every half hour 09:00 to 18:30 by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.timeSlots(_ value: [String])`
-- Taken by: [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `onTimezonePress`
 
@@ -7520,7 +7113,7 @@ Makes the timezone row a button.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onTimezonePress(_ value: () -> Void)`
-- Taken by: [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `triggerTitle`
 
@@ -7529,7 +7122,7 @@ The trigger's text (Bloom's `Schedule a meeting` by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.triggerTitle(_ value: String)`
-- Taken by: [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `plainRun`
 
@@ -7694,8 +7287,7 @@ Its glyph's size, an icon rung (`xl` is 28) or a numeric size (`'22'`), over its
 - Signature: `.iconSize(_ value: IconSize)`
 - Taken by: [button](bloom-language-nodes.mdx#button),
   [menuItem](bloom-language-nodes.mdx#menuitem),
-  [menuSubmenu](bloom-language-nodes.mdx#menusubmenu),
-  [composerIconButton](bloom-language-nodes.mdx#composericonbutton)
+  [menuSubmenu](bloom-language-nodes.mdx#menusubmenu)
 - `iconSize` tokens: `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'10'`, `'11'`, `'13'`, `'14'`, `'15'`, `'17'`, `'18'`, `'21'`, `'22'`, `'31'`, `'40'`, `'44'`, `'64'`, `'96'`
 
 ### `iconForeground`
@@ -7716,8 +7308,6 @@ The active point's colour.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [color](bloom-language-tokens.mdx#color)
 - Signature: `.activeTint(_ value: Color)`
-- Taken by: [heatmapChartCard](bloom-language-nodes.mdx#heatmapchartcard),
-  [stepsCard](bloom-language-nodes.mdx#stepscard)
 - `color` tokens: 46, listed under [color](bloom-language-tokens.mdx#color)
 
 ### `bubbleTint`
@@ -7727,13 +7317,7 @@ The bubble's fill it sits on, when it is not Bloom's.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [color](bloom-language-tokens.mdx#color)
 - Signature: `.bubbleTint(_ value: Color)`
-- Taken by: [contactMessage](bloom-language-nodes.mdx#contactmessage),
-  [gifMessage](bloom-language-nodes.mdx#gifmessage),
-  [imageMessage](bloom-language-nodes.mdx#imagemessage),
-  [locationMessage](bloom-language-nodes.mdx#locationmessage),
-  [pollMessage](bloom-language-nodes.mdx#pollmessage),
-  [videoMessage](bloom-language-nodes.mdx#videomessage),
-  [voiceMessage](bloom-language-nodes.mdx#voicemessage)
+- Taken by: [imageMessage](bloom-language-nodes.mdx#imagemessage)
 - `color` tokens: 46, listed under [color](bloom-language-tokens.mdx#color)
 
 ### `contentTint`
@@ -7743,13 +7327,7 @@ What is drawn on the bubble (text, icons), when it is not Bloom's.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [color](bloom-language-tokens.mdx#color)
 - Signature: `.contentTint(_ value: Color)`
-- Taken by: [contactMessage](bloom-language-nodes.mdx#contactmessage),
-  [gifMessage](bloom-language-nodes.mdx#gifmessage),
-  [imageMessage](bloom-language-nodes.mdx#imagemessage),
-  [locationMessage](bloom-language-nodes.mdx#locationmessage),
-  [pollMessage](bloom-language-nodes.mdx#pollmessage),
-  [videoMessage](bloom-language-nodes.mdx#videomessage),
-  [voiceMessage](bloom-language-nodes.mdx#voicemessage)
+- Taken by: [imageMessage](bloom-language-nodes.mdx#imagemessage)
 - `color` tokens: 46, listed under [color](bloom-language-tokens.mdx#color)
 
 ### `placeholderTint`
@@ -7757,9 +7335,7 @@ What is drawn on the bubble (text, icons), when it is not Bloom's.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [color](bloom-language-tokens.mdx#color)
 - Signature: `.placeholderTint(_ value: Color)`
-- Taken by: [gifMessage](bloom-language-nodes.mdx#gifmessage),
-  [imageMessage](bloom-language-nodes.mdx#imagemessage),
-  [videoMessage](bloom-language-nodes.mdx#videomessage)
+- Taken by: [imageMessage](bloom-language-nodes.mdx#imagemessage)
 - `color` tokens: 46, listed under [color](bloom-language-tokens.mdx#color)
 
 ### `gradient`
@@ -7769,9 +7345,6 @@ Its four colours, left to right: colour roles or an app's own colours.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `colors`
 - Signature: `.gradient(_ colors: Any)`
-- Taken by: [composerLoader](bloom-language-nodes.mdx#composerloader),
-  [chatBackground](bloom-language-nodes.mdx#chatbackground),
-  [storyRing](bloom-language-nodes.mdx#storyring)
 
 ### `answerStyle`
 
@@ -7780,7 +7353,7 @@ Two round `buttons` (default), or a `slide` track.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [incomingCallAnswer](bloom-language-tokens.mdx#incomingcallanswer)
 - Signature: `.answerStyle(_ value: IncomingCallAnswer)`
-- Taken by: [incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen)
+- Taken by: no node (the nodes that took it left the spec)
 - `incomingCallAnswer` tokens: `'buttons'`, `'slide'`
 
 ### `groupPosition`
@@ -7847,9 +7420,7 @@ The title after the back button (`start`, the default) or centred on the bar.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [titleAlign](bloom-language-tokens.mdx#titlealign)
 - Signature: `.titleAlign(_ value: TitleAlign)`
-- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar),
-  [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar),
-  [agentChat](bloom-language-nodes.mdx#agentchat)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 - `titleAlign` tokens: `'start'`, `'center'`
 
 ### `titleWeight`
@@ -7869,8 +7440,7 @@ The visual beside the label (`inline`, the default) or above it (`stacked`, whic
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [titleLayout](bloom-language-tokens.mdx#titlelayout)
 - Signature: `.titleLayout(_ value: TitleLayout)`
-- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar),
-  [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 - `titleLayout` tokens: `'inline'`, `'stacked'`
 
 ### `titleAppearance`
@@ -7880,8 +7450,7 @@ The label as `plain` text or in a glass `capsule`, which a centred stacked visua
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [titleAppearance](bloom-language-tokens.mdx#titleappearance)
 - Signature: `.titleAppearance(_ value: TitleAppearance)`
-- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar),
-  [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 - `titleAppearance` tokens: `'plain'`, `'capsule'`
 
 ### `dismissIcon`
@@ -7891,7 +7460,7 @@ Its dismiss button's glyph: `close` the bar or `unpin`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [dismissIcon](bloom-language-tokens.mdx#dismissicon)
 - Signature: `.dismissIcon(_ value: DismissIcon)`
-- Taken by: [pinnedMessageBar](bloom-language-nodes.mdx#pinnedmessagebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `dismissIcon` tokens: `'close'`, `'unpin'`
 
 ### `sidebarSurface`
@@ -7901,8 +7470,7 @@ The sidebar's edge: a `card`, `plain` or `docked`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [sidebarSurface](bloom-language-tokens.mdx#sidebarsurface)
 - Signature: `.sidebarSurface(_ value: SidebarSurface)`
-- Taken by: [aiChatShell](bloom-language-nodes.mdx#aichatshell),
-  [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: [aiChatShell](bloom-language-nodes.mdx#aichatshell)
 - `sidebarSurface` tokens: `'card'`, `'plain'`, `'docked'`
 
 ### `contentAlignment`
@@ -7912,8 +7480,7 @@ The sidebar's edge: a `card`, `plain` or `docked`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [contentAlignment](bloom-language-tokens.mdx#contentalignment)
 - Signature: `.contentAlignment(_ value: ContentAlignment)`
-- Taken by: [sidebar](bloom-language-nodes.mdx#sidebar),
-  [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: [sidebar](bloom-language-nodes.mdx#sidebar)
 - `contentAlignment` tokens: `'start'`, `'center'`
 
 ### `primaryActionPlacement`
@@ -7923,7 +7490,7 @@ The primary action at the `bottom` (default) or the `top`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [primaryActionPlacement](bloom-language-tokens.mdx#primaryactionplacement)
 - Signature: `.primaryActionPlacement(_ value: PrimaryActionPlacement)`
-- Taken by: [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `primaryActionPlacement` tokens: `'bottom'`, `'top'`
 
 ### `railLabels`
@@ -7933,7 +7500,7 @@ A rail's captions: `visible` or `hidden`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [railLabels](bloom-language-tokens.mdx#raillabels)
 - Signature: `.railLabels(_ value: RailLabels)`
-- Taken by: [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `railLabels` tokens: `'visible'`, `'hidden'`
 
 ### `railSelection`
@@ -7943,7 +7510,7 @@ A rail's selection: an accent `pill` (default), or the `icon` alone.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [railSelection](bloom-language-tokens.mdx#railselection)
 - Signature: `.railSelection(_ value: RailSelection)`
-- Taken by: [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `railSelection` tokens: `'pill'`, `'icon'`
 
 ### `modesPresentation`
@@ -7953,7 +7520,7 @@ Its modes as a `segmented` control (default) or a two-mode `toggle`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [modesPresentation](bloom-language-tokens.mdx#modespresentation)
 - Signature: `.modesPresentation(_ value: ModesPresentation)`
-- Taken by: [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: no node (the nodes that took it left the spec)
 - `modesPresentation` tokens: `'segmented'`, `'toggle'`
 
 ### `blend`
@@ -7963,8 +7530,6 @@ The distance at which the group's glasses blend into one shape (SwiftUI's contai
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [blend](bloom-language-tokens.mdx#blend)
 - Signature: `.blend(_ value: Blend)`
-- Taken by: [glassGroup](bloom-language-nodes.mdx#glassgroup),
-  [composerLoader](bloom-language-nodes.mdx#composerloader)
 - `blend` tokens: `'normal'`, `'multiply'`, `'screen'`, `'overlay'`, `'darken'`, `'lighten'`, `'color-dodge'`, `'color-burn'`, `'hard-light'`, `'soft-light'`, `'difference'`, `'exclusion'`, `'hue'`, `'saturation'`, `'color'`, `'luminosity'`, `'plus-lighter'`
 
 ### `bloomOnly`
@@ -7974,7 +7539,7 @@ The wide bloom alone, with no line or tight glow.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.bloomOnly(_ value: Bool? = none)`
-- Taken by: [composerLoader](bloom-language-nodes.mdx#composerloader)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `sidebarScrollbarSide`
 
@@ -7993,7 +7558,7 @@ The top toolbar and composer float over the thread.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.floatingChrome(_ value: Bool? = none)`
-- Taken by: [aiChatContainer](bloom-language-nodes.mdx#aichatcontainer)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `legend`
 
@@ -8002,7 +7567,7 @@ Its legend at the `bottom` (default), the `top`, or over the chart (`overlay`).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [radarLegend](bloom-language-tokens.mdx#radarlegend)
 - Signature: `.legend(_ value: RadarLegend)`
-- Taken by: [radarChartCard](bloom-language-nodes.mdx#radarchartcard)
+- Taken by: no node (the nodes that took it left the spec)
 - `radarLegend` tokens: `'bottom'`, `'top'`, `'overlay'`
 
 ### `filled`
@@ -8021,7 +7586,7 @@ One ink for every bar (mid grey on light, near-white on dark).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.mono(_ value: Bool? = none)`
-- Taken by: [stageBarsCard](bloom-language-nodes.mdx#stagebarscard)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `frosted`
 
@@ -8030,8 +7595,7 @@ A frosted pill over what is behind it.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.frosted(_ value: Bool? = none)`
-- Taken by: [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill)
+- Taken by: [composer](bloom-language-nodes.mdx#composer)
 
 ### `autoGrow`
 
@@ -8039,31 +7603,25 @@ A frosted pill over what is behind it.
 - Parameters: a value
 - Signature: `.autoGrow(_ value: Bool)`
 - Taken by: [chatComposer](bloom-language-nodes.mdx#chatcomposer),
-  [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill)
+  [composer](bloom-language-nodes.mdx#composer)
 - Narrower on: [chatComposer](bloom-language-nodes.mdx#chatcomposer) (a boolean, no token),
-  [composer](bloom-language-nodes.mdx#composer) (a boolean, no token),
-  [composerPill](bloom-language-nodes.mdx#composerpill) (a boolean, no token)
+  [composer](bloom-language-nodes.mdx#composer) (a boolean, no token))
 
 ### `expandOnFocus`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.expandOnFocus(_ value: Bool)`
-- Taken by: [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill)
-- Narrower on: [composer](bloom-language-nodes.mdx#composer) (a boolean, no token),
-  [composerPill](bloom-language-nodes.mdx#composerpill) (a boolean, no token)
+- Taken by: [composer](bloom-language-nodes.mdx#composer)
+- Narrower on: [composer](bloom-language-nodes.mdx#composer) (a boolean, no token))
 
 ### `maxLines`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `number`
 - Signature: `.maxLines(_ value: Double)`
-- Taken by: [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill)
-- Narrower on: [composer](bloom-language-nodes.mdx#composer) (`number`),
-  [composerPill](bloom-language-nodes.mdx#composerpill) (`number`)
+- Taken by: [composer](bloom-language-nodes.mdx#composer)
+- Narrower on: [composer](bloom-language-nodes.mdx#composer) (`number`))
 
 ### `methodTitleAlign`
 
@@ -8101,91 +7659,74 @@ Text over several lines, the field growing with it (React Native's `multiline`).
 - Signature: `.activeIndex(_ value: Binding<Any>)`
 - Taken by: [chatComposer](bloom-language-nodes.mdx#chatcomposer),
   [suggestionList](bloom-language-nodes.mdx#suggestionlist),
-  [radarChartCard](bloom-language-nodes.mdx#radarchartcard),
-  [sleepScoreCard](bloom-language-nodes.mdx#sleepscorecard),
-  [sparkline](bloom-language-nodes.mdx#sparkline),
-  [stageBarsCard](bloom-language-nodes.mdx#stagebarscard),
-  [stepsCard](bloom-language-nodes.mdx#stepscard)
+  [sparkline](bloom-language-nodes.mdx#sparkline)
 
 ### `activeGroup`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.activeGroup(_ value: Binding<Any>)`
-- Taken by: [emojiPicker](bloom-language-nodes.mdx#emojipicker)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `skinTone`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.skinTone(_ value: Binding<Any>)`
-- Taken by: [emojiPicker](bloom-language-nodes.mdx#emojipicker)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `activeTab`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.activeTab(_ value: Binding<Any>)`
-- Taken by: [emojiPicker](bloom-language-nodes.mdx#emojipicker)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `range`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.range(_ value: Binding<Any>)`
-- Taken by: [heatmapChartCard](bloom-language-nodes.mdx#heatmapchartcard),
-  [radarChartCard](bloom-language-nodes.mdx#radarchartcard),
-  [stageBarsCard](bloom-language-nodes.mdx#stagebarscard)
 
 ### `activeCell`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.activeCell(_ value: Binding<Any>)`
-- Taken by: [contributionsCard](bloom-language-nodes.mdx#contributionscard),
-  [heatmapChartCard](bloom-language-nodes.mdx#heatmapchartcard),
-  [aiProfileCard](bloom-language-nodes.mdx#aiprofilecard)
 
 ### `model`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.model(_ value: Binding<Any>)`
-- Taken by: [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill)
+- Taken by: [composer](bloom-language-nodes.mdx#composer)
 
 ### `effort`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.effort(_ value: Binding<Any>)`
-- Taken by: [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill)
+- Taken by: [composer](bloom-language-nodes.mdx#composer)
 
 ### `voiceState`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.voiceState(_ value: Binding<Any>)`
-- Taken by: [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill)
+- Taken by: [composer](bloom-language-nodes.mdx#composer)
 
 ### `permission`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.permission(_ value: Binding<Any>)`
-- Taken by: [composer](bloom-language-nodes.mdx#composer),
-  [composerPill](bloom-language-nodes.mdx#composerpill)
+- Taken by: [composer](bloom-language-nodes.mdx#composer)
 
 ### `tab`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.tab(_ value: Binding<Any>)`
-- Taken by: [aiChatCodePanel](bloom-language-nodes.mdx#aichatcodepanel),
-  [aiChatGalleryPanel](bloom-language-nodes.mdx#aichatgallerypanel),
-  [chatInfoPanel](bloom-language-nodes.mdx#chatinfopanel)
 
 ### `navOpen`
 
@@ -8206,49 +7747,49 @@ Text over several lines, the field growing with it (React Native's `multiline`).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.searchQuery(_ value: Binding<Any>)`
-- Taken by: [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `searchOpen`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.searchOpen(_ value: Binding<Any>)`
-- Taken by: [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `answers`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.answers(_ value: Binding<Any>)`
-- Taken by: [questionnaire](bloom-language-nodes.mdx#questionnaire)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `memberQuery`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.memberQuery(_ value: Binding<Any>)`
-- Taken by: [chatInfoPanel](bloom-language-nodes.mdx#chatinfopanel)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `rate`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.rate(_ value: Binding<Any>)`
-- Taken by: [voiceMessage](bloom-language-nodes.mdx#voicemessage)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `transcriptOpen`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.transcriptOpen(_ value: Binding<Any>)`
-- Taken by: [voiceMessage](bloom-language-nodes.mdx#voicemessage)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `favorite`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.favorite(_ value: Binding<Any>)`
-- Taken by: [placeCard](bloom-language-nodes.mdx#placecard)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `starred`
 
@@ -8258,22 +7799,14 @@ Starred: a binding; bound, its star is a button writing it.
 - Parameters: a value
 - Signature: `.starred(_ value: Binding<Bool>)`
 - Taken by: [mailRow](bloom-language-nodes.mdx#mailrow),
-  [mailMessage](bloom-language-nodes.mdx#mailmessage),
-  [mailThread](bloom-language-nodes.mdx#mailthread)
+  [mailMessage](bloom-language-nodes.mdx#mailmessage)
 
 ### `expandedIds`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.expandedIds(_ value: Binding<Any>)`
-- Taken by: [mailThread](bloom-language-nodes.mdx#mailthread)
-
-### `guestsOpen`
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.guestsOpen(_ value: Binding<Any>)`
-- Taken by: [bookingCard](bloom-language-nodes.mdx#bookingcard)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `price`
 
@@ -8303,28 +7836,18 @@ Starred: a binding; bound, its star is a button writing it.
 - Signature: `.annualRate(_ value: Binding<Any>)`
 - Taken by: [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator)
 
-### `month`
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.month(_ value: Binding<Any>)`
-- Taken by: [calendarView](bloom-language-nodes.mdx#calendarview)
-
 ### `period`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.period(_ value: Binding<Any>)`
-- Taken by: [aiProfileCard](bloom-language-nodes.mdx#aiprofilecard)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `quantity`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.quantity(_ value: Binding<Any>)`
-- Taken by: [cartLine](bloom-language-nodes.mdx#cartline),
-  [menuItemRow](bloom-language-nodes.mdx#menuitemrow),
-  [menuItemOptions](bloom-language-nodes.mdx#menuitemoptions)
 
 ### `date`
 
@@ -8387,7 +7910,7 @@ The tip row: the tip its binding holds, one of `choices`, as a `CartTipPicker` t
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value; a value; a value (optional)
 - Signature: `.tip(_ value: Binding<String>, _ choices: [CartTipOption], _ options: CartPanelTipOptions? = none)`
-- Taken by: [cartPanel](bloom-language-nodes.mdx#cartpanel)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `promo`
 
@@ -8396,7 +7919,7 @@ The promo row: the code its binding holds, as a `CartPromoField` takes them. Wit
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value; a value
 - Signature: `.promo(_ value: Binding<String>, _ options: CartPanelPromoOptions)`
-- Taken by: [cartPanel](bloom-language-nodes.mdx#cartpanel)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `destination`
 
@@ -8405,7 +7928,7 @@ The id of the selected destination or tree row (the sidebar's own rows, not a co
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.destination(_ value: Binding<String>)`
-- Taken by: [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: no node (the nodes that took it left the spec)
 
 ### `onPressingChanged`
 

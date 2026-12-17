@@ -3394,28 +3394,11 @@ impl Checker<'_> {
                     .docs(ui::node_docs(kind)),
             );
         }
-        // A shell's builder is checked for its one page below (B0507).
-        if !row && !(ctor == "AppLayout" && call.trailing.is_some()) {
+        if !row {
             self.node_arity(call, ctor, kind, params);
         }
         for (arg, written, what) in crate::literal_args::constructor_arguments(ctor, call) {
             self.literal_argument(arg, written, what);
-        }
-        // `AppLayout { content }`: a shell holds one page, the builder's one line.
-        if ctor == "AppLayout"
-            && let Some(trailing) = &call.trailing
-        {
-            let lines: Vec<&Stmt> =
-                trailing.body.iter().filter(|stmt| !matches!(stmt.kind, StmtKind::Let(_))).collect();
-            let one = matches!(lines.as_slice(), [line] if !matches!(line.kind, StmtKind::For(_)));
-            if !one {
-                self.report(
-                    Diagnostic::error("B0507", trailing.span, "a shell holds one page")
-                        .label(if lines.is_empty() { "no page here" } else { "more than one page here" })
-                        .help("give the shell the page it draws, one view: `AppLayout { content }`")
-                        .docs(ui::node_docs(kind)),
-                );
-            }
         }
         let fixed: Vec<&str> = params.iter().filter(|p| !p.starts_with("...")).copied().collect();
         // `Video(player: p)` and `Video(url: u, poster: q)` (AVKit's shape): the standard
@@ -4013,26 +3996,6 @@ impl Checker<'_> {
                 returns_first: false,
                 fires: false,
             },
-        );
-    }
-
-    /// `.sidebar(value)` on an `AppLayout`: `value` is a `Sidebar` node, whose rows, look and
-    /// bottom toolbar Bloom's `AppShell` draws as its sidebar, rail and drawer. Any other view is B0502,
-    /// with no machine fix: a `Sidebar`'s arguments are its rows' data, never a view. (A
-    /// destination's `.sidebar(Bool)` is another.)
-    fn shell_sidebar(&mut self, value: &Expr) {
-        self.child_slots.insert(value.id);
-        // A node's chain keeps its kind (`Sidebar().surface(.plain)` is a `sidebar` view), and so
-        // does a `let` or a property bound to one.
-        let ty = self.expr(value, None);
-        if matches!(self.resolve(&ty), Ty::View(Some("sidebar")) | Ty::Unknown) {
-            return;
-        }
-        self.report(
-            Diagnostic::error("B0502", value.span, "an `AppLayout`'s `.sidebar` takes a `Sidebar`")
-                .label("not a `Sidebar` node")
-                .help("the shell draws a `Sidebar` as its sidebar, rail and drawer: `.sidebar(Sidebar()…)`")
-                .docs(ui::modifier_docs("sidebar")),
         );
     }
 
@@ -4643,12 +4606,6 @@ impl Checker<'_> {
                 continue;
             }
             let value = positional[index];
-            // An `AppLayout`'s `.sidebar(Sidebar()…)`: the shell's sidebar is a `Sidebar` node, never
-            // any view.
-            if name.name == "sidebar" && matches!(self.resolve(recv), Ty::View(Some("appLayout"))) {
-                self.shell_sidebar(value);
-                continue;
-            }
             if name.name == "environment" && index == 0 {
                 environment_value = self.environment_key_arg(value);
                 continue;

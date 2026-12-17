@@ -22,7 +22,7 @@ error[B0500]: glass on glass: this glass is inside another glass
 10 |           Text("b").glass(regular)
    |                     ^^^^^^^^^^^^^^
    |
-help: Liquid Glass is one layer: drop this .glass(), or put both side by side in a GlassGroup
+help: Liquid Glass is one layer: drop this .glass(), or put the two side by side
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tour.mdx#liquid-glass-rules
 
 error[B0500]: a Section with a .selection() holds its choices only

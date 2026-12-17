@@ -11,7 +11,7 @@
  * - **android**: the Compose backend's `NODES` (`compiler/crates/native/src/kotlin.rs`) lists it;
  * - **ios**: BloomUI's SwiftUI runtime (`runtime/ios/Sources`) declares it public at a file's top level (a struct, a function
  *   or a type alias of that name; never a class, an enum or a nested member), the Swift backend's calls going to it by name;
- * - **any**: a public `View` of BloomUI (`ui/Sources`) or the standard library (`stdlib/`) has its
+ * - **any**: a public `View` of BloomUI (`ui/Sources`, `ui/social/Sources`) or the standard library (`stdlib/`) has its
  *   name, in the file the platform reads (`X.web.bloom`, `X.native.bloom`, `X.android.bloom`,
  *   `X.ios.bloom` before `X.bloom`, as `bloom_lang::modules::for_platform` chooses);
  * - or one of `LOWERED`'s entries says the backend lowers it by name in its own code (a
@@ -293,7 +293,11 @@ export function drawn() {
         `LOWERED: ${entry.file} no longer has \`${entry.text}\`, which drew \`${entry.node}\` on ${entry.platform}: remove the entry or point it at the code that does it now.`,
       );
   }
-  const bloomFiles = [...walk('ui/Sources', '.bloom'), ...walk('stdlib', '.bloom')];
+  // BloomUI's packages (`ui/Sources`, `ui/social/Sources`) and the standard library; never their tests or checks.
+  const bloomFiles = [
+    ...walk('ui', '.bloom').filter((file) => file.includes('/Sources/')),
+    ...walk('stdlib', '.bloom'),
+  ];
   const modules = new Map();
   for (const platform of PLATFORMS) {
     for (const file of forPlatform(bloomFiles, platform)) {

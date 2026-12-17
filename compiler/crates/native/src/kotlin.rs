@@ -7576,13 +7576,7 @@ impl<'a> Emitter<'a> {
                         let args = self.top_toolbar_args(&h, indent);
                         return format!("{p}TopToolbar({})\n", args.join(", "));
                     }
-                    let what = if *n == "AppLayout" {
-                        "`AppLayout` (the app's shell) outside an island, until the native host (ADR 0004)"
-                            .to_string()
-                    } else {
-                        format!("the `{n}` node")
-                    };
-                    format!("{p}{}\n", self.unsupported(root.span, what))
+                    format!("{p}{}\n", self.unsupported(root.span, format!("the `{n}` node")))
                 }
                 // A node the runtime does not draw, inside a chain's base (`(if t { EmptyState(t) }
                 // else { EmptyState() }).style(.compact)`): reported, never emitted unresolved.
