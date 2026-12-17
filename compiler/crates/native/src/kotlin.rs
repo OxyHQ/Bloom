@@ -705,6 +705,12 @@ fn token_value(class: &str, token: &str) -> String {
     }
 }
 
+/// An accent tone's `default` on a colour role's `.tint` (`GroupedSectionIcon(…).tint(.default)`): the primary, as the DOM draws it
+/// (`rows.ts`); the theme's `Colors` has no `default`.
+fn accent_default<'a>(class: &str, param: &str, token: &'a str) -> &'a str {
+    if class == "Colors" && param == "tint" && token == "default" { "primary" } else { token }
+}
+
 /// A state the view settles as it renders that the runtime follows (`bloomViewStates`).
 fn view_state(condition: &str) -> Option<&'static str> {
     match condition {
@@ -9391,21 +9397,12 @@ impl<'a> Emitter<'a> {
                 };
                 let text = match key.name.as_str() {
                     "initialFocus" | "testID" => continue,
-                    "color" => {
-                        let token =
-                            self.file.checked.swift_tokens.get(&value.id).cloned().or(match &value.kind {
-                                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
-                                ExprKind::Str { parts, .. } => match parts.as_slice() {
-                                    [StrPart::Text(t)] => Some(t.clone()),
-                                    _ => None,
-                                },
-                                _ => None,
-                            });
-                        match token {
-                            Some(t) => format!("\"{t}\""),
-                            None => self.expr(value),
-                        }
-                    }
+                    // The runtime takes the colour's spec string: a written token's own, a choice's of each branch
+                    // (`cond ? .destructive : .primary`), a value's `.token`, never the token class itself.
+                    "color" => match self.file.checked.swift_tokens.get(&value.id).cloned() {
+                        Some(t) => format!("\"{t}\""),
+                        None => self.token_string("dialogActionColor", value),
+                    },
                     "label" | "onPress" | "disabled" | "loading" | "shouldCloseOnPress" => self.expr(value),
                     other => {
                         return Err(self.unsupported(value.span, format!("a `Dialog` button's `{other}`")));
@@ -11193,7 +11190,7 @@ impl<'a> Emitter<'a> {
                     let alpha = opacity_fraction(pct).unwrap_or(1.0);
                     format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
                 }
-                None => token_value(&class, &token),
+                None => token_value(&class, accent_default(&class, param, &token)),
             };
         }
         match &value.kind {
@@ -11208,7 +11205,7 @@ impl<'a> Emitter<'a> {
                         ),
                     );
                 }
-                token_value(&class, &m.name)
+                token_value(&class, accent_default(&class, param, &m.name))
             }
             ExprKind::Str { parts, .. }
                 if self.text_tokens
@@ -11553,6 +11550,16 @@ impl<'a> Emitter<'a> {
                 }
                 ("Icon" | "IconCircle" | "Action" | "GroupedSectionIcon", None) if positional == 0 => {
                     self.token_or_expr(node, "icon", &a.value)
+                }
+                // `ListItem(Text(n.title).weight(.semibold).lines(1))`: a view as the title, drawn in the title's place (the
+                // runtime's `titleView`), as the DOM draws it; the runtime's `title` is the text's.
+                ("ListItem", None)
+                    if positional == 0 && matches!(self.ty_of(&a.value), Some(Ty::View(_))) =>
+                {
+                    positional += 1;
+                    let view = self.view_arg(&a.value, indent);
+                    args.push(format!("titleView = {view}"));
+                    continue;
                 }
                 ("Pager", None) if pages && positional == 1 => format!("count = {}", self.expr(&a.value)),
                 // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
@@ -15408,6 +15415,15 @@ impl<'a> Emitter<'a> {
                         format!("{held} ?: {fallback}")
                     }
                 }
+            }
+            // Swift's `date + seconds`, `date - seconds` (the checker's `date_arithmetic`): the instant that much later or earlier,
+            // as the web's `new Date(a.getTime() + b * 1000)`. Kotlin's `Date` has no `plus`.
+            ExprKind::Binary(op @ (BinaryOp::Add | BinaryOp::Sub), a, b)
+                if self.file.checked.date_arithmetic.contains(&e.id) =>
+            {
+                let (a, b) = (self.expr(a), self.expr(b));
+                let sign = if *op == BinaryOp::Sub { "-" } else { "+" };
+                format!("Date(({a}).milliseconds {sign} ({b}) * 1000.0)")
             }
             ExprKind::Binary(op, a, b) => {
                 let count = literal_int(b);

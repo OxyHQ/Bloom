@@ -57,6 +57,9 @@ object ListItemLines {
  * checked row takes the selected fill. A press of the row toggles it while the list is selecting or when the row has no `onPress`:
  * the row is then the checkbox, named `selectionLabel` (else its name); otherwise the press is the row's own and the box a control
  * of its own beside it, as on the web (`rows.ts`) and in SwiftUI (`ListItem.swift`).
+ *
+ * `titleView`: a view in the title's place (`ListItem(Text(n.title).weight(.semibold).lines(1))`), as the DOM draws one; the supporting
+ * line and the rest are the row's as ever.
  */
 @Composable @androidx.compose.ui.UiComposable
 fun ListItem(
@@ -77,6 +80,7 @@ fun ListItem(
   prefix: (@Composable () -> Unit)? = null,
   content: (@Composable () -> Unit)? = null,
   trailing: (@Composable () -> Unit)? = null,
+  titleView: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val compact = density == ListItemDensity.compact
@@ -144,7 +148,7 @@ fun ListItem(
         content()
       } else {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(title, font = Font.body, weight = Weight.medium, foreground = Colors.foreground, lines = 1L)
+          if (titleView != null) titleView() else Text(title, font = Font.body, weight = Weight.medium, foreground = Colors.foreground, lines = 1L)
           if (!subtitle.isNullOrEmpty()) {
             Text(subtitle, font = Font.body2, weight = Weight.regular, foreground = Colors.muted, lines = 1L)
           }
