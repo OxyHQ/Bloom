@@ -258,6 +258,5 @@
   "Viewport": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): drawn nowhere (iOS's match was the standard library's window class) and no app uses it; it leaves the spec unless the coordinator keeps it" },
   "VoiceControls": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },
   "VoiceMessage": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },
-  "VoiceRecorder": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
-  "WishlistCard": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" }
+  "VoiceRecorder": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" }
 }

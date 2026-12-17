@@ -80,6 +80,10 @@ fn the_grid_and_the_shelf_are_blooms_grid_and_a_sideways_scroll() {
     assert!(shelf.code.contains("export function Shelf("), "{}", shelf.code);
     assert!(shelf.code.contains("export function ShelfSkeleton("), "{}", shelf.code);
     assert!(shelf.code.contains("ScrollArea("), "{}", shelf.code);
+    let wishlist = compiled("WishlistCard.bloom");
+    in_flow("WishlistCard.bloom", &wishlist);
+    assert!(wishlist.code.contains("export function WishlistCard("), "{}", wishlist.code);
+    assert!(wishlist.code.contains("m$link("), "{}", wishlist.code);
     let parts = compiled("ListingParts.bloom");
     in_flow("ListingParts.bloom", &parts);
 }

@@ -1,12 +1,12 @@
 ---
 title: Listing cards and shelves
-description: BloomUI's Listing module (ListingCard, ListingCardGrid, Shelf and their skeletons), a housing app's results cards and home rows, in Bloom's language, on the web and Android from one source.
+description: BloomUI's Listing module (ListingCard, ListingCardGrid, Shelf, WishlistCard and their skeletons), a housing app's results cards and home rows, in Bloom's language, on the web and Android from one source.
 order: 102
 ---
 
 # Listing cards and shelves
 
-One BloomUI module, the kit's listing card family ported from its code into ordinary Bloom: `Listing` (`ui/Sources/Listing`, `import Listing`). It is composed of Bloom's own nodes (`Pager`, `Image`, `Text`, `Icon`, `Button`, `Grid`, `ScrollArea`, `Skeleton`) and BloomUI's `PageDots` (`import Carousel`), in flow. What it computes is plain functions with their tests (`ui/Tests/ListingTests`). The language's `ListingCard`, `ListingCardGrid`, `Shelf`, `ShelfSkeleton` and `Carousel` nodes, which no runtime drew, are gone: these are the names.
+One BloomUI module, the kit's listing card family ported from its code into ordinary Bloom: `Listing` (`ui/Sources/Listing`, `import Listing`). It is composed of Bloom's own nodes (`Pager`, `Image`, `Text`, `Icon`, `Button`, `Grid`, `ScrollArea`, `Skeleton`) and BloomUI's `PageDots` (`import Carousel`), in flow. What it computes is plain functions with their tests (`ui/Tests/ListingTests`). The language's `ListingCard`, `ListingCardGrid`, `Shelf`, `ShelfSkeleton`, `WishlistCard` and `Carousel` nodes, which no runtime drew, are gone: these are the names.
 
 ## ListingCard
 
@@ -83,6 +83,14 @@ Shelf(title: "Near you", onTitlePress: { push(href: "/explore") }, inset: 16.0) 
 }
 
 ShelfSkeleton(count: 4, itemWidth: 280.0, inset: 16.0)
+```
+
+## WishlistCard
+
+A saved collection of homes: a square cover in a 16 corner made of its first photos 2 apart (one fills it, two side by side, three one tall beside two, four two by two; none is the square in `tint` holding `empty`), and under it the name with its glyph and the description. A link with `href`, a button with `onPress` alone; its name is "name, description". `tint` is a colour token (a collection's colour), the glyph's and the empty cover's.
+
+```swift
+WishlistCard(name: "Summer", photos: covers, description: "4 saved", icon: .heart3Fill, tint: .chart2, href: "/saved/\(folder.id)")
 ```
 
 ## What the kit had that this does not

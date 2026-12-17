@@ -72,3 +72,16 @@ test("a compact grid takes 2 from 464, 3 from 704 and 4 from 944") {
   #expect(listingGridColumns(width: 704, count: 20, density: .compact) == 3)
   #expect(listingGridColumns(width: 944, count: 20, density: .compact) == 4)
 }
+
+test("a wishlist's cover: one photo fills it, two side by side, three one tall beside two, four two by two") {
+  #expect(wishlistCoverColumns(0) == [])
+  #expect(wishlistCoverColumns(1) == [[0]])
+  #expect(wishlistCoverColumns(2) == [[0], [1]])
+  #expect(wishlistCoverColumns(3) == [[0], [1, 2]])
+  #expect(wishlistCoverColumns(9) == [[0, 1], [2, 3]])
+}
+
+test("a wishlist's name is its name and description") {
+  #expect(wishlistCardName("Summer", description: "4 saved") == "Summer, 4 saved")
+  #expect(wishlistCardName("Summer", description: none) == "Summer")
+}
