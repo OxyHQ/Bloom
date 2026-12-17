@@ -1,13 +1,16 @@
 /** @jest-environment jsdom */
 import {
   $signal,
+  Group,
   m$colorPreset,
   m$colorScope,
   m$colorVariant,
   m$contrast,
+  m$overlay,
   m$secondarySeed,
   m$seed,
   m$tertiarySeed,
+  m$underlay,
   Text,
   VStack,
 } from '../index';
@@ -88,6 +91,45 @@ describe('a colour preset', () => {
     expect(document.documentElement.getAttribute('data-bloom-scope')).toBe(
       view.getAttribute('data-bloom-scope'),
     );
+  });
+});
+
+describe('the page theme through layout wrappers', () => {
+  it('follows the app inside an overlay and an underlay, including later changes', async () => {
+    const [mode, setMode] = $signal<string | undefined>('dark');
+    const [preset, setPreset] = $signal<string | undefined>('rose');
+    const app = m$colorScope(m$colorPreset(VStack(Text('Feed'), Text('Sidebar')), preset), mode);
+    const notice = m$colorScope(m$colorPreset(Text('Notice'), 'teal'), 'light');
+    const background = m$colorScope(Text('Backdrop'), 'light');
+    const page = document.documentElement;
+    document.getElementById('root')!.append(Group(m$underlay(m$overlay(app, notice), background)));
+    await settle();
+    expect(page.dataset.bloomScheme).toBe('dark');
+    expect(page.dataset.bloomScope).toBe(app.dataset.bloomScope);
+    expect(notice.dataset.bloomScope).not.toBe(page.dataset.bloomScope);
+    const initial = page.dataset.bloomScope;
+
+    setMode('light');
+    setPreset('blue');
+    await settle();
+    expect(page.style.colorScheme).toBe('light');
+    expect(page.dataset.bloomScope).toBe(app.dataset.bloomScope);
+    expect(page.dataset.bloomScope).not.toBe(initial);
+
+    setMode(undefined);
+    setPreset(undefined);
+    await settle();
+    expect(page.style.colorScheme).toBe('');
+    expect(page.dataset.bloomScope).toBeUndefined();
+  });
+
+  it('keeps the colours of decorations and sibling panels local', async () => {
+    const layer = () => m$colorScope(m$colorPreset(Text('Layer'), 'teal'), 'dark');
+    const panes = VStack(layer(), Text('Other pane'));
+    document.getElementById('root')!.append(m$overlay(m$underlay(panes, layer()), layer()));
+    await settle();
+    expect(document.documentElement.dataset.bloomScheme).toBeUndefined();
+    expect(document.documentElement.dataset.bloomScope).toBeUndefined();
   });
 });
 

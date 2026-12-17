@@ -14,6 +14,7 @@
 // theme on the app's root view is the page's too (its background and what shows past the view), as the root's is
 // on Android.
 import { onCleanup } from './reactive';
+import type { BloomElement } from './nodes';
 import { isCovered, onCoveredChange } from './marks';
 import { markPageSettled, PAGE_THEME_KEY, PREPAINT_VARS } from './theme-prepaint';
 import { setPageChrome } from './browser-chrome';
@@ -456,14 +457,15 @@ function scopeOf(recipe: Recipe, palette: Palette): string {
 }
 
 /**
- * The page's root element, when `view` is the app's root view: what the entry mounted into `#root`, or a view that is all there is of it (a struct's own
- * wrapper holds it and nothing else), as `MentionWebApp`'s shell is.
+ * A single-child wrapper preserves the app's root view. A decoration also holds a layer,
+ * but only its wrapped control can set the page theme, regardless of the drawing order.
  */
 function page(view: HTMLElement): HTMLElement | null {
   let top: HTMLElement = view;
   while (top.parentElement && top.parentElement.id !== 'root') {
-    if (top.parentElement.children.length !== 1) return null;
-    top = top.parentElement;
+    const parent: BloomElement = top.parentElement;
+    if (parent.children.length !== 1 && parent.$control !== top) return null;
+    top = parent;
   }
   const host = top.parentElement;
   return host?.id === 'root' && host.parentElement === globalThis.document?.body
