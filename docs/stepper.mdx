@@ -1,0 +1,46 @@
+---
+title: Stepper
+description: BloomUI's Stepper — a counter of round − and + Buttons round its value, or a bordered capsule — and StepperRow, a stepper labelled for a guest picker or a filter, on the web, Android and iOS from one source.
+order: 108
+---
+
+# Stepper
+
+`Stepper` (`ui/Sources/Stepper`, `import Stepper`) counts: guests, rooms, items in a basket. It is ordinary Bloom on Bloom's Button,
+so the DOM, Compose and SwiftUI draw the same source. The host holds the value (a binding).
+
+```swift
+import Stepper
+
+Stepper(value: $adults, minValue: 1, maxValue: 16, label: "Adults")
+StepperRow(value: $children, title: "Children", description: "Ages 2–12", maxValue: 15, divider: true)
+Stepper(value: $quantity, minValue: 1, size: .sm, label: item.name, onRemove: { remove(item) })
+```
+
+## Stepper
+
+|      | buttons          | value                        | least value width | gap |
+| ---- | ---------------- | ---------------------------- | ----------------- | --- |
+| `sm` | Button sm (32)   | body semibold, tabular       | 24                | 8   |
+| `md` | Button md (36)   | headline semibold, tabular   | 32                | 12  |
+
+- **`style`**: `separate` (the default), two round outline Buttons (neutral, icon only) apart from the value; `outline`, a bordered
+  capsule (a full corner, a thin border, the background fill, 8 across) round plain glyph Buttons.
+- **Bounds**: `minValue` (0 by default) and `maxValue` (none: unbounded); `−` disables at the floor and `+` at the ceiling. `step`
+  (1) is what one press adds or takes away; a value written is snapped to it from the floor (`stepperClamp`).
+- **The value** keeps its least width, so the row does not move between 9 and 10; `valueFormat` draws and says it another way
+  (`{ n in "\(n)+" }`).
+- **Keys and screen readers**: the value is the control's one keyboard stop, named with what it counts and its value ("Adults, 2",
+  `label`); the arrows step it (up and right add, down and left take away) and a screen reader adjusts it with its Increase and
+  Decrease actions. The Buttons are pointer affordances of the same thing, out of the focus order (`decrementLabel` and
+  `incrementLabel` rename them). A press of a Button that changes the value ticks the selection haptic.
+- **Remove at the floor** (`onRemove`): at `minValue` the `−` becomes a trash Button named "Remove" (`removeLabel`) that calls it, and
+  joins the focus order: a basket line going from 1 to gone. The keys and a screen reader's actions never remove.
+
+## StepperRow
+
+The title (headline medium, two lines at most) over its `description` (body, muted) at the leading side, the stepper at the
+trailing, 16 above and below, and a hairline in the input colour under it with `divider`, for rows stacked in a guest picker or a
+filter. The title names the stepper unless `label` says another. It takes every option of `Stepper`.
+
+The words are the `stepper.*` keys of the app's catalogs ("Decrease", "Increase", "Remove").

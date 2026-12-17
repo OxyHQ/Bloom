@@ -1,0 +1,247 @@
+// Stepper: a counter (guests, rooms, items in a basket). A round `−` Button, the value, a round `+` Button; or, `.outline`, a bordered
+// capsule with plain glyph actions.
+//
+//     Stepper(value: $adults, minValue: 1, maxValue: 16, label: "Adults")
+//     StepperRow(value: $children, title: "Children", description: "Ages 2–12", maxValue: 15, divider: true)
+//
+//               buttons            value                       least value width   gap
+//   sm          Button sm (32)     body semibold, tabular      24                  8
+//   md          Button md (36)     headline semibold, tabular  32                  12
+//
+// The buttons are Bloom's outline Buttons (neutral, icon only, a full pill) and disable at their bound; the value keeps its least width
+// so the row does not move between 9 and 10. The value is the control's one keyboard stop, named with what it counts and its value
+// ("Adults, 2"): the arrows step it (up and right add, down and left take away), and a screen reader adjusts it with its Increase and
+// Decrease actions; the buttons are pointer affordances of the same thing, out of the focus order. A press of a button that changes the
+// value ticks the selection haptic. With `onRemove`, at `minValue` the `−` becomes a trash Button named "Remove" that calls it (a basket line going from 1 to gone),
+// and joins the focus order; the keys and a screen reader's actions never remove.
+//
+// StepperRow: a stepper labelled for a guest picker or a filter: the title (headline medium) over a description (body, muted) at the
+// leading side, the stepper at the trailing, 16 above and below, and a hairline under it with `divider`.
+
+/// How a stepper draws its actions: two round outline Buttons apart (`separate`), or a bordered capsule round plain glyphs (`outline`).
+public enum StepperStyle: Equatable {
+  case separate
+  case outline
+}
+
+/// A stepper's size: `sm` pairs 32 buttons with body text, `md` 36 buttons with headline text.
+public enum StepperSize: Equatable {
+  case sm
+  case md
+}
+
+/// The least width of the value, by size and style.
+public func stepperValueWidth(_ size: StepperSize, _ style: StepperStyle) -> Double {
+  if style == .outline { return size == .sm ? 39.2 : 44.8 }
+  return size == .sm ? 24.0 : 32.0
+}
+
+/// `raw` snapped to `step` from `min` and held between `min` and `max` (none: unbounded).
+public func stepperClamp(_ raw: Int, min low: Int, max high: Int?, step: Int) -> Int {
+  var next = raw
+  if step > 0 { next = low + Int((Double(raw - low) / Double(step)).rounded()) * step }
+  if let high = high { next = min(high, next) }
+  return max(low, next)
+}
+
+/// The stepper's fixed words, in the app's language through its catalogs (`stepper.*`).
+public struct StepperText {
+  public static func decrease() -> String {
+    String(localized: "stepper.decrease", defaultValue: "Decrease")
+  }
+  public static func increase() -> String {
+    String(localized: "stepper.increase", defaultValue: "Increase")
+  }
+  public static func remove() -> String {
+    String(localized: "stepper.remove", defaultValue: "Remove")
+  }
+}
+
+public struct Stepper: View {
+  @Binding public var value: Int
+  /// The lowest value; `−` disables here. 0 by default.
+  public var minValue: Int = 0
+  /// The highest; `+` disables here. None: unbounded.
+  public var maxValue: Int? = none
+  /// What one press adds or takes away.
+  public var step: Int = 1
+  public var disabled: Bool = false
+  public var size: StepperSize = .md
+  public var style: StepperStyle = .separate
+  /// How the value is drawn and said (`{ n in "\(n)+" }`); none: the number.
+  public var valueFormat: ((Int) -> String)? = none
+  /// What is being counted ("Adults"): the control draws a number and two glyphs, so this is what tells a screen reader which counter
+  /// it is.
+  public var label: String = ""
+  /// The `−` and `+` Buttons' names ("Decrease", "Increase" by default).
+  public var decrementLabel: String? = none
+  public var incrementLabel: String? = none
+  /// At `minValue`, the `−` becomes a trash Button that calls this.
+  public var onRemove: (() -> Void)? = none
+  /// The trash Button's name ("Remove" by default).
+  public var removeLabel: String? = none
+
+  /// Writes `target` (snapped and clamped); whether the value moved.
+  func change(_ target: Int) -> Bool {
+    if disabled { return false }
+    let next = stepperClamp(target, min: minValue, max: maxValue, step: step)
+    if next == value { return false }
+    value = next
+    return true
+  }
+
+  /// Whether the value is under its highest (always, with none).
+  func belowMax() -> Bool {
+    if let high = maxValue { return value < high }
+    return true
+  }
+
+  func press(_ target: Int) { if change(target) { Haptics.selection() } }
+
+  func action(_ glyph: Glyph, _ name: String, enabled: Bool, focus: Bool, run: () -> Void) -> View {
+    if style == .outline {
+      return Button(Icon(glyph).size(size == .sm ? "18" : .md))
+        .style(.plain)
+        .tint(.neutral)
+        .size(size == .sm ? .sm : .md)
+        .iconOnly()
+        .label(name)
+        .disabled(!enabled)
+        .focusable(focus)
+        .onPress { run() }
+    }
+    return Button(Icon(glyph))
+      .style(.outline)
+      .tint(.neutral)
+      .size(size == .sm ? .sm : .md)
+      .shape(.circle)
+      .iconOnly()
+      .label(name)
+      .disabled(!enabled)
+      .focusable(focus)
+      .onPress { run() }
+  }
+
+  public var body: some View {
+    if style == .outline {
+      controls()
+      .padding(.horizontal, .sm)
+      .border(.border, .thin)
+      .background(.background)
+      .corner(.full)
+      .label(label)
+    } else {
+      controls().label(label)
+    }
+  }
+
+  /// The `−`, the value and the `+`.
+  func controls() -> View {
+    let canDecrement = !disabled && value > minValue
+    let canIncrement = !disabled && belowMax()
+    let removes = onRemove != none && !disabled && value <= minValue
+    let shown = valueFormat?(value) ?? "\(value)"
+    return HStack(
+      alignment: .center,
+      spacing: style == .outline ? .none : (size == .sm ? .sm : .md),
+    ) {
+      if removes, let remove = onRemove {
+        action(
+          .deleteBinLine,
+          removeLabel ?? StepperText.remove(),
+          enabled: true,
+          focus: true,
+          run: { remove() },
+        )
+      } else {
+        action(
+          .subtractLine,
+          decrementLabel ?? StepperText.decrease(),
+          enabled: canDecrement,
+          focus: false,
+          run: { press(value - step) },
+        )
+      }
+      Text(shown)
+      .font(size == .sm || style == .outline ? .body : "headline")
+      .weight(.semibold)
+      .monospacedDigit()
+      .foreground(disabled ? .textTertiary : .foreground)
+      .lines(1)
+      .textAlign(.center)
+      .padding(.horizontal, "2xs")
+      .frame(minWidth: stepperValueWidth(size, style))
+      .corner(.sm)
+      .focusable(!disabled)
+      .label(label.isEmpty ? shown : "\(label), \(shown)")
+      .accessibilityAction(StepperText.increase()) { _ = change(value + step) }
+      .accessibilityAction(StepperText.decrease()) { _ = change(value - step) }
+      .onMoveCommand {
+        direction in
+        switch direction {
+        case "up", "right":
+          _ = change(value + step)
+        case "down", "left":
+          _ = change(value - step)
+        }
+      }
+      action(
+        .addLine,
+        incrementLabel ?? StepperText.increase(),
+        enabled: canIncrement,
+        focus: false,
+        run: { press(value + step) },
+      )
+    }
+  }
+}
+
+public struct StepperRow: View {
+  @Binding public var value: Int
+  /// The row's title ("Adults"), and the stepper's name unless `label` says another.
+  public let title: String
+  /// A line under the title ("Ages 13 or above").
+  public var description: String? = none
+  /// A hairline under the row, for rows stacked.
+  public var divider: Bool = false
+  public var minValue: Int = 0
+  public var maxValue: Int? = none
+  public var step: Int = 1
+  public var disabled: Bool = false
+  public var size: StepperSize = .md
+  public var style: StepperStyle = .separate
+  public var valueFormat: ((Int) -> String)? = none
+  public var label: String? = none
+  public var decrementLabel: String? = none
+  public var incrementLabel: String? = none
+  public var onRemove: (() -> Void)? = none
+  public var removeLabel: String? = none
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .lg) {
+      VStack(alignment: .leading, spacing: "2xs") {
+        Text(title).font("headline").weight(.medium).foreground(.foreground).lines(2)
+        if let description = description { Text(description).font(.body).foreground(.muted) }
+      }
+      .frame(width: .full)
+      .shrink(.normal)
+      Stepper(
+        value: $value,
+        minValue: minValue,
+        maxValue: maxValue,
+        step: step,
+        disabled: disabled,
+        size: size,
+        style: style,
+        valueFormat: valueFormat,
+        label: label ?? title,
+        decrementLabel: decrementLabel,
+        incrementLabel: incrementLabel,
+        onRemove: onRemove,
+        removeLabel: removeLabel,
+      )
+    }
+    .padding(.vertical, .lg)
+    .border(divider ? .input : .transparent, .thin, .bottom)
+  }
+}
