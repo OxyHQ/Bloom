@@ -891,11 +891,10 @@ nonisolated public func sanitizeHTMLNodes(_ nodes: [HTMLNode], policy: HTMLPolic
 
 /// Nodes as the web's renderer builds them: a text is a string, an element `[name, {attributes}, [children]]`.
 nonisolated public func htmlTreeJSON(_ nodes: [HTMLNode]) -> JSONValue {
-  return (Array.encode(nodes) { node in htmlNodeJSON(node) } as JSONValue)
+  return [HTMLNode].encode(nodes, { node in htmlNodeJSON(node) })
 }
 
-/// One node of `htmlTreeJSON`, a function of its own: Swift's type checker gave up on the switch written inside the closure
-/// ("failed to produce diagnostic for expression", the iOS apps job, 2026-12-17).
+/// One node of `htmlTreeJSON`: text as a string, an element as `[name, {attributes}, [children]]`.
 nonisolated private func htmlNodeJSON(_ node: HTMLNode) -> JSONValue {
   switch node {
   case .text(let t):
@@ -906,7 +905,7 @@ nonisolated private func htmlNodeJSON(_ node: HTMLNode) -> JSONValue {
       attributes[attribute.name] = (String.encode(attribute.value) as JSONValue)
     }
     let parts: [JSONValue] = [(String.encode(e.name) as JSONValue), jsonObject(attributes), htmlTreeJSON(e.children)]
-    return (Array.encode(parts) { v in v } as JSONValue)
+    return [JSONValue].encode(parts, { v in v })
   }
 }
 

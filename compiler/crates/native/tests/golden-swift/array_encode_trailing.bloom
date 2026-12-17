@@ -1,0 +1,19 @@
+public enum Piece {
+  case word(String)
+  case group([Piece])
+}
+
+/// `Array.encode(items) { item in … }`: the codec as a trailing closure, the array's type written out as for `Array.encode(items, codec)`
+/// (Swift cannot infer `Element` from `Array` alone).
+public func piecesJSON(_ pieces: [Piece]) -> JSONValue {
+  Array.encode(pieces) { piece in pieceJSON(piece) }
+}
+
+func pieceJSON(_ piece: Piece) -> JSONValue {
+  switch piece {
+  case let .word(w):
+    return String.encode(w)
+  case let .group(items):
+    return piecesJSON(items)
+  }
+}

@@ -783,8 +783,7 @@ public func htmlTreeJSON(_ nodes: [HTMLNode]) -> JSONValue {
   Array.encode(nodes) { node in htmlNodeJSON(node) }
 }
 
-/// One node of `htmlTreeJSON`, a function of its own: Swift's type checker gave up on the switch written inside the closure
-/// ("failed to produce diagnostic for expression", the iOS apps job, 2026-12-17).
+/// One node of `htmlTreeJSON`: text as a string, an element as `[name, {attributes}, [children]]`.
 private func htmlNodeJSON(_ node: HTMLNode) -> JSONValue {
   switch node {
   case let .text(t):

@@ -337,6 +337,27 @@ impl Emitter<'_> {
             }
             ExprKind::Index(base, index) => format!("{}[{}]", self.postfix_base(base), self.expr(index)),
             ExprKind::OptIndex(base, index) => format!("{}?[{}]", self.postfix_base(base), self.expr(index)),
+            // `Array.encode(items, codec)` or `Array.encode(items) { item in … }`: the array's type written out (`[String].encode(…)`),
+            // so Swift never infers `Element` (it cannot: "generic parameter 'Element' could not be inferred"). The trailing closure is
+            // the codec, handed as the second argument.
+            ExprKind::Call(call)
+                if matches!(&call.callee.kind, ExprKind::Field(base, f) if f.name == "encode"
+                    && matches!(&base.kind, ExprKind::Name(n) if n == "Array"))
+                    && (call.args.len() == 2 || (call.args.len() == 1 && call.trailing.is_some()))
+                    && self
+                        .type_at(call.args[0].value.span)
+                        .is_some_and(|t| t.starts_with('[') && t.ends_with(']') && !t.contains(':')) =>
+            {
+                let t = self.swift_type_text(self.type_at(call.args[0].value.span).unwrap_or_default());
+                let args = self.args(call);
+                match &call.trailing {
+                    Some(codec) => {
+                        let codec = self.closure(codec, e.span, self.indent);
+                        format!("{t}.encode({args}, {codec})")
+                    }
+                    None => format!("{t}.encode({args})"),
+                }
+            }
             // `T.encode(v)` (a derived codec): Swift also sees the curried `encode(to:)` of `T`; the result's type picks the static one.
             // Only a codec's (its result a `JSONValue`): `QRCode.encode(text)` is a QR code's own, of another type.
             ExprKind::Call(call)
@@ -346,18 +367,6 @@ impl Emitter<'_> {
                     && matches!(self.file.checked.types.get(&e.id), Some(bloom_lang::backend::Ty::Foreign(t)) if &**t == "unknown") =>
             {
                 format!("({} as JSONValue)", self.call(e, call))
-            }
-            // `Array.encode(items, codec)`: the array's type written out (`[String].encode(…)`), so Swift never infers `Element`.
-            ExprKind::Call(call)
-                if matches!(&call.callee.kind, ExprKind::Field(base, f) if f.name == "encode"
-                    && matches!(&base.kind, ExprKind::Name(n) if n == "Array"))
-                    && call.args.len() == 2
-                    && self
-                        .type_at(call.args[0].value.span)
-                        .is_some_and(|t| t.starts_with('[') && t.ends_with(']') && !t.contains(':')) =>
-            {
-                let t = self.swift_type_text(self.type_at(call.args[0].value.span).unwrap_or_default());
-                format!("{t}.encode({})", self.args(call))
             }
             // `.frame(height: .window(0.75))`: that share of the window's height (`Tokens.Length.window`).
             ExprKind::Call(call) if self.file.checked.window_lengths.contains(&e.id) => {
