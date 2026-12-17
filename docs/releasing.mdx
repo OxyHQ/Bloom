@@ -47,6 +47,28 @@ ships on a different date. The compiler's `release:pack` step packages these rec
 BloomUI and BloomSocial. The platform matrix installs the resulting SDK with Bun and
 checks a web build and Android project generation without Rust on the path.
 
+## Automatic release pull requests
+
+`release-pr.yml` opens the release pull request by itself on every push to `main` that leaves changelog fragments, so a change
+an SDK or an app needs is released within minutes, not when a person gets to it. `scripts/auto-release.mjs` does the steps of
+[a release](#a-release) below: the versions the fragments ask for (the compiler's six platform packages with the compiler),
+`changelog:release` and the lockfile, on one branch, `release/auto`, moved to `main` plus the release commit on each push.
+
+- **It merges by itself** (auto-merge enqueues it once CI is green) when every pending fragment is new API or a fix that apps see
+  only once they ask for it: `existing: unchanged`, or `existing: changed` with its `opt-in:`, in the compiler and the language.
+- **It waits for a person** on a `Breaking` entry, an `approved:` global change, a fragment that does not say `existing`, a
+  `major` bump, or a codemod release (a person moves its peer). Its description lists why.
+- **It never publishes.** Merging it is the release: Release packages publishes it from CI with npm trusted publishing (OIDC);
+  the workflow holds no npm credential and no id-token.
+- **It cannot loop.** It runs only on a push to `main` (or by hand), does nothing when no fragment waits (and closes a release
+  pull request that no longer has one), and skips the push its own release makes, which consumed the fragments.
+- With the bun-autoupdate App's credentials (`BUN_BOT_CLIENT_ID`, `BUN_BOT_PRIVATE_KEY`) it works as the App; without them a
+  pull request made with GITHUB_TOKEN starts no workflow, so it dispatches Validate Bloom on the branch and a person enqueues it.
+
+Why: an SDK that adopted a new Bloom piece waited for a person to cut a release and for each app's toolchain bump (Gemies #360).
+
+A person still cuts a release by hand when they want one sooner or shaped differently, as below.
+
 ## A release
 
 One release at a time, made in a worktree on `origin/main` and shipped like any change
