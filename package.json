@@ -18,7 +18,7 @@
   ],
   "scripts": {
     "prepare": "node scripts/install-git-hooks.mjs || true",
-    "verify": "bun scripts/pre-push.mjs --all",
+    "verify": "sh scripts/git-hooks/pre-push --all",
     "lint": "bun run lint:biome && bun run lint:rust",
     "lint:biome": "biome check .",
     "lint:rust": "cd compiler && bun run lint:rust",
@@ -38,7 +38,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
-    "@oxy.so/doctor": "1.11.1",
+    "@oxy.so/doctor": "1.12.0",
     "@types/jest": "^30.0.0",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
