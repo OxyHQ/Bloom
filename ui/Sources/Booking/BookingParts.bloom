@@ -1,0 +1,32 @@
+// The booking family's shared pieces: the discount's minus, the underlined text button and the family's words.
+
+/// The typographic minus a discount is drawn with.
+public let BOOKING_MINUS: String = "−"
+
+/// "$42" → "−$42"; an amount that already carries a minus keeps it (a hyphen becomes the minus).
+public func bookingDiscountAmount(_ amount: String) -> String {
+  if amount.hasPrefix(BOOKING_MINUS) { return amount }
+  if amount.hasPrefix("-") { return BOOKING_MINUS + String(amount.dropFirst()) }
+  return BOOKING_MINUS + amount
+}
+
+/// The booking family's words, in the app's language through its catalogs (`booking.*`).
+public struct BookingText {
+  public static func total() -> String { String(localized: "booking.total", defaultValue: "Total") }
+}
+
+/// The family's underlined text button: a price row's label. The reading colour, underlined at rest.
+public struct BookingLink: View {
+  public let text: String
+  public var font: Font = .body
+  public let onPress: () -> Void
+
+  public var body: some View {
+    Button(Text(text).font(font).underline().lines(1))
+    .style(.plain)
+    .linkTone(.text)
+    .size(.sm)
+    .label(text)
+    .onPress { onPress() }
+  }
+}

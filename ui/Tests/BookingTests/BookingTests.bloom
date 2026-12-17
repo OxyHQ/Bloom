@@ -15,3 +15,15 @@ test("a pressable trip card is named from the place, the dates and the status it
   #expect(tripCardName(title: "Cabin", dates: none, status: "Pending") == "Cabin, Pending")
   #expect(tripCardName(title: "Cabin", dates: "", status: none) == "Cabin")
 }
+
+test("a discount's amount takes the minus once") {
+  #expect(bookingDiscountAmount("$42") == "−$42")
+  #expect(bookingDiscountAmount("-$42") == "−$42")
+  #expect(bookingDiscountAmount("−$42") == "−$42")
+  #expect(
+    priceBreakdownAmount(PriceBreakdownRow(label: "Discount", amount: "$42", tone: .discount)) ==
+      "−$42",
+  )
+  #expect(priceBreakdownAmount(PriceBreakdownRow(label: "Fee", amount: "$60")) == "$60")
+  #expect(BookingText.total() == "Total")
+}

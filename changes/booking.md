@@ -10,3 +10,6 @@ existing: unchanged
   the text from the `sm` window, the card's width at 3:2 over it below; `orientation` holds either) and its text (a subtle status
   Badge, the place, the host line, the dates), the host's actions under it; with `onPress` the whole card is one press named from
   the place, the dates and the status, its actions their own Buttons.
+- `PriceBreakdown(rows:total:totalLabel:)` (`import Booking`): a quote itemised, each `PriceBreakdownRow` its label (a text button
+  with `onPressLabel`, a popover with `details`) and its amount (a `discount` in the success colour with a leading minus), 12 apart,
+  then a hairline and the total in headline semibold.

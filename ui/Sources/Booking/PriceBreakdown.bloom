@@ -1,0 +1,104 @@
+// PriceBreakdown: a quote itemised, one row a charge, a hairline, the total. Amounts arrive written by the app (its currency and
+// locale): nothing here adds them up.
+//
+//     PriceBreakdown(rows: [
+//       PriceBreakdownRow(label: "$180 x 5 nights", amount: "$900"),
+//       PriceBreakdownRow(label: "Weekly discount", amount: "$42", tone: .discount),
+//       PriceBreakdownRow(label: "Cleaning fee", amount: "$60", details: { Text("A one-time fee the host charges.") }),
+//     ], total: "$918")
+//
+//   row     the label (body; an underlined text button with `onPressLabel`, or opening `details` in a popover over it) and the amount
+//           (body, tabular, at the trailing end): a `discount` in the success colour with a leading minus
+//   rows    12 apart; the hairline 4 above and below within that; the total in headline semibold on both sides
+
+/// A row's tone: a charge, or a discount (the success colour and a leading minus).
+public enum PriceBreakdownTone: Equatable {
+  case normal
+  case discount
+}
+
+/// One charge of a breakdown.
+public struct PriceBreakdownRow {
+  /// "$180 x 5 nights", "Cleaning fee".
+  public let label: String
+  /// "$900": a discount draws "−" before it unless it starts with a minus already.
+  public let amount: String
+  public var tone: PriceBreakdownTone = .normal
+  /// Makes the label an underlined text button.
+  public var onPressLabel: (() -> Void)? = none
+  /// What the label opens in a popover over it (an explanation of the charge).
+  public var details: (() -> View)? = none
+}
+
+/// A row's amount as drawn: a discount's with its minus.
+public func priceBreakdownAmount(_ row: PriceBreakdownRow) -> String {
+  row.tone == .discount ? bookingDiscountAmount(row.amount) : row.amount
+}
+
+/// One row: its label (a press or a popover when it has one) and its amount.
+struct PriceBreakdownLine: View {
+  let row: PriceBreakdownRow
+  @State private var open: Bool = false
+
+  func label() -> View {
+    if let details = row.details {
+      return BookingLink(text: row.label, onPress: { open = true }).popover(
+        $open,
+        Popover(VStack(alignment: .leading, spacing: .none) { details() }.padding(.all, .md))
+          .label(row.label)
+          .side(.top, .start),
+      )
+    }
+    if let press = row.onPressLabel { return BookingLink(text: row.label, onPress: { press() }) }
+    return Text(row.label).font(.body).foreground(.foreground)
+  }
+
+  public var body: some View {
+    HStack(alignment: .top, spacing: .lg) {
+      HStack(alignment: .top, spacing: .none) { label() }.frame(width: .full).shrink(.normal)
+      Text(priceBreakdownAmount(row))
+      .font(.body)
+      .foreground(row.tone == .discount ? .successText : .foreground)
+      .monospacedDigit()
+      .textAlign(.end)
+      .shrink(.never)
+    }
+    .frame(width: .full)
+  }
+}
+
+public struct PriceBreakdown: View {
+  public let rows: [PriceBreakdownRow]
+  /// The bold last row's amount; none draws no total and no hairline.
+  public var total: String? = none
+  /// Its label ("Total" by default).
+  public var totalLabel: String? = none
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      for (index, row) in rows.enumerated() {
+        PriceBreakdownLine(row: row).id("\(index)-\(row.label)")
+      }
+      if let total = total {
+        Divider().padding(.vertical, .xs)
+        HStack(alignment: .top, spacing: .lg) {
+          Text(totalLabel ?? BookingText.total())
+          .font("headline")
+          .weight(.semibold)
+          .foreground(.foreground)
+          .frame(width: .full)
+          .shrink(.normal)
+          Text(total)
+          .font("headline")
+          .weight(.semibold)
+          .foreground(.foreground)
+          .monospacedDigit()
+          .textAlign(.end)
+          .shrink(.never)
+        }
+        .frame(width: .full)
+      }
+    }
+    .frame(width: .full)
+  }
+}

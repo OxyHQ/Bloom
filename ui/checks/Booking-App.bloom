@@ -1,7 +1,8 @@
 import Bloom
 import Booking
 
-/// booking.mjs's page: a trip card laid out by the window (`auto`), one held vertical, and a pressable one with an action.
+/// booking.mjs's page: a trip card laid out by the window (`auto`), one held vertical, a pressable one with an action, and a price
+/// breakdown with a discount, a pressable label and a total.
 public struct App: View {
   @State var pressed: String = ""
 
@@ -32,6 +33,19 @@ public struct App: View {
         )
         .testID("press")
         Text(pressed).testID("pressed")
+        PriceBreakdown(
+          rows: [
+            PriceBreakdownRow(label: "$180 x 5 nights", amount: "$900"),
+            PriceBreakdownRow(label: "Weekly discount", amount: "$42", tone: .discount),
+            PriceBreakdownRow(
+              label: "Cleaning fee",
+              amount: "$60",
+              onPressLabel: { pressed = "fee" },
+            ),
+          ],
+          total: "$918",
+        )
+        .testID("breakdown")
       }
       .padding(.all, .lg)
     }
