@@ -30,12 +30,15 @@ const ZERO = '0'.repeat(40);
 // onto a newer main) or is new.
 {
   const MAIN = 'c'.repeat(40);
-  const fake = (ancestor) => (...args) => {
-    if (args[0] === 'cat-file') return { status: 0, stdout: '' };
-    if (args[0] === 'merge-base' && args[1] === '--is-ancestor') return { status: ancestor ? 0 : 1, stdout: '' };
-    if (args[0] === 'merge-base') return { status: 0, stdout: `${MAIN}\n` };
-    return { status: 1, stdout: '' };
-  };
+  const fake =
+    (ancestor) =>
+    (...args) => {
+      if (args[0] === 'cat-file') return { status: 0, stdout: '' };
+      if (args[0] === 'merge-base' && args[1] === '--is-ancestor')
+        return { status: ancestor ? 0 : 1, stdout: '' };
+      if (args[0] === 'merge-base') return { status: 0, stdout: `${MAIN}\n` };
+      return { status: 1, stdout: '' };
+    };
   assert.equal(baseFor({ localSha: SHA, remoteSha: OTHER }, fake(true)), OTHER);
   assert.equal(baseFor({ localSha: SHA, remoteSha: OTHER }, fake(false)), MAIN);
   assert.equal(baseFor({ localSha: SHA, remoteSha: ZERO }, fake(false)), MAIN);

@@ -382,8 +382,10 @@ export function pushedRefs(stdin) {
  * out (2026-12-17).
  */
 export function baseFor({ localSha, remoteSha }, run = git) {
-  const known = Boolean(remoteSha) && !ZERO.test(remoteSha) && run('cat-file', '-e', remoteSha).status === 0;
-  if (known && run('merge-base', '--is-ancestor', remoteSha, localSha).status === 0) return remoteSha;
+  const known =
+    Boolean(remoteSha) && !ZERO.test(remoteSha) && run('cat-file', '-e', remoteSha).status === 0;
+  if (known && run('merge-base', '--is-ancestor', remoteSha, localSha).status === 0)
+    return remoteSha;
   const refs = ['origin/HEAD', 'origin/main', 'origin/master'];
   for (const ref of refs) {
     const mb = run('merge-base', localSha, ref);
