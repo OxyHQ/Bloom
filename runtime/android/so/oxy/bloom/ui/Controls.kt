@@ -695,7 +695,7 @@ private fun ErrorFallback(context: ErrorBoundaryContext, title: String, message:
       Text(
         message,
         font = Font.body.copy(fontSize = 17.sp, lineHeight = 22.sp),
-        foreground = Colors.mutedForeground,
+        foreground = Colors.muted,
         textAlign = TextAlignment.center,
         modifier = Modifier.padding(horizontal = 16.dp),
       )
