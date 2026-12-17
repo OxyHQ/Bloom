@@ -2,9 +2,12 @@
  * @jest-environment jsdom
  *
  * `MediaRender.transcode` on the web (`stdlib/Bloom/media-render.ts`): the size a video is encoded again at (Android's `transcodeSize`
- * is the same), and none where the browser cannot record (jsdom has no `MediaRecorder`).
+ * is the same), and none where the browser cannot record (jsdom has no `MediaRecorder`). `ViewSnapshot.render`: the view mounted in a
+ * frame the page never shows, then taken away and disposed (jsdom lays nothing out, so it captures nothing: the browser's capture is
+ * `snapshotCapture`'s).
  */
-import { mediaTranscode, transcodeSize } from '../../stdlib/Bloom/media-render';
+import { onCleanup } from '../../runtime/web/src/reactive';
+import { mediaTranscode, snapshotRender, transcodeSize } from '../../stdlib/Bloom/media-render';
 
 describe('transcodeSize', () => {
   it.each([
@@ -55,5 +58,41 @@ describe('mediaTranscode', () => {
 
   it('gives none without a video', async () => {
     await expect(mediaTranscode('', 720, 2_500_000, () => {})).resolves.toEqual([]);
+  });
+});
+
+describe('snapshotRender', () => {
+  it('mounts the view in a frame the page never shows, then takes it away and disposes it', async () => {
+    let disposed = false;
+    const content = () => {
+      onCleanup(() => {
+        disposed = true;
+      });
+      const avatar = document.createElement('span');
+      avatar.textContent = 'avatar';
+      return avatar;
+    };
+    const pending = snapshotRender(content, 64, 48);
+    const host = document.querySelector<HTMLElement>('[data-bloom-offscreen]');
+    expect(host).not.toBeNull();
+    expect(host?.getAttribute('aria-hidden')).toBe('true');
+    expect(host?.hasAttribute('inert')).toBe(true);
+    expect(host?.style.opacity).toBe('0');
+    expect(host?.style.pointerEvents).toBe('none');
+    expect(host?.style.position).toBe('fixed');
+    const frame = host?.querySelector<HTMLElement>('div');
+    expect(frame?.style.width).toBe('64px');
+    expect(frame?.style.height).toBe('48px');
+    expect(frame?.style.display).toBe('grid');
+    expect(frame?.textContent).toBe('avatar');
+    expect(disposed).toBe(false);
+    await expect(pending).resolves.toEqual([]);
+    expect(document.querySelector('[data-bloom-offscreen]')).toBeNull();
+    expect(disposed).toBe(true);
+  });
+
+  it('draws nothing for a frame with no size', async () => {
+    await expect(snapshotRender(() => document.createElement('span'), 0, 10)).resolves.toEqual([]);
+    expect(document.querySelector('[data-bloom-offscreen]')).toBeNull();
   });
 });

@@ -6,6 +6,7 @@
 //     Placed(layout: placed) { Filtered(matrix: MEDIA_WARM) { Image(photo).contentFit(.contain) } }   // moved, sized, turned; a colour filter
 //     ...
 //     let overlay = await snapshot.image(width: 1080, height: 1920)          // a PNG, clear where nothing was drawn
+//     let photo = await ViewSnapshot.render(GemiePhoto(look: look), width: 640, height: 640)   // a view nowhere on screen, a PNG
 //     let story = await MediaRender.compose(photo, video: false, layout: placed, ground: ["#203040", "#101820"],
 //                                           filter: MEDIA_WARM, overlay: overlay?.url)
 //     let loop = await MediaRender.boomerang(clip)                            // forwards, backwards, three times
@@ -13,7 +14,10 @@
 //     let upload = await MediaRender.transcode(picked, maxShortSide: 720, bitrate: 2_500_000)   // smaller for an upload
 //
 // `SnapshotView` records what its content draws, and `ViewSnapshot.image` replays it at the size asked for (a display list, so words
-// and paths are drawn sharp at that size, pictures from their own pixels): Compose's `GraphicsLayer` on Android. `Filtered` draws its
+// and paths are drawn sharp at that size, pictures from their own pixels): Compose's `GraphicsLayer` on Android. `ViewSnapshot.render`
+// draws a view that is nowhere on screen (a gemie's avatar for its bot's photo) the same way: Android composes it in the root's
+// snapshot host, laid out but never drawn on screen, and replays what it recorded; iOS renders it with `ImageRenderer`; the web
+// mounts it in a frame the page never shows and draws it as `image` does. `Filtered` draws its
 // content through a colour matrix: a layer whose paint carries the matrix on Android (a video's picture too), an SVG `feColorMatrix` on the web;
 // `Placed` moves, sizes and turns its content as `compose` places media (a layer's transform, a CSS transform on the web).
 // `MediaRender.compose` writes a picture or a video of the frame asked for: the ground (a gradient top to bottom), the media placed by
@@ -33,6 +37,9 @@ extern module "./media-render" {
   private func snapshotSurface(_ session: ViewSnapshotSession, _ content: View) -> View
   /// The content as a PNG of `width` × `height` pixels: its URL, name, size in bytes, MIME type; none when nothing was drawn yet.
   private func snapshotCapture(_ session: ViewSnapshotSession, _ width: Double, _ height: Double) async throws -> [String]
+  /// `content` drawn off screen, centred in a frame of `width` × `height` points, as a PNG of that many pixels: the same four
+  /// strings; none when it could not be drawn.
+  private func snapshotRender(_ content: View, _ width: Double, _ height: Double) async throws -> [String]
   private func filteredSurface(_ matrix: [Double], _ content: View) -> View
   /// The content at its frame's size, then sized `scale` times and turned about its middle, its middle moved to `x`, `y` of the frame.
   private func placedSurface(_ placement: [Double], _ content: View) -> View
@@ -210,6 +217,19 @@ public final class ViewSnapshot {
   /// What the view drew last, as a PNG of `width` × `height` pixels (clear where it drew nothing): none before it has drawn.
   public func image(width: Double, height: Double) async -> RenderedMedia? {
     do { return renderedFrom(try await snapshotCapture(self.session, width, height)) } catch { return none }
+  }
+
+  /// `content` drawn off screen, never shown, as a PNG of `width` × `height` pixels (clear where it draws nothing): laid out in a
+  /// frame of `width` × `height` points, centred, one pixel a point, in the app's theme. It is captured once its pictures and
+  /// fonts are in and it has drawn nothing new for a moment (2 s at most: pause an animation, `.paused()`, for a quick one).
+  /// None when it cannot be drawn. A gemie's avatar as its bot's photo:
+  ///
+  ///     if let photo = await ViewSnapshot.render(GemiePhoto(look: look), width: 640.0, height: 640.0) {   // the app's view, paused
+  ///       let jpeg = try await ImageManipulator.manipulate(photo.url, format: .jpeg)                      // white where it was clear
+  ///     }
+  public static func render(_ content: View, width: Double, height: Double) async -> RenderedMedia? {
+    if width <= 0.0 || height <= 0.0 { return none }
+    do { return renderedFrom(try await snapshotRender(content, width, height)) } catch { return none }
   }
 }
 
