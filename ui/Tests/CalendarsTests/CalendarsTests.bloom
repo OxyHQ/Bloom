@@ -1,0 +1,81 @@
+import Calendars
+
+func day(_ y: Int, _ m: Int, _ d: Int) -> Date { Calendar.current.date(year: y, month: m, day: d) }
+
+test("a month's grid starts on its week's first day and pads with the months around it") {
+  // August 2026 starts on a Saturday: six leading days of July on a Sunday-first grid.
+  let weeks = calendarMonthGrid(day(2026, 8, 11))
+  #expect(weeks.count == 6)
+  #expect(weeks[0][0].date.components().day == 26)
+  #expect(!weeks[0][0].inMonth)
+  #expect(weeks[0][6].date.components().day == 1)
+  #expect(weeks[0][6].inMonth)
+  #expect(weeks[5][1].date.components().day == 31)
+  // February 2026 starts on a Sunday and fills four weeks exactly; with `sixWeeks` it keeps six.
+  #expect(calendarMonthGrid(day(2026, 2, 1)).count == 4)
+  #expect(calendarMonthGrid(day(2026, 2, 1), sixWeeks: true).count == 6)
+  // A Monday-first grid: August 2026 starts in the sixth column.
+  #expect(calendarColumn(day(2026, 8, 1), .monday) == 5)
+  #expect(calendarMonthGrid(day(2026, 8, 1), start: .monday)[0][5].date.components().day == 1)
+}
+
+test("months move with the day clamped into the shorter month") {
+  let jan31 = day(2026, 1, 31)
+  #expect(calendarAddMonths(jan31, 1).components().day == 28)
+  #expect(calendarAddMonths(jan31, 1).components().month == 2)
+  #expect(calendarAddMonths(day(2026, 12, 15), 1).components().year == 2027)
+  #expect(calendarAddMonths(day(2026, 1, 15), -1).components().month == 12)
+  #expect(calendarDaysInMonth(year: 2028, month: 2) == 29)
+  #expect(calendarAddDays(day(2026, 8, 31), 1).components().month == 9)
+  #expect(calendarCompareDays(day(2026, 8, 1), day(2026, 8, 2)) < 0)
+  #expect(calendarCompareDays(day(2026, 8, 2), day(2026, 8, 2)) == 0)
+  #expect(calendarSameMonth(day(2026, 8, 1), calendarEndOfMonth(day(2026, 8, 9))))
+  #expect(calendarStartOfMonth(day(2026, 8, 19)).components().day == 1)
+}
+
+test("a day's events: all-day first, then by time; past three, the last four under +N more") {
+  let d = day(2026, 8, 20)
+  let events = [
+    CalendarViewEvent(id: "late", date: d, title: "Late", time: "18:00"),
+    CalendarViewEvent(id: "all", date: d, title: "All day"),
+    CalendarViewEvent(id: "early", date: d, title: "Early", time: "08:00"),
+  ]
+  let byDay = calendarEventsByDay(events)
+  let list = byDay[calendarDayKey(d)] ?? []
+  #expect(list.map { $0.id } == ["all", "early", "late"])
+  #expect(calendarVisibleEvents(list).hidden == 0)
+  let five = list +
+    [
+      CalendarViewEvent(id: "x", date: d, title: "X", time: "19:00"),
+      CalendarViewEvent(id: "y", date: d, title: "Y", time: "20:00"),
+    ]
+  let shown = calendarVisibleEvents(five)
+  #expect(shown.hidden == 1)
+  #expect(shown.events.count == 4)
+  #expect(shown.events[0].id == "early")
+}
+
+test("the dense row is as tall as its tallest card, 72 at least") {
+  #expect(calendarDenseCardHeight([]) == 22.0)
+  let d = day(2026, 8, 20)
+  let one = [CalendarViewEvent(id: "a", date: d, title: "A")]
+  #expect(calendarDenseCardHeight(one) == 42.0)
+  let five = (0..<5).map {
+    i in
+    CalendarViewEvent(id: "\(i)", date: d, title: "E", time: "0\(i):00")
+  }
+  // 22, a 12 "+1 more" line and four 16 chips 2 apart, over a 4 inset.
+  #expect(calendarDenseCardHeight(five) == 22.0 + 12.0 + 64.0 + 8.0 + 4.0)
+  let weeks = calendarMonthGrid(d, sixWeeks: true)
+  #expect(calendarDenseRowHeight(weeks, [:], compact: false) == 72.0)
+  #expect(calendarDenseRowHeight(weeks, [:], compact: true) == 76.0)
+  #expect(calendarDenseRowHeight(weeks, calendarEventsByDay(five), compact: false) == 110.0)
+}
+
+test("the calendar's words and names") {
+  #expect(CalendarText.moreEvents(2) == "+2 more")
+  #expect(CalendarText.chooseDate("August 2026") == "August 2026, choose a date")
+  #expect(calendarMonthTitle(day(2026, 8, 1), locale: "en-US") == "August 2026")
+  #expect(calendarWeekdays(locale: "en-US")[0].short == "Sun")
+  #expect(calendarWeekdays(.monday, locale: "en-US")[0].long == "Monday")
+}

@@ -1,0 +1,164 @@
+// The calendars' date maths: plain `Date`s at the device's local midnight. The month's layout (leading and trailing days, week rows),
+// moving by days and months (a day clamped into a shorter month: Jan 31 and a month is Feb 28), comparing calendar days, and the names
+// a month and a weekday take in a language. Every function is pure and the time of day on an input is ignored.
+
+/// One place in a month's grid: its day, and whether it belongs to the month the grid was built for (the leading and trailing days are
+/// real dates, so a range band and a keyboard move have something to compute from).
+public struct CalendarGridDay: Equatable {
+  public let date: Date
+  public let inMonth: Bool
+}
+
+/// The day a week starts on: Sunday (the default) or Monday.
+public enum CalendarWeekStart: Equatable {
+  case sunday
+  case monday
+}
+
+/// The column of Sunday in a week starting on `start` (0 for Sunday, 6 for Monday).
+func weekStartOffset(_ start: CalendarWeekStart) -> Int { start == .monday ? 1 : 0 }
+
+/// Midnight at the start of `date`'s day.
+public func calendarStartOfDay(_ date: Date) -> Date { Calendar.current.startOfDay(date) }
+
+/// Today, at midnight.
+public func calendarToday() -> Date { calendarStartOfDay(Date.now) }
+
+/// Whether `a` and `b` are the same calendar day, whatever their time.
+public func calendarSameDay(_ a: Date?, _ b: Date?) -> Bool {
+  guard let a = a, let b = b else { return false }
+  return Calendar.current.isSameDay(a, b)
+}
+
+/// Whether `a` and `b` fall in the same month of the same year.
+public func calendarSameMonth(_ a: Date, _ b: Date) -> Bool {
+  let x = a.components()
+  let y = b.components()
+  return x.year == y.year && x.month == y.month
+}
+
+/// Negative when `a` is an earlier day than `b`, zero on the same day, positive after.
+public func calendarCompareDays(_ a: Date, _ b: Date) -> Int {
+  let x = a.components()
+  let y = b.components()
+  if x.year != y.year { return x.year < y.year ? -1 : 1 }
+  if x.month != y.month { return x.month < y.month ? -1 : 1 }
+  if x.day != y.day { return x.day < y.day ? -1 : 1 }
+  return 0
+}
+
+/// The day `days` after `date` (before it when negative), at midnight.
+public func calendarAddDays(_ date: Date, _ days: Int) -> Date {
+  let c = date.components()
+  return Calendar.current.date(year: c.year, month: c.month, day: c.day + days)
+}
+
+/// How many days `month` (1–12) of `year` has.
+public func calendarDaysInMonth(year: Int, month: Int) -> Int {
+  Calendar.current.date(year: year, month: month + 1, day: 0).components().day
+}
+
+/// The first day of `date`'s month.
+public func calendarStartOfMonth(_ date: Date) -> Date {
+  let c = date.components()
+  return Calendar.current.date(year: c.year, month: c.month, day: 1)
+}
+
+/// The last day of `date`'s month.
+public func calendarEndOfMonth(_ date: Date) -> Date {
+  let c = date.components()
+  return Calendar.current.date(year: c.year, month: c.month + 1, day: 0)
+}
+
+/// `months` later (earlier when negative), the day clamped into the month it lands in (Jan 31 and one month is Feb 28).
+public func calendarAddMonths(_ date: Date, _ months: Int) -> Date {
+  let c = date.components()
+  let target = Calendar.current.date(year: c.year, month: c.month + months, day: 1).components()
+  let day = min(c.day, calendarDaysInMonth(year: target.year, month: target.month))
+  return Calendar.current.date(year: target.year, month: target.month, day: day)
+}
+
+/// The column `date` takes in a week starting on `start` (0 to 6).
+public func calendarColumn(_ date: Date, _ start: CalendarWeekStart) -> Int {
+  (date.components().weekday - 1 - weekStartOffset(start) + 7) % 7
+}
+
+/// The month as week rows of seven: the leading days are the month before's and the trailing ones the month after's, flagged
+/// `inMonth: false`. Only as many rows as the month needs (4 to 6), or always six with `sixWeeks` (a page that keeps the same height
+/// every month).
+public func calendarMonthGrid(
+  _ month: Date,
+  start: CalendarWeekStart = .sunday,
+  sixWeeks: Bool = false,
+) -> [[CalendarGridDay]] {
+  let first = calendarStartOfMonth(month)
+  let c = first.components()
+  let leading = calendarColumn(first, start)
+  let total = leading + calendarDaysInMonth(year: c.year, month: c.month)
+  let rows = sixWeeks ? 6 : (total + 6) / 7
+  var weeks: [[CalendarGridDay]] = []
+  for row in 0..<rows {
+    var week: [CalendarGridDay] = []
+    for column in 0..<7 {
+      let date = Calendar.current.date(
+        year: c.year,
+        month: c.month,
+        day: 1 - leading + row * 7 + column,
+      )
+      week.append(CalendarGridDay(date: date, inMonth: date.components().month == c.month))
+    }
+    weeks.append(week)
+  }
+  return weeks
+}
+
+/// A key for a calendar day (`2026-8-11`): what a day's events are grouped under and a cell's identity.
+public func calendarDayKey(_ date: Date) -> String {
+  let c = date.components()
+  return "\(c.year)-\(c.month)-\(c.day)"
+}
+
+/// A weekday's names for a column header: `short` ("Sun", "Mon") and `long` ("Sunday"), for a screen reader.
+public struct CalendarWeekday: Equatable {
+  public let short: String
+  public let long: String
+}
+
+/// The seven weekdays in the grid's order, in `locale` (`""`: the device's).
+public func calendarWeekdays(
+  _ start: CalendarWeekStart = .sunday,
+  locale: String = "",
+) -> [CalendarWeekday] {
+  // 2023-01-01 was a Sunday.
+  var out: [CalendarWeekday] = []
+  for column in 0..<7 {
+    let date = Calendar.current.date(
+      year: 2023,
+      month: 1,
+      day: 1 + (weekStartOffset(start) + column) % 7,
+    )
+    out
+    .append(
+      CalendarWeekday(
+        short: date.formatted(.dateTime.weekday(.abbreviated), locale: locale),
+        long: date.formatted(.dateTime.weekday(.wide), locale: locale),
+      ),
+    )
+  }
+  return out
+}
+
+/// `August 2026`: a month's title.
+public func calendarMonthTitle(_ month: Date, locale: String = "") -> String {
+  month.formatted(.dateTime.month(.wide).year(), locale: locale)
+}
+
+/// `Aug`: a month's short name.
+public func calendarShortMonth(_ month: Date, locale: String = "") -> String {
+  month.formatted(.dateTime.month(.abbreviated), locale: locale)
+}
+
+/// `Wednesday, September 16, 2026`: what a screen reader says for a day.
+public func calendarAccessibleDate(_ date: Date, locale: String = "") -> String {
+  date.formatted(.dateTime.weekday(.wide).month(.wide).day().year(), locale: locale)
+}

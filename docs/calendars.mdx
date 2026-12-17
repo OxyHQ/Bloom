@@ -1,0 +1,88 @@
+---
+title: Calendars
+description: BloomUI's calendars — CalendarView (a calendar page's header and month of events), its header, month grid and month switcher, and the date maths they share — on the web, Android and iOS from one source.
+order: 106
+---
+
+# Calendars
+
+`Calendars` (`ui/Sources/Calendars`, `import Calendars`) draws calendars. It is ordinary Bloom on Bloom's bases (TopToolbar, Button,
+Popover, Grid), so the DOM, Compose and SwiftUI draw the same source. The host owns its data (the events, the month shown) and what a
+press does.
+
+```swift
+import Calendars
+
+@State private var month = calendarToday()
+
+CalendarView(
+  events: reservations.map { r in CalendarViewEvent(id: r.id, date: r.day, title: r.guest, time: r.arrival, color: .emerald) },
+  month: $month,
+  onSelectEvent: { event in open(event.id) },
+  onNewEvent: { blocking = true },
+  newEventLabel: "Block dates",
+  actions: { legend() },
+  headingLevel: 2,
+)
+```
+
+## CalendarView
+
+A calendar page's block: `CalendarViewHeader` over the month grid's card, 1300 wide at most and centred, 10 between them. The card
+is the surface fill with a 24 corner and 12 in from `sm`; below `sm` it is flush and square and the grid draws its lattice.
+
+- `events`: `[CalendarViewEvent]`, each its `id`, its calendar `date` (the time of day is ignored), `title`, an optional `time` and
+  `endTime` (24-hour `HH:mm`; no `time` is an all-day event) and a `color` (`blue`, `pink`, `purple`, `lime`, `emerald`).
+- `$month`: the month shown (any day of it). The previous and next chevrons and a day picked in the switcher write it.
+- `onSelectEvent`, `compact`, `locale` go to the grid; `title`, `breadcrumb`, `actions`, `onNewEvent`, `newEventLabel`,
+  `monthSwitcherWidth`, `headingLevel`, `locale` to the header.
+
+A day picked in the month switcher shows its month and pulses that day's card for 3 s.
+
+## CalendarViewHeader
+
+A `TopToolbar` in the page (`.inPage()`): the month and year as its title (or `title`), `breadcrumb` over it, the host's `actions`
+then the primary "New event" button (`onNewEvent`, `newEventLabel`; its label from `sm`, the glyph alone below), and the
+`CalendarViewMonthSwitcher` as its accessory. `headingLevel` is 1 by default: the month is the page's title; 2 and on inside a page
+with its own. The app's menu button is its shell's (`SidebarMenuButton`), never the header's.
+
+## CalendarViewMonthSwitcher
+
+A pill (a 10 corner, a thin border, the card fill, 8 in; `width` from `sm`, 320 by default, and the room it has below) with the
+previous and next month's chevrons (plain Buttons) around the month's title. From `sm` the title is a Button that opens the month's
+days in a popover under it: a 296 grid of 32 days 12 apart under the weekdays' 24 row, the weeks around the month muted. A day
+picked is `onSelectDate`, and the popover closes. Below `sm` the title is the short month ("Aug") and opens nothing.
+
+## CalendarViewMonthGrid
+
+Seven weekday columns over six weeks (the card keeps its height every month), Sunday first:
+
+|                | below `sm` (dense)                         | `sm` and up                                                    |
+| -------------- | ------------------------------------------ | -------------------------------------------------------------- |
+| grid           | a hairline lattice, no gaps                | 8 apart, no lines                                              |
+| weekday        | caption 2, 4 above and below               | body 2, a pill with a 12 corner, 6 above and below, 10 across  |
+| day card       | square; every row as tall as its tallest card, 72 at least | a 12 corner, 94 tall at least (`lg` 105, `xl` 128, `2xl` 164) |
+| day number     | caption 2 medium, 6 in                     | body 2 medium, 8 above and 10 before                           |
+| chips          | caption 2, no time                         | body 2 medium and the time (caption 1 medium, 70 %)            |
+| events inset   | 4 at the sides and foot, 2 apart           | 8, 6 apart                                                     |
+
+`compact` holds every card at 76 (an embedded preview). A day of the month is on the card fill, the days around it on the popover
+fill (dense: the surface's). A chip is Bloom's subtle `Button` in its tint (`blue` the accent, `purple` support, `pink` vivid, `lime`
+warning, `emerald` success), so every colour preset turns it; pressing it calls `onSelectEvent`. More than three events shows the last
+four at the card's foot under "+N more". `highlightedDate` pulses a 2 ring in the primary colour three times over 3 s (held still under
+reduced motion), then calls `onHighlightEnd`.
+
+## The date maths
+
+Plain `Date`s at the device's local midnight, the same on every platform: `calendarMonthGrid(month, start:, sixWeeks:)` (week rows of
+`CalendarGridDay`, leading and trailing days flagged `inMonth: false`), `calendarAddDays`, `calendarAddMonths` (the day clamped into a
+shorter month), `calendarStartOfMonth`, `calendarEndOfMonth`, `calendarDaysInMonth`, `calendarSameDay`, `calendarSameMonth`,
+`calendarCompareDays`, `calendarColumn`, `calendarDayKey`, and the names in a language: `calendarWeekdays`, `calendarMonthTitle`,
+`calendarShortMonth`, `calendarAccessibleDate`. A week starts on Sunday or Monday (`CalendarWeekStart`).
+
+## Words
+
+`CalendarText` holds the fixed words ("New event", "+N more", "Jump to date", "Previous month", "Next month", "…, choose a date"),
+English by default and the app's language through its catalogs (`calendar.*`). Month and weekday names come from the locale.
+
+Not ported from the original kit: the event details popover and the inbox menu (no app drew them).

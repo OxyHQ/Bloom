@@ -1,0 +1,103 @@
+// A calendar view's events: what one is (its day, title, times and tint), how a day's are ordered and which of them a day card shows,
+// the tints as the theme's roles, and the calendar family's fixed words.
+
+/// An event's tint: each is one of Bloom's button tints, whose subtle fill and text the chip takes, so every preset turns them with
+/// its colours.
+public enum CalendarViewEventColor: Equatable {
+  case blue
+  case pink
+  case purple
+  case lime
+  case emerald
+}
+
+/// One event of a calendar view.
+public struct CalendarViewEvent: Equatable {
+  /// Unique across the list.
+  public let id: String
+  /// Its calendar day (the time of day is ignored: `time` says it).
+  public let date: Date
+  public let title: String
+  /// 24-hour `HH:mm`; none is an all-day event.
+  public var time: String? = none
+  /// 24-hour `HH:mm`, with `time`: when it ends.
+  public var endTime: String? = none
+  public var color: CalendarViewEventColor = .blue
+}
+
+/// An event chip's tint: the button tint whose subtle fill and text it is drawn in.
+public func calendarEventTint(_ color: CalendarViewEventColor) -> ButtonTint {
+  switch color {
+  case .blue:
+    return .accent
+  case .purple:
+    return .support
+  case .pink:
+    return .vivid
+  case .lime:
+    return .warning
+  case .emerald:
+    return .success
+  }
+}
+
+/// More than this many events in a day card shows the last `CALENDAR_OVERFLOW_EVENTS` under a "+N more" line.
+public let CALENDAR_MAX_EVENTS: Int = 3
+public let CALENDAR_OVERFLOW_EVENTS: Int = 4
+
+/// The events by day (`calendarDayKey`), each day's earliest first: an all-day event (no `time`) before the timed ones.
+public func calendarEventsByDay(_ events: [CalendarViewEvent]) -> [String: [CalendarViewEvent]] {
+  var byDay: [String: [CalendarViewEvent]] = [:]
+  for event in events {
+    let key = calendarDayKey(event.date)
+    var list = byDay[key] ?? []
+    list.append(event)
+    byDay[key] = list
+  }
+  var sorted: [String: [CalendarViewEvent]] = [:]
+  for (key, list) in byDay { sorted[key] = list.sorted { a, b in (a.time ?? "") < (b.time ?? "") } }
+  return sorted
+}
+
+/// What a day card shows of its events: the ones it draws, and how many it hides under "+N more".
+public struct CalendarVisibleEvents: Equatable {
+  public let events: [CalendarViewEvent]
+  public let hidden: Int
+}
+
+/// All of a day's events up to three; past three, the last four and how many are hidden.
+public func calendarVisibleEvents(_ events: [CalendarViewEvent]) -> CalendarVisibleEvents {
+  if events.count <= CALENDAR_MAX_EVENTS { return CalendarVisibleEvents(events: events, hidden: 0) }
+  let visible = Array(events.suffix(CALENDAR_OVERFLOW_EVENTS))
+  return CalendarVisibleEvents(events: visible, hidden: events.count - visible.count)
+}
+
+/// The calendar family's fixed words, in English by default and in an app's language through its catalogs (`calendar.*` keys); the
+/// month and weekday names come from the locale.
+public struct CalendarText {
+  public static func newEvent() -> String {
+    String(localized: "calendar.newEvent", defaultValue: "New event")
+  }
+  public static func month() -> String {
+    String(localized: "calendar.month", defaultValue: "Month")
+  }
+  public static func moreEvents(_ hidden: Int) -> String {
+    String(localized: "calendar.moreEvents", args: ["n": "\(hidden)"], defaultValue: "+{n} more")
+  }
+  public static func jumpToDate() -> String {
+    String(localized: "calendar.jumpToDate", defaultValue: "Jump to date")
+  }
+  public static func previousMonth() -> String {
+    String(localized: "calendar.previousMonth", defaultValue: "Previous month")
+  }
+  public static func nextMonth() -> String {
+    String(localized: "calendar.nextMonth", defaultValue: "Next month")
+  }
+  public static func chooseDate(_ month: String) -> String {
+    String(
+      localized: "calendar.chooseDate",
+      args: ["month": month],
+      defaultValue: "{month}, choose a date",
+    )
+  }
+}

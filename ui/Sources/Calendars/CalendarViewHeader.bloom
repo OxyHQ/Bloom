@@ -1,0 +1,200 @@
+// CalendarViewHeader: a calendar page's top toolbar, in the page (`TopToolbar(…).inPage()`): the month as its title (or the host's),
+// the host's breadcrumb over it, the host's actions then the primary "New event" button (its label hidden when the toolbar is
+// compact) and the month switcher as its accessory. The app's menu button is its shell's (`SidebarMenuButton`), not the header's.
+//
+//     CalendarViewHeader(month: month, onPreviousMonth: { … }, onNextMonth: { … }, onSelectDate: { day in … },
+//       onNewEvent: { blocking = true }, newEventLabel: "Block dates", actions: { legend() }, headingLevel: 2)
+//
+// CalendarViewMonthSwitcher: a pill (a 10 corner, a thin border, the card fill, 8 in; 320 wide from `sm`, the room it has below) with
+// the previous and next month's chevrons around the month's title. From `sm` pressing the title opens the month's days in a popover
+// under it (a 296 grid of 32 days 12 apart, under the weekdays' 24 row): a day picked is `onSelectDate`, and the popover closes. Below
+// `sm` the title is the short month and opens nothing. The days of the weeks around the month are drawn muted, and picking one shows its
+// month.
+
+/// The switcher's width from `sm`.
+public let CALENDAR_SWITCHER_WIDTH: Double = 320.0
+/// A day of the switcher's grid, and the room between two.
+let CALENDAR_SWITCHER_DAY: Double = 32.0
+let CALENDAR_SWITCHER_GAP: Double = 12.0
+/// The switcher's weekday row.
+let CALENDAR_SWITCHER_WEEKDAY: Double = 24.0
+
+/// The days the switcher's popover offers: the month's, each a press.
+struct CalendarSwitcherGrid: View {
+  let month: Date
+  let locale: String
+  let onSelect: (Date) -> Void
+
+  public var body: some View {
+    let width = CALENDAR_SWITCHER_DAY * 7.0 + CALENDAR_SWITCHER_GAP * 6.0
+    VStack(alignment: .leading, spacing: .md) {
+      HStack(alignment: .center, spacing: .md) {
+        for weekday in calendarWeekdays(locale: locale) {
+          Text(weekday.short)
+          .font(.body)
+          .weight(.medium)
+          .foreground(.muted)
+          .lines(1)
+          .textAlign(.center)
+          .frame(width: CALENDAR_SWITCHER_DAY, height: CALENDAR_SWITCHER_WEEKDAY)
+          .label(weekday.long)
+          .id(weekday.long)
+        }
+      }
+      for week in calendarMonthGrid(month) {
+        HStack(alignment: .center, spacing: .md) {
+          for day in week {
+            Button(
+              Text("\(day.date.components().day)")
+                .font(.body)
+                .weight(.medium)
+                .foreground(day.inMonth ? .foreground : .muted),
+            )
+            .style(.plain)
+            .tint(.neutral)
+            .size(.sm)
+            .shape(.rounded)
+            .iconOnly()
+            .frame(width: CALENDAR_SWITCHER_DAY, height: CALENDAR_SWITCHER_DAY)
+            .label(calendarAccessibleDate(day.date, locale: locale))
+            .onPress { onSelect(day.date) }
+            .id(calendarDayKey(day.date))
+          }
+        }
+        .id(calendarDayKey(week[0].date))
+      }
+    }
+    .frame(width: width)
+    .padding(.all, .md)
+    .label(CalendarText.jumpToDate())
+  }
+}
+
+public struct CalendarViewMonthSwitcher: View {
+  /// Any day of the month shown.
+  public let month: Date
+  public let onPreviousMonth: () -> Void
+  public let onNextMonth: () -> Void
+  /// A day picked in the popover.
+  public let onSelectDate: (Date) -> Void
+  /// Its width from `sm`.
+  public var width: Double = CALENDAR_SWITCHER_WIDTH
+  public var locale: String = ""
+
+  @State private var open: Bool = false
+
+  public var body: some View {
+    let title = calendarMonthTitle(month, locale: locale)
+    HStack(alignment: .center, spacing: .none) {
+      Button(Icon(.arrowLeftS))
+      .style(.plain)
+      .tint(.neutral)
+      .size(.xs)
+      .iconOnly()
+      .label(CalendarText.previousMonth())
+      .onPress { onPreviousMonth() }
+      Text(calendarShortMonth(month, locale: locale))
+      .font(.body)
+      .weight(.medium)
+      .lines(1)
+      .textAlign(.center)
+      .frame(width: .full)
+      .shrink(.normal)
+      .when(.sm) { v in v.hidden() }
+      Button(Text(title).font(.body).weight(.medium).lines(1))
+      .style(.plain)
+      .tint(.neutral)
+      .size(.sm)
+      .label(CalendarText.chooseDate(title))
+      .accessibilityState(expanded: open)
+      .onPress { open = !open }
+      .frame(width: .full)
+      .shrink(.normal)
+      .hidden()
+      .when(.sm) { v in v.hidden(false) }
+      .popover(
+        $open,
+        Popover(
+          CalendarSwitcherGrid(
+            month: calendarStartOfMonth(month),
+            locale: locale,
+            onSelect: { day in
+              onSelectDate(day)
+              open = false
+            },
+          ),
+        )
+          .label(CalendarText.jumpToDate())
+          .side(.bottom, .center),
+      )
+      Button(Icon(.arrowRightS))
+      .style(.plain)
+      .tint(.neutral)
+      .size(.xs)
+      .iconOnly()
+      .label(CalendarText.nextMonth())
+      .onPress { onNextMonth() }
+    }
+    .justify(.between)
+    .padding(.all, .sm)
+    .background(.card)
+    .border(.border, .thin)
+    .corner(.smPlus)
+    .frame(width: .full)
+    .grow()
+    .when(.sm) { v in v.frame(width: width) }
+  }
+}
+
+public struct CalendarViewHeader: View {
+  /// Any day of the month shown.
+  public let month: Date
+  public let onPreviousMonth: () -> Void
+  public let onNextMonth: () -> Void
+  /// A day picked in the month switcher.
+  public let onSelectDate: (Date) -> Void
+  /// The title; none is the month and year ("August 2026").
+  public var title: String? = none
+  /// Over the title (a breadcrumb's words).
+  public var breadcrumb: String? = none
+  /// The host's actions, before "New event" (a legend, a notifications button).
+  public var actions: (() -> View)? = none
+  /// "New event" pressed; none draws no button.
+  public var onNewEvent: (() -> Void)? = none
+  /// The button's label ("New event" by default).
+  public var newEventLabel: String? = none
+  /// The month switcher's width from `sm`.
+  public var monthSwitcherWidth: Double = CALENDAR_SWITCHER_WIDTH
+  /// The title's heading level: 1, the month being the page's title; 2 and on inside a page with its own.
+  public var headingLevel: Int = 1
+  public var locale: String = ""
+
+  public var body: some View {
+    let label = newEventLabel ?? CalendarText.newEvent()
+    TopToolbar(title ?? calendarMonthTitle(month, locale: locale))
+    .subtitle(breadcrumb ?? "")
+    .headingLevel(headingLevel)
+    .inPage()
+    .safeArea(false)
+    .toolbar {
+      if let actions = actions { actions() }
+      if let add = onNewEvent {
+        Button(Icon(.addFill), Text(label).hidden().when(.sm) { v in v.hidden(false) })
+        .style(.solid)
+        .tint(.accent)
+        .label(label)
+        .onPress { add() }
+      }
+    }
+    .accessory {
+      CalendarViewMonthSwitcher(
+        month: month,
+        onPreviousMonth: onPreviousMonth,
+        onNextMonth: onNextMonth,
+        onSelectDate: onSelectDate,
+        width: monthSwitcherWidth,
+        locale: locale,
+      )
+    }
+  }
+}

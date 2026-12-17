@@ -1,0 +1,73 @@
+// CalendarView: a calendar page's block, its header over the month grid's card. The app's shell around it (a sidebar, a bell) is the
+// app's: its actions and breadcrumb go to the header.
+//
+//     CalendarView(events: events, month: $month, onSelectEvent: { event in open(event) }, onNewEvent: { compose = true })
+//
+//   column   1300 wide at most, centred, 10 between the header and the card
+//   card     the surface fill, a 24 corner and 12 in from `sm`; flush and square below it, where the grid draws its lattice
+//
+// The host holds the month shown (`$month`, any day of it); the block holds the transient highlight: a day picked in the month
+// switcher shows its month and pulses that day for 3 s.
+
+/// The block's widest.
+public let CALENDAR_VIEW_MAX_WIDTH: Double = 1300.0
+
+public struct CalendarView: View {
+  public let events: [CalendarViewEvent]
+  /// The month shown (any day of it).
+  @Binding public var month: Date
+  /// A chip pressed.
+  public var onSelectEvent: (CalendarViewEvent) -> Void = { _ in }
+  /// Every day card 76 tall, for an embedded preview.
+  public var compact: Bool = false
+  /// The header's title; none is the month and year.
+  public var title: String? = none
+  public var breadcrumb: String? = none
+  public var actions: (() -> View)? = none
+  public var onNewEvent: (() -> Void)? = none
+  public var newEventLabel: String? = none
+  public var monthSwitcherWidth: Double = CALENDAR_SWITCHER_WIDTH
+  public var headingLevel: Int = 1
+  public var locale: String = ""
+
+  @State private var highlighted: Date? = none
+
+  func show(_ date: Date) { month = calendarStartOfMonth(date) }
+
+  public var body: some View {
+    let current = calendarStartOfMonth(month)
+    VStack(alignment: .leading, spacing: .smPlus) {
+      CalendarViewHeader(
+        month: current,
+        onPreviousMonth: { show(calendarAddMonths(current, -1)) },
+        onNextMonth: { show(calendarAddMonths(current, 1)) },
+        onSelectDate: { day in
+          show(day)
+          highlighted = day
+        },
+        title: title,
+        breadcrumb: breadcrumb,
+        actions: actions,
+        onNewEvent: onNewEvent,
+        newEventLabel: newEventLabel,
+        monthSwitcherWidth: monthSwitcherWidth,
+        headingLevel: headingLevel,
+        locale: locale,
+      )
+      CalendarViewMonthGrid(
+        month: current,
+        events: events,
+        highlightedDate: highlighted,
+        onHighlightEnd: { highlighted = none },
+        compact: compact,
+        onSelectEvent: onSelectEvent,
+        locale: locale,
+      )
+      .frame(width: .full)
+      .background(.surface)
+      .when(.sm) { v in v.padding(.all, .md).corner("2xl") }
+    }
+    .frame(width: .full, maxWidth: CALENDAR_VIEW_MAX_WIDTH)
+    .alignSelf(.center)
+  }
+}
