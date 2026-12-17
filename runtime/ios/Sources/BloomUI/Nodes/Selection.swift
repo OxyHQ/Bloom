@@ -124,6 +124,7 @@ public struct Option<Value: Equatable>: View {
   private var ink: BloomColor?
   private var identifier: String?
   @Environment(\.bloomSegmentedScope) private var scope
+  @Environment(\.bloomRadioScope) private var radio
 
   public init(_ value: Value, _ label: String) {
     self.value = value
@@ -131,6 +132,22 @@ public struct Option<Value: Equatable>: View {
   }
 
   public var body: some View {
+    if let radio {
+      BloomRadioRow(
+        scope: radio,
+        chosen: radio.isChosen(value),
+        label: label,
+        detail: detail,
+        swatch: ink ?? role.flatMap { Tokens.Color(rawValue: $0.rawValue) }.map { BloomColor($0) },
+        disabled: isDisabled,
+        choose: { [value] in radio.choose(value) }
+      )
+    } else {
+      segment
+    }
+  }
+
+  @ViewBuilder private var segment: some View {
     let chosen = scope?.isChosen(value) ?? false
     let solo = alone && leading != nil
     let button = Button(SwiftUI.HStack(spacing: 2) {

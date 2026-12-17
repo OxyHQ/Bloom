@@ -811,6 +811,8 @@ const NODES: &[&str] = &[
     // A segmented control and its options (`Segmented.kt`).
     "Segmented",
     "Option",
+    // One choice of its options, as rows, cards, chips or swatches (`RadioGroup.kt`).
+    "RadioGroup",
     // Pages side by side, swiped one at a time (`Pager.kt`).
     "Pager",
     // A select's pill and its list of options (`Picker.kt`).
@@ -1199,6 +1201,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("AgentAvatar" | "AgentAvatarSelection", "size") => "AvatarSize",
         ("AgentAvatar", "mood") => "AvatarMood",
         ("ComposerBanner", "tint") => "Colors",
+        // A radio swatch's colour is a role of the theme (`RadioGroup(…).style(.swatch)`'s options).
+        ("Option", "tint") => "Colors",
         ("MessageBubble", "groupPosition") => "MessagePosition",
         ("MessageBubble", "mediaFit") => "MessageMediaFit",
         ("Markdown", "size") => "MarkdownSize",
