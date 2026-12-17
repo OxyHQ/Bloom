@@ -14,7 +14,7 @@
 //! bloom bind <npm-package>[@version] [--name <Name>]
 //! bloom migrate [--write] [--report] [--print] [--jobs N] <paths…>
 //! bloom migrate --from 0.x [--check] [--jobs N] <paths…>
-//! bloom gen illustrations <dir>… --out <dir> [--check]
+//! bloom gen illustrations <dir>… --out <dir> [--aspect] [--check]
 //! bloom lsp
 //! bloom ir [--platform android|ios] [--text] [--out <dir>]
 //! bloom abi [--platform android|ios] [--out <file>]
@@ -83,7 +83,7 @@ const USAGE: &str = "usage:
   bloom bind <npm-package>[@version] [--name <Name>]
   bloom migrate [--write] [--report] [--print] [--jobs N] <paths…>
   bloom migrate --from 0.x [--check] [--jobs N] <paths…>
-  bloom gen illustrations <dir>… --out <dir> [--check]
+  bloom gen illustrations <dir>… --out <dir> [--aspect] [--check]
   bloom lsp
   bloom ir [--platform android|ios] [--text] [--out <dir>]
   bloom ir --go [--platform android|ios] [--out <dir>]
@@ -99,6 +99,8 @@ struct Args {
     out: Option<PathBuf>,
     jobs: Option<usize>,
     check: bool,
+    /// `gen illustrations --aspect`: each view's `size` is its width, its height the art's own aspect (a wordmark), not a square.
+    aspect: bool,
     /// `fmt --fix`: apply the fix-its of deprecations first.
     fix: bool,
     /// `fmt --fix-only`: apply them and leave the layout as written.
@@ -177,6 +179,7 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
     while let Some(arg) = raw.next() {
         match arg.as_str() {
             "--check" => args.check = true,
+            "--aspect" => args.aspect = true,
             "--fix" => args.fix = true,
             "--fix-only" => args.fix_only = true,
             "--write" => args.write = true,
@@ -524,7 +527,7 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
         "gen" => match args.paths.split_first() {
             Some((what, dirs)) if what.as_os_str() == "illustrations" => {
                 let out = args.out.as_deref().ok_or("gen illustrations needs --out <dir>")?;
-                illustrations::run(dirs, out, args.check)
+                illustrations::run(dirs, out, args.check, args.aspect)
             }
             _ => Err("gen takes what to generate: `bloom gen illustrations <dir>… --out <dir>`".into()),
         },

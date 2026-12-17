@@ -93,13 +93,18 @@ function svg<K extends keyof SVGElementTagNameMap>(
 }
 
 /**
- * `art` as an `<svg>` in a `size` × `size` square, fitted whole and centred (`xMidYMid meet`), its gradients and clips (in one
+ * `art` as an `<svg>` in a `width` × `height` box, fitted whole and centred (`xMidYMid meet`), its gradients and clips (in one
  * `<defs>`) named `<prefix>-g<n>` and `<prefix>-c<n>`. Paints go in `style`, where a `var()` resolves (an attribute's does not).
  */
-export function illustrationSvg(art: Illustration, size: number, prefix: string): SVGSVGElement {
+export function illustrationSvg(
+  art: Illustration,
+  width: number,
+  height: number,
+  prefix: string,
+): SVGSVGElement {
   const root = svg('svg', {
-    width: size,
-    height: size,
+    width,
+    height,
     viewBox: `0 0 ${art.width} ${art.height}`,
     preserveAspectRatio: 'xMidYMid meet',
     'aria-hidden': 'true',
@@ -163,9 +168,13 @@ export function illustrationSvg(art: Illustration, size: number, prefix: string)
   return root;
 }
 
-/** `IllustrationView(art, size:)`: decoration, hidden from assistive technology; a box that never shrinks. */
-export function illustrationCanvas(art: Illustration, size: number): SVGSVGElement {
-  const root = illustrationSvg(art, size, `bloom-illustration-${drawn++}`);
+/** `IllustrationView(art, size:height:)`: decoration, hidden from assistive technology; a box that never shrinks. */
+export function illustrationCanvas(
+  art: Illustration,
+  width: number,
+  height: number,
+): SVGSVGElement {
+  const root = illustrationSvg(art, width, height, `bloom-illustration-${drawn++}`);
   root.style.flex = 'none';
   root.style.display = 'block';
   return root;

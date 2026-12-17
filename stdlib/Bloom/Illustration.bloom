@@ -25,7 +25,7 @@
 // `IllustrationExterns.kt`), its paths parsed once per illustration.
 
 extern module "./illustration-canvas" {
-  private func illustrationCanvas(_ art: Illustration, _ size: Double) -> View
+  private func illustrationCanvas(_ art: Illustration, _ width: Double, _ height: Double) -> View
 }
 
 /// A theme colour an illustration's colour blends towards.
@@ -113,7 +113,13 @@ public struct Illustration: Equatable {
 }
 
 /// `art` in a `size` × `size` square, fitted whole and centred (SVG's `xMidYMid meet`), in the
-/// app's theme. It is decoration: hidden from assistive technology.
-public func IllustrationView(_ art: Illustration, size: Double) -> View {
-  illustrationCanvas(art, size)
+/// app's theme; with `height`, in a `size` wide, `height` tall box instead (a wordmark at its own
+/// aspect: `illustrationHeight(art, width:)`). It is decoration: hidden from assistive technology.
+public func IllustrationView(_ art: Illustration, size: Double, height: Double? = none) -> View {
+  illustrationCanvas(art, size, height ?? size)
+}
+
+/// How tall `art` draws at `width`, at its own aspect (a square where it has no area).
+public func illustrationHeight(_ art: Illustration, width: Double) -> Double {
+  art.width > 0 && art.height > 0 ? width * art.height / art.width : width
 }

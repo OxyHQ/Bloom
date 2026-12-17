@@ -105,6 +105,11 @@ public struct Illustration: Sendable, Equatable, Hashable {
   }
 }
 
+/// How tall `art` draws at `width`, at its own aspect (a square where it has no area).
+public func illustrationHeight(_ art: Illustration, width: Double) -> Double {
+  art.width > 0 && art.height > 0 ? width * art.height / art.width : width
+}
+
 /// `#rgb`, `#rrggbb` or `#rrggbbaa` as `0xRRGGBB` (alpha dropped); nil for anything else.
 public func illustrationRgb(_ hex: String) -> Int? {
   let t = hex.trimmingCharacters(in: .whitespaces)
