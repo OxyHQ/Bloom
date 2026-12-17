@@ -1,0 +1,112 @@
+---
+title: Ratings and place reviews
+description: BloomUI's rating bar and star picker (Ratings) and a building's review summary and invitation to review (PlaceReviews), in Bloom's language, on the web and Android from one source.
+order: 102
+---
+
+# Ratings and place reviews
+
+Two BloomUI modules, the kit's rating and place-review parts ported from their code into ordinary Bloom: `Ratings`
+(`ui/Sources/Ratings`, `import Ratings`) and `PlaceReviews` (`ui/Sources/PlaceReviews`, `import PlaceReviews`). Both are composed of
+Bloom's own nodes (`Meter`, `Button`, `Icon`, `Text`, `Card`, `Grid`) in flow. `Rating`, the drawn rating, stays a language node. What
+they compute is plain functions with their tests (`ui/Tests/RatingsTests`, `ui/Tests/PlaceReviewsTests`). The language's `RatingBar`,
+`RatingInput`, `PlaceReviewSummary` and `WriteReviewPrompt` nodes, which the web never drew, are gone: these are the names.
+
+## RatingBar
+
+One row of a rating breakdown.
+
+```swift
+import Ratings
+
+RatingBar(label: "Cleanliness", value: 4.6, display: "4.6")
+RatingBar(label: "5", value: 0.72, max: 1.0, display: "72%", labelWidth: 12.0)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `label` | | What the row measures; also the bar's name. |
+| `value` | | Where it is on the scale, `0...max`, clamped (`ratingBarShare`). |
+| `max` | 5 | The scale; 1 for a share. |
+| `display` | `none` | The words at the end ("4.9", "72%"), and the bar's reading for a screen reader. |
+| `labelWidth` | `none` | A fixed label width: the bar then takes the free room (a distribution). Without it the label does and the bar is 96 wide (a category list). |
+
+The label is body in the foreground, one line; the bar Bloom's `Meter`, 4 tall, the accent filled over the neutral track; the value
+body semibold, tabular, at least 28 wide at the end. The fill is the accent, not a chart colour: every row measures "how good, out of
+5", which no hue tells apart.
+
+## RatingInput
+
+A review form's star picker, `Rating`'s counterpart.
+
+```swift
+RatingInput(value: rating, onChange: { stars in rating = stars }, label: "Overall rating")
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `value` | | The chosen rating, `1...max`, or `none`. The picker keeps no value of its own. |
+| `onChange` | | Told the chosen rating; never the one already chosen. |
+| `label` | | What is rated: the group's name. |
+| `max` | 5 | How many stars. |
+| `size` | `.md` | `.sm` 24 with 4 between, `.md` 32 with 6, `.lg` 40 with 8. |
+| `disabled` | `false` | The group frozen and dimmed. |
+| `starLabel` | "4 stars" | Each star's name (`rating.star`, plural). |
+
+Chosen stars are filled in the accent, the rest outlined in the border colour; under a pointer the stars up to the hovered one fill
+as a preview, which never changes `value`. The group is a radio group, each star a radio, checked when it is the chosen one. There are
+no half stars and no clearing: a radio has no "off".
+
+## PlaceReviewSummary
+
+The top of a building's reviews.
+
+```swift
+import PlaceReviews
+
+PlaceReviewSummary(
+  rating: 4.6,
+  title: "Rated by past tenants",
+  reviewCount: 46,
+  depositReturnedRate: 0.82,
+  recommendRate: 0.91,
+)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `rating` | | The overall rating, drawn "5.0", "4.6" or "4.92" (`placeRatingText`). |
+| `title` | `none` | The line beside the number. |
+| `reviewCount`, `reviewCountText` | `none` | The count and its words ("46 reviews" by default, `placeReviews.reviewCount`). |
+| `categories` | `[]` | `PlaceReviewCategory(label:, value:, display:, icon:)`: a `RatingBar` each, two columns where two cells of 320 fit. |
+| `depositReturnedRate`, `depositText` | `none` | The share of tenancies whose deposit came back, a whole percent in its line ("Deposit returned in 82% of tenancies"). |
+| `recommendRate`, `recommendText` | `none` | The share who would recommend it ("91% would recommend living here"). |
+
+The score is a 32 star and the rating in display 2 semibold, tabular, the title (headline semibold) over the count (body, muted)
+beside it, one element for assistive technology ("Rated 4.6 out of 5, …"); the stat lines wrap, 24 apart, a 20 glyph and a body
+medium line each.
+
+## WriteReviewPrompt
+
+An invitation for a past tenant to review the building.
+
+```swift
+WriteReviewPrompt(buildingTitle: "Carrer de Mallorca 120", onStart: { write() })
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `buildingTitle` | | The building, named in the default sentence. |
+| `onStart` | | Begins the review. |
+| `title`, `description`, `actionLabel` | "Did you live here?", "Help future tenants of …. Reviews are anonymous.", "Write a review" | Its words. |
+| `onDismiss`, `dismissLabel` | `none` | Draws an outline icon Button (×, "Dismiss") at the row's end. |
+| `media` | `none` | A view in the building tile's place. |
+
+An outlined card, 20 in with a 20 corner, holds a row that wraps (the button drops under the words when narrow): the 48 tile (a 12
+corner, the muted fill, a 24 building glyph), the title (a heading) over the sentence (body 2, muted), and a small solid Button with a
+pen glyph.
+
+## What each platform draws
+
+The web (the DOM renderer) and Android (Compose) draw them from the same source, with nothing of their own. The hardware arrow keys
+of the kit's star picker (a roving tab stop) are not carried: each star is its own Button, reached with Tab.

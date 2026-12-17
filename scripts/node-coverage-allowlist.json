@@ -195,14 +195,6 @@
     "missing": ["android", "ios"],
     "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others"
   },
-  "RatingInput": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Gemies' lead and Homiio's lead: the app ports it, or it leaves the spec"
-  },
-  "RatingBar": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's lead: the app ports it, or it leaves the spec"
-  },
   "RatingSummary": {
     "missing": ["web", "android", "ios"],
     "owner": "Homiio's lead: the app ports it, or it leaves the spec"
@@ -838,14 +830,6 @@
   "EvictionTimeline": {
     "missing": ["web", "android", "ios"],
     "owner": "Homiio's community helper: BloomUI Eviction module"
-  },
-  "PlaceReviewSummary": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's community helper: BloomUI Reviews module"
-  },
-  "WriteReviewPrompt": {
-    "missing": ["web", "android", "ios"],
-    "owner": "Homiio's community helper: BloomUI Reviews module"
   },
   "GroupCallGrid": {
     "missing": ["web", "android", "ios"],

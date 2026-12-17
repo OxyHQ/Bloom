@@ -1,0 +1,29 @@
+import PlaceReviews
+
+test("a rating reads as the kit wrote it: one decimal when whole, else up to two") {
+  #expect(placeRatingText(5.0) == "5.0")
+  #expect(placeRatingText(4.5) == "4.5")
+  #expect(placeRatingText(4.923) == "4.92")
+}
+
+test("a rate is a whole percent, clamped") {
+  #expect(placeReviewPercent(0.824) == 82)
+  #expect(placeReviewPercent(1.3) == 100)
+  #expect(placeReviewPercent(-0.1) == 0)
+}
+
+test("the default sentences, in English") {
+  #expect(placeReviewCountText(1) == "1 review")
+  #expect(placeReviewCountText(46) == "46 reviews")
+  #expect(placeDepositText(82) == "Deposit returned in 82% of tenancies")
+  #expect(placeRecommendText(91) == "91% would recommend living here")
+  #expect(placePromptDescription("Mallorca 120") == "Help future tenants of Mallorca 120. Reviews are anonymous.")
+}
+
+test("the app's own words win over the defaults") {
+  #expect(placeWords(82, custom: none, otherwise: "fallback") == "fallback")
+  #expect(placeWords(82, custom: { n in "\(n) %" }, otherwise: "fallback") == "82 %")
+  #expect(placeCountWords(none, custom: none) == none)
+  #expect(placeCountWords(46, custom: none) == "46 reviews")
+  #expect(placeCountWords(3, custom: { n in "\(n) reseñas" }) == "3 reseñas")
+}

@@ -204,7 +204,6 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("railLabels", &[("visible", "visible"), ("hidden", "hidden")]),
     ("railSelection", &[("pill", "pill"), ("icon", "icon")]),
     ("ratingCountStyle", &[("parenthesis", "parenthesis"), ("reviews", "reviews")]),
-    ("ratingInputSize", &[("sm", "sm"), ("md", "md"), ("lg", "lg")]),
     ("ratingSize", &[("sm", "sm"), ("md", "md")]),
     ("ratingStyle", &[("compact", "compact"), ("stars", "stars")]),
     ("reactionPickerSize", &[("sm", "sm"), ("md", "md")]),

@@ -2900,16 +2900,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .parenthesis }
   }
 
-  /// `ratingInputSize`: 3 token(s).
-  public enum RatingInputSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case sm = "sm"
-    case md = "md"
-    case lg = "lg"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
-  }
-
   /// `ratingSize`: 2 token(s).
   public enum RatingSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case sm = "sm"
