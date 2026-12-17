@@ -840,6 +840,28 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/GeolocationExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/GeolocationExterns.kt"),
     ),
+    // DeviceContacts.bloom and DeviceCalendar.bloom: the address book and the calendars through the ContentResolver, their permissions
+    // asked through the same activity results.
+    (
+        "DeviceContacts",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "DeviceContacts",
+        "so/oxy/bloom/std/DeviceContactsExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/DeviceContactsExterns.kt"),
+    ),
+    (
+        "DeviceCalendar",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "DeviceCalendar",
+        "so/oxy/bloom/std/DeviceCalendarExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/DeviceCalendarExterns.kt"),
+    ),
     // ImageManipulator.bloom: a Bitmap drawn through a Matrix and written with `compress`, its geometry Android-free.
     (
         "ImageManipulator",
@@ -2194,6 +2216,14 @@ dependencies {{
             base.push("android.permission.ACCESS_FINE_LOCATION");
         }
     }
+    // An app that reads the address book or the calendars declares that permission, and only then (`Permissions.request(.contacts)`,
+    // `.calendar`, asked by `DeviceContacts.search` and `DeviceCalendar.events`).
+    if compiles_std(program, "DeviceContacts") {
+        base.push("android.permission.READ_CONTACTS");
+    }
+    if compiles_std(program, "DeviceCalendar") {
+        base.push("android.permission.READ_CALENDAR");
+    }
     // An app that shows notifications asks for them (Android 13+; `Permissions.request(.notifications)`), and sets its local
     // notifications' alarms again at boot (a permission the system grants at install, for a receiver enabled only while one is
     // scheduled). It declares no exact alarms (`SCHEDULE_EXACT_ALARM`, which the person grants in the system's settings).
@@ -2513,9 +2543,19 @@ dependencies {{
         }
     }
     // What the activity is asked for (a permission, a picker) is registered as it is created.
-    let register_results = if ["Permissions", "Media", "Camera", "Documents", "Audio", "Geolocation", "HTTP"]
-        .iter()
-        .any(|m| compiles_std(program, m))
+    let register_results = if [
+        "Permissions",
+        "Media",
+        "Camera",
+        "Documents",
+        "Audio",
+        "Geolocation",
+        "DeviceContacts",
+        "DeviceCalendar",
+        "HTTP",
+    ]
+    .iter()
+    .any(|m| compiles_std(program, m))
     {
         "    so.oxy.bloom.std.BloomResults.register(this)\n"
     } else {

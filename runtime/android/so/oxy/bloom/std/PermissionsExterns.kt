@@ -25,6 +25,7 @@ private fun androidNames(name: String): List<String> = when (name) {
   // ACCESS_COARSE_LOCATION only, and Android refuses, unasked, a permission the manifest does not name.
   "location" -> declared(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
   "contacts" -> listOf(Manifest.permission.READ_CONTACTS)
+  "calendar" -> listOf(Manifest.permission.READ_CALENDAR)
   "notifications" -> if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
   else -> emptyList()
 }

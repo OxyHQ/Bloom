@@ -1,0 +1,73 @@
+// Bloom (device): the people in the device's address book, read after the person allows it.
+//
+//     do {
+//       let found = try await DeviceContacts.search("Ana", limit: 10)
+//       rows = found.map { "\($0.name): \($0.phoneNumbers.first ?? "")" }
+//     } catch let failure as DeviceContactsError {
+//       if failure == .denied { await Permissions.openSettings() }
+//     }
+//
+// `search` asks for the contacts permission when the person can still be asked (`Permissions.request(.contacts)`) and throws
+// `.denied` when it is not granted (now or for good: `Permissions.status(.contacts)` tells the two apart), and `.unavailable` where
+// the platform has no address book an app may read. Each contact is its display name, its phone numbers and its email addresses, as
+// written in the address book, matched by name (an empty query lists the first contacts by name). At most `limit` (1 to 100).
+//
+// - **Android**: `ContactsContract` through the app's `ContentResolver` (`READ_CONTACTS`). The build declares READ_CONTACTS in the
+//   manifest of an app that uses this module, and only then.
+// - **iOS**: the Contacts framework (`CNContactStore`); the app's Info.plist carries `NSContactsUsageDescription`. A person who
+//   shared only some contacts (iOS 18's limited access) is searched within those.
+// - **Web**: `.unavailable`. A page cannot read an address book (the Contact Picker, where a browser has one, is the person picking
+//   contacts one by one, not a search).
+
+extern module "./device-contacts" {
+  /// Whether the platform has an address book an app may read (false on the web).
+  private func contactsAvailable() -> Bool
+  /// `ok` then three strings a contact (its name, its numbers and its addresses each joined by a line break); or `denied` or
+  /// `unavailable` alone.
+  private func contactsSearch(_ query: String, _ limit: Int) async throws -> [String]
+}
+
+/// A person or a company in the device's address book.
+public struct DeviceContact: Equatable {
+  /// The name the address book shows for it.
+  public let name: String
+  /// Its phone numbers, as written.
+  public let phoneNumbers: [String]
+  /// Its email addresses.
+  public let emails: [String]
+}
+
+/// Why `DeviceContacts.search` gave no contacts.
+public enum DeviceContactsError: Error, Equatable {
+  /// The person did not allow the contacts (or did for good: `Permissions.status(.contacts)` is `.blocked`).
+  case denied
+  /// The platform has no address book an app may read (the web).
+  case unavailable
+}
+
+private func lines(_ text: String) -> [String] {
+  text.components(separatedBy: "\n").filter { line in !line.isEmpty }
+}
+
+/// The device's address book.
+public enum DeviceContacts {
+  /// The contacts whose name matches `query` (all of them, by name, for an empty one), at most `limit` (1 to 100). Asks for the
+  /// contacts permission first when the person can still be asked.
+  public static func search(_ query: String, limit: Int = 10) async throws -> [DeviceContact] {
+    if !contactsAvailable() { throw DeviceContactsError.unavailable }
+    let answer = await Permissions.request(.contacts)
+    if answer != .granted { throw DeviceContactsError.denied }
+    let bounded = max(1, min(100, limit))
+    let parts = (try? await contactsSearch(query.trimmingStart().trimmingEnd(), bounded)) ?? ["unavailable"]
+    let head = parts.first ?? ""
+    if head == "denied" { throw DeviceContactsError.denied }
+    if head != "ok" { throw DeviceContactsError.unavailable }
+    var out: [DeviceContact] = []
+    var i = 1
+    while i + 2 < parts.count {
+      out.append(DeviceContact(name: parts[i], phoneNumbers: lines(parts[i + 1]), emails: lines(parts[i + 2])))
+      i += 3
+    }
+    return out
+  }
+}

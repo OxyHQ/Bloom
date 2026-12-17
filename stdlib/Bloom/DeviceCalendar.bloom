@@ -1,0 +1,86 @@
+// Bloom (device): the events in the device's calendars, read after the person allows it.
+//
+//     do {
+//       let week = try await DeviceCalendar.events(from: Date.now, to: Date.now.adding(.days(7)))
+//       rows = week.map { "\($0.title) \($0.start.iso8601)" }
+//     } catch let failure as DeviceCalendarError {
+//       if failure == .denied { await Permissions.openSettings() }
+//     }
+//
+// `events` asks for the calendar permission when the person can still be asked (`Permissions.request(.calendar)`) and throws
+// `.denied` when it is not granted (now or for good: `Permissions.status(.calendar)` tells the two apart), and `.unavailable` where
+// the platform has no calendars an app may read. It gives the events of every calendar on the device that overlap `from`…`to`, a
+// repeating event once for each time it happens there, in the order they start, at most `limit` (1 to 500). The range is read as
+// given: a caller that wants a day or a week passes it.
+//
+// - **Android**: `CalendarContract.Instances` through the app's `ContentResolver` (`READ_CALENDAR`). The build declares
+//   READ_CALENDAR in the manifest of an app that uses this module, and only then.
+// - **iOS**: EventKit (`EKEventStore.events(matching:)`), behind full access to events (`requestFullAccessToEvents`); the app's
+//   Info.plist carries `NSCalendarsFullAccessUsageDescription`.
+// - **Web**: `.unavailable`. A page cannot read the device's calendars.
+
+extern module "./device-calendar" {
+  /// Whether the platform has calendars an app may read (false on the web).
+  private func calendarAvailable() -> Bool
+  /// `ok` then six strings an event (its title, start and end in milliseconds since 1970, `1` when it lasts all day, its location
+  /// and its calendar's name); or `denied` or `unavailable` alone.
+  private func calendarEvents(_ fromMs: Double, _ toMs: Double, _ limit: Int) async throws -> [String]
+}
+
+/// One time an event of the device's calendars happens.
+public struct CalendarEvent: Equatable {
+  /// Its title, as written (empty when it has none).
+  public let title: String
+  public let start: Date
+  public let end: Date
+  /// Whether it lasts whole days (its `start` and `end` are then midnights, in UTC on Android).
+  public let allDay: Bool
+  /// Where it happens, as written (empty when it says nowhere).
+  public let location: String
+  /// The name of the calendar it is in.
+  public let calendar: String
+}
+
+/// Why `DeviceCalendar.events` gave no events.
+public enum DeviceCalendarError: Error, Equatable {
+  /// The person did not allow the calendars (or did for good: `Permissions.status(.calendar)` is `.blocked`).
+  case denied
+  /// The platform has no calendars an app may read (the web).
+  case unavailable
+}
+
+/// The device's calendars.
+public enum DeviceCalendar {
+  /// The events overlapping `from`…`to`, in the order they start, at most `limit` (1 to 500). Asks for the calendar permission first
+  /// when the person can still be asked. An empty range (`to` not after `from`) has none.
+  public static func events(from: Date, to: Date, limit: Int = 100) async throws -> [CalendarEvent] {
+    if !calendarAvailable() { throw DeviceCalendarError.unavailable }
+    let answer = await Permissions.request(.calendar)
+    if answer != .granted { throw DeviceCalendarError.denied }
+    if to.millisecondsSince1970 <= from.millisecondsSince1970 { return [] }
+    let bounded = max(1, min(500, limit))
+    let parts =
+      (try? await calendarEvents(from.millisecondsSince1970, to.millisecondsSince1970, bounded)) ?? ["unavailable"]
+    let head = parts.first ?? ""
+    if head == "denied" { throw DeviceCalendarError.denied }
+    if head != "ok" { throw DeviceCalendarError.unavailable }
+    var out: [CalendarEvent] = []
+    var i = 1
+    while i + 5 < parts.count {
+      if let start = Double(parts[i + 1]), let end = Double(parts[i + 2]) {
+        out.append(
+          CalendarEvent(
+            title: parts[i],
+            start: Date(millisecondsSince1970: start),
+            end: Date(millisecondsSince1970: end),
+            allDay: parts[i + 3] == "1",
+            location: parts[i + 4],
+            calendar: parts[i + 5]
+          )
+        )
+      }
+      i += 6
+    }
+    return out
+  }
+}

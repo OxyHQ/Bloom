@@ -862,6 +862,8 @@ pub enum Permission {
     ApproximateLocation,
     Notifications,
     Contacts,
+    /// The device's calendars, read (`DeviceCalendar.events`): Android's `READ_CALENDAR`, iOS's full access to events.
+    Calendar,
     Photos,
     Biometrics,
     Vibrate,
@@ -876,6 +878,7 @@ pub const PERMISSIONS: &[&str] = &[
     "approximateLocation",
     "notifications",
     "contacts",
+    "calendar",
     "photos",
     "biometrics",
     "vibrate",
@@ -891,6 +894,7 @@ impl Permission {
             Permission::ApproximateLocation => &["ACCESS_COARSE_LOCATION"],
             Permission::Notifications => &["POST_NOTIFICATIONS"],
             Permission::Contacts => &["READ_CONTACTS"],
+            Permission::Calendar => &["READ_CALENDAR"],
             // Android 13's media permissions, and the storage one before them ([Self::android_max_sdk]).
             Permission::Photos => &["READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_EXTERNAL_STORAGE"],
             Permission::Biometrics => &["USE_BIOMETRIC"],
@@ -2160,6 +2164,7 @@ impl Eval<'_> {
                     "approximateLocation" => Permission::ApproximateLocation,
                     "notifications" => Permission::Notifications,
                     "contacts" => Permission::Contacts,
+                    "calendar" => Permission::Calendar,
                     "photos" => Permission::Photos,
                     "biometrics" => Permission::Biometrics,
                     _ => Permission::Vibrate,

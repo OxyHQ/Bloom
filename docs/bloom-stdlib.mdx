@@ -3191,7 +3191,8 @@ in its manifest (`App(permissions: [.camera, .notifications])`, `Package.bloom`)
 On Android each is the platform's (`ActivityResultContracts.RequestPermission`, through the activity the build
 writes); on the web the browser's own: the Permissions API, and for the camera and the microphone, location and
 notifications the prompt their APIs show. The web has no permission for photos (the picker is the permission) and
-none for contacts a page can ask for: `.photos` is always `.granted` and `.contacts` is `.denied` there.
+none for contacts or calendars a page can ask for: `.photos` is always `.granted`, and `.contacts` and `.calendar` are `.denied`
+there.
 
 `Permissions.openSettings()` opens the app's own page in the system's settings (Android: `ACTION_APPLICATION_DETAILS_SETTINGS`),
 where a `.blocked` permission can be allowed. A web page cannot open a browser's site settings, so it does nothing there:
@@ -3206,6 +3207,7 @@ What a program can ask the person for.
 - `case photos`
 - `case location`
 - `case contacts`
+- `case calendar`: The device's calendars, read (`DeviceCalendar.events`).
 - `case notifications`
 
 ### `enum PermissionStatus`
@@ -3823,6 +3825,103 @@ Why `Geolocation.current` gave no position.
 The device's location service.
 
 - `static func current(highAccuracy: Bool = false, timeout: Double = 15) async throws -> GeoPosition`: Where the device is now. Asks for the location permission first when the person can still be asked; `timeout` is in seconds.
+
+## DeviceContacts
+
+Bloom (device): the people in the device's address book, read after the person allows it.
+
+```swift
+do {
+  let found = try await DeviceContacts.search("Ana", limit: 10)
+  rows = found.map { "\($0.name): \($0.phoneNumbers.first ?? "")" }
+} catch let failure as DeviceContactsError {
+  if failure == .denied { await Permissions.openSettings() }
+}
+
+```
+
+`search` asks for the contacts permission when the person can still be asked (`Permissions.request(.contacts)`) and throws
+`.denied` when it is not granted (now or for good: `Permissions.status(.contacts)` tells the two apart), and `.unavailable` where
+the platform has no address book an app may read. Each contact is its display name, its phone numbers and its email addresses, as
+written in the address book, matched by name (an empty query lists the first contacts by name). At most `limit` (1 to 100).
+
+- **Android**: `ContactsContract` through the app's `ContentResolver` (`READ_CONTACTS`). The build declares READ_CONTACTS in the
+  manifest of an app that uses this module, and only then.
+- **iOS**: the Contacts framework (`CNContactStore`); the app's Info.plist carries `NSContactsUsageDescription`. A person who
+  shared only some contacts (iOS 18's limited access) is searched within those.
+- **Web**: `.unavailable`. A page cannot read an address book (the Contact Picker, where a browser has one, is the person picking
+  contacts one by one, not a search).
+
+### `struct DeviceContact: Equatable`
+
+A person or a company in the device's address book.
+
+- `let name: String`: The name the address book shows for it.
+- `let phoneNumbers: [String]`: Its phone numbers, as written.
+- `let emails: [String]`: Its email addresses.
+
+### `enum DeviceContactsError: Error, Equatable`
+
+Why `DeviceContacts.search` gave no contacts.
+
+- `case denied`: The person did not allow the contacts (or did for good: `Permissions.status(.contacts)` is `.blocked`).
+- `case unavailable`: The platform has no address book an app may read (the web).
+
+### `enum DeviceContacts`
+
+The device's address book.
+
+- `static func search(_ query: String, limit: Int = 10) async throws -> [DeviceContact]`: The contacts whose name matches `query` (all of them, by name, for an empty one), at most `limit` (1 to 100). Asks for the contacts permission first when the person can still be asked.
+
+## DeviceCalendar
+
+Bloom (device): the events in the device's calendars, read after the person allows it.
+
+```swift
+do {
+  let week = try await DeviceCalendar.events(from: Date.now, to: Date.now.adding(.days(7)))
+  rows = week.map { "\($0.title) \($0.start.iso8601)" }
+} catch let failure as DeviceCalendarError {
+  if failure == .denied { await Permissions.openSettings() }
+}
+
+```
+
+`events` asks for the calendar permission when the person can still be asked (`Permissions.request(.calendar)`) and throws
+`.denied` when it is not granted (now or for good: `Permissions.status(.calendar)` tells the two apart), and `.unavailable` where
+the platform has no calendars an app may read. It gives the events of every calendar on the device that overlap `from`…`to`, a
+repeating event once for each time it happens there, in the order they start, at most `limit` (1 to 500). The range is read as
+given: a caller that wants a day or a week passes it.
+
+- **Android**: `CalendarContract.Instances` through the app's `ContentResolver` (`READ_CALENDAR`). The build declares
+  READ_CALENDAR in the manifest of an app that uses this module, and only then.
+- **iOS**: EventKit (`EKEventStore.events(matching:)`), behind full access to events (`requestFullAccessToEvents`); the app's
+  Info.plist carries `NSCalendarsFullAccessUsageDescription`.
+- **Web**: `.unavailable`. A page cannot read the device's calendars.
+
+### `struct CalendarEvent: Equatable`
+
+One time an event of the device's calendars happens.
+
+- `let title: String`: Its title, as written (empty when it has none).
+- `let start: Date`
+- `let end: Date`
+- `let allDay: Bool`: Whether it lasts whole days (its `start` and `end` are then midnights, in UTC on Android).
+- `let location: String`: Where it happens, as written (empty when it says nowhere).
+- `let calendar: String`: The name of the calendar it is in.
+
+### `enum DeviceCalendarError: Error, Equatable`
+
+Why `DeviceCalendar.events` gave no events.
+
+- `case denied`: The person did not allow the calendars (or did for good: `Permissions.status(.calendar)` is `.blocked`).
+- `case unavailable`: The platform has no calendars an app may read (the web).
+
+### `enum DeviceCalendar`
+
+The device's calendars.
+
+- `static func events(from: Date, to: Date, limit: Int = 100) async throws -> [CalendarEvent]`: The events overlapping `from`…`to`, in the order they start, at most `limit` (1 to 500). Asks for the calendar permission first when the person can still be asked. An empty range (`to` not after `from`) has none.
 
 ## ImageManipulator
 
