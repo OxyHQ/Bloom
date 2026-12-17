@@ -7281,8 +7281,11 @@ impl<'a> Emitter<'a> {
         let mut glass_source: Option<(String, String)> = None;
         // `shell.overlay(notice, .top)`: views drawn over the value at an alignment, sized by it and taking no room (`BloomOverlay`).
         let mut overlays: Vec<&Call> = Vec::new();
+        // `drawn.id(item.messageId)`: the value's identity, Compose's `key(v) { … }` around all it draws, as a node's.
+        let mut identity: Option<String> = None;
         for (name, call) in mods.iter().rev() {
             match *name {
+                "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
                 "bottomToolbar" if self.island.is_none() => screen_mods.push((name, call)),
                 "toastHost" => toast_host = self.island.is_none(),
                 "overlay"
@@ -7391,7 +7394,14 @@ impl<'a> Emitter<'a> {
         });
         let drawn = in_gallery_scopes(&gallery_scopes, drawn, indent);
         let drawn = self.in_related_sheets(related, drawn, indent);
-        Some(popover_decls + &drawn + &presentations)
+        let drawn = popover_decls + &drawn + &presentations;
+        Some(match identity {
+            Some(k) => {
+                let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+                format!("{p}key({k}) {{\n{inner}{p}}}\n")
+            }
+            None => drawn,
+        })
     }
 
     fn view_stmt(&mut self, e: &Expr, indent: usize, modifier: Option<&str>) -> String {

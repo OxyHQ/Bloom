@@ -1,0 +1,25 @@
+// `.id(…)` on a view held as a value (Inbox's daily brief: a row the list draws, given back by a closure and unwrapped by `if let`;
+// a `View` prop): the value's identity, Compose's `key(v) { … }` around it, as a node's `.id`. It was reported as uncovered and
+// dropped, and apps wrapped the value in a stack to give it one.
+public struct BriefItem {
+  public let messageId: String
+}
+
+public struct BriefCard: View {
+  public let listRow: (BriefItem) -> View?
+  public let items: [BriefItem]
+  public let lead: View
+  public var body: some View {
+    VStack {
+      lead.id("lead")
+      for item in items {
+        if let drawn = listRow(item) {
+          drawn.id(item.messageId)
+        } else {
+          Text(item.messageId).id(item.messageId)
+        }
+      }
+      lead.padding(.all, .sm).id(items.count)
+    }
+  }
+}
