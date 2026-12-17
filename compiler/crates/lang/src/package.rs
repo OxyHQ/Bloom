@@ -2123,9 +2123,10 @@ impl Eval<'_> {
                     .toolchain(SPEC),
             );
         }
-        for (label, extensions) in
-            [("fonts", &["ttf", "otf"][..]), ("resources", &["png", "jpg", "jpeg", "webp"][..])]
-        {
+        for (label, extensions) in [
+            ("fonts", &["ttf", "otf"][..]),
+            ("resources", &["png", "jpg", "jpeg", "webp", "mp3", "m4a", "aac", "wav", "ogg"][..]),
+        ] {
             if let Some(v) = self.take(&mut args, label)
                 && let Some((items, _)) = self.array(v, &format!("`{label}:`"))
             {

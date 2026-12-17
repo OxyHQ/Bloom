@@ -114,6 +114,8 @@ export {
 } from './map';
 // BottomAccessory.bloom: a view the app's bottom toolbar keeps above its island on every screen (`stdlib/Bloom/bottom-accessory.ts`).
 export { bottomAccessoryHide, bottomAccessoryShow } from './bottom-accessory';
+// Sound.bloom: a short sound or a ringtone by an `<audio>` element (`stdlib/Bloom/sound-player.ts`).
+export { soundPlay, soundStop } from './sound-player';
 // AudioStream.bloom's microphone and speaker as live PCM16 streams (`stdlib/Bloom/audio-stream.ts` hands its externs here).
 export {
   AUDIO_STREAM_WORKLET,

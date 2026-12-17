@@ -859,6 +859,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/BottomAccessoryExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/BottomAccessoryExterns.kt"),
     ),
+    // Sound.bloom: a short sound or a ringtone by `MediaPlayer`, from the app's assets (`resources/`) or an address.
+    (
+        "Sound",
+        "so/oxy/bloom/std/SoundPlayerExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/SoundPlayerExterns.kt"),
+    ),
     // AudioStream.bloom: the microphone (`AudioRecord`, voice communication) and the speaker (`AudioTrack`) as live PCM16 streams, their
     // buffers in a file of their own with no Android (`PcmStream.kt`, which a JVM test reads). Its permission is `Permissions`'.
     (

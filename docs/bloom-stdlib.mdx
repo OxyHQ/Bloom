@@ -3623,6 +3623,58 @@ The view the app's bottom toolbar keeps above its island, on every screen.
 - `static func show(_ id: String, _ content: () -> View)`: Shows the view `content` builds above the bottom toolbar's island under `id`, in front of any shown before it (shown again under the same `id`, its view is replaced in its place).
 - `static func hide(_ id: String)`: Takes the view shown under `id` away; the one shown before it, or the bar's own `.accessory`, comes back. Nothing shown under `id` changes nothing.
 
+## Sound
+
+Bloom (media): `SoundPlayer`, a short sound (a chime as a call connects, a tool's tick) or one that loops (a ringtone, the tone a
+caller hears while it rings), from a sound the app packs or an address.
+
+```swift
+let connected = SoundPlayer("voice-connect")                          // assets/sounds/voice-connect.mp3, packed by name
+connected.play()
+let ringing = SoundPlayer("ringback", use: .callTone, loops: true)
+ringing.play()                                                          // until the call is answered
+ringing.stop()
+
+```
+
+A sound the app packs is a file of its `assets/` (`.mp3`, `.m4a`, `.aac`, `.wav`; `.ogg` on the web and Android), or one `App(resources:)`
+names, found by its name without the extension, as `Image("name")` finds a picture; any other source is an address (`https://…`, a
+path of the page). `play()` starts it from its beginning (again, if it was playing); `stop()` ends it; `isPlaying` says whether it
+plays, and turns false by itself when a sound that does not loop has played to its end (`onEnded` hears it).
+
+The app's audio session (ADR 0017): a sound is not media, so the media's mute (`AudioSession.isMuted`) does not silence it; an app with
+a setting for its sounds checks it before `play()`. What a sound is for (`use`) says how it shares the device's sound:
+
+- **`.effect`** (the default): a short sound of the interface. It plays beside whatever plays, the call's `AudioStream` included, and
+  holds nothing: the person's music and a call go on under it. Android plays it as the system's sonification, at its volume; iOS in the
+  ambient category, silent under the ring switch, unless a call holds the session, whose route it then takes.
+- **`.callTone`**: a call's own signal (the ringback while it rings, its connect and hang-up tones): it comes out where the call's
+  voice does (the earpiece, the loudspeaker, a headset), at the call's volume, and holds nothing of its own, since the call holds the
+  sound. Android plays it on the voice-communication signalling path; iOS within the call's session.
+- **`.ringtone`**: a call coming in, at the ring's volume: it holds the sound while it rings (a video playing with its sound yields,
+  the person's music pauses, and both come back when it stops). Android takes the audio focus for a while; iOS the playback category.
+
+- **Web.** An `<audio>` element the page never shows. A browser that will not start a sound before the person touched the page (its
+  autoplay policy) refuses it: it ends at once.
+- **Android.** `MediaPlayer` from the app's assets or the address, with the use's audio attributes.
+- **iOS.** `AVAudioPlayer` from the bundle or a downloaded file.
+
+### `typealias SoundHandle`
+
+The runtime's sound as it plays.
+
+### `enum SoundUse: String`
+
+What a sound is for: how it shares the device's sound.
+
+- `case effect`: A short sound of the interface, beside whatever plays.
+- `case callTone`: A call's own signal (a ringback, a connect or hang-up tone), where the call's voice comes out.
+- `case ringtone`: A call coming in, at the ring's volume, holding the sound while it rings.
+
+### `final class SoundPlayer`
+
+A sound the app packs or an address, played from its beginning, once or again and again.
+
 ## AudioStream
 
 Bloom (media): `AudioStream`, the microphone and the speaker as live streams of PCM16 frames, for a voice call over the app's own
