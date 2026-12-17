@@ -11486,8 +11486,8 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
-                // `AmbientField({ entrance: true, paused: false, intensity: 0.8, layout: "sheet", state: "idle" })`: the
-                // field's options as the runtime's parameters, its two kinds written as words.
+                // `AmbientField({ entrance: true, paused: false, intensity: 0.8, layout: "sheet", state: "idle", input: level,
+                // output: level })`: the field's options as the runtime's parameters, its two kinds written as words.
                 ("AmbientField", None) if positional == 0 => {
                     positional += 1;
                     let ExprKind::Record(fields) = &a.value.kind else {
@@ -11497,7 +11497,10 @@ impl<'a> Emitter<'a> {
                     for field in fields {
                         match field {
                             RecordEntry::Field { key, value }
-                                if matches!(key.name.as_str(), "entrance" | "paused" | "intensity") =>
+                                if matches!(
+                                    key.name.as_str(),
+                                    "entrance" | "paused" | "intensity" | "input" | "output"
+                                ) =>
                             {
                                 args.push(format!("{} = {}", key.name, self.expr(value)));
                             }

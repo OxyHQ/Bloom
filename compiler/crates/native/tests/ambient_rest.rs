@@ -28,7 +28,10 @@ fn the_field_rests_once_its_wake_ends() {
     assert!(kotlin.contains("if (!endless && passed >= AwakeMillis) break"));
     assert!(kotlin.contains("LocalRouteInFront.current"));
     assert!(!kotlin.contains("LaunchedEffect(Unit) {\n      val begun"));
-    // The DOM: the drift is paused unless the field is awake.
+    // The DOM: the drift is paused unless the field is awake, or a voice is heard (`data-live`, as Android's `endless`).
     assert!(css.contains("animation-play-state: running, paused;"));
-    assert!(css.contains(".bl-ambient[data-awake] .bl-ambient-blob {"));
+    assert!(
+        css.contains(".bl-ambient[data-awake] .bl-ambient-blob,\n.bl-ambient[data-live] .bl-ambient-blob {")
+    );
+    assert!(kotlin.contains("val endless = state != AmbientState.idle || live"));
 }

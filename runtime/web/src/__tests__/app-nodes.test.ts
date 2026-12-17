@@ -30,7 +30,7 @@ import {
 } from '../index';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { deckWheelTarget } from '../app-nodes';
+import { ambientLevel, deckWheelTarget } from '../app-nodes';
 
 const host = () => {
   const e = document.createElement('div');
@@ -238,13 +238,44 @@ describe('AmbientField at rest', () => {
     }
   });
 
+  it('answers the voice: the louder level swells, pulses and brightens the blobs, and keeps it drifting while there is one', async () => {
+    const h = host();
+    const [levels, setLevels] = $signal({ intensity: 1, input: 0, output: 0 });
+    mount((() => ZStack(AmbientField(levels))) as never, h);
+    const field = h.querySelector('.bl-ambient') as HTMLElement;
+    expect(field.style.getPropertyValue('--bl-ambient-level')).toBe('0');
+    expect(field.hasAttribute('data-live')).toBe(false);
+    // Each blob paints its colour in its swell.
+    expect(field.querySelectorAll('.bl-ambient-blob > .bl-ambient-swell')).toHaveLength(3);
+    setLevels({ intensity: 1, input: 0.2, output: 0.7 });
+    await Promise.resolve();
+    expect(field.style.getPropertyValue('--bl-ambient-level')).toBe('0.7');
+    expect(field.hasAttribute('data-live')).toBe(true);
+    setLevels({ intensity: 1, input: 0, output: 0 });
+    await Promise.resolve();
+    expect(field.hasAttribute('data-live')).toBe(false);
+    expect(ambientLevel(0.4, undefined)).toBe(0.4);
+    expect(ambientLevel(3, 0)).toBe(1);
+    expect(ambientLevel(-1, null)).toBe(0);
+    // The level is eased by the field (a registered number with a transition), and the pulse beats only while there is a voice.
+    const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+    expect(css).toContain('@property --bl-ambient-level { syntax: "<number>";');
+    expect(css).toContain('transition: --bl-ambient-level 0.12s linear;');
+    expect(css).toContain(
+      '.bl-ambient[data-live] { animation: bl-ambient-pulse 0.9s ease-in-out infinite alternate; }',
+    );
+    expect(css).toContain(
+      'scale: calc( 1 + var(--bl-ambient-level) * (0.3 * var(--bl-ambient-reach) + 0.3 * (var(--bl-ambient-pulse) - 0.5)) );',
+    );
+  });
+
   it('drifts only while awake: no rule of the field animates forever unpaused', () => {
     const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
     const blob = /\.bl-ambient-blob \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(blob).toContain('infinite');
     expect(blob).toContain('animation-play-state: running, paused');
     expect(css).toContain(
-      '.bl-ambient[data-awake] .bl-ambient-blob { animation-play-state: running; }',
+      '.bl-ambient[data-awake] .bl-ambient-blob, .bl-ambient[data-live] .bl-ambient-blob { animation-play-state: running; }',
     );
   });
 });

@@ -6803,6 +6803,18 @@ html.bl-root-chat > body {
 /* AmbientField (`AmbientField.kt`): a violet, an olive and an orange blob entering from below and drifting over a warm glow at the foot of the frame.
    The drift moves only while the field is awake (`data-awake`: it came into view, or the person touched or focused the screen it is on, in the
    last few seconds; `AmbientField` in `app-nodes.ts`), then keeps its place: a still screen draws no frame. */
+/* The voice level (`input`, `output`: the louder, 0 to 1) and the beat it pulses on: numbers the field eases itself, so a meter's readings are
+   no jumps and the pulse runs only while there is a voice (`data-live`). At silence both terms are zero and the blobs do not move. */
+@property --bl-ambient-level {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --bl-ambient-pulse {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0.5;
+}
 .bl-ambient {
   position: absolute;
   inset: 0;
@@ -6811,6 +6823,18 @@ html.bl-root-chat > body {
   z-index: 0;
   --bl-ambient-opacity: 1;
   opacity: var(--bl-ambient-opacity);
+  transition: --bl-ambient-level 0.12s linear;
+}
+.bl-ambient[data-live] {
+  animation: bl-ambient-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes bl-ambient-pulse {
+  from {
+    --bl-ambient-pulse: 0;
+  }
+  to {
+    --bl-ambient-pulse: 1;
+  }
 }
 .bl-z > .bl-ambient {
   position: relative;
@@ -6831,20 +6855,35 @@ html.bl-root-chat > body {
   width: 51vmax;
   height: 51vmax;
   mix-blend-mode: var(--bl-ambient-blend);
-  opacity: var(--bl-ambient-opacity);
+  /* A voice brightens it on top of its resting opacity (at most half again). */
+  opacity: min(1, calc(var(--bl-ambient-opacity) * (1 + var(--bl-ambient-level) * 0.5)));
+  --bl-ambient-reach: 1;
   animation:
     bl-ambient-rise 2.4s cubic-bezier(0.22, 0.7, 0.24, 1) both,
     bl-ambient-drift 9s ease-in-out infinite;
   animation-play-state: running, paused;
   will-change: transform;
 }
-.bl-ambient[data-awake] .bl-ambient-blob {
+.bl-ambient[data-awake] .bl-ambient-blob,
+.bl-ambient[data-live] .bl-ambient-blob {
   animation-play-state: running;
+}
+/* The blob's colour, swollen by the voice by its reach and beating on the pulse: none at silence. */
+.bl-ambient-swell {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--bl-ambient-fill);
+  scale: calc(
+    1 +
+    var(--bl-ambient-level) *
+    (0.3 * var(--bl-ambient-reach) + 0.3 * (var(--bl-ambient-pulse) - 0.5))
+  );
 }
 .bl-ambient-blob:nth-child(1) {
   left: -22vmax;
   top: 50%;
-  background: radial-gradient(circle, #8b5ae0 0, transparent 68%);
+  --bl-ambient-fill: radial-gradient(circle, #8b5ae0 0, transparent 68%);
   animation-delay: 0.85s, 0s;
   animation-duration: 2.4s, 8s;
 }
@@ -6853,7 +6892,8 @@ html.bl-root-chat > body {
   top: 48%;
   width: 47vmax;
   height: 47vmax;
-  background: radial-gradient(circle, #b8c24a 0, transparent 68%);
+  --bl-ambient-fill: radial-gradient(circle, #b8c24a 0, transparent 68%);
+  --bl-ambient-reach: 1.2;
   animation-delay: 1.03s, 0s;
   animation-duration: 2.4s, 11s;
 }
@@ -6862,7 +6902,8 @@ html.bl-root-chat > body {
   top: 57%;
   width: 49vmax;
   height: 49vmax;
-  background: radial-gradient(circle, #f26a21 0, transparent 68%);
+  --bl-ambient-fill: radial-gradient(circle, #f26a21 0, transparent 68%);
+  --bl-ambient-reach: 0.9;
   animation-delay: 1.19s, 0s;
   animation-duration: 2.4s, 9.5s;
 }
@@ -6873,7 +6914,7 @@ html.bl-root-chat > body {
   }
   to {
     transform: none;
-    opacity: var(--bl-ambient-opacity);
+    opacity: min(1, calc(var(--bl-ambient-opacity) * (1 + var(--bl-ambient-level) * 0.5)));
   }
 }
 @keyframes bl-ambient-drift {

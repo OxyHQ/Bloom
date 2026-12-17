@@ -1593,15 +1593,20 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-context-anchor{display:block;width:0;height:0}
 .bl-context-menu :is(.bl-chat-turn,.bl-text){-webkit-touch-callout:none}
 .bl-context-disabled>.bl-context-trigger{display:none}
-.bl-ambient{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;--bl-ambient-opacity: 1;opacity:var(--bl-ambient-opacity)}
+@property --bl-ambient-level{syntax: "<number>"; inherits: true; initial-value: 0;}
+@property --bl-ambient-pulse{syntax: "<number>"; inherits: true; initial-value: 0.5;}
+.bl-ambient{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;--bl-ambient-opacity: 1;opacity:var(--bl-ambient-opacity);transition:--bl-ambient-level 0.12s linear}
+.bl-ambient[data-live]{animation:bl-ambient-pulse 0.9s ease-in-out infinite alternate}
+@keyframes bl-ambient-pulse{from{--bl-ambient-pulse: 0}to{--bl-ambient-pulse: 1}}
 .bl-z>.bl-ambient{position:relative;inset:auto;align-self:stretch;justify-self:stretch}
 .bl-ambient::before{content:"";position:absolute;inset:auto -20% -25% -20%;height:60%;background:radial-gradient(ellipse at 50% 100%,rgb(199 163 119 / 12%),transparent 70%)}
-.bl-ambient-blob{position:absolute;border-radius:50%;width:51vmax;height:51vmax;mix-blend-mode:var(--bl-ambient-blend);opacity:var(--bl-ambient-opacity);animation:bl-ambient-rise 2.4s cubic-bezier(0.22,0.7,0.24,1) both,bl-ambient-drift 9s ease-in-out infinite;animation-play-state:running,paused;will-change:transform}
-.bl-ambient[data-awake] .bl-ambient-blob{animation-play-state:running}
-.bl-ambient-blob:nth-child(1){left:-22vmax;top:50%;background:radial-gradient(circle,#8b5ae0 0,transparent 68%);animation-delay:0.85s,0s;animation-duration:2.4s,8s}
-.bl-ambient-blob:nth-child(2){right:-20vmax;top:48%;width:47vmax;height:47vmax;background:radial-gradient(circle,#b8c24a 0,transparent 68%);animation-delay:1.03s,0s;animation-duration:2.4s,11s}
-.bl-ambient-blob:nth-child(3){left:20%;top:57%;width:49vmax;height:49vmax;background:radial-gradient(circle,#f26a21 0,transparent 68%);animation-delay:1.19s,0s;animation-duration:2.4s,9.5s}
-@keyframes bl-ambient-rise{from{transform:translateY(40vh) scale(0.9);opacity:0}to{transform:none;opacity:var(--bl-ambient-opacity)}}
+.bl-ambient-blob{position:absolute;border-radius:50%;width:51vmax;height:51vmax;mix-blend-mode:var(--bl-ambient-blend);opacity:min(1,calc(var(--bl-ambient-opacity) * (1 + var(--bl-ambient-level) * 0.5)));--bl-ambient-reach: 1;animation:bl-ambient-rise 2.4s cubic-bezier(0.22,0.7,0.24,1) both,bl-ambient-drift 9s ease-in-out infinite;animation-play-state:running,paused;will-change:transform}
+.bl-ambient[data-awake] .bl-ambient-blob,.bl-ambient[data-live] .bl-ambient-blob{animation-play-state:running}
+.bl-ambient-swell{position:absolute;inset:0;border-radius:50%;background:var(--bl-ambient-fill);scale:calc(1 + var(--bl-ambient-level) * (0.3 * var(--bl-ambient-reach) + 0.3 * (var(--bl-ambient-pulse) - 0.5)))}
+.bl-ambient-blob:nth-child(1){left:-22vmax;top:50%;--bl-ambient-fill: radial-gradient(circle, #8b5ae0 0, transparent 68%);animation-delay:0.85s,0s;animation-duration:2.4s,8s}
+.bl-ambient-blob:nth-child(2){right:-20vmax;top:48%;width:47vmax;height:47vmax;--bl-ambient-fill: radial-gradient(circle, #b8c24a 0, transparent 68%);--bl-ambient-reach: 1.2;animation-delay:1.03s,0s;animation-duration:2.4s,11s}
+.bl-ambient-blob:nth-child(3){left:20%;top:57%;width:49vmax;height:49vmax;--bl-ambient-fill: radial-gradient(circle, #f26a21 0, transparent 68%);--bl-ambient-reach: 0.9;animation-delay:1.19s,0s;animation-duration:2.4s,9.5s}
+@keyframes bl-ambient-rise{from{transform:translateY(40vh) scale(0.9);opacity:0}to{transform:none;opacity:min(1,calc(var(--bl-ambient-opacity) * (1 + var(--bl-ambient-level) * 0.5)))}}
 @keyframes bl-ambient-drift{0%,100%{translate:0 0;scale:1}33%{translate:4vw 2vh;scale:1.08}66%{translate:-3vw -3vh;scale:0.96}}
 .bl-ambient[data-paused] .bl-ambient-blob{animation-play-state:paused}
 :root,:root[data-theme=light],[data-bloom-scheme=light]{--bl-ambient-blend: multiply;--bl-ambient-opacity: 0.55}

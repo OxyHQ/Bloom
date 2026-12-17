@@ -623,21 +623,46 @@ export function ContextMenu(view: Child, ...rows: Child[]): BloomElement {
 /** How long the field drifts once it wakes: the blobs' rise (the last starts at 1.19 s and takes 2.4 s) and a little drift after it. */
 const AMBIENT_AWAKE_MS = 4400;
 
+/** Below this voice level the field is at silence: no swell, no pulse, and its drift is the wake's. */
+const AMBIENT_LIVE = 0.01;
+
+/** The voice level the field answers: the louder of what is heard and what is said, 0 to 1. */
+export function ambientLevel(input?: number | null, output?: number | null): number {
+  const level = Math.max(Number(input) || 0, Number(output) || 0);
+  return Math.min(1, Math.max(0, level));
+}
+
 /**
  * `AmbientField({ intensity: 1 })`: the colour field behind the welcome and the chat; it fills its parent and takes no touch. Its blobs rise
  * once, and drift only while it is awake (`data-awake`): for a while after it comes into view and after the person touches, presses or
  * focuses the screen it is on (its parent), as Alia's light does (`wakeOnInteraction`); out of view or at rest it keeps its place and asks
  * for no frame.
+ *
+ * `input` and `output` are the voice heard now, 0 to 1 (`AudioStream.inputLevel`, `outputLevel`): the louder of the two swells each blob
+ * by its reach, beats it on a 900 ms pulse and brightens it (Gemies' `AmbientField.tsx`, `useAmbientWave`), and keeps it drifting while
+ * there is any (`data-live`). The level is a CSS property the field eases itself (`--bl-ambient-level`), so a meter's 25 readings a
+ * second are no jumps; at silence the swell is none and nothing moves.
  */
 export function AmbientField(
-  options?: Value<{ intensity?: number; paused?: boolean } | null | undefined>,
+  options?: Value<
+    | { intensity?: number; paused?: boolean; input?: number | null; output?: number | null }
+    | null
+    | undefined
+  >,
 ): BloomElement {
   const e: BloomElement = el('div', 'bl-ambient');
   e.setAttribute('aria-hidden', 'true');
-  for (let i = 0; i < 3; i++) e.appendChild(el('span', 'bl-ambient-blob'));
+  for (let i = 0; i < 3; i++) {
+    const blob = el('span', 'bl-ambient-blob');
+    blob.appendChild(el('span', 'bl-ambient-swell'));
+    e.appendChild(blob);
+  }
   bind(options, (given) => {
     e.style.setProperty('--bl-ambient-opacity', String(given?.intensity ?? 1));
     e.toggleAttribute('data-paused', !!given?.paused);
+    const level = ambientLevel(given?.input, given?.output);
+    e.style.setProperty('--bl-ambient-level', String(level));
+    e.toggleAttribute('data-live', level > AMBIENT_LIVE);
   });
   let visible = true;
   let awake = false;
