@@ -117,4 +117,17 @@ private final class TestClock: @unchecked Sendable {
     #expect(played.indices.map { abs(Int(played[$0]) - Int(expected[$0])) }.max()! < 330)
     #expect((Pcm16.level(played) * 100).rounded() == (Pcm16.level(expected) * 100).rounded())
   }
+
+  /// #2231's surface: a stream says why it ended, once, and its sound can be silenced (the level then 0).
+  @Test func aStreamSaysWhyItEndedOnceAndItsSoundMutes() {
+    final class Heard: @unchecked Sendable { var reasons: [AudioStreamStopReason] = [] }
+    let heard = Heard()
+    let stream = AudioStream(onFrame: { _ in }, onStopped: { heard.reasons.append($0) })
+    #expect(stream.stopReason == nil && !stream.isOutputMuted)
+    stream.setOutputMuted(true)
+    #expect(stream.isOutputMuted && stream.outputLevel == 0)
+    stream.stop()
+    stream.stop()
+    #expect(stream.state == .stopped && stream.stopReason == .requested && heard.reasons == [.requested])
+  }
 }

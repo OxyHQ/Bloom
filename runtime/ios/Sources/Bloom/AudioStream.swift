@@ -52,6 +52,18 @@ public enum AudioStreamStart: Equatable, Hashable, Sendable {
   case unavailable
 }
 
+/// Why a stream ended: the program's own stop, or one nobody asked for.
+public enum AudioStreamStopReason: String, Sendable, Hashable {
+  /// The program stopped it (`stop()`), or the task it was started in left.
+  case requested
+  /// The microphone or the speaker went away: unplugged, its permission revoked, the audio system reset.
+  case routeLost
+  /// Another call took the audio for good (a phone call answered over it). A sound that takes it for a while only interrupts it.
+  case interrupted
+  /// The audio system failed while it ran.
+  case failed
+}
+
 /// Where the speaker's sound comes out when no headset or Bluetooth device is connected.
 public enum AudioStreamRoute: String, Sendable, Hashable {
   /// The loudspeaker, a speakerphone call's.
@@ -113,9 +125,14 @@ public final class AudioStream: @unchecked Sendable {
   public private(set) var activeRoute: AudioStreamOutput? = nil
   /// Whether the microphone's frames are held back (`setInputMuted`).
   public private(set) var isInputMuted: Bool = false
+  /// Whether the call's sound is silenced (`setOutputMuted`).
+  public private(set) var isOutputMuted: Bool = false
+  /// Why the stream ended, once it has; none before.
+  public private(set) var stopReason: AudioStreamStopReason? = nil
   @ObservationIgnored private let onFrame: ([Int]) -> Void
   @ObservationIgnored private let onPlaybackStarted: (String) -> Void
   @ObservationIgnored private let onPlaybackIdle: () -> Void
+  @ObservationIgnored private let onStopped: (AudioStreamStopReason) -> Void
   #if canImport(AVFAudio) && os(iOS)
   @ObservationIgnored private var engine: AudioStreamEngine?
   #endif
@@ -128,7 +145,8 @@ public final class AudioStream: @unchecked Sendable {
     route: AudioStreamRoute = .speaker,
     onFrame: @escaping ([Int]) -> Void,
     onPlaybackStarted: @escaping (String) -> Void = { _ in },
-    onPlaybackIdle: @escaping () -> Void = {}
+    onPlaybackIdle: @escaping () -> Void = {},
+    onStopped: @escaping (AudioStreamStopReason) -> Void = { _ in }
   ) {
     self.sampleRate = sampleRate
     self.frameMs = frameMs
@@ -137,6 +155,7 @@ public final class AudioStream: @unchecked Sendable {
     self.onFrame = onFrame
     self.onPlaybackStarted = onPlaybackStarted
     self.onPlaybackIdle = onPlaybackIdle
+    self.onStopped = onStopped
   }
 
   /// Asks for the microphone's permission when it can be asked, then opens the microphone and the speaker. A stream starts once;
@@ -163,11 +182,13 @@ public final class AudioStream: @unchecked Sendable {
     let made = AudioStreamEngine(
       sampleRate: sampleRate, frameMs: frameMs, prebufferMs: prebufferMs, route: route, onFrame: onFrame,
       onState: { [weak self] state in self?.changed(state) },
+      onStopped: { [weak self] reason in self?.stoppedFor(reason) },
       onLevels: { [weak self] input, output in self?.measured(input, output) },
       onPlayback: { [weak self] event, item in self?.played(event, item) },
       onRoute: { [weak self] output in self?.routed(output) })
     engine = made
     made.inputMuted = isInputMuted
+    made.outputMuted = isOutputMuted
     do {
       try made.start()
     } catch {
@@ -217,6 +238,16 @@ public final class AudioStream: @unchecked Sendable {
     #endif
   }
 
+  /// Silences the call's sound (`true`) or gives it back; what is queued goes on playing silently, so it is instant and a barge-in
+  /// still says how much was heard. `outputLevel` is 0 while it is muted.
+  public func setOutputMuted(_ muted: Bool) {
+    isOutputMuted = muted
+    if muted { outputLevel = 0 }
+    #if canImport(AVFAudio) && os(iOS)
+    engine?.outputMuted = muted
+    #endif
+  }
+
   /// The speaker or the earpiece when no headset or Bluetooth device is connected, now or once it starts; `activeRoute` follows.
   public func setRoute(_ route: AudioStreamRoute) {
     self.route = route
@@ -234,6 +265,7 @@ public final class AudioStream: @unchecked Sendable {
     }
     #endif
     if state != .stopped {
+      stoppedFor(.requested)
       state = .stopped
       inputLevel = 0
       outputLevel = 0
@@ -251,13 +283,21 @@ public final class AudioStream: @unchecked Sendable {
     }
   }
 
+  /// The runtime says why the stream ends, just before it says `.stopped`: once.
+  func stoppedFor(_ reason: AudioStreamStopReason) {
+    if stopReason != nil { return }
+    stopReason = reason
+    onStopped(reason)
+  }
+
   func routed(_ output: AudioStreamOutput) {
     if output != activeRoute { activeRoute = output }
   }
 
   func measured(_ input: Double, _ output: Double) {
     if input != inputLevel { inputLevel = input }
-    if output != outputLevel { outputLevel = output }
+    let heard = isOutputMuted ? 0 : output
+    if heard != outputLevel { outputLevel = heard }
   }
 
   func played(_ event: String, _ item: String) {
@@ -304,6 +344,8 @@ final class AudioStreamEngine: @unchecked Sendable {
   /// What the audio threads read: whether frames go out, the input's mute, the speaker's level.
   private struct Flags {
     var live = false
+    /// The call's sound silenced: the queue plays on, its samples written as silence.
+    var outputMuted = false
     /// Running or interrupted: what `play` queues is kept.
     var accepting = false
     var inputMuted = false
@@ -316,6 +358,7 @@ final class AudioStreamEngine: @unchecked Sendable {
   private var route: AudioStreamRoute
   private let onFrame: ([Int]) -> Void
   private let onState: (AudioStreamState) -> Void
+  private let onStopped: (AudioStreamStopReason) -> Void
   private let onLevels: (Double, Double) -> Void
   private let onPlayback: (String, String) -> Void
   private let onRoute: (AudioStreamOutput) -> Void
@@ -337,7 +380,7 @@ final class AudioStreamEngine: @unchecked Sendable {
 
   init(
     sampleRate: Int, frameMs: Int, prebufferMs: Int, route: AudioStreamRoute, onFrame: @escaping ([Int]) -> Void,
-    onState: @escaping (AudioStreamState) -> Void, onLevels: @escaping (Double, Double) -> Void,
+    onState: @escaping (AudioStreamState) -> Void, onStopped: @escaping (AudioStreamStopReason) -> Void, onLevels: @escaping (Double, Double) -> Void,
     onPlayback: @escaping (String, String) -> Void, onRoute: @escaping (AudioStreamOutput) -> Void
   ) {
     let rate = min(48000, max(8000, sampleRate))
@@ -349,6 +392,7 @@ final class AudioStreamEngine: @unchecked Sendable {
     self.route = route
     self.onFrame = onFrame
     self.onState = onState
+    self.onStopped = onStopped
     self.onLevels = onLevels
     self.onPlayback = onPlayback
     self.onRoute = onRoute
@@ -357,6 +401,11 @@ final class AudioStreamEngine: @unchecked Sendable {
   var inputMuted: Bool {
     get { flags.withLock { $0.inputMuted } }
     set { flags.withLock { $0.inputMuted = newValue } }
+  }
+
+  var outputMuted: Bool {
+    get { flags.withLock { $0.outputMuted } }
+    set { flags.withLock { $0.outputMuted = newValue } }
   }
 
   private func tell(_ next: AudioStreamState) {
@@ -417,9 +466,10 @@ final class AudioStreamEngine: @unchecked Sendable {
       let n = Int(frameCount)
       if scratch.samples.count < n { scratch.samples = [Int16](repeating: 0, count: n) }
       let events = queue.read(&scratch.samples, count: n)
+      let muted = flags.withLock { $0.outputMuted }
       for buffer in UnsafeMutableAudioBufferListPointer(list) {
         guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
-        for i in 0..<n { data[i] = Float(scratch.samples[i]) / 32768 }
+        for i in 0..<n { data[i] = muted ? 0 : Float(scratch.samples[i]) / 32768 }
       }
       let level = queue.playing == nil || events.contains(.idle) ? 0 : Pcm16.level(scratch.samples, count: n)
       flags.withLock { $0.outputLevel = level }
@@ -467,17 +517,27 @@ final class AudioStreamEngine: @unchecked Sendable {
       center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
         let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
         let began = raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) == .began
-        self?.interruption(began: began)
+        let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+        self?.interruption(began: began, resumes: options.contains(.shouldResume))
       })
     observers.append(
-      center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] _ in
+      center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
+        let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        let gone = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:)) == .oldDeviceUnavailable
+        // The device went away and nothing is left to hear or play through: the stream is over.
+        if gone, AVAudioSession.sharedInstance().currentRoute.inputs.isEmpty
+          || AVAudioSession.sharedInstance().currentRoute.outputs.isEmpty
+        {
+          self?.stop(.routeLost)
+          return
+        }
         self?.applyRoute()
       })
     observers.append(
       center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) {
         [weak self] _ in
         // The microphone went away with the media services: the stream is over.
-        self?.stop()
+        self?.stop(.routeLost)
       })
     observers.append(
       center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
@@ -485,14 +545,16 @@ final class AudioStreamEngine: @unchecked Sendable {
       })
   }
 
-  /// Another sound took the session (a phone call, another app's call): interrupted until it ends, then running again (main thread).
-  private func interruption(began: Bool) {
+  /// Another sound took the session (a phone call, another app's call): interrupted until it ends, then running again; one that ends
+  /// without letting the stream resume (a call answered over it) took the audio for good, and the stream is over (main thread).
+  private func interruption(began: Bool, resumes: Bool) {
     guard state == .running || state == .interrupted else { return }
     if began {
       interrupted = true
       settle()
       return
     }
+    guard resumes else { return stop(.interrupted) }
     try? AVAudioSession.sharedInstance().setActive(true)
     interrupted = false
     restart()
@@ -506,7 +568,7 @@ final class AudioStreamEngine: @unchecked Sendable {
       engine.prepare()
       try engine.start()
     } catch {
-      stop()
+      stop(.failed)
     }
   }
 
@@ -547,8 +609,9 @@ final class AudioStreamEngine: @unchecked Sendable {
     return heard
   }
 
-  /// Gives everything back; `stopped`, told once and last. Safe to call more than once (main thread).
-  func stop() {
+  /// Gives everything back; `stopped`, told once and last, after why (`reason`, `.requested` for the program's own). Safe to call more
+  /// than once (main thread).
+  func stop(_ reason: AudioStreamStopReason = .requested) {
     if state == .stopped { return }
     let was = state
     state = .stopped
@@ -590,6 +653,7 @@ final class AudioStreamEngine: @unchecked Sendable {
       AudioStream.releaseSession()
     }
     if was != .idle { onLevels(0, 0) }
+    onStopped(reason)
     onState(.stopped)
   }
 }
