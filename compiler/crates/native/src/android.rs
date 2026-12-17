@@ -418,6 +418,8 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/ActivityHeatmapGrid.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/ActivityHeatmapGrid.kt"),
     ),
+    // A rating on a 5 scale: a star or five, the value and its count (`Rating.kt`).
+    ("so/oxy/bloom/ui/Rating.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Rating.kt")),
     (
         "so/oxy/bloom/ui/SortableChipRow.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/SortableChipRow.kt"),
