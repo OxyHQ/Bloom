@@ -1,0 +1,3 @@
+// Off the web a tile does not drag: touch and Android reorder with the move buttons, as the kit's did.
+
+func sortableDrag(_ tile: View, enabled: Bool, onDrag: (Double, Double, Double, Double) -> Void, onEnd: () -> Void) -> View { tile }

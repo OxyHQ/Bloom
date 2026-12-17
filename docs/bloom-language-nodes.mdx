@@ -188,7 +188,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [mediaInsetBorder](#mediainsetborder) | `MediaInsetBorder` |
 | [factStrip](#factstrip) | `FactStrip` |
 | [fact](#fact) | `Fact` |
-| [sortablePhotoGrid](#sortablephotogrid) | `SortablePhotoGrid` |
 | [choiceList](#choicelist) | `ChoiceList` |
 | [videoPlayback](#videoplayback) | `VideoPlayback` |
 | [videoViewability](#videoviewability) | `VideoViewability` |
@@ -390,7 +389,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [listingCardGrid](#listingcardgrid) | `ListingCardGrid` |
 | [wishlistCard](#wishlistcard) | `WishlistCard` |
 | [listingPreviewPane](#listingpreviewpane) | `ListingPreviewPane` |
-| [listingQualityMeter](#listingqualitymeter) | `ListingQualityMeter` |
 | [propertyTypeSelector](#propertytypeselector) | `PropertyTypeSelector` |
 | [offeringBadge](#offeringbadge) | `OfferingBadge` |
 | [priceEstimate](#priceestimate) | `PriceEstimate` |
@@ -3409,23 +3407,6 @@ Modifiers:
 
 Takes only the modifiers above (no universal modifiers).
 
-### `sortablePhotoGrid`
-
-- `SortablePhotoGrid(photos: Binding<ReadonlyArray<SortablePhoto>>)`: Bloom `SortablePhotoGrid`: the binding's photos, in order; a move writes the new order.
-
-Modifiers:
-
-- [`.onRemove()`](bloom-language-modifiers.mdx#onremove) `(value: (id: string) => void)`: A photo's remove button, and what it does (by the photo's id).
-- [`.onRetry()`](bloom-language-modifiers.mdx#onretry) `(value: (id: string) => void)`: A failed photo's retry, and what it does.
-- [`.onAdd()`](bloom-language-modifiers.mdx#onadd) `(value: () => void)`: The add tile, and what pressing it does.
-- [`.max()`](bloom-language-modifiers.mdx#max) `(value: number)`: The most photos: the add tile goes at it.
-- [`.addHint()`](bloom-language-modifiers.mdx#addhint) `(value: string)`: The line under the add tile's label.
-- [`.columns()`](bloom-language-modifiers.mdx#columns) `(value: number)`: Tiles per row.
-- [`.imageVariant()`](bloom-language-modifiers.mdx#imagevariant) `(value: string)`: The image resolver's variant each photo is drawn at (a thumbnail's).
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: Partial<SortablePhotoGridLabels>)`
-
-And every universal modifier.
-
 ### `choiceList`
 
 - `ChoiceList(label: string, choice: Binding<Value>, options: readonly ChoiceListOption<Value>[], content: (option: Readonly<ChoiceListOption<Value>>, state: Readonly<ChoiceListOptionState>) => Child)`: Bloom `ChoiceList`: `label` names the whole, the binding holds the chosen option's value, and `content` draws each option (decorative: the option is the control, named by its `label`).
@@ -5809,12 +5790,6 @@ Modifiers:
 - [`.mode()`](bloom-language-modifiers.mdx#mode) `(value: Bound<ListingPreviewPaneProps, 'mode'>)`
 
 And every universal modifier.
-
-### `listingQualityMeter`
-
-- `ListingQualityMeter(items: readonly ListingQualityItem[], options: ListingQualityMeterOptions = {})`: Bloom `ListingQualityMeter` of `items`; its score is theirs unless the options give one.
-
-Takes the universal modifiers.
 
 ### `propertyTypeSelector`
 

@@ -1,0 +1,8 @@
+// On the web a mouse or a pen drags a tile (the platform's slop starts it); where it rests, the grid moves it.
+
+func sortableDrag(_ tile: View, enabled: Bool, onDrag: (Double, Double, Double, Double) -> Void, onEnd: () -> Void) -> View {
+  if !enabled { return tile }
+  return tile
+    .drag { d in onDrag(d.x, d.y, d.startX, d.startY) }
+    .onDragEnded { d in onEnd() }
+}

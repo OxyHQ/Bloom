@@ -1,0 +1,17 @@
+import ListingEditor
+
+test("the score is the done rows' share of the weight, rounded") {
+  let rows = [
+    ListingQualityItem(key: "a", label: "A", done: true, weight: 2.0),
+    ListingQualityItem(key: "b", label: "B", done: false),
+  ]
+  #expect(listingQualityScore(rows) == 67)
+  #expect(listingQualityScore([]) == 0)
+  #expect(listingQualityScore([ListingQualityItem(key: "z", label: "Z", done: true, weight: -1.0)]) == 0)
+}
+
+test("the summary follows the score's band") {
+  #expect(listingQualitySummary(49) == "Needs work")
+  #expect(listingQualitySummary(50) == "Good")
+  #expect(listingQualitySummary(80) == "Excellent")
+}

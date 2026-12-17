@@ -1,0 +1,23 @@
+---
+title: ListingEditor
+description: The pieces of a listing's publish flow, in BloomUI - how complete the listing is.
+---
+
+# ListingEditor
+
+`import ListingEditor` (BloomUI, `ui/Sources/ListingEditor`): the kit's listing editor, ported from its code and drawn from
+Bloom's own nodes on the web, Android and iOS. The kind of home's tiles (`PropertyTypeSelector`) are HomeSearch's (`import HomeSearch`).
+
+## ListingQualityMeter
+
+How complete a listing is: a score ring, the checklist of what is left, and tips.
+
+```bloom
+ListingQualityMeter(items: rows, title: "Listing quality", summary: qualitySummary(score))
+```
+
+- `items`: `ListingQualityItem` rows (`key`, `label`, `done`, an optional `tip`, a `weight` of the score, and `onPress`, which makes an
+  open row a button that takes the person to the step that does it).
+- `score`: 0 to 100, else `listingQualityScore(items)`, the done rows' weighted share, rounded.
+- `title`, `summary` (else `listingQualitySummary(score)`: "Needs work" under 50, "Good" under 80, "Excellent"), `tips` and
+  `tipsTitle`, `label` (names the ring), `doneLabel` and `todoLabel` (each row's name carries its state).

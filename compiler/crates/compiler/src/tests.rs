@@ -1829,24 +1829,6 @@ fn fact_strips_are_checked() {
 }
 
 #[test]
-fn photo_grids_are_checked() {
-    let imports = "import { SortablePhotoGrid } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (photos, f) => SortablePhotoGrid(photos).onRemove(f).onRetry(f).onAdd(f).max(6).addHint('Up to 6').columns(4).imageVariant('thumb').disabled().labels({});\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("SortablePhotoGrid(t).onAdd()", ".onAdd() takes 1 argument(s), not 0"),
-        ("SortablePhotoGrid(t).placeholder('x')", "SortablePhotoGrid has no modifier .placeholder()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (t) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
 fn choice_lists_are_checked() {
     let imports = "import { ChoiceList, Text } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
@@ -2826,16 +2808,15 @@ fn the_listing_cards_are_checked() {
 
 #[test]
 fn the_listing_editor_and_the_offering_badge_are_checked() {
-    let imports = "import { ListingPreviewPane, ListingQualityMeter, OfferingBadge, PropertyTypeSelector, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { ListingPreviewPane, OfferingBadge, PropertyTypeSelector, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (l, i, t) => VStack(ListingPreviewPane(l), ListingQualityMeter(i).label('Quality'), PropertyTypeSelector(t).columns(3).disabled(), OfferingBadge('sale').size('sm').style('onMedia'));\n",
+        "export const x = (l, i, t) => VStack(ListingPreviewPane(l), PropertyTypeSelector(t).columns(3).disabled(), OfferingBadge('sale').size('sm').style('onMedia'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
         ("OfferingBadge('sale').size('lg')", "Unknown offeringBadgeSize token 'lg' for .size()"),
         ("OfferingBadge('sale').style('solid')", "Unknown offeringBadgeStyle token 'solid' for .style()"),
-        ("ListingQualityMeter(i).loading()", "ListingQualityMeter has no modifier .loading()"),
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (i) => {chain};\n"));

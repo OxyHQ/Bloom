@@ -1,0 +1,31 @@
+---
+title: SortableMedia
+description: An editable, reorderable grid of photos, the first one the cover.
+---
+
+# SortableMedia
+
+`import SortableMedia` (BloomUI, `ui/Sources/SortableMedia`): the kit's sortable photo grid, ported from its code.
+
+```bloom
+SortablePhotoGrid(
+  photos: shown,
+  onReorder: { next in keep(next) },
+  onRemove: { id in remove(id) },
+  onRetry: { id in retry(id) },
+  onAdd: { pick() },
+  maxPhotos: 10,
+  addHint: "3 of 10 images uploaded",
+)
+```
+
+- `photos`: `SortablePhoto`s in order (`id`, `uri`, `status`: `.uploaded`, `.uploading` or `.error`, `progress` 0 to 100, `error`,
+  `alt`). The first is the cover, with its pill.
+- `onReorder` hears the whole list in its new order after a drag or a move button; `onRemove`, `onRetry` and `onAdd` draw their
+  buttons and the add tile, which goes once `maxPhotos` are in the list; `addHint` is its second line.
+- `columns`: a fixed count; three below `sm` and four from there by default. `disabled` stops reordering, removing and adding;
+  `labels` (`SortablePhotoGridLabels`) and `label` are its words.
+
+On the web a mouse or a pen drags a tile and the others make room as it passes them; touch and Android reorder with the move buttons
+(bottom corners), which are also the keyboard's and the screen reader's way: the new place is said politely. `movingPhoto` and
+`sortableSlotAtPoint` are the grid's arithmetic, with their tests.

@@ -1,0 +1,150 @@
+// ListingQualityMeter: how complete a listing is, a score ring, a checklist of what is left, and tips (the kit's listing editor,
+// ported from its code).
+//
+//     ListingQualityMeter(items: rows, title: "Listing quality", summary: qualitySummary(score))
+//
+//   head      a 72 ring (6 thick, the input track, the accent's arc) with the score (headline, semibold, tabular) in it; the title
+//             (headline, semibold) and the summary (body, muted) beside it, 16 apart
+//   rows      4 apart; a 20 glyph (the success's filled check when done, an empty muted circle when not), the label (body, medium;
+//             muted when done) and the tip under an open row (caption, muted). A row with `onPress` is a button with a trailing
+//             chevron and the muted wash under the pointer, a 12 corner, 8 in
+//   tips      the muted wash, a 16 corner, 16 in: a lightbulb glyph and the tips under their title
+//
+// The score defaults to the done rows' share of the total weight, rounded. Accessibility: the ring is a progress bar 0 to 100 named
+// by `label`, its value text the score and the summary; each row's name carries its state ("Add at least 5 photos, To do").
+
+/// One row of the checklist.
+public struct ListingQualityItem {
+  public let key: String
+  /// The task ("Add at least 5 photos").
+  public let label: String
+  public let done: Bool
+  /// Why it matters or how to do it, under the label while not done.
+  public var tip: String? = none
+  /// Its share of the score.
+  public var weight: Double = 1.0
+  /// Makes the row a button that takes the person to the step that does it.
+  public var onPress: (() -> Void)? = none
+}
+
+/// The weighted share of done rows, 0 to 100, rounded (`listingQualityScore`).
+public func listingQualityScore(_ items: [ListingQualityItem]) -> Int {
+  var total = 0.0
+  var done = 0.0
+  for item in items {
+    let weight = max(0.0, item.weight)
+    total = total + weight
+    if item.done { done = done + weight }
+  }
+  if total == 0.0 { return 0 }
+  return Int((done / total * 100.0).rounded())
+}
+
+/// The line under the title by score, when the app gives none: under 50, under 80, from 80.
+public func listingQualitySummary(_ score: Int) -> String {
+  if score < 50 { return String(localized: "listingEditor.needsWork", defaultValue: "Needs work") }
+  if score < 80 { return String(localized: "listingEditor.good", defaultValue: "Good") }
+  return String(localized: "listingEditor.excellent", defaultValue: "Excellent")
+}
+
+struct QualityRow: View {
+  let item: ListingQualityItem
+  let doneLabel: String
+  let todoLabel: String
+
+  @State private var hovered: Bool = false
+
+  var body: some View {
+    let name = "\(item.label), \(item.done ? doneLabel : todoLabel)"
+    let row = HStack(alignment: .top, spacing: .md) {
+      Icon(item.done ? .checkboxCircleFill : .checkboxBlankCircle)
+        .size(.md)
+        .foreground(item.done ? .successText : .muted)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: .xxs) {
+        Text(item.label).font(.body).weight(.medium).foreground(item.done ? .muted : .foreground)
+        if let tip = item.tip, !item.done {
+          Text(tip).font(.caption1).foreground(.muted)
+        }
+      }
+      .grow()
+      if item.onPress != none { Icon(.arrowRightS).size(.md).foreground(.muted).accessibilityHidden(true) }
+    }
+    .padding(.all, .sm)
+    .corner(.md)
+    if let press = item.onPress {
+      row
+        .background(hovered ? .mutedFill : .transparent)
+        .onHover({ hovered = true }, { hovered = false })
+        .onPress { press() }
+        .role(.button)
+        .label(name)
+    } else {
+      row.label(name)
+    }
+  }
+}
+
+/// How complete a listing is.
+public struct ListingQualityMeter: View {
+  public let items: [ListingQualityItem]
+  /// 0 to 100; the done rows' weighted share when none.
+  public var score: Int? = none
+  public var title: String? = none
+  public var summary: String? = none
+  public var tips: [String] = []
+  public var tipsTitle: String? = none
+  /// Names the ring ("Listing quality score").
+  public var label: String? = none
+  public var doneLabel: String? = none
+  public var todoLabel: String? = none
+
+  public var body: some View {
+    let value = min(100, max(0, score ?? listingQualityScore(items)))
+    let line = summary ?? listingQualitySummary(value)
+    VStack(alignment: .leading, spacing: .xl) {
+      HStack(alignment: .center, spacing: .lg) {
+        ZStack {
+          MeterRing(Double(value), 100.0)
+            .thickness("6")
+            .tint(.primary)
+            .trackTint(.input)
+            .valueText("\(value), \(line)")
+            .label(label ?? String(localized: "listingEditor.qualityScore", defaultValue: "Listing quality score"))
+            .frame(width: "72", height: "72")
+          Text("\(value)").font(.headline).weight(.semibold).monospacedDigit().accessibilityHidden(true)
+        }
+        VStack(alignment: .leading, spacing: .xxs) {
+          Text(title ?? String(localized: "listingEditor.qualityTitle", defaultValue: "Listing quality")).font(.headline).weight(.semibold)
+          Text(line).font(.body).foreground(.muted)
+        }
+        .grow()
+      }
+      VStack(alignment: .leading, spacing: .xs) {
+        for item in items {
+          QualityRow(
+            item: item,
+            doneLabel: doneLabel ?? String(localized: "listingEditor.done", defaultValue: "Done"),
+            todoLabel: todoLabel ?? String(localized: "listingEditor.todo", defaultValue: "To do"),
+          )
+          .id(item.key)
+        }
+      }
+      if !tips.isEmpty {
+        HStack(alignment: .top, spacing: .md) {
+          Icon(.lightbulbFlash).size(.md).foreground(.foreground).accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: .xsPlus) {
+            Text(tipsTitle ?? String(localized: "listingEditor.tips", defaultValue: "Tips")).font(.body).weight(.semibold)
+            for tip in tips {
+              Text(tip).font(.body2).foreground(.muted).id(tip)
+            }
+          }
+          .grow()
+        }
+        .padding(.all, .lg)
+        .background(.mutedFill)
+        .corner(.lg)
+      }
+    }
+  }
+}
