@@ -696,8 +696,6 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let mut derived = crate::codable::lower(file, &mut out.diagnostics);
     derived.extend(crate::model::query_names(file));
     derived.extend(crate::extensions::actor_runners(file));
-    // What the deprecated chains' lowering wrote (`.bottomToolbar(.hidden)` for `.replacesBottomBar()`): names no word of the file says.
-    derived.extend(crate::deprecated_chains::implied(file));
     let path = absolute(Path::new(filename));
     let tests_allowed = in_tests(&path, options);
     out.diagnostics.extend(crate::testing::lower(file, source, tests_allowed));

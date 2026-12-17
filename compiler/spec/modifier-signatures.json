@@ -490,7 +490,6 @@
   "colorVariant": ["value"],
   "contrast": ["value: Double"],
   "screenActive": ["value: Bool"],
-  "replacesBottomBar": ["value: Bool"],
   "screenBackground": ["value"],
   "reselectTop": ["isAtTop: () -> Bool", "scrollToTop: () -> Void"],
   "initialTopToolbarHeight": ["value"],
