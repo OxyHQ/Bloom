@@ -105,3 +105,16 @@ test("with no page there is nowhere to save a file") {
   let url = URL.parse("data:text/plain;base64,aGk=")!
   #expect(await throwsError { let _ = try await FileBytes.save(url, name: "hi.txt", mimeType: "text/plain") })
 }
+
+test("bytes are standard base64 with padding, one encoder for the library") {
+  #expect(base64Encoded([]) == "")
+  #expect(base64Encoded([77]) == "TQ==")
+  #expect(base64Encoded([77, 97]) == "TWE=")
+  #expect(base64Encoded([77, 97, 110]) == "TWFu")
+  #expect(base64Encoded([0, 255, 254, 253]) == "AP/+/Q==")
+}
+
+test("an image's source from bytes in memory is a data: URL of its type") {
+  #expect(imageSource(bytes: [255, 216, 255], mimeType: "image/jpeg") == "data:image/jpeg;base64,/9j/")
+  #expect(imageSource(base64: "iVBORw0KGgo=", mimeType: "image/png") == "data:image/png;base64,iVBORw0KGgo=")
+}

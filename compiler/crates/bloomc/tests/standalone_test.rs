@@ -313,7 +313,7 @@ fn the_file_and_picture_pieces_of_the_standard_library_run_in_bloom_test() {
     }
     let tested = bloom(&root, &["test"]);
     let report = log(&tested);
-    assert!(tested.status.success() && report.contains(" 0 fail") && report.contains("9 pass"), "{report}");
+    assert!(tested.status.success() && report.contains(" 0 fail") && report.contains("11 pass"), "{report}");
     fs::remove_dir_all(&root).unwrap();
 }
 

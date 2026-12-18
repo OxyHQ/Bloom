@@ -1436,6 +1436,10 @@ The platform's cryptographically secure random generator.
 - `static func hex(byteCount: Int) -> String`: `byteCount` random bytes as lowercase hex (two digits each).
 - `static func base64URL(byteCount: Int) -> String`: `byteCount` random bytes as base64url without padding (RFC 4648 section 5): 32 bytes are 43 characters.
 
+### `func base64Encoded(_ bytes: [Int]) -> String`
+
+`bytes` (each 0 to 255) as standard base64, with padding (RFC 4648 section 4).
+
 ### `func base64URLEncoded(_ bytes: [Int]) -> String`
 
 `bytes` (each 0 to 255) as base64url without padding (RFC 4648 section 5).
@@ -2480,6 +2484,14 @@ Native already ships: its memory and disk caches, decoded at the view's size); a
 `bloom build --with-expo` draws with expo-image, and the web with an `<img>`. The view's
 API is `Image`'s: a source, `contentFit`, a cross-fade, a placeholder, a cache policy and
 a recycling key.
+
+### `func imageSource(bytes: [Int], mimeType: String) -> String`
+
+An image's source made of bytes in memory (a picture generated or received before it has an address, an attachment not yet uploaded): a `data:` URL of `mimeType` (`"image/jpeg"`), which `Image(…)` draws on the web, Android and iOS as any other source.  Image(imageSource(bytes: frame, mimeType: "image/jpeg"))
+
+### `func imageSource(base64: String, mimeType: String) -> String`
+
+An image's source from its bytes already in standard base64 (an API's JSON field): the same `data:` URL, the text kept as it is.  Image(imageSource(base64: shot.jpeg, mimeType: "image/jpeg"))
 
 ### `enum ImageCache`
 

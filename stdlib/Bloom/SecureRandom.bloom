@@ -70,6 +70,35 @@ public struct SecureRandom {
   }
 }
 
+/// `bytes` (each 0 to 255) as standard base64, with padding (RFC 4648 section 4).
+public func base64Encoded(_ bytes: [Int]) -> String {
+  let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".characters
+  var out: [String] = []
+  var i = 0
+  while i + 2 < bytes.count {
+    let n = bytes[i] * 65536 + bytes[i + 1] * 256 + bytes[i + 2]
+    out.append(String(alphabet[n / 262144]))
+    out.append(String(alphabet[(n / 4096) % 64]))
+    out.append(String(alphabet[(n / 64) % 64]))
+    out.append(String(alphabet[n % 64]))
+    i += 3
+  }
+  let rest = bytes.count - i
+  if rest == 1 {
+    let n = bytes[i] * 65536
+    out.append(String(alphabet[n / 262144]))
+    out.append(String(alphabet[(n / 4096) % 64]))
+    out.append("==")
+  } else if rest == 2 {
+    let n = bytes[i] * 65536 + bytes[i + 1] * 256
+    out.append(String(alphabet[n / 262144]))
+    out.append(String(alphabet[(n / 4096) % 64]))
+    out.append(String(alphabet[(n / 64) % 64]))
+    out.append("=")
+  }
+  return out.joined(separator: "")
+}
+
 /// `bytes` (each 0 to 255) as base64url without padding (RFC 4648 section 5).
 public func base64URLEncoded(_ bytes: [Int]) -> String {
   let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".characters
