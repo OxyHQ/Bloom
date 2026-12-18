@@ -104,54 +104,127 @@ func grouped(_ actions: [ToolbarAction], _ ids: [String]) -> [[ToolbarAction]] {
   return order.map { g in byGroup[g] ?? [] }
 }
 
+/// Where a `ToolbarActions` row reads its room.
+public enum ToolbarRoom: Equatable {
+  /// A top toolbar's actions: the room before the title or the leading views (`.onToolbarRoom`).
+  case topToolbar
+  /// Its own width (`.onLayout`), never the window's: a row around a writing surface in a narrow panel folds as on a phone.
+  case ownWidth
+}
+
+/// A command's glyph button: announced pressed or not only when it is a toggle (`selected` set, even to false).
+func commandButton(_ action: ToolbarAction, _ disabled: Bool, help: Bool, onWidth: (Double) -> Void) -> View {
+  let off = disabled || action.disabled
+  let glyph = action.icon ?? .more
+  if let on = action.selected {
+    if help {
+      return Button(Icon(glyph)).label(action.label).help(action.label).pressed(on).disabled(off).onPress { action.onPress() }
+        .onLayout { e in onWidth(e.nativeEvent.layout.width) }.id(action.id)
+    }
+    return Button(Icon(glyph)).label(action.label).pressed(on).disabled(off).onPress { action.onPress() }
+      .onLayout { e in onWidth(e.nativeEvent.layout.width) }.id(action.id)
+  }
+  if help {
+    return Button(Icon(glyph)).label(action.label).help(action.label).disabled(off).onPress { action.onPress() }
+      .onLayout { e in onWidth(e.nativeEvent.layout.width) }.id(action.id)
+  }
+  return Button(Icon(glyph)).label(action.label).disabled(off).onPress { action.onPress() }
+    .onLayout { e in onWidth(e.nativeEvent.layout.width) }.id(action.id)
+}
+
+/// A command's row in More: checked or not only when it is a toggle.
+func commandRow(_ action: ToolbarAction, _ disabled: Bool) -> View {
+  let off = disabled || action.disabled
+  if let glyph = action.icon {
+    if let on = action.selected { return Item(action.label).icon(glyph).checked(on).disabled(off).onPress { action.onPress() }.id(action.id) }
+    return Item(action.label).icon(glyph).disabled(off).onPress { action.onPress() }.id(action.id)
+  }
+  if let on = action.selected { return Item(action.label).checked(on).disabled(off).onPress { action.onPress() }.id(action.id) }
+  return Item(action.label).disabled(off).onPress { action.onPress() }.id(action.id)
+}
+
 /// A toolbar's commands, folding into More by room: `persistent` (a folder or a label picker, a menu of its own) stands before them and
-/// never folds.
+/// never folds. With `joined` the commands are one `ButtonGroup` of glyph buttons with More at its end, each with its tooltip, the row as
+/// wide as it is given and clipping what does not fit before it is measured (a formatting row: BloomUI's `FormattingToolbar`).
 public struct ToolbarActions: View {
   let actions: [ToolbarAction]
   /// More's accessible name.
   let overflowLabel: String
   var persistent: (() -> View)? = none
+  /// Where the room is read: the top toolbar's (by default), or the row's own width.
+  var roomSource: ToolbarRoom = .topToolbar
+  /// One group of glyph buttons with More inside it, rather than a group per command group.
+  var joined: Bool = false
+  /// A joined row's control size.
+  var size: ControlSize = .sm
+  /// Disables every command and More.
+  var disabled: Bool = false
+  /// More's glyph.
+  var moreIcon: Glyph = .more
+  /// Names the row (a row of glyphs has no name of its own).
+  var label: String? = none
   @State private var room: Double? = none
   @State private var itemWidth: Double = 0.0
   @State private var reserved: Double = 0.0
 
+  /// A glyph button measured: every command button is as wide as the first (the control size's, finer under a mouse than under touch).
+  func measured(_ width: Double) {
+    if itemWidth == 0.0 && width > 0.0 { itemWidth = width }
+  }
+
   public var body: some View {
     // Until a glyph button has been measured, the row holds every command it may (the room is not known to fold by yet).
-    let layout = toolbarActionLayout(actions, room: itemWidth > 0.0 ? room : none, itemWidth: itemWidth, gap: 8.0, reserved: reserved)
-    HStack(alignment: .center, spacing: .sm) {
-      if let lead = persistent {
-        HStack(alignment: .center, spacing: .sm) { lead() }.onLayout { frame in reserved = frame.width }
-      }
-      for group in grouped(actions, layout.inline) {
+    let gap = joined ? 0.0 : 8.0
+    let layout = toolbarActionLayout(actions, room: itemWidth > 0.0 ? room : none, itemWidth: itemWidth, gap: gap, reserved: joined ? 0.0 : reserved)
+    if joined {
+      HStack(alignment: .center, spacing: .none) {
         ButtonGroup {
-          for action in group {
-            Button(Icon(action.icon ?? .more))
-              .label(action.label)
-              .pressed(action.selected ?? false)
-              .disabled(action.disabled)
-              .onPress { action.onPress() }
-              .id(action.id)
+          for id in layout.inline {
+            if let action = actions.first(where: { a in a.id == id }) {
+              commandButton(action, disabled, help: true, onWidth: { w in measured(w) })
+            }
           }
-        }
-        .id(group.first?.group ?? "")
-      }
-      if !layout.overflow.isEmpty {
-        Menu(Button(Icon(.more)).label(overflowLabel).onLayout { frame in itemWidth = frame.width }) {
-          for section in grouped(actions, layout.overflow) {
-            Section {
-              for action in section {
-                if let glyph = action.icon {
-                  Item(action.label).icon(glyph).disabled(action.disabled).checked(action.selected ?? false).onPress { action.onPress() }.id(action.id)
-                } else {
-                  Item(action.label).disabled(action.disabled).checked(action.selected ?? false).onPress { action.onPress() }.id(action.id)
-                }
+          if !layout.overflow.isEmpty {
+            Menu(Button(Icon(moreIcon)).label(overflowLabel).help(overflowLabel).disabled(disabled)) {
+              for id in layout.overflow {
+                if let action = actions.first(where: { a in a.id == id }) { commandRow(action, disabled) }
               }
             }
-            .id(section.first?.group ?? "")
+            .menuStyle(.dropdown)
+            .label(overflowLabel)
+          }
+        }
+        .size(size)
+      }
+      .frame(width: .full)
+      .clipped()
+      .onLayout { e in if roomSource == .ownWidth { room = e.nativeEvent.layout.width } }
+      .onToolbarRoom { width in if roomSource == .topToolbar { room = width } }
+      .label(label ?? overflowLabel)
+    } else {
+      HStack(alignment: .center, spacing: .sm) {
+        if let lead = persistent {
+          HStack(alignment: .center, spacing: .sm) { lead() }.onLayout { frame in reserved = frame.width }
+        }
+        for group in grouped(actions, layout.inline) {
+          ButtonGroup {
+            for action in group { commandButton(action, disabled, help: false, onWidth: { w in measured(w) }) }
+          }
+          .id(group.first?.group ?? "")
+        }
+        if !layout.overflow.isEmpty {
+          Menu(Button(Icon(moreIcon)).label(overflowLabel).disabled(disabled).onLayout { frame in measured(frame.width) }) {
+            for section in grouped(actions, layout.overflow) {
+              Section {
+                for action in section { commandRow(action, disabled) }
+              }
+              .id(section.first?.group ?? "")
+            }
           }
         }
       }
+      .onLayout { e in if roomSource == .ownWidth { room = e.nativeEvent.layout.width } }
+      .onToolbarRoom { width in if roomSource == .topToolbar { room = width } }
     }
-    .onToolbarRoom { width in room = width }
   }
 }

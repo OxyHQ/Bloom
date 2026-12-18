@@ -53,7 +53,8 @@ FormattingToolbar(label: "Formatting", actions: [
   toolbar in a narrow panel folds as it would on a phone. The frame before the row is measured draws every action, the row clipping
   what does not fit rather than pushing the page.
 - **Folding** (`splitFormattingActions`): `alwaysVisible` actions never fold; once anything folds, More takes one item's room; the row and
-  the menu keep the caller's order.
+  the menu keep the caller's order. It is [ToolbarActions](toolbar-actions.mdx)' folding, joined and measured on the row's own width:
+  one mechanism for every row of commands that folds into More.
 - **Toggles**: an action with `active` set (even to `false`) is announced pressed or not, and its menu row is checked or not.
 
 ## Tests

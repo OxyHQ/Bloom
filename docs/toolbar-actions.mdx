@@ -41,4 +41,17 @@ TopToolbar("").toolbar(
 - Until the room is known (the first frame, or a platform that does not tell it yet), every command that may be inline is: the row
   is what a wide window shows.
 
+## A row of its own
+
+The same folding serves a row that is not a top toolbar's, BloomUI's one mechanism for it (`FormattingToolbar` is built on it):
+
+- `roomSource: .ownWidth` reads the room from the row's own width (`.onLayout`), never the window: a row around a writing surface in a
+  narrow panel folds as it would on a phone. `.topToolbar` (the default) is the toolbar's room.
+- `joined: true` draws the commands as one `ButtonGroup` of glyph buttons with More at its end, each with its tooltip, the row as wide
+  as it is given and clipping what does not fit until it is measured; `size` is that group's control size (`.sm` by default).
+- `disabled` disables every command and More; `moreIcon` is More's glyph (`.more` by default); `label` names the row.
+
+A command with `selected` set (even to `false`) is a toggle: its button is announced pressed or not and its row in More checked or not.
+A command without it is a plain command. Every glyph button is as wide as the first one measured.
+
 `toolbarActionLayout(_:room:itemWidth:gap:reserved:)` is the packing on its own (pure, tested in `ToolbarActionsTests`).
