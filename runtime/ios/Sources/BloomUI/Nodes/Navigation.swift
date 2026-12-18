@@ -274,12 +274,13 @@ public func replace(href: String, transition: NavigationTransition = .automatic)
 /// order they were written.
 public func routeHref(_ href: String, _ params: [(String, Any?)] = []) -> String {
   var left = params.filter { $0.1 != nil }
-  let hashAt = href.firstIndex(of: "#")
-  let hash = hashAt.map { String(href[$0...]) } ?? ""
-  let beforeHash = hashAt.map { String(href[..<$0]) } ?? href
-  let queryAt = beforeHash.firstIndex(of: "?")
-  let path = queryAt.map { String(beforeHash[..<$0]) } ?? beforeHash
-  let query = queryAt.map { String(beforeHash[beforeHash.index(after: $0)...]) } ?? ""
+  // Split, not indexed: the runtime's `String` answers `firstIndex(of:)` with an `Int` (Bloom's), which a `String` is not subscripted by.
+  let atHash = href.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+  let beforeHash = atHash[0]
+  let hash = atHash.count > 1 ? "#" + atHash[1] : ""
+  let atQuery = beforeHash.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+  let path = atQuery[0]
+  let query = atQuery.count > 1 ? atQuery[1] : ""
   let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
   let encode = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text }
   var segments: [String] = []
