@@ -2,8 +2,9 @@
 
 #[allow(dead_code)]
 #[rustfmt::skip]
-#[path = "nodes.generated.rs"]
-mod table;
+mod table {
+    include!(concat!(env!("OUT_DIR"), "/nodes.generated.rs"));
+}
 
 /// The 2.0 (SwiftUI) spelling of a modifier, as the spec names it.
 fn canonical(modifier: &str) -> &str {

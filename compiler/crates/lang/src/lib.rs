@@ -55,8 +55,9 @@ pub mod screensaver;
 mod sourcemap;
 pub mod stdlib;
 #[rustfmt::skip]
-#[path = "swift_tokens.generated.rs"]
-mod swift_tokens;
+mod swift_tokens {
+    include!(concat!(env!("OUT_DIR"), "/swift_tokens.generated.rs"));
+}
 mod testing;
 mod ts;
 mod types;

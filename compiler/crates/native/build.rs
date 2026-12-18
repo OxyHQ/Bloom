@@ -4,6 +4,9 @@ use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
+// The Swift backend's node table (`nodes.generated.rs`), written from the spec into OUT_DIR, never committed.
+include!("../../scripts/generated-tables.rs");
+
 fn collect(root: &Path, path: &Path, files: &mut Vec<String>) {
     if path.is_dir() {
         for entry in fs::read_dir(path).expect("read Swift runtime directory") {
@@ -16,6 +19,7 @@ fn collect(root: &Path, path: &Path, files: &mut Vec<String>) {
 }
 
 fn main() {
+    generate_tables("generate-swift-tokens.mjs");
     // The Swift runtime, `runtime/ios` at the repository root.
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/ios");
     let root = root.as_path();

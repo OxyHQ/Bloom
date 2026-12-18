@@ -107,8 +107,8 @@ escapes): a conformance case per type shape.
   the Swift emitter as methods on the node type under the spec's names, written before the
   universal ones (`Action(…).padding().count(3)` is `Action(…).count(3).bloomPadding()`). The
   table of each constructor's own modifiers, and of which constructors take children, is
-  generated from `spec/language.json` (`generate-swift-tokens.mjs`, into
-  `crates/native/src/swift/nodes.generated.rs`), and the Kotlin emitter reads the same table.
+  generated from `spec/language.json` (`generate-swift-tokens.mjs`, written into the crate's
+  OUT_DIR at build time, `nodes.generated.rs`), and the Kotlin emitter reads the same table.
 - Bloom's chain wraps outward; Compose's runs inward. The Kotlin emitter writes a node's layout
   modifiers in reverse order (`.padding(.horizontal, .lg).padding(.vertical, .sm)` is
   `Modifier.bloomPadding(vertical, sm).bloomPadding(horizontal, lg)`). Swift keeps Bloom's order.

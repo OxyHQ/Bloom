@@ -21,14 +21,17 @@
  * What is not drawn must be in `scripts/node-coverage-allowlist.json`, each node with the platforms
  * it lacks and who is porting it now (`owner`, and the pull request once there is one). It fails
  * too when an entry is stale (the node drawn there now, or gone from the spec): the list only
- * shrinks. A node no one ports leaves the spec instead.
+ * shrinks. A node no one ports leaves the spec instead. The file is written one entry per line, in alphabetical
+ * order (`allowlistText`, `--format` writes it so), so two pull requests that each take out or add an entry touch
+ * different lines: an entry was four lines, and the `},` between two neighbours put every pair of changes in conflict.
  *
  * Usage: node scripts/check-node-coverage.mjs           # the check (CI: `bun run validate:repo`)
  *        node scripts/check-node-coverage.mjs --report  # each undrawn node and the platforms it lacks
  *        node scripts/check-node-coverage.mjs --json    # the same as JSON
+ *        node scripts/check-node-coverage.mjs --format  # rewrites the allowlist one entry per line, sorted
  */
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -312,6 +315,22 @@ export function coverage(spec, sets) {
   }));
 }
 
+/** The allowlist's text: `$comment` first, then one entry per line, by node name. */
+export function allowlistText(allowlist) {
+  const { $comment, ...entries } = allowlist;
+  const lines = [];
+  if ($comment !== undefined)
+    lines.push(`  "$comment": ${JSON.stringify($comment, null, 2).replace(/\n/g, '\n  ')}`);
+  for (const name of Object.keys(entries).sort()) {
+    const { missing, owner, ...rest } = entries[name];
+    const fields = [`"missing": ${JSON.stringify(missing)}`, `"owner": ${JSON.stringify(owner)}`];
+    for (const [key, value] of Object.entries(rest))
+      fields.push(`${JSON.stringify(key)}: ${JSON.stringify(value)}`);
+    lines.push(`  ${JSON.stringify(name)}: { ${fields.join(', ')} }`);
+  }
+  return `{\n${lines.join(',\n')}\n}\n`;
+}
+
 /** The allowlist held to the coverage: what is undrawn and not listed, and what is listed and stale. */
 export function compare(rows, allowlist) {
   const problems = [];
@@ -368,8 +387,17 @@ function main(args) {
     }
     return 0;
   }
-  const allowlist = JSON.parse(read('scripts/node-coverage-allowlist.json'));
+  const allowlistFile = read('scripts/node-coverage-allowlist.json');
+  const allowlist = JSON.parse(allowlistFile);
+  if (args.includes('--format')) {
+    writeFileSync(join(root, 'scripts/node-coverage-allowlist.json'), allowlistText(allowlist));
+    return 0;
+  }
   const problems = [...lowered, ...compare(rows, allowlist)];
+  if (allowlistFile !== allowlistText(allowlist))
+    problems.push(
+      'scripts/node-coverage-allowlist.json is not one entry per line in alphabetical order: run node scripts/check-node-coverage.mjs --format',
+    );
   for (const p of problems) console.error(p);
   const listed = Object.keys(allowlist).filter((k) => !k.startsWith('$')).length;
   if (problems.length > 0) {
