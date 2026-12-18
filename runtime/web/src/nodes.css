@@ -3477,8 +3477,19 @@ html.bl-root-chat > body {
     min-inline-size: var(--bl-chat-collapsed-width);
   }
   /* Docked, the sidebar is the navigation: the bottom tab bar is the compact width's. A panel's reply (`.inPanel()`) is no tab bar: it is
-     the reply at the page's foot there (BloomUI's `PanelReply`). */
-  .bl-chat-shell .bl-bottom-bar:not([data-in-panel]) {
+     the reply at the page's foot there (BloomUI's `PanelReply`). The view the app shows from anywhere (`BottomAccessory`: a call minimised)
+     stays at the page's foot where the tabs were, on its own capsule, with nothing else of the bar: a wide window has no other place for it. */
+  .bl-chat-shell
+    .bl-bottom-bar:not([data-in-panel]):not(
+      :has(> .bl-bottom-dock > .bl-bottom-accessory[data-shell])
+    ) {
+    display: none;
+  }
+  .bl-chat-shell .bl-bottom-bar:not([data-in-panel]) > .bl-bottom-composer,
+  .bl-chat-shell
+    .bl-bottom-bar:not([data-in-panel])
+    > .bl-bottom-dock
+    > :is(.bl-bottom-island, .bl-bottom-companion) {
     display: none;
   }
   .bl-chat-nav {
