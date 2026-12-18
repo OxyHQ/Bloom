@@ -93,7 +93,9 @@ it('is the same element as the drop takes, so one composer takes both', () => {
 /** A drag event of `type` fired at `target` (it bubbles), carrying files or not. */
 function drag(target: HTMLElement, type: string, files = true): void {
   const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.defineProperty(event, 'dataTransfer', { value: { types: files ? ['Files'] : ['text/plain'] } });
+  Object.defineProperty(event, 'dataTransfer', {
+    value: { types: files ? ['Files'] : ['text/plain'] },
+  });
   target.dispatchEvent(event);
 }
 

@@ -68,7 +68,10 @@ export function filePasteSurface(onPaste: (flat: string[]) => void, content: Con
  * are counted and the drag has left when none is (a drag called off with Escape leaves too); a drop on it ends it. A drag of anything
  * but files (words, a link) is not a target.
  */
-export function fileTargetSurface(onTargetChange: (targeted: boolean) => void, content: Content): Node {
+export function fileTargetSurface(
+  onTargetChange: (targeted: boolean) => void,
+  content: Content,
+): Node {
   const node = built(content) as Node;
   if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return node;
   const carriesFiles = (event: DragEvent) =>
