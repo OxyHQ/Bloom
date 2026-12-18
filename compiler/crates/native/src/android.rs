@@ -1736,6 +1736,8 @@ const LINKED_BY_THE_BASE_RUNTIME: &[&str] = &[
     "Live",
     "AccountScope",
     "AccountViews",
+    // `ActivityHeatmapDay`, the day an `ActivityHeatmap` is given and gives (`.onPressDay`), Bloom through and through.
+    "ActivityHeatmap",
 ];
 
 /// Whether `program` compiles the standard library's `module` (`Dialogs`).

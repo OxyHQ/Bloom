@@ -4634,7 +4634,8 @@ impl Checker<'_> {
                     }
                     ParamKind::Children | ParamKind::View => self.builder_closure(trailing),
                     _ => {
-                        let expected = modifier_closure(node_kind, &name.name, trailing.params.len(), recv);
+                        let expected = modifier_closure(node_kind, &name.name, trailing.params.len(), recv)
+                            .or_else(|| self.std_closure(node_kind, &name.name, trailing.params.len()));
                         let ty = self.closure(trailing, expected.as_ref(), true);
                         let _ = ty;
                     }
@@ -4772,7 +4773,8 @@ impl Checker<'_> {
                 }
                 ParamKind::Any => {
                     let expected = match &value.kind {
-                        ExprKind::Closure(c) => modifier_closure(node_kind, &name.name, c.params.len(), recv),
+                        ExprKind::Closure(c) => modifier_closure(node_kind, &name.name, c.params.len(), recv)
+                            .or_else(|| self.std_closure(node_kind, &name.name, c.params.len())),
                         _ => None,
                     };
                     self.boundary(value, expected.as_ref());
@@ -6540,6 +6542,21 @@ const SWIFT_ONLY_MEMBERS: &[&str] = &[
 /// The function a slider's `.valueFormat { v in … }` or `.onCommit { v in … }` takes, for its
 /// first `arity` parameters, so `v` is typed (a `Double`; a range slider's, its `[lower, upper]`)
 /// and its methods lower (`v.rounded()` is `Math.round(v)`). Its result is the closure's own.
+impl Checker<'_> {
+    /// A node's closure whose value is a standard library type (`modifier_closure`'s are built in): `ActivityHeatmap(…).onPressDay {
+    /// day in … }` is given the pressed day, an `ActivityHeatmapDay` (`stdlib/Bloom/ActivityHeatmap.bloom`), so `day.date` and
+    /// `day.count` read typed on every backend.
+    fn std_closure(&self, kind: &str, modifier: &str, arity: usize) -> Option<Ty> {
+        let name = match (kind, modifier) {
+            ("activityHeatmap", "onPressDay") => "ActivityHeatmapDay",
+            _ => return None,
+        };
+        let Some(TypeName::Def(def)) = self.type_names.get(name).cloned() else { return None };
+        (arity <= 1)
+            .then(|| fn_of(if arity == 1 { vec![Ty::Adt(def, Vec::new())] } else { Vec::new() }, Ty::Unknown))
+    }
+}
+
 fn modifier_closure(kind: &str, modifier: &str, arity: usize, recv: &Ty) -> Option<Ty> {
     // `.when(c) { v in v.padding(.md) }`: `v` is the view the variant is on, so its modifiers are
     // checked (and their tokens read) as the chain's own.

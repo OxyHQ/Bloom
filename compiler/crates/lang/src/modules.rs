@@ -1410,6 +1410,11 @@ fn import_uses(
     if let Some(span) = ["Codable", "Decodable", "Encodable"].iter().find_map(|p| types.get(*p)) {
         uses.push(("Codec".to_string(), *span));
     }
+    // `ActivityHeatmap(…).onPressDay { day in … }` gives the day as the standard library's `ActivityHeatmapDay`, which the file names
+    // nowhere: imported with the node, so the checker types `day` and a native build links the struct.
+    if let Some(span) = types.get("ActivityHeatmap") {
+        uses.push(("ActivityHeatmapDay".to_string(), *span));
+    }
     let mut seen = BTreeSet::new();
     uses.retain(|(name, _)| seen.insert(name.clone()));
     let mut synthesized: BTreeMap<String, (String, Vec<ImportSpec>)> = BTreeMap::new();

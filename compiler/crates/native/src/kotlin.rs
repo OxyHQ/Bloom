@@ -11972,9 +11972,22 @@ impl<'a> Emitter<'a> {
                 // `ActivityHeatmap(days)`: the app's days (structs with a `date` and a `count`) as the runtime's.
                 ("ActivityHeatmap", None) if positional == 0 => {
                     positional += 1;
+                    // A list of the standard library's `ActivityHeatmapDay`s: their date and count, as any struct's.
+                    let std_days = match self.ty_of(&a.value) {
+                        Some(Ty::List(inner)) => matches!(inner.as_ref(), Ty::Adt(id, _)
+                            if self.file.checked.defs.get(*id).is_some_and(|d| d.name == "ActivityHeatmapDay")),
+                        _ => false,
+                    };
+                    if std_days {
+                        let list = self.expr(&a.value);
+                        args.push(format!(
+                            "data = {list}.map {{ HeatmapDay(date = it.date, count = it.count) }}"
+                        ));
+                        continue;
+                    }
                     let days = self.struct_list(
                         &a.value,
-                        "ActivityHeatmapDay",
+                        "HeatmapDay",
                         &["date", "count"],
                         "an activity heatmap's days",
                     );
@@ -13314,11 +13327,17 @@ impl<'a> Emitter<'a> {
                 },
                 // Words of the app's own: a struct (or record) with `months` and `weekdays`, as the runtime's labels.
                 ("ActivityHeatmap", "labels", Some(a)) => self.activity_heatmap_labels(&a.value),
-                // What pressing a populated day does, given the day (`day.date`, `day.count`).
-                ("ActivityHeatmap", "onPressDay", _) => match m.trailing.as_deref() {
-                    Some(c) => self.closure(c),
-                    None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
-                },
+                // What pressing a populated day does, given the day as the standard library's `ActivityHeatmapDay` (the runtime's
+                // `HeatmapDay` turned into it), so `day.date` and `day.count` read as the app's own value.
+                ("ActivityHeatmap", "onPressDay", _) => {
+                    let action = match m.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    };
+                    format!(
+                        "{{ d__: so.oxy.bloom.ui.HeatmapDay -> ({action}).invoke(so.oxy.bloom.std.ActivityHeatmapDay(date = d__.date, count = d__.count)) }}"
+                    )
+                }
                 // `.onError { error, info in … }`: called with what was thrown.
                 ("ErrorBoundary", "onError", _) => match m.trailing.as_deref() {
                     Some(c) => self.closure(c),

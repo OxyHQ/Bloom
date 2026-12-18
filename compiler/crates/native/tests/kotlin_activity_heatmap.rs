@@ -23,7 +23,8 @@ fn an_activity_heatmap_is_the_runtimes_with_its_options() {
          \x20       .levels([2, 5]).colorScale(scale).emptyTint(.muted)\n\
          \x20       .labels({ months: [\"Ene\"], weekdays: [\"D\"] })\n\
          \x20       .onPressDay { day in picked = day.date }\n\
-         \x20     ActivityHeatmap(activity)\n    }\n  }\n}\n",
+         \x20     ActivityHeatmap(activity)\n\
+         \x20     ActivityHeatmap(activity.map { ActivityHeatmapDay(date: $0.date, count: $0.count) }).onPressDay { day in picked = \"\\(day.count)\" }\n    }\n  }\n}\n",
     )
     .expect("source");
     let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
@@ -33,9 +34,7 @@ fn an_activity_heatmap_is_the_runtimes_with_its_options() {
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     let heat = text.lines().filter(|l| l.contains("ActivityHeatmap")).collect::<Vec<_>>().join("\n");
     assert!(
-        heat.contains(
-            "data = activity.map { so.oxy.bloom.ui.ActivityHeatmapDay(date = it.date, count = it.count) }"
-        ),
+        heat.contains("data = activity.map { so.oxy.bloom.ui.HeatmapDay(date = it.date, count = it.count) }"),
         "{heat}"
     );
     assert!(text.contains("days = 119L"), "{text}");
@@ -49,6 +48,11 @@ fn an_activity_heatmap_is_the_runtimes_with_its_options() {
         text.contains("labels = ActivityHeatmapLabels(months = listOf(\"Ene\"), weekdays = listOf(\"D\"))"),
         "{text}"
     );
-    assert!(text.contains("onPressDay = { day -> "), "{text}");
+    // The day pressed is the standard library's `ActivityHeatmapDay`, made from the runtime's.
+    assert!(
+        text.contains("onPressDay = { d__: HeatmapDay -> ({ day -> ")
+            && text.contains(".invoke(ActivityHeatmapDay(date = d__.date, count = d__.count))"),
+        "{text}"
+    );
     assert!(text.contains("weekStart = 1L"), "{text}");
 }
