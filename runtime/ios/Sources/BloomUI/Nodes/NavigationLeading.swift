@@ -7,10 +7,10 @@ import Bloom
 
 extension NavigationStack {
   public init<Leading: View>(
-    root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], leading: Leading, leadingOpen: Binding<Bool>? = nil,
+    root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], beside: [R] = [], leading: Leading, leadingOpen: Binding<Bool>? = nil,
     @ViewBuilder destination: @escaping (R) -> Destination
   ) {
-    self.init(root: root, tabs: tabs, sheets: sheets, related: related, destination: destination)
+    self.init(root: root, tabs: tabs, sheets: sheets, related: related, beside: beside, destination: destination)
   }
 }
 #endif

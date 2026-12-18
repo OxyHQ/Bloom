@@ -453,7 +453,8 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   /// What each tab's page scrolls, by its index (ScrollToTop.swift): the tab pressed again takes its page back to the top first.
   @State private var scrolls = BloomScrollPages()
 
-  public init(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], destinations: [R] = [], @ViewBuilder destination: @escaping (R) -> Destination) {
+  /// `beside:` routes are pushed: iOS has no trailing companion of a route yet (a phone never has the room), never a sheet.
+  public init(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], beside: [R] = [], destinations: [R] = [], @ViewBuilder destination: @escaping (R) -> Destination) {
     self.root = root
     self.tabs = tabs
     self.sheets = sheets + related
@@ -463,7 +464,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   }
 
   /// With `action:`, the bar's primary action beside the tabs (Bloom's `FAB`), folding with the island as the page scrolls.
-  public init<Action: View>(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], destinations: [R] = [], action: Action?,
+  public init<Action: View>(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], beside: [R] = [], destinations: [R] = [], action: Action?,
                             @ViewBuilder destination: @escaping (R) -> Destination) {
     self.root = root
     self.tabs = tabs

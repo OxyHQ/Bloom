@@ -38,8 +38,15 @@ interface Entry {
   key: string;
 }
 
-/** A route beside the one that opened it, or in a bottom sheet. The navigator owns both entries,
- * their state, the address and Back. Neither presentation owns or remakes the two screens. */
+/** Where there is no room for the pair, a route declared `beside:` is an ordinary pushed screen, not a sheet: the navigator covers its
+ * opener and uncovers it again when the pair has room (`NavigationStack(beside:)`). */
+export interface PushedWhenNarrow {
+  cover(): void;
+  uncover(): void;
+}
+
+/** A route beside the one that opened it, or in a bottom sheet (or, for a `beside:` route, pushed over it). The navigator owns both
+ * entries, their state, the address and Back. Neither presentation owns or remakes the two screens. */
 export function presentRelated(
   host: HTMLElement,
   screens: HTMLElement,
@@ -51,6 +58,7 @@ export function presentRelated(
   compact?: () => HTMLElement,
   beside = false,
   source?: HTMLElement,
+  pushed?: PushedWhenNarrow,
 ): () => void {
   const query = globalThis.matchMedia?.(SPLIT);
   let split: HTMLElement | null | undefined;
@@ -106,6 +114,14 @@ export function presentRelated(
     split = panel;
     unmount = root(
       (dispose) => {
+        // A `beside:` route with no room is the stack's own pushed screen: the opener is covered, as under any push.
+        if (!panel && pushed) {
+          pushed.cover();
+          return () => {
+            pushed.uncover();
+            dispose();
+          };
+        }
         if (!panel) {
           m$sheet(
             source ?? host,
@@ -173,7 +189,8 @@ export function presentRelated(
       true,
       scope,
     );
-    places.enter(primary.box, primary.key, true);
+    // A covered opener keeps its place for when the pair has room again.
+    if (panel || !pushed) places.enter(primary.box, primary.key, true);
     places.enter(detail.box, detail.key);
   };
   // A responsive switch can detach the stack, put it in a placeholder, then put it

@@ -535,3 +535,131 @@ test('a side detail uses the available frame and carries its single editor into 
     app.dispose();
   }
 });
+
+// `NavigationStack(beside:)`: a route drawn beside its opener through the beside sheet's panel where both fit, pushed over it (never a
+// sheet) where they do not, its address its own, Back returning to the opener, a resize moving it between the two.
+test('a beside route is the trailing companion where both fit and a pushed screen where they do not', async () => {
+  const resize = viewport(1280, 720);
+  const saved = globalThis.ResizeObserver;
+  let measure: (width: number) => void = () => {};
+  let shellOf: () => HTMLElement = () => document.body;
+  globalThis.ResizeObserver = class {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(element: Element) {
+      if (element !== shellOf()) return;
+      measure = (width) =>
+        this.callback(
+          [
+            {
+              target: element,
+              borderBoxSize: [{ inlineSize: width, blockSize: 700 }],
+            } as unknown as ResizeObserverEntry,
+          ],
+          this,
+        );
+    }
+    disconnect() {}
+    unobserve() {}
+  };
+  const shell = document.body.appendChild(document.createElement('div'));
+  shell.dataset.blId = 'app-shell-main';
+  shellOf = () => shell;
+  const dispose = mount(
+    () =>
+      navigationRoot(
+        [],
+        [],
+        undefined,
+        (route: { kind: string }) => {
+          const page = VStack(Text(route.kind));
+          page.dataset.name = route.kind;
+          return m$topToolbar(page, TopToolbar(route.kind));
+        },
+        [],
+        [],
+        [{ kind: 'likes', id: '' }],
+      ),
+    shell,
+  );
+  try {
+    navigationPush(post);
+    await traversed();
+    const opener = named('post');
+    navigationPush(likes);
+    await traversed();
+    measure(1200);
+    await new Promise(requestAnimationFrame);
+    await traversed();
+    // Beside: the beside sheet's row, the opener and its companion, no separator, no sheet, the route's own address.
+    const row = document.querySelector('.bl-related-panels[data-beside]');
+    expect(row?.children[0]?.contains(opener)).toBe(true);
+    expect(row?.children[1]?.contains(named('likes'))).toBe(true);
+    expect(row?.querySelector('[role="separator"]')).toBeNull();
+    expect(sheet()).toBeNull();
+    expect(location.pathname).toBe('/likes/abc');
+    expect(opener?.closest('[hidden]')).toBeNull();
+    // Too narrow for both: an ordinary pushed screen over its opener, never a sheet, the same screens.
+    measure(700);
+    await new Promise(requestAnimationFrame);
+    await traversed();
+    expect(document.querySelector('.bl-related-panels')).toBeNull();
+    expect(sheet()).toBeNull();
+    expect(opener?.closest('[hidden]')).not.toBeNull();
+    expect(named('likes')?.closest('[hidden]')).toBeNull();
+    // A phone: pushed too.
+    resize(390, 840);
+    await traversed();
+    expect(sheet()).toBeNull();
+    expect(opener?.closest('[hidden]')).not.toBeNull();
+    // Wide again: beside, the same opener.
+    resize(1280, 720);
+    measure(1200);
+    await new Promise(requestAnimationFrame);
+    await traversed();
+    expect(
+      document.querySelector('.bl-related-panels[data-beside]')?.children[0]?.contains(opener),
+    ).toBe(true);
+    // Back returns to the opener as it was.
+    navigationBack();
+    await traversed();
+    expect(location.pathname).toBe('/post/abc');
+    expect(named('post')).toBe(opener);
+    expect(opener?.closest('[hidden]')).toBeNull();
+    expect(document.querySelector('.bl-related-panels')).toBeNull();
+  } finally {
+    globalThis.ResizeObserver = saved;
+    dispose();
+  }
+});
+
+test('a direct link to a beside route shows it on its own', async () => {
+  viewport(1280, 720);
+  history.replaceState(null, '', '/likes/abc');
+  const shell = document.body.appendChild(document.createElement('div'));
+  shell.dataset.blId = 'app-shell-main';
+  const dispose = mount(
+    () =>
+      navigationRoot(
+        [],
+        [],
+        undefined,
+        (route: { kind: string }) => {
+          const page = VStack(Text(route.kind));
+          page.dataset.name = route.kind;
+          return page;
+        },
+        [],
+        [],
+        [{ kind: 'likes', id: '' }],
+      ),
+    shell,
+  );
+  try {
+    await traversed();
+    expect(named('likes')?.closest('[hidden]')).toBeNull();
+    expect(document.querySelector('.bl-related-panels')).toBeNull();
+    expect(sheet()).toBeNull();
+  } finally {
+    dispose();
+  }
+});

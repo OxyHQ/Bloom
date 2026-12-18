@@ -111,6 +111,25 @@ a phone or a host without room presents the bottom sheet with its own detents.
 
 Use a related route when the detail needs an address and its own history entry.
 
+## A route beside its opener
+
+When a route should open as that trailing companion (an editor beside the screen it edits), declare it in
+`beside:`. It is drawn by the same panel as a `beside: true` sheet: with no scrim, the opener shrinking in flow
+and keeping its state, the companion at 38% of the width between 320 and 440 points, under the same rule of room
+(a window of at least 1024 by 512 and room in the host for a 480-point opener, the gap and a 320-point companion).
+
+```swift
+NavigationStack(root: Route.home, beside: [Route.gemieEdit(handle: "")]) { route in
+  RouteScreen(route: route)
+}
+```
+
+The route keeps its address (`/@alia/edit`) and its history entry: Back, or the screen's own Back in its toolbar,
+returns to the opener, and choosing another beside route from the same opener replaces the companion. Where there is
+no room (a phone, a narrow column, a short window), it is an ordinary pushed screen over its opener, never a bottom
+sheet, and a resize moves the same screens between the two presentations. A direct link with no opener shows the
+route on its own. Android draws the companion beside its opener in its stack in the same way; iOS pushes the route.
+
 ## Keeping playback across layouts
 
 For apps where the context column comes and goes as the reader navigates, set

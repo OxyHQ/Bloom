@@ -98,7 +98,7 @@
 // without a default are the case's values. The app draws `NavigationStack(root: Route.home) { route in RouteScreen(route: route) }`.
 
 extern module "./routing" {
-  private func navigationRoot<R>(_ tabs: () -> [Tab<R>], _ sheets: () -> [R], _ action: () -> View?, _ destination: (R) -> View, _ destinations: () -> [R], _ related: () -> [R]) -> View
+  private func navigationRoot<R>(_ tabs: () -> [Tab<R>], _ sheets: () -> [R], _ action: () -> View?, _ destination: (R) -> View, _ destinations: () -> [R], _ related: () -> [R], _ beside: () -> [R]) -> View
   private func navigationPush<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationReplace<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationBack()
@@ -291,6 +291,12 @@ public struct BottomToolbarMode {
 /// surfaces presents one below the other. A phone opens a bottom sheet. Declare a case once with any of its values,
 /// as for `sheets:`. A push, a link and Back still use the same routes and the opening screen keeps its state.
 ///
+/// `beside:` lists routes drawn beside the screen that opened them, as a `.sheet(…, { beside: true })` is: where the stack has room for a
+/// 480 opener, the gap and a 320 companion (a window of at least 1024 by 512), the route is the trailing companion, with no scrim, its
+/// opener shrinking in flow and keeping its state; where it has none (a phone, a narrow column), it is an ordinary pushed screen, never a
+/// sheet. Its address is its own (`/@handle/edit`), Back (or its close) returns to the opener, a resize moves it between the two, and a
+/// direct link with no opener shows it on its own. Declare a case once with any of its values: `beside: [Route.gemieEdit(handle: "")]`.
+///
 /// A native stack, on every platform: the screens under the one in front stay as they were while they are covered (a push, the browser's
 /// Back and Forward, a link), out of sight, of the layout and of the accessibility tree, their sound and videos paused. Back shows the screen
 /// that was covered exactly as it was left: the same views (not built again), the same state and data (no `.task` runs again, nothing is read
@@ -321,13 +327,14 @@ public func NavigationStack<R>(
   tabs: [Tab<R>] = [],
   sheets: [R] = [],
   related: [R] = [],
+  beside: [R] = [],
   destinations: [R] = [],
   action: View? = none,
   leading: View? = none,
   leadingOpen: Binding<Bool>? = none,
   destination: (R) -> View,
 ) -> View {
-  navigationRoot({ tabs }, { sheets }, { action }, destination, { destinations }, { related })
+  navigationRoot({ tabs }, { sheets }, { action }, destination, { destinations }, { related }, { beside })
 }
 
 /// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is how the screen changes: `.automatic`, Bloom's
