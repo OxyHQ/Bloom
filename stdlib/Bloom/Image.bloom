@@ -14,7 +14,7 @@
 /// The native image view and its cache (ADR 0002, section 7). The Kotlin side
 /// (`Native/BloomImage/android`) conforms to the specs the toolchain generates from this
 /// interface; Bloom's `BloomImage` (`@oxy.so/bloom/image`) draws the view through the same
-/// component spec, which `BLOOM_BLESS=1 cargo test -p bloom_lang --test stdlib image`
+/// component spec, which `BLOOM_BLESS=1 cargo test -p bloom_lang --test lang stdlib::`
 /// writes into it.
 extern native "BloomImage" {
   /// The view. `source` is a URL (`https:`, `file:`, `content:`, `data:`) or a bundled

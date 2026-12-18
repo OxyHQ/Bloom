@@ -16,7 +16,8 @@
  * What it runs: Biome on the files the push changes, then the repo's own
  * `verify:fast` package script when it defines one (put the repo's fast guards
  * there), then the secret scan when the repo has `scripts/check-secret-scan.mjs`.
- * Bloom's own: the generated files the push touches, the Android apps' kotlinc,
+ * Bloom's own: the generated files the push touches, that each crate's integration tests are
+ * one binary that reaches every test file (scripts/check-test-targets.mjs), the Android apps' kotlinc,
  * the tests of the Cargo crates it touches (with the standard library's tsc), and
  * the DOM runtime's Jest tests related to what it changes.
  *
@@ -204,6 +205,11 @@ export function touchedCrates(files, read = (f) => readFileSync(f, 'utf8'), exis
   return names;
 }
 
+/** Whether a changed file is a crate's integration test or manifest, which decide what its one test binary holds. */
+export function touchesTestTargets(file) {
+  return /^compiler\/crates\/[^/]+\/(tests\/.*\.rs|Cargo\.toml)$/.test(file);
+}
+
 /** The DOM runtime's sources a push changes, whose related Jest tests it runs (`jest --findRelatedTests`). */
 export function runtimeSources(files) {
   return files.filter((f) => /^runtime\/web\/src\/.+\.ts$/.test(f) && !f.includes('/__tests__/'));
@@ -249,6 +255,15 @@ export function buildChecks(scripts, hasFile = existsSync) {
       name: 'Generated files',
       when: (files) => relevantGenerators(files).length > 0 || editedByHand(files).length > 0,
       command: (files) => ['node', ['scripts/check-generated.mjs', ...files]],
+    });
+  }
+  if (hasFile('scripts/check-test-targets.mjs')) {
+    // Each crate's integration tests are one binary (`tests/main.rs`, autotests = false): a test file no `mod` declares would
+    // never run, silently. Seconds, no build.
+    checks.push({
+      name: 'Test targets (one test binary per crate)',
+      when: (files) => files.some(touchesTestTargets),
+      command: () => ['node', ['scripts/check-test-targets.mjs']],
     });
   }
   if (hasFile('compiler/crates/native/scripts/compile-apps.sh')) {
