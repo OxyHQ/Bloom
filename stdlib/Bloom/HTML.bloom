@@ -780,15 +780,19 @@ extern module "./html-content" {
 
 /// Nodes as the web's renderer builds them: a text is a string, an element `[name, {attributes}, [children]]`.
 public func htmlTreeJSON(_ nodes: [HTMLNode]) -> JSONValue {
-  Array.encode(nodes) { node in
-    switch node {
-    case let .text(t):
-      return String.encode(t)
-    case let .element(e):
-      var attributes: [String: JSONValue] = [:]
-      for attribute in e.attributes { attributes[attribute.name] = String.encode(attribute.value) }
-      return Array.encode([String.encode(e.name), jsonObject(attributes), htmlTreeJSON(e.children)]) { v in v }
-    }
+  Array.encode(nodes) { node in htmlNodeJSON(node) }
+}
+
+/// One node of `htmlTreeJSON`: text as a string, an element as `[name, {attributes}, [children]]`.
+private func htmlNodeJSON(_ node: HTMLNode) -> JSONValue {
+  switch node {
+  case let .text(t):
+    return String.encode(t)
+  case let .element(e):
+    var attributes: [String: JSONValue] = [:]
+    for attribute in e.attributes { attributes[attribute.name] = String.encode(attribute.value) }
+    let parts: [JSONValue] = [String.encode(e.name), jsonObject(attributes), htmlTreeJSON(e.children)]
+    return Array.encode(parts) { v in v }
   }
 }
 
@@ -833,7 +837,10 @@ public func htmlLoadedHosts(_ nodes: [HTMLNode]) -> [String] {
 /// - the web builds the tree's own nodes (never re-reading text as markup) in a shadow root, whose styles reach nothing outside it and
 ///   whose layout is contained (a `position: fixed` stays inside), under the page's Content Security Policy;
 /// - Android draws it in a `WebView` with JavaScript, file and content access off, every request but the document's routed pictures
-///   refused, and every navigation opened outside instead.
+///   refused, and every navigation opened outside instead;
+/// - iOS draws it in a `WKWebView` with the page's JavaScript off and a store of its own, under a content rule list that blocks every
+///   load but the routed pictures (in place before the document loads), every link opened outside; the sanitizer there is this file,
+///   compiled by the Swift backend (`HTML.generated.swift`).
 public struct HTMLContent: View {
   public let content: SafeHTML
   /// What it is, for a screen reader ("Email content").

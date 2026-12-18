@@ -1649,7 +1649,10 @@ impl<'a> Emitter<'a> {
             .collect();
         let was_members = std::mem::replace(&mut self.class_members, members);
         for m in &c.body.members {
+            // A member's locals shadow the class's names inside it alone.
+            let members = self.class_members.clone();
             out.push_str(&self.type_member(m, 1, true));
+            self.class_members = members;
         }
         // A public class whose stored values all have defaults and that writes no `init`: Swift's own `init()` is internal, so
         // another module (`Dictation()` in a view of the app) could not make one.

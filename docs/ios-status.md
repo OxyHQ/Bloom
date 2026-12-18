@@ -17,6 +17,10 @@ The owner paused iOS app work. This is where it stands and what comes next; the 
 - **Local models' calls in Swift** (2026-12-17): `HTTPClient.streamBytes` and `HTTPClient.reachable` over URLSession, and Socket.IO's
   binary attachments (`emit(…, attachments:)`, `onBinary`, `binaryAck:`, `socketIOPlaceholder`, `engineIOBinaryFrame`), as #2176 gave
   the web and Android; HTTPTests and StdParityTests check them.
+- **HTML** (2026-12-17): `sanitizeHTML` and the rest of HTML.bloom's reading and cleaning are HTML.bloom itself, compiled by the Swift
+  backend into the runtime (`HTML.generated.swift`, held by `compiler/crates/native/tests/swift_std_html.rs`), and BloomUI's
+  `HTMLContent` draws a `SafeHTML` in a `WKWebView` (the page's JavaScript off, a content rule list blocking every load but the routed
+  pictures, links opened outside).
 - **Video keepAlive** (a docked video plays on, as Android's and the web's) and the **back swipe** answering `present()`,
   `canDismiss()` and `.onBack` (`BackGesture.swift`, `Present.swift`), with Swift tests.
 

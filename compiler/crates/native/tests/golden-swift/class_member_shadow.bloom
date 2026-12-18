@@ -1,0 +1,18 @@
+public struct Link {
+  public var muted: Bool = false
+}
+
+/// A local named as a member of its class (`var link` in `func link()`): its field assigned is the local's, never `self.link`.
+@Observable
+public final class Holder {
+  public var count: Int = 0
+
+  public init() {}
+
+  public func link() -> Link {
+    var link = Link()
+    link.muted = true
+    count += 1
+    return link
+  }
+}
