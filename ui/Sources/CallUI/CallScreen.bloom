@@ -30,6 +30,9 @@ public struct CallScreen: View {
   var avatarView: View? = none
   /// The callee's colour (`#rrggbb`, `seedColor`): the stage's roles, its halo and controls, from it; none keeps the app's.
   var color: String? = none
+  /// A decorative layer behind the caller and the controls, filling the stage over its own paint (the original's `backdrop`): an
+  /// `AmbientField` driven by the call's levels. It takes no touch and is out of the accessibility tree.
+  var backdrop: View? = none
   let status: CallStatus
   /// The elapsed time as the app formats it (`callDuration`): drawn only while active.
   var duration: String = ""
@@ -61,70 +64,82 @@ public struct CallScreen: View {
   var labels: CallControlLabels = CallControlLabels()
 
   public var body: some View {
-    VStack(alignment: .center, spacing: .none) {
-      HStack(alignment: .center, spacing: .sm) {
-        if let minimise = onMinimise {
-          CallControl(
-            icon: .collapseDiagonal,
-            label: labels.minimise,
-            small: true,
-            onPress: { minimise() },
-          )
-          .testID("call-screen-minimise")
-        }
+    // The stage's paint, then the backdrop over it, then the caller and the controls: layers of one stack, no offset.
+    ZStack {
+      if let layer = backdrop {
+        // Its own layer of the stack, holding the app's view: what takes no touch and is hidden from assistive technology is the layer.
+        ZStack { layer }
+        .frame(width: .full, height: .full)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .testID("call-screen-backdrop")
       }
-      .frame(width: .full)
-      .padding(.md)
-      VStack(alignment: .center, spacing: .lg) {
-        ZStack {
-          ZStack {}
-          .frame(width: CALL_AVATAR, height: CALL_AVATAR)
-          .background(.primary)
-          .corner(.full)
-          .opacity("25")
-          .scale(callHaloScale(level))
-          .accessibilityHidden(true)
-          .testID("call-screen-halo")
-          if let face = avatarView {
-            face.frame(width: CALL_AVATAR, height: CALL_AVATAR).testID("call-screen-avatar-view")
-          } else {
-            Avatar(avatar, { name: name }).size(CALL_AVATAR)
+      VStack(alignment: .center, spacing: .none) {
+        HStack(alignment: .center, spacing: .sm) {
+          if let minimise = onMinimise {
+            CallControl(
+              icon: .collapseDiagonal,
+              label: labels.minimise,
+              small: true,
+              onPress: { minimise() },
+            )
+            .testID("call-screen-minimise")
           }
         }
-        CallIdentity(
-          name: name,
-          subtitle: subtitle,
-          line: callStatusLine(
-            status,
-            duration: duration,
-            statusText: statusText,
-            labels: statusLabels,
-          ),
-          encryption: encryption,
-        )
+        .frame(width: .full)
+        .padding(.md)
+        VStack(alignment: .center, spacing: .lg) {
+          ZStack {
+            ZStack {}
+            .frame(width: CALL_AVATAR, height: CALL_AVATAR)
+            .background(.primary)
+            .corner(.full)
+            .opacity("25")
+            .scale(callHaloScale(level))
+            .accessibilityHidden(true)
+            .testID("call-screen-halo")
+            if let face = avatarView {
+              face.frame(width: CALL_AVATAR, height: CALL_AVATAR).testID("call-screen-avatar-view")
+            } else {
+              Avatar(avatar, { name: name }).size(CALL_AVATAR)
+            }
+          }
+          CallIdentity(
+            name: name,
+            subtitle: subtitle,
+            line: callStatusLine(
+              status,
+              duration: duration,
+              statusText: statusText,
+              labels: statusLabels,
+            ),
+            encryption: encryption,
+          )
+        }
+        .grow()
+        .frame(width: .full)
+        .padding(.horizontal, .lg)
+        if callIsLive(status) {
+          CallControlsRow(
+            muted: muted,
+            onMutedChange: onMutedChange,
+            speaker: speaker,
+            onSpeakerChange: onSpeakerChange,
+            outputMuted: outputMuted,
+            onOutputMutedChange: onOutputMutedChange,
+            onEndCall: onEndCall,
+            muteDisabled: muteDisabled,
+            speakerDisabled: speakerDisabled,
+            outputMuteDisabled: outputMuteDisabled,
+            endDisabled: endDisabled,
+            labels: labels,
+          )
+          .padding(.horizontal, .md)
+          .padding(.top, .sm)
+          .padding(.bottom, .xl)
+        }
       }
-      .grow()
-      .frame(width: .full)
-      .padding(.horizontal, .lg)
-      if callIsLive(status) {
-        CallControlsRow(
-          muted: muted,
-          onMutedChange: onMutedChange,
-          speaker: speaker,
-          onSpeakerChange: onSpeakerChange,
-          outputMuted: outputMuted,
-          onOutputMutedChange: onOutputMutedChange,
-          onEndCall: onEndCall,
-          muteDisabled: muteDisabled,
-          speakerDisabled: speakerDisabled,
-          outputMuteDisabled: outputMuteDisabled,
-          endDisabled: endDisabled,
-          labels: labels,
-        )
-        .padding(.horizontal, .md)
-        .padding(.top, .sm)
-        .padding(.bottom, .xl)
-      }
+      .frame(width: .full, height: .full)
     }
     .frame(width: .full, height: .full)
     .background(.background)

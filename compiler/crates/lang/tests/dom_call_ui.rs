@@ -54,6 +54,13 @@ fn the_call_screen_wears_the_callees_avatar_view_and_colour() {
     // The app's own avatar view in the avatar's place, else Bloom's `Avatar`.
     assert!(screen.contains("\"call-screen-avatar-view\""), "{}", out.code);
     assert!(screen.contains("Avatar("), "{}", out.code);
+    // The backdrop is the first layer of the stage's stack, over its paint and under the caller: no touch, out of the accessibility tree.
+    let backdrop = screen.find("\"call-screen-backdrop\"").expect(&out.code);
+    let caller = screen.find("\"call-screen-name\"").or(screen.find("CallIdentity(")).expect(&out.code);
+    assert!(backdrop < caller, "{}", out.code);
+    assert!(screen.contains("ZStack("), "{}", out.code);
+    assert!(screen.contains("m$allowsHitTesting("), "{}", out.code);
+    assert!(screen.contains("m$accessibilityHidden("), "{}", out.code);
     // The callee's colour seeds the stage's roles, under its dark scope.
     assert!(screen.contains("m$seed("), "{}", out.code);
     assert!(screen.contains("m$colorScope("), "{}", out.code);
