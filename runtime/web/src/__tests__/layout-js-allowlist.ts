@@ -142,6 +142,11 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     why: "a sticky view taller than its scroller is lifted by what it overflows (CSS has no own-height in top); a double tap and a tap report where (once, as the tap lands: a point is data CSS cannot give); the keyboard reveals the caret's line",
   },
   'navigator.ts': { read: 1, why: 'finds the scroller a screen restores its place in' },
+  'grid-columns.ts': {
+    resize: 1,
+    read: 2,
+    why: "a Grid's `.flow(.columns)` sends every k-th cell to one column: CSS chooses k (auto-fit) but cannot place a cell by its index modulo it, so the count of tracks and each cell's height are read (once per size change, before the frame is painted) to write its column and row span",
+  },
   'nodes.ts': {
     read: 4,
     why: 'a slider maps the pointer to a value (data); the sheet reads the window once as it opens',

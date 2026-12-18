@@ -784,10 +784,11 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "contentGrows",
     "itemType",
     "columns",
-    // Grid's own: its fixed tracks, its least cell width and its cells at their row's height.
+    // Grid's own: its fixed tracks, its least cell width, its cells at their row's height, and its cells down columns (`grid-columns.ts`).
     "fixedColumns",
     "minCellWidth",
     "stretchItems",
+    "flow",
     "itemLayout",
     "refreshable",
     // SVGIcon's own: the mark as a pull to refresh's indicator (a logo that draws itself), `svg-icon.ts`.

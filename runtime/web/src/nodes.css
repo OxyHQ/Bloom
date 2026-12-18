@@ -95,6 +95,15 @@
 .bl-grid > * {
   min-width: 0;
 }
+/* `.flow(.columns)` (`grid-columns.ts`): each cell in its column, spanning a 1px row per pixel it is tall and the gap below it, the
+   columns stacking apart (`dense`: a cell starts at the first free row of its column), each cell at its own height at the top. */
+.bl-grid.bl-grid-colflow {
+  grid-auto-rows: 1px;
+  grid-auto-flow: row dense;
+}
+.bl-grid-colflow > * {
+  align-self: start;
+}
 /* A ZStack that holds a scroll region is bounded by the cell it is in, as the region is (`min-height: 0`, `max-height: 100%` below): its one grid track is the cell's, not the length of
    the region's content, or a screen drawn in a panel (a feed over its overlay) would grow to its list and never scroll. */
 .bl-z.bl-z-scroller {

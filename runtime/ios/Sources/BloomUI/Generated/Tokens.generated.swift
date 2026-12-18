@@ -62,6 +62,7 @@ public enum Tokens {
     "288": .points(288),
     "300": .points(300),
     "320": .points(320),
+    "340": .points(340),
     "360": .points(360),
     "380": .points(380),
     "384": .points(384),
