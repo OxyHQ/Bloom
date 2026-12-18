@@ -40,6 +40,21 @@ extern native "BloomImage" {
   @extern("clear") private func nativeClear(_ memory: Bool, _ disk: Bool) async throws -> Bool
 }
 
+/// An image's source made of bytes in memory (a picture generated or received before it has an address, an attachment not yet
+/// uploaded): a `data:` URL of `mimeType` (`"image/jpeg"`), which `Image(…)` draws on the web, Android and iOS as any other source.
+///
+///     Image(imageSource(bytes: frame, mimeType: "image/jpeg"))
+public func imageSource(bytes: [Int], mimeType: String) -> String {
+  "data:\(mimeType);base64,\(base64Encoded(bytes))"
+}
+
+/// An image's source from its bytes already in standard base64 (an API's JSON field): the same `data:` URL, the text kept as it is.
+///
+///     Image(imageSource(base64: shot.jpeg, mimeType: "image/jpeg"))
+public func imageSource(base64: String, mimeType: String) -> String {
+  "data:\(mimeType);base64,\(base64)"
+}
+
 /// The cache `Image` draws from: the decoded pictures in memory, the downloaded bytes on disk.
 public enum ImageCache {
   /// Downloads `urls` into the disk cache (and decodes them into memory with `memory`), so
