@@ -35,10 +35,6 @@
     "missing": ["ios"],
     "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next"
   },
-  "*.badge": {
-    "missing": ["android", "web"],
-    "owner": "Gemies' lead (a108d12ce172f020f): the app uses it"
-  },
   "*.borderColor": {
     "missing": ["android", "ios", "web"],
     "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
@@ -371,10 +367,6 @@
     "missing": ["android", "ios", "web"],
     "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
   },
-  "Badge.placement": {
-    "missing": ["android", "ios", "web"],
-    "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
-  },
   "BottomBar.hide": {
     "missing": ["android", "ios", "web"],
     "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app"
@@ -473,10 +465,6 @@
   },
   "Breadcrumb.labels": {
     "missing": ["android"],
-    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
-  },
-  "Button.badge": {
-    "missing": ["android", "web"],
     "owner": "modifier-coverage (Bloom agent): no app uses it yet"
   },
   "Button.density": {
