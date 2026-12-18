@@ -50,8 +50,9 @@ fn an_activity_heatmap_is_the_runtimes_with_its_options() {
     );
     // The day pressed is the standard library's `ActivityHeatmapDay`, made from the runtime's.
     assert!(
-        text.contains("onPressDay = { d__: HeatmapDay -> ({ day -> ")
-            && text.contains(".invoke(ActivityHeatmapDay(date = d__.date, count = d__.count))"),
+        text.contains("onPressDay = { d__: so.oxy.bloom.ui.HeatmapDay -> ({ day -> ")
+            && text
+                .contains(".invoke(so.oxy.bloom.std.ActivityHeatmapDay(date = d__.date, count = d__.count))"),
         "{text}"
     );
     assert!(text.contains("weekStart = 1L"), "{text}");

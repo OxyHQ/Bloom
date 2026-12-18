@@ -11981,7 +11981,7 @@ impl<'a> Emitter<'a> {
                     if std_days {
                         let list = self.expr(&a.value);
                         args.push(format!(
-                            "data = {list}.map {{ HeatmapDay(date = it.date, count = it.count) }}"
+                            "data = {list}.map {{ so.oxy.bloom.ui.HeatmapDay(date = it.date, count = it.count) }}"
                         ));
                         continue;
                     }

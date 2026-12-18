@@ -12,9 +12,4 @@ public struct ActivityHeatmapDay: Equatable {
   public let date: String
   /// The day's count; the graph adds up a date's counts.
   public let count: Int
-
-  public init(date: String, count: Int) {
-    self.date = date
-    self.count = count
-  }
 }
