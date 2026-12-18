@@ -218,6 +218,8 @@ function field(
   let disabled = false;
   let editable = true;
   let invalid = false;
+  // `.maxLength`'s limit, read by `.showCount`'s counter whichever of the two the chain writes first.
+  const [limitOf, setLimit] = $signal<number | null>(null);
   let onSubmit: (() => unknown) | null | undefined;
   let onClear: (() => unknown) | null | undefined;
   let focusBinding: FocusBinding | undefined;
@@ -517,6 +519,7 @@ function field(
         const n = $v(v);
         if (typeof n === 'number' && n >= 0) input.maxLength = n;
         else input.removeAttribute('maxlength');
+        setLimit(typeof n === 'number' && n >= 0 ? n : null);
       }),
     autoFocus: () => {
       input.autofocus = true;
@@ -713,6 +716,19 @@ function field(
     });
   }
   if (editor) {
+    // `.showCount()`: the counter under the field (`m$showCount` puts it there), `count/maxLength` or the count alone, as the kit's
+    // textarea footer. It reads the binding's text and the limit, so a text set from outside and a limit set later are counted.
+    handlers.showCount = (v: Value<boolean> = true): HTMLElement => {
+      const counter = el('span', 'bl-tf-count');
+      counter.setAttribute('aria-hidden', 'true');
+      effect(() => {
+        counter.hidden = !$v(v);
+        const count = ($v(binding[0]) ?? '').length;
+        const max = limitOf();
+        counter.textContent = max === null ? String(count) : `${count}/${max}`;
+      });
+      return counter;
+    };
     handlers.rows = (v: Value<number>) =>
       effect(() => {
         const rows = Math.max(1, Math.floor($v(v) || 1));

@@ -816,6 +816,10 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-tf-disabled>.bl-tf-input,.bl-tf-disabled>.bl-tf-input::placeholder{color:var(--bl-tf-text-disabled)}
 .bl-tf-disabled>.bl-tf-input{cursor:not-allowed}
 .bl-tf-invalid>.bl-tf-input::placeholder{color:var(--bl-tf-ph-invalid)}
+.bl-tf-counted{display:flex;flex-direction:column;gap:4px;min-width:0}
+.bl-tf-count{align-self:flex-end;flex-shrink:0;padding-top:1px;font-size:12px;line-height:16px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--faint-foreground)}
+.bl-tf-count[hidden]{display:none}
+.bl-tf-invalid+.bl-tf-count{color:var(--error-text)}
 .bl-tf.bl-tf-float>.bl-tf-input{height:auto;padding:25px var(--bl-tf-inset) 7px;font-size:14px;line-height:16.8px;font-weight:400}
 .bl-tf.bl-editor.bl-tf-float{padding-block:0;font-size:14px;line-height:16.8px}
 .bl-tf.bl-editor.bl-tf-float>textarea.bl-tf-input,.bl-tf-float.bl-editor-auto::after{padding:25px var(--bl-tf-inset) 7px}
