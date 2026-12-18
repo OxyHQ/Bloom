@@ -1286,7 +1286,7 @@ The widest the top toolbar action this view is in can grow before it takes room 
 
 ### `badge`
 
-A Bloom `Badge` attached to the view, at the badge's `placement` (the top right by default).
+A Bloom `Badge` attached to the view, at the badge's `placement` (the top right by default): a status dot on an avatar (`Avatar(name).badge(Badge().dot().tint(.success).placement(.bottomRight))`), a count on a glyph. The view keeps its size and its place and the badge takes no room: it sits over the view's corner, its edges 4 past the view's, on the physical corner whatever the layout direction. The web puts the view and the badge in one grid cell (the overlay's); Android draws `BloomBadged`, which reads the badge's corner from its node; iOS the badge in an overlay at that corner. A node with a badge of its own (a tab, a destination) takes it as its own.
 
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
 - Parameters: a value

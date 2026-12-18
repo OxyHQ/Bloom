@@ -849,6 +849,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "help",
     // A destination's mark on a glyph, the bottom bar's own (`bottom-bar.ts`).
     "glyphBadge",
+    // A badge on a corner of any view (`modifiers.ts`' `m$badge`).
+    "badge",
     // A pager's turn between its pages (`pager.ts`); a meter that fills over a time, paused in place (`display.ts`).
     "pageTransition",
     "timer",

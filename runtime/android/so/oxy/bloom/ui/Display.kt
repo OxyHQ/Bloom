@@ -181,9 +181,54 @@ enum class BadgeSize(val height: Dp, val font: Int, val padding: Dp) {
   labelMedium(24.dp, 14, 10.dp),
 }
 
+/** Where an attached badge sits on its view (`.badge(Badge(…).placement(.bottomRight))`): a corner, the top right by default. */
+enum class BadgePlacement { topRight, topLeft, bottomRight, bottomLeft }
+
+/** How far an attached badge's edges reach past its view's corner, as the kit's (`top: -4, right: -4`). */
+private val BADGE_OUTSET = 4.dp
+
+/** A badge's placement, read by the view it is attached to (`BloomBadged`) from the badge's own node. */
+private class BadgePlacementData(val placement: BadgePlacement) : androidx.compose.ui.layout.ParentDataModifier {
+  override fun androidx.compose.ui.unit.Density.modifyParentData(parentData: Any?): Any = this@BadgePlacementData
+}
+
+/**
+ * `view.badge(Badge(…))`: the badge on a corner of the view, as the DOM's `.bl-badged` and SwiftUI's `bloomBadge` draw it: the view keeps
+ * its size and its place, and the badge (at its own size) sits on the corner its `.placement` names (the top right by default), its edges
+ * 4 past the view's, physical corners whatever the layout direction, as the kit's. It hangs past the view and takes no room; it is drawn
+ * over the view and takes no press of its own beyond what it draws.
+ */
+@Composable @androidx.compose.ui.UiComposable
+fun BloomBadged(modifier: Modifier = Modifier, badge: @Composable () -> Unit, content: @Composable () -> Unit) {
+  androidx.compose.ui.layout.Layout(
+    contents = listOf(content, badge),
+    modifier = modifier,
+  ) { (views, badges), constraints ->
+    val drawn = views.map { it.measure(constraints) }
+    val width = drawn.maxOfOrNull { it.width } ?: constraints.minWidth
+    val height = drawn.maxOfOrNull { it.height } ?: constraints.minHeight
+    val outset = BADGE_OUTSET.roundToPx()
+    val marks = badges.map { (it.parentData as? BadgePlacementData)?.placement to it.measure(androidx.compose.ui.unit.Constraints()) }
+    layout(width, height) {
+      drawn.forEach { it.place(0, 0) }
+      for ((placement, mark) in marks) {
+        val right = width - mark.width + outset
+        val bottom = height - mark.height + outset
+        when (placement ?: BadgePlacement.topRight) {
+          BadgePlacement.topRight -> mark.place(right, -outset)
+          BadgePlacement.topLeft -> mark.place(-outset, -outset)
+          BadgePlacement.bottomRight -> mark.place(right, bottom)
+          BadgePlacement.bottomLeft -> mark.place(-outset, bottom)
+        }
+      }
+    }
+  }
+}
+
 /**
  * `Badge("3")`, `Badge(count).max(99)`, `Badge().dot()`: a count or a label, a dot with none. A count
- * above [max] reads `{max}+`. [icon] is a glyph before the label.
+ * above [max] reads `{max}+`. [icon] is a glyph before the label. [placement] is where it sits when it is attached to a view
+ * (`.badge(…)`, `BloomBadged`); alone it changes nothing.
  */
 @Composable @androidx.compose.ui.UiComposable
 fun Badge(
@@ -194,8 +239,11 @@ fun Badge(
   icon: IconData? = null,
   dot: Boolean = false,
   max: Long? = null,
+  placement: BadgePlacement? = null,
   modifier: Modifier = Modifier,
 ) {
+  @Suppress("NAME_SHADOWING")
+  val modifier = if (placement != null) Modifier.then(BadgePlacementData(placement)).then(modifier) else modifier
   val (fill, ink, border) = when (style) {
     BadgeStyle.solid -> Triple(tint.color, tint.on(), Color.Transparent)
     BadgeStyle.subtle -> Triple(tint.color.copy(alpha = 0.16f), tint.text(), Color.Transparent)
