@@ -129,3 +129,15 @@ fn a_vector_mark_emits_for_android() {
     assert!(problems.is_empty(), "{problems:?}");
     assert!(text.contains("SVGIcon(\"M0 0H10V4Z\", \"0 0 10 4\""), "{text}");
 }
+
+/// `.replacesRootToolbarLeading(active) { view }`: while `active`, the view in place of the shell's control within; otherwise the control
+/// around, read where the value is provided (`LocalRootToolbarLeading.current`), so the shell's comes back as it was.
+#[test]
+fn a_state_replaces_the_root_toolbar_leading_while_it_lasts() {
+    let (text, problems) = emit(
+        "public struct Chats: View {\n  @State private var selecting = false\n  public var body: some View {\n    VStack { Text(\"chats\") }\n    .replacesRootToolbarLeading(selecting) { Text(\"close\").onPress { selecting = false } }\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(text.contains("LocalRootToolbarLeading provides (if (selecting) ({"), "{text}");
+    assert!(text.contains("}) else LocalRootToolbarLeading.current)"), "{text}");
+}

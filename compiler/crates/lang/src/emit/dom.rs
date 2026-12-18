@@ -813,6 +813,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "environment",
     // What leads a root screen's top toolbar inside (`environmentValues.rootToolbarLeading`, `top-toolbar.ts`): the environment too.
     "rootToolbarLeading",
+    // A state's own control in the shell's place while it lasts (`replacesRootToolbarLeading`): the same environment value.
+    "replacesRootToolbarLeading",
     "buttonStyle",
     // A press held and let go, and a layer placed by a fraction of its stack (`gestures.ts`).
     "onPressingChanged",
@@ -894,8 +896,15 @@ struct LinkChain<'e> {
 /// The modifiers that set an environment value for what is inside the view (spec §7.4): the chain
 /// they are in is built under `$provide`. `.disabled()` is also the view's own.
 /// `.colorScope(…)` is one too: what is inside it reads its scheme as `@Environment(\.colorScheme)` (none keeps the one above).
-const ENVIRONMENT_SETTERS: &[&str] =
-    &["environment", "disabled", "controlSize", "buttonStyle", "rootToolbarLeading", "colorScope"];
+const ENVIRONMENT_SETTERS: &[&str] = &[
+    "environment",
+    "disabled",
+    "controlSize",
+    "buttonStyle",
+    "rootToolbarLeading",
+    "replacesRootToolbarLeading",
+    "colorScope",
+];
 
 /// The kinds of the DOM's nodes that take `disabled` themselves and keep it from what they hold
 /// (`ENVIRONMENT_TAKERS.disabled` but a stack: render.tsx `handsDownDisabled`). A test reads the
@@ -3033,7 +3042,11 @@ impl Emitter<'_> {
                 // A value for what is inside: its chain is built under `$provide`, which holds it.
                 if matches!(
                     name.name.as_str(),
-                    "environment" | "controlSize" | "buttonStyle" | "rootToolbarLeading"
+                    "environment"
+                        | "controlSize"
+                        | "buttonStyle"
+                        | "rootToolbarLeading"
+                        | "replacesRootToolbarLeading"
                 ) {
                     return Some(receiver);
                 }
@@ -3360,6 +3373,25 @@ impl Emitter<'_> {
                         (None, None) => Frag::of("undefined"),
                     };
                     (Frag::of(member_path(&values, name)), value)
+                }
+                // `.replacesRootToolbarLeading(active) { view }`: the same value, the view while `active` and the shell's around it otherwise, read
+                // here, where the value is made, outside the chain: a getter the root screens' toolbars follow (`top-toolbar.ts`).
+                "replacesRootToolbarLeading" => {
+                    let Some(active) = positional.first() else { continue };
+                    let builder = match (positional.get(1), &call.trailing) {
+                        (Some(arg), _) => self.dom_placed(&arg.value),
+                        (None, Some(trailing)) => self.closure(trailing),
+                        (None, None) => continue,
+                    };
+                    let values = self.dom_import("environmentValues");
+                    let env = self.dom_import("$env");
+                    let r = self.dom_import("$r");
+                    let v = self.dom_import("$v");
+                    let key = member_path(&values, "rootToolbarLeading");
+                    let active = self.dom_placed(&active.value);
+                    let mut value = Frag::of(format!("((outer) => {r}(() => ({v}("));
+                    value.f(active).s(") ? ").f(builder).s(&format!(" : {v}(outer))))({env}({key}))"));
+                    (Frag::of(key), value)
                 }
                 // The scheme the chain names (none: the one above, which the key's `inherit` keeps), as `\.colorScheme`.
                 "colorScope" => {
@@ -3900,7 +3932,10 @@ mod tests {
         ]
         .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {
-            if matches!(*name, "environment" | "buttonStyle" | "rootToolbarLeading") {
+            if matches!(
+                *name,
+                "environment" | "buttonStyle" | "rootToolbarLeading" | "replacesRootToolbarLeading"
+            ) {
                 continue;
             }
             let exported = [

@@ -44,6 +44,11 @@ is one whose top toolbar shows no Back: the stack's root, a tab's page, a screen
 its Back instead, a sheet and a dialog have their close, a section's and a media's toolbar (`.presentation(.section)`, `.presentation(.media)`)
 have none, and neither have the sidebar's and the context panel's own toolbars. A root screen that wants none says `.rootToolbarLeading(none)`.
 
+**A state of the screen's own takes its place while it lasts.** A screen in a state with its own way out (a selection's close, the
+welcome's close) leads with that control where the menu button was, and the shell gives the button back when the state ends:
+`.replacesRootToolbarLeading(selecting) { Button(Icon(.close)).label("Done").onPress { selecting = false } }`. Never both, and the app never
+builds the shell's button again. The DOM and Android draw it; iOS draws no shell's control yet.
+
 ```swift
 AppShell(
   sidebar: AppSidebar(form: .docked), main: AppStack(), mobileSidebar: AppSidebar(form: .drawer),

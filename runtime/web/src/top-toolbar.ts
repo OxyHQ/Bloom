@@ -9,7 +9,16 @@ import { $env, environmentValues, ownCall, stopInherited } from './environment';
 import { GlyphMetaFbArrowleft, GlyphMetaFbCross } from './glyphs';
 import { Button, Icon, type BloomElement } from './nodes';
 import { nameWithWord } from './bloom-words';
-import { $v, context, isGetter, onCleanup, untrack, type Value, callback } from './reactive';
+import {
+  $v,
+  context,
+  effect,
+  isGetter,
+  onCleanup,
+  untrack,
+  type Value,
+  callback,
+} from './reactive';
 import * as tokens from './tokens.generated';
 
 // Chrome is outside the scroller. Its size is published only where CSS cannot know it: a bottom toolbar (a composer grows with its text, a banner with its lines), a
@@ -364,7 +373,10 @@ export function TopToolbar(title?: Child): BloomElement {
   let back: BloomElement | undefined;
   /** What leads a root screen's toolbar, from the shell around it (`rootToolbarLeading`: its menu button): in Back's place, there while no Back shows. */
   let rootLeading: HTMLElement | undefined;
+  /** A sheet's or a dialog's toolbar leads with no shell's control, for good: the slot is not drawn again when its value changes. */
+  let rootDropped = false;
   const dropRootLeading = () => {
+    rootDropped = true;
     rootLeading?.remove();
     rootLeading = undefined;
   };
@@ -674,18 +686,26 @@ export function TopToolbar(title?: Child): BloomElement {
   // its own, first in the row, where a pushed screen's Back is: the root screen's toolbar leads with it, as the pushed one leads with Back. A toolbar that shows
   // a Back draws it not (`nodes.css`: Back and the shell's control are never both drawn; `.navigationBarBackButtonHidden()` hides the Back and shows it), and
   // a sheet's or a dialog's has none. The view says itself where it shows (a `.when(.md)` variant: a media query), decided before the first frame.
-  const rootBuild = untrack($env(environmentValues.rootToolbarLeading));
+  // The value is followed, not read once: a state of the screen's own takes the shell's place while it lasts and gives it back
+  // (`.replacesRootToolbarLeading(active) { … }`), each change building the control again in the same slot, first in the row.
+  const rootBuild = $env(environmentValues.rootToolbarLeading);
   const drawnAs = topToolbar.dataset.presentation;
-  if (
-    typeof rootBuild === 'function' &&
-    !sheetClose &&
-    drawnAs !== 'section' &&
-    drawnAs !== 'media'
-  ) {
+  if (!sheetClose && drawnAs !== 'section' && drawnAs !== 'media') {
     const slot = el('div', 'bl-top-toolbar-root-leading');
-    insert(slot, untrack(rootBuild as () => Child));
-    leading.prepend(slot);
-    rootLeading = slot;
+    effect(() => {
+      const build = rootBuild();
+      slot.replaceChildren();
+      // A sheet or a dialog that gave its close since takes the slot away for good (`dropRootLeading`).
+      if (rootDropped) return;
+      if (typeof build !== 'function') {
+        slot.remove();
+        rootLeading = undefined;
+        return;
+      }
+      insert(slot, untrack(build as () => Child));
+      if (slot.parentNode !== leading) leading.prepend(slot);
+      rootLeading = slot;
+    });
   }
   return topToolbar;
 }
