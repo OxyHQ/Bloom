@@ -38,21 +38,40 @@ public struct NotificationBell: View {
       .label(name)
       .accessibilityState(expanded: open)
       .onPress { open = true }
-    let center = Popover(
-      NotificationCenter(
-        items: items,
-        onAction: onAction,
-        onMarkAllRead: onMarkAllRead,
-        initialTab: initialTab,
-      ),
-    )
-      .label(name)
-      .side(.bottom, .end)
-      .frame({ width: "440" })
+    // The popover is written where it is presented: Compose lowers a `.popover` from its own `Popover(…)` argument.
     if count > 0 {
-      bell.badge(Badge(count).max(99).tint(.danger).size(.sm)).popover($open, center)
+      bell
+      .badge(Badge(count).max(99).tint(.danger).size(.sm))
+      .popover(
+        $open,
+        Popover(
+          NotificationCenter(
+            items: items,
+            onAction: onAction,
+            onMarkAllRead: onMarkAllRead,
+            initialTab: initialTab,
+          ),
+        )
+          .label(name)
+          .side(.bottom, .end)
+          .frame({ width: "440" }),
+      )
     } else {
-      bell.popover($open, center)
+      bell
+      .popover(
+        $open,
+        Popover(
+          NotificationCenter(
+            items: items,
+            onAction: onAction,
+            onMarkAllRead: onMarkAllRead,
+            initialTab: initialTab,
+          ),
+        )
+          .label(name)
+          .side(.bottom, .end)
+          .frame({ width: "440" }),
+      )
     }
   }
 }
