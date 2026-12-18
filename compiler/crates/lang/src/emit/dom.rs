@@ -864,6 +864,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "minWidth",
     "width",
     "share",
+    // A table column's: the table width it drops out under (`table.ts`).
+    "hiddenBelow",
     "sort",
     // A breadcrumb folded into a menu, what sits between its items, and an item's menu of related pages (`breadcrumb.ts`).
     "collapses",

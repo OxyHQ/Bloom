@@ -90,8 +90,17 @@ private fun tableDp(value: Any?): Dp? = when (value) {
   else -> null
 }
 
-/** A column's (or a cell's own) layout: its width (a `Dp`, or `Length.fit`), its share of what is left, its least width, its alignment. */
-internal class TableTrack(val width: Any?, val share: Number?, val minWidth: Any?, val alignment: HAlign?)
+/**
+ * A column's (or a cell's own) layout: its width (a `Dp`, or `Length.fit`), its share of what is left, its least width, its alignment,
+ * and the table width it drops out under (`.hiddenBelow`).
+ */
+internal class TableTrack(
+  val width: Any?,
+  val share: Number?,
+  val minWidth: Any?,
+  val alignment: HAlign?,
+  val hiddenBelow: Any? = null,
+)
 
 /** What a cell carries to its row: its own layout. */
 private class TableCellSlot(val track: TableTrack)
@@ -104,6 +113,8 @@ internal class TableModel {
   /** Each column's track in px, from the table's last measure, and where each starts. */
   var tracks = IntArray(0)
   var starts = IntArray(0)
+  /** Each column dropped out at the table's last measure (`.hiddenBelow`): no track, and its cells neither measured nor drawn. */
+  var hidden = BooleanArray(0)
   /** Each `fit` column's widest cell, while the table's intrinsic pass collects it (`collecting`). */
   var fit = IntArray(0)
   var collecting = false
@@ -130,7 +141,14 @@ private fun isFit(width: Any?): Boolean = width === LengthFit
  * The tracks of [columns] in [width] px: CSS grid's sizing of `<width> | max-content | minmax(<min>, <share>fr)`. [gutter] px widen the
  * first track (the inset style's leading gutter): a fixed width and a least width by it, a `fit` one with it (its widest cell's).
  */
-private fun tracksOf(columns: List<TableTrack>, width: Int, fit: IntArray, gutter: Int = 0, px: (Dp) -> Int): IntArray {
+private fun tracksOf(
+  columns: List<TableTrack>,
+  width: Int,
+  fit: IntArray,
+  gutter: Int = 0,
+  hidden: BooleanArray = BooleanArray(0),
+  px: (Dp) -> Int,
+): IntArray {
   val tracks = IntArray(columns.size)
   var left = width
   val flexible = ArrayList<Int>()
@@ -139,6 +157,8 @@ private fun tracksOf(columns: List<TableTrack>, width: Int, fit: IntArray, gutte
     val w = c.width
     val fixed = tableDp(w)
     when {
+      // A column that dropped out gives its room to the others.
+      hidden.getOrElse(i) { false } -> tracks[i] = 0
       isFit(w) -> tracks[i] = fit.getOrElse(i) { 0 } + if (i == 0) gutter else 0
       fixed != null -> tracks[i] = px(fixed) + if (i == 0) gutter else 0
       else -> flexible.add(i)
@@ -219,7 +239,14 @@ fun Table(
         model.collecting = false
       }
       val gutter = if (model.inset) INSET_GUTTER.roundToPx() else 0
-      model.tracks = tracksOf(model.columns, width, model.fit, gutter) { it.roundToPx() }
+      // `.hiddenBelow(w)`: a column drops out while the table's own width (its frame's, when it scrolls) is under `w`, as the DOM's
+      // container query asks of the table, never of the window.
+      val own = if (least != null) viewport[0] else width
+      model.hidden = BooleanArray(model.columns.size) { i ->
+        val below = tableDp(model.columns[i].hiddenBelow)
+        below != null && own < below.roundToPx()
+      }
+      model.tracks = tracksOf(model.columns, width, model.fit, gutter, model.hidden) { it.roundToPx() }
       model.starts = IntArray(model.tracks.size).also { s -> for (i in 1 until s.size) s[i] = s[i - 1] + model.tracks[i - 1] }
       val placeables = measurables.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
       val height = placeables.sumOf { it.height }
@@ -258,12 +285,16 @@ private class TableRowPolicy(val model: TableModel?) : MeasurePolicy {
     val gutter = INSET_GUTTER.roundToPx()
     val lead = { i: Int -> starts.getOrElse(i) { 0 } + if (i == 0 && inset != null) gutter - inset else 0 }
     val reach = { i: Int -> tracks.getOrElse(i) { 0 } - if (i == 0 && inset != null) gutter - inset * 2 else 0 }
+    // A column that dropped out: its cell takes no room and is not placed (not drawn, not read by TalkBack).
+    val gone = { i: Int -> model?.hidden?.getOrElse(i) { false } == true }
     val placeables = measurables.mapIndexed { i, m ->
-      m.measure(Constraints(minWidth = 0, maxWidth = reach(i).coerceAtLeast(0)))
+      if (gone(i)) m.measure(Constraints.fixed(0, 0))
+      else m.measure(Constraints(minWidth = 0, maxWidth = reach(i).coerceAtLeast(0)))
     }
-    val height = maxOf(placeables.maxOfOrNull { it.height } ?: 0, constraints.minHeight)
+    val height = maxOf(placeables.filterIndexed { i, _ -> !gone(i) }.maxOfOrNull { it.height } ?: 0, constraints.minHeight)
     return layout(width, height) {
       placeables.forEachIndexed { i, p ->
+        if (gone(i)) return@forEachIndexed
         val track = reach(i)
         val own = (measurables[i].layoutId as? TableCellSlot)?.track?.alignment
         val alignment = own ?: model?.columns?.getOrNull(i)?.alignment
@@ -406,8 +437,10 @@ fun TableColumn(
   onSort: (() -> Unit)? = null,
   prefix: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
+  // `.hiddenBelow(w)`: the table width under which the column and its cells drop out.
+  hiddenBelow: Any? = null,
 ) {
-  val track = TableTrack(width, share, minWidth, alignment)
+  val track = TableTrack(width, share, minWidth, alignment, hiddenBelow)
   LocalTableColumnPass.current
   LocalTableColumns.current?.columns?.add(track)
   Row(
@@ -448,7 +481,8 @@ fun TableColumn(
   onSort: (() -> Unit)? = null,
   prefix: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
-) = TableColumn({ TableText(label) }, width, share, minWidth, alignment, sort, onSort, prefix, modifier)
+  hiddenBelow: Any? = null,
+) = TableColumn({ TableText(label) }, width, share, minWidth, alignment, sort, onSort, prefix, modifier, hiddenBelow)
 
 /**
  * `TableBody { TableRow(…)… }`: the rows, a hairline between each (none under the last: what follows the table owns that edge); while

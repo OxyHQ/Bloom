@@ -2930,6 +2930,8 @@ export const m$multiple = /* @__PURE__ */ ownModifier('multiple');
 export const m$minWidth = /* @__PURE__ */ ownModifier('minWidth');
 export const m$width = /* @__PURE__ */ ownModifier('width');
 export const m$share = /* @__PURE__ */ ownModifier('share');
+// A table column's: the table width it drops out under (`table.ts`).
+export const m$hiddenBelow = /* @__PURE__ */ ownModifier('hiddenBelow');
 export const m$sort = /* @__PURE__ */ ownModifier('sort');
 // A breadcrumb's own (`breadcrumb.ts`): its trail folded into a menu when too long, what sits between its items, and an item's
 // menu of related pages.

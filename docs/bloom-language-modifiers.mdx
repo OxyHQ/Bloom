@@ -6299,6 +6299,19 @@ Its share of the remaining width (1 by default).
 - Taken by: [tableColumn](bloom-language-nodes.mdx#tablecolumn),
   [tableCell](bloom-language-nodes.mdx#tablecell)
 
+### `hiddenBelow`
+
+The table's width under which the column drops out (a token or points): its header and every cell under it go, and its track gives its room to the other columns. For a column that matters less than the rest (a date, a size) where a narrow pane has no room for it, decided by the table's own width, never the window's: the web asks a CSS container query of the table (`@container bl-table (width < …)`), Android the width the table is measured at. Up to the twelfth column, as `.align` reaches.
+
+```swift
+TableColumn("Uploaded").width("160").hiddenBelow("480")
+```
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: [tableWidth](bloom-language-tokens.mdx#tablewidth)
+- Signature: `.hiddenBelow(_ width: TableWidth)`
+- Taken by: [tableColumn](bloom-language-nodes.mdx#tablecolumn)
+
 ### `sort`
 
 The header is a sort button: its direction (`none` draws no chevron) and what pressing it does.

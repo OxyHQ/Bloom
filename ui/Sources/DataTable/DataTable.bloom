@@ -33,7 +33,8 @@
 //   surface     bordered: the `input` hairline, a 16 corner, 8 above; 12 below when it pages
 //   toolbar     12 in, 4 above and below, 12 apart; the title (muted) over the summary (foreground, wraps), both body medium; the
 //               controls 10 apart, wrapping onto further lines when the row has no room
-//   table       8 under the toolbar; `minWidth` scrolls it sideways in a narrower frame
+//   table       8 under the toolbar; `minWidth` scrolls it sideways in a narrower frame; a column's `hiddenBelow` drops it (and its
+//               cells) while the table is narrower than that
 //   selection   a checkbox before the first column's content, 8 apart; the header's checks every row of the page
 //   footer      a hairline over it (the inset layout's starts after its gutter), 12 in and 12 above, `Pagination`
 //
@@ -66,6 +67,9 @@ public struct DataColumn<Row> {
   public var basis: Double? = none
   /// The least width, in points.
   public var minWidth: Double? = none
+  /// The table width, in points, under which the column and its cells drop out (a date, a size a narrow pane has no room for): the
+  /// table's own width, never the window's (`TableColumn.hiddenBelow`).
+  public var hiddenBelow: Double? = none
   /// Where its header and cells sit across the column.
   public var align: TableAlign = .start
   /// Whether its header sorts: by default, when it has a `value`.
@@ -231,29 +235,31 @@ public struct DataTable<Row>: View {
     let sorts = column.sortable ?? (column.value != none)
     let share = column.basis ?? column.share ?? 1.0
     let least = column.minWidth ?? 0.0
+    // 0: never under it.
+    let drops = column.hiddenBelow ?? 0.0
     if selectable && index == 0 {
       let box = pageCheckbox(ids: ids, chosen: chosen)
       if let width = column.width {
         if sorts {
-          return TableColumn(column.header).align(column.align).width(width).sort(sortOf(column.id)) { pressSort(column) }.prefix(box).label(name)
+          return TableColumn(column.header).align(column.align).width(width).sort(sortOf(column.id)) { pressSort(column) }.prefix(box).hiddenBelow(drops).label(name)
         }
-        return TableColumn(column.header).align(column.align).width(width).prefix(box).label(name)
+        return TableColumn(column.header).align(column.align).width(width).prefix(box).hiddenBelow(drops).label(name)
       }
       if sorts {
-        return TableColumn(column.header).align(column.align).share(share).minWidth(least).sort(sortOf(column.id)) { pressSort(column) }.prefix(box).label(name)
+        return TableColumn(column.header).align(column.align).share(share).minWidth(least).sort(sortOf(column.id)) { pressSort(column) }.prefix(box).hiddenBelow(drops).label(name)
       }
-      return TableColumn(column.header).align(column.align).share(share).minWidth(least).prefix(box).label(name)
+      return TableColumn(column.header).align(column.align).share(share).minWidth(least).prefix(box).hiddenBelow(drops).label(name)
     }
     if let width = column.width {
       if sorts {
-        return TableColumn(column.header).align(column.align).width(width).sort(sortOf(column.id)) { pressSort(column) }.label(name)
+        return TableColumn(column.header).align(column.align).width(width).sort(sortOf(column.id)) { pressSort(column) }.hiddenBelow(drops).label(name)
       }
-      return TableColumn(column.header).align(column.align).width(width).label(name)
+      return TableColumn(column.header).align(column.align).width(width).hiddenBelow(drops).label(name)
     }
     if sorts {
-      return TableColumn(column.header).align(column.align).share(share).minWidth(least).sort(sortOf(column.id)) { pressSort(column) }.label(name)
+      return TableColumn(column.header).align(column.align).share(share).minWidth(least).sort(sortOf(column.id)) { pressSort(column) }.hiddenBelow(drops).label(name)
     }
-    return TableColumn(column.header).align(column.align).share(share).minWidth(least).label(name)
+    return TableColumn(column.header).align(column.align).share(share).minWidth(least).hiddenBelow(drops).label(name)
   }
 
   /// One row: a cell per column, the first behind its checkbox when the table selects.
