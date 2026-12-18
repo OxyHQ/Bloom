@@ -2064,9 +2064,10 @@ export function m$badge(node: Node, badge: Child): BloomElement {
   const mark = el('span', 'bl-badge-attached');
   insert(mark, badge);
   // The badge's own element is the grid item (its placement is its `data-placement`); anything else is the layer's.
-  const item = mark.childElementCount === 1 && mark.firstElementChild?.classList.contains('bl-badge')
-    ? (mark.firstElementChild as HTMLElement)
-    : mark;
+  const item =
+    mark.childElementCount === 1 && mark.firstElementChild?.classList.contains('bl-badge')
+      ? (mark.firstElementChild as HTMLElement)
+      : mark;
   item.classList.add('bl-badge-attached');
   outer.append(e, item);
   outer.$control = e;
