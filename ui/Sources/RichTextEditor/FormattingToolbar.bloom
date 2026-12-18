@@ -1,5 +1,8 @@
+import ToolbarActions
+
 // FormattingToolbar: the row of formatting actions around a writing surface (the kit's note-editor toolbar, ported from its code): one
 // ButtonGroup of icon-only buttons and, the moment they stop fitting, a More button at the group's end that opens the rest as a menu.
+// It folds with BloomUI's one folding row, `ToolbarActions` (joined, measured on its own width): one mechanism for every toolbar.
 //
 //     FormattingToolbar(label: "Formatting", actions: [
 //       FormattingAction(key: "bold", label: "Bold", icon: .bold, active: editor.isActive(.bold), onPress: { editor.toggle(.bold) }),
@@ -47,34 +50,40 @@ public func formattingCapacity(_ width: Double, _ itemWidth: Double) -> Int {
   return count < 0 ? 0 : count
 }
 
-/// The actions split between the row and the More menu. `alwaysVisible` actions never fold; once anything folds, the More button
-/// takes one item's room, so the rest are measured against one less. `capacity` of `none` is "not measured yet": everything inline,
-/// the first frame's state.
+/// A formatting action as one of `ToolbarActions`' commands: `alwaysVisible` never folds, `active` is a toggle's state.
+func toolbarAction(_ action: FormattingAction, _ disabled: Bool) -> ToolbarAction {
+  ToolbarAction(
+    id: action.key,
+    label: action.label,
+    icon: action.icon,
+    overflow: action.alwaysVisible ? .never : .auto,
+    disabled: disabled || action.disabled,
+    selected: action.active,
+    onPress: action.onPress,
+  )
+}
+
+/// The actions split between the row and the More menu, by `ToolbarActions`' packing (`toolbarActionLayout`) with `capacity` items of
+/// room. `alwaysVisible` actions never fold; once anything folds, the More button takes one item's room, so the rest are measured against
+/// one less. `capacity` of `none` is "not measured yet": everything inline, the first frame's state.
 public func splitFormattingActions(
   _ actions: [FormattingAction],
   _ capacity: Int?,
 ) -> FormattingSplit {
-  guard let capacity else { return FormattingSplit(inline: actions, overflow: []) }
-  if actions.count <= capacity { return FormattingSplit(inline: actions, overflow: []) }
-  let pinned = actions.filter { $0.alwaysVisible }.count
-  var room = capacity - 1 - pinned
-  if room < 0 { room = 0 }
-  var inline: [FormattingAction] = []
-  var overflow: [FormattingAction] = []
-  for action in actions {
-    if action.alwaysVisible {
-      inline.append(action)
-    } else if room > 0 {
-      inline.append(action)
-      room -= 1
-    } else {
-      overflow.append(action)
-    }
-  }
-  return FormattingSplit(inline: inline, overflow: overflow)
+  let layout = toolbarActionLayout(
+    actions.map { a in toolbarAction(a, false) },
+    room: capacity.map { c in Double(c) },
+    itemWidth: 1.0,
+    gap: 0.0,
+  )
+  return FormattingSplit(
+    inline: actions.filter { a in layout.inline.contains(a.key) },
+    overflow: actions.filter { a in layout.overflow.contains(a.key) },
+  )
 }
 
-/// A row of formatting actions that folds what does not fit into a More menu (see the top of this file).
+/// A row of formatting actions that folds what does not fit into a More menu (see the top of this file): `ToolbarActions`, joined and
+/// measured on its own width.
 public struct FormattingToolbar: View {
   /// Names the toolbar: a row of glyphs has no name of its own.
   public let label: String
@@ -86,68 +95,16 @@ public struct FormattingToolbar: View {
   /// The More button's and its menu's name ("More formatting").
   public var moreLabel: String? = none
 
-  @State private var width: Double? = none
-  @State private var itemWidth: Double? = none
-
-  func capacity() -> Int? {
-    guard let width, let itemWidth else { return none }
-    return formattingCapacity(width, itemWidth)
-  }
-
-  /// The first button measures one item's width (the group's control size, finer under a mouse than under touch).
-  func measured(_ width: Double, _ first: Bool) {
-    if first { itemWidth = width }
-  }
-
-  func button(_ action: FormattingAction, _ first: Bool) -> View {
-    let off = disabled || action.disabled
-    if let active = action.active {
-      return Button(Icon(action.icon))
-        .label(action.label)
-        .help(action.label)
-        .pressed(active)
-        .disabled(off)
-        .onPress { action.onPress() }
-        .onLayout { e in measured(e.nativeEvent.layout.width, first) }
-        .id(action.key)
-    }
-    return Button(Icon(action.icon))
-      .label(action.label)
-      .help(action.label)
-      .disabled(off)
-      .onPress { action.onPress() }
-      .onLayout { e in measured(e.nativeEvent.layout.width, first) }
-      .id(action.key)
-  }
-
-  func row(_ action: FormattingAction) -> View {
-    let off = disabled || action.disabled
-    if let active = action.active {
-      return Item(action.label).icon(action.icon).checked(active).disabled(off).onPress { action.onPress() }.id(action.key)
-    }
-    return Item(action.label).icon(action.icon).disabled(off).onPress { action.onPress() }.id(action.key)
-  }
-
   public var body: some View {
-    let split = splitFormattingActions(actions, capacity())
-    let more = moreLabel ??
-      String(localized: "formattingToolbar.more", defaultValue: "More formatting")
-    HStack(alignment: .center, spacing: .none) {
-      ButtonGroup {
-        for (index, action) in split.inline.enumerated() { button(action, index == 0) }
-        if !split.overflow.isEmpty {
-          Menu(Button(Icon(.more2)).label(more).help(more).disabled(disabled)) {
-            for action in split.overflow { row(action) }
-          }
-          .menuStyle(.dropdown)
-          .label(more)
-        }
-      }
-      .size(size)
-    }
-    .frame(width: .full)
-    .clipped()
-    .onLayout { e in width = e.nativeEvent.layout.width }
-    .label(label)
+    ToolbarActions(
+      actions: actions.map { a in toolbarAction(a, false) },
+      overflowLabel: moreLabel ?? String(localized: "formattingToolbar.more", defaultValue: "More formatting"),
+      roomSource: .ownWidth,
+      joined: true,
+      size: size,
+      disabled: disabled,
+      moreIcon: .more2,
+      label: label,
+    )
   }
 }
