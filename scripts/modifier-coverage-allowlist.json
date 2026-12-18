@@ -1603,10 +1603,6 @@
     "missing": ["android", "ios", "web"],
     "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it"
   },
-  "TabItem.icon": {
-    "missing": ["android"],
-    "owner": "modifier-coverage (Bloom agent): no app uses it yet"
-  },
   "TabItem.iconOnly": {
     "missing": ["android", "ios"],
     "owner": "modifier-coverage (Bloom agent): no app uses it yet"
