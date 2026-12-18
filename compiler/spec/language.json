@@ -2753,6 +2753,15 @@
     "overlays": ["alert", "dialog", "popover", "fullScreenCover"],
     "confirmation-dialog": ["confirmationDialog"]
   },
+  "modifierPlatforms": {
+    "$comment": "The modifiers that mean something on some platforms only, each with those platforms: on another one the platform has no such thing at all, and the modifier is accepted there and draws nothing by design (a document's head is the web page's; a mouse cursor's shape is the web's). Every modifier not listed means something on all three, and scripts/check-modifier-coverage.mjs fails a platform that does not draw it unless its allowlist names who is drawing it now.",
+    "cursor": ["web"],
+    "documentTitle": ["web"],
+    "documentLanguage": ["web"],
+    "documentMeta": ["web"],
+    "documentLink": ["web"],
+    "documentStructuredData": ["web"]
+  },
   "modifierCategories": {
     "$comment": "Each modifier's category, for a backend that draws modifiers itself (the native runtimes, ADR 0003): what kind of thing it does to the view. categories: each category and what it means. Each universal modifier is listed under its category (the generator fails on one that is not); every other modifier is node, an option its node's own implementation reads.",
     "categories": {
