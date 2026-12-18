@@ -1025,7 +1025,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 @keyframes bl-floating-out{to{opacity:0;filter:blur(2px)}}
 :is(.bl-floating-morph.bl-floating-in,.bl-floating-morph.bl-floating-out),:is(.bl-floating-morph.bl-floating-in,.bl-floating-morph.bl-floating-out)::before,:is(.bl-floating-morph.bl-floating-in,.bl-floating-morph.bl-floating-out)::after,:is(.bl-floating-morph.bl-floating-in,.bl-floating-morph.bl-floating-out)>*{animation:none}
 @media(prefers-reduced-motion:reduce){:is(.bl-floating-in,.bl-floating-out),:is(.bl-floating-in,.bl-floating-out)::before,:is(.bl-floating-in,.bl-floating-out)::after,:is(.bl-floating-in,.bl-floating-out)>*{animation-duration:0s}}
-.bl-floating.bl-popover.bl-glass{overflow-y:auto;overscroll-behavior:contain}
+.bl-floating.bl-popover.bl-glass{overflow-y:auto;overscroll-behavior:contain;max-width:calc(100vw - 16px)}
 .bl-popover-content{display:flex;flex-direction:column;min-width:0}
 /*end*/
 /*needs:bl-video*/.bl-video{display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);position:relative;overflow:hidden;flex:none;box-sizing:border-box;background:var(--muted);aspect-ratio:var(--bl-video-ratio, auto);outline:none;--bl-video-k: var(--bl-video-given, var(--bl-video-ratio, 1.7778))}

@@ -98,6 +98,9 @@ for (const [w, h] of [
   [320, 800],
 ]) {
   const p = await (await b.newContext({ viewport: { width: w, height: h } })).newPage();
+  // A fixed day (Thursday 20 August 2026, the page's month), so the range picker's months and its "Last week" are the same on every run:
+  // its popover's height followed today's month (five weeks or six).
+  await p.clock.setFixedTime(new Date('2026-08-20T10:00:00'));
   await p.goto(`http://localhost:${server.address().port}/`);
   await p.waitForTimeout(1500);
   const tag = `${w}x${h}`;

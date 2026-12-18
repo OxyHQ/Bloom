@@ -879,7 +879,7 @@ Modifiers:
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.sideOffset()`](bloom-language-modifiers.mdx#sideoffset) `(value: SpaceToken)`: The gap between the view and the popover.
 - [`.alignOffset()`](bloom-language-modifiers.mdx#alignoffset) `(value: PaddingToken | Points)`: A shift along the side it opens on (negative toward the start).
-- [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: PopoverFrame)`: Its widths and its height ceiling.
+- [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: PopoverFrame)`: Its widths and its height ceiling. Without a width it is as wide as its content (SwiftUI's popover; at most the window less 8 each side), on the web, Android and iOS; `.frame(width: .full)` makes it as wide as the view it hangs from (a select's list under its field).
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
 
 Takes only the modifiers above (no universal modifiers).
