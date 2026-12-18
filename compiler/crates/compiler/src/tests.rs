@@ -2427,7 +2427,8 @@ fn media_controls_are_checked() {
 
 #[test]
 fn the_agent_families_are_checked() {
-    let imports = "import { AgentLogToolCall, ComposerLoader, Questionnaire, VStack } from '@oxy.so/bloom-language';\n";
+    let imports =
+        "import { AgentLogToolCall, ComposerLoader, Questionnaire, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
         "export const x = (c, q) => VStack(AgentLogToolCall('read', 'done'), ComposerLoader(c, { phase: 'streaming' }), Questionnaire(q));\n",
