@@ -2340,15 +2340,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .spin }
   }
 
-  /// `mailComposeStyle`: 2 token(s).
-  public enum MailComposeStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case sheet = "sheet"
-    case docked = "docked"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sheet }
-  }
-
   /// `mapAttributionStyle`: 2 token(s).
   public enum MapAttributionStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case island = "island"
@@ -2564,15 +2555,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .inherit }
-  }
-
-  /// `noteToolbarSize`: 2 token(s).
-  public enum NoteToolbarSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case md = "md"
-    case sm = "sm"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .md }
   }
 
   /// `notificationStatus`: 5 token(s).

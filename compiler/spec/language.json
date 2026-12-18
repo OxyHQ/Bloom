@@ -1235,8 +1235,6 @@
     "placeCardStyle": ["row", "detail"],
     "directionsDensity": ["comfortable", "compact"],
     "supportingLines": ["adaptive"],
-    "mailComposeStyle": ["sheet", "docked"],
-    "noteToolbarSize": ["md", "sm"],
     "tripCardOrientation": ["auto", "horizontal", "vertical"],
     "mortgageLayout": ["auto", "stacked", "split"],
     "listingCardLayout": ["vertical", "horizontal"],
@@ -2518,7 +2516,6 @@
     "tab": ["value"],
     "navOpen": ["value"],
     "panelOpen": ["value"],
-    "minimized": ["value"],
     "searchQuery": ["value"],
     "searchOpen": ["value"],
     "answers": ["value"],
@@ -5433,23 +5430,8 @@
       "modifiers": ["size", "disabled", "query"],
       "size": "controlSize"
     },
-    "mailComposeSurface": {
-      "constructors": ["MailComposeSurface"],
-      "modifiers": ["style", "loading", "minimized"],
-      "style": "mailComposeStyle"
-    },
-    "mailRecipientField": {
-      "constructors": ["MailRecipientField"],
-      "modifiers": ["disabled", "query"]
-    },
     "mailMessage": { "constructors": ["MailMessage"], "modifiers": ["expanded", "starred"] },
     "mailThread": { "constructors": ["MailThread"], "modifiers": ["starred", "expandedIds"] },
-    "mailQuoteToggle": { "constructors": ["MailQuoteToggle"], "modifiers": ["expanded"] },
-    "noteEditorToolbar": {
-      "constructors": ["NoteEditorToolbar"],
-      "modifiers": ["size", "disabled"],
-      "size": "noteToolbarSize"
-    },
     "tripCard": {
       "constructors": ["TripCard"],
       "modifiers": ["style"],
@@ -6100,12 +6082,8 @@
     "PlaceList": ["value", "value?"],
     "DirectionsSteps": ["value", "value?"],
     "PlacePicker": ["string", "binding", "value"],
-    "MailComposeSurface": ["view?", "value?"],
-    "MailRecipientField": ["binding", "value?"],
     "MailMessage": ["value", "view?", "value?"],
     "MailThread": ["value", "value?"],
-    "MailQuoteToggle": ["view?", "value?"],
-    "NoteEditorToolbar": ["string", "value", "value?"],
     "TripCard": ["string", "value?"],
     "BookingCard": ["string", "string", "value?"],
     "BookingBar": ["string", "value?"],
