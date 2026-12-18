@@ -1280,6 +1280,12 @@ object Icons {
   val lockPersonFill = IconData(listOf("M9 8h6v-2q0-1.25-.875-2.125t-2.125-.875q-1.25 0-2.125.875t-.875 2.125v2ZM18 23q-2.075 0-3.5375-1.4625T13 18q0-2.075 1.4625-3.5375T18 13q2.075 0 3.5375 1.4625T23 18q0 2.075-1.4625 3.5375T18 23ZM12.25 22H6q-.825 0-1.4125-.5875T4 20v-10q0-.825.5875-1.4125T6 8h1v-2q0-2.075 1.4625-3.5375T12 1q2.075 0 3.5375 1.4625T17 6v2h1q.825 0 1.4125.5875T20 10v1.3q-.5-.175-1-.2375t-1-.0625q-2.925 0-4.9625 2.0375T11 18q0 1.075.3375 2.0875T12.25 22Zm5.75-4q.625 0 1.0625-.4375T19.5 16.5q0-.625-.4375-1.0625T18 15q-.625 0-1.0625.4375T16.5 16.5q0 .625.4375 1.0625T18 18Zm0 3q.75 0 1.4-.35t1.075-.975q-.575-.35-1.2-.5125t-1.275-.1625q-.65 0-1.275.1625T15.525 19.675q.425.625 1.075.975t1.4.35Z"), 24f, 24f, null)
   /** `.lockPersonLine`: GlyphLockPerson. */
   val lockPersonLine = lockPerson
+  /** `.lockUnlock`: GlyphLockOpenRight. */
+  val lockUnlock = IconData(listOf("M6 20h12v-10H6v10Zm7.4125-3.5875Q14 15.825 14 15t-.5875-1.4125Q12.825 13 12 13t-1.4125.5875Q10 14.175 10 15t.5875 1.4125Q11.175 17 12 17t1.4125-.5875ZM6 20v-10v10Zm0 2q-.825 0-1.4125-.5875T4 20v-10q0-.825.5875-1.4125T6 8h7v-2q0-2.075 1.4625-3.5375T18 1q2.075 0 3.5375 1.4625T23 6h-2q0-1.25-.875-2.125t-2.125-.875q-1.25 0-2.125.875t-.875 2.125v2h3q.825 0 1.4125.5875T20 10v10q0 .825-.5875 1.4125T18 22H6Z"), 24f, 24f, null)
+  /** `.lockUnlockFill`: GlyphLockOpenRightFill. */
+  val lockUnlockFill = IconData(listOf("M13.4125 16.4125Q14 15.825 14 15t-.5875-1.4125Q12.825 13 12 13t-1.4125.5875Q10 14.175 10 15t.5875 1.4125Q11.175 17 12 17t1.4125-.5875ZM6 22q-.825 0-1.4125-.5875T4 20v-10q0-.825.5875-1.4125T6 8h7v-2q0-2.075 1.4625-3.5375T18 1q2.075 0 3.5375 1.4625T23 6h-2q0-1.25-.875-2.125t-2.125-.875q-1.25 0-2.125.875t-.875 2.125v2h3q.825 0 1.4125.5875T20 10v10q0 .825-.5875 1.4125T18 22H6Z"), 24f, 24f, null)
+  /** `.lockUnlockLine`: GlyphLockOpenRight. */
+  val lockUnlockLine = lockUnlock
   /** `.loginBox`: GlyphLogin. */
   val loginBox = IconData(listOf("M12 21v-2h7v-14H12v-2h7q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H12Zm-2-4l-1.375-1.45l2.55-2.55H3v-2h8.175L8.625 8.45l1.375-1.45l5 5l-5 5Z"), 24f, 24f, null)
   /** `.loginBoxFill`: GlyphLoginFill. */
@@ -2417,6 +2423,7 @@ object Icons {
     icon === flower -> flowerFill
     icon === community -> communityFill
     icon === mapPin -> mapPinFill
+    icon === lockUnlock -> lockUnlockFill
     icon === lockPerson -> lockPersonFill
     icon === loginBox -> loginBoxFill
     icon === logoutBoxR -> logoutBoxRFill
@@ -3033,6 +3040,8 @@ object Icons {
     "lockLine" -> lockLine to lockFill
     "lockPerson" -> lockPerson to lockPersonFill
     "lockPersonLine" -> lockPersonLine to lockPersonFill
+    "lockUnlock" -> lockUnlock to lockUnlockFill
+    "lockUnlockLine" -> lockUnlockLine to lockUnlockFill
     "loginBox" -> loginBox to loginBoxFill
     "loginBoxLine" -> loginBoxLine to loginBoxFill
     "logoutBoxR" -> logoutBoxR to logoutBoxRFill
