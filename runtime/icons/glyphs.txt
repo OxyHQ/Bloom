@@ -224,6 +224,7 @@ liveRoom             oxy:live_room
 lock                 oxy-meta:lockprism
 lock2                oxy-meta:lock
 lockPerson           material:lock_person
+lockUnlock           material:lock_open_right
 loginBox             material:login
 logoutBoxR           material:logout
 logoutCircle         material:exit_to_app
