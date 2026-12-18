@@ -254,7 +254,8 @@ export function buildChecks(scripts, hasFile = existsSync) {
   if (hasFile('compiler/crates/native/scripts/compile-apps.sh')) {
     // The example apps and an app of every BloomUI and BloomSocial module, generated and their Kotlin compiled, when the push
     // changes what reaches an Android build: `bloom check --platform android` runs no kotlinc, and CI validates pull requests
-    // and main, not a push to `bloom`. Skipped with a warning where the Android toolchain is not installed.
+    // and main, not a push to `bloom`. It finds the toolchain where the tools install it and fails where there is none: it never
+    // passes having compiled nothing (compile-apps.sh's header).
     checks.push({
       name: 'Android apps compile (kotlinc)',
       // It may first wait up to 45 minutes for the machine's one Android compile lock (ANDROID_CHECK_LOCK_WAIT).

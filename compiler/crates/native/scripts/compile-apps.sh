@@ -11,8 +11,11 @@
 # (.github/actions/android-native-check), with that job's Gradle, SDK and dependency cache, in a temporary directory, with no daemon.
 #   APPS="Stories UI" compiler/crates/native/scripts/compile-apps.sh    only those (an example's folder name, or UI)
 #   compiler/crates/native/scripts/compile-apps.sh --hook                from the pre-push hook (scripts/pre-push.mjs): the toolchain
-#     is the environment's, else the owner's under <the folder holding Bloom>/.android-build (jdk, sdk, gradle); without a JDK, an
-#     Android SDK, Gradle or cargo it skips with a warning instead of failing.
+#     is the environment's, else the owner's under <the folder holding Bloom>/.android-build (jdk, sdk, gradle), else where the
+#     tools install it (the SDK in ~/Android/Sdk or ~/Library/Android/sdk, `java` on PATH, Gradle in ~/.gradle). Without a JDK, an
+#     Android SDK, Gradle or cargo it FAILS, naming what is missing and where it looked: it never passes having compiled nothing.
+#     Why: it looked for the SDK only in ANDROID_HOME and .android-build/sdk, so on a machine whose SDK is in ~/Android/Sdk every
+#     push "passed" it in 0.0 s with a warning the hook did not show, and Kotlin errors surfaced only in CI (Bloom #2215).
 #
 # On the owner's machine (where <the folder holding Bloom>/.android-build exists, or $ANDROID_CHECK_LOCK is set) the Gradle runs go
 # one at a time: every repo's Android check (this one, Gemies' and Mention's scripts/check-bloom-against-origin.sh --android) takes
@@ -37,15 +40,23 @@ main=$(cd "$(git -C "$C" rev-parse --path-format=absolute --git-common-dir)/.." 
 tools=${OXYHQ_ROOT:-$(dirname "$main")}/.android-build
 if $hook; then
   [ -n "${JAVA_HOME:-}" ] || [ ! -x "$tools/jdk/Contents/Home/bin/java" ] || export JAVA_HOME="$tools/jdk/Contents/Home"
-  [ -n "${ANDROID_HOME:-}" ] || [ ! -d "$tools/sdk" ] || export ANDROID_HOME="$tools/sdk"
+  if [ -z "${ANDROID_HOME:-}" ]; then
+    for sdk in "${ANDROID_SDK_ROOT:-}" "$tools/sdk" "$HOME/Android/Sdk" "$HOME/Library/Android/sdk"; do
+      if [ -n "$sdk" ] && [ -d "$sdk" ]; then
+        export ANDROID_HOME="$sdk"
+        break
+      fi
+    done
+  fi
   [ -n "${GRADLE_USER_HOME_DIR:-}${GRADLE_USER_HOME:-}" ] || [ ! -d "$tools/gradle" ] || export GRADLE_USER_HOME_DIR="$tools/gradle"
-  skip() {
-    say "$1; skipped (CI's android job still compiles them)."
-    exit 0
+  cannot() {
+    say "FAILED: $1, so the Android apps' Kotlin cannot be compiled and the push stops. Install it (or set the variable), then push again."
+    exit 1
   }
-  { [ -n "${JAVA_HOME:-}" ] || command -v java >/dev/null 2>&1; } || skip "no JDK (JAVA_HOME)"
-  [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ] || skip "no Android SDK (ANDROID_HOME)"
-  command -v cargo >/dev/null 2>&1 || skip "cargo is not on PATH"
+  { [ -n "${JAVA_HOME:-}" ] || command -v java >/dev/null 2>&1; } || cannot "no JDK (JAVA_HOME, $tools/jdk, \`java\` on PATH)"
+  [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ] ||
+    cannot "no Android SDK (ANDROID_HOME, ANDROID_SDK_ROOT, $tools/sdk, $HOME/Android/Sdk, $HOME/Library/Android/sdk)"
+  command -v cargo >/dev/null 2>&1 || cannot "cargo is not on PATH"
 fi
 GRADLE_HOME_DIR=${GRADLE_USER_HOME_DIR:-${GRADLE_USER_HOME:-$HOME/.gradle}}
 export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} ANDROID_SDK_ROOT=${ANDROID_HOME:-$HOME/Android/Sdk}
@@ -55,11 +66,14 @@ cargo build -q --manifest-path "$C/Cargo.toml" -p bloomc --bin bloom
 BLOOM="$TARGET/debug/bloom"
 GRADLE=${GRADLE:-$(ls -d "$GRADLE_HOME_DIR"/wrapper/dists/gradle-*-bin/*/gradle-*/bin/gradle 2>/dev/null | head -1 || true)}
 if [ -z "$GRADLE" ]; then
-  $hook && { say "no Gradle in $GRADLE_HOME_DIR; skipped (CI's android job still compiles them)."; exit 0; }
-  say "no Gradle (set GRADLE, or GRADLE_USER_HOME_DIR to a Gradle home with a distribution)"
+  say "FAILED: no Gradle in $GRADLE_HOME_DIR (set GRADLE, or GRADLE_USER_HOME_DIR to a Gradle home with a distribution)"
   exit 1
 fi
 APPS=${APPS:-Demo LiveChat Stories UI}
+if [ -z "${APPS// /}" ]; then
+  say "FAILED: APPS names no app: nothing would be compiled"
+  exit 1
+fi
 
 # The machine's Android compile lock (the same protocol as Gemies' and Mention's check-bloom-against-origin.sh): a directory made
 # with mkdir, which is atomic, holding the pid and start time of its holder and what it does. A holder no longer running is reaped

@@ -251,3 +251,52 @@ try {
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log('pre-push: how a check ends (signal, timeout, exit code) fixtures passed');
+
+// The Android compile step never passes having compiled nothing: it finds the SDK where the tools install it (~/Android/Sdk, as on
+// a Linux machine with no ANDROID_HOME) and compiles with it, and with no SDK it fails, naming where it looked. It "passed" in 0.0 s
+// on such a machine, its skip warning unseen, and Kotlin errors surfaced only in CI (Bloom #2215).
+{
+  const home = mkdtempSync(join(tmpdir(), 'compile-apps-'));
+  try {
+    const bin = join(home, 'bin');
+    spawnSync('mkdir', ['-p', bin, join(home, 'jdk')]);
+    // A cargo that records the SDK the script settled on and stops it there, so no build runs.
+    writeFileSync(
+      join(bin, 'cargo'),
+      `#!/bin/sh\necho "$ANDROID_HOME" >"${home}/sdk-used"\nexit 7\n`,
+    );
+    chmodSync(join(bin, 'cargo'), 0o755);
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([k]) => !/^(ANDROID_|GRADLE|JAVA_HOME$|CARGO_TARGET_DIR$)/.test(k),
+      ),
+    );
+    const hook = () =>
+      spawnSync('bash', ['compiler/crates/native/scripts/compile-apps.sh', '--hook'], {
+        encoding: 'utf8',
+        env: {
+          ...env,
+          HOME: home,
+          OXYHQ_ROOT: home,
+          JAVA_HOME: join(home, 'jdk'),
+          PATH: `${bin}:${process.env.PATH}`,
+        },
+      });
+
+    const none = hook();
+    assert.equal(none.status, 1, `no SDK anywhere fails: ${none.stderr}`);
+    assert.match(
+      none.stderr,
+      /FAILED: no Android SDK \(ANDROID_HOME, ANDROID_SDK_ROOT, .*Android\/Sdk/,
+    );
+    assert.throws(() => readFileSync(join(home, 'sdk-used')), 'nothing is built without an SDK');
+
+    spawnSync('mkdir', ['-p', join(home, 'Android', 'Sdk')]);
+    const found = hook();
+    assert.notEqual(found.status, 0, 'the stub cargo stops it');
+    assert.equal(readFileSync(join(home, 'sdk-used'), 'utf8').trim(), join(home, 'Android', 'Sdk'));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+  console.log('pre-push: the Android compile finds the SDK or fails fixtures passed');
+}
