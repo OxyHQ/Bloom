@@ -33,7 +33,9 @@ fn an_activity_heatmap_is_the_runtimes_with_its_options() {
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     let heat = text.lines().filter(|l| l.contains("ActivityHeatmap")).collect::<Vec<_>>().join("\n");
     assert!(
-        heat.contains("data = activity.map { ActivityHeatmapDay(date = it.date, count = it.count) }"),
+        heat.contains(
+            "data = activity.map { so.oxy.bloom.ui.ActivityHeatmapDay(date = it.date, count = it.count) }"
+        ),
         "{heat}"
     );
     assert!(text.contains("days = 119L"), "{text}");

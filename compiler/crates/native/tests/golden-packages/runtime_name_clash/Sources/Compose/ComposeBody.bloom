@@ -1,0 +1,10 @@
+/// A file as the composer holds it: the app's, whose name is also the runtime's class of a composer's files.
+public struct ComposerAttachment: Identifiable {
+  public let id: String
+  public let name: String
+  public let caption: String?
+}
+
+public func attachmentCount(_ files: [ComposerAttachment]) -> Int {
+  files.count
+}

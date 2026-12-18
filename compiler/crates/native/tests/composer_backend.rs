@@ -131,8 +131,8 @@ fn the_pill_draws_its_states_in_the_slots_the_options_name() {
     )
     .unwrap();
     for part in [
-        "above = { ComposerTiles(files.map { ComposerTile(",
-        "outside = { ComposerSuggestionRows(hints.map { ComposerSuggestion(",
+        "above = { ComposerTiles(files.map { so.oxy.bloom.ui.ComposerTile(",
+        "outside = { ComposerSuggestionRows(hints.map { so.oxy.bloom.ui.ComposerSuggestion(",
         "recordingRow = (if (recording)",
         "ComposerRecordingRow(levels = levels, onCancel = {",
         "selectedAt(",

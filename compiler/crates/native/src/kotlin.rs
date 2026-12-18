@@ -225,6 +225,31 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
         }
     }
     top_level.retain(|_, packages| packages.len() > 1 && packages.iter().any(|(_, public)| !public));
+    // Each public type of an app module named as a type of the runtime's star-imported packages (an app's `ComposerAttachment`
+    // beside `so.oxy.bloom.ui.ComposerAttachment`, Inbox#401), by the packages that declare it: to Bloom the name is the app's,
+    // as BloomUI's runtime classes are no Bloom names, but a file of another module star-imports both packages, and kotlinc
+    // finds the name ambiguous ("unresolved reference"). The app's is imported by its name, which Kotlin prefers to a star
+    // import, as the declaring module's own files already prefer their package's.
+    let mut runtime_named: HashMap<String, BTreeSet<String>> = HashMap::new();
+    for module in program.modules.iter().filter(|m| !m.std) {
+        for file in &module.files {
+            for item in &file.ast.items {
+                let name = match &item.kind {
+                    ItemKind::Struct(StructDecl { name, .. })
+                    | ItemKind::Enum(EnumDecl { name, .. })
+                    | ItemKind::Class(ClassDecl { name, .. })
+                    | ItemKind::Protocol(ProtocolDecl { name, .. })
+                    | ItemKind::Alias(AliasDecl { name, .. }) => &name.name,
+                    _ => continue,
+                };
+                if matches!(item.visibility, Visibility::Public | Visibility::PubDefault)
+                    && crate::android::runtime_declares(name)
+                {
+                    runtime_named.entry(name.clone()).or_default().insert(package_for(module));
+                }
+            }
+        }
+    }
     // Each package's record shapes, once (the std's modules share one package).
     let mut records_done: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
     for module in &program.modules {
@@ -313,6 +338,19 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
                     }
                 })
                 .collect();
+            // An app type named as a runtime type (`runtime_named`): the one star-imported app package's, by its name.
+            for (name, packages) in &runtime_named {
+                if packages.contains(&package) {
+                    continue;
+                }
+                let seen: Vec<&String> = packages.iter().filter(|p| star(p)).collect();
+                if let [p] = seen.as_slice() {
+                    let line = format!("import {p}.{}\n", kw(name));
+                    if !text.contains(&line) && !chosen.contains(&line) {
+                        chosen.push(line);
+                    }
+                }
+            }
             chosen.sort();
             if !chosen.is_empty()
                 && let Some(at) = text.find("\nimport so.oxy.bloom.std.*\n")
@@ -13936,7 +13974,9 @@ impl<'a> Emitter<'a> {
             .filter(|f| fields.contains(&f.name.as_str()))
             .map(|f| format!("{n} = it.{k}", n = f.name, k = kw(&f.name)))
             .collect();
-        format!("{list}.map {{ {class}({}) }}", named.join(", "))
+        // The runtime's class by its full name: an app type of the same name may be the file's (its package's, or imported by
+        // its name: `runtime_named`).
+        format!("{list}.map {{ so.oxy.bloom.ui.{class}({}) }}", named.join(", "))
     }
 
     /// The app's plans as the runtime's (`SubscriptionPlan`): each field of its struct that the runtime takes, its `benefits` (a list of the

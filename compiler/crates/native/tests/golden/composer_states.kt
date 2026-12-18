@@ -36,9 +36,9 @@ fun Ask(modifier: Modifier = Modifier) {
     Text("State: ${note}")
     PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "pill", autoGrow = true, expandOnFocus = true, maxLines = 8L, placeholder = "Ask me", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = null, onStop = null, accessoryLabel = "", onAccessory = null, microphoneLabel = "Voice message", onMicrophone = { 
     recording = true
-}, leading = null, modeControl = null, compactModeControl = null, trailing = null, emptyAction = null, above = { ComposerTiles(files.map { ComposerTile(id = it.id, name = it.name, kind = it.kind, src = it.src) }, onRemove = { id -> 
+}, leading = null, modeControl = null, compactModeControl = null, trailing = null, emptyAction = null, above = { ComposerTiles(files.map { so.oxy.bloom.ui.ComposerTile(id = it.id, name = it.name, kind = it.kind, src = it.src) }, onRemove = { id -> 
     files = files.filter({ it.id != id })
-}) }, outside = { ComposerSuggestionRows(hints.map { ComposerSuggestion(id = it.id, label = it.label, emoji = it.emoji) }, onSelect = { id -> val at = hints.indexOfFirst { it.id == id }; if (at >= 0) hints[at].selectedAt(at.toLong(), { hint, index -> 
+}) }, outside = { ComposerSuggestionRows(hints.map { so.oxy.bloom.ui.ComposerSuggestion(id = it.id, label = it.label, emoji = it.emoji) }, onSelect = { id -> val at = hints.indexOfFirst { it.id == id }; if (at >= 0) hints[at].selectedAt(at.toLong(), { hint, index -> 
     note = hint.label
 }) }) }, recordingRow = (if (recording) ({
         ComposerRecordingRow(levels = levels, onCancel = { 
