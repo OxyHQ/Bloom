@@ -16,6 +16,12 @@
       "!tools/codemod/language"
     ]
   },
+  // The node-coverage allowlist is one entry per line, in alphabetical order (scripts/check-node-coverage.mjs writes and holds
+  // it so): two pull requests that each add or take out an entry touch different lines. Biome would spread each entry over
+  // four lines again, where every pair of neighbouring changes conflicted on the `},` between them.
+  "overrides": [
+    { "includes": ["scripts/node-coverage-allowlist.json"], "formatter": { "enabled": false } }
+  ],
   // Bloom formats its YAML (the base leaves YAML and Markdown unformatted).
   "yaml": { "formatter": { "enabled": true, "quoteStyle": "single" } },
   "css": {

@@ -46,21 +46,6 @@ export const GENERATORS = [
       /^(runtime\/android\/so\/oxy\/bloom\/ui\/BloomTheme\.generated\.kt|runtime\/ios\/Sources\/BloomTheme\/Generated\/(BloomThemeTokens|Presets|Tokens|Constants|EngineTables)\.generated\.swift|runtime\/theme-engine\/Sources\/ColorEngine\/PresetLabels\.generated\.bloom)$/,
   },
   {
-    name: 'Compiler spec tables (compiler generate-spec)',
-    cwd: 'compiler',
-    command: ['node', ['scripts/generate-spec.mjs', '--check']],
-    touches:
-      /^compiler\/(spec\/|scripts\/(generate-spec|token-sets)\.mjs$|crates\/compiler\/src\/.*\.generated\.rs$)/,
-    outputs: /^compiler\/crates\/compiler\/src\/spec\.generated\.rs$/,
-  },
-  {
-    name: 'Token parameters the compiler probes (compiler generate-token-params)',
-    cwd: 'compiler',
-    command: ['node', ['scripts/generate-token-params.mjs', '--check']],
-    touches: /^compiler\/(spec\/|scripts\/(generate-token-params|token-sets)\.mjs$)/,
-    outputs: /^compiler\/crates\/compiler\/src\/token_params\.generated\.rs$/,
-  },
-  {
     name: 'Modifier signatures in the docs (compiler generate-modifier-signatures)',
     cwd: 'compiler',
     command: ['node', ['scripts/generate-modifier-signatures.mjs', '--check']],
@@ -71,10 +56,8 @@ export const GENERATORS = [
     name: 'Swift token names (compiler generate-swift-tokens)',
     cwd: 'compiler',
     command: ['node', ['scripts/generate-swift-tokens.mjs', '--check']],
-    touches:
-      /^compiler\/(spec\/|scripts\/(generate-swift-tokens|token-sets)\.mjs$)|swift_tokens\.generated\.rs$/,
-    outputs:
-      /^(compiler\/crates\/lang\/src\/swift_tokens\.generated\.rs|compiler\/crates\/native\/src\/swift\/nodes\.generated\.rs|runtime\/ios\/Sources\/BloomUI\/Generated\/Tokens\.generated\.swift)$/,
+    touches: /^compiler\/(spec\/|scripts\/(generate-swift-tokens|token-sets)\.mjs$)/,
+    outputs: /^runtime\/ios\/Sources\/BloomUI\/Generated\/Tokens\.generated\.swift$/,
   },
   {
     name: 'Agent avatar catalog (runtime/web avatars/catalog)',

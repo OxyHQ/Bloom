@@ -5,7 +5,11 @@
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
+// Each token set's Swift names (`swift_tokens.generated.rs`), written from the spec into OUT_DIR, never committed.
+include!("../../scripts/generated-tables.rs");
+
 fn main() {
+    generate_tables("generate-swift-tokens.mjs");
     let dom = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/web/src");
     let dom = dom.canonicalize().expect("the language's src/dom");
     println!("cargo:rerun-if-changed={}", dom.display());

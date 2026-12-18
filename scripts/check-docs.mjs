@@ -19,6 +19,12 @@
  *    Why: the docs drifted from the API (BloomUI modules with no page, an app's `web` settings the
  *    toolchain's table did not list) while each change was reviewed for its code alone.
  *
+ * 3. Always: a list of links in a page is one link per line (`crowdedLines`), and the reference pages state no count of
+ *    what they list. Why: the modifiers' and tokens' pages held each list on one line ("Taken by: …", the index of every
+ *    token set) under a count ("Every modifier the language has (786)"), so every pull request that added a modifier, a node
+ *    or a token conflicted with every other one there. One per line, two additions touch different lines; a soft line break
+ *    renders as the space it replaced.
+ *
  * 2. Always: every page of the docs site (`docs/**.mdx`) is published, matched by
  *    `bloom-language.docs.config.json`'s `docsInclude`. Why: the index linked pages the site never
  *    synced (BloomGO, the spacing scale, Stories, the sidebar's tree, releasing), so its links 404'd.
@@ -147,6 +153,24 @@ export function included(rel, patterns) {
   });
 }
 
+/** A line that lists what changes often: "Taken by: …", "Read by these nodes' …", "Narrower on: …". */
+const LIST_LINE = /^(\s*-\s+)?(Taken by|Read by|Narrower on)\b/;
+/** A count of what a reference page lists, which every addition changes: "has (786)", "against (295)", "the 66 nodes". */
+const COUNT = /\b(has|against) \(\d+\)|\bthe \d+ (nodes|modifiers|token sets)\b/;
+
+/** The 1-based numbers of `text`'s lines that hold several links where one per line is the rule, or a count (above). */
+export function crowdedLines(text) {
+  const crowded = [];
+  text.split('\n').forEach((line, i) => {
+    if (line.trimStart().startsWith('|')) return;
+    // Entries a comma separates, each a link (with what it narrows to in parentheses): "[a](#a), [b](#b)".
+    const entries = line.split('), [').length;
+    if (entries > 6 || (LIST_LINE.test(line) && entries > 1) || COUNT.test(line))
+      crowded.push(i + 1);
+  });
+  return crowded;
+}
+
 /** The `.mdx` pages under `docs` that the site would not publish. */
 export function unpublished(pages, patterns) {
   return pages.filter((page) => !included(page, patterns));
@@ -182,6 +206,18 @@ function main(argv) {
   }
   if (missing.length) failed = true;
   else console.log('  ok   every docs page is published (docsInclude)');
+
+  let crowded = 0;
+  for (const page of mdxPages(join(root, 'docs'), join(root, 'docs'))) {
+    for (const line of crowdedLines(readFileSync(join(root, 'docs', page), 'utf8'))) {
+      console.error(
+        `  FAIL docs/${page}:${line}: one link per line in a list, and no count of what a page lists, so two changes that add to it touch different lines`,
+      );
+      crowded += 1;
+    }
+  }
+  if (crowded) failed = true;
+  else console.log('  ok   every list of links is one per line');
 
   const at = argv.indexOf('--changes');
   if (at >= 0) {

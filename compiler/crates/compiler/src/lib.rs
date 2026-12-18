@@ -42,8 +42,9 @@ pub use strip::{strip_types, strip_types_mapping, strip_types_positions};
 /// public so the `.bloom` compiler checks its modifiers and tokens against the
 /// same tables instead of a copy.
 #[rustfmt::skip]
-#[path = "spec.generated.rs"]
-pub mod spec;
+pub mod spec {
+    include!(concat!(env!("OUT_DIR"), "/spec.generated.rs"));
+}
 
 /// A percentage of the parent written where a length goes (`'48%'`, `'94%'`, React Native's and CSS's
 /// `width: '48%'`): a number from 0 to 100 and `%`. Every one is a length token without being listed,
@@ -518,5 +519,6 @@ impl<'a> VisitMut<'a> for SpanRetarget {
 mod tests;
 #[cfg(test)]
 #[rustfmt::skip]
-#[path = "token_params.generated.rs"]
-mod token_params;
+mod token_params {
+    include!(concat!(env!("OUT_DIR"), "/token_params.generated.rs"));
+}

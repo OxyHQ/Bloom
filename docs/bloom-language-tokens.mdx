@@ -7,11 +7,307 @@ description: Every token set of the Bloom language and its values, as the spec d
 
 # Bloom language tokens
 
-Every value a modifier takes is a token of a named set: a Bloom rung, never a pixel or a colour. A numeric token (`'44'`) is an exact value apps write, named by its value. An app adds its own space, size, leading, motion and colour tokens with `defineTokens` ([tokens in the tour](bloom-language-tour.mdx#tokens)). The sets below are the ones the compiler checks a literal against (295); where the spec gives a token a value (points, a colour role's theme key and CSS variable, a motion's timing) it is shown.
+Every value a modifier takes is a token of a named set: a Bloom rung, never a pixel or a colour. A numeric token (`'44'`) is an exact value apps write, named by its value. An app adds its own space, size, leading, motion and colour tokens with `defineTokens` ([tokens in the tour](bloom-language-tour.mdx#tokens)). The sets below are the ones the compiler checks a literal against; where the spec gives a token a value (points, a colour role's theme key and CSS variable, a motion's timing) it is shown.
 
 ## Index
 
-[space](#space), [padding](#padding), [edgeDistance](#edgedistance), [margin](#margin), [length](#length), [zIndex](#zindex), [shadow](#shadow), [textShadow](#textshadow), [scale](#scale), [ring](#ring), [corner](#corner), [cornerRadius](#cornerradius), [columnWidth](#columnwidth), [panelWidth](#panelwidth), [tableWidth](#tablewidth), [separator](#separator), [font](#font), [labelFont](#labelfont), [weight](#weight), [leading](#leading), [tracking](#tracking), [color](#color), [colorRole](#colorrole), [borderWidth](#borderwidth), [opacity](#opacity), [hitSlop](#hitslop), [shrink](#shrink), [flex](#flex), [alignment](#alignment), [iconSize](#iconsize), [avatarSize](#avatarsize), [glassOpacity](#glassopacity), [duration](#duration), [rotation](#rotation), [motion](#motion), [timedMotion](#timedmotion), [typeRamp](#typeramp), [anchor](#anchor), [loop](#loop), [pressOpenTab](#pressopentab), [menuStyle](#menustyle), [physicalEdge](#physicaledge), [edge](#edge), [borderEdge](#borderedge), [role](#role), [buttonShape](#buttonshape), [fabShape](#fabshape), [linkTone](#linktone), [bottomBarStyle](#bottombarstyle), [appearance](#appearance), [tone](#tone), [engagementTone](#engagementtone), [controlSize](#controlsize), [glassMaterial](#glassmaterial), [glassTransition](#glasstransition), [buttonStyle](#buttonstyle), [titleVisibility](#titlevisibility), [insetEdge](#insetedge), [toolbarSpacer](#toolbarspacer), [contentFit](#contentfit), [mediaContentFit](#mediacontentfit), [videoGravity](#videogravity), [videoControls](#videocontrols), [justify](#justify), [axis](#axis), [ringExtra](#ringextra), [condition](#condition), [overlayAlignment](#overlayalignment), [topToolbarPresentation](#toptoolbarpresentation), [settingsPresentation](#settingspresentation), [topToolbarTone](#toptoolbartone), [scrimFalloff](#scrimfalloff), [titleReveal](#titlereveal), [titleDisplay](#titledisplay), [scrollEdge](#scrolledge), [textStyle](#textstyle), [truncation](#truncation), [textAlign](#textalign), [textCase](#textcase), [wordBreak](#wordbreak), [textBoxTrim](#textboxtrim), [listMarker](#listmarker), [fontFamily](#fontfamily), [cornerExtra](#cornerextra), [zIndexExtra](#zindexextra), [marginExtra](#marginextra), [insetPercent](#insetpercent), [liveRegion](#liveregion), [accessibilityChecked](#accessibilitychecked), [borderStyle](#borderstyle), [cornerCurve](#cornercurve), [cornerSide](#cornerside), [dividerStyle](#dividerstyle), [dialogPlacement](#dialogplacement), [dialogActionColor](#dialogactioncolor), [alertDefault](#alertdefault), [floatingSide](#floatingside), [floatingAlign](#floatingalign), [dividerAlign](#divideralign), [scrimEdge](#scrimedge), [gridFlow](#gridflow), [shapeName](#shapename), [avatarColor](#avatarcolor), [presence](#presence), [iconCircleSize](#iconcirclesize), [composerLayout](#composerlayout), [avatarLayout](#avatarlayout), [avatarOverflow](#avataroverflow), [badgeStyle](#badgestyle), [badgeSize](#badgesize), [badgePlacement](#badgeplacement), [cardRadius](#cardradius), [cardElevation](#cardelevation), [cardBorder](#cardborder), [groupedSectionStyle](#groupedsectionstyle), [groupedSeparator](#groupedseparator), [chipSize](#chipsize), [chipHue](#chiphue), [emptyStateStyle](#emptystatestyle), [emptyStateMedia](#emptystatemedia), [admonitionStyle](#admonitionstyle), [tabsStyle](#tabsstyle), [kbdSize](#kbdsize), [loadingStyle](#loadingstyle), [contentTransition](#contenttransition), [swipeDirection](#swipedirection), [inputMode](#inputmode), [keyboard](#keyboard), [autocapitalize](#autocapitalize), [contentType](#contenttype), [textContentType](#textcontenttype), [stickyEdge](#stickyedge), [keyboardBehavior](#keyboardbehavior), [avatarMotion](#avatarmotion), [safeArea](#safearea), [cursor](#cursor), [shortcutFlag](#shortcutflag), [submitLabel](#submitlabel), [textareaResize](#textarearesize), [labelSize](#labelsize), [radioStyle](#radiostyle), [segmentedStyle](#segmentedstyle), [searchCollapse](#searchcollapse), [chipStyle](#chipstyle), [accentTone](#accenttone), [selectionIndicator](#selectionindicator), [keyboardTaps](#keyboardtaps), [keyboardNavigation](#keyboardnavigation), [moveCommandDirection](#movecommanddirection), [screensaverFormFactor](#screensaverformfactor), [screenScroll](#screenscroll), [screenKind](#screenkind), [chromePlacement](#chromeplacement), [navigationScope](#navigationscope), [actionPlacement](#actionplacement), [scrollIndicators](#scrollindicators), [keyboardDismiss](#keyboarddismiss), [hitTesting](#hittesting), [appColorName](#appcolorname), [dragIndicator](#dragindicator), [sheetMaterial](#sheetmaterial), [sheetSizing](#sheetsizing), [sidebarVariant](#sidebarvariant), [sidebarSurface](#sidebarsurface), [sidebarSize](#sidebarsize), [bottomToolbarPinning](#bottomtoolbarpinning), [settingsView](#settingsview), [shellLayout](#shelllayout), [panelAppearance](#panelappearance), [shellBreakpoint](#shellbreakpoint), [shellPresentation](#shellpresentation), [panelRole](#panelrole), [panelId](#panelid), [shellDrawer](#shelldrawer), [breakpoint](#breakpoint), [panelSurface](#panelsurface), [panelChrome](#panelchrome), [colorScopeMode](#colorscopemode), [colorVariant](#colorvariant), [colorPreset](#colorpreset), [scrollbarVisibility](#scrollbarvisibility), [scrollTargetBehavior](#scrolltargetbehavior), [scrollAnchor](#scrollanchor), [scrollbarSide](#scrollbarside), [scrollbarSize](#scrollbarsize), [scrollSurfaceStyle](#scrollsurfacestyle), [resizeHandleStyle](#resizehandlestyle), [modePresentation](#modepresentation), [teamPlacement](#teamplacement), [hourFormat](#hourformat), [timeFieldSize](#timefieldsize), [ratingSize](#ratingsize), [ratingStyle](#ratingstyle), [ratingCountStyle](#ratingcountstyle), [ratingInputSize](#ratinginputsize), [meterCap](#metercap), [tableSize](#tablesize), [tableAlign](#tablealign), [tableSort](#tablesort), [tableStyle](#tablestyle), [columnWidthExtra](#columnwidthextra), [listSeparator](#listseparator), [arrowsPlacement](#arrowsplacement), [arrowsVisibility](#arrowsvisibility), [carouselAlign](#carouselalign), [dotsShape](#dotsshape), [dotsStyle](#dotsstyle), [markdownSize](#markdownsize), [stepperSize](#steppersize), [stepperStyle](#stepperstyle), [tooltipSide](#tooltipside), [mapControlsAlign](#mapcontrolsalign), [tooltipSize](#tooltipsize), [otpCharacters](#otpcharacters), [dragAction](#dragaction), [expandableTextStyle](#expandabletextstyle), [videoSurface](#videosurface), [notificationStatus](#notificationstatus), [liveRole](#liverole), [socialButtonSize](#socialbuttonsize), [socialButtonStyle](#socialbuttonstyle), [socialIntent](#socialintent), [galleryStyle](#gallerystyle), [galleryIndicator](#galleryindicator), [agentMood](#agentmood), [composerButtonTone](#composerbuttontone), [attachmentLayout](#attachmentlayout), [reactionPickerSize](#reactionpickersize), [chartPlotStyle](#chartplotstyle), [chartShape](#chartshape), [radarVariant](#radarvariant), [sparklineTone](#sparklinetone), [aiChatLineTone](#aichatlinetone), [playButtonSize](#playbuttonsize), [playButtonStyle](#playbuttonstyle), [playbackTimes](#playbacktimes), [chatBackgroundStyle](#chatbackgroundstyle), [chatDateHeaderStyle](#chatdateheaderstyle), [chatInfoPanelStyle](#chatinfopanelstyle), [chatStatusTone](#chatstatustone), [messageTone](#messagetone), [fileMessageStyle](#filemessagestyle), [videoMessageStyle](#videomessagestyle), [listingHeaderSize](#listingheadersize), [listingPhotoLayout](#listingphotolayout), [mapMarkerState](#mapmarkerstate), [mapPriceMarkerSize](#mappricemarkersize), [followButtonSize](#followbuttonsize), [shelfLayout](#shelflayout), [priceScale](#pricescale), [featureFilterStyle](#featurefilterstyle), [filterTriggerSize](#filtertriggersize), [guestPickerSize](#guestpickersize), [callMode](#callmode), [callControlSize](#callcontrolsize), [groupCallLayout](#groupcalllayout), [incomingCallAnswer](#incomingcallanswer), [selectedChipsLayout](#selectedchipslayout), [messagePosition](#messageposition), [messageMediaFit](#messagemediafit), [mapAttributionStyle](#mapattributionstyle), [locationPuckMode](#locationpuckmode), [placeCardStyle](#placecardstyle), [directionsDensity](#directionsdensity), [supportingLines](#supportinglines), [mailComposeStyle](#mailcomposestyle), [noteToolbarSize](#notetoolbarsize), [tripCardOrientation](#tripcardorientation), [searchModeTabsStyle](#searchmodetabsstyle), [mortgageLayout](#mortgagelayout), [listingCardLayout](#listingcardlayout), [offeringBadgeSize](#offeringbadgesize), [offeringBadgeStyle](#offeringbadgestyle), [activityFeedGrouping](#activityfeedgrouping), [orderStatusBarStyle](#orderstatusbarstyle), [lockupSize](#lockupsize), [engagementBarTone](#engagementbartone), [titleAlign](#titlealign), [titleLayout](#titlelayout), [titleAppearance](#titleappearance), [dismissIcon](#dismissicon), [contentAlignment](#contentalignment), [primaryActionPlacement](#primaryactionplacement), [railLabels](#raillabels), [railSelection](#railselection), [modesPresentation](#modespresentation), [blend](#blend), [buttonMaterial](#buttonmaterial), [radarLegend](#radarlegend), [methodTitleAlign](#methodtitlealign), [voiceSize](#voicesize), [outlineNavStyle](#outlinenavstyle), [choiceListStyle](#choiceliststyle), [priceLineTone](#pricelinetone), [paymentStatusStyle](#paymentstatusstyle), [rowActionStyle](#rowactionstyle), [themeToggleStyle](#themetogglestyle)
+[space](#space),
+[padding](#padding),
+[edgeDistance](#edgedistance),
+[margin](#margin),
+[length](#length),
+[zIndex](#zindex),
+[shadow](#shadow),
+[textShadow](#textshadow),
+[scale](#scale),
+[ring](#ring),
+[corner](#corner),
+[cornerRadius](#cornerradius),
+[columnWidth](#columnwidth),
+[panelWidth](#panelwidth),
+[tableWidth](#tablewidth),
+[separator](#separator),
+[font](#font),
+[labelFont](#labelfont),
+[weight](#weight),
+[leading](#leading),
+[tracking](#tracking),
+[color](#color),
+[colorRole](#colorrole),
+[borderWidth](#borderwidth),
+[opacity](#opacity),
+[hitSlop](#hitslop),
+[shrink](#shrink),
+[flex](#flex),
+[alignment](#alignment),
+[iconSize](#iconsize),
+[avatarSize](#avatarsize),
+[glassOpacity](#glassopacity),
+[duration](#duration),
+[rotation](#rotation),
+[motion](#motion),
+[timedMotion](#timedmotion),
+[typeRamp](#typeramp),
+[anchor](#anchor),
+[loop](#loop),
+[pressOpenTab](#pressopentab),
+[menuStyle](#menustyle),
+[physicalEdge](#physicaledge),
+[edge](#edge),
+[borderEdge](#borderedge),
+[role](#role),
+[buttonShape](#buttonshape),
+[fabShape](#fabshape),
+[linkTone](#linktone),
+[bottomBarStyle](#bottombarstyle),
+[appearance](#appearance),
+[tone](#tone),
+[engagementTone](#engagementtone),
+[controlSize](#controlsize),
+[glassMaterial](#glassmaterial),
+[glassTransition](#glasstransition),
+[buttonStyle](#buttonstyle),
+[titleVisibility](#titlevisibility),
+[insetEdge](#insetedge),
+[toolbarSpacer](#toolbarspacer),
+[contentFit](#contentfit),
+[mediaContentFit](#mediacontentfit),
+[videoGravity](#videogravity),
+[videoControls](#videocontrols),
+[justify](#justify),
+[axis](#axis),
+[ringExtra](#ringextra),
+[condition](#condition),
+[overlayAlignment](#overlayalignment),
+[topToolbarPresentation](#toptoolbarpresentation),
+[settingsPresentation](#settingspresentation),
+[topToolbarTone](#toptoolbartone),
+[scrimFalloff](#scrimfalloff),
+[titleReveal](#titlereveal),
+[titleDisplay](#titledisplay),
+[scrollEdge](#scrolledge),
+[textStyle](#textstyle),
+[truncation](#truncation),
+[textAlign](#textalign),
+[textCase](#textcase),
+[wordBreak](#wordbreak),
+[textBoxTrim](#textboxtrim),
+[listMarker](#listmarker),
+[fontFamily](#fontfamily),
+[cornerExtra](#cornerextra),
+[zIndexExtra](#zindexextra),
+[marginExtra](#marginextra),
+[insetPercent](#insetpercent),
+[liveRegion](#liveregion),
+[accessibilityChecked](#accessibilitychecked),
+[borderStyle](#borderstyle),
+[cornerCurve](#cornercurve),
+[cornerSide](#cornerside),
+[dividerStyle](#dividerstyle),
+[dialogPlacement](#dialogplacement),
+[dialogActionColor](#dialogactioncolor),
+[alertDefault](#alertdefault),
+[floatingSide](#floatingside),
+[floatingAlign](#floatingalign),
+[dividerAlign](#divideralign),
+[scrimEdge](#scrimedge),
+[gridFlow](#gridflow),
+[shapeName](#shapename),
+[avatarColor](#avatarcolor),
+[presence](#presence),
+[iconCircleSize](#iconcirclesize),
+[composerLayout](#composerlayout),
+[avatarLayout](#avatarlayout),
+[avatarOverflow](#avataroverflow),
+[badgeStyle](#badgestyle),
+[badgeSize](#badgesize),
+[badgePlacement](#badgeplacement),
+[cardRadius](#cardradius),
+[cardElevation](#cardelevation),
+[cardBorder](#cardborder),
+[groupedSectionStyle](#groupedsectionstyle),
+[groupedSeparator](#groupedseparator),
+[chipSize](#chipsize),
+[chipHue](#chiphue),
+[emptyStateStyle](#emptystatestyle),
+[emptyStateMedia](#emptystatemedia),
+[admonitionStyle](#admonitionstyle),
+[tabsStyle](#tabsstyle),
+[kbdSize](#kbdsize),
+[loadingStyle](#loadingstyle),
+[contentTransition](#contenttransition),
+[swipeDirection](#swipedirection),
+[inputMode](#inputmode),
+[keyboard](#keyboard),
+[autocapitalize](#autocapitalize),
+[contentType](#contenttype),
+[textContentType](#textcontenttype),
+[stickyEdge](#stickyedge),
+[keyboardBehavior](#keyboardbehavior),
+[avatarMotion](#avatarmotion),
+[safeArea](#safearea),
+[cursor](#cursor),
+[shortcutFlag](#shortcutflag),
+[submitLabel](#submitlabel),
+[textareaResize](#textarearesize),
+[labelSize](#labelsize),
+[radioStyle](#radiostyle),
+[segmentedStyle](#segmentedstyle),
+[searchCollapse](#searchcollapse),
+[chipStyle](#chipstyle),
+[accentTone](#accenttone),
+[selectionIndicator](#selectionindicator),
+[keyboardTaps](#keyboardtaps),
+[keyboardNavigation](#keyboardnavigation),
+[moveCommandDirection](#movecommanddirection),
+[screensaverFormFactor](#screensaverformfactor),
+[screenScroll](#screenscroll),
+[screenKind](#screenkind),
+[chromePlacement](#chromeplacement),
+[navigationScope](#navigationscope),
+[actionPlacement](#actionplacement),
+[scrollIndicators](#scrollindicators),
+[keyboardDismiss](#keyboarddismiss),
+[hitTesting](#hittesting),
+[appColorName](#appcolorname),
+[dragIndicator](#dragindicator),
+[sheetMaterial](#sheetmaterial),
+[sheetSizing](#sheetsizing),
+[sidebarVariant](#sidebarvariant),
+[sidebarSurface](#sidebarsurface),
+[sidebarSize](#sidebarsize),
+[bottomToolbarPinning](#bottomtoolbarpinning),
+[settingsView](#settingsview),
+[shellLayout](#shelllayout),
+[panelAppearance](#panelappearance),
+[shellBreakpoint](#shellbreakpoint),
+[shellPresentation](#shellpresentation),
+[panelRole](#panelrole),
+[panelId](#panelid),
+[shellDrawer](#shelldrawer),
+[breakpoint](#breakpoint),
+[panelSurface](#panelsurface),
+[panelChrome](#panelchrome),
+[colorScopeMode](#colorscopemode),
+[colorVariant](#colorvariant),
+[colorPreset](#colorpreset),
+[scrollbarVisibility](#scrollbarvisibility),
+[scrollTargetBehavior](#scrolltargetbehavior),
+[scrollAnchor](#scrollanchor),
+[scrollbarSide](#scrollbarside),
+[scrollbarSize](#scrollbarsize),
+[scrollSurfaceStyle](#scrollsurfacestyle),
+[resizeHandleStyle](#resizehandlestyle),
+[modePresentation](#modepresentation),
+[teamPlacement](#teamplacement),
+[hourFormat](#hourformat),
+[timeFieldSize](#timefieldsize),
+[ratingSize](#ratingsize),
+[ratingStyle](#ratingstyle),
+[ratingCountStyle](#ratingcountstyle),
+[ratingInputSize](#ratinginputsize),
+[meterCap](#metercap),
+[tableSize](#tablesize),
+[tableAlign](#tablealign),
+[tableSort](#tablesort),
+[tableStyle](#tablestyle),
+[columnWidthExtra](#columnwidthextra),
+[listSeparator](#listseparator),
+[arrowsPlacement](#arrowsplacement),
+[arrowsVisibility](#arrowsvisibility),
+[carouselAlign](#carouselalign),
+[dotsShape](#dotsshape),
+[dotsStyle](#dotsstyle),
+[markdownSize](#markdownsize),
+[stepperSize](#steppersize),
+[stepperStyle](#stepperstyle),
+[tooltipSide](#tooltipside),
+[mapControlsAlign](#mapcontrolsalign),
+[tooltipSize](#tooltipsize),
+[otpCharacters](#otpcharacters),
+[dragAction](#dragaction),
+[expandableTextStyle](#expandabletextstyle),
+[videoSurface](#videosurface),
+[notificationStatus](#notificationstatus),
+[liveRole](#liverole),
+[socialButtonSize](#socialbuttonsize),
+[socialButtonStyle](#socialbuttonstyle),
+[socialIntent](#socialintent),
+[galleryStyle](#gallerystyle),
+[galleryIndicator](#galleryindicator),
+[agentMood](#agentmood),
+[composerButtonTone](#composerbuttontone),
+[attachmentLayout](#attachmentlayout),
+[reactionPickerSize](#reactionpickersize),
+[chartPlotStyle](#chartplotstyle),
+[chartShape](#chartshape),
+[radarVariant](#radarvariant),
+[sparklineTone](#sparklinetone),
+[aiChatLineTone](#aichatlinetone),
+[playButtonSize](#playbuttonsize),
+[playButtonStyle](#playbuttonstyle),
+[playbackTimes](#playbacktimes),
+[chatBackgroundStyle](#chatbackgroundstyle),
+[chatDateHeaderStyle](#chatdateheaderstyle),
+[chatInfoPanelStyle](#chatinfopanelstyle),
+[chatStatusTone](#chatstatustone),
+[messageTone](#messagetone),
+[fileMessageStyle](#filemessagestyle),
+[videoMessageStyle](#videomessagestyle),
+[listingHeaderSize](#listingheadersize),
+[listingPhotoLayout](#listingphotolayout),
+[mapMarkerState](#mapmarkerstate),
+[mapPriceMarkerSize](#mappricemarkersize),
+[followButtonSize](#followbuttonsize),
+[shelfLayout](#shelflayout),
+[priceScale](#pricescale),
+[featureFilterStyle](#featurefilterstyle),
+[filterTriggerSize](#filtertriggersize),
+[guestPickerSize](#guestpickersize),
+[callMode](#callmode),
+[callControlSize](#callcontrolsize),
+[groupCallLayout](#groupcalllayout),
+[incomingCallAnswer](#incomingcallanswer),
+[selectedChipsLayout](#selectedchipslayout),
+[messagePosition](#messageposition),
+[messageMediaFit](#messagemediafit),
+[mapAttributionStyle](#mapattributionstyle),
+[locationPuckMode](#locationpuckmode),
+[placeCardStyle](#placecardstyle),
+[directionsDensity](#directionsdensity),
+[supportingLines](#supportinglines),
+[mailComposeStyle](#mailcomposestyle),
+[noteToolbarSize](#notetoolbarsize),
+[tripCardOrientation](#tripcardorientation),
+[searchModeTabsStyle](#searchmodetabsstyle),
+[mortgageLayout](#mortgagelayout),
+[listingCardLayout](#listingcardlayout),
+[offeringBadgeSize](#offeringbadgesize),
+[offeringBadgeStyle](#offeringbadgestyle),
+[activityFeedGrouping](#activityfeedgrouping),
+[orderStatusBarStyle](#orderstatusbarstyle),
+[lockupSize](#lockupsize),
+[engagementBarTone](#engagementbartone),
+[titleAlign](#titlealign),
+[titleLayout](#titlelayout),
+[titleAppearance](#titleappearance),
+[dismissIcon](#dismissicon),
+[contentAlignment](#contentalignment),
+[primaryActionPlacement](#primaryactionplacement),
+[railLabels](#raillabels),
+[railSelection](#railselection),
+[modesPresentation](#modespresentation),
+[blend](#blend),
+[buttonMaterial](#buttonmaterial),
+[radarLegend](#radarlegend),
+[methodTitleAlign](#methodtitlealign),
+[voiceSize](#voicesize),
+[outlineNavStyle](#outlinenavstyle),
+[choiceListStyle](#choiceliststyle),
+[priceLineTone](#pricelinetone),
+[paymentStatusStyle](#paymentstatusstyle),
+[rowActionStyle](#rowactionstyle),
+[themeToggleStyle](#themetogglestyle)
 
 ## Sets
 
@@ -88,17 +384,62 @@ The steps (`none` to `5xl`) are [the spacing scale](spacing-scale.mdx), the only
 | `'768'` | 768 |
 | `'1200'` | 1200 |
 
-Taken by: [`.ring()`](bloom-language-modifiers.mdx#ring), [`.horizontalSpacing()`](bloom-language-modifiers.mdx#horizontalspacing), [`.verticalSpacing()`](bloom-language-modifiers.mdx#verticalspacing), [`.childSpacing()`](bloom-language-modifiers.mdx#childspacing), [`.spacing()`](bloom-language-modifiers.mdx#spacing), [`.minCellWidth()`](bloom-language-modifiers.mdx#mincellwidth), [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset), [`.sideOffset()`](bloom-language-modifiers.mdx#sideoffset), [`.contentInset()`](bloom-language-modifiers.mdx#contentinset), [`.inset()`](bloom-language-modifiers.mdx#inset), [`.ringInset()`](bloom-language-modifiers.mdx#ringinset), [`.sideGutter()`](bloom-language-modifiers.mdx#sidegutter), [`.contentClearance()`](bloom-language-modifiers.mdx#contentclearance), [`.contentMargins()`](bloom-language-modifiers.mdx#contentmargins), [`.gutter()`](bloom-language-modifiers.mdx#gutter), [`.panelGap()`](bloom-language-modifiers.mdx#panelgap), [`.minWidth()`](bloom-language-modifiers.mdx#minwidth), [`.maxWidth()`](bloom-language-modifiers.mdx#maxwidth), [`.contentMaxWidth()`](bloom-language-modifiers.mdx#contentmaxwidth), [`.initialTopToolbarHeight()`](bloom-language-modifiers.mdx#initialtoptoolbarheight), [`.initialBottomToolbarHeight()`](bloom-language-modifiers.mdx#initialbottomtoolbarheight), [`.fadeHeight()`](bloom-language-modifiers.mdx#fadeheight), [`.barHeight()`](bloom-language-modifiers.mdx#barheight), [`.collapsedHeight()`](bloom-language-modifiers.mdx#collapsedheight), [`.thickness()`](bloom-language-modifiers.mdx#thickness), [`.starSize()`](bloom-language-modifiers.mdx#starsize), [`.labelWidth()`](bloom-language-modifiers.mdx#labelwidth), [`.compactPadding()`](bloom-language-modifiers.mdx#compactpadding), [`.scrollHeight()`](bloom-language-modifiers.mdx#scrollheight), [`.arrowsInset()`](bloom-language-modifiers.mdx#arrowsinset), [`.thumbSize()`](bloom-language-modifiers.mdx#thumbsize), [`.cellSize()`](bloom-language-modifiers.mdx#cellsize), [`.minItemWidth()`](bloom-language-modifiers.mdx#minitemwidth).
+Taken by: [`.ring()`](bloom-language-modifiers.mdx#ring),
+[`.horizontalSpacing()`](bloom-language-modifiers.mdx#horizontalspacing),
+[`.verticalSpacing()`](bloom-language-modifiers.mdx#verticalspacing),
+[`.childSpacing()`](bloom-language-modifiers.mdx#childspacing),
+[`.spacing()`](bloom-language-modifiers.mdx#spacing),
+[`.minCellWidth()`](bloom-language-modifiers.mdx#mincellwidth),
+[`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset),
+[`.sideOffset()`](bloom-language-modifiers.mdx#sideoffset),
+[`.contentInset()`](bloom-language-modifiers.mdx#contentinset),
+[`.inset()`](bloom-language-modifiers.mdx#inset),
+[`.ringInset()`](bloom-language-modifiers.mdx#ringinset),
+[`.sideGutter()`](bloom-language-modifiers.mdx#sidegutter),
+[`.contentClearance()`](bloom-language-modifiers.mdx#contentclearance),
+[`.contentMargins()`](bloom-language-modifiers.mdx#contentmargins),
+[`.gutter()`](bloom-language-modifiers.mdx#gutter),
+[`.panelGap()`](bloom-language-modifiers.mdx#panelgap),
+[`.minWidth()`](bloom-language-modifiers.mdx#minwidth),
+[`.maxWidth()`](bloom-language-modifiers.mdx#maxwidth),
+[`.contentMaxWidth()`](bloom-language-modifiers.mdx#contentmaxwidth),
+[`.initialTopToolbarHeight()`](bloom-language-modifiers.mdx#initialtoptoolbarheight),
+[`.initialBottomToolbarHeight()`](bloom-language-modifiers.mdx#initialbottomtoolbarheight),
+[`.fadeHeight()`](bloom-language-modifiers.mdx#fadeheight),
+[`.barHeight()`](bloom-language-modifiers.mdx#barheight),
+[`.collapsedHeight()`](bloom-language-modifiers.mdx#collapsedheight),
+[`.thickness()`](bloom-language-modifiers.mdx#thickness),
+[`.starSize()`](bloom-language-modifiers.mdx#starsize),
+[`.labelWidth()`](bloom-language-modifiers.mdx#labelwidth),
+[`.compactPadding()`](bloom-language-modifiers.mdx#compactpadding),
+[`.scrollHeight()`](bloom-language-modifiers.mdx#scrollheight),
+[`.arrowsInset()`](bloom-language-modifiers.mdx#arrowsinset),
+[`.thumbSize()`](bloom-language-modifiers.mdx#thumbsize),
+[`.cellSize()`](bloom-language-modifiers.mdx#cellsize),
+[`.minItemWidth()`](bloom-language-modifiers.mdx#minitemwidth).
 
-Taken by these nodes' own parameters: [dialog](bloom-language-nodes.mdx#dialog) `.padding()`, [appLayout](bloom-language-nodes.mdx#applayout) `.gutter()`, [appLayout](bloom-language-nodes.mdx#applayout) `.panelGap()`, [rail](bloom-language-nodes.mdx#rail) `.width()`, [settingsSelect](bloom-language-nodes.mdx#settingsselect) `.width()`, [carouselItem](bloom-language-nodes.mdx#carouselitem) `.width()`.
+Taken by these nodes' own parameters: [dialog](bloom-language-nodes.mdx#dialog) `.padding()`,
+[appLayout](bloom-language-nodes.mdx#applayout) `.gutter()`,
+[appLayout](bloom-language-nodes.mdx#applayout) `.panelGap()`,
+[rail](bloom-language-nodes.mdx#rail) `.width()`,
+[settingsSelect](bloom-language-nodes.mdx#settingsselect) `.width()`,
+[carouselItem](bloom-language-nodes.mdx#carouselitem) `.width()`.
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [shape](bloom-language-nodes.mdx#shape), [meterRing](bloom-language-nodes.mdx#meterring), [colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker), [animatedCheck](bloom-language-nodes.mdx#animatedcheck), [glassGroup](bloom-language-nodes.mdx#glassgroup), [composerIconButton](bloom-language-nodes.mdx#composericonbutton).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [shape](bloom-language-nodes.mdx#shape),
+[meterRing](bloom-language-nodes.mdx#meterring),
+[colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker),
+[animatedCheck](bloom-language-nodes.mdx#animatedcheck),
+[glassGroup](bloom-language-nodes.mdx#glassgroup),
+[composerIconButton](bloom-language-nodes.mdx#composericonbutton).
 
 ### `padding`
 
 `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'4xl'`, `'5xl'`, `'-none'`, `'-2xs'`, `'-xs'`, `'-sm'`, `'-md'`, `'-lg'`, `'-xl'`, `'-2xl'`, `'-3xl'`, `'-4xl'`, `'-5xl'`, `'-1200'`, `'-768'`, `'-720'`, `'-672'`, `'-640'`, `'-560'`, `'-540'`, `'-520'`, `'-512'`, `'-480'`, `'-448'`, `'-440'`, `'-422'`, `'-420'`, `'-400'`, `'-384'`, `'-380'`, `'-360'`, `'-320'`, `'-300'`, `'-288'`, `'-280'`, `'-260'`, `'-256'`, `'-240'`, `'-224'`, `'-200'`, `'-192'`, `'-160'`, `'-140'`, `'-128'`, `'-120'`, `'-96'`, `'-80'`, `'-76'`, `'-72'`, `'-64'`, `'-56'`, `'-48'`, `'-44'`, `'-38'`, `'-36'`, `'-30'`, `'-28'`, `'-14'`, `'-13'`, `'-11'`, `'-10'`, `'-6'`, `'-3'`, `'-1'`, `'1'`, `'3'`, `'6'`, `'10'`, `'11'`, `'13'`, `'14'`, `'28'`, `'30'`, `'36'`, `'38'`, `'44'`, `'48'`, `'56'`, `'64'`, `'72'`, `'76'`, `'80'`, `'96'`, `'120'`, `'128'`, `'140'`, `'160'`, `'192'`, `'200'`, `'224'`, `'240'`, `'256'`, `'260'`, `'280'`, `'288'`, `'300'`, `'320'`, `'360'`, `'380'`, `'384'`, `'400'`, `'420'`, `'422'`, `'440'`, `'448'`, `'480'`, `'512'`, `'520'`, `'540'`, `'560'`, `'640'`, `'672'`, `'720'`, `'768'`, `'1200'`
 
-Taken by: [`.padding()`](bloom-language-modifiers.mdx#padding), [`.offset()`](bloom-language-modifiers.mdx#offset), [`.alignOffset()`](bloom-language-modifiers.mdx#alignoffset), [`.avoidsKeyboard()`](bloom-language-modifiers.mdx#avoidskeyboard).
+Taken by: [`.padding()`](bloom-language-modifiers.mdx#padding),
+[`.offset()`](bloom-language-modifiers.mdx#offset),
+[`.alignOffset()`](bloom-language-modifiers.mdx#alignoffset),
+[`.avoidsKeyboard()`](bloom-language-modifiers.mdx#avoidskeyboard).
 
 ### `edgeDistance`
 
@@ -192,7 +533,9 @@ Any percentage of the parent from `'0%'` to `'100%'` (`'48%'`, `'94%'`) is a len
 | `'768'` |  |
 | `'1200'` |  |
 
-Taken by: [`.frame()`](bloom-language-modifiers.mdx#frame), [`.basis()`](bloom-language-modifiers.mdx#basis), [`.panelFrame()`](bloom-language-modifiers.mdx#panelframe).
+Taken by: [`.frame()`](bloom-language-modifiers.mdx#frame),
+[`.basis()`](bloom-language-modifiers.mdx#basis),
+[`.panelFrame()`](bloom-language-modifiers.mdx#panelframe).
 
 ### `zIndex`
 
@@ -292,7 +635,10 @@ Taken by: [`.ring()`](bloom-language-modifiers.mdx#ring).
 | `'18'` | 18 |
 | `'22'` | 22 |
 
-Taken by: [`.aliaLight()`](bloom-language-modifiers.mdx#alialight), [`.corner()`](bloom-language-modifiers.mdx#corner), [`.barCorner()`](bloom-language-modifiers.mdx#barcorner), [`.mediaCorner()`](bloom-language-modifiers.mdx#mediacorner).
+Taken by: [`.aliaLight()`](bloom-language-modifiers.mdx#alialight),
+[`.corner()`](bloom-language-modifiers.mdx#corner),
+[`.barCorner()`](bloom-language-modifiers.mdx#barcorner),
+[`.mediaCorner()`](bloom-language-modifiers.mdx#mediacorner).
 
 ### `cornerRadius`
 
@@ -300,7 +646,9 @@ Taken by: [`.aliaLight()`](bloom-language-modifiers.mdx#alialight), [`.corner()`
 
 Taken by: [`.cornerRadius()`](bloom-language-modifiers.mdx#cornerradius).
 
-Taken by these nodes' own parameters: [meter](bloom-language-nodes.mdx#meter) `.barCorner()`, [mediaInsetBorder](bloom-language-nodes.mdx#mediainsetborder) `.mediaCorner()`, [gallery](bloom-language-nodes.mdx#gallery) `.mediaCorner()`.
+Taken by these nodes' own parameters: [meter](bloom-language-nodes.mdx#meter) `.barCorner()`,
+[mediaInsetBorder](bloom-language-nodes.mdx#mediainsetborder) `.mediaCorner()`,
+[gallery](bloom-language-nodes.mdx#gallery) `.mediaCorner()`.
 
 ### `columnWidth`
 
@@ -312,13 +660,19 @@ Taken by: [`.width()`](bloom-language-modifiers.mdx#width).
 
 The space scale's rungs and `'fit'`, or points (a number the view computes: `.width(130)`, a column's width a data table's column gives).
 
-Taken by these nodes' own parameters: [table](bloom-language-nodes.mdx#table) `.minWidth()`, [tableColumn](bloom-language-nodes.mdx#tablecolumn) `.width()`, [tableColumn](bloom-language-nodes.mdx#tablecolumn) `.minWidth()`, [tableCell](bloom-language-nodes.mdx#tablecell) `.width()`, [tableCell](bloom-language-nodes.mdx#tablecell) `.minWidth()`.
+Taken by these nodes' own parameters: [table](bloom-language-nodes.mdx#table) `.minWidth()`,
+[tableColumn](bloom-language-nodes.mdx#tablecolumn) `.width()`,
+[tableColumn](bloom-language-nodes.mdx#tablecolumn) `.minWidth()`,
+[tableCell](bloom-language-nodes.mdx#tablecell) `.width()`,
+[tableCell](bloom-language-nodes.mdx#tablecell) `.minWidth()`.
 
 ### `panelWidth`
 
 `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'4xl'`, `'5xl'`, `'1'`, `'3'`, `'6'`, `'10'`, `'11'`, `'13'`, `'14'`, `'28'`, `'30'`, `'36'`, `'38'`, `'44'`, `'48'`, `'56'`, `'64'`, `'72'`, `'76'`, `'80'`, `'96'`, `'120'`, `'128'`, `'140'`, `'160'`, `'192'`, `'200'`, `'224'`, `'240'`, `'256'`, `'260'`, `'280'`, `'288'`, `'300'`, `'320'`, `'360'`, `'380'`, `'384'`, `'400'`, `'420'`, `'422'`, `'440'`, `'448'`, `'480'`, `'512'`, `'520'`, `'540'`, `'560'`, `'640'`, `'672'`, `'720'`, `'768'`, `'1200'`
 
-Taken by these nodes' own parameters: [panel](bloom-language-nodes.mdx#panel) `.width()`, [panel](bloom-language-nodes.mdx#panel) `.minWidth()`, [panel](bloom-language-nodes.mdx#panel) `.maxWidth()`.
+Taken by these nodes' own parameters: [panel](bloom-language-nodes.mdx#panel) `.width()`,
+[panel](bloom-language-nodes.mdx#panel) `.minWidth()`,
+[panel](bloom-language-nodes.mdx#panel) `.maxWidth()`.
 
 ### `separator`
 
@@ -349,7 +703,8 @@ Taken by these nodes' own parameters: [tabItem](bloom-language-nodes.mdx#tabitem
 | `'bold'` | "700" |
 | `'extrabold'` | "800" |
 
-Taken by: [`.weight()`](bloom-language-modifiers.mdx#weight), [`.titleWeight()`](bloom-language-modifiers.mdx#titleweight).
+Taken by: [`.weight()`](bloom-language-modifiers.mdx#weight),
+[`.titleWeight()`](bloom-language-modifiers.mdx#titleweight).
 
 ### `leading`
 
@@ -468,11 +823,57 @@ Taken by: [`.tracking()`](bloom-language-modifiers.mdx#tracking).
 
 A colour token is a role above (on native the theme's colour named first, on the web the CSS variable; `chart1` … `chart9` are the theme's nine chart series and `chart1Active` … `chart9Active` their emphasis), a role at an opacity of the [opacity](#opacity) scale (`'primary/10'`), or an app colour from `defineTokens({ color })`.
 
-Taken by: [`.background()`](bloom-language-modifiers.mdx#background), [`.borderColor()`](bloom-language-modifiers.mdx#bordercolor), [`.border()`](bloom-language-modifiers.mdx#border), [`.foreground()`](bloom-language-modifiers.mdx#foreground), [`.hoverForeground()`](bloom-language-modifiers.mdx#hoverforeground), [`.ringColor()`](bloom-language-modifiers.mdx#ringcolor), [`.scrimColor()`](bloom-language-modifiers.mdx#scrimcolor), [`.colors()`](bloom-language-modifiers.mdx#colors), [`.fill()`](bloom-language-modifiers.mdx#fill), [`.stroke()`](bloom-language-modifiers.mdx#stroke), [`.fade()`](bloom-language-modifiers.mdx#fade), [`.presentationBackground()`](bloom-language-modifiers.mdx#presentationbackground), [`.refreshable()`](bloom-language-modifiers.mdx#refreshable), [`.screenBackground()`](bloom-language-modifiers.mdx#screenbackground), [`.band()`](bloom-language-modifiers.mdx#band), [`.starTint()`](bloom-language-modifiers.mdx#startint), [`.countTint()`](bloom-language-modifiers.mdx#counttint), [`.emptyTint()`](bloom-language-modifiers.mdx#emptytint), [`.trackTint()`](bloom-language-modifiers.mdx#tracktint), [`.backdrop()`](bloom-language-modifiers.mdx#backdrop), [`.fillTint()`](bloom-language-modifiers.mdx#filltint), [`.thumbTint()`](bloom-language-modifiers.mdx#thumbtint), [`.iconForeground()`](bloom-language-modifiers.mdx#iconforeground), [`.activeTint()`](bloom-language-modifiers.mdx#activetint), [`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint), [`.contentTint()`](bloom-language-modifiers.mdx#contenttint), [`.placeholderTint()`](bloom-language-modifiers.mdx#placeholdertint), [`.senderTint()`](bloom-language-modifiers.mdx#sendertint).
+Taken by: [`.background()`](bloom-language-modifiers.mdx#background),
+[`.borderColor()`](bloom-language-modifiers.mdx#bordercolor),
+[`.border()`](bloom-language-modifiers.mdx#border),
+[`.foreground()`](bloom-language-modifiers.mdx#foreground),
+[`.hoverForeground()`](bloom-language-modifiers.mdx#hoverforeground),
+[`.ringColor()`](bloom-language-modifiers.mdx#ringcolor),
+[`.scrimColor()`](bloom-language-modifiers.mdx#scrimcolor),
+[`.colors()`](bloom-language-modifiers.mdx#colors),
+[`.fill()`](bloom-language-modifiers.mdx#fill),
+[`.stroke()`](bloom-language-modifiers.mdx#stroke),
+[`.fade()`](bloom-language-modifiers.mdx#fade),
+[`.presentationBackground()`](bloom-language-modifiers.mdx#presentationbackground),
+[`.refreshable()`](bloom-language-modifiers.mdx#refreshable),
+[`.screenBackground()`](bloom-language-modifiers.mdx#screenbackground),
+[`.band()`](bloom-language-modifiers.mdx#band),
+[`.starTint()`](bloom-language-modifiers.mdx#startint),
+[`.countTint()`](bloom-language-modifiers.mdx#counttint),
+[`.emptyTint()`](bloom-language-modifiers.mdx#emptytint),
+[`.trackTint()`](bloom-language-modifiers.mdx#tracktint),
+[`.backdrop()`](bloom-language-modifiers.mdx#backdrop),
+[`.fillTint()`](bloom-language-modifiers.mdx#filltint),
+[`.thumbTint()`](bloom-language-modifiers.mdx#thumbtint),
+[`.iconForeground()`](bloom-language-modifiers.mdx#iconforeground),
+[`.activeTint()`](bloom-language-modifiers.mdx#activetint),
+[`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint),
+[`.contentTint()`](bloom-language-modifiers.mdx#contenttint),
+[`.placeholderTint()`](bloom-language-modifiers.mdx#placeholdertint),
+[`.senderTint()`](bloom-language-modifiers.mdx#sendertint).
 
 Taken by these nodes' own parameters: [edgeScrim](bloom-language-nodes.mdx#edgescrim) `.color()`.
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [rating](bloom-language-nodes.mdx#rating), [meter](bloom-language-nodes.mdx#meter), [meterRing](bloom-language-nodes.mdx#meterring), [statBar](bloom-language-nodes.mdx#statbar), [animatedCheck](bloom-language-nodes.mdx#animatedcheck), [spinnerIcon](bloom-language-nodes.mdx#spinnericon), [composerBanner](bloom-language-nodes.mdx#composerbanner), [contributionsCard](bloom-language-nodes.mdx#contributionscard), [heatmapChartCard](bloom-language-nodes.mdx#heatmapchartcard), [stepsCard](bloom-language-nodes.mdx#stepscard), [chatBackground](bloom-language-nodes.mdx#chatbackground), [typingDots](bloom-language-nodes.mdx#typingdots), [callScreen](bloom-language-nodes.mdx#callscreen), [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill), [incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen), [incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner), [placeListCard](bloom-language-nodes.mdx#placelistcard), [wishlistCard](bloom-language-nodes.mdx#wishlistcard), [aiProfileCard](bloom-language-nodes.mdx#aiprofilecard), [swipeRow](bloom-language-nodes.mdx#swiperow).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [rating](bloom-language-nodes.mdx#rating),
+[meter](bloom-language-nodes.mdx#meter),
+[meterRing](bloom-language-nodes.mdx#meterring),
+[statBar](bloom-language-nodes.mdx#statbar),
+[animatedCheck](bloom-language-nodes.mdx#animatedcheck),
+[spinnerIcon](bloom-language-nodes.mdx#spinnericon),
+[composerBanner](bloom-language-nodes.mdx#composerbanner),
+[contributionsCard](bloom-language-nodes.mdx#contributionscard),
+[heatmapChartCard](bloom-language-nodes.mdx#heatmapchartcard),
+[stepsCard](bloom-language-nodes.mdx#stepscard),
+[chatBackground](bloom-language-nodes.mdx#chatbackground),
+[typingDots](bloom-language-nodes.mdx#typingdots),
+[callScreen](bloom-language-nodes.mdx#callscreen),
+[callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill),
+[incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen),
+[incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner),
+[placeListCard](bloom-language-nodes.mdx#placelistcard),
+[wishlistCard](bloom-language-nodes.mdx#wishlistcard),
+[aiProfileCard](bloom-language-nodes.mdx#aiprofilecard),
+[swipeRow](bloom-language-nodes.mdx#swiperow).
 
 ### `colorRole`
 
@@ -484,7 +885,9 @@ Taken by these nodes' own parameters: [option](bloom-language-nodes.mdx#option) 
 
 Taken by a glass value's `regular.tint()`.
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [image](bloom-language-nodes.mdx#image), [divider](bloom-language-nodes.mdx#divider), [option](bloom-language-nodes.mdx#option).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [image](bloom-language-nodes.mdx#image),
+[divider](bloom-language-nodes.mdx#divider),
+[option](bloom-language-nodes.mdx#option).
 
 ### `borderWidth`
 
@@ -499,7 +902,9 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [image](bloom-la
 | `'3'` | 3 |
 | `'4'` | 4 |
 
-Taken by: [`.ring()`](bloom-language-modifiers.mdx#ring), [`.border()`](bloom-language-modifiers.mdx#border), [`.stroke()`](bloom-language-modifiers.mdx#stroke).
+Taken by: [`.ring()`](bloom-language-modifiers.mdx#ring),
+[`.border()`](bloom-language-modifiers.mdx#border),
+[`.stroke()`](bloom-language-modifiers.mdx#stroke).
 
 ### `opacity`
 
@@ -528,7 +933,8 @@ Taken by: [`.ring()`](bloom-language-modifiers.mdx#ring), [`.border()`](bloom-la
 | `'85'` | 0.85 |
 | `'90'` | 0.9 |
 
-Taken by: [`.opacity()`](bloom-language-modifiers.mdx#opacity), [`.pressFade()`](bloom-language-modifiers.mdx#pressfade).
+Taken by: [`.opacity()`](bloom-language-modifiers.mdx#opacity),
+[`.pressFade()`](bloom-language-modifiers.mdx#pressfade).
 
 ### `hitSlop`
 
@@ -564,7 +970,8 @@ Taken by: [`.shrink()`](bloom-language-modifiers.mdx#shrink).
 | `'grow'` | [1,null,null] |
 | `'1'` | [1,1,"0%"] |
 
-Taken by: [`.flex()`](bloom-language-modifiers.mdx#flex), [`.keyboardAvoiding()`](bloom-language-modifiers.mdx#keyboardavoiding).
+Taken by: [`.flex()`](bloom-language-modifiers.mdx#flex),
+[`.keyboardAvoiding()`](bloom-language-modifiers.mdx#keyboardavoiding).
 
 ### `alignment`
 
@@ -576,7 +983,8 @@ Taken by: [`.flex()`](bloom-language-modifiers.mdx#flex), [`.keyboardAvoiding()`
 | `'stretch'` | "stretch" |
 | `'baseline'` | "baseline" |
 
-Taken by: [`.alignSelf()`](bloom-language-modifiers.mdx#alignself), [`.align()`](bloom-language-modifiers.mdx#align).
+Taken by: [`.alignSelf()`](bloom-language-modifiers.mdx#alignself),
+[`.align()`](bloom-language-modifiers.mdx#align).
 
 ### `iconSize`
 
@@ -607,7 +1015,8 @@ Taken by: [`.alignSelf()`](bloom-language-modifiers.mdx#alignself), [`.align()`]
 
 Taken by: [`.iconSize()`](bloom-language-modifiers.mdx#iconsize).
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [icon](bloom-language-nodes.mdx#icon), [spinnerIcon](bloom-language-nodes.mdx#spinnericon).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [icon](bloom-language-nodes.mdx#icon),
+[spinnerIcon](bloom-language-nodes.mdx#spinnericon).
 
 ### `avatarSize`
 
@@ -621,7 +1030,10 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [icon](bloom-lan
 
 Past the rungs an avatar's diameter is any number of points, written out (`Avatar(url).size(64)`) or computed, as the kit's Avatar took one.
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [avatar](bloom-language-nodes.mdx#avatar), [avatarGroup](bloom-language-nodes.mdx#avatargroup), [agentAvatar](bloom-language-nodes.mdx#agentavatar), [agentAvatarSelection](bloom-language-nodes.mdx#agentavatarselection).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [avatar](bloom-language-nodes.mdx#avatar),
+[avatarGroup](bloom-language-nodes.mdx#avatargroup),
+[agentAvatar](bloom-language-nodes.mdx#agentavatar),
+[agentAvatarSelection](bloom-language-nodes.mdx#agentavatarselection).
 
 ### `glassOpacity`
 
@@ -652,7 +1064,19 @@ Taken by a glass value's `regular.tint()`.
 | `'3000'` | 3000 |
 | `'4000'` | 4000 |
 
-Taken by: [`.crossFade()`](bloom-language-modifiers.mdx#crossfade), [`.onLongPress()`](bloom-language-modifiers.mdx#onlongpress), [`.delay()`](bloom-language-modifiers.mdx#delay), [`.reconnectingDelay()`](bloom-language-modifiers.mdx#reconnectingdelay), [`.restoredDuration()`](bloom-language-modifiers.mdx#restoredduration), [`.peekDelay()`](bloom-language-modifiers.mdx#peekdelay), [`.unpeekDelay()`](bloom-language-modifiers.mdx#unpeekdelay), [`.reveal()`](bloom-language-modifiers.mdx#reveal), [`.fillDuration()`](bloom-language-modifiers.mdx#fillduration), [`.openDelay()`](bloom-language-modifiers.mdx#opendelay), [`.closeDelay()`](bloom-language-modifiers.mdx#closedelay), [`.autoDismiss()`](bloom-language-modifiers.mdx#autodismiss), [`.introDelay()`](bloom-language-modifiers.mdx#introdelay).
+Taken by: [`.crossFade()`](bloom-language-modifiers.mdx#crossfade),
+[`.onLongPress()`](bloom-language-modifiers.mdx#onlongpress),
+[`.delay()`](bloom-language-modifiers.mdx#delay),
+[`.reconnectingDelay()`](bloom-language-modifiers.mdx#reconnectingdelay),
+[`.restoredDuration()`](bloom-language-modifiers.mdx#restoredduration),
+[`.peekDelay()`](bloom-language-modifiers.mdx#peekdelay),
+[`.unpeekDelay()`](bloom-language-modifiers.mdx#unpeekdelay),
+[`.reveal()`](bloom-language-modifiers.mdx#reveal),
+[`.fillDuration()`](bloom-language-modifiers.mdx#fillduration),
+[`.openDelay()`](bloom-language-modifiers.mdx#opendelay),
+[`.closeDelay()`](bloom-language-modifiers.mdx#closedelay),
+[`.autoDismiss()`](bloom-language-modifiers.mdx#autodismiss),
+[`.introDelay()`](bloom-language-modifiers.mdx#introdelay).
 
 ### `rotation`
 
@@ -687,7 +1111,9 @@ Taken by: [`.rotation()`](bloom-language-modifiers.mdx#rotation).
 | `'pulse'` | 2000 ms, pulse |
 | `'recede'` | 1000 ms, inOutQuad |
 
-Taken by: [`.animation()`](bloom-language-modifiers.mdx#animation), [`.hideMotion()`](bloom-language-modifiers.mdx#hidemotion), [`.showMotion()`](bloom-language-modifiers.mdx#showmotion).
+Taken by: [`.animation()`](bloom-language-modifiers.mdx#animation),
+[`.hideMotion()`](bloom-language-modifiers.mdx#hidemotion),
+[`.showMotion()`](bloom-language-modifiers.mdx#showmotion).
 
 ### `timedMotion`
 
@@ -810,13 +1236,16 @@ Taken by: [`.menuStyle()`](bloom-language-modifiers.mdx#menustyle).
 
 `'all'`, `'top'`, `'bottom'`, `'horizontal'`, `'vertical'`, `'left'`, `'right'`
 
-Taken by: [`.safeAreaPadding()`](bloom-language-modifiers.mdx#safeareapadding), [`.hitSlop()`](bloom-language-modifiers.mdx#hitslop).
+Taken by: [`.safeAreaPadding()`](bloom-language-modifiers.mdx#safeareapadding),
+[`.hitSlop()`](bloom-language-modifiers.mdx#hitslop).
 
 ### `edge`
 
 `'all'`, `'horizontal'`, `'vertical'`, `'top'`, `'bottom'`, `'leading'`, `'trailing'`, `'left'`, `'right'`
 
-Taken by: [`.padding()`](bloom-language-modifiers.mdx#padding), [`.margin()`](bloom-language-modifiers.mdx#margin), [`.contentMargins()`](bloom-language-modifiers.mdx#contentmargins).
+Taken by: [`.padding()`](bloom-language-modifiers.mdx#padding),
+[`.margin()`](bloom-language-modifiers.mdx#margin),
+[`.contentMargins()`](bloom-language-modifiers.mdx#contentmargins).
 
 ### `borderEdge`
 
@@ -860,13 +1289,26 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [bottomBar](bloo
 
 `'solid'`, `'subtle'`, `'outline'`, `'plain'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [fab](bloom-language-nodes.mdx#fab), [card](bloom-language-nodes.mdx#card), [followButton](bloom-language-nodes.mdx#followbutton).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [fab](bloom-language-nodes.mdx#fab),
+[card](bloom-language-nodes.mdx#card),
+[followButton](bloom-language-nodes.mdx#followbutton).
 
 ### `tone`
 
 `'neutral'`, `'accent'`, `'vivid'`, `'support'`, `'action'`, `'success'`, `'warning'`, `'danger'`, `'info'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [badge](bloom-language-nodes.mdx#badge), [loading](bloom-language-nodes.mdx#loading), [button](bloom-language-nodes.mdx#button), [fab](bloom-language-nodes.mdx#fab), [card](bloom-language-nodes.mdx#card), [chip](bloom-language-nodes.mdx#chip), [toggle](bloom-language-nodes.mdx#toggle), [checkbox](bloom-language-nodes.mdx#checkbox), [radioGroup](bloom-language-nodes.mdx#radiogroup), [slider](bloom-language-nodes.mdx#slider), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [followButton](bloom-language-nodes.mdx#followbutton).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [badge](bloom-language-nodes.mdx#badge),
+[loading](bloom-language-nodes.mdx#loading),
+[button](bloom-language-nodes.mdx#button),
+[fab](bloom-language-nodes.mdx#fab),
+[card](bloom-language-nodes.mdx#card),
+[chip](bloom-language-nodes.mdx#chip),
+[toggle](bloom-language-nodes.mdx#toggle),
+[checkbox](bloom-language-nodes.mdx#checkbox),
+[radioGroup](bloom-language-nodes.mdx#radiogroup),
+[slider](bloom-language-nodes.mdx#slider),
+[rangeSlider](bloom-language-nodes.mdx#rangeslider),
+[followButton](bloom-language-nodes.mdx#followbutton).
 
 ### `engagementTone`
 
@@ -880,7 +1322,36 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [action](bloom-l
 
 Taken by: [`.controlSize()`](bloom-language-modifiers.mdx#controlsize).
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [loading](bloom-language-nodes.mdx#loading), [button](bloom-language-nodes.mdx#button), [buttonGroup](bloom-language-nodes.mdx#buttongroup), [fab](bloom-language-nodes.mdx#fab), [actionBar](bloom-language-nodes.mdx#actionbar), [row](bloom-language-nodes.mdx#row), [admonition](bloom-language-nodes.mdx#admonition), [textField](bloom-language-nodes.mdx#textfield), [textEditor](bloom-language-nodes.mdx#texteditor), [toggle](bloom-language-nodes.mdx#toggle), [checkbox](bloom-language-nodes.mdx#checkbox), [radioGroup](bloom-language-nodes.mdx#radiogroup), [segmented](bloom-language-nodes.mdx#segmented), [picker](bloom-language-nodes.mdx#picker), [search](bloom-language-nodes.mdx#search), [toolbarView](bloom-language-nodes.mdx#toolbarview), [settingsSelect](bloom-language-nodes.mdx#settingsselect), [slider](bloom-language-nodes.mdx#slider), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [accordion](bloom-language-nodes.mdx#accordion), [breadcrumb](bloom-language-nodes.mdx#breadcrumb), [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem), [phoneInput](bloom-language-nodes.mdx#phoneinput), [inputGroup](bloom-language-nodes.mdx#inputgroup), [suggestionList](bloom-language-nodes.mdx#suggestionlist), [emojiPicker](bloom-language-nodes.mdx#emojipicker), [trustBadge](bloom-language-nodes.mdx#trustbadge), [placePicker](bloom-language-nodes.mdx#placepicker), [addressRow](bloom-language-nodes.mdx#addressrow), [addressList](bloom-language-nodes.mdx#addresslist).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [loading](bloom-language-nodes.mdx#loading),
+[button](bloom-language-nodes.mdx#button),
+[buttonGroup](bloom-language-nodes.mdx#buttongroup),
+[fab](bloom-language-nodes.mdx#fab),
+[actionBar](bloom-language-nodes.mdx#actionbar),
+[row](bloom-language-nodes.mdx#row),
+[admonition](bloom-language-nodes.mdx#admonition),
+[textField](bloom-language-nodes.mdx#textfield),
+[textEditor](bloom-language-nodes.mdx#texteditor),
+[toggle](bloom-language-nodes.mdx#toggle),
+[checkbox](bloom-language-nodes.mdx#checkbox),
+[radioGroup](bloom-language-nodes.mdx#radiogroup),
+[segmented](bloom-language-nodes.mdx#segmented),
+[picker](bloom-language-nodes.mdx#picker),
+[search](bloom-language-nodes.mdx#search),
+[toolbarView](bloom-language-nodes.mdx#toolbarview),
+[settingsSelect](bloom-language-nodes.mdx#settingsselect),
+[slider](bloom-language-nodes.mdx#slider),
+[rangeSlider](bloom-language-nodes.mdx#rangeslider),
+[accordion](bloom-language-nodes.mdx#accordion),
+[breadcrumb](bloom-language-nodes.mdx#breadcrumb),
+[breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem),
+[phoneInput](bloom-language-nodes.mdx#phoneinput),
+[inputGroup](bloom-language-nodes.mdx#inputgroup),
+[suggestionList](bloom-language-nodes.mdx#suggestionlist),
+[emojiPicker](bloom-language-nodes.mdx#emojipicker),
+[trustBadge](bloom-language-nodes.mdx#trustbadge),
+[placePicker](bloom-language-nodes.mdx#placepicker),
+[addressRow](bloom-language-nodes.mdx#addressrow),
+[addressList](bloom-language-nodes.mdx#addresslist).
 
 ### `glassMaterial`
 
@@ -910,7 +1381,8 @@ Taken by: [`.titleVisibility()`](bloom-language-modifiers.mdx#titlevisibility).
 
 `'top'`, `'bottom'`
 
-Taken by: [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset), [`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar).
+Taken by: [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset),
+[`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar).
 
 ### `toolbarSpacer`
 
@@ -926,7 +1398,9 @@ Taken by: [`.contentFit()`](bloom-language-modifiers.mdx#contentfit).
 
 `'contain'`, `'cover'`
 
-Taken by these nodes' own parameters: [mediaFlightHost](bloom-language-nodes.mdx#mediaflighthost) `.contentFit()`, [mediaSurface](bloom-language-nodes.mdx#mediasurface) `.contentFit()`, [mediaPoster](bloom-language-nodes.mdx#mediaposter) `.contentFit()`.
+Taken by these nodes' own parameters: [mediaFlightHost](bloom-language-nodes.mdx#mediaflighthost) `.contentFit()`,
+[mediaSurface](bloom-language-nodes.mdx#mediasurface) `.contentFit()`,
+[mediaPoster](bloom-language-nodes.mdx#mediaposter) `.contentFit()`.
 
 ### `videoGravity`
 
@@ -950,7 +1424,9 @@ Taken by: [`.justify()`](bloom-language-modifiers.mdx#justify).
 
 `'horizontal'`, `'vertical'`
 
-Taken by: [`.childSpacing()`](bloom-language-modifiers.mdx#childspacing), [`.axis()`](bloom-language-modifiers.mdx#axis), [`.scrollIndicators()`](bloom-language-modifiers.mdx#scrollindicators).
+Taken by: [`.childSpacing()`](bloom-language-modifiers.mdx#childspacing),
+[`.axis()`](bloom-language-modifiers.mdx#axis),
+[`.scrollIndicators()`](bloom-language-modifiers.mdx#scrollindicators).
 
 ### `ringExtra`
 
@@ -966,7 +1442,9 @@ Taken by: [`.when()`](bloom-language-modifiers.mdx#when).
 
 `'center'`, `'top'`, `'bottom'`, `'leading'`, `'trailing'`, `'top-leading'`, `'top-trailing'`, `'bottom-leading'`, `'bottom-trailing'`
 
-Taken by: [`.background()`](bloom-language-modifiers.mdx#background), [`.overlay()`](bloom-language-modifiers.mdx#overlay), [`.alignment()`](bloom-language-modifiers.mdx#alignment).
+Taken by: [`.background()`](bloom-language-modifiers.mdx#background),
+[`.overlay()`](bloom-language-modifiers.mdx#overlay),
+[`.alignment()`](bloom-language-modifiers.mdx#alignment).
 
 ### `topToolbarPresentation`
 
@@ -978,7 +1456,8 @@ Taken by: [`.presentation()`](bloom-language-modifiers.mdx#presentation).
 
 `'bar'`, `'floating'`
 
-Taken by these nodes' own parameters: [settings](bloom-language-nodes.mdx#settings) `.presentation()`, [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar) `.presentation()`.
+Taken by these nodes' own parameters: [settings](bloom-language-nodes.mdx#settings) `.presentation()`,
+[bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar) `.presentation()`.
 
 ### `topToolbarTone`
 
@@ -1160,7 +1639,9 @@ Taken by: [`.flow()`](bloom-language-modifiers.mdx#flow).
 
 `'circle'`, `'squircle'`, `'square'`, `'slanted'`, `'arch'`, `'semicircle'`, `'oval'`, `'pill'`, `'triangle'`, `'arrow'`, `'fan'`, `'diamond'`, `'clamshell'`, `'pentagon'`, `'gem'`, `'very-sunny'`, `'sunny'`, `'4-sided-cookie'`, `'6-sided-cookie'`, `'7-sided-cookie'`, `'9-sided-cookie'`, `'12-sided-cookie'`, `'4-leaf-clover'`, `'8-leaf-clover'`, `'burst'`, `'soft-burst'`, `'boom'`, `'soft-boom'`, `'flower'`, `'puffy'`, `'puffy-diamond'`, `'ghost-ish'`, `'pixel-circle'`, `'pixel-triangle'`, `'bun'`, `'heart'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [avatar](bloom-language-nodes.mdx#avatar), [avatarGroup](bloom-language-nodes.mdx#avatargroup), [lockup](bloom-language-nodes.mdx#lockup).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [avatar](bloom-language-nodes.mdx#avatar),
+[avatarGroup](bloom-language-nodes.mdx#avatargroup),
+[lockup](bloom-language-nodes.mdx#lockup).
 
 ### `avatarColor`
 
@@ -1184,7 +1665,8 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [iconCircle](blo
 
 `'chat'`, `'pill'`
 
-Taken by these nodes' own parameters: [composer](bloom-language-nodes.mdx#composer) `.layout()`, [composerPill](bloom-language-nodes.mdx#composerpill) `.layout()`.
+Taken by these nodes' own parameters: [composer](bloom-language-nodes.mdx#composer) `.layout()`,
+[composerPill](bloom-language-nodes.mdx#composerpill) `.layout()`.
 
 ### `avatarLayout`
 
@@ -1418,7 +1900,8 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [chip](bloom-lan
 
 Taken by: [`.color()`](bloom-language-modifiers.mdx#color).
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon), [orderStatusBar](bloom-language-nodes.mdx#orderstatusbar).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon),
+[orderStatusBar](bloom-language-nodes.mdx#orderstatusbar).
 
 ### `selectionIndicator`
 
@@ -1530,13 +2013,15 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [conversationSid
 
 `'card'`, `'plain'`, `'docked'`
 
-Taken by: [`.surface()`](bloom-language-modifiers.mdx#surface), [`.sidebarSurface()`](bloom-language-modifiers.mdx#sidebarsurface).
+Taken by: [`.surface()`](bloom-language-modifiers.mdx#surface),
+[`.sidebarSurface()`](bloom-language-modifiers.mdx#sidebarsurface).
 
 ### `sidebarSize`
 
 `'sm'`, `'md'`, `'lg'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [sidebar](bloom-language-nodes.mdx#sidebar), [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [sidebar](bloom-language-nodes.mdx#sidebar),
+[conversationSidebar](bloom-language-nodes.mdx#conversationsidebar).
 
 ### `bottomToolbarPinning`
 
@@ -1662,13 +2147,15 @@ Taken by: [`.scrollTargetBehavior()`](bloom-language-modifiers.mdx#scrolltargetb
 
 `'end'`, `'start'`
 
-Taken by: [`.scrollbarSide()`](bloom-language-modifiers.mdx#scrollbarside), [`.sidebarScrollbarSide()`](bloom-language-modifiers.mdx#sidebarscrollbarside).
+Taken by: [`.scrollbarSide()`](bloom-language-modifiers.mdx#scrollbarside),
+[`.sidebarScrollbarSide()`](bloom-language-modifiers.mdx#sidebarscrollbarside).
 
 ### `scrollbarSize`
 
 `'sm'`, `'md'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [scrollArea](bloom-language-nodes.mdx#scrollarea),
+[scrollSurface](bloom-language-nodes.mdx#scrollsurface).
 
 ### `scrollSurfaceStyle`
 
@@ -1746,7 +2233,8 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [table](bloom-la
 
 `'start'`, `'center'`, `'end'`
 
-Taken by these nodes' own parameters: [tableColumn](bloom-language-nodes.mdx#tablecolumn) `.align()`, [tableCell](bloom-language-nodes.mdx#tablecell) `.align()`.
+Taken by these nodes' own parameters: [tableColumn](bloom-language-nodes.mdx#tablecolumn) `.align()`,
+[tableCell](bloom-language-nodes.mdx#tablecell) `.align()`.
 
 ### `tableSort`
 
@@ -1808,19 +2296,22 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [markdown](bloom
 
 `'sm'`, `'md'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [stepper](bloom-language-nodes.mdx#stepper),
+[stepperRow](bloom-language-nodes.mdx#stepperrow).
 
 ### `stepperStyle`
 
 `'separate'`, `'outline'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [stepper](bloom-language-nodes.mdx#stepper),
+[stepperRow](bloom-language-nodes.mdx#stepperrow).
 
 ### `tooltipSide`
 
 `'top'`, `'bottom'`
 
-Taken by these nodes' own parameters: [tooltip](bloom-language-nodes.mdx#tooltip) `.side()`, [hoverCard](bloom-language-nodes.mdx#hovercard) `.side()`.
+Taken by these nodes' own parameters: [tooltip](bloom-language-nodes.mdx#tooltip) `.side()`,
+[hoverCard](bloom-language-nodes.mdx#hovercard) `.side()`.
 
 ### `mapControlsAlign`
 
@@ -1935,7 +2426,8 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [chartPlot](bloo
 
 `'curved'`, `'sharp'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [chartPlot](bloom-language-nodes.mdx#chartplot), [sparkline](bloom-language-nodes.mdx#sparkline).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [chartPlot](bloom-language-nodes.mdx#chartplot),
+[sparkline](bloom-language-nodes.mdx#sparkline).
 
 ### `radarVariant`
 
@@ -2001,7 +2493,15 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [chatTopToolbar]
 
 `'incoming'`, `'outgoing'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [contactMessage](bloom-language-nodes.mdx#contactmessage), [fileMessage](bloom-language-nodes.mdx#filemessage), [gifMessage](bloom-language-nodes.mdx#gifmessage), [imageMessage](bloom-language-nodes.mdx#imagemessage), [locationMessage](bloom-language-nodes.mdx#locationmessage), [pollMessage](bloom-language-nodes.mdx#pollmessage), [stickerMessage](bloom-language-nodes.mdx#stickermessage), [videoMessage](bloom-language-nodes.mdx#videomessage), [voiceMessage](bloom-language-nodes.mdx#voicemessage).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [contactMessage](bloom-language-nodes.mdx#contactmessage),
+[fileMessage](bloom-language-nodes.mdx#filemessage),
+[gifMessage](bloom-language-nodes.mdx#gifmessage),
+[imageMessage](bloom-language-nodes.mdx#imagemessage),
+[locationMessage](bloom-language-nodes.mdx#locationmessage),
+[pollMessage](bloom-language-nodes.mdx#pollmessage),
+[stickerMessage](bloom-language-nodes.mdx#stickermessage),
+[videoMessage](bloom-language-nodes.mdx#videomessage),
+[voiceMessage](bloom-language-nodes.mdx#voicemessage).
 
 ### `fileMessageStyle`
 
@@ -2031,7 +2531,8 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [listingPhotoGri
 
 `'default'`, `'active'`, `'visited'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [mapClusterMarker](bloom-language-nodes.mdx#mapclustermarker), [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [mapClusterMarker](bloom-language-nodes.mdx#mapclustermarker),
+[mapPriceMarker](bloom-language-nodes.mdx#mappricemarker).
 
 ### `mapPriceMarkerSize`
 
@@ -2049,7 +2550,8 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [followButton](b
 
 `'row'`, `'grid'`, `'paged'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [shelf](bloom-language-nodes.mdx#shelf), [shelfSkeleton](bloom-language-nodes.mdx#shelfskeleton).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [shelf](bloom-language-nodes.mdx#shelf),
+[shelfSkeleton](bloom-language-nodes.mdx#shelfskeleton).
 
 ### `priceScale`
 
@@ -2079,7 +2581,10 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [guestPicker](bl
 
 `'voice'`, `'video'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [callScreen](bloom-language-nodes.mdx#callscreen), [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill), [incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen), [incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [callScreen](bloom-language-nodes.mdx#callscreen),
+[callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill),
+[incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen),
+[incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner).
 
 ### `callControlSize`
 
@@ -2211,7 +2716,8 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [orderStatusBar]
 
 `'sm'`, `'md'`, `'lg'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [lockup](bloom-language-nodes.mdx#lockup), [lockupSkeleton](bloom-language-nodes.mdx#lockupskeleton).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [lockup](bloom-language-nodes.mdx#lockup),
+[lockupSkeleton](bloom-language-nodes.mdx#lockupskeleton).
 
 ### `engagementBarTone`
 
@@ -2313,7 +2819,8 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [outlineNav](blo
 
 `'list'`, `'picker'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [addressList](bloom-language-nodes.mdx#addresslist), [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [addressList](bloom-language-nodes.mdx#addresslist),
+[paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist).
 
 ### `priceLineTone`
 
@@ -2325,7 +2832,8 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [priceSummaryLin
 
 `'surface'`, `'plain'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [paymentStatusBar](bloom-language-nodes.mdx#paymentstatusbar), [paymentStatusBlock](bloom-language-nodes.mdx#paymentstatusblock).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [paymentStatusBar](bloom-language-nodes.mdx#paymentstatusbar),
+[paymentStatusBlock](bloom-language-nodes.mdx#paymentstatusblock).
 
 ### `rowActionStyle`
 

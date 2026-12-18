@@ -5,6 +5,7 @@ import { join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  crowdedLines,
   apiChanges,
   included,
   isApiSource,
@@ -153,4 +154,20 @@ test('every page of the docs is published: the guard holds no exception', () => 
     );
   const config = JSON.parse(readFileSync(join(root, 'bloom-language.docs.config.json'), 'utf8'));
   assert.deepEqual(unpublished(pages(docs), config.docsInclude), []);
+});
+
+test('a list of links is one per line, and a reference page counts nothing it lists', () => {
+  const many = Array.from({ length: 7 }, (_, i) => `[n${i}](#n${i})`).join(', ');
+  assert.deepEqual(crowdedLines(`# Nodes\n\n${many}\n`), [3]);
+  assert.deepEqual(crowdedLines('- Taken by: [a](#a), [b](#b)\n'), [1]);
+  assert.deepEqual(crowdedLines('- Taken by: [a](#a),\n  [b](#b)\n'), []);
+  assert.deepEqual(crowdedLines('Every modifier the language has (786). Each lists\n'), [1]);
+  assert.deepEqual(crowdedLines('except the 66 nodes that take only their own\n'), [1]);
+  assert.deepEqual(crowdedLines(`| ${many} |\n`), [], 'a table row is one row');
+  assert.deepEqual(crowdedLines('See [a](#a) and [b](#b), the tour.\n'), []);
+  assert.deepEqual(
+    crowdedLines('- Narrower on: [panel](#panel) ([panelWidth](#panelwidth))\n'),
+    [],
+    'one entry',
+  );
 });
