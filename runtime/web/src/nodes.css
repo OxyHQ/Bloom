@@ -4020,6 +4020,27 @@ html.bl-root-chat > body {
 .bl-badge-icon .bl-icon {
   --bl-icon: 12px;
 }
+/* `view.badge(Badge(…))` (`m$badge`): the view and its badge share one grid cell (`.bl-overlaid`), so the view keeps its size and place and
+   the badge takes no room. The badge sits on the corner its `.placement` names (the top right by default), its edges 4 past the view's,
+   physical corners whatever the direction, as the kit's attached badge (`top: -4, right: -4`); over the view, by order. */
+.bl-overlaid > .bl-badge-attached {
+  align-self: start;
+  justify-self: right;
+  translate: 4px -4px;
+}
+.bl-overlaid > .bl-badge-attached[data-placement="top-left"] {
+  justify-self: left;
+  translate: -4px -4px;
+}
+.bl-overlaid > .bl-badge-attached[data-placement="bottom-right"] {
+  align-self: end;
+  translate: 4px 4px;
+}
+.bl-overlaid > .bl-badge-attached[data-placement="bottom-left"] {
+  align-self: end;
+  justify-self: left;
+  translate: -4px 4px;
+}
 /*end*/
 /*needs:bl-chip*/
 /* A chip (`display.ts`) is Bloom's Button, a compact pill (ADR 0015): the chip itself only holds it and, with `.onClose`, the Button that

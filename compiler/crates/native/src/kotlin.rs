@@ -7282,7 +7282,8 @@ impl<'a> Emitter<'a> {
         // `.glassID(id, scope)`: the view a presentation unfolds from (`BloomGlassSource`), as a node's.
         let mut glass_source: Option<(String, String)> = None;
         // `shell.overlay(notice, .top)`: views drawn over the value at an alignment, sized by it and taking no room (`BloomOverlay`).
-        let mut overlays: Vec<&Call> = Vec::new();
+        // `.badge(Badge(…))`: a badge on a corner of the value (`BloomBadged`), with the overlays in the order the chain writes them.
+        let mut overlays: Vec<(&str, &Call)> = Vec::new();
         // `drawn.id(item.messageId)`: the value's identity, Compose's `key(v) { … }` around all it draws, as a node's.
         let mut identity: Option<String> = None;
         for (name, call) in mods.iter().rev() {
@@ -7290,10 +7291,10 @@ impl<'a> Emitter<'a> {
                 "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
                 "bottomToolbar" if self.island.is_none() => screen_mods.push((name, call)),
                 "toastHost" => toast_host = self.island.is_none(),
-                "overlay"
+                "overlay" | "badge"
                     if matches!(call.args.first().and_then(|a| self.ty_of(&a.value)), Some(Ty::View(_))) =>
                 {
-                    overlays.push(call)
+                    overlays.push((name, call))
                 }
                 "glassID" => {
                     if let [id, namespace] = call.args.as_slice() {
@@ -7384,8 +7385,14 @@ impl<'a> Emitter<'a> {
             if screen_mods.is_empty() { drawn } else { self.screen_chrome("", &screen_mods, drawn, indent) };
         let drawn = if toast_host { toast_host_around(drawn, indent) } else { drawn };
         // Each overlay over what is drawn so far, the outermost last (the order the chain writes them).
-        let drawn = overlays.into_iter().fold(drawn, |drawn, call| {
+        let drawn = overlays.into_iter().fold(drawn, |drawn, (name, call)| {
             let view = self.view_arg(&call.args[0].value, indent);
+            if name == "badge" {
+                // The badge on the corner its `.placement` names, 4 past it (`BloomBadged`, `Display.kt`).
+                let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+                let modifier = overlay_outer.map(|m| format!("modifier = {m}, ")).unwrap_or_default();
+                return format!("{p}BloomBadged({modifier}badge = {view}) {{\n{inner}{p}}}\n");
+            }
             let alignment = call.args.get(1).map_or("Align.center".to_string(), |a| match &a.value.kind {
                 ExprKind::ImplicitMember(m) => format!("Align.{}", m.name),
                 _ => self.expr(&a.value),
@@ -7874,7 +7881,7 @@ impl<'a> Emitter<'a> {
         let mut glass_source = None;
         // `box.overlay(view, .top)`: views drawn over the node at an alignment, sized by it and taking no room (`BloomOverlay`), as a
         // view value's are. Without it a node's overlay was reported, and a box outlined by its progress (FileUpload) drew none.
-        let mut overlays: Vec<&Call> = Vec::new();
+        let mut overlays: Vec<(&str, &Call)> = Vec::new();
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
@@ -8060,14 +8067,15 @@ impl<'a> Emitter<'a> {
                         self.unsupported(call.callee.span, "glassID needs an ID and a namespace");
                     }
                 }
-                "overlay"
+                // `.badge(Badge(…))`: a badge on a corner of the view (`BloomBadged`), beside the overlays in the chain's order.
+                "overlay" | "badge"
                     if !node_owns(chain.name, name)
                         && matches!(
                             call.args.first().and_then(|a| self.ty_of(&a.value)),
                             Some(Ty::View(_))
                         ) =>
                 {
-                    overlays.push(call)
+                    overlays.push((name, call))
                 }
                 "sheet" => self.collect_sheet(call, indent, &mut presentations, &mut related),
                 "dialog" => presentations.push_str(&self.dialog_presentation(call, indent)),
@@ -8861,8 +8869,14 @@ impl<'a> Emitter<'a> {
             None => drawn,
         };
         // Each overlay over what is drawn so far, the outermost last (the order the chain writes them).
-        let drawn = overlays.into_iter().fold(drawn, |drawn, call| {
+        let drawn = overlays.into_iter().fold(drawn, |drawn, (name, call)| {
             let view = self.view_arg(&call.args[0].value, indent);
+            if name == "badge" {
+                // The badge on the corner its `.placement` names, 4 past it (`BloomBadged`, `Display.kt`).
+                let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+                let modifier = overlay_outer.map(|m| format!("modifier = {m}, ")).unwrap_or_default();
+                return format!("{p}BloomBadged({modifier}badge = {view}) {{\n{inner}{p}}}\n");
+            }
             let alignment = call.args.get(1).map_or("Align.center".to_string(), |a| match &a.value.kind {
                 ExprKind::ImplicitMember(m) => format!("Align.{}", m.name),
                 _ => self.expr(&a.value),

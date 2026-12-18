@@ -126,9 +126,14 @@ export function Badge(content?: Value<unknown>): BloomElement {
         max = m ?? null;
         draw();
       }),
-    // Where a badge sits on what it marks, and a colour of its own, are a host's; the page draws neither.
+    // A colour of its own is a host's; the page draws none.
     color: () => {},
-    placement: () => {},
+    // Where it sits on the view it is attached to (`.badge(…)`, `m$badge`'s cell reads it in CSS); alone it changes nothing.
+    placement: (v: Value<string | null | undefined>) =>
+      bind(v, (p) => {
+        if (p) e.dataset.placement = p;
+        else delete e.dataset.placement;
+      }),
   });
 }
 

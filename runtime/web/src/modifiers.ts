@@ -2048,6 +2048,32 @@ export function m$overlay(
 }
 
 /**
+ * `.badge(Badge(…))`: a badge on a corner of the view, as the kit's attached badge: the view and the badge share one grid cell (the
+ * overlay's, `.bl-overlaid`), so the view keeps its size and place and the badge takes no room; the badge sits on the corner its
+ * `.placement` names, its edges 4 past the view's (`nodes.css`, `.bl-badge-attached`). A node with a badge of its own (a tab, a
+ * destination) takes it as its own.
+ */
+export function m$badge(node: Node, badge: Child): BloomElement {
+  const e = element(node);
+  if (ownCall(e, 'badge', [badge])) return e;
+  const outer: BloomElement = el('div', 'bl-overlaid');
+  if (e.classList.contains('bl-fill-w') || e.classList.contains('bl-wide'))
+    outer.classList.add('bl-wide');
+  if (e.classList.contains('bl-fill-h') || e.classList.contains('bl-tall'))
+    outer.classList.add('bl-tall');
+  const mark = el('span', 'bl-badge-attached');
+  insert(mark, badge);
+  // The badge's own element is the grid item (its placement is its `data-placement`); anything else is the layer's.
+  const item = mark.childElementCount === 1 && mark.firstElementChild?.classList.contains('bl-badge')
+    ? (mark.firstElementChild as HTMLElement)
+    : mark;
+  item.classList.add('bl-badge-attached');
+  outer.append(e, item);
+  outer.$control = e;
+  return outer;
+}
+
+/**
  * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
  * page's `env(safe-area-inset-*)`, which is 0 where the page has none. `.safeAreaPadding(.bottom, .content)`, the content's safe area: at
  * the foot nothing while the app's bottom toolbar takes its room there (`.tabs`, `.docked`: the page already ends at the bar's top edge,

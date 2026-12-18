@@ -221,6 +221,8 @@ public struct Badge: View {
   var glyph: Glyph?
   var isDot = false
   var maximum: Int?
+  /// Where it sits on the view it is attached to (`.badge(…)`, `bloomBadge(_:)`); alone it changes nothing.
+  var corner: Tokens.BadgePlacement = .topRight
   @Environment(\.bloomPalette) private var palette
 
   public init() { text = nil; count = nil }
@@ -272,6 +274,37 @@ public struct Badge: View {
   public func icon(_ value: Glyph?) -> Self { var b = self; b.glyph = value; return b }
   public func dot(_ value: Bool = true) -> Self { var b = self; b.isDot = value; return b }
   public func max(_ value: Int) -> Self { var b = self; b.maximum = value; return b }
+  public func placement(_ value: Tokens.BadgePlacement) -> Self { var b = self; b.corner = value; return b }
+}
+
+/// How far an attached badge's edges reach past its view's corner, as the kit's (`top: -4, right: -4`).
+let bloomBadgeOutset: CGFloat = 4
+
+extension View {
+  /// `view.badge(Badge(…))`: the badge on the corner its `.placement` names (the top right by default), its edges 4 past the view's,
+  /// physical corners whatever the layout direction, as the DOM's `.bl-badged` and Compose's `BloomBadged` draw it. The view keeps its
+  /// size and place; the badge hangs over it and takes no room.
+  public func bloomBadge(_ badge: Badge) -> some View { modifier(AttachedBadge(badge: badge, corner: badge.corner)) }
+
+  /// `view.badge(view)`: any view as a badge, on the top right corner.
+  public func bloomBadge<B: View>(_ badge: B) -> some View { modifier(AttachedBadge(badge: badge, corner: .topRight)) }
+}
+
+/// A badge over its view's corner: physical corners (SwiftUI's leading and trailing turn round in a right-to-left layout), 4 past it.
+private struct AttachedBadge<B: View>: ViewModifier {
+  let badge: B
+  let corner: Tokens.BadgePlacement
+  @Environment(\.layoutDirection) private var direction
+
+  func body(content: Content) -> some View {
+    let top = corner == .topRight || corner == .topLeft
+    let right = corner == .topRight || corner == .bottomRight
+    // Trailing is the right in a left-to-right layout and the left in a right-to-left one; an offset's x is always physical.
+    let trailing = right == (direction == .leftToRight)
+    content.overlay(alignment: Alignment(horizontal: trailing ? .trailing : .leading, vertical: top ? .top : .bottom)) {
+      badge.offset(x: right ? bloomBadgeOutset : -bloomBadgeOutset, y: top ? -bloomBadgeOutset : bloomBadgeOutset)
+    }
+  }
 }
 
 // ---- Chip ------------------------------------------------------------------------------------
