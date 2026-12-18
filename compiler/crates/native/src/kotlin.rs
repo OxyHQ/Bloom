@@ -5953,11 +5953,7 @@ impl<'a> Emitter<'a> {
                             Some(index) => self.subscript_call(&getter, base, index, None),
                             None => self.expr(&a.target),
                         };
-                        let int = self.int_assign(a);
-                        match op.binary() {
-                            Some(bin) => binary(bin, read, value, literal_int(&a.value), int),
-                            None => format!("{read} {} {value}", op.text().trim_end_matches('=')),
-                        }
+                        compound(op, read, value, &a.value, self.int_assign(a))
                     }
                 };
                 let call = match index {
@@ -6005,12 +6001,7 @@ impl<'a> Emitter<'a> {
                 let value = self.expr(&a.value);
                 let value = match a.op {
                     AssignOp::Set => value,
-                    op => match op.binary() {
-                        Some(bin) => {
-                            binary(bin, store.clone(), value, literal_int(&a.value), self.int_assign(a))
-                        }
-                        None => format!("{store} {} {value}", op.text().trim_end_matches('=')),
-                    },
+                    op => compound(op, store.clone(), value, &a.value, self.int_assign(a)),
                 };
                 format!("{p}{store} = {value}\n")
             }
@@ -6030,11 +6021,7 @@ impl<'a> Emitter<'a> {
                     AssignOp::Set => value,
                     op => {
                         let target = self.expr(&a.target);
-                        let int = self.int_assign(a);
-                        match op.binary() {
-                            Some(bin) => binary(bin, target, value, literal_int(&a.value), int),
-                            None => format!("{target} {} {value}", op.text().trim_end_matches('=')),
-                        }
+                        compound(op, target, value, &a.value, self.int_assign(a))
                     }
                 };
                 let root = Self::place_root(&a.target);
@@ -16752,6 +16739,21 @@ impl<'a> Emitter<'a> {
 /// `int`: an `Int` operation, whose `+`, `-` and `*` trap on overflow as Swift's do (the spec's
 /// programming error, docs/bloom-ir.mdx): `Math.addExact` and its kin, JIT intrinsics that throw
 /// `ArithmeticException`, a trap no `catch` sees (`bloomUncatchable`). `&+`, `&-` and `&*` wrap.
+/// `place op= value` as Kotlin's `place = place op value`. The value is one operand, as it is in
+/// Swift, where `op=` binds loosest: `paid += a ?? b` is `paid = paid + (a ?: b)`, never Kotlin's
+/// `(paid + a) ?: b`, and `x -= a - b` is `x = x - (a - b)`, never `x - a - b`. A string
+/// literal is one already (`s + "!"`), whatever its text holds.
+fn compound(op: AssignOp, place: String, value: String, source: &Expr, int: bool) -> String {
+    let value = match source.kind {
+        ExprKind::Str { .. } => value,
+        _ => wrap_postfix(&value),
+    };
+    match op.binary() {
+        Some(bin) => binary(bin, place, value, literal_int(source), int),
+        None => format!("{place} {} {value}", op.text().trim_end_matches('=')),
+    }
+}
+
 fn binary(op: BinaryOp, a: String, b: String, count: Option<i64>, int: bool) -> String {
     let infix = |f: &str| format!("({a} {f} {b})");
     match op {
