@@ -89,8 +89,7 @@ public struct ConversationLines: View {
         } else {
           let marked = conversationMarked(reveal, inMoment: inMoment) == ids[row.index - top.count]
           line(row.index - top.count)
-            .ring(marked ? .primary : .none, .thick, "xs")
-            .corner(marked ? .lg : .none)
+            .when(marked) { v in v.ring(.primary, .thick, "xs").corner(.lg) }
         }
       },
     )
