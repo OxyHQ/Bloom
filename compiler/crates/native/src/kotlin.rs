@@ -1286,6 +1286,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Badge", "size") => "BadgeSize",
         ("Chip", "size") => "ChipSize",
         ("Badge", "style") => "BadgeStyle",
+        // Where an attached badge sits on its view (`BloomBadged`, `Display.kt`).
+        ("Badge", "placement") => "BadgePlacement",
         ("MapPriceMarker" | "MapClusterMarker", "style") => "MapMarkerState",
         ("MapPriceMarker", "size") => "MapPriceMarkerSize",
         ("Chip", "style") => "ChipStyle",
@@ -12863,7 +12865,7 @@ impl<'a> Emitter<'a> {
                 (node, *name),
                 ("MessageBubble", "tail" | "metaOverlay" | "senderTint")
                     | ("Markdown", "codeBlock")
-                    | ("Badge", "color" | "placement")
+                    | ("Badge", "color")
                     | ("Chip", "hue")
                     | ("EmptyState", "suggestions" | "suggestionsLabel")
                     | ("Meter" | "ProgressBar", "indeterminate" | "fillDuration" | "reveal" | "revealMotion")

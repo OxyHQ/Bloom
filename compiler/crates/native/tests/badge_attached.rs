@@ -4,7 +4,8 @@
 //! Before, Compose reported "the runtime has no `bloomBadge`" and Swift had only a toolbar's words for it.
 
 fn package(platform: &str) -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!("bloom-native-badge-{}-{}", platform.len(), std::process::id()));
+    let root =
+        std::env::temp_dir().join(format!("bloom-native-badge-{}-{}", platform.len(), std::process::id()));
     let module = root.join("Sources/Card");
     std::fs::create_dir_all(&module).expect("package");
     std::fs::write(
