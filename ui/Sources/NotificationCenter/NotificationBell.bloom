@@ -54,7 +54,7 @@ public struct NotificationBell: View {
         )
           .label(name)
           .side(.bottom, .end)
-          .frame({ width: 440 }),
+          .frame(width: "440"),
       )
     } else {
       bell
@@ -70,7 +70,7 @@ public struct NotificationBell: View {
         )
           .label(name)
           .side(.bottom, .end)
-          .frame({ width: 440 }),
+          .frame(width: "440"),
       )
     }
   }
