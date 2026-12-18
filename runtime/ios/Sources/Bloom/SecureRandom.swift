@@ -52,6 +52,11 @@ public enum SecureRandom {
 }
 
 /// `bytes` (each 0 to 255) as base64url without padding (RFC 4648 section 5).
+/// `bytes` (each 0 to 255) as standard base64, with padding (RFC 4648 section 4): SecureRandom.bloom's `base64Encoded`.
+public func base64Encoded(_ bytes: [Int]) -> String {
+  Data(bytes.map { UInt8(truncatingIfNeeded: $0) }).base64EncodedString()
+}
+
 public func base64URLEncoded(_ bytes: [Int]) -> String {
   Data(bytes.map { UInt8(truncatingIfNeeded: $0) }).base64EncodedString()
     .replacingOccurrences(of: "+", with: "-")

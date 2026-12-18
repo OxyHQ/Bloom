@@ -622,25 +622,6 @@ nonisolated private func utf8Bytes(_ text: String) -> [Int] {
   return out
 }
 
-/// `bytes` as standard base64 with padding (RFC 4648 section 4).
-nonisolated private func base64Encoded(_ bytes: [Int]) -> String {
-  let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".characters
-  var out = ""
-  var k = 0
-  while k < bytes.count {
-    let b0 = bytes[k]
-    let b1 = k + 1 < bytes.count ? bytes[k + 1] : 0
-    let b2 = k + 2 < bytes.count ? bytes[k + 2] : 0
-    let n = (b0 << 16) | (b1 << 8) | b2
-    out += alphabet[(n >> 18) & 63]
-    out += alphabet[(n >> 12) & 63]
-    out += k + 1 < bytes.count ? alphabet[(n >> 6) & 63] : "="
-    out += k + 2 < bytes.count ? alphabet[n & 63] : "="
-    k += 3
-  }
-  return out
-}
-
 /// Whether a host is one of the app's own (or under one).
 nonisolated private func isInternalHost(_ host: String, _ policy: HTMLPolicy) -> Bool {
   for own in policy.internalHosts {
