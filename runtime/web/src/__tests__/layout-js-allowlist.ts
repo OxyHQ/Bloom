@@ -138,8 +138,8 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
   },
   'modifiers.ts': {
     resize: 1,
-    read: 16,
-    why: "a sticky view taller than its scroller is lifted by what it overflows (CSS has no own-height in top); a double tap reports where; the keyboard reveals the caret's line",
+    read: 17,
+    why: "a sticky view taller than its scroller is lifted by what it overflows (CSS has no own-height in top); a double tap and a tap report where (once, as the tap lands: a point is data CSS cannot give); the keyboard reveals the caret's line",
   },
   'navigator.ts': { read: 1, why: 'finds the scroller a screen restores its place in' },
   'nodes.ts': {

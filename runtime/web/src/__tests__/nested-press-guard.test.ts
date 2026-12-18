@@ -48,6 +48,7 @@ describe('every press that holds content asks the nested-press rule', () => {
       ['modifiers.ts', 'm$onPress'],
       ['modifiers.ts', 'm$link'],
       ['modifiers.ts', 'm$onDoubleTap'],
+      ['modifiers.ts', 'm$onTap'],
       ['modifiers.ts', 'm$onLongPress'],
       ['navigator.ts', 'navigationLink'],
       ['rows.ts', 'ListItem'],

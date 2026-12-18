@@ -349,6 +349,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "documentMeta",
     "documentLink",
     "documentStructuredData",
+    "onTap",
     "onDoubleTap",
     "hitSlop",
     "pressFade",
