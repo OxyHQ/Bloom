@@ -6,6 +6,7 @@ let package = Package(
   platforms: [.iOS(17), .android(26), .web],
   targets: [
     .modules(in: "Sources"),
+    .modules(in: "Tests"),
     .tests("ActionTilesTests", dependencies: ["ActionTiles"]),
     .tests("AgentCreatorTests", dependencies: ["AgentCreator"]),
     .tests("AgentLogTests", dependencies: ["AgentLog"]),

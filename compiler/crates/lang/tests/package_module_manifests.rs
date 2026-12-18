@@ -264,8 +264,12 @@ fn module_manifest_mistakes_are_reported_in_their_file() {
     assert_eq!(errors[0].message, "a module manifest is `let module = Module(…)`");
     let source = DISCOVERING
         .replace(".modules(in: \"Sources\"),", ".modules(in: \"Sources\"),\n    .modules(in: \"More\"),");
+    // Two directories are read each; one directory twice is a mistake.
+    assert!(package::parse(&source, "Package.bloom").is_ok());
+    let source = DISCOVERING
+        .replace(".modules(in: \"Sources\"),", ".modules(in: \"Sources\"),\n    .modules(in: \"Sources\"),");
     let errors = package::parse(&source, "Package.bloom").unwrap_err();
-    assert_eq!(errors[0].message, "`.modules(in:)` is given twice");
+    assert_eq!(errors[0].message, "`.modules(in: \"Sources\")` is given twice");
     let source = DISCOVERING.replace("\"Sources\"", "\"../Sources\"");
     let errors = package::parse(&source, "Package.bloom").unwrap_err();
     assert_eq!(errors[0].message, "\"../Sources\" is not a directory of the package");
@@ -286,7 +290,7 @@ fn a_manifest_without_modules_in_reads_as_before() {
     let read = read(&root).unwrap();
     assert_eq!(read, package::parse(manifest, "Package.bloom").unwrap());
     assert_eq!(read.targets.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["Demo", "Feed"]);
-    assert!(read.module_files.is_empty() && read.modules_in.is_none());
+    assert!(read.module_files.is_empty() && read.modules_in.is_empty());
     assert!(read.targets.iter().all(|t| t.every_module.is_none() && t.declared_in.is_none()));
     // Its errors are as they were.
     let broken = manifest.replace("[\"Feed\"]", "[\"Fed\"]");
@@ -335,4 +339,110 @@ fn a_compile_depends_on_every_module_manifest() {
     for file in ["Package.bloom", "Sources/Feed/Module.bloom", "Sources/Posts/Module.bloom"] {
         assert!(out.dependencies.contains(&root.join(file)), "{file}: {:#?}", out.dependencies);
     }
+}
+
+/// A package whose test targets declare themselves too: `.modules(in: "Tests")` beside `.modules(in: "Sources")`.
+const DISCOVERING_TESTS: &str = r#"let package = Package(
+  name: "Demo",
+  targets: [
+    .app("Demo", path: "App", dependencies: .everyModule),
+    .modules(in: "Sources"),
+    .modules(in: "Tests"),
+  ]
+)
+"#;
+
+#[test]
+fn a_test_target_declares_itself_beside_its_files() {
+    let root = discovering(
+        "tests-discovery",
+        &[
+            ("Package.bloom", DISCOVERING_TESTS),
+            ("Tests/FeedTests/Module.bloom", "let module = Tests(dependencies: [\"Feed\", \"Posts\"])\n"),
+            (
+                "Tests/FeedTests/First.test.bloom",
+                "import Feed\nimport Posts\n\ntest(\"the first title\") {\n  #expect(first([Post(title: \"a\")]) == \"a\")\n}\n",
+            ),
+        ],
+    );
+    let manifest = read(&root).unwrap_or_else(|e| panic!("{e:#?}"));
+    let names: Vec<&str> = manifest.targets.iter().map(|t| t.name.as_str()).collect();
+    // The manifest's own targets, then each directory's in `.modules(in:)`'s order.
+    assert_eq!(names, ["Demo", "Feed", "Posts", "FeedTests"]);
+    let tests = &manifest.targets[3];
+    assert_eq!(tests.kind, TargetKind::Tests);
+    assert_eq!(tests.dir(), PathBuf::from("Tests/FeedTests"));
+    assert_eq!(tests.dependencies.iter().map(|(d, _)| d.as_str()).collect::<Vec<_>>(), ["Feed", "Posts"]);
+    assert_eq!(tests.declared_in.as_deref(), Some(Path::new("Tests/FeedTests/Module.bloom")));
+    // `.everyModule` is the modules only: the app never depends on a test target.
+    let app: Vec<&str> = manifest.targets[0].dependencies.iter().map(|(d, _)| d.as_str()).collect();
+    assert_eq!(app, ["Feed", "Posts"]);
+    let out = build(&root, "Tests/FeedTests/First.test.bloom");
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+}
+
+#[test]
+fn a_test_target_takes_tests_labels_only() {
+    let root = discovering(
+        "tests-labels",
+        &[
+            ("Package.bloom", DISCOVERING_TESTS),
+            (
+                "Tests/FeedTests/Module.bloom",
+                "let module = Tests(dependencies: [\"Feed\"], native: .island)\n",
+            ),
+        ],
+    );
+    let errors = read(&root).unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:#?}");
+    assert_eq!(errors[0].code, "B0811");
+    assert_eq!(errors[0].message, "`Tests` has no argument `native:`");
+}
+
+#[test]
+fn a_directory_is_read_once_and_a_module_is_where_its_manifest_is() {
+    let twice = r#"let package = Package(
+  name: "Demo",
+  targets: [
+    .modules(in: "Sources"),
+    .modules(in: "Sources"),
+  ]
+)
+"#;
+    let errors = package::parse(twice, "Package.bloom").unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:#?}");
+    assert_eq!(errors[0].message, "`.modules(in: \"Sources\")` is given twice");
+
+    // A module read from another directory than `Sources` is that directory's.
+    let lib = r#"let package = Package(
+  name: "Demo",
+  targets: [
+    .modules(in: "Lib"),
+  ]
+)
+"#;
+    let root = package_at(
+        "lib-directory",
+        &[
+            ("Package.bloom", lib),
+            ("Lib/Posts/Module.bloom", "let module = Module()\n"),
+            ("Lib/Posts/Post.bloom", POSTS),
+        ],
+    );
+    let manifest = read(&root).unwrap_or_else(|e| panic!("{e:#?}"));
+    assert_eq!(manifest.targets[0].dir(), PathBuf::from("Lib/Posts"));
+}
+
+#[test]
+fn a_name_two_manifests_declare_names_the_other_file() {
+    let root = discovering(
+        "tests-twice",
+        &[
+            ("Package.bloom", DISCOVERING_TESTS),
+            ("Tests/Feed/Module.bloom", "let module = Tests(dependencies: [\"Feed\"])\n"),
+        ],
+    );
+    let errors = read(&root).unwrap_err();
+    let twice = errors.iter().find(|e| e.code == "B0813").unwrap_or_else(|| panic!("{errors:#?}"));
+    assert!(twice.rendered.contains("Sources/Feed/Module.bloom declares it too"), "{twice:#?}");
 }

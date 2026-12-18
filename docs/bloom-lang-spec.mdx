@@ -2071,8 +2071,9 @@ so a wrong path is a compile error.
   labels without the name) declares module `<Name>`, in the same graph as `Package.bloom`'s own
   targets: its imports are checked against its `dependencies:` (B0802), cycles across the files
   are B0805, and a module declared in both places is B0813. `.app(…, dependencies: .everyModule)`
-  depends on every module of the package. `Package.bloom` and `Module.bloom` are manifests, never
-  module sources ([the toolchain](bloom-toolchain.mdx#modulebloom)).
+  depends on every module of the package. A `Module.bloom` that is `let module = Tests(…)` declares
+  a test target the same way (`.modules(in: "Tests")`; each directory given once). `Package.bloom`
+  and `Module.bloom` are manifests, never module sources ([the toolchain](bloom-toolchain.mdx#modulebloom)).
 - **File scope (2.0):** a directory module's files share one namespace, so two `internal` or
   `public` declarations of one name are B0807. A `private` declaration is its file's only, as
   TS's file scope is: it may share a sibling's name, which it shadows inside its own file (the

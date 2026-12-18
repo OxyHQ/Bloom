@@ -24,7 +24,10 @@
 //! A package may also declare its modules beside their files: with `.modules(in: "Sources")`
 //! among its targets, every `Sources/<Name>/Module.bloom` (`let module = Module(dependencies:
 //! ["Posts"])`) is module `<Name>`, read by [`parse_package`] into the same target list. So a
-//! new module adds a file and never edits `Package.bloom`.
+//! new module adds a file and never edits `Package.bloom`. Its tests do the same: with
+//! `.modules(in: "Tests")` too, every `Tests/<Name>/Module.bloom` that is `let module =
+//! Tests(dependencies: ["Posts"])` is test target `<Name>`. Why: a `.tests(…)` line per test
+//! target in `Package.bloom` was a list every pull request that added one collided on.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -41,8 +44,9 @@ pub const MANIFEST: &str = "Package.bloom";
 pub const JSON_MANIFEST: &str = "bloom.json";
 /// The lockfile beside it.
 pub const RESOLVED: &str = "Package.resolved";
-/// A module's own manifest, in its directory (`Sources/<Name>/Module.bloom`): read when the
-/// package's targets include `.modules(in: "Sources")`, and never a module source.
+/// A module's own manifest, in its directory (`Sources/<Name>/Module.bloom`, or a test target's
+/// `Tests/<Name>/Module.bloom`): read when the package's targets include `.modules(in:)` of that
+/// directory, and never a module source.
 pub const MODULE_MANIFEST: &str = "Module.bloom";
 
 /// Whether a file named `name` is a manifest (`Package.bloom`, `Module.bloom`) rather than a
@@ -94,9 +98,10 @@ pub struct Manifest {
     /// Where a new `.package(…)` goes: the `dependencies:` array's `]`, or,
     /// without one, the `Package(` call's `)`.
     pub insert_dependency_at: InsertAt,
-    /// `.modules(in: "Sources")`: the directory, relative to the package root, whose
-    /// `<Name>/Module.bloom` files declare modules, with the span of its string.
-    pub modules_in: Option<(String, Span)>,
+    /// `.modules(in: "Sources")`, `.modules(in: "Tests")`: the directories, relative to the package
+    /// root, whose `<Name>/Module.bloom` files declare modules and test targets, each with the span
+    /// of its string, in the manifest's order.
+    pub modules_in: Vec<(String, Span)>,
     /// The `Module.bloom` files [`parse_package`] read, in target order: each one's path
     /// relative to the package root and its text (part of the package's cache keys).
     pub module_files: Vec<ModuleFile>,
@@ -1250,7 +1255,7 @@ fn alone(
     filename: &str,
 ) -> Result<Manifest, Vec<Diagnostic>> {
     if let Some(manifest) = manifest.as_mut() {
-        let open = manifest.modules_in.is_some();
+        let open = !manifest.modules_in.is_empty();
         if !open {
             expand_every_module(manifest);
         }
@@ -1294,7 +1299,7 @@ pub fn parse_package(source: &str, filename: &str, root: &Path) -> Result<Manife
     let mut errors = Vec::new();
     let manifest = read(source, &mut errors);
     let mut manifest = match manifest {
-        Some(manifest) if manifest.modules_in.is_some() => manifest,
+        Some(manifest) if !manifest.modules_in.is_empty() => manifest,
         other => return alone(other, errors, source, filename),
     };
     let mut out = errors;
@@ -1303,43 +1308,50 @@ pub fn parse_package(source: &str, filename: &str, root: &Path) -> Result<Manife
     }
     let shown_dir = Path::new(filename).parent().unwrap_or(Path::new("")).to_path_buf();
     let shown = |path: &Path| shown_dir.join(path).to_string_lossy().into_owned();
-    let (dir, dir_span) = manifest.modules_in.clone().unwrap_or_default();
-    if !root.join(&dir).is_dir() {
-        let mut missing = Diagnostic::error("B0816", dir_span, format!("no directory \"{dir}\""))
-            .label("`.modules(in:)` reads the `<Name>/Module.bloom` files of this directory")
-            .help("name a directory beside Package.bloom, such as \"Sources\"")
-            .toolchain(SPEC);
-        missing.render(source, filename);
-        out.push(missing);
-    }
-    for path in module_manifests(root, &dir) {
-        let name = path.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy().into_owned();
-        let relative = PathBuf::from(&dir).join(&name).join(MODULE_MANIFEST);
-        let text = std::fs::read_to_string(&path).unwrap_or_default();
-        let mut errors = Vec::new();
-        if let Some(target) = read_module(&text, &name, &relative, &mut errors) {
-            match manifest.targets.iter().find(|t| t.name == target.name) {
-                Some(other) => errors.push(
-                    Diagnostic::error(
-                        "B0813",
-                        target.name_span,
-                        format!("module `{name}` is declared in more than one place"),
-                    )
-                    .label(format!("Package.bloom declares it too: `.{}(\"{name}\")`", other.kind.word()))
-                    .help(format!(
-                        "keep one: remove `.{}(\"{name}\")` from Package.bloom, or remove this file",
-                        other.kind.word()
-                    ))
-                    .toolchain(SPEC),
-                ),
-                None => manifest.targets.push(target),
+    for (dir, dir_span) in manifest.modules_in.clone() {
+        if !root.join(&dir).is_dir() {
+            let mut missing = Diagnostic::error("B0816", dir_span, format!("no directory \"{dir}\""))
+                .label("`.modules(in:)` reads the `<Name>/Module.bloom` files of this directory")
+                .help("name a directory beside Package.bloom, such as \"Sources\"")
+                .toolchain(SPEC);
+            missing.render(source, filename);
+            out.push(missing);
+        }
+        for path in module_manifests(root, &dir) {
+            let name =
+                path.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy().into_owned();
+            let relative = PathBuf::from(&dir).join(&name).join(MODULE_MANIFEST);
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let mut errors = Vec::new();
+            if let Some(target) = read_module(&text, &name, &relative, &mut errors) {
+                match manifest.targets.iter().find(|t| t.name == target.name) {
+                    Some(other) => errors.push(
+                        Diagnostic::error(
+                            "B0813",
+                            target.name_span,
+                            format!("module `{name}` is declared in more than one place"),
+                        )
+                        .label(match &other.declared_in {
+                            Some(file) => format!("{} declares it too", file.display()),
+                            None => {
+                                format!("Package.bloom declares it too: `.{}(\"{name}\")`", other.kind.word())
+                            }
+                        })
+                        .help(format!(
+                            "keep one: remove `.{}(\"{name}\")` from Package.bloom, or remove this file",
+                            other.kind.word()
+                        ))
+                        .toolchain(SPEC),
+                    ),
+                    None => manifest.targets.push(target),
+                }
             }
+            for diagnostic in &mut errors {
+                diagnostic.render(&text, &shown(&relative));
+            }
+            out.extend(errors);
+            manifest.module_files.push(ModuleFile { path: relative, source: text });
         }
-        for diagnostic in &mut errors {
-            diagnostic.render(&text, &shown(&relative));
-        }
-        out.extend(errors);
-        manifest.module_files.push(ModuleFile { path: relative, source: text });
     }
     expand_every_module(&mut manifest);
     for (origin, mut diagnostic) in validate(&manifest, false) {
@@ -1673,12 +1685,19 @@ pub(crate) fn read(source: &str, errors: &mut Vec<Diagnostic>) -> Option<Manifes
     eval.package(value)
 }
 
-/// `Module.bloom` of the directory `name`, at `path` (relative to the package root), as a target.
+/// `Module.bloom` of the directory `name`, at `path` (relative to the package root), as a target: a module, or a test target
+/// (`Tests(…)`). Its directory is the one `Module.bloom` is in, whichever `.modules(in:)` directory that is.
 fn read_module(source: &str, name: &str, path: &Path, errors: &mut Vec<Diagnostic>) -> Option<Target> {
     let value = read_head(source, &MODULE_HEAD, errors)?;
     let mut eval = Eval { errors };
     let mut target = eval.module_file(value, name)?;
     target.declared_in = Some(path.to_path_buf());
+    if let Some(dir) = path.parent()
+        && target.path.is_none()
+        && target.dir() != dir
+    {
+        target.path = Some(dir.to_string_lossy().replace('\\', "/"));
+    }
     Some(target)
 }
 
@@ -1869,7 +1888,7 @@ impl Eval<'_> {
             }
         }
         let mut targets = Vec::new();
-        let mut modules_in = None;
+        let mut modules_in: Vec<(String, Span)> = Vec::new();
         if let Some(v) = self.required(&mut args, "targets", "Package")
             && let Some((items, _)) = self.array(v, "`targets:`")
         {
@@ -1877,15 +1896,19 @@ impl Eval<'_> {
                 if matches!(&item.value, Value::Call { name, member: true, .. } if name == "modules") {
                     let span = item.span;
                     if let Some(dir) = self.modules_in(item) {
-                        if modules_in.is_some() {
+                        if modules_in.iter().any(|(d, _)| *d == dir.0) {
                             self.error(
-                                Diagnostic::error("B0811", span, "`.modules(in:)` is given twice")
-                                    .label("remove one")
-                                    .help("a package reads its `Module.bloom` files from one directory")
-                                    .toolchain(SPEC),
+                                Diagnostic::error(
+                                    "B0811",
+                                    span,
+                                    format!("`.modules(in: \"{}\")` is given twice", dir.0),
+                                )
+                                .label("remove one")
+                                .help("a directory's `Module.bloom` files are read once")
+                                .toolchain(SPEC),
                             );
                         } else {
-                            modules_in = Some(dir);
+                            modules_in.push(dir);
                         }
                     }
                 } else if let Some(target) = self.target(item) {
@@ -1932,13 +1955,25 @@ impl Eval<'_> {
     }
 
     /// `let module = Module(dependencies: […], native: .island)` of `Sources/<name>/Module.bloom`:
-    /// `.module(…)`'s labels, its name the directory's.
+    /// `.module(…)`'s labels, its name the directory's. `let module = Tests(dependencies: […])` (of
+    /// `Tests/<name>/Module.bloom`) is a test target, as `.tests(…)`'s labels.
     fn module_file(&mut self, value: Spanned, name: &str) -> Option<Target> {
         let span = value.span;
+        if matches!(&value.value, Value::Call { name, member: false, .. } if name == "Tests") {
+            let name_span = Span::new(span.start, span.start + "Tests".len() as u32);
+            let args = self.labeled(value, "Tests", None, &["dependencies", "path"])?;
+            return self.target_rest(
+                TargetKind::Tests,
+                args,
+                Some((name.to_string(), name_span)),
+                span,
+                "tests",
+            );
+        }
         if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "Module") {
             self.error(
-                Diagnostic::error("B0811", span, "`module` is a `Module(…)`")
-                    .label("expected `Module(dependencies: […])`")
+                Diagnostic::error("B0811", span, "`module` is a `Module(…)` or a `Tests(…)`")
+                    .label("expected `Module(dependencies: […])`, or `Tests(dependencies: […])` for a test target")
                     .help("write `let module = Module(dependencies: [\"…\"])`")
                     .toolchain(SPEC),
             );

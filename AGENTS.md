@@ -15,7 +15,7 @@ Words: a bar at the top or bottom of a screen is a **toolbar**, never a header o
 | `runtime/theme-engine/` | the colour engine written in Bloom |
 | `runtime/editor-model/` | the block editor's headless model (TypeScript, until it is ported to Bloom) |
 | `stdlib/` | the standard library (`.bloom`, with its native modules) |
-| `ui/` | BloomUI's shared `.bloom` components (AppShell, Deck, Sidebar, SettingsDialog…), each module declared in its own `Sources/<Name>/Module.bloom` (a new module adds a file and never edits `ui/Package.bloom`; its test target is one line there, in alphabetical order) |
+| `ui/` | BloomUI's shared `.bloom` components (AppShell, Deck, Sidebar, SettingsDialog…), each module declared in its own `Sources/<Name>/Module.bloom` (a new module adds a file and never edits `ui/Package.bloom`; its test target declares itself the same way, in `Tests/<Name>/Module.bloom` as `let module = Tests(dependencies: […])`) |
 | `examples/` | example packages (`Demo` is the `bloom new` shape) |
 | `tools/` | the codemod, the VS Code extension and the grammars (tree-sitter, TextMate, highlight.js, Prism) |
 | `docs/` | the language's docs and decisions ([`docs/adr`](docs/adr)) |
