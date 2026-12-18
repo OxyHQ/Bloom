@@ -93,6 +93,7 @@ mod dom_sortable_chip_row;
 mod dom_stat_cards;
 mod dom_subscription_plans;
 mod dom_tag_field;
+mod dom_tenancy;
 mod dom_top_toolbar_accessory;
 mod dom_top_toolbar_title_weight;
 mod dom_video_player_shelf;
