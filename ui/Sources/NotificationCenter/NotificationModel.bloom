@@ -1,0 +1,120 @@
+// NotificationCenter's model: what a notification is to the center (the app maps its own inbox to these), and the plain functions
+// the center draws from (a tab's rows, the tabs' counts, what is unread once the reader marked some read), kept apart so
+// NotificationCenterTests holds them.
+
+/// Where a notification is filed: the tabs show `mentions` and `system` apart; `activity` is under All only.
+public enum NotificationCategory: Equatable {
+  case activity
+  case mentions
+  case system
+}
+
+/// The center's tabs: every notification, or one category.
+public enum NotificationTab: Equatable {
+  case all
+  case mentions
+  case system
+}
+
+/// Tints a notification's disc when it has no person: only a notice that asks for attention is coloured.
+public enum NotificationStatus: Equatable {
+  case neutral
+  case information
+  case success
+  case error
+}
+
+/// What the reader can do with a notification, a button under it ("Open"); the app is told its `id`.
+public struct NotificationAction: Equatable {
+  public let id: String
+  public let label: String
+}
+
+/// A notification as the center draws it: the app maps its own inbox to these.
+public struct NotificationItem: Equatable {
+  public let id: String
+  public let title: String
+  public var description: String = ""
+  /// Already written for the reader ("2m", "Mon").
+  public var timestamp: String = ""
+  public var category: NotificationCategory = .activity
+  public var unread: Bool = false
+  /// The disc's tint when there is no `person`.
+  public var status: NotificationStatus = .neutral
+  /// The disc's glyph in place of the status's own.
+  public var icon: Glyph? = none
+  /// A person in place of the disc: their name (read, and its initials drawn) and their picture.
+  public var personName: String? = none
+  public var personImage: String? = none
+  public var actions: [NotificationAction] = []
+}
+
+/// How many notifications each tab holds.
+public struct NotificationTabCounts: Equatable {
+  public let all: Int
+  public let mentions: Int
+  public let system: Int
+}
+
+/// The notifications a tab shows, in their order.
+public func notificationsIn(
+  _ items: [NotificationItem],
+  tab: NotificationTab,
+) -> [NotificationItem] {
+  switch tab {
+  case .all:
+    return items
+  case .mentions:
+    return items.filter { $0.category == .mentions }
+  case .system:
+    return items.filter { $0.category == .system }
+  }
+}
+
+/// How many notifications each tab holds.
+public func notificationTabCounts(_ items: [NotificationItem]) -> NotificationTabCounts {
+  NotificationTabCounts(
+    all: items.count,
+    mentions: notificationsIn(items, tab: .mentions).count,
+    system: notificationsIn(items, tab: .system).count,
+  )
+}
+
+/// Whether a notification is still unread: unread as the app gave it, and not marked read here since (`read`).
+public func notificationIsUnread(_ item: NotificationItem, read: [String]) -> Bool {
+  item.unread && !read.contains(item.id)
+}
+
+/// How many notifications are still unread.
+public func notificationUnreadCount(_ items: [NotificationItem], read: [String]) -> Int {
+  items.filter { notificationIsUnread($0, read: read) }.count
+}
+
+/// The ids marked read once the reader marks all read: every notification the app gave unread.
+public func notificationsAllRead(_ items: [NotificationItem]) -> [String] {
+  items.filter { $0.unread }.map { $0.id }
+}
+
+/// The ids marked read once the reader acts on one notification (an action under it marks it read first).
+public func notificationsRead(_ read: [String], adding id: String) -> [String] {
+  read.contains(id) ? read : read + [id]
+}
+
+/// What the bell's count reads: the app's unread count when it gives one, else the notifications given unread; none at zero.
+public func notificationBellCount(_ items: [NotificationItem], unreadCount: Int?) -> Int {
+  max(0, unreadCount ?? items.filter { $0.unread }.count)
+}
+
+/// The status's own glyph in its disc.
+public func notificationStatusGlyph(_ status: NotificationStatus) -> Glyph {
+  switch status {
+  case .neutral:
+    return .notification3Fill
+  case .information:
+    return .informationFill
+  case .success:
+    return .checkboxCircleFill
+  case .error:
+    return .errorWarningFill
+  }
+}
