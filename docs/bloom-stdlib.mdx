@@ -4316,8 +4316,10 @@ Each file is a `PickedDocument` (Documents.bloom), as a picker's: its `blob:` UR
 listens for the drop on the content (a file dragged over it is taken, a drop of anything else is left to the page). With `onPaste`, a
 paste into the content (a field in it focused) that carries files (a copied picture, a file copied in the file manager) hands them
 over, every file and not only pictures, and the browser writes none of them into the field; a paste of words alone is the field's.
-Android and iOS draw the content as it is: a phone's files come from the pickers (Compose's fields that take a keyboard's pictures
-are the `TextFieldState` ones, which Bloom's fields are not).
+With `onTargetChange`, it is told `true` while files are dragged over the content and `false` once they leave or are dropped (SwiftUI's
+`isTargeted`): a composer's "drop here" state. Android and iOS draw the content as it is: a phone's files come from the pickers
+(Compose's fields that take a keyboard's pictures are the `TextFieldState` ones, which Bloom's fields are not), so nothing is ever
+dragged over it there.
 
 ### `struct FileDrop: View`
 
@@ -4325,6 +4327,7 @@ Its content, taking the files dropped onto it (the web's drag and drop) and, wit
 
 - `let onDrop: ([PickedDocument]) -> Void`: The files dropped, in their order.
 - `var onPaste: (([PickedDocument]) -> Void)?`: The files pasted into the content (a field in it focused), in their order. None: a paste is the field's own.
+- `var onTargetChange: ((Bool) -> Void)?`: Whether files are dragged over the content (SwiftUI's `isTargeted`): `true` as they come over it, `false` as they leave or are dropped; told only when it changes. None: no one asks.
 - `let content: View`
 - `var body: some View`
 

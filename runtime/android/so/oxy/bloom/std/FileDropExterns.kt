@@ -16,3 +16,10 @@ internal fun fileDropSurface(@Suppress("UNUSED_PARAMETER") onDrop: (List<String>
 internal fun filePasteSurface(@Suppress("UNUSED_PARAMETER") onPaste: (List<String>) -> Unit, content: @Composable () -> Unit) {
   content()
 }
+
+// Nothing is dragged over a view on a phone: the content as it is, never told it is a target.
+@Composable @androidx.compose.ui.UiComposable
+@PublishedApi
+internal fun fileTargetSurface(@Suppress("UNUSED_PARAMETER") onTargetChange: (Boolean) -> Unit, content: @Composable () -> Unit) {
+  content()
+}

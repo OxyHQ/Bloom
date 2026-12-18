@@ -5,7 +5,7 @@
 // over as a drop does (its `blob:` URL, name, size and MIME type) and keeps the browser from writing it into the field; a paste of
 // words alone is the field's. jsdom has no `DataTransfer`, so each paste carries a clipboard of its own.
 
-import { fileDropSurface, filePasteSurface } from '../../stdlib/Bloom/file-drop';
+import { fileDropSurface, filePasteSurface, fileTargetSurface } from '../../stdlib/Bloom/file-drop';
 
 type Item = { kind: 'file' | 'string'; type: string; file?: File };
 
@@ -88,4 +88,38 @@ it('is the same element as the drop takes, so one composer takes both', () => {
     { kind: 'file', type: 'image/gif', file: new File(['g'], 'a.gif', { type: 'image/gif' }) },
   ]);
   expect(pasted.map((flat) => flat[1])).toEqual(['a.gif']);
+});
+
+/** A drag event of `type` fired at `target` (it bubbles), carrying files or not. */
+function drag(target: HTMLElement, type: string, files = true): void {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'dataTransfer', { value: { types: files ? ['Files'] : ['text/plain'] } });
+  target.dispatchEvent(event);
+}
+
+test('the content is told whether files are dragged over it, once per change, through its children', () => {
+  const { box, field } = composer();
+  const told: boolean[] = [];
+  fileTargetSurface((on) => told.push(on), box);
+  drag(box, 'dragenter');
+  // Into a child: it enters the child before it leaves the box, and is still over the content.
+  drag(field, 'dragenter');
+  drag(box, 'dragleave');
+  expect(told).toEqual([true]);
+  drag(field, 'dragleave');
+  expect(told).toEqual([true, false]);
+  drag(box, 'dragenter');
+  drag(box, 'drop');
+  expect(told).toEqual([true, false, true, false]);
+  box.remove();
+});
+
+test('a drag of words is no target', () => {
+  const { box } = composer();
+  const told: boolean[] = [];
+  fileTargetSurface((on) => told.push(on), box);
+  drag(box, 'dragenter', false);
+  drag(box, 'dragleave', false);
+  expect(told).toEqual([]);
+  box.remove();
 });

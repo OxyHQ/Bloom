@@ -1,5 +1,6 @@
-//! The standard library's `FileDrop(onDrop:onPaste:)`: the files pasted into a composer handed over as a drop's are (`PickedDocument`s),
-//! `onPaste` given or left out, on the DOM; its surface is `file-drop.ts`'s `filePasteSurface` (`compiler/test/stdlib-file-drop.test.ts`).
+//! The standard library's `FileDrop(onDrop:onPaste:onTargetChange:)`: the files pasted into a composer handed over as a drop's are
+//! (`PickedDocument`s), `onPaste` given or left out, and whether files are dragged over it, on the DOM; its surfaces are `file-drop.ts`'s
+//! `filePasteSurface` and `fileTargetSurface` (`compiler/test/stdlib-file-drop.test.ts`).
 
 use bloom_lang::{Options, compile};
 use std::path::PathBuf;
@@ -26,6 +27,7 @@ const MANIFEST: &str = r#"let package = Package(
 
 const COMPOSER: &str = r#"public struct Attachments: View {
   @State var names: [String] = []
+  @State var dropping = false
 
   public var body: some View {
     VStack {
@@ -33,6 +35,9 @@ const COMPOSER: &str = r#"public struct Attachments: View {
         Text("composer")
       }
       FileDrop(onDrop: { files in names = files.map { $0.name } }) { Text("drop only") }
+      FileDrop(onDrop: { files in names = files.map { $0.name } }, onTargetChange: { over in dropping = over }) {
+        Text(dropping ? "drop here" : "composer")
+      }
     }
   }
 }
@@ -63,6 +68,9 @@ fn a_file_drop_takes_a_paste_when_it_is_given_one() {
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(out.code.contains("filePasteSurface"), "{}", out.code);
     assert!(out.code.contains("fileDropSurface"), "{}", out.code);
+    // The drag-over state's surface when `onTargetChange` is given.
+    assert!(out.code.contains("fileTargetSurface"), "{}", out.code);
     let sidecar = std::fs::read_to_string(std.join("file-drop.ts")).unwrap();
     assert!(sidecar.contains("export function filePasteSurface("), "{sidecar}");
+    assert!(sidecar.contains("export function fileTargetSurface("), "{sidecar}");
 }
