@@ -308,6 +308,12 @@ object Icons {
   val cake2Fill = IconData(listOf("M4 22q-.425 0-.7125-.2875T3 21v-4q0-.825.5875-1.4125T5 15h14q.825 0 1.4125.5875T21 17v4q0 .425-.2875.7125T20 22H4Zm1-9v-3q0-.825.5875-1.4125T7 8h4v-1.45q-.45-.3-.725-.725t-.275-1.025q0-.375.15-.7375t.45-.6625l1.4-1.4l1.4 1.4q.3.3.45.6625t.15.7375q0 .6-.275 1.025t-.725.725v1.45h4q.825 0 1.4125.5875T19 10v3H5Z"), 24f, 24f, null)
   /** `.cake2Line`: GlyphCake. */
   val cake2Line = cake2
+  /** `.calculator`: GlyphRemixCalculator. */
+  val calculator = IconData(listOf("M4.73 2.91h14.54c.5 0 .91.41.91.91v16.36c0 .5-.41.91-.91.91h-14.54c-.5 0-.91-.41-.91-.91v-16.36c0-.5.41-.91.91-.91zM5.64 4.73v14.54h12.72v-14.54h-12.72zM7.45 6.55h9.1v3.63h-9.1v-3.63zM7.45 12h1.82v1.82h-1.82v-1.82zM7.45 15.64h1.82v1.81h-1.82v-1.81zM11.09 12h1.82v1.82h-1.82v-1.82zM11.09 15.64h1.82v1.81h-1.82v-1.81zM14.73 12h1.82v5.45h-1.82v-5.45z"), 24f, 24f, null)
+  /** `.calculatorFill`: GlyphRemixCalculator. */
+  val calculatorFill = calculator
+  /** `.calculatorLine`: GlyphRemixCalculator. */
+  val calculatorLine = calculator
   /** `.calendar`: GlyphCalendarToday. */
   val calendar = IconData(listOf("M5 22q-.825 0-1.4125-.5875T3 20v-14q0-.825.5875-1.4125T5 4h1v-2h2v2h8v-2h2v2h1q.825 0 1.4125.5875T21 6v14q0 .825-.5875 1.4125T19 22H5Zm0-2h14v-10H5v10Zm0-12h14v-2H5v2Zm0 0v-2v2Z"), 24f, 24f, null)
   /** `.calendar2`: GlyphCalendarMonth. */
@@ -344,6 +350,18 @@ object Icons {
   val cameraSwitchFill = IconData(listOf("M8 17q-.825 0-1.4125-.5875T6 15v-6q0-.825.5875-1.4125T8 7h1l1-1h4l1 1h1q.825 0 1.4125.5875T18 9v6q0 .825-.5875 1.4125T16 17H8Zm4-3q.825 0 1.4125-.5875T14 12q0-.825-.5875-1.4125T12 10q-.825 0-1.4125.5875T10 12q0 .825.5875 1.4125T12 14ZM8.55.5q.85-.275 1.7125-.3875T12 0q2.35 0 4.4375.8375t3.7 2.325Q21.75 4.65 22.775 6.6625T24 11h-2q-.175-1.8-.95-3.3625T19.0625 4.875Q17.85 3.675 16.275 2.9375T12.9 2.05l1.55 1.55l-1.4 1.4l-4.5-4.5ZM15.45 23.5Q14.6 23.775 13.7375 23.8875T12 24q-2.35 0-4.4375-.8375t-3.7-2.325Q2.25 19.35 1.225 17.3375T0 13h2q.2 1.8.9625 3.3625t1.975 2.7625Q6.15 20.325 7.725 21.0625T11.1 21.95l-1.55-1.55l1.4-1.4L15.45 23.5Z"), 24f, 24f, null)
   /** `.cameraSwitchLine`: GlyphCameraswitch. */
   val cameraSwitchLine = cameraSwitch
+  /** `.capsule`: GlyphRemixCapsule. */
+  val capsule = IconData(listOf("M19.07 4.93c2.13 2.13 2.13 5.58 0 7.71l-1.93 1.93l-4.5 4.5c-2.13 2.13-5.58 2.13-7.71 0s-2.13-5.58 0-7.71l6.43-6.43c2.13-2.13 5.58-2.13 7.71 0zM14.57 14.57l-5.14-5.14l-3.22 3.21c-1.42 1.42-1.42 3.73 0 5.15c1.43 1.42 3.73 1.42 5.15 0l3.21-3.22z"), 24f, 24f, null)
+  /** `.capsuleFill`: GlyphRemixCapsule. */
+  val capsuleFill = capsule
+  /** `.capsuleLine`: GlyphRemixCapsule. */
+  val capsuleLine = capsule
+  /** `.car`: GlyphRemixCar. */
+  val car = IconData(listOf("M18.36 19.27h-12.72v.91c0 .5-.41.91-.91.91h-.91c-.5 0-.91-.41-.91-.91v-9.09l2.25-5.26c.29-.67.95-1.1 1.68-1.1h10.32c.73 0 1.39.43 1.68 1.1l2.25 5.26v9.09c0 .5-.41.91-.91.91h-.91c-.5 0-.91-.41-.91-.91v-.91zM19.27 12.91h-14.54v4.54h14.54v-4.54zM4.89 11.09h14.22l-1.95-4.54h-10.32l-1.95 4.54zM7 16.55c-.75 0-1.36-.62-1.36-1.37s.61-1.36 1.36-1.36s1.36.61 1.36 1.36s-.61 1.37-1.36 1.37zM17 16.55c-.75 0-1.36-.62-1.36-1.37s.61-1.36 1.36-1.36s1.36.61 1.36 1.36s-.61 1.37-1.36 1.37z"), 24f, 24f, null)
+  /** `.carFill`: GlyphRemixCar. */
+  val carFill = car
+  /** `.carLine`: GlyphRemixCar. */
+  val carLine = car
   /** `.caretLeft`: GlyphMetaMetaCaretleft. */
   val caretLeft = IconData(listOf("M16.32 5.04c.33.38.29.95-.08 1.28l-6.5 5.68l6.5 5.68c.37.33.41.9.08 1.28s-.9.42-1.28.09l-7.28-6.37c-.19-.17-.31-.42-.31-.68s.12-.51.31-.68l7.28-6.37c.38-.33.95-.29 1.28.09z"), 24f, 24f, null)
   /** `.caretLeftFill`: GlyphMetaMetaCaretleft. */
@@ -598,6 +616,12 @@ object Icons {
   val dearAlgorithmLine = dearAlgorithm
   /** `.deleteBin`: GlyphDelete. */
   val deleteBin = IconData(listOf("M7 21q-.825 0-1.4125-.5875T5 19v-13h-1v-2h5v-1h6v1h5v2h-1v13q0 .825-.5875 1.4125T17 21H7Zm10-15H7v13h10v-13ZM9 17h2v-9h-2v9Zm4 0h2v-9h-2v9ZM7 6v13v-13Z"), 24f, 24f, null)
+  /** `.deleteBin6`: GlyphRemixDeleteBin6. */
+  val deleteBin6 = IconData(listOf("M7.45 4.73v-1.82h9.1v1.82h4.54v1.82h-1.82v13.63c0 .5-.4.91-.91.91h-12.72c-.51 0-.91-.41-.91-.91v-13.63h-1.82v-1.82h4.54zM6.55 6.55v12.72h10.9v-12.72h-10.9zM9.27 9.27h1.82v7.28h-1.82v-7.28zM12.91 9.27h1.82v7.28h-1.82v-7.28z"), 24f, 24f, null)
+  /** `.deleteBin6Fill`: GlyphRemixDeleteBin6. */
+  val deleteBin6Fill = deleteBin6
+  /** `.deleteBin6Line`: GlyphRemixDeleteBin6. */
+  val deleteBin6Line = deleteBin6
   /** `.deleteBinFill`: GlyphDeleteFill. */
   val deleteBinFill = IconData(listOf("M7 21q-.825 0-1.4125-.5875T5 19v-13h-1v-2h5v-1h6v1h5v2h-1v13q0 .825-.5875 1.4125T17 21H7Zm2-4h2v-9h-2v9Zm4 0h2v-9h-2v9Z"), 24f, 24f, null)
   /** `.deleteBinLine`: GlyphDelete. */
@@ -1394,6 +1418,18 @@ object Icons {
   val logoutCircleFill = IconData(listOf("M5 21q-.825 0-1.4125-.5875T3 19v-4h2v4h14v-14H5v4h-2v-4q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5Zm5.5-4l-1.4-1.45l2.55-2.55H3v-2h8.65L9.1 8.45l1.4-1.45l5 5l-5 5Z"), 24f, 24f, null)
   /** `.logoutCircleLine`: GlyphExitToApp. */
   val logoutCircleLine = logoutCircle
+  /** `.loopRight`: GlyphRemixLoopRight. */
+  val loopRight = IconData(listOf("M12 4.73c-4.02 0-7.27 3.25-7.27 7.27h-1.82c0-5.02 4.07-9.09 9.09-9.09c2.97 0 5.61 1.43 7.27 3.63v-2.27h1.82v5.46h-5.45v-1.82h2.37c-1.31-1.92-3.51-3.18-6.01-3.18zM19.27 12h1.82c0 5.02-4.07 9.09-9.09 9.09c-2.97 0-5.61-1.43-7.27-3.63v2.27h-1.82v-5.46h5.45v1.82h-2.37c1.31 1.92 3.51 3.18 6.01 3.18c4.02 0 7.27-3.25 7.27-7.27z"), 24f, 24f, null)
+  /** `.loopRightFill`: GlyphRemixLoopRight. */
+  val loopRightFill = loopRight
+  /** `.loopRightLine`: GlyphRemixLoopRight. */
+  val loopRightLine = loopRight
+  /** `.mac`: GlyphRemixMac. */
+  val mac = IconData(listOf("M13.82 17.45v1.82l1.82.91v.91h-7.28v-.9l1.82-.92v-1.82h-6.37c-.5 0-.9-.4-.9-.91v-11.81c0-.5.41-.91.9-.91h16.38c.5 0 .9.41.9.91v11.81c0 .5-.41.91-.9.91h-6.37zM4.73 5.64v8.18h14.54v-8.18h-14.54z"), 24f, 24f, null)
+  /** `.macFill`: GlyphRemixMac. */
+  val macFill = mac
+  /** `.macLine`: GlyphRemixMac. */
+  val macLine = mac
   /** `.magic`: GlyphAutoFixHigh. */
   val magic = IconData(listOf("M20 7l-.95-2.05L17 4l2.05-.95L20 1l.95 2.05L23 4l-2.05.95ZM8.5 7l-.95-2.05L5.5 4l2.05-.95L8.5 1l.95 2.05L11.5 4l-2.05.95ZM20 18.5l-.95-2.05L17 15.5l2.05-.95l.95-2.05l.95 2.05l2.05.95l-2.05.95ZM5.1 21.7l-2.8-2.8q-.3-.3-.3-.725t.3-.725L13.45 6.3q.3-.3.725-.3t.725.3l2.8 2.8q.3.3.3.725t-.3.725L6.55 21.7q-.3.3-.725.3t-.725-.3Zm.75-2.1L13 12.4L11.6 11l-7.2 7.15Z"), 24f, 24f, null)
   /** `.magicFill`: GlyphAutoFixHighFill. */
@@ -1732,6 +1768,12 @@ object Icons {
   val receiptFill = IconData(listOf("M3 22v-20l1.5 1.5l1.5-1.5l1.5 1.5l1.5-1.5l1.5 1.5l1.5-1.5l1.5 1.5l1.5-1.5l1.5 1.5l1.5-1.5l1.5 1.5l1.5-1.5v20l-1.5-1.5l-1.5 1.5l-1.5-1.5l-1.5 1.5l-1.5-1.5l-1.5 1.5l-1.5-1.5l-1.5 1.5l-1.5-1.5l-1.5 1.5l-1.5-1.5l-1.5 1.5Zm3-5h12v-2H6v2Zm0-4h12v-2H6v2Zm0-4h12v-2H6v2Z"), 24f, 24f, null)
   /** `.receiptLine`: GlyphReceipt. */
   val receiptLine = receipt
+  /** `.rectangle`: GlyphRemixRectangle. */
+  val rectangle = IconData(listOf("M3.82 4.73h16.36c.5 0 .91.4.91.91v12.72c0 .51-.41.91-.91.91h-16.36c-.5 0-.91-.4-.91-.91v-12.72c0-.51.41-.91.91-.91zM4.73 6.55v10.9h14.54v-10.9h-14.54z"), 24f, 24f, null)
+  /** `.rectangleFill`: GlyphRemixRectangle. */
+  val rectangleFill = rectangle
+  /** `.rectangleLine`: GlyphRemixRectangle. */
+  val rectangleLine = rectangle
   /** `.recycle`: GlyphRecycling. */
   val recycle = IconData(listOf("M9.2 9.2l2.225-3.675l-1.475-2.45q-.3-.5-.8625-.5T8.225 3.075l-2.45 4.075l3.425 2.05Zm9.675 6.8l-2.225-3.7l3.475-2l1.6 2.675q.275.425.3.95t-.225.975q-.25.5-.7375.8T20 16h-1.125ZM16 23L12 19l4-4v2h4.75l-1.45 2.9q-.275.5-.75.8t-1.05.3h-1.5v2Zm-9.675-2q-.5 0-.9125-.2625T4.8 20.05q-.2-.4-.1875-.8375T4.85 18.4l.85-1.4h4.3v4H6.325Zm-2.475-2.85L2.225 14.9q-.225-.45-.2125-.9625T2.3 12.975l.4-.675l-1.7-1.025l5.475-1.375l1.375 5.5l-1.725-1.05l-2.275 3.8Zm13.5-8.55l-5.475-1.375l1.725-1.025l-3.125-5.2h3.525q.525 0 .9875.2625T15.725 2.975l1.3 2.175l1.7-1.05l-1.375 5.5Z"), 24f, 24f, null)
   /** `.recycleFill`: GlyphRecyclingFill. */
@@ -1788,6 +1830,12 @@ object Icons {
   val repostFill = repeat2Fill
   /** `.repostLine`: GlyphMetaResharepano. */
   val repostLine = repeat2
+  /** `.restaurant`: GlyphRemixRestaurant. */
+  val restaurant = IconData(listOf("M20.18 2.91v18.18h-1.82v-6.36h-3.63v-6.37c0-3.01 2.44-5.45 5.45-5.45zM18.36 5.21c-.75.43-1.81 1.49-1.81 3.15v4.55h1.81v-7.7zM9.27 13.73v7.36h-1.82v-7.36c-2.07-.42-3.63-2.26-3.63-4.46v-5.45h1.82v6.36h1.81v-6.36h1.82v6.36h1.82v-6.36h1.82v5.45c0 2.2-1.56 4.04-3.64 4.46z"), 24f, 24f, null)
+  /** `.restaurantFill`: GlyphRemixRestaurant. */
+  val restaurantFill = restaurant
+  /** `.restaurantLine`: GlyphRemixRestaurant. */
+  val restaurantLine = restaurant
   /** `.robot2`: GlyphSmartToy. */
   val robot2 = IconData(listOf("M4 15q-1.25 0-2.125-.875t-.875-2.125q0-1.25.875-2.125t2.125-.875v-2q0-.825.5875-1.4125T6 5h3q0-1.25.875-2.125t2.125-.875q1.25 0 2.125.875t.875 2.125h3q.825 0 1.4125.5875T20 7v2q1.25 0 2.125.875t.875 2.125q0 1.25-.875 2.125t-2.125.875v4q0 .825-.5875 1.4125T18 21H6q-.825 0-1.4125-.5875T4 19v-4Zm5-2q.625 0 1.0625-.4375T10.5 11.5q0-.625-.4375-1.0625T9 10q-.625 0-1.0625.4375T7.5 11.5q0 .625.4375 1.0625T9 13Zm6 0q.625 0 1.0625-.4375T16.5 11.5q0-.625-.4375-1.0625T15 10q-.625 0-1.0625.4375T13.5 11.5q0 .625.4375 1.0625T15 13ZM8 17h8v-2H8v2Zm-2 2h12v-12H6v12Zm6-6Z"), 24f, 24f, null)
   /** `.robot2Fill`: GlyphSmartToyFill. */
@@ -1830,6 +1878,12 @@ object Icons {
   val searchFill = IconData(listOf("M18.03 16.62l4.28 4.28l-1.41 1.41l-4.28-4.28c-1.54 1.23-3.5 1.97-5.62 1.97c-4.97 0-9-4.03-9-9s4.03-9 9-9s9 4.03 9 9c0 2.12-.74 4.08-1.97 5.62z"), 24f, 24f, null)
   /** `.searchLine`: GlyphRemixSearch. */
   val searchLine = search
+  /** `.seedling`: GlyphRemixSeedling. */
+  val seedling = IconData(listOf("M6.54 3.82c3.18 0 5.81 2.32 6.29 5.36c1.07-1.07 2.54-1.73 4.17-1.73h4.09v2.28c0 3.26-2.65 5.91-5.91 5.91h-2.27v4.54h-1.82v-7.27h-1.82c-3.51 0-6.36-2.85-6.36-6.36v-2.73h3.63zM19.27 9.27h-2.27c-2.26 0-4.09 1.83-4.09 4.09v.46h2.27c2.26 0 4.09-1.83 4.09-4.09v-.46zM6.54 5.64h-1.81v.91c0 2.51 2.03 4.54 4.54 4.54h1.82v-.91c0-2.51-2.04-4.54-4.55-4.54z"), 24f, 24f, null)
+  /** `.seedlingFill`: GlyphRemixSeedling. */
+  val seedlingFill = seedling
+  /** `.seedlingLine`: GlyphRemixSeedling. */
+  val seedlingLine = seedling
   /** `.sendArrow`: GlyphMetaFbSend. */
   val sendArrow = IconData(listOf("M2.63 9.57c-2.3-2.28-.69-6.21 2.56-6.21h13.63c2.79 0 4.54 3.03 3.15 5.45l-6.81 11.81c-1.62 2.81-5.84 2.25-6.67-.89l-1.12-4.25l5.13-3.8a.91.91 0 0 0-.91-1.56l-5.85 2.55l-3.11-3.1z"), 24f, 24f, null)
   /** `.sendArrowFill`: GlyphMetaFbSend. */
@@ -1934,6 +1988,12 @@ object Icons {
   val shoppingBag3Fill = IconData(listOf("M6 22q-.825 0-1.4125-.5875T4 20v-12q0-.825.5875-1.4125T6 6h2q0-1.65 1.175-2.825t2.825-1.175q1.65 0 2.825 1.175t1.175 2.825h2q.825 0 1.4125.5875T20 8v12q0 .825-.5875 1.4125T18 22H6Zm4-16h4q0-.825-.5875-1.4125T12 4q-.825 0-1.4125.5875T10 6Zm5 5q.425 0 .7125-.2875T16 10v-2h-2v2q0 .425.2875.7125T15 11Zm-6 0q.425 0 .7125-.2875T10 10v-2h-2v2q0 .425.2875.7125T9 11Z"), 24f, 24f, null)
   /** `.shoppingBag3Line`: GlyphShoppingBag. */
   val shoppingBag3Line = shoppingBag3
+  /** `.shoppingBasket`: GlyphRemixShoppingBasket. */
+  val shoppingBasket = IconData(listOf("M12 2.91c3.02 0 5.46 2.44 5.46 5.45v.91h3.64v1.82h-1.07l-.68 8.26c-.04.47-.44.83-.91.83h-12.87c-.47 0-.87-.36-.91-.83l-.69-8.26h-1.06v-1.82h3.64v-.91c0-3.01 2.44-5.45 5.45-5.45zM18.21 11.09h-12.41l.6 7.27h11.2l.61-7.27zM12.91 12.91v3.64h-1.81v-3.64h1.81zM9.28 12.91v3.64h-1.82v-3.64h1.82zM16.55 12.91v3.64h-1.82v-3.64h1.82zM12 4.73c-1.94 0-3.53 1.53-3.63 3.45v.18v.91h7.27v-.91c0-1.94-1.53-3.53-3.45-3.63h-.19z"), 24f, 24f, null)
+  /** `.shoppingBasketFill`: GlyphRemixShoppingBasket. */
+  val shoppingBasketFill = shoppingBasket
+  /** `.shoppingBasketLine`: GlyphRemixShoppingBasket. */
+  val shoppingBasketLine = shoppingBasket
   /** `.shoppingCart`: GlyphShoppingCart. */
   val shoppingCart = IconData(listOf("M7 22q-.825 0-1.4125-.5875T5 20q0-.825.5875-1.4125T7 18q.825 0 1.4125.5875T9 20q0 .825-.5875 1.4125T7 22Zm10 0q-.825 0-1.4125-.5875T15 20q0-.825.5875-1.4125T17 18q.825 0 1.4125.5875T19 20q0 .825-.5875 1.4125T17 22ZM6.15 6l2.4 5h7l2.75-5H6.15Zm-.95-2h14.75q.575 0 .875.5125t.025 1.0375L17.3 11.95q-.275.5-.7375.775T15.55 13H8.1l-1.1 2h12v2H7q-1.125 0-1.7-.9875t-.05-1.9625l1.35-2.45l-3.6-7.6H1v-2h3.25l.95 2Zm3.35 7h7h-7Z"), 24f, 24f, null)
   /** `.shoppingCartFill`: GlyphShoppingCartFill. */
@@ -2054,6 +2114,12 @@ object Icons {
   val starFill = IconData(listOf("M17.62 21.56a.9.9 0 0 1-.47-.13l-5.15-3.09l-5.15 3.09a.91.91 0 0 1-1.36-.97l1.25-5.95l-4.44-3.95a.91.91 0 0 1 .49-1.58l5.96-.78l2.43-5.23a.91.91 0 0 1 1.64 0l2.43 5.23l5.96.78a.91.91 0 0 1 .49 1.58l-4.44 3.95l1.25 5.95a.91.91 0 0 1-.89 1.1z"), 24f, 24f, null)
   /** `.starLine`: GlyphStar. */
   val starLine = star
+  /** `.stethoscope`: GlyphRemixStethoscope. */
+  val stethoscope = IconData(listOf("M8.36 3.82v1.82h-1.81v3.63c0 2.01 1.62 3.64 3.63 3.64s3.64-1.63 3.64-3.64v-3.63h-1.82v-1.82h2.73c.5 0 .91.41.91.91v4.54c0 2.71-1.97 4.95-4.55 5.38v1.44c0 1.76 1.43 3.18 3.18 3.18c1.36 0 2.53-.85 2.98-2.05c-.95-.43-1.61-1.38-1.61-2.49c0-1.51 1.22-2.73 2.72-2.73c1.51 0 2.73 1.22 2.73 2.73c0 1.24-.84 2.29-1.98 2.62c-.56 2.15-2.51 3.74-4.84 3.74c-2.76 0-5-2.24-5-5v-1.44c-2.58-.43-4.54-2.67-4.54-5.38v-4.54c0-.5.4-.91.91-.91h2.72zM18.36 13.82c-.5 0-.91.41-.91.91s.41.91.91.91c.51 0 .91-.41.91-.91s-.4-.91-.91-.91z"), 24f, 24f, null)
+  /** `.stethoscopeFill`: GlyphRemixStethoscope. */
+  val stethoscopeFill = stethoscope
+  /** `.stethoscopeLine`: GlyphRemixStethoscope. */
+  val stethoscopeLine = stethoscope
   /** `.stickyNote`: GlyphStickyNote2. */
   val stickyNote = IconData(listOf("M5 19h9v-5h5v-9H5v14Zm0 2q-.825 0-1.4125-.5875T3 19v-14q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v10L15 21H5Zm2-7v-2h5v2H7Zm0-4v-2h10v2H7Zm-2 9v-14v14Z"), 24f, 24f, null)
   /** `.stickyNoteFill`: GlyphStickyNote2Fill. */
@@ -2884,6 +2950,8 @@ object Icons {
     "buildingLine" -> buildingLine to buildingFill
     "cake2" -> cake2 to cake2Fill
     "cake2Line" -> cake2Line to cake2Fill
+    "calculator" -> calculator to calculator
+    "calculatorLine" -> calculatorLine to calculatorLine
     "calendar" -> calendar to calendarFill
     "calendar2" -> calendar2 to calendar2Fill
     "calendar2Line" -> calendar2Line to calendar2Fill
@@ -2896,6 +2964,10 @@ object Icons {
     "cameraLine" -> cameraLine to cameraLine
     "cameraSwitch" -> cameraSwitch to cameraSwitchFill
     "cameraSwitchLine" -> cameraSwitchLine to cameraSwitchFill
+    "capsule" -> capsule to capsule
+    "capsuleLine" -> capsuleLine to capsuleLine
+    "car" -> car to car
+    "carLine" -> carLine to carLine
     "caretLeft" -> caretLeft to caretLeft
     "caretLeftLine" -> caretLeftLine to caretLeftLine
     "carousel" -> carousel to carousel
@@ -2981,6 +3053,8 @@ object Icons {
     "dearAlgorithm" -> dearAlgorithm to dearAlgorithm
     "dearAlgorithmLine" -> dearAlgorithmLine to dearAlgorithmLine
     "deleteBin" -> deleteBin to deleteBinFill
+    "deleteBin6" -> deleteBin6 to deleteBin6
+    "deleteBin6Line" -> deleteBin6Line to deleteBin6Line
     "deleteBinLine" -> deleteBinLine to deleteBinFill
     "devices" -> devices to devicesFill
     "devicesLine" -> devicesLine to devicesFill
@@ -3246,6 +3320,10 @@ object Icons {
     "logoutBoxRLine" -> logoutBoxRLine to logoutBoxRFill
     "logoutCircle" -> logoutCircle to logoutCircleFill
     "logoutCircleLine" -> logoutCircleLine to logoutCircleFill
+    "loopRight" -> loopRight to loopRight
+    "loopRightLine" -> loopRightLine to loopRightLine
+    "mac" -> mac to mac
+    "macLine" -> macLine to macLine
     "magic" -> magic to magicFill
     "magicLine" -> magicLine to magicFill
     "magnifyingGlass" -> magnifyingGlass to magnifyingGlassFill
@@ -3358,6 +3436,8 @@ object Icons {
     "radioLine" -> radioLine to radioFill
     "receipt" -> receipt to receiptFill
     "receiptLine" -> receiptLine to receiptFill
+    "rectangle" -> rectangle to rectangle
+    "rectangleLine" -> rectangleLine to rectangleLine
     "recycle" -> recycle to recycleFill
     "recycleLine" -> recycleLine to recycleFill
     "reddit" -> reddit to redditFill
@@ -3376,6 +3456,8 @@ object Icons {
     "repostCheck" -> repostCheck to repostCheck
     "repostCheckLine" -> repostCheckLine to repostCheckLine
     "repostLine" -> repostLine to repeat2Fill
+    "restaurant" -> restaurant to restaurant
+    "restaurantLine" -> restaurantLine to restaurantLine
     "robot2" -> robot2 to robot2Fill
     "robot2Line" -> robot2Line to robot2Fill
     "rocket2" -> rocket2 to rocket2Fill
@@ -3390,6 +3472,8 @@ object Icons {
     "sealCheckLine" -> sealCheckLine to sealCheckLine
     "search" -> search to searchFill
     "searchLine" -> searchLine to searchFill
+    "seedling" -> seedling to seedling
+    "seedlingLine" -> seedlingLine to seedlingLine
     "sendArrow" -> sendArrow to sendArrow
     "sendArrowLine" -> sendArrowLine to sendArrowLine
     "sendPlane" -> sendPlane to sendPlaneFill
@@ -3424,6 +3508,8 @@ object Icons {
     "shieldUserLine" -> shieldUserLine to shieldUserFill
     "shoppingBag3" -> shoppingBag3 to shoppingBag3Fill
     "shoppingBag3Line" -> shoppingBag3Line to shoppingBag3Fill
+    "shoppingBasket" -> shoppingBasket to shoppingBasket
+    "shoppingBasketLine" -> shoppingBasketLine to shoppingBasketLine
     "shoppingCart" -> shoppingCart to shoppingCartFill
     "shoppingCartLine" -> shoppingCartLine to shoppingCartFill
     "showers" -> showers to showersFill
@@ -3464,6 +3550,8 @@ object Icons {
     "stackLine" -> stackLine to stackFill
     "star" -> star to starFill
     "starLine" -> starLine to starFill
+    "stethoscope" -> stethoscope to stethoscope
+    "stethoscopeLine" -> stethoscopeLine to stethoscopeLine
     "stickyNote" -> stickyNote to stickyNoteFill
     "stickyNoteLine" -> stickyNoteLine to stickyNoteFill
     "stock" -> stock to stockFill

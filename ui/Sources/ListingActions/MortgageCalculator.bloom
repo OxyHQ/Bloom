@@ -1,0 +1,348 @@
+// MortgageCalculator: a mortgage estimate from four inputs, the one card of the family that computes (`computeMortgage`).
+//
+//     MortgageCalculator(
+//       defaultPrice: 385000,
+//       defaultDownPayment: 77000,
+//       formatCurrency: { $0.formatted(fractionDigits: 0...0, currency: "EUR") },
+//     )
+//
+//   card       the action card's shell, the column's whole width by default; the title (headline semibold, a heading) 20 over the
+//              rest
+//   inputs     16 apart: the price; the down payment and its percent (96 wide, a "%" suffix) 8 apart and in step, a 0–100% Slider
+//              12 under them; the term as a segmented choice of years (10…30) under its label "Loan term (years)"; the interest
+//              rate with a "%" suffix
+//   result     "Monthly payment" (body 2 medium, muted) 2 over the amount (title 1 semibold, tabular, announced as it changes); a 136
+//              ring of the principal (the theme's sixth chart colour) against the interest (its second) 20 from their legend (an
+//              8 swatch, the label in caption 1 muted, the amount in body 2 semibold); the loan amount, total interest and total
+//              cost rows (body 2, hairlines between, 10 above and below each, the last semibold); the disclaimer (caption 1, muted)
+//   layout     stacked (the result 20 under a hairline), or the inputs and the result side by side, 32 apart, from the `splitFrom`
+//              window (`sm`, the kit's 640 wide card), decided by the window from the first frame
+//
+// A field keeps what is typed ("3." mid-typing) and is written again in its own format when it loses the caret; the slider, the
+// chips and the other fields write it whenever they change its number. The down payment never exceeds the price.
+
+/// The words of a `MortgageCalculator`; each none is its English default.
+public struct MortgageCalculatorLabels: Equatable {
+  public var title: String? = none
+  public var price: String? = none
+  public var downPayment: String? = none
+  /// Names the percent field and the slider.
+  public var downPaymentPercent: String? = none
+  /// The percent field's visible label.
+  public var percent: String? = none
+  public var term: String? = none
+  public var years: String? = none
+  public var rate: String? = none
+  public var monthlyPayment: String? = none
+  public var principal: String? = none
+  public var interest: String? = none
+  public var loanAmount: String? = none
+  public var totalInterest: String? = none
+  public var totalCost: String? = none
+}
+
+/// How a `MortgageCalculator` lays its inputs and its result out.
+public enum MortgageCalculatorLayout: Equatable {
+  /// Stacked, side by side from the `splitFrom` window.
+  case auto
+  case stacked
+  case split
+}
+
+/// The ring's diameter and thickness.
+let MORTGAGE_RING_SIZE: Space = "140"
+
+/// The slider's ends, in percent.
+let MORTGAGE_PERCENT_MIN = 0.0
+let MORTGAGE_PERCENT_MAX = 100.0
+
+/// The percent field's width.
+let MORTGAGE_PERCENT_FIELD_WIDTH = 96
+
+
+/// A mortgage estimate from the price, the down payment, the term and the rate.
+public struct MortgageCalculator: View {
+  public var defaultPrice: Double = 350000.0
+  /// 20% of the price by default.
+  public var defaultDownPayment: Double? = none
+  public var defaultYears: Int = 25
+  /// In percent (3.5 is 3.5%).
+  public var defaultAnnualRate: Double = 3.5
+  public var termOptions: [Int] = MORTGAGE_TERM_OPTIONS
+  /// How an amount is written: rounded, grouped digits by default.
+  public var formatCurrency: ((Double) -> String)? = none
+  public var labels: MortgageCalculatorLabels = MortgageCalculatorLabels()
+  /// The line under the result; none is the English default.
+  public var disclaimer: String? = none
+  /// `false` draws no disclaimer.
+  public var showsDisclaimer: Bool = true
+  public var layout: MortgageCalculatorLayout = .auto
+  /// `.auto`'s window from which the result sits beside the inputs: `sm` (default), `md`, `lg` or `xl`.
+  public var splitFrom: String = "sm"
+  /// The card's widest; none fills the column.
+  public var maxWidth: Double? = none
+
+  @State private var price: Double? = none
+  @State private var down: Double? = none
+  @State private var years: Int? = none
+  @State private var rate: Double? = none
+  @State private var priceDraft: String? = none
+  @State private var downDraft: String? = none
+  @State private var percentDraft: String? = none
+  @State private var rateDraft: String? = none
+
+  func currentPrice() -> Double { price ?? defaultPrice }
+  func currentDown() -> Double { min(down ?? defaultDownPayment ?? (defaultPrice * 0.2).rounded(), currentPrice()) }
+  func currentYears() -> Int { years ?? defaultYears }
+  func currentRate() -> Double { rate ?? defaultAnnualRate }
+  func currentPercent() -> Double { mortgageDownPercent(price: currentPrice(), downPayment: currentDown()) }
+
+  func money(_ value: Double) -> String {
+    if let format = formatCurrency { return format(value) }
+    return mortgagePlainAmount(value)
+  }
+
+  func word(_ value: String?, _ key: String, _ english: String) -> String {
+    value ?? String(localized: key, defaultValue: english)
+  }
+
+  public var body: some View {
+    let result = computeMortgage(price: currentPrice(), downPayment: currentDown(), years: Double(currentYears()), annualRate: currentRate())
+    ActionCardShell(maxWidth: maxWidth) {
+      Text(word(labels.title, "listingActions.mortgage.title", "Mortgage calculator"))
+        .font(.headline)
+        .weight(.semibold)
+        .foreground(.foreground)
+        .role(.header)
+        .padding(.bottom, .xl)
+      if layout == .split {
+        HStack(alignment: .top, spacing: "3xl") {
+          inputs().basis(.none).grow()
+          output(result, split: true).basis(.none).grow()
+        }
+        .frame(width: .full)
+      } else if layout == .stacked {
+        VStack(alignment: .leading, spacing: "2xl") {
+          inputs()
+          output(result, split: false)
+        }
+        .frame(width: .full)
+      } else {
+        hiddenFrom(splitFrom, VStack(alignment: .leading, spacing: "2xl") {
+          inputs()
+          output(result, split: false)
+        }
+        .frame(width: .full))
+        shownFrom(splitFrom, HStack(alignment: .top, spacing: "3xl") {
+          inputs().basis(.none).grow()
+          output(result, split: true).basis(.none).grow()
+        }
+        .frame(width: .full))
+      }
+    }
+    .role(.region)
+    .label(word(labels.title, "listingActions.mortgage.title", "Mortgage calculator"))
+  }
+
+  func chooseYears(_ text: String) {
+    years = Int(text) ?? currentYears()
+  }
+
+  /// `view` from the window `at` up (`sm`, `md`, `lg` or `xl`).
+  func shownFrom(_ at: String, _ view: View) -> View {
+    let box = VStack(alignment: .leading, spacing: .none) { view }.frame(width: .full).hidden()
+    switch at {
+    case "md": return box.when(.md) { v in v.hidden(false) }
+    case "lg": return box.when(.lg) { v in v.hidden(false) }
+    case "xl": return box.when(.xl) { v in v.hidden(false) }
+    default: return box.when(.sm) { v in v.hidden(false) }
+    }
+  }
+
+  /// `view` below the window `at`.
+  func hiddenFrom(_ at: String, _ view: View) -> View {
+    let box = VStack(alignment: .leading, spacing: .none) { view }.frame(width: .full)
+    switch at {
+    case "md": return box.when(.md) { v in v.hidden() }
+    case "lg": return box.when(.lg) { v in v.hidden() }
+    case "xl": return box.when(.xl) { v in v.hidden() }
+    default: return box.when(.sm) { v in v.hidden() }
+    }
+  }
+
+  func setPrice(_ next: Double) {
+    price = next
+    if currentDown() > next { down = next }
+  }
+
+  func setPercent(_ pct: Double) {
+    down = mortgageDownForPercent(price: currentPrice(), percent: pct)
+    downDraft = none
+  }
+
+  func numberField(_ name: String, caption: String? = none, text: String, suffix: String? = none, onText: (String) -> Void, onLeave: () -> Void) -> View {
+    VStack(alignment: .leading, spacing: .xs) {
+      Text(caption ?? name).font("body-2").weight(.medium).foreground(.foreground)
+      TextField(Binding(get: text, set: { t in onText(t) }), name)
+        .inputMode(.decimal)
+        .keyboard(.decimalPad)
+        .suffix(suffix)
+        .focused(Binding(get: false, set: { on in if !on { onLeave() } }))
+        .frame(width: .full)
+    }
+    .grow()
+    .shrink(.normal)
+  }
+
+  func inputs() -> View {
+    let years = word(labels.years, "listingActions.mortgage.yearsUnit", "years")
+    let term = word(labels.term, "listingActions.mortgage.term", "Loan term")
+    let percentName = word(labels.downPaymentPercent, "listingActions.mortgage.downPaymentPercent", "Down payment percent")
+    return VStack(alignment: .leading, spacing: .lg) {
+      numberField(
+        word(labels.price, "listingActions.mortgage.price", "Property price"),
+        text: priceDraft ?? mortgagePlainAmount(currentPrice()),
+        onText: { t in
+          priceDraft = t
+          setPrice(mortgageParseAmount(t))
+          downDraft = none
+          percentDraft = none
+        },
+        onLeave: { priceDraft = none },
+      )
+      VStack(alignment: .leading, spacing: .md) {
+        HStack(alignment: .top, spacing: .sm) {
+          numberField(
+            word(labels.downPayment, "listingActions.mortgage.downPayment", "Down payment"),
+            text: downDraft ?? mortgagePlainAmount(currentDown()),
+            onText: { t in
+              downDraft = t
+              down = min(mortgageParseAmount(t), currentPrice())
+              percentDraft = none
+            },
+            onLeave: { downDraft = none },
+          )
+          numberField(
+            percentName,
+            caption: word(labels.percent, "listingActions.mortgage.percent", "Percent"),
+            text: percentDraft ?? mortgagePercentText(currentPercent()),
+            suffix: "%",
+            onText: { t in
+              percentDraft = t
+              down = mortgageDownForPercent(price: currentPrice(), percent: mortgageParseRate(t))
+              downDraft = none
+            },
+            onLeave: { percentDraft = none },
+          )
+          .frame(width: MORTGAGE_PERCENT_FIELD_WIDTH)
+          .shrink(.never)
+        }
+        .frame(width: .full)
+        Slider(Binding(get: currentPercent().rounded(), set: { p in setPercent(p) }), percentName)
+          .bounds(MORTGAGE_PERCENT_MIN, MORTGAGE_PERCENT_MAX)
+          .step(1.0)
+          .frame(width: .full)
+      }
+      VStack(alignment: .leading, spacing: .xs) {
+        Text("\(term) (\(years))").font("body-2").weight(.medium).foreground(.foreground)
+        Segmented(Binding(get: "\(currentYears())", set: { s in chooseYears(s) })) {
+          for option in termOptions {
+            Option("\(option)", "\(option)")
+          }
+        }
+        .label(term)
+        .frame(width: .full)
+      }
+      numberField(
+        word(labels.rate, "listingActions.mortgage.interestRate", "Interest rate"),
+        text: rateDraft ?? mortgageRateText(currentRate()),
+        suffix: "%",
+        onText: { t in
+          rateDraft = t
+          rate = mortgageParseRate(t)
+        },
+        onLeave: { rateDraft = none },
+      )
+    }
+    .frame(width: .full)
+  }
+
+  func legend(_ color: ColorRole, _ label: String, _ amount: Double) -> View {
+    VStack(alignment: .leading, spacing: "2xs") {
+      HStack(alignment: .center, spacing: .xsPlus) {
+        Shape("square").fill(color).size(.sm).corner("2xs").accessibilityHidden(true)
+        Text(label).font("caption-1").foreground(.muted)
+      }
+      Text(money(amount)).font("body-2").weight(.semibold).monospacedDigit().foreground(.foreground)
+    }
+  }
+
+  func output(_ result: MortgageResult, split: Bool) -> View {
+    let principalWord = word(labels.principal, "listingActions.mortgage.principal", "Principal")
+    let interestWord = word(labels.interest, "listingActions.mortgage.interest", "Interest")
+    let rows: [(String, String)] = [
+      (word(labels.loanAmount, "listingActions.mortgage.loanAmount", "Loan amount"), money(result.loanAmount)),
+      (word(labels.totalInterest, "listingActions.mortgage.totalInterest", "Total interest"), money(result.totalInterest)),
+      (word(labels.totalCost, "listingActions.mortgage.totalCost", "Total cost"), money(result.totalCost)),
+    ]
+    let block = VStack(alignment: .leading, spacing: .lg) {
+      VStack(alignment: .leading, spacing: "2xs") {
+        Text(word(labels.monthlyPayment, "listingActions.mortgage.monthlyPayment", "Monthly payment"))
+          .font("body-2")
+          .weight(.medium)
+          .foreground(.muted)
+        Text(money(result.monthlyPayment))
+          .font("title-1")
+          .weight(.semibold)
+          .monospacedDigit()
+          .foreground(.foreground)
+          .liveRegion(.polite)
+      }
+      HStack(alignment: .center, spacing: .xl) {
+        MeterRing(result.loanAmount, max(1.0, result.loanAmount + result.totalInterest))
+          .size(MORTGAGE_RING_SIZE)
+          .tint(.chart6)
+          .trackTint(.chart2)
+          .label("\(principalWord) \(money(result.loanAmount)), \(interestWord) \(money(result.totalInterest))")
+          .shrink(.never)
+        VStack(alignment: .leading, spacing: .md) {
+          legend(.chart6, principalWord, result.loanAmount)
+          legend(.chart2, interestWord, result.totalInterest)
+        }
+        .grow()
+        .shrink(.normal)
+      }
+      VStack(alignment: .leading, spacing: .none) {
+        for (index, row) in rows.enumerated() {
+          HStack(alignment: .baseline, spacing: .md) {
+            Text(row.0).font("body-2").foreground(.muted).grow().shrink(.normal)
+            Text(row.1)
+              .font("body-2")
+              .weight(index == rows.count - 1 ? .semibold : .medium)
+              .monospacedDigit()
+              .foreground(.foreground)
+          }
+          .padding(.vertical, .smPlus)
+          .border(index == 0 ? .transparent : .border, .thin, .top)
+          .frame(width: .full)
+          .id(index)
+        }
+      }
+      .frame(width: .full)
+      if showsDisclaimer {
+        Text(
+          disclaimer ??
+            String(
+              localized: "listingActions.mortgage.disclaimer",
+              defaultValue: "An estimate, not an offer. It leaves out fees, taxes and insurance, and assumes a fixed rate for the whole term.",
+            ),
+        )
+        .font("caption-1")
+        .foreground(.muted)
+      }
+    }
+    .frame(width: .full)
+    if split { return block }
+    return block.padding(.top, .xl).border(.border, .thin, .top)
+  }
+}

@@ -1,0 +1,56 @@
+import ListingDetails
+
+test("the header's subtitle joins the facts that say something with a middle dot") {
+  #expect(listingSubtitle(["Apartment", "", "2 beds", "68 m²"]) == "Apartment · 2 beds · 68 m²")
+  #expect(listingSubtitle(["", ""]) == "")
+}
+
+test("a photo is named by what it shows and its place, or by its place alone") {
+  #expect(listingPhotoLabel(ListingPhoto(source: "a.jpg", alt: "Terrace"), position: 2, total: 5) == "Terrace, photo 2 of 5")
+  #expect(listingPhotoLabel(ListingPhoto(source: "a.jpg"), position: 2, total: 5) == "Photo 2 of 5")
+  #expect(listingPhotoLabel(ListingPhoto(source: "a.jpg", alt: ""), position: 1, total: 1) == "Photo 1 of 1")
+  #expect(listingPhotoCounter(1, total: 24) == "1 / 24")
+}
+
+test("the grid's right half follows the photos there are") {
+  #expect(listingPhotoGridColumns(1) == [])
+  #expect(listingPhotoGridColumns(2) == [[1]])
+  #expect(listingPhotoGridColumns(3) == [[1], [2]])
+  #expect(listingPhotoGridColumns(4) == [[1], [2, 3]])
+  #expect(listingPhotoGridColumns(5) == [[1, 2], [3, 4]])
+  #expect(listingPhotoGridColumns(24) == [[1, 2], [3, 4]])
+}
+
+test("an amenity list draws its first `limit` and offers the full count, never fewer than it has") {
+  #expect(amenityShownCount(12, limit: 10) == 10)
+  #expect(amenityShownCount(4, limit: 10) == 4)
+  #expect(amenityShownCount(4, limit: none) == 4)
+  #expect(amenityFullCount(10, total: 42) == 42)
+  #expect(amenityFullCount(10, total: 3) == 10)
+  #expect(amenityShowAllLabel(42) == "Show all 42 amenities")
+  #expect(amenityShowAllLabel(1) == "Show 1 amenity")
+}
+
+test("an unavailable amenity is said as such") {
+  #expect(amenityAccessibilityLabel(Amenity(label: "Wifi")) == "Wifi")
+  #expect(amenityAccessibilityLabel(Amenity(label: "Dryer", available: false)) == "Unavailable: Dryer")
+  #expect(amenityAccessibilityLabel(Amenity(label: "Dryer", available: false), unavailableLabel: "No") == "No: Dryer")
+}
+
+test("a host card is named by its name, label, badge and stats") {
+  let name = hostCardAccessibilityLabel(
+    name: "Marta",
+    label: "Landlord",
+    verified: true,
+    verifiedLabel: "Verified",
+    stats: [HostStat(value: "12", label: "Listings"), HostStat(value: "4.9", label: "Rating", star: true)],
+  )
+  #expect(name == "Marta, Landlord, Verified, 12 Listings, 4.9 Rating")
+  #expect(hostCardAccessibilityLabel(name: "Marta", label: none, verified: false, verifiedLabel: "Verified", stats: []) == "Marta")
+}
+
+test("the header's rating is the average to two decimals at most, named out of 5") {
+  #expect(listingRatingText(4.923, locale: "en-US") == "4.92")
+  #expect(listingRatingText(5.0, locale: "en-US") == "5")
+  #expect(listingRatingLabel(4.8) == "Rated 4.8 out of 5")
+}

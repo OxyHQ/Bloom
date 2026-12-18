@@ -1,0 +1,64 @@
+import ListingActions
+
+func round2(_ value: Double) -> Double { (value * 100.0).rounded() / 100.0 }
+
+test("the mortgage matches the annuity formula on reference loans") {
+  // 200,000 over 30 years at 6%: the textbook 1,199.10 a month.
+  let a = computeMortgage(price: 250000, downPayment: 50000, years: 30, annualRate: 6)
+  #expect(a.loanAmount == 200000)
+  #expect(a.payments == 360)
+  #expect(round2(a.monthlyPayment) == 1199.1)
+  #expect(a.totalInterest.rounded() == 231676)
+  // 308,000 over 25 years at 3.4%: 1,525 a month.
+  let b = computeMortgage(price: 385000, downPayment: 77000, years: 25, annualRate: 3.4)
+  #expect(b.monthlyPayment.rounded() == 1525)
+  #expect(b.totalInterest.rounded() == 149635)
+  // 100,000 over 15 years at 4.5%: 764.99.
+  #expect(round2(computeMortgage(price: 100000, downPayment: 0, years: 15, annualRate: 4.5).monthlyPayment) == 764.99)
+}
+
+test("the mortgage divides evenly at 0% and pays nothing without a loan or a term") {
+  let zero = computeMortgage(price: 120000, downPayment: 0, years: 10, annualRate: 0)
+  #expect(zero.monthlyPayment == 1000)
+  #expect(zero.totalInterest == 0)
+  #expect(zero.totalCost == 120000)
+  let paidUp = computeMortgage(price: 90000, downPayment: 150000, years: 20, annualRate: 4)
+  #expect(paidUp.loanAmount == 0)
+  #expect(paidUp.monthlyPayment == 0)
+  #expect(paidUp.totalCost == 90000)
+  let noTerm = computeMortgage(price: 90000, downPayment: 0, years: 0, annualRate: 4)
+  #expect(noTerm.monthlyPayment == 0)
+  #expect(noTerm.totalInterest == 0)
+}
+
+test("the calculator's fields parse what is typed and write their numbers") {
+  #expect(mortgagePlainAmount(1234567.6, locale: "en-US") == "1,234,568")
+  #expect(mortgageParseAmount("€ 250.000") == 250000)
+  #expect(mortgageParseAmount("abc") == 0)
+  #expect(mortgageParseRate("3,5") == 3.5)
+  #expect(mortgageParseRate("3.5 %") == 3.5)
+  #expect(mortgageParseRate("3.5.1") == 3.5)
+  #expect(mortgageParseRate("") == 0)
+  #expect(mortgagePercentText(20.04) == "20")
+  #expect(mortgagePercentText(12.35) == "12.4")
+  #expect(mortgageRateText(3.456) == "3.46")
+}
+
+test("the down payment and its percent stay in step, held to the price") {
+  #expect(mortgageDownPercent(price: 400000, downPayment: 80000) == 20)
+  #expect(mortgageDownPercent(price: 400000, downPayment: 500000) == 100)
+  #expect(mortgageDownPercent(price: 0, downPayment: 10) == 0)
+  #expect(mortgageDownForPercent(price: 400000, percent: 25) == 100000)
+  #expect(mortgageDownForPercent(price: 400000, percent: 140) == 400000)
+  #expect(mortgageDownForPercent(price: 400000, percent: -3) == 0)
+  #expect(mortgageTermYears(25) == "25 years")
+  #expect(mortgageTermYears(1) == "1 year")
+}
+
+test("each status has its word and its line") {
+  #expect(rentalStatusWord(.rented) == "Rented")
+  #expect(saleStatusWord(.available) == "For sale")
+  #expect(saleStatusWord(.sold) == "Sold")
+  #expect(rentalStatusMessage(.available) == "")
+  #expect(saleStatusMessage(.sold) == "This home has been sold.")
+}

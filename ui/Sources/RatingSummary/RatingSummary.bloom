@@ -1,0 +1,111 @@
+// RatingSummary: ratings at a glance: the average beside the 5 to 1 distribution.
+//
+//     RatingSummary(average: 4.4, count: 128, distribution: [5: 80, 4: 30, 3: 10, 2: 5, 1: 3])
+//
+//   average      display 2 bold, the reading ink, one decimal in the locale's digits, over "out of 5" (body 2 semibold, muted)
+//   rows         5 to 1 stars (8 glyphs 1 apart in the muted ink, at the trailing end of a 44 column) 8 from a 4 tall Meter of that star's
+//                share, rows 3 apart
+//   count        "128 reviews" (body 2, muted) at the trailing end, 4 under the bars
+//   layout       the average and the bars 24 apart, aligned at their foot
+//
+// Every bar is its star's share of `count`, so the bars always agree with the count under them. With no average (nobody rated it)
+// only "No ratings yet" is drawn: an empty distribution beside a "0.0" would say it was rated badly. The average and its scale are one
+// element, "Rated 4.5 out of 5, 128 reviews"; each bar a progressbar named "4 stars" whose value is its share ("12%").
+
+/// Each star's share of the ratings, 5 first: absent stars are 0, and nothing is a share of no ratings.
+public func ratingSummaryShares(_ distribution: [Int: Int], count: Int) -> [Double] {
+  let total = max(0, count)
+  return [5, 4, 3, 2, 1].map { star in
+    total > 0 ? Double(max(0, distribution[star] ?? 0)) / Double(total) : 0.0
+  }
+}
+
+/// "128 reviews" ("1 review").
+public func ratingSummaryReviews(_ count: Int, locale: String = "") -> String {
+  let written = Double(count).formatted(fractionDigits: 0...0, locale: locale)
+  if count == 1 {
+    return String(localized: "rating.review", args: ["count": written], defaultValue: "{count} review")
+  }
+  return String(localized: "rating.reviews", args: ["count": written], defaultValue: "{count} reviews")
+}
+
+/// "4 stars" ("1 star").
+public func ratingSummaryStarWord(_ stars: Int) -> String {
+  if stars == 1 {
+    return String(localized: "rating.star", args: ["count": "\(stars)"], defaultValue: "{count} star")
+  }
+  return String(localized: "rating.stars", args: ["count": "\(stars)"], defaultValue: "{count} stars")
+}
+
+/// The star column's width: five 8 glyphs 1 apart.
+let RATING_SUMMARY_GLYPHS = 44
+
+/// Ratings at a glance.
+public struct RatingSummary: View {
+  /// The average on a 5 scale, none when nobody has rated it (never 0).
+  public let average: Double?
+  /// How many ratings the average and the distribution are made of.
+  public let count: Int
+  /// How many ratings gave each whole star, keyed 1 to 5; absent keys are 0.
+  public let distribution: [Int: Int]
+  /// The count's words under the bars ("128 reviews" by default).
+  public var countLabel: String? = none
+  /// The scale under the average ("out of 5" by default).
+  public var outOfLabel: String? = none
+  /// Drawn with no ratings ("No ratings yet" by default).
+  public var noRatingsLabel: String? = none
+  /// The summary's name ("Rated 4.5 out of 5, 128 reviews" by default).
+  public var accessibilityLabel: String? = none
+
+  public var body: some View {
+    if let value = average {
+      summary(value)
+    } else {
+      Text(noRatingsLabel ?? String(localized: "rating.noRatings", defaultValue: "No ratings yet")).font(.body).foreground(.muted)
+    }
+  }
+
+  func summary(_ value: Double) -> View {
+    let written = value.formatted(fractionDigits: 1...1)
+    let reviews = countLabel ?? ratingSummaryReviews(count)
+    let shares = ratingSummaryShares(distribution, count: count)
+    return HStack(alignment: .bottom, spacing: "2xl") {
+      VStack(alignment: .center, spacing: .none) {
+        Text(written).font("display-2").weight(.bold).foreground(.foreground)
+        Text(outOfLabel ?? String(localized: "rating.outOfFive", defaultValue: "out of 5")).font("body-2").weight(.semibold).foreground(.muted)
+      }
+      .role(.image)
+      .label(
+        accessibilityLabel ??
+          String(localized: "rating.ratedWithReviews", args: ["value": written, "reviews": reviews], defaultValue: "Rated {value} out of 5, {reviews}"),
+      )
+      VStack(alignment: .leading, spacing: "2xs") {
+        for (index, stars) in [5, 4, 3, 2, 1].enumerated() {
+          HStack(alignment: .center, spacing: .sm) {
+            HStack(alignment: .center, spacing: .none) {
+              for glyph in 0..<stars {
+                Icon(.starFill).size(.xs).foreground(.muted).id(glyph)
+              }
+            }
+            .justify(.end)
+            .frame(width: RATING_SUMMARY_GLYPHS)
+            .accessibilityHidden(true)
+            Meter(shares[index], 1.0)
+              .thickness(.xs)
+              .valueText(shares[index].formatted(fractionDigits: 0...0, percent: true))
+              .label(ratingSummaryStarWord(stars))
+              .grow()
+              .shrink(.normal)
+          }
+          .frame(width: .full)
+          .id(stars)
+        }
+        Text(reviews).font("body-2").foreground(.muted).textAlign(.end).padding(.top, .xs).frame(width: .full)
+      }
+      .padding(.bottom, "2xs")
+      .grow()
+      .shrink(.normal)
+    }
+    .frame(width: .full)
+  }
+}

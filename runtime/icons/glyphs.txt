@@ -62,12 +62,15 @@ bug                  material:bug_report
 building             material:apartment
 building2            material:domain
 cake2                material:cake
+calculator           remix:calculator
 calendar             material:calendar_today
 calendar2            material:calendar_month
 calendarEvent        material:event
 calendarSchedule     material:calendar_clock
 camera               oxy-meta:cameraprism
 cameraSwitch         material:cameraswitch
+capsule              remix:capsule
+car                  remix:car
 caretLeft            oxy-meta:meta_caretleft
 carousel             oxy-meta:carouselpano
 cast                 oxy-meta:casting,material:cast
@@ -111,6 +114,7 @@ dashboard            material:dashboard
 database2            material:database
 dearAlgorithm        oxy-meta:dearalgo
 deleteBin            material:delete
+deleteBin6           remix:delete_bin_6
 devices              material:devices
 direct               oxy-meta:directpano
 directClip           oxy-meta:direct_clip
@@ -243,6 +247,8 @@ lockUnlock           material:lock_open_right
 loginBox             material:login
 logoutBoxR           material:logout
 logoutCircle         material:exit_to_app
+loopRight            remix:loop_right
+mac                  remix:mac
 magic                material:auto_fix_high
 magnifyingGlass      oxy-meta:search
 mail                 material:mail
@@ -300,6 +306,7 @@ quillPen             remix:quill_pen
 radio                material:radio
 radioChecked         oxy-meta:circleradiopano
 receipt              material:receipt
+rectangle            remix:rectangle
 recycle              material:recycling
 reddit               remix:reddit brand=#FF4500
 refresh              material:refresh
@@ -310,6 +317,7 @@ replyLine            material:reply
 report               oxy-meta:reportprism
 repost               oxy-meta:resharepano
 repostCheck          oxy-meta:resharecheckpano
+restaurant           remix:restaurant
 robot2               material:smart_toy
 rocket2              material:rocket_launch
 route                material:route
@@ -317,6 +325,7 @@ save                 material:save
 school               material:school
 sealCheck            oxy-meta:verified
 search               remix:search
+seedling             remix:seedling
 sendArrow            oxy-meta:fb_send
 sendPlane            oxy-meta:directprism
 server               material:dns
@@ -335,6 +344,7 @@ shieldCheck          material:verified_user
 shieldLock           material:shield_lock
 shieldUser           material:shield_person
 shoppingBag3         material:shopping_bag
+shoppingBasket       remix:shopping_basket
 shoppingCart         material:shopping_cart
 showers              material:rainy
 shuffle              material:shuffle
@@ -355,6 +365,7 @@ speedUp              material:speed
 spotify              remix:spotify brand=#1ED760
 stack                material:stacks
 star                 oxy-meta:starpano,material:star
+stethoscope          remix:stethoscope
 stickyNote           material:sticky_note_2
 stock                material:candlestick_chart
 stop                 material:stop

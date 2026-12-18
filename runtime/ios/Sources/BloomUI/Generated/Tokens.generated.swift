@@ -2190,25 +2190,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .primary }
   }
 
-  /// `listingHeaderSize`: 2 token(s).
-  public enum ListingHeaderSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case large = "large"
-    case medium = "medium"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .large }
-  }
-
-  /// `listingPhotoLayout`: 3 token(s).
-  public enum ListingPhotoLayout: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case auto = "auto"
-    case grid = "grid"
-    case carousel = "carousel"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .auto }
-  }
-
   /// `listMarker`: 2 token(s).
   public enum ListMarker: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case disc = "disc"
@@ -2424,16 +2405,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .segmented }
-  }
-
-  /// `mortgageLayout`: 3 token(s).
-  public enum MortgageLayout: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case auto = "auto"
-    case stacked = "stacked"
-    case split = "split"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .auto }
   }
 
   /// `motion`: 20 token(s).

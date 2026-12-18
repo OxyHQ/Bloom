@@ -1,0 +1,222 @@
+// ListingPhotoGrid: the photos at the top of a listing page.
+//
+//     ListingPhotoGrid(
+//       photos: listing.photos.map { ListingPhoto(source: $0.url, alt: $0.caption) },
+//       onPressPhoto: { index in gallery.open(index) },
+//       onShowAll: { gallery.open(0) },
+//     )
+//
+//   grid       one large photo on the left half, the rest on the right, 8 apart, the frame `aspectRatio` (2) wide to its height;
+//              the frame's outer corners round to 16 and clip, so the inner corners stay square. Fewer photos: one fills the frame;
+//              two split it; three are the large one and two stacked; four the large one and one over two; five or more a 2 by 2.
+//              "Show all photos" (a small outline Button with the grid glyph) sits at the frame's bottom trailing corner, 24 in.
+//   carousel   full-bleed and paged (Bloom's Carousel without arrows or dots), each slide `carouselAspectRatio` (4:3); a "1 / 24"
+//              pill (caption 1 semibold, tabular, on the card fill, a full corner, 10 across and 4 down) at the bottom trailing
+//              corner, 12 in, when there is more than one photo
+//   layout     `.auto` draws the carousel below the `gridFrom` window (`md` by default; the kit's 744 wide grid) and the grid from it,
+//              both decided by the window from the first frame; `.grid` and `.carousel` draw one at every window
+//
+// Each photo is a button named "Terrace, photo 2 of 5" when `onPressPhoto` is set, a named image otherwise. A photo is drawn on the
+// muted fill until it loads. The photos never tint under the pointer: a media tile keeps its picture as it is.
+
+/// One photo of a listing.
+public struct ListingPhoto: Equatable {
+  /// The photo's address.
+  public let source: String
+  /// What it shows ("Terrace"): it names the photo.
+  public var alt: String? = none
+}
+
+/// Which look a `ListingPhotoGrid` draws.
+public enum ListingPhotoGridLayout: Equatable {
+  case auto
+  case grid
+  case carousel
+}
+
+/// The photos at the top of a listing page: a grid on a wide window, a paged carousel on a narrow one.
+public struct ListingPhotoGrid: View {
+  public let photos: [ListingPhoto]
+  /// A photo pressed, by its index in `photos`.
+  public var onPressPhoto: ((Int) -> Void)? = none
+  /// Draws "Show all photos" on the grid when set.
+  public var onShowAll: (() -> Void)? = none
+  /// "Show all photos" by default.
+  public var showAllLabel: String? = none
+  public var layout: ListingPhotoGridLayout = .auto
+  /// `.auto`'s window from which the grid is drawn: `sm`, `md` (the default), `lg` or `xl`.
+  public var gridFrom: String = "md"
+  /// The grid's width to its height (2).
+  public var aspectRatio: Double = 2.0
+  /// A carousel slide's width to its height (4:3).
+  public var carouselAspectRatio: Double = 4.0 / 3.0
+  /// Names the photos ("Listing photos" by default).
+  public var accessibilityLabel: String? = none
+  /// A photo's name; "Terrace, photo 2 of 5" by default.
+  public var photoLabel: ((ListingPhoto, Int, Int) -> String)? = none
+  /// The carousel's counter; "1 / 24" by default.
+  public var formatCounter: ((Int, Int) -> String)? = none
+
+  @State private var active = 0
+
+  public var body: some View {
+    if photos.isEmpty {
+      EmptyView()
+    } else if layout == .grid {
+      grid()
+    } else if layout == .carousel {
+      carousel()
+    } else {
+      VStack(alignment: .leading, spacing: .none) {
+        shownFrom(gridFrom, grid())
+        hiddenFrom(gridFrom, carousel())
+      }
+      .frame(width: .full)
+    }
+  }
+
+  func name() -> String {
+    accessibilityLabel ?? String(localized: "listingDetails.listingPhotos", defaultValue: "Listing photos")
+  }
+
+  func label(_ index: Int) -> String {
+    let photo = photos[index]
+    if let custom = photoLabel { return custom(photo, index + 1, photos.count) }
+    return listingPhotoLabel(photo, position: index + 1, total: photos.count)
+  }
+
+  /// One photo, filling the room it is given.
+  func tile(_ index: Int) -> View {
+    let picture = Image(photos[index].source)
+      .contentFit(.cover)
+      .frame(width: .full, height: .full)
+      .background(.mutedFill)
+      .accessibilityHidden(true)
+    if let press = onPressPhoto {
+      return VStack(alignment: .leading, spacing: .none) { picture }
+        .frame(width: .full, height: .full)
+        .clipped()
+        .label(label(index))
+        .onPress { press(index) }
+    }
+    return VStack(alignment: .leading, spacing: .none) { picture }
+      .frame(width: .full, height: .full)
+      .clipped()
+      .role(.image)
+      .label(label(index))
+  }
+
+  /// A cell of the grid: a share of its row or column.
+  func cell(_ index: Int) -> View {
+    tile(index).basis(.none).grow().id(index)
+  }
+
+  func grid() -> View {
+    let columns = listingPhotoGridColumns(photos.count)
+    let frame = HStack(alignment: .top, spacing: .sm) {
+      cell(0)
+      if !columns.isEmpty {
+        VStack(alignment: .leading, spacing: .sm) {
+          for (r, row) in columns.enumerated() {
+            HStack(alignment: .top, spacing: .sm) {
+              for index in row { cell(index) }
+            }
+            .basis(.none)
+            .grow()
+            .frame(width: .full)
+            .id(r)
+          }
+        }
+        .basis(.none)
+        .grow()
+        .frame(height: .full)
+      }
+    }
+    .aspectRatio(aspectRatio)
+    .frame(width: .full)
+    .corner(.lg)
+    .clipped()
+    .role(.region)
+    .label(name())
+    if let showAll = onShowAll {
+      return frame.overlay(
+        HStack(alignment: .center, spacing: .none) {
+          Button(Icon(.layoutGrid), Text(showAllLabel ?? String(localized: "listingDetails.showAllPhotos", defaultValue: "Show all photos")))
+            .style(.outline)
+            .tint(.neutral)
+            .size(.sm)
+            .onPress { showAll() }
+        }
+        .padding(.all, "2xl")
+        .allowsHitTesting(.children),
+        "bottom-trailing",
+      )
+    }
+    return frame
+  }
+
+  func carousel() -> View {
+    let slides = ZStack {
+      Pager($active, photos.count) {
+        index in
+        tile(index)
+      }
+      .frame(width: .full, height: .full)
+    }
+    .frame(width: .full)
+    .aspectRatio(carouselAspectRatio)
+    .background(.mutedFill)
+    .clipped()
+    .role(.region)
+    .label(name())
+    if photos.count < 2 { return slides }
+    let counter = formatCounter.map { $0(active + 1, photos.count) } ?? listingPhotoCounter(active + 1, total: photos.count)
+    return slides.overlay(
+      HStack(alignment: .center, spacing: .none) {
+        Text(counter)
+          .font("caption-1")
+          .weight(.semibold)
+          .monospacedDigit()
+          .foreground(.foreground)
+          .padding(.horizontal, .smPlus)
+          .padding(.vertical, .xs)
+          .background(.card)
+          .corner(.full)
+          .accessibilityHidden(true)
+      }
+      .padding(.all, .md)
+      .allowsHitTesting(false),
+      "bottom-trailing",
+    )
+  }
+
+  /// `view` from the window `at` up.
+  func shownFrom(_ at: String, _ view: View) -> View {
+    let box = VStack(alignment: .leading, spacing: .none) { view }.frame(width: .full).hidden()
+    switch at {
+    case "sm":
+      return box.when(.sm) { v in v.hidden(false) }
+    case "lg":
+      return box.when(.lg) { v in v.hidden(false) }
+    case "xl":
+      return box.when(.xl) { v in v.hidden(false) }
+    default:
+      return box.when(.md) { v in v.hidden(false) }
+    }
+  }
+
+  /// `view` below the window `at`.
+  func hiddenFrom(_ at: String, _ view: View) -> View {
+    let box = VStack(alignment: .leading, spacing: .none) { view }.frame(width: .full)
+    switch at {
+    case "sm":
+      return box.when(.sm) { v in v.hidden() }
+    case "lg":
+      return box.when(.lg) { v in v.hidden() }
+    case "xl":
+      return box.when(.xl) { v in v.hidden() }
+    default:
+      return box.when(.md) { v in v.hidden() }
+    }
+  }
+}

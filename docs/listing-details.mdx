@@ -1,0 +1,121 @@
+---
+title: A listing's page
+description: BloomUI's ListingDetails (the header, the photos, the host, the amenities), ListingActions (the rental and sale cards, the mortgage calculator), PropertyInsights (the price estimate, the price per area) and RatingSummary, in Bloom's language, on the web and Android from one source.
+order: 102
+---
+
+# A listing's page
+
+Four BloomUI modules, the kit's listing page ported from its code into ordinary Bloom, composed of Bloom's own nodes (`Card`, `Text`,
+`Button`, `Image`, `Pager`, `Avatar`, `Meter`, `MeterRing`, `Chip`, `Badge`, `Slider`, `Segmented`, `TextField`) in flow:
+
+| Module | Import | What it draws |
+| --- | --- | --- |
+| `ListingDetails` | `import ListingDetails` | `ListingHeader` and `ListingHeaderAction`, `ListingPhotoGrid`, `HostCard`, `AmenityList` |
+| `ListingActions` | `import ListingActions` | `RentalActionCard`, `SaleActionCard`, `MortgageCalculator`, `ListingActionBar`, and the card's parts (`ActionCardShell`, `ActionCardHeader`, `ActionFactList`, `ActionStatusMessage`, `ActionCardNote`) |
+| `PropertyInsights` | `import PropertyInsights` | `PriceEstimate`, `PricePerAreaComparison` |
+| `RatingSummary` | `import RatingSummary` | `RatingSummary` |
+
+What they compute is plain functions with their tests (`ui/Tests/ListingDetailsTests`, `ListingActionsTests`, `PropertyInsightsTests`,
+`RatingSummaryTests`): the photo grid's split, a photo's name, the mortgage (`computeMortgage`), the price verdict and the estimate
+bar's geometry, each star's share. The language's nodes of the same names, which no runtime drew, are gone: these are the names. Every
+word has an English default under a `listingDetails.*`, `listingActions.*`, `propertyInsights.*` or `rating.*` key, and each component
+takes the app's own words in its labels.
+
+## ListingDetails
+
+```swift
+import ListingDetails
+
+ListingPhotoGrid(
+  photos: listing.photos.map { ListingPhoto(source: $0.url, alt: $0.caption) },
+  onPressPhoto: { index in gallery.open(index) },
+  onShowAll: { gallery.open(0) },
+)
+ListingHeader(
+  title: "Loft in Gràcia",
+  subtitle: ["Apartment", "2 beds", "1 bath", "68 m²"],
+  rating: 4.8,
+  reviewsLabel: "12 reviews",
+  location: "Gràcia, Barcelona",
+  actions: {
+    ListingHeaderAction(icon: .share, label: "Share", onPress: { share() })
+    ListingHeaderAction(icon: saved ? .heartFill : .heart, label: "Save", pressed: saved, onPress: { toggle() })
+  },
+)
+HostCard(name: "Marta", avatar: url, verified: true, label: "Landlord", stats: [HostStat(value: "12", label: "Listings")])
+AmenityList(items: [Amenity(label: "Wifi", icon: .wifi), Amenity(label: "Dryer", available: false)], limit: 10, onShowAll: { more() })
+```
+
+- `ListingHeader`: the title (title 1 semibold, a heading), the facts joined with " · ", the meta row (a badge, the rating with its star, the reviews
+  and location links, plain text without a handler) and the actions, beside the title from the `sm` window and under the meta row below
+  it.
+- `ListingPhotoGrid`: from the `gridFrom` window (`md` by default) a grid of one large photo and the rest on the right (two split, three
+  stack, four put one over two, five a 2 by 2), its outer corners round at 16, "Show all photos" at its bottom trailing corner; below it a
+  `Pager` of the photos with a "1 / 24" pill. `layout: .grid` or `.carousel` draws one at every window. Photos never tint under the
+  pointer.
+- `HostCard`: a card (20 corner, up to 420 wide) of a 104 avatar with its verified check, the name and the label, the stats column
+  (hairlines between) at its trailing side; the detail rows, the response lines and "Message host" under it.
+- `AmenityList`: glyph and label rows, two columns from the `sm` window; an unavailable amenity struck through and said "Unavailable:
+  Dryer"; "Show all 42 amenities" when more exist than are drawn.
+
+## ListingActions
+
+```swift
+import ListingActions
+
+RentalActionCard(
+  price: "€1,150",
+  billsNote: "Bills not included",
+  facts: [KeyFact(label: "Deposit", value: "€2,300")],
+  status: .available,
+  onRequestViewing: { requestViewing() },
+  onApply: { apply() },
+  footer: { Button("Report this listing") { report() }.style(.plain) },
+)
+SaleActionCard(price: "€385,000", pricePerArea: "€4,120 / m²", mortgageEstimate: "Est. €1,540 / month", onContact: { contact() })
+MortgageCalculator(defaultPrice: 385000, defaultDownPayment: 77000, formatCurrency: { $0.formatted(fractionDigits: 0...0, currency: "EUR") })
+```
+
+- The cards share one shell: up to 372 wide (`maxWidth: none` fills the column), a 16 corner and the hairline rim, no shadow, 24 in.
+  The header is the price and its unit with a subtle status `Badge` while `reserved` or `rented` / `sold`; then the facts, the status
+  line (replacing the note) while not available, the two full-width large buttons (disabled while not available), the note and the
+  footer.
+- `ListingActionBar`: the bar under a listing on a phone (put it in the screen's bottom toolbar): the price and its unit, a subtitle
+  (a link with `onPressSubtitle`), an icon-only outline Button and the solid primary Button, on the page's fill under a hairline.
+- `MortgageCalculator`: the price, the down payment and its percent in step (a 0–100% `Slider` under them), the term as a `Segmented`
+  choice of years, the rate; the monthly payment, a `MeterRing` of the principal against the interest with their legend, the loan,
+  interest and cost rows and the disclaimer. Side by side from the `splitFrom` window (`sm`). A field keeps what is typed and is written
+  again in its own format when it loses the caret. `computeMortgage(price:downPayment:years:annualRate:)` is the arithmetic, for a card
+  that shows the same estimate (the sale card's line).
+
+## PropertyInsights
+
+```swift
+import PropertyInsights
+
+PriceEstimate(low: 360000, high: 395000, estimate: 378000, asking: 385000, confidence: .medium, format: { money($0) })
+PricePerAreaComparison(rows: [
+  AreaPriceRow(label: "This home", value: 4050, display: "€4,050/m²", highlight: true),
+  AreaPriceRow(label: "Gràcia", value: 4400, display: "€4,400/m²"),
+])
+```
+
+- `PriceEstimate`: the range, the bar (the band in the primary (its widened ends in its soft tint) on the muted track, one segmented `Meter`, the point estimate's tick, the asking
+  price's mark and label, the band's ends under it), the verdict chip, the three-segment confidence meter and its note, the "Why this
+  estimate" reasons and the method line. The confidence changes what is drawn: the band widens by none, a quarter or a half of the range
+  each side; at low confidence the band is all soft, the tick goes and the verdict gives way to "Not enough data for a verdict".
+  `highAboveRatio: .infinity` never escalates an asking price above the range to the danger tone.
+- `PricePerAreaComparison`: a bar chart of the subjects, each bar its share of the largest from zero with no track, the highlighted row
+  in the theme's sixth chart colour.
+
+## RatingSummary
+
+```swift
+import RatingSummary
+
+RatingSummary(average: 4.4, count: 128, distribution: [5: 80, 4: 30, 3: 10, 2: 5, 1: 3])
+```
+
+The average (display 2 bold) over "out of 5", beside the 5 to 1 bars (each its star's share of `count`) and the count. With no average,
+only "No ratings yet".

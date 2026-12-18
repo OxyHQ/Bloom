@@ -1,0 +1,131 @@
+// RentalActionCard: the long-term rental card beside a listing: the monthly price, the terms and the two steps of renting.
+//
+//     RentalActionCard(
+//       price: "€1,150",
+//       billsNote: "Bills not included",
+//       facts: [KeyFact(label: "Deposit", value: "€2,300"), KeyFact(label: "Available from", value: "1 Sep")],
+//       onRequestViewing: { requestViewing() },
+//       onApply: { apply() },
+//     )
+//
+//   card       the action card's shell
+//   header     the price and "/ month"; `billsNote` under it; a subtle status Badge at the trailing end while reserved or rented
+//   facts      20 below; the label and value rows
+//   status     16 below, while not available: the information line
+//   buttons    16 below; "Request a viewing" (large, solid, accent) and "Apply" (large, outline, neutral) under it, 8 apart, both the
+//              whole width and disabled while not available
+//   note       12 below; hidden while not available (the status line replaces it)
+//   footer     24 below, centred
+
+/// The long-term rental card beside a listing.
+public struct RentalActionCard: View {
+  /// Written by the app ("€1,150").
+  public let price: String
+  public var originalPrice: String? = none
+  /// "month" by default, drawn "/ month"; "" draws none.
+  public var priceUnit: String? = none
+  public var priceUnitPrefix: String = "/"
+  public var priceAccessibilityLabel: String? = none
+  /// Under the price: "Bills included".
+  public var billsNote: String? = none
+  /// Deposit, available from, minimum stay…
+  public var facts: [KeyFact] = []
+  public var status: RentalStatus = .available
+  /// The badge's word ("Reserved", "Rented" by default).
+  public var statusLabel: String? = none
+  /// The line while not available (one per status by default).
+  public var statusMessage: String? = none
+  /// "Request a viewing" by default.
+  public var requestViewingLabel: String? = none
+  public var onRequestViewing: (() -> Void)? = none
+  /// "Apply" by default.
+  public var applyLabel: String? = none
+  /// None draws no Apply button.
+  public var onApply: (() -> Void)? = none
+  /// The primary button's spinner; its presses are ignored meanwhile.
+  public var loading: Bool = false
+  /// The centred line under the buttons.
+  public var note: String? = none
+  /// Under everything (a "Report this listing" link), made where the card draws it.
+  public var footer: (() -> View)? = none
+  /// The shell's widest (372); none fills the column.
+  public var maxWidth: Double? = ACTION_CARD_MAX_WIDTH
+
+  public var body: some View {
+    let available = status == .available
+    ActionCardShell(maxWidth: maxWidth) {
+      ActionCardHeader(
+        price: price,
+        originalPrice: originalPrice,
+        priceUnit: priceUnit ?? String(localized: "listingActions.month", defaultValue: "month"),
+        priceUnitPrefix: priceUnitPrefix,
+        priceAccessibilityLabel: priceAccessibilityLabel,
+        below: billsNote,
+        trailing: available ? none : { badge() },
+      )
+      if !facts.isEmpty {
+        ActionFactList(facts: facts).padding(.top, .xl)
+      }
+      if !available {
+        ActionStatusMessage(text: statusMessage ?? rentalStatusMessage(status)).padding(.top, .lg)
+      }
+      VStack(alignment: .leading, spacing: .sm) {
+        Button(requestViewingLabel ?? String(localized: "listingActions.requestViewing", defaultValue: "Request a viewing"))
+          .style(.solid)
+          .tint(.accent)
+          .size(.lg)
+          .fullWidth()
+          .loading(loading)
+          .disabled(!available)
+          .onPress { if !loading { onRequestViewing?() } }
+        if let apply = onApply {
+          Button(applyLabel ?? String(localized: "listingActions.apply", defaultValue: "Apply"))
+            .style(.outline)
+            .tint(.neutral)
+            .size(.lg)
+            .fullWidth()
+            .disabled(!available)
+            .onPress { apply() }
+        }
+      }
+      .padding(.top, .lg)
+      .frame(width: .full)
+      if available, let line = note, !line.isEmpty {
+        ActionCardNote(text: line).padding(.top, .md)
+      }
+      if let make = footer {
+        HStack(alignment: .center, spacing: .none) { make() }
+          .justify(.center)
+          .padding(.top, "2xl")
+          .frame(width: .full)
+      }
+    }
+  }
+
+  func badge() -> View {
+    Badge(statusLabel ?? rentalStatusWord(status)).style(.subtle).tint(listingOfferStatusTone(reserved: status == .reserved)).size(.lg)
+  }
+}
+
+/// A rental's status word: "Available", "Reserved", "Rented".
+public func rentalStatusWord(_ status: RentalStatus) -> String {
+  switch status {
+  case .available: return String(localized: "listingActions.rental.available", defaultValue: "Available")
+  case .reserved: return String(localized: "listingActions.rental.reserved", defaultValue: "Reserved")
+  case .rented: return String(localized: "listingActions.rental.rented", defaultValue: "Rented")
+  }
+}
+
+/// The line a rental shows while it is not available; none while it is.
+public func rentalStatusMessage(_ status: RentalStatus) -> String {
+  switch status {
+  case .available: return ""
+  case .reserved:
+    return String(
+      localized: "listingActions.rental.reservedMessage",
+      defaultValue: "Another applicant is finalising a contract. New viewings are paused.",
+    )
+  case .rented:
+    return String(localized: "listingActions.rental.rentedMessage", defaultValue: "This home has been rented and no longer takes requests.")
+  }
+}

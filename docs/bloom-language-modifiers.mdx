@@ -936,7 +936,6 @@ The intrinsic pixel size, once loaded.
   [reactionPicker](bloom-language-nodes.mdx#reactionpicker),
   [playButton](bloom-language-nodes.mdx#playbutton),
   [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar),
-  [listingHeader](bloom-language-nodes.mdx#listingheader),
   [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker),
   [followButton](bloom-language-nodes.mdx#followbutton),
   [trustBadge](bloom-language-nodes.mdx#trustbadge),
@@ -987,7 +986,6 @@ The intrinsic pixel size, once loaded.
   [chatDateHeader](bloom-language-nodes.mdx#chatdateheader),
   [chatInfoPanel](bloom-language-nodes.mdx#chatinfopanel),
   [videoMessage](bloom-language-nodes.mdx#videomessage),
-  [listingPhotoGrid](bloom-language-nodes.mdx#listingphotogrid),
   [mapClusterMarker](bloom-language-nodes.mdx#mapclustermarker),
   [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker),
   [followButton](bloom-language-nodes.mdx#followbutton),
@@ -1003,7 +1001,6 @@ The intrinsic pixel size, once loaded.
   [locationPuck](bloom-language-nodes.mdx#locationpuck),
   [placeCard](bloom-language-nodes.mdx#placecard),
   [tripCard](bloom-language-nodes.mdx#tripcard),
-  [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator),
   [offeringBadge](bloom-language-nodes.mdx#offeringbadge),
   [activityFeed](bloom-language-nodes.mdx#activityfeed),
   [orderStatusBar](bloom-language-nodes.mdx#orderstatusbar),
@@ -1917,7 +1914,6 @@ Disables the view and every control inside it (SwiftUI's `disabled`): a control 
   [placePicker](bloom-language-nodes.mdx#placepicker),
   [bookingCard](bloom-language-nodes.mdx#bookingcard),
   [bookingBar](bloom-language-nodes.mdx#bookingbar),
-  [listingActionBar](bloom-language-nodes.mdx#listingactionbar),
   [voiceControls](bloom-language-nodes.mdx#voicecontrols),
   [addressRow](bloom-language-nodes.mdx#addressrow),
   [paymentMethodRow](bloom-language-nodes.mdx#paymentmethodrow),
@@ -1944,9 +1940,6 @@ Busy: the label gives way to Bloom's spinner and presses are ignored.
   [placeCard](bloom-language-nodes.mdx#placecard),
   [bookingCard](bloom-language-nodes.mdx#bookingcard),
   [bookingBar](bloom-language-nodes.mdx#bookingbar),
-  [listingActionBar](bloom-language-nodes.mdx#listingactionbar),
-  [rentalActionCard](bloom-language-nodes.mdx#rentalactioncard),
-  [saleActionCard](bloom-language-nodes.mdx#saleactioncard),
   [addressList](bloom-language-nodes.mdx#addresslist),
   [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist)
 
@@ -4287,7 +4280,6 @@ Its content is one glyph: a circle or square the size's own, the glyph sized by 
 - Taken by: [button](bloom-language-nodes.mdx#button),
   [tabItem](bloom-language-nodes.mdx#tabitem),
   [socialButton](bloom-language-nodes.mdx#socialbutton),
-  [listingHeaderAction](bloom-language-nodes.mdx#listingheaderaction),
   [followButton](bloom-language-nodes.mdx#followbutton)
 
 ### `dragTranslation`
@@ -4860,7 +4852,6 @@ Open: a binding (controlled); open at first otherwise.
   [reviewCard](bloom-language-nodes.mdx#reviewcard),
   [placeHours](bloom-language-nodes.mdx#placehours),
   [mailMessage](bloom-language-nodes.mdx#mailmessage),
-  [priceEstimate](bloom-language-nodes.mdx#priceestimate),
   [priceSummary](bloom-language-nodes.mdx#pricesummary)
 
 ### `emptyLabel`
@@ -5982,7 +5973,6 @@ Wording of your own for its buttons and month chevrons (Bloom speaks them in `lo
   [calendar](bloom-language-nodes.mdx#calendar),
   [rangeCalendar](bloom-language-nodes.mdx#rangecalendar),
   [rating](bloom-language-nodes.mdx#rating),
-  [ratingSummary](bloom-language-nodes.mdx#ratingsummary),
   [carouselDots](bloom-language-nodes.mdx#carouseldots),
   [stepper](bloom-language-nodes.mdx#stepper),
   [stepperRow](bloom-language-nodes.mdx#stepperrow),
@@ -8274,34 +8264,6 @@ Starred: a binding; bound, its star is a button writing it.
 - Parameters: a value
 - Signature: `.guestsOpen(_ value: Binding<Any>)`
 - Taken by: [bookingCard](bloom-language-nodes.mdx#bookingcard)
-
-### `price`
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.price(_ value: Binding<Any>)`
-- Taken by: [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator)
-
-### `downPayment`
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.downPayment(_ value: Binding<Any>)`
-- Taken by: [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator)
-
-### `years`
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.years(_ value: Binding<Any>)`
-- Taken by: [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator)
-
-### `annualRate`
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.annualRate(_ value: Binding<Any>)`
-- Taken by: [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator)
 
 ### `month`
 

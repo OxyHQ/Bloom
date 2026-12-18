@@ -1,0 +1,159 @@
+// The chrome every "act on this listing" card shares (the rental and sale cards, the mortgage calculator): one recipe, so a rental
+// page and a sale page draw the same card beside the listing.
+//
+//   shell    the whole width up to 372 (none: its column's), a Bloom card with a 16 corner and its hairline rim, no shadow, 24 in
+//   header   the price (title 3 semibold) and its unit (body) with an earlier price struck through, anything `trailing` at the
+//            trailing end 12 from it, and the line `below` 4 under it (body 2, muted)
+//   facts    label and value rows in a box with a 12 corner and the input's rim, 10 down and 12 across, hairlines between; the label
+//            (body 2, muted, one line) and the value (body 2 medium, trailing)
+//   status   a line with the information glyph on the muted fill, a 12 corner, 10 down and 12 across
+//   note     body 2, muted, centred
+
+/// The action cards' widest.
+public let ACTION_CARD_MAX_WIDTH: Double = 372.0
+
+/// A label and its value on an action card ("Deposit", "€2,300").
+public struct KeyFact: Equatable {
+  public let label: String
+  public let value: String
+}
+
+/// A rental's availability: `reserved` and `rented` disable its actions and show their line.
+public enum RentalStatus: Equatable {
+  case available
+  case reserved
+  case rented
+}
+
+/// A sale's availability: `reserved` and `sold` disable its actions and show their line.
+public enum SaleStatus: Equatable {
+  case available
+  case reserved
+  case sold
+}
+
+/// The card's frame.
+public struct ActionCardShell: View {
+  /// None fills the column.
+  public var maxWidth: Double? = ACTION_CARD_MAX_WIDTH
+  public let content: () -> View
+
+  public var body: some View {
+    if let widest = maxWidth {
+      card().frame(width: .full, maxWidth: widest)
+    } else {
+      card().frame(width: .full)
+    }
+  }
+
+  func card() -> View {
+    Card {
+      VStack(alignment: .leading, spacing: .none) { content() }
+        .padding(.all, "2xl")
+        .frame(width: .full)
+    }
+    .radius(.lg)
+    .elevation(.none)
+    .outline(.hairline)
+  }
+}
+
+/// The price line at an action card's top.
+public struct ActionCardHeader: View {
+  /// Written by the app ("€1,150").
+  public let price: String
+  /// An earlier price, struck through before it.
+  public var originalPrice: String? = none
+  /// "month", drawn "/ month"; none draws no unit.
+  public var priceUnit: String? = none
+  public var priceUnitPrefix: String = "/"
+  /// The price said whole ("1,150 euros per month").
+  public var priceAccessibilityLabel: String? = none
+  /// The line under the price ("Bills included").
+  public var below: String? = none
+  /// At the trailing end: a status badge.
+  public var trailing: (() -> View)? = none
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .xs) {
+      HStack(alignment: .center, spacing: .md) {
+        HStack(alignment: .baseline, spacing: .xs) {
+          if let earlier = originalPrice, !earlier.isEmpty {
+            Text(earlier).font(.body).foreground(.muted).strikethrough().monospacedDigit()
+          }
+          Text(price).font("title-3").weight(.semibold).foreground(.foreground).monospacedDigit()
+          if let unit = priceUnit, !unit.isEmpty {
+            Text("\(priceUnitPrefix) \(unit)").font(.body).foreground(.foreground)
+          }
+        }
+        .wrap()
+        .role(.text)
+        .label(priceAccessibilityLabel ?? price)
+        .grow()
+        .shrink(.normal)
+        if let make = trailing { make() }
+      }
+      .frame(width: .full)
+      if let line = below, !line.isEmpty {
+        Text(line).font("body-2").foreground(.muted)
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// Label and value rows in a box.
+public struct ActionFactList: View {
+  public let facts: [KeyFact]
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      for (index, fact) in facts.enumerated() {
+        HStack(alignment: .baseline, spacing: .md) {
+          Text(fact.label).font("body-2").foreground(.muted).lines(1).grow().shrink(.normal)
+          Text(fact.value).font("body-2").weight(.medium).foreground(.foreground).textAlign(.end).shrink(.normal)
+        }
+        .padding(.vertical, .smPlus)
+        .padding(.horizontal, .md)
+        .border(index == 0 ? .transparent : .input, .thin, .top)
+        .frame(width: .full)
+        .id(index)
+      }
+    }
+    .border(.input, .thin)
+    .corner(.md)
+    .clipped()
+    .frame(width: .full)
+  }
+}
+
+/// An information line on the muted fill ("This home has been rented").
+public struct ActionStatusMessage: View {
+  public let text: String
+
+  public var body: some View {
+    HStack(alignment: .top, spacing: .sm) {
+      Icon(.informationLine).size("18").foreground(.muted).accessibilityHidden(true)
+      Text(text).font("body-2").foreground(.foreground).grow().shrink(.normal)
+    }
+    .padding(.vertical, .smPlus)
+    .padding(.horizontal, .md)
+    .background(.mutedFill)
+    .corner(.md)
+    .frame(width: .full)
+  }
+}
+
+/// The centred line under a card's buttons.
+public struct ActionCardNote: View {
+  public let text: String
+
+  public var body: some View {
+    Text(text).font("body-2").foreground(.muted).textAlign(.center).frame(width: .full)
+  }
+}
+
+/// The status badge's tone: reserved warns, the rest is neutral.
+public func listingOfferStatusTone(reserved: Bool) -> Tone {
+  reserved ? .warning : .neutral
+}

@@ -1,0 +1,159 @@
+// SaleActionCard: the home-for-sale card beside a listing.
+//
+//     SaleActionCard(
+//       price: "€385,000",
+//       pricePerArea: "€4,120 / m²",
+//       mortgageEstimate: "Est. €1,540 / month",
+//       onContact: { contact() },
+//       onRequestVisit: { visit() },
+//     )
+//
+//   header     the price; `pricePerArea` under it; a subtle status Badge at the trailing end while reserved or sold
+//   mortgage   8 below; the calculator glyph (16, muted) 6 from the estimate (body 2 medium), a link with `onPressMortgage`
+//   facts      20 below; the label and value rows
+//   status     16 below, while not available: the information line
+//   buttons    16 below; "Contact agent" (large, solid, accent) and "Request a visit" (large, outline, neutral), the whole width, 8
+//              apart, disabled while not available
+//   offer      12 below, centred: the "Make an offer" link, hidden while not available
+//   note       12 below
+//   footer     24 below, centred
+
+/// The home-for-sale card beside a listing.
+public struct SaleActionCard: View {
+  /// Written by the app ("€385,000").
+  public let price: String
+  public var originalPrice: String? = none
+  public var priceUnit: String? = none
+  public var priceUnitPrefix: String = "/"
+  public var priceAccessibilityLabel: String? = none
+  /// Written by the app ("€4,120 / m²").
+  public var pricePerArea: String? = none
+  /// Written by the app ("Est. €1,540 / month").
+  public var mortgageEstimate: String? = none
+  /// Makes the estimate a link (open the mortgage calculator).
+  public var onPressMortgage: (() -> Void)? = none
+  public var facts: [KeyFact] = []
+  public var status: SaleStatus = .available
+  /// The badge's word ("Reserved", "Sold" by default).
+  public var statusLabel: String? = none
+  public var statusMessage: String? = none
+  /// "Contact agent" by default.
+  public var contactLabel: String? = none
+  public var onContact: (() -> Void)? = none
+  /// "Request a visit" by default.
+  public var requestVisitLabel: String? = none
+  /// None draws no visit button.
+  public var onRequestVisit: (() -> Void)? = none
+  /// "Make an offer" by default.
+  public var makeOfferLabel: String? = none
+  /// None draws no offer link.
+  public var onMakeOffer: (() -> Void)? = none
+  public var loading: Bool = false
+  public var note: String? = none
+  public var footer: (() -> View)? = none
+  public var maxWidth: Double? = ACTION_CARD_MAX_WIDTH
+
+  public var body: some View {
+    let available = status == .available
+    ActionCardShell(maxWidth: maxWidth) {
+      ActionCardHeader(
+        price: price,
+        originalPrice: originalPrice,
+        priceUnit: priceUnit,
+        priceUnitPrefix: priceUnitPrefix,
+        priceAccessibilityLabel: priceAccessibilityLabel,
+        below: pricePerArea,
+        trailing: available ? none : { badge() },
+      )
+      if let estimate = mortgageEstimate, !estimate.isEmpty {
+        HStack(alignment: .center, spacing: .xsPlus) {
+          Icon(.calculator).size(.sm).foreground(.muted).accessibilityHidden(true)
+          if let open = onPressMortgage {
+            Button(Text(estimate).font("body-2").weight(.medium).underline())
+              .style(.plain)
+              .linkTone(.text)
+              .size(.sm)
+              .onPress { open() }
+          } else {
+            Text(estimate).font("body-2").weight(.medium).foreground(.foreground)
+          }
+        }
+        .padding(.top, .sm)
+      }
+      if !facts.isEmpty {
+        ActionFactList(facts: facts).padding(.top, .xl)
+      }
+      if !available {
+        ActionStatusMessage(text: statusMessage ?? saleStatusMessage(status)).padding(.top, .lg)
+      }
+      VStack(alignment: .leading, spacing: .sm) {
+        Button(contactLabel ?? String(localized: "listingActions.contactAgent", defaultValue: "Contact agent"))
+          .style(.solid)
+          .tint(.accent)
+          .size(.lg)
+          .fullWidth()
+          .loading(loading)
+          .disabled(!available)
+          .onPress { if !loading { onContact?() } }
+        if let visit = onRequestVisit {
+          Button(requestVisitLabel ?? String(localized: "listingActions.requestVisit", defaultValue: "Request a visit"))
+            .style(.outline)
+            .tint(.neutral)
+            .size(.lg)
+            .fullWidth()
+            .disabled(!available)
+            .onPress { visit() }
+        }
+      }
+      .padding(.top, .lg)
+      .frame(width: .full)
+      if available, let offer = onMakeOffer {
+        HStack(alignment: .center, spacing: .none) {
+          Button(Text(makeOfferLabel ?? String(localized: "listingActions.makeOffer", defaultValue: "Make an offer")).font("body-2").weight(.medium).underline())
+            .style(.plain)
+            .linkTone(.text)
+            .size(.sm)
+            .onPress { offer() }
+        }
+        .justify(.center)
+        .padding(.top, .md)
+        .frame(width: .full)
+      }
+      if let line = note, !line.isEmpty {
+        ActionCardNote(text: line).padding(.top, .md)
+      }
+      if let make = footer {
+        HStack(alignment: .center, spacing: .none) { make() }
+          .justify(.center)
+          .padding(.top, "2xl")
+          .frame(width: .full)
+      }
+    }
+  }
+
+  func badge() -> View {
+    Badge(statusLabel ?? saleStatusWord(status)).style(.subtle).tint(listingOfferStatusTone(reserved: status == .reserved)).size(.lg)
+  }
+}
+
+/// A sale's status word: "For sale", "Reserved", "Sold".
+public func saleStatusWord(_ status: SaleStatus) -> String {
+  switch status {
+  case .available: return String(localized: "listingActions.sale.available", defaultValue: "For sale")
+  case .reserved: return String(localized: "listingActions.sale.reserved", defaultValue: "Reserved")
+  case .sold: return String(localized: "listingActions.sale.sold", defaultValue: "Sold")
+  }
+}
+
+/// The line a sale shows while it is not available; none while it is.
+public func saleStatusMessage(_ status: SaleStatus) -> String {
+  switch status {
+  case .available: return ""
+  case .reserved:
+    return String(
+      localized: "listingActions.sale.reservedMessage",
+      defaultValue: "An offer has been accepted. The agent is not arranging visits for now.",
+    )
+  case .sold: return String(localized: "listingActions.sale.soldMessage", defaultValue: "This home has been sold.")
+  }
+}

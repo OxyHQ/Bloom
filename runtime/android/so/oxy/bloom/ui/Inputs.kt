@@ -604,6 +604,8 @@ fun TextField(
   onKeyCommand: ((String) -> Boolean)? = null,
   // `.prefix("@")`: words before the input, in the field's text (the DOM's `bl-tf-affix`, 14 on 20).
   prefix: String? = null,
+  // `.suffix("%")`: words after the input (a unit, a domain), in the field's text (the DOM's `bl-tf-affix bl-tf-end`).
+  suffix: String? = null,
   // `.multiline()`: the text over several lines, the field growing with it (the DOM's textarea); Return is a new line.
   multiline: Boolean = false,
   // `.font("24")`, `.font(.mono)`: the words typed and the placeholder in that size and face (a code typed into a box of its own),
@@ -619,7 +621,7 @@ fun TextField(
   autocapitalize, autocorrect, contentType, submitLabel, onSubmit, autoFocus, maxLength, focused,
   editable, revealable, secure, shape = if (shape == FieldShape.pill) CircleShape else RoundedCornerShape(FIELD_RADIUS),
   modifier = modifier, bare = bare, caret = caret, onKeyCommand = onKeyCommand, floatingLabel = floatingLabel, prefix = prefix,
-  multiline = multiline && !secure, font = font, textAlign = textAlign, tracking = tracking, trackingPoints = trackingPoints,
+  suffix = suffix, multiline = multiline && !secure, font = font, textAlign = textAlign, tracking = tracking, trackingPoints = trackingPoints,
 )
 
 /** The keys `.onKeyCommand` is asked about, by the name the DOM gives them (`KeyboardEvent.key`); none for the rest. */
@@ -734,6 +736,7 @@ internal fun FieldInput(
   onKeyCommand: ((String) -> Boolean)? = null,
   floatingLabel: Boolean = false,
   prefix: String? = null,
+  suffix: String? = null,
   multiline: Boolean = false,
   font: androidx.compose.ui.text.TextStyle? = null,
   textAlign: TextAlignment? = null,
@@ -940,6 +943,12 @@ internal fun FieldInput(
             },
         )
       }
+    }
+    if (!suffix.isNullOrEmpty()) {
+      Text(
+        suffix, font = fontOfSize(14.0), leading = leadingOf(20.0), lines = 1L,
+        foreground = if (isDisabled) palette.textDisabled else palette.text, modifier = Modifier.padding(start = 2.dp),
+      )
     }
     if (search && value.isNotEmpty()) {
       // The ✕: Bloom's Button, plain neutral, compact and round, 8 after the text (ADR 0015). It calls `.onClearText` (the app clears the

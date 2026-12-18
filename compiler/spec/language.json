@@ -1211,8 +1211,6 @@
     "chatStatusTone": ["muted", "accent"],
     "messageTone": ["incoming", "outgoing"],
     "videoMessageStyle": ["thumbnail", "videoNote"],
-    "listingHeaderSize": ["large", "medium"],
-    "listingPhotoLayout": ["auto", "grid", "carousel"],
     "mapMarkerState": ["default", "active", "visited"],
     "mapPriceMarkerSize": ["default", "compact"],
     "followButtonSize": ["sm", "md", "lg"],
@@ -1232,7 +1230,6 @@
     "directionsDensity": ["comfortable", "compact"],
     "supportingLines": ["adaptive"],
     "tripCardOrientation": ["auto", "horizontal", "vertical"],
-    "mortgageLayout": ["auto", "stacked", "split"],
     "offeringBadgeSize": ["sm", "md"],
     "offeringBadgeStyle": ["tinted", "onMedia"],
     "activityFeedGrouping": ["day", "none"],
@@ -2523,10 +2520,6 @@
     "starred": ["value"],
     "expandedIds": ["value"],
     "guestsOpen": ["value"],
-    "price": ["value"],
-    "downPayment": ["value"],
-    "years": ["value"],
-    "annualRate": ["value"],
     "month": ["value"],
     "period": ["value"],
     "quantity": ["value"],
@@ -4319,7 +4312,6 @@
       "style": "ratingStyle",
       "tint": "color"
     },
-    "ratingSummary": { "constructors": ["RatingSummary"], "modifiers": ["labels"] },
     "meter": {
       "constructors": ["Meter", "ProgressBar"],
       "modifiers": [
@@ -5198,19 +5190,6 @@
       "modifiers": ["tint", "bubbleTint", "contentTint", "rate", "transcriptOpen"],
       "tint": "messageTone"
     },
-    "amenityList": { "constructors": ["AmenityList"], "modifiers": [] },
-    "hostCard": { "constructors": ["HostCard"], "modifiers": [] },
-    "listingHeader": {
-      "constructors": ["ListingHeader"],
-      "modifiers": ["size"],
-      "size": "listingHeaderSize"
-    },
-    "listingHeaderAction": { "constructors": ["ListingHeaderAction"], "modifiers": ["iconOnly"] },
-    "listingPhotoGrid": {
-      "constructors": ["ListingPhotoGrid"],
-      "modifiers": ["style"],
-      "style": "listingPhotoLayout"
-    },
     "reviewCard": { "constructors": ["ReviewCard"], "modifiers": ["lines", "expanded"] },
     "mapClusterMarker": {
       "constructors": ["MapClusterMarker"],
@@ -5374,17 +5353,6 @@
       "modifiers": ["loading", "disabled"]
     },
     "priceBreakdown": { "constructors": ["PriceBreakdown"], "modifiers": [] },
-    "listingActionBar": {
-      "constructors": ["ListingActionBar"],
-      "modifiers": ["loading", "disabled"]
-    },
-    "mortgageCalculator": {
-      "constructors": ["MortgageCalculator"],
-      "modifiers": ["style", "price", "downPayment", "years", "annualRate"],
-      "style": "mortgageLayout"
-    },
-    "rentalActionCard": { "constructors": ["RentalActionCard"], "modifiers": ["loading"] },
-    "saleActionCard": { "constructors": ["SaleActionCard"], "modifiers": ["loading"] },
     "listingPreviewPane": { "constructors": ["ListingPreviewPane"], "modifiers": ["mode"] },
     "offeringBadge": {
       "constructors": ["OfferingBadge"],
@@ -5392,8 +5360,6 @@
       "size": "offeringBadgeSize",
       "style": "offeringBadgeStyle"
     },
-    "priceEstimate": { "constructors": ["PriceEstimate"], "modifiers": ["expanded"] },
-    "pricePerAreaComparison": { "constructors": ["PricePerAreaComparison"], "modifiers": [] },
     "projectBoard": {
       "constructors": ["ProjectBoard", "GroupedProjectBoard", "ProjectBoardTemplate"],
       "modifiers": []
@@ -5782,7 +5748,6 @@
     "RangeCalendar": ["binding"],
     "TimeField": ["binding"],
     "Rating": ["value"],
-    "RatingSummary": ["value", "number", "value"],
     "Meter": ["number", "number?"],
     "ProgressBar": ["number", "number?"],
     "MeterRing": ["number", "number?"],
@@ -5932,11 +5897,6 @@
     "SharedMediaGrid": ["value", "value?"],
     "VideoMessage": ["value", "value?"],
     "VoiceMessage": ["value", "number", "value?"],
-    "AmenityList": ["value", "value?"],
-    "HostCard": ["string", "value?"],
-    "ListingHeader": ["string", "value?"],
-    "ListingHeaderAction": ["string", "value?"],
-    "ListingPhotoGrid": ["value", "value?"],
     "ReviewCard": ["string", "string", "value?"],
     "MapClusterMarker": ["value", "value?"],
     "MapPriceMarker": ["string", "value?"],
@@ -5992,14 +5952,8 @@
     "BookingCard": ["string", "string", "value?"],
     "BookingBar": ["string", "value?"],
     "PriceBreakdown": ["value", "value?"],
-    "ListingActionBar": ["string", "string", "value?"],
-    "MortgageCalculator": ["value?"],
-    "RentalActionCard": ["string", "value?"],
-    "SaleActionCard": ["string", "value?"],
     "ListingPreviewPane": ["value", "value?"],
     "OfferingBadge": ["value", "value?"],
-    "PriceEstimate": ["number", "number", "value", "value?"],
-    "PricePerAreaComparison": ["value"],
     "ProjectBoard": ["value", "value"],
     "GroupedProjectBoard": ["value", "value"],
     "ProjectBoardTemplate": ["value?"],
