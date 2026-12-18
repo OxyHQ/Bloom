@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { compare, gaps, stale } from './check-modifier-coverage.mjs';
+import { checkAllowlist, compare, gaps, renderAllowlist } from './check-modifier-coverage.mjs';
 import {
   codeOnly,
   kotlinFunctions,
@@ -51,21 +51,41 @@ test('a gap is a platform the modifier means something on; the spec says where o
   ]);
 });
 
-test('the measure is the spec’s: a pair it lacks, a pair the spec no longer has, a platform list of nothing', () => {
-  assert.deepEqual(stale(spec, pairs), []);
-  const { 'Chip.tint': _, ...lacking } = pairs;
-  assert.match(stale(spec, lacking)[0], /1 pair\(s\) not measured \(Chip\.tint\)/);
-  assert.match(
-    stale(spec, { ...pairs, 'Chip.gone': {} })[0],
-    /1 the spec no longer has \(Chip\.gone\)/,
+test("the allowlist without the compiler: its form, an owner and platforms for each entry, its pairs the spec's", () => {
+  const listed = {
+    $comment: ['who'],
+    'Chip.hue': { missing: ['ios', 'web'], owner: 'the iOS agent' },
+  };
+  assert.deepEqual(checkAllowlist(spec, listed, renderAllowlist(listed)), []);
+  // One entry a line, sorted: a hand edit out of order, or across lines, is put back by --format.
+  assert.equal(
+    renderAllowlist({
+      'Chip.tint': { missing: ['web'], owner: 'x' },
+      $comment: ['who'],
+      'Chip.hue': { missing: ['ios'], owner: 'y' },
+    }),
+    '{\n  "$comment": [\n    "who"\n  ],\n  "Chip.hue": { "missing": ["ios"], "owner": "y" },\n  "Chip.tint": { "missing": ["web"], "owner": "x" }\n}\n',
   );
-  const bad = { ...spec, modifierPlatforms: { documentTitle: ['tv'], nothing: ['web'] } };
-  const problems = stale(bad, pairs).join('\n');
-  assert.match(problems, /`documentTitle` lists no platforms/);
-  assert.match(problems, /`nothing` is no modifier of the spec/);
+  assert.match(
+    checkAllowlist(spec, listed, JSON.stringify(listed, null, 2)).join('\n'),
+    /is not in its form/,
+  );
+  const bad = {
+    'Chip.hue': { missing: ['ios'], owner: ' ' },
+    'Chip.tint': { missing: ['tv'], owner: 'x' },
+    'Chip.gone': { missing: ['web'], owner: 'x' },
+  };
+  const problems = checkAllowlist(spec, bad).join('\n');
+  assert.match(problems, /`Chip\.hue` names no owner/);
+  assert.match(problems, /`Chip\.tint` lists no platforms/);
+  assert.match(problems, /`Chip\.gone` is no longer a modifier of its node/);
+  const platforms = { ...spec, modifierPlatforms: { documentTitle: ['tv'], nothing: ['web'] } };
+  const said = checkAllowlist(platforms, {}).join('\n');
+  assert.match(said, /modifierPlatforms: `documentTitle` lists no platforms/);
+  assert.match(said, /`nothing` is no modifier of the spec/);
 });
 
-test('the allowlist: a gap it does not list fails; an entry drawn now, gone, or with no owner fails; the list only shrinks', () => {
+test('the allowlist held to the measure: a gap it does not list fails, an entry drawn now fails; the list only shrinks', () => {
   const rows = gaps(spec, pairs);
   assert.match(
     compare(rows, {}, pairs).join('\n'),
@@ -76,15 +96,12 @@ test('the allowlist: a gap it does not list fails; an entry drawn now, gone, or 
     [],
   );
   const listed = {
-    'Chip.hue': { missing: ['ios', 'web', 'android'], owner: ' ' },
+    'Chip.hue': { missing: ['ios', 'web', 'android'], owner: 'x' },
     'Chip.tint': { missing: ['web'], owner: 'x' },
-    'Chip.gone': { missing: ['web'], owner: 'x' },
   };
   const problems = compare(rows, listed, pairs).join('\n');
-  assert.match(problems, /`Chip\.hue` names no owner/);
   assert.match(problems, /`Chip\.hue` is drawn on android now/);
   assert.match(problems, /`Chip\.tint` is drawn on every platform now/);
-  assert.match(problems, /`Chip\.gone` is no longer a modifier of its node/);
 });
 
 test("a probe's calls, from the spec: a token by its Swift name, the trailing optional parameters left out, a node's own set", () => {

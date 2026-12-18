@@ -150,10 +150,6 @@ export const CHECKED_ELSEWHERE = [
     outputs: /^runtime\/android\/bloom\/bloomthemeengine\//,
   },
   {
-    name: 'Modifier coverage (scripts/probe-modifier-coverage.mjs --check, with bloom, bloomc and bloom-native: the language job)',
-    outputs: /^scripts\/modifier-coverage\.generated\.json$/,
-  },
-  {
     name: 'Portable composer (compiler/scripts/generate-portable-composer.mjs --check, with bloomc and bloom-native)',
     outputs:
       /^runtime\/(web\/src\/(composer-bar|portable-composer|power-selector)\.generated\.ts|android\/so\/oxy\/bloom\/ui\/(ComposerBar|PortableComposer|PowerSelector)\.generated\.kt|ios\/Sources\/BloomUI\/Nodes\/(ComposerBar|PortableComposer|PowerSelector)\.generated\.swift)$/,
