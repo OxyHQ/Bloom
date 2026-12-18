@@ -1,0 +1,10 @@
+/// The module's own files as a message bar's (the runtime's `ComposerAttachment`, beside the app's of the same name).
+public struct ComposeBar: View {
+  @State private var draft = ""
+  let files: [ComposerAttachment] = [ComposerAttachment(id: "f", name: "notes.pdf", caption: "2 MB")]
+  func send(_ text: String) { draft = "" }
+  func drop(_ id: String) {}
+  public var body: some View {
+    ChatComposer($draft, { onSend: send, attachments: files, onRemoveAttachment: drop })
+  }
+}

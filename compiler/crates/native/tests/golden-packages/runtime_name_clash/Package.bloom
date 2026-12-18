@@ -1,0 +1,7 @@
+// Two modules whose public type is named as a runtime class (`so.oxy.bloom.ui.ComposerAttachment`), as Inbox's composer named it
+// before Inbox#401: `scripts/compile-goldens.sh` compiles the package's Kotlin with kotlinc, `file_imports.rs` reads its imports.
+let package = Package(
+  name: "Clash",
+  platforms: [.android(26)],
+  targets: [.module("Compose"), .module("MailCompose", dependencies: ["Compose"])]
+)

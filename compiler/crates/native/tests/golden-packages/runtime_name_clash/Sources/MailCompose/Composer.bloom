@@ -1,0 +1,19 @@
+import Compose
+
+/// Another module's use of the app's type, whose file star-imports the runtime's package and the app module's.
+public func firstAttachment(_ files: [ComposerAttachment]) -> ComposerAttachment? {
+  files.first
+}
+
+public struct Composer: View {
+  @State private var draft = ""
+  let files: [ComposerAttachment] = [ComposerAttachment(id: "f", name: "notes.pdf", caption: none)]
+  func send(_ text: String) { draft = "" }
+  func drop(_ id: String) {}
+  public var body: some View {
+    VStack {
+      Text("\(attachmentCount(files))")
+      ChatComposer($draft, { onSend: send, attachments: files, onRemoveAttachment: drop })
+    }
+  }
+}

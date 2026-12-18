@@ -31,10 +31,16 @@ for kt in "$HERE"/tests/golden/*.kt; do
   # A golden with uncovered constructs has TODO()s; it still has to compile.
   cp "$kt" "$W/app/src/main/kotlin/goldens/"
 done
+# The golden packages (tests/golden-packages/<name>): what only a package of several modules shows, such as a file star-importing
+# the runtime's package and another module's (a type of the app named as a runtime class). Each is emitted into its own packages
+# (`bloom.<name>.<module>`) beside the goldens.
+for pkg in "$HERE"/tests/golden-packages/*/; do
+  "$TARGET/debug/bloom-native" emit --target kotlin-compose "$pkg" --out "$W/app/src/main/kotlin/golden-packages/$(basename "$pkg")"
+done
 # GRADLE: the command to run Gradle with (CI's is `bash .github/scripts/gradle-retrying-downloads.sh`,
 # split into words); by default the Gradle distribution of GRADLE_USER_HOME_DIR.
 GRADLE=${GRADLE:-$(ls -d "$GRADLE_HOME_DIR"/wrapper/dists/gradle-*-bin/*/gradle-*/bin/gradle | head -1)}
 cd "$W"
 # Any kotlinc error fails the build, and so this script.
 $GRADLE --no-daemon -q compileDebugKotlin "$@"
-echo "compile-goldens: $(ls "$HERE"/tests/golden/*.kt | wc -l) goldens compile"
+echo "compile-goldens: $(ls "$HERE"/tests/golden/*.kt | wc -l) goldens and $(ls -d "$HERE"/tests/golden-packages/*/ | wc -l) golden packages compile"
