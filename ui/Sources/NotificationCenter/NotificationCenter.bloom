@@ -241,7 +241,7 @@ public enum NotificationCenterText {
     String(localized: "notificationCenter.noUnread", defaultValue: "No unread notifications")
   }
   public static func unreadLine(_ count: Int) -> String {
-    if count == 0 { return noUnread() }
+    if count == 0 { return NotificationCenterText.noUnread() }
     return String(
       localized: "notificationCenter.unread",
       args: ["count": "\(count)"],
