@@ -375,16 +375,23 @@ export function pushedRefs(stdin) {
   return out;
 }
 
-function baseFor({ localSha, remoteSha }) {
-  if (remoteSha && !ZERO.test(remoteSha) && git('cat-file', '-e', remoteSha).status === 0) {
+/**
+ * Where the files a push brings are counted from: the branch's last pushed commit when the push only adds to it, else (a new branch, or
+ * one rewritten by a rebase onto a newer main, as `scripts/ship.sh` does) where it leaves main. Counted from a rewritten branch's old
+ * commit, a rebase over hours of main brought every file main changed since: the push of four iOS commits ran every generator and timed
+ * out (2026-12-17).
+ */
+export function baseFor({ localSha, remoteSha }, run = git) {
+  const known =
+    Boolean(remoteSha) && !ZERO.test(remoteSha) && run('cat-file', '-e', remoteSha).status === 0;
+  if (known && run('merge-base', '--is-ancestor', remoteSha, localSha).status === 0)
     return remoteSha;
-  }
   const refs = ['origin/HEAD', 'origin/main', 'origin/master'];
   for (const ref of refs) {
-    const mb = git('merge-base', localSha, ref);
+    const mb = run('merge-base', localSha, ref);
     if (mb.status === 0 && mb.stdout.trim()) return mb.stdout.trim();
   }
-  return null;
+  return known ? remoteSha : null;
 }
 
 function changedFiles(base, head) {

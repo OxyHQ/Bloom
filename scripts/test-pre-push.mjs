@@ -9,6 +9,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  baseFor,
   buildChecks,
   cargoManifests,
   pushedRefs,
@@ -24,6 +25,24 @@ import {
 const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
 const ZERO = '0'.repeat(40);
+
+// The files a push brings: from the branch's last push when it only adds to it, from where it leaves main when it was rewritten (a rebase
+// onto a newer main) or is new.
+{
+  const MAIN = 'c'.repeat(40);
+  const fake =
+    (ancestor) =>
+    (...args) => {
+      if (args[0] === 'cat-file') return { status: 0, stdout: '' };
+      if (args[0] === 'merge-base' && args[1] === '--is-ancestor')
+        return { status: ancestor ? 0 : 1, stdout: '' };
+      if (args[0] === 'merge-base') return { status: 0, stdout: `${MAIN}\n` };
+      return { status: 1, stdout: '' };
+    };
+  assert.equal(baseFor({ localSha: SHA, remoteSha: OTHER }, fake(true)), OTHER);
+  assert.equal(baseFor({ localSha: SHA, remoteSha: OTHER }, fake(false)), MAIN);
+  assert.equal(baseFor({ localSha: SHA, remoteSha: ZERO }, fake(false)), MAIN);
+}
 
 assert.deepEqual(pushedRefs(`refs/heads/x ${SHA} refs/heads/x ${OTHER}\n`), [
   { localSha: SHA, remoteSha: OTHER },

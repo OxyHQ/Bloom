@@ -32,11 +32,11 @@ The owner paused iOS app work. This is where it stands and what comes next; the 
 4. **keepAlive and the back swipe:** try both in a running app (the dock's video, the swipe and the sheet's drag); the `sheets:`
    routes use the system's sheet, not Bloom's.
 5. **LiveAudio** needs LiveKit on iOS (listed, not started).
-   **AudioStream** (`TODO(ios-audio-stream)` in `AudioStream.swift`): the API is there and `start` answers `.unavailable` after the
-   permission. The engine is `AVAudioEngine` with the input's voice processing under `playAndRecord`/`voiceChat`, an input tap
-   converted to the stream's rate, an `AVAudioPlayerNode` fed from the jitter buffer the web and Android keep (`PcmStream.kt`'s rules),
-   and the session's interruptions and route changes as `interrupted`. `AudioSession.apply()` must leave the category alone while a
-   stream runs. Built and measured on a Mac with a device.
+   **AudioStream** (2026-12-17): `AVAudioEngine` with the input's voice processing under `playAndRecord`/`voiceChat`, an input tap
+   cut into frames at the stream's rate, an `AVAudioSourceNode` pulling from the jitter buffer (`AudioStreamBuffers.swift`, Android's
+   `PcmStream.kt` rules, AudioStreamTests reading its conformance cases), interruptions as `interrupted`, route changes as
+   `activeRoute`, and `AudioSession` leaving the category alone while a stream holds it. Still to measure on a device: the echo
+   cancellation's quality and the latency `interrupt()` takes off.
 6. **Nested presses:** a view with both `.onPress` and `.onLongPress` lays a UIKit view over its content (`BloomTouchPress` in
    `Modifiers.swift`, the overlay in `BloomPressTarget.interactiveLabel`), and it takes every touch on the buttons inside: a button,
    a ⋯ menu or a Follow in such a row runs the row's press instead of its own. The web and Android give the press to the innermost control (Bloom's
