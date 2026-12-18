@@ -293,7 +293,6 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("GroupedSectionDivider", "@oxy.so/bloom-language/containers"),
     ("GroupedSectionIcon", "@oxy.so/bloom-language/containers"),
     ("GroupedSectionItem", "@oxy.so/bloom-language/containers"),
-    ("GuestPicker", "@oxy.so/bloom-language/stay-search"),
     ("HStack", "@oxy.so/bloom-language/core"),
     ("HeatmapChartCard", "@oxy.so/bloom-language/chart-cards"),
     ("HostCard", "@oxy.so/bloom-language/listings"),

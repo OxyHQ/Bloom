@@ -1,0 +1,164 @@
+// Who is coming: adults, children, infants and pets as BloomUI's stepper rows with hairlines between them, then an optional note and
+// a "Close" link. The one guests picker, for a search bar's "Who" panel and a booking's guests popover alike.
+//
+//     GuestPicker(value: $guests, maxGuests: 4, note: "This place has a maximum of 4 guests, not including infants.")
+//
+//   rows    `StepperRow`s, each its kind's title over its description ("Ages 13 or above"), a hairline under all but the last; the
+//           stepper's buttons are named "Decrease" and "Increase" and the row's title says which counter they belong to
+//   rules   while any child, infant or pet is counted, adults cannot go under 1 (its minus is off), and adding one of them with no
+//           adults sets adults to 1 (`applyGuestCount`); `maxGuests` caps adults and children together: each of their plus buttons
+//           turns off at the cap (`guestMax`); infants and pets ride free
+//   note    body 2, muted, 8 above; "Close" a plain link in the accent at the trailing end, 12 above, when `onClose` is given
+
+import Stepper
+
+/// The guests of a stay.
+public struct GuestCounts: Equatable {
+  public var adults: Int = 0
+  public var children: Int = 0
+  public var infants: Int = 0
+  public var pets: Int = 0
+}
+
+/// A kind of guest.
+public enum GuestKind: Equatable {
+  case adults
+  case children
+  case infants
+  case pets
+}
+
+/// Every kind, in order.
+public let GUEST_KINDS: [GuestKind] = [.adults, .children, .infants, .pets]
+
+/// How many of a kind.
+public func guestCount(_ value: GuestCounts, _ kind: GuestKind) -> Int {
+  switch kind {
+  case .adults:
+    return value.adults
+  case .children:
+    return value.children
+  case .infants:
+    return value.infants
+  case .pets:
+    return value.pets
+  }
+}
+
+/// The least adults may be: 1 while any child, infant or pet is counted.
+public func minimumAdults(_ value: GuestCounts) -> Int {
+  value.children + value.infants + value.pets > 0 ? 1 : 0
+}
+
+/// One count set, the rule applied: a child, infant or pet with no adults brings one adult; counts are never under 0.
+public func applyGuestCount(_ value: GuestCounts, _ kind: GuestKind, _ count: Int) -> GuestCounts {
+  let n = count < 0 ? 0 : count
+  var next = value
+  switch kind {
+  case .adults:
+    next.adults = n
+  case .children:
+    next.children = n
+  case .infants:
+    next.infants = n
+  case .pets:
+    next.pets = n
+  }
+  let floor = minimumAdults(next)
+  if next.adults < floor { next.adults = floor }
+  return next
+}
+
+/// The most a kind may be: `max`, and for adults and children what `maxGuests` leaves of the two together.
+public func guestMax(_ value: GuestCounts, _ kind: GuestKind, max: Int?, maxGuests: Int?) -> Int? {
+  guard let total = maxGuests, kind == .adults || kind == .children else { return max }
+  let counted = value.adults + value.children
+  let room = guestCount(value, kind) + (total > counted ? total - counted : 0)
+  if let max { return max < room ? max : room }
+  return room
+}
+
+/// A kind's title: Adults, Children, Infants, Pets.
+public func guestKindTitle(_ kind: GuestKind) -> String {
+  switch kind {
+  case .adults:
+    return String(localized: "homeSearch.guests.adults", defaultValue: "Adults")
+  case .children:
+    return String(localized: "homeSearch.guests.children", defaultValue: "Children")
+  case .infants:
+    return String(localized: "homeSearch.guests.infants", defaultValue: "Infants")
+  case .pets:
+    return String(localized: "homeSearch.guests.pets", defaultValue: "Pets")
+  }
+}
+
+/// A kind's line under its title.
+public func guestKindDescription(_ kind: GuestKind) -> String {
+  switch kind {
+  case .adults:
+    return String(
+      localized: "homeSearch.guests.adultsDescription",
+      defaultValue: "Ages 13 or above",
+    )
+  case .children:
+    return String(localized: "homeSearch.guests.childrenDescription", defaultValue: "Ages 2 – 12")
+  case .infants:
+    return String(localized: "homeSearch.guests.infantsDescription", defaultValue: "Under 2")
+  case .pets:
+    return String(
+      localized: "homeSearch.guests.petsDescription",
+      defaultValue: "Bringing a service animal?",
+    )
+  }
+}
+
+/// Who is coming.
+public struct GuestPicker: View {
+  @Binding public var value: GuestCounts
+  /// The kinds shown, in order: all four by default.
+  public var kinds: [GuestKind] = GUEST_KINDS
+  /// The most of any one kind.
+  public var max: Int? = none
+  /// The most guests the place takes, adults and children together.
+  public var maxGuests: Int? = none
+  /// A line under the rows.
+  public var note: String? = none
+  /// Draws "Close" under the rows.
+  public var onClose: (() -> Void)? = none
+  public var closeLabel: String? = none
+  public var size: StepperSize = .md
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      for (index, kind) in kinds.enumerated() {
+        StepperRow(
+          value: Binding(
+            get: guestCount(value, kind),
+            set: { n in value = applyGuestCount(value, kind, n) },
+          ),
+          title: guestKindTitle(kind),
+          description: guestKindDescription(kind),
+          divider: index < kinds.count - 1,
+          minValue: kind == .adults ? minimumAdults(value) : 0,
+          maxValue: guestMax(value, kind, max: max, maxGuests: maxGuests),
+          size: size,
+        )
+        .id("\(index)")
+      }
+      if let note { Text(note).font("body-2").foreground(.muted).padding(.top, .sm) }
+      if let onClose {
+        HStack(alignment: .center, spacing: .none) {
+          Button(Text(closeLabel ?? String.common(.close)))
+          .style(.plain)
+          .linkTone(.primary)
+          .size(.sm)
+          .onPress { onClose() }
+        }
+        .justify(.end)
+        .padding(.top, .md)
+        .frame(width: .full)
+      }
+    }
+    .frame(width: .full)
+  }
+}

@@ -1,6 +1,6 @@
 ---
 title: HomeSearch
-description: BloomUI's housing search — the wide bar of segments and its panel, the modes, the narrow pill and its steps, destination suggestions, property types for a search and for a listing, and a saved search — on the web, Android and iOS from one source.
+description: BloomUI's housing search — the wide bar of segments and its panel, the modes, the narrow pill and its steps, destination suggestions, the guests, property types for a search and for a listing, and a saved search — on the web, Android and iOS from one source.
 order: 106
 ---
 
@@ -105,6 +105,16 @@ never highlighted, and says why: `disabledReason` takes the description's place 
 
 A kind is a `PropertyTypeOption(id:label:icon:description:disabled:)`; `columns` fixes the tiles to a row.
 
+## Guests
+
+`GuestPicker(value:kinds:max:maxGuests:note:onClose:closeLabel:size:)` is who is coming, over a `GuestCounts(adults:children:infants:pets:)`:
+adults, children, infants and pets as BloomUI's [StepperRow](stepper.mdx)s, a hairline under all but the last, each its kind's title
+over its line ("Ages 13 or above", "Ages 2 – 12", "Under 2", "Bringing a service animal?"). Two rules hold: while any child, infant or
+pet is counted adults cannot go under 1 (its minus is off), and adding one of them with no adults sets adults to 1 (`applyGuestCount`,
+`minimumAdults`); `maxGuests` caps adults and children together, each of their plus buttons off at the cap (`guestMax`), infants and pets
+riding free. A `note` (body 2, muted) sits 8 under the rows, and "Close", a plain accent link at the trailing end, 12 under them when
+`onClose` is given. It is the stays bar's "Who" panel and a booking's guests popover alike.
+
 ## A saved search
 
 `SavedSearchCard(title:criteria:newCount:formatNewCount:alertFrequency:alertsOffLabel:icon:onPress:onEdit:onDelete:editLabel:deleteLabel:)`:
@@ -118,7 +128,5 @@ The words are `homeSearch.*` keys with English defaults; "Search", "Edit", "Dele
 
 ## Not drawn yet
 
-- `GuestPicker` (adults, children, infants and pets, the one-adult rule and a guest cap) follows once Bloom's `Stepper` is drawn on
-  every platform; until then it stays a spec node.
 - The bar has no narrow form of its own: below a tablet's width an app shows `StaySearchCompact` and its steps.
 - On a phone, Return on a hardware keyboard does not choose a destination (the web's `ListKeys`).

@@ -244,6 +244,31 @@ check(
   'its delete button is named after it',
   (await box('[aria-label="Delete 2-bed flats in Old Halden"]')) !== null,
 );
+// The guests: a child brings an adult, and adults and children stop at the cap.
+const guests = () =>
+  p.evaluate(() => document.querySelector('[data-testid="guests"]')?.textContent);
+const plus = async (row) => {
+  const buttons = await p.$$('[aria-label="Increase"]');
+  await buttons[row].click();
+  await p.waitForTimeout(150);
+};
+await plus(1);
+check('a child brings an adult', (await guests()) === '1 1 0 0', await guests());
+await plus(1);
+check('adults and children stop at the cap', (await guests()) === '1 2 0 0', await guests());
+const capped = await p.evaluate(() => {
+  const b = document.querySelectorAll('[aria-label="Increase"]');
+  return [b[0], b[1]].map(
+    (n) => n?.disabled === true || n?.getAttribute('aria-disabled') === 'true',
+  );
+});
+check(
+  "at the cap the adults' and children's plus are off",
+  capped[0] && capped[1],
+  JSON.stringify(capped),
+);
+await plus(2);
+check('an infant rides free', (await guests()) === '1 2 1 0', await guests());
 check('no page errors', logs.length === 0, logs.join(' | '));
 
 await b.close();

@@ -117,7 +117,6 @@
   "GroupedProjectBoard": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "GroupedSectionDivider": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "GroupedSectionIcon": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },
-  "GuestPicker": { "missing": ["web","android","ios"], "owner": "Homiio's search helper (homiio-search): search, filters and map overlays" },
   "HeatmapChartCard": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "HostCard": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" },
   "HoverCard": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },

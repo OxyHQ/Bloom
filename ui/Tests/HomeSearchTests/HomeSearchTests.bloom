@@ -95,3 +95,28 @@ test("a saved search's badge and actions are named after it") {
   #expect(HomeSearchText.newCount(3) == "3 new")
   #expect(HomeSearchText.actionOn("Edit", "Flats in Halden") == "Edit Flats in Halden")
 }
+
+test("a child, an infant or a pet with no adults brings one adult, and adults never go under it") {
+  let empty = GuestCounts()
+  #expect(minimumAdults(empty) == 0)
+  let child = applyGuestCount(empty, .children, 1)
+  #expect(child.adults == 1)
+  #expect(child.children == 1)
+  #expect(minimumAdults(child) == 1)
+  #expect(applyGuestCount(child, .adults, 0).adults == 1)
+  #expect(applyGuestCount(empty, .pets, -3).pets == 0)
+}
+
+test("the guest cap holds adults and children together, and infants and pets ride free") {
+  let two = GuestCounts(adults: 2, children: 1)
+  #expect(guestMax(two, .adults, max: none, maxGuests: 4) == 3)
+  #expect(guestMax(two, .children, max: none, maxGuests: 4) == 2)
+  #expect(guestMax(two, .infants, max: 5, maxGuests: 4) == 5)
+  #expect(guestMax(two, .adults, max: 2, maxGuests: 4) == 2)
+  #expect(guestMax(GuestCounts(adults: 4), .children, max: none, maxGuests: 4) == 0)
+}
+
+test("each kind of guest has its title and its line") {
+  #expect(GUEST_KINDS.map { k in guestKindTitle(k) } == ["Adults", "Children", "Infants", "Pets"])
+  #expect(guestKindDescription(.adults) == "Ages 13 or above")
+}
