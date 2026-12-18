@@ -5140,11 +5140,8 @@
       "style": "playbackTimes"
     },
     "agentLimitsCard": { "constructors": ["AgentLimitsCard"], "modifiers": ["expanded"] },
-    "agentLogRow": { "constructors": ["AgentLogRow"], "modifiers": [] },
-    "agentLogShimmerText": { "constructors": ["AgentLogShimmerText"], "modifiers": [] },
     "agentLogToolCall": { "constructors": ["AgentLogToolCall"], "modifiers": ["expanded"] },
     "agentLogToolCalls": { "constructors": ["AgentLogToolCalls"], "modifiers": [] },
-    "agentLogWorkingRow": { "constructors": ["AgentLogWorkingRow"], "modifiers": [] },
     "composerLoader": {
       "constructors": ["ComposerLoader"],
       "modifiers": ["gradient", "blend", "bloomOnly", "surface"],
@@ -6047,11 +6044,8 @@
     "PlayButton": ["boolean", "value?"],
     "PlaybackProgress": ["number", "number", "value?"],
     "AgentLimitsCard": ["value?"],
-    "AgentLogRow": ["view", "value"],
-    "AgentLogShimmerText": ["string"],
     "AgentLogToolCall": ["string", "value", "value?"],
     "AgentLogToolCalls": ["view", "value?"],
-    "AgentLogWorkingRow": ["string", "value?"],
     "ComposerLoader": ["view", "value?"],
     "ConversationSidebar": ["value", "value", "value?"],
     "Questionnaire": ["value", "value?"],

@@ -1,4 +1,5 @@
-// What `TaskList` and `WebSearch` share: a line of an agent's work drawing itself down the page. Rows (units) arrive one at a time,
+// What `TaskList` and `WebSearch` share, and what an app's own log is built from (`AgentLogRow`, `AgentLogGuide`, `AgentLogWorkingRow`,
+// `AgentLogShimmerText`): a line of an agent's work drawing itself down the page. Rows (units) arrive one at a time,
 // each opening from nothing, beside a tree guide; a single counter (`revealed`) says how many have arrived, driven by the screen from
 // real events or, without one, by the log's own ticker. Everything is flow: the guide is a column beside each row as tall as it.
 //
@@ -21,8 +22,8 @@ let agentLogTokens = defineTokens({
 
 /// The guide's column beside a row (beside a search's step, the glyph's air less), and its corner: its width, and how far under
 /// the row's top its branch runs (its line's centre).
-let AGENT_LOG_ROW_INDENT: Double = 16.0
-let AGENT_LOG_STEP_INDENT: Double = 14.0
+public let AGENT_LOG_ROW_INDENT: Double = 16.0
+public let AGENT_LOG_STEP_INDENT: Double = 14.0
 let AGENT_LOG_BRANCH_WIDTH: Double = 12.0
 let AGENT_LOG_BRANCH_Y: Double = 14.0
 let AGENT_LOG_LINE: Double = 1.0
@@ -34,16 +35,18 @@ public func agentLogShown(_ revealed: Int?, ticked: Int, total: Int) -> Int {
 }
 
 /// The words at a running log's foot, in the reader's language.
-func agentLogWorkingLabel() -> String {
+public func agentLogWorkingLabel() -> String {
   String(localized: "agentLog.working", defaultValue: "Working")
 }
 
 /// The tree guide beside one row, `width` wide: its corner, and its trunk down the row unless it is its list's `last`.
-struct AgentLogGuide: View {
-  let last: Bool
-  let width: Double
+public struct AgentLogGuide: View {
+  /// The list's last row: the guide ends on its corner, with no trunk below.
+  public let last: Bool
+  /// The guide's column: `AGENT_LOG_ROW_INDENT` (16) beside a row, `AGENT_LOG_STEP_INDENT` (14) beside a search's step.
+  public let width: Double
 
-  var body: some View {
+  public var body: some View {
     ZStack {
       if !last {
         ZStack {}.frame(width: AGENT_LOG_LINE, height: .full).background(.border)
@@ -62,13 +65,16 @@ struct AgentLogGuide: View {
   }
 }
 
-/// One row of a log: it opens as it arrives, its guide beside it, its content `inset` from the log's edge.
-struct AgentLogLine: View {
-  let last: Bool
-  var inset: Double = AGENT_LOG_ROW_INDENT
-  let content: () -> View
+/// One row of a log (the kit's `AgentLogRow`): it opens as it arrives (its height from nothing and its fade, none under reduced
+/// motion: the row's own motion, which the kit read through `useAgentLogMotion`), its guide beside it, its content `inset` from the
+/// log's edge. `last` ends the guide on this row's corner. The kit's `first` only delayed the first branch's drawing, which Bloom's
+/// reveal does not draw: there is none.
+public struct AgentLogRow: View {
+  public let last: Bool
+  public var inset: Double = AGENT_LOG_ROW_INDENT
+  public let content: () -> View
 
-  var body: some View {
+  public var body: some View {
     Collapsible(true) {
       HStack(alignment: .top, spacing: .none) {
         AgentLogGuide(last: last, width: inset)
@@ -80,15 +86,16 @@ struct AgentLogLine: View {
   }
 }
 
-/// The log's tail while it runs: the sparkle beside the words, off the guide.
-struct AgentLogWorking: View {
-  let label: String
+/// The log's tail while it runs (the kit's `AgentLogWorkingRow`): the sparkle beside the words, off the guide (the tree records what
+/// the agent did, and this has not happened yet), opening as a row does. `label`: "Working" in the reader's language by default.
+public struct AgentLogWorkingRow: View {
+  public var label: String? = none
 
-  var body: some View {
+  public var body: some View {
     Collapsible(true) {
       HStack(alignment: .center, spacing: .smPlus) {
         Icon(.sparkling).size("21").foreground(.muted)
-        Text(label).font(.body).weight(.medium).foreground(.muted).lines(1)
+        Text(label ?? agentLogWorkingLabel()).font(.body).weight(.medium).foreground(.muted).lines(1)
       }
       .padding(.vertical, .xs)
       .liveRegion(.polite)

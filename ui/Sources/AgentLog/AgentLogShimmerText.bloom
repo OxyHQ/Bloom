@@ -1,0 +1,20 @@
+import AgentTurn
+
+// AgentLogShimmerText: a line the agent is still working on, a highlight travelling across it (the kit's `AgentLogShimmerText`): the
+// muted ink with the foreground's crossing it, one sweep every 3.4 s, its reach a third of the line to each side; under reduced
+// motion the line rests in the muted ink. It is `AgentTurn`'s shimmer (`ShimmerLabel`), the one `AgentThinking`'s label draws, at the
+// log's own pace and inks.
+
+/// One sweep of a log's shimmer, in milliseconds.
+public let AGENT_LOG_SHIMMER_MS = 3400.0
+/// How far the highlight reaches to each side, in line widths.
+let AGENT_LOG_SHIMMER_RAMP = 0.36
+
+/// A line the agent is still working on, with a highlight travelling across it.
+public struct AgentLogShimmerText: View {
+  public let text: String
+
+  public var body: some View {
+    ShimmerLabel(text: text, base: .muted, highlight: .foreground, period: AGENT_LOG_SHIMMER_MS, ramp: AGENT_LOG_SHIMMER_RAMP)
+  }
+}

@@ -116,3 +116,31 @@ stroking itself down, a title swapping with a lift, the marks flying between the
 the chevron's turn); the travelling highlight over a step still in progress (its words stay muted); the working line's twinkling
 stars (a still sparkle); a site's brand mark drawn in its own colour (a source shows its site's icon); the 13 brand glyph a step can
 lead with; a chip's 1 lift; and `reduce` (Bloom's runtime follows the system's reduced motion).
+
+## The parts of a log
+
+An app that draws a log of its own (Gemies' thought panel) builds it from the parts `TaskList` and `WebSearch` are built from, so
+every log draws the same guide, reveal and shimmer:
+
+```swift
+import AgentLog
+
+VStack(alignment: .leading, spacing: .none) {
+  for (index, thought) in thoughts.enumerated() {
+    AgentLogRow(last: index == thoughts.count - 1) {
+      if thought.running { AgentLogShimmerText(text: thought.text) } else { Text(thought.text) }
+    }
+  }
+  if running { AgentLogWorkingRow() }
+}
+```
+
+| Part | What it is |
+| --- | --- |
+| `AgentLogRow(last:, inset:, content:)` | One row: it opens as it arrives (from nothing, its height and its fade; at once under reduced motion), its guide beside it, its content `inset` from the log's edge (`AGENT_LOG_ROW_INDENT`, 16; `AGENT_LOG_STEP_INDENT`, 14 beside a search's step). `last` ends the guide on this row's corner. The kit's `first` only delayed its first branch's drawing, which this reveal does not draw. |
+| `AgentLogGuide(last:, width:)` | The guide alone: a 12 corner on a 6 radius whose branch runs 14 under the row's top, and a 1 trunk down the row unless it is the `last`, in the border colour. |
+| `AgentLogWorkingRow(label:)` | The tail while the log runs, off the guide: the sparkle at 21, 10 from the words (body medium, muted), 4 above and below; "Working" in the reader's language by default (`agentLogWorkingLabel()`). |
+| `AgentLogShimmerText(text:)` | A line still being worked on: the muted ink with the foreground's crossing it every 3.4 s (`AGENT_LOG_SHIMMER_MS`), a third of the line to each side; at rest under reduced motion. `AgentTurn`'s shimmer (`ShimmerLabel`, public), at the log's pace. |
+
+The kit's `useAgentLogMotion` read the reduced-motion setting once per log; here each part reads it itself (the reveal and the shimmer),
+so there is nothing to pass. These names were the language's nodes, which no platform drew; they are this module's views now.

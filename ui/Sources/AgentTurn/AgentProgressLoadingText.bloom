@@ -22,17 +22,17 @@ func shimmerGlyphs(_ glyphs: [Character], _ strengths: [Double]) -> [ShimmerGlyp
 }
 
 /// The label is body, medium (the face of every label that shimmers).
-struct ShimmerLabel: View {
-  let text: String
+public struct ShimmerLabel: View {
+  public let text: String
   /// The label's ink at rest.
-  let base: Color
+  public let base: Color
   /// The highlight's ink at its centre.
-  let highlight: ShimmerInk
+  public let highlight: ShimmerInk
   /// One sweep, in milliseconds.
-  let period: Double
+  public let period: Double
   /// The highlight's reach to each side, in label widths.
-  let ramp: Double
-  var lines: Int = 1
+  public let ramp: Double
+  public var lines: Int = 1
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var started: Double = Date.now.millisecondsSince1970
   @State private var phase: Double = 0.0
@@ -45,7 +45,7 @@ struct ShimmerLabel: View {
     }
   }
 
-  var body: some View {
+  public var body: some View {
     // The highlight over each glyph, re-sampled as the phase moves.
     let glyphs = text.characters
     let runs = shimmerGlyphs(glyphs, shimmerStrengths(glyphs.count, phase: phase, ramp: ramp))
