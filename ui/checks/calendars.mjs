@@ -246,7 +246,11 @@ for (const [w, h] of [
     await p.getByRole('button', { name: 'Last week', exact: true }).click();
     await p.waitForTimeout(200);
   } else {
-    const first = p.getByRole('button', { name: /, 20\d\d$/ }).first();
+    // A day of the picker's own months (its popover is a dialog), not of the range calendar on the page.
+    const first = p
+      .getByRole('dialog')
+      .getByRole('button', { name: /, 20\d\d$/ })
+      .first();
     await first.click();
     await first.click();
   }
