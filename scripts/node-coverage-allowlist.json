@@ -69,7 +69,6 @@
   "ChatSearchResults": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "ChatTopToolbar": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },
   "ChipRow": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },
-  "ColorSwatchPicker": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" },
   "Command": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },
   "CommandGroup": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },
   "CommandItem": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },

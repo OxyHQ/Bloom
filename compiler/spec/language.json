@@ -4678,11 +4678,6 @@
         "autoFocus"
       ]
     },
-    "colorSwatchPicker": {
-      "constructors": ["ColorSwatchPicker"],
-      "modifiers": ["labels", "size", "disabled"],
-      "size": "space"
-    },
     "animatedCheck": {
       "constructors": ["AnimatedCheck"],
       "modifiers": ["size", "tint"],
@@ -5827,7 +5822,6 @@
     "EdgeScrim": ["value"],
     "Video": ["value", "value?"],
     "InputOtp": ["binding"],
-    "ColorSwatchPicker": ["string", "binding", "value"],
     "AnimatedCheck": ["value?"],
     "SpinnerIcon": [],
     "ContextMenu": ["view", "...children"],

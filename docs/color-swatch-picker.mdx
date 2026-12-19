@@ -1,0 +1,37 @@
+---
+title: ColorSwatchPicker
+description: BloomUI's ColorSwatchPicker — a wrapping row of colour swatches, one chosen, on ChoiceList — on the web, Android and iOS from one source.
+order: 109
+---
+
+# ColorSwatchPicker
+
+`ColorSwatchPicker` (`ui/Sources/ColorSwatchPicker`, `import ColorSwatchPicker`) is a wrapping row of colour swatches, one of them
+chosen: a folder's colour, a label's, a brand's. It is a [`ChoiceList`](choice-list), so it is one keyboard stop and a screen reader
+hears a listbox. It is ordinary Bloom, so the DOM, Compose and SwiftUI draw the same source.
+
+```swift
+import ColorSwatchPicker
+
+ColorSwatchPicker(
+  label: "Folder colour",
+  value: color,
+  colors: ["#ef4444", "#3b82f6", "#22c55e"],
+  onValueChange: { hex in color = hex },
+  names: ["#ef4444": "Red", "#3b82f6": "Blue", "#22c55e": "Green"],
+)
+```
+
+- **A swatch** is a circle `size` across (40 by default) in its colour, with the border's hairline so a pale one reads on the card. The
+  colours are the app's data (`#rrggbb`), drawn as written.
+- **The chosen swatch** is ringed in the text colour, 2 wide and 3 off the colour, inside the swatch's own box (`size` + 10), so choosing
+  moves nothing; it reads on any swatch in either mode with no check glyph whose own colour would have to contrast with every swatch.
+- **The row** sets the boxes side by side and wraps onto more rows.
+- **The keys and the reader** are `ChoiceList`'s: the chosen swatch is the stop, the arrows move the focus, Return or Space choose; each
+  swatch is said by its name in `names`, else by its colour as written. `disabled` draws the row at half opacity and answers nothing.
+
+| Name | What it is |
+| --- | --- |
+| `ColorSwatchPicker(label:value:colors:onValueChange:names:size:disabled:)` | The row. |
+| `ColorSwatch(color:chosen:size:)` | One swatch, on its own. |
+| `colorSwatchName`, `colorSwatchOptions`, `colorSwatchBox`, `COLOR_SWATCH_SIZE` | Its rules. |

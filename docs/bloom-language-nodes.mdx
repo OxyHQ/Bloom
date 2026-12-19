@@ -175,7 +175,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [edgeScrim](#edgescrim) | `EdgeScrim` |
 | [video](#video) | `Video` |
 | [inputOtp](#inputotp) | `InputOtp` |
-| [colorSwatchPicker](#colorswatchpicker) | `ColorSwatchPicker` |
 | [animatedCheck](#animatedcheck) | `AnimatedCheck` |
 | [spinnerIcon](#spinnericon) | `SpinnerIcon` |
 | [contextMenu](#contextmenu) | `ContextMenu` |
@@ -3170,21 +3169,6 @@ Modifiers:
 - [`.invalid()`](bloom-language-modifiers.mdx#invalid) `(value?: boolean)`
 - [`.groupSize()`](bloom-language-modifiers.mdx#groupsize) `(value: number)`: A gap after every `n` boxes (`3` draws 000 000).
 - [`.autoFocus()`](bloom-language-modifiers.mdx#autofocus) `()`: Takes the focus as it appears.
-
-And every universal modifier.
-
-### `colorSwatchPicker`
-
-- `ColorSwatchPicker(label: string, color: Binding<string>, colors: readonly string[])`: Bloom `ColorSwatchPicker`: `label` names the whole, the binding holds the chosen colour, `colors` are the swatches (CSS colours, each its own value).
-
-Token sets:
-
-- `.size()`: [space](bloom-language-tokens.mdx#space), `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'4xl'`, `'5xl'`, `'1'`, `'3'`, `'6'`, `'10'`, `'11'`, `'13'`, `'14'`, `'28'`, `'30'`, `'36'`, `'38'`, `'44'`, `'48'`, `'56'`, `'64'`, `'72'`, `'76'`, `'80'`, `'96'`, `'120'`, `'128'`, `'140'`, `'160'`, `'192'`, `'200'`, `'224'`, `'240'`, `'256'`, `'260'`, `'280'`, `'288'`, `'300'`, `'320'`, `'360'`, `'380'`, `'384'`, `'400'`, `'420'`, `'422'`, `'440'`, `'448'`, `'480'`, `'512'`, `'520'`, `'540'`, `'560'`, `'640'`, `'672'`, `'720'`, `'768'`, `'1200'`
-
-Modifiers:
-
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: Readonly<Record<string, string>>)`: What a screen reader says of a swatch, by colour (`{ '#ef4444': 'Red' }`); its own string otherwise.
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: SpaceToken)`: A swatch's diameter: `4xl` (40) by default.
 
 And every universal modifier.
 

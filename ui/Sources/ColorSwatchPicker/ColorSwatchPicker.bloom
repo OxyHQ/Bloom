@@ -1,0 +1,87 @@
+// A wrapping row of colour swatches, one chosen (the kit's `src/color-swatch-picker/ColorSwatchPicker.tsx`): a folder's colour, a
+// label's, a brand's. It is a `ChoiceList`, so it is one keyboard stop (the chosen swatch), the arrows move between swatches and
+// Return or Space chooses, and a screen reader says each swatch by its name.
+//
+//     ColorSwatchPicker(label: "Colour", value: color, colors: ["#ef4444", "#3b82f6"], onValueChange: { hex in color = hex })
+//       .names(["#ef4444": "Red", "#3b82f6": "Blue"])
+//
+//   swatch   a circle `size` across (40 by default) in its colour, with the border's hairline so a pale one reads on the card
+//   chosen   ringed in the text colour, 2 wide, 3 off the colour, inside the swatch's own box (`colorSwatchBox`, `size` + 10): it
+//            reads on any swatch in either mode, with no check glyph whose own colour would have to contrast with every swatch
+//   row      the boxes side by side, wrapping onto more rows
+//   reader   a listbox named `label`, each swatch by its name in `names`, else its colour as written
+//
+// The colours are the app's data (`#rrggbb`), drawn as they are: the only literal colours a screen passes, and never a theme's.
+
+import ChoiceList
+
+/// A swatch's default diameter.
+public let COLOR_SWATCH_SIZE: Double = 40.0
+
+/// What a screen reader says of a swatch: its name, else the colour as written.
+public func colorSwatchName(_ color: String, _ names: [String: String]) -> String {
+  names[color] ?? color
+}
+
+/// The swatches as a choice list's options.
+public func colorSwatchOptions(_ colors: [String], _ names: [String: String]) -> [ChoiceListOption] {
+  colors.map { c in ChoiceListOption(value: c, label: colorSwatchName(c, names)) }
+}
+
+/// The ring's width and its room from the colour: the chosen swatch's ring sits inside its own box, so choosing moves nothing.
+public let COLOR_SWATCH_RING: Double = 2.0
+public let COLOR_SWATCH_RING_GAP: Double = 3.0
+
+/// A swatch's box: the colour and, around it, the ring's room on every side.
+public func colorSwatchBox(_ size: Double) -> Double { size + 2.0 * (COLOR_SWATCH_RING + COLOR_SWATCH_RING_GAP) }
+
+/// One swatch: its colour in a circle, ringed while chosen.
+public struct ColorSwatch: View {
+  public let color: String
+  public var chosen: Bool = false
+  public var size: Double = COLOR_SWATCH_SIZE
+
+  public var body: some View {
+    let box = colorSwatchBox(size)
+    VStack(alignment: .center, spacing: .none) {
+      VStack(spacing: .none) {}
+        .frame(width: size, height: size)
+        .background(Color(hex: color))
+        .border(.border, .thin)
+        .corner(.full)
+    }
+    .justify(.center)
+    .frame(width: box, height: box)
+    .border(chosen ? .foreground : .transparent, .thick)
+    .corner(.full)
+    .accessibilityHidden(true)
+  }
+}
+
+/// A row of colour swatches, one chosen.
+public struct ColorSwatchPicker: View {
+  /// The whole's name ("Folder colour").
+  public let label: String
+  /// The chosen colour.
+  public let value: String
+  /// The swatches, each its own value.
+  public let colors: [String]
+  public let onValueChange: (String) -> Void
+  /// What a screen reader says of each swatch, by colour.
+  public var names: [String: String] = [:]
+  /// A swatch's diameter.
+  public var size: Double = COLOR_SWATCH_SIZE
+  public var disabled: Bool = false
+
+  public var body: some View {
+    ChoiceList(
+      label: label,
+      value: value,
+      options: colorSwatchOptions(colors, names),
+      onValueChange: onValueChange,
+      spacing: .none,
+      wraps: true,
+      disabled: disabled,
+    ) { option, chosen, _ in ColorSwatch(color: option.value, chosen: chosen, size: size) }
+  }
+}

@@ -1,0 +1,19 @@
+import ColorSwatchPicker
+
+test("a swatch is said by its name, else by its colour as written") {
+  let names = ["#ef4444": "Red"]
+  #expect(colorSwatchName("#ef4444", names) == "Red")
+  #expect(colorSwatchName("#3b82f6", names) == "#3b82f6")
+}
+
+test("each colour is one option, in order, its value the colour") {
+  let options = colorSwatchOptions(["#ef4444", "#3b82f6"], ["#3b82f6": "Blue"])
+  #expect(options.map { $0.value } == ["#ef4444", "#3b82f6"])
+  #expect(options.map { $0.label } == ["#ef4444", "Blue"])
+  #expect(options.allSatisfy { !$0.disabled })
+}
+
+test("the ring's room is inside the swatch's box, so choosing moves nothing") {
+  #expect(colorSwatchBox(40) == 50.0)
+  #expect(colorSwatchBox(COLOR_SWATCH_SIZE) == COLOR_SWATCH_SIZE + 10.0)
+}
