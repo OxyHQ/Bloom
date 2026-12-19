@@ -87,3 +87,47 @@ fn emits_a_styled_editor() {
         "{code}"
     );
 }
+
+/// `.size(.sm)` on an editor is its rung (the DOM's `.bl-tf-sm`), which Compose's `TextEditor` takes and turns into the room beside its
+/// text (`editorInset`: 8, 10, 12, 14 from `xs` to `lg`, the DOM's side padding and the text's own 4).
+#[test]
+fn emits_an_editors_size_and_the_runtime_draws_it() {
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("kotlin-text-editor-size");
+    let dir = root.join("Sources/Editors");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        root.join("Package.bloom"),
+        r#"let package = Package(name: "Editors", platforms: [.android(26)], targets: [.module("Editors")])"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("Editors.bloom"),
+        r#"public struct Editors: View {
+        @State var draft: String = ""
+        var body: some View { VStack {
+            TextEditor($draft).size(.sm)
+        } }
+    }"#,
+    )
+    .unwrap();
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, issues) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(issues.is_empty(), "{issues:?}");
+    let code: String = files.iter().map(|f| f.text.as_str()).collect();
+    let field = code.lines().find(|s| s.contains("TextEditor(Binding")).unwrap_or_else(|| panic!("{code}"));
+    assert!(field.contains("size = ControlSize.sm"), "{code}");
+    let controls = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../runtime/android/so/oxy/bloom/ui/Controls.kt"),
+    )
+    .unwrap();
+    assert!(controls.contains(
+        "  size: ControlSize = ControlSize.md,\n) {\n  if (!description.isNullOrEmpty() || showCount) {"
+    ));
+    assert!(controls.contains(".padding(horizontal = editorInset(size), vertical = Space.sm)"));
+    for (rung, inset) in [("xs", 8), ("sm", 10), ("md", 12)] {
+        assert!(controls.contains(&format!("  ControlSize.{rung} -> {inset}.dp\n")), "{rung}");
+    }
+    assert!(controls.contains("  ControlSize.lg, ControlSize.xl -> 14.dp\n"));
+}

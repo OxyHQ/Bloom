@@ -131,6 +131,15 @@
   height: auto;
   width: 1px;
 }
+/* `.axis(…)` (`nodes.ts`): the line's own direction, over its stack's. A vertical one fills the height it is given, as Android's. */
+.bl-divider[data-axis="vertical"] {
+  height: auto;
+  width: 1px;
+}
+.bl-divider[data-axis="horizontal"] {
+  height: 1px;
+  width: auto;
+}
 /* `Divider(label)`: the label on the line, `body-medium` in the secondary text colour, 12 from each side's line (Android's `DividerDrawn`). */
 .bl-divider.bl-divider-labelled {
   display: flex;
@@ -4320,6 +4329,28 @@ html.bl-root-chat > body {
 }
 .bl-avatar-presence-away {
   background: var(--warning);
+}
+/* `.live()` (`display.ts`; Android's `AvatarLive`, SwiftUI's `Avatar`): the live ring in the error colour inside the disc's edge, cut to its
+   silhouette (`--bl-avatar-ring`: 2, 1 on a disc of 16 or less), and the LIVE pill on the disc's foot, centred and hanging 5 below it, over
+   what is under it (it takes no room). */
+.bl-avatar-live > .bl-avatar-disc {
+  outline: var(--bl-avatar-ring, 2px) solid var(--error);
+  outline-offset: calc(-1 * var(--bl-avatar-ring, 2px));
+}
+.bl-avatar-live-pill {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: var(--error);
+  color: var(--error-foreground);
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
 }
 /*end*/
 /*needs:bl-agent-avatar*/

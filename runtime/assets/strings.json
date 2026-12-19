@@ -49,7 +49,8 @@
     "switchTo": "Switch to {label}",
     "nameMenu": "{name} menu",
     "closeMenu": "Close menu",
-    "closeMediaViewer": "Close media viewer"
+    "closeMediaViewer": "Close media viewer",
+    "live": "LIVE"
   },
   "es": {
     "back": "Atrás",
@@ -101,7 +102,8 @@
     "switchTo": "Cambiar a {label}",
     "nameMenu": "Menú de {name}",
     "closeMenu": "Cerrar menú",
-    "closeMediaViewer": "Cerrar visor multimedia"
+    "closeMediaViewer": "Cerrar visor multimedia",
+    "live": "EN DIRECTO"
   },
   "ca": {
     "back": "Enrere",
@@ -153,7 +155,8 @@
     "switchTo": "Canvia a {label}",
     "nameMenu": "Menú de {name}",
     "closeMenu": "Tanca el menú",
-    "closeMediaViewer": "Tanca el visor multimèdia"
+    "closeMediaViewer": "Tanca el visor multimèdia",
+    "live": "EN DIRECTE"
   },
   "de": {
     "back": "Zurück",
@@ -205,7 +208,8 @@
     "switchTo": "Zu {label} wechseln",
     "nameMenu": "Menü von {name}",
     "closeMenu": "Menü schließen",
-    "closeMediaViewer": "Medienanzeige schließen"
+    "closeMediaViewer": "Medienanzeige schließen",
+    "live": "LIVE"
   },
   "fr": {
     "back": "Retour",
@@ -257,7 +261,8 @@
     "switchTo": "Passer à {label}",
     "nameMenu": "Menu de {name}",
     "closeMenu": "Fermer le menu",
-    "closeMediaViewer": "Fermer la visionneuse multimédia"
+    "closeMediaViewer": "Fermer la visionneuse multimédia",
+    "live": "EN DIRECT"
   },
   "it": {
     "back": "Indietro",
@@ -309,7 +314,8 @@
     "switchTo": "Passa a {label}",
     "nameMenu": "Menu di {name}",
     "closeMenu": "Chiudi menu",
-    "closeMediaViewer": "Chiudi visualizzatore multimediale"
+    "closeMediaViewer": "Chiudi visualizzatore multimediale",
+    "live": "LIVE"
   },
   "pt": {
     "back": "Anterior",
@@ -361,7 +367,8 @@
     "switchTo": "Mudar para {label}",
     "nameMenu": "Menu de {name}",
     "closeMenu": "Fechar menu",
-    "closeMediaViewer": "Fechar visualizador de multimédia"
+    "closeMediaViewer": "Fechar visualizador de multimédia",
+    "live": "EM DIRETO"
   },
   "ru": {
     "back": "Назад",
@@ -413,7 +420,8 @@
     "switchTo": "Переключиться на {label}",
     "nameMenu": "Меню {name}",
     "closeMenu": "Закрыть меню",
-    "closeMediaViewer": "Закрыть просмотр медиа"
+    "closeMediaViewer": "Закрыть просмотр медиа",
+    "live": "ЭФИР"
   },
   "tr": {
     "back": "Geri",
@@ -465,7 +473,8 @@
     "switchTo": "{label} moduna geç",
     "nameMenu": "{name} menüsü",
     "closeMenu": "Menüyü kapat",
-    "closeMediaViewer": "Medya görüntüleyiciyi kapat"
+    "closeMediaViewer": "Medya görüntüleyiciyi kapat",
+    "live": "CANLI"
   },
   "ar": {
     "back": "رجوع",
@@ -517,7 +526,8 @@
     "switchTo": "التبديل إلى {label}",
     "nameMenu": "قائمة {name}",
     "closeMenu": "إغلاق القائمة",
-    "closeMediaViewer": "إغلاق عارض الوسائط"
+    "closeMediaViewer": "إغلاق عارض الوسائط",
+    "live": "مباشر"
   },
   "bn": {
     "back": "পূর্ববর্তী",
@@ -569,7 +579,8 @@
     "switchTo": "{label}-এ পাল্টান",
     "nameMenu": "{name} মেনু",
     "closeMenu": "মেনু বন্ধ করুন",
-    "closeMediaViewer": "মিডিয়া ভিউয়ার বন্ধ করুন"
+    "closeMediaViewer": "মিডিয়া ভিউয়ার বন্ধ করুন",
+    "live": "লাইভ"
   },
   "hi": {
     "back": "पीछे",
@@ -621,7 +632,8 @@
     "switchTo": "{label} पर जाएँ",
     "nameMenu": "{name} मेन्यू",
     "closeMenu": "मेन्यू बंद करें",
-    "closeMediaViewer": "मीडिया व्यूअर बंद करें"
+    "closeMediaViewer": "मीडिया व्यूअर बंद करें",
+    "live": "लाइव"
   },
   "id": {
     "back": "Kembali",
@@ -673,7 +685,8 @@
     "switchTo": "Beralih ke {label}",
     "nameMenu": "Menu {name}",
     "closeMenu": "Tutup menu",
-    "closeMediaViewer": "Tutup penampil media"
+    "closeMediaViewer": "Tutup penampil media",
+    "live": "LIVE"
   },
   "ja": {
     "back": "戻る",
@@ -725,7 +738,8 @@
     "switchTo": "{label}に切り替える",
     "nameMenu": "{name}のメニュー",
     "closeMenu": "メニューを閉じる",
-    "closeMediaViewer": "メディアビューアを閉じる"
+    "closeMediaViewer": "メディアビューアを閉じる",
+    "live": "ライブ"
   },
   "zh": {
     "back": "返回",
@@ -777,6 +791,7 @@
     "switchTo": "切换到 {label}",
     "nameMenu": "{name} 菜单",
     "closeMenu": "关闭菜单",
-    "closeMediaViewer": "关闭媒体查看器"
+    "closeMediaViewer": "关闭媒体查看器",
+    "live": "直播"
   }
 }

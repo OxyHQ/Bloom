@@ -244,6 +244,10 @@ public struct Avatar: View {
   var initialsBackground, initialsForeground: BloomColor?
   /// `.shape(.heart)`: one of Bloom's silhouettes (`Shapes.swift`), the circle by default; the picture and the initials are cut to it.
   var shape = "circle"
+  /// `.live()`: the live ring, and the LIVE pill unless `.liveBadge(false)` (`AvatarLivePill`).
+  var isLive = false
+  var showsLiveBadge = true
+  @Environment(\.bloomPalette) private var palette
 
   public init(_ source: String?, _ name: String? = nil, initials: String? = nil,
               initialsBackground: BloomColor? = nil, initialsForeground: BloomColor? = nil) {
@@ -268,7 +272,11 @@ public struct Avatar: View {
       }
     }
     .frame(width: d, height: d)
+    // Live-streaming, as the DOM's `.bl-avatar-live` and Compose's `AvatarLive` draw it: a ring in the error colour inside the disc's
+    // edge, 2 wide (1 on a disc of 16 or less), cut to its silhouette; past 16 across, the LIVE pill on its foot, hanging 5 below it.
+    .overlay { if isLive { Silhouette(shape).stroke(palette.color(.error), lineWidth: (d > 16 ? 2 : 1) * 2) } }
     .clipShape(Silhouette(shape))
+    .overlay(alignment: .bottom) { if isLive && showsLiveBadge && d > 16 { AvatarLivePill(large: d > 32).offset(y: 5) } }
     .accessibilityLabel(name ?? "")
   }
 
@@ -300,6 +308,8 @@ public struct Avatar: View {
     }
     return avatar
   }
+  public func live(_ value: Bool? = true) -> Avatar { var avatar = self; avatar.isLive = value == true; return avatar }
+  public func liveBadge(_ value: Bool = true) -> Avatar { var avatar = self; avatar.showsLiveBadge = value; return avatar }
   public func size(_ size: Tokens.AvatarSize) -> Avatar { self.size(Double(size.value)) }
   /// `.size(64)`, `.size(logo)` of an `Int`: a diameter past the rungs, in points.
   public func size(_ points: Int) -> Avatar { size(Double(points)) }

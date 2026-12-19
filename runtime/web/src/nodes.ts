@@ -227,7 +227,15 @@ export function Divider(label?: Child): BloomElement {
     insert(slot, label);
     e.append(el('span', 'bl-divider-line'), slot, el('span', 'bl-divider-line'));
   }
-  return e;
+  return own(e, {
+    // `.axis(.vertical)`: a line from top to bottom whatever stack it is in, `.horizontal` one across (Android's `Divider` `axis`); with
+    // none it crosses its stack's axis (`nodes.css`).
+    axis: (v: Value<string>) =>
+      bind(v, (axis) => {
+        if (axis === 'vertical' || axis === 'horizontal') e.dataset.axis = axis;
+        else delete e.dataset.axis;
+      }),
+  });
 }
 
 /** Its children, in its parent's layout (`display: contents`). */

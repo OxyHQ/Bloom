@@ -13450,8 +13450,6 @@ impl<'a> Emitter<'a> {
                     args.push(format!("inverted = {tint}.inverted"));
                     format!("{tint}.tone")
                 }
-                // A character's motion and live badge are the agent's avatar's; a picture's avatar draws the still one, as the DOM's does.
-                ("Avatar", "live" | "liveBadge", _) => continue,
                 // Without a cap an auto-growing editor measures all its lines.
                 ("TextEditor", "autoResize", None) => "Long.MAX_VALUE".to_string(),
                 ("Search", "collapsible", None) => "true".to_string(),

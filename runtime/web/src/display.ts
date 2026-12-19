@@ -14,7 +14,7 @@ import { GlyphMetaFbCross, GlyphMetaVerified, GlyphPerson } from './glyphs';
 import { Button, Icon, own, type BloomElement } from './nodes';
 import { color, m$onPress, m$shape, m$size, m$style, m$tint } from './modifiers';
 import { bloomWord, nameWithWord } from './bloom-words';
-import { $v, type Value, callback } from './reactive';
+import { $v, type Value, callback, effect, onCleanup } from './reactive';
 import { applyShapeMask, SHAPE_VIEW_BOX, shapeOutline } from './shapes';
 import * as tokens from './tokens.generated';
 import {
@@ -362,6 +362,40 @@ export function Avatar(
   let tint: string | null = null;
   // With no `.size`, the spec's default (Android's and iOS's rung).
   let diameter = tokens.avatarDefaultSize;
+  // `.live()` and `.liveBadge(…)`: the live ring, and its LIVE pill unless the badge is off.
+  let live = false;
+  let liveBadge = true;
+  let pill: HTMLElement | null = null;
+  /**
+   * Live-streaming, as Android's `AvatarLive` and SwiftUI's `Avatar` draw it: a ring in the error colour inside the disc's edge (`nodes.css`'s
+   * `.bl-avatar-live`), 2 wide (1 on a disc of 16 or less), cut to its silhouette; past 16 across, the LIVE pill on the disc's foot, hanging
+   * 5 below it, its word 10 (7 on a disc of 32 or less).
+   */
+  const showLive = () => {
+    e.classList.toggle('bl-avatar-live', live);
+    e.style.setProperty('--bl-avatar-ring', diameter > 16 ? '2px' : '1px');
+    const badge = live && liveBadge && diameter > 16;
+    if (!badge) {
+      pill?.remove();
+      pill = null;
+      return;
+    }
+    if (!pill) {
+      pill = el('span', 'bl-avatar-live-pill');
+      const word = pill;
+      // Its word follows the language, for as long as the binding that made it lives: when that binding runs again, the pill goes
+      // and the run draws it anew.
+      effect(() => {
+        word.textContent = bloomWord('live');
+      });
+      onCleanup(() => {
+        word.remove();
+        if (pill === word) pill = null;
+      });
+      e.appendChild(pill);
+    }
+    pill.style.fontSize = diameter > 32 ? '10px' : '7px';
+  };
   const draw = () => {
     const src = source === undefined ? '' : ($v(source) ?? '');
     const given = (options === undefined ? undefined : $v(options)) ?? {};
@@ -404,6 +438,7 @@ export function Avatar(
         typeof s === 'number' ? s : (AVATAR_SIZES[s] ?? (Number(s) || tokens.avatarDefaultSize));
       e.style.setProperty('--bl-avatar', `${diameter}px`);
       draw();
+      if (live) showLive();
     });
   size(40);
   return own(e, {
@@ -431,10 +466,18 @@ export function Avatar(
         const dot = el('span', `bl-avatar-presence bl-avatar-presence-${state}`);
         e.appendChild(dot);
       }),
-    // A character's motion and live badge belong to the agent's avatar; the page draws the still one.
+    // A character's motion belongs to the agent's avatar; the page draws the still one.
     motion: () => {},
-    live: () => {},
-    liveBadge: () => {},
+    live: (v: Value<boolean | null | undefined> = true) =>
+      bind(v, (on) => {
+        live = on === true;
+        showLive();
+      }),
+    liveBadge: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        liveBadge = on !== false;
+        showLive();
+      }),
   });
 }
 

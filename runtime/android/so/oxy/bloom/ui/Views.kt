@@ -1677,7 +1677,7 @@ fun Text(
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
-  val underlined = link != null || underline
+  val underlined = link != null || underline || LocalUnderline.current
   if (underlined || strikethrough) {
     style = style.copy(
       textDecoration = androidx.compose.ui.text.style.TextDecoration.combine(
@@ -2165,7 +2165,10 @@ fun Avatar(
   tint: AvatarColor? = null,
   // Bloom's verified mark at the bottom trailing corner (`.verified()`).
   verified: Boolean = false,
-) = Avatar(source, size.dp, modifier, name, initials, shape, variant, tint, verified)
+  // `.live()`: the live ring, and the LIVE pill unless `liveBadge(false)`.
+  live: Boolean? = false,
+  liveBadge: Boolean = true,
+) = Avatar(source, size.dp, modifier, name, initials, shape, variant, tint, verified, live, liveBadge)
 
 /** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
 @Composable @androidx.compose.ui.UiComposable
@@ -2182,12 +2185,15 @@ fun Avatar(
   tint: AvatarColor? = null,
   // Bloom's verified mark at the bottom trailing corner (`.verified()`).
   verified: Boolean = false,
+  // `.live()`: live-streaming, Bloom's live indicator over the picture (`AvatarLive`); `.liveBadge(false)` keeps the ring alone.
+  live: Boolean? = false,
+  liveBadge: Boolean = true,
 ) {
   if (verified) {
     // The DOM's `.bl-avatar-verified`: the verified glyph (14) in the primary on the page's fill, a full disc, 2 past the bottom
     // trailing corner, over the picture; the avatar keeps its own size.
     Box(modifier) {
-      Avatar(source, size, Modifier, name, initials, shape, variant, tint, verified = false)
+      Avatar(source, size, Modifier, name, initials, shape, variant, tint, verified = false, live = live, liveBadge = liveBadge)
       Box(
         Modifier.align(Alignment.BottomEnd).offset(x = AVATAR_VERIFIED_OVERHANG, y = AVATAR_VERIFIED_OVERHANG).clip(CircleShape).background(Colors.background),
         contentAlignment = Alignment.Center,
@@ -2197,6 +2203,49 @@ fun Avatar(
     }
     return
   }
+  if (live == true) {
+    AvatarLive(size, shape, liveBadge, modifier) { AvatarDisc(source, size, Modifier, name, initials, shape, variant, tint) }
+  } else {
+    AvatarDisc(source, size, modifier, name, initials, shape, variant, tint)
+  }
+}
+
+/**
+ * A live avatar, as the DOM's `.bl-avatar-live` and SwiftUI's `Avatar` draw it (Bloom's `Avatar` `live`): a ring in the error colour
+ * inside the disc's edge, 2 wide (1 on a disc of 16 or less), cut to its silhouette; and, past 16 across, the LIVE pill on the disc's
+ * foot, centred and hanging 5 below it (drawn over what is under, it takes no room): the word in the error colour's ink at 600, 10
+ * (7 on a disc of 32 or less) at any font scale, 1 by 3 inside, rounded 4.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun AvatarLive(size: Dp, shape: AvatarShape, badge: Boolean, modifier: Modifier, disc: @Composable () -> Unit) {
+  Box(modifier.size(size), contentAlignment = Alignment.BottomCenter) {
+    disc()
+    Box(Modifier.matchParentSize().border(if (size > 16.dp) 2.dp else 1.dp, Colors.error, shape.shape))
+    if (badge && size > 16.dp) {
+      val type = with(LocalDensity.current) { (if (size > 32.dp) 10.dp else 7.dp).toSp() }
+      Box(Modifier.offset(y = 5.dp).clip(RoundedCornerShape(4.dp)).background(Colors.error).padding(horizontal = 3.dp, vertical = 1.dp)) {
+        BasicText(
+          so.oxy.bloom.std.BloomWords.live,
+          style = wholePx(TextStyle(fontSize = type, lineHeight = 1.2.em, fontWeight = FontWeight(600), color = Colors.onError, fontFamily = BloomFonts.sans())),
+          maxLines = 1,
+        )
+      }
+    }
+  }
+}
+
+/** The disc of an [Avatar]: its picture, else its initials, else Bloom's person glyph. */
+@Composable @androidx.compose.ui.UiComposable
+private fun AvatarDisc(
+  source: String?,
+  size: Dp,
+  modifier: Modifier,
+  name: String?,
+  initials: String?,
+  shape: AvatarShape,
+  variant: String,
+  tint: AvatarColor?,
+) {
   // An id (an Oxy file id) loads through the app's resolver; with none (or `none`, or an empty
   // URL), it is no picture: the initials disc, or Bloom's person glyph.
   val source = resolveImageSource(source.orEmpty(), variant)
@@ -2378,10 +2427,15 @@ fun Button(
   disabled: Boolean = false,
   // `.popOnActivate()`: its content pops as a press turns the toggle on (the like's pop).
   popOnActivate: Boolean = false,
+  // `.underline()`: the label's line under it.
+  underline: Boolean = false,
 ) {
   val (font, rungWeight) = buttonType(resolvedButtonSize(size))
   Button(
-    content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight ?: rungWeight))) },
+    content = {
+      val line = if (underline) androidx.compose.ui.text.style.TextDecoration.Underline else null
+      BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight ?: rungWeight, textDecoration = line)))
+    },
     onPress, size, style, tint, loading = loading, pressed = pressed, selected = selected, fullWidth = fullWidth, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
     colors = colors, onLongPress = onLongPress, disabled = disabled, popOnActivate = popOnActivate,
   )
@@ -2406,6 +2460,13 @@ private fun buttonType(size: ButtonSize) = when (size) {
 fun ButtonRow(content: @Composable RowScope.() -> Unit) {
   Row(horizontalArrangement = Arrangement.spacedBy(LocalButtonGap.current), verticalAlignment = Alignment.CenterVertically, content = content)
 }
+
+/** A `Button(…).underline()` around its texts: each draws the line under it, as a text's own `.underline()` does ([Text]). */
+internal val LocalUnderline = staticCompositionLocalOf { false }
+
+/** [content] with its texts underlined ([LocalUnderline]). */
+private fun underlined(content: @Composable () -> Unit): @Composable () -> Unit =
+  { CompositionLocalProvider(LocalUnderline provides true) { content() } }
 
 /** The gap between a button's views: 2, and a link button's 4 (`LINK_BUTTON_GAP`). */
 internal val LocalButtonGap = staticCompositionLocalOf { 2.dp }
@@ -2469,7 +2530,11 @@ fun Button(
   // arrives on (a liked post's first frame, a refetch) nor with the system's animations off; turned off while it plays (an unlike, a like
   // the server refused and the write rolled back), it stops at rest.
   popOnActivate: Boolean = false,
+  // `.underline()`: a line under its texts, as the DOM's `text-decoration` on the button reaches every text in it (a "Terms" button).
+  underline: Boolean = false,
 ) {
+  @Suppress("NAME_SHADOWING")
+  val content: @Composable () -> Unit = if (underline) underlined(content) else content
   // `.selected` is `.pressed`; `.fullWidth()` the stack's width.
   @Suppress("NAME_SHADOWING")
   val pressed = pressed ?: selected

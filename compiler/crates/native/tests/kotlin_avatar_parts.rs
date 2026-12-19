@@ -83,3 +83,46 @@ fn only_an_app_that_draws_a_character_of_its_own_packs_the_catalogue() {
         }
     }
 }
+
+/// `.live()` and `.liveBadge(false)` on a picture's avatar are the runtime's arguments (they were dropped), and the three runtimes draw
+/// the one live indicator: a ring in the error colour inside the disc, 2 wide (1 on 16 or less), and past 16 across Bloom's LIVE word
+/// on a pill of the error colour hanging 5 below the disc, 10 (7 on 32 or less) at 600.
+#[test]
+fn a_live_avatar_is_drawn_on_every_platform() {
+    let text = emit(
+        "live",
+        "VStack {\n      Avatar(\"\", { name: \"Ana\" }).live()\n      Avatar(\"\", { name: \"Ana\" }).live().liveBadge(false)\n    }",
+    );
+    assert!(text.contains("live = true"), "{text}");
+    assert!(text.contains("liveBadge = false"), "{text}");
+    let runtime = |file: &str| {
+        std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime").join(file),
+        )
+        .unwrap()
+    };
+    let views = runtime("android/so/oxy/bloom/ui/Views.kt");
+    assert!(views.contains("if (live == true) {\n    AvatarLive(size, shape, liveBadge, modifier)"));
+    assert!(views.contains("border(if (size > 16.dp) 2.dp else 1.dp, Colors.error, shape.shape)"));
+    assert!(views.contains("if (badge && size > 16.dp) {"));
+    assert!(views.contains("(if (size > 32.dp) 10.dp else 7.dp).toSp()"));
+    assert!(views.contains("so.oxy.bloom.std.BloomWords.live"));
+    let display = runtime("web/src/display.ts");
+    assert!(display.contains("e.style.setProperty('--bl-avatar-ring', diameter > 16 ? '2px' : '1px');"));
+    assert!(display.contains("const badge = live && liveBadge && diameter > 16;"));
+    assert!(display.contains("pill.style.fontSize = diameter > 32 ? '10px' : '7px';"));
+    let css = runtime("web/src/nodes.css");
+    assert!(css.contains("outline: var(--bl-avatar-ring, 2px) solid var(--error);"));
+    assert!(css.contains("  bottom: -5px;\n  left: 50%;"));
+    let image = runtime("ios/Sources/BloomUI/Nodes/Image.swift");
+    assert!(
+        image.contains("Silhouette(shape).stroke(palette.color(.error), lineWidth: (d > 16 ? 2 : 1) * 2)")
+    );
+    assert!(
+        image
+            .contains("if isLive && showsLiveBadge && d > 16 { AvatarLivePill(large: d > 32).offset(y: 5) }")
+    );
+    let pill = runtime("ios/Sources/BloomUI/Material/ScreenModifiers.swift");
+    assert!(pill.contains("fixedSize: large ? 10 : 7).weight(.semibold)"));
+    assert!(pill.contains("String.common(.live)"));
+}
