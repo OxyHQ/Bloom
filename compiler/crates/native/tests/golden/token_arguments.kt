@@ -2258,25 +2258,25 @@ fun Passed156(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
 }
 
 @Composable @androidx.compose.ui.UiComposable
-fun Written157(v: so.oxy.bloom.tokens.KeyboardTaps, faces: List<Face>, modifier: Modifier = Modifier) {
+fun Written157(v: KeyboardTaps, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  ChipRow(modifier = modifier) {
+  ChipRow(keyboardTaps = KeyboardTaps.always, modifier = modifier) {
     Text("x")
   }
 }
 
 @Composable @androidx.compose.ui.UiComposable
-fun Passed157(v: so.oxy.bloom.tokens.KeyboardTaps, faces: List<Face>, modifier: Modifier = Modifier) {
+fun Passed157(v: KeyboardTaps, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  ChipRow(modifier = modifier) {
+  ChipRow(keyboardTaps = v, modifier = modifier) {
     Text("x")
   }
 }

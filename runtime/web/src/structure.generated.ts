@@ -1419,7 +1419,9 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 @media(prefers-reduced-motion:reduce){.bl-typing-dot{animation:none;opacity:0.7}}
 .bl-vlist-end{flex:none;height:1px;pointer-events:none}
 .bl-vlist{display:flex;flex-direction:column;overscroll-behavior:auto;overflow-x:hidden;overflow-y:auto;box-sizing:border-box;min-height:0;min-width:0;flex:1 1 auto;-webkit-overflow-scrolling:touch}
-.bl-vlist-body{display:flex;flex-direction:column;flex:none;min-width:0}
+.bl-vlist-body{display:flex;flex-direction:column;flex:none;min-width:0;gap:var(--bl-vlist-gap, 0px)}
+.bl-vlist-header:not(:empty){padding-bottom:var(--bl-vlist-gap, 0px)}
+.bl-vlist-footer:not(:empty){padding-top:var(--bl-vlist-gap, 0px)}
 .bl-vlist[data-anchor=bottom]{justify-content:flex-end}
 .bl-vlist[data-anchor=bottom][data-at-end]>.bl-vlist-body>*{overflow-anchor:none}
 .bl-vlist[data-anchor=bottom]>.bl-vlist-end{overflow-anchor:auto;scroll-snap-align:end;scroll-initial-target:nearest}
@@ -1548,7 +1550,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-scroll-area{gap:0;box-sizing:border-box;min-height:0;height:auto;flex:1 1 auto}
 .bl-scroll-area>*{flex-shrink:0}
 .bl-scroll-area-horizontal{flex-direction:row;overflow-x:auto;overflow-y:hidden;flex:0 0 auto;align-items:center;max-width:100%}
-.bl-scroll-area-grows>*{flex-grow:1}
+.bl-scroll-area-grows>*,.bl-scroll-grows>:not(.bl-vlist-refresh){flex-grow:1}
 .bl-gradient{position:absolute;inset:0;pointer-events:none}
 .bl-z>.bl-gradient{position:relative;inset:auto;align-self:stretch;justify-self:stretch}
 @property --bl-tabs-fade-start{syntax: "<length>"; inherits: false; initial-value: 0px;}

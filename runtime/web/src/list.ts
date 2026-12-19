@@ -28,7 +28,7 @@ import {
   callback,
 } from './reactive';
 import { keepSame } from './kept-values';
-import { pullToRefresh, type RefreshValue } from './refresh';
+import { pullToRefresh, type RefreshValue, scrollerOf } from './refresh';
 import { holdListEnd, TAKEN, yieldScroll } from './scroll-restoration';
 import { buildWithRowState, rowState } from './row-state';
 
@@ -251,6 +251,8 @@ export function VirtualList<T>(
   // How many of its rows the list pins now (`.stickyIndices`).
   let pinnedRows = 0;
   let key: ((item: T, index: number) => unknown) | undefined;
+  // `.itemType { item, index in … }`: each row's kind (FlashList's `getItemType`); a row never drawn holds the height measured for its kind.
+  let kindOf: ((item: T, index: number) => unknown) | undefined;
   let reached: (() => unknown) | undefined;
   let reachedAt = -1;
   // `.onEndReached`'s handler as the app gave it (a getter of it when it reads state), and what puts the end's observer in front of the mark again
@@ -287,12 +289,19 @@ export function VirtualList<T>(
   let shown = false;
   let heights = 0;
   let measured = 0;
+  // The heights measured for each kind of row (`.itemType`): its sum and how many.
+  const kinds = new Map<unknown, { heights: number; measured: number }>();
   // `.keyboardNavigation(.rows)`: the rows are one roving focus group (`list-keys.ts`), told when a row draws.
   let keys: ReturnType<typeof keyboardRows> | undefined;
-  const estimate = () =>
-    measured > 0
+  const estimate = (kind?: unknown) => {
+    const own = kind === undefined ? undefined : kinds.get(kind);
+    if (own && own.measured > 0) return own.heights / own.measured;
+    return measured > 0
       ? heights / measured
       : parseFloat(e.style.getPropertyValue('--bl-vlist-item')) || 64;
+  };
+  // A row's kind as `.itemType` says (read once, when its row is built), keyed by the row's block.
+  const rowKinds = new WeakMap<Element, unknown>();
   // The rows start once the node's own chain has been applied (its `.itemKey` is read when a row is first kept), a
   // microtask after it is built.
   const [started, start] = $signal(false);
@@ -325,6 +334,14 @@ export function VirtualList<T>(
       slot.dataset.blId = String(named);
       names.set(slot, named);
     }
+    if (kindOf)
+      rowKinds.set(
+        slot,
+        kindOf(
+          value,
+          untrack(() => index()),
+        ),
+      );
     front?.observe(slot);
     // A pinned row is marked by its place, so a move of the list moves the mark with the row's index. While it is held it tells its screen's
     // toolbar when it docks (`dock.ts`); the observer lasts as long as the row is pinned, not as long as its index stays the same. A list with no
@@ -363,6 +380,13 @@ export function VirtualList<T>(
         if (height > 0) {
           heights += height;
           measured++;
+          if (rowKinds.has(slot)) {
+            const kind = rowKinds.get(slot);
+            const sum = kinds.get(kind) ?? { heights: 0, measured: 0 };
+            sum.heights += height;
+            sum.measured++;
+            kinds.set(kind, sum);
+          }
           slot.style.height = `${height}px`;
         }
         release();
@@ -413,7 +437,7 @@ export function VirtualList<T>(
     shown = true;
     for (const { slot, content } of built) {
       if (built.length < BATCH_AT_ONCE) content.draw();
-      else if (!content.drawn()) slot.style.height = `${estimate()}px`;
+      else if (!content.drawn()) slot.style.height = `${estimate(rowKinds.get(slot))}px`;
       windowed?.watch(slot, content);
     }
   }
@@ -502,17 +526,7 @@ export function VirtualList<T>(
   // `.onEndReached`: asked once for each length, when the end comes within reach. The browser says so (an observer on a mark at the foot of the list,
   // `END_REACH` early): the script reads no scroll position or size, and a scroll costs it nothing. Where there is no observer (a test's DOM) it reads them on scroll.
   // The list is in the flow of whatever scrolls its screen (`nodes.css`): the window in the document, a bounded host's pane, a sheet's body; or it scrolls by itself (a list the app gave a height).
-  const scroller = (): HTMLElement | null => {
-    const doc = e.ownerDocument;
-    for (
-      let up: HTMLElement | null = e;
-      up && up !== doc.body && up !== doc.documentElement;
-      up = up.parentElement
-    ) {
-      if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up;
-    }
-    return null;
-  };
+  const scroller = (): HTMLElement | null => scrollerOf(e);
   const page = () =>
     (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
   // A row gone to (`.scrollPosition(id:)`, `@Environment(\.scrollTo)`): rows off screen are `content-visibility: auto` and only estimated until they
@@ -766,7 +780,16 @@ export function VirtualList<T>(
     },
     // What the list keeps of a host's: where it restores to, whether it grows in a screen, and its edges.
     contentGrows: () => {},
-    itemType: () => {},
+    itemType: (k: (item: T, index: number) => unknown) => {
+      kindOf = k;
+    },
+    // `.spacing(.md)`: the room between its items (its header, each row, its footer), as a stack's between its views (`nodes.css`).
+    spacing: (v: Value<string | number>) =>
+      bind(v, (s) => {
+        const gap = length(s);
+        if (gap === undefined) e.style.removeProperty('--bl-vlist-gap');
+        else e.style.setProperty('--bl-vlist-gap', gap);
+      }),
     columns: () => {},
     itemLayout: () => {},
     // `.refreshable({ refreshing, onRefresh, onPull })`: the list's pull, a finger or a trackpad past the top of its scroller (`refresh.ts`);

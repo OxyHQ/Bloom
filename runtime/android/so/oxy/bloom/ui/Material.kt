@@ -448,11 +448,17 @@ internal fun GlassLazyColumn(
   state: LazyListState,
   contentPadding: PaddingValues,
   reverseLayout: Boolean,
+  // The room between the items (`.spacing`), on the side of each that faces the next whichever end the list is laid out from.
+  spacing: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
   content: LazyListScope.() -> Unit,
 ) {
   ScrollGlassViewport(modifier) { viewport, events ->
     LazyColumn(
       viewport, state, contentPadding, reverseLayout,
+      verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
+        spacing,
+        if (reverseLayout) androidx.compose.ui.Alignment.Bottom else androidx.compose.ui.Alignment.Top,
+      ),
       overscrollEffect = events,
       content = content,
     )

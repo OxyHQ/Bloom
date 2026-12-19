@@ -18,7 +18,7 @@ fun FilterPanel(states: List<String>, modifier: Modifier = Modifier) {
     open = !open
 })
     Collapsible(open, revealsOnAppear = true, keepsMounted = false) {
-      ChipRow(spacing = Space.md, contentInset = Space.lg, ringInset = Space.none, modifier = Modifier.bloomLabel("State")) {
+      ChipRow(spacing = Space.md, contentInset = Space.lg, ringInset = Space.none, keyboardTaps = KeyboardTaps.handled, modifier = Modifier.bloomLabel("State")) {
         for (state in states) {
           key(state) {
             Chip(content = {

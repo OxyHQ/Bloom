@@ -694,7 +694,7 @@ Letter spacing for this view's text, in em of its size (`tight` … `widest`): i
 
 ### `spacing`
 
-The gap between children.
+The gap between children: a scroll view's between the views of its content, a list's between its items (its header, each row, its footer).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)
@@ -4339,7 +4339,7 @@ The room kept on every side for a chip's focus ring (4 by default), inside the r
 
 ### `keyboardTaps`
 
-Whether a tap on a chip reaches it while the keyboard is open (`handled` by default).
+What a tap in a scroll (a chip row, a scroll view, a list) does to the keyboard while it is up, React Native's `keyboardShouldPersistTaps`: `always` keeps it up, `handled` puts it away on a tap nothing in the scroll takes (the room between rows) and keeps it up for a control's, `never` puts it away on every tap. The tap still reaches what is under it.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [keyboardTaps](bloom-language-tokens.mdx#keyboardtaps)
@@ -4349,6 +4349,7 @@ Whether a tap on a chip reaches it while the keyboard is open (`handled` by defa
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
   [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [virtualList](bloom-language-nodes.mdx#virtuallist)
+- Platforms: android, ios (a browser decides itself whether a tap blurs the field and puts its keyboard away; the web accepts it and draws nothing)
 - `keyboardTaps` tokens: `'always'`, `'never'`, `'handled'`
 
 ### `keyboardNavigation`
@@ -5513,7 +5514,7 @@ The root is a full-screen surface of its own (Bloom's `CallScreen` or `IncomingC
 
 ### `scrollbar`
 
-When its bar shows: as it scrolls (`scroll`, default), on `hover`, `always`, `never`.
+When its bar shows: as it scrolls (`scroll`, default), on `hover`, `always`, `never`. A touch screen (Android, a phone's browser) draws a bar only for `always`, a thin one along the edge.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [scrollbarVisibility](bloom-language-tokens.mdx#scrollbarvisibility)
@@ -6530,12 +6531,13 @@ Each item's key (its index by default).
 
 ### `itemType`
 
-Each item's recycling type (FlashList's `getItemType`).
+Each item's recycling type (FlashList's `getItemType`): on Android the rows of one kind reuse one another's composition (Compose's `contentType`); on the web a row not drawn yet holds the height measured for its kind.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.itemType(_ value: Any?)`
 - Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist)
+- Platforms: android, web (a SwiftUI list reuses its cells by itself and takes no kind; iOS accepts it and draws nothing)
 
 ### `estimatedItemSize`
 
@@ -6545,6 +6547,7 @@ The engine's first estimate of a row's height, in px.
 - Parameters: a value
 - Signature: `.estimatedItemSize(_ value: Double)`
 - Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist)
+- Platforms: web, ios (a Compose lazy list measures each row it composes and estimates none; Android accepts it and draws nothing)
 
 ### `itemLayout`
 

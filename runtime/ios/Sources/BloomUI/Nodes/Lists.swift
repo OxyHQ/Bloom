@@ -17,6 +17,10 @@ public struct ScrollView<Content: View>: View {
   /// content (Views.kt's `ScrollView`).
   var endReached: (@MainActor () -> Void)?
   var endThreshold = 0.5
+  /// `.spacing(.md)`: the room between the views of its content (Views.kt's `contentSpacing`).
+  var gap: CGFloat = 0
+  /// `.keyboardTaps(.handled)`: what a tap in it does to the keyboard (`BloomKeyboardTaps`).
+  var taps: Tokens.KeyboardTaps?
   @State private var reachedHeight: CGFloat = -1
 
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
@@ -31,11 +35,12 @@ public struct ScrollView<Content: View>: View {
       }
     }
     .modifier(BloomRefreshing(options: refresh))
+    .modifier(BloomKeyboardTaps(mode: taps))
   }
 
   private func scroll(viewport: CGFloat?) -> some View {
     SwiftUI.ScrollView(.vertical, showsIndicators: indicators) {
-      BloomFlexLayout(axis: .vertical) { content }
+      BloomFlexLayout(axis: .vertical, gap: gap) { content }
         .frame(minHeight: grows ? viewport : nil, alignment: .top)
         // The offset for the chrome over it (the top toolbar's scrim), on every iOS: the content's
         // top in the scroll view's own space.
@@ -64,12 +69,41 @@ public struct ScrollView<Content: View>: View {
   public func onEndReached(_ action: (@MainActor () -> Void)?, _ threshold: Double = 0.5) -> Self {
     var s = self; s.endReached = action; s.endThreshold = threshold; return s
   }
-  /// `.keyboardTaps(.handled)`: React Native's `keyboardShouldPersistTaps`. A UIKit scroll view always hands a tap to what is under
-  /// it while the keyboard is up, so every value draws the same.
-  public func keyboardTaps(_ value: Tokens.KeyboardTaps) -> Self { self }
+  /// `.keyboardTaps(.handled)`: React Native's `keyboardShouldPersistTaps`, as Android's ([BloomKeyboardTaps]).
+  public func keyboardTaps(_ value: Tokens.KeyboardTaps) -> Self { var s = self; s.taps = value; return s }
+  /// `.spacing(.md)`: the room between the views of its content.
+  public func spacing(_ token: Tokens.Space) -> Self { spacing(token.value) }
+  public func spacing(_ points: Double) -> Self { var s = self; s.gap = CGFloat(points); return s }
   /// `.focusScrollAnchor(.bottom)`: where Android and the web hold the view a key's focus is on (`docs/tv.mdx` §2); iOS and tvOS take
   /// the system's focus scrolling.
   public func focusScrollAnchor(_ value: Tokens.FocusScrollAnchor) -> Self { self }
+}
+
+/// `.keyboardTaps(…)` (React Native's `keyboardShouldPersistTaps`): what a tap in a scroll does to the keyboard while it is up. `always`: it
+/// stays up (UIKit's own). `handled`: a tap nothing in the scroll takes (the room behind its views) puts it away; a control's reaches the
+/// control and the keyboard stays. `never`: every tap puts it away, and still reaches what is under it.
+struct BloomKeyboardTaps: ViewModifier {
+  let mode: Tokens.KeyboardTaps?
+
+  func body(content: Content) -> some View {
+    switch mode {
+    case .handled?:
+      content.background {
+        SwiftUI.Color.clear.contentShape(Rectangle()).onTapGesture { bloomPutKeyboardAway() }
+      }
+    case .never?:
+      content.simultaneousGesture(TapGesture().onEnded { bloomPutKeyboardAway() })
+    default:
+      content
+    }
+  }
+}
+
+/// The keyboard put away: the first responder (the field being edited) resigns.
+@MainActor func bloomPutKeyboardAway() {
+  #if canImport(UIKit)
+  UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+  #endif
 }
 
 /// The content's frame in the scroll's space (nil: nobody listens), for `.onEndReached`.
@@ -220,6 +254,7 @@ public struct ScrollArea<Content: View>: View {
   var direction: Tokens.Axis = .vertical
   var indicators = true
   var dismissal: Tokens.KeyboardDismiss?
+  var taps: Tokens.KeyboardTaps?
 
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
@@ -228,8 +263,8 @@ public struct ScrollArea<Content: View>: View {
   public func scrollbar(_ visible: Bool) -> Self { var s = self; s.indicators = visible; return s }
   /// `.scrollbar(.never)`: the token's visibility (`never` hides the indicators; the system shows them while scrolling otherwise).
   public func scrollbar(_ visibility: Tokens.ScrollbarVisibility) -> Self { scrollbar(visibility != .never) }
-  /// `.keyboardTaps(.handled)`: a UIKit scroll view always hands a tap to what is under it while the keyboard is up (`ScrollView`'s).
-  public func keyboardTaps(_ value: Tokens.KeyboardTaps) -> Self { self }
+  /// `.keyboardTaps(.handled)`: what a tap in it does to the keyboard (`BloomKeyboardTaps`).
+  public func keyboardTaps(_ value: Tokens.KeyboardTaps) -> Self { var s = self; s.taps = value; return s }
   /// `.scrollDismissesKeyboard(.interactively)`: SwiftUI's own, set on the scroll.
   public func scrollDismissesKeyboard(_ value: Tokens.KeyboardDismiss) -> Self { var s = self; s.dismissal = value; return s }
   /// `.restorationKey(id)`: the web's scroll restored by key; a SwiftUI scroll keeps its offset while its view lives.
@@ -257,6 +292,7 @@ public struct ScrollArea<Content: View>: View {
       }
     }
     .scrollDismissesKeyboard(mode)
+    .modifier(BloomKeyboardTaps(mode: taps))
   }
 }
 
@@ -300,6 +336,10 @@ public struct VirtualList<Item, Row: View>: View {
   var estimatedSize: Double?
   var anchorsAtEnd = false
   var awayFromBottom: (@MainActor (Bool) -> Void)?
+  /// `.spacing(.md)`: the room between its items (its header, each row, its footer), Views.kt's `spacing`.
+  var gap: Double = 0
+  /// `.keyboardTaps(.handled)`: what a tap in it does to the keyboard (`BloomKeyboardTaps`).
+  var taps: Tokens.KeyboardTaps?
 
   /// Rows keyed by position.
   public init(_ items: [Item], @ViewBuilder _ row: @escaping (VirtualListRow<Item>) -> Row) {
@@ -367,6 +407,7 @@ public struct VirtualList<Item, Row: View>: View {
       if paging { pages(entries) } else { list(entries) }
     }
     .modifier(BloomRefreshing(options: refresh))
+    .modifier(BloomKeyboardTaps(mode: taps))
     // `.floatingContent(v)`: over the list, on the stack's floating line (`BloomStackState.line`, the web's and Android's): under the
     // navigation bar, or at the foot of the list's first sticky row wherever it is on screen (a profile's tab strip: under it in the flow,
     // under it once it is pinned), never over it, and under a view that is top content (`.floatingContentAnchor()`, a composer under the
@@ -412,6 +453,7 @@ public struct VirtualList<Item, Row: View>: View {
       .listStyle(.plain)
       // A row is as tall as it draws itself (a plain list's rows are 44 at least).
       .environment(\.defaultMinListRowHeight, 0)
+      .modifier(BloomListRowSpacing(gap: gap))
       .coordinateSpace(name: listSpace)
       .onPreferenceChange(FirstVisibleRowTop.self) { top in
         guard legacyOffset else { return }
@@ -565,6 +607,11 @@ public struct VirtualList<Item, Row: View>: View {
   public func defaultScrollAnchor(_ anchor: Tokens.ScrollAnchor) -> Self { var l = self; l.anchorsAtEnd = anchor == .bottom; return l }
   /// `.onAwayFromBottom { away in … }`: told when the list's last row leaves its view and comes back.
   public func onAwayFromBottom(_ action: (@MainActor (Bool) -> Void)?) -> Self { var l = self; l.awayFromBottom = action; return l }
+  /// `.spacing(.md)`: the room between its items.
+  public func spacing(_ token: Tokens.Space) -> Self { spacing(token.value) }
+  public func spacing(_ points: Double) -> Self { var l = self; l.gap = points; return l }
+  /// `.keyboardTaps(.handled)`: what a tap in it does to the keyboard (`BloomKeyboardTaps`).
+  public func keyboardTaps(_ value: Tokens.KeyboardTaps) -> Self { var l = self; l.taps = value; return l }
   /// `.scrollTargetBehavior(.paging)`: a row a page.
   public func scrollTargetBehavior(_ behavior: Tokens.ScrollTargetBehavior) -> Self { var l = self; l.paging = true; return l }
 }
@@ -658,6 +705,19 @@ func bloomStickySegments(count: Int, sticky: [Int]) -> BloomStickySegments {
 }
 
 /// No separators, no insets, no cell background: a row draws itself.
+/// A list's `.spacing`: the system's room between its rows (iOS's `listRowSpacing`; a Mac's list has none).
+private struct BloomListRowSpacing: ViewModifier {
+  let gap: Double
+
+  func body(content: Content) -> some View {
+    #if os(iOS) || os(visionOS)
+    content.listRowSpacing(gap > 0 ? CGFloat(gap) : nil)
+    #else
+    content
+    #endif
+  }
+}
+
 private struct BloomListRowChrome: ViewModifier {
   func body(content: Content) -> some View {
     content

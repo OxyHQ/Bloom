@@ -12750,16 +12750,6 @@ impl<'a> Emitter<'a> {
                 }
                 continue;
             }
-            // `.scrollbar(.never)`: the platform's scroll indicator hidden. Compose draws none, so
-            // `never` is what it does; an indicator shown (`scroll`, `hover`, `always`) is not yet.
-            if node == "ScrollArea" && *name == "scrollbar" {
-                let never = matches!(arg.map(|a| &a.value.kind),
-                    Some(ExprKind::ImplicitMember(v)) if v.name == "never");
-                if !never {
-                    self.unsupported(m.callee.span, "a scroll indicator shown (`.scrollbar`)");
-                }
-                continue;
-            }
             // `.scrollTargetBehavior(.paging)`: the list pages ([PagingList]); `.scrollPosition(id:
             // $current)`: the page in front, both ways, a `Binding`; on a list that does not page, a
             // row to scroll to the top, a request each time it is written.
@@ -13136,8 +13126,6 @@ impl<'a> Emitter<'a> {
             let value = match (node, *name, arg) {
                 // Width describes the anchored web popover; the Android select owns its sheet width.
                 ("SettingsSelect", "width", _) => continue,
-                // `.keyboardTaps(.handled)`: a tap reaches the row while the keyboard is up, which on Compose it always does.
-                ("ScrollArea" | "ScrollView" | "ChipRow", "keyboardTaps", _) => continue,
                 // `.openDelay(…)`: how long a pointer rests on a tooltip's trigger; a finger's hold waits the platform's long-press time.
                 ("Tooltip", "openDelay", _) => continue,
                 // `.revealMotion(…)` on a collapsible: Android plays the kit's reveal (300 ms ease-in-out); a named motion is the web's (the
@@ -13552,13 +13540,15 @@ impl<'a> Emitter<'a> {
                 }
                 (_, _, None) => "true".to_string(),
             };
-            let param = match *name {
-                "foregroundStyle" => "foreground",
-                "lineLimit" => "lines",
-                "align" => "alignment",
-                "controlSize" => "size",
-                "buttonStyle" => "style",
-                other => other,
+            let param = match (node, *name) {
+                (_, "foregroundStyle") => "foreground",
+                (_, "lineLimit") => "lines",
+                (_, "align") => "alignment",
+                (_, "controlSize") => "size",
+                (_, "buttonStyle") => "style",
+                // A scroll's `.spacing` is the room between the views of its content (its content column's), as `.contentView`'s is.
+                ("ScrollView", "spacing") => "contentSpacing",
+                (_, other) => other,
             };
             // A parameter the runtime's node does not take is not drawn on Android: reported, never written for kotlinc to refuse.
             if let Some(params) = crate::android::runtime_params(node)

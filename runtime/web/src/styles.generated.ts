@@ -2190,7 +2190,9 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 
 /*needs:bl-vlist*/.bl-vlist-end{flex:none;height:1px;pointer-events:none}
 .bl-vlist{display:flex;flex-direction:column;overscroll-behavior:auto;overflow-x:hidden;overflow-y:auto;box-sizing:border-box;min-height:0;min-width:0;flex:1 1 auto;-webkit-overflow-scrolling:touch}
-.bl-vlist-body{display:flex;flex-direction:column;flex:none;min-width:0}
+.bl-vlist-body{display:flex;flex-direction:column;flex:none;min-width:0;gap:var(--bl-vlist-gap, 0px)}
+.bl-vlist-header:not(:empty){padding-bottom:var(--bl-vlist-gap, 0px)}
+.bl-vlist-footer:not(:empty){padding-top:var(--bl-vlist-gap, 0px)}
 .bl-vlist[data-anchor=bottom]{justify-content:flex-end}
 .bl-vlist[data-anchor=bottom][data-at-end]>.bl-vlist-body>*{overflow-anchor:none}
 .bl-vlist[data-anchor=bottom]>.bl-vlist-end{overflow-anchor:auto;scroll-snap-align:end;scroll-initial-target:nearest}
@@ -2202,9 +2204,13 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 @supports (position-anchor: --bl-vlist-pin) and (anchor-scope: --bl-vlist-pin){.bl-vlist[data-pins]>.bl-vlist-floating{position:absolute;position-anchor:--bl-vlist-pin;top:anchor(bottom);left:anchor(left);right:anchor(right)}}
 .bl-vlist-rail{display:none}
 @supports (position-anchor: --bl-vlist-pin) and (anchor-scope: --bl-vlist-pin){.bl-vlist-body{anchor-name:--bl-vlist-body}.bl-vlist-body>.bl-vlist-row[data-chrome]{anchor-name:--bl-vlist-anchor}.bl-vlist[data-chrome]{position:relative}.bl-vlist[data-chrome]>.bl-vlist-rail:not([hidden]){display:block;position:absolute;position-anchor:--bl-vlist-anchor;top:calc(anchor(bottom) - var(--bl-stack-pinned, 0px));bottom:anchor(--bl-vlist-body bottom);left:anchor(left);right:anchor(right);pointer-events:none}.bl-vlist-rail>.bl-vlist-line{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));height:0;anchor-name:--bl-vlist-line}.bl-vlist[data-chrome]>.bl-vlist-floating{position:absolute;position-anchor:--bl-vlist-line;top:calc(anchor(top) + var(--bl-stack-pinned, 0px));left:anchor(left);right:anchor(right)}}
-.bl-vlist-refresh{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible;pointer-events:none}
+/*end*/
+
+/*needs:bl-vlist-refresh*/.bl-vlist-refresh{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible;pointer-events:none}
 .bl-refresh-disc{flex:none;width:40px;height:40px;box-sizing:border-box;border-radius:50%;border:1px solid var(--surface-hairline, var(--border));background:var(--card, var(--background));color:var(--primary);display:flex;align-items:center;justify-content:center;pointer-events:none;will-change:transform,opacity}
-.bl-vlist-body>*,.bl-vlist-body>.bl-vlist-row>*,.bl-vlist-body>.bl-vlist-row>.bl-context-menu>*{width:100%;max-width:var(--bl-vlist-column, none);margin-inline:auto;box-sizing:border-box}
+/*end*/
+
+/*needs:bl-vlist*/.bl-vlist-body>*,.bl-vlist-body>.bl-vlist-row>*,.bl-vlist-body>.bl-vlist-row>.bl-context-menu>*{width:100%;max-width:var(--bl-vlist-column, none);margin-inline:auto;box-sizing:border-box}
 .bl-vlist-row{display:block;min-width:0}
 .bl-vlist-row:not([data-pinned]){isolation:isolate}
 .bl-vlist-body>:nth-child(n+13){content-visibility:auto;contain-intrinsic-size:auto var(--bl-vlist-item, 64px)}
@@ -2327,7 +2333,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-scroll-area{gap:0;box-sizing:border-box;min-height:0;height:auto;flex:1 1 auto}
 .bl-scroll-area>*{flex-shrink:0}
 .bl-scroll-area-horizontal{flex-direction:row;overflow-x:auto;overflow-y:hidden;flex:0 0 auto;align-items:center;max-width:100%}
-.bl-scroll-area-grows>*{flex-grow:1}
+.bl-scroll-area-grows>*,.bl-scroll-grows>:not(.bl-vlist-refresh){flex-grow:1}
 .bl-gradient{position:absolute;inset:0;pointer-events:none}
 .bl-z>.bl-gradient{position:relative;inset:auto;align-self:stretch;justify-self:stretch}
 /*needs:bl-tabs*/@property --bl-tabs-fade-start{syntax: "<length>"; inherits: false; initial-value: 0px;}

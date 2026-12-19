@@ -26,6 +26,7 @@ import {
 import { bloomWord } from './bloom-words';
 import { $v, context, onCleanup, type Value, callback, effect } from './reactive';
 import { refusedLink } from './open-url';
+import { pullToRefresh, type RefreshValue, scrollerOf } from './refresh';
 import { installSheetDrag } from './sheet-drag';
 import { observeSheetKeyboard } from './sheet-detents';
 import { observeDialogSize } from './dialog-size';
@@ -321,13 +322,20 @@ export function SpinnerIcon(): BloomElement {
 
 /**
  * A scrolling region; the page's own scroll restores where it was (the browser's `history`). `.restorationKey("feed")` keeps the
- * region's own offset by key with the history entry it is drawn under (`modifiers.ts`, `scroll-restoration.ts`).
+ * region's own offset by key with the history entry it is drawn under (`modifiers.ts`, `scroll-restoration.ts`). `.contentGrows()`: its
+ * content at least as tall as its room (a short page still fills it; `nodes.css`, `bl-scroll-grows`). `.refreshable({ refreshing, onRefresh,
+ * onPull })`: the pull past the top of whatever scrolls it (itself, or the window or pane its screen is in), as a list's (`refresh.ts`).
  */
 export function ScrollView(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-scroll');
   insert(e, children);
   marksAncestors(e);
-  return e;
+  return own(e, {
+    contentGrows: (v: Value<boolean> = true) =>
+      bind(v, (grows) => e.classList.toggle('bl-scroll-grows', !!grows)),
+    refreshable: (v: Value<RefreshValue | null | undefined>) =>
+      pullToRefresh(e, () => scrollerOf(e), v),
+  });
 }
 
 /**

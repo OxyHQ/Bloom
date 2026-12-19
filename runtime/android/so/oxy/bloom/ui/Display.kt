@@ -1227,10 +1227,13 @@ fun ChipRow(
   contentInset: Dp = 0.dp,
   ringInset: Dp = 4.dp,
   modifier: Modifier = Modifier,
+  // `.keyboardTaps(.handled)`: what a tap in the row does to the keyboard ([KeyboardTaps]).
+  keyboardTaps: KeyboardTaps? = null,
   content: @Composable () -> Unit,
 ) {
   androidx.compose.foundation.layout.Row(
     modifier
+      .keyboardTaps(keyboardTaps)
       .horizontalScroll(androidx.compose.foundation.rememberScrollState())
       .padding(horizontal = ringInset + contentInset, vertical = ringInset),
     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(spacing),
