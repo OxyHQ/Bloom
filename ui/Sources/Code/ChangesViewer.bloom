@@ -1,5 +1,5 @@
 // ChangesViewer: the files an agent changed, each a section that folds over its patch, with a tree of them, a unified or split
-// layout, wrapped lines, and every file folded or opened at once. Ported from the kit's FileChangesViewer, FileChangeSection,
+// layout, wrapped lines, and every file folded or opened at once. Ported from the kit's FileChangesViewer, ChangedFileSection,
 // FileTree and file-tree.ts (Gemies' SDK). It is the content: the app presents it where it likes (a sheet, a panel) and owns the
 // changes and what is done with them.
 //
@@ -17,7 +17,7 @@
 //   opening   files open in order until 600 changed lines are spent (`CHANGES_OPEN_BUDGET`), so a large change is never a wall
 
 /// What happened to a file.
-public enum FileChangeOperation: Equatable {
+public enum ChangedFileOperation: Equatable {
   case add
   case update
   case delete
@@ -25,11 +25,11 @@ public enum FileChangeOperation: Equatable {
 }
 
 /// A file an agent changed, and its patch.
-public struct FileChange: Equatable {
+public struct ChangedFile: Equatable {
   /// Unique in the list: a file changed twice is two sections.
   public let key: String
   public let path: String
-  public let operation: FileChangeOperation
+  public let operation: ChangedFileOperation
   public var additions: Int = 0
   public var deletions: Int = 0
   /// Where a renamed file was.
@@ -46,7 +46,7 @@ public struct FileChange: Equatable {
 public let CHANGES_OPEN_BUDGET = 600
 
 /// The sections that start open: in order, until the budget of changed lines is spent (a file with no patch to draw never).
-public func changesInitiallyOpen(_ changes: [FileChange]) -> [String] {
+public func changesInitiallyOpen(_ changes: [ChangedFile]) -> [String] {
   var open: [String] = []
   var spent = 0
   for change in changes {
@@ -60,7 +60,7 @@ public func changesInitiallyOpen(_ changes: [FileChange]) -> [String] {
 }
 
 /// The distinct files of a list (a file edited twice is one) and its lines added and removed.
-public func changesTotals(_ changes: [FileChange]) -> [Int] {
+public func changesTotals(_ changes: [ChangedFile]) -> [Int] {
   var paths: [String] = []
   var additions = 0
   var deletions = 0
@@ -134,7 +134,7 @@ func fileTreeLevel(_ entries: [FileTreeEntry], prefix: String, depth: Int, close
 }
 
 /// The tree of a list's files as the rows to draw, every folder of `closed` folded.
-public func fileTreeRows(_ changes: [FileChange], closed: [String] = []) -> [FileTreeRow] {
+public func fileTreeRows(_ changes: [ChangedFile], closed: [String] = []) -> [FileTreeRow] {
   let entries: [FileTreeEntry] = changes.compactMap { change in
     let parts = change.path.components(separatedBy: "/").filter { $0 != "" }
     if parts.isEmpty { return none }
@@ -144,7 +144,7 @@ public func fileTreeRows(_ changes: [FileChange], closed: [String] = []) -> [Fil
 }
 
 /// What an open section says in place of a patch, none when it draws one.
-public func fileChangeNotice(_ change: FileChange) -> String? {
+public func changedFileNotice(_ change: ChangedFile) -> String? {
   if change.binary { return String(localized: "code.changes.binary", defaultValue: "Binary file, no preview") }
   guard let patch = change.patch else {
     return change.truncated
@@ -159,7 +159,7 @@ public func fileChangeNotice(_ change: FileChange) -> String? {
 }
 
 /// A file's mark: `A` added, `M` modified, `D` deleted, `R` renamed.
-public func fileChangeMark(_ operation: FileChangeOperation) -> String {
+public func changedFileMark(_ operation: ChangedFileOperation) -> String {
   switch operation {
   case .add: return "A"
   case .update: return "M"
@@ -169,7 +169,7 @@ public func fileChangeMark(_ operation: FileChangeOperation) -> String {
 }
 
 /// What a file's mark says to a screen reader.
-func fileChangeOperationLabel(_ operation: FileChangeOperation) -> String {
+func changedFileOperationLabel(_ operation: ChangedFileOperation) -> String {
   switch operation {
   case .add: return String(localized: "code.changes.added", defaultValue: "Added")
   case .update: return String(localized: "code.changes.modified", defaultValue: "Modified")
@@ -198,8 +198,8 @@ public struct DiffStat: View {
 }
 
 /// A file's mark in its operation's colour.
-struct FileChangeMarkView: View {
-  let operation: FileChangeOperation
+struct ChangedFileMarkView: View {
+  let operation: ChangedFileOperation
 
   var body: some View {
     switch operation {
@@ -212,8 +212,8 @@ struct FileChangeMarkView: View {
 }
 
 /// One changed file: a header that says what happened to it and how much, copies its path and folds its patch open or shut.
-public struct FileChangeSection: View {
-  public let change: FileChange
+public struct ChangedFileSection: View {
+  public let change: ChangedFile
   public let expanded: Bool
   public let onToggle: () -> Void
   public var layout: PatchLayout = .unified
@@ -224,7 +224,7 @@ public struct FileChangeSection: View {
   public var body: some View {
     VStack(alignment: .stretch, spacing: .none) {
       HStack(alignment: .center, spacing: .sm) {
-        FileChangeMarkView(operation: change.operation).accessibilityHidden(true)
+        ChangedFileMarkView(operation: change.operation).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: .none) {
           Text(change.path).font(.sm).font(.mono).foreground(.foreground).lines(1)
           if let from = change.oldPath {
@@ -254,12 +254,12 @@ public struct FileChangeSection: View {
       .padding(.horizontal, .md)
       .padding(.vertical, .sm)
       .frame(width: .full)
-      .label("\(fileChangeOperationLabel(change.operation)), \(change.path)")
+      .label("\(changedFileOperationLabel(change.operation)), \(change.path)")
       .accessibilityState(expanded: expanded)
       .onPress { onToggle() }
       if expanded {
         VStack(alignment: .stretch, spacing: .none) {
-          if let notice = fileChangeNotice(change) {
+          if let notice = changedFileNotice(change) {
             Text(notice).font(.sm).foreground(.muted).padding(.horizontal, .lg).padding(.vertical, .md)
           } else if let patch = change.patch {
             PatchView(patch: patch, wrap: wrap, layout: layout)
@@ -274,7 +274,7 @@ public struct FileChangeSection: View {
 
 /// The changed files as a tree: folders fold, a file's row shows that file's diff alone.
 public struct ChangesFileTree: View {
-  public let changes: [FileChange]
+  public let changes: [ChangedFile]
   /// A file was pressed.
   public let onSelect: (String) -> Void
 
@@ -314,7 +314,7 @@ public struct ChangesFileTree: View {
 
 /// The files an agent changed: a toolbar, a tree when there is more than one, and a folding section per file (see the file's header).
 public struct ChangesViewer: View {
-  public let changes: [FileChange]
+  public let changes: [ChangedFile]
   /// What stands above the files (a turn's checkpoint puts its controls here).
   public var header: (() -> View)? = none
   /// Copying a file's path (the pasteboard by default).
@@ -352,7 +352,7 @@ public struct ChangesViewer: View {
       .wrap()
       .padding(.bottom, .md)
       for change in changes {
-        FileChangeSection(
+        ChangedFileSection(
           change: change,
           expanded: open.contains(change.key),
           onToggle: {
