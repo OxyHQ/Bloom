@@ -17,7 +17,7 @@ fun onlyDigits(code: String): String {
   var digits = ""
   for (ch in code.characters()) {
     if (ch.isNumber) {
-      digits = digits + "${ch}"
+      digits = digits + ("${ch}")
     }
   }
   val n = digits

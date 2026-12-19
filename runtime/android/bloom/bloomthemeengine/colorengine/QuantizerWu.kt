@@ -164,7 +164,7 @@ fun wuMaximize(cube: WuBox, direction: WuDirection, first: Long, last: Long, who
       halfB = whole[2L] - halfB
       halfW = whole[3L] - halfW
       if (halfW != 0.0) {
-        temp = temp + (halfR * halfR + halfG * halfG + halfB * halfB) / halfW
+        temp = temp + ((halfR * halfR + halfG * halfG + halfB * halfB) / halfW)
         if (temp > max) {
           max = temp
           cut = i
