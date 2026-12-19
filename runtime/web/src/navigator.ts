@@ -1085,6 +1085,7 @@ export function navigationRoot<R>(
   destination: (route: R) => Node,
   givenDestinations: Given<readonly R[]> = [],
   givenRelated: Given<readonly R[]> = [],
+  givenBeside: Given<readonly R[]> = [],
 ): Node {
   const tabsOf = $derive(() =>
     (typeof givenTabs === 'function' ? givenTabs() : givenTabs).map((tab) => ({
@@ -1136,10 +1137,17 @@ export function navigationRoot<R>(
     return { key, path: entryPath(route), route };
   };
 
+  /** A `beside:` route: a trailing companion of the screen that opened it where both fit (the beside sheet's panel), else pushed over it. */
+  const isBeside = (route: Route) =>
+    untrack(() => {
+      const beside = typeof givenBeside === 'function' ? givenBeside() : givenBeside;
+      return beside.some((item) => asRoute(item).kind === route.kind);
+    });
+  /** A route paired with the screen that opened it: `related:` (below it, or a sheet) or `beside:` (beside it, or pushed). */
   const isRelated = (route: Route) =>
     untrack(() => {
       const related = typeof givenRelated === 'function' ? givenRelated() : givenRelated;
-      return related.some((item) => asRoute(item).kind === route.kind);
+      return related.some((item) => asRoute(item).kind === route.kind) || isBeside(route);
     });
   // A direct link has no opening screen. Its synthetic root is only a Back destination.
   // Give that entry a stable identity on the browser tape, including across a reload.
@@ -1383,7 +1391,8 @@ export function navigationRoot<R>(
     },
     push(given) {
       if (isRelated(given)) {
-        if (openDeckDetail(made, entryPath(given))) return;
+        // A Deck column's split stacks its detail under it; a `beside:` route is the column's own companion or push instead.
+        if (!isBeside(given) && openDeckDetail(made, entryPath(given))) return;
         // Choosing another detail on the same visible parent changes its one companion.
         if (pair) {
           if (entryPath(given) !== addressOfFront()) navigator.replace(given);
@@ -1582,7 +1591,10 @@ export function navigationRoot<R>(
       [environmentValues.bottomToolbarSlot, slot],
     ];
     // The root and a tab's page take none, even pushed again over other screens (a sidebar's Home pressed from a post): the browser's own Back still goes there.
-    if (related) given.push([environmentValues.sheetDismiss, () => navigator.back()]);
+    // A `beside:` route is a pushed screen where there is no room for its opener, and keeps its Back beside it too: Back returns to the opener.
+    if (related && isBeside(front))
+      given.push([environmentValues.navigationBack, () => navigator.back()]);
+    else if (related) given.push([environmentValues.sheetDismiss, () => navigator.back()]);
     else if ((index > 0 && !isTop(entries[index]!)) || awayFromRoot({ entries, index }))
       given.push([environmentValues.navigationBack, () => navigator.back()]);
     // The screen's own box is a `bl-navigation-screens` too: what the stack's rules say of the screen in the screens' box holds for it in its own. It is its
@@ -1673,6 +1685,9 @@ export function navigationRoot<R>(
         kept.set(parentId, primary);
       } else if (primary.box.hidden) primary.uncover();
       const key = entries[parentIndex]!.key;
+      const opener = primary;
+      // A `beside:` route: the trailing companion where both fit (the beside sheet's panel), else pushed over its opener (never a sheet).
+      const beside = isBeside(routeOfEntry(entries[index]!));
       pair = {
         primary,
         key,
@@ -1684,6 +1699,10 @@ export function navigationRoot<R>(
           places,
           () => navigator.back(),
           made,
+          undefined,
+          beside,
+          undefined,
+          beside ? { cover: () => opener.cover(), uncover: () => opener.uncover() } : undefined,
         ),
       };
     }

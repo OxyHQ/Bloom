@@ -244,6 +244,8 @@ class Navigator internal constructor(
   internal val sheetRoutes: List<Any>,
   internal val panel: PanelHost? = null,
   private val relatedRoutes: List<Any> = emptyList(),
+  // `beside:`: routes drawn beside the screen that opened them where there is room for both, else pushed over it.
+  private val besideRoutes: List<Any> = emptyList(),
 ) {
   /** The tabs as the app last drew them: a tab's route may carry values and change (the reader's own profile once the session says who it is). */
   internal var tabs by mutableStateOf(tabs)
@@ -433,13 +435,15 @@ class Navigator internal constructor(
     any { it == route || (it !is Enum<*> && sameCase(it, route)) }
 
   internal fun isRelated(route: Any): Boolean = relatedRoutes.lists(route)
+  /** A route `beside:` its opener: a trailing companion where both fit ([besideSideWidth]), else an ordinary pushed screen. */
+  internal fun isBeside(route: Any): Boolean = besideRoutes.lists(route)
   private fun isSheet(route: Any): Boolean = sheetRoutes.lists(route) || isRelated(route)
 
   fun push(route: Any) {
     ahead.clear()
     // A second choice from the same opener replaces its companion. Back still returns to that opener.
     val companion = top()
-    if (companion != null && isRelated(companion.route) && isRelated(route)) {
+    if (companion != null && (isRelated(companion.route) && isRelated(route) || isBeside(companion.route) && isBeside(route))) {
       if (companion.route != route) replace(route)
       return
     }
@@ -933,6 +937,8 @@ fun <T : Any> NavigationStack(
   sheets: List<T> = emptyList(),
   // A compact stack presents a related route in its own sheet over the retained screen.
   related: List<T> = emptyList(),
+  // Routes drawn as a trailing companion beside their opener where both fit (the beside sheet's rule), else pushed over it (`beside:`).
+  beside: List<T> = emptyList(),
   // The app's other places (`destinations:`): pushed again while held in the stack, one comes back as it was.
   destinations: List<T> = emptyList(),
   // The bar's primary action (`action:`): the app's view, Bloom's FAB, beside the tabs; it folds with the bar.
@@ -947,7 +953,7 @@ fun <T : Any> NavigationStack(
   val scope = rememberCoroutineScope()
   val host = LocalPanelHost.current
   val nav = remember {
-    Navigator(root, tabs, sheets, host, related).also { created ->
+    Navigator(root, tabs, sheets, host, related, beside).also { created ->
       if (host == null) {
         // A cold start's deep link, opened before the first frame (no animation in).
         Navigation.pending?.let { (segments, query) ->
@@ -1075,25 +1081,32 @@ fun <T : Any> NavigationStack(
   val tabsChrome = remember(nav, density.density) { TabsChrome(density.density) }
   // A pushed page has its own scroll history, independent of the tab beneath it.
   val pageFold = remember(nav.top()?.key, density.density) { BarFold(density.density) }
-  // The layer that hides everything under it: the top pushed screen at rest.
-  val cover by remember(nav) {
-    derivedStateOf { nav.entries.indexOfLast { !it.sheet && !it.leaving && it.out.value == 0f } }
-  }
   CompositionLocalProvider(
     LocalStackNavigator provides nav,
     LocalSharedElements provides shared,
     LocalBottomToolbarHost provides toolbar,
     LocalBottomToolbarInset provides toolbar.inset,
   ) {
-  StackFrame(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize(), related.isNotEmpty()) { roomy, _ ->
+  StackFrame(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize(), related.isNotEmpty() || beside.isNotEmpty()) { roomy, width ->
+    // A `beside:` route in front, with room for its opener and itself (the beside sheet's rule, [besideSideWidth]): drawn as the trailing
+    // companion, its opener shrunk beside it. Without room it is an ordinary pushed screen over its opener.
+    val sideWidth = if (roomy) besideSideWidth(width, LocalDeckGap.current) else null
+    val companion = if (sideWidth != null) nav.entries.indexOfLast { nav.isBeside(it.route) } else -1
+    // Only the screen in front is a companion: a screen pushed from it covers both, as any push does.
+    val besideSplit = companion >= 0 && companion == nav.entries.lastIndex && (companion == 0 || !nav.entries[companion - 1].sheet)
     // A sheet and a lower card are the same saved entry. Keep both screens at their
     // original composition sites as a window or a Deck column changes size.
-    val detail = if (roomy) nav.entries.indexOfLast { nav.isRelated(it.route) } else -1
+    val detail = if (besideSplit) companion else if (roomy) nav.entries.indexOfLast { nav.isRelated(it.route) } else -1
     val split = detail >= 0 && (detail == 0 || !nav.entries[detail - 1].sheet)
     val above = if (split) {
       val entry = nav.entries[detail]
-      Modifier.relatedOpener { entry.out.value }
+      Modifier.relatedOpener(if (besideSplit) sideWidth else null) { entry.out.value }
     } else Modifier
+    // The layer that hides everything under it: the top pushed screen at rest (a companion beside its opener hides nothing).
+    val splitKey = if (besideSplit) nav.entries[companion].key else null
+    val cover by remember(nav, splitKey) {
+      derivedStateOf { nav.entries.indexOfLast { !it.sheet && !it.leaving && it.out.value == 0f && it.key != splitKey } }
+    }
     if (split) {
       val base = if (Colors.page == Colors.background) surfaceFillOn(Colors.page) else Colors.background
       Box(Modifier.fillMaxSize().background(base))
@@ -1155,7 +1168,9 @@ fun <T : Any> NavigationStack(
             LocalScreenToolbarRequest provides request,
           ) {
             holder.SaveableStateProvider(entry.key) {
-              if (entry.sheet) SheetLayer(nav, entry, draw, split && index == detail) else PushedLayer(entry, draw, shared, pageFold)
+              if (besideSplit && index == detail) {
+                SheetPanel(true, { entry.out.value }, sideWidth) { draw(entry.route) }
+              } else if (entry.sheet) SheetLayer(nav, entry, draw, split && index == detail) else PushedLayer(entry, draw, shared, pageFold)
             }
           }
         }
@@ -1423,6 +1438,15 @@ private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any
   }
 }
 
+/**
+ * The trailing companion's width beside an opener in [width] (a `.sheet(beside:)` and a `beside:` route alike, docs/app-shell-panels.mdx):
+ * 38% of the width between 320 and 440, while the opener keeps 480 and the gap; none when the two do not fit.
+ */
+internal fun besideSideWidth(width: Dp, gap: Dp): Dp? {
+  val available = width - gap - 480.dp
+  return if (available >= 320.dp) (width * 0.38f).coerceIn(320.dp, minOf(440.dp, available)) else null
+}
+
 /** Related sheets and routes share one size decision, gap, clipping and motion. The
  * opener stays composed at the same site across a resize and through dismissal. */
 @Composable @androidx.compose.ui.UiComposable
@@ -1431,10 +1455,7 @@ internal fun RelatedSheetFrame(
   opener: @Composable () -> Unit, detail: @Composable () -> Unit, modal: @Composable () -> Unit,
 ) {
   StackFrame(Modifier.fillMaxSize(), adaptive = true) { roomy, width ->
-    val available = width - LocalDeckGap.current - 480.dp
-    val sideWidth = if (beside && roomy && available >= 320.dp) {
-      (width * 0.38f).coerceIn(320.dp, minOf(440.dp, available))
-    } else null
+    val sideWidth = if (beside && roomy) besideSideWidth(width, LocalDeckGap.current) else null
     val split = if (beside) sideWidth != null else related && roomy
     val out = remember { Animatable(1f) }
     val dismissed by rememberUpdatedState(onDismissed)
