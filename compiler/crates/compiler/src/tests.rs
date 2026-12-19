@@ -2528,19 +2528,6 @@ fn the_stay_filters_are_checked() {
 }
 
 #[test]
-fn the_eviction_family_is_checked() {
-    let imports = "import { EvictionReportCard, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check("export const x = (o) => VStack(EvictionReportCard(o).lines(3));\n");
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (o) => EvictionReportCard(o).style('solid');\n");
-    assert_eq!(
-        output.diagnostics.first().map(|d| d.message.as_str()),
-        Some("EvictionReportCard has no modifier .style()")
-    );
-}
-
-#[test]
 fn the_project_board_and_the_activity_feed_are_checked() {
     let imports =
         "import { ProjectBoard, BoardDragHandle, ActivityFeed, Text } from '@oxy.so/bloom-language';\n";

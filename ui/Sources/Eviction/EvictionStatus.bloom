@@ -1,0 +1,93 @@
+
+import Tenancy
+
+// The eviction family's fixed parts, apart from its views so they are tested alone: a status's badge tone and fill and its word, and
+// a history entry's marker. Every word is a catalog key (`eviction.*`) with its English as the default; a caller's own words win.
+
+/// Where a scheduled eviction stands.
+///
+///   scheduled   warning, subtle   a date is set and it has not happened
+///   postponed   info, subtle      the date moved; a new one may be set
+///   suspended   success, subtle   stopped, for now (a court, an agreement, the community)
+///   executed    neutral, solid    it happened
+///   cancelled   neutral, subtle   withdrawn
+public enum EvictionStatus: String, Equatable, CaseIterable {
+  case scheduled
+  case postponed
+  case suspended
+  case executed
+  case cancelled
+}
+
+/// A status's badge tone.
+public func evictionStatusTone(_ status: EvictionStatus) -> Tone {
+  switch status {
+  case .scheduled: return .warning
+  case .postponed: return .info
+  case .suspended: return .success
+  case .executed, .cancelled: return .neutral
+  }
+}
+
+/// Whether a status's badge is solid (only `executed`).
+public func evictionStatusSolid(_ status: EvictionStatus) -> Bool { status == .executed }
+
+/// A status's word ("Scheduled").
+public func evictionStatusWord(_ status: EvictionStatus) -> String {
+  switch status {
+  case .scheduled: return String(localized: "eviction.status.scheduled", defaultValue: "Scheduled")
+  case .postponed: return String(localized: "eviction.status.postponed", defaultValue: "Postponed")
+  case .suspended: return String(localized: "eviction.status.suspended", defaultValue: "Suspended")
+  case .executed: return String(localized: "eviction.status.executed", defaultValue: "Executed")
+  case .cancelled: return String(localized: "eviction.status.cancelled", defaultValue: "Cancelled")
+  }
+}
+
+/// What a history entry records: its marker's glyph and tone.
+public enum EvictionEventKind: String, Equatable, CaseIterable {
+  case published
+  case dateSet = "date-set"
+  case postponed
+  case suspended
+  case executed
+  case cancelled
+  case mobilisation
+  case update
+}
+
+/// A history entry's glyph: file, calendar, clock, shield, house, × circle, group, information.
+public func evictionEventGlyph(_ kind: EvictionEventKind) -> Glyph {
+  switch kind {
+  case .published: return .fileText
+  case .dateSet: return .calendar
+  case .postponed: return .time
+  case .suspended: return .shieldCheck
+  case .executed: return .home4
+  case .cancelled: return .closeCircle
+  case .mobilisation: return .group
+  case .update: return .information
+  }
+}
+
+/// A history entry's tone: primary, warning, info, success, or neutral for the outcomes.
+public func evictionEventTone(_ kind: EvictionEventKind) -> TenancyTone {
+  switch kind {
+  case .published, .mobilisation, .update: return .primary
+  case .dateSet: return .warning
+  case .postponed: return .info
+  case .suspended: return .success
+  case .executed, .cancelled: return .neutral
+  }
+}
+
+/// The card's default words.
+public func evictionAttendWord() -> String { String(localized: "eviction.attend", defaultValue: "I'll be there") }
+public func evictionShareWord() -> String { String(localized: "eviction.share", defaultValue: "Share") }
+public func evictionContactSupportWord() -> String { String(localized: "eviction.contactSupport", defaultValue: "Contact support group") }
+public func evictionVerifiedWord() -> String { String(localized: "eviction.verified", defaultValue: "Community verified") }
+public func evictionCaseHistoryWord() -> String { String(localized: "eviction.caseHistory", defaultValue: "Case history") }
+
+/// A history entry's source beside its date ("Source: Court notice").
+public func evictionSourceWords(_ source: String) -> String {
+  String(localized: "eviction.source", args: ["source": source], defaultValue: "Source: {source}")
+}

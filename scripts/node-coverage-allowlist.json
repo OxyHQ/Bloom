@@ -97,8 +97,6 @@
   "Embed": { "missing": ["web"], "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others" },
   "EmojiPicker": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "EmptyMediaSurface": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
-  "EvictionReportCard": { "missing": ["web","android","ios"], "owner": "Homiio's community helper: BloomUI Eviction module" },
-  "EvictionTimeline": { "missing": ["web","android","ios"], "owner": "Homiio's community helper: BloomUI Eviction module" },
   "ExpandableText": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "Fact": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "FactStrip": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },

@@ -318,8 +318,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [availabilityFilter](#availabilityfilter) | `AvailabilityFilter` |
 | [featureFilter](#featurefilter) | `FeatureFilter` |
 | [floorFilter](#floorfilter) | `FloorFilter` |
-| [evictionReportCard](#evictionreportcard) | `EvictionReportCard` |
-| [evictionTimeline](#evictiontimeline) | `EvictionTimeline` |
 | [callScreen](#callscreen) | `CallScreen` |
 | [callMinimisedPill](#callminimisedpill) | `CallMinimisedPill` |
 | [groupCallGrid](#groupcallgrid) | `GroupCallGrid` |
@@ -4907,22 +4905,6 @@ And every universal modifier.
 ### `floorFilter`
 
 - `FloorFilter(selection: Binding<string[]>, options: FloorFilterOptions = {})`: Bloom `FloorFilter`, the chosen floors the binding holds.
-
-Takes the universal modifiers.
-
-### `evictionReportCard`
-
-- `EvictionReportCard(options: EvictionReportCardOptions)`: Bloom `EvictionReportCard` of the report its options describe.
-
-Modifiers:
-
-- [`.lines()`](bloom-language-modifiers.mdx#lines) `(value: number)`: The description's lines before it is cut.
-
-And every universal modifier.
-
-### `evictionTimeline`
-
-- `EvictionTimeline(events: readonly EvictionEvent[], options: EvictionTimelineOptions = {})`: Bloom `EvictionTimeline` of `events`.
 
 Takes the universal modifiers.
 

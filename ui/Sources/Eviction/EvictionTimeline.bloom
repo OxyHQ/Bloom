@@ -1,0 +1,62 @@
+// EvictionTimeline: an eviction case's history (the report, the date being set, postponements, suspensions, the outcome), each entry
+// with its date and where it came from, so a reader can weigh each claim.
+//
+//     EvictionTimeline(events: [EvictionEvent(kind: .dateSet, title: "Date set", date: "14 Aug 2026", source: "Court notice")])
+//
+// It is Tenancy's `TenancyTimeline` at the comfortable density with a marker per kind:
+//
+//   published     file       primary        suspended     shield     success
+//   date-set      calendar   warning        executed      house      neutral
+//   postponed     clock      info           cancelled     × circle   neutral
+//   mobilisation  group      primary        update        info       primary
+//
+// An `upcoming` entry (a date not yet reached) draws a hollow marker; the source sits beside the date ("14 Aug 2026 · Source: Court
+// notice").
+
+import Tenancy
+
+/// One entry of a case's history.
+public struct EvictionEvent: Equatable {
+  public var id: String? = none
+  public let kind: EvictionEventKind
+  public let title: String
+  /// "14 Aug 2026", the app's.
+  public var date: String? = none
+  /// Where it came from ("Court notice", "Neighbourhood assembly").
+  public var source: String? = none
+  public var description: String? = none
+  /// A date not yet reached: a hollow marker.
+  public var upcoming: Bool = false
+}
+
+/// The entries as the tenancy timeline draws them (`EvictionTimeline`'s mapping).
+public func evictionTimelineEvents(_ events: [EvictionEvent], sourceWords: (String) -> String = { evictionSourceWords($0) }) -> [TenancyTimelineEvent] {
+  events.map { e in
+    TenancyTimelineEvent(
+      id: e.id,
+      title: e.title,
+      date: e.date,
+      actor: e.source.map { sourceWords($0) },
+      description: e.description,
+      state: e.upcoming ? .upcoming : .complete,
+      tone: evictionEventTone(e.kind),
+      icon: evictionEventGlyph(e.kind),
+    )
+  }
+}
+
+public struct EvictionTimeline: View {
+  public let events: [EvictionEvent]
+  /// The list's name ("Case history" by default).
+  public var label: String? = none
+  /// A source's words beside its date ("Source: …" by default).
+  public var sourceWords: ((String) -> String)? = none
+
+  public var body: some View {
+    TenancyTimeline(
+      events: evictionTimelineEvents(events, sourceWords: sourceWords ?? { evictionSourceWords($0) }),
+      density: .comfortable,
+      label: label ?? evictionCaseHistoryWord(),
+    )
+  }
+}
