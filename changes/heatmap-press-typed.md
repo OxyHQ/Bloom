@@ -2,7 +2,7 @@
 package: '@oxy.so/bloom-language-compiler'
 bump: patch
 section: Fixed
-existing: '`ActivityHeatmap(…).onPressDay { day in … }` builds on Android again (since #2304 kotlinc refused it: "An explicit type is required on a value parameter")'
+existing: changed
 approved: 'Gemies lead, 2026-12-19: blocks every Gemies pin past #2304'
 ---
 
