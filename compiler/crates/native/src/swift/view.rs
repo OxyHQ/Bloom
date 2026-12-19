@@ -1707,6 +1707,26 @@ impl Emitter<'_> {
             }
             return format!("BloomUI.{name} {{\n{contents}{}}}", pad(indent));
         }
+        // `ActivityHeatmap(days)`: the standard library's `ActivityHeatmapDay`s as they are, an app's own days (structs with a
+        // `date` and a `count`) made into them, as Kotlin's backend does (BloomUI's `ActivityHeatmap` takes the typed days).
+        if name == "ActivityHeatmap"
+            && !self.decls.views.contains_key(name)
+            && let [days] = call.args.as_slice()
+            && days.label.is_none()
+        {
+            use bloom_lang::backend::Ty;
+            let list = self.expr(&days.value);
+            let own = match self.file.checked.types.get(&days.value.id) {
+                Some(Ty::List(inner)) => !matches!(inner.as_ref(), Ty::Adt(id, _)
+                    if self.file.checked.defs.get(*id).is_some_and(|d| d.name == "ActivityHeatmapDay")),
+                _ => false,
+            };
+            return if own {
+                format!("ActivityHeatmap({list}.map {{ ActivityHeatmapDay(date: $0.date, count: Int($0.count)) }})")
+            } else {
+                format!("ActivityHeatmap({list})")
+            };
+        }
         if name == "PowerSelector" {
             let labels = ["level", "labels", "title", "onCommit"];
             let args = call
