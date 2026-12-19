@@ -2,12 +2,14 @@
 // a "Close" link. The one guests picker, for a search bar's "Who" panel and a booking's guests popover alike.
 //
 //     GuestPicker(value: $guests, maxGuests: 4, note: "This place has a maximum of 4 guests, not including infants.")
+//     GuestPicker(value: $guests, limits: GuestLimits(pets: 2), descriptions: GuestTexts(pets: "Cats, dogs and other pets"))
 //
 //   rows    `StepperRow`s, each its kind's title over its description ("Ages 13 or above"), a hairline under all but the last; the
 //           stepper's buttons are named "Decrease" and "Increase" and the row's title says which counter they belong to
 //   rules   while any child, infant or pet is counted, adults cannot go under 1 (its minus is off), and adding one of them with no
 //           adults sets adults to 1 (`applyGuestCount`); `maxGuests` caps adults and children together: each of their plus buttons
-//           turns off at the cap (`guestMax`); infants and pets ride free
+//           turns off at the cap (`guestMax`); infants and pets ride free; `limits` caps one kind (`GuestLimits`), over `max`
+//   text    each kind's title and line are BloomUI's own unless `titles` or `descriptions` names that kind (`GuestTexts`)
 //   note    body 2, muted, 8 above; "Close" a plain link in the accent at the trailing end, 12 above, when `onClose` is given
 
 import Stepper
@@ -28,6 +30,22 @@ public enum GuestKind: Equatable {
   case pets
 }
 
+/// The most of each kind; a kind left `none` takes the picker's `max`.
+public struct GuestLimits: Equatable {
+  public var adults: Int? = none
+  public var children: Int? = none
+  public var infants: Int? = none
+  public var pets: Int? = none
+}
+
+/// A text for each kind; a kind left `none` keeps BloomUI's own.
+public struct GuestTexts: Equatable {
+  public var adults: String? = none
+  public var children: String? = none
+  public var infants: String? = none
+  public var pets: String? = none
+}
+
 /// Every kind, in order.
 public let GUEST_KINDS: [GuestKind] = [.adults, .children, .infants, .pets]
 
@@ -42,6 +60,34 @@ public func guestCount(_ value: GuestCounts, _ kind: GuestKind) -> Int {
     return value.infants
   case .pets:
     return value.pets
+  }
+}
+
+/// A kind's own cap, if `limits` gives one.
+public func guestLimit(_ limits: GuestLimits, _ kind: GuestKind) -> Int? {
+  switch kind {
+  case .adults:
+    return limits.adults
+  case .children:
+    return limits.children
+  case .infants:
+    return limits.infants
+  case .pets:
+    return limits.pets
+  }
+}
+
+/// A kind's text, if `texts` gives one.
+public func guestText(_ texts: GuestTexts, _ kind: GuestKind) -> String? {
+  switch kind {
+  case .adults:
+    return texts.adults
+  case .children:
+    return texts.children
+  case .infants:
+    return texts.infants
+  case .pets:
+    return texts.pets
   }
 }
 
@@ -119,8 +165,13 @@ public struct GuestPicker: View {
   public var kinds: [GuestKind] = GUEST_KINDS
   /// The most of any one kind.
   public var max: Int? = none
+  /// The most of each kind, over `max`.
+  public var limits: GuestLimits = GuestLimits()
   /// The most guests the place takes, adults and children together.
   public var maxGuests: Int? = none
+  /// The app's own titles and lines, kind by kind.
+  public var titles: GuestTexts = GuestTexts()
+  public var descriptions: GuestTexts = GuestTexts()
   /// A line under the rows.
   public var note: String? = none
   /// Draws "Close" under the rows.
@@ -136,11 +187,11 @@ public struct GuestPicker: View {
             get: guestCount(value, kind),
             set: { n in value = applyGuestCount(value, kind, n) },
           ),
-          title: guestKindTitle(kind),
-          description: guestKindDescription(kind),
+          title: guestText(titles, kind) ?? guestKindTitle(kind),
+          description: guestText(descriptions, kind) ?? guestKindDescription(kind),
           divider: index < kinds.count - 1,
           minValue: kind == .adults ? minimumAdults(value) : 0,
-          maxValue: guestMax(value, kind, max: max, maxGuests: maxGuests),
+          maxValue: guestMax(value, kind, max: guestLimit(limits, kind) ?? max, maxGuests: maxGuests),
           size: size,
         )
         .id("\(index)")

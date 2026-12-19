@@ -107,12 +107,14 @@ A kind is a `PropertyTypeOption(id:label:icon:description:disabled:)`; `columns`
 
 ## Guests
 
-`GuestPicker(value:kinds:max:maxGuests:note:onClose:closeLabel:size:)` is who is coming, over a `GuestCounts(adults:children:infants:pets:)`:
+`GuestPicker(value:kinds:max:limits:maxGuests:titles:descriptions:note:onClose:closeLabel:size:)` is who is coming, over a `GuestCounts(adults:children:infants:pets:)`:
 adults, children, infants and pets as BloomUI's [StepperRow](stepper.mdx)s, a hairline under all but the last, each its kind's title
 over its line ("Ages 13 or above", "Ages 2 – 12", "Under 2", "Bringing a service animal?"). Two rules hold: while any child, infant or
 pet is counted adults cannot go under 1 (its minus is off), and adding one of them with no adults sets adults to 1 (`applyGuestCount`,
 `minimumAdults`); `maxGuests` caps adults and children together, each of their plus buttons off at the cap (`guestMax`), infants and pets
-riding free. A `note` (body 2, muted) sits 8 under the rows, and "Close", a plain accent link at the trailing end, 12 under them when
+riding free. `limits`, a `GuestLimits(adults:children:infants:pets:)`, caps one kind over `max` (`guestLimit`): `GuestLimits(pets: 2)`
+stops pets at 2. `titles` and `descriptions`, each a `GuestTexts(adults:children:infants:pets:)`, put the app's own words on a kind
+(`guestText`); a kind left out keeps BloomUI's. A `note` (body 2, muted) sits 8 under the rows, and "Close", a plain accent link at the trailing end, 12 under them when
 `onClose` is given. It is the stays bar's "Who" panel and a booking's guests popover alike.
 
 ## A saved search

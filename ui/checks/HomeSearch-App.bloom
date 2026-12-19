@@ -73,7 +73,13 @@ struct App: View {
           onEdit: {},
           onDelete: {},
         )
-        GuestPicker(value: $guests, maxGuests: 3, note: "This place has a maximum of 3 guests.")
+        GuestPicker(
+          value: $guests,
+          maxGuests: 3,
+          limits: GuestLimits(pets: 1),
+          descriptions: GuestTexts(pets: "Cats, dogs and other pets"),
+          note: "This place has a maximum of 3 guests.",
+        )
         Text("\(guests.adults) \(guests.children) \(guests.infants) \(guests.pets)")
         .testID("guests")
         Text(chosen.isEmpty ? "none" : chosen).testID("chosen")
