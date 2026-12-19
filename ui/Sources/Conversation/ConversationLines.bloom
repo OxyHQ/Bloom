@@ -44,6 +44,15 @@ public func conversationMarked(_ reveal: ConversationReveal?, inMoment: Bool) ->
   return asked.held || inMoment ? asked.id : none
 }
 
+/// What the button over the thread says, or none while it is hidden: the reader away from the end (more than a line from it), "new
+/// messages" (`newMessages`) when lines arrived since they left it, else "scroll to latest" (`latest`, drawn as its arrow alone, its words
+/// the button's label) wherever they are above the end. An empty label is no button for that case.
+public func conversationJumpLabel(away: Bool, arrived: Bool, newMessages: String, latest: String) -> String? {
+  if !away { return none }
+  if arrived && !newMessages.isEmpty { return newMessages }
+  return latest.isEmpty ? none : latest
+}
+
 /// The thread's lines, starting from the newest as iMessage's do (`.defaultScrollAnchor(.bottom)`): a short thread rests over the composer,
 /// the thread opens at its end in its first frame, a line that arrives keeps the end in view while the reader is there, and away from it
 /// nothing moves under them (an earlier page loading above, a line arriving below); then a "new messages" button takes them down. No script
@@ -63,6 +72,9 @@ public struct ConversationLines: View {
   var ambient: Bool = false
   /// The words of the button that takes a reader who scrolled up down to lines that arrived meanwhile ("New messages"); empty: no button.
   var newMessagesLabel: String = ""
+  /// The words of the button that takes a reader anywhere above the end down to it ("Scroll to latest"), shown whenever they are away from
+  /// it, as its arrow alone with these words its label; empty: only `newMessagesLabel`'s button, when lines arrive.
+  var latestLabel: String = ""
   /// What stands over the first line, in the list (a notice of the conversation's): the list stays the screen's root, its own scroll.
   var header: (() -> View)? = none
   /// A line to bring into view and mark (find in the thread, a search result, a reply's source); none: nothing is revealed.
@@ -102,9 +114,14 @@ public struct ConversationLines: View {
       leftAt = ids.count
     }
     .floatingContent(
-      ConversationNewMessages(
-        label: newMessagesLabel,
-        shown: away && ids.count > leftAt && !newMessagesLabel.isEmpty,
+      ConversationJump(
+        label: conversationJumpLabel(
+          away: away,
+          arrived: ids.count > leftAt,
+          newMessages: newMessagesLabel,
+          latest: latestLabel,
+        ),
+        words: away && ids.count > leftAt && !newMessagesLabel.isEmpty,
         onPress: { current = "conversation-tail" },
       ),
     )
@@ -150,6 +167,25 @@ public struct ConversationNewMessages: View {
     Group {
       if shown {
         Button(Icon(.arrowDown), Text(label)).style(.glass).label(label).onPress { onPress() }
+      }
+    }
+  }
+}
+
+/// The thread's button down to its end: "new messages" with its words, "scroll to latest" as its arrow alone; nothing without a label.
+struct ConversationJump: View {
+  let label: String?
+  let words: Bool
+  let onPress: () -> Void
+
+  var body: some View {
+    Group {
+      if let said = label {
+        if words {
+          ConversationNewMessages(label: said, shown: true, onPress: onPress)
+        } else {
+          Button(Icon(.arrowDown)).style(.glass).label(said).onPress { onPress() }
+        }
       }
     }
   }

@@ -72,7 +72,9 @@ round outside and tight (`xsPlus`) where it meets its run's neighbours, on its s
 The thread starts from its newest line, as iMessage's does: `ConversationLines` is a `VirtualList` with `.defaultScrollAnchor(.bottom)`. A short
 thread rests over the composer, a long one opens at its end in its first frame, a line that arrives keeps the end in view while the reader is
 there, and away from it nothing moves under them (an earlier page loading above, a line arriving below); then `.onAwayFromBottom` brings the
-"new messages" button (`newMessagesLabel`), the only thing that scrolls the thread for them. The screen still scrolls and its toolbars read
+"new messages" button (`newMessagesLabel`), the only thing that scrolls the thread for them. With `latestLabel` ("Scroll to latest") the
+button is there whenever the reader is above the end (more than a line from it, the list's `.onAwayFromBottom`), not only once lines
+arrive: its arrow alone, its words the button's label, and "new messages" with its words when lines did arrive (`conversationJumpLabel`). The screen still scrolls and its toolbars read
 that scroll. On the web it is CSS (`scroll-initial-target`, `overflow-anchor` while the end is in view) and, for a screen drawn after the page
 loaded, the scroll restoration that places every screen; Android lays the list out reversed; iOS takes SwiftUI's `defaultScrollAnchor`. A
 thread is its screen's root (Allo's device notices are its `header`), so it is the screen's scroll.
