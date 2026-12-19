@@ -41,7 +41,25 @@ const pairs = {
 test("a modifier's probes: a universal one on a stack, a node's own on each constructor, each constructor alone", () => {
   assert.deepEqual(
     probeCases(spec).map((c) => c.id),
-    ['*.padding', '*.documentTitle', 'Chip.', 'Chip.hue', 'Chip.tint'],
+    ['VStack.', '*.padding', '*.documentTitle', 'Chip.', 'Chip.hue', 'Chip.tint'],
+  );
+});
+
+test('a modifier that acts on a press is probed on a view that has one, beside a bare probe that has it too', () => {
+  const pressed = {
+    ...spec,
+    universal: ['padding', 'pressFade'],
+    modifiers: { ...spec.modifiers, pressFade: ['opacity'] },
+  };
+  const cases = probeCases(pressed).filter((c) => c.node === 'VStack');
+  assert.deepEqual(
+    cases.map((c) => [c.id, c.host]),
+    [
+      ['VStack.', ''],
+      ['*.padding', ''],
+      ['VStack.+press', '.onPress { }'],
+      ['*.pressFade', '.onPress { }'],
+    ],
   );
 });
 

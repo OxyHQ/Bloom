@@ -250,24 +250,41 @@ export function prober(spec, names) {
 }
 
 /** Every probe: `{ id, node, kind, modifier }` (`modifier` null for a constructor alone; `id` is `*.m` for a universal one). */
+/**
+ * The modifiers that act on a view's press: probed on a view that has one (`.onPress { }`), beside a bare probe that has it too.
+ * On a view with no press they reach nothing on any platform (the web's press fade and hit area are a pressable's).
+ */
+export const PRESS = new Set(['pressFade', 'hint', 'hitSlop']);
+const PRESSED = '.onPress { }';
+
+/**
+ * Every probe: `{ id, node, kind, modifier, host }` (`modifier` null for a constructor alone; `id` is `*.m` for a universal one;
+ * `host` what the view carries besides, and its bare probe carries it too).
+ */
 export function probeCases(spec) {
   const cases = [];
-  for (const m of spec.universal)
-    cases.push({ id: `*.${m}`, node: 'VStack', kind: null, modifier: m });
+  const bare = new Set();
+  const add = (node, kind, modifier, id) => {
+    const host = modifier && PRESS.has(modifier) ? PRESSED : '';
+    if (!bare.has(`${node}|${host}`)) {
+      bare.add(`${node}|${host}`);
+      cases.push({ id: host ? `${node}.+press` : `${node}.`, node, kind, modifier: null, host });
+    }
+    if (modifier) cases.push({ id, node, kind, modifier, host });
+  };
+  for (const m of spec.universal) add('VStack', null, m, `*.${m}`);
   for (const [kind, entry] of Object.entries(spec.nodes)) {
     if (typeof entry !== 'object' || entry === null || !entry.constructors) continue;
     for (const ctor of entry.constructors) {
-      cases.push({ id: `${ctor}.`, node: ctor, kind, modifier: null });
-      for (const m of entry.modifiers ?? [])
-        cases.push({ id: `${ctor}.${m}`, node: ctor, kind, modifier: m });
+      add(ctor, kind, null);
+      for (const m of entry.modifiers ?? []) add(ctor, kind, m, `${ctor}.${m}`);
     }
   }
   return cases;
 }
 
-/** The probe of one case: the lines of its view's body. */
 export function probeBody(spec, write, c) {
-  const ctor = write.construct(c.node);
+  const ctor = `${write.construct(c.node)}${c.host ?? ''}`;
   const call = c.modifier ? write.call(c.modifier, c.kind, c.node) : '';
   if (PRESENTED[c.node]) return [`    ${PRESENTED[c.node](`${ctor}${call}`)}`];
   // A screen's chrome is its root view's; anything else is in a parent, as a view is in an app (a stack's `grow`).
@@ -753,7 +770,7 @@ export function measure(spec, names) {
       const r = result[id];
       if (r && !r.node.includes(platform) && !r.missing[platform]) r.missing[platform] = why;
     };
-    const bareOf = (c) => cases.find((x) => x.node === c.node && !x.modifier);
+    const bareOf = (c) => cases.find((x) => x.node === c.node && !x.modifier && x.host === c.host);
     // 1. What the checker refuses: probed again without it until the package checks.
     let probed = cases;
     for (let round = 0; ; round++) {
@@ -768,9 +785,11 @@ export function measure(spec, names) {
       const refused = new Set(reports.map((r) => r.id));
       for (const r of reports) {
         // A constructor the checker refuses as a view (a `Tab`, which is a destination's data): its modifiers with it.
-        const ids = r.id.endsWith('.')
-          ? probed.filter((c) => c.node === r.id.slice(0, -1)).map((c) => c.id)
-          : [r.id];
+        const at = probed.find((c) => c.id === r.id);
+        const ids =
+          at && !at.modifier
+            ? probed.filter((c) => c.node === at.node && c.host === at.host).map((c) => c.id)
+            : [r.id];
         for (const id of ids) {
           refused.add(id);
           for (const p of PLATFORMS) miss(id, p, `the checker refuses it: ${r.message}`);
