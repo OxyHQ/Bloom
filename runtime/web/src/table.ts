@@ -23,12 +23,13 @@ import { space } from './modifiers';
 import { type BloomElement, own } from './nodes';
 import { $r, $signal, $v, type Getter, type Value } from './reactive';
 
-/** A column's layout (or a cell's own): its width, share, least width and alignment. */
+/** A column's layout (or a cell's own): its width, share, least width, alignment, and the table width it drops out under. */
 interface Layout {
   width: Getter<string | number | null | undefined>;
   share: Getter<number | null | undefined>;
   minWidth: Getter<string | number | null | undefined>;
   align: Getter<string | null | undefined>;
+  hiddenBelow: Getter<string | number | null | undefined>;
 }
 
 const layouts = new WeakMap<Element, Layout>();
@@ -42,7 +43,8 @@ function layoutOf(e: BloomElement): Record<string, (...args: never[]) => void> {
   const [share, setShare] = $signal<number | null | undefined>(undefined);
   const [minWidth, setMinWidth] = $signal<string | number | null | undefined>(undefined);
   const [align, setAlign] = $signal<string | null | undefined>(undefined);
-  layouts.set(e, { width, share, minWidth, align });
+  const [hiddenBelow, setHiddenBelow] = $signal<string | number | null | undefined>(undefined);
+  layouts.set(e, { width, share, minWidth, align, hiddenBelow });
   // A cell's own alignment wins over its column's.
   bind(align, (a) => {
     if (a == null) e.style.removeProperty('--bl-tc-align');
@@ -53,7 +55,38 @@ function layoutOf(e: BloomElement): Record<string, (...args: never[]) => void> {
     share: (v: Value<number | null | undefined>) => bind(v, setShare),
     minWidth: (v: Value<string | number | null | undefined>) => bind(v, setMinWidth),
     align: (v: Value<string | null | undefined>) => bind(v, setAlign),
+    hiddenBelow: (v: Value<string | number | null | undefined>) => bind(v, setHiddenBelow),
   };
+}
+
+/** The columns `.hiddenBelow` reaches, as the cells' `--bl-tc-display-<n>` rules in `table.css` do (`.align`'s twelve). */
+const HIDEABLE_COLUMNS = 12;
+
+/** The table widths a column drops out under, each one container query rule of the page's (`belowRule`). */
+const belowRules = new Set<string>();
+
+/**
+ * `.hiddenBelow(w)`: the custom properties a table narrower than `w` sets on its grid (`--bl-below-<w>-track: 0px`,
+ * `--bl-below-<w>-display: none`), one `@container bl-table (width < w)` rule of the page per width, written the first time a column
+ * asks for it. CSS decides when: the rule is the table's container query (`table.css`: every table is an inline-size container), and
+ * a column's track and its cells read the properties with their own as the fallback.
+ */
+function belowRule(width: string): string {
+  const key = width.replace(/[^a-z0-9]/gi, '-');
+  if (belowRules.has(key)) return key;
+  belowRules.add(key);
+  const document = globalThis.document;
+  if (!document) return key;
+  let sheet = document.head.querySelector<HTMLStyleElement>('style[data-bloom-table-widths]');
+  if (!sheet) {
+    sheet = document.createElement('style');
+    sheet.setAttribute('data-bloom-table-widths', '');
+    document.head.appendChild(sheet);
+  }
+  sheet.append(
+    `@container bl-table (width < ${width}) { .bl-table-grid { --bl-below-${key}-track: 0px; --bl-below-${key}-display: none; } }\n`,
+  );
+  return key;
 }
 
 /** The inset style's leading gutter: the first track is this much wider, and its rows sit behind it. */
@@ -118,15 +151,38 @@ export function Table(...children: Child[]): BloomElement {
   );
   const columns = lead.map((cell) => layouts.get(cell));
   const [inset, setInset] = $signal(false);
+  // A column that drops out under a table width: its track, and the display of its cells (`--bl-tc-display-<n>`), take the properties
+  // that width's container query sets (`belowRule`), their own as the fallback.
+  const below = (layout: Layout | undefined): string | undefined => {
+    const given = layout?.hiddenBelow();
+    // None, or 0 (a `DataColumn` that never drops out): no rule.
+    const width = given == null || given === 0 || given === '0' ? undefined : space(given);
+    return width == null ? undefined : belowRule(width);
+  };
   bind(
     $r(
       () =>
         columns
-          .map((layout, i) => track(layout, i === 0 && inset() ? INSET_GUTTER : 0))
+          .map((layout, i) => {
+            const own = track(layout, i === 0 && inset() ? INSET_GUTTER : 0);
+            const key = i < HIDEABLE_COLUMNS ? below(layout) : undefined;
+            return key ? `var(--bl-below-${key}-track, ${own})` : own;
+          })
           .join(' ') || 'minmax(0, 1fr)',
     ),
     (tracks) => grid.style.setProperty('--bl-table-cols', tracks),
   );
+  columns.forEach((layout, i) => {
+    if (!layout || i >= HIDEABLE_COLUMNS) return;
+    bind(
+      $r(() => below(layout)),
+      (key) => {
+        const name = `--bl-tc-display-${i + 1}`;
+        if (key) grid.style.setProperty(name, `var(--bl-below-${key}-display, flex)`);
+        else grid.style.removeProperty(name);
+      },
+    );
+  });
   columns.forEach((layout, i) => {
     if (!layout || !header) return;
     bind(layout.align, (a) => {

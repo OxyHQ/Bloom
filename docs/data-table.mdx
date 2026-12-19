@@ -82,6 +82,7 @@ A header press cycles the column's first direction, the other, then no sort, and
 | `share` | 1 | A share of the room the fixed columns leave. |
 | `basis` | `none` | A preferred width in points that grows and shrinks in proportion with the other `basis` columns (its share of the room). |
 | `minWidth` | `none` | Its least width in points. |
+| `hiddenBelow` | `none` | The table width in points under which the column and its cells drop out, giving their room to the others (a date or a size a narrow pane has no room for). The table's own width decides, never the window's: a CSS container query on the web, the measured width on Android. |
 | `align` | `.start` | Where its header and cells sit: `.start`, `.center`, `.end`. |
 | `sortable` | when it has a `value` | Whether its header sorts. |
 | `sortsDescendingFirst` | by its first value | Whether its first press sorts descending. |

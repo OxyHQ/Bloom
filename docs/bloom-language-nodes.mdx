@@ -2729,6 +2729,7 @@ Modifiers:
 - [`.width()`](bloom-language-modifiers.mdx#width) `(value: TableWidth)` (here: [tableWidth](bloom-language-tokens.mdx#tablewidth)): A fixed width (a token or points), or `fit` to hug the content. Wins over `share`.
 - [`.share()`](bloom-language-modifiers.mdx#share) `(value: number)`: Its share of the remaining width (1 by default).
 - [`.minWidth()`](bloom-language-modifiers.mdx#minwidth) `(value: TableWidth)` (here: [tableWidth](bloom-language-tokens.mdx#tablewidth)): The narrowest a shared column gets, a token or points.
+- [`.hiddenBelow()`](bloom-language-modifiers.mdx#hiddenbelow) `(width: TableWidth)` (here: [tableWidth](bloom-language-tokens.mdx#tablewidth)): The table's width under which the column and its cells drop out.
 - [`.align()`](bloom-language-modifiers.mdx#align) `(value: TableAlign)` (here: [tableAlign](bloom-language-tokens.mdx#tablealign)): Where its content sits: `start` (default), `center` or `end`.
 - [`.sort()`](bloom-language-modifiers.mdx#sort) `(direction: TableSort, action: () => void)`: The header is a sort button: its direction (`none` draws no chevron) and what pressing it does.
 - [`.prefix()`](bloom-language-modifiers.mdx#prefix) `(value: Child)`: What sits before the label, outside the sort button (a select-all checkbox).

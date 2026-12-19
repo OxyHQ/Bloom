@@ -578,6 +578,7 @@
   "rangeLabels": ["min: String?", "max: String"],
   "segments": ["values: [Double]", "tints: [Color]"],
   "share": ["value: Double"],
+  "hiddenBelow": ["width"],
   "sort": ["direction", "action: () -> Void"],
   "emptyState": ["value: TableContent"],
   "supporting": ["value: ListText"],

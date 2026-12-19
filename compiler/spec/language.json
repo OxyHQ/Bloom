@@ -2313,6 +2313,7 @@
     "rangeLabels": ["value", "value?"],
     "segments": ["value", "value"],
     "share": ["value"],
+    "hiddenBelow": ["tableWidth"],
     "sort": ["tableSort", "value"],
     "emptyState": ["value"],
     "supporting": ["value"],
@@ -4383,8 +4384,13 @@
     "tableHeader": { "constructors": ["TableHeader"], "modifiers": [] },
     "tableColumn": {
       "constructors": ["TableColumn"],
-      "modifiers": ["width", "share", "minWidth", "align", "sort", "prefix"],
-      "params": { "width": ["tableWidth"], "minWidth": ["tableWidth"], "align": ["tableAlign"] }
+      "modifiers": ["width", "share", "minWidth", "hiddenBelow", "align", "sort", "prefix"],
+      "params": {
+        "width": ["tableWidth"],
+        "minWidth": ["tableWidth"],
+        "hiddenBelow": ["tableWidth"],
+        "align": ["tableAlign"]
+      }
     },
     "tableBody": { "constructors": ["TableBody"], "modifiers": ["emptyState"] },
     "tableRow": { "constructors": ["TableRow"], "modifiers": ["selected"] },
