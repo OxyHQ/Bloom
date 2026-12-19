@@ -31,7 +31,7 @@ the one.
 | `ConversationTurnMenu` | The long press of a message: the quick reactions, Reply, Copy, the app's own rows, Select. Each is offered only when the caller handles it. |
 | `ReplyActions`, `ReplyActionWords`, `replyActionKinds` | The row under a reply: copy, read aloud, the two votes (the cast one pressed), regenerate, share, and the app's own rows behind "more", in that order. Each is the one Button, round and plain, named for assistive technology; one the caller leaves out is not drawn. |
 | `ConversationBar`, `ConversationReplyBar` | The messaging bar, the screen's bottom toolbar: a notice line (with an action), the quote being replied to, and the app's `Composer` in the reading column. |
-| `conversationToolbar`, `ConversationIdentity` | The top toolbar: who the conversation is with, centred: their picture, their name on Bloom's glass Button (the same control, size, height and corner as the toolbar's Back; a press opens them) and the line of what they are doing. |
+| `conversationToolbar`, `ConversationIdentity` | The top toolbar: who the conversation is with, centred: their picture, their name on Bloom's glass Button (the same control, size, height and corner as the toolbar's Back; a press opens them) and the line of what they are doing. `accessory:` is a row under the bar's row, part of the bar (the toolbar's `.accessory`: a thread's find bar or its turn list), drawn only when it is given. |
 
 ## What each SDK adds
 
