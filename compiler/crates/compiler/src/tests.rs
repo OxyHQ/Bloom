@@ -777,7 +777,7 @@ fn the_button_leftovers_are_checked() {
     assert_eq!(
         output.diagnostics[0].help.as_deref(),
         Some(
-            "'comfortable' is a density of Row, GroupedSection, SelectionCard and 14 more; density tokens: default, compact"
+            "'comfortable' is a density of Row, GroupedSection, SelectionCard and 13 more; density tokens: default, compact"
         )
     );
 }
@@ -1511,20 +1511,15 @@ fn rows_and_lists_are_checked() {
 
 #[test]
 fn carousels_are_checked() {
-    let imports = "import { Carousel, CarouselItem, CarouselDots, Text } from '@oxy.so/bloom-language';\n";
+    let imports = "import { CarouselItem, CarouselDots, Text } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (page, dot) => [Carousel(CarouselItem(Text('a')).width('256')).headerContent(Text('h')).footerContent(Text('f')).loop().groupSize(2).arrows('header').arrowsVisibility('hover').arrowsInset('sm').hidesUnavailableArrows().dots().align('center').spacing('md').contentInset('lg').page(page).labels({ dot }), CarouselDots(5, page).shape('dot').style('onMedia').max(5)];\n",
+        "export const x = (page) => [CarouselItem(Text('a')).width('256'), CarouselDots(5, page).shape('dot').style('onMedia').max(5)];\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
-        (
-            "Carousel().arrowsVisibility('never')",
-            "Unknown arrowsVisibility token 'never' for .arrowsVisibility()",
-        ),
         ("CarouselDots(1, p).shape('square')", "Unknown dotsShape token 'square' for .shape()"),
         ("CarouselDots(1, p).style('solid')", "Unknown dotsStyle token 'solid' for .style()"),
-        ("Carousel().contentInset('wide')", "Unknown space token 'wide' for .contentInset()"),
         ("CarouselItem().loop()", "CarouselItem has no modifier .loop()"),
     ];
     for (chain, message) in cases {
@@ -2465,10 +2460,10 @@ fn the_chat_families_are_checked() {
 
 #[test]
 fn listings_and_media_are_checked() {
-    let imports = "import { FollowButton, ListingHeader, ListingPhotoGrid, MapPriceMarker, ReviewCard, Shelf, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { FollowButton, ListingHeader, ListingPhotoGrid, MapPriceMarker, ReviewCard, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (b, p) => VStack(FollowButton(b).style('outline').tint('neutral').size('lg').loading(), ListingHeader('a').size('medium'), ListingPhotoGrid(p).style('carousel'), MapPriceMarker('€1').style('visited').size('compact'), ReviewCard('a', 'b').lines(3), Shelf('a', p).style('paged').spacing('md'));\n",
+        "export const x = (b, p) => VStack(FollowButton(b).style('outline').tint('neutral').size('lg').loading(), ListingHeader('a').size('medium'), ListingPhotoGrid(p).style('carousel'), MapPriceMarker('€1').style('visited').size('compact'), ReviewCard('a', 'b').lines(3));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -2477,7 +2472,6 @@ fn listings_and_media_are_checked() {
         ("ListingPhotoGrid(b).style('mosaic')", "Unknown listingPhotoLayout token 'mosaic' for .style()"),
         ("MapPriceMarker('a').style('selected')", "Unknown mapMarkerState token 'selected' for .style()"),
         ("MapPriceMarker('a').size('large')", "Unknown mapPriceMarkerSize token 'large' for .size()"),
-        ("Shelf('a', b).style('list')", "Unknown shelfLayout token 'list' for .style()"),
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (b) => {chain};\n"));
@@ -2727,21 +2721,12 @@ fn the_listing_actions_are_checked() {
 }
 
 #[test]
-fn the_listing_cards_are_checked() {
-    let imports =
-        "import { ListingCard, ListingCardGrid, WishlistCard, VStack } from '@oxy.so/bloom-language';\n";
+fn the_wishlist_card_is_checked() {
+    let imports = "import { WishlistCard, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (p, c) => VStack(ListingCard('Flat', p).style('horizontal').density('compact').loading(), ListingCardGrid(c).density('results'), WishlistCard('Summer', p).tint('primary/half'));\n",
-    );
+    let valid = check("export const x = (p) => VStack(WishlistCard('Summer', p).tint('primary/half'));\n");
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("ListingCard('a', p).style('grid')", "Unknown listingCardLayout token 'grid' for .style()"),
-        // A density is the node's own: the grid's comfortable one is Bloom's `results`.
-        ("ListingCardGrid(c).density('comfortable')", "Unknown density token 'comfortable' for .density()"),
-        ("ListingCard('a', p).density('results')", "Unknown density token 'results' for .density()"),
-        ("WishlistCard('a', p).tint('pink')", "Unknown color token 'pink' for .tint()"),
-    ];
+    let cases = [("WishlistCard('a', p).tint('pink')", "Unknown color token 'pink' for .tint()")];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (p, c) => {chain};\n"));
         assert_eq!(output.diagnostics[0].message, message, "{chain}");
@@ -2865,10 +2850,10 @@ fn the_agent_families_secondary_looks_are_checked() {
 
 #[test]
 fn the_other_secondary_looks_are_checked() {
-    let imports = "import { AiChatContainer, AiChatShell, CheckoutSheet, ComposerPill, FollowButton, ListingHeaderAction, RadarChartCard, ShelfSkeleton, Sparkline, StageBarsCard, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { AiChatContainer, AiChatShell, CheckoutSheet, ComposerPill, FollowButton, ListingHeaderAction, RadarChartCard, Sparkline, StageBarsCard, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (b, c, o, s) => VStack(FollowButton(b).material('lens').iconOnly(), ListingHeaderAction('Save').iconOnly(), ShelfSkeleton().round().eyebrow(), AiChatShell(c, s).sidebarSurface('docked').sidebarScrollbarSide('start').surface(false), AiChatContainer(c).surface(false).floatingChrome(), RadarChartCard(o).legend('overlay'), Sparkline(s).shape('sharp').filled(), StageBarsCard(o).mono(), CheckoutSheet(o).methodTitleAlign('center').methodTitleVariant('title-2-bold'), ComposerPill(b).frosted());\n",
+        "export const x = (b, c, o, s) => VStack(FollowButton(b).material('lens').iconOnly(), ListingHeaderAction('Save').iconOnly(), AiChatShell(c, s).sidebarSurface('docked').sidebarScrollbarSide('start').surface(false), AiChatContainer(c).surface(false).floatingChrome(), RadarChartCard(o).legend('overlay'), Sparkline(s).shape('sharp').filled(), StageBarsCard(o).mono(), CheckoutSheet(o).methodTitleAlign('center').methodTitleVariant('title-2-bold'), ComposerPill(b).frosted());\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [

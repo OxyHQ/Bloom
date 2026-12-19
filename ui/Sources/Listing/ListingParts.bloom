@@ -1,0 +1,213 @@
+// Listing: what a listing card and its grid compute, as plain functions with their tests (ListingTests), and the values a caller
+// gives them. Ported from the kit's `listing-card` family (its `shared.ts`, `messages.ts` and `ListingCardGrid.tsx`).
+//
+//   photo       vertical: the card's width, 20 : 19, a 16 corner; horizontal: two fifths of the card, square; compact: a 112 square
+//               in a 12 corner
+//   dots        at most 5; a longer run slides a window, the dots at a cut edge smaller (BloomUI's `PageDots`)
+//   status      anything but `available` washes the photo half way toward the page and draws the status pill
+//   grid        `results`: 1 column, 2, 3 and 4 as the grid's own width allows (24 apart); `compact` the same
+//               with smaller cells (16 apart)
+
+/// The photo's width to its height in the vertical layout.
+public let LISTING_PHOTO_ASPECT_RATIO: Double = 20.0 / 19.0
+/// The compact density's thumbnail: square, this wide.
+public let LISTING_COMPACT_PHOTO: Double = 112.0
+/// The most dots the photo track draws; a longer run slides a window.
+public let LISTING_MAX_DOTS = 5
+/// The heart's press target: its glyph (24, 20 in a compact row) and 8 round it, at least 32.
+public let LISTING_HEART_TARGET: Double = 32.0
+
+/// How a card lays its photo and its words out: the photo over the words, or beside them.
+public enum ListingCardLayout: Equatable {
+  case vertical
+  case horizontal
+}
+
+/// A card's density: `comfortable`, or a dense list's row (`compact`: a 112 thumbnail beside the words, no paging).
+public enum ListingCardDensity: Equatable {
+  case comfortable
+  case compact
+}
+
+/// A results grid's density: a results page's (`results`) or a collection's (`compact`).
+public enum ListingGridDensity: Equatable {
+  case results
+  case compact
+}
+
+/// Whether a listing can still be had. Anything but `available` washes its photo and draws its status pill.
+public enum ListingStatus: Equatable {
+  case available
+  case reserved
+  case sold
+  case rented
+  case unavailable
+}
+
+/// One price line: the price, its unit ("month", "night"), the price it was before (struck through) and a note after it
+/// ("€3,200/m²"). Every part is written by the caller.
+public struct ListingPriceLine: Equatable {
+  public let price: String
+  public var unit: String? = none
+  public var originalPrice: String? = none
+  public var secondary: String? = none
+}
+
+/// One fact of a listing ("3 beds", "85 m²"), its glyph when it has one, and what a screen reader says when the label is short.
+public struct ListingFact: Equatable {
+  public let label: String
+  public var icon: Glyph? = none
+  public var spoken: String? = none
+}
+
+/// The words a listing card says and draws itself, each in Bloom's language unless the caller gives its own.
+public struct ListingCardLabels {
+  public var previousPhoto: String
+  public var nextPhoto: String
+  /// The heart's name while not saved, and while saved.
+  public var save: String
+  public var remove: String
+  public var approximateLocation: String
+  public var reserved: String
+  public var sold: String
+  public var rented: String
+  public var unavailable: String
+  /// "originally {price}", appended to a price line's name.
+  public var originally: String
+  /// "Rated {rating} out of 5", the card's name for a rated listing; an unrated one says `newListing`.
+  public var rated: String
+  public var newListing: String
+
+  public init() {
+    previousPhoto = String(localized: "listingCard.previousPhoto", defaultValue: "Previous photo")
+    nextPhoto = String(localized: "listingCard.nextPhoto", defaultValue: "Next photo")
+    save = String(localized: "listingCard.save", defaultValue: "Save to wishlist")
+    remove = String(localized: "listingCard.remove", defaultValue: "Remove from wishlist")
+    approximateLocation = String(localized: "listingCard.approximateLocation", defaultValue: "Approximate location")
+    reserved = String(localized: "listingCard.status.reserved", defaultValue: "Reserved")
+    sold = String(localized: "listingCard.status.sold", defaultValue: "Sold")
+    rented = String(localized: "listingCard.status.rented", defaultValue: "Rented")
+    unavailable = String(localized: "listingCard.status.unavailable", defaultValue: "Unavailable")
+    originally = String(localized: "listingCard.originally", defaultValue: "originally {price}")
+    rated = String(localized: "listingCard.rated", defaultValue: "Rated {rating} out of 5")
+    newListing = String(localized: "listingCard.new", defaultValue: "New")
+  }
+}
+
+/// The status pill's words, none for an available listing; `override` wins.
+public func listingStatusLabel(_ status: ListingStatus, override: String? = none, labels: ListingCardLabels = ListingCardLabels()) -> String? {
+  switch status {
+  case .available: return none
+  case .reserved: return override ?? labels.reserved
+  case .sold: return override ?? labels.sold
+  case .rented: return override ?? labels.rented
+  case .unavailable: return override ?? labels.unavailable
+  }
+}
+
+/// The price lines a card draws: `lines` when given (an empty price is left out), else the one line of `price`, `unit` and
+/// `originalPrice`; none without a price.
+public func listingPriceLines(
+  lines: [ListingPriceLine]? = none,
+  price: String? = none,
+  unit: String? = none,
+  originalPrice: String? = none,
+) -> [ListingPriceLine] {
+  if let given = lines { return given.filter { !$0.price.isEmpty } }
+  guard let p = price, !p.isEmpty else { return [] }
+  return [ListingPriceLine(price: p, unit: unit, originalPrice: originalPrice)]
+}
+
+/// A price line in words: "€240,000 month, €3,200/m², originally €250,000".
+public func listingPriceLineName(_ line: ListingPriceLine, labels: ListingCardLabels = ListingCardLabels()) -> String {
+  var text = line.price
+  if let unit = line.unit, !unit.isEmpty { text += " \(unit)" }
+  if let note = line.secondary, !note.isEmpty { text += ", \(note)" }
+  if let was = line.originalPrice, !was.isEmpty {
+    text += ", " + labels.originally.replacingOccurrences(of: "{price}", with: was)
+  }
+  return text
+}
+
+/// The facts in words, each its spoken form when it has one; none without facts.
+public func listingFactsName(_ facts: [ListingFact]) -> String? {
+  if facts.isEmpty { return none }
+  return facts.map { $0.spoken ?? $0.label }.joined(separator: ", ")
+}
+
+/// The address line as drawn: the address, "Approximate location", or both; none for neither.
+public func listingLocationText(_ address: String?, approximate: Bool, labels: ListingCardLabels = ListingCardLabels()) -> String? {
+  let shown = address.flatMap { $0.isEmpty ? none : $0 }
+  if let a = shown, approximate { return "\(a) · \(labels.approximateLocation)" }
+  if let a = shown { return a }
+  return approximate ? labels.approximateLocation : none
+}
+
+/// Everything a card says, as one name for its link (the kit's `composeName`): title, status, badge, rating, subtitle, location,
+/// dates, price lines, total and facts, in that order.
+public func listingCardName(
+  title: String,
+  status: String? = none,
+  badge: String? = none,
+  rating: String? = none,
+  rated: Bool = false,
+  subtitle: String? = none,
+  location: String? = none,
+  dates: String? = none,
+  prices: [ListingPriceLine] = [],
+  total: String? = none,
+  facts: [ListingFact] = [],
+  labels: ListingCardLabels = ListingCardLabels(),
+) -> String {
+  var parts: [String] = [title]
+  for part in [status, badge] {
+    if let p = part, !p.isEmpty { parts.append(p) }
+  }
+  if rated {
+    if let r = rating, !r.isEmpty {
+      parts.append(labels.rated.replacingOccurrences(of: "{rating}", with: r))
+    } else {
+      parts.append(labels.newListing)
+    }
+  }
+  for part in [subtitle, location, dates] {
+    if let p = part, !p.isEmpty { parts.append(p) }
+  }
+  for line in prices { parts.append(listingPriceLineName(line, labels: labels)) }
+  if let t = total, !t.isEmpty { parts.append(t) }
+  if let f = listingFactsName(facts) { parts.append(f) }
+  return parts.joined(separator: ", ")
+}
+
+/// The page in front after a press of the previous (-1) or next (1) arrow, held to the photos.
+public func listingPhotoStep(_ page: Int, by step: Int, count: Int) -> Int {
+  if count <= 0 { return 0 }
+  let next = page + step
+  if next < 0 { return 0 }
+  if next > count - 1 { return count - 1 }
+  return next
+}
+
+/// A grid's least cell width and the room between two cells, by density. Bloom's `Grid` counts its own columns from its own width
+/// (as many cells at least `listingGridMinCell` wide fit, `listingGridGap` apart, at most 4), so a grid beside a map counts the room it
+/// has: `results` 2 from 624, 3 from 948 and 4 from 1272; `compact` 2 from 464, 3 from 704 and 4 from 944.
+public func listingGridMinCell(_ density: ListingGridDensity) -> Double {
+  density == .results ? 300.0 : 224.0
+}
+
+public func listingGridGap(_ density: ListingGridDensity) -> Double {
+  density == .results ? 24.0 : 16.0
+}
+
+/// The most columns a listing grid takes.
+public let LISTING_GRID_MAX_COLUMNS = 4
+
+/// How many columns a listing grid of `count` cards takes at `width`: Bloom's `Grid` rule with the density's cell and gap (at least
+/// one, at most the cards).
+public func listingGridColumns(width: Double, count: Int, density: ListingGridDensity) -> Int {
+  let gap = listingGridGap(density)
+  let fit = Int(trunc((width + gap) / (listingGridMinCell(density) + gap)))
+  var columns = min(LISTING_GRID_MAX_COLUMNS, fit)
+  if count > 0 && columns > count { columns = count }
+  return max(columns, 1)
+}

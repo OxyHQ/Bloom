@@ -1,0 +1,47 @@
+// Listing: a results grid of listing cards, laid out by its OWN width, so a grid beside a map or inside a sheet counts the room it has
+// (the kit's `ListingCardGrid`). Bloom's `Grid` counts the columns: as many cells at least `listingGridMinCell` wide as fit,
+// `listingGridGap` apart, at most 4 (`listingGridColumns` says how many at a width).
+//
+//     ListingCardGrid {
+//       for home in homes { ListingCard(title: home.title, photos: home.photos, href: "/homes/\(home.id)").id(home.id) }
+//     }
+//
+// Its skeleton is `ListingCardGridSkeleton(count:)`: the same grid of `ListingCardSkeleton`s, so nothing shifts when the results arrive.
+
+/// A grid of listing cards, each keyed by its `.id()`.
+public struct ListingCardGrid: View {
+  public var density: ListingGridDensity = .results
+  public let content: View
+
+  public var body: some View {
+    if density == .results {
+      Grid { content }
+      .columns(LISTING_GRID_MAX_COLUMNS)
+      .minCellWidth("300")
+      .spacing("2xl")
+      .frame(width: .full)
+      .role(.list)
+    } else {
+      Grid { content }
+      .columns(LISTING_GRID_MAX_COLUMNS)
+      .minCellWidth("224")
+      .spacing(.lg)
+      .frame(width: .full)
+      .role(.list)
+    }
+  }
+}
+
+/// The loading state of a `ListingCardGrid`: `count` card skeletons in the same grid.
+public struct ListingCardGridSkeleton: View {
+  public var count: Int = 6
+  public var density: ListingGridDensity = .results
+
+  public var body: some View {
+    ListingCardGrid(density: density) {
+      for index in 0..<count { ListingCardSkeleton().id("\(index)") }
+    }
+    .accessibilityState(busy: true)
+    .label(String.common(.loading))
+  }
+}

@@ -1,0 +1,47 @@
+// Listing: the photo's previous and next buttons on the web (the kit's hover arrows): round outline buttons 8 in from the photo's sides,
+// level with its middle, each while there is a photo that way and the pointer is over the card. A touch screen pages by a swipe.
+
+// bloom:allow B0520 the previous photo's button, its next beside it in the sibling stack that holds it at the trailing side
+
+/// The photo's previous and next buttons; `previous` and `next` say which are shown, `onStep` moves one photo (-1 or 1).
+struct ListingPhotoArrows: View {
+  let previous: Bool
+  let next: Bool
+  let labels: ListingCardLabels
+  let onStep: (Int) -> Void
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      HStack(alignment: .center, spacing: .none) {
+        if previous {
+          Button(Icon(.arrowLeftS))
+          .iconOnly()
+          .size(.sm)
+          .shape(.circle)
+          .style(.outline)
+          .tint(.neutral)
+          .label(labels.previousPhoto)
+          .onPress { onStep(-1) }
+        }
+      }
+      .grow()
+      HStack(alignment: .center, spacing: .none) {
+        if next {
+          Button(Icon(.arrowRightS))
+          .iconOnly()
+          .size(.sm)
+          .shape(.circle)
+          .style(.outline)
+          .tint(.neutral)
+          .label(labels.nextPhoto)
+          .onPress { onStep(1) }
+        }
+      }
+      .justify(.end)
+      .grow()
+    }
+    .padding(.horizontal, .sm)
+    .frame(width: .full)
+    .allowsHitTesting(.children)
+  }
+}

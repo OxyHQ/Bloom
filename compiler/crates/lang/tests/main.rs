@@ -69,6 +69,7 @@ mod dom_hover_card;
 mod dom_icon_button;
 mod dom_input_group;
 mod dom_keyed_queries;
+mod dom_listing;
 mod dom_mention_modifiers;
 mod dom_menu_avatar;
 mod dom_message_link;

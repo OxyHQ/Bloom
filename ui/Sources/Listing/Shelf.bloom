@@ -1,0 +1,150 @@
+// Listing: a section of a home or search page, a header over a row of items that scrolls sideways inside the page (the kit's
+// `Shelf`, its row layout, ported from its code).
+//
+//     Shelf(title: "Near you", inset: 16.0, onTitlePress: { open("/explore") }) {
+//       for home in homes { ListingCard(title: home.title, photos: home.photos).frame(width: 280.0).id(home.id) }
+//     }
+//
+//   header   [avatar 24 · eyebrow caption 1, muted]                                   Show all
+//            title (title 2, bold, a heading; with `onTitlePress` a link to the same page)
+//            subtitle (body 2, muted, two lines)
+//   gap      12 between the header and the row
+//   row      one line, `gap` apart (16 on the web, 12 on native); each item comes with its width (`.frame(width:)`)
+//   inset    the room at the shelf's sides, for its header and its first and last item: the shelf takes the page's width and the
+//            items scroll to its edges
+//
+// `ShelfSkeleton` is its placeholder: a title bar and `count` tiles (a square cover in a 12 corner, or round, over two lines), the
+// same gaps and header rhythm.
+
+
+/// The eyebrow's picture, and the skeleton's eyebrow, title and tile lines.
+let SHELF_EYEBROW_AVATAR: Double = 24.0
+let SHELF_EYEBROW_LINE: Double = 72.0
+let SHELF_EYEBROW_HEIGHT: Double = 16.0
+let SHELF_TITLE_LINE: Double = 200.0
+let SHELF_TITLE_HEIGHT: Double = 26.0
+let SHELF_LINE: Double = 14.0
+let SHELF_SHORT_LINE: Double = 12.0
+
+/// A shelf: its header, then its items in one row that scrolls sideways.
+public struct Shelf: View {
+  public let title: String
+  public var subtitle: String? = none
+  /// The caption over the title, and the picture beside it.
+  public var eyebrow: String? = none
+  public var eyebrowAvatar: String? = none
+  /// The title as a link to the same page as "Show all".
+  public var onTitlePress: (() -> Void)? = none
+  /// "Show all" at the header's end; none draws none.
+  public var onShowAll: (() -> Void)? = none
+  /// "Show all" in Bloom's words unless the caller gives its own.
+  public var showAllLabel: String? = none
+  public var gap: Space = SHELF_GAP
+  /// The room at the shelf's sides.
+  public var inset: Double = 0.0
+  public var headingLevel: Int = 2
+  public let content: View
+
+  /// "Show all", in the caller's words or Bloom's.
+  func showAllWords() -> String {
+    showAllLabel ?? String(localized: "shelf.showAll", defaultValue: "Show all")
+  }
+
+  func heading() -> View {
+    let text = Text(title).font("title-2").weight(.bold).foreground(.foreground).lines(1).headingLevel(headingLevel)
+    if let press = onTitlePress {
+      return text.role(.link).onPress { press() }
+    }
+    return text
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      HStack(alignment: .bottom, spacing: .lg) {
+        VStack(alignment: .leading, spacing: "2xs") {
+          if let e = eyebrow, !e.isEmpty {
+            HStack(alignment: .center, spacing: .sm) {
+              if let picture = eyebrowAvatar { Avatar(picture, { name: e }).size(SHELF_EYEBROW_AVATAR).accessibilityHidden(true) }
+              Text(e).font("caption-1").foreground(.muted).lines(1).shrink(.normal)
+            }
+          }
+          heading()
+          if let s = subtitle, !s.isEmpty { Text(s).font("body-2").foreground(.muted).lines(2) }
+        }
+        .grow()
+        .shrink(.normal)
+        if let showAll = onShowAll {
+          Button(Text(showAllWords()))
+          .style(.plain)
+          .size(.sm)
+          .foreground(.muted)
+          .label("\(showAllWords()): \(title)")
+          .onPress { showAll() }
+          .shrink(.never)
+        }
+      }
+      .frame(width: .full)
+      .padding(.horizontal, inset)
+      ScrollArea {
+        HStack(alignment: .top, spacing: gap) {
+          content
+        }
+        .padding(.horizontal, inset)
+      }
+      .axis(.horizontal)
+      .scrollbar(.never)
+      .alignSelf(.stretch)
+    }
+    .frame(width: .full)
+    .role(.region)
+    .label(title)
+  }
+}
+
+/// A shelf's placeholder while it loads.
+public struct ShelfSkeleton: View {
+  public var count: Int = 6
+  public var itemWidth: Double = 160.0
+  /// Round covers (people, artists).
+  public var round: Bool = false
+  /// The eyebrow's placeholder.
+  public var eyebrow: Bool = false
+  public var gap: Space = SHELF_GAP
+  public var inset: Double = 0.0
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      VStack(alignment: .leading, spacing: .xs) {
+        if eyebrow {
+          HStack(alignment: .center, spacing: .sm) {
+            Skeleton("circle").frame(width: SHELF_EYEBROW_AVATAR, height: SHELF_EYEBROW_AVATAR)
+            Skeleton("box").frame(width: SHELF_EYEBROW_LINE, height: SHELF_EYEBROW_HEIGHT).corner(.xs)
+          }
+        }
+        Skeleton("box").frame(width: SHELF_TITLE_LINE, height: SHELF_TITLE_HEIGHT).corner(.xs)
+      }
+      .padding(.horizontal, inset)
+      HStack(alignment: .top, spacing: gap) {
+        for index in 0..<max(0, count) {
+          VStack(alignment: round ? .center : .leading, spacing: .sm) {
+            Skeleton(round ? "circle" : "box").frame(width: itemWidth, height: itemWidth).corner(round ? .full : .md)
+            VStack(alignment: round ? .center : .leading, spacing: "2xs") {
+              Skeleton("box").frame(width: (itemWidth * 0.75).rounded(), height: SHELF_LINE).corner(.xs)
+              Skeleton("box").frame(width: (itemWidth * 0.5).rounded(), height: SHELF_SHORT_LINE).corner(.xs)
+            }
+          }
+          .frame(width: itemWidth)
+          .shrink(.never)
+          .id("\(index)")
+        }
+      }
+      .padding(.horizontal, inset)
+      .frame(width: .full)
+      .clipped()
+    }
+    .frame(width: .full)
+    .role(.region)
+    .accessibilityState(busy: true)
+    .label(String.common(.loading))
+  }
+}

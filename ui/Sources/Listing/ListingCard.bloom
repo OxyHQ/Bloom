@@ -1,0 +1,528 @@
+// Listing: a home in a results grid, a stay, a rental, a home for sale or a swap (the kit's `ListingCard`, ported from its code).
+//
+//     ListingCard(title: "Room in Gràcia", photos: urls, subtitle: "Barcelona, Catalonia", dates: "2 beds · 1 bath", price: "€1,700",
+//                 priceUnit: "month", badge: "New", href: "/properties/\(id)", favorite: saved,
+//                 onFavoriteChange: { on in save(on) }, onLongPress: { openFolders() })
+//
+//   vertical     the photo the card's width, 20 : 19, a 16 corner; 12 under it, the words
+//   horizontal   the photo two fifths of the card, square; 12 beside it, the words, centred
+//   photo        a pager of the photos (a swipe, a trackpad; on the web, under the pointer, the previous and next buttons), only the one
+//                in front and its neighbours drawn; up to 5 dots at its foot (BloomUI's `PageDots` on the picture); the status pill,
+//                the badge at its top leading corner, the heart at its top trailing one
+//   words        the title (body, semibold, one line) and the rating at its end; the subtitle, the location line (a pin), the dates
+//                (body, muted, one line each); the facts (body 2, one row: what does not fit drops out whole); the price lines (the
+//                struck original, the price semibold, its unit, a muted note); the total
+//   status       not `available`: the photo washed half way toward the page, and the status pill in the page's reading pair inverted
+//   compact      a list's row: a 112 square thumbnail in a 12 corner, its heart over its top trailing corner, the words beside it
+//   loading      the skeleton of the same geometry: the photo's box, a title line with the rating's, three lines under it
+//
+// THE CARD IS A LINK AND THE CONTROLS ARE ITS SIBLINGS. The photo and the words are one link (`href`, an anchor on the web, opened
+// by `onPress` when it is given); the heart, the arrows and the dots are a layer over the photo laid from outside the link, so the
+// heart is its own press and its own tab stop. The layer repeats the photo's geometry (its width share and its ratio), so it is in
+// place from the first frame.
+//
+// `hoverZoom` brings the photo forward under the pointer (1.05, inside the clipped tile; the card does not move). `onLongPress` is
+// the shortcut to a sheet or a menu: a long press on a touch screen, a right click on the web. Neither has a keyboard spelling, so
+// what it opens must be reachable another way.
+
+import Carousel
+
+/// A listing card.
+public struct ListingCard: View {
+  public let title: String
+  /// The photos' addresses, first to last; none draws the muted tile.
+  public let photos: [String]
+  public var subtitle: String? = none
+  /// The location line under the subtitle, with a pin; `approximateLocation` says it is not the exact place.
+  public var address: String? = none
+  public var approximateLocation: Bool = false
+  public var dates: String? = none
+  /// The one price line (`price`, its `priceUnit`, the struck `originalPrice`), or several (`priceLines`).
+  public var price: String? = none
+  public var priceUnit: String? = none
+  public var originalPrice: String? = none
+  public var priceLines: [ListingPriceLine]? = none
+  public var total: String? = none
+  public var facts: [ListingFact] = []
+  /// A rating on a 5 scale ("4.92"); `rated` draws it, an unrated listing as New.
+  public var rating: String? = none
+  public var rated: Bool = false
+  /// The pill at the photo's top leading corner ("Fair price", "New").
+  public var badge: String? = none
+  public var status: ListingStatus = .available
+  public var statusLabel: String? = none
+  /// Where the card goes: an anchor on the web, opened on native unless `onPress` is given.
+  public var href: String? = none
+  public var onPress: (() -> Void)? = none
+  /// A long press, or a right click on the web: the shortcut to a sheet or a menu.
+  public var onLongPress: (() -> Void)? = none
+  /// Saved, and what a press of the heart asks for; no `onFavoriteChange` draws no heart.
+  public var favorite: Bool = false
+  public var onFavoriteChange: ((Bool) -> Void)? = none
+  public var hoverZoom: Bool = false
+  public var layout: ListingCardLayout = .vertical
+  public var density: ListingCardDensity = .comfortable
+  /// The skeleton, while the listing loads.
+  public var loading: Bool = false
+  /// The card's name for a screen reader; none composes it from what the card shows.
+  public var label: String? = none
+  public var labels: ListingCardLabels = ListingCardLabels()
+
+  @State private var page: Int = 0
+  @State private var hovered: Bool = false
+
+  public var body: some View {
+    if loading {
+      ListingCardSkeleton(layout: layout, density: density)
+    } else if density == .compact {
+      compactRow()
+    } else {
+      card()
+    }
+  }
+
+  func lines() -> [ListingPriceLine] {
+    listingPriceLines(lines: priceLines, price: price, unit: priceUnit, originalPrice: originalPrice)
+  }
+
+  func location() -> String? { listingLocationText(address, approximate: approximateLocation, labels: labels) }
+
+  func shownStatus() -> String? { listingStatusLabel(status, override: statusLabel, labels: labels) }
+
+  func name() -> String {
+    label ??
+      listingCardName(
+        title: title,
+        status: shownStatus(),
+        badge: badge,
+        rating: rating,
+        rated: rated,
+        subtitle: subtitle,
+        location: location(),
+        dates: dates,
+        prices: lines(),
+        total: total,
+        facts: facts,
+        labels: labels,
+      )
+  }
+
+  func open() {
+    if let press = onPress { press() }
+  }
+
+  // ---- the photo ----
+
+  /// The photo's box in the layout: the card's width at 20 : 19, or two fifths of it, square.
+  func photoBox(_ content: View) -> View {
+    if layout == .horizontal {
+      return content.frame(width: "2/5").aspectRatio(1.0).shrink(.never)
+    }
+    return content.frame(width: .full).aspectRatio(LISTING_PHOTO_ASPECT_RATIO)
+  }
+
+  func photo() -> View {
+    let washed = shownStatus() != none
+    let zoomed = hoverZoom && hovered
+    return photoBox(
+      ZStack {
+        if !photos.isEmpty {
+          Pager($page, photos.count) {
+            index in
+            Image(photos[index])
+            .contentFit(.cover)
+            .frame(width: .full, height: .full)
+            .accessibilityHidden(true)
+          }
+          .frame(width: .full, height: .full)
+          .scale(zoomed ? "105" : "full")
+          .animation(.roll, zoomed)
+        }
+      }
+      .background(.mutedFill)
+      .corner(.lg)
+      .clipped()
+      .overlay(ListingWash(on: washed)),
+    )
+  }
+
+  /// The layer over the photo, laid from outside the link: the badges and the heart at its top, the arrows at its sides, the dots at
+  /// its foot. Only its controls take a press.
+  func controls() -> View {
+    let count = photos.count
+    let statusText = shownStatus()
+    return photoBox(
+      ZStack {}
+      .overlay(
+        HStack(alignment: .top, spacing: .sm) {
+          HStack(alignment: .top, spacing: .xsPlus) {
+            if let s = statusText { ListingStatusPill(label: s, small: false) }
+            if let b = badge, !b.isEmpty { ListingBadgePill(label: b) }
+          }
+          .wrap()
+          .padding(.top, .xsPlus)
+          .padding(.leading, .xsPlus)
+          .grow()
+          .shrink(.normal)
+          .allowsHitTesting(.children)
+          if let change = onFavoriteChange {
+            ListingFavoriteButton(favorite: favorite, onFavoriteChange: change, labels: labels)
+          }
+        }
+        .padding(.all, .xsPlus)
+        .frame(width: .full)
+        .allowsHitTesting(.children),
+        .top,
+      )
+      .overlay(
+        HStack(alignment: .center, spacing: .none) {
+          if count > 1 { PageDots(count: count, page: page, max: LISTING_MAX_DOTS, pill: false, onMedia: true) }
+        }
+        .padding(.bottom, .smPlus)
+        .allowsHitTesting(false),
+        .bottom,
+      )
+      .overlay(
+        ListingPhotoArrows(
+          previous: hovered && page > 0,
+          next: hovered && page < count - 1,
+          labels: labels,
+          onStep: { step in page = listingPhotoStep(page, by: step, count: count) },
+        ),
+      )
+      .allowsHitTesting(.children),
+    )
+  }
+
+  // ---- the words ----
+
+  func details() -> View {
+    let priced = lines()
+    return VStack(alignment: .leading, spacing: "2xs") {
+      HStack(alignment: .center, spacing: .sm) {
+        Text(title).font(.body).weight(.semibold).foreground(.foreground).lines(1).grow().shrink(.normal)
+        if rated { ListingRating(rating: rating, small: false, labels: labels).shrink(.never) }
+      }
+      .frame(width: .full)
+      if let s = subtitle, !s.isEmpty { Text(s).font(.body).foreground(.muted).lines(1) }
+      if let l = location() { ListingLocationLine(text: l, small: false) }
+      if let d = dates, !d.isEmpty { Text(d).font(.body).foreground(.muted).lines(1) }
+      if !facts.isEmpty { ListingFacts(facts: facts).padding(.top, "2xs") }
+      if !priced.isEmpty { ListingPriceLines(lines: priced, small: false).padding(.top, .xs) }
+      if let t = total, !t.isEmpty {
+        if priced.isEmpty {
+          Text(t).font(.body).weight(.semibold).foreground(.foreground).lines(1).padding(.top, .xs)
+        } else {
+          Text(t).font(.body).foreground(.muted).lines(1)
+        }
+      }
+    }
+    .grow()
+    .shrink(.normal)
+  }
+
+  // ---- the card ----
+
+  func card() -> View {
+    let horizontal = layout == .horizontal
+    return VStack(alignment: .leading, spacing: .none) {
+      Group {
+        if horizontal {
+          HStack(alignment: .center, spacing: .md) {
+            photo()
+            details()
+          }
+          .frame(width: .full)
+        } else {
+          VStack(alignment: .leading, spacing: .md) {
+            photo()
+            details()
+          }
+          .frame(width: .full)
+        }
+      }
+    }
+    .link(href)
+    .onPress(onPress == none ? none : { open() })
+    .onLongPress(onLongPress)
+    .label(name())
+    .frame(width: .full)
+    .overlay(
+      HStack(alignment: .top, spacing: .none) { controls() }.frame(width: .full).allowsHitTesting(.children),
+      horizontal ? .topLeading : .top,
+    )
+    .onHover({ hovered = true }, { hovered = false })
+  }
+
+  // ---- the compact row ----
+
+  func compactRow() -> View {
+    let statusText = shownStatus()
+    let priced = lines()
+    let cover = photos.first
+    return HStack(alignment: .top, spacing: .md) {
+      ZStack {
+        if let url = cover {
+          Image(url).contentFit(.cover).frame(width: .full, height: .full).accessibilityHidden(true)
+        }
+      }
+      .frame(width: LISTING_COMPACT_PHOTO, height: LISTING_COMPACT_PHOTO)
+      .background(.mutedFill)
+      .corner(.md)
+      .clipped()
+      .overlay(ListingWash(on: statusText != none))
+      .shrink(.never)
+      VStack(alignment: .leading, spacing: "2xs") {
+        if let s = statusText {
+          HStack(alignment: .center, spacing: .xs) { ListingStatusPill(label: s, small: true) }.padding(.bottom, .xs)
+        }
+        HStack(alignment: .center, spacing: .sm) {
+          Text(title).font(.body).weight(.semibold).foreground(.foreground).lines(1).grow().shrink(.normal)
+          if rated { ListingRating(rating: rating, small: true, labels: labels).shrink(.never) }
+        }
+        .frame(width: .full)
+        if let s = subtitle, !s.isEmpty { Text(s).font("body-2").foreground(.muted).lines(1) }
+        if let l = location() { ListingLocationLine(text: l, small: true) }
+        if let d = dates, !d.isEmpty { Text(d).font("body-2").foreground(.muted).lines(1) }
+        if !priced.isEmpty { ListingPriceLines(lines: priced, small: true).padding(.top, "2xs") }
+        if let t = total, !t.isEmpty {
+          if priced.isEmpty {
+            Text(t).font("body-2").weight(.semibold).foreground(.foreground).lines(1).padding(.top, "2xs")
+          } else {
+            Text(t).font("body-2").foreground(.muted).lines(1)
+          }
+        }
+        if !facts.isEmpty { ListingFacts(facts: facts).padding(.top, "2xs") }
+      }
+      .grow()
+      .shrink(.normal)
+    }
+    .link(href)
+    .onPress(onPress == none ? none : { open() })
+    .onLongPress(onLongPress)
+    .label(name())
+    .frame(width: .full)
+    .overlay(
+      HStack(alignment: .top, spacing: .none) {
+        if let change = onFavoriteChange {
+          ListingFavoriteButton(favorite: favorite, onFavoriteChange: change, compact: true, labels: labels)
+        }
+      }
+      .justify(.end)
+      .padding(.all, "2xs")
+      .frame(width: LISTING_COMPACT_PHOTO)
+      .allowsHitTesting(.children),
+      .topLeading,
+    )
+  }
+}
+
+/// The facts' row: one body 2 line.
+let LISTING_FACTS_HEIGHT: Double = 20.0
+/// A skeleton's title and price lines, and its other lines.
+let LISTING_SKELETON_LINE: Double = 14.0
+let LISTING_SKELETON_SHORT: Double = 12.0
+
+/// The photo of a listing that is not available, washed half way toward the page.
+struct ListingWash: View {
+  let on: Bool
+
+  var body: some View {
+    ZStack {}
+    .frame(width: .full, height: .full)
+    .background(on ? .background : .transparent)
+    .opacity(on ? .half : .transparent)
+    .allowsHitTesting(false)
+  }
+}
+
+/// The status pill: the page's reading pair inverted, legible over a washed photo in both modes.
+struct ListingStatusPill: View {
+  let label: String
+  let small: Bool
+
+  var body: some View {
+    Text(label)
+    .font(small ? "caption-1" : "body-2")
+    .weight(.semibold)
+    .foreground(.background)
+    .lines(1)
+    .padding(.horizontal, small ? .xsPlus : .smPlus)
+    .padding(.vertical, "2xs")
+    .background(.foreground)
+    .corner(.full)
+  }
+}
+
+/// The badge: a pill on the floating surface, over the photo.
+struct ListingBadgePill: View {
+  let label: String
+
+  var body: some View {
+    Text(label)
+    .font("body-2")
+    .weight(.semibold)
+    .foreground(.foreground)
+    .lines(1)
+    .padding(.horizontal, .smPlus)
+    .padding(.vertical, .xs)
+    .background(.popover)
+    .corner(.full)
+  }
+}
+
+/// A pin and the address line, one line.
+struct ListingLocationLine: View {
+  let text: String
+  let small: Bool
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .xs) {
+      Icon(.mapPin).size(small ? "14" : .sm).foreground(.muted).accessibilityHidden(true)
+      Text(text).font(small ? "body-2" : "body").foreground(.muted).lines(1).shrink(.normal)
+    }
+  }
+}
+
+/// The facts, 12 apart, in one row one line tall: a fact that does not fit drops out whole (the card's name says every one).
+struct ListingFacts: View {
+  let facts: [ListingFact]
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .md) {
+      for (index, fact) in facts.enumerated() {
+        HStack(alignment: .center, spacing: .xs) {
+          if let glyph = fact.icon { Icon(glyph).size("14").foreground(.muted).accessibilityHidden(true) }
+          Text(fact.label).font("body-2").foreground(.muted).lines(1).shrink(.normal)
+        }
+        .shrink(.normal)
+        .id("\(index)")
+      }
+    }
+    .wrap()
+    .frame(width: .full, height: LISTING_FACTS_HEIGHT)
+    .clipped()
+  }
+}
+
+/// One line per price: the struck original, the price semibold, its unit, a muted note.
+struct ListingPriceLines: View {
+  let lines: [ListingPriceLine]
+  let small: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      for (index, line) in lines.enumerated() {
+        HStack(alignment: .center, spacing: .none) {
+          if let was = line.originalPrice, !was.isEmpty {
+            ListingStruckPrice(text: was, small: small)
+            Text(" ").font(small ? "body-2" : "body")
+          }
+          Text(line.price).font(small ? "body-2" : "body").weight(.semibold).foreground(.foreground).lines(1).shrink(.never)
+          if let unit = line.unit, !unit.isEmpty {
+            Text(" \(unit)").font(small ? "body-2" : "body").foreground(.foreground).lines(1).shrink(.normal)
+          }
+          if let note = line.secondary, !note.isEmpty {
+            Text(" · \(note)").font(small ? "body-2" : "body").foreground(.muted).lines(1).shrink(.normal)
+          }
+        }
+        .clipped()
+        .id("\(index)")
+      }
+    }
+  }
+}
+
+/// A rating on a 5 scale, compact: one star and the value, or New for a listing not rated yet (said in the card's name).
+struct ListingRating: View {
+  let rating: String?
+  let small: Bool
+  let labels: ListingCardLabels
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .xs) {
+      Icon(.starFill).size(small ? .xs : "14").foreground(.foreground)
+      Text(rating.flatMap { $0.isEmpty ? none : $0 } ?? labels.newListing).font(small ? "body-2" : "body").foreground(.foreground).lines(1)
+    }
+    .accessibilityHidden(true)
+  }
+}
+
+/// A heart that saves what it is drawn over: a white outline around a dark body at half (legible over a bright or a dark photo); saved,
+/// the body is the error red. A toggle whose name says what a press does; at least 32 square.
+public struct ListingFavoriteButton: View {
+  public let favorite: Bool
+  public let onFavoriteChange: (Bool) -> Void
+  /// A compact row's heart: 20 rather than 24.
+  public var compact: Bool = false
+  public var labels: ListingCardLabels = ListingCardLabels()
+
+  public var body: some View {
+    // Bloom's Button, plain: the outline is its glyph, the body a layer behind it.
+    Button(Icon(.heart3).size(compact ? .md : .lg))
+    .iconOnly()
+    .style(.plain)
+    .foreground(.white)
+    .decoration(Icon(.heart3Fill).size(compact ? .md : .lg).foreground(favorite ? .error : .black).opacity(favorite ? .opaque : .half))
+    .frame(width: LISTING_HEART_TARGET, height: LISTING_HEART_TARGET)
+    .pressed(favorite)
+    .stopPropagation()
+    .label(favorite ? labels.remove : labels.save)
+    .onPress { onFavoriteChange(!favorite) }
+  }
+}
+
+/// The card's skeleton: the same photo box and lines, so nothing moves when the listing arrives.
+public struct ListingCardSkeleton: View {
+  public var layout: ListingCardLayout = .vertical
+  public var density: ListingCardDensity = .comfortable
+
+  public var body: some View {
+    if density == .compact {
+      HStack(alignment: .center, spacing: .md) {
+        Skeleton("box").frame(width: LISTING_COMPACT_PHOTO, height: LISTING_COMPACT_PHOTO).corner(.md).shrink(.never)
+        VStack(alignment: .leading, spacing: .sm) {
+          Skeleton("box").frame(width: "3/5", height: LISTING_SKELETON_LINE).corner(.xs)
+          Skeleton("box").frame(width: "2/5", height: LISTING_SKELETON_SHORT).corner(.xs)
+          Skeleton("box").frame(width: "1/3", height: LISTING_SKELETON_LINE).corner(.xs)
+          Skeleton("box").frame(width: "1/2", height: LISTING_SKELETON_SHORT).corner(.xs)
+        }
+        .grow()
+      }
+      .frame(width: .full)
+      .accessibilityState(busy: true)
+      .label(String.common(.loading))
+    } else if layout == .horizontal {
+      HStack(alignment: .center, spacing: .md) {
+        Skeleton("box").frame(width: "2/5").aspectRatio(1.0).corner(.lg).shrink(.never)
+        skeletonLines().grow()
+      }
+      .frame(width: .full)
+      .accessibilityState(busy: true)
+      .label(String.common(.loading))
+    } else {
+      VStack(alignment: .leading, spacing: .md) {
+        Skeleton("box").frame(width: .full).aspectRatio(LISTING_PHOTO_ASPECT_RATIO).corner(.lg)
+        skeletonLines()
+      }
+      .frame(width: .full)
+      .accessibilityState(busy: true)
+      .label(String.common(.loading))
+    }
+  }
+
+  func skeletonLines() -> View {
+    VStack(alignment: .leading, spacing: .sm) {
+      HStack(alignment: .center, spacing: .sm) {
+        Skeleton("box").frame(width: "3/5", height: LISTING_SKELETON_LINE).corner(.xs)
+        Skeleton("box").frame(width: "4xl", height: LISTING_SKELETON_LINE).corner(.xs)
+      }
+      .justify(.between)
+      .frame(width: .full)
+      Skeleton("box").frame(width: "2/5", height: LISTING_SKELETON_SHORT).corner(.xs)
+      Skeleton("box").frame(width: "1/3", height: LISTING_SKELETON_SHORT).corner(.xs)
+      Skeleton("box").frame(width: "1/3", height: LISTING_SKELETON_LINE).corner(.xs).padding(.top, .xs)
+    }
+    .frame(width: .full)
+  }
+}

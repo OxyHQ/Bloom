@@ -1,0 +1,74 @@
+import Listing
+
+test("one price line from price, unit and original price; given lines lose an empty price") {
+  let one = listingPriceLines(price: "€1,700", unit: "month")
+  #expect(one.count == 1)
+  #expect(one.first?.price == "€1,700")
+  #expect(one.first?.unit == "month")
+  #expect(one.first?.originalPrice == none)
+  #expect(listingPriceLines(price: "") == [])
+  #expect(listingPriceLines() == [])
+  #expect(
+    listingPriceLines(lines: [ListingPriceLine(price: "€240,000"), ListingPriceLine(price: "")], price: "€9") ==
+      [ListingPriceLine(price: "€240,000")],
+  )
+}
+
+test("a price line in words carries its unit, its note and the price it was") {
+  let line = ListingPriceLine(price: "€240,000", unit: "total", originalPrice: "€250,000", secondary: "€3,200/m²")
+  #expect(listingPriceLineName(line) == "€240,000 total, €3,200/m², originally €250,000")
+  #expect(listingPriceLineName(ListingPriceLine(price: "€110", unit: "night")) == "€110 night")
+}
+
+test("the location line is the address, the approximate notice, or both") {
+  #expect(listingLocationText("Gràcia, Barcelona", approximate: false) == "Gràcia, Barcelona")
+  #expect(listingLocationText("Gràcia", approximate: true) == "Gràcia · Approximate location")
+  #expect(listingLocationText(none, approximate: true) == "Approximate location")
+  #expect(listingLocationText("", approximate: false) == none)
+}
+
+test("an available listing has no status pill; the others say their status unless told otherwise") {
+  #expect(listingStatusLabel(.available) == none)
+  #expect(listingStatusLabel(.sold) == "Sold")
+  #expect(listingStatusLabel(.reserved, override: "On hold") == "On hold")
+}
+
+test("the card's name says what it shows, in order") {
+  let name = listingCardName(
+    title: "Room in Gràcia",
+    status: "Reserved",
+    badge: "New",
+    subtitle: "Barcelona",
+    dates: "2 beds",
+    prices: [ListingPriceLine(price: "€1,700", unit: "month")],
+    facts: [ListingFact(label: "85 m²", spoken: "85 square metres")],
+  )
+  #expect(name == "Room in Gràcia, Reserved, New, Barcelona, 2 beds, €1,700 month, 85 square metres")
+  #expect(listingCardName(title: "Loft", rating: "4.92", rated: true) == "Loft, Rated 4.92 out of 5")
+  #expect(listingCardName(title: "Loft", rated: true) == "Loft, New")
+}
+
+test("the arrows step one photo at a time and stop at the ends") {
+  #expect(listingPhotoStep(0, by: -1, count: 4) == 0)
+  #expect(listingPhotoStep(0, by: 1, count: 4) == 1)
+  #expect(listingPhotoStep(3, by: 1, count: 4) == 3)
+  #expect(listingPhotoStep(2, by: 1, count: 0) == 0)
+}
+
+test("a results grid takes 1 column, 2 from 624, 3 from 948 and 4 from 1272 of its own width") {
+  #expect(listingGridColumns(width: 390, count: 20, density: .results) == 1)
+  #expect(listingGridColumns(width: 623, count: 20, density: .results) == 1)
+  #expect(listingGridColumns(width: 624, count: 20, density: .results) == 2)
+  #expect(listingGridColumns(width: 947, count: 20, density: .results) == 2)
+  #expect(listingGridColumns(width: 948, count: 20, density: .results) == 3)
+  #expect(listingGridColumns(width: 1272, count: 20, density: .results) == 4)
+  #expect(listingGridColumns(width: 2400, count: 20, density: .results) == 4)
+  #expect(listingGridColumns(width: 2400, count: 2, density: .results) == 2)
+}
+
+test("a compact grid takes 2 from 464, 3 from 704 and 4 from 944") {
+  #expect(listingGridColumns(width: 463, count: 20, density: .compact) == 1)
+  #expect(listingGridColumns(width: 464, count: 20, density: .compact) == 2)
+  #expect(listingGridColumns(width: 704, count: 20, density: .compact) == 3)
+  #expect(listingGridColumns(width: 944, count: 20, density: .compact) == 4)
+}

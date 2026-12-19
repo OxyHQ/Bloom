@@ -157,7 +157,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [mailRow](#mailrow) | `MailRow` |
 | [list](#list) | `List`, `SectionedList` |
 | [virtualList](#virtuallist) | `VirtualList` |
-| [carousel](#carousel) | `Carousel` |
 | [carouselItem](#carouselitem) | `CarouselItem` |
 | [carouselDots](#carouseldots) | `CarouselDots` |
 | [markdown](#markdown) | `Markdown` |
@@ -300,8 +299,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [mapPriceMarker](#mappricemarker) | `MapPriceMarker` |
 | [mapSearchAreaButton](#mapsearchareabutton) | `MapSearchAreaButton` |
 | [followButton](#followbutton) | `FollowButton` |
-| [shelf](#shelf) | `Shelf` |
-| [shelfSkeleton](#shelfskeleton) | `ShelfSkeleton` |
 | [subscriptionPlans](#subscriptionplans) | `SubscriptionPlans` |
 | [subscriptionPrice](#subscriptionprice) | `SubscriptionPrice` |
 | [trustBadge](#trustbadge) | `TrustBadge` |
@@ -358,8 +355,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [mortgageCalculator](#mortgagecalculator) | `MortgageCalculator` |
 | [rentalActionCard](#rentalactioncard) | `RentalActionCard` |
 | [saleActionCard](#saleactioncard) | `SaleActionCard` |
-| [listingCard](#listingcard) | `ListingCard` |
-| [listingCardGrid](#listingcardgrid) | `ListingCardGrid` |
 | [wishlistCard](#wishlistcard) | `WishlistCard` |
 | [listingPreviewPane](#listingpreviewpane) | `ListingPreviewPane` |
 | [offeringBadge](#offeringbadge) | `OfferingBadge` |
@@ -2895,29 +2890,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `carousel`
-
-- `Carousel(...slides: Child[])`: Bloom `Carousel`: its `CarouselItem`s.
-
-Modifiers:
-
-- [`.headerContent()`](bloom-language-modifiers.mdx#headercontent) `(value: Child)`: Above the slides (a title; the arrows' place when they sit in the header).
-- [`.footerContent()`](bloom-language-modifiers.mdx#footercontent) `(value: Child)`
-- [`.loop()`](bloom-language-modifiers.mdx#loop) `()`: The last slide leads back to the first.
-- [`.groupSize()`](bloom-language-modifiers.mdx#groupsize) `(value: number)`: Slides one arrow press moves.
-- [`.arrows()`](bloom-language-modifiers.mdx#arrows) `(value: ArrowsPlacement | false)`: Where the prev/next arrows sit (`overlay` by default), or `false` for none.
-- [`.arrowsVisibility()`](bloom-language-modifiers.mdx#arrowsvisibility) `(value: ArrowsVisibility)`: `hover` shows overlay arrows only under the pointer.
-- [`.arrowsInset()`](bloom-language-modifiers.mdx#arrowsinset) `(value: SpaceToken)`: How far overlay arrows sit from the edges.
-- [`.hidesUnavailableArrows()`](bloom-language-modifiers.mdx#hidesunavailablearrows) `()`: Hide an arrow that has nowhere to go (kept, disabled, by default).
-- [`.dots()`](bloom-language-modifiers.mdx#dots) `(value?: boolean)`: The position dots under the slides.
-- [`.align()`](bloom-language-modifiers.mdx#align) `(value: CarouselAlign)` (here: [carouselAlign](bloom-language-tokens.mdx#carouselalign)): Where a slide snaps: `start` (default) or `center`.
-- [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`: The gap between slides.
-- [`.contentInset()`](bloom-language-modifiers.mdx#contentinset) `(value: SpaceToken)`: The room before the first slide and after the last.
-- [`.page()`](bloom-language-modifiers.mdx#page) `(value: Binding<number>)`: The slide shown, and what a move sets.
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: CarouselLabels)`
-
-And every universal modifier.
-
 ### `carouselItem`
 
 - `CarouselItem(...children: Child[])`: Bloom `CarouselItem`: a slide's content.
@@ -4799,38 +4771,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `shelf`
-
-- `Shelf(title: string, items: Child, options: ShelfOptions = {})`: Bloom `Shelf` titled `title`, of `items` (a list of views, keyed by `.id()`).
-
-Token sets:
-
-- `.style()`: [shelfLayout](bloom-language-tokens.mdx#shelflayout), `'row'`, `'grid'`, `'paged'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ShelfLayout)`: `row` (default), `grid` or `paged`.
-- [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`
-
-And every universal modifier.
-
-### `shelfSkeleton`
-
-- `ShelfSkeleton(options: ShelfSkeletonOptions = {})`
-
-Token sets:
-
-- `.style()`: [shelfLayout](bloom-language-tokens.mdx#shelflayout), `'row'`, `'grid'`, `'paged'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ShelfLayout)`
-- [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`
-- [`.round()`](bloom-language-modifiers.mdx#round) `(value?: boolean)`: Round covers (artists).
-- [`.eyebrow()`](bloom-language-modifiers.mdx#eyebrow) `(value?: boolean)`: The eyebrow's placeholder.
-
-And every universal modifier.
-
 ### `subscriptionPlans`
 
 - `SubscriptionPlans(plan: Binding<string>, options: SubscriptionPlansOptions)`
@@ -5419,38 +5359,6 @@ And every universal modifier.
 Modifiers:
 
 - [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`
-
-And every universal modifier.
-
-### `listingCard`
-
-- `ListingCard(title: string, photos: readonly string[], options: ListingCardOptions = {})`: Bloom `ListingCard` of the listing titled `title`, its `photos` first to last.
-
-Token sets:
-
-- `.style()`: [listingCardLayout](bloom-language-tokens.mdx#listingcardlayout), `'vertical'`, `'horizontal'`
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ListingCardLayout)`: `vertical` (default): the photo over the words; `horizontal`: beside them.
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'listingCard'>)`: `comfortable` or `compact`, for a dense list.
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`: Its skeleton, while the listing loads.
-- [`.favorite()`](bloom-language-modifiers.mdx#favorite) `(value: Bound<ListingCardProps, 'favorite'>)`
-
-And every universal modifier.
-
-### `listingCardGrid`
-
-- `ListingCardGrid(cards: Child)`: Bloom `ListingCardGrid` of `cards` (a list of `ListingCard`s, keyed by `.id()`).
-
-Token sets:
-
-- `.density()`: `'results'`, `'compact'`
-
-Modifiers:
-
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'listingCardGrid'>)`: `results` (a results page's) or `compact`.
 
 And every universal modifier.
 

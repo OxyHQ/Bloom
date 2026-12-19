@@ -1,0 +1,94 @@
+---
+title: Listing cards and shelves
+description: BloomUI's Listing module (ListingCard, ListingCardGrid, Shelf and their skeletons), a housing app's results cards and home rows, in Bloom's language, on the web and Android from one source.
+order: 102
+---
+
+# Listing cards and shelves
+
+One BloomUI module, the kit's listing card family ported from its code into ordinary Bloom: `Listing` (`ui/Sources/Listing`, `import Listing`). It is composed of Bloom's own nodes (`Pager`, `Image`, `Text`, `Icon`, `Button`, `Grid`, `ScrollArea`, `Skeleton`) and BloomUI's `PageDots` (`import Carousel`), in flow. What it computes is plain functions with their tests (`ui/Tests/ListingTests`). The language's `ListingCard`, `ListingCardGrid`, `Shelf`, `ShelfSkeleton` and `Carousel` nodes, which no runtime drew, are gone: these are the names.
+
+## ListingCard
+
+A home in a results grid: a stay, a rental, a home for sale or a swap.
+
+```swift
+import Listing
+
+ListingCard(
+  title: "Room in Gràcia",
+  photos: home.photos,
+  subtitle: "Barcelona, Catalonia",
+  dates: "2 beds · 1 bath · 85 m²",
+  price: "€1,700",
+  priceUnit: "month",
+  badge: "Fair price",
+  href: "/properties/\(home.id)",
+  onPress: { push(href: "/properties/\(home.id)") },
+  onLongPress: { openFolders(home) },
+  favorite: saved,
+  onFavoriteChange: { on in on ? save(home) : unsave(home) },
+  hoverZoom: true,
+)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `title` | | The first line, semibold, one line. |
+| `photos` | | The photos' addresses, first to last. None draws the muted tile. |
+| `subtitle`, `dates` | none | Lines under the title, muted, one line each. |
+| `address`, `approximateLocation` | none, `false` | The location line with its pin; `approximateLocation` adds "Approximate location". |
+| `price`, `priceUnit`, `originalPrice` | none | One price line: the price semibold, its unit, the struck original before it. |
+| `priceLines` | none | Several price lines (`ListingPriceLine(price:unit:originalPrice:secondary:)`), in place of the one. |
+| `total` | none | A line under the price (semibold when there is no price). |
+| `facts` | `[]` | `ListingFact(label:icon:spoken:)`s in one row: a fact that does not fit drops out whole. |
+| `rating`, `rated` | none, `false` | One star and the value at the title's end; rated with no rating is New. |
+| `badge` | none | The pill at the photo's top leading corner. |
+| `status`, `statusLabel` | `.available` | Anything else washes the photo half way toward the page and draws the status pill. |
+| `href` | none | The card's link: an anchor on the web, opened on native unless `onPress` is given. |
+| `onPress` | none | What a press does in place of opening `href` (an app's own route). |
+| `onLongPress` | none | A long press, or a right click on the web: the shortcut to a sheet or a menu. It has no keyboard spelling, so what it opens must be reachable another way. |
+| `favorite`, `onFavoriteChange` | `false`, none | The heart and what a press of it asks for. No `onFavoriteChange` draws no heart. |
+| `hoverZoom` | `false` | The photo comes forward under the pointer (1.05, inside its clipped tile). |
+| `layout` | `.vertical` | `.vertical`: the photo (20 : 19) over the words; `.horizontal`: the photo two fifths of the card, square, beside them. |
+| `density` | `.comfortable` | `.compact`: a list's row, a 112 thumbnail beside the words, no paging. |
+| `loading` | `false` | The skeleton of the same geometry (`ListingCardSkeleton`). |
+| `label` | composed | The card's name for a screen reader; by default every line it shows, in order (`listingCardName`). |
+| `labels` | Bloom's words | `ListingCardLabels`: the arrows', the heart's, the statuses' and the location notice's words, each a key (`listingCard.*`) an app's catalogs can translate. |
+
+The card is a link and its controls are its siblings: the photo and the words are one link, and the heart, the arrows and the dots are a layer over the photo laid from outside it, so the heart is its own press and its own tab stop. The layer repeats the photo's geometry, so it is right from the first frame. The photos are a `Pager`: only the one in front and its neighbours are drawn, and the dots (at most 5, a sliding window) are BloomUI's `PageDots` on the picture. On the web the previous and next buttons show under the pointer while there is a photo that way.
+
+`ListingFavoriteButton(favorite:onFavoriteChange:size:labels:)` is the heart on its own: a white outline around a dark body at half, the body red once saved, a toggle whose name says what a press does, at least 32 square.
+
+## ListingCardGrid
+
+A results grid laid out by its own width, so a grid beside a map counts the room it has. Bloom's `Grid` counts the columns: as many cells at least `listingGridMinCell` wide as fit, `listingGridGap` apart, at most 4. `results` (300 and 24): 1 column, 2 from 624, 3 from 948, 4 from 1272. `compact` (224 and 16): 2 from 464, 3 from 704, 4 from 944. `listingGridColumns(width:count:density:)` says how many at a width.
+
+```swift
+ListingCardGrid {
+  for home in homes { ListingCard(title: home.title, photos: home.photos, href: "/properties/\(home.id)").id(home.id) }
+}
+
+// While the results load: the same grid of card skeletons.
+ListingCardGridSkeleton(count: 6)
+```
+
+## Shelf
+
+A section of a home or search page: a header (an eyebrow with its picture, the title as a level-2 heading, a subtitle, Show all) over a row that scrolls sideways inside the page. `inset` is the room at its sides for the header and the first and last item: the shelf takes the page's width and its items scroll to the edges. Each item comes with its width.
+
+```swift
+Shelf(title: "Near you", onTitlePress: { push(href: "/explore") }, inset: 16.0) {
+  for home in homes { ListingCard(title: home.title, photos: home.photos).frame(width: 280.0).id(home.id) }
+}
+
+ShelfSkeleton(count: 4, itemWidth: 280.0, inset: 16.0)
+```
+
+## What the kit had that this does not
+
+- The offering badges (`offerings`): `OfferingBadge` is not drawn by Bloom yet.
+- The struck original price on Android and iOS: their `Text` draws no strikethrough yet, so the original price is muted there (`ListingStruck.bloom`); the web strikes it through.
+- Bloom's `Rating` for the rating: Compose does not draw it yet, so the card draws the compact rating (one star and the value) itself.
+- The shelf's `grid` and `paged` layouts and its previous and next buttons: a `ScrollArea` has no scroll position to page yet. The row layout is the one ported.
+- The grid's exact breakpoints (2 from 500, 3 from 950, 4 from 1280) and its 40 between rows: Bloom's `Grid` fits columns from one least width and one gap both ways.
