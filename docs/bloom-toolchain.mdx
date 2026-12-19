@@ -813,9 +813,12 @@ Native's own Gradle plugin (ADR 0002, section 7):
     [the store release](#the-store-release-and-the-ecosystem-key)).
   - `queries:` are `<queries>`: the `.package("<application id>")` and `.provider("<authority>")`
     the app can see on Android 11+; what is not listed does not exist for it. A `.scheme("<URL scheme>")`
-    is iOS's: the iOS project lists it in `Info.plist`'s `LSApplicationQueriesSchemes`, the schemes
-    `canOpenURL` may be asked about (lowercase letters, digits, `+`, `.` and `-`, starting with a letter;
-    any other is B0811), and Android ignores it. `InstalledApps.isInstalled(android:ios:)` needs both
+    is a scheme the app asks whether something opens (lowercase letters, digits, `+`, `.` and `-`, starting
+    with a letter; any other is B0811): the iOS project lists it in `Info.plist`'s `LSApplicationQueriesSchemes`,
+    the schemes `canOpenURL` may be asked about, and Android's `<queries>` names the intents
+    `Browser.canOpen` resolves for it (a view; for `tel` the dialer's `DIAL` too, for `sms`, `smsto`, `mms`,
+    `mmsto` and `mailto` a `SENDTO`). An app that offers calls and texts only where they can be made lists
+    `[{ "scheme": "tel" }, { "scheme": "sms" }]`. `InstalledApps.isInstalled(android:ios:)` needs both
     sides listed: `bloom.json` says `"queries": [{ "package": "so.oxy.allo" }, { "scheme": "allo" }]`.
 - **Plain HTTP to a local server.** Android refuses `http://` by default, and iOS's App Transport Security too. An app that talks
   to a server on the device or the person's own network (a local model's Ollama at `http://localhost:11434`) names its hosts:

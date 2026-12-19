@@ -681,7 +681,7 @@
               "scheme": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9+.-]*$",
-                "description": "A URL scheme another app opens, which iOS lets this app ask canOpenURL about (Android ignores it)."
+                "description": "A URL scheme the app asks whether something opens (Browser.canOpen, InstalledApps.isInstalled): iOS's LSApplicationQueriesSchemes and Android's <queries> intents for it (a view; DIAL for tel, SENDTO for sms, smsto, mms, mmsto and mailto)."
               }
             }
           }

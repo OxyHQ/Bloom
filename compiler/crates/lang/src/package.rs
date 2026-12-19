@@ -455,8 +455,9 @@ pub enum Query {
     Package(String),
     /// `.provider("so.oxy.commons.identity")`: a content provider, by its authority.
     Provider(String),
-    /// `.scheme("allo")`: another app on iOS, by a URL scheme it opens (`LSApplicationQueriesSchemes`, which
-    /// `InstalledApps.isInstalled` asks `canOpenURL` about). Android has no such entry and ignores it.
+    /// `.scheme("allo")`, `.scheme("tel")`: a URL scheme the app asks whether something on the device opens
+    /// (`Browser.canOpen`, `InstalledApps.isInstalled`): iOS's `LSApplicationQueriesSchemes`, Android's `<intent>`s for it
+    /// ([`scheme_intents`]).
     Scheme(String),
 }
 
@@ -549,17 +550,24 @@ impl AppSettings {
             .collect()
     }
 
-    /// The manifest's `<queries>` element: the packages and providers the app talks to; none
-    /// when `queries:` lists none.
+    /// The manifest's `<queries>` element: the packages and providers the app talks to, and the intents of the schemes it
+    /// asks about; none when `queries:` lists none.
     pub fn android_queries(&self) -> String {
-        if !self.queries.iter().any(|q| matches!(q, Query::Package(_) | Query::Provider(_))) {
+        if self.queries.is_empty() {
             return String::new();
         }
         let mut out = String::from("  <queries>\n");
         for query in &self.queries {
             match query {
-                // iOS's: Android names apps by package.
-                Query::Scheme(_) => {}
+                // Android 11+ answers `resolveActivity` only for an intent the manifest names: `Browser.canOpen`'s.
+                Query::Scheme(scheme) => {
+                    for action in scheme_intents(scheme) {
+                        out.push_str(&format!(
+                            "    <intent>\n      <action android:name=\"android.intent.action.{action}\" />\n      <data android:scheme=\"{}\" />\n    </intent>\n",
+                            xml_attribute(scheme)
+                        ));
+                    }
+                }
                 Query::Package(name) => {
                     out.push_str(&format!("    <package android:name=\"{}\" />\n", xml_attribute(name)));
                 }
@@ -585,6 +593,16 @@ impl AppSettings {
                 _ => None,
             })
             .collect()
+    }
+}
+
+/// The intents `Browser.canOpen` asks Android about for a URL of `scheme` (`BrowserExterns.kt`'s `browserCanOpen`): a view of
+/// it, and the dialer's `DIAL` for `tel`, a message's `SENDTO` for `sms`, `smsto`, `mms`, `mmsto` and `mailto`.
+pub fn scheme_intents(scheme: &str) -> &'static [&'static str] {
+    match scheme {
+        "tel" => &["VIEW", "DIAL"],
+        "sms" | "smsto" | "mms" | "mmsto" | "mailto" => &["VIEW", "SENDTO"],
+        _ => &["VIEW"],
     }
 }
 
@@ -3604,7 +3622,7 @@ let package = Package(
                 Query::Scheme("oxy-auth+v1.x".into()),
             ]
         );
-        // The schemes are iOS's (`LSApplicationQueriesSchemes`), each once; Android's `<queries>` leaves them out.
+        // The schemes are iOS's `LSApplicationQueriesSchemes`, each once, and Android's view intents.
         assert_eq!(m.app.ios_query_schemes(), ["allo", "oxy-auth+v1.x"]);
         assert_eq!(
             m.app.android_declared_permissions(),
@@ -3612,7 +3630,7 @@ let package = Package(
         );
         assert_eq!(
             m.app.android_queries(),
-            "  <queries>\n    <package android:name=\"so.oxy.commons\" />\n    <provider android:authorities=\"so.oxy.commons.identity\" />\n    <provider android:authorities=\"so.oxy.accounts.dev.devicesession\" />\n  </queries>\n"
+            "  <queries>\n    <package android:name=\"so.oxy.commons\" />\n    <provider android:authorities=\"so.oxy.commons.identity\" />\n    <provider android:authorities=\"so.oxy.accounts.dev.devicesession\" />\n    <intent>\n      <action android:name=\"android.intent.action.VIEW\" />\n      <data android:scheme=\"allo\" />\n    </intent>\n    <intent>\n      <action android:name=\"android.intent.action.VIEW\" />\n      <data android:scheme=\"oxy-auth+v1.x\" />\n    </intent>\n  </queries>\n"
         );
         let e = errors(
             "let package = Package(name: \"A\", app: App(declaredPermissions: [\"not a name\"], queries: [.package(\"x y\"), .intent(\"a\")]), targets: [.app(\"A\")])",
@@ -3630,14 +3648,22 @@ let package = Package(
             );
         }
         assert_eq!(e.len(), 3, "{e:?}");
-        // An app that queries only schemes adds nothing to Android's manifest.
+        // A phone's schemes are the dialer's and the messages' intents too (`Browser.canOpen("tel:…")`).
         let m = parse(
-            "let package = Package(name: \"A\", app: App(queries: [.scheme(\"allo\")]), targets: [.app(\"A\")])",
+            "let package = Package(name: \"A\", app: App(queries: [.scheme(\"tel\"), .scheme(\"sms\")]), targets: [.app(\"A\")])",
             "Package.bloom",
         )
         .unwrap();
-        assert_eq!(m.app.android_queries(), "");
-        assert_eq!(m.app.ios_query_schemes(), ["allo"]);
+        let queries = m.app.android_queries();
+        for (action, scheme) in [("VIEW", "tel"), ("DIAL", "tel"), ("VIEW", "sms"), ("SENDTO", "sms")] {
+            assert!(
+                queries.contains(&format!(
+                    "<action android:name=\"android.intent.action.{action}\" />\n      <data android:scheme=\"{scheme}\" />"
+                )),
+                "{action} {scheme}: {queries}"
+            );
+        }
+        assert_eq!(m.app.ios_query_schemes(), ["tel", "sms"]);
     }
 
     /// `links:`: the web hosts the app opens, each a host alone.

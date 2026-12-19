@@ -49,6 +49,36 @@ function messageText(origin: string, data: unknown): string {
   return JSON.stringify({ kind: 'message', origin, data: json });
 }
 
+type PhoneHints = { userAgent?: string; userAgentData?: { mobile?: boolean } };
+
+/** The schemes a phone's own apps open: a call, a text. */
+const PHONE_SCHEMES = new Set([
+  'tel',
+  'sms',
+  'smsto',
+  'mms',
+  'mmsto',
+  'facetime',
+  'facetime-audio',
+]);
+
+/**
+ * `Browser.canOpen`: whether something opens `url`, as far as a page can tell. A page sees no app, so: `http`, `https` and
+ * `mailto` are true (the browser shows the one and hands the other to the system); a phone's schemes (`tel:`, `sms:`) are true
+ * on a phone alone, by the browser's own word (`navigator.userAgentData.mobile`, Chromium's), else by a phone's user agent (an
+ * iPhone, an Android one that says `Mobile`: Android tablets do not); never on a tablet or a computer, which may have no phone
+ * app; any other scheme is false.
+ */
+export function browserCanOpen(url: string): boolean {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url.trim())?.[1]?.toLowerCase();
+  if (!scheme) return false;
+  if (scheme === 'http' || scheme === 'https' || scheme === 'mailto') return true;
+  if (!PHONE_SCHEMES.has(scheme)) return false;
+  const nav = (globalThis as { navigator?: PhoneHints }).navigator;
+  if (typeof nav?.userAgentData?.mobile === 'boolean') return nav.userAgentData.mobile;
+  return /iPhone|iPod|Android.+Mobile|Windows Phone/.test(nav?.userAgent ?? '');
+}
+
 /** Shows `url` in a new tab, with no way back to this page (`noopener`). */
 export function browserOpen(url: string): boolean {
   const win = host();
