@@ -939,6 +939,26 @@ pub fn load_program(
     target: Target,
     tv: bool,
 ) -> Result<Program, Vec<Problem>> {
+    let platform = match target {
+        Target::KotlinCompose => bloom_lang::Platform::Android,
+        Target::SwiftUI => bloom_lang::Platform::Ios,
+    };
+    load_for(dir, std, only, platform, tv)
+}
+
+/// A package checked as `platform` compiles it (its files for that platform: `X.web.bloom` before `X.bloom` on the web), for a
+/// tool that reads what the checker resolved there (which apps call which modifier, `examples/modifier_uses.rs`) rather than emit.
+pub fn load_program_on(dir: &Path, platform: bloom_lang::Platform) -> Result<Program, Vec<Problem>> {
+    load_for(dir, &[], None, platform, false)
+}
+
+fn load_for(
+    dir: &Path,
+    std: &[&str],
+    only: Option<&[String]>,
+    platform: bloom_lang::Platform,
+    tv: bool,
+) -> Result<Program, Vec<Problem>> {
     // The app and its dependencies need the same absolute path representation. On Windows
     // canonicalize alone gives the app a verbatim drive prefix (`\\?\D:`), while imports use `D:`.
     let dir = &bloom_lang::modules::real(dir);
@@ -984,10 +1004,6 @@ pub fn load_program(
         .filter(|p| p.is_dir())
         .collect();
     module_dirs.sort();
-    let platform = match target {
-        Target::KotlinCompose => bloom_lang::Platform::Android,
-        Target::SwiftUI => bloom_lang::Platform::Ios,
-    };
     let options = bloom_lang::Options {
         root: Some(dir.to_path_buf()),
         platform: Some(platform),
@@ -1062,10 +1078,11 @@ pub fn load_program(
     // Of a file's platform alternatives (`X.web.bloom`, `X.native.bloom`, `X.tv.bloom`), the one this platform compiles, before the
     // modules the program needs are worked out: a module only another platform's file imports is not this program's. The TV bundle
     // also leaves out the routes `app.tv.routes` does not name (docs/tv.mdx §1), and with them the modules only they import.
-    let platform_word = match target {
-        Target::KotlinCompose if tv => "tv",
-        Target::KotlinCompose => "android",
-        Target::SwiftUI => "ios",
+    let platform_word = match platform {
+        bloom_lang::Platform::Android if tv => "tv",
+        bloom_lang::Platform::Android => "android",
+        bloom_lang::Platform::Ios => "ios",
+        _ => "web",
     };
     let left_out: Vec<PathBuf> = match (&parsed, tv) {
         (Some(manifest), true) => manifest
@@ -1119,7 +1136,7 @@ pub fn load_program(
     let widened: Option<Vec<String>> = only.map(|only| {
         let mut modules = only.to_vec();
         let widget_module = bloom_lang::widgets::MODULE.to_string();
-        if target == Target::KotlinCompose
+        if platform == bloom_lang::Platform::Android
             && !app.widgets.is_empty()
             && sets.iter().any(|(n, _, std)| !std && *n == widget_module)
             && !modules.contains(&widget_module)
@@ -1128,7 +1145,7 @@ pub fn load_program(
         }
         // The app's screensaver is an entry of its own that nothing imports (docs/screensaver.mdx): its module is compiled beside
         // the app's, the TV bundle's too (whose `app.tv.routes` names only the routes and the modules they import).
-        if target == Target::KotlinCompose
+        if platform == bloom_lang::Platform::Android
             && let Some(screen) = app.screensaver.as_ref()
         {
             let base = bloom_lang::modules::absolute(&dir.join(&screen.screen)).with_extension("");
@@ -1171,7 +1188,7 @@ pub fn load_program(
         // import is in the app's own file or in a dependency's) and the modules those need
         // (`std_closure`): nothing else is compiled into the app. Only the modules the Android runtime
         // has Kotlin for are linked (`android::links_std`): `Navigation`'s names are the runtime's stack.
-        if is_std && target == Target::KotlinCompose {
+        if is_std && platform == bloom_lang::Platform::Android {
             let std_dir = bloom_lang::stdlib::dir(dir);
             // The checker lowers every file's sugar into imports of its own (`Mutation$callAsFunction`
             // of Data, JSON's codecs): a name with a `$` is that, never one the app wrote, but an overload's.
@@ -1260,22 +1277,23 @@ pub fn load_program(
         modules.push(Module { name: module_name, dir, files, std: is_std });
     }
     decls.resolve();
-    if target == Target::KotlinCompose {
+    if platform == bloom_lang::Platform::Android {
         problems.extend(widgets::problems(&modules, &app, dir));
     }
-    let islands = match target {
-        Target::KotlinCompose => only
+    let islands = match platform {
+        bloom_lang::Platform::Android => only
             .map(<[String]>::to_vec)
             .unwrap_or_default()
             .into_iter()
             .filter(|m| m != bloom_lang::widgets::MODULE || app.widgets.is_empty())
             .collect(),
-        Target::SwiftUI => parsed
+        bloom_lang::Platform::Ios => parsed
             .into_iter()
             .flat_map(|manifest| manifest.targets)
             .filter(|target| target.island && modules.iter().any(|module| module.name == target.name))
             .map(|target| target.name)
             .collect(),
+        _ => Vec::new(),
     };
     if problems.is_empty() {
         Ok(Program { name, modules, decls, islands, app, root: dir.to_path_buf(), tv })
