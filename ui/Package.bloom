@@ -20,6 +20,7 @@ let package = Package(
     .tests("ChartCardsTests", dependencies: ["ChartCards"]),
     .tests("ChoiceListTests", dependencies: ["ChoiceList"]),
     .tests("CodeTests", dependencies: ["Code"]),
+    .tests("ColorSwatchPickerTests", dependencies: ["ColorSwatchPicker", "ChoiceList"]),
     .tests("ComposerPanelTests", dependencies: ["ComposerPanel"]),
     .tests("ConversationTests", dependencies: ["Conversation"]),
     .tests("CoverHeaderTests", dependencies: ["CoverHeader"]),

@@ -224,7 +224,6 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("Chip", "@oxy.so/bloom-language/containers"),
     ("ChipRow", "@oxy.so/bloom-language/containers"),
     ("Collapsible", "@oxy.so/bloom-language/collapsible"),
-    ("ColorSwatchPicker", "@oxy.so/bloom-language/color-swatch-picker"),
     ("Command", "@oxy.so/bloom-language/command"),
     ("CommandGroup", "@oxy.so/bloom-language/command"),
     ("CommandItem", "@oxy.so/bloom-language/command"),
