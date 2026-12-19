@@ -63,6 +63,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     // bridge), so a web build carries no TurboModule.
     ("PasteboardNative.bloom", include_str!("../../../../stdlib/Bloom/PasteboardNative.bloom")),
     ("Image.bloom", include_str!("../../../../stdlib/Bloom/Image.bloom")),
+    // An image's source made of bytes in memory (`imageSource(bytes:mimeType:)`), Bloom over `SecureRandom`'s `base64Encoded`.
+    ("ImageSource.bloom", include_str!("../../../../stdlib/Bloom/ImageSource.bloom")),
     ("Video.bloom", include_str!("../../../../stdlib/Bloom/Video.bloom")),
     // The app's one sound choice, kept on the device, that every `Video` reads (`AudioSession.shared`, ADR 0017).
     ("AudioSession.bloom", include_str!("../../../../stdlib/Bloom/AudioSession.bloom")),

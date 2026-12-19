@@ -1737,7 +1737,8 @@ const LINKED_BY_THE_BASE_RUNTIME: &[&str] = &[
     "AccountScope",
     "AccountViews",
     // `ActivityHeatmapDay`, the day an `ActivityHeatmap` is given and gives (`.onPressDay`), Bloom through and through.
-    "ActivityHeatmap",
+    "ActivityHeatmap", // `imageSource(bytes:mimeType:)`, an image's source from bytes in memory, Bloom over `SecureRandom`'s `base64Encoded`.
+    "ImageSource",
 ];
 
 /// Whether `program` compiles the standard library's `module` (`Dialogs`).

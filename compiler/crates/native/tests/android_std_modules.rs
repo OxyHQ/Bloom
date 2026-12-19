@@ -90,6 +90,8 @@ const BOTTOM_ACCESSORY: &str = "public struct App: View {\n  @State private var 
 const SOUND: &str = "public struct App: View {\n  @State private var ringing = false\n  public var body: some View {\n    Text(\"x\").task {\n      let chime = SoundPlayer(\"voice-connect\")\n      chime.play()\n      let ring = SoundPlayer(\"https://cdn.example.com/ring.mp3\", use: .ringtone, loops: true, onEnded: { ringing = false })\n      ring.play()\n      ringing = ring.isPlaying\n      ring.stop()\n    }\n  }\n}\n";
 const HEATMAP: &str = "public struct App: View {\n  @State private var picked = \"\"\n  let days: [ActivityHeatmapDay] = [ActivityHeatmapDay(date: \"2026-12-06\", count: 2)]\n  public var body: some View {\n    ActivityHeatmap(days).onPressDay { day in picked = day.date }\n  }\n}\n";
 const HEATMAP_UNNAMED: &str = "public struct App: View {\n  @State private var picked = 0\n  let days: [String] = []\n  public var body: some View {\n    Text(\"x\")\n  }\n}\n";
+const IMAGE_SOURCE: &str = "public struct App: View {\n  let frame: [Int] = [255, 216, 255]\n  public var body: some View {\n    VStack {\n      Image(imageSource(bytes: frame, mimeType: \"image/jpeg\"))\n      Image(imageSource(base64: \"/9j/\", mimeType: \"image/jpeg\"))\n    }\n  }\n}\n";
+const BLUR_HASH: &str = "public struct App: View {\n  public var body: some View {\n    Image(BlurHash.image(\"LEHV6nWB2yk8pyo0adR*.7kCMdnj\") ?? \"\")\n  }\n}\n";
 const PLAIN: &str = "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n";
 
 #[test]
@@ -861,4 +863,23 @@ fn an_app_that_draws_an_activity_heatmap_links_its_typed_day() {
     // An app with no graph links none of it.
     let plain = project("no-heatmap", HEATMAP_UNNAMED, &["JSON"]);
     assert!(!plain.std.contains("class ActivityHeatmapDay"), "{}", plain.std);
+}
+
+#[test]
+fn an_app_that_makes_an_image_source_from_bytes_links_it_and_its_encoder() {
+    // `imageSource(bytes:mimeType:)` is Bloom of its own module (`ImageSource.bloom`), over `SecureRandom`'s `base64Encoded`: both are
+    // compiled into the app that calls it, never `Image.bloom`'s native view, and an overloaded function's import (`imageSource$0$bytes…`)
+    // links its module as any name the app wrote. Before, the call was an unresolved reference in kotlinc.
+    let p = project("image-source", IMAGE_SOURCE, &["JSON"]);
+    // Each overload by its labels, as the backend names them.
+    assert!(p.std.contains("fun imageSource_0_bytes_mimeType("), "{}", p.std);
+    assert!(p.std.contains("fun imageSource_0_base64_mimeType("), "{}", p.std);
+    assert!(p.std.contains("fun base64Encoded("), "{}", p.std);
+}
+
+#[test]
+fn an_app_that_draws_a_blur_hash_links_the_encoder_it_calls() {
+    // BlurHash's BMP `data:` URL is `SecureRandom`'s `base64Encoded` (the library's one standard encoder).
+    let p = project("blur-hash", BLUR_HASH, &["JSON"]);
+    assert!(p.std.contains("fun base64Encoded("), "{}", p.std);
 }

@@ -2485,14 +2485,6 @@ Native already ships: its memory and disk caches, decoded at the view's size); a
 API is `Image`'s: a source, `contentFit`, a cross-fade, a placeholder, a cache policy and
 a recycling key.
 
-### `func imageSource(bytes: [Int], mimeType: String) -> String`
-
-An image's source made of bytes in memory (a picture generated or received before it has an address, an attachment not yet uploaded): a `data:` URL of `mimeType` (`"image/jpeg"`), which `Image(…)` draws on the web, Android and iOS as any other source.  Image(imageSource(bytes: frame, mimeType: "image/jpeg"))
-
-### `func imageSource(base64: String, mimeType: String) -> String`
-
-An image's source from its bytes already in standard base64 (an API's JSON field): the same `data:` URL, the text kept as it is.  Image(imageSource(base64: shot.jpeg, mimeType: "image/jpeg"))
-
 ### `enum ImageCache`
 
 The cache `Image` draws from: the decoded pictures in memory, the downloaded bytes on disk.
@@ -2500,6 +2492,27 @@ The cache `Image` draws from: the decoded pictures in memory, the downloaded byt
 - `static func prefetch(_ urls: [String], memory: Bool = false) async -> Bool`: Downloads `urls` into the disk cache (and decodes them into memory with `memory`), so an `Image` of one paints at once. `false` when one failed, and off a native build (the web, tests), which has no cache of its own.
 - `static func size(of url: String) async throws -> [Double]`: The pixel size of the image at `url`, read through the cache.
 - `static func clear(memory: Bool = true, disk: Bool = true) async`: Empties the memory cache, the disk cache or both (nothing off a native build).
+
+## ImageSource
+
+Bloom (UI): an image's source made of bytes in memory, a `data:` URL any `Image` draws on the web, Android and iOS.
+
+```swift
+Image(imageSource(bytes: frame, mimeType: "image/jpeg"))
+Image(imageSource(base64: shot.jpeg, mimeType: "image/jpeg"))
+
+```
+
+Bloom through and through (no extern): its own module so a native build links it alone, with `SecureRandom`'s `base64Encoded`, and
+never `Image.bloom`'s native view.
+
+### `func imageSource(bytes: [Int], mimeType: String) -> String`
+
+An image's source made of bytes in memory (a picture generated or received before it has an address, an attachment not yet uploaded): a `data:` URL of `mimeType` (`"image/jpeg"`), which `Image(…)` draws on the web, Android and iOS as any other source.  Image(imageSource(bytes: frame, mimeType: "image/jpeg"))
+
+### `func imageSource(base64: String, mimeType: String) -> String`
+
+An image's source from its bytes already in standard base64 (an API's JSON field): the same `data:` URL, the text kept as it is.  Image(imageSource(base64: shot.jpeg, mimeType: "image/jpeg"))
 
 ## Video
 

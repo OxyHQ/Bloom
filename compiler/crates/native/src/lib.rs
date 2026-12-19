@@ -846,7 +846,8 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("DeviceContacts", &["Permissions"]),
     ("DeviceCalendar", &["Permissions", "Time"]),
     ("ImageManipulator", &["URL"]),
-    ("BlurHash", &["URL"]),
+    // BlurHash's BMP `data:` URL is `SecureRandom`'s `base64Encoded`.
+    ("BlurHash", &["URL", "SecureRandom"]),
     ("MediaRender", &["URL"]),
     ("FileDrop", &["Documents", "URL"]),
     ("ActivityHeatmap", &["Core"]),
@@ -856,6 +857,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Localization", &["Core"]),
     ("Validation", &["JSON", "Core", "Localization", "Regex", "URL"]),
     ("SecureRandom", &["Core"]),
+    ("ImageSource", &["SecureRandom"]),
     ("SecretVault", &["Core"]),
     ("IsolatedKey", &["Core"]),
     ("InstalledApps", &["Core"]),
@@ -869,7 +871,8 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("ScreensaverSettings", &["Core"]),
     ("Browser", &["Core", "JSON", "URL", "Concurrency"]),
     ("WebContent", &["Core", "JSON", "URL"]),
-    ("HTML", &["Core", "JSON", "URL"]),
+    // A proxied image's address is `SecureRandom`'s `base64Encoded`.
+    ("HTML", &["Core", "JSON", "URL", "SecureRandom"]),
     ("RichText", &["Core", "JSON", "URL", "HTML"]),
     ("BigInt", &["Core", "JSON"]),
     ("SocketIO", &["Core", "JSON", "WebSocket", "HTTP", "URL", "Concurrency", "Time", "AppLifecycle"]),
@@ -1171,15 +1174,18 @@ pub fn load_program(
         if is_std && target == Target::KotlinCompose {
             let std_dir = bloom_lang::stdlib::dir(dir);
             // The checker lowers every file's sugar into imports of its own (`Mutation$callAsFunction`
-            // of Data, JSON's codecs): a name with a `$` is that, never one the app wrote.
+            // of Data, JSON's codecs): a name with a `$` is that, never one the app wrote, but an overload's.
             let imported: BTreeSet<String> = modules
                 .iter()
                 .flat_map(|m| &m.files)
                 .flat_map(|f| &f.lowered.imports)
                 .filter(|import| match &import.kind {
-                    bloom_lang::ast::ImportKind::Named(names) => {
-                        names.iter().any(|n| !n.name.name.contains('$'))
-                    }
+                    // An overloaded function is imported by its overload's name (`imageSource$0$bytes$mimeType`): the app wrote it.
+                    bloom_lang::ast::ImportKind::Named(names) => names.iter().any(|n| {
+                        let name = n.name.name.as_str();
+                        // `$0` is the overload marker (`bloom_lang`'s `extensions::OVERLOAD`): the name before it is the function's.
+                        !name.split_once("$0").map_or(name, |(base, _)| base).contains('$')
+                    }),
                     _ => true,
                 })
                 .filter_map(|import| {
