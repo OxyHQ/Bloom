@@ -1174,6 +1174,7 @@ fn group_applies(name: &str) -> bool {
             | "environment"
             | "controlSize"
             | "rootToolbarLeading"
+            | "replacesRootToolbarLeading"
             | "haptics"
             | "colorPreset"
             | "seed"
@@ -8552,6 +8553,20 @@ impl<'a> Emitter<'a> {
                         (None, None) => "null".to_string(),
                     };
                     env_provides.push(format!("LocalRootToolbarLeading provides {value}"));
+                }
+                // `.replacesRootToolbarLeading(active) { view }`: while `active`, the view in place of the shell's control within; once false, the
+                // control around (`LocalRootToolbarLeading.current`, read where the value is provided: the shell's) is there again.
+                "replacesRootToolbarLeading" => {
+                    let Some(active) = call.args.first() else { continue };
+                    let content = match (call.args.get(1), &call.trailing) {
+                        (Some(a), _) => self.root_leading_value(&a.value),
+                        (None, Some(trailing)) => self.view_closure(trailing, 1),
+                        (None, None) => continue,
+                    };
+                    let active = self.expr(&active.value);
+                    env_provides.push(format!(
+                        "LocalRootToolbarLeading provides (if ({active}) ({content}) else LocalRootToolbarLeading.current)"
+                    ));
                 }
                 // A container sets the size of its controls, including controls a child view builds.
                 // A leaf's own size still belongs to that control.

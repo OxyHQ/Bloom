@@ -167,6 +167,7 @@ Every node takes these, except the nodes that take only their own ([emptyView](b
 [`.onBack()`](#onback),
 [`.navigationBarBackButtonHidden()`](#navigationbarbackbuttonhidden),
 [`.rootToolbarLeading()`](#roottoolbarleading),
+[`.replacesRootToolbarLeading()`](#replacesroottoolbarleading),
 [`.backLabel()`](#backlabel),
 [`.headingLevel()`](#headinglevel),
 [`.bottomToolbar()`](#bottomtoolbar),
@@ -2229,6 +2230,19 @@ once for each toolbar. A root screen's toolbar is one that shows no Back (the st
 - Category: `environment`, a value set for the views inside: the environment, variants, control size, providers
 - Parameters: a value
 - Signature: `.rootToolbarLeading(_ content: (() -> View)?)`
+- Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
+
+### `replacesRootToolbarLeading`
+
+While `active`, the root screens drawn inside the view lead their top toolbar with `content` in place of the shell's control (the menu button
+of `.rootToolbarLeading`); once `active` is false, the shell's control is there again, as it was. A state of a screen that has its own way
+out (a selection's close, the welcome's close) takes the menu button's place for as long as it lasts, and the shell gives it back: the app
+never rebuilds the shell's control. The same root screens as `.rootToolbarLeading`: none in a sheet or a dialog, none where Back shows.
+The DOM and Android draw it; iOS draws no shell's control yet.
+
+- Category: `environment`, a value set for the views inside: the environment, variants, control size, providers
+- Parameters: a value; a value
+- Signature: `.replacesRootToolbarLeading(_ active: Bool, _ content: () -> View)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 
 ### `scrollEdge`

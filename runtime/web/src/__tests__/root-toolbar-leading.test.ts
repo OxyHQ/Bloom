@@ -3,7 +3,9 @@
 // Back's place (BloomUI's `AppShell(menuButton: true)`: the sidebar's menu button). Each toolbar builds its own; a pushed screen's Back hides it, a hidden
 // Back shows it, and a sheet, a dialog, a section and a media toolbar draw none.
 import {
+  $env,
   $provide,
+  $r,
   $signal,
   BottomSheet,
   Button,
@@ -194,6 +196,55 @@ test("a sheet's toolbar and a dialog's draw none, though the shell is around the
     expect(dialogBar?.querySelector('.bl-top-toolbar-root-leading')).toBeNull();
   } finally {
     dialog.remove();
+    dispose();
+    app.remove();
+  }
+});
+
+test("a state of the screen's own takes the shell's place while it lasts, in the same slot, and gives it back", async () => {
+  // What `.replacesRootToolbarLeading(selecting) { Close }` provides (`emit/dom.rs`): the screen's control while the state holds, else the
+  // shell's, read where the value is made.
+  const [selecting, setSelecting] = $signal(false);
+  const close = () => {
+    const button = Button(Icon(GlyphMetaFbArrowleft));
+    button.setAttribute('aria-label', 'Close');
+    return button;
+  };
+  const app = host();
+  const dispose = mount(
+    () =>
+      $provide([[environmentValues.rootToolbarLeading, menu]], () =>
+        ((outer) =>
+          $provide(
+            [[environmentValues.rootToolbarLeading, $r(() => (selecting() ? close : outer()))]],
+            () =>
+              m$topToolbar(
+                ScrollView(Text('Chats')),
+                m$toolbar(TopToolbar('Chats'), Button(Text('New'))),
+              ),
+          ))($env(environmentValues.rootToolbarLeading)),
+      ),
+    app,
+  );
+  try {
+    const toolbar = app.querySelector('.bl-top-toolbar')!;
+    const named = () =>
+      [...leadingOf(toolbar).querySelectorAll('[aria-label]')].map((e) =>
+        e.getAttribute('aria-label'),
+      );
+    expect(named()).toEqual(['Menu']);
+    setSelecting(true);
+    await flush();
+    // Never both: the screen's control is where the shell's was, first in the row.
+    expect(named()).toEqual(['Close']);
+    expect(
+      leadingOf(toolbar).firstElementChild!.classList.contains('bl-top-toolbar-root-leading'),
+    ).toBe(true);
+    setSelecting(false);
+    await flush();
+    expect(named()).toEqual(['Menu']);
+    expect(toolbar.querySelectorAll('.bl-top-toolbar-root-leading')).toHaveLength(1);
+  } finally {
     dispose();
     app.remove();
   }

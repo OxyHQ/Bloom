@@ -271,3 +271,19 @@ fn a_root_toolbar_leading_is_the_environment_on_the_dom() {
     assert_eq!(out.code.matches("environmentValues.rootToolbarLeading").count(), 2, "{}", out.code);
     assert!(!out.code.contains("m$rootToolbarLeading"), "{}", out.code);
 }
+
+/// `.replacesRootToolbarLeading(active) { view }`: the same environment value, the screen's view while `active` and otherwise the shell's,
+/// read where the value is made (`$env` outside the chain), a getter the root screens' toolbars follow; never a modifier of the view.
+#[test]
+fn a_state_replaces_the_root_toolbar_leading_on_the_dom() {
+    let root = package("replaces-leading");
+    let path = root.join("Sources/Shell/Leading.bloom");
+    let source = "public struct Leading: View {\n  @State private var selecting = false\n  var body: some View {\n    VStack { Text(\"chats\") }\n    .replacesRootToolbarLeading(selecting) { Text(\"close\").onPress { selecting = false } }\n  }\n}\n";
+    std::fs::write(&path, source).unwrap();
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compile(source, &path.to_string_lossy(), &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(!out.code.contains("m$replacesRootToolbarLeading"), "{}", out.code);
+    assert!(out.code.contains("((outer) => $r(() => ($v("), "{}", out.code);
+    assert!(out.code.contains(" : $v(outer))))($env(environmentValues.rootToolbarLeading))"), "{}", out.code);
+}
