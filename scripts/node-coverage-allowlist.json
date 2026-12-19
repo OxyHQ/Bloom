@@ -58,7 +58,6 @@
   "CartPanel": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "CartPromoField": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "CartTipPicker": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
-  "CategoryBar": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" },
   "ChartCardSurface": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" },
   "ChatBackground": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "ChatComposer": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },

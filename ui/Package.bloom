@@ -17,6 +17,7 @@ let package = Package(
     .tests("CalendarsTests", dependencies: ["Calendars"]),
     .tests("CallUITests", dependencies: ["CallUI"]),
     .tests("CarouselTests", dependencies: ["Carousel"]),
+    .tests("CategoryBarTests", dependencies: ["CategoryBar"]),
     .tests("ChartCardsTests", dependencies: ["ChartCards"]),
     .tests("ChoiceListTests", dependencies: ["ChoiceList"]),
     .tests("CodeTests", dependencies: ["Code"]),

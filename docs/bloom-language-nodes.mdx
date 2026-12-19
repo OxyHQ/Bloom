@@ -189,7 +189,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [videoViewabilityScope](#videoviewabilityscope) | `VideoViewabilityScope` |
 | [hoverCard](#hovercard) | `HoverCard` |
 | [expandableText](#expandabletext) | `ExpandableText` |
-| [categoryBar](#categorybar) | `CategoryBar` |
 | [menubar](#menubar) | `Menubar` |
 | [menubarMenu](#menubarmenu) | `MenubarMenu` |
 | [compositionBar](#compositionbar) | `CompositionBar` |
@@ -3352,19 +3351,6 @@ Modifiers:
 - [`.lines()`](bloom-language-modifiers.mdx#lines) `(value: number)`: Lines shown while collapsed (3 by default; 0 never clamps).
 - [`.style()`](bloom-language-modifiers.mdx#style) `(value: ExpandableTextStyle)`: `below` (a review, a bio) or `inline` (a description that opens for good).
 - [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: ExpandableTextLabels)`
-
-And every universal modifier.
-
-### `categoryBar`
-
-- `CategoryBar(label: string, items: readonly CategoryBarItem[], selection: Binding<string | undefined>)`: Bloom `CategoryBar`: `label` names the tablist, `items` are its categories (`{ key, label, icon }`), the binding holds the selected key (`undefined` selects none). A press sets it, the selected one's included.
-
-Modifiers:
-
-- [`.trailing()`](bloom-language-modifiers.mdx#trailing) `(...value: Child[])`: Content pinned after the strip (a Filters button); it never scrolls.
-- [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`: Between items: `3xl` (32) by default.
-- [`.backdrop()`](bloom-language-modifiers.mdx#backdrop) `(value: ColorToken)`: The surface behind the bar, which the web edge fades blend into (the page's by default).
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: CategoryBarLabels)`
 
 And every universal modifier.
 

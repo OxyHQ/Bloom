@@ -1,0 +1,54 @@
+---
+title: CategoryBar
+description: BloomUI's strip of categories — icons over labels that scroll sideways, one chosen, a Filters button pinned after it — on the web, Android and iOS from one source.
+order: 109
+---
+
+# CategoryBar
+
+`CategoryBar` (`ui/Sources/CategoryBar`, `import CategoryBar`) is a row of categories above a list of results: a home app's kinds of
+home, a shop's departments. Each item is a glyph over its label; one of them is chosen. It is the kit's `CategoryBar` ported from its code
+onto Bloom's [`ChipRow`](bloom-language-nodes.mdx#chiprow), so the DOM, Compose and SwiftUI draw the same source. It replaces the spec's
+`CategoryBar` node, which no renderer drew.
+
+```swift
+import CategoryBar
+
+let kinds = [
+  CategoryBarItem(key: "all", label: "All", icon: .layoutGrid),
+  CategoryBarItem(key: "apartment", label: "Apartment", icon: .building),
+  CategoryBarItem(key: "house", label: "House", icon: .home),
+]
+@State private var kind: String? = "all"
+
+CategoryBar(label: "Property type", items: kinds, selection: $kind, trailing: Button(Text("Filters")).style(.outline))
+```
+
+- `label` names the tablist. `selection` holds the chosen item's key; `none`, or a key that is not among the items, chooses none (a
+  search of several kinds is none of them). A press chooses its item, the chosen one's included, so the screen can answer a second press.
+- `trailing` is pinned 24 after the strip and never scrolls: a Filters button, a Sort menu.
+- `spacing` is the room between the items' boxes, each of which keeps 6 at its sides: `.xl` (20) by default, 32 between the labels.
+
+## How it is drawn
+
+| Part | Look |
+| --- | --- |
+| item | the glyph at 24, 8, the label (caption 1, medium, one line), 10, a bar 2 tall the label's width; 12 above the glyph |
+| rest | the muted colour, no bar |
+| hover | the foreground colour, under a pointer |
+| chosen | the foreground colour and its bar |
+
+The label keeps one weight in every state, so choosing an item never moves the row. On the web the strip's ends fade where there is more
+to see and a mouse drags it (`ChipRow`'s); on Android the scroll shows its own edge, as the kit's native strip did.
+
+## Keyboard and assistive technology
+
+The strip is a tablist named by `label`, each item a tab whose state says whether it is chosen. It is one stop of the keyboard: the chosen
+item, the first while none is. The left and right arrows choose the item they reach (held at the ends) and the focus follows it, as the
+kit's native strip did; `categoryBarStep` and `categoryBarStop` are those rules, as functions.
+
+## Pending
+
+The kit's web strip also drew a round previous and next button over each fade with more to see, paging the strip by its width less the
+fades, and brought the chosen item into view when it changed off screen. Both need an API Bloom's horizontal scroll does not have yet
+(whether there is more to scroll each way, and a scroll to an offset or an item); they come with it in a follow-up.

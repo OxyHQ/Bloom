@@ -36,3 +36,20 @@ test("the latest claim wins: an earlier screen's release does not take it away")
   slot.release(second)
   #expect(!slot.claimed())
 }
+
+test("an action shown only while its panel is alone: never from lg, where a split draws its panels side by side") {
+  #expect(shellActionWindows(.always, alone: false) == ShellActionWindows.all)
+  #expect(shellActionWindows(.always, alone: true) == ShellActionWindows.belowLg)
+  #expect(shellActionWindows(.fromMd, alone: false) == ShellActionWindows.fromMd)
+  #expect(shellActionWindows(.fromMd, alone: true) == ShellActionWindows.mdToLg)
+  #expect(shellActionWindows(.fromLg, alone: false) == ShellActionWindows.fromLg)
+  #expect(shellActionWindows(.fromLg, alone: true) == ShellActionWindows.never)
+}
+
+test("a claim says whether its action is shown only while alone") {
+  let slot = ShellActionSlot()
+  let explore = slot.nextOwner()
+  slot.claim(explore, ShellAction(icon: .mapPin, label: "Map", onPress: {}, alone: true))
+  #expect(slot.current()?.alone == true)
+  #expect(slot.label("New Post") == "Map")
+}

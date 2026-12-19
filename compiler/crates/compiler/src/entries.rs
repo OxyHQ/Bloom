@@ -206,7 +206,6 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("CartPanel", "@oxy.so/bloom-language/cart-panel"),
     ("CartPromoField", "@oxy.so/bloom-language/cart-panel"),
     ("CartTipPicker", "@oxy.so/bloom-language/cart-panel"),
-    ("CategoryBar", "@oxy.so/bloom-language/category-bar"),
     ("ChartCardSurface", "@oxy.so/bloom-language/chart-cards"),
     ("ChartHeadline", "@oxy.so/bloom-language/chart-cards"),
     ("ChatBackground", "@oxy.so/bloom-language/chat"),

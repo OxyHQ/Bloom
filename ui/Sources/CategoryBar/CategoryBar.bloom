@@ -1,0 +1,127 @@
+// CategoryBar: a row of categories that scrolls sideways, each an icon over its label, one of them chosen (the kit's `CategoryBar`,
+// `src/category-bar/CategoryBar.tsx`, ported from its code). A results list's kinds of home, a shop's departments.
+//
+//     CategoryBar(label: "Property type", items: kinds, selection: $kind, trailing: Button(Text("Filters")))
+//
+//   item       icon 24 · 8 · label (caption 1, medium, one line) · 10 · a 2 bar the label's width; 12 above the icon, 6 at its sides
+//   rest       the muted colour, no bar
+//   hover      the foreground colour (a pointer)
+//   selected   the foreground colour and the bar in it
+//   strip      Bloom's ChipRow: `spacing` between the items' boxes (20, so 32 between labels), the web's ends fading where there is more to
+//              see, a mouse dragging it; Android's scroll shows its own edge
+//   trailing   24 after the strip, never scrolls (a Filters button)
+//
+// The label keeps one weight in every state, so choosing an item never moves the row. Semantics: a tablist named by `label`, each item a tab
+// with its state selected. The keyboard: the strip is one stop, the chosen item (the first while none is); the arrows choose the item they
+// reach, as the kit's native strip did, and the focus follows it.
+//
+// Pending (a follow-up with a scroll-edge API on ScrollArea): the web's round previous and next buttons over the fades, paging the strip,
+// and bringing the chosen item into view when it changes off screen.
+
+/// One category: its key (what the selection holds), its label (also the tab's name) and its glyph.
+public struct CategoryBarItem: Equatable {
+  public let key: String
+  public let label: String
+  public let icon: Glyph
+}
+
+/// The item a move of `step` (-1 back, 1 on) from `current` reaches, held at the ends; from no choice, the first.
+public func categoryBarStep(
+  _ items: [CategoryBarItem],
+  _ current: String?,
+  _ step: Int,
+) -> String? {
+  if items.isEmpty { return none }
+  guard let key = current, let index = items.firstIndex(where: { $0.key == key }) else {
+    return items[0].key
+  }
+  let next = max(0, min(items.count - 1, index + step))
+  return items[next].key
+}
+
+/// The item that is the strip's one keyboard stop: the chosen one while it is among the items, else the first.
+public func categoryBarStop(_ items: [CategoryBarItem], _ selection: String?) -> String? {
+  if let key = selection, items.contains(where: { $0.key == key }) { return key }
+  return items.first?.key
+}
+
+/// A strip of categories, one chosen through `selection` (none chooses none). A press chooses its item, the chosen one's included.
+public struct CategoryBar: View {
+  /// The tablist's name ("Property type").
+  public let label: String
+  public let items: [CategoryBarItem]
+  @Binding public var selection: String?
+  /// Pinned after the strip, 24 from it; it never scrolls.
+  public var trailing: View? = none
+  /// Between the items' boxes, each of which keeps 6 at its sides: 20 by default, 32 between the labels.
+  public var spacing: Space = .xl
+  @State private var focusedKey: String? = none
+
+  func move(_ step: Int) {
+    guard let next = categoryBarStep(items, selection, step) else { return }
+    selection = next
+    focusedKey = next
+  }
+
+  func tab(_ item: CategoryBarItem, stop: String?) -> View {
+    CategoryBarTab(item: item, selected: item.key == selection)
+    .role(.tab)
+    .label(item.label)
+    .accessibilityState(selected: item.key == selection)
+    .onPress { selection = item.key }
+    // After the press, which would make every item a stop: only the strip's one stop is.
+    .focusable(item.key == stop)
+    .focused(
+      Binding(
+        get: focusedKey == item.key,
+        set: { on in focusedKey = on ? item.key : (focusedKey == item.key ? none : focusedKey) },
+      ),
+    )
+    .onMoveCommand { direction in
+      if direction == .left { move(-1) }
+      if direction == .right { move(1) }
+    }
+    .id(item.key)
+  }
+
+  public var body: some View {
+    let stop = categoryBarStop(items, selection)
+    HStack(alignment: .center, spacing: "2xl") {
+      ChipRow { for item in items { tab(item, stop: stop) } }
+      .spacing(spacing)
+      .ringInset(.none)
+      .role(.tablist)
+      .label(label)
+      .grow()
+      .shrink(.normal)
+      if let trailing { HStack(alignment: .center, spacing: .none) { trailing }.shrink(.never) }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// One item: its glyph over its label and the chosen one's bar, in the foreground colour while chosen or under a pointer.
+struct CategoryBarTab: View {
+  let item: CategoryBarItem
+  let selected: Bool
+  @State private var hovered: Bool = false
+
+  var body: some View {
+    let ink: Color = selected || hovered ? .foreground : .muted
+    VStack(alignment: .center, spacing: .sm) {
+      Icon(item.icon).size(.lg).foreground(ink)
+      VStack(alignment: .center, spacing: .smPlus) {
+        Text(item.label).font("caption-1").weight(.medium).foreground(ink).lines(1)
+        ZStack {}
+        .frame(height: "2xs")
+        .alignSelf(.stretch)
+        .background(selected ? .foreground : .clear)
+        .corner(.full)
+      }
+      .frame(minWidth: "2xl")
+    }
+    .padding(.top, .md)
+    .padding(.horizontal, .xsPlus)
+    .onHover({ hovered = true }, { hovered = false })
+  }
+}
