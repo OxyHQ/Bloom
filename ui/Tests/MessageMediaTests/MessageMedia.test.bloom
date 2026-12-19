@@ -30,3 +30,11 @@ test("every kind has its glyph, and the outgoing bubble its own disc") {
   #expect(fileKindDisc(.pdf, tone: .incoming) != fileKindDisc(.sheet, tone: .incoming))
   #expect(fileKindDisc(.pdf, tone: .outgoing) == fileKindDisc(.sheet, tone: .outgoing))
 }
+
+test("a file takes the tone of the bubble it sits in, unless it is given its own") {
+  let outgoing: MessageTone = .outgoing
+  let incoming: MessageTone = .incoming
+  #expect(fileMessageTone(none, outgoingSurface: true) == outgoing)
+  #expect(fileMessageTone(none, outgoingSurface: false) == incoming)
+  #expect(fileMessageTone(.incoming, outgoingSurface: true) == incoming)
+}

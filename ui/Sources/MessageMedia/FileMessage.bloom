@@ -2,7 +2,7 @@ import FileUpload
 
 // FileMessage: a file attachment in a message, or a row of a conversation's shared files (the kit's message-media `FileMessage`).
 //
-//     FileMessage(name: file.filename, mimeType: file.mime, tone: .outgoing, onPress: { openURL(url) })
+//     FileMessage(name: file.filename, mimeType: file.mime, onPress: { openURL(url) })   // in the person's bubble: its ink
 //
 //   row        `bubble`: 260 wide (`width`), 8 in, a 16 corner; `compact`: the same row 8 above and below, no inset, as wide as it is
 //              given (the shared-files list); under the pointer, with `onPress`, the bubble's ink at 10 % behind it
@@ -16,7 +16,8 @@ import FileUpload
 //              subtle Button "Retry"
 //
 // The row's press opens the file; it is named the file's name and meta line, or `label`. The trailing control is never inside the
-// row's press, so one action is never announced twice. On the outgoing (accent) bubble the words are the bubble's own ink.
+// row's press, so one action is never announced twice. On the outgoing (accent) bubble the words are the bubble's own ink: the
+// bubble says which it is (`messageMediaOutgoing`), or `tone` does.
 
 /// The transfer a file is in.
 public enum FileTransfer: String, Equatable {
@@ -31,6 +32,20 @@ public enum FileMessageStyle: String, Equatable {
 /// A bubble's width, as every message media's.
 public let MESSAGE_MEDIA_WIDTH = 260.0
 
+/// Whether a message's media sits in an outgoing (accent) bubble, set by the bubble around its content (Conversation's person's
+/// bubble sets `true`): a `FileMessage` with no `tone` of its own then takes the outgoing tone, so a file in the person's bubble is in
+/// the bubble's ink with no argument. A bubble an app draws itself sets it the same way (`.environment(messageMediaOutgoing, true)`).
+public let messageMediaOutgoing = EnvironmentKey(
+  "messageMediaOutgoing",
+  default: false,
+)
+
+/// The tone a file is drawn in: its own when it is given one, else the bubble's it sits in.
+public func fileMessageTone(_ own: MessageTone?, outgoingSurface: Bool) -> MessageTone {
+  if let given = own { return given }
+  return outgoingSurface ? .outgoing : .incoming
+}
+
 /// A file in a message: its kind's disc, its name and meta line, and its transfer.
 public struct FileMessage: View {
   public let name: String
@@ -44,7 +59,8 @@ public struct FileMessage: View {
   public var typeLabel: String? = none
   /// A last part of the meta line ("Yesterday").
   public var metaLabel: String? = none
-  public var tone: MessageTone = .incoming
+  /// The bubble it is drawn on; the bubble's own (`messageMediaOutgoing`) by default, `.incoming` outside any.
+  public var tone: MessageTone? = none
   public var style: FileMessageStyle = .bubble
   /// The bubble's width; 260 by default (a `compact` row is as wide as it is given).
   public var width: Double? = none
@@ -58,12 +74,14 @@ public struct FileMessage: View {
   public var onDownload: (() -> Void)? = none
   public var onCancel: (() -> Void)? = none
   public var onRetry: (() -> Void)? = none
+  @Environment(\.messageMediaOutgoing) private var onOutgoing
 
   public var body: some View {
     let resolved = kind ?? fileKindFor(name, mimeType: mimeType)
+    let shown = fileMessageTone(tone, outgoingSurface: onOutgoing)
     let size = sizeLabel ?? sizeBytes.map { formatFileSize($0) }
     let meta = fileMetaLine([size, typeLabel ?? fileTypeLabel(name, mimeType: mimeType), metaLabel])
-    let outgoing = tone == .outgoing
+    let outgoing = shown == .outgoing
     let ink: Color = outgoing ? .onPrimary : .foreground
     let soft: Color = outgoing ? "onPrimary/80" : .muted
     let wash: Color = outgoing ? "onPrimary/10" : "foreground/10"
@@ -74,7 +92,7 @@ public struct FileMessage: View {
         name: name,
         meta: meta,
         kind: resolved,
-        tone: tone,
+        tone: shown,
         disc: disc,
         compact: compact,
         ink: ink,

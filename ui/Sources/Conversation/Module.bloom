@@ -1,1 +1,1 @@
-let module = Module(dependencies: ["JumboEmoji"])
+let module = Module(dependencies: ["JumboEmoji", "MessageMedia"])
