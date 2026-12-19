@@ -215,12 +215,109 @@ struct PatchCodeRow: View {
   }
 }
 
+/// How a patch is laid out: one column of lines, or the file before the change and after it side by side.
+public enum PatchLayout: Equatable {
+  case unified
+  case split
+}
+
+/// A row of a split patch: a hunk's header or a note across both sides, or a line of the old file beside a line of the new one
+/// (either may be missing: an added line has nothing beside it on the old side).
+public struct PatchSplitRow: Equatable {
+  public var meta: PatchLine? = none
+  public var old: PatchLine? = none
+  public var new: PatchLine? = none
+}
+
+/// The rows of a split patch: an unchanged line on both sides, a run of removed lines beside the added lines that follow it, one
+/// for one, and the rest of the longer run against nothing.
+public func patchSplitRows(_ lines: [PatchLine]) -> [PatchSplitRow] {
+  var rows: [PatchSplitRow] = []
+  var removed: [PatchLine] = []
+  var added: [PatchLine] = []
+  func flush() {
+    let count = max(removed.count, added.count)
+    for index in 0..<count {
+      rows.append(PatchSplitRow(old: index < removed.count ? removed[index] : none, new: index < added.count ? added[index] : none))
+    }
+    removed = []
+    added = []
+  }
+  for line in lines {
+    switch line.kind {
+    case .delete:
+      if !added.isEmpty { flush() }
+      removed.append(line)
+    case .add:
+      added.append(line)
+    case .context:
+      flush()
+      rows.append(PatchSplitRow(old: line, new: line))
+    default:
+      flush()
+      rows.append(PatchSplitRow(meta: line))
+    }
+  }
+  flush()
+  return rows
+}
+
+/// One side of a split row: its number, sign and code on its tint, or the side's blank on the muted fill.
+struct PatchSplitSide: View {
+  let line: PatchLine?
+  let removedSide: Bool
+  let gutter: Int
+
+  var body: some View {
+    if let shown = line {
+      HStack(alignment: .top, spacing: .none) {
+        Text((removedSide ? shown.oldLine : shown.newLine).map { "\($0)" } ?? "")
+          .font(.xs)
+          .font(.mono)
+          .leading("18px")
+          .foreground(.muted)
+          .textAlign(.end)
+          .selectable(false)
+          .padding(.horizontal, .xsPlus)
+          .frame(minWidth: Double(gutter * 9 + 12))
+          .shrink(.never)
+        Text(patchSign(shown.kind))
+          .font(.xs)
+          .font(.mono)
+          .leading("18px")
+          .foreground(.muted)
+          .selectable(false)
+          .accessibilityHidden(true)
+          .frame(width: "14")
+          .shrink(.never)
+        Text(shown.text == "" ? " " : shown.text)
+          .font(.xs)
+          .font(.mono)
+          .leading("18px")
+          .foreground(.foreground)
+          .selectable()
+          .grow()
+          .shrink(.normal)
+      }
+      .padding(.trailing, .md)
+      .grow()
+      .basis(.none)
+      .when(shown.kind == .add) { v in v.background(.successSubtle) }
+      .when(shown.kind == .delete) { v in v.background(.errorSubtle) }
+    } else {
+      ZStack {}.grow().basis(.none).background(.mutedFill).alignSelf(.stretch)
+    }
+  }
+}
+
 /// One file's patch as monospace lines, numbered, its added and removed lines tinted, a page at a time (see the file's header).
 public struct PatchView: View {
   /// One file's unified patch (`diff --git` headers, then its hunks), or its hunks alone.
   public let patch: String
   /// A long line wraps under itself rather than the patch scrolling sideways.
   public var wrap: Bool = false
+  /// One column, or the old and new files side by side (each half wraps its lines; comments are taken in the unified layout).
+  public var layout: PatchLayout = .unified
   /// The run being commented on (its two ends, either order), marked on the accent's fill.
   public var selection: DiffLineRange? = none
   /// The person picked a line to comment on: the range from the marked run's first end (or the line itself) to it. None: the lines
@@ -258,7 +355,47 @@ public struct PatchView: View {
     }
   }
 
+  func splitRows(_ lines: [PatchLine], gutter: Int) -> View {
+    let rows = patchSplitRows(lines)
+    let visible = patchVisible(total: rows.count, shown: shown)
+    VStack(alignment: .stretch, spacing: .none) {
+      for (index, row) in rows.prefix(visible).enumerated() {
+        if let meta = row.meta {
+          PatchMetaRow(text: meta.text).id(index)
+        } else {
+          HStack(alignment: .stretch, spacing: .none) {
+            PatchSplitSide(line: row.old, removedSide: true, gutter: gutter)
+            ZStack {}.frame(width: "1").background(.border).alignSelf(.stretch)
+            PatchSplitSide(line: row.new, removedSide: false, gutter: gutter)
+          }
+          .id(index)
+        }
+      }
+      if rows.count > visible {
+        HStack(alignment: .center, spacing: .none) {
+          Button(patchShowMoreLabel(rows.count - visible))
+            .style(.outline)
+            .tint(.neutral)
+            .size(.compact)
+            .onPress { shown = visible + PATCH_LINES_PAGE }
+        }
+        .justify(.center)
+        .padding(.vertical, .sm)
+        .frame(width: .full)
+      }
+    }
+  }
+
   public var body: some View {
+    if layout == .split {
+      let lines = patchLines(patch)
+      splitRows(lines, gutter: patchDigits(lines))
+    } else {
+      unified()
+    }
+  }
+
+  func unified() -> View {
     let lines = patchLines(patch)
     let visible = max(patchVisible(total: lines.count, shown: shown), patchAnnotatedThrough(lines, annotated))
     let gutter = patchDigits(lines)

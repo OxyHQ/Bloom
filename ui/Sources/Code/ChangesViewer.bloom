@@ -1,0 +1,369 @@
+// ChangesViewer: the files an agent changed, each a section that folds over its patch, with a tree of them, a unified or split
+// layout, wrapped lines, and every file folded or opened at once. Ported from the kit's FileChangesViewer, FileChangeSection,
+// FileTree and file-tree.ts (Gemies' SDK). It is the content: the app presents it where it likes (a sheet, a panel) and owns the
+// changes and what is done with them.
+//
+//     ChangesViewer(changes: turn.changes)
+//     ChangesViewer(changes: turn.changes, header: { CheckpointControls(turn) }, onCopyPath: { path in copy(path) })
+//
+//   toolbar   8 apart, wrapping, 12 above the files: the layout (Unified, Split: a Segmented), "Wrap lines" (a filter Chip) and
+//             "Collapse all" / "Expand all" (a compact plain Button in the neutral tint with its glyph)
+//   tree      with more than one file: folders first then files, each by name, a folder holding only one folder one row
+//             (`src/lib/chat`); 14 in a level; a folder folds, a file shows its diff alone; its `+X −Y`
+//   section   a 1 rule above it: its mark (`A`, `M`, `D`, `R`, 12 bold, 16 wide, in the success, warning, error or info colour), its
+//             path (renamed: "Renamed from …" under it), `+X −Y` (12 semibold, the success and error texts, 6 apart), a compact plain
+//             icon Button that copies its path, the chevron; pressing it folds the patch, drawn only while open, 8 under it. A
+//             binary file, a patch not recorded, one too large to keep and one with no change to its contents say so instead
+//   opening   files open in order until 600 changed lines are spent (`CHANGES_OPEN_BUDGET`), so a large change is never a wall
+
+/// What happened to a file.
+public enum FileChangeOperation: Equatable {
+  case add
+  case update
+  case delete
+  case rename
+}
+
+/// A file an agent changed, and its patch.
+public struct FileChange: Equatable {
+  /// Unique in the list: a file changed twice is two sections.
+  public let key: String
+  public let path: String
+  public let operation: FileChangeOperation
+  public var additions: Int = 0
+  public var deletions: Int = 0
+  /// Where a renamed file was.
+  public var oldPath: String? = none
+  /// Its unified patch; none when nothing was recorded or it was too large to keep.
+  public var patch: String? = none
+  /// Not text: the patch only says the file changed.
+  public var binary: Bool = false
+  /// The patch was left out because it was too large (the counts are still the file's).
+  public var truncated: Bool = false
+}
+
+/// How many changed lines open on their own, file by file in order.
+public let CHANGES_OPEN_BUDGET = 600
+
+/// The sections that start open: in order, until the budget of changed lines is spent (a file with no patch to draw never).
+public func changesInitiallyOpen(_ changes: [FileChange]) -> [String] {
+  var open: [String] = []
+  var spent = 0
+  for change in changes {
+    if change.patch == none || change.binary { continue }
+    let size = change.additions + change.deletions
+    if spent + size > CHANGES_OPEN_BUDGET { continue }
+    spent += size
+    open.append(change.key)
+  }
+  return open
+}
+
+/// The distinct files of a list (a file edited twice is one) and its lines added and removed.
+public func changesTotals(_ changes: [FileChange]) -> [Int] {
+  var paths: [String] = []
+  var additions = 0
+  var deletions = 0
+  for change in changes {
+    if !paths.contains(change.path) { paths.append(change.path) }
+    additions += change.additions
+    deletions += change.deletions
+  }
+  return [paths.count, additions, deletions]
+}
+
+/// A row of the tree of changed files.
+public struct FileTreeRow: Equatable {
+  public let folder: Bool
+  /// A folder's name (a chain of folders holding nothing else is one: `src/lib`), a file's name.
+  public let name: String
+  public let path: String
+  public let depth: Int
+  public var additions: Int = 0
+  public var deletions: Int = 0
+}
+
+/// A changed file under a folder: the parts of its path below that folder.
+struct FileTreeEntry {
+  let parts: [String]
+  let path: String
+  let additions: Int
+  let deletions: Int
+}
+
+/// The rows of the entries under `prefix`: folders first then files, each by name; a folder that holds only one folder is one row;
+/// a closed folder's rows are left out; a file changed twice is one row with both counted.
+func fileTreeLevel(_ entries: [FileTreeEntry], prefix: String, depth: Int, closed: [String]) -> [FileTreeRow] {
+  var folderNames: [String] = []
+  var files: [FileTreeRow] = []
+  for entry in entries {
+    if entry.parts.count == 1 {
+      if let at = files.firstIndex(where: { $0.path == entry.path }) {
+        let before = files[at]
+        files[at] = FileTreeRow(folder: false, name: before.name, path: before.path, depth: depth,
+          additions: before.additions + entry.additions, deletions: before.deletions + entry.deletions)
+      } else {
+        files.append(FileTreeRow(folder: false, name: entry.parts[0], path: entry.path, depth: depth, additions: entry.additions,
+          deletions: entry.deletions))
+      }
+    } else if !folderNames.contains(entry.parts[0]) {
+      folderNames.append(entry.parts[0])
+    }
+  }
+  var rows: [FileTreeRow] = []
+  for first in folderNames.sorted() {
+    var name = first
+    var inner: [FileTreeEntry] = entries.filter { $0.parts.count > 1 && $0.parts[0] == first }.map {
+      FileTreeEntry(parts: Array($0.parts.dropFirst()), path: $0.path, additions: $0.additions, deletions: $0.deletions)
+    }
+    // A folder that holds only one folder reads better as one row.
+    while inner.allSatisfy({ $0.parts.count > 1 }) && inner.count > 0 {
+      let next = inner[0].parts[0]
+      if !inner.allSatisfy({ $0.parts[0] == next }) { break }
+      name = "\(name)/\(next)"
+      inner = inner.map { FileTreeEntry(parts: Array($0.parts.dropFirst()), path: $0.path, additions: $0.additions, deletions: $0.deletions) }
+    }
+    let path = "\(prefix)\(name)"
+    rows.append(FileTreeRow(folder: true, name: name, path: path, depth: depth))
+    if !closed.contains(path) {
+      rows.append(contentsOf: fileTreeLevel(inner, prefix: "\(path)/", depth: depth + 1, closed: closed))
+    }
+  }
+  rows.append(contentsOf: files.sorted(by: { $0.name < $1.name }))
+  return rows
+}
+
+/// The tree of a list's files as the rows to draw, every folder of `closed` folded.
+public func fileTreeRows(_ changes: [FileChange], closed: [String] = []) -> [FileTreeRow] {
+  let entries: [FileTreeEntry] = changes.compactMap { change in
+    let parts = change.path.components(separatedBy: "/").filter { $0 != "" }
+    if parts.isEmpty { return none }
+    return FileTreeEntry(parts: parts, path: change.path, additions: change.additions, deletions: change.deletions)
+  }
+  return fileTreeLevel(entries, prefix: "", depth: 0, closed: closed)
+}
+
+/// What an open section says in place of a patch, none when it draws one.
+public func fileChangeNotice(_ change: FileChange) -> String? {
+  if change.binary { return String(localized: "code.changes.binary", defaultValue: "Binary file, no preview") }
+  guard let patch = change.patch else {
+    return change.truncated
+      ? String(localized: "code.changes.tooLarge", defaultValue: "Too large to show here")
+      : String(localized: "code.changes.unrecorded", defaultValue: "What changed in this file was not recorded")
+  }
+  // A patch with headers only: a rename with no edit, an empty file, a changed mode.
+  if change.additions == 0 && change.deletions == 0 && patchLines(patch).isEmpty {
+    return String(localized: "code.changes.noContent", defaultValue: "No changes to the contents")
+  }
+  return none
+}
+
+/// A file's mark: `A` added, `M` modified, `D` deleted, `R` renamed.
+public func fileChangeMark(_ operation: FileChangeOperation) -> String {
+  switch operation {
+  case .add: return "A"
+  case .update: return "M"
+  case .delete: return "D"
+  case .rename: return "R"
+  }
+}
+
+/// What a file's mark says to a screen reader.
+func fileChangeOperationLabel(_ operation: FileChangeOperation) -> String {
+  switch operation {
+  case .add: return String(localized: "code.changes.added", defaultValue: "Added")
+  case .update: return String(localized: "code.changes.modified", defaultValue: "Modified")
+  case .delete: return String(localized: "code.changes.deleted", defaultValue: "Deleted")
+  case .rename: return String(localized: "code.changes.renamed", defaultValue: "Renamed")
+  }
+}
+
+/// `+12 −3`, the way a diff's header says how much a file changed: 12 semibold, the success and error texts, 6 apart.
+public struct DiffStat: View {
+  public let additions: Int
+  public let deletions: Int
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .xsPlus) {
+      if additions > 0 || deletions == 0 {
+        Text("+\(additions)").font(.xs).weight(.semibold).foreground(.successText).monospacedDigit()
+      }
+      if deletions > 0 {
+        Text("−\(deletions)").font(.xs).weight(.semibold).foreground(.errorText).monospacedDigit()
+      }
+    }
+    .label(String(localized: "code.changes.stats", args: ["additions": "\(additions)", "deletions": "\(deletions)"],
+      defaultValue: "{additions} lines added, {deletions} lines removed"))
+  }
+}
+
+/// A file's mark in its operation's colour.
+struct FileChangeMarkView: View {
+  let operation: FileChangeOperation
+
+  var body: some View {
+    switch operation {
+    case .add: Text("A").font(.xs).weight(.bold).foreground(.success).textAlign(.center).frame(width: .lg)
+    case .update: Text("M").font(.xs).weight(.bold).foreground(.warning).textAlign(.center).frame(width: .lg)
+    case .delete: Text("D").font(.xs).weight(.bold).foreground(.error).textAlign(.center).frame(width: .lg)
+    case .rename: Text("R").font(.xs).weight(.bold).foreground(.info).textAlign(.center).frame(width: .lg)
+    }
+  }
+}
+
+/// One changed file: a header that says what happened to it and how much, copies its path and folds its patch open or shut.
+public struct FileChangeSection: View {
+  public let change: FileChange
+  public let expanded: Bool
+  public let onToggle: () -> Void
+  public var layout: PatchLayout = .unified
+  public var wrap: Bool = false
+  /// Copying the path (the pasteboard by default).
+  public var onCopyPath: ((String) -> Void)? = none
+
+  public var body: some View {
+    VStack(alignment: .stretch, spacing: .none) {
+      HStack(alignment: .center, spacing: .sm) {
+        FileChangeMarkView(operation: change.operation).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: .none) {
+          Text(change.path).font(.sm).font(.mono).foreground(.foreground).lines(1)
+          if let from = change.oldPath {
+            Text(String(localized: "code.changes.renamedFrom", args: ["path": from], defaultValue: "Renamed from {path}"))
+              .font(.xs)
+              .foreground(.muted)
+              .lines(1)
+          }
+        }
+        .grow()
+        .shrink(.normal)
+        HStack(alignment: .center, spacing: .xsPlus) {
+          DiffStat(additions: change.additions, deletions: change.deletions)
+          Button(Icon(.fileCopy))
+            .iconOnly()
+            .style(.plain)
+            .tint(.neutral)
+            .size(.compact)
+            .label(String(localized: "code.changes.copyPath", defaultValue: "Copy path"))
+            .onPress {
+              if let copy = onCopyPath { copy(change.path) } else { Task { await Pasteboard.general.setString(change.path) } }
+            }
+          Icon(expanded ? .arrowDownS : .arrowRightS).size(.sm).foreground(.muted).accessibilityHidden(true)
+        }
+        .shrink(.never)
+      }
+      .padding(.horizontal, .md)
+      .padding(.vertical, .sm)
+      .frame(width: .full)
+      .label("\(fileChangeOperationLabel(change.operation)), \(change.path)")
+      .accessibilityState(expanded: expanded)
+      .onPress { onToggle() }
+      if expanded {
+        VStack(alignment: .stretch, spacing: .none) {
+          if let notice = fileChangeNotice(change) {
+            Text(notice).font(.sm).foreground(.muted).padding(.horizontal, .lg).padding(.vertical, .md)
+          } else if let patch = change.patch {
+            PatchView(patch: patch, wrap: wrap, layout: layout)
+          }
+        }
+        .padding(.bottom, .sm)
+      }
+    }
+    .border(.border, .thin, .top)
+  }
+}
+
+/// The changed files as a tree: folders fold, a file's row shows that file's diff alone.
+public struct ChangesFileTree: View {
+  public let changes: [FileChange]
+  /// A file was pressed.
+  public let onSelect: (String) -> Void
+
+  @State private var closed: [String] = []
+
+  public var body: some View {
+    VStack(alignment: .stretch, spacing: .none) {
+      for row in fileTreeRows(changes, closed: closed) {
+        HStack(alignment: .center, spacing: .sm) {
+          if row.folder {
+            Icon(closed.contains(row.path) ? .arrowRightS : .arrowDownS).size(.sm).foreground(.muted).accessibilityHidden(true)
+          }
+          Text(row.name).font(.sm).foreground(.foreground).lines(1).grow().shrink(.normal)
+          if !row.folder { DiffStat(additions: row.additions, deletions: row.deletions) }
+        }
+        // A level is 14 in; a file is set in past where a folder's chevron is (16 and the row's 8), as the kit's gap did.
+        .padding(.leading, Double(row.depth * 14 + (row.folder ? 0 : 24)))
+        .padding(.vertical, .xs)
+        .frame(width: .full)
+        .label(row.folder ? row.path : String(localized: "code.changes.openFile", args: ["path": row.path], defaultValue: "Show {path}"))
+        .onPress {
+          if row.folder {
+            if closed.contains(row.path) { closed = closed.filter { $0 != row.path } } else { closed.append(row.path) }
+          } else {
+            onSelect(row.path)
+          }
+        }
+        .id("\(row.folder ? "folder" : "file"):\(row.path)")
+      }
+    }
+    .role(.list)
+    .label(String(localized: "code.changes.tree", defaultValue: "Changed files"))
+    .padding(.bottom, .sm)
+    .border(.border, .thin, .bottom)
+  }
+}
+
+/// The files an agent changed: a toolbar, a tree when there is more than one, and a folding section per file (see the file's header).
+public struct ChangesViewer: View {
+  public let changes: [FileChange]
+  /// What stands above the files (a turn's checkpoint puts its controls here).
+  public var header: (() -> View)? = none
+  /// Copying a file's path (the pasteboard by default).
+  public var onCopyPath: ((String) -> Void)? = none
+
+  @State private var opened: [String]? = none
+  @State private var arrangement: String = "unified"
+  @State private var wrap: Bool = false
+
+  public var body: some View {
+    let open = opened ?? changesInitiallyOpen(changes)
+    let allOpen = changes.allSatisfy { open.contains($0.key) }
+    VStack(alignment: .stretch, spacing: .none) {
+      if let over = header { over() }
+      if changesTotals(changes)[0] > 1 {
+        ChangesFileTree(changes: changes, onSelect: { path in opened = changes.filter { $0.path == path }.map { $0.key } })
+      }
+      HStack(alignment: .center, spacing: .sm) {
+        Segmented($arrangement) {
+          Option("unified", String(localized: "code.changes.unified", defaultValue: "Unified"))
+          Option("split", String(localized: "code.changes.split", defaultValue: "Split"))
+        }
+        .label(String(localized: "code.changes.layout", defaultValue: "Layout"))
+        Chip(Text(String(localized: "code.changes.wrap", defaultValue: "Wrap lines"))).toggle($wrap)
+        Button(
+          Icon(allOpen ? .collapseDiagonal : .expandDiagonalS),
+          Text(allOpen ? String(localized: "code.changes.collapseAll", defaultValue: "Collapse all")
+            : String(localized: "code.changes.expandAll", defaultValue: "Expand all")),
+        )
+        .style(.plain)
+        .tint(.neutral)
+        .size(.compact)
+        .onPress { opened = allOpen ? [] : changes.map { $0.key } }
+      }
+      .wrap()
+      .padding(.bottom, .md)
+      for change in changes {
+        FileChangeSection(
+          change: change,
+          expanded: open.contains(change.key),
+          onToggle: {
+            opened = open.contains(change.key) ? open.filter { $0 != change.key } : open + [change.key]
+          },
+          layout: arrangement == "split" ? .split : .unified,
+          wrap: wrap,
+          onCopyPath: onCopyPath,
+        )
+        .id(change.key)
+      }
+    }
+  }
+}
