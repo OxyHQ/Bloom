@@ -3,7 +3,7 @@ package: '@oxy.so/bloom-language'
 bump: patch
 section: Fixed
 existing: changed
-approved: "Homiio's lead (a940e211bfeb0ae77), 2026-12-19: RangeCalendar ran about 12 past a phone's search sheet; fix it at the root"
+approved: "coordinator, 2026-12-20: RangeCalendar ran about 12 past a phone's search sheet; fix it at the root"
 ---
 
 - BloomUI Calendars: `RangeCalendar`'s and `DayCalendar`'s panel is 328 wide only where it has the room. In a narrower place (a

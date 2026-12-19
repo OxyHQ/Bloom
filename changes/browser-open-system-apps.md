@@ -3,7 +3,7 @@ package: '@oxy.so/bloom-language-compiler'
 bump: patch
 section: Fixed
 existing: changed
-approved: 'Gemies lead, 2026-12-19: tel/sms must open the system app, as the original'
+approved: 'coordinator, 2026-12-20: tel/sms must open the system app, as the original'
 ---
 
 - Android: `Browser.open(url)` hands a URL that is no web page to the system app that takes it, as React Native's

@@ -396,3 +396,35 @@ test('check: a release leaves no fragment of the package it releases (one that l
     /@oxy\.so\/bloom 23\.9\.2 is released, but changes\/late\.md is not in it/,
   );
 });
+
+test('approved names the owner or the coordinator, with a date and why: an agent cannot approve', () => {
+  for (const [name, who] of [
+    ['owner.md', "'the owner, 2026-12-14: one send glyph in every app'"],
+    ['coordinator.md', "'coordinator, 2026-12-20: drawing documented modifiers that were ignored'"],
+    ['the-coordinator.md', "'the coordinator, 2026-12-17: a parity fix'"],
+  ])
+    write(
+      `changes/${name}`,
+      said('@oxy.so/bloom', 'patch', 'Fixed', 'changed', undefined, '- X.', who),
+    );
+  assert.deepEqual(readFragments(root).errors, []);
+  write(
+    'changes/lead.md',
+    said(
+      '@oxy.so/bloom',
+      'patch',
+      'Fixed',
+      'changed',
+      undefined,
+      '- X.',
+      "'Gemies lead, 2026-12-19: tel/sms open the system app'",
+    ),
+  );
+  write(
+    'changes/undated.md',
+    said('@oxy.so/bloom', 'patch', 'Fixed', 'changed', undefined, '- X.', "'the owner: why'"),
+  );
+  const errors = readFragments(root).errors.join('\n');
+  assert.match(errors, /lead\.md: approved "Gemies lead, .*names no one who may approve/);
+  assert.match(errors, /undated\.md: approved .*names no one who may approve/);
+});

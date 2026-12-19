@@ -79,6 +79,12 @@ export const EXISTING = ['unchanged', 'changed'];
 export const APP_FACING = ['runtime/', 'ui/', 'stdlib/'];
 
 const FIELDS = ['package', 'bump', 'section', 'existing', 'opt-in', 'approved'];
+/**
+ * Who may approve a change apps already see, and when: the owner or the coordinator, then a date and why
+ * (`the owner, 2026-12-14: one send glyph in every app`, `coordinator, 2026-12-20: …`). Why: fragments named an app's lead (an
+ * agent) as their approver, and a pin pull request holds an `approved:` change for a person on the strength of that line.
+ */
+export const APPROVER = /^(the )?(owner|coordinator), \d{4}-\d{2}-\d{2}: \S/;
 
 export const FRAGMENTS_DIR = 'changes';
 const CHANGELOG = 'CHANGELOG.md';
@@ -183,6 +189,10 @@ export function readFragments(root, packages = changelogPackages(root)) {
       problems.push('opt-in is empty: name the modifier, parameter or mode apps use');
     if (fragment.approved !== undefined && !fragment.approved)
       problems.push('approved is empty: name who approved it and why it is global');
+    else if (fragment.approved !== undefined && !APPROVER.test(fragment.approved))
+      problems.push(
+        `approved "${fragment.approved}" names no one who may approve: write 'the owner, <YYYY-MM-DD>: why it is global' or 'coordinator, <YYYY-MM-DD>: why' (an app's lead or another agent cannot approve a change apps already see)`,
+      );
     if (!fragment.body.startsWith('- ')) problems.push('the entry is a list item ("- …")');
     if (/^#/m.test(fragment.body))
       problems.push('the entry has no heading of its own (the section is a field)');
