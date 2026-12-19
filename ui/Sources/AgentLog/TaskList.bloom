@@ -16,7 +16,7 @@
 //   tasks    a column, 5 apart
 //   header   the whole width, a button: 2 above and below, the task's glyph (16, muted), 8, its title (body medium, muted, one
 //            line), the chevron (16, the tertiary text, muted under the pointer) turned half while open, 300 ms
-//   steps    2 under the header, 8 in (under the glyph's centre), each a row of the log (`AgentLogLine`): its words (body regular,
+//   steps    2 under the header, 8 in (under the glyph's centre), each a row of the log (`AgentLogRow`): its words (body regular,
 //            muted), 4 above and below, and its chips after them
 //   chip     3 after the words and 5 between chips: a 6 corner, a 1 border (the input colour, the border colour under the pointer)
 //            on the surface fill (the popover fill under the pointer), 2 above and below, 6 at the sides (4 before a glyph), its
@@ -125,7 +125,7 @@ public struct TaskList: View {
         }
       }
       if showsWorking && shown > 0 && shown < total {
-        AgentLogWorking(label: working ?? agentLogWorkingLabel())
+        AgentLogWorkingRow(label: working)
       }
     }
     .frame(width: .full)
@@ -185,7 +185,7 @@ struct TaskListSection: View {
           VStack(alignment: .leading, spacing: .none) {
             for (index, step) in entry.steps.enumerated() {
               if shown > span.head + 1 + index {
-                AgentLogLine(last: lastShown == index) {
+                AgentLogRow(last: lastShown == index) {
                   TaskListStepRow(step: step)
                 }
                 .id(index)

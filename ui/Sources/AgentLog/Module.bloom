@@ -1,1 +1,1 @@
-let module = Module()
+let module = Module(dependencies: ["AgentTurn"])

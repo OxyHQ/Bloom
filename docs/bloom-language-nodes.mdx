@@ -265,11 +265,8 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [playButton](#playbutton) | `PlayButton` |
 | [playbackProgress](#playbackprogress) | `PlaybackProgress` |
 | [agentLimitsCard](#agentlimitscard) | `AgentLimitsCard` |
-| [agentLogRow](#agentlogrow) | `AgentLogRow` |
-| [agentLogShimmerText](#agentlogshimmertext) | `AgentLogShimmerText` |
 | [agentLogToolCall](#agentlogtoolcall) | `AgentLogToolCall` |
 | [agentLogToolCalls](#agentlogtoolcalls) | `AgentLogToolCalls` |
-| [agentLogWorkingRow](#agentlogworkingrow) | `AgentLogWorkingRow` |
 | [composerLoader](#composerloader) | `ComposerLoader` |
 | [conversationSidebar](#conversationsidebar) | `ConversationSidebar` |
 | [questionnaire](#questionnaire) | `Questionnaire` |
@@ -4371,18 +4368,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `agentLogRow`
-
-- `AgentLogRow(content: Child, options: AgentLogRowOptions)`: Bloom `AgentLogRow` around `content`; `first` and `last` place it on the timeline.
-
-Takes the universal modifiers.
-
-### `agentLogShimmerText`
-
-- `AgentLogShimmerText(text: string)`
-
-Takes the universal modifiers.
-
 ### `agentLogToolCall`
 
 - `AgentLogToolCall(name: string, status: AgentLogToolCallStatus, options: AgentLogToolCallOptions = {})`: Bloom `AgentLogToolCall`: the tool's name and `running`, `done` or `error`.
@@ -4396,12 +4381,6 @@ And every universal modifier.
 ### `agentLogToolCalls`
 
 - `AgentLogToolCalls(calls: Child, options: AgentLogToolCallsOptions = {})`: Bloom `AgentLogToolCalls` of these calls (a list, keyed by `.id()`).
-
-Takes the universal modifiers.
-
-### `agentLogWorkingRow`
-
-- `AgentLogWorkingRow(label: string, options: AgentLogWorkingRowOptions = {})`
 
 Takes the universal modifiers.
 

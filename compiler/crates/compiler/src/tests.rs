@@ -2427,15 +2427,16 @@ fn media_controls_are_checked() {
 
 #[test]
 fn the_agent_families_are_checked() {
-    let imports = "import { AgentLogShimmerText, AgentLogToolCall, ComposerLoader, Questionnaire, VStack } from '@oxy.so/bloom-language';\n";
+    let imports =
+        "import { AgentLogToolCall, ComposerLoader, Questionnaire, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (c, q) => VStack(AgentLogShimmerText('a'), AgentLogToolCall('read', 'done'), ComposerLoader(c, { phase: 'streaming' }), Questionnaire(q));\n",
+        "export const x = (c, q) => VStack(AgentLogToolCall('read', 'done'), ComposerLoader(c, { phase: 'streaming' }), Questionnaire(q));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
         ("ComposerLoader(c).tint('primary')", "ComposerLoader has no modifier .tint()"),
-        ("AgentLogShimmerText('a').size('sm')", "AgentLogShimmerText has no modifier .size()"),
+        ("AgentLogToolCall('read', 'done').size('sm')", "AgentLogToolCall has no modifier .size()"),
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (c) => {chain};\n"));
