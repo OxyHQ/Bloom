@@ -49,6 +49,7 @@ import {
 import { avatarInitial, avatarTintForName } from '../display';
 import { GlyphMetaCommentprism, GlyphPerson } from '../glyphs';
 import { motion } from '../tokens.generated';
+import { specOf } from '../../../../compiler/spec/load.cjs';
 
 /** The markup of a view mounted alone, its inline sizes of the clock (a skeleton's phase) left out. */
 function drawn(build: () => unknown): string {
@@ -268,9 +269,7 @@ describe('Avatar', () => {
   });
 
   it("is the spec's default with no size (xl, 40, as on Android and iOS)", () => {
-    const spec = JSON.parse(
-      readFileSync(join(__dirname, '../../../../compiler/spec/language.json'), 'utf8'),
-    );
+    const spec = specOf();
     const rung = spec.nodes.avatar.defaults.size as string;
     expect(rung).toBe('xl');
     expect(drawn(() => Avatar('', { name: 'A' }))).toContain(

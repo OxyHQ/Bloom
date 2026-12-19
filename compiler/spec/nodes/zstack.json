@@ -1,0 +1,4 @@
+{
+  "constructors": ["ZStack"],
+  "modifiers": ["alignment", "disabled", "hoverHighlight"]
+}

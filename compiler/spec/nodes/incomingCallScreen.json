@@ -1,0 +1,6 @@
+{
+  "constructors": ["IncomingCallScreen"],
+  "modifiers": ["style", "tint", "answerStyle"],
+  "style": "callMode",
+  "tint": "color"
+}

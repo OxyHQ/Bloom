@@ -281,9 +281,9 @@ jobs:
       #   acknowledgement the audit no longer needs fails too, so the lists only shrink and an audit that
       #   returned nothing is red. `bun audit` reads bun.lock, not node_modules;
       # - every node of the spec is drawn on the web, Android and iOS (scripts/check-node-coverage.mjs): a node a
-      #   platform lacks fails unless scripts/node-coverage-allowlist.json names it with its owner, and the list only shrinks;
+      #   platform lacks fails unless scripts/node-coverage-allowlist/ names it with its owner, and the list only shrinks;
       # - every modifier of the spec is drawn on each of its nodes on the platforms it means something on
-      #   (scripts/check-modifier-coverage.mjs): here its allowlist, scripts/modifier-coverage-allowlist.json, held to the
+      #   (scripts/check-modifier-coverage.mjs): here its allowlist, scripts/modifier-coverage-allowlist/, held to the
       #   spec (its form, an owner for each entry, no pair the spec no longer has); the language job measures what is drawn
       #   and holds the allowlist to it, so a pair a platform lacks fails unless it is listed, and the list only shrinks.
       # - each compiler crate's integration tests are one binary, tests/main.rs (scripts/check-test-targets.mjs): with
@@ -407,7 +407,7 @@ jobs:
         run: bun run test
       # What each platform draws of every modifier, measured from this compiler and these runtimes (scripts/probe-modifier-coverage.mjs:
       # a call of each on each of its constructors, checked for the three platforms, its Kotlin and Swift held to the runtimes, its
-      # DOM run in jsdom) and held to scripts/modifier-coverage-allowlist.json: a pair a platform does not draw fails unless the
+      # DOM run in jsdom) and held to scripts/modifier-coverage-allowlist/: a pair a platform does not draw fails unless the
       # allowlist names it with its owner, and an entry drawn now fails too. The measure is never committed, so a change that lands
       # elsewhere never makes it stale.
       - name: Every modifier is drawn on every platform, but the allowlist's

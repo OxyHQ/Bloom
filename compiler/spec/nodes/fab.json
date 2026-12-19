@@ -1,0 +1,8 @@
+{
+  "constructors": ["FAB"],
+  "modifiers": ["style", "shape", "size", "tint", "disabled", "collapsed"],
+  "size": "controlSize",
+  "tint": "tone",
+  "style": "appearance",
+  "shape": "fabShape"
+}

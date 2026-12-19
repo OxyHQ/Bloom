@@ -1,0 +1,22 @@
+{
+  "constructors": ["ScrollArea"],
+  "modifiers": [
+    "contentMargins",
+    "contentGrows",
+    "spacing",
+    "axis",
+    "scrollbar",
+    "scrollbarSide",
+    "size",
+    "scrollDismissesKeyboard",
+    "keyboardTaps",
+    "safeAreaInset",
+    "safeAreaBar",
+    "restorationKey",
+    "focusScrollAnchor",
+    "defaultScrollAnchor",
+    "onAwayFromBottom",
+    "scrollToEnd"
+  ],
+  "size": "scrollbarSize"
+}

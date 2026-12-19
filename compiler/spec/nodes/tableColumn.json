@@ -1,0 +1,10 @@
+{
+  "constructors": ["TableColumn"],
+  "modifiers": ["width", "share", "minWidth", "hiddenBelow", "align", "sort", "prefix"],
+  "params": {
+    "width": ["tableWidth"],
+    "minWidth": ["tableWidth"],
+    "hiddenBelow": ["tableWidth"],
+    "align": ["tableAlign"]
+  }
+}

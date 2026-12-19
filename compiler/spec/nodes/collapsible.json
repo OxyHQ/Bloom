@@ -1,0 +1,4 @@
+{
+  "constructors": ["Collapsible"],
+  "modifiers": ["revealMotion", "revealsOnAppear", "keepsMounted"]
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["SuggestionList"],
+  "modifiers": ["size", "loading", "presented", "activeIndex"],
+  "size": "controlSize"
+}

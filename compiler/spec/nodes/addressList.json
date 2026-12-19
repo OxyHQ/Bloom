@@ -1,0 +1,7 @@
+{
+  "constructors": ["AddressList"],
+  "modifiers": ["size", "style", "density", "loading"],
+  "densities": ["comfortable", "compact"],
+  "size": "controlSize",
+  "style": "choiceListStyle"
+}

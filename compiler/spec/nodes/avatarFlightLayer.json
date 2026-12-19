@@ -1,0 +1,5 @@
+{
+  "constructors": ["AvatarFlightLayer"],
+  "universal": false,
+  "modifiers": ["id"]
+}

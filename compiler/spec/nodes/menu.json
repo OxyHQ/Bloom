@@ -1,0 +1,4 @@
+{
+  "constructors": ["Menu"],
+  "modifiers": ["actions", "menuStyle", "menuWidth", "presented"]
+}

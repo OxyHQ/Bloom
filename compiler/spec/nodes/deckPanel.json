@@ -1,0 +1,13 @@
+{
+  "constructors": ["DeckPanel"],
+  "signature": ["...children"],
+  "modifiers": [
+    "panelId",
+    "panelWidth",
+    "panelGrow",
+    "resizeRange",
+    "deckActive",
+    "deckAppearance",
+    "label"
+  ]
+}

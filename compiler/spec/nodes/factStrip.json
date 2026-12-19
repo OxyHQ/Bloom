@@ -1,0 +1,4 @@
+{
+  "constructors": ["FactStrip"],
+  "modifiers": ["minItemWidth", "contentInset"]
+}

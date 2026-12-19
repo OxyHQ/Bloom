@@ -12,12 +12,11 @@ import {
   tokenType,
   writePage,
 } from '../scripts/generate-modifier-signatures.mjs';
+import { modifierSignaturesOf, specOf } from '../spec/load.cjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const spec = JSON.parse(readFileSync(join(here, '..', 'spec', 'language.json'), 'utf8'));
-const names = JSON.parse(
-  readFileSync(join(here, '..', 'spec', 'modifier-signatures.json'), 'utf8'),
-);
+const spec = specOf();
+const names = modifierSignaturesOf();
 const sets = { corner: [], cornerSide: [], duration: [], length: [] };
 const mini = { objects: { frame: { keys: ['width', 'height'], tokens: 'length' } } };
 

@@ -1,0 +1,5 @@
+{
+  "constructors": ["Stack"],
+  "universal": false,
+  "modifiers": ["id"]
+}

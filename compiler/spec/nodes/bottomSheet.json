@@ -1,0 +1,33 @@
+{
+  "constructors": ["BottomSheet"],
+  "universal": false,
+  "modifiers": [
+    "glassID",
+    "glassTransition",
+    "detached",
+    "dragIndicator",
+    "presentationCornerRadius",
+    "presentationBackground",
+    "material",
+    "scrollable",
+    "sizing",
+    "bleed",
+    "keyboardAvoiding",
+    "interactiveDismissDisabled",
+    "onDismissAttempt",
+    "onDismissed",
+    "manualActivation",
+    "maxHeightRatio",
+    "presentationDetents",
+    "maxWidth",
+    "bottomToolbar",
+    "progress",
+    "label",
+    "id"
+  ],
+  "params": {
+    "material": ["sheetMaterial"],
+    "maxWidth": ["value"],
+    "keyboardAvoiding": ["value?"]
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "constructors": ["PlayButton"],
+  "modifiers": ["size", "style", "loading", "disabled"],
+  "size": "playButtonSize",
+  "style": "playButtonStyle"
+}

@@ -1,0 +1,7 @@
+{
+  "constructors": ["MediaInsetBorder"],
+  "modifiers": ["opaque", "mediaCorner"],
+  "params": {
+    "mediaCorner": ["cornerRadius"]
+  }
+}

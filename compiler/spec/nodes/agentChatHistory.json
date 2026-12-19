@@ -1,0 +1,7 @@
+{
+  "constructors": ["AgentChatHistory"],
+  "modifiers": ["surface", "query", "selection"],
+  "params": {
+    "surface": ["boolean?"]
+  }
+}

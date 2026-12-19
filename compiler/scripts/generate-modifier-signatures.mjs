@@ -7,7 +7,7 @@
  * left out (`?`), and the type of each one the spec types itself: a token set is its Bloom type (`corner` is `Corner`,
  * `duration` is `DurationToken`, as `ui::token_type_name` names it), an object its labelled fields (`.frame(width:…)`),
  * `children` the trailing builder. What the spec leaves untyped (`value`, a closure, a condition) takes its name and its
- * Bloom type from `spec/modifier-signatures.json`, one entry per modifier: `"name"` for a parameter the spec types,
+ * Bloom type from `spec/modifier-signatures/<modifier>.json`, one entry per modifier: `"name"` for a parameter the spec types,
  * `"name: Type"` for one it does not. Arguments are positional (`.corner(.xl, .trailing)`), so each is written `_ name:`;
  * one that may be left out ends `= none`.
  *
@@ -20,11 +20,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { modifierSignaturesOf, specOf } from '../spec/load.cjs';
 import { tokenSetsOf, withoutComment } from './token-sets.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SPEC = join(here, '..', 'spec', 'language.json');
-const NAMES = join(here, '..', 'spec', 'modifier-signatures.json');
 const PAGE = join(here, '..', '..', 'docs', 'bloom-language-modifiers.mdx');
 
 /** Token sets named otherwise as Bloom types (`ui::RENAMED_TOKEN_TYPES`). */
@@ -94,11 +93,11 @@ export function signatureOf(modifier, kinds, names, spec, sets) {
     return { signature: names.signature };
   }
   if (!Array.isArray(names))
-    return { problems: [`${modifier}: no entry in spec/modifier-signatures.json`] };
+    return { problems: [`${modifier}: no entry in spec/modifier-signatures/<modifier>.json`] };
   if (names.length !== kinds.length) {
     return {
       problems: [
-        `${modifier}: the spec has ${kinds.length} parameter(s) (${kinds.join(', ')}), spec/modifier-signatures.json ${names.length}`,
+        `${modifier}: the spec has ${kinds.length} parameter(s) (${kinds.join(', ')}), spec/modifier-signatures/<modifier>.json ${names.length}`,
       ],
     };
   }
@@ -153,7 +152,9 @@ export function signatures(spec, names) {
   }
   for (const modifier of Object.keys(withoutComment(names))) {
     if (!(modifier in modifiers))
-      problems.push(`${modifier}: in spec/modifier-signatures.json, not a modifier of the spec`);
+      problems.push(
+        `${modifier}: in spec/modifier-signatures/<modifier>.json, not a modifier of the spec`,
+      );
   }
   return { out, problems };
 }
@@ -201,13 +202,13 @@ export function writePage(page, sigs) {
 
 function main(argv) {
   const check = argv.includes('--check');
-  const spec = JSON.parse(readFileSync(SPEC, 'utf8'));
-  const names = JSON.parse(readFileSync(NAMES, 'utf8'));
+  const spec = specOf();
+  const names = modifierSignaturesOf();
   const { out, problems } = signatures(spec, names);
   if (problems.length) {
     for (const p of problems) console.error(`  FAIL ${p}`);
     console.error(
-      "spec/modifier-signatures.json does not match the spec: give each modifier its parameters' names, in order.",
+      "spec/modifier-signatures/<modifier>.json does not match the spec: give each modifier its parameters' names, in order.",
     );
     return 1;
   }

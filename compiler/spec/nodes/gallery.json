@@ -1,0 +1,19 @@
+{
+  "constructors": ["Gallery"],
+  "universal": false,
+  "modifiers": [
+    "page",
+    "style",
+    "pageIndicator",
+    "mediaCorner",
+    "nativeControls",
+    "videoOverlay",
+    "sourceAnchors",
+    "labels",
+    "id"
+  ],
+  "style": "galleryStyle",
+  "params": {
+    "mediaCorner": ["cornerRadius"]
+  }
+}

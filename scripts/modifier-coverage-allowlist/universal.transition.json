@@ -1,0 +1,4 @@
+{
+  "missing": ["android", "ios"],
+  "owner": "list items (Gemies' storage table): Android draws it on a ForEach item with an .id (BloomItems), not on a view alone; iOS not yet"
+}

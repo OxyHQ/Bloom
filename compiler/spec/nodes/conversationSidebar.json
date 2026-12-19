@@ -1,0 +1,23 @@
+{
+  "constructors": ["ConversationSidebar"],
+  "modifiers": [
+    "style",
+    "size",
+    "sidebarSurface",
+    "contentAlignment",
+    "primaryActionPlacement",
+    "railLabels",
+    "railSelection",
+    "modesPresentation",
+    "scrollbarSide",
+    "teamPlacement",
+    "query",
+    "mode",
+    "collapsed",
+    "searchQuery",
+    "searchOpen",
+    "destination"
+  ],
+  "size": "sidebarSize",
+  "style": "sidebarVariant"
+}

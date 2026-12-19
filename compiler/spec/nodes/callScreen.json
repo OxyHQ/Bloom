@@ -1,0 +1,16 @@
+{
+  "constructors": ["CallScreen"],
+  "modifiers": [
+    "style",
+    "tint",
+    "size",
+    "muted",
+    "speaker",
+    "videoOn",
+    "screenSharing",
+    "localVideoCorner"
+  ],
+  "style": "callMode",
+  "tint": "color",
+  "size": "callControlSize"
+}

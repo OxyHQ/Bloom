@@ -1,0 +1,6 @@
+{
+  "constructors": ["CarouselDots"],
+  "modifiers": ["shape", "style", "max", "labels"],
+  "shape": "dotsShape",
+  "style": "dotsStyle"
+}

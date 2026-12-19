@@ -1,0 +1,5 @@
+{
+  "constructors": ["GroupedSectionCollapse"],
+  "universal": false,
+  "modifiers": ["testID", "id"]
+}

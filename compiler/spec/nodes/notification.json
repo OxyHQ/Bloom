@@ -1,0 +1,17 @@
+{
+  "constructors": ["Notification"],
+  "modifiers": [
+    "description",
+    "timestamp",
+    "status",
+    "icon",
+    "avatar",
+    "buttons",
+    "dismissible",
+    "onDismiss",
+    "autoDismiss",
+    "introDelay",
+    "liveRole",
+    "labels"
+  ]
+}

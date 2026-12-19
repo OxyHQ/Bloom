@@ -1,0 +1,7 @@
+{
+  "constructors": ["MediaSurface"],
+  "modifiers": ["contentFit", "nativeControls", "surfaceType", "flightId", "videoSlot"],
+  "params": {
+    "contentFit": ["mediaContentFit"]
+  }
+}

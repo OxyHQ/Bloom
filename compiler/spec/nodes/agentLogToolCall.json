@@ -1,0 +1,4 @@
+{
+  "constructors": ["AgentLogToolCall"],
+  "modifiers": ["expanded"]
+}

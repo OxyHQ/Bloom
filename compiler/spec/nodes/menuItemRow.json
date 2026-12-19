@@ -1,0 +1,5 @@
+{
+  "constructors": ["MenuItemRow"],
+  "modifiers": ["density", "quantity"],
+  "densities": ["comfortable", "compact"]
+}

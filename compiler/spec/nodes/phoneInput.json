@@ -1,0 +1,17 @@
+{
+  "constructors": ["PhoneInput"],
+  "modifiers": [
+    "country",
+    "countries",
+    "placeholder",
+    "description",
+    "required",
+    "showsInfo",
+    "size",
+    "invalid",
+    "disabled",
+    "trailingIcon",
+    "labels"
+  ],
+  "size": "controlSize"
+}

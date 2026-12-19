@@ -1,0 +1,4 @@
+{
+  "missing": ["ios", "web"],
+  "owner": "Inbox's lead (a9cc82a99b3f3b209): the web puts every scroller of a screen back by its history entry; keeping a place under the key itself needs scroll-restoration.ts to store places by key, and iOS 17's ScrollView gives no offset to restore (reported, inbox-modifiers)"
+}

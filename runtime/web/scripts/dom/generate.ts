@@ -36,12 +36,13 @@ import { join } from 'node:path';
 import { minify, ruleLines } from './minify';
 import { VARIANT_PROPERTIES } from '../../src/variant-properties';
 import { PREPAINT_VARS } from '../../src/theme-prepaint';
+import { specOf } from '../../../../compiler/spec/load.cjs';
 
 const here = import.meta.dir;
 const bloom = join(here, '../../../..');
 // The runtime's own files, published at `@oxy.so/bloom-language/dom`.
 const out = join(here, '../../src');
-const spec = JSON.parse(readFileSync(join(bloom, 'compiler/spec/language.json'), 'utf8'));
+const spec = specOf();
 // The colour and paint engine: the runtime's own (`theme.ts` solves a preset or a seed with it where the page runs).
 const engine = {
   ...(await import('../../src/paint-engine')),

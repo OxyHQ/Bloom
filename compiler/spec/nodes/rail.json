@@ -1,0 +1,8 @@
+{
+  "constructors": ["Rail"],
+  "universal": false,
+  "modifiers": ["selection", "topToolbar", "bottomToolbar", "width", "testID", "id"],
+  "params": {
+    "width": ["space"]
+  }
+}

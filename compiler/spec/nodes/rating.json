@@ -1,0 +1,20 @@
+{
+  "constructors": ["Rating"],
+  "modifiers": [
+    "count",
+    "countStyle",
+    "size",
+    "style",
+    "showsValue",
+    "starSize",
+    "tint",
+    "starTint",
+    "countTint",
+    "emptyTint",
+    "fillValue",
+    "labels"
+  ],
+  "size": "ratingSize",
+  "style": "ratingStyle",
+  "tint": "color"
+}

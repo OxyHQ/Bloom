@@ -1,0 +1,5 @@
+{
+  "constructors": ["DeckPart"],
+  "signature": ["...children"],
+  "modifiers": ["panelId", "partWeight", "partTransient"]
+}

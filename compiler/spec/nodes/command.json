@@ -1,0 +1,5 @@
+{
+  "constructors": ["Command"],
+  "universal": false,
+  "modifiers": ["presented", "placeholder", "emptyLabel", "query", "filter", "testID", "id"]
+}

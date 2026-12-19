@@ -1,0 +1,6 @@
+{
+  "constructors": ["OfferingBadge"],
+  "modifiers": ["size", "style"],
+  "size": "offeringBadgeSize",
+  "style": "offeringBadgeStyle"
+}

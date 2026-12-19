@@ -1,0 +1,18 @@
+{
+  "constructors": ["BottomBar"],
+  "universal": false,
+  "modifiers": [
+    "selection",
+    "style",
+    "action",
+    "onSearch",
+    "accessory",
+    "minimize",
+    "inPanel",
+    "progress",
+    "hide",
+    "testID",
+    "id"
+  ],
+  "style": "bottomBarStyle"
+}

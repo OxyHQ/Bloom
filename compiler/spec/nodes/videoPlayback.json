@@ -1,0 +1,5 @@
+{
+  "constructors": ["VideoPlayback"],
+  "universal": false,
+  "modifiers": ["autoplay", "id"]
+}

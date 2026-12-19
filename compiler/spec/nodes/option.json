@@ -1,0 +1,18 @@
+{
+  "constructors": ["Option"],
+  "universal": false,
+  "modifiers": [
+    "description",
+    "disabled",
+    "testID",
+    "leadingView",
+    "iconOnly",
+    "tint",
+    "foreground",
+    "id"
+  ],
+  "tint": "colorRole",
+  "params": {
+    "foreground": ["colorRole"]
+  }
+}

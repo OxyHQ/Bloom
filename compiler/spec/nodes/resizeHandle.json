@@ -1,0 +1,17 @@
+{
+  "constructors": ["ResizeHandle"],
+  "universal": false,
+  "modifiers": [
+    "axis",
+    "style",
+    "thickness",
+    "onResizeStart",
+    "onResizeEnd",
+    "onNudge",
+    "label",
+    "frame",
+    "testID",
+    "id"
+  ],
+  "style": "resizeHandleStyle"
+}

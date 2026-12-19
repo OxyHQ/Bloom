@@ -1,0 +1,19 @@
+{
+  "constructors": ["Card"],
+  "modifiers": [
+    "style",
+    "tint",
+    "radius",
+    "elevation",
+    "outline",
+    "clipped",
+    "pinned",
+    "disabled",
+    "axis",
+    "spacing",
+    "align",
+    "justify"
+  ],
+  "style": "appearance",
+  "tint": "tone"
+}

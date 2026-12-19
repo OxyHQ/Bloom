@@ -1,0 +1,4 @@
+{
+  "constructors": ["SettingsSection"],
+  "modifiers": ["description", "trailing", "inset"]
+}

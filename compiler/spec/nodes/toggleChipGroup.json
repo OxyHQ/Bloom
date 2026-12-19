@@ -1,0 +1,4 @@
+{
+  "constructors": ["ToggleChipGroup"],
+  "modifiers": ["disabled"]
+}

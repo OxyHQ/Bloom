@@ -1,0 +1,8 @@
+{
+  "constructors": ["Divider"],
+  "modifiers": ["lineStyle", "align", "spacing", "tint", "axis"],
+  "tint": "colorRole",
+  "params": {
+    "align": ["dividerAlign"]
+  }
+}

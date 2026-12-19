@@ -1,0 +1,4 @@
+{
+  "signature": ".drag(_ axis: Axis? = none, _ action: ((x: Double, y: Double, velocityX: Double, velocityY: Double, startX: Double, startY: Double)) -> Void)",
+  "why": "Its spec entry is the TypeScript form (a MotionValue); the checker reads Bloom's gesture: an optional axis and a closure."
+}

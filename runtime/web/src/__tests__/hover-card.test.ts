@@ -28,6 +28,7 @@ import type { Child } from '../core';
 import { DURATIONS, openHoverCards } from '../hover-card';
 import { placeCard } from '../floating';
 import { root } from '../reactive';
+import { specOf } from '../../../../compiler/spec/load.cjs';
 
 const pointer = (type: string, pointerType = 'mouse') => {
   const event = new Event(type, { bubbles: false });
@@ -195,9 +196,7 @@ describe('intent', () => {
   });
 
   test('the duration tokens are the spec scale', () => {
-    const spec = JSON.parse(
-      readFileSync(join(__dirname, '../../../../compiler/spec/language.json'), 'utf8'),
-    );
+    const spec = specOf();
     for (const [name, ms] of Object.entries(DURATIONS)) expect(spec.scales.duration[name]).toBe(ms);
   });
 

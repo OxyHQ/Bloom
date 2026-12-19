@@ -1,0 +1,6 @@
+{
+  "constructors": ["Checkbox"],
+  "modifiers": ["description", "size", "tint", "disabled", "readOnly", "indeterminate"],
+  "size": "controlSize",
+  "tint": "tone"
+}

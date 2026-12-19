@@ -1,0 +1,8 @@
+{
+  "constructors": ["SettingsModal"],
+  "universal": false,
+  "modifiers": ["presented", "selection", "initialView", "presentation", "testID", "id"],
+  "params": {
+    "presentation": ["settingsPresentation"]
+  }
+}

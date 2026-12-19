@@ -7,7 +7,9 @@
 fn generate_tables(script: &str) {
     // Relative to the crate, never this checkout's absolute path (see crates/native/build.rs: a target directory shared
     // between worktrees would have one worktree's build check another's files).
-    for input in ["../../spec/language.json", "../../scripts/token-sets.mjs", "../../scripts/out-dir.mjs"] {
+    // The spec is language.json and one file per entry (compiler/spec/load.cjs): the directory, so an entry added or removed
+    // counts too.
+    for input in ["../../spec", "../../scripts/token-sets.mjs", "../../scripts/out-dir.mjs"] {
         println!("cargo:rerun-if-changed={input}");
     }
     println!("cargo:rerun-if-changed=../../scripts/{script}");

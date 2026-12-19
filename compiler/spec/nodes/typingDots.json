@@ -1,0 +1,5 @@
+{
+  "constructors": ["TypingDots"],
+  "modifiers": ["tint"],
+  "tint": "color"
+}

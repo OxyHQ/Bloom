@@ -1,0 +1,4 @@
+{
+  "constructors": ["ChatFolderTabs"],
+  "modifiers": ["spacing", "dividers", "value"]
+}

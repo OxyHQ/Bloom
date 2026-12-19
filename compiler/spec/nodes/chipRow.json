@@ -1,0 +1,4 @@
+{
+  "constructors": ["ChipRow"],
+  "modifiers": ["spacing", "contentInset", "disabled", "ringInset", "keyboardTaps"]
+}

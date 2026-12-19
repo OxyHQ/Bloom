@@ -1,0 +1,14 @@
+{
+  "constructors": ["DateRangePicker"],
+  "modifiers": [
+    "bounds",
+    "unavailable",
+    "weekStart",
+    "locale",
+    "placeholder",
+    "disabled",
+    "presented",
+    "labels",
+    "quickSelect"
+  ]
+}

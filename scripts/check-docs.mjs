@@ -44,7 +44,9 @@ export const OPT_OUT_LABEL = 'no-docs-needed';
 const API_SOURCES = /^(stdlib\/|ui\/Sources\/|ui\/social\/Sources\/).*\.bloom$/;
 const TESTS = /(^|\/)Tests\/|\.test\.bloom$|(^|\/)\.bloom\//;
 /** The language's spec: every node, modifier and token set an app writes. */
-const SPEC = 'compiler/spec/language.json';
+/** The language's spec: language.json and its entries, one file each (compiler/spec/load.cjs). */
+const isSpecFile = (file) =>
+  /^compiler\/spec\/(language\.json|(nodes|modifiers|enums|signatures)\/[^/]+\.json)$/.test(file);
 /** Where `bloom.json`'s keys and `App(…)`'s labels are listed. */
 const KEY_LISTS = ['compiler/crates/lang/src/layout.rs', 'compiler/crates/lang/src/package.rs'];
 /** A line that declares something public (attributes before it allowed: `@Observable public final class`). */
@@ -125,7 +127,8 @@ export function optedOut(text) {
  */
 export function apiChanges(files, { diffOf, before, after }) {
   const reasons = [];
-  if (files.includes(SPEC)) reasons.push(`${SPEC}: the language's nodes, modifiers or tokens`);
+  const spec = files.filter(isSpecFile);
+  if (spec.length) reasons.push(`${spec.join(', ')}: the language's nodes, modifiers or tokens`);
   const sources = files.filter(isApiSource);
   reasons.push(
     ...publicLineChanges(Object.fromEntries(sources.map((file) => [file, diffOf(file)]))),

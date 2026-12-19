@@ -1,0 +1,7 @@
+{
+  "constructors": ["Chip"],
+  "modifiers": ["style", "tint", "size", "hue", "toggle", "selected", "onClose", "disabled"],
+  "style": "chipStyle",
+  "tint": "tone",
+  "size": "chipSize"
+}

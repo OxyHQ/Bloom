@@ -1,0 +1,5 @@
+{
+  "constructors": ["PlaceListCard"],
+  "modifiers": ["tint"],
+  "tint": "color"
+}

@@ -1,0 +1,8 @@
+{
+  "constructors": ["SettingsSelect"],
+  "modifiers": ["compact", "size", "disabled", "width", "menuStyle"],
+  "size": "controlSize",
+  "params": {
+    "width": ["space"]
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["SwipeRow"],
+  "modifiers": ["tint"],
+  "tint": "color"
+}

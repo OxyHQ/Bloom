@@ -1,0 +1,9 @@
+{
+  "constructors": ["TableCell"],
+  "modifiers": ["width", "share", "minWidth", "align"],
+  "params": {
+    "width": ["tableWidth"],
+    "minWidth": ["tableWidth"],
+    "align": ["tableAlign"]
+  }
+}

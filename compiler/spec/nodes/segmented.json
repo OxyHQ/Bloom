@@ -1,0 +1,6 @@
+{
+  "constructors": ["Segmented"],
+  "modifiers": ["style", "size", "disabled", "tabs"],
+  "style": "segmentedStyle",
+  "size": "controlSize"
+}

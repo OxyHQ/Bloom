@@ -1,0 +1,16 @@
+{
+  "constructors": ["MeetingScheduler"],
+  "modifiers": [
+    "bounds",
+    "unavailable",
+    "weekStart",
+    "locale",
+    "labels",
+    "timeSlots",
+    "hourFormat",
+    "onTimezonePress",
+    "triggerTitle",
+    "disabled",
+    "presented"
+  ]
+}

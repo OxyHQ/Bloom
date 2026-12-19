@@ -1,0 +1,4 @@
+{
+  "constructors": ["MenuItemOptions"],
+  "modifiers": ["disabled", "value", "quantity"]
+}

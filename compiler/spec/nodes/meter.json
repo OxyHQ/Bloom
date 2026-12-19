@@ -1,0 +1,24 @@
+{
+  "constructors": ["Meter", "ProgressBar"],
+  "modifiers": [
+    "valueText",
+    "indeterminate",
+    "decorative",
+    "tint",
+    "trackTint",
+    "thickness",
+    "fillDuration",
+    "barCorner",
+    "reveal",
+    "revealMotion",
+    "timer",
+    "paused",
+    "onComplete",
+    "onScrub",
+    "segments"
+  ],
+  "tint": "color",
+  "params": {
+    "barCorner": ["cornerRadius"]
+  }
+}

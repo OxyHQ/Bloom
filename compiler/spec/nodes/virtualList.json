@@ -1,0 +1,40 @@
+{
+  "constructors": ["VirtualList"],
+  "modifiers": [
+    "contentMargins",
+    "contentMaxWidth",
+    "contentGrows",
+    "spacing",
+    "itemKey",
+    "itemType",
+    "estimatedItemSize",
+    "columns",
+    "itemLayout",
+    "onEndReached",
+    "onAwayFromTop",
+    "onAwayFromBottom",
+    "defaultScrollAnchor",
+    "refreshable",
+    "stickyIndices",
+    "restorationKey",
+    "headerContent",
+    "headerFitsContent",
+    "footerContent",
+    "emptyState",
+    "floatingContent",
+    "tuning",
+    "screen",
+    "scrollbar",
+    "scrollTargetBehavior",
+    "scrollPosition",
+    "scrollDismissesKeyboard",
+    "keyboardTaps",
+    "keyboardNavigation",
+    "safeAreaInset",
+    "safeAreaBar"
+  ],
+  "params": {
+    "refreshable": ["value"],
+    "contentMaxWidth": ["value"]
+  }
+}

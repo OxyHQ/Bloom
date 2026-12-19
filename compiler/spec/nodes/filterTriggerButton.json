@@ -1,0 +1,5 @@
+{
+  "constructors": ["FilterTriggerButton"],
+  "modifiers": ["size", "disabled"],
+  "size": "filterTriggerSize"
+}

@@ -31,9 +31,10 @@ fn a_tint_that_may_invert_is_a_button_tint_in_every_form() {
 
 #[test]
 fn the_runtimes_button_tint_has_the_specs_cases() {
-    let spec = read("../../spec/language.json");
+    // The spec's token set, one file of its own (compiler/spec/enums).
+    let spec = read("../../spec/enums/buttonTint.json");
     let list = spec
-        .split_once("\"buttonTint\": [")
+        .split_once('[')
         .and_then(|(_, rest)| rest.split_once(']'))
         .map(|(list, _)| list)
         .expect("the spec's buttonTint");

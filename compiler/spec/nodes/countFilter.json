@@ -1,0 +1,4 @@
+{
+  "constructors": ["CountFilter"],
+  "modifiers": ["disabled"]
+}

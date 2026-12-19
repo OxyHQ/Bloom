@@ -1,0 +1,9 @@
+{
+  "constructors": ["Table"],
+  "modifiers": ["size", "minWidth", "style"],
+  "size": "tableSize",
+  "style": "tableStyle",
+  "params": {
+    "minWidth": ["tableWidth"]
+  }
+}

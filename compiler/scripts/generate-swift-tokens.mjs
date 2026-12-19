@@ -12,10 +12,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { specOf } from '../spec/load.cjs';
 import { tokenSetsOf } from './token-sets.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const specPath = join(root, './spec/language.json');
 const swiftTokensPath = join(
   root,
   '../runtime/ios/Sources/BloomUI/Generated/Tokens.generated.swift',
@@ -53,7 +53,7 @@ const ALIASES = {
   },
 };
 
-const spec = JSON.parse(readFileSync(specPath, 'utf8'));
+const spec = specOf();
 const sets = tokenSetsOf(spec);
 // The sets drawn as an enum of \`Tokens\` (a token with a Swift name at least), by the enum's name.
 const tokenTypes = Object.entries(sets)

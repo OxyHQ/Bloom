@@ -1,0 +1,17 @@
+{
+  "constructors": ["StepperRow"],
+  "modifiers": [
+    "bounds",
+    "step",
+    "disabled",
+    "size",
+    "style",
+    "valueFormat",
+    "onRemove",
+    "labels",
+    "supporting",
+    "dividers"
+  ],
+  "size": "stepperSize",
+  "style": "stepperStyle"
+}

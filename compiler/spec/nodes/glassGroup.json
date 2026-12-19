@@ -1,0 +1,5 @@
+{
+  "constructors": ["GlassGroup"],
+  "modifiers": ["blend"],
+  "blend": "space"
+}

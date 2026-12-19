@@ -1,0 +1,5 @@
+{
+  "constructors": ["DirectionsSteps"],
+  "modifiers": ["size"],
+  "size": "directionsDensity"
+}

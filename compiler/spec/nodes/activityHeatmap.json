@@ -1,0 +1,15 @@
+{
+  "constructors": ["ActivityHeatmap"],
+  "modifiers": [
+    "days",
+    "endDate",
+    "levels",
+    "emptyTint",
+    "cellSize",
+    "spacing",
+    "weekStart",
+    "labels",
+    "onPressDay",
+    "colorScale"
+  ]
+}

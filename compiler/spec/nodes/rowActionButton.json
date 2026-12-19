@@ -1,0 +1,5 @@
+{
+  "constructors": ["RowActionButton"],
+  "modifiers": ["style", "active", "disabled", "pressed"],
+  "style": "rowActionStyle"
+}

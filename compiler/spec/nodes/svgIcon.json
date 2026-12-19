@@ -1,0 +1,5 @@
+{
+  "constructors": ["SVGIcon"],
+  "signature": ["string", "string?"],
+  "modifiers": ["trace", "traceLoop", "traceStroke", "traceAccent"]
+}

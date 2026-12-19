@@ -96,6 +96,12 @@ test("the spec and bloom.json's keys are API; an edit inside a key list's code i
     `${layout}: WEB_KEYS +security`,
   ]);
   assert.equal(apiChanges(['compiler/spec/language.json'], reader()).length, 1);
+  assert.equal(
+    apiChanges(['compiler/spec/nodes/stack.json'], reader()).length,
+    1,
+    'a node of the spec is its file',
+  );
+  assert.equal(apiChanges(['compiler/spec/load.cjs'], reader()).length, 0);
 });
 
 test('a change to code that is not API is none', () => {

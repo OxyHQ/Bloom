@@ -1,0 +1,17 @@
+{
+  "constructors": ["BottomToolbar"],
+  "universal": false,
+  "modifiers": [
+    "presentation",
+    "toolbar",
+    "pinning",
+    "scrollEdge",
+    "ignoresSafeArea",
+    "contentMargins",
+    "testID",
+    "id"
+  ],
+  "params": {
+    "presentation": ["settingsPresentation"]
+  }
+}

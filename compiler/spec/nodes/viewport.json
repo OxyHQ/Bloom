@@ -1,0 +1,5 @@
+{
+  "constructors": ["Viewport"],
+  "universal": false,
+  "modifiers": ["root", "id"]
+}

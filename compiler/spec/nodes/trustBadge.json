@@ -1,0 +1,5 @@
+{
+  "constructors": ["TrustBadge"],
+  "modifiers": ["size"],
+  "size": "controlSize"
+}

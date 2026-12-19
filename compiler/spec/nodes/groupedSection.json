@@ -1,0 +1,9 @@
+{
+  "constructors": ["GroupedSection"],
+  "modifiers": ["title", "caption", "footerAction", "style", "separator", "radius", "density"],
+  "densities": ["comfortable", "compact"],
+  "style": "groupedSectionStyle",
+  "params": {
+    "separator": ["groupedSeparator"]
+  }
+}

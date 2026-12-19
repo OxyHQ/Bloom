@@ -1,0 +1,5 @@
+{
+  "constructors": ["ExpandableText"],
+  "modifiers": ["lines", "style", "labels"],
+  "style": "expandableTextStyle"
+}

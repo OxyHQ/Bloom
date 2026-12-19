@@ -1,0 +1,5 @@
+{
+  "constructors": ["DeckSeparator"],
+  "signature": [],
+  "modifiers": ["resizeRange", "onResize", "label"]
+}

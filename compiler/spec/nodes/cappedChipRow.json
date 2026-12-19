@@ -1,0 +1,4 @@
+{
+  "constructors": ["CappedChipRow"],
+  "modifiers": ["spacing", "lines"]
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["CartPanel"],
+  "modifiers": ["density", "tip", "promo"],
+  "densities": ["comfortable", "compact"]
+}

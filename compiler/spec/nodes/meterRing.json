@@ -1,0 +1,20 @@
+{
+  "constructors": ["MeterRing", "ProgressRing"],
+  "modifiers": [
+    "valueText",
+    "indeterminate",
+    "decorative",
+    "tint",
+    "trackTint",
+    "thickness",
+    "fillDuration",
+    "size",
+    "backdrop",
+    "cap",
+    "content",
+    "onStop",
+    "progress"
+  ],
+  "tint": "color",
+  "size": "space"
+}

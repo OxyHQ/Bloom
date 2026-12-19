@@ -1,0 +1,6 @@
+{
+  "constructors": ["VideoMessage"],
+  "modifiers": ["style", "tint", "bubbleTint", "contentTint", "placeholderTint"],
+  "style": "videoMessageStyle",
+  "tint": "messageTone"
+}

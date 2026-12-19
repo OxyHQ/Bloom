@@ -1,0 +1,5 @@
+{
+  "constructors": ["SelectedChipsRow"],
+  "modifiers": ["style"],
+  "style": "selectedChipsLayout"
+}

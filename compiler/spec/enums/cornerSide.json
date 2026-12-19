@@ -1,0 +1,17 @@
+[
+  "all",
+  "top",
+  "bottom",
+  "leading",
+  "trailing",
+  "top-leading",
+  "top-trailing",
+  "bottom-leading",
+  "bottom-trailing",
+  "left",
+  "right",
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right"
+]

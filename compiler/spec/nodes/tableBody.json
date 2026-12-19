@@ -1,0 +1,4 @@
+{
+  "constructors": ["TableBody"],
+  "modifiers": ["emptyState"]
+}

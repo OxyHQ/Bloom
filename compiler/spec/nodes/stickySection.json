@@ -1,0 +1,5 @@
+{
+  "constructors": ["StickySection"],
+  "universal": false,
+  "modifiers": ["testID", "id"]
+}

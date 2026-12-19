@@ -1,0 +1,5 @@
+{
+  "constructors": ["Section"],
+  "universal": false,
+  "modifiers": ["title", "selection", "id"]
+}

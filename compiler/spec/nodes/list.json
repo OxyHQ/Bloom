@@ -1,0 +1,20 @@
+{
+  "constructors": ["List", "SectionedList"],
+  "modifiers": [
+    "separator",
+    "scrollable",
+    "scrollHeight",
+    "stickyHeaders",
+    "sectionIndex",
+    "headerContent",
+    "footerContent",
+    "emptyState",
+    "loading",
+    "loadingRows",
+    "safeAreaInset",
+    "safeAreaBar"
+  ],
+  "params": {
+    "separator": ["listSeparator"]
+  }
+}

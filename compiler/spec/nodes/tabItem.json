@@ -1,0 +1,24 @@
+{
+  "constructors": ["TabItem"],
+  "universal": false,
+  "modifiers": [
+    "icon",
+    "count",
+    "disabled",
+    "testID",
+    "iconOnly",
+    "reorderable",
+    "trailing",
+    "onLongPress",
+    "frame",
+    "padding",
+    "font",
+    "leading",
+    "weight",
+    "id"
+  ],
+  "params": {
+    "font": ["labelFont"],
+    "onLongPress": ["value"]
+  }
+}

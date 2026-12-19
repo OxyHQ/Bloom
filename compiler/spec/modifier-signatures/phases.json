@@ -1,0 +1,1 @@
+["phases: [P]", "trigger: Any", "build: (Self, P) -> Self", "motion: (P) -> Motion"]

@@ -1,0 +1,17 @@
+{
+  "constructors": ["NavItem"],
+  "universal": false,
+  "modifiers": [
+    "id",
+    "activeIcon",
+    "badge",
+    "link",
+    "shortcut",
+    "secondary",
+    "onPress",
+    "onLongPress"
+  ],
+  "params": {
+    "onLongPress": ["value"]
+  }
+}

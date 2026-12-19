@@ -1,0 +1,17 @@
+{
+  "constructors": ["SelectionCard"],
+  "modifiers": [
+    "toggle",
+    "selected",
+    "description",
+    "icon",
+    "indicator",
+    "illustration",
+    "density",
+    "disabled",
+    "invalid",
+    "nativeID",
+    "describedBy"
+  ],
+  "densities": ["comfortable", "compact"]
+}

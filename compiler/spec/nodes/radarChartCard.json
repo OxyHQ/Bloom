@@ -1,0 +1,5 @@
+{
+  "constructors": ["RadarChartCard"],
+  "modifiers": ["style", "legend", "activeIndex", "range"],
+  "style": "radarVariant"
+}

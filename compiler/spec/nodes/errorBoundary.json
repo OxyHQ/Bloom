@@ -1,0 +1,23 @@
+{
+  "constructors": ["ErrorBoundary"],
+  "universal": false,
+  "modifiers": [
+    "title",
+    "message",
+    "retryLabel",
+    "resetKey",
+    "onError",
+    "fallback",
+    "testID",
+    "padding",
+    "frame",
+    "grow",
+    "shrink",
+    "alignSelf",
+    "background",
+    "border",
+    "corner",
+    "opacity",
+    "id"
+  ]
+}

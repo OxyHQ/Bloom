@@ -1,0 +1,4 @@
+{
+  "missing": ["web", "android", "ios"],
+  "owner": "Gemies' lead and Homiio's lead: the app ports it, or it leaves the spec"
+}

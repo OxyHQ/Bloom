@@ -1,0 +1,32 @@
+{
+  "constructors": ["Dialog"],
+  "universal": false,
+  "modifiers": [
+    "title",
+    "message",
+    "illustration",
+    "label",
+    "buttons",
+    "presentAt",
+    "dismissOnBackdrop",
+    "scrollable",
+    "testID",
+    "topToolbar",
+    "bottomToolbar",
+    "page",
+    "frame",
+    "padding",
+    "sideGutter",
+    "maxHeightRatio",
+    "onDismissed",
+    "presented",
+    "control",
+    "detached",
+    "panelFrame",
+    "id"
+  ],
+  "params": {
+    "padding": ["space"],
+    "buttons": ["[dialogButton]"]
+  }
+}

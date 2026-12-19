@@ -1,0 +1,6 @@
+{
+  "constructors": ["OrderStatusBar"],
+  "modifiers": ["style", "tint"],
+  "style": "orderStatusBarStyle",
+  "tint": "accentTone"
+}

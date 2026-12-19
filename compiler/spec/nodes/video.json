@@ -1,0 +1,41 @@
+{
+  "constructors": ["Video"],
+  "modifiers": [
+    "contentFit",
+    "nativeControls",
+    "allowsPictureInPicture",
+    "startsPictureInPictureAutomatically",
+    "onPreviousVideo",
+    "onNextVideo",
+    "poster",
+    "videoGravity",
+    "controls",
+    "muted",
+    "loops",
+    "autoplay",
+    "labels",
+    "onTimeUpdate",
+    "onEnded",
+    "chapters",
+    "autoplayNext",
+    "upNext",
+    "onAutoplayNext",
+    "fallback",
+    "captions",
+    "startAt",
+    "audioLanguage",
+    "nowPlaying",
+    "onCaption",
+    "endScreen",
+    "onEndScreen",
+    "playerActions",
+    "onPlayerAction",
+    "playerShelf",
+    "skipRanges",
+    "playerAuthorCard",
+    "hoverPreview"
+  ],
+  "params": {
+    "autoplay": ["value?"]
+  }
+}

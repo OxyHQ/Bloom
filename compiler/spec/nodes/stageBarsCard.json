@@ -1,0 +1,4 @@
+{
+  "constructors": ["StageBarsCard"],
+  "modifiers": ["mono", "activeIndex", "range"]
+}

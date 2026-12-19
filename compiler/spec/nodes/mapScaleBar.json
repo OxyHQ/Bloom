@@ -1,0 +1,5 @@
+{
+  "constructors": ["MapScaleBar"],
+  "modifiers": ["style"],
+  "style": "mapAttributionStyle"
+}

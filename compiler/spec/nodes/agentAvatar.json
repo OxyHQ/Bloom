@@ -1,0 +1,5 @@
+{
+  "constructors": ["AgentAvatar"],
+  "modifiers": ["size", "mood", "paused", "interactive", "portrait"],
+  "size": "avatarSize"
+}

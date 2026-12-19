@@ -1,0 +1,4 @@
+{
+  "constructors": ["Menubar"],
+  "modifiers": ["openMenu", "actions"]
+}

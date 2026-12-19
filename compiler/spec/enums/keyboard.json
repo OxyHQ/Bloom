@@ -1,0 +1,10 @@
+[
+  "default",
+  "email-address",
+  "numeric",
+  "number-pad",
+  "decimal-pad",
+  "phone-pad",
+  "url",
+  "web-search"
+]

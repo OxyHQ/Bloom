@@ -1,0 +1,6 @@
+{
+  "constructors": ["ActionBar"],
+  "modifiers": ["trailing", "countFormat", "size", "axis", "tint", "showZeroCounts"],
+  "size": "controlSize",
+  "tint": "engagementBarTone"
+}

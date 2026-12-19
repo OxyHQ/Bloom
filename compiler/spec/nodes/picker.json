@@ -1,0 +1,5 @@
+{
+  "constructors": ["Picker"],
+  "modifiers": ["placeholder", "size", "disabled", "presented"],
+  "size": "controlSize"
+}

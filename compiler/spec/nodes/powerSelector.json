@@ -1,0 +1,5 @@
+{
+  "constructors": ["PowerSelector"],
+  "signature": ["binding", "value", "string", "action"],
+  "modifiers": []
+}

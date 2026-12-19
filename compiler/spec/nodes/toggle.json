@@ -1,0 +1,6 @@
+{
+  "constructors": ["Toggle"],
+  "modifiers": ["size", "tint", "disabled"],
+  "size": "controlSize",
+  "tint": "tone"
+}

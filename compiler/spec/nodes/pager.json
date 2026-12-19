@@ -1,0 +1,4 @@
+{
+  "constructors": ["Pager"],
+  "modifiers": ["pageTransition"]
+}

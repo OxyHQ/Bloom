@@ -1,0 +1,36 @@
+{
+  "constructors": ["Sidebar"],
+  "universal": false,
+  "modifiers": [
+    "selection",
+    "topToolbar",
+    "toolbar",
+    "bottomToolbar",
+    "variant",
+    "surface",
+    "size",
+    "collapsed",
+    "searchable",
+    "themeToggle",
+    "logo",
+    "primaryAction",
+    "account",
+    "label",
+    "testID",
+    "mode",
+    "modePresentation",
+    "modesLabel",
+    "team",
+    "teamPlacement",
+    "plan",
+    "onboarding",
+    "query",
+    "onDrop",
+    "contentAlignment",
+    "id"
+  ],
+  "size": "sidebarSize",
+  "params": {
+    "bottomToolbar": ["view"]
+  }
+}

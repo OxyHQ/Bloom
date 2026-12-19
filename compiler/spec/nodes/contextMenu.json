@@ -1,0 +1,4 @@
+{
+  "constructors": ["ContextMenu"],
+  "modifiers": ["actions", "presentedAt", "disabled"]
+}
