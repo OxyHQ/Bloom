@@ -376,6 +376,13 @@ extension View {
     modifier(BorderPaint(color: color, points: points, edge: edge))
   }
 
+  /// `.border(.border, .thin).borderStyle(.dashed)`: the line of the view's own `.border`, dashed or dotted, as Android's and the DOM's
+  /// (React Native's drawable): dashes three widths long with three-width gaps, dots one width with one-width gaps. It reaches the
+  /// border written before it on the view, never a border of the views inside it.
+  public func bloomBorderStyle(_ style: Tokens.BorderStyle) -> some View {
+    environment(\.bloomBorderStyle, style)
+  }
+
   /// `.offset(x: -16)`: moved where it is drawn, its room kept.
   public func bloomOffset(x: Double = 0, y: Double = 0) -> some View { offset(x: CGFloat(x), y: CGFloat(y)) }
 
@@ -739,6 +746,8 @@ struct BorderPaint: ViewModifier {
   let color: BloomColor
   let points: Double?
   let edge: Tokens.BorderEdge
+  /// The view's own `.borderStyle`, written after its `.border` (outside it): the views inside draw their own borders solid.
+  @Environment(\.bloomBorderStyle) private var style
   @Environment(\.bloomPalette) private var palette
   @Environment(\.bloomCornerRadius) private var radius
   @Environment(\.displayScale) private var scale
@@ -748,17 +757,43 @@ struct BorderPaint: ViewModifier {
     // `hairline` is React Native's `StyleSheet.hairlineWidth`: one device pixel.
     let w = max(0, CGFloat(points ?? Double(1 / scale)))
     let ink = palette.color(color)
-    return content.overlay {
+    let line = StrokeStyle(lineWidth: w, dash: Self.dash(style, w))
+    return content.environment(\.bloomBorderStyle, .solid).overlay {
       switch edge {
       case .all:
-        RoundedRectangle(cornerRadius: CGFloat(radius), style: .circular).inset(by: w / 2).stroke(ink, lineWidth: w)
+        RoundedRectangle(cornerRadius: CGFloat(radius), style: .circular).inset(by: w / 2).stroke(ink, style: line)
       case .top, .bottom:
-        Rectangle().fill(ink).frame(height: w).frame(maxHeight: .infinity, alignment: edge == .top ? .top : .bottom)
+        BorderLine(vertical: false).stroke(ink, style: line).frame(height: w).frame(maxHeight: .infinity, alignment: edge == .top ? .top : .bottom)
       default:
         let leading = edge == .leading || (edge == .left) == (direction == .leftToRight)
-        Rectangle().fill(ink).frame(width: w).frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
+        BorderLine(vertical: true).stroke(ink, style: line).frame(width: w).frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
       }
     }
+  }
+
+  /// A line's dashes, as Android's (`BorderStyle.pathEffect`): none solid, three widths and three for dashes, one and one for dots.
+  static func dash(_ style: Tokens.BorderStyle, _ width: CGFloat) -> [CGFloat] {
+    switch style {
+    case .solid: []
+    case .dashed: [width * 3, width * 3]
+    case .dotted: [width, width]
+    }
+  }
+}
+
+/// One side's border as a line down its middle (stroked to its width), so a dashed or dotted side is dashed as the whole box is.
+struct BorderLine: Shape {
+  let vertical: Bool
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    if vertical {
+      path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+      path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+    } else {
+      path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+      path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+    }
+    return path
   }
 }
 
@@ -778,7 +813,17 @@ struct ButtonStyleKey: EnvironmentKey {
   static let defaultValue: Tokens.ButtonStyle = .solid
 }
 
+struct BorderStyleKey: EnvironmentKey {
+  static let defaultValue: Tokens.BorderStyle = .solid
+}
+
 extension EnvironmentValues {
+  /// The line of a view's own `.border` (`.borderStyle`), read by `BorderPaint`.
+  public var bloomBorderStyle: Tokens.BorderStyle {
+    get { self[BorderStyleKey.self] }
+    set { self[BorderStyleKey.self] = newValue }
+  }
+
   /// Bloom's built-in `\.controlSize` (SwiftUI's own is another type).
   public var bloomControlSize: Tokens.ControlSize {
     get { self[ControlSizeKey.self] }
