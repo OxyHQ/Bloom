@@ -6541,6 +6541,24 @@ html.bl-root-chat > body {
 .bl-scroll-area > * {
   flex-shrink: 0;
 }
+/* `.defaultScrollAnchor(.bottom)` on a ScrollArea (a command's output), as on a list: the area's first place is its end mark
+   (`scroll-initial-target`), and while the end is in view (`data-at-end`, the browser's observer of the mark) the mark is the scroll's anchor
+   (`overflow-anchor`, the content gives it up), so output that arrives keeps the end in view; away from it the content is the anchor and nothing
+   moves under the reader. The mark takes no room. */
+.bl-scroll-end {
+  flex: none;
+  height: 1px;
+  pointer-events: none;
+}
+.bl-scroll-area[data-anchor="bottom"][data-at-end] > :not(.bl-scroll-end) {
+  overflow-anchor: none;
+}
+.bl-scroll-area[data-anchor="bottom"] > .bl-scroll-end {
+  overflow-anchor: auto;
+  scroll-snap-align: end;
+  /* biome-ignore lint/correctness/noUnknownProperty: CSS Scroll Snap 2, which Chrome ships and Biome does not know yet */
+  scroll-initial-target: nearest;
+}
 .bl-scroll-area-horizontal {
   flex-direction: row;
   overflow-x: auto;

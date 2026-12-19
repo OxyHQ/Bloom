@@ -779,6 +779,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onAwayFromTop",
     "onAwayFromBottom",
     "defaultScrollAnchor",
+    // A ScrollArea's request to go to its end (`app-nodes.ts`).
+    "scrollToEnd",
     "contentMargins",
     "contentMaxWidth",
     "contentGrows",

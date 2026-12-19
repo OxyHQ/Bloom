@@ -220,8 +220,20 @@ public struct ScrollArea<Content: View>: View {
   var direction: Tokens.Axis = .vertical
   var indicators = true
   var dismissal: Tokens.KeyboardDismiss?
+  var anchorsAtEnd = false
+  var awayFromBottom: (@MainActor (Bool) -> Void)?
+  var endRequest: Binding<Bool>?
 
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+  /// `.defaultScrollAnchor(.bottom)`: SwiftUI's own: it starts at its end and keeps the end in view as the content grows while the reader is
+  /// there (a command's output).
+  public func defaultScrollAnchor(_ anchor: Tokens.ScrollAnchor) -> Self { var s = self; s.anchorsAtEnd = anchor == .bottom; return s }
+  /// `.onAwayFromBottom { away in … }`: told when its end leaves its view (more than a line from it) and comes back (iOS 18's scroll
+  /// geometry; an earlier system tells nothing).
+  public func onAwayFromBottom(_ action: (@MainActor (Bool) -> Void)?) -> Self { var s = self; s.awayFromBottom = action; return s }
+  /// `.scrollToEnd($jump)`: a request: written true, it goes to its end (animated), then false is written back.
+  public func scrollToEnd(_ request: Binding<Bool>) -> Self { var s = self; s.endRequest = request; return s }
 
   public func axis(_ axis: Tokens.Axis) -> Self { var s = self; s.direction = axis; return s }
 
@@ -252,11 +264,51 @@ public struct ScrollArea<Content: View>: View {
         SwiftUI.ScrollView(.horizontal, showsIndicators: indicators) {
           BloomFlexLayout(axis: .horizontal) { content }
         }
+      } else if anchorsAtEnd || awayFromBottom != nil || endRequest != nil {
+        ScrollViewReader { proxy in
+          SwiftUI.ScrollView(.vertical, showsIndicators: indicators) {
+            VStack(spacing: 0) {
+              content
+              Color.clear.frame(height: 1).id(ScrollAreaEnd.id)
+            }
+          }
+          .defaultScrollAnchor(anchorsAtEnd ? .bottom : .top)
+          .modifier(ScrollAreaEnd(away: awayFromBottom))
+          .onChange(of: endRequest?.wrappedValue ?? false) { _, asked in
+            guard asked else { return }
+            withAnimation { proxy.scrollTo(ScrollAreaEnd.id, anchor: .bottom) }
+            if let endRequest { endRequest.wrappedValue = false }
+          }
+        }
       } else {
         ScrollView { content }
       }
     }
     .scrollDismissesKeyboard(mode)
+  }
+}
+
+/// A `ScrollArea`'s end: its mark's id, and whether the reader is more than a line from it, told when that changes (iOS 18's scroll geometry).
+struct ScrollAreaEnd: ViewModifier {
+  static let id = "bloom.scrollArea.end"
+  /// How far from its end a scroll may be and the reader still be at it: a line, as the web's and Compose's.
+  static let slack: CGFloat = 24
+  let away: (@MainActor (Bool) -> Void)?
+
+  func body(content: Content) -> some View {
+    if let away {
+      if #available(iOS 18.0, macOS 15.0, tvOS 18.0, *) {
+        content.onScrollGeometryChange(for: Bool.self) { geometry in
+          geometry.contentSize.height - (geometry.contentOffset.y + geometry.containerSize.height) > Self.slack
+        } action: { _, now in
+          away(now)
+        }
+      } else {
+        content
+      }
+    } else {
+      content
+    }
   }
 }
 

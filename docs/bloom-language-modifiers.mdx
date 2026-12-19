@@ -4697,21 +4697,43 @@ Told `true` once the list's scroller has moved more than a point from its top, `
 
 ### `onAwayFromBottom`
 
-Told `true` once the list's end has left the view (more than a line from it), `false` once it is back: a conversation's "new messages" button. Told nothing until that changes. `undefined` tells nothing.
+Told `true` once the list's end has left the view (more than a line from it), `false` once it is back: a conversation's "new messages" button. Told nothing until that changes. `undefined` tells nothing. On a `ScrollArea` the same of the area's end (a line is 24): a command's output offers "Jump to latest" while the reader has scrolled up, and `.scrollToEnd` takes them back (iOS tells it from iOS 18).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onAwayFromBottom(_ action: ((Bool) -> Void)?)`
-- Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist)
+- Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist),
+  [scrollArea](bloom-language-nodes.mdx#scrollarea)
 
 ### `defaultScrollAnchor`
 
-Where the list starts (SwiftUI's `defaultScrollAnchor`): `top`, the default, or `bottom`, its end, as a conversation opens: its rows rest at the foot of their room, it opens at its newest row in its first frame, and a row arriving while the reader is at the end keeps the end in view; away from the end nothing moves under them. The web does it in CSS (`scroll-initial-target`, `overflow-anchor`) and places a screen drawn later at its end with its scroll restoration; Android lays out a reversed `LazyColumn`; iOS takes SwiftUI's own.
+Where the list starts (SwiftUI's `defaultScrollAnchor`): `top`, the default, or `bottom`, its end, as a conversation opens: its rows rest at the foot of their room, it opens at its newest row in its first frame, and a row arriving while the reader is at the end keeps the end in view; away from the end nothing moves under them. The web does it in CSS (`scroll-initial-target`, `overflow-anchor`) and places a screen drawn later at its end with its scroll restoration; Android lays out a reversed `LazyColumn`; iOS takes SwiftUI's own. A vertical `ScrollArea` takes it too, bounded (`.frame(maxHeight: OUTPUT_HEIGHT)`, a command's output): it opens at its end and follows the output that arrives while the reader is at the end; scrolled up, nothing moves under them. The web anchors it in CSS as a list (an end mark after the content); Android offsets the scroll to its end as the content grows while the reader is there; iOS takes SwiftUI's own.
+
+```swift
+let OUTPUT_HEIGHT = 240.0
+
+ScrollArea { Text(output).font(.mono) }
+  .frame(maxHeight: OUTPUT_HEIGHT)
+  .defaultScrollAnchor(.bottom)
+  .onAwayFromBottom { away in jumpShown = away }
+  .scrollToEnd($jump)
+if jumpShown { Button("Jump to latest").onPress { jump = true } }
+```
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [scrollAnchor](bloom-language-tokens.mdx#scrollanchor)
 - Signature: `.defaultScrollAnchor(_ value: ScrollAnchor)`
-- Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist)
+- Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist),
+  [scrollArea](bloom-language-nodes.mdx#scrollarea)
+
+### `scrollToEnd`
+
+A `ScrollArea`'s request to go to its end, as a list's `.scrollPosition(id:)` is a request to go to a row: written `true`, the area scrolls (animated) until its end is in view, where it follows the content again, then writes `false` back. A "Jump to latest" button writes it.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.scrollToEnd(_ request: Binding<Bool>)`
+- Taken by: [scrollArea](bloom-language-nodes.mdx#scrollarea)
 
 ### `scrollIndicators`
 

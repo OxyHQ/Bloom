@@ -2158,6 +2158,7 @@
     "onEndReached": ["value", "value?"],
     "onAwayFromTop": ["value"],
     "onAwayFromBottom": ["value"],
+    "scrollToEnd": ["value"],
     "defaultScrollAnchor": ["scrollAnchor"],
     "focusScrollAnchor": ["focusScrollAnchor"],
     "floatingContent": ["value"],
@@ -4158,7 +4159,10 @@
         "safeAreaInset",
         "safeAreaBar",
         "restorationKey",
-        "focusScrollAnchor"
+        "focusScrollAnchor",
+        "defaultScrollAnchor",
+        "onAwayFromBottom",
+        "scrollToEnd"
       ],
       "size": "scrollbarSize"
     },
