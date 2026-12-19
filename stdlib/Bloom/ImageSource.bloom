@@ -1,0 +1,22 @@
+// Bloom (UI): an image's source made of bytes in memory, a `data:` URL any `Image` draws on the web, Android and iOS.
+//
+//     Image(imageSource(bytes: frame, mimeType: "image/jpeg"))
+//     Image(imageSource(base64: shot.jpeg, mimeType: "image/jpeg"))
+//
+// Bloom through and through (no extern): its own module so a native build links it alone, with `SecureRandom`'s `base64Encoded`, and
+// never `Image.bloom`'s native view.
+
+/// An image's source made of bytes in memory (a picture generated or received before it has an address, an attachment not yet
+/// uploaded): a `data:` URL of `mimeType` (`"image/jpeg"`), which `Image(…)` draws on the web, Android and iOS as any other source.
+///
+///     Image(imageSource(bytes: frame, mimeType: "image/jpeg"))
+public func imageSource(bytes: [Int], mimeType: String) -> String {
+  "data:\(mimeType);base64,\(base64Encoded(bytes))"
+}
+
+/// An image's source from its bytes already in standard base64 (an API's JSON field): the same `data:` URL, the text kept as it is.
+///
+///     Image(imageSource(base64: shot.jpeg, mimeType: "image/jpeg"))
+public func imageSource(base64: String, mimeType: String) -> String {
+  "data:\(mimeType);base64,\(base64)"
+}
