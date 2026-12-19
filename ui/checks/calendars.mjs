@@ -1,8 +1,8 @@
 // node calendars.mjs <dist> : BloomUI's CalendarView in the browser, at 1280 (xl) and 320 (dense). Its header titles the month and the
 // switcher pages it; the grid is seven weekday columns over six weeks of day cards, each 128 tall at least at xl (76 in the compact grid)
 // and 8 apart, flush (no gap) below sm; a day with five events draws the last four chips under "+1 more"; a chip is a press; no card draws a shadow.
-// The range calendar's panel is 328 wide with 32 days; two presses choose a range whose band runs on between its days; an unavailable day
-// takes no press; the date range picker's popover offers the presets from lg and Apply writes the range to its trigger.
+// The range calendar's panel is 328 wide with 32 days 12 apart where it has the room, and the page's width where it has not (288 at 320,
+// its days still 32, closer); two presses choose a range whose band runs on between its days; an unavailable day takes no press; the date range picker's popover offers the presets from lg and Apply writes the range to its trigger.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -187,6 +187,12 @@ for (const [w, h] of [
       days.find((e) => (e.getAttribute('aria-label') ?? '').includes(`August ${n}, 2026`));
     return {
       width: r.width,
+      right: r.right,
+      page: document.documentElement.clientWidth,
+      step:
+        of(13) &&
+        of(14) &&
+        of(14).getBoundingClientRect().left - of(13).getBoundingClientRect().left,
       day: of(13) && {
         w: of(13).getBoundingClientRect().width,
         h: of(13).getBoundingClientRect().height,
@@ -196,7 +202,25 @@ for (const [w, h] of [
       unavailable: of(15) && (of(15).disabled || of(15).getAttribute('aria-disabled') === 'true'),
     };
   });
-  check(`${tag}: the range panel is 328 wide`, band && near(band.width, 328), JSON.stringify(band));
+  // The page's 16 in at each side leave 288 at 320: the panel is that, not 328 past the window's edge.
+  const panel = Math.min(328, w - 32);
+  check(
+    `${tag}: the range panel is ${panel} wide`,
+    band && near(band.width, panel),
+    JSON.stringify(band),
+  );
+  check(
+    `${tag}: the range panel ends inside the page`,
+    band && band.right <= band.page + 0.5,
+    JSON.stringify(band),
+  );
+  // A week's seven columns share the panel's 296 inside its 16: a day and 12 at 328, the gaps narrower below.
+  const step = 32 + (panel - 32 - 7 * 32) / 6;
+  check(
+    `${tag}: two days stand ${step.toFixed(1)} apart`,
+    band && near(band.step, step),
+    JSON.stringify(band),
+  );
   check(
     `${tag}: a day is 32 square`,
     band?.day && near(band.day.w, 32) && near(band.day.h, 32),

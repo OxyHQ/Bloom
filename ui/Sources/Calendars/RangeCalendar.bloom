@@ -4,7 +4,8 @@
 //     DayCalendar(selection: $day)
 //
 //   panel        328 wide, a 16 corner, 16 in, the card fill; the header (the previous and next month's chevrons round the month's
-//                title, body medium) 20 over the grid
+//                title, body medium) 20 over the grid. Where a place is narrower (a phone's sheet, inside a card) the panel is its width:
+//                the 12 between two days gives way alike, the days stay 32
 //   grid         the weekdays' 24 row (body medium, muted) over the weeks; days 32 square with a 8 corner, 12 apart both ways
 //   range        the chosen days on the primary's subtle fill, joined across the 12 between two days of a week: rounded at the
 //                range's ends and at the week's ends, square between
@@ -83,14 +84,26 @@ public func calendarDayDisabled(_ date: Date, _ bounds: CalendarBounds) -> Bool 
 /// The panel's geometry.
 public let CALENDAR_PANEL_WIDTH: Double = 328.0
 let CALENDAR_DAY: Double = 32.0
-/// Half the 12 between two days: the band's bridge to its neighbour.
-let CALENDAR_BRIDGE: Double = 6.0
 let CALENDAR_WEEKDAY_ROW: Double = 24.0
-/// Seven days 12 apart.
-let CALENDAR_GRID_WIDTH: Double = 296.0
 
-/// One day of a panel: the 32 day Button and, at its sides, the halves of the 12 between it and its neighbours, which the range's
-/// band fills where it runs on (never past the week's ends).
+/// Half the gap between two days of a week (6 of the panel's 12): all twelve of a row share what its seven days leave, so the gaps
+/// give way alike when the panel is narrower. `fill` is the range's band where it runs on to the neighbour.
+func calendarHalfGap(_ height: Double, fill: ColorRole = .transparent) -> View {
+  HStack {}.frame(height: height).flex(1).background(fill)
+}
+
+/// The range's band runs on from a day to the day before it (never past the week's start).
+func calendarBandBefore(_ state: CalendarDayState, column: Int, range: Bool) -> Bool {
+  range && state.selected && !state.start && column != 0
+}
+
+/// The range's band runs on from a day to the day after it (never past the week's end).
+func calendarBandAfter(_ state: CalendarDayState, column: Int, range: Bool) -> Bool {
+  range && state.selected && !state.end && column != 6
+}
+
+/// One day of a panel: the 32 day Button on the range's fill, rounded at the range's and the week's ends. The halves of the gaps at its
+/// sides are its row's (`calendarHalfGap`).
 struct CalendarPanelDay: View {
   let day: CalendarGridDay
   let column: Int
@@ -104,16 +117,9 @@ struct CalendarPanelDay: View {
   public var body: some View {
     let single = range ? state.start && state.end : state.selected
     let edge = range ? state.start || state.end : state.selected
-    let bandBefore = range && state.selected && !state.start && column != 0
-    let bandAfter = range && state.selected && !state.end && column != 6
     let roundLeading = single || state.start || column == 0 || !state.selected
     let roundTrailing = single || state.end || column == 6 || !state.selected
     HStack(alignment: .center, spacing: .none) {
-      if column != 0 {
-        HStack {}
-        .frame(width: CALENDAR_BRIDGE, height: CALENDAR_DAY)
-        .background(bandBefore ? .primarySubtle : .transparent)
-      }
       HStack(alignment: .center, spacing: .none) {
         Button(
           Text("\(day.date.components().day)")
@@ -136,11 +142,6 @@ struct CalendarPanelDay: View {
       .background(state.selected || edge ? .primarySubtle : .transparent)
       .corner(roundLeading ? .sm : .none, .leading)
       .corner(roundTrailing ? .sm : .none, .trailing)
-      if column != 6 {
-        HStack {}
-        .frame(width: CALENDAR_BRIDGE, height: CALENDAR_DAY)
-        .background(bandAfter ? .primarySubtle : .transparent)
-      }
     }
   }
 }
@@ -190,8 +191,9 @@ struct CalendarPanel: View {
       .justify(.between)
       .frame(width: .full)
       VStack(alignment: .leading, spacing: .md) {
-        HStack(alignment: .center, spacing: .md) {
-          for weekday in calendarWeekdays(weekStart, locale: locale) {
+        HStack(alignment: .center, spacing: .none) {
+          for (column, weekday) in calendarWeekdays(weekStart, locale: locale).enumerated() {
+            if column != 0 { calendarHalfGap(CALENDAR_WEEKDAY_ROW).id("\(weekday.long)-before") }
             Text(weekday.short)
             .font(.body)
             .weight(.medium)
@@ -201,40 +203,70 @@ struct CalendarPanel: View {
             .frame(width: CALENDAR_DAY, height: CALENDAR_WEEKDAY_ROW)
             .label(weekday.long)
             .id(weekday.long)
+            if column != 6 { calendarHalfGap(CALENDAR_WEEKDAY_ROW).id("\(weekday.long)-after") }
           }
         }
+        .frame(width: .full)
         let weeks = calendarMonthGrid(month, start: weekStart)
-        for (row, week) in weeks.enumerated() {
-          // Only the month's days: its first week stands at the grid's trailing end, its last at the leading.
+        for week in weeks {
+          // Only the month's days: another month's day leaves its column empty, so the first week stands at the grid's trailing end
+          // and the last at its leading.
           HStack(alignment: .center, spacing: .none) {
             for (column, day) in week.enumerated() {
-              if day.inMonth {
+              let key = calendarDayKey(day.date)
+              let state = calendarRangeState(day.date, selection)
+              let shown = day.inMonth
+              if column != 0 {
+                calendarHalfGap(
+                  CALENDAR_DAY,
+                  fill: shown &&
+                    calendarBandBefore(
+                      state,
+                      column: column,
+                      range: range,
+                    ) ? .primarySubtle : .transparent,
+                )
+                .id("\(key)-before")
+              }
+              if !shown {
+                HStack {}.frame(width: CALENDAR_DAY, height: CALENDAR_DAY).id(key)
+              } else {
                 CalendarPanelDay(
                   day: day,
                   column: column,
-                  state: calendarRangeState(day.date, selection),
+                  state: state,
                   range: range,
                   disabled: calendarDayDisabled(day.date, bounds),
                   locale: locale,
                   onPress: onPress,
                   onHover: onHover,
                 )
-                .id(calendarDayKey(day.date))
+                .id(key)
+              }
+              if column != 6 {
+                calendarHalfGap(
+                  CALENDAR_DAY,
+                  fill: shown &&
+                    calendarBandAfter(
+                      state,
+                      column: column,
+                      range: range,
+                    ) ? .primarySubtle : .transparent,
+                )
+                .id("\(key)-after")
               }
             }
           }
-          .justify(row == 0 ? .end : .start)
-          .frame(width: CALENDAR_GRID_WIDTH)
+          .frame(width: .full)
           .id(calendarDayKey(week[0].date))
         }
       }
       .label(title)
     }
     .padding(.all, .lg)
-    .frame(width: CALENDAR_PANEL_WIDTH)
+    .frame(width: CALENDAR_PANEL_WIDTH, maxWidth: .full)
     .background(.card)
     .corner(.lg)
-    .shrink(.never)
   }
 }
 
