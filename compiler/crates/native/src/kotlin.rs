@@ -1176,6 +1176,7 @@ fn group_applies(name: &str) -> bool {
             | "environment"
             | "controlSize"
             | "rootToolbarLeading"
+            | "rootToolbarTrailing"
             | "replacesRootToolbarLeading"
             | "haptics"
             | "colorPreset"
@@ -8594,6 +8595,16 @@ impl<'a> Emitter<'a> {
                     };
                     env_provides.push(format!("LocalRootToolbarLeading provides {value}"));
                 }
+                // `.rootToolbarTrailing { view }`: what ends the top toolbar of every screen within, after its own actions (an app's notification
+                // bell), Compose's `LocalRootToolbarTrailing` (`Chrome.kt`); `none` takes it away within.
+                "rootToolbarTrailing" => {
+                    let value = match (call.args.first(), &call.trailing) {
+                        (Some(a), _) => self.root_leading_value(&a.value),
+                        (None, Some(trailing)) => self.view_closure(trailing, 1),
+                        (None, None) => "null".to_string(),
+                    };
+                    env_provides.push(format!("LocalRootToolbarTrailing provides {value}"));
+                }
                 // `.replacesRootToolbarLeading(active) { view }`: while `active`, the view in place of the shell's control within; once false, the
                 // control around (`LocalRootToolbarLeading.current`, read where the value is provided: the shell's) is there again.
                 "replacesRootToolbarLeading" => {
@@ -14444,7 +14455,7 @@ impl<'a> Emitter<'a> {
     }
 
     /// A closure that draws a view: `{ post -> PostRow(…) }`.
-    /// The builder `.rootToolbarLeading(…)` provides: a closure is the composable that draws its view, `none` is `null`, a condition each of its
+    /// The builder `.rootToolbarLeading(…)` (and `.rootToolbarTrailing(…)`) provides: a closure is the composable that draws its view, `none` is `null`, a condition each of its
     /// branches (`menu ? { … } : none`), and anything else the builder it holds.
     fn root_leading_value(&mut self, e: &Expr) -> String {
         match &e.kind {

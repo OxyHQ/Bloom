@@ -167,6 +167,7 @@ Every node takes these, except the nodes that take only their own ([emptyView](b
 [`.onBack()`](#onback),
 [`.navigationBarBackButtonHidden()`](#navigationbarbackbuttonhidden),
 [`.rootToolbarLeading()`](#roottoolbarleading),
+[`.rootToolbarTrailing()`](#roottoolbartrailing),
 [`.replacesRootToolbarLeading()`](#replacesroottoolbarleading),
 [`.backLabel()`](#backlabel),
 [`.headingLevel()`](#headinglevel),
@@ -2205,6 +2206,19 @@ once for each toolbar. A root screen's toolbar is one that shows no Back (the st
 - Category: `environment`, a value set for the views inside: the environment, variants, control size, providers
 - Parameters: a value
 - Signature: `.rootToolbarLeading(_ content: (() -> View)?)`
+- Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
+
+### `rootToolbarTrailing`
+
+What ends the top toolbar of every screen drawn inside the view, after the screen's own actions: a builder of the view, built once for each
+toolbar. Every screen's toolbar takes it, a pushed screen's too (Back leads it; this ends it), but not a sheet's or a dialog's (they end with
+their close), nor a section's or a media's (`.presentation(.section)`, `.presentation(.media)`). A shell puts what every page has there (an app's
+notification bell, BloomUI's `NotificationBell`), so no screen wires it one by one; a conversation's toolbar (`conversationToolbar`) is a screen's
+toolbar and takes it too. `none` on a screen inside takes it away there. The DOM and Android draw it; iOS draws no shell's control yet.
+
+- Category: `environment`, a value set for the views inside: the environment, variants, control size, providers
+- Parameters: a value
+- Signature: `.rootToolbarTrailing(_ content: (() -> View)?)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 
 ### `replacesRootToolbarLeading`

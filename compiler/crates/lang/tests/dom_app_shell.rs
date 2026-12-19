@@ -287,3 +287,18 @@ fn a_state_replaces_the_root_toolbar_leading_on_the_dom() {
     assert!(out.code.contains("((outer) => $r(() => ($v("), "{}", out.code);
     assert!(out.code.contains(" : $v(outer))))($env(environmentValues.rootToolbarLeading))"), "{}", out.code);
 }
+
+/// `.rootToolbarTrailing { view }` (an app's notification bell at the end of every screen's toolbar) and `none` on a screen inside: the environment the
+/// DOM's top toolbar reads, provided around the chain, never a modifier of the view.
+#[test]
+fn a_root_toolbar_trailing_is_the_environment_on_the_dom() {
+    let root = package("trailing");
+    let path = root.join("Sources/Shell/Trailing.bloom");
+    let source = "public struct Trailing: View {\n  var body: some View {\n    VStack {\n      Text(\"main\")\n      VStack { Text(\"player\") }.rootToolbarTrailing(none)\n    }\n    .rootToolbarTrailing { Text(\"bell\") }\n  }\n}\n";
+    std::fs::write(&path, source).unwrap();
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compile(source, &path.to_string_lossy(), &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("environmentValues.rootToolbarTrailing").count(), 2, "{}", out.code);
+    assert!(!out.code.contains("m$rootToolbarTrailing"), "{}", out.code);
+}

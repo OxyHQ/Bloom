@@ -341,7 +341,8 @@ export function TopToolbar(title?: Child): BloomElement {
       topToolbar.toggleAttribute('data-titled', (name.textContent ?? '').trim() !== '');
       // What the screen's toolbar has to draw: nothing, only Back (the one the navigator gives a pushed screen) or something of its own. A view that
       // wraps another screen's view does not stack its toolbar on it: one of the two is the screen (`nodes.css`, one screen, one chrome).
-      // The shell's control at a root screen's start (`rootToolbarLeading`) is the host's, as Back and the close are: not something of the screen's own.
+      // The shell's controls at a screen's start and end (`rootToolbarLeading`, `rootToolbarTrailing`) are the host's, as Back and the close are: not
+      // something of the screen's own.
       const own =
         accessory ||
         (name.textContent ?? '').trim() !== '' ||
@@ -349,7 +350,9 @@ export function TopToolbar(title?: Child): BloomElement {
           ...row.querySelectorAll(
             'button:not(.bl-top-toolbar-back, .bl-top-toolbar-close), a, input, [role="button"], .bl-top-toolbar-visual',
           ),
-        ].some((node) => !node.closest('.bl-top-toolbar-root-leading'));
+        ].some(
+          (node) => !node.closest('.bl-top-toolbar-root-leading, .bl-top-toolbar-root-trailing'),
+        );
       // Written only when it changes: a launcher that changes its phrase rewrites the row, and the screens read this attribute.
       const has = empty ? 'none' : own ? 'content' : 'back';
       mirrorLarge();
@@ -375,10 +378,14 @@ export function TopToolbar(title?: Child): BloomElement {
   let rootLeading: HTMLElement | undefined;
   /** A sheet's or a dialog's toolbar leads with no shell's control, for good: the slot is not drawn again when its value changes. */
   let rootDropped = false;
+  /** What ends a screen's toolbar, from the shell around it (`rootToolbarTrailing`: its notification bell): after the screen's own actions. */
+  let rootTrailing: HTMLElement | undefined;
   const dropRootLeading = () => {
     rootDropped = true;
     rootLeading?.remove();
     rootLeading = undefined;
+    rootTrailing?.remove();
+    rootTrailing = undefined;
   };
   let backLabel = 'Back';
   // The close of the sheet the toolbar is drawn in (the sheet gives it, `sheetDismiss`): the last control of the row, after the screen's own actions.
@@ -610,6 +617,8 @@ export function TopToolbar(title?: Child): BloomElement {
     toolbarLeading: (...views: Child[]) => insert(leading, views),
     toolbar: (...views: Child[]) => {
       insert(trailing, views);
+      // The shell's control comes after the screen's own actions, and a sheet's close after everything.
+      if (rootTrailing) trailing.appendChild(rootTrailing);
       if (close) trailing.appendChild(close);
     },
     backLabel: (v: Value<string | undefined>) =>
@@ -705,6 +714,25 @@ export function TopToolbar(title?: Child): BloomElement {
       insert(slot, untrack(build as () => Child));
       if (slot.parentNode !== leading) leading.prepend(slot);
       rootLeading = slot;
+    });
+    // A shell that gives its screens a trailing control (`.rootToolbarTrailing { … }`: an app's notification bell) has every screen's toolbar inside end
+    // with its own, root and pushed alike, after the screen's actions (`toolbar` moves it there as they come). A sheet's or a dialog's draws none: what is
+    // in it ends with its close.
+    const trailingBuild = $env(environmentValues.rootToolbarTrailing);
+    const end = el('div', 'bl-top-toolbar-root-trailing');
+    effect(() => {
+      const build = trailingBuild();
+      end.replaceChildren();
+      if (rootDropped) return;
+      if (typeof build !== 'function') {
+        end.remove();
+        rootTrailing = undefined;
+        return;
+      }
+      insert(end, untrack(build as () => Child));
+      if (end.parentNode !== trailing) trailing.appendChild(end);
+      if (close) trailing.appendChild(close);
+      rootTrailing = end;
     });
   }
   return topToolbar;

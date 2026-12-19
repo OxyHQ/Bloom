@@ -818,6 +818,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "environment",
     // What leads a root screen's top toolbar inside (`environmentValues.rootToolbarLeading`, `top-toolbar.ts`): the environment too.
     "rootToolbarLeading",
+    // What ends every screen's top toolbar inside, after its own actions (`environmentValues.rootToolbarTrailing`): the environment too.
+    "rootToolbarTrailing",
     // A state's own control in the shell's place while it lasts (`replacesRootToolbarLeading`): the same environment value.
     "replacesRootToolbarLeading",
     "buttonStyle",
@@ -911,6 +913,7 @@ const ENVIRONMENT_SETTERS: &[&str] = &[
     "controlSize",
     "buttonStyle",
     "rootToolbarLeading",
+    "rootToolbarTrailing",
     "replacesRootToolbarLeading",
     "colorScope",
 ];
@@ -3055,6 +3058,7 @@ impl Emitter<'_> {
                         | "controlSize"
                         | "buttonStyle"
                         | "rootToolbarLeading"
+                        | "rootToolbarTrailing"
                         | "replacesRootToolbarLeading"
                 ) {
                     return Some(receiver);
@@ -3374,7 +3378,8 @@ impl Emitter<'_> {
                 }
                 "disabled" if !hands_down => continue,
                 // `.rootToolbarLeading { view }`: the builder each root screen's top toolbar inside builds its leading item with; `none` takes it away.
-                "rootToolbarLeading" => {
+                // `.rootToolbarTrailing { view }`: the builder every screen's top toolbar inside ends its actions with, the same way.
+                "rootToolbarLeading" | "rootToolbarTrailing" => {
                     let values = self.dom_import("environmentValues");
                     let value = match (positional.first(), &call.trailing) {
                         (Some(arg), _) => self.dom_placed(&arg.value),
@@ -3943,7 +3948,11 @@ mod tests {
         for name in super::MODIFIERS {
             if matches!(
                 *name,
-                "environment" | "buttonStyle" | "rootToolbarLeading" | "replacesRootToolbarLeading"
+                "environment"
+                    | "buttonStyle"
+                    | "rootToolbarLeading"
+                    | "rootToolbarTrailing"
+                    | "replacesRootToolbarLeading"
             ) {
                 continue;
             }

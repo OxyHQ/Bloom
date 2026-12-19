@@ -135,6 +135,7 @@
   "onBack": ["value: (() -> Void)?"],
   "navigationBarBackButtonHidden": ["hidden: Bool"],
   "rootToolbarLeading": ["content: (() -> View)?"],
+  "rootToolbarTrailing": ["content: (() -> View)?"],
   "replacesRootToolbarLeading": ["active: Bool", "content: () -> View"],
   "scrollEdge": ["value"],
   "scrollY": ["value: ScrollOffset?"],

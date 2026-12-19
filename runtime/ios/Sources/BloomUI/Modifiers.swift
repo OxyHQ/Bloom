@@ -156,6 +156,16 @@ extension View {
   /// `.rootToolbarLeading(none)`: none within.
   public func bloomRootToolbarLeading(_ none: Never?) -> some View { self }
 
+  /// `.rootToolbarTrailing { … }`: what ends the top toolbar of every screen within, after its own actions (an app's notification bell).
+  /// Not drawn on iOS yet (iOS is paused, as `.rootToolbarLeading`): the system's navigation bar keeps the trailing items the screen declares.
+  public func bloomRootToolbarTrailing<Trailing: View>(_ trailing: @escaping () -> Trailing) -> some View { self }
+
+  /// `.rootToolbarTrailing(bell ? { … } : none)`: the same, chosen by a condition.
+  public func bloomRootToolbarTrailing<Trailing: View>(_ trailing: (() -> Trailing)?) -> some View { self }
+
+  /// `.rootToolbarTrailing(none)`: none within.
+  public func bloomRootToolbarTrailing(_ none: Never?) -> some View { self }
+
   /// `.replacesRootToolbarLeading(active) { … }`: while `active`, the root screens within lead with the view in place of the shell's control. iOS
   /// draws no shell's control yet (as `.rootToolbarLeading`), so there is nothing to replace.
   public func bloomReplacesRootToolbarLeading<Leading: View>(_ active: Bool, _ content: @escaping () -> Leading) -> some View { self }

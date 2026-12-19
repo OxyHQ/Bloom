@@ -1337,6 +1337,8 @@ fun TopToolbar(
   val sheetClose = LocalSheetDismiss.current
   // A root screen's toolbar (no Back, not a sheet's or a dialog's) leads with what the shell around it gives, where a pushed screen has Back.
   val rootLeading = if (back == null && sheetClose == null) LocalRootToolbarLeading.current else null
+  // Every screen's toolbar (root or pushed, not a sheet's or a dialog's) ends with what the shell around it gives, after its own actions.
+  val rootTrailing = if (sheetClose == null) LocalRootToolbarTrailing.current else null
   val lift = if (pushed) m.pushedLift else 0.dp
   val foot = if (pushed) m.pushedFoot else 0.dp
   val scroll = stack
@@ -1531,13 +1533,16 @@ fun TopToolbar(
             if (!searching && toolbar != null) {
               CompositionLocalProvider(LocalToolbarActions provides true, LocalTopToolbarTrailing provides true) { toolbar() }
             }
+            if (!searching && rootTrailing != null) {
+              CompositionLocalProvider(LocalToolbarActions provides true, LocalTopToolbarTrailing provides true) { rootTrailing() }
+            }
             if (search != null) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
             // A toolbar drawn in a sheet is the sheet's chrome: it ends with the sheet's close (`LocalSheetDismiss`, `Sheets.kt`).
             if (!searching && sheetClose != null) TopToolbarIconButton(Icons.close, so.oxy.bloom.std.BloomWords.close, sheetClose)
           }
         }
         val hasLeading = !searching && (back != null || rootLeading != null || leading != null)
-        val hasTrailing = toolbar != null || search != null || sheetClose != null
+        val hasTrailing = toolbar != null || search != null || sheetClose != null || rootTrailing != null
         Row(
           // A bar with a width of its own (`.frame(maxWidth:)`: the column's) sits in the middle of the room it is given; without one the line changes nothing.
           modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth()
@@ -2262,6 +2267,12 @@ internal val LocalBackHidden = staticCompositionLocalOf { false }
  * dialog reset it; `null` (`.rootToolbarLeading(none)`) takes it away within. The view says itself where it shows (`.when(.md)`: the window's width).
  */
 val LocalRootToolbarLeading = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+
+/**
+ * `.rootToolbarTrailing { view }`: what ends the top toolbar of every screen within, after its own actions (an app's notification bell), root and pushed
+ * alike. A sheet and a dialog reset it (what is in them ends with their close); `null` (`.rootToolbarTrailing(none)`) takes it away within.
+ */
+val LocalRootToolbarTrailing = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
 
 /** Set by a chrome for the screens within it: one with a top toolbar of its own tells it, and the outer chrome's default toolbar is not drawn. */
 internal val LocalInnerTopToolbar = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
