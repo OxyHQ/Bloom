@@ -116,3 +116,32 @@ and a second line picked while the first is marked extends the run to it (`diffP
 back as the app's comment needs it: its ends in the patch's order, the lines as a person names them (`DiffLineSpan`: the new file's
 numbers where any picked line is in it, else the old file's) and the excerpt (each line behind its `+`, `-` or space), at most 200 lines
 (`DIFF_COMMENT_MAX_LINES`). The app owns the comments and where they go.
+
+## ChangesViewer
+
+The files an agent changed, ported from the kit's FileChangesViewer, ChangedFileSection and FileTree: the content, which the app presents
+where it likes (a sheet, a panel), its changes the app's own.
+
+```swift
+import Code
+
+ChangesViewer(changes: turn.changes.map { c in
+  ChangedFile(key: c.key, path: c.path, operation: .update, additions: c.additions, deletions: c.deletions, patch: c.patch)
+})
+ChangesViewer(changes: changes, header: { CheckpointControls(turn) }, onCopyPath: { path in copy(path) })
+```
+
+- **Toolbar**, 8 apart and wrapping, 12 above the files: the layout (`Unified`, `Split`: a `Segmented`), "Wrap lines" (a filter `Chip`)
+  and "Collapse all" / "Expand all" (a compact plain `Button` in the neutral tint, with its glyph).
+- **Tree**, with more than one file (`ChangesFileTree`, `fileTreeRows`): folders first then files, each by name, a folder holding only
+  one folder one row (`src/lib/chat`), 14 in a level; a folder folds and a file's row shows that file's diff alone; its `+X −Y`.
+- **Section** (`ChangedFileSection`): a 1 rule above it; its mark (`A`, `M`, `D`, `R`, 12 bold, 16 wide, in the success, warning, error or
+  info colour), its path (renamed: "Renamed from …" under it), `DiffStat` (`+X −Y`, 12 semibold, the success and error texts, 6 apart),
+  a compact plain icon `Button` that copies its path, the chevron; pressing it folds its patch (`PatchView`), drawn only while open. A
+  binary file, a patch not recorded, one too large to keep and one with no change to its contents say so instead (`changedFileNotice`).
+- **Opening**: files open in order until 600 changed lines are spent (`CHANGES_OPEN_BUDGET`, `changesInitiallyOpen`).
+- **Split**: `PatchView(layout: .split)` puts the file before the change beside the file after it (`patchSplitRows`): an unchanged line on
+  both sides, a run of removed lines beside the added lines that follow it, the rest of the longer run against the muted fill; each
+  half wraps its lines, and comments are taken in the unified layout.
+
+A turn's own controls (Gemies' checkpoints: the turn's changes or the conversation's, reverting a turn) are the app's, in `header`.
