@@ -1,0 +1,59 @@
+// RatingBar: one row of a rating breakdown, its label, a 4 tall bar and an optional value at its end.
+//
+//     RatingBar(label: "Cleanliness", value: 4.6, display: "4.6")
+//     RatingBar(label: "5", value: 0.72, max: 1.0, display: "72%", labelWidth: 12.0)
+//
+//   label     body, the foreground, one line
+//   bar       Bloom's `Meter`, 4 tall with a round corner, the accent filled `value / max` of the neutral track; a progress bar named by
+//             the label, its reading `display` when given
+//   display   body semibold, the foreground, tabular, at least 28 wide, at the end
+//
+// Without `labelWidth` the label takes the free room and the bar is 96 wide, so a column of categories lines up at the end; with it the
+// bar takes the free room, for a 5-to-1 distribution. The fill is the accent, not a chart colour: the rows all measure "how good, out
+// of 5", which no hue tells apart.
+
+/// The bar's width when the label takes the room.
+let RATING_BAR_WIDTH = 96.0
+/// The value's least width.
+let RATING_BAR_DISPLAY_MIN = 28.0
+
+public struct RatingBar: View {
+  /// What the row measures ("Cleanliness", "5 stars"); also the bar's name.
+  public let label: String
+  /// Where it is on the scale, `0...max`; clamped.
+  public let value: Double
+  /// The scale: 5 by default, 1 for a share.
+  public var max: Double = 5.0
+  /// The words at the end ("4.9", "72%"); none draws none.
+  public var display: String? = none
+  /// A fixed label width: the bar then takes the free room.
+  public var labelWidth: Double? = none
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .md) {
+      if let width = labelWidth {
+        Text(label).font(.body).foreground(.foreground).lines(1).frame(width: width).accessibilityHidden(true)
+        meter().grow()
+      } else {
+        Text(label).font(.body).foreground(.foreground).lines(1).grow().accessibilityHidden(true)
+        meter().frame(width: RATING_BAR_WIDTH)
+      }
+      if let shown = display {
+        Text(shown)
+          .font(.body)
+          .weight(.semibold)
+          .foreground(.foreground)
+          .monospacedDigit()
+          .textAlign(.end)
+          .frame(minWidth: RATING_BAR_DISPLAY_MIN)
+          .accessibilityHidden(true)
+      }
+    }
+    .frame(width: .full)
+  }
+
+  func meter() -> View {
+    if let shown = display { return Meter(ratingBarShare(value, of: max)).thickness(.xs).label(label).valueText(shown) }
+    return Meter(ratingBarShare(value, of: max)).thickness(.xs).label(label)
+  }
+}

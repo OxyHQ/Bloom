@@ -1,0 +1,34 @@
+import Ratings
+
+test("a bar's share is its value of its scale, clamped; a scale of nothing measures as one") {
+  #expect(ratingBarShare(2.5) == 0.5)
+  #expect(ratingBarShare(7.0) == 1.0)
+  #expect(ratingBarShare(-1.0) == 0.0)
+  #expect(ratingBarShare(0.72, of: 1.0) == 0.72)
+  #expect(ratingBarShare(0.5, of: 0.0) == 0.5)
+}
+
+test("the picker's choice: clamped to its stars, none for the chosen one") {
+  #expect(ratingStarCount(0) == 1)
+  #expect(ratingChosen(none, total: 5) == none)
+  #expect(ratingChosen(9, total: 5) == 5)
+  #expect(ratingChoice(4, chosen: 2, total: 5) == 4)
+  #expect(ratingChoice(2, chosen: 2, total: 5) == none)
+  #expect(ratingChoice(8, chosen: none, total: 5) == 5)
+}
+
+test("stars fill up to the hovered one while previewing, else up to the chosen one") {
+  #expect(ratingStarFilled(3, chosen: 4, hovered: none))
+  #expect(!ratingStarFilled(5, chosen: 4, hovered: none))
+  #expect(ratingStarFilled(5, chosen: 2, hovered: 5))
+  #expect(!ratingStarFilled(3, chosen: 4, hovered: 2))
+  #expect(!ratingStarFilled(1, chosen: none, hovered: none))
+}
+
+test("a star's name counts it") {
+  #expect(ratingStarLabel(1) == "1 star")
+  #expect(ratingStarLabel(4) == "4 stars")
+  #expect(ratingStarName(2, custom: none) == "2 stars")
+  #expect(ratingStarName(2, custom: { n in "\(n) of 5" }) == "2 of 5")
+  #expect(ratingStarSide(.lg) == 40.0)
+}

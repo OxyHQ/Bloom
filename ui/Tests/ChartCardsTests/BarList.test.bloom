@@ -48,3 +48,10 @@ test("the first limit rows show until the list is expanded") {
   #expect(barListVisibleCount(5, limit: 5, expanded: false) == 5)
   #expect(barListVisibleCount(3, limit: 5, expanded: false) == 3)
 }
+
+test("a tab keeps the card's metric unless it names its own") {
+  let plain = BarListTab(id: "a", label: "A", items: [])
+  #expect(plain.metric == none && plain.metricLabel == none)
+  let rent = BarListTab(id: "rent", label: "Rent", items: [], metric: .value, metricLabel: "Rent")
+  #expect(rent.metric == BarListMetric.value)
+}

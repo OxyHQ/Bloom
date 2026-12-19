@@ -1,0 +1,109 @@
+// PlaceReviewSummary: the top of a building's reviews: its score, its categories and the tenancy lines.
+//
+//     PlaceReviewSummary(rating: 4.6, title: "Rated by past tenants", reviewCount: 46, depositReturnedRate: 0.82, recommendRate: 0.91)
+//
+//   score       a 32 star and the rating in display 2 semibold, the foreground, tabular; `title` (headline semibold) over the count's
+//               words (body, muted) beside it; one element for assistive technology ("Rated 4.6 out of 5, …")
+//   categories  a 16 glyph and a `RatingBar` (its label taking the room, the bar 96) each; two columns where two cells of 320 fit,
+//               one below; rows 12 apart, columns 32
+//   stats       a row that wraps, 24 apart (12 between lines): a 20 glyph and a body medium line each ("Deposit returned in 82% of
+//               tenancies", "91% would recommend living here"); each one element
+//
+// The rates are shares (0 to 1), rounded here to whole percents; every sentence is the app's (`reviewCountText`, `depositText`,
+// `recommendText`) or Bloom's English default.
+
+import Ratings
+
+/// A category score ("Landlord responsiveness", 4).
+public struct PlaceReviewCategory: Equatable {
+  public let label: String
+  /// 0 to 5.
+  public let value: Double
+  /// The words at the end; the value with one decimal by default.
+  public var display: String? = none
+  public var icon: Glyph? = none
+}
+
+/// The score's star.
+let PLACE_SCORE_STAR = 32.0
+
+public struct PlaceReviewSummary: View {
+  /// The overall rating.
+  public let rating: Double
+  /// The line beside the number ("Rated by past tenants").
+  public var title: String? = none
+  /// How many reviews; none draws no count.
+  public var reviewCount: Int? = none
+  /// The count's words, the app's; "46 reviews" by default.
+  public var reviewCountText: ((Int) -> String)? = none
+  public var categories: [PlaceReviewCategory] = []
+  /// The share of tenancies whose deposit came back, 0 to 1; none draws no line.
+  public var depositReturnedRate: Double? = none
+  public var depositText: ((Int) -> String)? = none
+  /// The share who would recommend it, 0 to 1; none draws no line.
+  public var recommendRate: Double? = none
+  public var recommendText: ((Int) -> String)? = none
+
+  public var body: some View {
+    let shown = placeRatingText(rating)
+    let count = placeCountWords(reviewCount, custom: reviewCountText)
+    VStack(alignment: .leading, spacing: .xl) {
+      HStack(alignment: .center, spacing: .lg) {
+        HStack(alignment: .center, spacing: .sm) {
+          Icon(.starFill).frame(width: PLACE_SCORE_STAR, height: PLACE_SCORE_STAR).foreground(.foreground)
+          Text(shown).font("display-2").weight(.semibold).foreground(.foreground).monospacedDigit()
+        }
+        if title != none || count != none {
+          VStack(alignment: .leading, spacing: "2xs") {
+            if let line = title { Text(line).font(.headline).weight(.semibold).foreground(.foreground) }
+            if let words = count { Text(words).font(.body).foreground(.muted) }
+          }
+          .shrink(.normal)
+        }
+      }
+      .role(.image)
+      .label([placeRatedText(shown), title ?? "", count ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
+      if !categories.isEmpty {
+        Grid {
+          for category in categories {
+            HStack(alignment: .center, spacing: .md) {
+              if let glyph = category.icon { Icon(glyph).size(.sm).foreground(.muted).accessibilityHidden(true) }
+              RatingBar(label: category.label, value: category.value, display: category.display ?? category.value.formatted(fractionDigits: 1...1))
+                .grow()
+            }
+            .id(category.label)
+          }
+        }
+        .columns(2)
+        .spacing(.md)
+      }
+      if depositReturnedRate != none || recommendRate != none {
+        HStack(alignment: .center, spacing: .xl) {
+          if let rate = depositReturnedRate {
+            PlaceStatLine(glyph: .shieldCheck, text: placeWords(placeReviewPercent(rate), custom: depositText, otherwise: placeDepositText(placeReviewPercent(rate))))
+          }
+          if let rate = recommendRate {
+            PlaceStatLine(glyph: .thumbUp, text: placeWords(placeReviewPercent(rate), custom: recommendText, otherwise: placeRecommendText(placeReviewPercent(rate))))
+          }
+        }
+        .wrap()
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A tenancy line: its glyph and words, one element.
+struct PlaceStatLine: View {
+  let glyph: Glyph
+  let text: String
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      Icon(glyph).size(.md).foreground(.foreground)
+      Text(text).font(.body).weight(.medium).foreground(.foreground)
+    }
+    .role(.image)
+    .label(text)
+  }
+}

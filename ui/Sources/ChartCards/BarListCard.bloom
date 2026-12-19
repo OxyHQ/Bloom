@@ -36,6 +36,9 @@ public struct BarListTab: Equatable {
   public let id: String
   public let label: String
   public let items: [BarListItem]
+  /// This tab's own metric and caption, over the card's (a count's share under one tab, a rent's value under another).
+  public var metric: BarListMetric? = none
+  public var metricLabel: String? = none
 }
 
 /// What a row's value prints: its share of the list's total, or the value itself.
@@ -96,9 +99,17 @@ public struct BarListCard: View {
     hovered = none
   }
 
-  /// The metric caption at the header's trailing end, 10 above the rule.
+  /// The tab in front's metric, else the card's.
+  func metricShown() -> BarListMetric {
+    let lists = shownLists()
+    return (lists.first(where: { $0.id == chosenTab }) ?? lists.first)?.metric ?? metric
+  }
+
+  /// The metric caption at the header's trailing end, 10 above the rule: the tab in front's, else the card's.
   func caption() -> View {
-    Text(metricLabel ?? String(localized: "chartCards.visitors", defaultValue: "Visitors"))
+    let lists = shownLists()
+    let label = (lists.first(where: { $0.id == chosenTab }) ?? lists.first)?.metricLabel ?? metricLabel
+    return Text(label ?? String(localized: "chartCards.visitors", defaultValue: "Visitors"))
       .font("caption-1")
       .weight(.medium)
       .tracking("0.06em")
@@ -168,7 +179,7 @@ public struct BarListCard: View {
 
   /// What a row's value prints, and its share beside it when it shows one.
   func valueText(_ item: BarListItem, total: Double) -> String {
-    if metric == .share { return chartShareLabel(item.value, total: total) }
+    if metricShown() == .share { return chartShareLabel(item.value, total: total) }
     if let format { return format(item.value) }
     return chartGroupThousands(item.value)
   }
@@ -176,7 +187,7 @@ public struct BarListCard: View {
   /// One row: its bar behind its label and value.
   func row(_ item: BarListItem, index: Int, total: Double, top: Double) -> View {
     let value = valueText(item, total: total)
-    let share: String? = metric == .value && showShares ? chartShareLabel(item.value, total: total) : none
+    let share: String? = metricShown() == .value && showShares ? chartShareLabel(item.value, total: total) : none
     let active = hovered == index
     let line = HStack(alignment: .center, spacing: .md) {
       Text(item.label).font(.body).foreground(.foreground).lines(1).shrink(.normal)

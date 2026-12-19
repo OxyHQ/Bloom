@@ -1,0 +1,60 @@
+// The numbers the rating parts draw, apart from their views so they are tested alone.
+
+/// A bar's share of its scale, 0 to 1: `value` of `max`, clamped; a scale of nothing measures as 1.
+public func ratingBarShare(_ value: Double, of scale: Double = 5.0) -> Double {
+  let whole = scale > 0.0 ? scale : 1.0
+  return min(1.0, max(0.0, value / whole))
+}
+
+/// The stars a picker has: `max` rounded, at least one.
+public func ratingStarCount(_ stars: Int) -> Int { max(1, stars) }
+
+/// The chosen star, `1...total`, or none while nothing is chosen.
+public func ratingChosen(_ value: Int?, total: Int) -> Int? {
+  guard let v = value else { return none }
+  return min(total, max(1, v))
+}
+
+/// The star a press chooses, or none when it chooses what is already chosen (re-choosing reports no change, as a radio does).
+public func ratingChoice(_ star: Int, chosen: Int?, total: Int) -> Int? {
+  let clamped = min(total, max(1, star))
+  return clamped == chosen ? none : clamped
+}
+
+/// Whether `star` is drawn filled: up to the hovered star while the pointer previews, else up to the chosen one.
+public func ratingStarFilled(_ star: Int, chosen: Int?, hovered: Int?) -> Bool {
+  guard let shown = hovered ?? chosen else { return false }
+  return star <= shown
+}
+
+/// A picker's star sizes by its size (`sm` 24 with 4 between, `md` 32 with 6, `lg` 40 with 8).
+public enum RatingInputSize: Equatable {
+  case sm
+  case md
+  case lg
+}
+
+/// A star's side, in points.
+public func ratingStarSide(_ size: RatingInputSize) -> Double {
+  switch size {
+  case .sm:
+    return 24.0
+  case .md:
+    return 32.0
+  case .lg:
+    return 40.0
+  }
+}
+
+/// One star's name ("4 stars"), in the person's language.
+public func ratingStarLabel(_ star: Int) -> String {
+  String(localized: "rating.star", count: Double(star), defaultValue: star == 1 ? "{count} star" : "{count} stars")
+}
+
+/// A star's name: the form's own naming when it gives one, else `ratingStarLabel`.
+public func ratingStarName(_ star: Int, custom: ((Int) -> String)?) -> String {
+  if let name = custom {
+    return name(star)
+  }
+  return ratingStarLabel(star)
+}

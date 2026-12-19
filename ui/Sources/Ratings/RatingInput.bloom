@@ -1,0 +1,53 @@
+// RatingInput: the star picker of a review form, `Rating`'s counterpart: `Rating` draws a rating that exists, this one is how one comes
+// to exist.
+//
+//     RatingInput(value: rating, onChange: { stars in rating = stars }, label: "Overall rating")
+//
+//   stars    `sm` 24 with 4 between, `md` 32 with 6, `lg` 40 with 8; each a plain icon Button 2 in, chosen ones filled in the accent, the
+//            rest outlined in the border colour; under a pointer the stars up to the hovered one fill as a preview, which never changes
+//            `value`
+//   a11y     a radio group named `label`, each star a radio named "4 stars" (`starLabel`), checked when it is the chosen one
+//
+// No half stars and no clearing: a radio has no "off". A form that has no rating yet holds `none`; choosing the chosen star again
+// reports nothing.
+
+public struct RatingInput: View {
+  /// The chosen rating, `1...max`, or none while nothing is chosen. The picker keeps no value of its own.
+  public let value: Int?
+  /// Told the chosen rating; never the one already chosen.
+  public let onChange: (Int) -> Void
+  /// What is rated ("Overall rating"): the group's name.
+  public let label: String
+  /// How many stars.
+  public var max: Int = 5
+  public var size: RatingInputSize = .md
+  /// The whole group frozen (each star a disabled Button, dimmed as Bloom dims one).
+  public var disabled: Bool = false
+  /// Each star's name; "4 stars" in the person's language by default.
+  public var starLabel: ((Int) -> String)? = none
+  @State private var hovered: Int? = none
+
+  public var body: some View {
+    let total = ratingStarCount(max)
+    let chosen = ratingChosen(value, total: total)
+    let side = ratingStarSide(size)
+    HStack(alignment: .center, spacing: size == .sm ? .xs : (size == .md ? .xsPlus : .sm)) {
+      for star in 1...total {
+        let filled = ratingStarFilled(star, chosen: chosen, hovered: disabled ? none : hovered)
+        Button(Icon(filled ? .starFill : .star).frame(width: side, height: side).foreground(filled ? .primary : .border))
+          .style(.plain)
+          .role(.radio)
+          .accessibilityState(checked: star == chosen)
+          .label(ratingStarName(star, custom: starLabel))
+          .disabled(disabled)
+          .onHover({ hovered = star }, { if hovered == star { hovered = none } })
+          .onPress {
+            if let next = ratingChoice(star, chosen: chosen, total: total) { onChange(next) }
+          }
+          .id(star)
+      }
+    }
+    .role(.radiogroup)
+    .label(label)
+  }
+}

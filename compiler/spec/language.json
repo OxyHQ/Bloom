@@ -1165,7 +1165,6 @@
     "ratingSize": ["sm", "md"],
     "ratingStyle": ["compact", "stars"],
     "ratingCountStyle": ["parenthesis", "reviews"],
-    "ratingInputSize": ["sm", "md", "lg"],
     "meterCap": ["round", "butt"],
     "tableSize": ["sm", "md"],
     "tableAlign": ["start", "center", "end"],
@@ -2297,9 +2296,6 @@
     "countTint": ["color"],
     "emptyTint": ["color"],
     "fillValue": ["value"],
-    "starLabel": ["value"],
-    "valueLabel": ["value"],
-    "labelWidth": ["space"],
     "reveal": ["meterReveal"],
     "gridLines": ["value"],
     "referenceLine": ["value"],
@@ -4320,15 +4316,6 @@
       "style": "ratingStyle",
       "tint": "color"
     },
-    "ratingInput": {
-      "constructors": ["RatingInput"],
-      "modifiers": ["max", "size", "disabled", "starLabel"],
-      "size": "ratingInputSize"
-    },
-    "ratingBar": {
-      "constructors": ["RatingBar"],
-      "modifiers": ["max", "valueLabel", "labelWidth", "reveal", "revealMotion"]
-    },
     "ratingSummary": { "constructors": ["RatingSummary"], "modifiers": ["labels"] },
     "meter": {
       "constructors": ["Meter", "ProgressBar"],
@@ -5358,8 +5345,6 @@
     },
     "evictionReportCard": { "constructors": ["EvictionReportCard"], "modifiers": ["lines"] },
     "evictionTimeline": { "constructors": ["EvictionTimeline"], "modifiers": [] },
-    "placeReviewSummary": { "constructors": ["PlaceReviewSummary"], "modifiers": [] },
-    "writeReviewPrompt": { "constructors": ["WriteReviewPrompt"], "modifiers": [] },
     "callScreen": {
       "constructors": ["CallScreen"],
       "modifiers": [
@@ -5899,8 +5884,6 @@
     "RangeCalendar": ["binding"],
     "TimeField": ["binding"],
     "Rating": ["value"],
-    "RatingInput": ["binding"],
-    "RatingBar": ["string", "number"],
     "RatingSummary": ["value", "number", "value"],
     "Meter": ["number", "number?"],
     "ProgressBar": ["number", "number?"],
@@ -6094,8 +6077,6 @@
     "GuestPicker": ["binding", "value?"],
     "EvictionReportCard": ["value"],
     "EvictionTimeline": ["value", "value?"],
-    "PlaceReviewSummary": ["value", "value?"],
-    "WriteReviewPrompt": ["string", "value"],
     "CallScreen": ["string", "value", "value?"],
     "CallMinimisedPill": ["string?", "value?"],
     "GroupCallGrid": ["value", "value?"],

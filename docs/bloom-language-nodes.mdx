@@ -142,8 +142,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [rangeCalendar](#rangecalendar) | `RangeCalendar` |
 | [timeField](#timefield) | `TimeField` |
 | [rating](#rating) | `Rating` |
-| [ratingInput](#ratinginput) | `RatingInput` |
-| [ratingBar](#ratingbar) | `RatingBar` |
 | [ratingSummary](#ratingsummary) | `RatingSummary` |
 | [meter](#meter) | `Meter`, `ProgressBar` |
 | [meterRing](#meterring) | `MeterRing`, `ProgressRing` |
@@ -330,8 +328,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [guestPicker](#guestpicker) | `GuestPicker` |
 | [evictionReportCard](#evictionreportcard) | `EvictionReportCard` |
 | [evictionTimeline](#evictiontimeline) | `EvictionTimeline` |
-| [placeReviewSummary](#placereviewsummary) | `PlaceReviewSummary` |
-| [writeReviewPrompt](#writereviewprompt) | `WriteReviewPrompt` |
 | [callScreen](#callscreen) | `CallScreen` |
 | [callMinimisedPill](#callminimisedpill) | `CallMinimisedPill` |
 | [groupCallGrid](#groupcallgrid) | `GroupCallGrid` |
@@ -2599,36 +2595,6 @@ Modifiers:
 - [`.emptyTint()`](bloom-language-modifiers.mdx#emptytint) `(value: ColorToken)`: The unfilled part of each star (`stars`).
 - [`.fillValue()`](bloom-language-modifiers.mdx#fillvalue) `(value: number)`: What the stars fill to (`stars`), apart from the drawn value (a localised string).
 - [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: RatingLabels)`
-
-And every universal modifier.
-
-### `ratingInput`
-
-- `RatingInput(selection: Binding<number | null>)`: Bloom `RatingInput`: the chosen rating the binding holds (`null` while none).
-
-Token sets:
-
-- `.size()`: [ratingInputSize](bloom-language-tokens.mdx#ratinginputsize), `'sm'`, `'md'`, `'lg'`
-
-Modifiers:
-
-- [`.max()`](bloom-language-modifiers.mdx#max) `(value: number)`: How many stars (5 by default).
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: RatingInputSize)`: `sm` (24), `md` (32, default) or `lg` (40).
-- [`.starLabel()`](bloom-language-modifiers.mdx#starlabel) `(value: (value: number, max: number) => string)`: Each star's own name (`4 stars` by default, in the locale).
-
-And every universal modifier.
-
-### `ratingBar`
-
-- `RatingBar(label: string, value: number)`: Bloom `RatingBar`: what the row measures and its position on the scale.
-
-Modifiers:
-
-- [`.max()`](bloom-language-modifiers.mdx#max) `(value: number)`: The scale (5 by default; `1` for a fraction).
-- [`.valueLabel()`](bloom-language-modifiers.mdx#valuelabel) `(value: string)`: The text at the end (`4.9`, `72%`).
-- [`.labelWidth()`](bloom-language-modifiers.mdx#labelwidth) `(value: SpaceToken)`: A fixed label width: the bar takes the free space (a distribution).
-- [`.reveal()`](bloom-language-modifiers.mdx#reveal) `(value: MeterReveal)`: The bar's entrance, which never changes its accessible measurement.
-- [`.revealMotion()`](bloom-language-modifiers.mdx#revealmotion) `(value: TimedMotionToken)`: How the bar enters: a timed motion token (Bloom's 300ms ease by default).
 
 And every universal modifier.
 
@@ -5110,18 +5076,6 @@ And every universal modifier.
 ### `evictionTimeline`
 
 - `EvictionTimeline(events: readonly EvictionEvent[], options: EvictionTimelineOptions = {})`: Bloom `EvictionTimeline` of `events`.
-
-Takes the universal modifiers.
-
-### `placeReviewSummary`
-
-- `PlaceReviewSummary(rating: number | string, options: PlaceReviewSummaryOptions = {})`: Bloom `PlaceReviewSummary` of `rating`.
-
-Takes the universal modifiers.
-
-### `writeReviewPrompt`
-
-- `WriteReviewPrompt(buildingTitle: string, options: WriteReviewPromptOptions)`: Bloom `WriteReviewPrompt` for `buildingTitle`; its `onStart` begins the review, its `media` a language child.
 
 Takes the universal modifiers.
 
