@@ -22,3 +22,9 @@ it('ignores case and accents on both sides', () => {
 it('finds nothing for nothing typed', () => {
   expect(contains('anything', '')).toBe(false);
 });
+
+it('the fold is public: a host matches its own text as the search does', () => {
+  // `text.foldedForSearch()` is this function (stdlib/Bloom/Core.bloom), on every platform.
+  expect(foldedForSearch('Thread de Équipe')).toBe('thread de equipe');
+  expect(foldedForSearch('thread de equipe').includes(foldedForSearch('ÉQUIPE'))).toBe(true);
+});

@@ -23,7 +23,7 @@ extern module "./runtime" {
   private func compareStrings(_ a: String, _ b: String, _ locale: String) -> Int
   private func trimStart(_ s: String) -> String
   private func trimEnd(_ s: String) -> String
-  private func foldedForSearch(_ s: String) -> String
+  @extern("foldedForSearch") private func searchFold(_ s: String) -> String
   private func sortedBy<T>(_ xs: [T], _ before: (T, T) -> Bool) -> [T]
   private func uniqueStrings(_ xs: [String]) -> [String]
   private func arrayOfRange(_ from: Int, _ to: Int, _ step: Int) -> [Int]
@@ -158,11 +158,16 @@ extension String {
   /// Trailing whitespace removed.
   public func trimmingEnd() -> String { trimEnd(self) }
 
+  /// This string as a search reads it: its accents taken off (decomposed, the combining marks dropped) and lower-cased in the
+  /// person's language, the fold `localizedStandardContains` matches by («Reunión ÉCOLE» is «reunion ecole»). A host that searches
+  /// its own text (a thread's find bar) folds both sides with it and matches as Bloom's search does.
+  public func foldedForSearch() -> String { searchFold(self) }
+
   /// Whether `other` is in this string, ignoring case and accents (Foundation's `localizedStandardContains`, how a search box
   /// matches what was typed): «reunion» finds «Reunión», «ECOLE» finds «école». An empty `other` is in no string.
   public func localizedStandardContains(_ other: String) -> Bool {
-    let needle = foldedForSearch(other)
-    return !needle.isEmpty && foldedForSearch(self).contains(needle)
+    let needle = searchFold(other)
+    return !needle.isEmpty && searchFold(self).contains(needle)
   }
 
   /// Padded at the start with `pad`'s characters to `length` characters.
