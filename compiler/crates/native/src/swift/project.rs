@@ -335,6 +335,13 @@ fn usage_descriptions(program: &Program, display: &str) -> String {
             format!("{display} opens your photos when you choose one to share."),
         );
     }
+    // `PhotoLibrary.save` adds to the photos and reads none: iOS's add-only key.
+    if uses(&["PhotoLibrary.save"]) {
+        key(
+            "NSPhotoLibraryAddUsageDescription",
+            format!("{display} adds the pictures and videos you save to your photos."),
+        );
+    }
     // `.contacts` and `.calendar` by their own calls, never by the bare token (`Icon(.contacts)` is a glyph).
     if uses(&["DeviceContacts.", "Permissions.request(.contacts)", "Permissions.status(.contacts)"]) {
         key(
