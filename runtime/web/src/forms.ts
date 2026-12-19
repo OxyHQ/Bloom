@@ -14,6 +14,7 @@ import { choice } from './choice';
 import { bind, bindClass, type Child, el, insert } from './core';
 import { ownCall } from './environment';
 import { type Listbox, openListbox } from './listbox';
+import { color } from './modifiers';
 import { type BloomElement, own, RadioIndicator } from './nodes';
 import { $derive, $r, $v, onCleanup, untrack, type Value } from './reactive';
 import { type OptionBody, optionsOf } from './segmented';
@@ -450,6 +451,11 @@ export function RadioGroup<V>(
       detail.hidden = d == null || d === '';
     });
     bind(option.tint ?? null, (t) => disc.style.setProperty('--bl-swatch', paint(t)));
+    if (option.foreground !== undefined) {
+      bind(option.foreground, (ink) => {
+        title.style.color = color(ink) ?? '';
+      });
+    }
     row.addEventListener('click', () => {
       if (off(i)) return;
       pick.choose(untrack(() => $v(option.value)) as V);

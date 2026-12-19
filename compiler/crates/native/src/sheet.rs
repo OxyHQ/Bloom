@@ -30,6 +30,9 @@ pub(crate) struct Presentation<'a> {
     /// `.keyboardAvoiding(false)`: the keyboard rises over the sheet instead of lifting its foot (a story editor whose card stays put,
     /// its own tools padding the keyboard). An omitted argument means true, the default.
     pub keyboard_avoiding: Option<Option<&'a Expr>>,
+    /// `BottomSheet { … }.id(v)`: the identity of what the sheet draws: a new `v` is a new content, its state made again (a sheet
+    /// that shows another person's card), as `.id` on any view.
+    pub id: Option<&'a Expr>,
     pub material: Option<Chosen<'a>>,
     pub glass_id: Option<(&'a Expr, &'a Expr)>,
     pub glass_transition: Option<Chosen<'a>>,
@@ -251,6 +254,7 @@ impl<'a> Presentation<'a> {
             corner_radius: None,
             bleed: None,
             keyboard_avoiding: None,
+            id: None,
             material: None,
             glass_id: None,
             glass_transition: None,
@@ -316,6 +320,7 @@ impl<'a> Presentation<'a> {
                 "presentationBackground" => sheet.background = first,
                 "bleed" => sheet.bleed = Some(first),
                 "keyboardAvoiding" => sheet.keyboard_avoiding = Some(first),
+                "id" => sheet.id = first,
                 "sizing" => {
                     let tokens = [
                         ("content", "content"),

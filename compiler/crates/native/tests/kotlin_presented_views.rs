@@ -106,3 +106,17 @@ fn an_observable_field_its_init_writes_is_init_state() {
     );
     assert!(text.contains("var collapsed: Boolean by BloomInitState()"), "{text}");
 }
+
+/// `.frame(width:)` on a dialog: its card's width (never past its `maxWidth`) and a side sheet's, as the DOM's `--bl-dialog-width`; it
+/// was "not supported". `.full` is the dialog's own width (all its room): nothing to write.
+#[test]
+fn a_dialog_has_its_width() {
+    let text = emit(
+        "dialog-width",
+        &view("Dialog(Text(\"a\")).frame(width: \"360\", maxWidth: WIDTH).presented($open)"),
+    );
+    assert!(text.contains("width = androidx.compose.ui.unit.Dp(360.0f)"), "{text}");
+    assert!(text.contains("maxWidth = androidx.compose.ui.unit.Dp((WIDTH).toFloat())"), "{text}");
+    let text = emit("dialog-full", &view("Dialog(Text(\"a\")).frame(width: .full).presented($open)"));
+    assert!(text.contains("BloomDialog(presented = ") && !text.contains("width ="), "{text}");
+}

@@ -41,3 +41,15 @@ fn swiftui_reads_a_texts_heading_level_as_that_heading() {
     assert!(problems.is_empty(), "{problems:?}");
     assert!(text.contains(".bloomHeadingLevel(2)"), "{text}");
 }
+
+const TOOLBAR_HEADING: &str = "public struct Shell: View {\n  public var body: some View {\n    Text(\"x\").topToolbar(TopToolbar(\"Inbox\").headingLevel(2))\n  }\n}\n";
+
+/// A top toolbar's title is a heading for TalkBack, which has no levels: the level reaches `TopToolbar`, whose `none` takes the
+/// heading off (the web's `.headingLevel(none)`); the emitter wrote nothing for it.
+#[test]
+fn compose_gives_a_top_toolbars_heading_level_to_its_title() {
+    let (text, problems) = emit(TOOLBAR_HEADING, ".android(26)");
+    assert!(problems.is_empty(), "{problems:?}");
+    let bar = text.find("TopToolbar(").unwrap_or_else(|| panic!("the top toolbar: {text}"));
+    assert!(text[bar..].contains("headingLevel = 2"), "{text}");
+}

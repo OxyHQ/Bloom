@@ -1556,6 +1556,11 @@ impl Emitter<'_> {
             let _ = write!(glass, ", detents: [{}]", detents.join(", "));
         } else if let Some(list) = sheet.detents_value {
             let _ = write!(glass, ", detents: {}", self.expr(list));
+        } else if sheet.sizing.always("fill") != Some(false) {
+            // `.sizing(.fill)`: the card as tall as its room (a conversation's screen), SwiftUI's sheet at its large detent.
+            let fill =
+                sheet.sizing.is("fill", &mut |c| self.expr(c), &|t| format!("Tokens.SheetSizing.{t}"), false);
+            let _ = write!(glass, ", detents: ({fill}) ? [.large] : []");
         }
         if (!sheet.detents.is_empty() || sheet.detents_value.is_some())
             && let Some(selection) = sheet.detent_selection
@@ -1576,6 +1581,26 @@ impl Emitter<'_> {
         if let Some(block) = sheet.block {
             body.push_str(&self.view_block(block, indent + 1));
         }
+        // `.id(v)`: what the sheet draws is a new view for a new `v`, as `.id` on any view. `.keyboardAvoiding(false)`: the keyboard
+        // rises over the content instead of lifting it (a story editor whose card stays put), SwiftUI's keyboard safe area ignored;
+        // `.keyboardAvoiding()` keeps it, the default.
+        let mut around = String::new();
+        if let Some(id) = sheet.id {
+            let _ = write!(around, ".id({})", self.expr(id));
+        }
+        if let Some(avoiding) = sheet.keyboard_avoiding {
+            let avoiding = avoiding.map_or_else(|| "true".to_string(), |v| self.expr(v));
+            let _ = write!(
+                around,
+                ".ignoresSafeArea(({avoiding}) ? SafeAreaRegions() : .keyboard, edges: .bottom)"
+            );
+        }
+        let body = if around.is_empty() {
+            body
+        } else {
+            let lines: String = body.lines().map(|l| format!("  {l}\n")).collect();
+            format!("{inner}Group {{\n{lines}{inner}}}{around}\n")
+        };
         format!(
             "\n{level}.bloomDetachedSheet(isPresented: {binding}, maxWidth: BloomSheetMetrics.panelMaxWidth, material: {material}, detached: {detached}, showDragIndicator: {show_drag_indicator}, label: {label}{glass}) {{\n{body}{level}}}",
         )

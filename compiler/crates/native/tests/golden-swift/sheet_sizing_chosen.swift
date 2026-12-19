@@ -31,7 +31,7 @@ public struct HighlightSheet: View {
     .bloomDetachedSheet(isPresented: Binding(get: { open }, set: {
       guard !$0 else { return }
       open = false
-    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: (creating ? .flat : .surface), detached: false, showDragIndicator: !((creating)), label: nil) {
+    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: (creating ? .flat : .surface), detached: false, showDragIndicator: !((creating)), label: nil, detents: ((creating)) ? [.large] : []) {
       Button("New")
         .bloomOnPress {
           creating = true
@@ -40,7 +40,7 @@ public struct HighlightSheet: View {
     .bloomDetachedSheet(isPresented: Binding(get: { creating }, set: {
       guard !$0 else { return }
       creating = false
-    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: nil, fullScreen: (open ? false : (creating))) {
+    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: nil, fullScreen: (open ? false : (creating)), detents: ((open ? false : !(creating))) ? [.large] : []) {
       Text("Editor")
     }
   }

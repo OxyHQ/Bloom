@@ -62,7 +62,8 @@ fun <T> Segmented(
  * One choice of the control it is in: its [label], chosen while the selection holds [value], a Button of the group. [leadingView] is drawn
  * before the label (the kit's item takes any children: a glyph); [iconOnly] draws it alone, the label then the segment's name for TalkBack.
  * A [disabled] one is faded and chooses nothing. In a `Picker` it is the picker's data (its list's row), not drawn here; in a `RadioGroup`
- * it is the group's row (its [description] under the label, its [tint] a swatch's colour: `RadioGroup.kt`).
+ * it is the group's row (its [description] under the label, its [tint] a swatch's colour: `RadioGroup.kt`). [foreground] is its ink: the
+ * segment's label and glyph, the radio row's label.
  */
 @Composable @androidx.compose.ui.UiComposable
 fun <T> Option(
@@ -74,10 +75,11 @@ fun <T> Option(
   disabled: Boolean = false,
   description: String? = null,
   tint: androidx.compose.ui.graphics.Color? = null,
+  foreground: androidx.compose.ui.graphics.Color? = null,
 ) {
   val radio = LocalRadioGroup.current
   if (radio != null) {
-    RadioRow(radio, value, label, description, tint, disabled, modifier)
+    RadioRow(radio, value, label, description, tint, disabled, modifier, foreground)
     return
   }
   val picker = LocalPickerCollector.current
@@ -91,10 +93,13 @@ fun <T> Option(
   val alone = iconOnly && leadingView != null
   Button(
     content = {
-      ButtonRow {
-        leadingView?.invoke()
-        if (!alone) Text(label, lines = 1)
+      val row: @Composable () -> Unit = {
+        ButtonRow {
+          leadingView?.invoke()
+          if (!alone) Text(label, lines = 1)
+        }
       }
+      if (foreground != null) CompositionLocalProvider(LocalForeground provides foreground, content = row) else row()
     },
     onPress = if (disabled) null else { { scope.selection.set(value) } },
     style = ButtonStyle.plain,
