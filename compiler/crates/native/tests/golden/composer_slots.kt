@@ -51,12 +51,12 @@ fun Ask(modifier: Modifier = Modifier) {
       PowerIcon()
     }, trailing = null, emptyAction = {
       VoiceButton(::voice)
-    }, above = null, outside = null, recordingRow = null, hasAttachments = false)
+    }, above = null, outside = null, recordingRow = null, hasAttachments = false, hasContent = false)
     PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "chat", autoGrow = true, expandOnFocus = false, maxLines = 8L, placeholder = "Message", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = ::send, onStop = null, accessoryLabel = "", onAccessory = null, microphoneLabel = "Voice message", onMicrophone = null, leading = {
       AddButton(::voice)
     }, modeControl = null, compactModeControl = null, trailing = {
       EmojiButton()
-    }, emptyAction = null, above = null, outside = null, recordingRow = null, hasAttachments = false)
+    }, emptyAction = null, above = null, outside = null, recordingRow = null, hasAttachments = false, hasContent = false)
   }
 }
 

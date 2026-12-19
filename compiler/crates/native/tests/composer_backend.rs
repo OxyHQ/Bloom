@@ -154,7 +154,12 @@ fn a_composer_with_files_hands_the_bar_whether_it_holds_attachments() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android/so/oxy/bloom/ui");
     let view = std::fs::read_to_string(root.join("PortableComposer.generated.kt")).unwrap();
     assert_eq!(view.matches("message.isEmpty() && !hasAttachments").count(), 3, "{view}");
-    assert_eq!(view.matches("PortableMessageAction(draft.value, hasAttachments,").count(), 4, "{view}");
+    // The host's own content (`hasContent`: a review's diff comments) counts as files do.
+    assert_eq!(
+        view.matches("PortableMessageAction(draft.value, hasAttachments || hasContent,").count(),
+        4,
+        "{view}"
+    );
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
     let with = std::fs::read_to_string(golden.join("composer_states.kt")).unwrap();
     assert!(with.contains("hasAttachments = files.isNotEmpty()"), "{with}");

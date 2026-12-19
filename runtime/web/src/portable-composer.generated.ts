@@ -122,6 +122,7 @@ export interface PortableComposerProps {
 	readonly outside: Node | undefined;
 	readonly recordingRow: Node | undefined;
 	readonly hasAttachments: boolean;
+	readonly hasContent: boolean;
 	readonly lit?: boolean;
 	readonly litPaused?: boolean;
 }
@@ -156,7 +157,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 						return $v(props.draft[0]);
 					},
 					get hasAttachments() {
-						return props.hasAttachments;
+						return props.hasAttachments || props.hasContent;
 					},
 					get sendLabel() {
 						return props.sendLabel;
@@ -223,7 +224,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 						return $v(props.draft[0]);
 					},
 					get hasAttachments() {
-						return props.hasAttachments;
+						return props.hasAttachments || props.hasContent;
 					},
 					get sendLabel() {
 						return props.sendLabel;
@@ -277,7 +278,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 					return $v(props.draft[0]);
 				},
 				get hasAttachments() {
-					return props.hasAttachments;
+					return props.hasAttachments || props.hasContent;
 				},
 				get sendLabel() {
 					return props.sendLabel;
@@ -342,7 +343,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 						return $v(props.draft[0]);
 					},
 					get hasAttachments() {
-						return props.hasAttachments;
+						return props.hasAttachments || props.hasContent;
 					},
 					get sendLabel() {
 						return props.sendLabel;
