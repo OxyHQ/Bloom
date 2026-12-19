@@ -9450,7 +9450,17 @@ impl<'a> Emitter<'a> {
                         );
                     }
                 },
-                ("testID" | "id", _) => {}
+                // `.testID("…")`, `.id(key)`: the dialog's body tagged (the DOM's `data-testid`, `data-bl-id`), the key written as text.
+                ("testID" | "id", Some(v)) => {
+                    let key = self.expr(v);
+                    let key = if matches!(self.ty_of(v), Some(Ty::Str)) {
+                        key
+                    } else {
+                        format!("({key}).toString()")
+                    };
+                    args.push(format!("testID = {key}"));
+                }
+                ("testID" | "id", None) => {}
                 (name, _) => {
                     let what = format!("`.{name}` on a `Dialog`");
                     return format!("{p}{}\n", self.unsupported(call.callee.span, what));

@@ -1,0 +1,19 @@
+// A dialog found by its tag (`.testID`, `.id`): the runtime's `BloomDialog` tags its body, as the DOM's dialog carries `data-testid` and
+// `data-bl-id` (Inbox's saved-search dialog, `.testID("saved-search-dialog")`).
+public struct TaggedDialogs: View {
+  let key: Int
+  @State private var saving = false
+  @State private var naming = false
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      Dialog(Text("Save this search?"))
+        .title("Save")
+        .testID("saved-search-dialog")
+        .presented($saving)
+      Dialog(Text("Name it"))
+        .id(key)
+        .presented($naming)
+    }
+  }
+}

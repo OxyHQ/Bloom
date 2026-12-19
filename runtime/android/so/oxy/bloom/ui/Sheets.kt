@@ -704,6 +704,8 @@ fun BloomDialog(
   maxHeightRatio: Float? = null,
   buttons: List<DialogButton> = emptyList(),
   placement: DialogPlacements? = null,
+  /** `.testID("save-search")`, `.id(key)`: the dialog's body is found by that tag (the DOM's `data-testid`, `data-bl-id`). */
+  testID: String? = null,
   /** `.onDismissed { … }`: run once the dialog has gone, its exit finished, however it was closed ([BloomSheet]'s, [PlacedDialogPanel]'s). */
   onDismissed: (() -> Unit)? = null,
   content: @Composable () -> Unit,
@@ -715,7 +717,11 @@ fun BloomDialog(
   val actions = remember { DialogActions() }
   val gone: () -> Unit = { actions.gone(onDismissed) }
   val body: @Composable () -> Unit = {
-    DialogBody(illustration, title, message, buttons, content) { button -> actions.press(button.shouldCloseOnPress, button.onPress) { presented.set(false) } }
+    val drawn = @Composable {
+      DialogBody(illustration, title, message, buttons, content) { button -> actions.press(button.shouldCloseOnPress, button.onPress) { presented.set(false) } }
+    }
+    // Tagged, the body is one column at the panel's width, as the panel's own column lays it out.
+    if (testID == null) drawn() else androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().bloomTestID(testID)) { drawn() }
   }
   if (presentsAsPanel(chosen, width)) {
     PlacedDialogPanel(
