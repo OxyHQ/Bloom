@@ -1341,8 +1341,8 @@ fn a_bars_band_and_a_surfaces_fade_are_colours_and_its_timings_tokens() {
             Some("dismiss"),
         ),
         (
-            "AutoHideBar(Text('a')).showMotion('reveal')",
-            "Unknown motion token 'reveal' for .showMotion()",
+            "AutoHideBar(Text('a')).showMotion('unfold')",
+            "Unknown motion token 'unfold' for .showMotion()",
             None,
         ),
     ];

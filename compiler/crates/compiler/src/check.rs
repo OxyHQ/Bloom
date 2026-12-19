@@ -559,6 +559,13 @@ fn check_value(
         "contentView" => check_content_view(value, module, scoping),
         "scale" | "rotation" if motion_value => Ok(()),
         "transition" | "keyframes" => match value.without_parentheses() {
+            // A list item's way in and out by name (`.transition('reveal')`): the spec's `transition` tokens.
+            Expression::StringLiteral(literal)
+                if param == "transition"
+                    && tokens("transition").contains(&literal.value.as_str().unwrap_or_default()) =>
+            {
+                Ok(())
+            }
             Expression::StringLiteral(literal) => Err(Problem {
                 span: literal.span,
                 message: format!(".{modifier}() takes a {param} value, not '{}'", literal.value.display()),
