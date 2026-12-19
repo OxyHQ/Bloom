@@ -1,0 +1,3 @@
+let module = Module()
+// GalleryPanel: the image-generation panel of a chat's workspace (the kit's `AiChatGalleryPanel`, ported from its code): a wall of
+// generated pictures in balanced columns, each at its own aspect ratio, that a press lifts into a full-width row above the wall.

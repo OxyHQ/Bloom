@@ -1,0 +1,52 @@
+// The wall's arithmetic, ported from the kit's `distributeGenerations` (`AiChatGalleryPanelBase.tsx`): explicit columns, each picture
+// put in the one that is shortest so far (its height its width over its aspect ratio, the width shared), so adding one moves only the
+// column it lands in.
+
+/// One generated picture.
+public struct GalleryGeneration: Equatable {
+  /// Who it is (a press lifts it by it).
+  public let id: String
+  /// What it was made from, the words under it and what a screen reader says.
+  public let prompt: String
+  /// Its width over its height (`1` square, `1.5` landscape): its tile is drawn at it.
+  public let aspectRatio: Double
+  /// The picture's address; none while it is being made (its tile shows the add-image glyph).
+  public var source: String? = none
+}
+
+/// `items` in `columns` columns, each put in the column that is shortest when it comes, the leftmost on a tie.
+public func distributeGenerations(_ items: [GalleryGeneration], columns: Int) -> [[GalleryGeneration]] {
+  let count = max(columns, 1)
+  var placed: [[GalleryGeneration]] = []
+  var heights: [Double] = []
+  for _ in 0..<count {
+    placed.append([])
+    heights.append(0.0)
+  }
+  for item in items {
+    var shortest = 0
+    for index in 0..<count {
+      if heights[index] < heights[shortest] { shortest = index }
+    }
+    placed[shortest].append(item)
+    heights[shortest] += 1.0 / max(item.aspectRatio, 0.01)
+  }
+  return placed
+}
+
+/// The wall's columns with the freshly made pictures (`generated`) at the head of the first, and without the one lifted out (`lifted`).
+public func galleryColumns(_ generations: [GalleryGeneration], generated: [GalleryGeneration], columns: Int, lifted: String?) -> [[GalleryGeneration]] {
+  var wall = distributeGenerations(generations, columns: columns)
+  if !generated.isEmpty { wall[0] = generated + wall[0] }
+  guard let id = lifted else { return wall }
+  return wall.map { column in column.filter { $0.id != id } }
+}
+
+/// The picture with `id` among `generations` and `generated`, if there is one.
+public func galleryGeneration(_ id: String?, in generations: [GalleryGeneration], generated: [GalleryGeneration]) -> GalleryGeneration? {
+  guard let wanted = id else { return none }
+  for g in generated + generations {
+    if g.id == wanted { return g }
+  }
+  return none
+}
