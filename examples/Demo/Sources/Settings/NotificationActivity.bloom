@@ -1,0 +1,14 @@
+// The notifications of the last weeks as a heatmap, a day pressed naming its count. Its `.onPressDay` closure reads the typed day,
+// and compile-apps.sh compiles it with kotlinc: the Kotlin backend once called that closure in place, untyped, which kotlinc refused.
+
+public struct NotificationActivity: View {
+  let days: [ActivityHeatmapDay]
+  @State private var picked = ""
+
+  var body: some View {
+    VStack(spacing: .sm) {
+      ActivityHeatmap(days).onPressDay { day in picked = "\(day.date): \(day.count)" }
+      Text(picked)
+    }
+  }
+}

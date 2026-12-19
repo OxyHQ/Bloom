@@ -13398,8 +13398,10 @@ impl<'a> Emitter<'a> {
                         Some(c) => self.closure(c),
                         None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
                     };
+                    // The closure is bound to a typed value first: an untyped `{ day -> … }` called in place has no type for `day`
+                    // (kotlinc: "An explicit type is required on a value parameter").
                     format!(
-                        "{{ d__: so.oxy.bloom.ui.HeatmapDay -> ({action}).invoke(so.oxy.bloom.std.ActivityHeatmapDay(date = d__.date, count = d__.count)) }}"
+                        "{{ d__: so.oxy.bloom.ui.HeatmapDay -> val pressed__: (so.oxy.bloom.std.ActivityHeatmapDay) -> Unit = {action}; pressed__(so.oxy.bloom.std.ActivityHeatmapDay(date = d__.date, count = d__.count)) }}"
                     )
                 }
                 // `.onError { error, info in … }`: called with what was thrown.
