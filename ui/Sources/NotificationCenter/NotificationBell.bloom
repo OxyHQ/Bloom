@@ -1,0 +1,77 @@
+// NotificationBell: a toolbar's bell with the unread count on it, and the reader's notifications in a popover under it, the kit's
+// `NotificationBell` ported from its code.
+//
+//     NotificationBell(items: inbox, unreadCount: unread, onAction: { id, action in open(id) }, onMarkAllRead: { markAllRead() })
+//
+//   trigger   a plain neutral icon Button (`md`), the bell's outline, named "Notifications"
+//   count     Bloom's Badge on its corner (`.badge`): the count in the danger tone, `sm`, `99+` past 99; none at zero
+//   popover   under the bell, at its trailing end, 440 wide at most: the `NotificationCenter`
+//
+// The app owns the notifications and what reading them does: `onAction` (an "Open" maps to its own navigation) and `onMarkAllRead`.
+// Signed out there is no inbox, and the app draws no bell.
+
+/// A toolbar's bell with the unread count, and the notification center in a popover under it.
+public struct NotificationBell: View {
+  /// The notifications, newest first.
+  public let items: [NotificationItem]
+  /// The unread count the app knows (its inbox's); the notifications given unread when none.
+  public var unreadCount: Int? = none
+  /// An action under a notification was pressed (`notificationId`, `actionId`).
+  public var onAction: ((String, String) -> Void)? = none
+  /// "Mark all read" was pressed.
+  public var onMarkAllRead: (() -> Void)? = none
+  /// The bell's and the popover's name ("Notifications").
+  public var label: String? = none
+  /// The tab the center opens on.
+  public var initialTab: NotificationTab = .all
+
+  @State private var open: Bool = false
+
+  public var body: some View {
+    let count = notificationBellCount(items, unreadCount: unreadCount)
+    let name = label ?? NotificationCenterText.bell()
+    let bell = Button(Icon(.notificationLine))
+      .iconOnly()
+      .style(.plain)
+      .tint(.neutral)
+      .size(.regular)
+      .label(name)
+      .accessibilityState(expanded: open)
+      .onPress { open = true }
+    // The popover is written where it is presented: Compose lowers a `.popover` from its own `Popover(…)` argument.
+    if count > 0 {
+      bell
+      .badge(Badge(count).max(99).tint(.danger).size(.sm))
+      .popover(
+        $open,
+        Popover(
+          NotificationCenter(
+            items: items,
+            onAction: onAction,
+            onMarkAllRead: onMarkAllRead,
+            initialTab: initialTab,
+          ),
+        )
+          .label(name)
+          .side(.bottom, .end)
+          .frame(width: "440"),
+      )
+    } else {
+      bell
+      .popover(
+        $open,
+        Popover(
+          NotificationCenter(
+            items: items,
+            onAction: onAction,
+            onMarkAllRead: onMarkAllRead,
+            initialTab: initialTab,
+          ),
+        )
+          .label(name)
+          .side(.bottom, .end)
+          .frame(width: "440"),
+      )
+    }
+  }
+}

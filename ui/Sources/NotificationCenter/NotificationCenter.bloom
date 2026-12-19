@@ -1,0 +1,281 @@
+// NotificationCenter: the reader's notifications, the kit's notification center ported from its code.
+//
+//     NotificationCenter(items: inbox, onAction: { id, action in open(id) }, onMarkAllRead: { markAllRead() })
+//
+//   header   16 in (6 under), 12 apart: the title (title 3, medium) and the unread line under it ("3 unread", "No unread
+//            notifications": body, muted), "Mark all read" at the end (an accent plain Button, off at zero unread); then the tabs
+//            across the width (All, Mentions, System, each with its count), announced as tabs
+//   list     6 in, a well of the muted fill at a 16 corner, scrolling past 516; 8 in, the rows 8 apart: each a ListItem on the card's
+//            fill at a 10 corner, its 40 disc (the status's tint and glyph) or the person's picture, its title, its description (3
+//            lines), its time (caption 1, medium, the faint ink) and the unread dot at the end, and its actions under it (subtle
+//            Buttons, 8 apart, wrapping, 12 in)
+//   empty    256 tall at least on the card's fill: a 44 disc with the bell turned off, "You're all caught up." and the line under it
+//
+// The center keeps what the reader marked read here: an action marks its notification read before the app is told, and "Mark all
+// read" marks them all before `onMarkAllRead`. It draws no surface of its own around it: in `NotificationBell` it is the popover's
+// content; alone, the app puts it where it goes (a card, a screen).
+
+/// The list's ceiling before it scrolls, the kit's 516.
+private let notificationTokens = defineTokens({ space: { listHeight: 516 } })
+
+/// The reader's notifications: the unread count, "Mark all read", the tabs, and each notification with its actions.
+public struct NotificationCenter: View {
+  /// The notifications, newest first: the app maps its inbox to these.
+  public let items: [NotificationItem]
+  /// An action under a notification was pressed (`notificationId`, `actionId`); it is marked read here first.
+  public var onAction: ((String, String) -> Void)? = none
+  /// "Mark all read" was pressed; every notification is marked read here first.
+  public var onMarkAllRead: (() -> Void)? = none
+  /// The heading ("Notifications").
+  public var title: String? = none
+  /// The empty state's headline ("You're all caught up.") and the line under it.
+  public var emptyMessage: String? = none
+  public var emptyDescription: String? = none
+  /// The tab it opens on.
+  public var initialTab: NotificationTab = .all
+
+  @State private var picked: NotificationTab? = none
+  @State private var read: [String] = []
+
+  func tab() -> NotificationTab { picked ?? initialTab }
+
+  func tabID(_ tab: NotificationTab) -> String {
+    switch tab {
+    case .all:
+      return "all"
+    case .mentions:
+      return "mentions"
+    case .system:
+      return "system"
+    }
+  }
+
+  func tabOf(_ id: String) -> NotificationTab {
+    if id == "mentions" { return .mentions }
+    if id == "system" { return .system }
+    return .all
+  }
+
+  public var body: some View {
+    let unread = notificationUnreadCount(items, read: read)
+    let counts = notificationTabCounts(items)
+    let shown = notificationsIn(items, tab: tab())
+    VStack(alignment: .leading, spacing: .none) {
+      VStack(alignment: .leading, spacing: .md) {
+        HStack(alignment: .center, spacing: .md) {
+          VStack(alignment: .leading, spacing: .xxs) {
+            Text(title ?? NotificationCenterText.title()).font(.title3).weight(.medium).lines(1)
+            Text(NotificationCenterText.unreadLine(unread)).font(.body).foreground(.muted).lines(1)
+          }
+          .grow()
+          Button(Text(NotificationCenterText.markAllRead()))
+          .style(.plain)
+          .tint(.accent)
+          .size(.compact)
+          .disabled(unread == 0)
+          .onPress {
+            read = notificationsAllRead(items)
+            onMarkAllRead?.()
+          }
+        }
+        Segmented(Binding(get: tabID(tab()), set: { id in picked = tabOf(id) })) {
+          Option("all", "\(NotificationCenterText.all()) \(counts.all)")
+          Option("mentions", "\(NotificationCenterText.mentions()) \(counts.mentions)")
+          Option("system", "\(NotificationCenterText.system()) \(counts.system)")
+        }
+        .tabs()
+        .label(NotificationCenterText.category())
+        .frame(width: .full)
+      }
+      .padding(.top, .lg)
+      .padding(.horizontal, .lg)
+      .padding(.bottom, .xsPlus)
+      ScrollView {
+        VStack(alignment: .leading, spacing: .sm) {
+          if shown.isEmpty {
+            NotificationCenterEmpty(message: emptyMessage, description: emptyDescription)
+          } else {
+            for item in shown {
+              NotificationRow(
+                item: item,
+                unread: notificationIsUnread(item, read: read),
+                onAction: { action in
+                  read = notificationsRead(read, adding: item.id)
+                  onAction?.(item.id, action)
+                },
+              )
+              .id(item.id)
+            }
+          }
+        }
+        .padding(.sm)
+      }
+      .frame(maxHeight: notificationTokens.space.listHeight)
+      .background(.mutedFill)
+      .corner(.lg)
+      .padding(.xsPlus)
+    }
+    .frame(width: .full)
+    .role(.region)
+    .label(title ?? NotificationCenterText.title())
+  }
+}
+
+/// One notification: its disc or person, its words, its time and unread dot, its actions.
+struct NotificationRow: View {
+  let item: NotificationItem
+  let unread: Bool
+  let onAction: (String) -> Void
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      ListItem(item.title)
+      .supporting(item.description)
+      .supportingLines(3)
+      .prefix(NotificationVisual(item: item).accessibilityHidden(true))
+      .trailing(
+        HStack(alignment: .center, spacing: .sm) {
+          Text(item.timestamp).font(.caption1).weight(.medium).foreground(.textTertiary).lines(1)
+          if unread { Badge().dot().tint(.accent).label(NotificationCenterText.unreadDot()) }
+        },
+      )
+      if !item.actions.isEmpty {
+        HStack(alignment: .center, spacing: .sm) {
+          for action in item.actions {
+            Button(Text(action.label))
+            .style(.subtle)
+            .tint(.neutral)
+            .size(.compact)
+            .onPress { onAction(action.id) }
+          }
+        }
+        .wrap()
+        .padding(.horizontal, .md)
+        .padding(.bottom, .md)
+      }
+    }
+    .background(.card)
+    .corner(.smPlus)
+  }
+}
+
+/// A notification's 40 disc in its status's tint and glyph, or the person's picture (their initials without one).
+struct NotificationVisual: View {
+  let item: NotificationItem
+
+  public var body: some View {
+    if let name = item.personName {
+      Avatar(item.personImage, { name: name }).size(.xl)
+    } else {
+      ZStack {
+        Icon(item.icon ?? notificationStatusGlyph(item.status)).size(.md).foreground(statusInk())
+      }
+      .frame(width: "4xl", height: "4xl")
+      .background(statusFill())
+      .corner(.full)
+    }
+  }
+
+  func statusFill() -> Color {
+    switch item.status {
+    case .neutral:
+      return .mutedFill
+    case .information:
+      return .infoSubtle
+    case .success:
+      return .successSubtle
+    case .error:
+      return .errorSubtle
+    }
+  }
+
+  func statusInk() -> Color {
+    switch item.status {
+    case .neutral:
+      return .muted
+    case .information:
+      return .infoText
+    case .success:
+      return .successText
+    case .error:
+      return .errorText
+    }
+  }
+}
+
+/// Nothing in the tab: the bell turned off on a 44 disc, the headline and the line under it.
+struct NotificationCenterEmpty: View {
+  let message: String?
+  let description: String?
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .sm) {
+      ZStack { Icon(.notificationOffLine).size(.md).foreground(.muted) }
+      .frame(width: "44", height: "44")
+      .background(.mutedFill)
+      .corner(.full)
+      Text(message ?? NotificationCenterText.emptyMessage())
+      .font(.body)
+      .weight(.medium)
+      .textAlign(.center)
+      Text(description ?? NotificationCenterText.emptyDescription())
+      .font(.body)
+      .foreground(.muted)
+      .textAlign(.center)
+      .frame(maxWidth: "256")
+    }
+    .frame(width: .full, minHeight: "256")
+    .justify(.center)
+    .padding(.horizontal, .xxl)
+    .background(.card)
+    .corner(.lg)
+  }
+}
+
+/// The center's words, in the reader's language (catalog keys with English defaults).
+public enum NotificationCenterText {
+  public static func title() -> String {
+    String(localized: "notificationCenter.title", defaultValue: "Notifications")
+  }
+  public static func noUnread() -> String {
+    String(localized: "notificationCenter.noUnread", defaultValue: "No unread notifications")
+  }
+  public static func unreadLine(_ count: Int) -> String {
+    if count == 0 { return NotificationCenterText.noUnread() }
+    return String(
+      localized: "notificationCenter.unread",
+      args: ["count": "\(count)"],
+      defaultValue: "{count} unread",
+    )
+  }
+  public static func markAllRead() -> String {
+    String(localized: "notificationCenter.markAllRead", defaultValue: "Mark all read")
+  }
+  public static func category() -> String {
+    String(localized: "notificationCenter.category", defaultValue: "Notification category")
+  }
+  public static func all() -> String {
+    String(localized: "notificationCenter.all", defaultValue: "All")
+  }
+  public static func mentions() -> String {
+    String(localized: "notificationCenter.mentions", defaultValue: "Mentions")
+  }
+  public static func system() -> String {
+    String(localized: "notificationCenter.system", defaultValue: "System")
+  }
+  public static func unreadDot() -> String {
+    String(localized: "notificationCenter.unreadDot", defaultValue: "Unread")
+  }
+  public static func emptyMessage() -> String {
+    String(localized: "notificationCenter.empty", defaultValue: "You’re all caught up.")
+  }
+  public static func emptyDescription() -> String {
+    String(
+      localized: "notificationCenter.emptyDescription",
+      defaultValue: "New activity will appear here when it arrives.",
+    )
+  }
+  public static func bell() -> String {
+    String(localized: "notificationCenter.bell", defaultValue: "Notifications")
+  }
+}

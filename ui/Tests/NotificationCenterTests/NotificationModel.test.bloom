@@ -1,0 +1,52 @@
+import NotificationCenter
+
+let inbox = [
+  NotificationItem(id: "a", title: "Alia replied", category: .activity, unread: true),
+  NotificationItem(id: "b", title: "Nate mentioned you", category: .mentions, unread: true),
+  NotificationItem(id: "c", title: "Plan renewed", category: .system),
+  NotificationItem(
+    id: "d",
+    title: "Sign-in from a new device",
+    category: .system,
+    unread: true,
+    status: .error,
+  ),
+]
+
+test("a tab shows its category, All every notification, in their order") {
+  #expect(notificationsIn(inbox, tab: .all).map { $0.id } == ["a", "b", "c", "d"])
+  #expect(notificationsIn(inbox, tab: .mentions).map { $0.id } == ["b"])
+  #expect(notificationsIn(inbox, tab: .system).map { $0.id } == ["c", "d"])
+}
+
+test("each tab counts what it shows; an activity is under All only") {
+  #expect(notificationTabCounts(inbox) == NotificationTabCounts(all: 4, mentions: 1, system: 2))
+  #expect(notificationTabCounts([]) == NotificationTabCounts(all: 0, mentions: 0, system: 0))
+}
+
+test("unread is the app's unread less what was marked read here") {
+  #expect(notificationUnreadCount(inbox, read: []) == 3)
+  #expect(notificationUnreadCount(inbox, read: ["b"]) == 2)
+  #expect(notificationIsUnread(inbox[2], read: []) == false)
+  #expect(notificationIsUnread(inbox[0], read: ["a"]) == false)
+}
+
+test("mark all read marks every notification given unread; an action marks its own, once") {
+  #expect(notificationsAllRead(inbox) == ["a", "b", "d"])
+  #expect(notificationUnreadCount(inbox, read: notificationsAllRead(inbox)) == 0)
+  #expect(notificationsRead([], adding: "a") == ["a"])
+  #expect(notificationsRead(["a"], adding: "a") == ["a"])
+}
+
+test("the bell counts the app's unread count, else the notifications given unread, never below zero") {
+  #expect(notificationBellCount(inbox, unreadCount: 12) == 12)
+  #expect(notificationBellCount(inbox, unreadCount: none) == 3)
+  #expect(notificationBellCount(inbox, unreadCount: -1) == 0)
+}
+
+test("each status has its glyph") {
+  let neutral: Glyph = .notification3Fill
+  let error: Glyph = .errorWarningFill
+  #expect(notificationStatusGlyph(.neutral) == neutral)
+  #expect(notificationStatusGlyph(.error) == error)
+}

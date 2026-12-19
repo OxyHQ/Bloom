@@ -1,0 +1,70 @@
+---
+title: NotificationCenter
+description: BloomUI's notification centre and its toolbar bell, in Bloom's language — the unread count, the tabs, each notification with its actions, and "Mark all read", on the web, Android and iOS from one source.
+order: 99
+---
+
+# NotificationCenter
+
+`NotificationCenter` is the kit's notification centre and its bell as one BloomUI module (`ui/Sources/NotificationCenter`,
+`import NotificationCenter`), ported from their code: `NotificationBell`, a toolbar's bell with the unread count on it and the centre in
+a popover under it, and `NotificationCenter`, the reader's notifications. It is ordinary Bloom over the language's own nodes (a
+`Button` with a `Badge` on it, a `Popover`, `Segmented` tabs, `ListItem` rows, `Avatar`), so the DOM, Compose and SwiftUI draw it from
+one source. The app owns the notifications and what reading them does: it maps its inbox to `NotificationItem`s and answers
+`onAction` (an "Open" becomes its own navigation) and `onMarkAllRead`. Gemies' (and Alia's) toolbar bell is its consumer.
+
+```swift
+import NotificationCenter
+
+NotificationBell(
+  items: inbox.map { n in
+    NotificationItem(
+      id: n.id, title: n.title, description: n.body, timestamp: shortAge(n.createdAt),
+      unread: n.status != "read", status: n.priority == "urgent" ? .error : .neutral,
+      actions: n.opens ? [NotificationAction(id: "open", label: "Open")] : [],
+    )
+  },
+  unreadCount: inbox.unreadCount,
+  onAction: { id, action in if action == "open" { open(id) } },
+  onMarkAllRead: { markAllRead() },
+)
+```
+
+## Behaviour
+
+- **The count** on the bell is the app's unread count (`unreadCount`), else the notifications given unread; none is drawn at zero,
+  and past 99 it reads `99+`.
+- **Read state is the centre's too**: an action under a notification marks it read before `onAction` is told, and "Mark all read"
+  (off at zero unread) marks every one read before `onMarkAllRead`, so the count and the dots change at once while the app's inbox
+  catches up.
+- **The tabs** are All, Mentions and System, each with its count (`NotificationItem.category`: `activity` is under All only); they are
+  announced as tabs. `initialTab` chooses the one it opens on.
+- Signed out there is no inbox: the app draws no bell.
+
+## Anatomy
+
+- **Bell**: a plain neutral icon `Button` (`regular`), the bell's outline, named "Notifications"; the count is Bloom's `Badge` on its
+  corner (`.badge`), `sm`, in the danger tone.
+- **Popover**: under the bell at its trailing end, 440 wide at most; the centre is its content and draws no surface of its own.
+- **Header**: 16 in (6 under), 12 apart: the title (title 3, medium) and the unread line under it ("3 unread", "No unread
+  notifications": body, muted), "Mark all read" at its end (an accent plain `Button`); the tabs across the width under them.
+- **List**: 6 in, a well of the muted fill at a 16 corner that scrolls past 516; 8 in, the rows 8 apart. Each row is a `ListItem` on
+  the card's fill at a 10 corner: a 40 disc in its status's tint and glyph (neutral, information, success, error; `icon` replaces the
+  glyph) or the person's picture (their initials without one), the title, the description (3 lines), the time (caption 1, medium,
+  the faint ink) and the unread dot at the end, and its actions under it (subtle `Button`s, 8 apart, wrapping, 12 in).
+- **Empty**: 256 tall at least on the card's fill: a 44 disc with the bell turned off, "You're all caught up." and "New activity will
+  appear here when it arrives." under it.
+
+The kit's centre had a drop shadow of its own and a count pill inside each tab; here the popover's surface is the card (Bloom draws no
+shadows) and each tab says its count in its label ("All 4").
+
+## Words
+
+Its words are catalog keys with English defaults (`notificationCenter.title`, `.unread`, `.noUnread`, `.markAllRead`, `.category`,
+`.all`, `.mentions`, `.system`, `.unreadDot`, `.empty`, `.emptyDescription`, `.bell`); `title`, `emptyMessage`, `emptyDescription` and
+`label` replace theirs.
+
+## Tests
+
+`NotificationCenterTests` (`bloom test`) holds the plain functions the centre draws from: a tab's rows, the tabs' counts, what is unread
+once some are marked read, "Mark all read", the bell's count and each status's glyph.
