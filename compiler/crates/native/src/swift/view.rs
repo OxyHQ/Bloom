@@ -1722,7 +1722,9 @@ impl Emitter<'_> {
                 _ => false,
             };
             return if own {
-                format!("ActivityHeatmap({list}.map {{ ActivityHeatmapDay(date: $0.date, count: Int($0.count)) }})")
+                format!(
+                    "ActivityHeatmap({list}.map {{ ActivityHeatmapDay(date: $0.date, count: Int($0.count)) }})"
+                )
             } else {
                 format!("ActivityHeatmap({list})")
             };
