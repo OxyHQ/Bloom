@@ -61,3 +61,42 @@ export function filePasteSurface(onPaste: (flat: string[]) => void, content: Con
   });
   return node;
 }
+
+/**
+ * `FileDrop(onTargetChange:)`: told `true` as files are dragged over the content and `false` as they leave it or are dropped, only when
+ * that changes (SwiftUI's `isTargeted`). A drag over the content's children enters and leaves each of them, so the enters still open
+ * are counted and the drag has left when none is (a drag called off with Escape leaves too); a drop on it ends it. A drag of anything
+ * but files (words, a link) is not a target.
+ */
+export function fileTargetSurface(
+  onTargetChange: (targeted: boolean) => void,
+  content: Content,
+): Node {
+  const node = built(content) as Node;
+  if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return node;
+  const carriesFiles = (event: DragEvent) =>
+    Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  let depth = 0;
+  let targeted = false;
+  const tell = (next: boolean) => {
+    if (next === targeted) return;
+    targeted = next;
+    onTargetChange(next);
+  };
+  node.addEventListener('dragenter', (event) => {
+    if (!carriesFiles(event)) return;
+    depth += 1;
+    tell(true);
+  });
+  node.addEventListener('dragleave', (event) => {
+    if (!carriesFiles(event)) return;
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) tell(false);
+  });
+  const over = () => {
+    depth = 0;
+    tell(false);
+  };
+  node.addEventListener('drop', over);
+  return node;
+}

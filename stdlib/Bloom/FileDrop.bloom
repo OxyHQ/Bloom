@@ -9,14 +9,18 @@
 // listens for the drop on the content (a file dragged over it is taken, a drop of anything else is left to the page). With `onPaste`, a
 // paste into the content (a field in it focused) that carries files (a copied picture, a file copied in the file manager) hands them
 // over, every file and not only pictures, and the browser writes none of them into the field; a paste of words alone is the field's.
-// Android and iOS draw the content as it is: a phone's files come from the pickers (Compose's fields that take a keyboard's pictures
-// are the `TextFieldState` ones, which Bloom's fields are not).
+// With `onTargetChange`, it is told `true` while files are dragged over the content and `false` once they leave or are dropped (SwiftUI's
+// `isTargeted`): a composer's "drop here" state. Android and iOS draw the content as it is: a phone's files come from the pickers
+// (Compose's fields that take a keyboard's pictures are the `TextFieldState` ones, which Bloom's fields are not), so nothing is ever
+// dragged over it there.
 
 extern module "./file-drop" {
   /// The content, taking the files dropped on it: each as its URL, name, size and MIME type, four strings a file.
   private func fileDropSurface(_ onDrop: ([String]) -> Void, _ content: View) -> View
   /// The content, taking the files pasted into it: each as its URL, name, size and MIME type, four strings a file.
   private func filePasteSurface(_ onPaste: ([String]) -> Void, _ content: View) -> View
+  /// The content, told whether files are dragged over it: `true` as they come over it, `false` as they leave or are dropped.
+  private func fileTargetSurface(_ onTargetChange: (Bool) -> Void, _ content: View) -> View
 }
 
 /// Its content, taking the files dropped onto it (the web's drag and drop) and, with `onPaste`, the files pasted into it.
@@ -25,13 +29,24 @@ public struct FileDrop: View {
   public let onDrop: ([PickedDocument]) -> Void
   /// The files pasted into the content (a field in it focused), in their order. None: a paste is the field's own.
   public var onPaste: (([PickedDocument]) -> Void)? = none
+  /// Whether files are dragged over the content (SwiftUI's `isTargeted`): `true` as they come over it, `false` as they leave or are
+  /// dropped; told only when it changes. None: no one asks.
+  public var onTargetChange: ((Bool) -> Void)? = none
   public let content: View
 
   public var body: some View {
-    if let paste = onPaste {
-      fileDropSurface({ flat in onDrop(pickedDocuments(flat)) }, filePasteSurface({ flat in paste(pickedDocuments(flat)) }, content))
+    if let targeted = onTargetChange {
+      fileDropSurface({ flat in onDrop(pickedDocuments(flat)) }, fileTargetSurface(targeted, pasted()))
     } else {
-      fileDropSurface({ flat in onDrop(pickedDocuments(flat)) }, content)
+      fileDropSurface({ flat in onDrop(pickedDocuments(flat)) }, pasted())
     }
+  }
+
+  /// The content, taking the files pasted into it when `onPaste` asks.
+  private func pasted() -> View {
+    if let paste = onPaste {
+      return filePasteSurface({ flat in paste(pickedDocuments(flat)) }, content)
+    }
+    return content
   }
 }
