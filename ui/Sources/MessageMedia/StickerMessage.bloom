@@ -1,0 +1,51 @@
+// StickerMessage: a sticker in a message (the kit's message-media `StickerMessage`): a transparent picture and nothing else, or,
+// given `animation`, its Lottie animation drawn over that picture.
+//
+//     StickerMessage(source: url, label: file.description ?? "Sticker")
+//
+// It draws no surface (no fill, no corner, no inset): a sticker behind a bubble is a picture of a sticker, and its transparent parts
+// stay transparent. It is fitted (`contain`), never cropped: a sticker is drawn at its own aspect, in a `size` square (128). A sticker
+// IS its meaning, with no words beside it: `label` names it for a screen reader ("Sticker" by default; pass the emotion its pack gave
+// it). While it sends, a spinner stands over it; once it failed, "Not sent" and a Retry under it.
+
+/// A sticker: its picture (or animation) in a `size` square, named for a screen reader.
+public struct StickerMessage: View {
+  /// The picture: an address, or the name of one the app packs.
+  public let source: String
+  /// A Lottie animation drawn over the picture, which stays its still.
+  public var animation: String? = none
+  public var size: Double = 128.0
+  public var label: String? = none
+  public var sending: Bool = false
+  public var failed: Bool = false
+  public var onPress: (() -> Void)? = none
+  public var onRetry: (() -> Void)? = none
+
+  public var body: some View {
+    let name = label ?? String(localized: "messageMedia.sticker", defaultValue: "Sticker")
+    VStack(alignment: .leading, spacing: .none) {
+      let frame = ZStack {
+        if let moving = animation {
+          Lottie(moving).fallback(Image(source).contentFit(.contain)).frame(width: size, height: size)
+        } else {
+          Image(source).contentFit(.contain).frame(width: size, height: size)
+        }
+        if sending {
+          Loading()
+        }
+      }
+      .frame(width: size, height: size)
+      .role(.image)
+      .label(name)
+      if let open = onPress {
+        frame.onPress { open() }
+      } else {
+        frame
+      }
+      if failed {
+        MessageMediaFailure(onRetry: onRetry)
+      }
+    }
+    .frame(width: size)
+  }
+}

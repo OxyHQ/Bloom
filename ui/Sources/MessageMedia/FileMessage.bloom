@@ -1,0 +1,210 @@
+import FileUpload
+
+// FileMessage: a file attachment in a message, or a row of a conversation's shared files (the kit's message-media `FileMessage`).
+//
+//     FileMessage(name: file.filename, mimeType: file.mime, tone: .outgoing, onPress: { openURL(url) })
+//
+//   row        `bubble`: 260 wide (`width`), 8 in, a 16 corner; `compact`: the same row 8 above and below, no inset, as wide as it is
+//              given (the shared-files list); under the pointer, with `onPress`, the bubble's ink at 10 % behind it
+//   disc       44 (`compact` 36), round, the kind's disc colour (`fileKindDisc`), the kind's glyph at 21 (17) in its ink
+//   words      the name (body medium, one line) over the meta line (caption 1, one line): "2.4 MB · PDF", from `sizeBytes`
+//              (`formatFileSize`) or `sizeLabel`, the type word (`fileTypeLabel`) or `typeLabel`, and `metaLabel`; 12 from the disc
+//   trailing   the transfer, a control of its own beside the row's press: while it downloads or uploads, a 32 ring of `progress` (and,
+//              with `onCancel`, the close glyph that cancels it); once done, a check on a 32 disc; with `onDownload`, a round plain
+//              Button with the download glyph
+//   failed     under the row: the warning glyph at 14 and "Not sent" (caption 1, the error's ink), and with `onRetry` a small
+//              subtle Button "Retry"
+//
+// The row's press opens the file; it is named the file's name and meta line, or `label`. The trailing control is never inside the
+// row's press, so one action is never announced twice. On the outgoing (accent) bubble the words are the bubble's own ink.
+
+/// The transfer a file is in.
+public enum FileTransfer: String, Equatable {
+  case idle, downloading, uploading, done
+}
+
+/// How a file row is laid out: in a message's bubble, or as a row of a list.
+public enum FileMessageStyle: String, Equatable {
+  case bubble, compact
+}
+
+/// A bubble's width, as every message media's.
+public let MESSAGE_MEDIA_WIDTH = 260.0
+
+/// A file in a message: its kind's disc, its name and meta line, and its transfer.
+public struct FileMessage: View {
+  public let name: String
+  public var mimeType: String? = none
+  /// The kind it is drawn as; from `name` and `mimeType` by default (`fileKindFor`).
+  public var kind: FileKind? = none
+  public var sizeBytes: Int? = none
+  /// The size in words, in place of `sizeBytes`'.
+  public var sizeLabel: String? = none
+  /// The type word, in place of `fileTypeLabel`'s.
+  public var typeLabel: String? = none
+  /// A last part of the meta line ("Yesterday").
+  public var metaLabel: String? = none
+  public var tone: MessageTone = .incoming
+  public var style: FileMessageStyle = .bubble
+  /// The bubble's width; 260 by default (a `compact` row is as wide as it is given).
+  public var width: Double? = none
+  public var transfer: FileTransfer = .idle
+  /// How far the transfer is, 0 to 1.
+  public var progress: Double = 0.0
+  public var failed: Bool = false
+  /// The row's name for a screen reader; the file's name and meta line by default.
+  public var label: String? = none
+  public var onPress: (() -> Void)? = none
+  public var onDownload: (() -> Void)? = none
+  public var onCancel: (() -> Void)? = none
+  public var onRetry: (() -> Void)? = none
+
+  public var body: some View {
+    let resolved = kind ?? fileKindFor(name, mimeType: mimeType)
+    let size = sizeLabel ?? sizeBytes.map { formatFileSize($0) }
+    let meta = fileMetaLine([size, typeLabel ?? fileTypeLabel(name, mimeType: mimeType), metaLabel])
+    let outgoing = tone == .outgoing
+    let ink: Color = outgoing ? .onPrimary : .foreground
+    let soft: Color = outgoing ? "onPrimary/80" : .muted
+    let wash: Color = outgoing ? "onPrimary/10" : "foreground/10"
+    let compact = style == .compact
+    let disc = compact ? 36.0 : 44.0
+    let row = HStack(alignment: .center, spacing: .md) {
+      FileMessageIdentity(
+        name: name,
+        meta: meta,
+        kind: resolved,
+        tone: tone,
+        disc: disc,
+        compact: compact,
+        ink: ink,
+        soft: soft,
+        wash: wash,
+        label: label ?? fileMetaLine([name, meta]),
+        onPress: onPress,
+      )
+      FileMessageTransfer(transfer: transfer, progress: progress, soft: soft, wash: wash, onDownload: onDownload, onCancel: onCancel)
+    }
+    .padding(.vertical, .sm)
+    .corner(.lg)
+    VStack(alignment: .leading, spacing: .none) {
+      if compact {
+        row.frame(width: .full)
+      } else {
+        row.padding(.horizontal, .sm).frame(width: width ?? MESSAGE_MEDIA_WIDTH)
+      }
+      if failed {
+        MessageMediaFailure(ink: ink, onRetry: onRetry)
+      }
+    }
+  }
+}
+
+/// The row's own press: the disc and the words.
+struct FileMessageIdentity: View {
+  let name: String
+  let meta: String
+  let kind: FileKind
+  let tone: MessageTone
+  let disc: Double
+  let compact: Bool
+  let ink: Color
+  let soft: Color
+  let wash: Color
+  let label: String
+  let onPress: (() -> Void)?
+
+  var body: some View {
+    let row = HStack(alignment: .center, spacing: .md) {
+      ZStack {
+        Icon(fileKindGlyph(kind)).size(compact ? "17" : "21").foreground(fileKindInk(kind))
+      }
+      .frame(width: disc, height: disc)
+      .background(fileKindDisc(kind, tone: tone))
+      .corner(.full)
+      .shrink(.never)
+      VStack(alignment: .leading, spacing: .none) {
+        Text(name).font(.body).weight(.medium).foreground(ink).lines(1)
+        if !meta.isEmpty {
+          Text(meta).font("caption-1").foreground(soft).lines(1)
+        }
+      }
+      .grow()
+      .shrink(.normal)
+    }
+    .grow()
+    .shrink(.normal)
+    if let open = onPress {
+      row.corner(.lg).when(.hovered) { v in v.background(wash) }.label(label).onPress { open() }
+    } else {
+      row.label(label)
+    }
+  }
+}
+
+/// The transfer's control beside the row: its ring, its done mark or its download button.
+struct FileMessageTransfer: View {
+  let transfer: FileTransfer
+  let progress: Double
+  let soft: Color
+  let wash: Color
+  let onDownload: (() -> Void)?
+  let onCancel: (() -> Void)?
+
+  var body: some View {
+    if transfer == .downloading || transfer == .uploading {
+      ZStack {
+        ProgressRing(progress).size("3xl").decorative()
+        if let cancel = onCancel {
+          Button(Icon(.close))
+            .iconOnly()
+            .style(.plain)
+            .size(.compact)
+            .shape(.circle)
+            .label(String(localized: "messageMedia.cancel", defaultValue: "Cancel"))
+            .onPress { cancel() }
+        }
+      }
+      .shrink(.never)
+    } else if transfer == .done {
+      ZStack {
+        Icon(.check).size(.sm).foreground(soft)
+      }
+      .frame(width: "3xl", height: "3xl")
+      .background(wash)
+      .corner(.full)
+      .shrink(.never)
+      .role(.image)
+      .label(String(localized: "messageMedia.downloaded", defaultValue: "Downloaded"))
+    } else if let download = onDownload {
+      Button(Icon(.download))
+        .iconOnly()
+        .style(.subtle)
+        .size(.compact)
+        .shape(.circle)
+        .label(String(localized: "messageMedia.download", defaultValue: "Download"))
+        .onPress { download() }
+    }
+  }
+}
+
+/// Under a media item that was not sent: why, and a way to send it again.
+public struct MessageMediaFailure: View {
+  /// The bubble's ink, which the Retry button's words take.
+  public var ink: Color = .foreground
+  public var onRetry: (() -> Void)? = none
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      Icon(.errorWarningFill).size("14").foreground(.errorText)
+      Text(String(localized: "messageMedia.notSent", defaultValue: "Not sent")).font("caption-1").foreground(.errorText).shrink(.normal)
+      if let retry = onRetry {
+        Button(String(localized: "messageMedia.retry", defaultValue: "Retry"))
+          .style(.subtle)
+          .size(.xs)
+          .onPress { retry() }
+      }
+    }
+    .padding(.top, .sm)
+  }
+}

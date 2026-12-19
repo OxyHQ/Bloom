@@ -143,6 +143,7 @@ faircoin             oxy:faircoin
 fediverse            remix:fediverse
 feedback             oxy-meta:reportprism,material:feedback
 file                 material:draft
+fileAudio            material:audio_file
 fileCopy             material:content_copy
 fileExcel2           material:table_chart
 fileGif              material:gif_box
@@ -150,7 +151,9 @@ fileImage            material:image
 fileList2            material:list_alt
 fileList3            material:article
 filePdf              material:picture_as_pdf
+fileSlides           material:slideshow
 fileText             oxy-meta:documentpano,material:description
+fileZip              material:folder_zip
 film                 material:movie
 filter               material:filter_alt
 filter3              material:filter_list

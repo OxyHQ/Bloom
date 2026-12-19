@@ -1,0 +1,48 @@
+---
+title: Message media
+description: BloomUI's FileMessage and StickerMessage, in Bloom's language — a file in a message with its kind's disc, its meta line and its transfer, and a sticker with no surface; on the web, Android and iOS from one source.
+order: 99
+---
+
+# Message media
+
+`MessageMedia` is a BloomUI module (`ui/Sources/MessageMedia`, `import MessageMedia`) of the kit's message-media parts that are not
+the language's own nodes: `FileMessage` and `StickerMessage`. They are ordinary Bloom over the language's nodes, so the DOM, Compose and
+SwiftUI draw them from one source. Before, `FileMessage` and `StickerMessage` were nodes of the language that no platform drew.
+
+## FileMessage
+
+```swift
+import MessageMedia
+
+FileMessage(name: file.filename, mimeType: file.mime, tone: .outgoing, onPress: { openURL(url) })
+```
+
+A file attachment in a message's bubble (`style: .bubble`, 260 wide, 8 in, a 16 corner) or a row of a conversation's shared files
+(`.compact`, as wide as it is given). Its kind (`fileKindFor(name, mimeType:)`, the name first: a `.csv` served as `text/plain` is a
+spreadsheet) gives the 44 disc (36 compact) its colour and glyph: the kind's role's subtle fill under its text colour on the incoming
+bubble, nearly the bubble's own ink under the same glyph on the outgoing (accent) one, so the kind stays colour-coded in both. Beside it
+are the name (body medium, one line) and the meta line, "2.4 MB · PDF" (`sizeBytes` through FileUpload's `formatFileSize`, or
+`sizeLabel`; `fileTypeLabel` or `typeLabel`; `metaLabel`).
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `name`, `mimeType` | | The file. |
+| `kind` | from `name` and `mimeType` | `.pdf`, `.doc`, `.sheet`, `.slides`, `.zip`, `.audio`, `.video`, `.image`, `.code`, `.other`. |
+| `sizeBytes`, `sizeLabel`, `typeLabel`, `metaLabel` | `none` | The meta line's parts. |
+| `tone` | `.incoming` | The bubble it sits on (`.outgoing`: the accent one). |
+| `style`, `width` | `.bubble`, 260 | Its layout. |
+| `transfer`, `progress` | `.idle`, 0 | While it `.downloading` or `.uploading`, a 32 ring of `progress` (0 to 1) and, with `onCancel`, the close glyph; once `.done`, a check on a 32 disc; else, with `onDownload`, a round Button with the download glyph. A control of its own, never inside the row's press. |
+| `failed`, `onRetry` | `false` | "Not sent" under it, and a Retry button. |
+| `label` | the name and meta line | The row's name. |
+| `onPress` | `none` | Opens the file: the row's press, with the bubble's ink at 10 % under the pointer. |
+
+## StickerMessage
+
+```swift
+StickerMessage(source: url, label: sticker.emotion)
+```
+
+A sticker: its picture fitted in a `size` square (128), or `animation` (a Lottie animation) over that picture; no fill, no corner, no
+inset, so its transparent parts stay transparent. It is its meaning, with no words beside it: `label` names it ("Sticker" by default).
+`sending` puts a spinner over it; `failed` and `onRetry` put "Not sent" and Retry under it; `onPress` makes it pressable.

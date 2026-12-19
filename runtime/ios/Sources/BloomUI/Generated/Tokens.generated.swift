@@ -1750,15 +1750,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .rounded }
   }
 
-  /// `fileMessageStyle`: 2 token(s).
-  public enum FileMessageStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case bubble = "bubble"
-    case compact = "compact"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .bubble }
-  }
-
   /// `filterTriggerSize`: 3 token(s).
   public enum FilterTriggerSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case sm = "sm"
