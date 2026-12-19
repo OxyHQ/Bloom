@@ -98,6 +98,9 @@ public struct Dialog<Content: View>: View {
   private var heightRatio: Double?
   private var dismissed: (@MainActor () -> Void)?
   private var identifier: String?
+  /// `.detached()`: the bottom dialog floats above the safe area, every corner round, gutters beside it. A phone presents every dialog
+  /// from the bottom floating so (the centre's card on a phone, as Android's), unless it says `.detached(false)`: the window's sheet.
+  private var floats = true
   @State private var ownOpen = false
   @State private var exits = DialogActions()
 
@@ -114,7 +117,7 @@ public struct Dialog<Content: View>: View {
       .frame(width: 0, height: 0)
       .accessibilityHidden(true)
       .bloomDetachedSheet(
-        isPresented: sheetBinding, radius: BloomDialogMetrics.radius, maxWidth: widthLimit, material: .surface,
+        isPresented: sheetBinding, radius: BloomDialogMetrics.radius, maxWidth: widthLimit, material: .surface, detached: floats,
         showDragIndicator: closes, label: accessibilityName ?? titleText, onDismissed: { [exits, dismissed] in exits.gone(dismissed) }
       ) {
         dialogBody(open)
@@ -199,12 +202,12 @@ public struct Dialog<Content: View>: View {
     return d
   }
   public func bloomFrame(width: Tokens.Length? = nil, height: Tokens.Length? = nil) -> Self { self }
-  /// `.presentAt(…)`, `.detached(…)`, `.sideGutter(…)`: a phone presents every dialog from the bottom, detached.
+  /// `.presentAt(…)`, `.sideGutter(…)`: a phone presents every dialog from the bottom.
   public func presentAt(_ placement: Tokens.DialogPlacement) -> Self { self }
   /// `.presentAt(.bottom, { md: .right })`: the placement from each breakpoint up (the web's and Android's side sheet and card); a phone
   /// presents from the bottom whatever the map says.
   public func presentAt(_ placement: Tokens.DialogPlacement, _ tiers: Any) -> Self { self }
-  public func detached(_ value: Bool = true) -> Self { self }
+  public func detached(_ value: Bool = true) -> Self { var d = self; d.floats = value; return d }
   public func sideGutter(_ points: Double) -> Self { self }
 }
 

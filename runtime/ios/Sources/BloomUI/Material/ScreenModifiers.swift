@@ -600,7 +600,6 @@ extension Avatar {
   public func verified(_ value: Bool = true) -> Avatar { self }
   public func presence(_ value: Tokens.Presence?) -> Avatar { self }
   public func motion(_ value: Tokens.AvatarMotion) -> Avatar { self }
-  public func tint(_ value: Tokens.AvatarColor) -> Avatar { self }
   /// `.cornerRadius(12)`: a rounded square of that corner instead of the disc.
   public func cornerRadius(_ value: Double) -> Avatar { self }
 }

@@ -339,6 +339,8 @@ public struct VirtualList<Item, Row: View>: View {
   let row: (VirtualListRow<Item>) -> Row
   var id: (Int, Item) -> AnyHashable
   var header: AnyView?
+  /// `.headerFitsContent()`: the header slot at its content's height and across the list's width.
+  var headerFits = false
   var footer: AnyView?
   var empty: AnyView?
   var floating: AnyView?
@@ -506,7 +508,15 @@ public struct VirtualList<Item, Row: View>: View {
   }
 
   @ViewBuilder private func leadingSlots(_ entries: [Entry]) -> some View {
-    if let header { header.modifier(BloomListRowChrome()).id(BloomListTop.header) }
+    if let header {
+      // Fitting its content: as tall as it draws itself, never stretched or shrunk, and across the list (the DOM's `flex: none; align-self: stretch`).
+      if headerFits {
+        header.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+          .modifier(BloomListRowChrome()).id(BloomListTop.header)
+      } else {
+        header.modifier(BloomListRowChrome()).id(BloomListTop.header)
+      }
+    }
     if entries.isEmpty, let empty { empty.modifier(BloomListRowChrome()) }
   }
 
@@ -589,8 +599,8 @@ public struct VirtualList<Item, Row: View>: View {
   public func emptyState<V: View>(_ view: V) -> Self { var l = self; l.empty = AnyView(view); return l }
   /// `.floatingContent(v)`: a view floating over the rows under the navigation bar (an "N new posts" pill): it takes no room and paints nothing of its own.
   public func floatingContent<V: View>(_ view: V) -> Self { var l = self; l.floating = AnyView(view); return l }
-  /// `.headerFitsContent()`: the header slot as tall as it draws itself, which every slot of a SwiftUI list already is.
-  public func headerFitsContent(_ value: Bool = true) -> Self { self }
+  /// `.headerFitsContent()`: the header slot as tall as it draws itself and across the list's width.
+  public func headerFitsContent(_ value: Bool = true) -> Self { var l = self; l.headerFits = value; return l }
   /// `.contentMaxWidth(664)`: every row at most this wide, centred in the list.
   public func contentMaxWidth(_ points: Double) -> Self { var l = self; l.columnWidth = points; return l }
   /// `.scrollPosition(id: $row)`: see the type's notes.
