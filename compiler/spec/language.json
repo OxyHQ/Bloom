@@ -1222,7 +1222,6 @@
     "priceScale": ["linear", "log"],
     "featureFilterStyle": ["chips", "checkboxes"],
     "filterTriggerSize": ["sm", "md", "lg"],
-    "guestPickerSize": ["sm", "md"],
     "callMode": ["voice", "video"],
     "callControlSize": ["sm", "md", "lg"],
     "groupCallLayout": ["grid", "spotlight"],
@@ -5338,11 +5337,6 @@
       "style": "featureFilterStyle"
     },
     "floorFilter": { "constructors": ["FloorFilter"], "modifiers": ["disabled"] },
-    "guestPicker": {
-      "constructors": ["GuestPicker"],
-      "modifiers": ["size"],
-      "size": "guestPickerSize"
-    },
     "evictionReportCard": { "constructors": ["EvictionReportCard"], "modifiers": ["lines"] },
     "evictionTimeline": { "constructors": ["EvictionTimeline"], "modifiers": [] },
     "callScreen": {
@@ -6057,7 +6051,6 @@
     "AvailabilityFilter": ["binding", "value?"],
     "FeatureFilter": ["binding", "value?"],
     "FloorFilter": ["binding", "value?"],
-    "GuestPicker": ["binding", "value?"],
     "EvictionReportCard": ["value"],
     "EvictionTimeline": ["value", "value?"],
     "CallScreen": ["string", "value", "value?"],

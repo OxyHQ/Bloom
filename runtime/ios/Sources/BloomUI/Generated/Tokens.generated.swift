@@ -1949,15 +1949,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .space }
   }
 
-  /// `guestPickerSize`: 2 token(s).
-  public enum GuestPickerSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case sm = "sm"
-    case md = "md"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
-  }
-
   /// `hitSlop`: 4 token(s).
   public enum HitSlop: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case none = "none"

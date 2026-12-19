@@ -323,7 +323,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [availabilityFilter](#availabilityfilter) | `AvailabilityFilter` |
 | [featureFilter](#featurefilter) | `FeatureFilter` |
 | [floorFilter](#floorfilter) | `FloorFilter` |
-| [guestPicker](#guestpicker) | `GuestPicker` |
 | [evictionReportCard](#evictionreportcard) | `EvictionReportCard` |
 | [evictionTimeline](#evictiontimeline) | `EvictionTimeline` |
 | [callScreen](#callscreen) | `CallScreen` |
@@ -5013,20 +5012,6 @@ And every universal modifier.
 - `FloorFilter(selection: Binding<string[]>, options: FloorFilterOptions = {})`: Bloom `FloorFilter`, the chosen floors the binding holds.
 
 Takes the universal modifiers.
-
-### `guestPicker`
-
-- `GuestPicker(guests: Binding<GuestCounts>, options: GuestPickerOptions = {})`: Bloom `GuestPicker`, the guests the binding holds (the one-adult rule applied).
-
-Token sets:
-
-- `.size()`: [guestPickerSize](bloom-language-tokens.mdx#guestpickersize), `'sm'`, `'md'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: GuestPickerSize)`: The steppers' size: `md` (default) or `sm` (a popover).
-
-And every universal modifier.
 
 ### `evictionReportCard`
 
