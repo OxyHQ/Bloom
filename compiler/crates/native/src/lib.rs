@@ -849,6 +849,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     // BlurHash's BMP `data:` URL is `SecureRandom`'s `base64Encoded`.
     ("BlurHash", &["URL", "SecureRandom"]),
     ("MediaRender", &["URL"]),
+    ("AvatarFlight", &["Core"]),
     ("FileDrop", &["Documents", "URL"]),
     ("ActivityHeatmap", &["Core"]),
     ("JSON", &["Core", "URL", "Time", "Logger"]),

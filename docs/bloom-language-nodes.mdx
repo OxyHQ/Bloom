@@ -197,8 +197,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [mediaSurface](#mediasurface) | `MediaSurface` |
 | [mediaPoster](#mediaposter) | `MediaPoster` |
 | [emptyMediaSurface](#emptymediasurface) | `EmptyMediaSurface` |
-| [avatarAnchor](#avataranchor) | `AvatarAnchor` |
-| [avatarFlightLayer](#avatarflightlayer) | `AvatarFlightLayer` |
 | [inputGroup](#inputgroup) | `InputGroup` |
 | [inputGroupAddon](#inputgroupaddon) | `InputGroupAddon` |
 | [notification](#notification) | `Notification` |
@@ -3440,22 +3438,6 @@ And every universal modifier.
 - `EmptyMediaSurface()`: Bloom `EmptyMediaSurface`.
 
 Takes the universal modifiers.
-
-### `avatarAnchor`
-
-- `AvatarAnchor(flights: AvatarFlights, key: string, ...children: Child[])`: Bloom `AvatarAnchor` around `children`: anchor `key` of `flights` (from `useAvatarFlights()`).
-
-Takes the universal modifiers.
-
-### `avatarFlightLayer`
-
-- `AvatarFlightLayer(flights: AvatarFlights)`: Bloom `AvatarFlightLayer`: draws `flights` while any is in the air.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
 
 ### `inputGroup`
 

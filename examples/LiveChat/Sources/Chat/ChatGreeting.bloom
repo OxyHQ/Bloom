@@ -1,0 +1,25 @@
+// The chat's greeting: its avatar flies up into the title row as the reader goes on (`AvatarFlight`). compile-apps.sh compiles it
+// with kotlinc, so the flight's Kotlin (`AvatarFlightExterns.kt`) is held on every push that reaches Android.
+
+public struct ChatGreeting: View {
+  @State private var flights = AvatarFlights()
+  @State private var started = false
+
+  var body: some View {
+    ZStack {
+      VStack(spacing: .sm) {
+        AvatarAnchor(flights: flights, key: "title") { Text("A") }
+        if !started {
+          AvatarAnchor(flights: flights, key: "greeting") { Text("A").font(.title2) }
+          Button("Go on") {
+            task {
+              _ = await flights.launch([AvatarFlightSpec(key: "a", from: "greeting", to: "title", ease: .out)])
+              started = true
+            }
+          }
+        }
+      }
+      AvatarFlightLayer(flights: flights)
+    }
+  }
+}

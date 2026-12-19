@@ -931,3 +931,19 @@ fn an_app_that_asks_whether_it_can_call_names_the_dialer_s_intents() {
         assert!(externs.contains(ask), "{ask}");
     }
 }
+
+const AVATAR_FLIGHT: &str = "public struct App: View {\n  @State private var flights = AvatarFlights()\n  @State private var started = false\n  public var body: some View {\n    ZStack {\n      VStack {\n        AvatarAnchor(flights: flights, key: \"participants\") { Text(\"P\") }\n        if !started {\n          AvatarAnchor(flights: flights, key: \"lead:welcome\") { Text(\"L\") }\n        }\n        Button(\"Begin\") {\n          task {\n            _ = await flights.launch([AvatarFlightSpec(key: \"lead\", from: \"lead:welcome\", to: \"participants\")])\n            _ = await flights.launch(avatarJoinFlights([\"a\", \"b\"], from: { k in \"reply:\\(k)\" }, to: \"participants\"))\n            started = true\n          }\n        }\n      }\n      AvatarFlightLayer(flights: flights)\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_flies_avatars_links_the_flight_runtime() {
+    // `AvatarFlight.bloom`: the anchors, the layer and the launch are the runtime's (`AvatarFlightExterns.kt`), linked with the module.
+    let p = project("avatar-flight", AVATAR_FLIGHT, &["AvatarFlight"]);
+    assert!(p.files.iter().any(|f| f.ends_with("so/oxy/bloom/std/AvatarFlightExterns.kt")), "{:?}", p.files);
+    assert!(p.std.contains("class AvatarFlights"), "{}", p.std);
+    assert!(p.std.contains("avatarAnchorSurface("), "{}", p.std);
+    assert!(p.std.contains("avatarFlightSurface("), "{}", p.std);
+    assert!(p.std.contains("avatarFlightsLaunch("), "{}", p.std);
+    // An app with no flights links none of it.
+    let plain = project("no-avatar-flight", PLAIN, &["JSON"]);
+    assert!(!plain.files.iter().any(|f| f.contains("AvatarFlightExterns")), "{:?}", plain.files);
+}

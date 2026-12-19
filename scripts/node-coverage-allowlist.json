@@ -32,8 +32,6 @@
   "AttachmentMenu": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "AutoHideBar": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "AvailabilityFilter": { "missing": ["web","android","ios"], "owner": "Homiio's search helper (homiio-search): search, filters and map overlays" },
-  "AvatarAnchor": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },
-  "AvatarFlightLayer": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },
   "BoardDragHandle": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "BookingBar": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules" },
   "BookingCard": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): BloomUI Calendars, Booking and Stepper modules" },

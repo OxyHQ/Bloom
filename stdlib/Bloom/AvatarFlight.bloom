@@ -1,0 +1,143 @@
+// Bloom (avatar flight): avatars that fly from one place on the screen to another instead of vanishing from one and appearing in the
+// other: a chat's greeting avatar flying up into its header's participants as the conversation begins, a group's avatars joining it.
+//
+//     @State private var flights = AvatarFlights()
+//     ...
+//     AvatarAnchor(flights: flights, key: "lead:welcome") { GemieAvatar(look: lead.look, size: 96) }     // where it is
+//     AvatarAnchor(flights: flights, key: "participants") { Participants(gemies) }                      // where it lands
+//     ...
+//     ZStack { screen; AvatarFlightLayer(flights: flights) }                                            // once, over the screen
+//     ...
+//     let flying = await flights.launch([AvatarFlightSpec(key: "lead", from: "lead:welcome", to: "participants")])
+//     started = true                                                                                     // the greeting may go now
+//
+// An `AvatarAnchor` is an avatar's box under a key the app chooses. `launch` measures each flight's source and takes the picture it
+// has at that moment, so the source may leave right after (the greeting giving way to the conversation); it is true when something
+// flies, false when nothing does (no flights, reduced motion, no source on screen, or a later `launch` or `cancel` superseded it). The
+// target is looked for each frame until it is there (a reply that mounts after the launch), the avatar waiting where it left meanwhile;
+// a target that never comes ends that flight. An anchor that a flight leaves or lands on is not drawn while the flight is in the air,
+// so the avatar is on screen once: the layer draws the one flying, and the target appears as it arrives.
+//
+// The layer draws the flights above the screen and never takes a touch. On the web it is in the page's top layer (a manual popover),
+// so no scroller or clipped panel cuts a flight; the picture is the source's own element, copied as it was. On Android it takes no room
+// and draws where the flights are in the window (the last child of the screen's `ZStack`), the picture the source's drawing recorded
+// in a graphics layer. iOS draws the anchors where
+// they are and flies nothing yet. A flight's motion is the old kit's (`useAvatarFlights`): an arc that bows above the straight line,
+// eased, 800 ms; `avatarJoinFlights` makes avatars that join something (a group's header) shrink into its centre and merge into it.
+
+extern module "./avatar-flight" {
+  private func avatarFlightsSession() -> AvatarFlightsSession
+  private func avatarAnchorSurface(_ session: AvatarFlightsSession, _ key: String, _ content: View) -> View
+  private func avatarFlightSurface(_ session: AvatarFlightsSession) -> View
+  /// The flights, each nine strings (`AvatarFlightSpec.fields`); true when one flies.
+  private func avatarFlightsLaunch(_ session: AvatarFlightsSession, _ specs: [String]) async throws -> Bool
+  private func avatarFlightsCancel(_ session: AvatarFlightsSession)
+}
+
+/// What the runtime keeps of one `AvatarFlights`: its anchors and the flights in the air.
+public typealias AvatarFlightsSession = Foreign<"any">
+
+/// How a flight travels: `arc` bows above the straight line and eases in and out; `straight` follows its `ease` alone.
+public enum AvatarFlightPath {
+  case arc
+  case straight
+}
+
+/// How a flight's time runs: `linear`, or `out`, decelerating into the target.
+public enum AvatarFlightEase {
+  case linear
+  case out
+}
+
+/// A joining avatar's journey: long enough to read as arriving, not as a jump.
+public let AVATAR_JOIN_DURATION = 950
+/// Several joining together leave one after another, this far apart.
+public let AVATAR_JOIN_STAGGER = 120
+/// The square a joining avatar shrinks into at the centre of the target, as it merges.
+public let AVATAR_JOIN_LANDING_SIZE = 14.0
+
+/// One avatar's journey from an anchor to another.
+public struct AvatarFlightSpec {
+  /// Names this journey; unique within one `launch`.
+  public let key: String
+  /// The anchor it leaves.
+  public let from: String
+  /// The anchor it lands on (it may mount after the launch).
+  public let to: String
+  public var path: AvatarFlightPath = .arc
+  public var ease: AvatarFlightEase = .linear
+  /// In milliseconds.
+  public var duration: Int = 800
+  /// In milliseconds: staggers several flights.
+  public var delay: Int = 0
+  /// The avatar fades out over the last of the journey: it merges into something instead of landing.
+  public var merge: Bool = false
+  /// Lands as a square of this many points at the centre of the target instead of on the target's own box.
+  public var landingSize: Double? = none
+
+  /// The nine strings the runtimes read: key, from, to, path, ease, duration, delay, merge, landing size (empty for none).
+  func fields() -> [String] {
+    let landing = landingSize.map { "\($0)" } ?? ""
+    return [
+      key, from, to, path == .arc ? "arc" : "straight", ease == .out ? "out" : "linear", "\(duration)", "\(delay)",
+      merge ? "1" : "0", landing,
+    ]
+  }
+}
+
+/// The flights of avatars joining something (a group's header) rather than landing on a place of their own: each leaves `from(key)`,
+/// shrinks into the centre of `to` and merges into it, the next leaving `AVATAR_JOIN_STAGGER` ms after the last. Keys are `join:<key>`.
+public func avatarJoinFlights(_ keys: [String], from: (String) -> String, to: String) -> [AvatarFlightSpec] {
+  var flights: [AvatarFlightSpec] = []
+  var index = 0
+  for key in keys {
+    flights.append(
+      AvatarFlightSpec(
+        key: "join:\(key)",
+        from: from(key),
+        to: to,
+        duration: AVATAR_JOIN_DURATION,
+        delay: index * AVATAR_JOIN_STAGGER,
+        merge: true,
+        landingSize: AVATAR_JOIN_LANDING_SIZE,
+      )
+    )
+    index += 1
+  }
+  return flights
+}
+
+/// A screen's avatar flights: where its avatars are and which are in the air. Hold it in a `@State`, wrap avatars in `AvatarAnchor`
+/// and draw one `AvatarFlightLayer` with it.
+public final class AvatarFlights {
+  public let session: AvatarFlightsSession
+
+  public init() { self.session = avatarFlightsSession() }
+
+  /// Starts the flights once their sources are measured and their pictures taken (see the module's notes): true when one flies.
+  public func launch(_ specs: [AvatarFlightSpec]) async -> Bool {
+    var fields: [String] = []
+    for spec in specs { fields.append(contentsOf: spec.fields()) }
+    do { return try await avatarFlightsLaunch(self.session, fields) } catch { return false }
+  }
+
+  /// Ends every flight, and any `launch` still taking its pictures (it is then false).
+  public func cancel() { avatarFlightsCancel(self.session) }
+}
+
+/// An avatar's box under `key`, for the flights of `flights`: not drawn while a flight leaves it or lands on it.
+public struct AvatarAnchor: View {
+  public let flights: AvatarFlights
+  public let key: String
+  public let content: View
+
+  public var body: some View { avatarAnchorSurface(flights.session, key, content) }
+}
+
+/// Where `flights` are drawn while any is in the air: above the screen, never taking a touch. Draw one, the last child of the screen's
+/// `ZStack`: it takes no room.
+public struct AvatarFlightLayer: View {
+  public let flights: AvatarFlights
+
+  public var body: some View { avatarFlightSurface(flights.session) }
+}

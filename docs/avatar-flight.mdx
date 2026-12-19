@@ -1,0 +1,63 @@
+---
+title: AvatarFlight
+description: Avatars that fly from one place on the screen to another (a chat's greeting avatar into its header, a group's avatars joining it), measured, pictured and drawn above the screen.
+---
+
+# AvatarFlight
+
+An avatar leaves where it is and lands where it is going, instead of vanishing from one place and appearing in the other. It is the standard library's `AvatarFlight` module, ported from the old kit's `useAvatarFlights` (`src/avatar-flight`).
+
+```swift
+@State private var flights = AvatarFlights()
+@State private var started = false
+
+var body: some View {
+  ZStack {
+    VStack {
+      AvatarAnchor(flights: flights, key: "participants") { Participants(gemies) }
+      if !started {
+        AvatarAnchor(flights: flights, key: "lead:welcome") { GemieAvatar(look: lead.look, size: 96) }
+      }
+    }
+    AvatarFlightLayer(flights: flights)
+  }
+}
+
+func begin() async {
+  // True once the greeting's avatar is measured and pictured: it may go right after.
+  _ = await flights.launch([AvatarFlightSpec(key: "lead", from: "lead:welcome", to: "participants")])
+  started = true
+}
+```
+
+## The model
+
+- **`AvatarFlights`:** a screen's flights. Hold it in a `@State`.
+- **`AvatarAnchor(flights:key:) { avatar }`:** an avatar's box under a key you choose. While a flight leaves it or lands on it, the anchor keeps its room but is not drawn, so the avatar is on screen once.
+- **`AvatarFlightLayer(flights:)`:** where the flights are drawn. Draw one, as the last child of the screen's `ZStack`. It takes no room and never takes a touch.
+- **`launch(_ specs: [AvatarFlightSpec]) async -> Bool`:** starts the flights once each source is measured and its picture taken. It is true when something flies, and false when nothing does: no specs, reduced motion, no source on screen, or a later `launch` or `cancel` superseded it.
+- **`cancel()`:** ends every flight.
+
+A target is looked for each frame until it is there, so the reply it lands on may mount after `launch`. Meanwhile the avatar waits where it left. A target that never comes (60 frames) ends that flight.
+
+## Motion
+
+Only `key`, `from` and `to` are required. These are the old kit's fields and defaults:
+
+| Field | Default | |
+| --- | --- | --- |
+| `path` | `.arc` | `.arc` bows above the straight line and eases in and out; `.straight` follows `ease` alone |
+| `ease` | `.linear` | `.out` decelerates into the target |
+| `duration` / `delay` | `800` / `0` ms | stagger several flights with `delay` |
+| `merge` | `false` | the avatar fades out over the last of the journey: it merges into something instead of landing |
+| `landingSize` | none | lands as a square of this many points at the centre of the target |
+
+`avatarJoinFlights(keys, from:, to:)` builds the flights of avatars joining something, a group's header. Each leaves `from(key)`, shrinks into a 14-point square at the centre of `to` and merges into it over 950 ms, the next leaving 120 ms after the last. The keys are `join:<key>`.
+
+With reduced motion (the system's animator scale at 0 on Android), nothing flies and nothing is hidden.
+
+## On each platform
+
+- **Web:** an anchor is its content's own element. `launch` copies the source's element as it is. The layer is a manual popover in the page's top layer, so no scroller or clipped panel cuts a flight. The flight is a Web Animations track of the arc, sampled into keyframes.
+- **Android:** an anchor records its drawing in a graphics layer, and `launch` takes it as a picture. The layer takes no room and draws the pictures in flight where they are in the window, over what was drawn before it.
+- **iOS:** the anchors are drawn where they are. Nothing flies yet.
