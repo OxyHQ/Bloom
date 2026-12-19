@@ -853,6 +853,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "glyphBadge",
     // A badge on a corner of any view (`modifiers.ts`' `m$badge`).
     "badge",
+    // A text editor's count of characters under it (`modifiers.ts`' `m$showCount`, `text-field.ts`).
+    "showCount",
     // A pager's turn between its pages (`pager.ts`); a meter that fills over a time, paused in place (`display.ts`).
     "pageTransition",
     "timer",

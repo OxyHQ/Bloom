@@ -419,7 +419,7 @@
   "TextEditor.onSelectionChange": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "TextEditor.required": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "TextEditor.resize": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
-  "TextEditor.showCount": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
+  "TextEditor.showCount": { "missing": ["android", "ios"], "owner": "modifier-coverage (Bloom agent): drawn on the web (Gemies), not yet on Android and iOS" },
   "TextEditor.size": { "missing": ["android", "ios"], "owner": "unassigned (coordinator): Mention or Allo uses it" },
   "TextEditor.textShadow": { "missing": ["ios"], "owner": "the iOS agent (a45031c2369212bf8)" },
   "TextField.completion": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },

@@ -2097,6 +2097,27 @@ export function m$badge(node: Node, badge: Child): BloomElement {
 }
 
 /**
+ * `TextEditor(…).showCount()`: the count of characters under the field, at its trailing end and 4 below it, `count/maxLength` with a
+ * `.maxLength` (the kit's textarea footer: caption 12/16 medium, tabular numerals, the faint ink, the error's when the field is
+ * invalid). The field and its counter are one column (`.bl-tf-counted`); the field stays the control the rest of the chain reaches.
+ */
+export function m$showCount(node: Node, on: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  const control = e.$control ?? e;
+  const make = control.$own?.showCount as ((v: Value<boolean>) => HTMLElement) | undefined;
+  if (!make) {
+    warnUnused('showCount', control);
+    return e;
+  }
+  const outer: BloomElement = el('div', 'bl-tf-counted');
+  if (e.classList.contains('bl-fill-w') || e.classList.contains('bl-wide'))
+    outer.classList.add('bl-wide');
+  outer.append(e, make(on));
+  outer.$control = control;
+  return outer;
+}
+
+/**
  * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
  * page's `env(safe-area-inset-*)`, which is 0 where the page has none. `.safeAreaPadding(.bottom, .content)`, the content's safe area: at
  * the foot nothing while the app's bottom toolbar takes its room there (`.tabs`, `.docked`: the page already ends at the bar's top edge,

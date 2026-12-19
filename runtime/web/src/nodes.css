@@ -1547,6 +1547,30 @@
 .bl-tf-invalid > .bl-tf-input::placeholder {
   color: var(--bl-tf-ph-invalid);
 }
+/* `TextEditor(…).showCount()` (`m$showCount`): the field and, 4 under it at its trailing end, the count of its characters (`12/280`), the
+   kit's textarea footer: caption 12/16 medium, tabular numerals, the faint ink; the error's while the field is invalid. */
+.bl-tf-counted {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.bl-tf-count {
+  align-self: flex-end;
+  flex-shrink: 0;
+  padding-top: 1px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--faint-foreground);
+}
+.bl-tf-count[hidden] {
+  display: none;
+}
+.bl-tf-invalid + .bl-tf-count {
+  color: var(--error-text);
+}
 /* `.floatingLabel()` (the old kit's `FloatingLabelInput`): the field is taller to hold the caption (the text 14 on 16.8, 25 above it and 7 under
    it), and the label is drawn over the input where its text starts (6 in from the shell's edge, 16 down): Bloom's 14 in the placeholder's
    colour at rest, the hint's 12 five from the top while the field has focus or text. Every size draws the kit's one geometry. */
