@@ -106,9 +106,15 @@ struct ShellMain: View {
   var action: ShellAction? = none
   var actionFrom: ShellActionReach = .always
 
+  /// The action the foot draws in some window: none when it is shown only while its panel is alone and the foot is drawn only from `lg`.
+  func footAction() -> ShellAction? {
+    guard let action else { return none }
+    return shellActionWindows(actionFrom, alone: action.alone) == ShellActionWindows.never ? none : action
+  }
+
   var body: some View {
     // The reply a screen declares stands first at the foot where the app's bar is not drawn (`PanelReply`, the same reach as the action).
-    if let footer, let action {
+    if let footer, let action = footAction() {
       main.bottomToolbar(
         VStack(spacing: .none) {
           PanelReply(from: actionFrom)
@@ -127,7 +133,7 @@ struct ShellMain: View {
         { placement: "overlay", foot: "bleed", scope: "panel", role: footerBar ? "bar" : "toolbar" },
       )
       .grow()
-    } else if let action {
+    } else if let action = footAction() {
       main.bottomToolbar(
         VStack(spacing: .none) {
           PanelReply(from: actionFrom)

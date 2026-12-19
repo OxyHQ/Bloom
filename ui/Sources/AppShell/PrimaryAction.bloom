@@ -11,11 +11,23 @@
 // The sidebar's own action (a compose row) is not a floating action and stays. The slot is the same on the DOM and on Android: it is plain
 // state the shell and the bar read, the claim the screen's focus effect (`.onScreenFocus` / `.onScreenBlur`).
 
-/// What a screen puts in the shell's action slot: a glyph, its label (the accessible name, and the extended FAB's words) and its press.
+/// What a screen puts in the shell's action slot: a glyph, its label (the accessible name, and the extended FAB's words), its press, and
+/// whether it is drawn only while the screen's panel is alone.
 public struct ShellAction {
   public let icon: Glyph
   public let label: String
   public let onPress: () -> Void
+  /// Only while the screen's panel is drawn alone (`PrimaryActionVisibility.alone`).
+  public var alone: Bool = false
+}
+
+/// When a screen's primary action shows (the original's `primaryActionVisibility`).
+public enum PrimaryActionVisibility {
+  /// Wherever the shell draws it: the bar's FAB, or the main panel's foot.
+  case always
+  /// Only while the screen's panel is drawn alone: below `lg`, where a split (`AppShellPanels`) shows one panel at a time. A switch between
+  /// two panels (Explore's Map/List) has nothing to switch where both are drawn side by side, so from `lg` it is not drawn at all.
+  case alone
 }
 
 /// The shell's action slot: who claims it, and what it shows. One per app (`shared`).
@@ -74,10 +86,12 @@ public struct ScreenPrimaryAction: View {
   public let icon: Glyph
   public let label: String
   public let onPress: () -> Void
+  /// `.alone`: only while the screen's panel is drawn alone (below `lg`); `.always` by default.
+  public var visibility: PrimaryActionVisibility = .always
   private let slot = ShellActionSlot.shared
   @State private var owner: String = ShellActionSlot.shared.nextOwner()
 
-  func claim() { slot.claim(owner, ShellAction(icon: icon, label: label, onPress: onPress)) }
+  func claim() { slot.claim(owner, ShellAction(icon: icon, label: label, onPress: onPress, alone: visibility == .alone)) }
 
   public var body: some View {
     // Nothing of its own to draw: an empty stack that holds the screen's focus effect (no room, no hit area).
@@ -91,7 +105,7 @@ public struct ScreenPrimaryAction: View {
 }
 
 /// From which window the panel's foot draws a screen's action: below it the app's bar is drawn, and its FAB holds the action.
-enum ShellActionReach {
+public enum ShellActionReach {
   /// No bar: the foot always draws it.
   case always
   /// The compact page, whose bar is drawn below `md`.
@@ -100,17 +114,46 @@ enum ShellActionReach {
   case fromLg
 }
 
+/// The windows the panel's foot draws a screen's action in, by Bloom's window classes.
+public enum ShellActionWindows {
+  /// Every window.
+  case all
+  /// From `md`.
+  case fromMd
+  /// From `lg`.
+  case fromLg
+  /// Below `lg`.
+  case belowLg
+  /// From `md` and below `lg`.
+  case mdToLg
+  /// No window: the foot never draws it.
+  case never
+}
+
+/// Where the panel's foot draws an action: from where the app's bar is no longer drawn (`reach`) and, for an action shown only while its
+/// panel is alone, below `lg`, since from `lg` a split draws its panels side by side.
+public func shellActionWindows(_ reach: ShellActionReach, alone: Bool) -> ShellActionWindows {
+  if reach == .fromLg { return alone ? .never : .fromLg }
+  if reach == .fromMd { return alone ? .mdToLg : .fromMd }
+  return alone ? .belowLg : .all
+}
+
 /// The action at the main panel's foot (a window without the app's bar): the FAB at the trailing end, 16 from the panel's edge and its foot.
 struct ShellActionRow: View {
   let action: ShellAction
   var from: ShellActionReach = .always
 
   var body: some View {
-    if from == .fromLg {
+    let windows = shellActionWindows(from, alone: action.alone)
+    if windows == .fromLg {
       ShellActionFAB(action: action).hidden().when(.lg) { v in v.hidden(false) }
-    } else if from == .fromMd {
+    } else if windows == .fromMd {
       ShellActionFAB(action: action).hidden().when(.md) { v in v.hidden(false) }
-    } else {
+    } else if windows == .mdToLg {
+      ShellActionFAB(action: action).hidden().when(.md) { v in v.hidden(false) }.when(.lg) { v in v.hidden() }
+    } else if windows == .belowLg {
+      ShellActionFAB(action: action).when(.lg) { v in v.hidden() }
+    } else if windows == .all {
       ShellActionFAB(action: action)
     }
   }

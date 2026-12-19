@@ -1,0 +1,27 @@
+import CategoryBar
+
+let kinds = [
+  CategoryBarItem(key: "all", label: "All", icon: .layoutGrid),
+  CategoryBarItem(key: "apartment", label: "Apartment", icon: .building),
+  CategoryBarItem(key: "house", label: "House", icon: .home),
+]
+
+test("the arrows step one item and hold at the ends") {
+  #expect(categoryBarStep(kinds, "apartment", 1) == "house")
+  #expect(categoryBarStep(kinds, "apartment", -1) == "all")
+  #expect(categoryBarStep(kinds, "house", 1) == "house")
+  #expect(categoryBarStep(kinds, "all", -1) == "all")
+}
+
+test("with nothing chosen, or a key not among the items, an arrow chooses the first") {
+  #expect(categoryBarStep(kinds, none, 1) == "all")
+  #expect(categoryBarStep(kinds, "villa", -1) == "all")
+  #expect(categoryBarStep([], none, 1) == none)
+}
+
+test("the strip's one keyboard stop is the chosen item, else the first") {
+  #expect(categoryBarStop(kinds, "house") == "house")
+  #expect(categoryBarStop(kinds, none) == "all")
+  #expect(categoryBarStop(kinds, "villa") == "all")
+  #expect(categoryBarStop([], none) == none)
+}

@@ -170,3 +170,17 @@ When loading `Deck` lazily, use `Deferred { Deck(…) } placeholder: { DeckPlace
 with the same `DeckState` as the loaded Deck. If you choose a different `gap` or
 `radius`, pass them to both. The first panel already has its card, width, scrolling
 surface and toolbar inset while the rest of the row loads.
+
+## A screen's action that switches panels
+
+A screen's primary action (`ScreenPrimaryAction`, `import AppShell`) holds the shell's action slot while its screen is in front: the
+app's bar's FAB where the bar is drawn, else a FAB at the main panel's foot. An action that switches between the panels of a split, as a
+results list's Map button that shows the map, has nothing to switch where both panels are drawn side by side. `visibility: .alone` draws
+it only while the screen's panel is alone, below `lg`, the window from which a split draws both:
+
+```swift
+ScreenPrimaryAction(icon: .map, label: "Map", onPress: { show = .detail }, visibility: .alone)
+```
+
+Below `lg` it is the bar's FAB (or the foot's, from `md` in a compact shell without a bar there); from `lg` it is not drawn. `.always`, the
+default, draws it wherever the shell does, as before. `shellActionWindows(reach, alone:)` is that rule, as a function.

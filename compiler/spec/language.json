@@ -4740,10 +4740,6 @@
       "modifiers": ["lines", "style", "labels"],
       "style": "expandableTextStyle"
     },
-    "categoryBar": {
-      "constructors": ["CategoryBar"],
-      "modifiers": ["trailing", "spacing", "backdrop", "labels"]
-    },
     "menubar": {
       "constructors": ["Menubar"],
       "modifiers": ["openMenu", "actions"]
@@ -5836,7 +5832,6 @@
     "VideoViewabilityScope": ["string", "...children"],
     "HoverCard": ["view", "view"],
     "ExpandableText": ["string", "binding?"],
-    "CategoryBar": ["string", "value", "binding"],
     "Menubar": ["...children"],
     "MenubarMenu": ["string", "...children"],
     "CompositionBar": ["value", "binding", "string"],

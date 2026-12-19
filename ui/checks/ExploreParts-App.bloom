@@ -1,0 +1,54 @@
+import AppShell
+import Bloom
+import CategoryBar
+
+// Explore's parts' browser check (explore-parts.mjs): a results screen with the kinds of home as a CategoryBar and a Filters button after
+// it, and a Map action shown only while its panel is alone, in a shell with no bar, so the panel's foot is what draws the action.
+struct Results: View {
+  @State private var kind: String? = "all"
+  @State private var pressed = ""
+
+  let kinds = [
+    CategoryBarItem(key: "all", label: "All", icon: .layoutGrid),
+    CategoryBarItem(key: "apartment", label: "Apartment", icon: .building),
+    CategoryBarItem(key: "house", label: "House", icon: .home),
+    CategoryBarItem(key: "room", label: "Room", icon: .building2),
+    CategoryBarItem(key: "studio", label: "Studio", icon: .building),
+    CategoryBarItem(key: "duplex", label: "Duplex", icon: .home),
+    CategoryBarItem(key: "penthouse", label: "Penthouse", icon: .building2),
+    CategoryBarItem(key: "cottage", label: "Cottage", icon: .home),
+    CategoryBarItem(key: "loft", label: "Loft", icon: .building),
+    CategoryBarItem(key: "villa", label: "Villa", icon: .home),
+  ]
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .lg) {
+        CategoryBar(
+          label: "Property type",
+          items: kinds,
+          selection: $kind,
+          trailing: Button(Text("Filters")).style(.outline).onPress { pressed = "filters" },
+        )
+        Text("kind: \(kind ?? "none")").testID("kind")
+        Button(Text("Choose none")).onPress { kind = none }
+        Text("pressed: \(pressed)").testID("pressed")
+        for i in 0..<30 { Text("Home \(i)").frame(width: .full) }
+      }
+      .padding(.all, .lg)
+    }
+  }
+}
+
+public struct App: View {
+  @State private var open = false
+  public var body: some View {
+    AppShell(
+      main: VStack(spacing: .none) {
+        Results().grow()
+        ScreenPrimaryAction(icon: .mapPin, label: "Map", onPress: {}, visibility: .alone)
+      },
+      drawerOpen: $open,
+    )
+  }
+}
