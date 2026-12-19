@@ -16,7 +16,10 @@
  *   the bare probe's), writes a parameter the runtime's composable does not use or does not take, or a `Modifier`
  *   extension that returns itself;
  * - **ios**: the SwiftUI backend reports it, writes nothing for it, or writes a method BloomUI's SwiftUI runtime does not
- *   declare on that node (nor on `View` or a protocol it conforms to), or declares as `{ self }`.
+ *   declare on that node (nor on `View` or a protocol it conforms to), declares as `{ self }`, or declares as setting a field of a
+ *   copy that nothing reads (`var c = self; c.looping = true; return c`, `looping` read nowhere).
+ * - a token-valued call is probed with a second token too, and a platform that draws either draws the pair: a backend writes
+ *   nothing for its default (`.presentation(.floating)`).
  *
  * A node a platform does not draw at all is node coverage's (`scripts/check-node-coverage.mjs`): its modifiers are
  * recorded as `node` there, not as gaps of their own.
@@ -163,11 +166,13 @@ const PLAIN = { view: 'Text("x")', number: '1', boolean: 'true', string: '"x"' }
 /** The probes' writer over a spec and the modifiers' signature names (`compiler/spec/modifier-signatures.json`). */
 export function prober(spec, names) {
   const sets = tokenSetsOf(spec);
-  const token = (set) => {
+  /** A token of `set` by its Swift name; `alt` another one (the last), where a backend writes nothing for its default. */
+  const token = (set, alt = false) => {
     const tokens = sets[set] ?? spec.enums?.[set];
     if (!Array.isArray(tokens) || tokens.length === 0) return null;
-    const named = tokens.map(swiftName).find((s) => s && s !== 'none');
-    return named ? `.${named}` : JSON.stringify(tokens[0]);
+    const named = tokens.map(swiftName).filter((s) => s && s !== 'none');
+    if (named.length === 0) return JSON.stringify(tokens[alt ? tokens.length - 1 : 0]);
+    return `.${named[alt ? named.length - 1 : 0]}`;
   };
   const closure = (type) => {
     const m = /^\(?\((.*)\) (?:async )?-> (\w+)\)?\??$/.exec(type);
@@ -186,7 +191,7 @@ export function prober(spec, names) {
     return sets[set] ? token(set) : '"x"';
   };
   /** `.modifier(…)` on a constructor of `kind` (`null`: a universal one). */
-  const call = (modifier, kind, ctor) => {
+  const call = (modifier, kind, ctor, alt = false) => {
     const written = CALLS[`${ctor}.${modifier}`] ?? CALLS[modifier];
     if (written) return written;
     const node = kind ? spec.nodes[kind] : null;
@@ -202,7 +207,7 @@ export function prober(spec, names) {
       )
         name = node[modifier];
       if (i === 0 && modifier === 'density' && node?.densities)
-        return { optional, value: `.${node.densities[0]}` };
+        return { optional, value: `.${node.densities[alt ? node.densities.length - 1 : 0]}` };
       if (name === 'children') return { optional, builder: true };
       const listed = /^\[(.*)\]$/.exec(name);
       const object = spec.objects?.[listed ? listed[1] : name];
@@ -214,11 +219,11 @@ export function prober(spec, names) {
       if (object?.keys) {
         return {
           optional,
-          value: `${object.keys[0]}: ${object.tokens === 'value' ? '1' : token(object.tokens)}`,
+          value: `${object.keys[0]}: ${object.tokens === 'value' ? '1' : token(object.tokens, alt)}`,
         };
       }
       if (PLAIN[name]) return { optional, value: PLAIN[name] };
-      if (sets[name]) return { optional, value: token(name) };
+      if (sets[name]) return { optional, value: token(name, alt) };
       const typed = (entry[i] ?? '').split(':').slice(1).join(':').trim();
       return { optional, value: typed ? ofType(typed) : '"x"' };
     });
@@ -293,8 +298,8 @@ export function probeCases(spec) {
 
 export function probeBody(spec, write, c) {
   const ctor = `${write.construct(c.node)}${c.host ?? ''}`;
-  const call = c.modifier ? write.call(c.modifier, c.kind, c.node) : '';
-  if (PRESENTED[c.node] && !SELF_PRESENTED.has(c.id))
+  const call = c.modifier ? write.call(c.modifier, c.kind, c.node, c.alt) : '';
+  if (PRESENTED[c.node] && !SELF_PRESENTED.has(`${c.node}.${c.modifier}`))
     return [`    ${PRESENTED[c.node](`${ctor}${call}`)}`];
   // A screen's chrome is its root view's; anything else is in a parent, as a view is in an app (a stack's `grow`).
   const screen =
@@ -469,14 +474,22 @@ function swiftMethods(body) {
           break;
       }
       let noop = false;
+      let sets = [];
       if (open >= 0) {
         const close = closing(body, open);
         const inner = body.slice(open + 1, close).trim();
         noop = inner === 'self' || inner === 'return self';
+        // A copy with fields set and returned (`var c = self; c.tone = value; return c`): the fields it sets, which the type must
+        // read somewhere for the method to draw anything.
+        const copy = /^var\s+(\w+)\s*=\s*self\b/.exec(inner)?.[1];
+        if (copy && new RegExp(`\\breturn\\s+${copy}\\s*$`).test(inner))
+          sets = [...inner.matchAll(new RegExp(`\\b${copy}\\.(\\w+)\\s*=(?!=)`, 'g'))].map(
+            (x) => x[1],
+          );
         i = close;
       }
       if (!methods.has(m[1])) methods.set(m[1], []);
-      methods.get(m[1]).push({ noop });
+      methods.get(m[1]).push({ noop, sets });
     }
   }
   return methods;
@@ -500,12 +513,16 @@ export function swiftTypes(text) {
       name: m[2].split('.').pop(),
       conforms,
       methods: swiftMethods(code.slice(open + 1, closing(code, open))),
+      code: code.slice(open + 1, closing(code, open)),
     });
   }
   return out;
 }
 
-/** Type `type`'s method `name` in BloomUI's sources: 'drawn', 'noop' (every overload returns itself as it is) or 'missing'. */
+/**
+ * Type `type`'s method `name` in BloomUI's sources: 'drawn', 'noop' (every overload returns itself as it is), 'unread' (each sets a field of
+ * a copy that nothing reads) or 'missing'.
+ */
 export function swiftMethod(types, type, name) {
   const conforms = new Set(['View']);
   const queue = [type];
@@ -530,7 +547,21 @@ export function swiftMethod(types, type, name) {
     )
     .flatMap((d) => d.methods.get(name) ?? []);
   if (found.length === 0) return 'missing';
-  return found.every((f) => f.noop) ? 'noop' : 'drawn';
+  // A field the type sets and never reads draws nothing: read by its name in the type (its declaration and its setters aside), or
+  // as a member anywhere (`field.submitAction?()` in the view that draws it).
+  const own = types
+    .filter((d) => d.name === type)
+    .map((d) => d.code ?? '')
+    .join('\n');
+  const read = (field) =>
+    own
+      .replace(new RegExp(`\\b(var|let)\\s+${field}\\b`, 'g'), '')
+      .replace(new RegExp(`\\.${field}\\s*=(?!=)`, 'g'), '')
+      .search(new RegExp(`\\b${field}\\b`)) >= 0 ||
+    types.some((d) => new RegExp(`\\.${field}\\b(?!\\s*=(?!=))`).test(d.code ?? ''));
+  if (found.every((f) => f.noop)) return 'noop';
+  const unread = (f) => f.noop || (f.sets?.length > 0 && f.sets.every((field) => !read(field)));
+  return found.every(unread) ? 'unread' : 'drawn';
 }
 
 /**
@@ -744,7 +775,9 @@ export function swiftVerdict(types, node, body, bare) {
     .map(([name, v]) =>
       v === 'noop'
         ? `\`${type}.${name}\` returns itself`
-        : `BloomUI's \`${type}\` has no \`${name}\``,
+        : v === 'unread'
+          ? `\`${type}.${name}\` sets what nothing reads`
+          : `BloomUI's \`${type}\` has no \`${name}\``,
     )
     .join('; ');
 }
@@ -772,6 +805,13 @@ export function measure(spec, names) {
   const stage = mkdtempSync(join(tmpdir(), 'bloom-modifier-coverage-'));
   try {
     const cases = probeCases(spec);
+    // A backend writes nothing for a token that is its default (`.presentation(.floating)`): each token-valued call is probed with a
+    // second token too, and the pair is drawn on a platform that draws either.
+    const write = prober(spec, names);
+    for (const c of cases.filter((x) => x.modifier)) {
+      if (write.call(c.modifier, c.kind, c.node, true) !== write.call(c.modifier, c.kind, c.node))
+        cases.push({ ...c, id: `${c.id}~`, alt: true });
+    }
     const result = Object.fromEntries(
       cases.filter((c) => c.modifier).map((c) => [c.id, { missing: {}, node: [] }]),
     );
@@ -904,6 +944,12 @@ export function measure(spec, names) {
         it.calls.filter((x) => x.name === c.modifier).every((x) => x.noop)
       )
         miss(c.id, 'web', `the node's own \`${c.modifier}\` is \`() => {}\``);
+    }
+    for (const id of Object.keys(result).filter((k) => k.endsWith('~'))) {
+      const [alt, main] = [result[id], result[id.slice(0, -1)]];
+      for (const p of Object.keys(main.missing))
+        if (!alt.missing[p] && !alt.node.includes(p)) delete main.missing[p];
+      delete result[id];
     }
     for (const v of Object.values(result)) v.node.sort();
     return result;

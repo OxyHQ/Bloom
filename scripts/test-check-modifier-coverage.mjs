@@ -185,20 +185,28 @@ test('comments and strings are blanked, their length kept, so a brace in them is
   assert.ok(!code.includes('x') && !code.slice(8).includes('{'));
 });
 
-test("SwiftUI: a node's method, its protocols' and View's; one that returns itself does nothing; one nowhere is missing", () => {
+test("SwiftUI: a node's method, its protocols' and View's; one that returns itself or sets what nothing reads does nothing; one nowhere is missing", () => {
   const types = swiftTypes(
     [
       'public struct Chip: View, Tinted {',
       '  public func tint(_ v: Tone) -> Self { var c = self; c.tone = v; return c }',
       '  public func hue(_ v: Hue) -> Self { self }',
-      '  public var body: some View { Text("}") }',
+      '  public func loop() -> Self { var c = self; c.looping = true; return c }',
+      '  var looping = false',
+      '  public var body: some View { Text("}").foregroundStyle(tone) }',
       '}',
       'extension Tinted { public func glow() -> Self { var c = self; c.on = true; return c } }',
+      'struct Halo: View { let chip: Chip; var body: some View { Circle().opacity(chip.on ? 1 : 0) } }',
       'extension View { public func bloomPadding(_ v: Double) -> some View { padding(v) } }',
     ].join('\n'),
   );
   assert.equal(swiftMethod(types, 'Chip', 'tint'), 'drawn');
   assert.equal(swiftMethod(types, 'Chip', 'hue'), 'noop');
+  assert.equal(swiftMethod(types, 'Chip', 'loop'), 'unread');
+  assert.equal(
+    swiftVerdict(types, 'Chip', 'Chip("x")\n    .loop()', 'Chip("x")'),
+    '`Chip.loop` sets what nothing reads',
+  );
   assert.equal(swiftMethod(types, 'Chip', 'glow'), 'drawn');
   assert.equal(swiftMethod(types, 'Chip', 'bloomPadding'), 'drawn');
   assert.equal(swiftMethod(types, 'Chip', 'size'), 'missing');

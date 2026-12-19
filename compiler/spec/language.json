@@ -2750,7 +2750,8 @@
     "documentMeta": ["web"],
     "documentLink": ["web"],
     "documentStructuredData": ["web"],
-    "stopPropagation": ["web", "ios"]
+    "stopPropagation": ["web", "ios"],
+    "inPage": ["ios"]
   },
   "modifierCategories": {
     "$comment": "Each modifier's category, for a backend that draws modifiers itself (the native runtimes, ADR 0003): what kind of thing it does to the view. categories: each category and what it means. Each universal modifier is listed under its category (the generator fails on one that is not); every other modifier is node, an option its node's own implementation reads.",
