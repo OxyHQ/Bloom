@@ -1,0 +1,318 @@
+// Bloom's wide housing search: one full pill split into segments (Location · Move-in · Budget for renting, Where · Check in ·
+// Check out · Who for stays), the round search button in the last one, and the panel an open segment drops under it.
+//
+//     @State private var open: String? = none
+//     HomeSearchBar(
+//       segments: homeSearchSegments("rent", values: ["location": place, "budget": budget]),
+//       activeSegment: $open,
+//       onSearch: { search() },
+//       panel: { StaySearchPanel(width: 420) { DestinationSuggestions(items: places, onSelect: { p in choose(p) }) } },
+//     )
+//
+//   bar        66 tall with its hairline, a full pill on the card fill; while a segment is open the bar behind turns to the surface
+//              fill and the open segment is a pill of the card fill; a segment under the pointer takes the surface fill (the open
+//              bar's next step up while one is open), a change of colour only
+//   segment    as wide as its share (`flex`), its small bold label (caption 1, semibold) over its value or, while it has none, its
+//              placeholder (body, muted), one line each, 32 in for the first and 24 for the others, 16 before the next (8 in the
+//              last); a press opens it
+//   separator  1 by 32 between two segments, hidden beside a segment that is open or under the pointer, so a filled pill never
+//              has a line at its edge
+//   search     Bloom's accent Button, large (44), 10 from the bar's trailing edge: round with the glyph at rest,
+//              widened to the glyph and "Search" while a segment is open
+//   panel      Bloom's popover under the bar, 12 below it, at its start for the first segment, its end for the last and its centre
+//              between (or the segment's `panelAlign`); a press outside it or Escape closes it (`dismissible`)
+//
+// With `onQueryChange`, the open first segment is a text field that takes the focus, its placeholder the segment's value.
+
+/// Where an open segment's panel sits under the bar.
+public enum HomeSearchPanelAlign: Equatable {
+  case start
+  case center
+  case end
+}
+
+/// One segment of a `HomeSearchBar`.
+public struct HomeSearchSegment: Equatable {
+  /// What `activeSegment` holds while it is open.
+  public let key: String
+  /// The small bold label ("Budget").
+  public let label: String
+  /// The value, pre-formatted by the app ("€800 – €1,200"); the placeholder shows while it is none or empty.
+  public var value: String? = none
+  /// Shown while there is no value ("Add budget").
+  public let placeholder: String
+  /// Its share of the bar's width.
+  public var flex: Double = 1.0
+  /// Where its panel sits; by its place in the bar when none.
+  public var panelAlign: HomeSearchPanelAlign? = none
+}
+
+/// The bar's height, its hairline included.
+public let HOME_SEARCH_BAR_HEIGHT: Double = 66.0
+
+/// A separator's height.
+public let HOME_SEARCH_SEPARATOR_HEIGHT: Double = 32.0
+
+/// Where segment `index`'s panel sits: its own `panelAlign`, else the start for the first, the end for the last, the centre between.
+public func segmentPanelAlign(
+  _ segments: [HomeSearchSegment],
+  _ index: Int,
+) -> HomeSearchPanelAlign {
+  if index >= 0 && index < segments.count, let own = segments[index].panelAlign { return own }
+  if index <= 0 { return .start }
+  if index >= segments.count - 1 { return .end }
+  return .center
+}
+
+/// What a segment shows and reads: its value, or its placeholder while it has none.
+public func segmentText(_ segment: HomeSearchSegment) -> String {
+  if let value = segment.value, !value.isEmpty { return value }
+  return segment.placeholder
+}
+
+/// A mode's preset segments, their values filled in by key:
+///
+///   rent    location · moveIn · budget
+///   buy     location · price · propertyType
+///   stays   destination · checkIn · checkOut · guests
+///   swap    destination · dates · homeSize
+public func homeSearchSegments(
+  _ mode: String,
+  values: [String: String] = [:],
+) -> [HomeSearchSegment] {
+  let presets: [HomeSearchSegment]
+  if mode == "buy" {
+    presets = [
+      HomeSearchSegment(
+        key: "location",
+        label: HomeSearchText.location(),
+        placeholder: HomeSearchText.locationPlaceholder(),
+        flex: 1.6,
+      ),
+      HomeSearchSegment(
+        key: "price",
+        label: HomeSearchText.price(),
+        placeholder: HomeSearchText.pricePlaceholder(),
+        flex: 1.1,
+      ),
+      HomeSearchSegment(
+        key: "propertyType",
+        label: HomeSearchText.propertyType(),
+        placeholder: HomeSearchText.propertyTypePlaceholder(),
+        flex: 1.5,
+      ),
+    ]
+  } else if mode == "stays" {
+    presets = [
+      HomeSearchSegment(
+        key: "destination",
+        label: HomeSearchText.where_(),
+        placeholder: HomeSearchText.destinationPlaceholder(),
+        flex: 1.4,
+      ),
+      HomeSearchSegment(
+        key: "checkIn",
+        label: HomeSearchText.checkIn(),
+        placeholder: HomeSearchText.datesPlaceholder(),
+        flex: 1.0,
+      ),
+      HomeSearchSegment(
+        key: "checkOut",
+        label: HomeSearchText.checkOut(),
+        placeholder: HomeSearchText.datesPlaceholder(),
+        flex: 1.0,
+      ),
+      HomeSearchSegment(
+        key: "guests",
+        label: HomeSearchText.who(),
+        placeholder: HomeSearchText.guestsPlaceholder(),
+        flex: 1.5,
+      ),
+    ]
+  } else if mode == "swap" {
+    presets = [
+      HomeSearchSegment(
+        key: "destination",
+        label: HomeSearchText.where_(),
+        placeholder: HomeSearchText.destinationPlaceholder(),
+        flex: 1.5,
+      ),
+      HomeSearchSegment(
+        key: "dates",
+        label: HomeSearchText.dates(),
+        placeholder: HomeSearchText.datesPlaceholder(),
+        flex: 1.2,
+      ),
+      HomeSearchSegment(
+        key: "homeSize",
+        label: HomeSearchText.homeSize(),
+        placeholder: HomeSearchText.homeSizePlaceholder(),
+        flex: 1.5,
+      ),
+    ]
+  } else {
+    presets = [
+      HomeSearchSegment(
+        key: "location",
+        label: HomeSearchText.location(),
+        placeholder: HomeSearchText.locationPlaceholder(),
+        flex: 1.6,
+      ),
+      HomeSearchSegment(
+        key: "moveIn",
+        label: HomeSearchText.moveIn(),
+        placeholder: HomeSearchText.datePlaceholder(),
+        flex: 1.0,
+      ),
+      HomeSearchSegment(
+        key: "budget",
+        label: HomeSearchText.budget(),
+        placeholder: HomeSearchText.budgetPlaceholder(),
+        flex: 1.5,
+      ),
+    ]
+  }
+  return presets.map {
+    s in
+    HomeSearchSegment(
+      key: s.key,
+      label: s.label,
+      value: values[s.key],
+      placeholder: s.placeholder,
+      flex: s.flex,
+      panelAlign: s.panelAlign,
+    )
+  }
+}
+
+/// The wide search: its segments, the search button and the open segment's panel.
+public struct HomeSearchBar: View {
+  /// The segments, leading to trailing; the last holds the search button.
+  public let segments: [HomeSearchSegment]
+  /// The open segment's key, or none while the bar is at rest. A press opens a segment; closing the panel writes none.
+  @Binding public var activeSegment: String?
+  public var onSearch: (() -> Void)? = none
+  /// The search button's word and name ("Search" by default).
+  public var searchLabel: String? = none
+  /// The text typed into the first segment while it is open (with `onQueryChange`).
+  public var query: String = ""
+  /// Makes the open first segment a text field.
+  public var onQueryChange: ((String) -> Void)? = none
+  /// What the open segment drops under the bar, usually a `StaySearchPanel`.
+  public var panel: (() -> View)? = none
+  /// A press outside the bar's panel and Escape close it.
+  public var dismissible: Bool = true
+
+  @State private var hovered: String? = none
+
+  /// Whether the segment of `key` is filled (open or under the pointer), which hides the separators beside it.
+  func lit(_ key: String) -> Bool { key == activeSegment || key == hovered }
+
+  public var body: some View {
+    let open = activeSegment != none
+    let activeIndex = segments.firstIndex(where: { s in s.key == activeSegment }) ?? -1
+    let align = segmentPanelAlign(segments, activeIndex)
+    let bar = HStack(alignment: .center, spacing: .none) {
+      for (index, segment) in segments.enumerated() {
+        if index > 0 {
+          VStack(alignment: .center, spacing: .none) {}
+          .frame(width: "1", height: HOME_SEARCH_SEPARATOR_HEIGHT)
+          .background(lit(segments[index - 1].key) || lit(segment.key) ? .transparent : .border)
+          .shrink(.never)
+          .accessibilityHidden(true)
+          .id("separator-\(index)")
+        }
+        segmentView(segment, index: index, open: open).id(segment.key)
+      }
+    }
+      .frame(width: .full, height: HOME_SEARCH_BAR_HEIGHT)
+      .background(open ? .surface : .card)
+      .border(.border, .thin)
+      .corner(.full)
+      .label(String.common(.search))
+    if let panel {
+      bar
+      .popover(
+        Binding(get: open, set: { shown in if !shown && dismissible { activeSegment = none } }),
+        Popover(panel())
+          .side(.bottom, align == .start ? .start : (align == .end ? .end : .center))
+          .sideOffset(.md)
+          .frame(width: .fit),
+      )
+    } else {
+      bar
+    }
+  }
+
+  /// The search button: round at rest, with its word while a segment is open.
+  func searchButton(_ open: Bool) -> View {
+    let word = searchLabel ?? String.common(.search)
+    if open {
+      return Button(Icon(.search), Text(word))
+        .size(.lg)
+        .style(.solid)
+        .tint(.accent)
+        .shape(.pill)
+        .label(word)
+        .onPress { onSearch?.() }
+        .shrink(.never)
+    }
+    return Button(Icon(.search))
+      .size(.lg)
+      .style(.solid)
+      .tint(.accent)
+      .shape(.circle)
+      .iconOnly()
+      .label(word)
+      .onPress { onSearch?.() }
+      .shrink(.never)
+  }
+
+  /// One segment: its press (or, open and first with `onQueryChange`, its field) and the search button in the last.
+  func segmentView(_ segment: HomeSearchSegment, index: Int, open: Bool) -> View {
+    let active = segment.key == activeSegment
+    let last = index == segments.count - 1
+    let typing = active && index == 0 && onQueryChange != none
+    let fill: Color = active ? .card : (segment.key ==
+      hovered ? (open ? .popover : .surface) : .transparent)
+    let words = VStack(alignment: .leading, spacing: .none) {
+      Text(segment.label).font("caption-1").weight(.semibold).foreground(.foreground).lines(1)
+      if typing {
+        TextField(Binding(get: query, set: { next in onQueryChange?.(next) }), segment.label)
+        .placeholder(segmentText(segment))
+        .size(.sm)
+        .autoFocus()
+      } else {
+        Text(segmentText(segment))
+        .font(.body)
+        .foreground(segment.value == none || segment.value == "" ? .muted : .foreground)
+        .lines(1)
+      }
+    }
+      .padding(.leading, index == 0 ? .xxxl : .xxl)
+      .padding(.trailing, last ? .sm : .lg)
+      .frame(width: .full, height: .full)
+      .justify(.center)
+    let press = Card { words }
+      .style(.plain)
+      .corner(.full)
+      .role(.button)
+      .label("\(segment.label), \(segmentText(segment))")
+      .accessibilityState(expanded: active)
+      .onPress { activeSegment = segment.key }
+      .onHover({ hovered = segment.key }, { if hovered == segment.key { hovered = none } })
+      .grow()
+      .shrink(.normal)
+      .alignSelf(.stretch)
+    return HStack(alignment: .center, spacing: .none) {
+      if typing { words.grow().shrink(.normal).alignSelf(.stretch) } else { press }
+      if last { searchButton(open) }
+    }
+      .padding(.trailing, last ? .smPlus : .none)
+      .flex(segment.flex)
+      .frame(minWidth: .none)
+      .alignSelf(.stretch)
+      .background(fill)
+      .corner(.full)
+  }
+}

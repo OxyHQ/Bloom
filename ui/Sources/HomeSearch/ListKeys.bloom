@@ -1,0 +1,11 @@
+// The destination list's Return on a phone: none (a press chooses). A hardware keyboard's Return is the web's (`ListKeys.web.bloom`).
+
+/// The list's Return key round its rows.
+struct ListKeys: View {
+  let onEnter: () -> Void
+  let content: () -> View
+
+  var body: some View {
+    content()
+  }
+}

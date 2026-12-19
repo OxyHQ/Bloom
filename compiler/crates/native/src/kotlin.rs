@@ -9013,7 +9013,15 @@ impl<'a> Emitter<'a> {
                 self.token_or_expr("VStack", "spacing", offset)
             ));
         }
-        if let Some(width) = popover.width {
+        // `.frame(width: .fit)`: as wide as its content (the runtime's `fitWidth`), never a length.
+        let fits = popover.width.is_some_and(|width| match &width.kind {
+            ExprKind::ImplicitMember(m) => m.name == "fit",
+            ExprKind::Str { parts, .. } => matches!(parts.as_slice(), [StrPart::Text(t)] if t == "fit"),
+            _ => false,
+        });
+        if fits {
+            args.push("fitWidth = true".to_string());
+        } else if let Some(width) = popover.width {
             // `"280"`: points written as a length token; any other token is the length scale's.
             let points = match &width.kind {
                 ExprKind::Str { parts, .. } => match parts.as_slice() {

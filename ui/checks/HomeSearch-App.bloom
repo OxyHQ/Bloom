@@ -1,0 +1,81 @@
+import Bloom
+import HomeSearch
+
+// The housing search's browser check (home-search.mjs): the modes, the wide bar with a panel of destinations, the narrow pill and
+// steps, the property types both ways and a saved search.
+struct App: View {
+  @State private var mode = "rent"
+  @State private var open: String? = none
+  @State private var types: [String] = ["house"]
+  @State private var kind: String? = "apartment"
+  @State private var step = "where"
+  @State private var chosen = ""
+
+  let places = [
+    DestinationSuggestion(
+      id: "here",
+      title: "Use my location",
+      icon: .mapPin,
+      disabled: true,
+      disabledReason: "Location is off",
+    ),
+    DestinationSuggestion(id: "halden", title: "Old Halden", description: "Norway"),
+    DestinationSuggestion(id: "bergen", title: "Bergen", description: "Norway"),
+  ]
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .xl) {
+        SearchModeTabs(value: $mode)
+        HomeSearchBar(
+          segments: homeSearchSegments(mode, values: ["location": chosen]),
+          activeSegment: $open,
+          panel: {
+            StaySearchPanel(width: 360.0, label: "Destinations") {
+              DestinationSuggestions(
+                items: places,
+                onSelect: { p in
+                  chosen = p.title
+                  open = none
+                },
+                heading: "Suggested destinations",
+              )
+            }
+          },
+        )
+        StaySearchCompact(
+          onPress: {},
+          summary: "Anywhere · Any week · Add guests",
+          onFilterPress: {},
+        )
+        StaySearchStep(
+          label: "Where",
+          summary: "I'm flexible",
+          title: "Where to?",
+          expanded: step == "where",
+          onPress: { step = "where" },
+        ) { Text("Search destinations") }
+        StaySearchStep(
+          label: "When",
+          summary: "Any week",
+          expanded: step == "when",
+          onPress: { step = "when" },
+        ) { Text("Pick dates") }
+        PropertyTypePicker(value: $types)
+        PropertyTypeSelector(value: $kind)
+        SavedSearchCard(
+          title: "2-bed flats in Old Halden",
+          criteria: ["€800 – €1,200", "2+ bedrooms"],
+          newCount: 3,
+          alertFrequency: "Daily alerts",
+          onPress: {},
+          onEdit: {},
+          onDelete: {},
+        )
+        Text(chosen.isEmpty ? "none" : chosen).testID("chosen")
+      }
+      .padding(.all, .lg)
+      .frame(width: .full)
+    }
+  }
+}

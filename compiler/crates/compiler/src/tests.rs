@@ -2558,15 +2558,13 @@ fn the_stay_filters_are_checked() {
 }
 
 #[test]
-fn the_stay_search_is_checked() {
-    let imports = "import { GuestPicker, StaySearchStep } from '@oxy.so/bloom-language';\n";
+fn the_guest_picker_is_checked() {
+    let imports = "import { GuestPicker } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check("export const x = (g) => GuestPicker(g).size('sm').label('Guests');\n");
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let output = check("export const x = (g) => GuestPicker(g).size('lg');\n");
     assert_eq!(output.diagnostics[0].message, "Unknown guestPickerSize token 'lg' for .size()");
-    let output = check("export const x = (c) => StaySearchStep('Where', c, {}).style('solid');\n");
-    assert_eq!(output.diagnostics[0].message, "StaySearchStep has no modifier .style()");
 }
 
 #[test]
@@ -2744,25 +2742,6 @@ fn the_booking_family_is_checked() {
 }
 
 #[test]
-fn the_home_search_family_is_checked() {
-    let imports = "import { HomeSearchBar, PropertyTypePicker, SavedSearchCard, SearchModeTabs, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (s, m, t) => VStack(HomeSearchBar(s, m), SearchModeTabs(m).style('segmented'), PropertyTypePicker(t).columns(2).disabled(), SavedSearchCard('Flats').label('Open'));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("SearchModeTabs(m).style('pill')", "Unknown searchModeTabsStyle token 'pill' for .style()"),
-        ("HomeSearchBar(s, m).style('tabs')", "HomeSearchBar has no modifier .style()"),
-        ("SavedSearchCard('a').loading()", "SavedSearchCard has no modifier .loading()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (s, m) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
 fn the_listing_actions_are_checked() {
     let imports = "import { ListingActionBar, MortgageCalculator, RentalActionCard, SaleActionCard, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
@@ -2805,10 +2784,10 @@ fn the_listing_cards_are_checked() {
 
 #[test]
 fn the_listing_editor_and_the_offering_badge_are_checked() {
-    let imports = "import { ListingPreviewPane, OfferingBadge, PropertyTypeSelector, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { ListingPreviewPane, OfferingBadge, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (l, i, t) => VStack(ListingPreviewPane(l), PropertyTypeSelector(t).columns(3).disabled(), OfferingBadge('sale').size('sm').style('onMedia'));\n",
+        "export const x = (l, i, t) => VStack(ListingPreviewPane(l), OfferingBadge('sale').size('sm').style('onMedia'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [

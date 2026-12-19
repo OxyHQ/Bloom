@@ -1,0 +1,219 @@
+// The kinds of home, as icon tiles. `PropertyTypePicker` is a search's: several may be chosen and none means any type, compact tiles
+// as many to a row as fit. `PropertyTypeSelector` is a listing's: exactly one, larger tiles with a description and a check.
+//
+//     PropertyTypePicker(value: $types)
+//     PropertyTypeSelector(value: $type, error: typeMissing ? "Choose a property type" : none)
+//
+//   picker tile    at least 96 wide and 92 tall (room for a two-line label, so every row matches), corner 12, 12 in: the 24 glyph
+//                  over the label (body 2, medium, two lines), 8 apart; at rest a hairline, chosen a 2 wide edge in the text
+//                  colour (its border and a ring outside it, which takes no room, so the content never moves) over the surface fill;
+//                  8 apart, up to four to a row
+//   selector tile  at least 112 tall, corner 16, 16 in: the 28 glyph at the top leading corner (the check circle at the trailing one
+//                  while chosen) over the label (body, semibold) and an optional description (caption 1, muted, two lines); 12 apart,
+//                  two to four to a row as the width allows
+//   disabled       half opacity, no press
+
+/// One kind of home: its id, its name, its glyph, an optional line under the name (the selector draws it), and whether it can be chosen.
+public struct PropertyTypeOption: Equatable {
+  public let id: String
+  public let label: String
+  public let icon: Glyph
+  public var description: String? = none
+  public var disabled: Bool = false
+}
+
+/// A search's eight kinds of home, in their default order (a duplex and a penthouse are one search; land is "other").
+public func propertySearchTypes() -> [PropertyTypeOption] {
+  [
+    PropertyTypeOption(id: "apartment", label: HomeSearchText.apartment(), icon: .building2),
+    PropertyTypeOption(id: "house", label: HomeSearchText.house(), icon: .home),
+    PropertyTypeOption(id: "room", label: HomeSearchText.room(), icon: .doorOpen),
+    PropertyTypeOption(id: "studio", label: HomeSearchText.studio(), icon: .sofa),
+    PropertyTypeOption(id: "duplex", label: HomeSearchText.duplexOrPenthouse(), icon: .building),
+    PropertyTypeOption(id: "coliving", label: HomeSearchText.coliving(), icon: .community),
+    PropertyTypeOption(id: "hostel", label: HomeSearchText.hostel(), icon: .hotel),
+    PropertyTypeOption(id: "other", label: HomeSearchText.landOrOther(), icon: .landscape),
+  ]
+}
+
+/// A listing's nine kinds of home, in their default order.
+public func propertyListingTypes() -> [PropertyTypeOption] {
+  [
+    PropertyTypeOption(id: "apartment", label: HomeSearchText.apartment(), icon: .building2),
+    PropertyTypeOption(id: "house", label: HomeSearchText.house(), icon: .home),
+    PropertyTypeOption(id: "room", label: HomeSearchText.room(), icon: .doorOpen),
+    PropertyTypeOption(id: "studio", label: HomeSearchText.studio(), icon: .armchair),
+    PropertyTypeOption(id: "duplex", label: HomeSearchText.duplex(), icon: .stack),
+    PropertyTypeOption(id: "penthouse", label: HomeSearchText.penthouse(), icon: .building),
+    PropertyTypeOption(id: "coliving", label: HomeSearchText.coliving(), icon: .community),
+    PropertyTypeOption(id: "hostel", label: HomeSearchText.hostel(), icon: .hotel),
+    PropertyTypeOption(id: "other", label: HomeSearchText.other(), icon: .more),
+  ]
+}
+
+/// The selection after pressing `id`: added or taken out, kept in the options' order.
+public func toggledPropertyTypes(
+  _ selected: [String],
+  _ id: String,
+  options: [PropertyTypeOption],
+) -> [String] {
+  let on = selected.contains(id)
+  return options.map { o in o.id }.filter { other in other == id ? !on : selected.contains(other) }
+}
+
+/// A picker tile's least width and height.
+public let PROPERTY_PICKER_TILE_WIDTH: Double = 96.0
+public let PROPERTY_PICKER_TILE_HEIGHT: Double = 92.0
+
+/// A selector tile's least height.
+public let PROPERTY_SELECTOR_TILE_HEIGHT: Double = 112.0
+
+/// A search's kinds of home: several may be chosen, none is any type.
+public struct PropertyTypePicker: View {
+  /// The chosen kinds' ids, in the options' order. Empty means any type.
+  @Binding public var value: [String]
+  /// The tiles, in order: a search's eight by default.
+  public var options: [PropertyTypeOption]? = none
+  /// Exactly this many tiles to a row; by default as many as fit, up to four.
+  public var columns: Int? = none
+  /// The group's name ("Property type" by default).
+  public var label: String? = none
+  public var disabled: Bool = false
+
+  public var body: some View {
+    let items = options ?? propertySearchTypes()
+    let grid = Grid {
+      for option in items {
+        PickerTile(
+          option: option,
+          selected: value.contains(option.id),
+          disabled: disabled || option.disabled,
+          onPress: { value = toggledPropertyTypes(value, option.id, options: items) },
+        )
+        .id(option.id)
+      }
+    }
+      .columns(columns ?? 4)
+      .minCellWidth("96")
+      .spacing(.sm)
+      .frame(width: .full)
+      .label(label ?? HomeSearchText.propertyType())
+    if let columns { grid.fixedColumns(columns) } else { grid }
+  }
+}
+
+/// One picker tile: the glyph over the label, a toggle.
+struct PickerTile: View {
+  let option: PropertyTypeOption
+  let selected: Bool
+  let disabled: Bool
+  let onPress: () -> Void
+
+  var body: some View {
+    Card {
+      VStack(alignment: .leading, spacing: .sm) {
+        Icon(option.icon).size(.lg).foreground(.foreground)
+        Text(option.label).font("body-2").weight(.medium).foreground(.foreground).lines(2)
+      }
+      .justify(.between)
+      .padding(.all, .md)
+      .frame(width: .full, minHeight: PROPERTY_PICKER_TILE_HEIGHT)
+      .background(selected ? .surface : .transparent)
+      .border(selected ? .foreground : .border, .thin)
+      .ring(selected ? .foreground : .transparent, .thin)
+      .corner(.md)
+    }
+    .style(.plain)
+    .corner(.md)
+    .role(.checkbox)
+    .label(option.label)
+    .accessibilityState(checked: selected, disabled: disabled)
+    .disabled(disabled)
+    .opacity(disabled ? .half : .opaque)
+    .onPress { onPress() }
+  }
+}
+
+/// A listing's kind of home: exactly one, from larger tiles.
+public struct PropertyTypeSelector: View {
+  /// The chosen kind's id, or none yet.
+  @Binding public var value: String?
+  /// The tiles, in order: a listing's nine by default.
+  public var options: [PropertyTypeOption]? = none
+  /// Exactly this many tiles to a row; by default two to four as the width allows.
+  public var columns: Int? = none
+  /// The group's name ("Property type" by default).
+  public var label: String? = none
+  /// A message under the tiles, painted as an error and announced once.
+  public var error: String? = none
+  public var disabled: Bool = false
+
+  public var body: some View {
+    let items = options ?? propertyListingTypes()
+    let grid = Grid {
+      for option in items {
+        SelectorTile(
+          option: option,
+          selected: value == option.id,
+          disabled: disabled || option.disabled,
+          onPress: { value = option.id },
+        )
+        .id(option.id)
+      }
+    }
+      .columns(columns ?? 4)
+      .minCellWidth("140")
+      .spacing(.md)
+      .frame(width: .full)
+      .role(.radiogroup)
+      .label(label ?? HomeSearchText.propertyType())
+    VStack(alignment: .leading, spacing: .sm) {
+      if let columns { grid.fixedColumns(columns) } else { grid }
+      if let error { Text(error).font("body-2").foreground(.error).role(.alert) }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// One selector tile: the glyph and the check over the label and its description, a radio.
+struct SelectorTile: View {
+  let option: PropertyTypeOption
+  let selected: Bool
+  let disabled: Bool
+  let onPress: () -> Void
+
+  var body: some View {
+    Card {
+      VStack(alignment: .leading, spacing: .lg) {
+        HStack(alignment: .top, spacing: .none) {
+          Icon(option.icon).size(.xl).foreground(.foreground)
+          if selected { Icon(.checkboxCircleFill).size(.md).foreground(.foreground) }
+        }
+        .justify(.between)
+        .frame(width: .full)
+        VStack(alignment: .leading, spacing: .xxs) {
+          Text(option.label).font(.body).weight(.semibold).foreground(.foreground).lines(1)
+          if let description = option.description {
+            Text(description).font("caption-1").foreground(.muted).lines(2)
+          }
+        }
+      }
+      .justify(.between)
+      .padding(.all, .lg)
+      .frame(width: .full, minHeight: PROPERTY_SELECTOR_TILE_HEIGHT)
+      .background(.card)
+      .border(selected ? .foreground : .border, .thin)
+      .ring(selected ? .foreground : .transparent, .thin)
+      .corner(.lg)
+    }
+    .style(.plain)
+    .corner(.lg)
+    .role(.radio)
+    .label(option.label)
+    .hint(option.description)
+    .accessibilityState(checked: selected, disabled: disabled)
+    .disabled(disabled)
+    .opacity(disabled ? .half : .opaque)
+    .onPress { if !selected { onPress() } }
+  }
+}

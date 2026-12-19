@@ -3252,15 +3252,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .auto }
   }
 
-  /// `searchModeTabsStyle`: 2 token(s).
-  public enum SearchModeTabsStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case tabs = "tabs"
-    case segmented = "segmented"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .tabs }
-  }
-
   /// `segmentedStyle`: 2 token(s).
   public enum SegmentedStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case solid = "solid"

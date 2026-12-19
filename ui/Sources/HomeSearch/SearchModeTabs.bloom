@@ -1,0 +1,55 @@
+// The housing search's modes over Bloom's own tab controls: underline tabs by default, or a segmented control for a phone.
+//
+//     SearchModeTabs(value: $mode)
+//     SearchModeTabs(value: $mode, modes: ["rent", "buy"], style: .segmented)
+
+/// How the modes are drawn.
+public enum SearchModeTabsStyle: Equatable {
+  /// Text tabs with an underline.
+  case tabs
+  /// A pill segmented control as wide as its row, for a phone.
+  case segmented
+}
+
+/// Every mode, in the default order.
+public let HOME_SEARCH_MODES: [String] = ["rent", "buy", "stays", "swap"]
+
+/// A mode's label: Rent, Buy, Vacation rentals, Swap in English, its own id for a mode of the app's.
+public func homeSearchModeLabel(_ mode: String) -> String {
+  if mode == "rent" { return HomeSearchText.rent() }
+  if mode == "buy" { return HomeSearchText.buy() }
+  if mode == "stays" { return HomeSearchText.stays() }
+  if mode == "swap" { return HomeSearchText.swap() }
+  return mode
+}
+
+/// The search's modes as tabs.
+public struct SearchModeTabs: View {
+  /// The chosen mode.
+  @Binding public var value: String
+  /// Which modes, in order: rent, buy, stays and swap by default.
+  public var modes: [String] = HOME_SEARCH_MODES
+  /// Labels of the app's own by mode, over the defaults.
+  public var labels: [String: String] = [:]
+  public var style: SearchModeTabsStyle = .tabs
+  /// The tabs' name ("Search mode" by default).
+  public var label: String? = none
+
+  public var body: some View {
+    let name = label ?? HomeSearchText.searchMode()
+    if style == .segmented {
+      Segmented($value) {
+        for mode in modes { Option(mode, labels[mode] ?? homeSearchModeLabel(mode)) }
+      }
+      .size(.lg)
+      .frame(width: .full)
+      .label(name)
+    } else {
+      Tabs($value) {
+        for mode in modes { TabItem(mode, labels[mode] ?? homeSearchModeLabel(mode)) }
+      }
+      .style(.underline)
+      .label(name)
+    }
+  }
+}

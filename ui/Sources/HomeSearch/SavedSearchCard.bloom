@@ -1,0 +1,134 @@
+// One saved search in a list: what it looks for, how much is new and how often it alerts.
+//
+//     SavedSearchCard(
+//       title: "2-bed flats in Old Halden",
+//       criteria: ["€800 – €1,200", "2+ bedrooms"],
+//       newCount: 3,
+//       alertFrequency: "Daily alerts",
+//       onPress: { open(search) }, onEdit: { edit(search) }, onDelete: { remove(search) },
+//     )
+//
+//   card       the card fill, corner 16, 16 in (12 at the foot), 12 between its rows
+//   header     a 44 tile (corner 12, the surface fill, the 22 glyph), the title (body, semibold, two lines) and at the trailing end a
+//              solid accent badge with the new results while there are any; with `onPress` the header is the press that opens the
+//              search, named "<title>, 3 new"
+//   criteria   outline chips, 6 apart, wrapping
+//   foot       a hairline above it, 12 above its row: a bell (struck while alerts are off) and the frequency (body 2, muted) at the
+//              leading end, an outline "Edit" button and an outline delete button at the trailing end, each named after the search
+
+/// A saved search's card.
+public struct SavedSearchCard: View {
+  /// The search's name.
+  public let title: String
+  /// What it looks for, as short pre-formatted strings, drawn as chips.
+  public var criteria: [String] = []
+  /// New results since the last visit; a badge shows above 0.
+  public var newCount: Int = 0
+  /// The badge's words ("3 new" by default).
+  public var formatNewCount: ((Int) -> String)? = none
+  /// How often alerts go out, pre-formatted ("Daily alerts"); none reads "Alerts off".
+  public var alertFrequency: String? = none
+  /// The words while alerts are off.
+  public var alertsOffLabel: String? = none
+  /// The tile's glyph beside the title.
+  public var icon: Glyph = .search
+  /// Opens the search's results: the header becomes its press.
+  public var onPress: (() -> Void)? = none
+  /// Draws an "Edit" button.
+  public var onEdit: (() -> Void)? = none
+  /// Draws a delete button.
+  public var onDelete: (() -> Void)? = none
+  public var editLabel: String? = none
+  public var deleteLabel: String? = none
+
+  public var body: some View {
+    let badge = newCount > 0 ? (formatNewCount?.(newCount) ??
+      HomeSearchText.newCount(newCount)) : ""
+    Card {
+      VStack(alignment: .leading, spacing: .md) {
+        header(badge)
+        if !criteria.isEmpty {
+          HStack(alignment: .center, spacing: .xsPlus) {
+            for (index, item) in criteria.enumerated() {
+              Chip(Text(item)).size(.md).style(.outline).id("\(index)-\(item)")
+            }
+          }
+          .wrap()
+          .frame(width: .full)
+        }
+        foot()
+      }
+      .padding(.top, .lg)
+      .padding(.bottom, .md)
+      .padding(.horizontal, .lg)
+    }
+    .radius(.lg)
+    .elevation(.none)
+    .frame(width: .full)
+  }
+
+  /// The tile, the title and the badge; the press that opens the search when there is one.
+  func header(_ badge: String) -> View {
+    let row = HStack(alignment: .center, spacing: .md) {
+      VStack(alignment: .center, spacing: .none) { Icon(icon).size("22").foreground(.foreground) }
+      .justify(.center)
+      .frame(width: "44", height: "44")
+      .background(.surface)
+      .corner(.md)
+      .shrink(.never)
+      Text(title)
+      .font(.body)
+      .weight(.semibold)
+      .foreground(.foreground)
+      .lines(2)
+      .grow()
+      .shrink(.normal)
+      if !badge.isEmpty {
+        Badge(badge).size(.md).style(.solid).tint(.accent).shrink(.never).alignSelf(.center)
+      }
+    }.frame(width: .full)
+    if let onPress {
+      return Card { row }
+        .style(.plain)
+        .corner(.md)
+        .frame(width: .full)
+        .role(.button)
+        .label(badge.isEmpty ? title : "\(title), \(badge)")
+        .onPress { onPress() }
+    }
+    return row
+  }
+
+  /// The alerts and the actions, under a hairline.
+  func foot() -> View {
+    let edit = editLabel ?? String.common(.edit)
+    let delete = deleteLabel ?? String.common(.delete)
+    return HStack(alignment: .center, spacing: .sm) {
+      Icon(alertFrequency == none ? .notificationOff : .notification).size(.sm).foreground(.muted)
+      Text(alertFrequency ?? alertsOffLabel ?? HomeSearchText.alertsOff())
+      .font("body-2")
+      .foreground(.muted)
+      .lines(1)
+      .grow()
+      .shrink(.normal)
+      if let onEdit {
+        Button(Text(edit))
+        .size(.sm)
+        .style(.outline)
+        .label(HomeSearchText.actionOn(edit, title))
+        .onPress { onEdit() }
+      }
+      if let onDelete {
+        Button(Icon(.deleteBin))
+        .size(.sm)
+        .style(.outline)
+        .iconOnly()
+        .label(HomeSearchText.actionOn(delete, title))
+        .onPress { onDelete() }
+      }
+    }
+      .padding(.top, .md)
+      .frame(width: .full)
+      .border(.border, .thin, .top)
+  }
+}

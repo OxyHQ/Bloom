@@ -794,7 +794,6 @@
   "rate": ["value: Binding<Any>"],
   "speed": ["value: Double"],
   "transcriptOpen": ["value: Binding<Any>"],
-  "highlightedIndex": ["value: Binding<Any>"],
   "favorite": ["value: Binding<Any>"],
   "starred": ["value: Binding<Bool>"],
   "expandedIds": ["value: Binding<Any>"],

@@ -1,0 +1,136 @@
+// The housing search's words: the modes, each segment's label and placeholder, the stays search's, the property types and what
+// assistive technology reads, in English by default and in an app's language through its catalogs (`homeSearch.*` keys). "Search",
+// "Edit", "Delete" and "Close" are the standard library's common words. The values (a place, a budget, dates) are the app's, already
+// formatted.
+
+/// The search's fixed words, looked up once per draw.
+public struct HomeSearchText {
+  public static func rent() -> String { String(localized: "homeSearch.rent", defaultValue: "Rent") }
+  public static func buy() -> String { String(localized: "homeSearch.buy", defaultValue: "Buy") }
+  public static func stays() -> String {
+    String(localized: "homeSearch.stays", defaultValue: "Vacation rentals")
+  }
+  public static func swap() -> String { String(localized: "homeSearch.swap", defaultValue: "Swap") }
+  public static func searchMode() -> String {
+    String(localized: "homeSearch.searchMode", defaultValue: "Search mode")
+  }
+  public static func location() -> String {
+    String(localized: "homeSearch.location", defaultValue: "Location")
+  }
+  public static func locationPlaceholder() -> String {
+    String(localized: "homeSearch.locationPlaceholder", defaultValue: "Search city or area")
+  }
+  public static func moveIn() -> String {
+    String(localized: "homeSearch.moveIn", defaultValue: "Move-in")
+  }
+  public static func datePlaceholder() -> String {
+    String(localized: "homeSearch.datePlaceholder", defaultValue: "Add date")
+  }
+  public static func budget() -> String {
+    String(localized: "homeSearch.budget", defaultValue: "Budget")
+  }
+  public static func budgetPlaceholder() -> String {
+    String(localized: "homeSearch.budgetPlaceholder", defaultValue: "Add budget")
+  }
+  public static func price() -> String {
+    String(localized: "homeSearch.price", defaultValue: "Price")
+  }
+  public static func pricePlaceholder() -> String {
+    String(localized: "homeSearch.pricePlaceholder", defaultValue: "Any price")
+  }
+  public static func propertyType() -> String {
+    String(localized: "homeSearch.propertyType", defaultValue: "Property type")
+  }
+  public static func propertyTypePlaceholder() -> String {
+    String(localized: "homeSearch.propertyTypePlaceholder", defaultValue: "Any type")
+  }
+  public static func dates() -> String {
+    String(localized: "homeSearch.dates", defaultValue: "Dates")
+  }
+  public static func homeSize() -> String {
+    String(localized: "homeSearch.homeSize", defaultValue: "Home size")
+  }
+  public static func homeSizePlaceholder() -> String {
+    String(localized: "homeSearch.homeSizePlaceholder", defaultValue: "Any size")
+  }
+  public static func where_() -> String {
+    String(localized: "homeSearch.where", defaultValue: "Where")
+  }
+  public static func checkIn() -> String {
+    String(localized: "homeSearch.checkIn", defaultValue: "Check in")
+  }
+  public static func checkOut() -> String {
+    String(localized: "homeSearch.checkOut", defaultValue: "Check out")
+  }
+  public static func when() -> String { String(localized: "homeSearch.when", defaultValue: "When") }
+  public static func who() -> String { String(localized: "homeSearch.who", defaultValue: "Who") }
+  public static func destinationPlaceholder() -> String {
+    String(localized: "homeSearch.destinationPlaceholder", defaultValue: "Search destinations")
+  }
+  public static func datesPlaceholder() -> String {
+    String(localized: "homeSearch.datesPlaceholder", defaultValue: "Add dates")
+  }
+  public static func guestsPlaceholder() -> String {
+    String(localized: "homeSearch.guestsPlaceholder", defaultValue: "Add guests")
+  }
+  public static func destinations() -> String {
+    String(localized: "homeSearch.destinations", defaultValue: "Destinations")
+  }
+  public static func whereTo() -> String {
+    String(localized: "homeSearch.whereTo", defaultValue: "Where to?")
+  }
+  public static func filters() -> String {
+    String(localized: "homeSearch.filters", defaultValue: "Filters")
+  }
+  public static func alertsOff() -> String {
+    String(localized: "homeSearch.alertsOff", defaultValue: "Alerts off")
+  }
+  public static func newCount(_ count: Int) -> String {
+    String(
+      localized: "homeSearch.newCount",
+      args: ["count": "\(count)"],
+      defaultValue: "{count} new",
+    )
+  }
+  /// A footer button's name about the search it acts on ("Edit Flats in Halden").
+  public static func actionOn(_ action: String, _ subject: String) -> String {
+    String(
+      localized: "homeSearch.actionOn",
+      args: ["action": action, "subject": subject],
+      defaultValue: "{action} {subject}",
+    )
+  }
+  public static func apartment() -> String {
+    String(localized: "homeSearch.type.apartment", defaultValue: "Apartment")
+  }
+  public static func house() -> String {
+    String(localized: "homeSearch.type.house", defaultValue: "House")
+  }
+  public static func room() -> String {
+    String(localized: "homeSearch.type.room", defaultValue: "Room")
+  }
+  public static func studio() -> String {
+    String(localized: "homeSearch.type.studio", defaultValue: "Studio")
+  }
+  public static func duplex() -> String {
+    String(localized: "homeSearch.type.duplex", defaultValue: "Duplex")
+  }
+  public static func duplexOrPenthouse() -> String {
+    String(localized: "homeSearch.type.duplexOrPenthouse", defaultValue: "Duplex / Penthouse")
+  }
+  public static func penthouse() -> String {
+    String(localized: "homeSearch.type.penthouse", defaultValue: "Penthouse")
+  }
+  public static func coliving() -> String {
+    String(localized: "homeSearch.type.coliving", defaultValue: "Coliving")
+  }
+  public static func hostel() -> String {
+    String(localized: "homeSearch.type.hostel", defaultValue: "Hostel")
+  }
+  public static func landOrOther() -> String {
+    String(localized: "homeSearch.type.landOrOther", defaultValue: "Land / Other")
+  }
+  public static func other() -> String {
+    String(localized: "homeSearch.type.other", defaultValue: "Other")
+  }
+}

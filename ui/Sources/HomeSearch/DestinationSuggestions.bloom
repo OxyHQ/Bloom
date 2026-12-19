@@ -1,0 +1,150 @@
+// Destination rows for a search panel: each a 48 tile with its glyph, the title over an optional line. The pointer and the arrow
+// keys move one highlight; a press or Return chooses.
+//
+//     DestinationSuggestions(items: places, onSelect: { place in choose(place) }, heading: "Suggested destinations")
+//
+//   heading  caption 1, semibold, muted, 12 in, 4 above and 8 below
+//   rows     Bloom's list rows, 2 apart: the 48 tile (corner 12, the surface fill, the 22 glyph), the title (body, medium) over the
+//            description (body 2, muted), one line each; the highlighted row is the active one
+//   list     a listbox that takes the focus and owns the arrows (they step over disabled rows and go round); the rows are its options
+//
+// A row can be disabled ("Use my location" while location is off): it stays in the list rather than vanishing, at half opacity,
+// answers no press nor Return, is never highlighted, and `disabledReason` takes the description's place and is read after the title,
+// so the row says why.
+
+/// One destination of the list.
+public struct DestinationSuggestion: Equatable {
+  public let id: String
+  public let title: String
+  public var description: String? = none
+  /// The tile's glyph: a pin by default (a clock for a recent search).
+  public var icon: Glyph = .mapPin
+  /// Offered but not choosable.
+  public var disabled: Bool = false
+  /// Why it cannot be chosen ("Location is off"), drawn and read in place of the description while disabled.
+  public var disabledReason: String? = none
+}
+
+/// The tile's side.
+public let DESTINATION_TILE_SIDE: Double = 48.0
+
+/// The row the arrows land on from `from`, a step of 1 or -1, stepping over disabled rows and going round once; -1 when every row is
+/// disabled. From no highlight (-1) the down arrow starts at the top and the up arrow at the bottom.
+public func nextSelectable(_ items: [DestinationSuggestion], _ from: Int, _ step: Int) -> Int {
+  let count = items.count
+  if count == 0 { return -1 }
+  let start = from < 0 ? (step == 1 ? 0 : count - 1) : (from + step + count) % count
+  for i in 0..<count {
+    let index = ((start + step * i) % count + count) % count
+    if !items[index].disabled { return index }
+  }
+  return -1
+}
+
+/// What a row shows and reads under its title: the reason while it is disabled, else its description.
+public func destinationSecondLine(_ item: DestinationSuggestion) -> String? {
+  if item.disabled { return item.disabledReason ?? item.description }
+  return item.description
+}
+
+/// The destinations as a list the pointer and the keys choose from.
+public struct DestinationSuggestions: View {
+  public let items: [DestinationSuggestion]
+  public let onSelect: (DestinationSuggestion) -> Void
+  /// A heading above the rows ("Suggested destinations").
+  public var heading: String? = none
+  /// The highlighted row, when the app owns it; the list's own by default.
+  public var highlightedIndex: Int? = none
+  public var onHighlightedIndexChange: ((Int) -> Void)? = none
+  /// The list's name: the heading, else "Destinations".
+  public var label: String? = none
+
+  @State private var own: Int = -1
+
+  func current() -> Int { highlightedIndex ?? own }
+
+  func highlight(_ index: Int) {
+    if highlightedIndex == none { own = index }
+    onHighlightedIndexChange?.(index)
+  }
+
+  func step(_ by: Int) {
+    let next = nextSelectable(items, current(), by)
+    if next >= 0 { highlight(next) }
+  }
+
+  func choose() {
+    let index = current()
+    if index >= 0 && index < items.count && !items[index].disabled { onSelect(items[index]) }
+  }
+
+  public var body: some View {
+    let active = current()
+    VStack(alignment: .leading, spacing: .none) {
+      if let heading {
+        Text(heading)
+        .font("caption-1")
+        .weight(.semibold)
+        .foreground(.muted)
+        .padding(.horizontal, .md)
+        .padding(.top, .xs)
+        .padding(.bottom, .sm)
+      }
+      ListKeys(onEnter: { choose() }) {
+        VStack(alignment: .leading, spacing: .xxs) {
+          for (index, item) in items.enumerated() {
+            DestinationRow(
+              item: item,
+              selected: index == active && !item.disabled,
+              onHover: { if !item.disabled { highlight(index) } },
+              onSelect: { if !item.disabled { onSelect(item) } },
+            )
+            .id(item.id)
+          }
+        }
+        .frame(width: .full)
+      }
+      .role(.listbox)
+      .label(label ?? heading ?? HomeSearchText.destinations())
+      .focusable()
+      .onMoveCommand { direction in
+        if direction == .down { step(1) }
+        if direction == .up { step(-1) }
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// One destination: its tile, its title and its second line, an option of the list.
+struct DestinationRow: View {
+  let item: DestinationSuggestion
+  let selected: Bool
+  let onHover: () -> Void
+  let onSelect: () -> Void
+
+  var body: some View {
+    let second = destinationSecondLine(item)
+    let tile = VStack(alignment: .center, spacing: .none) {
+      Icon(item.icon).size("22").foreground(.foreground)
+    }
+      .justify(.center)
+      .frame(width: DESTINATION_TILE_SIDE, height: DESTINATION_TILE_SIDE)
+      .background(.surface)
+      .corner(.md)
+    VStack(alignment: .leading, spacing: .none) {
+      if let second {
+        ListItem(item.title).prefix(tile).supporting(second).active(selected)
+      } else {
+        ListItem(item.title).prefix(tile).active(selected)
+      }
+    }
+    .frame(width: .full)
+    .role(.option)
+    .label(second == none ? item.title : "\(item.title), \(second)")
+    .accessibilityState(selected: selected, disabled: item.disabled)
+    .opacity(item.disabled ? .half : .opaque)
+    .onHover({ onHover() }, none)
+    .onPress { onSelect() }
+  }
+}

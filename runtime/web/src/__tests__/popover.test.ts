@@ -184,3 +184,28 @@ test('the view going away takes it down and leaves its binding as it is', async 
   expect(panels()).toHaveLength(0);
   expect(open()).toBe(true);
 });
+
+test('an alignment that changes while it is shown places it again, and one set with its binding is never a step behind', async () => {
+  // A panel 200 wide on the 300 wide view at 100: at its start 100, its centre 150, its end 200.
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, value: 200 });
+  const [align, setAlign] = $signal<string>('start');
+  const [open, setOpen] = $signal(false);
+  const field = document.createElement('textarea');
+  root(() => {
+    m$popover(
+      field,
+      [open, setOpen] as const,
+      m$frame(m$side(Popover(Text('@ada')), 'bottom', align), { width: 200 }) as HTMLElement,
+    );
+  });
+  document.body.append(field);
+  // Opened and aligned to the view's end in one update: at its end, never first at its start.
+  setAlign('end');
+  setOpen(true);
+  await flush();
+  expect(panels()[0].style.left).toBe('200px');
+  // Moved to the centre while shown: placed again.
+  setAlign('center');
+  await flush();
+  expect(panels()[0].style.left).toBe('150px');
+});
