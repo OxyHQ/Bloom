@@ -4,6 +4,7 @@
 package so.oxy.bloom.ui
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.Dp
@@ -152,6 +153,21 @@ object TvMotion {
  */
 object SkeletonMotion {
   val appear: TweenSpec<Float> = tween(160, easing = CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f))
+}
+
+/**
+ * An item of a list coming and going (`.transition(.reveal)`, `ItemPresence.kt`): `spec.motion`'s `reveal` and `revealFade` as it comes,
+ * `conceal` and `concealFade` as it goes, each its milliseconds and its curve, as the web's `--motion-reveal` and the rest.
+ */
+object ItemMotion {
+  const val reveal: Int = 400
+  val revealEasing: Easing = CubicBezierEasing(0f, 0f, 0.2f, 1f)
+  const val revealFade: Int = 240
+  val revealFadeEasing: Easing = CubicBezierEasing(0f, 0f, 0.2f, 1f)
+  const val conceal: Int = 225
+  val concealEasing: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+  const val concealFade: Int = 160
+  val concealFadeEasing: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 }
 
 /**

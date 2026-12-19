@@ -293,6 +293,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "anchor",
     "animation",
     "animatesColors",
+    // An item's way in and out of an id'd list (`transition.ts`).
+    "transition",
     "delay",
     // A text's change rolling in, each character that changed (`.numeric`) or the whole text (`.roll`): `content-transition.ts`.
     "contentTransition",

@@ -63,6 +63,22 @@
     "recede": {
       "duration": 1000,
       "easing": "cubic-bezier(0.455,0.03,0.515,0.955)"
+    },
+    "reveal": {
+      "duration": 400,
+      "easing": "cubic-bezier(0,0,0.2,1)"
+    },
+    "revealFade": {
+      "duration": 240,
+      "easing": "cubic-bezier(0,0,0.2,1)"
+    },
+    "conceal": {
+      "duration": 225,
+      "easing": "cubic-bezier(0.4,0,1,1)"
+    },
+    "concealFade": {
+      "duration": 160,
+      "easing": "cubic-bezier(0.4,0,1,1)"
     }
   }
 }

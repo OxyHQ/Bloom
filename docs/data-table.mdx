@@ -66,6 +66,7 @@ DataTable(
 | `emptyState` | `none` | What an empty table shows: a 160 band (`table`), a 40-padded one (`inset`). |
 | `minWidth` | `none` | Its least width in points: a narrower frame scrolls it sideways. |
 | `layout` | `.table` | `.table`, or `.inset`: the dashboard's flex-row table (`Table.style(.inset)`). |
+| `animatesRows` | `false` | Rows the table gains or loses (an upload, a delete) come and go with [`.transition(.reveal)`](bloom-language-modifiers.mdx#transition): a new row grows in from under the row above it (400 ms decelerating, fading in over 240), a removed one collapses away (225 ms accelerating, fading out over 160). The rows it first draws and a new page's are drawn as they are; with reduced motion nothing plays. The web and Android. |
 
 A header press cycles the column's first direction, the other, then no sort, and goes back to the first page. Text starts ascending, numbers and dates descending (`sortsDescendingFirst` says otherwise); text sorts in natural order ("Row 10" after "Row 9") without regard to case; empty values sort last both ways, and the rows' own order breaks ties. A page past the last one (a filter shrank the rows) shows the last one. The row model is plain functions (`DataRows.bloom`: `dataNextSort`, `dataSortedOrder`, `dataPageCount`, `dataClampPage`, `paginationItems`…), tested in `ui/Tests/DataTableTests`.
 

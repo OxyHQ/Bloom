@@ -3349,11 +3349,16 @@ The view's colour changes (the fill, border, outline and text colour of its movi
 
 ### `transition`
 
-How the view arrives and leaves (see `TransitionValue`).
+How the view comes and goes as an item of an id'd list (`ForEach(files) { f in FileRow(f).id(f.id).transition(.reveal) }`). `.reveal` grows
+the item from nothing to its height while its content comes down from above it (the `reveal` motion, fading in on `revealFade`), and
+takes it out the reverse way (`conceal`, fading out on `concealFade`). Only a change of the list plays: the items it first draws, and a list
+none of whose items stayed (a page turned), are drawn as they are; with reduced motion nothing plays. The web plays it on a list's rows
+(`transition.ts`, in CSS) and Android on a `ForEach` whose item is one view with an `.id` (`BloomItems`, `ItemPresence.kt`); it draws
+nothing elsewhere, nor on iOS yet.
 
 - Category: `motion`, transforms and animation: scale, rotation, transitions, matched geometry
-- Parameters: `transition`
-- Signature: `.transition(_ value: TransitionValue)`
+- Parameters: [transition](bloom-language-tokens.mdx#transition)
+- Signature: `.transition(_ value: Transition)`
 - Taken by: every node (universal)
 
 ### `keyframes`

@@ -26,10 +26,12 @@ import {
   growInLabel,
   heighten,
   insert,
+  itemPresence,
   widen,
   type Child,
   type Node,
 } from './core';
+import { TRANSITIONS } from './transition';
 import { imageSeed, knownImageSeed } from './image-seed';
 import type { BloomElement, DialogAnchor } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
@@ -654,6 +656,20 @@ export function m$borderStyle(node: Node, v: Value<string>): BloomElement {
   bind(v, (line) => {
     if (line === 'dashed' || line === 'dotted') e.setAttribute('data-bl-border-style', line);
     else e.removeAttribute('data-bl-border-style');
+  });
+  return e;
+}
+
+/**
+ * `.transition(.reveal)`: how the view comes and goes as an item of an id'd list (`ForEach`, a DataTable's rows): the list plays it when it
+ * brings the item in or takes it out (`$each`, `core.ts`), never on its first draw; the motion is CSS (`transition.ts`, `nodes.css`).
+ */
+export function m$transition(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bind(v, (name) => {
+    for (const known of Object.keys(TRANSITIONS))
+      e.classList.toggle(`bl-transition-${known}`, known === name);
+    itemPresence(e, TRANSITIONS[name] ?? null);
   });
   return e;
 }

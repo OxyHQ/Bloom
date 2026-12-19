@@ -69,7 +69,7 @@
   "*.titleDisplay": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "*.toolbarLeading": { "missing": ["ios"], "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next" },
   "*.topToolbar": { "missing": ["ios"], "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next" },
-  "*.transition": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
+  "*.transition": { "missing": ["android", "ios"], "owner": "list items (Gemies' storage table): Android draws it on a ForEach item with an .id (BloomItems), not on a view alone; iOS not yet" },
   "*.zIndex": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): the checker refuses it" },
   "Accordion.allowsMultiple": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "Accordion.revealMotion": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },

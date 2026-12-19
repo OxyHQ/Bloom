@@ -11494,6 +11494,61 @@ button.bl-heatmap-cell:focus-visible {
 }
 /*end*/
 
+/*needs:bl-transition-reveal*/
+/* `.transition(.reveal)` (`transition.ts`): an item of a list that comes grows from nothing to its height while its content comes down
+   from above it (`--motion-reveal`), fading in (`--motion-reveal-fade`); one that goes is the reverse (`--motion-conceal`, fading out on
+   `--motion-conceal-fade`). Only while it comes or goes: its own transitions are its own the rest of the time. A browser with no
+   `interpolate-size` fades and slides the item in at its height. */
+.bl-transition-reveal:is([data-entering], [data-leaving]) {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+}
+.bl-transition-reveal[data-entering] {
+  transition:
+    height var(--motion-reveal),
+    min-height var(--motion-reveal),
+    padding-block var(--motion-reveal),
+    opacity var(--motion-reveal-fade);
+}
+.bl-transition-reveal[data-entering] > * {
+  transition: translate var(--motion-reveal);
+}
+@starting-style {
+  .bl-transition-reveal[data-entering] {
+    height: 0;
+    min-height: 0;
+    padding-block: 0;
+    opacity: 0;
+  }
+  .bl-transition-reveal[data-entering] > * {
+    translate: 0 -100%;
+  }
+}
+.bl-transition-reveal[data-leaving] {
+  height: 0;
+  min-height: 0;
+  padding-block: 0;
+  border-block-width: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    height var(--motion-conceal),
+    min-height var(--motion-conceal),
+    padding-block var(--motion-conceal),
+    opacity var(--motion-conceal-fade);
+}
+.bl-transition-reveal[data-leaving] > * {
+  translate: 0 -100%;
+  transition: translate var(--motion-conceal);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-transition-reveal,
+  .bl-transition-reveal > * {
+    transition: none !important;
+  }
+}
+/*end*/
+
 /*needs:bl-media-failed*/
 /* Bloom's failed-media state (`media-failure.ts`): a picture that did not load (an `Image`, the media viewer's page) is the placeholder
    fill with the picture glyph at its centre in the muted ink, never a blank box. The picture keeps its cell, hidden (no broken-picture

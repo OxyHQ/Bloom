@@ -101,6 +101,7 @@ Every value a modifier takes is a token of a named set: a Bloom rung, never a pi
 [liveRegion](#liveregion),
 [accessibilityChecked](#accessibilitychecked),
 [borderStyle](#borderstyle),
+[transition](#transition),
 [cornerCurve](#cornercurve),
 [cornerSide](#cornerside),
 [dividerStyle](#dividerstyle),
@@ -1098,6 +1099,10 @@ Taken by: [`.rotation()`](bloom-language-modifiers.mdx#rotation).
 | `'spin'` | 1000 ms, linear |
 | `'pulse'` | 2000 ms, pulse |
 | `'recede'` | 1000 ms, inOutQuad |
+| `'reveal'` | 400 ms, decelerate |
+| `'revealFade'` | 240 ms, decelerate |
+| `'conceal'` | 225 ms, accelerate |
+| `'concealFade'` | 160 ms, accelerate |
 
 Taken by: [`.animation()`](bloom-language-modifiers.mdx#animation),
 [`.hideMotion()`](bloom-language-modifiers.mdx#hidemotion),
@@ -1121,6 +1126,10 @@ Taken by: [`.animation()`](bloom-language-modifiers.mdx#animation),
 | `'spin'` | 1000 ms, linear |
 | `'pulse'` | 2000 ms, pulse |
 | `'recede'` | 1000 ms, inOutQuad |
+| `'reveal'` | 400 ms, decelerate |
+| `'revealFade'` | 240 ms, decelerate |
+| `'conceal'` | 225 ms, accelerate |
+| `'concealFade'` | 160 ms, accelerate |
 
 Taken by: [`.revealMotion()`](bloom-language-modifiers.mdx#revealmotion).
 
@@ -1556,6 +1565,12 @@ Taken by: [`.accessibilityState()`](bloom-language-modifiers.mdx#accessibilityst
 `'solid'`, `'dashed'`, `'dotted'`
 
 Taken by: [`.borderStyle()`](bloom-language-modifiers.mdx#borderstyle).
+
+### `transition`
+
+`'reveal'`
+
+Taken by: [`.transition()`](bloom-language-modifiers.mdx#transition).
 
 ### `cornerCurve`
 
