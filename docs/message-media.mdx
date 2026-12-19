@@ -15,7 +15,7 @@ SwiftUI draw them from one source. Before, `FileMessage` and `StickerMessage` we
 ```swift
 import MessageMedia
 
-FileMessage(name: file.filename, mimeType: file.mime, tone: .outgoing, onPress: { openURL(url) })
+FileMessage(name: file.filename, mimeType: file.mime, onPress: { openURL(url) })
 ```
 
 A file attachment in a message's bubble (`style: .bubble`, 260 wide, 8 in, a 16 corner) or a row of a conversation's shared files
@@ -30,7 +30,7 @@ are the name (body medium, one line) and the meta line, "2.4 MB · PDF" (`sizeBy
 | `name`, `mimeType` | | The file. |
 | `kind` | from `name` and `mimeType` | `.pdf`, `.doc`, `.sheet`, `.slides`, `.zip`, `.audio`, `.video`, `.image`, `.code`, `.other`. |
 | `sizeBytes`, `sizeLabel`, `typeLabel`, `metaLabel` | `none` | The meta line's parts. |
-| `tone` | `.incoming` | The bubble it sits on (`.outgoing`: the accent one). |
+| `tone` | the bubble's | The bubble it sits on (`.outgoing`: the accent one). Left out, it is the tone of the bubble around it (`messageMediaOutgoing`): Conversation's person's bubble sets it, so a file there takes the bubble's ink; a bubble an app draws itself sets `.environment(messageMediaOutgoing, true)`; outside any, `.incoming`. |
 | `style`, `width` | `.bubble`, 260 | Its layout. |
 | `transfer`, `progress` | `.idle`, 0 | While it `.downloading` or `.uploading`, a 32 ring of `progress` (0 to 1) and, with `onCancel`, the close glyph; once `.done`, a check on a 32 disc; else, with `onDownload`, a round Button with the download glyph. A control of its own, never inside the row's press. |
 | `failed`, `onRetry` | `false` | "Not sent" under it, and a Retry button. |

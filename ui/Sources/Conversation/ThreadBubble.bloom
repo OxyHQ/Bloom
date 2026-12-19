@@ -11,6 +11,7 @@
 /// draw it (`JumboEmoji`).
 
 import JumboEmoji
+import MessageMedia
 
 /// The inset of the reply bubble above and below its words: 12, the side padding, less half of the leading of a 14 on 20 line.
 let THREAD_BUBBLE_INSET: Double = 9.0
@@ -195,7 +196,7 @@ struct ThreadTurnBody: View {
   }
 }
 
-/// The person's bubble: the theme's primary with its on-colour, 12 at the sides and 7
+/// The person's bubble: the theme's primary with its on-colour, which its media take too (`messageMediaOutgoing`), 12 at the sides and 7
 /// above and below.
 struct ThreadUserBubble: View {
   let inner: View
@@ -205,6 +206,8 @@ struct ThreadUserBubble: View {
   var body: some View {
     VStack(alignment: .leading, spacing: .none) { inner }
     .foreground("onPrimary")
+    // A message's media inside takes the bubble's ink (`FileMessage`'s words and disc).
+    .environment(messageMediaOutgoing, true)
     .padding(.horizontal, .md)
     .padding(.vertical, THREAD_USER_INSET)
     .background("primary")
