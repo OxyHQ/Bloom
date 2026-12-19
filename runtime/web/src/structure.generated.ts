@@ -642,6 +642,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-divider-label{flex:none;font-size:14px;line-height:20px;font-weight:500;color:var(--muted-foreground)}
 .bl-group-contents{display:contents}
 .bl-scroll{display:flex;flex-direction:column;overscroll-behavior:auto;overflow-x:hidden;overflow-y:auto;height:100%;-webkit-overflow-scrolling:touch}
+.bl-scroll>.bl-scroll-end{display:none}
 .bl-text,.bl-raw,.bl-item-title,.bl-item-description,.bl-section-title,.bl-section-caption,.bl-ss-title,.bl-ss-description,.bl-adm-text,.bl-cb-label,.bl-cb-description,.bl-select-value{white-space:pre-wrap;overflow-wrap:break-word}
 .bl-text,.bl-raw{text-align:start}
 :is(.bl-text,.bl-raw) .bl-text,:is(.bl-text,.bl-raw) .bl-raw{text-align:inherit;white-space:inherit;overflow-wrap:inherit}
@@ -1444,6 +1445,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-vlist[data-anchor=bottom]>.bl-vlist-end{overflow-anchor:auto;scroll-snap-align:end;scroll-initial-target:nearest}
 .bl-vlist-floating{position:sticky;top:var(--bl-chrome-stack, var(--bl-chrome-top, var(--bl-frame-top, 0px)));z-index:2;flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible}
 .bl-vlist-floating>*{flex:none}
+.bl-vlist-header[data-fits-content]{flex:none;align-self:stretch}
 .bl-vlist{anchor-scope:--bl-vlist-pin,--bl-vlist-anchor,--bl-vlist-body,--bl-vlist-line}
 .bl-vlist-body>.bl-vlist-row[data-pinned]>[data-sticky]{anchor-name:--bl-vlist-pin}
 .bl-vlist-body>.bl-vlist-row[data-pinned]~.bl-vlist-row>[data-sticky]{anchor-name:none}

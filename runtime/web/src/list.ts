@@ -189,6 +189,86 @@ function warmNearFront(body: HTMLElement): { front: (row: HTMLElement) => void; 
   };
 }
 
+/** What scrolls `view`: itself when it scrolls, else the nearest ancestor that scrolls (a bounded host's pane, a sheet's body); `null` the window. */
+function scrollerOf(view: HTMLElement): HTMLElement | null {
+  const doc = view.ownerDocument;
+  for (
+    let up: HTMLElement | null = view;
+    up && up !== doc.body && up !== doc.documentElement;
+    up = up.parentElement
+  ) {
+    if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up;
+  }
+  return null;
+}
+
+/**
+ * `ScrollView`'s `.onEndReached(load, threshold)` (`nodes.ts`): `load` is asked once each time the end of the view's content comes within
+ * `threshold` of what shows (2 viewports by default), once for each length of the content (Android's `ScrollView` asks once for each length it
+ * scrolls). The browser says so, and the script reads no scroll position or size: an observer whose root is the scroller the view is in watches
+ * the content's last view against a band that starts `threshold` below what shows and runs far down; the end is in reach when that view has
+ * left the band (wholly above it), and out of reach when it is in it again (content that arrived). The view's last child changing (a page
+ * appended) is observed anew, which says where it is now (a short page lands in reach). The list's mark at the foot (`bl-vlist-end`) is only
+ * the signal that the view is in the page, and draws nothing (`nodes.css`: no box, so no gap after the content).
+ */
+export function watchScrollEnd(
+  view: HTMLElement,
+  action: Value<(() => unknown) | null | undefined>,
+  threshold?: Value<number | null | undefined>,
+): void {
+  if (typeof IntersectionObserver === 'undefined') return;
+  const mark = endMark(view.ownerDocument);
+  mark.classList.add('bl-scroll-end');
+  // Where the content ended when it was last asked for more (from the observer's own geometry): a length is asked for once.
+  let askedAt = Number.NaN;
+  let follow: (() => void) | undefined;
+  mark.watch = () => {
+    const root = scrollerOf(view);
+    const win = view.ownerDocument.defaultView;
+    const within = Math.max(0, untrack(() => $v(threshold)) ?? 2);
+    const end = new IntersectionObserver(
+      ([entry]) => {
+        const load = untrack(() => $v(action));
+        if (!entry || entry.isIntersecting || typeof load !== 'function') return;
+        const at = Math.round(
+          entry.boundingClientRect.bottom -
+            (entry.rootBounds?.top ?? 0) +
+            (root ? root.scrollTop : (win?.scrollY ?? 0)),
+        );
+        if (at === askedAt) return;
+        askedAt = at;
+        void load();
+      },
+      // The band: from `threshold` below the root's foot (its top moved down by its height and the threshold) to far below it.
+      { root, rootMargin: `-${100 + within * 100}% 0px 10000% 0px` },
+    );
+    let watched: Element | null = null;
+    follow = () => {
+      const last = mark.previousElementSibling;
+      if (watched) end.unobserve(watched);
+      watched = last;
+      if (last) end.observe(last);
+    };
+    follow();
+    const content = new MutationObserver(() => {
+      if (mark.previousElementSibling !== watched) follow?.();
+    });
+    content.observe(view, { childList: true });
+    return () => {
+      follow = undefined;
+      content.disconnect();
+      end.disconnect();
+    };
+  };
+  view.appendChild(mark);
+  onCleanup(() => mark.remove());
+  // A handler that comes back (none while a page is read) is told where the end is again.
+  effect(() => {
+    $v(action);
+    untrack(() => follow?.());
+  });
+}
+
 /** A mark at a list's foot: it runs `watch` while it is in the page (the browser says when, `connectedCallback`), and stops it when it is taken out. */
 function endMark(doc: Document): EndMark {
   const registry = doc.defaultView?.customElements;
@@ -502,17 +582,7 @@ export function VirtualList<T>(
   // `.onEndReached`: asked once for each length, when the end comes within reach. The browser says so (an observer on a mark at the foot of the list,
   // `END_REACH` early): the script reads no scroll position or size, and a scroll costs it nothing. Where there is no observer (a test's DOM) it reads them on scroll.
   // The list is in the flow of whatever scrolls its screen (`nodes.css`): the window in the document, a bounded host's pane, a sheet's body; or it scrolls by itself (a list the app gave a height).
-  const scroller = (): HTMLElement | null => {
-    const doc = e.ownerDocument;
-    for (
-      let up: HTMLElement | null = e;
-      up && up !== doc.body && up !== doc.documentElement;
-      up = up.parentElement
-    ) {
-      if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up;
-    }
-    return null;
-  };
+  const scroller = (): HTMLElement | null => scrollerOf(e);
   const page = () =>
     (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
   // A row gone to (`.scrollPosition(id:)`, `@Environment(\.scrollTo)`): rows off screen are `content-visibility: auto` and only estimated until they
@@ -780,7 +850,9 @@ export function VirtualList<T>(
     },
     // `.restorationKey("feed")` is `modifiers.ts`'s: any scroller is kept by key (`scroll-restoration.ts`).
     restorationKey: () => {},
-    headerFitsContent: () => {},
+    // `.headerFitsContent()`: the header is its content's height and the list's width, its container neither growing nor shrinking and stretched
+    // across (`nodes.css`), so the row after it (a sticky one) starts under it.
+    headerFitsContent: () => header.setAttribute('data-fits-content', ''),
     tuning: () => {},
     screen: () => {},
     scrollbar: (v: Value<string>) =>

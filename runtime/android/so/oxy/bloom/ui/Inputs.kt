@@ -509,7 +509,7 @@ internal fun fieldPalette(): FieldPalette {
   )
 }
 
-private fun Keyboard.compose(): KeyboardType = when (this) {
+internal fun Keyboard.compose(): KeyboardType = when (this) {
   Keyboard.default, Keyboard.webSearch -> KeyboardType.Text
   Keyboard.emailAddress -> KeyboardType.Email
   Keyboard.numeric, Keyboard.decimalPad -> KeyboardType.Decimal

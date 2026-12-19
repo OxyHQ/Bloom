@@ -1,0 +1,38 @@
+// Modifiers Compose did not draw (scripts/check-modifier-coverage.mjs), each now the runtime's own: an avatar's initials tint
+// (`.tint(.blue)`), the keyboard an editor asks for (`.keyboard(.emailAddress)`), a column's and a turned column's wrap (`.wrap()`),
+// a bottom dialog floating above the safe area (`.detached()`, `.presented($open)`), a list's header at its content's height across
+// the list (`.headerFitsContent()`) and a top toolbar's identity (`.id(…)`).
+public struct DrawnModifiers: View {
+  let names: [String]
+  @State private var note = ""
+  @State private var asking = false
+
+  public var body: some View {
+    VStack(spacing: .md) {
+      Avatar("", { name: "Ada" }).tint(.blue)
+      TextEditor($note).keyboard(.emailAddress)
+      VStack(spacing: .sm) {
+        for name in names {
+          Text(name).id(name)
+        }
+      }
+      .wrap()
+      VStack(spacing: .xs) {
+        for name in names {
+          Text(name).id(name)
+        }
+      }
+      .axis(.horizontal)
+      .wrap()
+      .justify(.center)
+      Dialog(Text("Send it later?"))
+        .title("Schedule")
+        .detached()
+        .presented($asking)
+      VirtualList(names, { row in Text(row.item) })
+        .headerContent(Text("Results"))
+        .headerFitsContent()
+    }
+    .topToolbar(TopToolbar("Mail").id("mail-toolbar"))
+  }
+}

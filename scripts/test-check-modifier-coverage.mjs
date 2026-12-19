@@ -146,6 +146,16 @@ test("a probe's calls, from the spec: a token by its Swift name, the trailing op
   assert.deepEqual(probeBody(real, write, { node: 'Dialog', kind: 'dialog', modifier: null }), [
     '    Text("x").dialog($flag, Dialog { Text("x") })',
   ]);
+  // A modifier that presents its node itself is written as an app writes it, never inside the presentation that binds it already.
+  assert.deepEqual(
+    probeBody(real, write, {
+      id: 'Dialog.presented',
+      node: 'Dialog',
+      kind: 'dialog',
+      modifier: 'presented',
+    }),
+    ['    VStack {', '      Dialog { Text("x") }', '        .presented($flag)', '    }'],
+  );
   assert.equal(
     probeBody(real, write, { node: 'VStack', kind: null, modifier: 'title' })[0],
     '    VStack { Text("x") }',

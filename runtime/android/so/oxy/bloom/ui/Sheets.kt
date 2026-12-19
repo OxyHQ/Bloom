@@ -708,6 +708,9 @@ fun BloomDialog(
   testID: String? = null,
   /** `.onDismissed { … }`: run once the dialog has gone, its exit finished, however it was closed ([BloomSheet]'s, [PlacedDialogPanel]'s). */
   onDismissed: (() -> Unit)? = null,
+  /** `.detached()`: presented from the bottom, it floats above the window's safe area, every corner round and the gutters beside it
+   * (the DOM's `bl-sheet-detached`); the other placements are as they were. */
+  detached: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val open = presented.value
@@ -749,9 +752,9 @@ fun BloomDialog(
     dismissOnBackdrop = dismissOnBackdrop,
     scrollable = scrollable,
     maxHeightRatio = maxHeightRatio ?: if (bottom) DialogPanelGeometry.MAX_HEIGHT_RATIO else null,
-    // The bottom placement is the window's sheet (`DialogBottomSheet`, not detached: `dialogSheet`'s 28 on its top corners); the centre on a
-    // phone floats as a detached card.
-    detached = !bottom,
+    // The bottom placement is the window's sheet (`DialogBottomSheet`, not detached: `dialogSheet`'s 28 on its top corners) unless it is
+    // `.detached()`; the centre on a phone floats as a detached card.
+    detached = !bottom || detached,
     cornerRadius = if (bottom) DialogPanelGeometry.corner else SheetGeometry.corner,
     onDismissed = gone,
     content = body,
