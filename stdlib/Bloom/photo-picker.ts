@@ -1,9 +1,11 @@
-// `PhotoPicker` (Media.bloom) on the web: a hidden `<input type="file" accept="image/*,video/*">` (with `capture` for the camera) clicked from the person's
+// `PhotoPicker` (Media.bloom) on the web: a hidden `<input type="file" accept="image/*,video/*">` (or only one of them, by the filter) (with `capture` for the camera) clicked from the person's
 // gesture, each file read through a `blob:` URL (`PickedDocument.release()` lets it go); closing the dialog picks none.
 // Four strings per file, in order: URL, name, size, MIME type (as `documentsPick`'s).
 
-export function mediaPick(limit: number): Promise<string[]> {
-  return pickFiles('image/*,video/*', limit);
+/** `PhotoPicker.pick(limit:filter:)`: up to `limit` files (0: as many as the person picks), pictures, videos or both. */
+export function mediaPick(limit: number, images: boolean, videos: boolean): Promise<string[]> {
+  const accept = [images ? 'image/*' : '', videos ? 'video/*' : ''].filter(Boolean).join(',');
+  return pickFiles(accept || 'image/*,video/*', limit);
 }
 
 /**
@@ -40,13 +42,13 @@ function pickFiles(accept: string, limit: number, capture?: string): Promise<str
     const input = doc.createElement('input');
     input.type = 'file';
     input.accept = accept;
-    input.multiple = limit > 1;
+    input.multiple = limit !== 1;
     if (capture) input.setAttribute('capture', capture);
     input.style.display = 'none';
     const done = (files: readonly File[]) => {
       input.remove();
       const out: string[] = [];
-      for (const file of files.slice(0, Math.max(1, limit))) {
+      for (const file of limit > 0 ? files.slice(0, limit) : files) {
         out.push(URL.createObjectURL(file), file.name, String(file.size), file.type);
       }
       resolve(out);

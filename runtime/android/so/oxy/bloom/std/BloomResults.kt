@@ -96,14 +96,21 @@ object BloomResults {
     return started && pending.await()
   }
 
-  /** Shows the system's photo picker and gives what the person picked (none when they cancel). */
-  internal suspend fun pickPhotos(limit: Int): List<Uri> {
-    val launcher = (if (limit > 1) multiplePhotos else photos) ?: return emptyList()
+  /**
+   * Shows the system's photo picker for [kind] (photos, videos or both) and gives what the person picked (none when they cancel): one
+   * for a [limit] of 1, up to [limit] above it, and as many as the picker allows for 0.
+   */
+  internal suspend fun pickPhotos(
+    limit: Int,
+    kind: ActivityResultContracts.PickVisualMedia.VisualMediaType = ActivityResultContracts.PickVisualMedia.ImageAndVideo,
+  ): List<Uri> {
+    val launcher = (if (limit != 1) multiplePhotos else photos) ?: return emptyList()
     val pending = CompletableDeferred<List<Uri>>()
     pendingPhotos = pending
-    val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+    val request = PickVisualMediaRequest(kind)
     withContext(Dispatchers.Main.immediate) { launcher.launch(request) }
-    return pending.await().take(maxOf(1, limit))
+    val picked = pending.await()
+    return if (limit > 0) picked.take(limit) else picked
   }
 
   /**

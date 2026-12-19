@@ -6,10 +6,16 @@ package so.oxy.bloom.std
 
 import android.provider.OpenableColumns
 
-internal suspend fun mediaPick(limit: Long): List<String> {
+/** `PhotoPicker.pick(limit:filter:)`: up to [limit] items (0: as many as the picker lets the person choose), photos, videos or both. */
+internal suspend fun mediaPick(limit: Long, images: Boolean, videos: Boolean): List<String> {
   val context = BloomPlatform.context
   val out = mutableListOf<String>()
-  for (uri in BloomResults.pickPhotos(limit.toInt())) {
+  val kind = when {
+    images && !videos -> androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+    videos && !images -> androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly
+    else -> androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo
+  }
+  for (uri in BloomResults.pickPhotos(limit.toInt(), kind)) {
     var name = uri.lastPathSegment ?: "photo"
     var size = ""
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->

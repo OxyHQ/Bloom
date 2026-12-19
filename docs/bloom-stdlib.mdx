@@ -3263,6 +3263,7 @@ Bloom (I/O): photos and the camera, as the platform's own pickers give them.
 
 ```swift
 let photos = await PhotoPicker.pick(limit: 4)
+let pictures = await PhotoPicker.pick(limit: none, filter: .images)
 if let photo = photos.first { attach(photo.url, name: photo.name) }
 if let shot = (await PhotoPicker.pick(source: .camera)).first { attach(shot.url, name: shot.name) }
 
@@ -3283,11 +3284,19 @@ Where `PhotoPicker.pick` takes media from.
 - `case camera`: A photo the system's camera takes now.
 - `case videoCamera`: A video the system's camera records now.
 
+### `enum MediaFilter`
+
+What the photo picker offers from the library.
+
+- `case imagesAndVideos`: Photos and videos.
+- `case images`: Photos only (a chat's attachments, an avatar).
+- `case videos`: Videos only.
+
 ### `enum PhotoPicker`
 
 The system's photo picker, and the system's camera.
 
-- `static func pick(limit: Int = 1, source: MediaSource = .library) async -> [PickedDocument]`: Shows the picker for up to `limit` photos (and videos the person chooses), or with `source: .camera` (`.videoCamera`) the system's camera for one photo (video), and gives what they picked or took: none when they cancel.
+- `static func pick(limit: Int? = 1, source: MediaSource = .library, filter: MediaFilter = .imagesAndVideos) async -> [PickedDocument]`: Shows the picker for up to `limit` photos and videos (`none`: as many as the person picks), only photos with `filter: .images` or only videos with `.videos`, or with `source: .camera` (`.videoCamera`) the system's camera for one photo (video), and gives what they picked or took: none when they cancel.
 
 ### `enum PhotoLibrary`
 
