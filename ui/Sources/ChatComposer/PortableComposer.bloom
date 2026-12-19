@@ -3,9 +3,16 @@ struct PortableMessageEditor: View {
   @Binding var draft: String
   let placeholder: String
   let lineLimit: Int
+  // `Composer(…).autoFocus()`: the field takes the focus when it appears, in a sheet once the sheet has finished opening (the editor's
+  // `.focusWhenPresented()`, which waits for its sheet on every platform).
+  var autoFocus: Bool = false
 
   var body: some View {
-    TextEditor($draft, placeholder).placeholder(placeholder).rows(1).autoResize(lineLimit).background(.transparent)
+    if autoFocus {
+      TextEditor($draft, placeholder).placeholder(placeholder).rows(1).autoResize(lineLimit).background(.transparent).focusWhenPresented()
+    } else {
+      TextEditor($draft, placeholder).placeholder(placeholder).rows(1).autoResize(lineLimit).background(.transparent)
+    }
   }
 }
 
@@ -108,6 +115,9 @@ public struct PortableComposer: View {
   // (the suggestions over the card stay unlit). `litPaused` rests it.
   var lit: Bool = false
   var litPaused: Bool = false
+  // `Composer(…).autoFocus()` (or `{ autoFocus: true }`): the field takes the focus when the composer appears, in a sheet once the sheet has
+  // finished opening (a composer in a sheet, as the original's `useFocusWhenPresented`).
+  var autoFocus: Bool = false
 
   var body: some View {
     if layout == "pill" && expandOnFocus {
@@ -123,7 +133,7 @@ public struct PortableComposer: View {
             recordingRow
           } else {
             ComposerFocusLayout(
-              PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1),
+              PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus),
               // The mode control: it fades in after the add button as the field expands.
               HStack(alignment: .center, spacing: .xs) {
                 if let mode = modeControl {
@@ -155,7 +165,7 @@ public struct PortableComposer: View {
           if let recordingRow = recordingRow {
             recordingRow
           } else {
-        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
+        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus)
           .frame(width: .full)
         HStack(alignment: .center, spacing: .xs) {
           if let leading = leading {
@@ -177,7 +187,7 @@ public struct PortableComposer: View {
       }.frame(width: .full)
     } else if layout == "pill" {
       HStack(alignment: .bottom, spacing: .xs) {
-        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1).grow().shrink(.normal)
+        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus).grow().shrink(.normal)
         if let extra = trailing {
           extra
         }
@@ -202,7 +212,7 @@ public struct PortableComposer: View {
                 if let leading = leading {
                   leading
                 }
-                PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1).grow().shrink(.normal)
+                PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus).grow().shrink(.normal)
                 if let extra = trailing {
                   extra
                 }

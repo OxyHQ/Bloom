@@ -585,6 +585,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "submitLabel",
     "onSubmit",
     "autoFocus",
+    "focusWhenPresented",
     "maxLength",
     "focused",
     // The caret's offset, both ways, and the keys an autocomplete takes first (`text-field.ts`).

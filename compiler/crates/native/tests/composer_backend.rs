@@ -175,3 +175,42 @@ fn the_swift_composer_hands_a_view_slot_as_the_closures_content() {
     assert_eq!(view.matches("emptyAction: { emptyAction })").count(), 4, "{view}");
     assert!(!view.contains("emptyAction: emptyAction)"), "{view}");
 }
+
+/// `Composer(…).autoFocus()` and `{ autoFocus: true }`: the compiled composer's field takes the focus when the composer appears, in a sheet once
+/// the sheet has finished opening (the editor's `.focusWhenPresented()`, which waits for its sheet: `AutoFocusOnce`/`LocalSheetSettled` on
+/// Android, `FocusWhenPresented`/`bloomSheetSettled` on SwiftUI). A composer that asks nothing hands the field no focus.
+#[test]
+fn a_composer_asked_to_focus_hands_its_field_the_auto_focus() {
+    let path = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("composer-auto-focus");
+    std::fs::create_dir_all(path.join("Sources/Screen")).unwrap();
+    std::fs::write(
+        path.join("Package.bloom"),
+        "let package = Package(name: \"Ask\", platforms: [.android(26), .iOS(17)], targets: [.module(\"Screen\")])\n",
+    )
+    .unwrap();
+    std::fs::write(
+        path.join("Sources/Screen/Screen.bloom"),
+        "public struct Ask: View {\n  @State private var draft = \"\"\n  @State private var open = false\n  var body: some View {\n    VStack {\n      Button(\"Ask\").onPress { open = true }\n      Composer($draft, { layout: \"chat\" })\n    }\n    .sheet($open) {\n      BottomSheet {\n        Composer($draft, { layout: \"pill\", onSubmit: { _ in } }).autoFocus()\n        Composer($draft, { layout: \"chat\", autoFocus: open })\n      }\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    let program = bloom_native::load(&path).unwrap_or_else(|p| panic!("{}", p[0].message));
+    for target in [bloom_native::Target::KotlinCompose, bloom_native::Target::SwiftUI] {
+        let files = bloom_native::emit(&program, target).unwrap_or_else(|p| panic!("{p:?}"));
+        let src = files.iter().map(|f| f.text.as_str()).collect::<String>();
+        let separator = if matches!(target, bloom_native::Target::KotlinCompose) { " = " } else { ": " };
+        assert_eq!(src.matches("PortableComposer(").count(), 3, "{src}");
+        assert_eq!(src.matches(&format!("autoFocus{separator}true")).count(), 1, "{src}");
+        assert_eq!(src.matches(&format!("autoFocus{separator}open")).count(), 1, "{src}");
+    }
+    // The compiled composer hands it to its field, whose `.focusWhenPresented()` waits for the sheet.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime");
+    let kotlin =
+        std::fs::read_to_string(root.join("android/so/oxy/bloom/ui/PortableComposer.generated.kt")).unwrap();
+    assert_eq!(kotlin.matches("1L), autoFocus").count(), 4, "{kotlin}");
+    assert!(kotlin.contains("focusWhenPresented = true"), "{kotlin}");
+    let swift =
+        std::fs::read_to_string(root.join("ios/Sources/BloomUI/Nodes/PortableComposer.generated.swift"))
+            .unwrap();
+    assert_eq!(swift.matches("autoFocus: autoFocus").count(), 4, "{swift}");
+    assert!(swift.contains(".focusWhenPresented()"), "{swift}");
+}

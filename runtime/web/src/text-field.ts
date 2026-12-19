@@ -143,6 +143,22 @@ function whenConnected(input: HTMLElement, run: () => void): void {
   });
 }
 
+/**
+ * Runs `run` once the dialog or sheet `input` is in has finished opening (its panel's enter animations done), at once outside one or with
+ * none running: a field's `.focusWhenPresented()` in a sheet takes the focus with the card at rest, as Android's and SwiftUI's sheets do.
+ */
+export function whenPresented(input: HTMLElement, run: () => void): void {
+  const panel = input.closest<HTMLElement>('.bl-dialog');
+  const opening = panel?.getAnimations?.().filter((motion) => motion.playState === 'running') ?? [];
+  if (opening.length === 0) {
+    run();
+    return;
+  }
+  void Promise.all(opening.map((motion) => motion.finished.catch(() => undefined))).then(() => {
+    if (input.isConnected) run();
+  });
+}
+
 interface FieldOptions {
   readonly kind: 'textField' | 'textEditor' | 'search';
   readonly secure: boolean;
@@ -524,6 +540,11 @@ function field(
     autoFocus: () => {
       input.autofocus = true;
       whenConnected(e, () => input.focus());
+    },
+    // `.focusWhenPresented()`: `.autoFocus()` that, in a sheet or dialog still opening, waits for it to finish (`whenPresented`).
+    focusWhenPresented: () => {
+      input.autofocus = true;
+      whenConnected(e, () => whenPresented(input, () => input.focus()));
     },
     // `.caret($at)`: the caret's UTF-16 offset (a selection's end), written as the person types or moves it; a value set from code
     // moves it there, after the text the same change wrote.

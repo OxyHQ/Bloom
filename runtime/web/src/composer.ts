@@ -136,6 +136,8 @@ export function Composer(
     maxLines: (v: Value<number>) => override('maxLines', v),
     autoGrow: (v: Value<boolean>) => override('autoGrow', v),
     disabled: (v: Value<boolean> = true) => override('disabled', v),
+    // `.autoFocus()`: the field takes the focus when the composer appears, in a sheet once it has finished opening (`whenPresented`).
+    autoFocus: (v: Value<boolean> = true) => override('autoFocus', v),
     placeholder: (v: Value<string>) => override('placeholder', v),
     onSubmit: (send: (text: string) => void) => override('onSubmit', send),
     // `.aliaLight(corner, paused)`: the composer lights its own card (`PortableComposer`'s `lit`), with the card's corner and
@@ -177,6 +179,9 @@ export function Composer(
       },
       get disabled() {
         return read('disabled') ?? false;
+      },
+      get autoFocus() {
+        return read('autoFocus') ?? false;
       },
       get busy() {
         return read('busy') ?? false;

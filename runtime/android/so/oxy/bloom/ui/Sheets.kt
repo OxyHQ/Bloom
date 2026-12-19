@@ -176,6 +176,12 @@ enum class SheetMaterial { surface, flat }
 private val LocalSheetPresented = compositionLocalOf { true }
 
 /**
+ * Whether the sheet a view is drawn in has finished opening (its card at rest after its enter): null outside a sheet. A field's
+ * `.focusWhenPresented()` waits for it ([AutoFocusOnce]), so the keyboard rises once the card is up, as the DOM's and SwiftUI's sheets do.
+ */
+internal val LocalSheetSettled = compositionLocalOf<androidx.compose.runtime.State<Boolean>?> { null }
+
+/**
  * What closes the sheet a view is in: the sheet gives it to its content, and a top toolbar drawn there (a screen's, [ScreenChrome]) ends with
  * its close, as a pushed screen's toolbar starts with its Back. The screen declares its title and actions the same way in every host.
  */
@@ -404,6 +410,13 @@ fun BloomSheet(
       if (!matched) return@LaunchedEffect
       fade.animateTo(if (open) 1f else 0f, tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing))
     }
+    // At rest once its enter is done: the card's travel, or, unfolding from its control, the fade the morph runs with.
+    val matchedNow by rememberUpdatedState(matched)
+    val settled = remember {
+      androidx.compose.runtime.derivedStateOf {
+        latestOpen && if (matchedNow) fade.value >= 1f && !fade.isRunning else out.value <= 0f && !out.isRunning
+      }
+    }
     val backdropProgress = { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
     if (window != null) BloomWindowBlur(window, backdropProgress)
     val density = LocalDensity.current
@@ -631,6 +644,7 @@ fun BloomSheet(
                   LocalBacking provides cardBacking,
                   LocalSheetContent provides true,
                   LocalSheetPresented provides open,
+                  LocalSheetSettled provides settled,
                   LocalSheetDismiss provides { close() },
                   LocalSheetHostsScreen provides hostsScreen,
                   LocalSheetGrabber provides (if (grabber > 0.dp) grabberSlot else null),

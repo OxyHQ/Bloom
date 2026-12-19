@@ -21,6 +21,7 @@ pub const OPTIONS: &[&str] = &[
     "compactModeControl",
     "trailing",
     "emptyAction",
+    "autoFocus",
 ];
 
 /// The options of a pill `Composer` that are data around the field, not the field: the files waiting to be sent, the suggestions
@@ -166,9 +167,20 @@ pub fn native_call_with(original: &Expr, extras: bool) -> Result<Expr, String> {
             }),
         )
     }));
+    // `autoFocus: true` or `.autoFocus()`: the field takes the focus when the composer appears (in a sheet, once it has finished opening).
+    let mut auto_focus =
+        fields.iter().find_map(|(key, value)| (*key == "autoFocus").then(|| (*value).clone()));
     let mut outside = Vec::new();
     for (expr, call, name) in modifiers.into_iter().rev() {
         let n = name.name.as_str();
+        if n == "autoFocus" {
+            auto_focus = Some(call.args.first().map(|a| a.value.clone()).unwrap_or(Expr {
+                id: ExprId(u32::MAX),
+                kind: ExprKind::Bool(true),
+                span,
+            }));
+            continue;
+        }
         // `.aliaLight(corner, paused)`: the composer lights its own card (`lit`, `litPaused`), with the card's corner, not
         // the view round it; a corner written as `none` (or a branch of one) is no light.
         if n == "aliaLight" {
@@ -212,6 +224,9 @@ pub fn native_call_with(original: &Expr, extras: bool) -> Result<Expr, String> {
         } else {
             outside.push((expr, call, name));
         }
+    }
+    if let Some(focus) = auto_focus {
+        args.push(argument("autoFocus", focus));
     }
     // The public layout modifier types its literal as a token. The generated view takes
     // its raw spelling as a String, just like an inline options record.

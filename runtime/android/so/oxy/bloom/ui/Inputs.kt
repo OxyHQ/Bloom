@@ -104,6 +104,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import kotlinx.coroutines.flow.first
 
 // ---- the tokens the inputs take (spec `enums`) ------------------------------------------------
 
@@ -1441,14 +1442,17 @@ object BloomMonoFont {
 /**
  * `.autoFocus()`: the field takes the focus once, when its screen first shows it. Kept with the screen's saved state, so a field that leaves the
  * composition and comes back (a list's first row scrolled away and back, a toolbar drawn again) does not ask again and the keyboard stays as the
- * person left it.
+ * person left it. With [waitForSheet] (`.focusWhenPresented()`), in a sheet it waits for the sheet to finish opening ([LocalSheetSettled]): the
+ * keyboard rises under a card at rest (a composer in a sheet, as the original's `useFocusWhenPresented`).
  */
 @Composable @androidx.compose.ui.UiComposable
-internal fun AutoFocusOnce(autoFocus: Boolean, requester: androidx.compose.ui.focus.FocusRequester) {
+internal fun AutoFocusOnce(autoFocus: Boolean, requester: androidx.compose.ui.focus.FocusRequester, waitForSheet: Boolean = false) {
   if (!autoFocus) return
   var done by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+  val settled = if (waitForSheet) LocalSheetSettled.current else null
   if (!done) {
     LaunchedEffect(Unit) {
+      if (settled != null) androidx.compose.runtime.snapshotFlow { settled.value }.first { it }
       runCatching { requester.requestFocus() }
       done = true
     }
