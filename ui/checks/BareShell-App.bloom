@@ -1,0 +1,33 @@
+import AppShell
+import Bloom
+
+// A shell of the screen alone (bare-shell.mjs): no sidebar, no context, not framed, no bar. The screen's primary action is still drawn at
+// the main panel's foot, as in every other shape of the shell.
+public enum Route: Routable {
+  case home
+}
+
+struct Home: View {
+  @State private var pressed = 0
+
+  var body: some View {
+    VStack(spacing: .none) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: .md) {
+          Text("pressed: \(pressed)").testID("pressed")
+          for i in 0..<40 { Text("Row \(i)").frame(width: .full) }
+        }
+        .padding(.all, .lg)
+      }
+      .grow()
+      ScreenPrimaryAction(icon: .add, label: "New folder", onPress: { pressed += 1 })
+    }
+  }
+}
+
+public struct App: View {
+  @State private var open = false
+  public var body: some View {
+    AppShell(main: NavigationStack(root: Route.home) { _ in Home() }, drawerOpen: $open)
+  }
+}
