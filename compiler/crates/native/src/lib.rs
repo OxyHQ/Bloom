@@ -452,13 +452,24 @@ impl Decls {
             {
                 self.declared_in.insert(name.name.clone(), path.to_path_buf());
             }
-            if let ItemKind::View(v) = &item.kind
-                && self
+            if let ItemKind::View(v) = &item.kind {
+                if self
                     .views_in
                     .insert(v.name.name.clone(), path.to_path_buf())
                     .is_some_and(|other| other != path)
-            {
-                self.shared_view_names.insert(v.name.name.clone());
+                {
+                    self.shared_view_names.insert(v.name.name.clone());
+                }
+                // A view of one file named as another file's struct (BloomUI's `QualityRow` view, an app's `QualityRow` record): a call
+                // cannot tell from the tables which one it builds, so each argument goes by its label.
+                if self
+                    .struct_decls
+                    .get(&v.name.name)
+                    .is_some_and(|decls| decls.iter().any(|(p, _)| p != path))
+                {
+                    self.shared_view_names.insert(v.name.name.clone());
+                    self.shared_struct_names.insert(v.name.name.clone());
+                }
             }
         }
         for item in all.iter().copied() {
@@ -475,6 +486,11 @@ impl Decls {
                         })
                         .collect();
                     if self.structs.contains_key(&s.name.name) {
+                        self.shared_struct_names.insert(s.name.name.clone());
+                    }
+                    // A struct named as another file's view: see the view's case above.
+                    if self.views_in.get(&s.name.name).is_some_and(|p| p != path) {
+                        self.shared_view_names.insert(s.name.name.clone());
                         self.shared_struct_names.insert(s.name.name.clone());
                     }
                     self.struct_decls
