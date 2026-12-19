@@ -67,6 +67,25 @@ public enum BrowserTarget: Sendable, Hashable {
 
 /// The system's browser.
 public struct Browser: Sendable {
+  /// Whether something on this device opens `url` (`UIApplication.canOpenURL`): `http` and `https` always; another scheme
+  /// (`tel:`, `sms:`) only when `Info.plist`'s `LSApplicationQueriesSchemes` lists it (`queries: [.scheme("tel")]`), as iOS
+  /// answers false for any other. An iPad with no phone answers false for `tel:`.
+  public static func canOpen(_ url: BloomURL) -> Bool {
+    guard let link = Foundation.URL(string: url.absoluteString), let scheme = link.scheme?.lowercased(), !scheme.isEmpty else {
+      return false
+    }
+    if scheme == "http" || scheme == "https" { return true }
+    #if canImport(UIKit) && os(iOS)
+    let ask: @MainActor @Sendable () -> Bool = { UIApplication.shared.canOpenURL(link) }
+    if Thread.isMainThread {
+      return MainActor.assumeIsolated { ask() }
+    }
+    return DispatchQueue.main.sync { MainActor.assumeIsolated { ask() } }
+    #else
+    return false
+    #endif
+  }
+
   /// Shows `url` outside the app (the system's browser, or the app a universal link belongs to). False when nothing can open it.
   @discardableResult
   public static func open(_ url: BloomURL, target: BrowserTarget = .newTab) -> Bool {

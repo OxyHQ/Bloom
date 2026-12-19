@@ -60,8 +60,13 @@ fn the_manifest_asks_declares_and_queries_what_the_app_says() {
     assert!(text.find("<permission ").expect("declared") < application);
     assert!(text.find("<queries>").expect("queries") < application);
     assert_eq!(text.matches("android.permission.INTERNET").count(), 1, "{text}");
-    // A `.scheme` is iOS's (`LSApplicationQueriesSchemes`): Android names apps by package.
-    assert!(!text.contains("\"allo\""), "{text}");
+    // A `.scheme` is a view intent Android answers `Browser.canOpen` for, inside the same `<queries>`.
+    assert!(
+        text.contains(
+            "<action android:name=\"android.intent.action.VIEW\" />\n      <data android:scheme=\"allo\" />"
+        ),
+        "{text}"
+    );
 }
 
 #[test]

@@ -8,8 +8,36 @@ package so.oxy.bloom.std
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+
+/**
+ * `Browser.canOpen(url)`: whether an activity takes it: a view of it (a browser's, for `http` and `https`), the dialer's `DIAL` for
+ * `tel:`, a `SENDTO` for `sms:`, `smsto:`, `mms:`, `mmsto:` and `mailto:` (the intents `queries: [.scheme(…)]` names in the manifest,
+ * `scheme_intents` in `package.rs`: Android 11+ resolves no other). A tablet with no phone app has none for `tel:`, so false.
+ */
+internal fun browserCanOpen(url: String): Boolean {
+  val uri = Uri.parse(url)
+  val scheme = uri.scheme?.lowercase() ?: return false
+  val asks = buildList {
+    add(Intent(Intent.ACTION_VIEW, uri).apply { if (scheme == "http" || scheme == "https") addCategory(Intent.CATEGORY_BROWSABLE) })
+    if (scheme == "tel") add(Intent(Intent.ACTION_DIAL, uri))
+    if (scheme in setOf("sms", "smsto", "mms", "mmsto", "mailto")) add(Intent(Intent.ACTION_SENDTO, uri))
+  }
+  val manager = BloomPlatform.context.packageManager
+  return asks.any { ask ->
+    val found =
+      if (Build.VERSION.SDK_INT >= 33) {
+        manager.resolveActivity(ask, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+      } else {
+        @Suppress("DEPRECATION")
+        manager.resolveActivity(ask, PackageManager.MATCH_DEFAULT_ONLY)
+      }
+    found != null
+  }
+}
 
 internal fun browserOpen(url: String): Boolean {
   val uri = Uri.parse(url)

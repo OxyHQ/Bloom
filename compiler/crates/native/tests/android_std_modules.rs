@@ -883,3 +883,31 @@ fn an_app_that_draws_a_blur_hash_links_the_encoder_it_calls() {
     let p = project("blur-hash", BLUR_HASH, &["JSON"]);
     assert!(p.std.contains("fun base64Encoded("), "{}", p.std);
 }
+
+const CAN_OPEN: &str = "public struct App: View {\n  @State private var calls = false\n  public var body: some View {\n    Text(calls ? \"call\" : \"no phone\").task {\n      if let tel = URL.parse(\"tel:+34600000000\") { calls = Browser.canOpen(tel) }\n    }\n  }\n}\n";
+
+/// `Browser.canOpen` (React Native's `Linking.canOpenURL`): the package manager's answer for the intents the manifest names, which
+/// `queries: [.scheme("tel")]` writes (a view and the dialer's `DIAL`), so a tablet with no phone app is not offered calls.
+#[test]
+fn an_app_that_asks_whether_it_can_call_names_the_dialer_s_intents() {
+    let p =
+        project_asking("can-open", CAN_OPEN, &["Browser"], ", queries: [.scheme(\"tel\"), .scheme(\"sms\")]");
+    assert!(p.std.contains("browserCanOpen("), "{}", p.std);
+    for (action, scheme) in [("VIEW", "tel"), ("DIAL", "tel"), ("VIEW", "sms"), ("SENDTO", "sms")] {
+        let intent = format!(
+            "<action android:name=\"android.intent.action.{action}\" />\n      <data android:scheme=\"{scheme}\" />"
+        );
+        assert!(p.manifest.contains(&intent), "{intent}\n{}", p.manifest);
+    }
+    // The runtime asks for exactly those intents.
+    let externs = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../runtime/android/so/oxy/bloom/std/BrowserExterns.kt"),
+    )
+    .expect("BrowserExterns.kt");
+    for ask in
+        ["Intent(Intent.ACTION_DIAL, uri)", "Intent(Intent.ACTION_SENDTO, uri)", "manager.resolveActivity("]
+    {
+        assert!(externs.contains(ask), "{ask}");
+    }
+}

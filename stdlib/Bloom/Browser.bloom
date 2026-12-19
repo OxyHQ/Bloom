@@ -47,6 +47,8 @@
 
 extern module "./browser-window" {
   private func browserOpen(_ url: String) -> Bool
+  /// Whether something on this device opens `url`.
+  private func browserCanOpen(_ url: String) -> Bool
   /// Sends this page to `url` (`location.assign`): false off the web, where `browserOpen` takes it.
   private func browserNavigate(_ url: String) -> Bool
   /// Whether the page runs inside another page's frame.
@@ -173,6 +175,24 @@ public struct Browser {
   ///
   ///     .task { Browser.removeServedFrame() }
   public static func removeServedFrame() { pageRemoveServedFrame() }
+
+  /// Whether something on this device opens `url` (React Native's `Linking.canOpenURL`): an app offers a call (`tel:`) or a text
+  /// (`sms:`) where one can be made, and leaves it out on a tablet with no phone app. `http` and `https` are always true.
+  ///
+  /// - **Android**: the package manager has an activity for it (a view of it; for `tel:` the dialer's `DIAL` too, for `sms:`,
+  ///   `smsto:`, `mms:` and `mailto:` a `SENDTO`). Android 11 and later see only what the manifest names: list the scheme in the
+  ///   app's `queries` (`.scheme("tel")`), which writes those intents; unlisted, the answer is false.
+  /// - **iOS**: `UIApplication.canOpenURL`, which answers false for a scheme `Info.plist`'s `LSApplicationQueriesSchemes` does
+  ///   not list: the same `.scheme("tel")` writes it.
+  /// - **Web**: a page cannot see the device's apps. `mailto:` is true (the browser hands it to the system); `tel:`, `sms:` and
+  ///   their kin are true on a phone, by the browser's own word (`navigator.userAgentData.mobile`, else a phone's user agent:
+  ///   an iPhone, an Android one with `Mobile`), never on a tablet or a computer; any other scheme is false.
+  /// - **Tests** (`bloom test`): the web's answer with no browser, true for `http`, `https` and `mailto` alone.
+  ///
+  ///     if let call = URL(string: "tel:\(phone.number)"), Browser.canOpen(call) {
+  ///       Button("Call") { _ = Browser.open(call) }
+  ///     }
+  public static func canOpen(_ url: URL) -> Bool { browserCanOpen(url.absoluteString) }
 
   public static func open(_ url: URL, target: BrowserTarget = .newTab) -> Bool {
     if target == .sameTab, browserNavigate(url.absoluteString) { return true }
