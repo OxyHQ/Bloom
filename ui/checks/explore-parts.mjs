@@ -3,7 +3,6 @@
 // width, the others have none; a press chooses a tab, the arrows choose the one they reach and the focus follows; choosing none makes
 // the first tab the stop. A narrow window scrolls the strip and the Filters button after it does not move. The Map action, shown only
 // while its panel is alone, is drawn at the panel's foot below lg and not from lg.
-// a saved search's header and buttons are named after it.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';

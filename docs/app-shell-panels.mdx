@@ -184,3 +184,7 @@ ScreenPrimaryAction(icon: .map, label: "Map", onPress: { show = .detail }, visib
 
 Below `lg` it is the bar's FAB (or the foot's, from `md` in a compact shell without a bar there); from `lg` it is not drawn. `.always`, the
 default, draws it wherever the shell does, as before. `shellActionWindows(reach, alone:)` is that rule, as a function.
+
+Every shape of the shell has the main panel's foot, a shell of the screen alone included (no sidebar, no context, not framed): there
+the screen is drawn bare until a screen's action holds the slot or the shell has a footer, and then its foot holds them
+(`shellDrawsBareFoot(action:footer:)`).

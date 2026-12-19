@@ -172,3 +172,9 @@ struct ShellActionFAB: View {
     .padding(.bottom, .lg)
   }
 }
+
+/// Whether a shell of the screen alone (no sidebar, no context, not framed) draws the main panel's foot: while a screen's action holds
+/// the slot, or the shell has a footer. Without either the screen is drawn bare. A screen's action is never dropped for the shell's shape.
+public func shellDrawsBareFoot(action: ShellAction?, footer: Bool) -> Bool {
+  action != none || footer
+}

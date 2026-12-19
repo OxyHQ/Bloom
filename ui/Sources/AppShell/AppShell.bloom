@@ -390,6 +390,10 @@ public struct AppShell: View {
 
   /// The columns of a window from `lg`; in a compact one only the main panel shows. A shell of the main panel alone adds
   /// no column: the screen draws its own.
+  /// Whether a shell of the screen alone (no sidebar, no context, not framed) has something for the main panel's foot: a screen's primary
+  /// action (`ScreenPrimaryAction`) or the shell's footer. `shellDrawsBareFoot` is the rule.
+  func bareFoot() -> Bool { shellDrawsBareFoot(action: slot.current(), footer: footer != none) }
+
   func columns(_ screen: View) -> View {
     if let build = deck, viewport.wide {
       // From `lg`: the sidebar and the Deck, whose first panel is `main`. Below it this branch is not drawn (the Deck is never made), and `main` is `panel()`'s.
@@ -404,7 +408,15 @@ public struct AppShell: View {
     } else if sidebar == none && context == none && presentation == .framed {
       HStack(spacing: .none) { panel(screen) }.frame(maxWidth: mainWidth + 24.0).alignSelf(.center).grow()
     } else if sidebar == none && context == none {
-      VStack(spacing: .none) { screen.grow() }.frame(width: .full).grow()
+      // The screen alone: its foot still holds what the shell gives the main panel's (a screen's primary action, the shell's footer),
+      // through the same `ShellMain` as every panel. With nothing to put there it is the screen bare, as it has always been.
+      if bareFoot() {
+        VStack(spacing: .none) { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }
+          .frame(width: .full)
+          .grow()
+      } else {
+        VStack(spacing: .none) { screen.grow() }.frame(width: .full).grow()
+      }
     } else if style == .centered {
       // Framed, the row keeps the gutter after its last column, from the window's end (the old kit's `outerEnd`): the sidebar, the panels and
       // that gutter are the centred group.
