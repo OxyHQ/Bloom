@@ -87,10 +87,11 @@ ShelfSkeleton(count: 4, itemWidth: 280.0, inset: 16.0)
 
 ## WishlistCard
 
-A saved collection of homes: a square cover in a 16 corner made of its first photos 2 apart (one fills it, two side by side, three one tall beside two, four two by two; none is the square in `tint` holding `empty`), and under it the name with its glyph and the description. A link with `href`, a button with `onPress` alone; its name is "name, description". `tint` is a colour token (a collection's colour), the glyph's and the empty cover's.
+A saved collection of homes: a square cover in a 16 corner made of its first photos 2 apart (one fills it, two side by side, three one tall beside two, four two by two; none is the square in `tint` holding `empty`), and under it the name with its glyph (or `mark`, a short text such as a folder's emoji, in the glyph's place) and the description. A link with `href`, a button with `onPress` alone; its name is "name, description". `tint` is a colour token (a collection's colour), the glyph's and the empty cover's.
 
 ```swift
 WishlistCard(name: "Summer", photos: covers, description: "4 saved", icon: .heart3Fill, tint: .chart2, href: "/saved/\(folder.id)")
+WishlistCard(name: "Beach", photos: [], mark: "🏖️", tint: .chart4, empty: Text("🏖️").font(.xxxl), href: "/saved/\(folder.id)")
 ```
 
 ## What the kit had that this does not
