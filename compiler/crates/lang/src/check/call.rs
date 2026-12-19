@@ -3508,6 +3508,24 @@ impl Checker<'_> {
                 self.run_slots.insert(arg.value.id);
             }
             self.node_arg(&arg.value, param);
+            // `Section("Sort by") { … }`: a menu section's arguments are its rows, and a string is none (the web drew it as a row,
+            // Android passed it as the section's selection); its heading is `.title(…)`.
+            if ctor == "Section"
+                && param == "..."
+                && let Some(ty) = self.out.types.get(&arg.value.id).cloned()
+                && matches!(self.resolve(&ty), Ty::Str | Ty::Strings(_))
+            {
+                self.report(
+                    Diagnostic::error(
+                        "B0201",
+                        arg.value.span,
+                        "a menu `Section`'s heading is not one of its rows",
+                    )
+                    .label("a string, where the section's rows go")
+                    .help("give the heading as `.title(…)`: `Section { Item(…) }.title(\"Sort by\")`")
+                    .docs(ui::node_docs(kind)),
+                );
+            }
             // `Embed(c ? Text(…) : rows)`: Embed takes a React node, so Bloom views (one, or a
             // list of them) cross as one, `toElement(…)`, as where any TS takes an element. A TS
             // component's call (`Embed(Chart(…))`) and an `Embed(…)` are views too (each is an

@@ -18,6 +18,7 @@ mod check_alia_light_surface;
 mod check_case_labels;
 mod check_font_face;
 mod check_layout_numbers;
+mod check_menu_section_title;
 mod check_navigate_query;
 mod check_one_button;
 mod check_rows_and_gaps;

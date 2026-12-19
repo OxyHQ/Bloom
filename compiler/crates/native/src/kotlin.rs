@@ -741,6 +741,8 @@ fn token_value(class: &str, token: &str) -> String {
         "Leading" if let Some(Ok(points)) = token.strip_suffix("px").map(str::parse::<f64>) => {
             format!("leadingOf({points:?})")
         }
+        // `.ring(.none)`: no ring, as the web draws none; the theme's `Colors` has no `none`.
+        "Colors" if token == "none" => "androidx.compose.ui.graphics.Color.Transparent".into(),
         _ => format!("{class}.{}", token_name(token)),
     }
 }
@@ -10825,8 +10827,8 @@ impl<'a> Emitter<'a> {
                 let param = match (name, a.label.as_ref().map(|l| l.name.as_str())) {
                     // `.border(color, width, edge)`.
                     ("border", None) => ["borderColor", "borderWidth", "borderEdge"].get(i).copied().unwrap_or("value"),
-                    // `.ring(color, width)`.
-                    ("ring", None) => ["borderColor", "borderWidth"].get(i).copied().unwrap_or("value"),
+                    // `.ring(color, width, offset)`.
+                    ("ring", None) => ["borderColor", "borderWidth", "spacing"].get(i).copied().unwrap_or("value"),
                     ("padding" | "margin", _)
                         if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if is_edge(&m.name)) =>
                     {
@@ -10852,6 +10854,8 @@ impl<'a> Emitter<'a> {
                 };
                 match &a.label {
                     Some(l) => format!("{} = {value}", kw(&l.name)),
+                    // The ring's offset by name: a corner the view sets is added after it (`, corner = …`).
+                    None if name == "ring" && i == 2 => format!("offset = {value}"),
                     None => value,
                 }
             })
