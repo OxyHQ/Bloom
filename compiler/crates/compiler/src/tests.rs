@@ -1408,11 +1408,10 @@ fn date_and_time_pickers_are_checked() {
 
 #[test]
 fn ratings_are_checked() {
-    let imports =
-        "import { Rating, RatingInput, RatingBar, RatingSummary, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { Rating, RatingSummary, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (r, set) => VStack(Rating(4.5).count('1.2k').countStyle('reviews').size('sm').style('stars').showsValue(false).starSize('xl').tint('white').starTint('warning').countTint('muted/half').emptyTint('border').fillValue(4.5).labels({}), RatingInput([r, set]).max(10).size('lg').disabled().starLabel(String), RatingBar('Value', 3).max(1).valueLabel('72%').labelWidth('56').reveal({ visible: true, once: true }).revealMotion('enter'), RatingSummary(4.4, 128, {}).labels({}));\n",
+        "export const x = (r, set) => VStack(Rating(4.5).count('1.2k').countStyle('reviews').size('sm').style('stars').showsValue(false).starSize('xl').tint('white').starTint('warning').countTint('muted/half').emptyTint('border').fillValue(4.5).labels({}), RatingSummary(4.4, 128, {}).labels({}));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -1420,8 +1419,6 @@ fn ratings_are_checked() {
         ("Rating(4).size('lg')", "Unknown ratingSize token 'lg' for .size()"),
         ("Rating(4).countStyle('brackets')", "Unknown ratingCountStyle token 'brackets' for .countStyle()"),
         ("Rating(4).starTint('gold')", "Unknown color token 'gold' for .starTint()"),
-        ("RatingInput([1, s]).size('xl')", "Unknown ratingInputSize token 'xl' for .size()"),
-        ("RatingBar('a', 1).labelWidth('wide')", "Unknown space token 'wide' for .labelWidth()"),
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (s) => {chain};\n"));
@@ -1731,12 +1728,11 @@ fn collapsibles_are_checked() {
 
 #[test]
 fn a_reveal_takes_a_timed_motion_token() {
-    let imports =
-        "import { Accordion, Collapsible, Meter, RatingBar, Text, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { Accordion, Collapsible, Meter, Text, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     // Bloom's timed motions by name, an app's own by its token; a bar's wait is a duration token.
     let valid = check(
-        "export const x = (open, app, seen) => VStack(Accordion(open).revealMotion('fade'), Collapsible(true, Text('a')).revealMotion(app), Meter(1).reveal({ visible: seen, once: true, delay: '0' }).revealMotion('pop'), RatingBar('a', 1).reveal({ visible: seen }).revealMotion(app));\n",
+        "export const x = (open, app, seen) => VStack(Accordion(open).revealMotion('fade'), Collapsible(true, Text('a')).revealMotion(app), Meter(1).reveal({ visible: seen, once: true, delay: '0' }).revealMotion('pop'), Meter(2).reveal({ visible: seen }).revealMotion(app));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -1758,7 +1754,7 @@ fn a_reveal_takes_a_timed_motion_token() {
         ),
         ("Meter(1).reveal({ visible: t, duration: 600 })", ".reveal() has no 'duration'", None),
         (
-            "RatingBar('a', 1).reveal({ visible: t, delay: 'fsat' })",
+            "Meter(1).reveal({ visible: t, delay: 'fsat' })",
             "Unknown duration token 'fsat' for .reveal()",
             Some("fast"),
         ),
@@ -2569,12 +2565,10 @@ fn the_stay_search_is_checked() {
 }
 
 #[test]
-fn the_eviction_and_review_families_are_checked() {
-    let imports = "import { EvictionReportCard, VStack, WriteReviewPrompt } from '@oxy.so/bloom-language';\n";
+fn the_eviction_family_is_checked() {
+    let imports = "import { EvictionReportCard, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (o) => VStack(EvictionReportCard(o).lines(3), WriteReviewPrompt('Tilos 27', o).label('Review'));\n",
-    );
+    let valid = check("export const x = (o) => VStack(EvictionReportCard(o).lines(3));\n");
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let output = check("export const x = (o) => EvictionReportCard(o).style('solid');\n");
     assert_eq!(

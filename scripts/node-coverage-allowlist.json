@@ -193,7 +193,6 @@
   "PlaceList": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "PlaceListCard": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "PlacePicker": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
-  "PlaceReviewSummary": { "missing": ["web","android","ios"], "owner": "Homiio's community helper: BloomUI Reviews module" },
   "PlaceTransit": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "PlayButton": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "PlaybackProgress": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
@@ -215,8 +214,6 @@
   "Rail": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },
   "RailItem": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "RangeSlider": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
-  "RatingBar": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" },
-  "RatingInput": { "missing": ["web","android","ios"], "owner": "Gemies' lead and Homiio's lead: the app ports it, or it leaves the spec" },
   "RatingSummary": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" },
   "ReactionPicker": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },
   "RentalActionCard": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" },
@@ -284,6 +281,5 @@
   "VoiceControls": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },
   "VoiceMessage": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },
   "VoiceRecorder": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
-  "WishlistCard": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" },
-  "WriteReviewPrompt": { "missing": ["web","android","ios"], "owner": "Homiio's community helper: BloomUI Reviews module" }
+  "WishlistCard": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" }
 }

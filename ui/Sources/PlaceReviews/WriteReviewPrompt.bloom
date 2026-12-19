@@ -1,0 +1,72 @@
+// WriteReviewPrompt: an invitation for a past tenant to review the building.
+//
+//     WriteReviewPrompt(buildingTitle: "Carrer de Mallorca 120", onStart: { write() })
+//
+//   card      an outlined card, 20 in, a 20 corner; a row that wraps (16 across, 12 down) so the button drops under the words when
+//             narrow: a 48 tile (a 12 corner, the muted fill, a 24 building glyph) or the caller's `media`, then the words (taking at
+//             least 260) and the button
+//   words     the title (headline semibold, a heading) over the sentence (body 2, muted); "Did you live here?" and "Help future
+//             tenants of <building>. Reviews are anonymous." by default
+//   action    a small solid Button with a pen glyph ("Write a review" by default)
+//   dismiss   with `onDismiss`, Bloom's outline icon Button (×, named "Dismiss") at the card's top trailing end, above the row
+
+/// The tile's side and the words' least width.
+let PROMPT_TILE = 48.0
+let PROMPT_WORDS_MIN = 260.0
+
+public struct WriteReviewPrompt: View {
+  /// The building ("Carrer de Mallorca 120"), named in the default sentence.
+  public let buildingTitle: String
+  /// Begins the review.
+  public let onStart: () -> Void
+  public var title: String? = none
+  public var description: String? = none
+  public var actionLabel: String? = none
+  /// Draws the dismiss button.
+  public var onDismiss: (() -> Void)? = none
+  public var dismissLabel: String? = none
+  /// A view in the tile's place (the building's photo).
+  public var media: View? = none
+
+  public var body: some View {
+    Card {
+      VStack(alignment: .leading, spacing: .none) {
+        if let dismiss = onDismiss {
+          HStack(alignment: .center, spacing: .none) {
+            Button(Icon(.close)).style(.outline).size(.compact).label(dismissLabel ?? String(localized: "placeReviews.dismiss", defaultValue: "Dismiss")).onPress { dismiss() }
+          }
+          .justify(.end)
+          .frame(width: .full)
+        }
+        HStack(alignment: .center, spacing: .lg) {
+          HStack(alignment: .center, spacing: .lg) {
+            if let picture = media {
+              picture
+            } else {
+              HStack(alignment: .center, spacing: .none) { Icon(.building2).size(.lg).foreground(.foreground) }
+                .justify(.center)
+                .frame(width: PROMPT_TILE, height: PROMPT_TILE)
+                .background(.mutedFill)
+                .corner(.md)
+                .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: "2xs") {
+              Text(title ?? placePromptTitle()).font(.headline).weight(.semibold).foreground(.foreground).role(.header)
+              Text(description ?? placePromptDescription(buildingTitle)).font("body-2").foreground(.muted)
+            }
+            .grow()
+          }
+          .frame(minWidth: PROMPT_WORDS_MIN)
+          .grow()
+          Button(Icon(.quillPen), Text(actionLabel ?? placeWriteReview())).style(.solid).size(.compact).onPress { onStart() }
+        }
+        .wrap()
+      }
+      .padding(.all, .xl)
+    }
+    .style(.outline)
+    .radius(.xl)
+    .elevation(.none)
+    .frame(width: .full)
+  }
+}

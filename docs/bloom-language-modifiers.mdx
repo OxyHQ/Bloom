@@ -920,7 +920,6 @@ The intrinsic pixel size, once loaded.
   [settingsSelect](bloom-language-nodes.mdx#settingsselect),
   [timeField](bloom-language-nodes.mdx#timefield),
   [rating](bloom-language-nodes.mdx#rating),
-  [ratingInput](bloom-language-nodes.mdx#ratinginput),
   [meterRing](bloom-language-nodes.mdx#meterring),
   [table](bloom-language-nodes.mdx#table),
   [markdown](bloom-language-nodes.mdx#markdown),
@@ -1897,7 +1896,6 @@ Disables the view and every control inside it (SwiftUI's `disabled`): a control 
   [datePicker](bloom-language-nodes.mdx#datepicker),
   [dateRangePicker](bloom-language-nodes.mdx#daterangepicker),
   [timeField](bloom-language-nodes.mdx#timefield),
-  [ratingInput](bloom-language-nodes.mdx#ratinginput),
   [listItem](bloom-language-nodes.mdx#listitem),
   [mailRow](bloom-language-nodes.mdx#mailrow),
   [slider](bloom-language-nodes.mdx#slider),
@@ -2724,8 +2722,6 @@ The most avatars before the `+N` chip.
 - Signature: `.max(_ value: Double)`
 - Taken by: [avatarGroup](bloom-language-nodes.mdx#avatargroup),
   [badge](bloom-language-nodes.mdx#badge),
-  [ratingInput](bloom-language-nodes.mdx#ratinginput),
-  [ratingBar](bloom-language-nodes.mdx#ratingbar),
   [carouselDots](bloom-language-nodes.mdx#carouseldots)
 
 ### `placement`
@@ -6118,34 +6114,6 @@ What the stars fill to (`stars`), apart from the drawn value (a localised string
 - Signature: `.fillValue(_ value: Double)`
 - Taken by: [rating](bloom-language-nodes.mdx#rating)
 
-### `starLabel`
-
-Each star's own name (`4 stars` by default, in the locale).
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.starLabel(_ value: (Double, Double) -> String)`
-- Taken by: [ratingInput](bloom-language-nodes.mdx#ratinginput)
-
-### `valueLabel`
-
-The text at the end (`4.9`, `72%`).
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.valueLabel(_ value: String)`
-- Taken by: [ratingBar](bloom-language-nodes.mdx#ratingbar)
-
-### `labelWidth`
-
-A fixed label width: the bar takes the free space (a distribution).
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: [space](bloom-language-tokens.mdx#space)
-- Signature: `.labelWidth(_ value: Space)`
-- Taken by: [ratingBar](bloom-language-nodes.mdx#ratingbar)
-- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
-
 ### `reveal`
 
 The bar's entrance, which never changes its accessible measurement.
@@ -6153,8 +6121,7 @@ The bar's entrance, which never changes its accessible measurement.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `{ visible, once, delay }`, each [duration](bloom-language-tokens.mdx#duration)
 - Signature: `.reveal(visible: DurationToken? = none, once: DurationToken? = none, delay: DurationToken? = none)`
-- Taken by: [ratingBar](bloom-language-nodes.mdx#ratingbar),
-  [meter](bloom-language-nodes.mdx#meter)
+- Taken by: [meter](bloom-language-nodes.mdx#meter)
 - `meterReveal` tokens: `'instant'`, `'fast'`, `'normal'`, `'slow'`, `'0'`, `'250'`, `'400'`, `'500'`, `'800'`, `'1000'`, `'2500'`, `'3000'`, `'4000'`
 
 ### `gridLines`
@@ -6793,8 +6760,7 @@ How the bar enters: a timed motion token (Bloom's 300ms ease by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [timedMotion](bloom-language-tokens.mdx#timedmotion)
 - Signature: `.revealMotion(_ value: TimedMotion)`
-- Taken by: [ratingBar](bloom-language-nodes.mdx#ratingbar),
-  [meter](bloom-language-nodes.mdx#meter),
+- Taken by: [meter](bloom-language-nodes.mdx#meter),
   [accordion](bloom-language-nodes.mdx#accordion),
   [collapsible](bloom-language-nodes.mdx#collapsible)
 - `timedMotion` tokens: `'press'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`, `'recede'`

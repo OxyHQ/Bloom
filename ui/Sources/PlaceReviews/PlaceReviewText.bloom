@@ -1,0 +1,68 @@
+// The words and numbers the place-review parts draw, apart from their views so they are tested alone. Each sentence is a key of the
+// app's catalogs with its English as the default, and a caller's own words win.
+
+/// A rating as the score draws it: a whole number with one decimal ("5.0"), else up to two ("4.92", "4.5").
+public func placeRatingText(_ rating: Double) -> String {
+  if rating == rating.rounded() { return rating.formatted(fractionDigits: 1...1) }
+  return ((rating * 100.0).rounded() / 100.0).formatted(fractionDigits: 1...2)
+}
+
+/// A rate (0 to 1) as a whole percent, clamped.
+public func placeReviewPercent(_ rate: Double) -> Int {
+  Int((min(1.0, max(0.0, rate)) * 100.0).rounded())
+}
+
+/// "46 reviews".
+public func placeReviewCountText(_ count: Int) -> String {
+  String(localized: "placeReviews.reviewCount", count: Double(count), defaultValue: count == 1 ? "{count} review" : "{count} reviews")
+}
+
+/// "Deposit returned in 82% of tenancies".
+public func placeDepositText(_ percent: Int) -> String {
+  String(
+    localized: "placeReviews.depositRate",
+    args: ["percent": "\(percent)"],
+    defaultValue: "Deposit returned in {percent}% of tenancies",
+  )
+}
+
+/// "91% would recommend living here".
+public func placeRecommendText(_ percent: Int) -> String {
+  String(localized: "placeReviews.recommendRate", args: ["percent": "\(percent)"], defaultValue: "{percent}% would recommend living here")
+}
+
+/// "Rated 4.92 out of 5": the score's name.
+public func placeRatedText(_ shown: String) -> String {
+  String(localized: "placeReviews.rated", args: ["rating": shown], defaultValue: "Rated {rating} out of 5")
+}
+
+/// The prompt's title, sentence and button.
+public func placePromptTitle() -> String {
+  String(localized: "placeReviews.promptTitle", defaultValue: "Did you live here?")
+}
+
+public func placePromptDescription(_ building: String) -> String {
+  String(
+    localized: "placeReviews.promptDescription",
+    args: ["building": building],
+    defaultValue: "Help future tenants of {building}. Reviews are anonymous.",
+  )
+}
+
+public func placeWriteReview() -> String {
+  String(localized: "placeReviews.writeReview", defaultValue: "Write a review")
+}
+
+/// A number's words: the app's own when it gives them, else `otherwise`.
+public func placeWords(_ n: Int, custom: ((Int) -> String)?, otherwise: String) -> String {
+  if let words = custom {
+    return words(n)
+  }
+  return otherwise
+}
+
+/// The review count's words, or none when there is no count.
+public func placeCountWords(_ count: Int?, custom: ((Int) -> String)?) -> String? {
+  guard let n = count else { return none }
+  return placeWords(n, custom: custom, otherwise: placeReviewCountText(n))
+}
