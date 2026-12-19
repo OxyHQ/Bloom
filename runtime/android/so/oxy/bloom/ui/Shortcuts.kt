@@ -18,6 +18,9 @@
 //   shortcut says `.textFields`.
 // - **`.global`** is accepted and changes nothing here: Android has no modal that keeps the page under it from the keys (a dialog is its
 //   own window and gets its keys before the activity, so a shortcut does not reach it).
+// - **`.scoped`** fires only while the focus is inside the view (a find bar's Enter and Shift+Enter): the view's own
+//   `Modifier.bloomScopedShortcut`, registered while it is composed and enabled while the focus is in it.
+// - **A chord in the key's text** (`"Shift+Enter"`, `"Mod+K"`) is split by the compiler into its key and its flags (`Mod` is `.command`).
 // - One press per key down: a held key does not repeat it.
 // - **The D-pad.** A remote's arrows and centre (a key from a D-pad, `InputDevice.SOURCE_DPAD`) with no modifier are the focus's, never a
 //   shortcut: on a TV they move between views and press the one in focus (`docs/tv.mdx` §2). A keyboard's arrows are still shortcuts.
@@ -29,7 +32,14 @@ import android.view.KeyEvent
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.onFocusChanged
 
 /** One shortcut the screen has drawn. */
 class BloomShortcutEntry internal constructor(
@@ -153,4 +163,31 @@ fun BloomShortcut(
     )
     onDispose { release() }
   }
+}
+
+/**
+ * `.keyboardShortcut(key, …, .scoped)`: a shortcut of the view that fires only while the focus is inside it (a find bar's field):
+ * registered while the view is composed, as [BloomShortcut]'s, and enabled while the view holds the focus.
+ */
+fun Modifier.bloomScopedShortcut(
+  key: String,
+  command: Boolean = false,
+  control: Boolean = false,
+  option: Boolean = false,
+  shift: Boolean = false,
+  textFields: Boolean = false,
+  enabled: Boolean = true,
+  action: () -> Unit,
+): Modifier = composed {
+  var within by remember { mutableStateOf(false) }
+  val press = rememberUpdatedState(action)
+  val live = rememberUpdatedState(enabled)
+  val focused = rememberUpdatedState(within)
+  DisposableEffect(key, command, control, option, shift, textFields) {
+    val release = BloomShortcuts.register(
+      BloomShortcutEntry(key, command, control, option, shift, false, textFields, { live.value && focused.value }) { press.value() },
+    )
+    onDispose { release() }
+  }
+  onFocusChanged { within = it.hasFocus }
 }
