@@ -302,6 +302,8 @@ pub struct AppSettings {
     /// packages and content providers the app talks to (Android 11's package visibility: what is not
     /// listed does not exist for it).
     pub queries: Vec<Query>,
+    /// The fully qualified class of the app's private Media3 playback service on Android.
+    pub android_media_playback_service: Option<String>,
     /// `cleartextHosts: ["localhost", "127.0.0.1"]`: the hosts the app talks plain `http://` to (a server on the device or the
     /// person's own network: a local model's Ollama, a dev server). Android refuses cleartext by default: the build permits it for
     /// these hosts alone (its network security config), and iOS's App Transport Security the same. None: `https` only, as before.
@@ -412,6 +414,7 @@ pub(crate) const APP_LABELS: &[&str] = &[
     "permissions",
     "declaredPermissions",
     "queries",
+    "androidMediaPlaybackService",
     "cleartextHosts",
     "widgets",
     "googleServices",
@@ -2314,6 +2317,24 @@ impl Eval<'_> {
                 }
             }
         }
+        if let Some(v) = self.take(&mut args, "androidMediaPlaybackService")
+            && let Some((name, span)) = self.string(v, "a fully qualified playback service class")
+        {
+            if name.contains('.') && is_android_name(&name) {
+                settings.android_media_playback_service = Some(name);
+            } else {
+                self.error(
+                    Diagnostic::error(
+                        "B0811",
+                        span,
+                        format!("\"{name}\" is not a fully qualified playback service class"),
+                    )
+                    .label("a dotted package and class name, such as \"org.example.AudioService\"")
+                    .help("supply the name of the MediaSessionService in your native Android module")
+                    .toolchain(SPEC),
+                );
+            }
+        }
         if let Some(v) = self.take(&mut args, "cleartextHosts")
             && let Some((items, _)) = self.array(v, "`cleartextHosts:`")
         {
@@ -3641,6 +3662,19 @@ let package = Package(
             android_uses_permissions(&[], &m.app.permissions),
             "  <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />\n"
         );
+    }
+
+    #[test]
+    fn requires_a_fully_qualified_android_playback_service() {
+        for bad in ["", "Player", ".Player", "so..Player", "so.0Player", "so.oxy.Player/", "so.oxy.<xml>"] {
+            let diagnostics = errors(&format!(
+                "let package = Package(name: \"A\", app: App(androidMediaPlaybackService: \"{bad}\"), targets: [.app(\"A\")])"
+            ));
+            assert!(
+                diagnostics.iter().any(|e| e.contains("fully qualified playback service")),
+                "{bad}: {diagnostics:?}"
+            );
+        }
     }
 
     /// A local model's server on the device: `cleartextHosts:` permits plain `http://` to its hosts alone, each once; a host with a

@@ -827,6 +827,13 @@ Native's own Gradle plugin (ADR 0002, section 7):
     `mmsto` and `mailto` a `SENDTO`). An app that offers calls and texts only where they can be made lists
     `[{ "scheme": "tel" }, { "scheme": "sms" }]`. `InstalledApps.isInstalled(android:ios:)` needs both
     sides listed: `bloom.json` says `"queries": [{ "package": "so.oxy.allo" }, { "scheme": "allo" }]`.
+- **Background audio on Android.** Set `"androidMediaPlaybackService": "org.example.audio.PlayerService"` in `app` in
+  `bloom.json`, or `App(androidMediaPlaybackService: "org.example.audio.PlayerService")` in `Package.bloom`.
+  Supply that fully qualified class in an Android native module. The standalone Android build registers one private
+  `MediaSessionService` with foreground type `mediaPlayback` and the `FOREGROUND_SERVICE` and
+  `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permissions. The app must start playback from a user action and manage
+  the player, audio focus and session lifetime. Declare `android.permission.WAKE_LOCK` separately if the player uses it.
+  Omit the field to remove the registration. Bloom's video lifecycle stays unchanged.
 - **Plain HTTP to a local server.** Android refuses `http://` by default, and iOS's App Transport Security too. An app that talks
   to a server on the device or the person's own network (a local model's Ollama at `http://localhost:11434`) names its hosts:
   `cleartextHosts: ["localhost", "127.0.0.1"]` (`"cleartextHosts": [...]` in `bloom.json`), each a host alone, lowercase, with no
