@@ -78,9 +78,9 @@ test('the SDK carries the two matching source packages and one exact CLI version
     'ui/Sources/Sidebar/Sidebar.bloom',
     // A module's own manifest: BloomUI's modules declare themselves (`.modules(in: "Sources")`), so the SDK carries them.
     'ui/Sources/Sidebar/Module.bloom',
-    // A test target's own manifest: BloomUI's test targets declare themselves (`.modules(in: "Tests")`), and its manifest
-    // does not evaluate without them.
-    'ui/Tests/SidebarTests/Module.bloom',
+    // A test target's sources: BloomUI's manifest reads its Tests directory (`.modules(in: "Tests")`) and does not evaluate
+    // without it.
+    'ui/Tests/SidebarTests/SidebarTests.bloom',
     'ui/social/Package.bloom',
     'ui/social/Sources/Stories/StoryViewer.bloom',
   ])
