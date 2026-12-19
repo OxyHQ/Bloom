@@ -483,6 +483,12 @@ fun ScrollArea(
   onAwayFromBottom: ((Boolean) -> Unit)? = null,
   // `.scrollToEnd($jump)`: a request: written true, it goes to its end (animated, so it follows again), then false is written back.
   scrollToEnd: so.oxy.bloom.std.Binding<Boolean>? = null,
+  // `.onScrollOverflow { before, after in … }`: whether there is more to scroll before its start and after its end along its axis, told
+  // once it is laid out and each time either changes ([ScrollOverflow]).
+  onScrollOverflow: ((Boolean, Boolean) -> Unit)? = null,
+  // `.scrollPage($pages)`: a request: written a number of pages (1 on, -1 back), it scrolls that far, three quarters of its visible length a
+  // page, then 0 is written back ([ScrollOverflow]).
+  scrollPage: so.oxy.bloom.std.Binding<Long>? = null,
   content: @Composable () -> Unit,
 ) {
   val anchorsAtEnd = axis == Axis.vertical && defaultScrollAnchor == ScrollAnchor.bottom
@@ -491,6 +497,7 @@ fun ScrollArea(
   if (axis == Axis.vertical && (anchorsAtEnd || onAwayFromBottom != null || scrollToEnd != null)) {
     FollowEnd(state, anchorsAtEnd, onAwayFromBottom, scrollToEnd)
   }
+  if (onScrollOverflow != null || scrollPage != null) ScrollOverflow(state, onScrollOverflow, scrollPage)
   if (axis == Axis.horizontal) {
     // While keys drive the app, a row keeps the focused card where it is until it would leave the row, then shows it at the edge (a TV
     // app's row, [LocalRowBringIntoView]); its content reads the page's again. Back from a card past its first returns to the first
@@ -576,6 +583,47 @@ private fun FollowEnd(
     following.value = true
     state.animateScrollTo(state.maxValue)
     request?.set?.invoke(false)
+  }
+}
+
+/** How much of a scroll's visible length one page of `.scrollPage` moves: three quarters, so the page before stays in sight at its edge. */
+const val SCROLL_PAGE_SHARE = 0.75f
+
+/** Whether there is more to scroll before a scroll's start and after its end, from its offset and its greatest offset (1 px of slack). */
+fun scrollOverflowOf(value: Int, max: Int): Pair<Boolean, Boolean> = Pair(value > 1, value < max - 1)
+
+/** Where `pages` pages from `value` lands, within 0…`max`: each page [SCROLL_PAGE_SHARE] of `viewport`. */
+fun scrollPageTarget(value: Int, max: Int, viewport: Int, pages: Long): Int =
+  (value + (pages * viewport * SCROLL_PAGE_SHARE).toInt()).coerceIn(0, max.coerceAtLeast(0))
+
+/**
+ * A [ScrollArea]'s edges: [tell] (`.onScrollOverflow`) whether there is more to scroll before its start and after its end along its axis,
+ * once it is laid out and on each change; [request] (`.scrollPage`) a number of pages to scroll, animated, then 0 written back.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun ScrollOverflow(
+  state: ScrollState,
+  tell: ((Boolean, Boolean) -> Unit)?,
+  request: so.oxy.bloom.std.Binding<Long>?,
+) {
+  val told by androidx.compose.runtime.rememberUpdatedState(tell)
+  androidx.compose.runtime.LaunchedEffect(state) {
+    var last: Pair<Boolean, Boolean>? = null
+    androidx.compose.runtime.snapshotFlow { Triple(state.value, state.maxValue, state.viewportSize) }.collect { (value, max, viewport) ->
+      // Not laid out yet: nothing to tell.
+      if (viewport <= 0) return@collect
+      val now = scrollOverflowOf(value, max)
+      if (now != last) {
+        last = now
+        told?.invoke(now.first, now.second)
+      }
+    }
+  }
+  val pages = request?.get?.invoke() ?: 0L
+  androidx.compose.runtime.LaunchedEffect(pages) {
+    if (pages == 0L) return@LaunchedEffect
+    state.animateScrollTo(scrollPageTarget(state.value, state.maxValue, state.viewportSize, pages))
+    request?.set?.invoke(0L)
   }
 }
 

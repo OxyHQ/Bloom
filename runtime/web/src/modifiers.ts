@@ -2680,6 +2680,9 @@ export const m$onAwayFromBottom = /* @__PURE__ */ ownModifier('onAwayFromBottom'
 export const m$defaultScrollAnchor = /* @__PURE__ */ ownModifier('defaultScrollAnchor');
 // A ScrollArea's request to go to its end (`app-nodes.ts`).
 export const m$scrollToEnd = /* @__PURE__ */ ownModifier('scrollToEnd');
+// A ScrollArea's edges and its paging request (`app-nodes.ts`, `scroll-edges.ts`).
+export const m$onScrollOverflow = /* @__PURE__ */ ownModifier('onScrollOverflow');
+export const m$scrollPage = /* @__PURE__ */ ownModifier('scrollPage');
 export const m$scrollPosition = /* @__PURE__ */ ownModifier('scrollPosition');
 // The display and chat nodes' own (`display.ts`, `chat.ts`, `markdown.ts`).
 export const m$dot = /* @__PURE__ */ ownModifier('dot');

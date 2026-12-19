@@ -14,6 +14,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import so.oxy.bloom.glassmenu.render.GlassTokens
 import androidx.compose.ui.composed
 import androidx.compose.ui.platform.LocalDensity
@@ -757,6 +758,20 @@ fun Modifier.bloomOnLayout(handler: (LayoutChangeEvent) -> Unit): Modifier = com
       call(LayoutChangeEvent(LayoutNativeEvent(frame)))
     }
   }
+}
+
+/**
+ * `.scrollsIntoView(on)`: while [value] is true (as the view appears with it true, and each time it turns true), the scrolls around the view
+ * bring it into view, the least they must (a strip's chosen item, a list's current row): Compose's `bringIntoView`, which every scroll
+ * between the view and the window answers. Nothing moves while it stays true or is false.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.bloomScrollsIntoView(value: Boolean): Modifier = composed {
+  val requester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+  androidx.compose.runtime.LaunchedEffect(value) {
+    if (value) requester.bringIntoView()
+  }
+  this.bringIntoViewRequester(requester)
 }
 
 /**

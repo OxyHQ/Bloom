@@ -13,6 +13,7 @@ import type { Value } from './reactive';
 import { $v, callback, onCleanup } from './reactive';
 import { wakeOnInteraction } from './glass';
 import { space } from './modifiers';
+import { scrollPageRequest, watchScrollOverflow } from './scroll-edges';
 
 // ---- ScrollArea -----------------------------------------------------------------------------------
 
@@ -173,6 +174,18 @@ export function ScrollArea(...children: Child[]): BloomElement {
         void binding[1](false);
       });
     },
+    // `.onScrollOverflow { before, after in … }`: whether there is more to scroll before its start and after its end along its axis, told once
+    // it is laid out and on each change (`scroll-edges.ts`).
+    onScrollOverflow: (
+      action: ((before: boolean, after: boolean) => unknown) | null | undefined,
+    ) => {
+      const tell = callback(action);
+      if (tell) watchScrollOverflow(e, tell);
+    },
+    // `.scrollPage($pages)`: a request: written a number of pages (1 on, -1 back), it scrolls that far, three quarters of its visible length a
+    // page, then 0 is written back.
+    scrollPage: (binding: readonly [Value<number>, (pages: number) => unknown]) =>
+      scrollPageRequest(e, binding),
     axis: (v: Value<string>) =>
       bind(v, (axis) => {
         const horizontal = axis === 'horizontal';

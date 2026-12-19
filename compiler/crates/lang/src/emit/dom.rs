@@ -785,6 +785,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "defaultScrollAnchor",
     // A ScrollArea's request to go to its end (`app-nodes.ts`).
     "scrollToEnd",
+    // A ScrollArea's edges and its paging request (`app-nodes.ts`, `scroll-edges.ts`), and a view that brings itself into view.
+    "onScrollOverflow",
+    "scrollPage",
+    "scrollsIntoView",
     "contentMargins",
     "contentMaxWidth",
     "contentGrows",
@@ -3945,6 +3949,7 @@ mod tests {
             "bottom-toolbar-mode.ts",
             "list.ts",
             "toast.ts",
+            "scroll-edges.ts",
         ]
         .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {
