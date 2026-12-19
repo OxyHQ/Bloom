@@ -31,5 +31,8 @@ import Testing
       .days(119).endDate("2026-12-06").levels([2, 5]).emptyTint(.mutedFill).cellSize("11").spacing(3.0).weekStart(1)
       .labels(months: ["Ene"], weekdays: ["D"]).onPressDay { pressed.append($0) }
     #expect(pressed.isEmpty)
+    // A colour role value (a function's `ColorRole`) as the empty days' tint, as a token is.
+    let role: Tokens.ColorRole = .mutedFill
+    _ = ActivityHeatmap([]).emptyTint(role)
   }
 }

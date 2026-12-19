@@ -71,7 +71,7 @@ public struct ActivityHeatmap: View {
   public func levels(_ levels: [Double]) -> Self { var c = self; c.thresholds = levels; return c }
   public func levels(_ levels: [Int]) -> Self { self.levels(levels.map(Double.init)) }
   public func emptyTint(_ color: BloomColor) -> Self { var c = self; c.empty = color; return c }
-  @_disfavoredOverload public func emptyTint(_ role: Tokens.ColorRole) -> Self { emptyTint(BloomColor(role)) }
+  @_disfavoredOverload public func emptyTint(_ role: Tokens.ColorRole) -> Self { emptyTint(BloomColor(stringLiteral: role.rawValue)) }
   public func colorScale(_ colors: [BloomColor]) -> Self { var c = self; c.scale = colors.isEmpty ? nil : colors; return c }
   public func cellSize(_ points: Double) -> Self { var c = self; c.cell = points; return c }
   public func cellSize(_ space: Tokens.Space) -> Self { cellSize(space.value) }
