@@ -1,0 +1,139 @@
+// A list of a few choices, one of them chosen, whose choice decides what comes after it: the accounts of a sign-in window, the
+// profiles of a player, a colour among swatches. The caller draws each option (`content`); the list owns the keyboard and what a
+// screen reader hears.
+//
+//     ChoiceList(label: "Accounts", value: account, options: accounts.map { a in ChoiceListOption(value: a.id, label: a.name) },
+//                onValueChange: { id in account = id }) { option, chosen, disabled in AccountFace(id: option.value, chosen: chosen) }
+//
+//   list     the options in a row (`horizontal`, the default) or a column, `spacing` apart (16 by default), wrapping with `wraps`
+//   option   the caller's content, centred, one press; the chosen one is selected; a disabled one is at half opacity and answers
+//            nothing
+//   keys     the list is one stop, the chosen option: the arrows of its axis (and Home, End on the web) move the focus through the
+//            options without choosing, stopping at the ends and stepping over disabled ones, and Return or Space chooses the focused
+//            one, the chosen one too, as going on with it
+//   reader   a listbox named `label`, each option by its own label, the chosen one selected
+
+/// One choice of a `ChoiceList`: its value and its name; nothing of it is drawn but the list's `content`.
+public struct ChoiceListOption: Equatable {
+  public let value: String
+  public let label: String
+  public var disabled: Bool = false
+}
+
+/// The way a `ChoiceList`'s options run, and the arrows that move through them.
+public enum ChoiceListAxis: Equatable {
+  case horizontal
+  case vertical
+}
+
+/// The option the keys land on from `from` (a step of 1 or -1), held at the ends and stepping over disabled options; `from` itself
+/// when there is none to go to.
+public func choiceListStep(_ options: [ChoiceListOption], _ from: Int, _ step: Int) -> Int {
+  var index = from + step
+  while index >= 0 && index < options.count {
+    if !options[index].disabled { return index }
+    index = index + step
+  }
+  return from
+}
+
+/// The first (or, with `last`, the last) option that can be chosen; -1 when none can.
+public func choiceListEnd(_ options: [ChoiceListOption], last: Bool) -> Int {
+  if options.isEmpty { return -1 }
+  let start = last ? options.count - 1 : 0
+  let found = choiceListStep(options, last ? options.count : -1, last ? -1 : 1)
+  return found == (last ? options.count : -1) ? -1 : (found >= 0 ? found : start)
+}
+
+/// A few choices, one chosen.
+public struct ChoiceList: View {
+  /// The list's name ("Accounts").
+  public let label: String
+  /// The chosen option's value.
+  public let value: String
+  public let options: [ChoiceListOption]
+  /// A press of an option, or Return or Space on the focused one: called for the chosen option too.
+  public let onValueChange: (String) -> Void
+  public var axis: ChoiceListAxis = .horizontal
+  public var spacing: Space = .lg
+  /// The options wrap onto more rows (a row of swatches).
+  public var wraps: Bool = false
+  public var disabled: Bool = false
+  /// Each option's drawn content, decorative (the option is the control): the option, whether it is chosen and whether disabled.
+  public let content: (ChoiceListOption, Bool, Bool) -> View
+
+  /// The option the keyboard is on: focusing it focuses that option, and an option taking the focus says so.
+  @State private var focusedIndex: Int = -1
+
+  func start() -> Int {
+    let chosen = options.firstIndex(where: { o in o.value == value }) ?? -1
+    return chosen >= 0 ? chosen : choiceListEnd(options, last: false)
+  }
+
+  func current() -> Int {
+    focusedIndex >= 0 && focusedIndex < options.count ? focusedIndex : start()
+  }
+
+  func step(_ by: Int) {
+    if disabled { return }
+    focusedIndex = choiceListStep(options, current(), by)
+  }
+
+  func choose(_ index: Int) {
+    if disabled || index < 0 || index >= options.count || options[index].disabled { return }
+    focusedIndex = index
+    onValueChange(options[index].value)
+  }
+
+  func option(_ index: Int, _ item: ChoiceListOption) -> View {
+    let off = disabled || item.disabled
+    let chosen = item.value == value
+    // A plain card is the press, with Bloom's focus ring: its face is the caller's content. Only the option the keys are on is a
+    // stop (the chosen one until they move), so the list is one stop and the arrows move the focus itself.
+    return Card { VStack(alignment: .center, spacing: .none) { content(item, chosen, off) } }
+      .style(.plain)
+      .corner(.md)
+      .focusable(!off && index == current())
+      .focused(
+        Binding(
+          get: focusedIndex == index,
+          set: { on in
+            let was = focusedIndex
+            if on { focusedIndex = index } else if was == index { focusedIndex = -1 }
+          },
+        ),
+      )
+      .role(.option)
+      .label(item.label)
+      .accessibilityState(selected: chosen, disabled: off)
+      .opacity(off ? .half : .opaque)
+      .onPress { choose(index) }
+  }
+
+  public var body: some View {
+    ChoiceKeys(
+      onHome: { if !disabled { focusedIndex = choiceListEnd(options, last: false) } },
+      onEnd: { if !disabled { focusedIndex = choiceListEnd(options, last: true) } },
+    ) {
+      if axis == .horizontal {
+        HStack(alignment: .center, spacing: spacing) {
+          for (index, item) in options.enumerated() { option(index, item).id(item.value) }
+        }
+        .wrap(wraps)
+      } else {
+        VStack(alignment: .leading, spacing: spacing) {
+          for (index, item) in options.enumerated() { option(index, item).id(item.value) }
+        }
+      }
+    }
+    .role(.listbox)
+    .label(label)
+    .accessibilityState(disabled: disabled)
+    .onMoveCommand { direction in
+      if axis == .horizontal && direction == .right { step(1) }
+      if axis == .horizontal && direction == .left { step(-1) }
+      if axis == .vertical && direction == .down { step(1) }
+      if axis == .vertical && direction == .up { step(-1) }
+    }
+  }
+}

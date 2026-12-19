@@ -1,0 +1,49 @@
+import Bloom
+import ChoiceList
+import RangeSlider
+
+// The range slider's and the choice list's browser check (controls.mjs): a price range and a row of colours.
+struct App: View {
+  @State private var price = SliderRange(lower: 1000.0, upper: 3000.0)
+  @State private var color = "#3b82f6"
+  @State private var committed = ""
+
+  let colors = ["#ef4444", "#f59e0b", "#3b82f6", "#10b981"]
+  let names = ["Red", "Amber", "Blue", "Green"]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .xl) {
+      RangeSlider(
+        value: $price,
+        min: 0.0,
+        max: 4000.0,
+        step: 50.0,
+        title: "Price range",
+        onCommit: { r in committed = "\(Int(r.lower))-\(Int(r.upper))" },
+      )
+      Text("\(Int(price.lower))-\(Int(price.upper))").testID("price")
+      Text(committed).testID("committed")
+      ChoiceList(
+        label: "Colour",
+        value: color,
+        options: colors.enumerated().map { (i, c) in ChoiceListOption(value: c, label: names[i]) },
+        onValueChange: { c in color = c },
+      ) {
+        option, chosen, _ in
+        VStack(alignment: .center, spacing: .none) {
+          VStack(alignment: .center, spacing: .none) {}
+          .frame(width: "4xl", height: "4xl")
+          .background(Color(hex: option.value))
+          .border(.border, .thin)
+          .corner(.full)
+        }
+        .padding(.all, .xs)
+        .border(chosen ? .foreground : .transparent, .thick)
+        .corner(.full)
+      }
+      Text(color).testID("color")
+    }
+    .padding(.all, .xl)
+    .frame(width: .full)
+  }
+}

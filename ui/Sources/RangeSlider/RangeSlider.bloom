@@ -1,0 +1,254 @@
+// A range picked on one track: two thumbs, the lower and the upper value, that never pass each other, the track filled between them
+// (a price range, an area). Bloom's `Slider` is the one-thumb control; this is the range, in `.bloom` on Bloom's own paint.
+//
+//     @State private var price = SliderRange(lower: 800.0, upper: 1600.0)
+//     RangeSlider(value: $price, min: 0.0, max: 4000.0, step: 50.0, label: "Price range")
+//
+//   region   32 tall; the title (body, medium) 8 above it
+//   rail     a full pill as thick as the size (4 small, 6 medium, 8 large) on the surface fill, the tint between the thumbs
+//   thumbs   a disc as wide as the size (16 small, 20 medium, 24 large) on the card fill with a hairline and an 8 dot of the tint
+//            at its centre; each thumb's centre is its value's place on the track, so a thumb at either end stands half outside it
+//   drag     anywhere on the region: the thumb nearer where it started follows the pointer, held between the end and the other
+//            thumb, snapped to `step`; `onCommit` once it is let go
+//   keys     each thumb is a stop of its own: the arrows move it `keyboardStep` (the step by default); a screen reader steps it with
+//            its increase and decrease actions and reads its name and value ("Minimum, 800", or `formatValue`'s words)
+//   disabled half opacity, no drag nor keys
+//
+// The thumbs and the fill are placed by the track's own flow (each part as wide as its share of the span), so they are in place from
+// the first frame; the region's measured width only turns a drag's points into a value.
+
+/// The two values of a `RangeSlider`.
+public struct SliderRange: Equatable {
+  public let lower: Double
+  public let upper: Double
+}
+
+/// The track's and the thumbs' sizes.
+public enum RangeSliderSize: Equatable {
+  case small
+  case medium
+  case large
+}
+
+/// The region a range slider's track and thumbs stand in.
+public let RANGE_SLIDER_REGION: Double = 32.0
+
+/// `raw` snapped to the steps from `min` and held in `min`...`max`.
+public func sliderQuantize(_ raw: Double, min: Double, max: Double, step: Double) -> Double {
+  var next = raw
+  if step > 0.0 {
+    next = min + (((raw - min) / step).rounded()) * step
+    // A step with decimals reports clean decimals: 0.1 + 0.2 is 0.3.
+    let scale = 1000000.0
+    next = (next * scale).rounded() / scale
+  }
+  if next < min { return min }
+  if next > max { return max }
+  return next
+}
+
+/// Where `value` sits on the track, from 0 at `min` to 1 at `max`.
+public func sliderFraction(_ value: Double, min: Double, max: Double) -> Double {
+  if max <= min { return 0.0 }
+  let f = (value - min) / (max - min)
+  if f < 0.0 { return 0.0 }
+  if f > 1.0 { return 1.0 }
+  return f
+}
+
+/// The range with thumb `index` (0 the lower, 1 the upper) moved to `value`, snapped and held off the other thumb.
+public func sliderRangeMoving(
+  _ range: SliderRange,
+  _ index: Int,
+  to value: Double,
+  min: Double,
+  max: Double,
+  step: Double,
+) -> SliderRange {
+  let snapped = sliderQuantize(value, min: min, max: max, step: step)
+  if index == 0 {
+    return SliderRange(lower: snapped > range.upper ? range.upper : snapped, upper: range.upper)
+  }
+  return SliderRange(lower: range.lower, upper: snapped < range.lower ? range.lower : snapped)
+}
+
+/// Which thumb a drag that starts at `fraction` of the track takes: the nearer one, the upper when they meet and it starts past them.
+public func sliderNearestThumb(
+  _ range: SliderRange,
+  _ fraction: Double,
+  min: Double,
+  max: Double,
+) -> Int {
+  let lower = sliderFraction(range.lower, min: min, max: max)
+  let upper = sliderFraction(range.upper, min: min, max: max)
+  if lower == upper { return fraction > upper ? 1 : 0 }
+  return abs(fraction - lower) <= abs(fraction - upper) ? 0 : 1
+}
+
+/// A value as a screen reader reads it when the slider formats none: whole numbers without a decimal point.
+public func sliderNumber(_ value: Double) -> String {
+  if value == value.rounded() { return "\(Int(value))" }
+  return "\(value)"
+}
+
+/// Two values on one track.
+public struct RangeSlider: View {
+  @Binding public var value: SliderRange
+  public var min: Double = 0.0
+  public var max: Double = 100.0
+  public var step: Double = 1.0
+  /// How far an arrow key and a screen reader's step move a thumb; the step by default.
+  public var keyboardStep: Double? = none
+  public var size: RangeSliderSize = .medium
+  /// A visible title above the track; it names the slider too when `label` is none.
+  public var title: String? = none
+  /// The slider's name: what the range is of ("Price range").
+  public var label: String? = none
+  /// Each thumb's name: "Minimum" and "Maximum" by default.
+  public var lowerLabel: String? = none
+  public var upperLabel: String? = none
+  /// What a screen reader reads of a thumb's value (index 0 the lower, 1 the upper): the number by default.
+  public var formatValue: ((Double, Int) -> String)? = none
+  /// Once a drag lets go, or a key moved a thumb.
+  public var onCommit: ((SliderRange) -> Void)? = none
+  public var disabled: Bool = false
+
+  @State private var width: Double = 0.0
+  @State private var dragging: Int? = none
+
+  func thickness() -> Double { size == .small ? 4.0 : (size == .large ? 8.0 : 6.0) }
+  func thumbSide() -> Double { size == .small ? 16.0 : (size == .large ? 24.0 : 20.0) }
+
+  func move(_ index: Int, by delta: Double) {
+    if disabled { return }
+    let current = index == 0 ? value.lower : value.upper
+    let next = sliderRangeMoving(value, index, to: current + delta, min: min, max: max, step: step)
+    if next == value { return }
+    value = next
+    onCommit?.(next)
+  }
+
+  func dragTo(_ x: Double, startX: Double) {
+    if disabled || width <= 0.0 { return }
+    let index = dragging ?? sliderNearestThumb(value, startX / width, min: min, max: max)
+    if dragging == none { dragging = index }
+    value = sliderRangeMoving(
+      value,
+      index,
+      to: min + (x / width) * (max - min),
+      min: min,
+      max: max,
+      step: step,
+    )
+  }
+
+  /// A thumb's name: "Minimum" and "Maximum" by default.
+  func thumbName(_ index: Int) -> String {
+    if index == 0 {
+      return lowerLabel ?? String(localized: "rangeSlider.minimum", defaultValue: "Minimum")
+    }
+    return upperLabel ?? String(localized: "rangeSlider.maximum", defaultValue: "Maximum")
+  }
+
+  /// What a screen reader reads of a thumb's value.
+  func thumbValue(_ index: Int) -> String {
+    let current = index == 0 ? value.lower : value.upper
+    return formatValue?.(current, index) ?? sliderNumber(current)
+  }
+
+  // The thumb's inputs are read where it draws them (each a prop of its own), never here: a value that moves redraws the thumb in
+  // place, so the keyboard focus on it stays.
+  func thumb(_ index: Int) -> View {
+    RangeThumb(
+      index: index,
+      side: thumbSide(),
+      name: thumbName(index),
+      valueText: thumbValue(index),
+      active: dragging == index,
+      disabled: disabled,
+      onStep: { sign in move(index, by: Double(sign) * (keyboardStep ?? step)) },
+    )
+  }
+
+  public var body: some View {
+    let lower = sliderFraction(value.lower, min: min, max: max)
+    let upper = sliderFraction(value.upper, min: min, max: max)
+    let rail = thickness()
+    VStack(alignment: .leading, spacing: .sm) {
+      if let title { Text(title).font(.body).weight(.medium).foreground(.foreground) }
+      HStack(alignment: .center, spacing: .none) {
+        VStack(alignment: .leading, spacing: .none) {}
+        .frame(height: rail)
+        .background(.surface)
+        .corner(.full)
+        .flex(lower)
+        // The fill in the region's full height, so the thumbs it carries at its ends stand at the region's middle.
+        VStack(alignment: .leading, spacing: .none) {
+          VStack(alignment: .leading, spacing: .none) {}
+          .frame(width: .full, height: rail)
+          .background(.primary)
+          .corner(.full)
+        }
+        .justify(.center)
+        .frame(height: RANGE_SLIDER_REGION)
+        .overlay(thumb(0), .leading)
+        .overlay(thumb(1), .trailing)
+        .flex(upper - lower)
+        VStack(alignment: .leading, spacing: .none) {}
+        .frame(height: rail)
+        .background(.surface)
+        .corner(.full)
+        .flex(1.0 - upper)
+      }
+      .frame(width: .full, height: RANGE_SLIDER_REGION)
+      .onLayout { e in width = e.nativeEvent.layout.width }
+      .drag(.horizontal) { d in dragTo(d.startX + d.x, startX: d.startX) }
+      .onDragEnded { _ in
+        if dragging != none { onCommit?.(value) }
+        dragging = none
+      }
+      .label(label ?? title)
+    }
+    .frame(width: .full)
+    .opacity(disabled ? .half : .opaque)
+  }
+}
+
+/// One thumb: a disc on the card fill with a hairline and a dot of the tint, its centre on the end of the fill it stands on. A view
+/// of its own, so a value it moves redraws it in place and the keyboard focus stays on it.
+struct RangeThumb: View {
+  let index: Int
+  let side: Double
+  let name: String
+  let valueText: String
+  let active: Bool
+  let disabled: Bool
+  let onStep: (Int) -> Void
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .none) {
+      VStack(alignment: .center, spacing: .none) {}
+      .frame(width: .sm, height: .sm)
+      .background(.primary)
+      .corner(.full)
+    }
+    .justify(.center)
+    .frame(width: side, height: side)
+    .background(.card)
+    .border(active ? .primary : .input, .thin)
+    .corner(.full)
+    .offset(x: index == 0 ? 0.0 - side / 2.0 : side / 2.0)
+    .focusable(!disabled)
+    .label("\(name), \(valueText)")
+    .accessibilityAction(String(localized: "rangeSlider.increase", defaultValue: "Increase")) {
+      onStep(1)
+    }
+    .accessibilityAction(String(localized: "rangeSlider.decrease", defaultValue: "Decrease")) {
+      onStep(-1)
+    }
+    .onMoveCommand { direction in
+      if direction == .right || direction == .up { onStep(1) }
+      if direction == .left || direction == .down { onStep(-1) }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+// A choice list's keys on the web: while the focus is in the list, Home and End move the focus to the first and the last option (Return
+// and Space are each option's own press).
+
+/// The list's choosing keys round its options.
+struct ChoiceKeys: View {
+  let onHome: () -> Void
+  let onEnd: () -> Void
+  let content: () -> View
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) { content() }
+    .keyboardShortcut("Home", "scoped") { onHome() }
+    .keyboardShortcut("End", "scoped") { onEnd() }
+  }
+}

@@ -1,0 +1,40 @@
+---
+title: ChoiceList
+description: BloomUI's ChoiceList — a few choices drawn by the app, one chosen, the list owning the keyboard and what a screen reader hears — on the web, Android and iOS from one source.
+order: 108
+---
+
+# ChoiceList
+
+`ChoiceList` (`ui/Sources/ChoiceList`, `import ChoiceList`) is a list of a few choices, one of them chosen, whose choice decides what
+comes after it: the accounts of a sign-in window, the profiles of a player, a colour among swatches. The app draws each option
+(`content`, decorative: the option itself is the control, named by its label); the list owns the keyboard and what a screen reader
+hears. It is ordinary Bloom, so the DOM, Compose and SwiftUI draw the same source.
+
+```swift
+import ChoiceList
+
+ChoiceList(
+  label: "Colour",
+  value: color,
+  options: swatches.map { s in ChoiceListOption(value: s.hex, label: s.name) },
+  onValueChange: { hex in color = hex },
+  wraps: true,
+) { option, chosen, disabled in Swatch(hex: option.value, chosen: chosen) }
+```
+
+- **The options** run in a row (`axis: .horizontal`, the default) or a column, `spacing` apart (16 by default), wrapping with `wraps`;
+  each is one press on Bloom's plain card (its hover, press and focus ring), the caller's content centred in it.
+- **A press** of an option, or Return or Space on the focused one, calls `onValueChange` with its value, the chosen one's too, as going
+  on with it (a sign-in window's Return on the chosen account goes to its password).
+- **The keys**: the list is one stop, the chosen option; the arrows of its axis move the focus through the options without choosing,
+  stopping at the ends and stepping over disabled ones (`choiceListStep`), and on the web Home and End go to the first and the last
+  (`choiceListEnd`).
+- **A screen reader** hears a listbox named `label`, each option by its own label, the chosen one selected. A disabled option (or the
+  whole list, `disabled`) is drawn at half opacity and answers nothing.
+
+| Name | What it is |
+| --- | --- |
+| `ChoiceList(label:value:options:onValueChange:axis:spacing:wraps:disabled:content:)` | The list. |
+| `ChoiceListOption(value:label:disabled:)`, `ChoiceListAxis` | An option; `horizontal` or `vertical`. |
+| `choiceListStep`, `choiceListEnd` | Where the keys go. |

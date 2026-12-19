@@ -1,0 +1,53 @@
+---
+title: RangeSlider
+description: BloomUI's RangeSlider — two values on one track, a lower and an upper thumb that never pass each other (a price range, an area) — on the web, Android and iOS from one source.
+order: 107
+---
+
+# RangeSlider
+
+`RangeSlider` (`ui/Sources/RangeSlider`, `import RangeSlider`) picks a range on one track: a lower and an upper value whose thumbs never
+pass each other, the track filled between them. Bloom's `Slider` is the one-thumb control; this is the range, ordinary Bloom on Bloom's
+own paint, so the DOM, Compose and SwiftUI draw the same source. The app owns the value (a binding).
+
+```swift
+import RangeSlider
+
+@State private var price = SliderRange(lower: 800.0, upper: 1600.0)
+
+RangeSlider(value: $price, min: 0.0, max: 4000.0, step: 50.0, label: "Price range", onCommit: { r in search(r) })
+```
+
+## What it draws
+
+- **The region** is 32 tall (`RANGE_SLIDER_REGION`), the optional `title` (body, medium) 8 above it.
+- **The rail** is a full pill as thick as the size (4 `small`, 6 `medium`, 8 `large`) on the surface fill, the tint between the thumbs.
+- **The thumbs** are discs as wide as the size (16, 20, 24) on the card fill with a hairline (the tint while dragged) and an 8 dot of
+  the tint. Each thumb's centre is its value's place on the track, so a thumb at either end stands half outside it.
+- The thumbs and the fill are placed by the track's own flow (each part as wide as its share of the span), so they are in place from the
+  first frame; the region's measured width only turns a drag's points into a value.
+
+## How it moves
+
+- **A drag** anywhere on the region takes the thumb nearer where it started (`sliderNearestThumb`; past two thumbs that meet, the upper
+  one) and follows the pointer, snapped to `step` (`sliderQuantize`) and held between its end and the other thumb (`sliderRangeMoving`).
+  `onCommit` is called once it lets go.
+- **The keys**: each thumb is a stop of its own; the arrows move it `keyboardStep` (the step by default), and `onCommit` follows each
+  step. A screen reader steps it with its increase and decrease actions and reads its name and value ("Minimum, 800"; `lowerLabel`,
+  `upperLabel` and `formatValue` give an app's own words).
+- `disabled` draws it at half opacity and takes no drag nor keys.
+
+| Name | What it is |
+| --- | --- |
+| `RangeSlider(value:min:max:step:keyboardStep:size:title:label:lowerLabel:upperLabel:formatValue:onCommit:disabled:)` | The slider. |
+| `SliderRange(lower:upper:)` | Its value. |
+| `RangeSliderSize` | `small`, `medium` (the default), `large`. |
+| `sliderQuantize`, `sliderFraction`, `sliderRangeMoving`, `sliderNearestThumb`, `sliderNumber` | Its rules. |
+
+The words are `rangeSlider.*` keys with English defaults.
+
+## Not drawn yet
+
+- The value bubbles over the thumbs and a press on the bare track that moves the nearer thumb there without a drag.
+- A screen reader reads each thumb's value in its name, not as a slider's value (`.accessibilityValue` is not drawn on the web nor on
+  Android yet).

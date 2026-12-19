@@ -677,7 +677,6 @@
   "opaque": ["value: Bool"],
   "mediaCorner": ["value"],
   "minItemWidth": ["value"],
-  "optionBox": ["value: ChoiceOptionBox"],
   "autoplay": ["value: Bool"],
   "closeDelay": ["value"],
   "padded": ["value: Bool"],
