@@ -417,6 +417,8 @@ fn a_session_store_and_the_browser_s_same_tab_compile_on_android() {
     let p = project("session", SESSION, &["Storage", "Browser"]);
     assert!(p.files.iter().any(|f| f.ends_with("std/StorageExterns.kt")), "{:?}", p.files);
     assert!(p.files.iter().any(|f| f.ends_with("std/BrowserExterns.kt")), "{:?}", p.files);
+    // Where a URL opens (`tel:` the dialer, `sms:` a SENDTO, a page the Custom Tab), linked with the externs that call it.
+    assert!(p.files.iter().any(|f| f.ends_with("std/UrlOpener.kt")), "{:?}", p.files);
     assert!(p.std.contains("\"session\""), "{}", p.std);
     assert!(p.std.contains("browserNavigate("), "{}", p.std);
     assert!(p.std.contains("openerAnswer(") && p.std.contains("pageCloseWindow("), "{}", p.std);

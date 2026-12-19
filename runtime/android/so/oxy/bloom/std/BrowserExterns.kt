@@ -1,5 +1,5 @@
-// `stdlib/Bloom/Browser.bloom`'s externs for the kotlin-compose backend: a URL opens in a Custom Tab
-// (the `ACTION_VIEW` intent with the Custom Tabs session extra, which a browser that has them honours
+// `stdlib/Bloom/Browser.bloom`'s externs for the kotlin-compose backend: a web page opens in a Custom Tab
+// (any other URL in the system app that takes it, `UrlOpener.kt`) (the `ACTION_VIEW` intent with the Custom Tabs session extra, which a browser that has them honours
 // and any other treats as a plain view, with no androidx.browser dependency); there is no page, so
 // `Browser.origin` is `none`; a sign-in (`Browser.openAuthSession`) is a Custom Tab whose return the
 // app answers (`BloomAuthSession`); and there are no popups: `PopupWindow.open` is `none`, so the popup
@@ -21,10 +21,10 @@ import android.os.Bundle
 internal fun browserCanOpen(url: String): Boolean {
   val uri = Uri.parse(url)
   val scheme = uri.scheme?.lowercase() ?: return false
+  val target = urlOpener(scheme) ?: return false
   val asks = buildList {
-    add(Intent(Intent.ACTION_VIEW, uri).apply { if (scheme == "http" || scheme == "https") addCategory(Intent.CATEGORY_BROWSABLE) })
-    if (scheme == "tel") add(Intent(Intent.ACTION_DIAL, uri))
-    if (scheme in setOf("sms", "smsto", "mms", "mmsto", "mailto")) add(Intent(Intent.ACTION_SENDTO, uri))
+    add(Intent(Intent.ACTION_VIEW, uri).apply { if (target == UrlOpener.browser) addCategory(Intent.CATEGORY_BROWSABLE) })
+    systemIntent(target, uri)?.takeIf { it.action != Intent.ACTION_VIEW }?.let(::add)
   }
   val manager = BloomPlatform.context.packageManager
   return asks.any { ask ->
@@ -39,11 +39,33 @@ internal fun browserCanOpen(url: String): Boolean {
   }
 }
 
+/** The system app's intent for a URL that is no web page (`UrlOpener.kt`): the dialer, a `SENDTO`, or a view; none for a page. */
+private fun systemIntent(target: UrlOpener, uri: Uri): Intent? = when (target) {
+  UrlOpener.browser -> null
+  UrlOpener.dial -> Intent(Intent.ACTION_DIAL, uri)
+  UrlOpener.sendTo -> Intent(Intent.ACTION_SENDTO, uri)
+  UrlOpener.view -> Intent(Intent.ACTION_VIEW, uri)
+}
+
+/**
+ * `Browser.open(url)`: a web page in the in-app browser (`Links.kt`'s Custom Tab, warmed up as the app starts, else the default
+ * browser); any other URL to the system app that takes it, as React Native's `Linking.openURL` (`tel:` the dialer, `sms:` and
+ * `mailto:` the app that writes it, any other scheme the app that views it). False when there is no scheme or no app takes it.
+ */
 internal fun browserOpen(url: String): Boolean {
   val uri = Uri.parse(url)
-  if (uri.scheme == null) return false
-  // The in-app browser (`Links.kt`'s Custom Tab, warmed up as the app starts), else the default browser.
-  return so.oxy.bloom.ui.BloomLinks.openInBrowser(BloomPlatform.context, uri)
+  val target = urlOpener(uri.scheme) ?: return false
+  val intent = systemIntent(target, uri) ?: return so.oxy.bloom.ui.BloomLinks.openInBrowser(BloomPlatform.context, uri)
+  val context = BloomPlatform.context
+  if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  return try {
+    context.startActivity(intent)
+    true
+  } catch (_: ActivityNotFoundException) {
+    false
+  } catch (_: RuntimeException) {
+    false
+  }
 }
 
 /** `Browser.openAuthSession(_:returningTo:)`: the provider in a Custom Tab, its return answered here (`BloomAuthSession`), never routed. */

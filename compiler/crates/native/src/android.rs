@@ -1067,6 +1067,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/BrowserExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/BrowserExterns.kt"),
     ),
+    // Browser.bloom's: where a URL opens (the in-app browser, the dialer, a SENDTO, a view), with no Android types.
+    (
+        "Browser",
+        "so/oxy/bloom/std/UrlOpener.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/UrlOpener.kt"),
+    ),
     // WebContent.bloom's: a third party's page in a platform `WebView` and the platform's web message channel.
     (
         "WebContent",

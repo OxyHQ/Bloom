@@ -29,7 +29,8 @@
 // Only messages the popup itself posts reach `next` (another window's never do); their `origin` is
 // the page's that posted them, to check against the one expected. A popup that closes is `.closed`
 // once the messages it posted before closing were read (a page posts and then closes). Android opens
-// a URL in a Custom Tab (the browser, where there is none) and has no popups: `PopupWindow.open` is
+// a web page in a Custom Tab (the browser, where there is none), any other URL in the system app that
+// takes it (`tel:` the dialer, `sms:` and `mailto:` the app that writes it), and has no popups: `PopupWindow.open` is
 // `none` there, as it is wherever a browser blocks it, so the caller takes another way. iOS is not
 // written yet.
 //
@@ -130,7 +131,9 @@ public enum BrowserTarget {
 /// The system's browser.
 public struct Browser {
   /// Shows `url` outside the app: a new tab on the web (`.sameTab`: this one, leaving the app), a Custom Tab (or the
-  /// browser) on Android. False when there is nothing to show it in.
+  /// browser) on Android. On Android a URL that is no web page goes to the system app that takes it, as React Native's
+  /// `Linking.openURL`: `tel:` the dialer (never a call), `sms:`, `mms:` and `mailto:` the app that writes it, any other scheme
+  /// the app that views it. False when there is nothing to show it in.
   ///
   ///     if let next = session.successURL { _ = Browser.open(next, target: .sameTab) }
   /// The page back to its top, smoothly, when the window is scrolled down (a screen's reselect: `Tab.onReselect`, a destination pressed again):
