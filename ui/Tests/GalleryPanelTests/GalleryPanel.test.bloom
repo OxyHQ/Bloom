@@ -1,0 +1,33 @@
+import GalleryPanel
+
+func g(_ id: String, _ ratio: Double) -> GalleryGeneration {
+  GalleryGeneration(id: id, prompt: id, aspectRatio: ratio)
+}
+
+func ids(_ wall: [[GalleryGeneration]]) -> [[String]] {
+  wall.map { column in column.map { $0.id } }
+}
+
+// The kit's `distributeGenerations`: each picture goes to the column that is shortest when it comes, the leftmost on a tie.
+test("each picture goes to the shortest column") {
+  // a is 1 high, b 2 and c a half: d goes under c, the shortest.
+  let wall = distributeGenerations([g("a", 1.0), g("b", 0.5), g("c", 2.0), g("d", 1.0)], columns: 3)
+  #expect(ids(wall) == [["a"], ["b"], ["c", "d"]])
+}
+
+test("a tall picture keeps its column busy") {
+  // a is 2 high, b and c 1 each: c goes under b, not under a.
+  let wall = distributeGenerations([g("a", 0.5), g("b", 1.0), g("c", 1.0)], columns: 2)
+  #expect(ids(wall) == [["a"], ["b", "c"]])
+}
+
+test("no columns is one column") {
+  #expect(ids(distributeGenerations([g("a", 1.0)], columns: 0)) == [["a"]])
+}
+
+test("the fresh pictures head the first column and the lifted one leaves the wall") {
+  let wall = galleryColumns([g("a", 1.0), g("b", 1.0)], generated: [g("new", 1.0)], columns: 2, lifted: "b")
+  #expect(ids(wall) == [["new", "a"], []])
+  #expect(galleryGeneration("new", in: [g("a", 1.0)], generated: [g("new", 1.0)])?.id == "new")
+  #expect(galleryGeneration(none, in: [g("a", 1.0)], generated: []) == none)
+}

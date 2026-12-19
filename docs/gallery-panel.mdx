@@ -1,0 +1,47 @@
+---
+title: GalleryPanel
+description: BloomUI's gallery panel in Bloom's language — a chat workspace's wall of generated pictures in balanced columns, a press lifting one into a full-width row, on the web, Android and iOS from one source.
+order: 99
+---
+
+# GalleryPanel
+
+`GalleryPanel` is the kit's `AiChatGalleryPanel` (the image-generation counterpart of a chat's code panel) as a BloomUI module
+(`ui/Sources/GalleryPanel`, `import GalleryPanel`), ported from its code (`AiChatGalleryPanelBase.tsx`). It is ordinary Bloom over the
+language's own nodes (`Image`, `LinearGradient`, `Segmented`, glass `Button`s), so the DOM, Compose and SwiftUI draw it from one source.
+The app owns the pictures and what their actions do; Gemies' workspace panel is its consumer.
+
+```swift
+import GalleryPanel
+
+GalleryPanel(
+  generations: library.map { GalleryGeneration(id: $0.id, prompt: $0.prompt, aspectRatio: $0.ratio, source: $0.url) },
+  generated: fresh,
+  onDownload: canSave ? { g in save(g) } : none,
+  onMore: { g in showMenu(g) },
+  enlargeLabel: { name in t("panel.enlarge", name) },
+) {
+  Button(Icon(.sideBar)).iconOnly().label(hidePanel).onPress { panel = none }
+}
+```
+
+The host sizes it (Gemies' workspace panel gives it its column).
+
+## What it draws
+
+- **The toolbar**: its `title` ("Gallery"), or a Gallery / Styles switch when the host gives `styles` (that tab's content), and the
+  host's `actions` at its end.
+- **The wall** fills the rest and scrolls. Its `columns` (3) are balanced: each picture goes to the column that is shortest when it
+  comes (`distributeGenerations`, its height its width over its `aspectRatio`), so adding one moves only the column it lands in. The
+  pictures made in this session (`generated`) head the first column. A picture is drawn at its own aspect ratio in the radius scale's
+  `sm` corner on the muted fill, covering it; one still being made (no `source`) shows the add-image glyph.
+- **A press lifts a picture** into a full-width row above the wall, its prompt in full; a second press, or its minimize action, puts it
+  back. The tile moves between the two places on the kit's quint curve over 550 ms (`matchedGeometry`: the web and iOS; Android puts it
+  there at once).
+- **Over each picture**, on the media scrim's wash: its download and more actions (each only with its handler) and its prompt, two lines
+  (all of it once lifted). With a pointer the wash shows while the pointer is over the tile; it always shows on the lifted one.
+- **Words**: `enlargeLabel`, `minimizeLabel`, `downloadLabel` and `moreLabel` make each action's name from the picture's prompt (the
+  host's catalog); without them BloomUI's `galleryPanel.*` catalog names them.
+
+Not ported: the tiles' entrance cascade (a fade, un-blur and scale from 95 %, 130 ms apart), and the kit's own placeholder for the
+Styles tab (the host gives that tab's content).

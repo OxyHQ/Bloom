@@ -1,0 +1,247 @@
+// The gallery panel, ported from the kit's `AiChatGalleryPanelBase.tsx`: the image-generation counterpart of a chat's code panel.
+//
+//     GalleryPanel(generations: library, generated: fresh, onDownload: { g in save(g) }, onMore: { g in menu(g) }) {
+//       Button(icon: .sideBar, label: hidePanel) { panel = none }
+//     }
+//
+// - **The toolbar.** Its title (`gallery`), or a Gallery / Styles switch when the host gives `styles` (the Styles tab's content; none,
+//   as Gemies, gives no tab), and the host's `actions` at its end.
+// - **The wall.** It fills the rest and scrolls: balanced columns (`distributeGenerations`), so an insertion only moves the column it
+//   lands in, with the freshly made pictures (`generated`) at the head of the first. A picture is drawn at its own aspect ratio, clipped
+//   to the radius scale's `sm` corner on the secondary fill, the picture covering it.
+// - **A press lifts a picture** out of its column into a full-width row above the wall, its prompt in full; a second press (or its
+//   minimize action) puts it back. The tile moves between the two places, and its neighbours glide, on the kit's quint curve over
+//   550 ms (`matchedGeometry`, drawn by the web and iOS; Android puts it there at once).
+// - **Over the picture**, on the media scrim's wash (dark at the top and bottom, clear in the middle): its download and more actions at
+//   the top end, each only with its handler, and its prompt along the bottom, two lines (all of it once lifted). With a pointer it shows
+//   while the pointer is over the tile, and always on the lifted one; a touch screen shows it on the lifted one.
+//
+// What the kit drew that is not here: the tiles' entrance cascade (a fade, un-blur and scale from 95 %, 130 ms apart), and the Styles
+// tab's own placeholder (the host gives that tab's content).
+
+/// The kit's curve and length for a tile moving between its column and the lifted row.
+let GALLERY_FLIGHT = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 550)
+
+/// The gallery panel's words, in BloomUI's catalog (`galleryPanel.*`).
+public enum GalleryPanelText {
+  public static func gallery() -> String { String(localized: "galleryPanel.gallery", defaultValue: "Gallery") }
+  public static func styles() -> String { String(localized: "galleryPanel.styles", defaultValue: "Styles") }
+  public static func views() -> String { String(localized: "galleryPanel.views", defaultValue: "Panel view") }
+  public static func enlarge(_ prompt: String) -> String {
+    String(localized: "galleryPanel.enlarge", args: ["name": prompt], defaultValue: "Enlarge {name}")
+  }
+  public static func minimize(_ prompt: String) -> String {
+    String(localized: "galleryPanel.minimize", args: ["name": prompt], defaultValue: "Minimize {name}")
+  }
+  public static func download(_ prompt: String) -> String {
+    String(localized: "galleryPanel.download", args: ["name": prompt], defaultValue: "Download {name}")
+  }
+  public static func more(_ prompt: String) -> String {
+    String(localized: "galleryPanel.more", args: ["name": prompt], defaultValue: "More actions for {name}")
+  }
+}
+
+/// A chat workspace's gallery of generated pictures.
+public struct GalleryPanel: View {
+  /// The pictures of the library, in order.
+  public let generations: [GalleryGeneration]
+  /// The pictures made in this session, pinned at the head of the first column.
+  public var generated: [GalleryGeneration] = []
+  /// How many columns the wall has (the kit's 3).
+  public var columns: Int = 3
+  /// The toolbar's title; none: "Gallery".
+  public var title: String? = none
+  /// The Styles tab's content; none: there is no tab.
+  public var styles: View? = none
+  /// What a picture's download action does; none: it has none.
+  public var onDownload: ((GalleryGeneration) -> Void)? = none
+  /// What a picture's more action does (a menu of the host's); none: it has none.
+  public var onMore: ((GalleryGeneration) -> Void)? = none
+  /// The words of a tile's actions, from its prompt (the host's catalog); none: BloomUI's.
+  public var enlargeLabel: ((String) -> String)? = none
+  public var minimizeLabel: ((String) -> String)? = none
+  public var downloadLabel: ((String) -> String)? = none
+  public var moreLabel: ((String) -> String)? = none
+  /// The host's actions at the toolbar's end (a new picture, expand, hide the panel).
+  public var actions: View? = none
+
+  @State private var lifted: String? = none
+  @State private var tab = "gallery"
+  @Namespace var wall
+
+  func words(_ prompt: String, _ own: ((String) -> String)?, _ fallback: (String) -> String) -> String {
+    if let f = own { return f(prompt) }
+    return fallback(prompt)
+  }
+
+  func lift(_ id: String) {
+    lifted = lifted == id ? none : id
+  }
+
+  func tile(_ generation: GalleryGeneration, _ expanded: Bool) -> View {
+    GalleryTile(
+      generation: generation,
+      expanded: expanded,
+      toggleLabel: expanded
+        ? words(generation.prompt, minimizeLabel, GalleryPanelText.minimize)
+        : words(generation.prompt, enlargeLabel, GalleryPanelText.enlarge),
+      downloadLabel: words(generation.prompt, downloadLabel, GalleryPanelText.download),
+      moreLabel: words(generation.prompt, moreLabel, GalleryPanelText.more),
+      onToggle: { lift(generation.id) },
+      onDownload: onDownload,
+      onMore: onMore,
+    )
+    .matchedGeometry(generation.id, wall)
+    .id(generation.id)
+  }
+
+  func toolbar() -> View {
+    HStack(spacing: .sm) {
+      if styles != none {
+        Segmented($tab) {
+          Option("gallery", title ?? GalleryPanelText.gallery())
+          Option("styles", GalleryPanelText.styles())
+        }
+        .label(GalleryPanelText.views())
+        .shrink(.never)
+      } else {
+        Text(title ?? GalleryPanelText.gallery()).font(.body).weight(.medium).lines(1)
+      }
+      if let more = actions {
+        HStack(spacing: .xxs) { more }
+      }
+    }
+    .justify(.between)
+    .padding(.horizontal, .md)
+    .padding(.top, .sm)
+  }
+
+  func wallView() -> View {
+    VStack(alignment: .leading, spacing: .sm) {
+      if let picture = galleryGeneration(lifted, in: generations, generated: generated) {
+        tile(picture, true)
+      }
+      HStack(alignment: .top, spacing: .sm) {
+        for column in galleryColumns(generations, generated: generated, columns: columns, lifted: lifted) {
+          VStack(alignment: .leading, spacing: .sm) {
+            for generation in column {
+              tile(generation, false)
+            }
+          }
+          .grow()
+        }
+      }
+    }
+    .animation(GALLERY_FLIGHT, lifted)
+    .padding(.horizontal, .md)
+    .padding(.top, .sm)
+    .padding(.bottom, .md)
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      toolbar()
+      ScrollView {
+        if tab == "styles", let content = styles {
+          content
+        } else {
+          wallView()
+        }
+      }
+      .grow()
+    }
+  }
+}
+
+/// One picture of the wall (the kit's `GenerationTile`).
+struct GalleryTile: View {
+  let generation: GalleryGeneration
+  let expanded: Bool
+  let toggleLabel: String
+  let downloadLabel: String
+  let moreLabel: String
+  let onToggle: () -> Void
+  var onDownload: ((GalleryGeneration) -> Void)? = none
+  var onMore: ((GalleryGeneration) -> Void)? = none
+
+  @State private var hovered = false
+
+  func picture() -> View {
+    ZStack {
+      if let url = generation.source {
+        Image(url).contentFit(.cover).frame(width: .full, height: .full).label(generation.prompt)
+      } else {
+        Icon(.imageAdd).size(.md).foreground(.textTertiary)
+      }
+    }
+    .frame(width: .full)
+    .aspectRatio(generation.aspectRatio)
+    .background(.mutedFill)
+  }
+
+  /// What sits on the wash: the actions at the top end, the prompt along the bottom.
+  func scrimLayer() -> View {
+    VStack(alignment: .leading, spacing: .xs) {
+      HStack(spacing: .xxs) {
+        if expanded {
+          GalleryTileAction(glyph: .collapseDiagonal, label: toggleLabel, action: onToggle)
+        }
+        if let download = onDownload {
+          GalleryTileAction(glyph: .download, label: downloadLabel, action: { download(generation) })
+        }
+        if let more = onMore {
+          GalleryTileAction(glyph: .more2, label: moreLabel, action: { more(generation) })
+        }
+      }
+      .justify(.end)
+      .frame(width: .full)
+      Text(generation.prompt)
+        .font(expanded ? .body : .body2)
+        .lines(expanded ? 0 : 2)
+        .foreground(.white)
+        .padding(.horizontal, .xxs)
+        .accessibilityHidden(true)
+    }
+    .justify(.between)
+    .frame(width: .full, height: .full)
+    .padding(expanded ? .sm : .xs)
+  }
+
+  /// The wash and what sits on it: shown while a pointer is over the tile, and on the lifted one.
+  func scrim() -> View {
+    ZStack {
+      LinearGradient(colors: [.mediaScrim, .clear, .mediaScrim], startPoint: .top, endPoint: .bottom)
+        .frame(width: .full, height: .full)
+      scrimLayer()
+    }
+    .frame(width: .full, height: .full)
+    .opacity(expanded || hovered ? .opaque : .transparent)
+    .animation(.fade, hovered)
+  }
+
+  var body: some View {
+    picture()
+      .overlay(scrim())
+      .corner(.sm)
+      .clipped()
+      .label(toggleLabel)
+      .onPress { onToggle() }
+      .onHover({ hovered = true }, { hovered = false })
+  }
+}
+
+/// A small action on the scrim: Bloom's glass button, icon only and compact (the kit's frosted chip on the picture).
+struct GalleryTileAction: View {
+  let glyph: Glyph
+  let label: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(Icon(glyph))
+      .iconOnly()
+      .style(.glass)
+      .size(.compact)
+      .label(label)
+      .onPress { action() }
+  }
+}
