@@ -2104,7 +2104,8 @@ exactly the origin it trusts, and closes itself.
 Only messages the popup itself posts reach `next` (another window's never do); their `origin` is
 the page's that posted them, to check against the one expected. A popup that closes is `.closed`
 once the messages it posted before closing were read (a page posts and then closes). Android opens
-a URL in a Custom Tab (the browser, where there is none) and has no popups: `PopupWindow.open` is
+a web page in a Custom Tab (the browser, where there is none), any other URL in the system app that
+takes it (`tel:` the dialer, `sms:` and `mailto:` the app that writes it), and has no popups: `PopupWindow.open` is
 `none` there, as it is wherever a browser blocks it, so the caller takes another way. iOS is not
 written yet.
 
@@ -2146,7 +2147,7 @@ Where `Browser.open` shows an address.
 
 The system's browser.
 
-- `static func scrollPageToTop() -> Bool`: Shows `url` outside the app: a new tab on the web (`.sameTab`: this one, leaving the app), a Custom Tab (or the browser) on Android. False when there is nothing to show it in.  if let next = session.successURL { _ = Browser.open(next, target: .sameTab) } The page back to its top, smoothly, when the window is scrolled down (a screen's reselect: `Tab.onReselect`, a destination pressed again): true when it moved, false at the top already or off the web, where a list goes back itself.  if !Browser.scrollPageToTop() { reload() }
+- `static func scrollPageToTop() -> Bool`: Shows `url` outside the app: a new tab on the web (`.sameTab`: this one, leaving the app), a Custom Tab (or the browser) on Android. On Android a URL that is no web page goes to the system app that takes it, as React Native's `Linking.openURL`: `tel:` the dialer (never a call), `sms:`, `mms:` and `mailto:` the app that writes it, any other scheme the app that views it. False when there is nothing to show it in.  if let next = session.successURL { _ = Browser.open(next, target: .sameTab) } The page back to its top, smoothly, when the window is scrolled down (a screen's reselect: `Tab.onReselect`, a destination pressed again): true when it moved, false at the top already or off the web, where a list goes back itself.  if !Browser.scrollPageToTop() { reload() }
 - `static func rememberSignedIn(_ signedIn: Bool)`: Whether the reader is signed in, kept for the page's next first paint: a server's first frame for signed-out readers (a landing page where a signed-in reader's timeline goes) is never shown to a reader the app last said is signed in. No cookie: the server never sees it. Nothing off the web.  Browser.rememberSignedIn(session.user != none)
 - `static var remembersSignedIn: Bool`: What `rememberSignedIn` last kept on this device: whether to hold back what only a signed-out reader is shown while the session is still being read, so a returning reader never sees it go by and a new one never sees it arrive late. False off the web.  if !session.signedIn && !(session.resolving && Browser.remembersSignedIn) { Landing() }
 - `static var servedLanguage: String?`: The language the server said this page's content is in (the document origin's `lang`, ADR 0013), while the page is still at the address it was served for: `es` for a page served as `/?hl=es`, whose query the app's routes do not read. `none` once the page is at another address, for a page whose server named none (the app's own language is its `lang` then) and off the web.  let language = Browser.servedLanguage ?? "en"
