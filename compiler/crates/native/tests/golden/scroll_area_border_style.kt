@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 @Composable @androidx.compose.ui.UiComposable
 inline fun Chips(terms: List<String>, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
-    ScrollArea(axis = Axis.horizontal, spacing = Space.sm, contentModifier = Modifier.bloomPadding(Edge.horizontal, Space.lg)) {
+    ScrollArea(axis = Axis.horizontal, scrollbar = ScrollbarVisibility.never, spacing = Space.sm, contentModifier = Modifier.bloomPadding(Edge.horizontal, Space.lg)) {
       for (term in terms) {
         Text(term, modifier = Modifier.bloomCorner(Corner.lg).bloomBorder(Colors.border, style = BorderStyle.dashed, corner = Corner.lg).bloomPadding(Edge.all, Space.sm))
       }

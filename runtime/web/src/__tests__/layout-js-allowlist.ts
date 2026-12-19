@@ -129,7 +129,7 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
   'list.ts': {
     scroll: 5,
     resize: 1,
-    read: 8,
+    read: 7,
     why: "a real virtual window: rows drawn as they come into sight, held at their measured height, the end reached for the next page, a row kept in place as rows above it load; a row the app asks for (`\\.scrollTo`) is checked where the smooth scroll's end left it (`scrollend`: the rows on the way were only estimated, which no CSS can know)",
   },
   'menu.ts': {
@@ -164,7 +164,11 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     resize: 1,
     why: "a popover is placed again when its content changes size (floating.ts's placement)",
   },
-  'refresh.ts': { scroll: 1, why: "pull to refresh is a finger's gesture at the scroller's top" },
+  'refresh.ts': {
+    scroll: 1,
+    read: 1,
+    why: "pull to refresh is a finger's gesture at the scroller's top; what scrolls a list or a scroll view (`scrollerOf`, its overflow) is read at the first pull",
+  },
   'reorder.ts': {
     resize: 1,
     read: 5,

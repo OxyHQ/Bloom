@@ -176,6 +176,22 @@ function standardIndicator(list: HTMLElement): PullView {
   };
 }
 
+/**
+ * What scrolls `e` vertically: itself or the nearest box above it that scrolls (a bounded host's pane, a sheet's body), or null for the
+ * window's (the document's own scroll, where a screen's list or scroll area is in the flow). Read when it is asked, never at build.
+ */
+export function scrollerOf(e: HTMLElement): HTMLElement | null {
+  const page = e.ownerDocument;
+  for (
+    let up: HTMLElement | null = e;
+    up && up !== page.body && up !== page.documentElement;
+    up = up.parentElement
+  ) {
+    if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up;
+  }
+  return null;
+}
+
 /** The pull's gesture and state on `list`, in the scroller `scroller()` names (null: the window's), as `.refreshable(value)` asks. */
 export function pullToRefresh(
   list: HTMLElement,

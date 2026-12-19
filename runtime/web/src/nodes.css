@@ -5623,6 +5623,14 @@ html.bl-root-chat > body {
   flex-direction: column;
   flex: none;
   min-width: 0;
+  /* `.spacing(.md)` (`--bl-vlist-gap`): the room between its rows, and between its header or footer and them (their padding, which is theirs to keep). */
+  gap: var(--bl-vlist-gap, 0px);
+}
+.bl-vlist-header:not(:empty) {
+  padding-bottom: var(--bl-vlist-gap, 0px);
+}
+.bl-vlist-footer:not(:empty) {
+  padding-top: var(--bl-vlist-gap, 0px);
 }
 /* `.defaultScrollAnchor(.bottom)` (a conversation, as iMessage opens one): the list starts at its end, in CSS. Its rows sit at the foot of the
    room the screen gives it, so a short thread rests over the composer; the scroll that holds it (the window, a pane) first stands at the end
@@ -5727,7 +5735,9 @@ html.bl-root-chat > body {
     right: anchor(right);
   }
 }
-/* `.refreshable(…)`'s standard indicator (`refresh.ts`): a line 0 high at the list's top, held at the chrome's foot as the floating line is (sticky: it takes no room and
+/*end*/
+/*needs:bl-vlist-refresh*/
+/* `.refreshable(…)`'s standard indicator (`refresh.ts`), a list's or a scroll view's: a line 0 high at the list's top, held at the chrome's foot as the floating line is (sticky: it takes no room and
    moves nothing), put there at the first pull and gone after; a disc hangs from it and comes down out of the toolbar's foot with the pull (a transform, nothing laid out
    again), Bloom's spinner in the accent on the card's fill, with a hairline and no shadow. The toolbar, after the content, stays over it. An app's own indicator (`onPull`)
    needs none. */
@@ -5758,6 +5768,8 @@ html.bl-root-chat > body {
   pointer-events: none;
   will-change: transform, opacity;
 }
+/*end*/
+/*needs:bl-vlist*/
 /* A row is as wide as the list (the column the screen gives it); `.contentMaxWidth(n)` caps every row at `n`, centred (`--bl-vlist-column`). */
 .bl-vlist-body > *,
 .bl-vlist-body > .bl-vlist-row > *,
@@ -6570,7 +6582,9 @@ html.bl-root-chat > body {
   align-items: center;
   max-width: 100%;
 }
-.bl-scroll-area-grows > * {
+/* `.contentGrows()`: the content at least as tall as the scroll's room (a short page still fills it), a scroll area's or a scroll view's. */
+.bl-scroll-area-grows > *,
+.bl-scroll-grows > :not(.bl-vlist-refresh) {
   flex-grow: 1;
 }
 .bl-gradient {

@@ -56,6 +56,9 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -428,6 +431,65 @@ fun EmptyView(modifier: Modifier = Modifier) {}
 enum class Axis { horizontal, vertical }
 
 /**
+ * `.keyboardTaps(.handled)` (React Native's `keyboardShouldPersistTaps`): what a tap in the scroll does to the keyboard while it is up.
+ * `always`: it stays up, and the tap reaches what is under it (Compose's own). `handled`: a tap nothing under it takes (the room between
+ * rows, a label) puts the keyboard away; one a control takes reaches it and the keyboard stays. `never`: every tap puts it away, and still
+ * reaches what is under it.
+ */
+enum class KeyboardTaps { always, never, handled }
+
+/**
+ * The keyboard put away by a tap in the scroll as [mode] says ([KeyboardTaps]). Read in the final pass, once every view under the finger
+ * had the tap: a tap a control took is consumed by then, and a drag (the scroll's) cancels it.
+ */
+internal fun Modifier.keyboardTaps(mode: KeyboardTaps?): Modifier =
+  if (mode == null || mode == KeyboardTaps.always) this
+  else composed {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    pointerInput(mode, focus, keyboard) {
+      awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Final)
+        val up = waitForUpOrCancellation(pass = androidx.compose.ui.input.pointer.PointerEventPass.Final) ?: return@awaitEachGesture
+        if (mode == KeyboardTaps.never || !up.isConsumed) {
+          focus.clearFocus()
+          keyboard?.hide()
+        }
+      }
+    }
+  }
+
+/**
+ * `.scrollbar(.always)`: the scroll's indicator. A touch screen draws none (the web's coarse pointer: only `always` shows one), so
+ * `scroll`, `hover` and `never` draw nothing; `always` draws a thin thumb along the edge, the faint foreground at half, as the web's
+ * thin bar is, wherever the content is longer than the box.
+ */
+enum class ScrollbarVisibility { scroll, hover, always, never }
+
+/** The thumb of [state]'s scroll along [axis], drawn over the content while [visibility] is `always`. */
+internal fun Modifier.scrollbar(state: ScrollState, axis: Axis, visibility: ScrollbarVisibility, color: Color): Modifier {
+  if (visibility != ScrollbarVisibility.always) return this
+  return this.drawWithContent {
+    drawContent()
+    val max = state.maxValue
+    if (max <= 0 || max == Int.MAX_VALUE) return@drawWithContent
+    val thickness = 4.dp.toPx()
+    val inset = 2.dp.toPx()
+    val along = if (axis == Axis.vertical) size.height else size.width
+    val total = along + max
+    val thumb = (along * along / total).coerceAtLeast(24.dp.toPx()).coerceAtMost(along)
+    val at = (along - thumb) * state.value / max
+    val corner = androidx.compose.ui.geometry.CornerRadius(thickness / 2)
+    if (axis == Axis.vertical) {
+      val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) inset else size.width - inset - thickness
+      drawRoundRect(color, topLeft = Offset(x, at), size = androidx.compose.ui.geometry.Size(thickness, thumb), cornerRadius = corner)
+    } else {
+      drawRoundRect(color, topLeft = Offset(at, size.height - inset - thickness), size = androidx.compose.ui.geometry.Size(thumb, thickness), cornerRadius = corner)
+    }
+  }
+}
+
+/**
  * `ScrollArea { … }.axis(.horizontal)`: its content scrolled along the axis, laid out along it as
  * React Native's content container lays it (a column, or a row when horizontal), `.spacing()`
  * apart, inside `.contentMargins()` (`contentModifier`, the container's padding, which scrolls
@@ -453,6 +515,10 @@ fun ScrollArea(
   onAwayFromBottom: ((Boolean) -> Unit)? = null,
   // `.scrollToEnd($jump)`: a request: written true, it goes to its end (animated, so it follows again), then false is written back.
   scrollToEnd: so.oxy.bloom.std.Binding<Boolean>? = null,
+  // `.scrollbar(.always)`: a thin thumb along its edge ([ScrollbarVisibility]); the others draw none on a touch screen.
+  scrollbar: ScrollbarVisibility = ScrollbarVisibility.scroll,
+  // `.keyboardTaps(.handled)`: what a tap in it does to the keyboard ([KeyboardTaps]).
+  keyboardTaps: KeyboardTaps? = null,
   content: @Composable () -> Unit,
 ) {
   val anchorsAtEnd = axis == Axis.vertical && defaultScrollAnchor == ScrollAnchor.bottom
@@ -461,6 +527,7 @@ fun ScrollArea(
   if (axis == Axis.vertical && (anchorsAtEnd || onAwayFromBottom != null || scrollToEnd != null)) {
     FollowEnd(state, anchorsAtEnd, onAwayFromBottom, scrollToEnd)
   }
+  val thumb = Colors.textTertiary.copy(alpha = 0.5f)
   if (axis == Axis.horizontal) {
     // While keys drive the app, a row keeps the focused card where it is until it would leave the row, then shows it at the edge (a TV
     // app's row, [LocalRowBringIntoView]); its content reads the page's again. Back from a card past its first returns to the first
@@ -471,7 +538,7 @@ fun ScrollArea(
     androidx.compose.runtime.CompositionLocalProvider(
       androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (LocalRowBringIntoView.current ?: outer),
     ) {
-      ScrollGlassViewport(modifier) { viewport, events ->
+      ScrollGlassViewport(modifier.scrollbar(state, Axis.horizontal, scrollbar, thumb).keyboardTaps(keyboardTaps)) { viewport, events ->
         Row(viewport.horizontalScroll(state, events).then(contentModifier), horizontalArrangement = Arrangement.spacedBy(spacing)) {
           androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outer,
@@ -495,7 +562,7 @@ fun ScrollArea(
     androidx.compose.runtime.CompositionLocalProvider(
       androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides focusAnchorSpec(focusScrollAnchor, outer),
     ) {
-      ScrollGlassViewport(modifier) { viewport, events ->
+      ScrollGlassViewport(modifier.scrollbar(state, Axis.vertical, scrollbar, thumb).keyboardTaps(keyboardTaps)) { viewport, events ->
         Column(viewport.pageViewport(page).verticalScroll(state, events).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
           androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outer,
@@ -613,11 +680,13 @@ fun ScrollView(
   onPull: ((Double) -> Unit)? = null,
   // `.focusScrollAnchor(.bottom)`: where it holds the view the D-pad's focus is on while keys drive the app, as for [ScrollArea].
   focusScrollAnchor: FocusScrollAnchor? = null,
+  // `.keyboardTaps(.handled)`: what a tap in it does to the keyboard ([KeyboardTaps]).
+  keyboardTaps: KeyboardTaps? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier = modifier, onPull = onPull) {
-      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, refreshable, onEndReached, endThreshold, focusScrollAnchor = focusScrollAnchor, content = content)
+      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, refreshable, onEndReached, endThreshold, focusScrollAnchor = focusScrollAnchor, keyboardTaps = keyboardTaps, content = content)
     }
     return
   }
@@ -631,7 +700,7 @@ fun ScrollView(
         try { action() } finally { refreshing = false }
       }
     }, modifier) {
-      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, null, onEndReached, endThreshold, focusScrollAnchor = focusScrollAnchor, content = content)
+      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, null, onEndReached, endThreshold, focusScrollAnchor = focusScrollAnchor, keyboardTaps = keyboardTaps, content = content)
     }
     return
   }
@@ -692,7 +761,7 @@ fun ScrollView(
     // A Box's layout that measures the pinned view first: its height is written as it is measured, so the content's ends keep clear of it in the
     // same pass, from the first frame (a height told after layout reached them a frame late).
     androidx.compose.ui.layout.Layout(content = {
-      ScrollGlassViewport(Modifier.fillMaxSize().then(followEnd)) { viewport, events ->
+      ScrollGlassViewport(Modifier.fillMaxSize().then(followEnd).keyboardTaps(keyboardTaps)) { viewport, events ->
         Column(viewport.pageViewport(page).verticalScroll(scrolled, events)) {
           androidx.compose.foundation.layout.Spacer(
             Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + chrome.topReservePx() + if (insetEdge == InsetEdge.top) room() else 0 },
@@ -814,6 +883,10 @@ fun <T> VirtualList(
   defaultScrollAnchor: ScrollAnchor = ScrollAnchor.top,
   // `.onAwayFromBottom { away in … }`: told when the list leaves its end (more than a line from it) and comes back.
   onAwayFromBottom: ((Boolean) -> Unit)? = null,
+  // `.spacing(.md)`: the room between its items (its header, each row, its footer), as a stack's between its views.
+  spacing: Dp = 0.dp,
+  // `.keyboardTaps(.handled)`: what a tap in it does to the keyboard ([KeyboardTaps]).
+  keyboardTaps: KeyboardTaps? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   val keyed = remember(items, itemKey) {
@@ -833,8 +906,8 @@ fun <T> VirtualList(
     }
   }
   IdentifiedVirtualList(
-    keyed, modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
-    paging, position, restorationKey, kind, onAwayFromTop, floatingContent, onPull, defaultScrollAnchor, onAwayFromBottom,
+    keyed, modifier.keyboardTaps(keyboardTaps), headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
+    paging, position, restorationKey, kind, onAwayFromTop, floatingContent, onPull, defaultScrollAnchor, onAwayFromBottom, spacing,
   ) { r ->
     if (keys == null) draw(r) else KeyboardRow(keys, r.index.toInt()) { draw(r) }
   }
@@ -891,6 +964,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   onPull: ((Double) -> Unit)? = null,
   anchor: ScrollAnchor = ScrollAnchor.top,
   onAwayFromBottom: ((Boolean) -> Unit)? = null,
+  spacing: Dp = 0.dp,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   if (paging) {
@@ -899,7 +973,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   }
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier = modifier, onPull = onPull) {
-      IdentifiedVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, contentType = contentType, onAwayFromTop = onAwayFromTop, floatingContent = floatingContent, anchor = anchor, onAwayFromBottom = onAwayFromBottom, row = row)
+      IdentifiedVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, contentType = contentType, onAwayFromTop = onAwayFromTop, floatingContent = floatingContent, anchor = anchor, onAwayFromBottom = onAwayFromBottom, spacing = spacing, row = row)
     }
     return
   }
@@ -908,9 +982,9 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   // then, drawn as a column in the page's own scroll, with the chrome's room the page keeps.
   androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     if (constraints.hasBoundedHeight) {
-      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, contentType, onAwayFromTop, floatingContent, row, anchor, onAwayFromBottom)
+      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, contentType, onAwayFromTop, floatingContent, row, anchor, onAwayFromBottom, spacing)
     } else {
-      InlineVirtualList(items, headerContent, footerContent, emptyState, onEndReached, row)
+      InlineVirtualList(items, headerContent, footerContent, emptyState, onEndReached, spacing, row)
     }
   }
 }
@@ -923,9 +997,10 @@ private fun <T : Identifiable> InlineVirtualList(
   footerContent: (@Composable () -> Unit)?,
   emptyState: (@Composable () -> Unit)?,
   onEndReached: (() -> Unit)?,
+  spacing: Dp,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
-  Column(Modifier.fillMaxWidth()) {
+  Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
     headerContent?.invoke()
     if (items.isEmpty() && emptyState != null) emptyState()
     items.forEachIndexed { index, item ->
@@ -959,6 +1034,7 @@ private fun <T : Identifiable> LazyVirtualList(
   row: @Composable (VirtualListRow<T>) -> Unit,
   anchor: ScrollAnchor = ScrollAnchor.top,
   onAwayFromBottom: ((Boolean) -> Unit)? = null,
+  spacing: Dp = 0.dp,
 ) {
   // `.defaultScrollAnchor(.bottom)`: the lazy list laid out from its foot (`reverseLayout`) over its rows newest first, so it opens at the end
   // in its first frame and holds the end while rows arrive there (the end row keeps its key at index 0); the rows' own indices are kept.
@@ -1096,6 +1172,7 @@ private fun <T : Identifiable> LazyVirtualList(
     // row pins, stays below the whole top toolbar; without a header item, the padding is the rest.
     contentPadding = chromePadding,
     reverseLayout = fromEnd,
+    spacing = spacing,
   ) {
     if (fromEnd) {
       // Laid out from the foot: the rows newest first, each with its own index; the footer under them and the header over them.
