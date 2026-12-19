@@ -4124,7 +4124,10 @@ impl<'a> Emitter<'a> {
             self.locals.push(HashMap::new());
             let mut inner = self.rebinds(&f.params, f.func, 2);
             let saved_init = std::mem::replace(&mut self.in_class_init, true);
+            let saved_shadowing =
+                std::mem::replace(&mut self.shadowing_labels, shadowing_labels(&f.params, f.func));
             inner.push_str(&self.block(&f.body.stmts, 2, Mode::Unit));
+            self.shadowing_labels = saved_shadowing;
             self.in_class_init = saved_init;
             self.locals.pop();
             let _ = write!(body, "\n  init {{\n{inner}  }}\n");
@@ -4848,11 +4851,14 @@ impl<'a> Emitter<'a> {
         self.locals.push(HashMap::new());
         let saved = self.return_label.replace(runner.into());
         let mut body = self.rebinds(&f.params, f.func, indent + 1);
+        let saved_shadowing =
+            std::mem::replace(&mut self.shadowing_labels, shadowing_labels(&f.params, f.func));
         let mode = if f.ret.is_some() { Mode::Lambda } else { Mode::Unit };
         // The lambda is the method's whole body: a `return` after an `async let` returns from it.
         self.fn_body = true;
         body.push_str(&self.block(&f.body.stmts, indent + 1, mode));
         self.fn_body = false;
+        self.shadowing_labels = saved_shadowing;
         self.return_label = saved;
         self.locals.pop();
         format!("{p}{vis}suspend fun {}({params}){ret} = {runner} {{\n{body}{p}}}\n", kw(&f.name.name))
@@ -4994,12 +5000,8 @@ impl<'a> Emitter<'a> {
             f.params.iter().filter(|p| p.inout).map(|p| p.name.span).collect(),
         );
         let mut body = self.rebinds(&f.params, f.func, indent + 1);
-        let shadowing = f
-            .params
-            .iter()
-            .filter_map(|p| crate::param_info(p, f.func).label.filter(|l| *l != p.name.name))
-            .collect();
-        let saved_shadowing = std::mem::replace(&mut self.shadowing_labels, shadowing);
+        let saved_shadowing =
+            std::mem::replace(&mut self.shadowing_labels, shadowing_labels(&f.params, f.func));
         self.fn_body = true;
         let saved_view_fn = std::mem::replace(&mut self.view_fn, returns_view);
         let saved_optional = std::mem::replace(&mut self.optional_view_fn, optional_view);
@@ -17029,6 +17031,12 @@ fn ident(name: &str) -> String {
     let plain = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     if plain { kw(name) } else { format!("`{name}`") }
+}
+
+/// The labels of `params` that are not their names (`saving add: Bool`): Kotlin's parameter takes the label, so in the body a
+/// field of that name is `this.saving` (`shadowing_labels`), in every kind of function that rebinds its labels ([`Emitter::rebinds`]).
+fn shadowing_labels(params: &[Param], func: bool) -> HashSet<String> {
+    params.iter().filter_map(|p| crate::param_info(p, func).label.filter(|l| *l != p.name.name)).collect()
 }
 
 /// A Kotlin list, map or set type as its mutable form (`List<Long>` is `MutableList<Long>`).
