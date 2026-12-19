@@ -56,6 +56,18 @@ extension String {
   /// Whether the string is empty or only whitespace.
   public var isBlank: Bool { trimmed().isEmpty }
 
+  /// The string as a search reads it: decomposed, its combining marks dropped, lower-cased in the person's language (the web's and
+  /// Android's `foldedForSearch`, what `localizedStandardContains` matches by).
+  public func foldedForSearch() -> String {
+    let marks = decomposedStringWithCanonicalMapping.unicodeScalars.filter {
+      switch $0.properties.generalCategory {
+      case .nonspacingMark, .spacingMark, .enclosingMark: false
+      default: true
+      }
+    }
+    return String(String.UnicodeScalarView(marks)).lowercased(with: Locale.current)
+  }
+
   /// The character offset of the first `sub` at or after `from`, or `none` (the TS runtime
   /// counts UTF-16 units).
   public func firstIndex(of sub: String, from: Int = 0) -> Int? {

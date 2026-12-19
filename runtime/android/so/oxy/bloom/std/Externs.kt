@@ -369,8 +369,8 @@ internal fun compareStrings(a: String, b: String, locale: String): Long {
   return Integer.signum(java.text.Collator.getInstance(l).compare(a, b)).toLong()
 }
 
-/** `localizedStandardContains`'s text: its accents taken off (decomposed, the combining marks dropped) and lower-cased in the device's language. */
-internal fun foldedForSearch(s: String): String =
+/** `String.foldedForSearch()` (and `localizedStandardContains`): the text with its accents taken off (decomposed, the combining marks dropped) and lower-cased in the device's language. */
+internal fun searchFold(s: String): String =
   java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(kotlin.text.Regex("\\p{M}+"), "").lowercase(java.util.Locale.getDefault())
 
 internal fun trimStart(s: String): String = s.trimStart()
