@@ -48,11 +48,13 @@ fn an_activity_heatmap_is_the_runtimes_with_its_options() {
         text.contains("labels = ActivityHeatmapLabels(months = listOf(\"Ene\"), weekdays = listOf(\"D\"))"),
         "{text}"
     );
-    // The day pressed is the standard library's `ActivityHeatmapDay`, made from the runtime's.
+    // The day pressed is the standard library's `ActivityHeatmapDay`, made from the runtime's. The closure is bound to a typed value
+    // before it is called: an untyped `({ day -> … }).invoke(…)` has no type for `day`, and kotlinc refuses it (examples/Demo's
+    // NotificationActivity is compiled by compile-apps.sh).
     assert!(
-        text.contains("onPressDay = { d__: so.oxy.bloom.ui.HeatmapDay -> ({ day -> ")
-            && text
-                .contains(".invoke(so.oxy.bloom.std.ActivityHeatmapDay(date = d__.date, count = d__.count))"),
+        text.contains(
+            "onPressDay = { d__: so.oxy.bloom.ui.HeatmapDay -> val pressed__: (so.oxy.bloom.std.ActivityHeatmapDay) -> Unit = { day -> "
+        ) && text.contains("pressed__(so.oxy.bloom.std.ActivityHeatmapDay(date = d__.date, count = d__.count))"),
         "{text}"
     );
     assert!(text.contains("weekStart = 1L"), "{text}");
