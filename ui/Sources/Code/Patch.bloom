@@ -1,0 +1,224 @@
+// Patch: one file's unified patch drawn as lines, the kit's way of showing what an agent changed in a file.
+//
+//     PatchView(patch: change.patch)
+//     PatchView(patch: change.patch, wrap: true)
+//
+//   parsing   `patchLines(patch)`: the lines of its hunks with their numbers (the old file's for a removed line, the new file's for
+//             an added one, both for context); the headers before the first hunk (`diff --git`, `---`, `+++`, a mode) are not lines
+//             of the file and are left out; `\ No newline at end of file` is a note; a second file's `diff --git` ends it
+//   a line    its number (the monospaced face at 12 on 18, the muted text, right-aligned in a column as wide as the largest number
+//             needs: 9 a digit and 12, 6 in at each side), its sign (14 wide, the muted text: `+`, `−` or a space), then its code (the
+//             monospaced face at 12 on 18, the text colour, selectable); 12 of room after it. An added line is on the success subtle
+//             fill, a removed one on the error subtle fill
+//   a hunk    its header (`@@ -1,4 +1,5 @@`) or a note, the monospaced face at 12 in the muted text on the muted fill, 12 in at the
+//             sides and 4 above and below
+//   paging    400 lines are drawn (`PATCH_LINES_PAGE`), then "Show N more lines" (Bloom's compact outline Button in the neutral tint,
+//             8 above and below, centred) draws the next 400: a patch of thousands of lines costs what the person reads
+//   wrap      unwrapped, every line keeps its width and the patch scrolls sideways; wrapped, a long line wraps under itself
+//
+// The app owns the patch (one file's, a `diff --git` section or its hunks); the view parses and draws it.
+
+/// How many lines a patch draws before "Show more": a patch of thousands of lines is not one frame.
+public let PATCH_LINES_PAGE = 400
+
+/// What a line of a patch is: a hunk's header, a line of the file (unchanged, added or removed), or a note (`\ No newline…`).
+public enum PatchLineKind: Equatable {
+  case hunk
+  case context
+  case add
+  case delete
+  case note
+}
+
+/// One line of a patch's hunks, as a plain list draws it.
+public struct PatchLine: Equatable {
+  public let kind: PatchLineKind
+  /// The line without its sign; a hunk's header as written; a note's words.
+  public let text: String
+  /// Its number in the file before the change (context and removed lines).
+  public var oldLine: Int? = none
+  /// Its number in the file after the change (context and added lines).
+  public var newLine: Int? = none
+}
+
+/// The starts a hunk's header gives (`@@ -12,3 +12,4 @@ …` is 12 and 12), none for any other line.
+public func patchHunkStarts(_ line: String) -> [Int]? {
+  if !line.hasPrefix("@@ -") { return none }
+  let parts = line.components(separatedBy: " ")
+  if parts.count < 4 || !parts[3].hasPrefix("@@") { return none }
+  let old = parts[1]
+  let new = parts[2]
+  if !old.hasPrefix("-") || !new.hasPrefix("+") { return none }
+  guard let from = Int(String(old.dropFirst()).components(separatedBy: ",")[0]) else { return none }
+  guard let to = Int(String(new.dropFirst()).components(separatedBy: ",")[0]) else { return none }
+  return [from, to]
+}
+
+/// The lines of a patch's hunks with their numbers, for a view that draws no more than text (see the file's header).
+public func patchLines(_ patch: String) -> [PatchLine] {
+  var out: [PatchLine] = []
+  var oldLine = 0
+  var newLine = 0
+  var inHunk = false
+  var lines = patch.components(separatedBy: "\n")
+  if lines.count > 0 && lines[lines.count - 1] == "" { lines.removeLast() }
+  for line in lines {
+    if let starts = patchHunkStarts(line) {
+      inHunk = true
+      oldLine = starts[0]
+      newLine = starts[1]
+      out.append(PatchLine(kind: .hunk, text: line))
+      continue
+    }
+    if !inHunk { continue }
+    if line.hasPrefix("\\") {
+      out.append(PatchLine(kind: .note, text: String(line.dropFirst()).trimmed()))
+    } else if line.hasPrefix("+") {
+      out.append(PatchLine(kind: .add, text: String(line.dropFirst()), newLine: newLine))
+      newLine += 1
+    } else if line.hasPrefix("-") {
+      out.append(PatchLine(kind: .delete, text: String(line.dropFirst()), oldLine: oldLine))
+      oldLine += 1
+    } else if line.hasPrefix("diff --git ") {
+      // A second file's section in a patch of several: the view is handed one file's patch.
+      break
+    } else {
+      out.append(PatchLine(kind: .context, text: line.hasPrefix(" ") ? String(line.dropFirst()) : line, oldLine: oldLine, newLine: newLine))
+      oldLine += 1
+      newLine += 1
+    }
+  }
+  return out
+}
+
+/// How many digits the largest line number has: every row's number column is that wide.
+public func patchDigits(_ lines: [PatchLine]) -> Int {
+  var largest = 0
+  for line in lines {
+    if line.kind == .hunk || line.kind == .note { continue }
+    largest = max(largest, max(line.oldLine ?? 0, line.newLine ?? 0))
+  }
+  return "\(largest)".count
+}
+
+/// How many of a patch's `total` lines are drawn when `shown` have been asked for.
+public func patchVisible(total: Int, shown: Int) -> Int { min(total, shown) }
+
+/// The sign before a line: `+` added, `−` removed, a space unchanged.
+public func patchSign(_ kind: PatchLineKind) -> String {
+  switch kind {
+  case .add: return "+"
+  case .delete: return "−"
+  default: return " "
+  }
+}
+
+/// "Show 1 more line", "Show 400 more lines".
+func patchShowMoreLabel(_ count: Int) -> String {
+  if count == 1 { return String(localized: "code.patch.showMoreOne", defaultValue: "Show 1 more line") }
+  return String(localized: "code.patch.showMore", args: ["count": "\(count)"], defaultValue: "Show {count} more lines")
+}
+
+/// A hunk's header or a note: the monospaced face at 12 in the muted text on the muted fill.
+struct PatchMetaRow: View {
+  let text: String
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .none) {
+      Text(text).font(.xs).font(.mono).leading("18px").foreground(.muted).lines(1)
+    }
+    .padding(.horizontal, .md)
+    .padding(.vertical, .xs)
+    .background(.mutedFill)
+  }
+}
+
+/// A line of the file: its number, its sign and its code, on its tint when added or removed.
+struct PatchCodeRow: View {
+  let line: PatchLine
+  let gutter: Int
+  let wrap: Bool
+
+  var body: some View {
+    let number = line.kind == .delete ? line.oldLine : line.newLine
+    HStack(alignment: .top, spacing: .none) {
+      Text(number.map { "\($0)" } ?? "")
+        .font(.xs)
+        .font(.mono)
+        .leading("18px")
+        .foreground(.muted)
+        .textAlign(.end)
+        .selectable(false)
+        .padding(.horizontal, .xsPlus)
+        .frame(minWidth: Double(gutter * 9 + 12))
+        .shrink(.never)
+      Text(patchSign(line.kind))
+        .font(.xs)
+        .font(.mono)
+        .leading("18px")
+        .foreground(.muted)
+        .selectable(false)
+        .accessibilityHidden(true)
+        .frame(width: "14")
+        .shrink(.never)
+      Text(line.text == "" ? " " : line.text)
+        .font(.xs)
+        .font(.mono)
+        .leading("18px")
+        .foreground(.foreground)
+        .selectable()
+        .shrink(wrap ? .normal : .never)
+        .when(wrap) { v in v.grow() }
+    }
+    .padding(.trailing, .md)
+    .when(line.kind == .add) { v in v.background(.successSubtle) }
+    .when(line.kind == .delete) { v in v.background(.errorSubtle) }
+  }
+}
+
+/// One file's patch as monospace lines, numbered, its added and removed lines tinted, a page at a time (see the file's header).
+public struct PatchView: View {
+  /// One file's unified patch (`diff --git` headers, then its hunks), or its hunks alone.
+  public let patch: String
+  /// A long line wraps under itself rather than the patch scrolling sideways.
+  public var wrap: Bool = false
+
+  @State private var shown: Int = PATCH_LINES_PAGE
+
+  func rows(_ lines: [PatchLine], visible: Int, gutter: Int) -> View {
+    VStack(alignment: .stretch, spacing: .none) {
+      for (index, line) in lines.prefix(visible).enumerated() {
+        if line.kind == .hunk || line.kind == .note {
+          PatchMetaRow(text: line.text).id(index)
+        } else {
+          PatchCodeRow(line: line, gutter: gutter, wrap: wrap).id(index)
+        }
+      }
+    }
+  }
+
+  public var body: some View {
+    let lines = patchLines(patch)
+    let visible = patchVisible(total: lines.count, shown: shown)
+    let gutter = patchDigits(lines)
+    VStack(alignment: .stretch, spacing: .none) {
+      if wrap {
+        rows(lines, visible: visible, gutter: gutter)
+      } else {
+        ScrollArea { rows(lines, visible: visible, gutter: gutter) }.axis(.horizontal)
+      }
+      if lines.count > visible {
+        HStack(alignment: .center, spacing: .none) {
+          Button(patchShowMoreLabel(lines.count - visible))
+            .style(.outline)
+            .tint(.neutral)
+            .size(.compact)
+            .onPress { shown = visible + PATCH_LINES_PAGE }
+        }
+        .justify(.center)
+        .padding(.vertical, .sm)
+        .frame(width: .full)
+      }
+    }
+  }
+}
