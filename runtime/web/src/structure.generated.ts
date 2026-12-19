@@ -1547,6 +1547,9 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 [data-focus-scroll-anchor] :focus-visible{scroll-margin-block:var(--bl-focus-anchor-start, 0px) var(--bl-focus-anchor-end, 0px)}
 .bl-scroll-area{gap:0;box-sizing:border-box;min-height:0;height:auto;flex:1 1 auto}
 .bl-scroll-area>*{flex-shrink:0}
+.bl-scroll-end{flex:none;height:1px;pointer-events:none}
+.bl-scroll-area[data-anchor=bottom][data-at-end]>:not(.bl-scroll-end){overflow-anchor:none}
+.bl-scroll-area[data-anchor=bottom]>.bl-scroll-end{overflow-anchor:auto;scroll-snap-align:end;scroll-initial-target:nearest}
 .bl-scroll-area-horizontal{flex-direction:row;overflow-x:auto;overflow-y:hidden;flex:0 0 auto;align-items:center;max-width:100%}
 .bl-scroll-area-grows>*{flex-grow:1}
 .bl-gradient{position:absolute;inset:0;pointer-events:none}

@@ -446,9 +446,21 @@ fun ScrollArea(
   // `.focusScrollAnchor(.bottom)`: where this scroll, vertical, holds the view the D-pad's focus is on while keys drive the app
   // ([FocusScrollAnchor]); a third of its length from its top when none is named, as every page's.
   focusScrollAnchor: FocusScrollAnchor? = null,
+  // `.defaultScrollAnchor(.bottom)` (SwiftUI's, a list's): vertical, it starts at its end and follows it as the content grows while the
+  // reader is there (a command's output); scrolled away from it, nothing moves under them ([FollowEnd]).
+  defaultScrollAnchor: ScrollAnchor = ScrollAnchor.top,
+  // `.onAwayFromBottom { away in … }`: told when its end leaves its view (more than a line from it) and comes back: a "Jump to latest".
+  onAwayFromBottom: ((Boolean) -> Unit)? = null,
+  // `.scrollToEnd($jump)`: a request: written true, it goes to its end (animated, so it follows again), then false is written back.
+  scrollToEnd: so.oxy.bloom.std.Binding<Boolean>? = null,
   content: @Composable () -> Unit,
 ) {
-  val state = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
+  val anchorsAtEnd = axis == Axis.vertical && defaultScrollAnchor == ScrollAnchor.bottom
+  // Anchored at its end, it is first laid out there: the offset asked for is clamped to the end once the content is measured.
+  val state = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(if (anchorsAtEnd) Int.MAX_VALUE else 0) }
+  if (axis == Axis.vertical && (anchorsAtEnd || onAwayFromBottom != null || scrollToEnd != null)) {
+    FollowEnd(state, anchorsAtEnd, onAwayFromBottom, scrollToEnd)
+  }
   if (axis == Axis.horizontal) {
     // While keys drive the app, a row keeps the focused card where it is until it would leave the row, then shows it at the edge (a TV
     // app's row, [LocalRowBringIntoView]); its content reads the page's again. Back from a card past its first returns to the first
@@ -494,6 +506,46 @@ fun ScrollArea(
         }
       }
     }
+  }
+}
+
+/** How far from its end a scroll may be and the reader still be at it: a line, as the web's (`SCROLL_END_AWAY`). */
+private val SCROLL_END_SLACK = 24.dp
+
+/**
+ * A vertical [ScrollArea]'s end: whether the reader is at it (within [SCROLL_END_SLACK]), told to [onAwayFromBottom] when it changes; with
+ * [follows], content that grows while they are there scrolls in (the offset goes to the new end), and a scroll of the reader's away from
+ * it stops that until they are back. [request] (`.scrollToEnd`) goes to the end and writes false back.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun FollowEnd(
+  state: ScrollState,
+  follows: Boolean,
+  onAwayFromBottom: ((Boolean) -> Unit)?,
+  request: so.oxy.bloom.std.Binding<Boolean>?,
+) {
+  val slack = with(androidx.compose.ui.platform.LocalDensity.current) { SCROLL_END_SLACK.toPx() }
+  val tell by androidx.compose.runtime.rememberUpdatedState(onAwayFromBottom)
+  val following = remember { androidx.compose.runtime.mutableStateOf(true) }
+  androidx.compose.runtime.LaunchedEffect(state, follows, slack) {
+    var away: Boolean? = null
+    androidx.compose.runtime.snapshotFlow { Triple(state.value, state.maxValue, state.isScrollInProgress) }.collect { (value, max, dragging) ->
+      val atEnd = max - value <= slack
+      if (dragging || !follows) following.value = atEnd
+      else if (following.value && value < max) state.scrollTo(max)
+      val now = !following.value
+      if (now != away) {
+        away = now
+        tell?.invoke(now)
+      }
+    }
+  }
+  val asked = request?.get?.invoke() == true
+  androidx.compose.runtime.LaunchedEffect(asked) {
+    if (!asked) return@LaunchedEffect
+    following.value = true
+    state.animateScrollTo(state.maxValue)
+    request?.set?.invoke(false)
   }
 }
 

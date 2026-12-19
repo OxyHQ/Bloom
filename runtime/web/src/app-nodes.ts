@@ -10,7 +10,7 @@ import { choice } from './choice';
 import { pathSvg } from './svg-icon';
 import { colors } from './tokens.generated';
 import type { Value } from './reactive';
-import { $v, onCleanup } from './reactive';
+import { $v, callback, onCleanup } from './reactive';
 import { wakeOnInteraction } from './glass';
 import { space } from './modifiers';
 
@@ -110,12 +110,69 @@ function dragToScroll(element: HTMLElement): void {
   updateCursor();
 }
 
+/** How far past the area's view its end may be and the reader still be at it (`.onAwayFromBottom`): a line's worth, as a list's. */
+const SCROLL_END_AWAY = 24;
+
 export function ScrollArea(...children: Child[]): BloomElement {
   // The page's scroll region (`bl-scroll`, what the toolbars' chrome looks for) as a column that gaps and pads its content.
   const e: BloomElement = el('div', 'bl-scroll bl-scroll-area');
   insert(e, children);
   marksAncestors(e);
+  // Its end, as a list's (`bl-vlist-end`): a mark after the content, put there once something asks for the end (`.defaultScrollAnchor(.bottom)`,
+  // `.onAwayFromBottom`, `.scrollToEnd`). The browser's observer of it says whether the end is in the area's view (`data-at-end`), which the
+  // stylesheet's anchoring reads: while it is, the mark is the scroll's anchor and output that arrives keeps the end in view; away from it, the
+  // content is, so nothing moves under the reader. The script reads no offset.
+  let mark: HTMLElement | undefined;
+  let awayFromBottom: ((away: boolean) => unknown) | undefined;
+  const end = (): HTMLElement => {
+    if (mark) return mark;
+    const made = el('div', 'bl-scroll-end');
+    made.setAttribute('aria-hidden', 'true');
+    e.appendChild(made);
+    mark = made;
+    if (typeof IntersectionObserver !== 'undefined') {
+      let away: boolean | undefined;
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          const now = !(entry?.isIntersecting ?? true);
+          e.toggleAttribute('data-at-end', !now);
+          if (now === away) return;
+          away = now;
+          void awayFromBottom?.(now);
+        },
+        { root: e, rootMargin: `0px 0px ${SCROLL_END_AWAY}px 0px` },
+      );
+      observer.observe(made);
+      onCleanup(() => observer.disconnect());
+    }
+    return made;
+  };
   return own(e, {
+    // `.defaultScrollAnchor(.bottom)` (SwiftUI's, a list's): the area starts at its end and follows it while the reader is there (a command's
+    // output), in CSS (`nodes.css`: the end mark is the scroll's first place and, while it is in view, its anchor).
+    defaultScrollAnchor: (v: Value<string>) =>
+      bind(v, (anchor) => {
+        if (anchor === 'bottom') {
+          e.dataset.anchor = 'bottom';
+          e.toggleAttribute('data-at-end', true);
+          end();
+        } else delete e.dataset.anchor;
+      }),
+    // `.onAwayFromBottom { away in … }`: told when the area's end leaves its view (more than a line from it) and comes back: a "Jump to latest".
+    onAwayFromBottom: (action: ((away: boolean) => unknown) | null | undefined) => {
+      awayFromBottom = callback(action) ?? undefined;
+      end();
+    },
+    // `.scrollToEnd($jump)`: a request, as a list's `.scrollPosition(id:)` is: written true, the area goes to its end (smoothly, the end in view,
+    // so it follows again), then false is written back.
+    scrollToEnd: (binding: readonly [Value<boolean>, (on: boolean) => unknown]) => {
+      const target = end();
+      bind(binding[0], (on) => {
+        if (!on) return;
+        target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        void binding[1](false);
+      });
+    },
     axis: (v: Value<string>) =>
       bind(v, (axis) => {
         const horizontal = axis === 'horizontal';

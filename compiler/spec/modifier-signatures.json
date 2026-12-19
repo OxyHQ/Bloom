@@ -414,6 +414,7 @@
   "onEndReached": ["action: (() -> Void)?", "threshold: Double"],
   "onAwayFromTop": ["action: ((Bool) -> Void)?"],
   "onAwayFromBottom": ["action: ((Bool) -> Void)?"],
+  "scrollToEnd": ["request: Binding<Bool>"],
   "defaultScrollAnchor": ["value"],
   "focusScrollAnchor": ["value"],
   "floatingContent": ["value: View"],
