@@ -166,6 +166,10 @@
   height: 100%;
   -webkit-overflow-scrolling: touch;
 }
+/* A ScrollView's mark (`.onEndReached`, `list.ts`'s `watchScrollEnd`): only the signal that the view is in the page; no box, so no gap after its content. */
+.bl-scroll > .bl-scroll-end {
+  display: none;
+}
 /* Text: the language's default run, Bloom's `Text` with no variant (`typography/Typography.tsx`,
    `DEFAULT_TEXT_TYPOGRAPHY`; the spec's `environment.defaults.fontSize`): 13px, the face's own
    line height, in a row or out of one. */
@@ -5663,6 +5667,11 @@ html.bl-root-chat > body {
    flow (a profile read from its top) and under it once it is stuck under the toolbar, never over it. The first pinned row names itself the list's anchor (`anchor-scope`:
    a list's own, never another list's), and while the list pins a row (`data-pins`, `list.ts`) the line hangs from the anchor's bottom edge, as wide as the row: the
    browser places it from the stuck row's own place, nothing measured by a script. A browser without anchor positioning keeps the line at the chrome's foot. */
+/* `.headerFitsContent()`: the header is its content's height and the list's width, never stretched or shrunk by the list's flex column. */
+.bl-vlist-header[data-fits-content] {
+  flex: none;
+  align-self: stretch;
+}
 .bl-vlist {
   anchor-scope: --bl-vlist-pin, --bl-vlist-anchor, --bl-vlist-body, --bl-vlist-line;
 }

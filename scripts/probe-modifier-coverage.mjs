@@ -138,6 +138,12 @@ const PRESENTED = {
   Popover: (v) => `Text("x").popover($flag, ${v})`,
   TopToolbar: (v) => `Text("x").topToolbar(${v})`,
 };
+/**
+ * The modifiers that present their node themselves and end its chain (`Dialog(…).presented($open)`): probed as an app writes them, in a
+ * stack, never inside the presentation that already binds it (`.dialog($flag, Dialog {…}.presented($flag))` says the binding twice, and
+ * a backend that reads it once writes the bare probe's code).
+ */
+const SELF_PRESENTED = new Set(['Dialog.presented']);
 /** Nodes that are a screen's own (its bars, its shell): never inside another view. */
 const NO_PARENT = new Set(['BottomBar', 'BottomToolbar', 'AppLayout']);
 
@@ -288,7 +294,8 @@ export function probeCases(spec) {
 export function probeBody(spec, write, c) {
   const ctor = `${write.construct(c.node)}${c.host ?? ''}`;
   const call = c.modifier ? write.call(c.modifier, c.kind, c.node) : '';
-  if (PRESENTED[c.node]) return [`    ${PRESENTED[c.node](`${ctor}${call}`)}`];
+  if (PRESENTED[c.node] && !SELF_PRESENTED.has(c.id))
+    return [`    ${PRESENTED[c.node](`${ctor}${call}`)}`];
   // A screen's chrome is its root view's; anything else is in a parent, as a view is in an app (a stack's `grow`).
   const screen =
     c.modifier && (spec.modifierCategories?.universal?.screen ?? []).includes(c.modifier);

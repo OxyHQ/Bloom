@@ -1309,6 +1309,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Avatar" | "AvatarGroup", "size") => "AvatarSize",
         ("AvatarGroup", "ringColor") => "Colors",
         ("Avatar", "shape") => "AvatarShape",
+        // An initials disc's tint (spec `avatarColor`), the runtime's `AvatarColor`.
+        ("Avatar", "tint") => "AvatarColor",
         ("AvatarGroup", "layout") => "AvatarGroupLayout",
         ("AvatarGroup", "overflow") => "AvatarGroupOverflow",
         ("AvatarGroup", "motion") => "AvatarMotion",
@@ -9472,6 +9474,10 @@ impl<'a> Emitter<'a> {
                 ("scrollable", v) => {
                     args.push(format!("scrollable = {}", v.map_or("true".into(), |v| self.expr(v))))
                 }
+                // `.detached()`: a bottom dialog floats above the window's safe area, every corner round, gutters beside it.
+                ("detached", v) => {
+                    args.push(format!("detached = {}", v.map_or("true".into(), |v| self.expr(v))))
+                }
                 ("padding", Some(v)) if call.args.len() == 1 => {
                     args.push(format!("padding = {}", self.length_arg(v)))
                 }
@@ -9836,6 +9842,16 @@ impl<'a> Emitter<'a> {
                         None | Some(ExprKind::Bool(false)) | Some(ExprKind::Bool(true))
                     ) => {}
                 "testID" => bar_mods.push_str(&self.layout_modifier("TopToolbar", "testID", c)),
+                // `.id(key)`: the bar's identity, its test tag (the DOM's `data-bl-id`, a `BottomBar`'s `.id` here), the key written as text.
+                "id" if let [a] = c.args.as_slice() => {
+                    let key = self.expr(&a.value);
+                    let key = if matches!(self.ty_of(&a.value), Some(Ty::Str)) {
+                        key
+                    } else {
+                        format!("({key}).toString()")
+                    };
+                    bar_mods.push_str(&format!(".bloomTestID({key})"));
+                }
                 other => {
                     self.unsupported(
                         c.callee.span,
@@ -12891,9 +12907,14 @@ impl<'a> Emitter<'a> {
             if node == "VirtualList" && *name == "screen" {
                 continue;
             }
-            // `.estimatedItemSize(96)` (the room a row never drawn holds, FlashList's) and `.headerFitsContent()`: a lazy column
-            // measures each row it composes, and its header is an item at its own height, so neither has anything to say here.
-            if node == "VirtualList" && matches!(*name, "estimatedItemSize" | "headerFitsContent") {
+            // `.estimatedItemSize(96)` (the room a row never drawn holds, FlashList's): a lazy column measures each row it composes,
+            // so it has nothing to say here.
+            if node == "VirtualList" && *name == "estimatedItemSize" {
+                continue;
+            }
+            // `.headerFitsContent()`: the header's container stretched across the list at its content's height.
+            if node == "VirtualList" && *name == "headerFitsContent" {
+                args.push("headerFitsContent = true".to_string());
                 continue;
             }
             if node == "VirtualList" && *name == "scrollPosition" {

@@ -101,7 +101,7 @@ fun ScreenGaps(modifier: Modifier = Modifier) {
     VirtualList(listOf("a", "b"), row = { row__ ->
       val row = row__.item
       Text(row)
-    }, itemKey = { row, _ -> row })
+    }, itemKey = { row, _ -> row }, headerFitsContent = true)
     BloomDialog(presented = Binding({ open }, { open = it }), title = "Move to folder", buttons = listOf(DialogButton(label = "Cancel", color = "cancel", disabled = busy))) {
       VStack() {
         ListItem("All", onPress = { 

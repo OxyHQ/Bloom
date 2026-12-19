@@ -27,6 +27,7 @@ import { bloomWord } from './bloom-words';
 import { $v, context, onCleanup, type Value, callback, effect } from './reactive';
 import { refusedLink } from './open-url';
 import { columnFlow } from './grid-columns';
+import { watchScrollEnd } from './list';
 import { installSheetDrag } from './sheet-drag';
 import { observeSheetKeyboard } from './sheet-detents';
 import { observeDialogSize } from './dialog-size';
@@ -337,7 +338,14 @@ export function ScrollView(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-scroll');
   insert(e, children);
   marksAncestors(e);
-  return e;
+  return own(e, {
+    // `.onEndReached(load, threshold)`: once each time the end of its content comes within `threshold` viewports (2 by default) of what shows,
+    // once for each length of the content (`list.ts`'s mark at the foot and its observer, as a `VirtualList`'s).
+    onEndReached: (
+      action: Value<(() => unknown) | null | undefined>,
+      threshold?: Value<number | null | undefined>,
+    ) => watchScrollEnd(e, action, threshold),
+  });
 }
 
 /**
@@ -1343,6 +1351,9 @@ export function dialogSurface(
     | null = null;
   /** The placement this opening resolved, kept through its exit. */
   let placed: ResolvedDialogPlacement | null = null;
+  /** `.detached()`: presented from the bottom, it floats above the window's safe area with the gutters beside it (`dialog.css`'s `bl-sheet-detached`). */
+  let detached = false;
+  const detach = () => root.classList.toggle('bl-sheet-detached', detached && placed === 'bottom');
   /** The bottom sheet's grabber (its first row) and its drag, while the dialog presents from the bottom. */
   let grabber: HTMLElement | null = null;
   let removeDrag: (() => void) | null = null;
@@ -1366,6 +1377,7 @@ export function dialogSurface(
     const bottom = placed === 'bottom';
     root.classList.toggle('bl-sheet-root', bottom);
     root.classList.toggle('bl-bottom-sheet-root', bottom);
+    detach();
     if (bottom && !grabber) {
       grabber = el('div', 'bl-top-toolbar-grabber bl-dialog-grabber');
       grabber.setAttribute('aria-hidden', 'true');
@@ -1567,6 +1579,13 @@ export function dialogSurface(
       });
     },
     topToolbar: header,
+    // `.detached()`: a dialog presented from the bottom floats above the window's safe area, every corner round and gutters beside it, as a
+    // detached `BottomSheet` does; the other placements are as they were.
+    detached: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        detached = on !== false;
+        detach();
+      }),
     // `.presentAt(.bottom, { md: .right })`: where the dialog presents, from each breakpoint up (`dialog-placement.ts`).
     presentAt: (
       base: Value<DialogPlacement>,

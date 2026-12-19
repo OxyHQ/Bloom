@@ -151,12 +151,12 @@ internal fun justifySpread(justify: Justify, free: Float, count: Int): Pair<Floa
 }
 
 /**
- * A wrapping row's `.justify(…)` on each of its lines, beside the gap, as Yoga places a
- * `flexWrap: 'wrap'` row's lines with `justifyContent` (`end` puts a full-width row's one line
- * against its trailing edge). The gap is [spacing], which FlowRow also breaks lines by; in a
- * right-to-left layout the line runs from the right.
+ * A wrapping stack's `.justify(…)` on each of its lines, beside the gap, as Yoga places a
+ * `flexWrap: 'wrap'` stack's lines with `justifyContent` (`end` puts a full-width row's one line
+ * against its trailing edge). The gap is [spacing], which FlowRow and FlowColumn also break lines by; in a
+ * right-to-left layout a row's line runs from the right.
  */
-internal class WrapJustify(private val justify: Justify, override val spacing: Dp) : Arrangement.Horizontal {
+internal class WrapJustify(private val justify: Justify, override val spacing: Dp) : Arrangement.HorizontalOrVertical {
   override fun androidx.compose.ui.unit.Density.arrange(
     totalSize: Int,
     sizes: IntArray,
@@ -175,6 +175,10 @@ internal class WrapJustify(private val justify: Justify, override val spacing: D
     }
   }
 
+  // A wrapping column's line, top to bottom.
+  override fun androidx.compose.ui.unit.Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) =
+    arrange(totalSize, sizes, androidx.compose.ui.unit.LayoutDirection.Ltr, outPositions)
+
   override fun toString() = "WrapJustify($justify, $spacing)"
 }
 
@@ -192,8 +196,11 @@ private fun Modifier.hoverWash(active: Boolean?): Modifier {
 /**
  * `VStack(alignment:spacing:) { }`: React Native's flex column (`FlexColumn`). `.verticalSpacing()`
  * is the gap between its children (CSS's `rowGap`, over `spacing`); `.horizontalSpacing()` is
- * the gap across, which a single column has none of.
+ * the gap across, which a single column has none of. With `.wrap()`, children that do not fit
+ * flow onto further lines, as `flexWrap: 'wrap'` does (Compose's FlowColumn, or FlowRow along
+ * `.axis(.horizontal)`): a column wraps only where its height is bounded, as on the web.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable @androidx.compose.ui.UiComposable
 fun VStack(
   alignment: HAlign = HAlign.leading,
@@ -210,6 +217,8 @@ fun VStack(
   // `.axis(.horizontal)`, or one a breakpoint's variant sets (`.when(.lg) { v in v.axis(.horizontal) }`): the same children side
   // by side, as the DOM's flex direction turns; the alignment is then across the row (leading is its top).
   axis: Axis = Axis.vertical,
+  // `.wrap()`: children that do not fit flow onto further lines (`flex-wrap: wrap`), the spacing between them along and across.
+  wrap: Boolean = false,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val modifier = (if (fitContent) modifier.width(IntrinsicSize.Max) else modifier).hoverWash(hoverHighlight)
@@ -220,14 +229,35 @@ fun VStack(
         HAlign.trailing, HAlign.end -> Alignment.Bottom
         else -> Alignment.Top
       }
-      FlexRow(horizontalSpacing ?: spacing, across, modifier, justify = justify) { with(FlexColumnScope) { content() } }
+      val gap = horizontalSpacing ?: spacing
+      if (wrap) {
+        androidx.compose.foundation.layout.FlowRow(
+          modifier,
+          horizontalArrangement = if (justify == Justify.start) Arrangement.spacedBy(gap) else WrapJustify(justify, gap),
+          verticalArrangement = Arrangement.spacedBy(verticalSpacing ?: spacing),
+          itemVerticalAlignment = across,
+        ) { with(FlexColumnScope) { content() } }
+      } else {
+        FlexRow(gap, across, modifier, justify = justify) { with(FlexColumnScope) { content() } }
+      }
     } else {
       val across = when (alignment) {
         HAlign.center -> Alignment.CenterHorizontally
         HAlign.trailing, HAlign.end -> Alignment.End
         else -> Alignment.Start
       }
-      FlexColumn(verticalSpacing ?: spacing, across, modifier, justify = justify, content = content)
+      val gap = verticalSpacing ?: spacing
+      if (wrap) {
+        androidx.compose.foundation.layout.FlowColumn(
+          modifier,
+          verticalArrangement = if (justify == Justify.start) Arrangement.spacedBy(gap) else WrapJustify(justify, gap),
+          horizontalArrangement = Arrangement.spacedBy(horizontalSpacing ?: spacing),
+          itemHorizontalAlignment = across,
+          content = content,
+        )
+      } else {
+        FlexColumn(gap, across, modifier, justify = justify, content = content)
+      }
     }
   }
   if (foreground == null) column() else CompositionLocalProvider(LocalForeground provides foreground) { column() }
@@ -814,8 +844,13 @@ fun <T> VirtualList(
   defaultScrollAnchor: ScrollAnchor = ScrollAnchor.top,
   // `.onAwayFromBottom { away in … }`: told when the list leaves its end (more than a line from it) and comes back.
   onAwayFromBottom: ((Boolean) -> Unit)? = null,
+  // `.headerFitsContent()`: the header is its content's height and the list's width, its container stretched across (the DOM's
+  // `flex: none; align-self: stretch`). A lazy list never stretches an item to the viewport, so the height is the item's own already.
+  headerFitsContent: Boolean = false,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
+  val header: (@Composable () -> Unit)? =
+    if (headerFitsContent && headerContent != null) { { Box(Modifier.fillMaxWidth()) { headerContent() } } } else headerContent
   val keyed = remember(items, itemKey) {
     items.mapIndexed { i, item -> KeyedRow(item, itemKey?.invoke(item, i.toLong()) ?: (item as? Identifiable)?.id ?: i.toString()) }
   }
@@ -833,7 +868,7 @@ fun <T> VirtualList(
     }
   }
   IdentifiedVirtualList(
-    keyed, modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
+    keyed, modifier, header, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
     paging, position, restorationKey, kind, onAwayFromTop, floatingContent, onPull, defaultScrollAnchor, onAwayFromBottom,
   ) { r ->
     if (keys == null) draw(r) else KeyboardRow(keys, r.index.toInt()) { draw(r) }
@@ -2126,7 +2161,9 @@ fun Avatar(
   shape: AvatarShape = AvatarShape.circle,
   // The rendition an id resolves at (Bloom's `Avatar` `variant`, `thumb` by default).
   variant: String = "thumb",
-) = Avatar(source, size.dp, modifier, name, initials, shape, variant)
+  // `.tint(.blue)`: the initials disc's tint; derived from the name when not set.
+  tint: AvatarColor? = null,
+) = Avatar(source, size.dp, modifier, name, initials, shape, variant, tint)
 
 /** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
 @Composable @androidx.compose.ui.UiComposable
@@ -2139,6 +2176,8 @@ fun Avatar(
   shape: AvatarShape = AvatarShape.circle,
   // The rendition an id resolves at (Bloom's `Avatar` `variant`, `thumb` by default).
   variant: String = "thumb",
+  // `.tint(.blue)`: the initials disc's tint, over the one its name derives (the DOM's and SwiftUI's `Avatar` too).
+  tint: AvatarColor? = null,
 ) {
   // An id (an Oxy file id) loads through the app's resolver; with none (or `none`, or an empty
   // URL), it is no picture: the initials disc, or Bloom's person glyph.
@@ -2149,7 +2188,7 @@ fun Avatar(
   if (source.isEmpty()) {
     val text = initials?.trim()?.takeIf { it.isNotEmpty() } ?: name?.takeIf { it.isNotBlank() }?.let(::avatarInitial)
     if (text != null) {
-      val tint = avatarTint(if (initials.isNullOrBlank() && !name.isNullOrBlank()) avatarTintForName(name) else "neutral")
+      val tint = avatarTint(tint?.name ?: if (initials.isNullOrBlank() && !name.isNullOrBlank()) avatarTintForName(name) else "neutral")
       // The initial's type follows the disc as drawn: a frame past the size rungs (Profile's 82)
       // takes the large rule (Bloom's `getInitialsTextStyle`), not the rung's.
       // The disc is `size` across (a list of avatars is a list of these): its own size, not a subcomposition to read it back.
@@ -2167,6 +2206,9 @@ fun Avatar(
     BloomImage(source, ContentFit.cover, box, benchMark = false, failedState = false)
   }
 }
+
+/** `Avatar(…).tint(.blue)`: an initials disc's tint (spec `avatarColor`). */
+enum class AvatarColor { neutral, blue, lime, pink }
 
 /** The person glyph's side in an avatar with no picture and no name, as a share of the disc (the DOM's `.bl-avatar-empty`, SwiftUI's `Avatar`). */
 internal const val AVATAR_GLYPH = 0.6f

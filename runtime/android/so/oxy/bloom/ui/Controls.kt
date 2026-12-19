@@ -481,13 +481,15 @@ fun TextEditor(
   // `.showCount()`: the count of characters under the field at its trailing end, `count/maxLength` or the count alone, as the DOM's
   // (`.bl-tf-count`: 12 on 16, medium, tabular, the faint text, the error text while invalid; 4 + 1 below the field).
   showCount: Boolean = false,
+  // `.keyboard(.emailAddress)`: the keyboard it asks for, as a text field's (the platform's text keyboard by default).
+  keyboard: Keyboard? = null,
 ) {
   if (!description.isNullOrEmpty() || showCount) {
     androidx.compose.foundation.layout.Column(modifier) {
       TextEditor(
         text, label, placeholder, rows, autoResize, disabled, Modifier, useDefaultBackground, invalid, autoFocus, maxLength, caret,
         onKeyCommand, floatingLabel, focused, font, weight, foreground = foreground, textAlign = textAlign, textShadow = textShadow,
-        fit = fit, autocapitalize = autocapitalize, autocorrect = autocorrect,
+        fit = fit, autocapitalize = autocapitalize, autocorrect = autocorrect, keyboard = keyboard,
       )
       if (showCount) {
         val count = text.get().length
@@ -567,10 +569,11 @@ fun TextEditor(
     minLines = minRows,
     maxLines = maxRows,
     cursorBrush = androidx.compose.ui.graphics.SolidColor(if (foreground != null) style.color else palette.ringFocus),
-    keyboardOptions = if (autocapitalize == null && autocorrect == null) androidx.compose.foundation.text.KeyboardOptions.Default else
+    keyboardOptions = if (autocapitalize == null && autocorrect == null && keyboard == null) androidx.compose.foundation.text.KeyboardOptions.Default else
       androidx.compose.foundation.text.KeyboardOptions(
         capitalization = autocapitalize?.compose() ?: androidx.compose.ui.text.input.KeyboardCapitalization.Unspecified,
         autoCorrectEnabled = autocorrect,
+        keyboardType = keyboard?.compose() ?: androidx.compose.ui.text.input.KeyboardType.Unspecified,
       ),
     textStyle = if (floats) style.copy(fontSize = 14.sp, lineHeight = FLOAT_FIELD_LINE) else wholePx(style),
     modifier = modifier.then(if (fit) Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier.fillMaxWidth()).then(minimum)
