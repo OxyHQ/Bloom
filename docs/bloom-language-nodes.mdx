@@ -32,7 +32,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [skeletonGroup](#skeletongroup) | `SkeletonGroup` |
 | [image](#image) | `Image` |
 | [fill](#fill) | `Fill` |
-| [ratio](#ratio) | `AspectRatio` |
 | [grid](#grid) | `Grid` |
 | [button](#button) | `Button` |
 | [shape](#shape) | `Shape` |
@@ -43,10 +42,8 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [menuSubmenu](#menusubmenu) | `Submenu` |
 | [menuSection](#menusection) | `Section` |
 | [divider](#divider) | `Divider` |
-| [alert](#alert) | `Alert` |
 | [dialog](#dialog) | `Dialog` |
 | [popover](#popover) | `Popover` |
-| [connectionStatus](#connectionstatus) | `ConnectionStatus` |
 | [menuContent](#menucontent) |  |  |
 | [menuActions](#menuactions) |  |  |
 | [topToolbar](#toptoolbar) | `TopToolbar` |
@@ -62,7 +59,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [deckAdd](#deckadd) | `DeckAdd` |  |
 | [deckHandle](#deckhandle) | `DeckHandle` |  |
 | [actionBar](#actionbar) | `ActionBar` |
-| [actionGroup](#actiongroup) | `ActionGroup` |
 | [lottie](#lottie) | `Lottie` |
 | [card](#card) | `Card` |
 | [cardHeader](#cardheader) | `CardHeader` |
@@ -83,10 +79,7 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [embed](#embed) | `Embed` |
 | [group](#group) | `Group` |
 | [view](#view) |  |  |
-| [appLayout](#applayout) | `AppLayout` |
 | [navStack](#navstack) | `Stack` |
-| [route](#route) | `Sheet` |
-| [tabView](#tabview) | `TabView` |
 | [textField](#textfield) | `TextField`, `SecureField` |
 | [textEditor](#texteditor) | `TextEditor` |
 | [field](#field) | `Field` |
@@ -98,48 +91,26 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [picker](#picker) | `Picker` |
 | [option](#option) | `Option` |
 | [search](#search) | `Search` |
-| [optionGroup](#optiongroup) | `OptionGroup` |
 | [chipRow](#chiprow) | `ChipRow` |
 | [cappedChipRow](#cappedchiprow) | `CappedChipRow` |
 | [groupedSectionIcon](#groupedsectionicon) | `GroupedSectionIcon` |
-| [groupedSectionDivider](#groupedsectiondivider) | `GroupedSectionDivider` |
 | [groupedSectionCollapse](#groupedsectioncollapse) | `GroupedSectionCollapse` |
 | [tabContent](#tabcontent) | `TabContent` |
-| [selectionCard](#selectioncard) | `SelectionCard` |
 | [scrollView](#scrollview) | `ScrollView` |
 | [bottomSheet](#bottomsheet) | `BottomSheet` |
 | [sidebar](#sidebar) | `Sidebar` |
-| [navItem](#navitem) | `NavItem` |
 | [treeSection](#treesection) | `TreeSection` |
-| [treeFolder](#treefolder) | `TreeFolder` |
-| [treeItem](#treeitem) | `TreeItem` |
-| [rail](#rail) | `Rail` |
-| [railItem](#railitem) | `RailItem` |
 | [command](#command) | `Command` |
 | [commandItem](#commanditem) | `CommandItem` |
 | [commandGroup](#commandgroup) | `CommandGroup` |
-| [settings](#settings) | `SettingsModal` |
-| [settingsGroup](#settingsgroup) | `SettingsGroup` |
-| [settingsItem](#settingsitem) | `SettingsItem` |
-| [panel](#panel) | `Panel` |
-| [destination](#destination) | `Destination` |
-| [toolbarView](#toolbarview) | `Toolbar` |
-| [stickySection](#stickysection) | `StickySection` |
 | [bottomToolbar](#bottomtoolbar) | `BottomToolbar` |
 | [scrollArea](#scrollarea) | `ScrollArea` |
-| [scrollSurface](#scrollsurface) | `ScrollSurface` |
-| [autoHideBar](#autohidebar) | `AutoHideBar` |
 | [resizeHandle](#resizehandle) | `ResizeHandle` |
-| [sidebarMode](#sidebarmode) | `SidebarMode` |
 | [settingsSection](#settingssection) | `SettingsSection` |
 | [settingsValue](#settingsvalue) | `SettingsValue` |
 | [radioIndicator](#radioindicator) | `RadioIndicator` |
 | [settingsSelect](#settingsselect) | `SettingsSelect` |
-| [settingsDateField](#settingsdatefield) | `SettingsDateField` |
 | [datePicker](#datepicker) | `DatePicker` |
-| [dateRangePicker](#daterangepicker) | `DateRangePicker` |
-| [calendar](#calendar) | `Calendar` |
-| [rangeCalendar](#rangecalendar) | `RangeCalendar` |
 | [timeField](#timefield) | `TimeField` |
 | [rating](#rating) | `Rating` |
 | [ratingSummary](#ratingsummary) | `RatingSummary` |
@@ -153,20 +124,17 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [tableBody](#tablebody) | `TableBody` |
 | [tableRow](#tablerow) | `TableRow` |
 | [tableCell](#tablecell) | `TableCell` |
-| [listItem](#listitem) | `ListItem`, `PersonRow`, `CallRow`, `ConversationRow` |
+| [listItem](#listitem) | `ListItem` |
 | [mailRow](#mailrow) | `MailRow` |
-| [list](#list) | `List`, `SectionedList` |
+| [list](#list) | `List` |
 | [virtualList](#virtuallist) | `VirtualList` |
 | [carouselItem](#carouselitem) | `CarouselItem` |
-| [carouselDots](#carouseldots) | `CarouselDots` |
 | [markdown](#markdown) | `Markdown` |
 | [slider](#slider) | `Slider` |
 | [accordion](#accordion) | `Accordion` |
 | [accordionItem](#accordionitem) | `AccordionItem` |
 | [accordionTrigger](#accordiontrigger) | `AccordionTrigger` |
 | [accordionContent](#accordioncontent) | `AccordionContent` |
-| [stepper](#stepper) | `Stepper` |
-| [stepperRow](#stepperrow) | `StepperRow` |
 | [tooltip](#tooltip) | `Tooltip` |
 | [breadcrumb](#breadcrumb) | `Breadcrumb` |
 | [breadcrumbItem](#breadcrumbitem) | `BreadcrumbItem` |
@@ -175,134 +143,54 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [edgeScrim](#edgescrim) | `EdgeScrim` |
 | [video](#video) | `Video` |
 | [inputOtp](#inputotp) | `InputOtp` |
-| [animatedCheck](#animatedcheck) | `AnimatedCheck` |
 | [spinnerIcon](#spinnericon) | `SpinnerIcon` |
 | [contextMenu](#contextmenu) | `ContextMenu` |
 | [collapsible](#collapsible) | `Collapsible` |
-| [dropZone](#dropzone) | `DropZone` |
-| [mediaInsetBorder](#mediainsetborder) | `MediaInsetBorder` |
-| [factStrip](#factstrip) | `FactStrip` |
-| [fact](#fact) | `Fact` |
-| [videoPlayback](#videoplayback) | `VideoPlayback` |
-| [videoViewability](#videoviewability) | `VideoViewability` |
-| [videoViewabilityScope](#videoviewabilityscope) | `VideoViewabilityScope` |
 | [hoverCard](#hovercard) | `HoverCard` |
-| [expandableText](#expandabletext) | `ExpandableText` |
-| [menubar](#menubar) | `Menubar` |
-| [menubarMenu](#menubarmenu) | `MenubarMenu` |
-| [compositionBar](#compositionbar) | `CompositionBar` |
 | [phoneInput](#phoneinput) | `PhoneInput` |
-| [mediaFlightLayer](#mediaflightlayer) | `MediaFlightLayer` |
-| [mediaFlightHost](#mediaflighthost) | `MediaFlightHost` |
-| [mediaSurface](#mediasurface) | `MediaSurface` |
-| [mediaPoster](#mediaposter) | `MediaPoster` |
-| [emptyMediaSurface](#emptymediasurface) | `EmptyMediaSurface` |
-| [avatarAnchor](#avataranchor) | `AvatarAnchor` |
-| [avatarFlightLayer](#avatarflightlayer) | `AvatarFlightLayer` |
 | [inputGroup](#inputgroup) | `InputGroup` |
 | [inputGroupAddon](#inputgroupaddon) | `InputGroupAddon` |
-| [notification](#notification) | `Notification` |
-| [linkPreview](#linkpreview) | `LinkPreview` |
 | [socialButton](#socialbutton) | `SocialButton` |
 | [gallery](#gallery) | `Gallery` |
-| [meetingScheduler](#meetingscheduler) | `MeetingScheduler` |
 | [inlineMarkdown](#inlinemarkdown) | `InlineMarkdown` |
 | [sortableChipRow](#sortablechiprow) | `SortableChipRow` |
 | [sortableChip](#sortablechip) | `SortableChip` |
 | [viewport](#viewport) | `Viewport` |
-| [glassGroup](#glassgroup) | `GlassGroup` |
-| [viewThatFits](#viewthatfits) | `ViewThatFits` |
 | [toolbarGroup](#toolbargroup) | `ToolbarGroup` |
 | [toolbarSpacer](#toolbarspacer) | `ToolbarSpacer` |
-| [confirmationDialog](#confirmationdialog) | `ConfirmationDialog` |
 | [agentAvatar](#agentavatar) | `AgentAvatar` |
 | [agentAvatarSelection](#agentavatarselection) | `AgentAvatarSelection` |
 | [chatComposer](#chatcomposer) | `ChatComposer` |
-| [compactComposer](#compactcomposer) | `CompactComposer` |
 | [composerBanner](#composerbanner) | `ComposerBanner` |
-| [composerIconButton](#composericonbutton) | `ComposerIconButton` |
 | [suggestionList](#suggestionlist) | `SuggestionList` |
-| [voiceRecorder](#voicerecorder) | `VoiceRecorder` |
-| [attachmentMenu](#attachmentmenu) | `AttachmentMenu` |
-| [emojiPicker](#emojipicker) | `EmojiPicker` |
-| [reactionPicker](#reactionpicker) | `ReactionPicker` |
-| [messageContextMenu](#messagecontextmenu) | `MessageContextMenu` |
 | [chartPlot](#chartplot) | `ChartPlot` |
 | [chartCardSurface](#chartcardsurface) | `ChartCardSurface` |
 | [chartHeadline](#chartheadline) | `ChartHeadline` |
-| [contributionsCard](#contributionscard) | `ContributionsCard` |
-| [heatmapChartCard](#heatmapchartcard) | `HeatmapChartCard` |
-| [radarChartCard](#radarchartcard) | `RadarChartCard` |
-| [sleepScoreCard](#sleepscorecard) | `SleepScoreCard` |
 | [sparkline](#sparkline) | `Sparkline` |
-| [stageBarsCard](#stagebarscard) | `StageBarsCard` |
-| [stepsCard](#stepscard) | `StepsCard` |
 | [powerSelector](#powerselector) | `PowerSelector` |  |
 | [keyboardOverlay](#keyboardoverlay) | `KeyboardOverlay` |  |
 | [detentTrack](#detenttrack) | `DetentTrack` |  |
 | [composerFocusLayout](#composerfocuslayout) | `ComposerFocusLayout` |  |
 | [composer](#composer) | `Composer` |
-| [composerPill](#composerpill) | `ComposerPill` |
-| [composerPanelStatusTab](#composerpanelstatustab) | `ComposerPanelStatusTab` |
 | [suggestionStack](#suggestionstack) | `SuggestionStack` |
 | [aiChatShell](#aichatshell) | `AiChatShell` |
-| [aiChatContainer](#aichatcontainer) | `AiChatContainer` |
-| [aiChatThread](#aichatthread) | `AiChatThread` |
 | [aiChatUserMessage](#aichatusermessage) | `AiChatUserMessage` |
 | [aiChatAssistantMessage](#aichatassistantmessage) | `AiChatAssistantMessage` |
 | [aiChatMessageLine](#aichatmessageline) | `AiChatMessageLine` |
-| [aiChatTopToolbar](#aichattoptoolbar) | `AiChatTopToolbar` |
-| [aiChatMobileTopToolbar](#aichatmobiletoptoolbar) | `AiChatMobileTopToolbar` |
-| [aiChatCodePanel](#aichatcodepanel) | `AiChatCodePanel` |
-| [aiChatGalleryPanel](#aichatgallerypanel) | `AiChatGalleryPanel` |
-| [playButton](#playbutton) | `PlayButton` |
-| [playbackProgress](#playbackprogress) | `PlaybackProgress` |
-| [agentLimitsCard](#agentlimitscard) | `AgentLimitsCard` |
-| [agentLogToolCall](#agentlogtoolcall) | `AgentLogToolCall` |
-| [agentLogToolCalls](#agentlogtoolcalls) | `AgentLogToolCalls` |
-| [composerLoader](#composerloader) | `ComposerLoader` |
-| [conversationSidebar](#conversationsidebar) | `ConversationSidebar` |
-| [questionnaire](#questionnaire) | `Questionnaire` |
-| [chatBackground](#chatbackground) | `ChatBackground` |
-| [chatDateHeader](#chatdateheader) | `ChatDateHeader` |
 | [chatEmptyState](#chatemptystate) | `ChatEmptyState` |
-| [chatTopToolbar](#chattoptoolbar) | `ChatTopToolbar` |
-| [chatInfoPanel](#chatinfopanel) | `ChatInfoPanel` |
-| [pinnedMessageBar](#pinnedmessagebar) | `PinnedMessageBar` |
-| [scrollToBottomButton](#scrolltobottombutton) | `ScrollToBottomButton` |
-| [chatFolderTabs](#chatfoldertabs) | `ChatFolderTabs` |
-| [chatSearchField](#chatsearchfield) | `ChatSearchField` |
-| [chatSearchResults](#chatsearchresults) | `ChatSearchResults` |
-| [storiesRow](#storiesrow) | `StoriesRow` |
-| [storyRing](#storyring) | `StoryRing` |
-| [typingDots](#typingdots) | `TypingDots` |
-| [contactMessage](#contactmessage) | `ContactMessage` |
-| [documentGrid](#documentgrid) | `DocumentGrid` |
-| [gifMessage](#gifmessage) | `GifMessage` |
 | [imageMessage](#imagemessage) | `ImageMessage` |
-| [locationMessage](#locationmessage) | `LocationMessage` |
-| [pollMessage](#pollmessage) | `PollMessage` |
-| [sharedMediaGrid](#sharedmediagrid) | `SharedMediaGrid` |
-| [videoMessage](#videomessage) | `VideoMessage` |
-| [voiceMessage](#voicemessage) | `VoiceMessage` |
 | [amenityList](#amenitylist) | `AmenityList` |
 | [hostCard](#hostcard) | `HostCard` |
 | [listingHeader](#listingheader) | `ListingHeader` |
 | [listingHeaderAction](#listingheaderaction) | `ListingHeaderAction` |
 | [listingPhotoGrid](#listingphotogrid) | `ListingPhotoGrid` |
-| [reviewCard](#reviewcard) | `ReviewCard` |
 | [mapClusterMarker](#mapclustermarker) | `MapClusterMarker` |
 | [mapPriceMarker](#mappricemarker) | `MapPriceMarker` |
 | [mapSearchAreaButton](#mapsearchareabutton) | `MapSearchAreaButton` |
 | [followButton](#followbutton) | `FollowButton` |
 | [subscriptionPlans](#subscriptionplans) | `SubscriptionPlans` |
-| [subscriptionPrice](#subscriptionprice) | `SubscriptionPrice` |
 | [trustBadge](#trustbadge) | `TrustBadge` |
 | [userHoverCard](#userhovercard) | `UserHoverCard` |
-| [cardForm](#cardform) | `CardForm` |
-| [cardFormCountry](#cardformcountry) | `CardFormCountry` |
-| [cardFormPostcode](#cardformpostcode) | `CardFormPostcode` |
-| [cardFormHostedField](#cardformhostedfield) | `CardFormHostedField` |
 | [checkoutSheet](#checkoutsheet) | `CheckoutSheet` |
 | [filterSection](#filtersection) | `FilterSection` |
 | [priceRangeFilter](#pricerangefilter) | `PriceRangeFilter` |
@@ -318,85 +206,19 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [floorFilter](#floorfilter) | `FloorFilter` |
 | [callScreen](#callscreen) | `CallScreen` |
 | [callMinimisedPill](#callminimisedpill) | `CallMinimisedPill` |
-| [groupCallGrid](#groupcallgrid) | `GroupCallGrid` |
-| [incomingCallScreen](#incomingcallscreen) | `IncomingCallScreen` |
-| [incomingCallBanner](#incomingcallbanner) | `IncomingCallBanner` |
 | [storyViewer](#storyviewer) | `StoryViewer` |
-| [selectedChipsRow](#selectedchipsrow) | `SelectedChipsRow` |
-| [newGroupForm](#newgroupform) | `NewGroupForm` |
 | [messageBubble](#messagebubble) | `MessageBubble` |
 | [typingBubble](#typingbubble) | `TypingBubble` |
-| [messageList](#messagelist) | `MessageList` |
-| [mapScaleBar](#mapscalebar) | `MapScaleBar` |
 | [mapControls](#mapcontrols) | `MapControls` |
-| [locationPuck](#locationpuck) | `LocationPuck` |
-| [navigationBanner](#navigationbanner) | `NavigationBanner` |
-| [placeCard](#placecard) | `PlaceCard` |
-| [placeHours](#placehours) | `PlaceHours` |
-| [placeInfoList](#placeinfolist) | `PlaceInfoList` |
-| [placeTransit](#placetransit) | `PlaceTransit` |
-| [placeListCard](#placelistcard) | `PlaceListCard` |
-| [placeList](#placelist) | `PlaceList` |
-| [directionsSteps](#directionssteps) | `DirectionsSteps` |
-| [placePicker](#placepicker) | `PlacePicker` |
 | [mailMessage](#mailmessage) | `MailMessage` |
-| [mailThread](#mailthread) | `MailThread` |
-| [tripCard](#tripcard) | `TripCard` |
-| [bookingCard](#bookingcard) | `BookingCard` |
-| [bookingBar](#bookingbar) | `BookingBar` |
-| [priceBreakdown](#pricebreakdown) | `PriceBreakdown` |
 | [listingActionBar](#listingactionbar) | `ListingActionBar` |
 | [mortgageCalculator](#mortgagecalculator) | `MortgageCalculator` |
 | [rentalActionCard](#rentalactioncard) | `RentalActionCard` |
 | [saleActionCard](#saleactioncard) | `SaleActionCard` |
 | [listingPreviewPane](#listingpreviewpane) | `ListingPreviewPane` |
-| [offeringBadge](#offeringbadge) | `OfferingBadge` |
 | [priceEstimate](#priceestimate) | `PriceEstimate` |
 | [pricePerAreaComparison](#priceperareacomparison) | `PricePerAreaComparison` |
-| [projectBoard](#projectboard) | `ProjectBoard`, `GroupedProjectBoard`, `ProjectBoardTemplate` |
-| [projectBoardCardContent](#projectboardcardcontent) | `ProjectBoardCardContent` |
-| [boardDragHandle](#boarddraghandle) | `BoardDragHandle` |
-| [activityFeed](#activityfeed) | `ActivityFeed` |
-| [orderStatusBar](#orderstatusbar) | `OrderStatusBar` |
-| [orderStatusTimeline](#orderstatustimeline) | `OrderStatusTimeline` |
-| [lockup](#lockup) | `Lockup` |
-| [lockupSkeleton](#lockupskeleton) | `LockupSkeleton` |
-| [ambientPhoto](#ambientphoto) | `AmbientPhoto` |
 | [ambientField](#ambientfield) | `AmbientField` |
-| [calendarView](#calendarview) | `CalendarView` |
-| [calendarViewHeader](#calendarviewheader) | `CalendarViewHeader` |
-| [calendarViewMonthGrid](#calendarviewmonthgrid) | `CalendarViewMonthGrid` |
-| [voiceControls](#voicecontrols) | `VoiceControls` |
-| [agentProfile](#agentprofile) | `AgentProfile` |
-| [agentReplyIdentity](#agentreplyidentity) | `AgentReplyIdentity` |
-| [aiProfileCard](#aiprofilecard) | `AiProfileCard` |
-| [multiAgentChat](#multiagentchat) | `MultiAgentChat` |
-| [agentChatHistory](#agentchathistory) | `AgentChatHistory` |
-| [agentChat](#agentchat) | `AgentChat` |
-| [routeStops](#routestops) | `RouteStops` |
-| [connectionDots](#connectiondots) | `ConnectionDots` |
-| [outlineNav](#outlinenav) | `OutlineNav` |
-| [progressiveBlur](#progressiveblur) | `ProgressiveBlur` |
-| [addressRow](#addressrow) | `AddressRow` |
-| [addressList](#addresslist) | `AddressList` |
-| [paymentMethodMark](#paymentmethodmark) | `PaymentMethodMark` |
-| [paymentMethodRow](#paymentmethodrow) | `PaymentMethodRow` |
-| [paymentMethodList](#paymentmethodlist) | `PaymentMethodList` |
-| [priceSummary](#pricesummary) | `PriceSummary` |
-| [priceSummaryLine](#pricesummaryline) | `PriceSummaryLine` |
-| [paymentStatusBar](#paymentstatusbar) | `PaymentStatusBar` |
-| [paymentStatusBlock](#paymentstatusblock) | `PaymentStatusBlock` |
-| [importantAlertsCard](#importantalertscard) | `ImportantAlertsCard` |
-| [patientInfoCard](#patientinfocard) | `PatientInfoCard` |
-| [cartLine](#cartline) | `CartLine` |
-| [cartPanel](#cartpanel) | `CartPanel` |
-| [cartPromoField](#cartpromofield) | `CartPromoField` |
-| [cartTipPicker](#carttippicker) | `CartTipPicker` |
-| [menuItemRow](#menuitemrow) | `MenuItemRow` |
-| [menuItemOptions](#menuitemoptions) | `MenuItemOptions` |
-| [rowActionButton](#rowactionbutton) | `RowActionButton` |
-| [swipeRow](#swiperow) | `SwipeRow` |
-| [themeToggle](#themetoggle) | `ThemeToggle` |
 
 ## Nodes
 
@@ -636,12 +458,6 @@ And every universal modifier.
 
 Takes the universal modifiers.
 
-### `ratio`
-
-- `AspectRatio(ratio: number, ...children: Child[])`: Bloom `AspectRatio`: the width of its parent and the height `ratio` (width over height) gives it, so a media well keeps its size before it loads.
-
-Takes the universal modifiers.
-
 ### `grid`
 
 - `Grid(...cells: Child[])`: Bloom `ResponsiveGrid`: its cells in as many equal columns as fit.
@@ -831,27 +647,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `alert`
-
-- `Alert(title: string)`: An alert, presented with `.alert(isPresented, Alert(title))`: Bloom's `AlertDialog`, its confirm and cancel actions closing it.
-
-Modifiers:
-
-- [`.message()`](bloom-language-modifiers.mdx#message) `(value: string)`: The text under the title.
-- [`.confirmLabel()`](bloom-language-modifiers.mdx#confirmlabel) `(value: string)`: The confirm button's label (Bloom's localized "Confirm" without it).
-- [`.cancelLabel()`](bloom-language-modifiers.mdx#cancellabel) `(value: string)`: The cancel button's label (Bloom's localized "Cancel" without it).
-- [`.onConfirm()`](bloom-language-modifiers.mdx#onconfirm) `(value: (() => void) | undefined)`: Runs when the confirm button is pressed; the alert then closes.
-- [`.onCancel()`](bloom-language-modifiers.mdx#oncancel) `(value: (() => void) | undefined)`: Runs when the alert is cancelled: the cancel button, Escape or the backdrop.
-- [`.destructive()`](bloom-language-modifiers.mdx#destructive) `()`: The confirm button in the destructive tone.
-- [`.hideCancel()`](bloom-language-modifiers.mdx#hidecancel) `()`: Only the confirm button: an acknowledgement.
-- [`.defaultAction()`](bloom-language-modifiers.mdx#defaultaction) `(value: AlertDefault)`: The action that takes the initial focus and Enter.
-- [`.dismissible()`](bloom-language-modifiers.mdx#dismissible) `(value: boolean)`: `false`: Escape and the backdrop do not dismiss it.
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
-- [`.icon()`](bloom-language-modifiers.mdx#icon) `(value: ViewNode)`: A view above the title (the application's icon).
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
 ### `dialog`
 
 - `Dialog(...content: Child[])`: A dialog of `content`, presented with `.dialog(isPresented, Dialog(...))`, or a view of its own with `.presented(isPresented)`: Bloom's `Dialog`, from the bottom and centred from `md` as it places itself, or where `.presentAt()` says.
@@ -895,21 +690,6 @@ Modifiers:
 - [`.sideOffset()`](bloom-language-modifiers.mdx#sideoffset) `(value: SpaceToken)`: The gap between the view and the popover.
 - [`.alignOffset()`](bloom-language-modifiers.mdx#alignoffset) `(value: PaddingToken | Points)`: A shift along the side it opens on (negative toward the start).
 - [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: PopoverFrame)`: Its widths and its height ceiling.
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `connectionStatus`
-
-- `ConnectionStatus()`: Bloom's connection toasts: an outage, the reconnection, the network back. It draws nothing in place; place it once, near the app's root.
-
-Modifiers:
-
-- [`.offlineMessage()`](bloom-language-modifiers.mdx#offlinemessage) `(value: string)`: What the offline toast says (Bloom's localized words without it).
-- [`.reconnectingMessage()`](bloom-language-modifiers.mdx#reconnectingmessage) `(value: string)`
-- [`.restoredMessage()`](bloom-language-modifiers.mdx#restoredmessage) `(value: string)`
-- [`.reconnectingDelay()`](bloom-language-modifiers.mdx#reconnectingdelay) `(value: DurationName)`: How long an outage lasts before the reconnecting toast shows: a duration token (`'3000'` by default).
-- [`.restoredDuration()`](bloom-language-modifiers.mdx#restoredduration) `(value: DurationName)`: How long the restored toast stays: a duration token (`'2500'` by default).
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
 
 Takes only the modifiers above (no universal modifiers).
@@ -1121,12 +901,6 @@ Modifiers:
 - [`.showZeroCounts()`](bloom-language-modifiers.mdx#showzerocounts) `(value?: boolean)`: Draws a count of 0 (a video's actions); by default a zero count is hidden.
 
 And every universal modifier.
-
-### `actionGroup`
-
-- `ActionGroup(...children: Child[])`: Bloom `EngagementGroup`: adjacent actions that read as one control.
-
-Takes the universal modifiers.
 
 ### `lottie`
 
@@ -1506,58 +1280,9 @@ Takes only the modifiers above (no universal modifiers).
 
 Takes the universal modifiers.
 
-### `appLayout`
-
-- `AppLayout(navigator: Child)`: The app's root layout: Bloom's `AppShell` with the navigator in it, the navigation the shell draws from the `TabPagerProvider` above it (the sidebar's rows, the bottom bar), and the primary action.
-
-Modifiers:
-
-- [`.primaryAction()`](bloom-language-modifiers.mdx#primaryaction) `(icon: IconComponent, label: string, action: string | (() => void))`: The prominent action (Bloom `AppShell`'s `primaryAction`): the bar's FAB and the sidebar's first row on Android, OxyOS and the web. `action` is a destination's name (a page of the pager; on iOS that destination's tab, drawn on its own surface) or what a press does, which the layout's body may choose by the page in front (a chats page's new chat, an updates page's new status); on iOS a handler is the sidebar's first row on iPad, and the system tab bar has no place for it.
-- [`.bottomBar()`](bloom-language-modifiers.mdx#bottombar) `(value: boolean)`: Whether the bottom bar shows on this route (the system tab bar on iOS draws itself).
-- [`.shell()`](bloom-language-modifiers.mdx#shell) `(value: ShellOptions)`: The shell's own options (panels, layout mode, error boundaries); `navigator` is where the stack goes.
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
-- [`.shellLayout()`](bloom-language-modifiers.mdx#shelllayout) `(value: ShellLayout)`: The shell's semantic layout: `workspace`, `collection-detail`, `feed`, `deck`, `catalog` or `map-browser`.
-- [`.shellPresentation()`](bloom-language-modifiers.mdx#shellpresentation) `(value: ShellPresentation)`: How the shell frames its content: `continuous`, `framed` or `floating`.
-- [`.panels()`](bloom-language-modifiers.mdx#panels) `(...value: (PanelView | false | null | undefined)[])`: The shell's panels, in order; a `Panel` without content holds the navigator. A panel that is `false`, `null` or `undefined` is none.
-- [`.destinations()`](bloom-language-modifiers.mdx#destinations) `(...value: DestinationView[])`: The app's destinations (Bloom's `TabPagerProvider`): the pager's pages, the bar's tabs, the sidebar's rows.
-- [`.onReselect()`](bloom-language-modifiers.mdx#onreselect) `(value: ((name: string) => void) | undefined)`: Pressing the destination in front again, by its name (Bloom's scroll to the top, then reload, by default).
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-- [`.sidebar()`](bloom-language-modifiers.mdx#sidebar) `(value: SidebarView)` (here: a value): The shell's sidebar (Bloom `AppShell`'s `sidebar`), a `Sidebar` without rows of its own: the shell draws the destinations as its rows, and the Sidebar's `.secondary()` rows, `.variant()` (`rail`), `.logo()`, `.searchable()`, `.primaryAction()` and the rest are the sidebar's own.
-- [`.activeDestination()`](bloom-language-modifiers.mdx#activedestination) `(name: string | undefined)`: The destination the route in front belongs to, selected in the sidebar (Bloom `AppShell`'s `sidebar.selected`): a conversation is the chats destination's. `undefined` is the page in front, as Bloom selects it.
-- [`.panelAppearance()`](bloom-language-modifiers.mdx#panelappearance) `(value: PanelAppearance)`: How the panels draw (Bloom's `panelLayout.appearance`): `separated` surfaces, one `joined` surface, or `plain`.
-- [`.navFrom()`](bloom-language-modifiers.mdx#navfrom) `(value: ShellBreakpoint)`: The width from which the navigation is in flow, a sidebar or a rail (Bloom `AppShell`'s `navFrom`); a drawer below it.
-- [`.contentMaxWidth()`](bloom-language-modifiers.mdx#contentmaxwidth) `(value: SpaceToken)`: The content column's widest (Bloom `AppShell`'s `contentMaxWidth`); `'none'` is no cap, the window's width.
-- [`.reserveBottomBarSpace()`](bloom-language-modifiers.mdx#reservebottombarspace) `(value?: boolean)`: Whether the content keeps the bottom bar's height under it (Bloom `AppShell`'s `reserveBottomBarSpace`, `true` by default): `false` floats the bar over the content, and Bloom's scrollers clear it themselves.
-- [`.drawer()`](bloom-language-modifiers.mdx#drawer) `(value: ShellDrawer)`: How the sidebar arrives below the navigation's breakpoint: `overlay` (default) or `reveal`.
-- [`.gutter()`](bloom-language-modifiers.mdx#gutter) `(value: SpaceToken)` (here: [space](bloom-language-tokens.mdx#space)): The room around the shell's framed panels (Bloom's `gutter`, 16 by default).
-- [`.panelGap()`](bloom-language-modifiers.mdx#panelgap) `(value: SpaceToken)` (here: [space](bloom-language-tokens.mdx#space)): The room between its panels (Bloom's `panelLayout.gap`; the gutter by default, `.none` for none).
-- [`.onBack()`](bloom-language-modifiers.mdx#onback) `(value: (() => void) | undefined)`: The app's Back, for a page that shows Back and names none of its own.
-
-Takes only the modifiers above (no universal modifiers).
-
 ### `navStack`
 
 - `Stack(...routes: (string | RouteView)[])`: A stack of routes. Each name is a route of the layout's directory, pushed over the ones before it; `Sheet(name)` presents one as a sheet. With no names, the directory's routes as expo-router finds them.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `route`
-
-- `Sheet(name: string)`: A stack's route presented as a sheet over the one under it (iOS); pushed elsewhere.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `tabView`
-
-- `TabView()`: The tabs group's navigator over the `TabPagerProvider`'s pages: the system tab bar on iOS (expo-router's `NativeTabs`), Bloom's swipe pager under the shell's bottom bar on Android and OxyOS, the routed page on the web.
 
 Modifiers:
 
@@ -1807,16 +1532,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `optionGroup`
-
-- `OptionGroup(label: string, ...options: OptionChild<V>[])`: Options under `label` in a picker's list.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`
-
-Takes only the modifiers above (no universal modifiers).
-
 ### `chipRow`
 
 - `ChipRow(...chips: Child[])`: Bloom `ChipRow`: its chips, in a row that scrolls sideways, 8 apart, a group (named by `.label`). On the web its ends fade over 18 where there is more to see (a mask: the fade shows what is behind it) and a mouse drags it; Android draws no fade, as the kit's native row. The web and Android draw it.
@@ -1857,17 +1572,6 @@ Modifiers:
 
 Takes only the modifiers above (no universal modifiers).
 
-### `groupedSectionDivider`
-
-- `GroupedSectionDivider()`: A line between a grouped section's rows.
-
-Modifiers:
-
-- [`.inset()`](bloom-language-modifiers.mdx#inset) `(value: SpaceToken)`
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
 ### `groupedSectionCollapse`
 
 - `GroupedSectionCollapse(open: boolean, ...rows: Child[])`: A grouped section's rows shown while `open`, revealed and hidden in place (the kit's `GroupedSectionCollapse`: its `Collapsible` over 320 ms on `cubic-bezier(0.22, 1, 0.36, 1)`). Its rows are the section's: the first is set apart from the row above the collapse and the others from each other by the section's separator, and shut it is no row (no separator, no room). In a `Group` beside a row (`Group { GroupedSectionItem(…); GroupedSectionCollapse(open) { … } }`) it holds that row's details. The web and Android draw it; SwiftUI reports it (B0960).
@@ -1884,29 +1588,6 @@ Takes only the modifiers above (no universal modifiers).
 - `TabContent(value: V, ...content: Child[])`: What the tab `value` shows, inside its `Tabs`.
 
 Takes the universal modifiers.
-
-### `selectionCard`
-
-- `SelectionCard(title: string, ...content: Child[])`: Bloom `SelectionCard`, titled `title`; its content is the body under its head.
-
-Token sets:
-
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.toggle()`](bloom-language-modifiers.mdx#toggle) `(value: Binding<boolean>)`: Chosen or not through its binding: a checkbox, one of several.
-- [`.selected()`](bloom-language-modifiers.mdx#selected) `(value?: boolean)`: The chosen one of a set, its press the screen's: a radio.
-- [`.description()`](bloom-language-modifiers.mdx#description) `(value: string)`
-- [`.icon()`](bloom-language-modifiers.mdx#icon) `(value: IconComponent)`: A glyph on a tile at its start.
-- [`.indicator()`](bloom-language-modifiers.mdx#indicator) `(value: SelectionIndicator)`: Its mark: `check` or `radio` (by default, what it is).
-- [`.illustration()`](bloom-language-modifiers.mdx#illustration) `(value: Child)`: A view above its head (an image).
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'selectionCard'>)`: `compact`: the head's tighter padding.
-- [`.invalid()`](bloom-language-modifiers.mdx#invalid) `(value?: boolean)`
-- [`.nativeID()`](bloom-language-modifiers.mdx#nativeid) `(value: string)`: Its id, for a description or a label elsewhere to point at.
-- [`.describedBy()`](bloom-language-modifiers.mdx#describedby) `(value: string)`: The id of what describes it (a field's hint or error).
-
-And every universal modifier.
 
 ### `scrollView`
 
@@ -1998,23 +1679,6 @@ Modifiers:
 
 Takes only the modifiers above (no universal modifiers).
 
-### `navItem`
-
-- `NavItem(label: string, icon: IconComponent)`: A sidebar destination: its label and glyph.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string)`: Its identity: what `selection` speaks; its label by default.
-- [`.activeIcon()`](bloom-language-modifiers.mdx#activeicon) `(value: IconComponent)`
-- [`.badge()`](bloom-language-modifiers.mdx#badge) `(value: string | number | undefined)`: A count or a word at its end.
-- [`.link()`](bloom-language-modifiers.mdx#link) `(href: string)`: Where it goes (Bloom's router opens it).
-- [`.shortcut()`](bloom-language-modifiers.mdx#shortcut) `(value: string)`: Its keyboard shortcut, drawn at its end and bound on the web (`⌘1`).
-- [`.secondary()`](bloom-language-modifiers.mdx#secondary) `()`: Pinned at the sidebar's foot, under its other rows.
-- [`.onPress()`](bloom-language-modifiers.mdx#onpress) `(value: Press | undefined)`
-- [`.onLongPress()`](bloom-language-modifiers.mdx#onlongpress) `(value: (() => void) | undefined)` (here: a value)
-
-Takes only the modifiers above (no universal modifiers).
-
 ### `treeSection`
 
 - `TreeSection(label: string, ...rows: TreeRow[])`: A section of the sidebar's tree, under its heading.
@@ -2029,67 +1693,6 @@ Modifiers:
 - [`.error()`](bloom-language-modifiers.mdx#error) `(value: string | undefined)`
 - [`.emptyLabel()`](bloom-language-modifiers.mdx#emptylabel) `(value: string)`: What it says when it has no rows.
 - [`.droppable()`](bloom-language-modifiers.mdx#droppable) `(value?: boolean)`: `false`: nothing can be dropped into it.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `treeFolder`
-
-- `TreeFolder(label: string, ...items: (TreeItemView | false | null | undefined | readonly TreeItemView[])[])`: A folder of a tree section: rows under a disclosure.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string)`
-- [`.trailing()`](bloom-language-modifiers.mdx#trailing) `(...value: Child[])`
-- [`.expanded()`](bloom-language-modifiers.mdx#expanded) `(value: Binding<boolean>)`
-
-Takes only the modifiers above (no universal modifiers).
-
-### `treeItem`
-
-- `TreeItem(label: string, ...items: (TreeItemView | false | null | undefined | readonly TreeItemView[])[])`: A row of the tree; its children are rows nested under it.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string)`
-- [`.icon()`](bloom-language-modifiers.mdx#icon) `(value: IconComponent)`
-- [`.subtitle()`](bloom-language-modifiers.mdx#subtitle) `(value: string | undefined)`: A second line (Bloom's `description`).
-- [`.meta()`](bloom-language-modifiers.mdx#meta) `(value: string | undefined)`: A quiet word at its end (a count, a time).
-- [`.link()`](bloom-language-modifiers.mdx#link) `(href: string)`
-- [`.trailing()`](bloom-language-modifiers.mdx#trailing) `(...value: Child[])`: Controls at its end.
-- [`.disabled()`](bloom-language-modifiers.mdx#disabled) `(value?: boolean)`
-- [`.expanded()`](bloom-language-modifiers.mdx#expanded) `(value: Binding<boolean>)`
-- [`.emptyLabel()`](bloom-language-modifiers.mdx#emptylabel) `(value: string)`
-- [`.onPress()`](bloom-language-modifiers.mdx#onpress) `(value: Press | undefined)`
-- [`.onLongPress()`](bloom-language-modifiers.mdx#onlongpress) `(value: (() => void) | undefined)` (here: a value)
-- [`.draggable()`](bloom-language-modifiers.mdx#draggable) `(value?: boolean)`: It can be dragged (the sidebar's `.onDrop` takes it): a long press lifts it on touch.
-- [`.droppable()`](bloom-language-modifiers.mdx#droppable) `(value?: boolean)`: `false`: nothing lands inside it.
-- [`.dropBeside()`](bloom-language-modifiers.mdx#dropbeside) `(value?: boolean)`: `false`: nothing lands before or after it (a container among containers); a drop goes inside.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `rail`
-
-- `Rail(...items: (RailItemView | false | null | undefined | readonly RailItemView[])[])`: A narrow column of destinations (Bloom `Rail`).
-
-Modifiers:
-
-- [`.selection()`](bloom-language-modifiers.mdx#selection) `(value: Binding<string>)`: The id of the active item: a binding, an item's press writing it.
-- [`.topToolbar()`](bloom-language-modifiers.mdx#toptoolbar) `(value: ViewNode)`: Pinned above the items (a brand mark).
-- [`.bottomToolbar()`](bloom-language-modifiers.mdx#bottomtoolbar) `(content: Child)`: Pinned below the items (an account control).
-- [`.width()`](bloom-language-modifiers.mdx#width) `(value: SpaceToken)` (here: [space](bloom-language-tokens.mdx#space)): Its width; Bloom's 80 by default.
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `railItem`
-
-- `RailItem(label: string, icon: ViewNode)`: A destination of a rail: its label and its glyph, a view the app draws (an `Icon` in its ink).
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string)`
-- [`.activeIcon()`](bloom-language-modifiers.mdx#activeicon) `(value: ViewNode)`: The glyph while it is active.
 
 Takes only the modifiers above (no universal modifiers).
 
@@ -2131,122 +1734,6 @@ Takes only the modifiers above (no universal modifiers).
 
 Modifiers:
 
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `settings`
-
-- `SettingsModal(...groups: Rows<SettingsGroupView>)`: The settings (Bloom `SettingsModal`), over the app while `presented`.
-
-Modifiers:
-
-- [`.presented()`](bloom-language-modifiers.mdx#presented) `(value: Binding<boolean>)`: Presented: a binding, told `false` when the reader closes it.
-- [`.selection()`](bloom-language-modifiers.mdx#selection) `(value: Binding<string>)`: The id of the page shown: a binding, its navigation writing it.
-- [`.initialView()`](bloom-language-modifiers.mdx#initialview) `(value: SettingsView)`: Where a narrow screen starts: the `navigation` list (default) or the `page`.
-- [`.presentation()`](bloom-language-modifiers.mdx#presentation) `(value: 'bar' | 'floating')` (here: [settingsPresentation](bloom-language-tokens.mdx#settingspresentation)): Its top toolbar: a `bar` (default) or the `floating` capsule.
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `settingsGroup`
-
-- `SettingsGroup(label: string, ...items: Rows<SettingsItemView>)`: A group of the settings' navigation.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string)`
-
-Takes only the modifiers above (no universal modifiers).
-
-### `settingsItem`
-
-- `SettingsItem(label: string, icon: IconComponent)`: A row of the settings' navigation: its label and glyph.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string)`: Its identity, the page's key; its label by default.
-- [`.content()`](bloom-language-modifiers.mdx#content) `(value: () => Child)`: Its page's body, built while the page is shown.
-- [`.title()`](bloom-language-modifiers.mdx#title) `(value: string)`: Its page's title; its label by default.
-- [`.fullBleed()`](bloom-language-modifiers.mdx#fullbleed) `(value?: boolean)`: Its page reaches the edges.
-- [`.disabled()`](bloom-language-modifiers.mdx#disabled) `(value?: boolean)`
-- [`.onPress()`](bloom-language-modifiers.mdx#onpress) `(value: Press | undefined)`
-
-Takes only the modifiers above (no universal modifiers).
-
-### `panel`
-
-- `Panel(id: PanelId | (string & {}), content?: Child)`: A panel of the app's shell. Without content it holds the layout's navigator; with it, that view beside the navigator (a detail, an inspector).
-
-Modifiers:
-
-- [`.panelRole()`](bloom-language-modifiers.mdx#panelrole) `(value: PanelRole)`: What the panel is: `main`, `collection`, `detail`, `inspector`, `context` or `canvas` (each with Bloom's widths).
-- [`.label()`](bloom-language-modifiers.mdx#label) `(value: string | undefined)`: Its name; an inspector's must have one.
-- [`.width()`](bloom-language-modifiers.mdx#width) `(value: SpaceToken | number)` (here: [panelWidth](bloom-language-tokens.mdx#panelwidth)): Its resting width: a space token, or points (`.width(620)`).
-- [`.minWidth()`](bloom-language-modifiers.mdx#minwidth) `(value: SpaceToken | number)` (here: [panelWidth](bloom-language-tokens.mdx#panelwidth))
-- [`.maxWidth()`](bloom-language-modifiers.mdx#maxwidth) `(value: SpaceToken | number)` (here: [panelWidth](bloom-language-tokens.mdx#panelwidth))
-- [`.resizable()`](bloom-language-modifiers.mdx#resizable) `(value?: boolean | Binding<number>)`: The reader can drag its edge. A binding is its width as the app's state (Bloom's `width` and `onWidthChange`): the width it rests at, and the one a drag or an arrow key settles on, written back.
-- [`.resizeLabel()`](bloom-language-modifiers.mdx#resizelabel) `(value: string)`: Names its divider (Bloom's `resizeLabel`, `"Resize panes"` in English).
-- [`.hidden()`](bloom-language-modifiers.mdx#hidden) `(value?: boolean)`: Not shown (Bloom's `visible={false}`).
-- [`.keepMounted()`](bloom-language-modifiers.mdx#keepmounted) `(value?: boolean)`: Kept mounted while hidden.
-- [`.presented()`](bloom-language-modifiers.mdx#presented) `(value: Binding<boolean>)`: An inspector's open state: a column from `lg`, a sheet from the end below it.
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
-- [`.sticky()`](bloom-language-modifiers.mdx#sticky) `(value?: StickyEdge)`: Stays in view while the document scrolls (a context column).
-- [`.hideBelow()`](bloom-language-modifiers.mdx#hidebelow) `(value: BreakpointToken | number)`: Not drawn while the shell is narrower than this (a breakpoint, or points).
-- [`.panelAppearance()`](bloom-language-modifiers.mdx#panelappearance) `(value: PanelSurface)` (here: [panelSurface](bloom-language-tokens.mdx#panelsurface)): `plain` paints no surface of its own (Bloom's `ContentPanel` `appearance`).
-- [`.panelChrome()`](bloom-language-modifiers.mdx#panelchrome) `(value: PanelChromeStyle)`: A framed panel's edge: `elevated`, `border` or `none`.
-- [`.bottomToolbar()`](bloom-language-modifiers.mdx#bottomtoolbar) `(value: Child)` (here: a view, no token): A bar along the panel's bottom (a sign-in invitation), the page's content clearing it.
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `destination`
-
-- `Destination(name: string, href: Href)`: One of the app's destinations, by its route's name and its address: what the pager, the bottom bar and the sidebar read (Bloom's `AppDestination`).
-
-Modifiers:
-
-- [`.label()`](bloom-language-modifiers.mdx#label) `(value: string | undefined)`
-- [`.icon()`](bloom-language-modifiers.mdx#icon) `(value: IconComponent)`
-- [`.activeIcon()`](bloom-language-modifiers.mdx#activeicon) `(value: IconComponent)`
-- [`.badge()`](bloom-language-modifiers.mdx#badge) `(value: number | undefined)`
-- [`.page()`](bloom-language-modifiers.mdx#page) `(value?: boolean)`: A page of the pager, without a tab of the bar.
-- [`.preload()`](bloom-language-modifiers.mdx#preload) `(value?: boolean)`: Mounted before it is first shown.
-- [`.bar()`](bloom-language-modifiers.mdx#bar) `(value?: boolean)`: A tab of the bottom bar (and so a page of the pager).
-- [`.sidebar()`](bloom-language-modifiers.mdx#sidebar) `(value?: boolean)`: A row of the sidebar (shown when it has a label and an icon, by default).
-- [`.sidebarAfter()`](bloom-language-modifiers.mdx#sidebarafter) `(value: string)`: Its sidebar row goes after this destination's.
-- [`.onPress()`](bloom-language-modifiers.mdx#onpress) `(value: (() => void) | undefined)`
-- [`.onLongPress()`](bloom-language-modifiers.mdx#onlongpress) `(value: (() => void) | undefined)` (here: a value)
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `toolbarView`
-
-- `Toolbar(...tools: Child[])`: A row of tools (Bloom `Toolbar`); `.trailing(...)` keeps actions in reach at its end.
-
-Token sets:
-
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
-
-Modifiers:
-
-- [`.trailing()`](bloom-language-modifiers.mdx#trailing) `(...value: Child[])`: Controls kept in reach at its end (Bloom's `actions`).
-- [`.accessory()`](bloom-language-modifiers.mdx#accessory) `(...value: Child[])`: A second row under the tools.
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`: Its controls' size; the nearest Bloom scope's by default.
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `stickySection`
-
-- `StickySection(...children: Child[])`: A section that docks under the top toolbar as the page scrolls past it (Bloom `StickySection`).
-
-Modifiers:
-
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
 
 Takes only the modifiers above (no universal modifiers).
@@ -2297,61 +1784,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `scrollSurface`
-
-- `ScrollSurface(...children: Child[])`: A scroll on a surface, its ends fading into it (Bloom `ScrollSurface`).
-
-Token sets:
-
-- `.size()`: [scrollbarSize](bloom-language-tokens.mdx#scrollbarsize), `'sm'`, `'md'`
-- `.style()`: [scrollSurfaceStyle](bloom-language-tokens.mdx#scrollsurfacestyle), `'primary'`, `'secondary'`, `'full'`
-
-Modifiers:
-
-- [`.contentMargins()`](bloom-language-modifiers.mdx#contentmargins) `(value: SpaceToken)` or `(edge: Edge, value: SpaceToken)`: Room around the content, inside the scroll (the content container's padding).
-- [`.contentGrows()`](bloom-language-modifiers.mdx#contentgrows) `(on?: boolean)`: The content container grows to fill the scroll (`flexGrow: 1` on React Native's `contentContainerStyle`), so content shorter than the viewport (an empty state) can centre or sit at its bottom; `false` (an `items.length === 0` written as a boolean) leaves it the content's height.
-- [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`: The gap between the content's children.
-- [`.axis()`](bloom-language-modifiers.mdx#axis) `(value: Axis)`: `horizontal` scrolls across; `vertical` by default.
-- [`.scrollbar()`](bloom-language-modifiers.mdx#scrollbar) `(value: ScrollbarVisibility)`: When its bar shows: as it scrolls (`scroll`, default), on `hover`, `always`, `never`.
-- [`.scrollbarSide()`](bloom-language-modifiers.mdx#scrollbarside) `(value: ScrollbarSide)`: The inline edge a vertical bar sits on (`end` by default); the web's, as the platform draws a native one.
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: ScrollbarSize)`: The bar's thickness: `sm` (default) or `md`.
-- [`.scrollDismissesKeyboard()`](bloom-language-modifiers.mdx#scrolldismisseskeyboard) `(value: KeyboardDismiss)`: A drag `immediately` dismisses the keyboard, or drags it away `interactively`; `never` by default.
-- [`.keyboardTaps()`](bloom-language-modifiers.mdx#keyboardtaps) `(value: KeyboardTaps)`: Whether a tap with the keyboard up reaches the content: `handled` by a control, `always`, or `never` (default).
-- [`.stickyHeader()`](bloom-language-modifiers.mdx#stickyheader) `(value: Child)`: Kept at its top while it fits beside the footer.
-- [`.stickyFooter()`](bloom-language-modifiers.mdx#stickyfooter) `(value: Child)`: Kept at its foot; chrome too tall to keep scrolls.
-- [`.fadeHeight()`](bloom-language-modifiers.mdx#fadeheight) `(value: SpaceToken)`: The depth of each end's fade (24 by default).
-- [`.fadeBottom()`](bloom-language-modifiers.mdx#fadebottom) `(value?: boolean)`: Whether its foot fades too (it does by default).
-- [`.fade()`](bloom-language-modifiers.mdx#fade) `(value: InkToken)`: The colour its ends fade into: a role or an app's own (the surface's by default).
-- [`.matchSurfacePaint()`](bloom-language-modifiers.mdx#matchsurfacepaint) `(value?: boolean)`: The fade takes the paint of the nearest material, not the surface's colour.
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ScrollSurfaceStyle)`: The surface it sits on: `primary` (default), `secondary` or `full`.
-- [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset) `(edge: InsetEdge, view: ViewNode, spacing?: SpaceToken)`: SwiftUI's `safeAreaInset`: `view` pinned at the scroll's `edge`, and the content inset by its measured height (and `spacing`), so it scrolls clear of it: a filter bar over a list, a composer under a chat.
-- [`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar) `(edge: InsetEdge, view: ViewNode)`: SwiftUI's `safeAreaBar`: a `safeAreaInset` that is a bar, with Bloom's scroll edge scrim under it, so the content fades as it scrolls beneath.
-
-And every universal modifier.
-
-### `autoHideBar`
-
-- `AutoHideBar(bar: Child, ...body: Child[])`: A bar that steps aside to a strip while collapsed (Bloom `AutoHideBar`): `bar`, then its body.
-
-Modifiers:
-
-- [`.summary()`](bloom-language-modifiers.mdx#summary) `(value: Child | string)`: What the collapsed strip shows; a string is drawn muted.
-- [`.collapsed()`](bloom-language-modifiers.mdx#collapsed) `(value?: boolean)`: The owner's decision that the bar steps aside (a page scrolled down).
-- [`.onReveal()`](bloom-language-modifiers.mdx#onreveal) `(value: () => void)`: The strip was pressed: the owner clears `collapsed`.
-- [`.peek()`](bloom-language-modifiers.mdx#peek) `(value?: boolean)`: Hovering the strip shows the bar over the body for a while (on by default).
-- [`.barHeight()`](bloom-language-modifiers.mdx#barheight) `(value: SpaceToken)`: The bar's height (41 by default).
-- [`.collapsedHeight()`](bloom-language-modifiers.mdx#collapsedheight) `(value: SpaceToken)`: The strip's height (20 by default).
-- [`.band()`](bloom-language-modifiers.mdx#band) `(value: InkToken)`: The band behind the bar: a role or an app's own (the fill of the surface it sits on by default).
-- [`.peekDelay()`](bloom-language-modifiers.mdx#peekdelay) `(value: DurationName)`: How long the pointer rests on the strip before the bar peeks: a duration token (`fast` by default).
-- [`.unpeekDelay()`](bloom-language-modifiers.mdx#unpeekdelay) `(value: DurationName)`: How long after the pointer leaves a peeked bar it collapses again: a duration token (`'250'` by default).
-- [`.hideMotion()`](bloom-language-modifiers.mdx#hidemotion) `(value: MotionToken)`: How it collapses: a motion token (Bloom's own ease-out over 150ms by default).
-- [`.showMotion()`](bloom-language-modifiers.mdx#showmotion) `(value: MotionToken)`: How it comes back, revealed or peeked: a motion token (Bloom's own ease-out over 200ms by default).
-- [`.label()`](bloom-language-modifiers.mdx#label) `(value: string | undefined)`: Names the strip's button.
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
 ### `resizeHandle`
 
 - `ResizeHandle(onResize: (distance: number) => void)`: The separator between two panes that resizes them (Bloom `ResizeHandle`): `onResize` is told the distance along the resize axis from where the drag started (reversed in a right-to-left page, so a positive distance always widens the pane before it), and once more as it lets go.
@@ -2385,17 +1817,6 @@ Modifiers:
 - [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: Frame)`: The room between the panes.
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `sidebarMode`
-
-- `SidebarMode(label: string, icon: IconComponent)`: A mode of the sidebar's switcher under its top toolbar: its label and glyph.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string)`: Its key: what `.mode()` speaks; its label by default.
-- [`.shortcut()`](bloom-language-modifiers.mdx#shortcut) `(value: string)`: Its keyboard shortcut on the web, shown on hover and bound by the sidebar (`⌥⌃1`).
 
 Takes only the modifiers above (no universal modifiers).
 
@@ -2454,21 +1875,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `settingsDateField`
-
-- `SettingsDateField(label: string, date: Binding<Date>)`: A settings date field: its name and the date.
-
-Modifiers:
-
-- [`.minDate()`](bloom-language-modifiers.mdx#mindate) `(value: Date)`
-- [`.maxDate()`](bloom-language-modifiers.mdx#maxdate) `(value: Date)`
-- [`.dateFormat()`](bloom-language-modifiers.mdx#dateformat) `(value: (date: Date) => string)`: How the date reads; the locale's long date by default.
-- [`.savedToast()`](bloom-language-modifiers.mdx#savedtoast) `(value?: boolean)`: The modal's saved toast on a change (shown by default).
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
 ### `datePicker`
 
 - `DatePicker(selection: Binding<Date | null>)`: Bloom `DatePicker`: the day the binding holds (`null` for none), set on Apply.
@@ -2485,54 +1891,6 @@ Modifiers:
 - [`.placeholder()`](bloom-language-modifiers.mdx#placeholder) `(value: string)`: The trigger's text with nothing chosen; Bloom's (`Select date`) by default.
 - [`.presented()`](bloom-language-modifiers.mdx#presented) `(value: Binding<boolean>)`: Whether the popup is open, and what opening and closing it set.
 - [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: DatePickerLabels)`: Wording of your own for its buttons and month chevrons (Bloom speaks them in `locale`).
-
-And every universal modifier.
-
-### `dateRangePicker`
-
-- `DateRangePicker(selection: Binding<DateRange | null>)`: Bloom `DateRangePicker`: the range the binding holds (`null` for none), set on Apply.
-
-Modifiers:
-
-- [`.bounds()`](bloom-language-modifiers.mdx#bounds) `(min: Date | null, max?: Date | null)`: Days before `min` and after `max` cannot be chosen; `null` leaves that end open.
-- [`.unavailable()`](bloom-language-modifiers.mdx#unavailable) `(value: (date: Date) => boolean)`: Days that cannot be chosen (weekends, holidays).
-- [`.weekStart()`](bloom-language-modifiers.mdx#weekstart) `(value: WeekStart)`: The grid's first column: `0` Sunday (the default) … `6` Saturday.
-- [`.locale()`](bloom-language-modifiers.mdx#locale) `(value: string)`: The BCP 47 locale its months, weekdays and Bloom's own strings speak; the provider's by default.
-- [`.placeholder()`](bloom-language-modifiers.mdx#placeholder) `(value: string)`: The trigger's text with nothing chosen; Bloom's (`Select date`) by default.
-- [`.presented()`](bloom-language-modifiers.mdx#presented) `(value: Binding<boolean>)`: Whether the popup is open, and what opening and closing it set.
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: DateRangePickerLabels)`
-- [`.quickSelect()`](bloom-language-modifiers.mdx#quickselect) `(value: boolean)`: The quick-select column (Today, Last week…); shown by default.
-
-And every universal modifier.
-
-### `calendar`
-
-- `Calendar(selection: Binding<Date | null>)`: Bloom `Calendar`: the day the binding holds, set when a day is pressed.
-
-Modifiers:
-
-- [`.bounds()`](bloom-language-modifiers.mdx#bounds) `(min: Date | null, max?: Date | null)`: Days before `min` and after `max` cannot be chosen; `null` leaves that end open.
-- [`.unavailable()`](bloom-language-modifiers.mdx#unavailable) `(value: (date: Date) => boolean)`: Days that cannot be chosen (weekends, holidays).
-- [`.weekStart()`](bloom-language-modifiers.mdx#weekstart) `(value: WeekStart)`: The grid's first column: `0` Sunday (the default) … `6` Saturday.
-- [`.locale()`](bloom-language-modifiers.mdx#locale) `(value: string)`: The BCP 47 locale its months, weekdays and Bloom's own strings speak; the provider's by default.
-- [`.initialMonth()`](bloom-language-modifiers.mdx#initialmonth) `(value: Date)`: The month shown first; the chosen day's, else today's, by default.
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: CalendarLabels)`
-
-And every universal modifier.
-
-### `rangeCalendar`
-
-- `RangeCalendar(selection: Binding<DateRange | null>)`: Bloom `RangeCalendar`: the range the binding holds, set when a range is completed.
-
-Modifiers:
-
-- [`.bounds()`](bloom-language-modifiers.mdx#bounds) `(min: Date | null, max?: Date | null)`: Days before `min` and after `max` cannot be chosen; `null` leaves that end open.
-- [`.unavailable()`](bloom-language-modifiers.mdx#unavailable) `(value: (date: Date) => boolean)`: Days that cannot be chosen (weekends, holidays).
-- [`.weekStart()`](bloom-language-modifiers.mdx#weekstart) `(value: WeekStart)`: The grid's first column: `0` Sunday (the default) … `6` Saturday.
-- [`.locale()`](bloom-language-modifiers.mdx#locale) `(value: string)`: The BCP 47 locale its months, weekdays and Bloom's own strings speak; the provider's by default.
-- [`.initialMonth()`](bloom-language-modifiers.mdx#initialmonth) `(value: Date)`
-- [`.months()`](bloom-language-modifiers.mdx#months) `(value: 1 | 2)`: Months side by side: `1` (default) or `2`.
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: CalendarLabels)`
 
 And every universal modifier.
 
@@ -2759,9 +2117,6 @@ And every universal modifier.
 ### `listItem`
 
 - `ListItem(title?: ListText)`: Bloom `ListItem`: a row, titled.
-- `PersonRow(data: ListPersonData)`: Bloom `ListItem`'s person recipe: avatar, name, handle and its action.
-- `CallRow(data: ListCallData)`: Bloom `ListItem`'s call recipe: the call log's row.
-- `ConversationRow(data: ListConversationData)`: Bloom `ListItem`'s conversation recipe: the chat list's row.
 
 Token sets:
 
@@ -2827,7 +2182,6 @@ And every universal modifier.
 ### `list`
 
 - `List(items: readonly ListEntry[])`: Bloom `List`: its rows (Bloom's `ListEntry` data, an `id` each), or `sections` of them.
-- `SectionedList(sections: readonly ListSection[])`: Bloom `List` in sections.
 
 Modifiers:
 
@@ -2891,24 +2245,6 @@ And every universal modifier.
 Modifiers:
 
 - [`.width()`](bloom-language-modifiers.mdx#width) `(value: SpaceToken)` (here: [space](bloom-language-tokens.mdx#space))
-
-And every universal modifier.
-
-### `carouselDots`
-
-- `CarouselDots(count: number, page: Binding<number>)`: Bloom `CarouselDots`: `count` dots, the binding's index the current one. The TypeScript path draws it; on the DOM, Android and SwiftUI the page dots are BloomUI's [`PageDots`](carousel.mdx#pagedots).
-
-Token sets:
-
-- `.style()`: [dotsStyle](bloom-language-tokens.mdx#dotsstyle), `'default'`, `'onMedia'`
-- `.shape()`: [dotsShape](bloom-language-tokens.mdx#dotsshape), `'pill'`, `'dot'`
-
-Modifiers:
-
-- [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: DotsShape)`: `pill` (the active dot stretched, default) or `dot`.
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: DotsStyle)`: `default`, or `onMedia` over a photo.
-- [`.max()`](bloom-language-modifiers.mdx#max) `(value: number)`: The most dots drawn; more slides scroll them.
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: Pick<CarouselLabels, 'dot'>)`
 
 And every universal modifier.
 
@@ -2995,50 +2331,6 @@ And every universal modifier.
 - `AccordionContent(...children: Child[])`: Bloom `AccordionContent`: its views.
 
 Takes the universal modifiers.
-
-### `stepper`
-
-- `Stepper(value: Binding<number>)`: Bloom `Stepper`: the binding's count.
-
-Token sets:
-
-- `.size()`: [stepperSize](bloom-language-tokens.mdx#steppersize), `'sm'`, `'md'`
-- `.style()`: [stepperStyle](bloom-language-tokens.mdx#stepperstyle), `'separate'`, `'outline'`
-
-Modifiers:
-
-- [`.bounds()`](bloom-language-modifiers.mdx#bounds) `(min: number, max?: number)`: The lowest and highest counts (0 and none by default).
-- [`.step()`](bloom-language-modifiers.mdx#step) `(value: number)`
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: StepperSize)`: `sm` or `md` (default).
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: StepperStyle)`: `separate` buttons (default) or one `outline`.
-- [`.valueFormat()`](bloom-language-modifiers.mdx#valueformat) `(value: (value: number) => string)`: The count's text (`2 guests`).
-- [`.onRemove()`](bloom-language-modifiers.mdx#onremove) `(value: () => void)`: At the lowest count, − becomes a remove button that does this.
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: StepperLabels)`
-
-And every universal modifier.
-
-### `stepperRow`
-
-- `StepperRow(value: Binding<number>, title: string | Child)`: Bloom `StepperRow`: `title` (a string in the row's type, or a view) beside the binding's count.
-
-Token sets:
-
-- `.size()`: [stepperSize](bloom-language-tokens.mdx#steppersize), `'sm'`, `'md'`
-- `.style()`: [stepperStyle](bloom-language-tokens.mdx#stepperstyle), `'separate'`, `'outline'`
-
-Modifiers:
-
-- [`.bounds()`](bloom-language-modifiers.mdx#bounds) `(min: number, max?: number)`: The lowest and highest counts (0 and none by default).
-- [`.step()`](bloom-language-modifiers.mdx#step) `(value: number)`
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: StepperSize)`: `sm` or `md` (default).
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: StepperStyle)`: `separate` buttons (default) or one `outline`.
-- [`.valueFormat()`](bloom-language-modifiers.mdx#valueformat) `(value: (value: number) => string)`: The count's text (`2 guests`).
-- [`.onRemove()`](bloom-language-modifiers.mdx#onremove) `(value: () => void)`: At the lowest count, − becomes a remove button that does this.
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: StepperLabels)`
-- [`.supporting()`](bloom-language-modifiers.mdx#supporting) `(value: string | Child)`: The line under the title (`Ages 13 or above`).
-- [`.dividers()`](bloom-language-modifiers.mdx#dividers) `(value?: boolean)`: A hairline under the row.
-
-And every universal modifier.
 
 ### `tooltip`
 
@@ -3172,22 +2464,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `animatedCheck`
-
-- `AnimatedCheck(trigger?: unknown)`: Bloom `AnimatedCheck`: it draws itself as it appears, and again whenever `trigger` changes (SwiftUI's effect `value:`).
-
-Token sets:
-
-- `.size()`: [space](bloom-language-tokens.mdx#space), `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'4xl'`, `'5xl'`, `'1'`, `'3'`, `'6'`, `'10'`, `'11'`, `'13'`, `'14'`, `'28'`, `'30'`, `'36'`, `'38'`, `'44'`, `'48'`, `'56'`, `'64'`, `'72'`, `'76'`, `'80'`, `'96'`, `'120'`, `'128'`, `'140'`, `'160'`, `'192'`, `'200'`, `'224'`, `'240'`, `'256'`, `'260'`, `'280'`, `'288'`, `'300'`, `'320'`, `'360'`, `'380'`, `'384'`, `'400'`, `'420'`, `'422'`, `'440'`, `'448'`, `'480'`, `'512'`, `'520'`, `'540'`, `'560'`, `'640'`, `'672'`, `'720'`, `'768'`, `'1200'`
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: SpaceToken)`: Its width and height (`2xl`, 24, by default).
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The stroke's colour (`success` by default).
-
-And every universal modifier.
-
 ### `spinnerIcon`
 
 - `SpinnerIcon()`: Bloom `SpinnerIcon`: the spinner's glyph alone (the same morph as `Loading`), without its room or its label.
@@ -3227,87 +2503,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `dropZone`
-
-- `DropZone(accept: readonly DropKind[], onDrop: (event: DropTargetDropEvent) => void, ...children: Child[])`: Bloom `DropZone`: `children`, taking drops of the `accept` kinds (`files`, `text`, `url`, `html` or a media type); `onDrop` receives what was dropped.
-
-Modifiers:
-
-- [`.fileTypes()`](bloom-language-modifiers.mdx#filetypes) `(value: readonly string[])`: The media types of files it takes (`image/png`, `image/*`); files of any type by default.
-- [`.dragActions()`](bloom-language-modifiers.mdx#dragactions) `(value: readonly DragAction[], preferred?: DragAction)`: The actions a drop may take, and the one it prefers.
-- [`.folder()`](bloom-language-modifiers.mdx#folder) `(value: string)`: Where a native platform puts dropped files (a folder of the app's).
-- [`.onDragEnter()`](bloom-language-modifiers.mdx#ondragenter) `(value: (event: DropTargetDragEvent) => void)`: A drag it would take came over it.
-- [`.onDragOver()`](bloom-language-modifiers.mdx#ondragover) `(value: (event: DropTargetDragEvent) => void)`: That drag moved over it.
-- [`.onDragLeave()`](bloom-language-modifiers.mdx#ondragleave) `(value: () => void)`: That drag left without dropping.
-
-And every universal modifier.
-
-### `mediaInsetBorder`
-
-- `MediaInsetBorder(...children: Child[])`: Bloom `MediaInsetBorder`, over the views it holds (usually none).
-
-Modifiers:
-
-- [`.opaque()`](bloom-language-modifiers.mdx#opaque) `(value?: boolean)`: The full-contrast border, to line up with opaque borders beside it (softened by default).
-- [`.mediaCorner()`](bloom-language-modifiers.mdx#mediacorner) `(value: Exclude<CornerName, 'concentric'>)` (here: [cornerRadius](bloom-language-tokens.mdx#cornerradius)): The corner of the media it edges, so the hairline follows it (Bloom's `sm` by default).
-
-And every universal modifier.
-
-### `factStrip`
-
-- `FactStrip(...facts: Child[])`: Bloom `FactStrip`: its `Fact`s, in order.
-
-Modifiers:
-
-- [`.minItemWidth()`](bloom-language-modifiers.mdx#minitemwidth) `(value: SpaceToken)`: The narrowest a fact gets before the strip scrolls (`96` by default).
-- [`.contentInset()`](bloom-language-modifiers.mdx#contentinset) `(value: SpaceToken)`: The scroll track's inset at each end, so the first fact lines up with the page.
-
-And every universal modifier.
-
-### `fact`
-
-- `Fact(label: string, value: FactText)`: A fact: what it is (`label`) and the fact itself (`value`: a string is drawn large).
-
-Modifiers:
-
-- [`.caption()`](bloom-language-modifiers.mdx#caption) `(value: FactText)`: What sits under the value (the stars, "Years old").
-- [`.onPress()`](bloom-language-modifiers.mdx#onpress) `(value: Press | undefined)`: Makes the fact a button.
-- [`.label()`](bloom-language-modifiers.mdx#label) `(value: string | undefined)`: The fact's one accessible name (the text it holds by default).
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Its identity in the strip (its label by default).
-
-Takes only the modifiers above (no universal modifiers).
-
-### `videoPlayback`
-
-- `VideoPlayback(...children: Child[])`: Bloom `VideoPlaybackProvider` around `children` (once, at the app's root).
-
-Modifiers:
-
-- [`.autoplay()`](bloom-language-modifiers.mdx#autoplay) `(value: boolean)`: Whether a visible video starts on its own (the viewer's preference by default).
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `videoViewability`
-
-- `VideoViewability(viewable: ReadonlySet<string> | ViewableKeysStore, ...children: Child[])`: Bloom `VideoViewabilityProvider` around `children`: `viewable` is the keys on screen (a set derived while rendering) or the store a list publishes them to.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `videoViewabilityScope`
-
-- `VideoViewabilityScope(key: string, ...children: Child[])`: Bloom `VideoViewabilityScope` around `children`: visible as the item `key` is.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
 ### `hoverCard`
 
 - `HoverCard(trigger: Child, content: Child)`: Bloom `HoverCard` on `trigger`; `content` is the card (named with `.label()`).
@@ -3323,52 +2518,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `expandableText`
-
-- `ExpandableText(text: string, expanded?: Binding<boolean>)`: Bloom `ExpandableText`: `text`, clamped; `expanded` holds whether it is open when the screen owns it. Its type and colour are the text environment's (`.font()`, `.weight()`, `.foreground()`), as a `Text`'s are.
-
-Token sets:
-
-- `.style()`: [expandableTextStyle](bloom-language-tokens.mdx#expandabletextstyle), `'below'`, `'inline'`
-
-Modifiers:
-
-- [`.lines()`](bloom-language-modifiers.mdx#lines) `(value: number)`: Lines shown while collapsed (3 by default; 0 never clamps).
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ExpandableTextStyle)`: `below` (a review, a bio) or `inline` (a description that opens for good).
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: ExpandableTextLabels)`
-
-And every universal modifier.
-
-### `menubar`
-
-- `Menubar(...menus: (MenubarMenuView | false | null | undefined)[])`: Bloom `Menubar`: `menus` in a row; one opens at a time. `.label()` names the bar.
-
-Modifiers:
-
-- [`.openMenu()`](bloom-language-modifiers.mdx#openmenu) `(value: Binding<string | undefined>)`: The open menu's id (its title unless `.id()` says otherwise), `undefined` while none is.
-- [`.actions()`](bloom-language-modifiers.mdx#actions) `(value: MenuActionsView)`: What its menus' tagged rows do: an `actions()` view, as a `Menu`'s.
-
-And every universal modifier.
-
-### `menubarMenu`
-
-- `MenubarMenu(title: string, ...rows: MenuChild[])`: Bloom `MenubarMenu`: `title` in the bar; `rows` are a `Menu`'s (or one `menu()` content).
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string)`: What names it in the bar's `.openMenu()` (its title by default).
-- [`.disabled()`](bloom-language-modifiers.mdx#disabled) `(value?: boolean)`: Its title cannot open it.
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`: Its title's test id.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `compositionBar`
-
-- `CompositionBar(segments: readonly CompositionSegment[], selection: Binding<string | null>, hint: string)`: Bloom `CompositionBar`: `segments` left to right; `selection` holds the chosen segment's key (a press sets it); `hint` shows under the bar while none is chosen.
-
-Modifiers:
-
-- [`.readoutFormat()`](bloom-language-modifiers.mdx#readoutformat) `(value: (amount: number, percent: number) => string)`: The readout of the chosen segment, from its amount and its share (0 to 100).
 
 And every universal modifier.
 
@@ -3403,76 +2552,6 @@ A `Country` is `{ iso2: "US", name: "United States", dial: "1" }`.
 
 And every universal modifier.
 
-### `mediaFlightLayer`
-
-- `MediaFlightLayer()`: Bloom `MediaFlightLayer`.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `mediaFlightHost`
-
-- `MediaFlightHost(id: string, content: MediaSurfaceContent)`: Bloom `MediaFlightHost`: `content` (an image `{ uri }` or a video `{ kind: 'video', player }`) as anchor `id`.
-
-Modifiers:
-
-- [`.contentFit()`](bloom-language-modifiers.mdx#contentfit) `(value: MediaFit)` (here: [mediaContentFit](bloom-language-tokens.mdx#mediacontentfit))
-- [`.nativeControls()`](bloom-language-modifiers.mdx#nativecontrols) `(value: boolean)`: The platform's playback controls over a video.
-- [`.surfaceType()`](bloom-language-modifiers.mdx#surfacetype) `(value: VideoSurfaceType)`: Android's video surface: `textureView` (default; it clips and transforms) or `surfaceView`.
-- [`.flightId()`](bloom-language-modifiers.mdx#flightid) `(value: string)`: The flight this surface lands from: it shows its poster while that flight is in the air.
-- [`.videoSlot()`](bloom-language-modifiers.mdx#videoslot) `(value: VideoSlot)`: Draws the video yourself, with the player Bloom hands it (a view of your own).
-
-And every universal modifier.
-
-### `mediaSurface`
-
-- `MediaSurface(content: MediaSurfaceContent)`: Bloom `MediaSurface`: `content` in the view's box.
-
-Modifiers:
-
-- [`.contentFit()`](bloom-language-modifiers.mdx#contentfit) `(value: MediaFit)` (here: [mediaContentFit](bloom-language-tokens.mdx#mediacontentfit))
-- [`.nativeControls()`](bloom-language-modifiers.mdx#nativecontrols) `(value: boolean)`: The platform's playback controls over a video.
-- [`.surfaceType()`](bloom-language-modifiers.mdx#surfacetype) `(value: VideoSurfaceType)`: Android's video surface: `textureView` (default; it clips and transforms) or `surfaceView`.
-- [`.flightId()`](bloom-language-modifiers.mdx#flightid) `(value: string)`: The flight this surface lands from: it shows its poster while that flight is in the air.
-- [`.videoSlot()`](bloom-language-modifiers.mdx#videoslot) `(value: VideoSlot)`: Draws the video yourself, with the player Bloom hands it (a view of your own).
-
-And every universal modifier.
-
-### `mediaPoster`
-
-- `MediaPoster(content: MediaSurfaceContent)`: Bloom `MediaPoster`: `content`'s still.
-
-Modifiers:
-
-- [`.contentFit()`](bloom-language-modifiers.mdx#contentfit) `(value: MediaFit)` (here: [mediaContentFit](bloom-language-tokens.mdx#mediacontentfit))
-
-And every universal modifier.
-
-### `emptyMediaSurface`
-
-- `EmptyMediaSurface()`: Bloom `EmptyMediaSurface`.
-
-Takes the universal modifiers.
-
-### `avatarAnchor`
-
-- `AvatarAnchor(flights: AvatarFlights, key: string, ...children: Child[])`: Bloom `AvatarAnchor` around `children`: anchor `key` of `flights` (from `useAvatarFlights()`).
-
-Takes the universal modifiers.
-
-### `avatarFlightLayer`
-
-- `AvatarFlightLayer(flights: AvatarFlights)`: Bloom `AvatarFlightLayer`: draws `flights` while any is in the air.
-
-Modifiers:
-
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
 ### `inputGroup`
 
 - `InputGroup(...children: Child[])`: Bloom `InputGroup`: its children in order, the addons before the control leading and the rest trailing; the control (a `TextField`, a `Search`) draws bare in the group's shell.
@@ -3496,37 +2575,6 @@ Modifiers:
 
 - [`.divider()`](bloom-language-modifiers.mdx#divider) `(value?: boolean)`: A hairline on its inner edge (for a button).
 - [`.flush()`](bloom-language-modifiers.mdx#flush) `(value?: boolean)`: No padding of its own: it reaches the shell's edge (a control with its own hit area).
-
-And every universal modifier.
-
-### `notification`
-
-- `Notification(title: string | Child)`: Bloom `Notification`: its title, a string or a view.
-
-Modifiers:
-
-- [`.description()`](bloom-language-modifiers.mdx#description) `(value: string)`
-- [`.timestamp()`](bloom-language-modifiers.mdx#timestamp) `(value: string)`: Muted text after the title (`2m ago`).
-- [`.status()`](bloom-language-modifiers.mdx#status) `(value: NotificationStatus)`: The leading disc's colour, and its glyph unless `.icon()` (`neutral` by default).
-- [`.icon()`](bloom-language-modifiers.mdx#icon) `(value: IconComponent)`
-- [`.avatar()`](bloom-language-modifiers.mdx#avatar) `(value: NotificationAvatar)`: An avatar in place of the disc (Bloom's avatar, with its presence).
-- [`.buttons()`](bloom-language-modifiers.mdx#buttons) `(value: readonly NotificationAction[])`: Small buttons under the message.
-- [`.dismissible()`](bloom-language-modifiers.mdx#dismissible) `(value: boolean)`: Whether it shows its close button (it does by default).
-- [`.onDismiss()`](bloom-language-modifiers.mdx#ondismiss) `(value: () => void)`: What dismissing it does, once its exit has played.
-- [`.autoDismiss()`](bloom-language-modifiers.mdx#autodismiss) `(value: DurationName)`: It dismisses itself after a duration token's wait, a countdown bar along its foot.
-- [`.introDelay()`](bloom-language-modifiers.mdx#introdelay) `(value: DurationName)`: It plays its entrance, after a duration token's wait (`'0'`: at once).
-- [`.liveRole()`](bloom-language-modifiers.mdx#liverole) `(value: LiveRole)`
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: NotificationLabels)`
-
-And every universal modifier.
-
-### `linkPreview`
-
-- `LinkPreview(preview: LinkPreviewData)`: Bloom `LinkPreviewCard` of `preview`; `.onPress()` replaces opening its url.
-
-Modifiers:
-
-- [`.coverFill()`](bloom-language-modifiers.mdx#coverfill) `(value?: boolean)`: The cover fills the height the card is given, the text a footer under it (a fixed-height row).
 
 And every universal modifier.
 
@@ -3571,25 +2619,6 @@ Modifiers:
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
 
 Takes only the modifiers above (no universal modifiers).
-
-### `meetingScheduler`
-
-- `MeetingScheduler(booking: Binding<MeetingSchedulerValue | null>, host: MeetingSchedulerHost, meeting: MeetingSchedulerDetails, timezone: string)`: Bloom `MeetingScheduler`: the booking the binding holds (a day and a time, or `null`), set by its "Send meeting"; `host` and `meeting` are its card, `timezone` its timezone row.
-
-Modifiers:
-
-- [`.bounds()`](bloom-language-modifiers.mdx#bounds) `(min: Date | null, max?: Date | null)`: Days before `min` and after `max` cannot be chosen; `null` leaves that end open.
-- [`.unavailable()`](bloom-language-modifiers.mdx#unavailable) `(value: (date: Date) => boolean)`: Days that cannot be chosen (weekends, holidays).
-- [`.weekStart()`](bloom-language-modifiers.mdx#weekstart) `(value: WeekStart)`: The grid's first column: `0` Sunday (the default) … `6` Saturday.
-- [`.locale()`](bloom-language-modifiers.mdx#locale) `(value: string)`: The BCP 47 locale its months, weekdays and Bloom's own strings speak; the provider's by default.
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: MeetingSchedulerLabels)`
-- [`.timeSlots()`](bloom-language-modifiers.mdx#timeslots) `(value: readonly string[])`: The bookable times, 24h `"HH:mm"` (every half hour 09:00 to 18:30 by default).
-- [`.hourFormat()`](bloom-language-modifiers.mdx#hourformat) `(value: HourFormat)`: How its times are drawn at first: `24h` (default) or `12h`; the reader can switch.
-- [`.onTimezonePress()`](bloom-language-modifiers.mdx#ontimezonepress) `(value: () => void)`: Makes the timezone row a button.
-- [`.triggerTitle()`](bloom-language-modifiers.mdx#triggertitle) `(value: string)`: The trigger's text (Bloom's `Schedule a meeting` by default).
-- [`.presented()`](bloom-language-modifiers.mdx#presented) `(value: Binding<boolean>)`: Whether its popup is open, and what opening and closing it set.
-
-And every universal modifier.
 
 ### `inlineMarkdown`
 
@@ -3644,26 +2673,6 @@ Modifiers:
 
 Takes only the modifiers above (no universal modifiers).
 
-### `glassGroup`
-
-- `GlassGroup(...children: Child[])`: A glass group around `children`: their glasses render, blend and morph together.
-
-Token sets:
-
-- `.blend()`: [space](bloom-language-tokens.mdx#space), `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'4xl'`, `'5xl'`, `'1'`, `'3'`, `'6'`, `'10'`, `'11'`, `'13'`, `'14'`, `'28'`, `'30'`, `'36'`, `'38'`, `'44'`, `'48'`, `'56'`, `'64'`, `'72'`, `'76'`, `'80'`, `'96'`, `'120'`, `'128'`, `'140'`, `'160'`, `'192'`, `'200'`, `'224'`, `'240'`, `'256'`, `'260'`, `'280'`, `'288'`, `'300'`, `'320'`, `'360'`, `'380'`, `'384'`, `'400'`, `'420'`, `'422'`, `'440'`, `'448'`, `'480'`, `'512'`, `'520'`, `'540'`, `'560'`, `'640'`, `'672'`, `'720'`, `'768'`, `'1200'`
-
-Modifiers:
-
-- [`.blend()`](bloom-language-modifiers.mdx#blend) `(value: SpaceToken)`: The distance at which the group's glasses blend into one shape (SwiftUI's container `spacing`; a stack's gap is `.spacing()`). iOS and Android read it.
-
-And every universal modifier.
-
-### `viewThatFits`
-
-- `ViewThatFits(axis: Axis, ...candidates: Child[])`: The first candidate whose ideal size along `axis` fits the room it is given, else the last (SwiftUI's `ViewThatFits(in:)`): adaptation to content (a long translation, a count, a toolbar label) that a breakpoint `when()` cannot express. Each candidate is measured once more, out of sight, so keep them small and few.
-
-Takes the universal modifiers.
-
 ### `toolbarGroup`
 
 - `ToolbarGroup(...items: Child[])`: Toolbar items that share one background (Apple: group items that perform similar actions).
@@ -3680,21 +2689,6 @@ Takes only the modifiers above (no universal modifiers).
 
 Modifiers:
 
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
-
-### `confirmationDialog`
-
-- `ConfirmationDialog(title: string, ...rows: MenuChild[])`: A confirmation dialog's title and its rows (`Item`s).
-
-Modifiers:
-
-- [`.message()`](bloom-language-modifiers.mdx#message) `(value: string)`: The text under the title.
-- [`.titleVisibility()`](bloom-language-modifiers.mdx#titlevisibility) `(value: TitleVisibility)`: Whether the title shows: `automatic` (the platform's choice), `visible` or `hidden`.
-- [`.actions()`](bloom-language-modifiers.mdx#actions) `(value: MenuActionsView)`: What its tagged rows do, as a `Menu`'s: an `actions()` view, run only when a row is chosen.
-- [`.cancelLabel()`](bloom-language-modifiers.mdx#cancellabel) `(value: string)`: An explicit cancel row, with this label, where the platform draws none of its own.
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
 
 Takes only the modifiers above (no universal modifiers).
@@ -3745,12 +2739,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `compactComposer`
-
-- `CompactComposer(text: Binding<string>, options: CompactComposerOptions)`
-
-Takes the universal modifiers.
-
 ### `composerBanner`
 
 - `ComposerBanner(kind: ComposerBannerKind, title: string, options: ComposerBannerOptions = {})`: Bloom `ComposerBanner`: a `reply`, `edit`, `forward` or `note`, and its title.
@@ -3762,23 +2750,6 @@ Token sets:
 Modifiers:
 
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The accent stripe and title: a colour role (the theme's accent by default).
-
-And every universal modifier.
-
-### `composerIconButton`
-
-- `ComposerIconButton(icon: ChatComposerIcon, label: string, options: ComposerIconButtonOptions = {})`: Bloom `ComposerIconButton`: its glyph and its name. `.onPress()` is what it does.
-
-Token sets:
-
-- `.size()`: [space](bloom-language-tokens.mdx#space), `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'4xl'`, `'5xl'`, `'1'`, `'3'`, `'6'`, `'10'`, `'11'`, `'13'`, `'14'`, `'28'`, `'30'`, `'36'`, `'38'`, `'44'`, `'48'`, `'56'`, `'64'`, `'72'`, `'76'`, `'80'`, `'96'`, `'120'`, `'128'`, `'140'`, `'160'`, `'192'`, `'200'`, `'224'`, `'240'`, `'256'`, `'260'`, `'280'`, `'288'`, `'300'`, `'320'`, `'360'`, `'380'`, `'384'`, `'400'`, `'420'`, `'422'`, `'440'`, `'448'`, `'480'`, `'512'`, `'520'`, `'540'`, `'560'`, `'640'`, `'672'`, `'720'`, `'768'`, `'1200'`
-- `.tint()`: [composerButtonTone](bloom-language-tokens.mdx#composerbuttontone), `'plain'`, `'accent'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ComposerButtonTone)`: `plain` (default) or `accent` (the send button).
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: SpaceToken)`: Its edge (Bloom's 36 by default).
-- [`.iconSize()`](bloom-language-modifiers.mdx#iconsize) `(value: IconSizeToken)`: Its glyph (the edge less 16 by default).
 
 And every universal modifier.
 
@@ -3796,71 +2767,6 @@ Modifiers:
 - [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`
 - [`.presented()`](bloom-language-modifiers.mdx#presented) `(value: Bound<SuggestionListProps, 'open'>)`
 - [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<SuggestionListProps, 'activeIndex'>)`
-
-And every universal modifier.
-
-### `voiceRecorder`
-
-- `VoiceRecorder(state: VoiceRecorderState, seconds: number, options: VoiceRecorderOptions = {})`: Bloom `VoiceRecorder`: `recording`, `locked` or `preview`, and the seconds recorded.
-
-Takes the universal modifiers.
-
-### `attachmentMenu`
-
-- `AttachmentMenu(trigger: Child, options: AttachmentMenuOptions = {})`: Bloom `AttachmentMenu`, opened by `trigger`.
-
-Token sets:
-
-- `.style()`: [attachmentLayout](bloom-language-tokens.mdx#attachmentlayout), `'grid'`, `'list'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: AttachmentLayout)`: `grid` (default) of tinted tiles, or a `list`.
-- [`.columns()`](bloom-language-modifiers.mdx#columns) `(value: number)`
-- [`.presented()`](bloom-language-modifiers.mdx#presented) `(value: Bound<AttachmentMenuProps, 'open'>)`
-
-And every universal modifier.
-
-### `emojiPicker`
-
-- `EmojiPicker(groups: readonly EmojiGroup[], options: EmojiPickerOptions = {})`
-
-Token sets:
-
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`
-- [`.activeGroup()`](bloom-language-modifiers.mdx#activegroup) `(value: Bound<EmojiPickerProps, 'activeGroup'>)`
-- [`.query()`](bloom-language-modifiers.mdx#query) `(value: Bound<EmojiPickerProps, 'query'>)`
-- [`.skinTone()`](bloom-language-modifiers.mdx#skintone) `(value: Bound<EmojiPickerProps, 'skinTone'>)`
-- [`.activeTab()`](bloom-language-modifiers.mdx#activetab) `(value: Bound<EmojiPickerProps, 'activeTab'>)`
-
-And every universal modifier.
-
-### `reactionPicker`
-
-- `ReactionPicker(emojis?: readonly string[], options: ReactionPickerOptions = {})`: Bloom `ReactionPicker`: these emoji (Bloom's six by default).
-
-Token sets:
-
-- `.size()`: [reactionPickerSize](bloom-language-tokens.mdx#reactionpickersize), `'sm'`, `'md'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: ReactionPickerSize)`
-- [`.surface()`](bloom-language-modifiers.mdx#surface) `(value?: boolean)` (here: a boolean, no token (optional)): `false` draws the emoji without their pill surface.
-
-And every universal modifier.
-
-### `messageContextMenu`
-
-- `MessageContextMenu(message: Child, items: readonly MessageMenuItem[], options: MessageContextMenuOptions = {})`: Bloom `MessageContextMenu` on `message`, with these items.
-
-Modifiers:
-
-- [`.presented()`](bloom-language-modifiers.mdx#presented) `(value: Bound<MessageContextMenuProps, 'open'>)`
 
 And every universal modifier.
 
@@ -3903,65 +2809,6 @@ And every universal modifier.
 
 Takes the universal modifiers.
 
-### `contributionsCard`
-
-- `ContributionsCard(options: ContributionsCardOptions = {})`
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`
-- [`.activeCell()`](bloom-language-modifiers.mdx#activecell) `(value: Bound<ContributionsCardProps, 'activeCell'>)`
-
-And every universal modifier.
-
-### `heatmapChartCard`
-
-- `HeatmapChartCard(options: HeatmapChartCardOptions = {})`
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The series' colour: a colour role (Bloom's chart colour by default).
-- [`.activeTint()`](bloom-language-modifiers.mdx#activetint) `(value: ColorToken)`: The active point's colour.
-- [`.range()`](bloom-language-modifiers.mdx#range) `(value: Bound<HeatmapChartCardProps, 'range'>)`
-- [`.activeCell()`](bloom-language-modifiers.mdx#activecell) `(value: Bound<HeatmapChartCardProps, 'activeCell'>)`
-
-And every universal modifier.
-
-### `radarChartCard`
-
-- `RadarChartCard(options: RadarChartCardOptions = {})`
-
-Token sets:
-
-- `.style()`: [radarVariant](bloom-language-tokens.mdx#radarvariant), `'filled'`, `'dots'`, `'lines'`, `'score'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: RadarVariant)`: `filled` (default), `dots`, `lines` or `score`.
-- [`.legend()`](bloom-language-modifiers.mdx#legend) `(value: RadarLegend)`: Its legend at the `bottom` (default), the `top`, or over the chart (`overlay`).
-- [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<RadarChartCardProps, 'activeIndex'>)`
-- [`.range()`](bloom-language-modifiers.mdx#range) `(value: Bound<RadarChartCardProps, 'range'>)`
-
-And every universal modifier.
-
-### `sleepScoreCard`
-
-- `SleepScoreCard(metrics: readonly SleepMetric[], options: SleepScoreCardOptions = {})`
-
-Modifiers:
-
-- [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<SleepScoreCardProps, 'activeIndex'>)`
-
-And every universal modifier.
-
 ### `sparkline`
 
 - `Sparkline(data: readonly number[], options: SparklineOptions = {})`
@@ -3977,34 +2824,6 @@ Modifiers:
 - [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ChartShape)`: `curved` (default) or `sharp`.
 - [`.filled()`](bloom-language-modifiers.mdx#filled) `(value?: boolean)`: The area under the line, filled.
 - [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Binding<Int?>)`: The point under the pointer (a finger's while it scrubs across), `none` when it leaves: a binding the line sets, and marks with a hairline and a dot. Web and Android.
-
-And every universal modifier.
-
-### `stageBarsCard`
-
-- `StageBarsCard(options: StageBarsCardOptions = {})`
-
-Modifiers:
-
-- [`.mono()`](bloom-language-modifiers.mdx#mono) `(value?: boolean)`: One ink for every stage.
-- [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<StageBarsCardProps, 'activeIndex'>)`
-- [`.range()`](bloom-language-modifiers.mdx#range) `(value: Bound<StageBarsCardProps, 'range'>)`
-
-And every universal modifier.
-
-### `stepsCard`
-
-- `StepsCard(data: readonly StepsPoint[], options: StepsCardOptions = {})`
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The series' colour: a colour role (Bloom's chart colour by default).
-- [`.activeTint()`](bloom-language-modifiers.mdx#activetint) `(value: ColorToken)`: The active point's colour.
-- [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<StepsCardProps, 'activeIndex'>)`
 
 And every universal modifier.
 
@@ -4053,33 +2872,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `composerPill`
-
-- `ComposerPill(prompt: Binding<string>, options: ComposerPillOptions = {})`: Bloom `ComposerPill`, writing the prompt the binding holds.
-
-Modifiers:
-
-- [`.surface()`](bloom-language-modifiers.mdx#surface) `(value?: boolean)` (here: a boolean, no token (optional)): `false` draws it without its own surface (on a surface of yours).
-- [`.frosted()`](bloom-language-modifiers.mdx#frosted) `(value?: boolean)`: A frosted pill over what is behind it.
-- [`.autoGrow()`](bloom-language-modifiers.mdx#autogrow) `(value: boolean)` (here: a boolean, no token)
-- [`.expandOnFocus()`](bloom-language-modifiers.mdx#expandonfocus) `(value: boolean)` (here: a boolean, no token)
-- [`.maxLines()`](bloom-language-modifiers.mdx#maxlines) `(value: number)` (here: `number`)
-- [`.layout()`](bloom-language-modifiers.mdx#layout) `(value: 'chat' | 'pill')` (here: [composerLayout](bloom-language-tokens.mdx#composerlayout))
-- [`.placeholder()`](bloom-language-modifiers.mdx#placeholder) `(value: string)`
-- [`.onSubmit()`](bloom-language-modifiers.mdx#onsubmit) `(send: (text: string) => void)`
-- [`.model()`](bloom-language-modifiers.mdx#model) `(value: Bound<ComposerPillProps, 'model'>)`
-- [`.effort()`](bloom-language-modifiers.mdx#effort) `(value: Bound<ComposerPillProps, 'effort'>)`
-- [`.voiceState()`](bloom-language-modifiers.mdx#voicestate) `(value: Bound<ComposerPillProps, 'voiceState'>)`
-- [`.permission()`](bloom-language-modifiers.mdx#permission) `(value: Bound<ComposerPillProps, 'permission'>)`
-
-And every universal modifier.
-
-### `composerPanelStatusTab`
-
-- `ComposerPanelStatusTab(options: ComposerPanelStatusTabOptions = {})`
-
-Takes the universal modifiers.
-
 ### `suggestionStack`
 
 - `SuggestionStack(cards: readonly SuggestionCard[], options: SuggestionStackOptions)`: Bloom `SuggestionStack` of `cards`: `greeting` (and `subtitle`) over the deck, `onSelect` the id of the card whose action is pressed (or of the only card, pressed), `onReadingChange` whether the first card has scrolled away, each new `foldRequest` (an `Int`) folds it back to its top (the reading's close).
@@ -4103,23 +2895,6 @@ Modifiers:
 - [`.panelOpen()`](bloom-language-modifiers.mdx#panelopen) `(value: Bound<AiChatShellProps, 'panelOpen'>)`
 
 And every universal modifier.
-
-### `aiChatContainer`
-
-- `AiChatContainer(content: Child, options: AiChatContainerOptions = {})`: Bloom `AiChatContainer` around the chat's content (its thread).
-
-Modifiers:
-
-- [`.surface()`](bloom-language-modifiers.mdx#surface) `(value?: boolean)` (here: a boolean, no token (optional)): `false` draws the chat without its own surface.
-- [`.floatingChrome()`](bloom-language-modifiers.mdx#floatingchrome) `(value?: boolean)`: The top toolbar and composer float over the thread.
-
-And every universal modifier.
-
-### `aiChatThread`
-
-- `AiChatThread(turns: Child, options: AiChatThreadOptions = {})`: Bloom `AiChatThread` of these turns (a list, keyed by `.id()`).
-
-Takes the universal modifiers.
 
 ### `aiChatUserMessage`
 
@@ -4148,339 +2923,11 @@ Modifiers:
 
 And every universal modifier.
 
-### `aiChatTopToolbar`
-
-- `AiChatTopToolbar(content: Child)`
-
-Takes the universal modifiers.
-
-### `aiChatMobileTopToolbar`
-
-- `AiChatMobileTopToolbar(title: string)`
-
-Takes the universal modifiers.
-
-### `aiChatCodePanel`
-
-- `AiChatCodePanel(code: string, options: AiChatCodePanelOptions = {})`
-
-Modifiers:
-
-- [`.tab()`](bloom-language-modifiers.mdx#tab) `(value: Bound<AiChatCodePanelProps, 'tab'>)`
-
-And every universal modifier.
-
-### `aiChatGalleryPanel`
-
-- `AiChatGalleryPanel(generations: readonly AiChatGeneration[], options: AiChatGalleryPanelOptions = {})`
-
-Modifiers:
-
-- [`.tab()`](bloom-language-modifiers.mdx#tab) `(value: Bound<AiChatGalleryPanelProps, 'tab'>)`
-
-And every universal modifier.
-
-### `playButton`
-
-- `PlayButton(playing: boolean, options: PlayButtonOptions = {})`: Bloom `PlayButton`: `playing` draws the pause glyph and names it Pause.
-
-Token sets:
-
-- `.size()`: [playButtonSize](bloom-language-tokens.mdx#playbuttonsize), `'sm'`, `'md'`, `'lg'`
-- `.style()`: [playButtonStyle](bloom-language-tokens.mdx#playbuttonstyle), `'accent'`, `'inverse'`, `'plain'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: PlayButtonSize)`: `sm`, `md` (default) or `lg`.
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: PlayButtonStyle)`: `accent` (default), `inverse` or `plain`.
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`: A spinning ring in place of the glyph; it stays pressable.
-
-And every universal modifier.
-
-### `playbackProgress`
-
-- `PlaybackProgress(value: number, duration: number, options: PlaybackProgressOptions = {})`: Bloom `PlaybackProgress` at `value` of `duration`, in seconds.
-
-Token sets:
-
-- `.style()`: [playbackTimes](bloom-language-tokens.mdx#playbacktimes), `'inline'`, `'below'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: PlaybackTimes)`: Where the times go when shown: `inline` (default) or `below`.
-
-And every universal modifier.
-
-### `agentLimitsCard`
-
-- `AgentLimitsCard(options: AgentLimitsCardOptions = {})`
-
-Modifiers:
-
-- [`.expanded()`](bloom-language-modifiers.mdx#expanded) `(value: Bound<AgentLimitsCardProps, 'expanded'>)`
-
-And every universal modifier.
-
-### `agentLogToolCall`
-
-- `AgentLogToolCall(name: string, status: AgentLogToolCallStatus, options: AgentLogToolCallOptions = {})`: Bloom `AgentLogToolCall`: the tool's name and `running`, `done` or `error`.
-
-Modifiers:
-
-- [`.expanded()`](bloom-language-modifiers.mdx#expanded) `(value: Bound<AgentLogToolCallProps, 'expanded'>)`
-
-And every universal modifier.
-
-### `agentLogToolCalls`
-
-- `AgentLogToolCalls(calls: Child, options: AgentLogToolCallsOptions = {})`: Bloom `AgentLogToolCalls` of these calls (a list, keyed by `.id()`).
-
-Takes the universal modifiers.
-
-### `composerLoader`
-
-- `ComposerLoader(content: Child, options: ComposerLoaderOptions = {})`: Bloom `ComposerLoader` round `content` (the composer).
-
-Modifiers:
-
-- [`.gradient()`](bloom-language-modifiers.mdx#gradient) `(colors: readonly [InkToken, InkToken, InkToken, InkToken])`: Its four colours, left to right: colour roles or an app's own colours.
-- [`.blend()`](bloom-language-modifiers.mdx#blend) `(value: Blend)`: How the light composites over what is beneath it (`screen` reads as light on a surface).
-- [`.bloomOnly()`](bloom-language-modifiers.mdx#bloomonly) `(value?: boolean)`: The wide bloom alone, with no line or tight glow.
-- [`.surface()`](bloom-language-modifiers.mdx#surface) `(value?: boolean)` (here: a boolean, no token (optional)): The pill's surface (and its shadow) behind the light: drawn by default.
-
-And every universal modifier.
-
-### `conversationSidebar`
-
-- `ConversationSidebar(conversations: readonly ConversationSidebarItem[], active: Bound<ConversationSidebarProps, 'activeId'>, options: ConversationSidebarOptions = {})`: Bloom `ConversationSidebar` of `conversations`; `active` holds the open one's id, a press writing it.
-
-Token sets:
-
-- `.size()`: [sidebarSize](bloom-language-tokens.mdx#sidebarsize), `'sm'`, `'md'`, `'lg'`
-- `.style()`: [sidebarVariant](bloom-language-tokens.mdx#sidebarvariant), `'panel'`, `'rail'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: SidebarVariant)`: A `panel` (default), or a `rail` of icons.
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: SidebarSize)`: Its rows, and the panel's width with them: `md` by default.
-- [`.sidebarSurface()`](bloom-language-modifiers.mdx#sidebarsurface) `(value: SidebarSurface)`: Its edge: a `card` (default), `plain` or `docked`.
-- [`.contentAlignment()`](bloom-language-modifiers.mdx#contentalignment) `(value: ContentAlignment)`: `start` (default) pins the logo at the top; `center` groups the parts.
-- [`.primaryActionPlacement()`](bloom-language-modifiers.mdx#primaryactionplacement) `(value: PrimaryActionPlacement)`: The primary action at the `bottom` (default) or the `top`.
-- [`.railLabels()`](bloom-language-modifiers.mdx#raillabels) `(value: RailLabels)`: A rail's captions: `visible` or `hidden`.
-- [`.railSelection()`](bloom-language-modifiers.mdx#railselection) `(value: RailSelection)`: A rail's selection: an accent `pill` (default), or the `icon` alone.
-- [`.modesPresentation()`](bloom-language-modifiers.mdx#modespresentation) `(value: ModesPresentation)`: Its modes as a `segmented` control (default) or a two-mode `toggle`.
-- [`.scrollbarSide()`](bloom-language-modifiers.mdx#scrollbarside) `(value: ScrollbarSide)`: The web scrollbar's side: `end` (default) or `start`.
-- [`.teamPlacement()`](bloom-language-modifiers.mdx#teamplacement) `(value: TeamPlacement)`: The team switcher in the `bottomToolbar` (default) or the `topToolbar`.
-- [`.query()`](bloom-language-modifiers.mdx#query) `(value: Bound<ConversationSidebarProps, 'query'>)`
-- [`.mode()`](bloom-language-modifiers.mdx#mode) `(value: Bound<ConversationSidebarProps, 'mode'>)`
-- [`.collapsed()`](bloom-language-modifiers.mdx#collapsed) `(value: Bound<ConversationSidebarProps, 'collapsed'>)`
-- [`.searchQuery()`](bloom-language-modifiers.mdx#searchquery) `(value: Bound<ConversationSidebarProps, 'searchQuery'>)`
-- [`.searchOpen()`](bloom-language-modifiers.mdx#searchopen) `(value: Bound<ConversationSidebarProps, 'searchOpen'>)`
-- [`.destination()`](bloom-language-modifiers.mdx#destination) `(value: Binding<string>)`: The id of the selected destination or tree row (the sidebar's own rows, not a conversation): a binding, as a `Sidebar`'s `.selection()`.
-
-And every universal modifier.
-
-### `questionnaire`
-
-- `Questionnaire(questions: readonly QuestionnaireQuestion[], options: QuestionnaireOptions = {})`
-
-Modifiers:
-
-- [`.step()`](bloom-language-modifiers.mdx#step) `(value: Bound<QuestionnaireProps, 'step'>)`
-- [`.answers()`](bloom-language-modifiers.mdx#answers) `(value: Bound<QuestionnaireProps, 'answers'>)`
-
-And every universal modifier.
-
-### `chatBackground`
-
-- `ChatBackground(content?: Child, options: ChatBackgroundOptions = {})`
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-- `.style()`: [chatBackgroundStyle](bloom-language-tokens.mdx#chatbackgroundstyle), `'plain'`, `'pattern'`, `'gradient'`, `'image'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ChatBackgroundStyle)`: `plain`, `pattern`, `gradient` or `image`.
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`
-- [`.gradient()`](bloom-language-modifiers.mdx#gradient) `(colors: readonly [InkToken, InkToken, ...InkToken[]])`: The `gradient` style's stops, two or more: colour roles or an app's own colours.
-
-And every universal modifier.
-
-### `chatDateHeader`
-
-- `ChatDateHeader(label: string, options: ChatDateHeaderOptions = {})`
-
-Token sets:
-
-- `.style()`: [chatDateHeaderStyle](bloom-language-tokens.mdx#chatdateheaderstyle), `'floating'`, `'inline'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ChatDateHeaderStyle)`: `floating` over the scroll, or `inline` in it.
-
-And every universal modifier.
-
 ### `chatEmptyState`
 
 - `ChatEmptyState(options: ChatEmptyStateOptions = {})`
 
 Takes the universal modifiers.
-
-### `chatTopToolbar`
-
-- `ChatTopToolbar(title: string, options: ChatTopToolbarOptions = {})`
-
-Token sets:
-
-- `.tint()`: [chatStatusTone](bloom-language-tokens.mdx#chatstatustone), `'muted'`, `'accent'`
-- `.density()`: `'default'`, `'compact'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ChatStatusTone)`: The status line's tone: `muted` (default) or `accent`.
-- [`.presentation()`](bloom-language-modifiers.mdx#presentation) `(value: TopToolbarPresentation)`: Bloom's top toolbar presentation: `floating` (default) islands, a `bar`, or the `navigation` bar.
-- [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: Where the avatar and title sit: `start` (default) or `center`.
-- [`.titleLayout()`](bloom-language-modifiers.mdx#titlelayout) `(value: TitleLayout)`: The title and status on one line (`inline`, default) or two (`stacked`).
-- [`.titleAppearance()`](bloom-language-modifiers.mdx#titleappearance) `(value: TitleAppearance)`: The title as text (`plain`, default) or in a `capsule`.
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'chatTopToolbar'>)`: `compact` gutters, or `default`; with neither, the window's width decides.
-- [`.dividers()`](bloom-language-modifiers.mdx#dividers) `(value?: boolean)`: The bar presentation's bottom hairline: drawn by default.
-
-And every universal modifier.
-
-### `chatInfoPanel`
-
-- `ChatInfoPanel(options: ChatInfoPanelOptions = {})`
-
-Token sets:
-
-- `.style()`: [chatInfoPanelStyle](bloom-language-tokens.mdx#chatinfopanelstyle), `'pane'`, `'screen'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ChatInfoPanelStyle)`: A `pane` beside the chat, or a `screen` of its own.
-- [`.tab()`](bloom-language-modifiers.mdx#tab) `(value: Bound<ChatInfoPanelProps, 'tab'>)`
-- [`.memberQuery()`](bloom-language-modifiers.mdx#memberquery) `(value: Bound<ChatInfoPanelProps, 'memberQuery'>)`
-
-And every universal modifier.
-
-### `pinnedMessageBar`
-
-- `PinnedMessageBar(pins: readonly ChatPinnedMessage[], options: PinnedMessageBarOptions = {})`
-
-Modifiers:
-
-- [`.dismissIcon()`](bloom-language-modifiers.mdx#dismissicon) `(value: DismissIcon)`: Its dismiss button's glyph: `close` the bar or `unpin`.
-
-And every universal modifier.
-
-### `scrollToBottomButton`
-
-- `ScrollToBottomButton(options: ScrollToBottomButtonOptions = {})`: Bloom `ScrollToBottomButton`; `.onPress()` scrolls.
-
-Takes the universal modifiers.
-
-### `chatFolderTabs`
-
-- `ChatFolderTabs(folders: readonly ChatFolder[], options: ChatFolderTabsOptions = {})`: Bloom `ChatFolderTabs`; `.label()` names the tab list (Bloom requires it).
-
-Modifiers:
-
-- [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`
-- [`.dividers()`](bloom-language-modifiers.mdx#dividers) `(value?: boolean)`: The hairline under the tabs.
-- [`.value()`](bloom-language-modifiers.mdx#value) `(value: Bound<ChatFolderTabsProps, 'value'>)`
-
-And every universal modifier.
-
-### `chatSearchField`
-
-- `ChatSearchField(query: Binding<string>, options: ChatSearchFieldOptions = {})`: Bloom `ChatSearchField`, writing the query the binding holds.
-
-Takes the universal modifiers.
-
-### `chatSearchResults`
-
-- `ChatSearchResults(query: string, results: readonly ChatSearchResult[], options: ChatSearchResultsOptions = {})`
-
-Takes the universal modifiers.
-
-### `storiesRow`
-
-- `StoriesRow(stories: readonly StoryEntry[], options: StoriesRowOptions = {})`
-
-Modifiers:
-
-- [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`
-
-And every universal modifier.
-
-### `storyRing`
-
-- `StoryRing(content: Child, options: StoryRingOptions)`: Bloom `StoryRing` round `content` (an avatar); `.onPress()` opens the story.
-
-Modifiers:
-
-- [`.gradient()`](bloom-language-modifiers.mdx#gradient) `(colors: readonly [InkToken, ...InkToken[]])`: The ring's colours: one for a solid ring, two or more for a gradient (roles or an app's own colours).
-
-And every universal modifier.
-
-### `typingDots`
-
-- `TypingDots(options: TypingDotsOptions = {})`
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`
-
-And every universal modifier.
-
-### `contactMessage`
-
-- `ContactMessage(name: string, options: ContactMessageOptions = {})`
-
-Token sets:
-
-- `.tint()`: [messageTone](bloom-language-tokens.mdx#messagetone), `'incoming'`, `'outgoing'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: MessageTone)`: `incoming` (default) or `outgoing`: the side of the conversation it is on.
-- [`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint) `(value: ColorToken)`: The bubble's fill it sits on, when it is not Bloom's.
-- [`.contentTint()`](bloom-language-modifiers.mdx#contenttint) `(value: ColorToken)`: What is drawn on the bubble (text, icons), when it is not Bloom's.
-
-And every universal modifier.
-
-### `documentGrid`
-
-- `DocumentGrid(items: readonly DocumentGridItem[], options: DocumentGridOptions = {})`
-
-Modifiers:
-
-- [`.dividers()`](bloom-language-modifiers.mdx#dividers) `(value?: boolean)`: The hairlines between its rows.
-
-And every universal modifier.
-
-### `gifMessage`
-
-- `GifMessage(source: MessageMediaSource, options: GifMessageOptions = {})`
-
-Token sets:
-
-- `.tint()`: [messageTone](bloom-language-tokens.mdx#messagetone), `'incoming'`, `'outgoing'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: MessageTone)`: `incoming` (default) or `outgoing`: the side of the conversation it is on.
-- [`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint) `(value: ColorToken)`: The bubble's fill it sits on, when it is not Bloom's.
-- [`.contentTint()`](bloom-language-modifiers.mdx#contenttint) `(value: ColorToken)`: What is drawn on the bubble (text, icons), when it is not Bloom's.
-- [`.placeholderTint()`](bloom-language-modifiers.mdx#placeholdertint) `(value: ColorToken)`
-
-And every universal modifier.
 
 ### `imageMessage`
 
@@ -4496,86 +2943,6 @@ Modifiers:
 - [`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint) `(value: ColorToken)`: The bubble's fill it sits on, when it is not Bloom's.
 - [`.contentTint()`](bloom-language-modifiers.mdx#contenttint) `(value: ColorToken)`: What is drawn on the bubble (text, icons), when it is not Bloom's.
 - [`.placeholderTint()`](bloom-language-modifiers.mdx#placeholdertint) `(value: ColorToken)`
-
-And every universal modifier.
-
-### `locationMessage`
-
-- `LocationMessage(options: LocationMessageOptions = {})`
-
-Token sets:
-
-- `.tint()`: [messageTone](bloom-language-tokens.mdx#messagetone), `'incoming'`, `'outgoing'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: MessageTone)`: `incoming` (default) or `outgoing`: the side of the conversation it is on.
-- [`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint) `(value: ColorToken)`: The bubble's fill it sits on, when it is not Bloom's.
-- [`.contentTint()`](bloom-language-modifiers.mdx#contenttint) `(value: ColorToken)`: What is drawn on the bubble (text, icons), when it is not Bloom's.
-
-And every universal modifier.
-
-### `pollMessage`
-
-- `PollMessage(question: string, choices: readonly PollOption[], options: PollMessageOptions = {})`: Bloom `PollMessage`: its question and its options (Bloom's `options`).
-
-Token sets:
-
-- `.tint()`: [messageTone](bloom-language-tokens.mdx#messagetone), `'incoming'`, `'outgoing'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: MessageTone)`: `incoming` (default) or `outgoing`: the side of the conversation it is on.
-- [`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint) `(value: ColorToken)`: The bubble's fill it sits on, when it is not Bloom's.
-- [`.contentTint()`](bloom-language-modifiers.mdx#contenttint) `(value: ColorToken)`: What is drawn on the bubble (text, icons), when it is not Bloom's.
-
-And every universal modifier.
-
-### `sharedMediaGrid`
-
-- `SharedMediaGrid(items: readonly SharedMediaItem[], options: SharedMediaGridOptions = {})`
-
-Modifiers:
-
-- [`.columns()`](bloom-language-modifiers.mdx#columns) `(value: number)`
-- [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`
-
-And every universal modifier.
-
-### `videoMessage`
-
-- `VideoMessage(source: MessageMediaSource, options: VideoMessageOptions = {})`
-
-Token sets:
-
-- `.tint()`: [messageTone](bloom-language-tokens.mdx#messagetone), `'incoming'`, `'outgoing'`
-- `.style()`: [videoMessageStyle](bloom-language-tokens.mdx#videomessagestyle), `'thumbnail'`, `'videoNote'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: VideoMessageStyle)`: `thumbnail` (default) or a round `videoNote`.
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: MessageTone)`: `incoming` (default) or `outgoing`: the side of the conversation it is on.
-- [`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint) `(value: ColorToken)`: The bubble's fill it sits on, when it is not Bloom's.
-- [`.contentTint()`](bloom-language-modifiers.mdx#contenttint) `(value: ColorToken)`: What is drawn on the bubble (text, icons), when it is not Bloom's.
-- [`.placeholderTint()`](bloom-language-modifiers.mdx#placeholdertint) `(value: ColorToken)`
-
-And every universal modifier.
-
-### `voiceMessage`
-
-- `VoiceMessage(samples: readonly number[], duration: number, options: VoiceMessageOptions = {})`
-
-Token sets:
-
-- `.tint()`: [messageTone](bloom-language-tokens.mdx#messagetone), `'incoming'`, `'outgoing'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: MessageTone)`: `incoming` (default) or `outgoing`: the side of the conversation it is on.
-- [`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint) `(value: ColorToken)`: The bubble's fill it sits on, when it is not Bloom's.
-- [`.contentTint()`](bloom-language-modifiers.mdx#contenttint) `(value: ColorToken)`: What is drawn on the bubble (text, icons), when it is not Bloom's.
-- [`.rate()`](bloom-language-modifiers.mdx#rate) `(value: Bound<VoiceMessageProps, 'rate'>)`
-- [`.transcriptOpen()`](bloom-language-modifiers.mdx#transcriptopen) `(value: Bound<VoiceMessageProps, 'transcriptOpen'>)`
 
 And every universal modifier.
 
@@ -4626,17 +2993,6 @@ Token sets:
 Modifiers:
 
 - [`.style()`](bloom-language-modifiers.mdx#style) `(value: ListingPhotoLayout)`: `auto` (default), `grid` or `carousel`.
-
-And every universal modifier.
-
-### `reviewCard`
-
-- `ReviewCard(name: string, text: string, options: ReviewCardOptions = {})`
-
-Modifiers:
-
-- [`.lines()`](bloom-language-modifiers.mdx#lines) `(value: number)`: The review's text folds after this many lines.
-- [`.expanded()`](bloom-language-modifiers.mdx#expanded) `(value: Bound<ReviewCardProps, 'expanded'>)`
 
 And every universal modifier.
 
@@ -4710,12 +3066,6 @@ And every universal modifier.
 
 Takes the universal modifiers.
 
-### `subscriptionPrice`
-
-- `SubscriptionPrice(price: SubscriptionPriceValue)`: Bloom `SubscriptionPrice` of `price` (its amount, currency and words).
-
-Takes the universal modifiers.
-
 ### `trustBadge`
 
 - `TrustBadge(score: number)`: Bloom `TrustBadge` at `score`, the account's reputation (clamped to 0 to 100): a solid seal, the theme's secondary grey at 1 blending to the verified blue at 100. Score 0 draws nothing.
@@ -4733,30 +3083,6 @@ And every universal modifier.
 ### `userHoverCard`
 
 - `UserHoverCard(displayName: string, options: UserHoverCardOptions = {})`
-
-Takes the universal modifiers.
-
-### `cardForm`
-
-- `CardForm(card: Binding<Partial<CardFormValue>>, options: CardFormOptions = {})`: Bloom `CardForm`, editing the card the binding holds.
-
-Takes the universal modifiers.
-
-### `cardFormCountry`
-
-- `CardFormCountry(country: Binding<string>, countries: readonly CardFormCountryOption[], options: CardFormCountryOptions = {})`
-
-Takes the universal modifiers.
-
-### `cardFormPostcode`
-
-- `CardFormPostcode(postcode: Binding<string>, options: CardFormPostcodeOptions = {})`
-
-Takes the universal modifiers.
-
-### `cardFormHostedField`
-
-- `CardFormHostedField(label: string, focused: boolean, options: CardFormHostedFieldOptions)`: Bloom `CardFormHostedField`: a provider's field framed as the form's, labelled `label`.
 
 Takes the universal modifiers.
 
@@ -4919,55 +3245,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `groupCallGrid`
-
-- `GroupCallGrid(participants: readonly GroupCallParticipant[], options: GroupCallGridOptions = {})`: Bloom `GroupCallGrid` of `participants`.
-
-Token sets:
-
-- `.style()`: [groupCallLayout](bloom-language-tokens.mdx#groupcalllayout), `'grid'`, `'spotlight'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: GroupCallLayout)`: `grid` (default): equal tiles; `spotlight`: one big tile and a strip.
-- [`.columns()`](bloom-language-modifiers.mdx#columns) `(value: number)`
-- [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`: The gutter between tiles.
-
-And every universal modifier.
-
-### `incomingCallScreen`
-
-- `IncomingCallScreen(name: string, options: IncomingCallScreenOptions = {})`: Bloom `IncomingCallScreen`: `name` is calling.
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-- `.style()`: [callMode](bloom-language-tokens.mdx#callmode), `'voice'`, `'video'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: CallMode)`: `voice` (default) or `video`.
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The accent the stage is washed with: the theme's accent by default.
-- [`.answerStyle()`](bloom-language-modifiers.mdx#answerstyle) `(value: IncomingCallAnswer)`: Two round `buttons` (default), or a `slide` track.
-
-And every universal modifier.
-
-### `incomingCallBanner`
-
-- `IncomingCallBanner(name: string, options: IncomingCallBannerOptions = {})`: Bloom `IncomingCallBanner`: `name` is calling; `.onPress()` opens the call.
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-- `.style()`: [callMode](bloom-language-tokens.mdx#callmode), `'voice'`, `'video'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: CallMode)`: `voice` (default) or `video`.
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The accent the stage is washed with: the theme's accent by default.
-
-And every universal modifier.
-
 ### `storyViewer`
 
 - `StoryViewer(stories: readonly StoryItem[], index: number, options: StoryViewerOptions)`: Bloom `StoryViewer` of `stories`, showing the one at `index` (zero-based).
@@ -4975,30 +3252,6 @@ And every universal modifier.
 Modifiers:
 
 - [`.muted()`](bloom-language-modifiers.mdx#muted) `(value: Bound<StoryViewerProps, 'muted'>)`
-
-And every universal modifier.
-
-### `selectedChipsRow`
-
-- `SelectedChipsRow(people: readonly PersonSummary[], options: SelectedChipsRowOptions = {})`: Bloom `SelectedChipsRow` of the `people` picked.
-
-Token sets:
-
-- `.style()`: [selectedChipsLayout](bloom-language-tokens.mdx#selectedchipslayout), `'scroll'`, `'wrap'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: SelectedChipsLayout)`: `scroll` (default): one row that scrolls sideways; `wrap`: as many rows as it takes.
-
-And every universal modifier.
-
-### `newGroupForm`
-
-- `NewGroupForm(name: Binding<string>, options: NewGroupFormOptions = {})`: Bloom `NewGroupForm`, writing the group's name its binding holds.
-
-Modifiers:
-
-- [`.description()`](bloom-language-modifiers.mdx#description) `(value: Bound<NewGroupFormProps, 'description'>)`
 
 And every universal modifier.
 
@@ -5022,26 +3275,6 @@ And every universal modifier.
 
 Takes the universal modifiers.
 
-### `messageList`
-
-- `MessageList(items: readonly MessageListItem[], options: MessageListOptions = {})`: Bloom `MessageList` of `items`, grouped by sender and day.
-
-Takes the universal modifiers.
-
-### `mapScaleBar`
-
-- `MapScaleBar(scales: readonly MapScale[], options: MapScaleBarOptions = {})`: Bloom `MapScaleBar`: one bar, or a metric and an imperial one.
-
-Token sets:
-
-- `.style()`: [mapAttributionStyle](bloom-language-tokens.mdx#mapattributionstyle), `'island'`, `'inline'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: MapAttributionStyle)`: `island` (default): on its own material over the tiles; `inline`: the words alone.
-
-And every universal modifier.
-
 ### `mapControls`
 
 - `MapControls({ islands, ...options }: MapControlsOptions = {})`: Bloom `MapControls`: locate, compass, zoom and tilt, each drawn when its handler is given.
@@ -5051,113 +3284,6 @@ Modifiers:
 - [`.axis()`](bloom-language-modifiers.mdx#axis) `(value: Axis)`: The groups in a column (`vertical`, default) or a row.
 - [`.align()`](bloom-language-modifiers.mdx#align) `(value: MapControlsAlign)` (here: [mapControlsAlign](bloom-language-tokens.mdx#mapcontrolsalign)): The edge the stack hugs: `end` (default) or `start`.
 - [`.tilted()`](bloom-language-modifiers.mdx#tilted) `(value: Bound<MapControlsProps, 'tilted'>)`: The map, tilted: a binding; bound, the tilt button draws and writes it.
-
-And every universal modifier.
-
-### `locationPuck`
-
-- `LocationPuck(options: LocationPuckOptions = {})`: Bloom `LocationPuck`: where the reader is, and which way they face.
-
-Token sets:
-
-- `.style()`: [locationPuckMode](bloom-language-tokens.mdx#locationpuckmode), `'following'`, `'compass'`, `'navigating'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: LocationPuckMode)`: What the map does: `following` (default), `compass` or `navigating` (a chevron).
-
-And every universal modifier.
-
-### `navigationBanner`
-
-- `NavigationBanner(maneuver: DirectionsManeuver, instruction: string, { extras, ...options }: NavigationBannerOptions = {})`: Bloom `NavigationBanner`: the next `maneuver`, and the street it goes onto.
-
-Takes the universal modifiers.
-
-### `placeCard`
-
-- `PlaceCard(name: string, options: PlaceCardOptions = {})`: Bloom `PlaceCard` of the place `name`.
-
-Token sets:
-
-- `.style()`: [placeCardStyle](bloom-language-tokens.mdx#placecardstyle), `'row'`, `'detail'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: PlaceCardStyle)`: `row` (default): a result over the map; `detail`: the header of the place's sheet.
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`: A skeleton in the same geometry.
-- [`.favorite()`](bloom-language-modifiers.mdx#favorite) `(value: Bound<PlaceCardProps, 'favorite'>)`
-
-And every universal modifier.
-
-### `placeHours`
-
-- `PlaceHours(days: readonly PlaceHoursDay[], options: PlaceHoursOptions = {})`: Bloom `PlaceHours`: the week's hours, folded under today's line.
-
-Modifiers:
-
-- [`.expanded()`](bloom-language-modifiers.mdx#expanded) `(value: Bound<PlaceHoursProps, 'expanded'>)`
-
-And every universal modifier.
-
-### `placeInfoList`
-
-- `PlaceInfoList(items: readonly PlaceInfoItem[], options: PlaceInfoListOptions = {})`: Bloom `PlaceInfoList`: the rows a reader acts on (address, phone, site).
-
-Takes the universal modifiers.
-
-### `placeTransit`
-
-- `PlaceTransit(stops: readonly PlaceTransitStop[], options: PlaceTransitOptions = {})`: Bloom `PlaceTransit`: the stops near a place and what leaves them.
-
-Takes the universal modifiers.
-
-### `placeListCard`
-
-- `PlaceListCard(name: string, options: PlaceListCardOptions = {})`: Bloom `PlaceListCard` of the saved list `name`.
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The list's own colour: its glyph and its empty strip.
-
-And every universal modifier.
-
-### `placeList`
-
-- `PlaceList(places: readonly PlaceListPlace[], options: PlaceListOptions = {})`: Bloom `PlaceList`: the places of a saved list, reorderable and removable by its handlers.
-
-Takes the universal modifiers.
-
-### `directionsSteps`
-
-- `DirectionsSteps(legs: readonly DirectionsLeg[], options: DirectionsStepsOptions = {})`: Bloom `DirectionsSteps`: a route's legs, step by step.
-
-Token sets:
-
-- `.size()`: [directionsDensity](bloom-language-tokens.mdx#directionsdensity), `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: DirectionsDensity)`: `comfortable` (default) or `compact`.
-
-And every universal modifier.
-
-### `placePicker`
-
-- `PlacePicker(label: string, place: Binding<Option | null>, options: PlacePickerOptions<Option>)`: Bloom `PlacePicker` named `label`: it holds the chosen place in `place`, and searches as its `.query()` holds the text.
-
-Token sets:
-
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`: The field's rung; with none, the nearest scope's (`md`).
-- [`.query()`](bloom-language-modifiers.mdx#query) `(value: Binding<string>)`: The text it searches with: a binding Bloom requires.
 
 And every universal modifier.
 
@@ -5172,57 +3298,8 @@ Modifiers:
 
 And every universal modifier.
 
-### `mailThread`
-
-- `MailThread(messages: readonly MailThreadMessage[], options: MailThreadOptions = {})`: Bloom `MailThread` of `messages`, collapsed as Bloom collapses them.
-
-Modifiers:
-
-- [`.starred()`](bloom-language-modifiers.mdx#starred) `(value: Bound<MailThreadProps, 'starred'>)`
-- [`.expandedIds()`](bloom-language-modifiers.mdx#expandedids) `(value: Bound<MailThreadProps, 'expandedIds'>)`
 
 And every universal modifier.
-
-### `tripCard`
-
-- `TripCard(title: string, options: TripCardOptions = {})`: Bloom `TripCard` of the stay titled `title`.
-
-Token sets:
-
-- `.style()`: [tripCardOrientation](bloom-language-tokens.mdx#tripcardorientation), `'auto'`, `'horizontal'`, `'vertical'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: TripCardOrientation)`: `auto` (default: horizontal from 480 wide), `horizontal` or `vertical`.
-
-And every universal modifier.
-
-### `bookingCard`
-
-- `BookingCard(price: string, guests: string, options: BookingCardOptions = {})`: Bloom `BookingCard` at `price` (pre-formatted) for `guests` (its summary).
-
-Modifiers:
-
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`: A spinner in the reserve button; presses are ignored.
-- [`.guestsOpen()`](bloom-language-modifiers.mdx#guestsopen) `(value: Bound<BookingCardProps, 'guestsOpen'>)`
-
-And every universal modifier.
-
-### `bookingBar`
-
-- `BookingBar(price: string, options: BookingBarOptions = {})`: Bloom `BookingBar` at `price` (pre-formatted).
-
-Modifiers:
-
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`
-
-And every universal modifier.
-
-### `priceBreakdown`
-
-- `PriceBreakdown(rows: readonly PriceBreakdownRow[], options: PriceBreakdownOptions = {})`: Bloom `PriceBreakdown` of `rows`, with its total when the options give one.
-
-Takes the universal modifiers.
 
 ### `listingActionBar`
 
@@ -5282,22 +3359,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `offeringBadge`
-
-- `OfferingBadge(offering: Offering, options: OfferingBadgeOptions = {})`: Bloom `OfferingBadge` of `offering`.
-
-Token sets:
-
-- `.size()`: [offeringBadgeSize](bloom-language-tokens.mdx#offeringbadgesize), `'sm'`, `'md'`
-- `.style()`: [offeringBadgeStyle](bloom-language-tokens.mdx#offeringbadgestyle), `'tinted'`, `'onMedia'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: OfferingBadgeSize)`: `sm` or `md`; by default the nearest appearance scope's.
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: OfferingBadgeStyle)`: `tinted` (default) on a surface, `onMedia` over a photo.
-
-And every universal modifier.
-
 ### `priceEstimate`
 
 - `PriceEstimate(low: number, high: number, confidence: EstimateConfidence, options: PriceEstimateOptions = {})`: Bloom `PriceEstimate` from `low` to `high`, as sure as `confidence`.
@@ -5314,113 +3375,6 @@ And every universal modifier.
 
 Takes the universal modifiers.
 
-### `projectBoard`
-
-- `ProjectBoard(columns: readonly BoardColumn<Item>[], options: ProjectBoardOptions<Item>)`: Bloom `ProjectBoard` of `columns` (its `embedded` variant): the app owns the items and their moves.
-- `GroupedProjectBoard(lanes: readonly ProjectBoardLane<Item>[], options: GroupedProjectBoardOptions<Item>)`: Bloom `ProjectBoard` of `lanes` (its `grouped` variant): boards stacked in collapsible lanes.
-- `ProjectBoardTemplate(options: ProjectBoardTemplateOptions = {})`: Bloom `ProjectBoard`'s ticket board: its header, columns of tickets and their dialogs.
-
-Takes the universal modifiers.
-
-### `projectBoardCardContent`
-
-- `ProjectBoardCardContent(content: Child, options: ProjectBoardCardContentOptions = {})`: Bloom `ProjectBoardCardContent` around `content` (the card's body), with its slots.
-
-Takes the universal modifiers.
-
-### `boardDragHandle`
-
-- `BoardDragHandle(content: Child)`: Bloom `BoardDragHandle` around `content`.
-
-Takes the universal modifiers.
-
-### `activityFeed`
-
-- `ActivityFeed(entries: readonly ActivityFeedEntry[], options: ActivityFeedOptions = {})`: Bloom `ActivityFeed` of `entries` (Bloom's `ActivityFeedEntry`s, in the order they arrived).
-
-Token sets:
-
-- `.style()`: [activityFeedGrouping](bloom-language-tokens.mdx#activityfeedgrouping), `'day'`, `'none'`
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ActivityFeedGrouping)`: `day` (default): under day headings; `none`: in the order given, with separators.
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'activityFeed'>)`: `comfortable` or `compact` rhythm.
-- [`.lines()`](bloom-language-modifiers.mdx#lines) `(value: number)`: The lines a body clamps to before its reveal: 3 by default, `0` never clamps.
-
-And every universal modifier.
-
-### `orderStatusBar`
-
-- `OrderStatusBar(status: string, options: OrderStatusBarOptions = {})`: Bloom `OrderStatusBar` of `status`, the live line ("Out for delivery").
-
-Token sets:
-
-- `.tint()`: [accentTone](bloom-language-tokens.mdx#accenttone), `'default'`, `'primary'`, `'vivid'`, `'secondary'`, `'tertiary'`, `'success'`, `'warning'`, `'error'`, `'info'`
-- `.style()`: [orderStatusBarStyle](bloom-language-tokens.mdx#orderstatusbarstyle), `'surface'`, `'plain'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: OrderStatusBarStyle)`: `surface` (default): a strip of its own; `plain`: only its content.
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: AccentTone)`: The tone of its glyph tile and bar: `primary` by default.
-
-And every universal modifier.
-
-### `orderStatusTimeline`
-
-- `OrderStatusTimeline(steps: readonly OrderStatusStep[], options: OrderStatusTimelineOptions = {})`: Bloom `OrderStatusTimeline` of `steps` (Bloom's `OrderStatusStep`s, in the order they happen).
-
-Token sets:
-
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.axis()`](bloom-language-modifiers.mdx#axis) `(value: Axis)`: `vertical` (default): the steps stacked with their notes; `horizontal`: on one rail.
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'orderStatusTimeline'>)`: `comfortable` or `compact`.
-
-And every universal modifier.
-
-### `lockup`
-
-- `Lockup(title: string, options: LockupOptions = {})`: Bloom `Lockup` of the product `title`.
-
-Token sets:
-
-- `.size()`: [lockupSize](bloom-language-tokens.mdx#lockupsize), `'sm'`, `'md'`, `'lg'`
-- `.shape()`: [shapeName](bloom-language-tokens.mdx#shapename), `'circle'`, `'squircle'`, `'square'`, `'slanted'`, `'arch'`, `'semicircle'`, `'oval'`, `'pill'`, `'triangle'`, `'arrow'`, `'fan'`, `'diamond'`, `'clamshell'`, `'pentagon'`, `'gem'`, `'very-sunny'`, `'sunny'`, `'4-sided-cookie'`, `'6-sided-cookie'`, `'7-sided-cookie'`, `'9-sided-cookie'`, `'12-sided-cookie'`, `'4-leaf-clover'`, `'8-leaf-clover'`, `'burst'`, `'soft-burst'`, `'boom'`, `'soft-boom'`, `'flower'`, `'puffy'`, `'puffy-diamond'`, `'ghost-ish'`, `'pixel-circle'`, `'pixel-triangle'`, `'bun'`, `'heart'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: LockupSize)`: `sm`, `md` (default) or `lg` (the head of a product's own page).
-- [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ShapeName)`: The icon's outline: `squircle` by default.
-- [`.divider()`](bloom-language-modifiers.mdx#divider) `(value?: boolean)`: A hairline under the text column.
-- [`.lines()`](bloom-language-modifiers.mdx#lines) `(value: number)`: Where the title truncates: 1 by default, 2 at `lg`; `0` never does.
-
-And every universal modifier.
-
-### `lockupSkeleton`
-
-- `LockupSkeleton(options: LockupSkeletonOptions = {})`: Bloom `LockupSkeleton`: a lockup's placeholder while it loads.
-
-Token sets:
-
-- `.size()`: [lockupSize](bloom-language-tokens.mdx#lockupsize), `'sm'`, `'md'`, `'lg'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: LockupSize)`
-- [`.divider()`](bloom-language-modifiers.mdx#divider) `(value?: boolean)`
-
-And every universal modifier.
-
-### `ambientPhoto`
-
-- `AmbientPhoto(source: string | null | undefined, options: AmbientPhotoOptions = {})`: Bloom `AmbientPhoto` of `source` (a URI): a new one cross-fades in over the one on screen, `null` keeps it.
-
-Takes the universal modifiers.
-
 ### `ambientField`
 
 - `AmbientField(options?: AmbientFieldOptions)`: The colour field behind the welcome and the chat (Gemies' `AmbientField`). The native hosts draw it; the DOM and React renderers draw an empty, untouchable box in its place for now.
@@ -5428,413 +3382,6 @@ Takes the universal modifiers.
 Modifiers:
 
 - [`.paused()`](bloom-language-modifiers.mdx#paused)
-
-And every universal modifier.
-
-### `calendarView`
-
-- `CalendarView(events: readonly CalendarViewEvent[], options: CalendarViewOptions = {})`: Bloom `CalendarView` of `events` (Bloom's `CalendarViewEvent`s).
-
-Token sets:
-
-- `.density()`: `'default'`, `'compact'`
-
-Modifiers:
-
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'calendarView'>)`: `compact`: short fixed day rows for an embedded preview; `default`: rows that answer the width.
-- [`.month()`](bloom-language-modifiers.mdx#month) `(value: Bound<CalendarViewProps, 'month'>)`
-
-And every universal modifier.
-
-### `calendarViewHeader`
-
-- `CalendarViewHeader(month: Date, options: CalendarViewHeaderOptions)`: Bloom `CalendarViewHeader` of `month` (any day of it).
-
-Takes the universal modifiers.
-
-### `calendarViewMonthGrid`
-
-- `CalendarViewMonthGrid(month: Date, events: readonly CalendarViewEvent[], options: CalendarViewMonthGridOptions = {})`: Bloom `CalendarViewMonthGrid` of `month` (any day of it) and its `events`.
-
-Token sets:
-
-- `.density()`: `'default'`, `'compact'`
-
-Modifiers:
-
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'calendarViewMonthGrid'>)`
-
-And every universal modifier.
-
-### `voiceControls`
-
-- `VoiceControls(state?: VoiceState, options: VoiceControlsOptions = {})`: Bloom `VoiceControls` of a session in `state` (`listening` by default, as Bloom's).
-
-Token sets:
-
-- `.size()`: [voiceSize](bloom-language-tokens.mdx#voicesize), `'sm'`, `'md'`, `'lg'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: VoiceSize)`: `sm`, `md` or `lg` (the default, or the nearest scope's).
-- [`.muted()`](bloom-language-modifiers.mdx#muted) `(value: Bound<VoiceControlsProps, 'muted'>)`
-- [`.paused()`](bloom-language-modifiers.mdx#paused) `(value: Bound<VoiceControlsProps, 'paused'>)`
-
-And every universal modifier.
-
-### `agentProfile`
-
-- `AgentProfile(agents: AgentProfileProps['agents'], options: AgentProfileOptions = {})`: Bloom `AgentProfile` of `agents`.
-
-Takes the universal modifiers.
-
-### `agentReplyIdentity`
-
-- `AgentReplyIdentity(character: AvatarCharacter, name: string, options: AgentReplyIdentityOptions = {})`: Bloom `AgentReplyIdentity` of the agent named `name`, drawn as `character`.
-
-Takes the universal modifiers.
-
-### `aiProfileCard`
-
-- `AiProfileCard(name: string, options: AiProfileCardOptions = {})`: Bloom `AiProfileCard` of the agent named `name`.
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The activity grid's colour: a role (Bloom's violet with none).
-- [`.period()`](bloom-language-modifiers.mdx#period) `(value: Bound<AiProfileCardProps, 'period'>)`
-- [`.activeCell()`](bloom-language-modifiers.mdx#activecell) `(value: Bound<AiProfileCardProps, 'activeCell'>)`
-
-And every universal modifier.
-
-### `multiAgentChat`
-
-- `MultiAgentChat(options: MultiAgentChatOptions = {})`: Bloom `MultiAgentChat`.
-
-Takes the universal modifiers.
-
-### `agentChatHistory`
-
-- `AgentChatHistory(threads: readonly AgentChatThread[], options: AgentChatHistoryOptions = {})`: Bloom `AgentChatHistory` of `threads`.
-
-Modifiers:
-
-- [`.surface()`](bloom-language-modifiers.mdx#surface) `(value?: boolean)` (here: a boolean, no token (optional)): `.surface(false)`: drawn on a surface of the host's (Bloom's `framed={false}`).
-- [`.query()`](bloom-language-modifiers.mdx#query) `(value: Bound<AgentChatHistoryProps, 'query'>)`
-- [`.selection()`](bloom-language-modifiers.mdx#selection) `(value: Bound<AgentChatHistoryProps, 'activeId'>)`: The open thread's id: a binding, a thread's press writing it.
-
-And every universal modifier.
-
-### `agentChat`
-
-- `AgentChat(messages: readonly AgentChatMessageData[], options: AgentChatOptions = {})`: Bloom `AgentChat` of `messages`.
-
-Modifiers:
-
-- [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: The top toolbar's title: `start` or `center`.
-- [`.value()`](bloom-language-modifiers.mdx#value) `(value: Bound<AgentChatProps, 'value'>)`
-- [`.selection()`](bloom-language-modifiers.mdx#selection) `(value: Bound<AgentChatProps, 'activeThreadId'>)`: The open thread's id in its history: a binding, a thread's press writing it.
-
-And every universal modifier.
-
-### `routeStops`
-
-- `RouteStops(stops: readonly RouteStop[], options: RouteStopsOptions = {})`
-
-Token sets:
-
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'routeStops'>)`: `comfortable` or `compact`.
-
-And every universal modifier.
-
-### `connectionDots`
-
-- `ConnectionDots(left: Child, right: Child, options: ConnectionDotsOptions = {})`: Bloom `ConnectionDots` between `left` and `right`.
-
-Takes the universal modifiers.
-
-### `outlineNav`
-
-- `OutlineNav(headings: OutlineNavProps['headings'], options: OutlineNavOptions = {})`
-
-Token sets:
-
-- `.style()`: [outlineNavStyle](bloom-language-tokens.mdx#outlinenavstyle), `'full'`, `'compact'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: OutlineNavStyle)`: `full` (default) or `compact`.
-
-And every universal modifier.
-
-### `progressiveBlur`
-
-- `ProgressiveBlur(options: ProgressiveBlurOptions = {})`
-
-Takes the universal modifiers.
-
-### `addressRow`
-
-- `AddressRow(title: string, options: AddressRowOptions = {})`
-
-Token sets:
-
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'addressRow'>)`: `comfortable` or `compact`.
-
-And every universal modifier.
-
-### `addressList`
-
-- `AddressList(sections: readonly AddressListSection[], options: AddressListOptions = {})`
-
-Token sets:
-
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
-- `.style()`: [choiceListStyle](bloom-language-tokens.mdx#choiceliststyle), `'list'`, `'picker'`
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ChoiceListStyle)`: `list` (default), read; or `picker`, one chosen.
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'addressList'>)`
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`: Placeholder rows instead of the sections.
-
-And every universal modifier.
-
-### `paymentMethodMark`
-
-- `PaymentMethodMark(options: PaymentMethodMarkOptions = {})`
-
-Token sets:
-
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'paymentMethodMark'>)`: `comfortable` or `compact`.
-
-And every universal modifier.
-
-### `paymentMethodRow`
-
-- `PaymentMethodRow(options: PaymentMethodRowOptions = {})`
-
-Token sets:
-
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'paymentMethodRow'>)`
-
-And every universal modifier.
-
-### `paymentMethodList`
-
-- `PaymentMethodList(methods: readonly PaymentMethodEntry[], options: PaymentMethodListOptions = {})`
-
-Token sets:
-
-- `.style()`: [choiceListStyle](bloom-language-tokens.mdx#choiceliststyle), `'list'`, `'picker'`
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ChoiceListStyle)`: `list` (default), read; or `picker`, one chosen.
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'paymentMethodList'>)`
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`: Placeholder rows instead of the methods.
-
-And every universal modifier.
-
-### `priceSummary`
-
-- `PriceSummary(lines: readonly PriceLine[], options: PriceSummaryOptions = {})`
-
-Modifiers:
-
-- [`.expanded()`](bloom-language-modifiers.mdx#expanded) `(value: Bound<PriceSummaryProps, 'expanded'>)`
-
-And every universal modifier.
-
-### `priceSummaryLine`
-
-- `PriceSummaryLine(label: string, options: PriceSummaryLineOptions = {})`
-
-Token sets:
-
-- `.tint()`: [priceLineTone](bloom-language-tokens.mdx#pricelinetone), `'default'`, `'discount'`, `'muted'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: PriceLineTone)`: `default`, `discount` (money back, the success tone) or `muted` (a line read past).
-
-And every universal modifier.
-
-### `paymentStatusBar`
-
-- `PaymentStatusBar(state: PaymentStatusState, options: PaymentStatusBarOptions = {})`
-
-Token sets:
-
-- `.style()`: [paymentStatusStyle](bloom-language-tokens.mdx#paymentstatusstyle), `'surface'`, `'plain'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: PaymentStatusStyle)`: `surface` (default), a strip of its own; or `plain`, only its content.
-
-And every universal modifier.
-
-### `paymentStatusBlock`
-
-- `PaymentStatusBlock(state: PaymentStatusState, options: PaymentStatusBlockOptions = {})`
-
-Token sets:
-
-- `.style()`: [paymentStatusStyle](bloom-language-tokens.mdx#paymentstatusstyle), `'surface'`, `'plain'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: PaymentStatusStyle)`
-
-And every universal modifier.
-
-### `importantAlertsCard`
-
-- `ImportantAlertsCard(alerts: readonly ImportantAlertsCardAlert[], count: number | string, options: ImportantAlertsCardOptions = {})`: Bloom `ImportantAlertsCard`: `count` alerts, the feed `alerts`.
-
-Takes the universal modifiers.
-
-### `patientInfoCard`
-
-- `PatientInfoCard(name: string, details: readonly PatientInfoCardDetail[], options: PatientInfoCardOptions = {})`: Bloom `PatientInfoCard`: `name` and its detail rows.
-
-Takes the universal modifiers.
-
-### `cartLine`
-
-- `CartLine(name: string, options: CartLineOptions)`
-
-Token sets:
-
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'cartLine'>)`: `comfortable` or `compact`.
-- [`.quantity()`](bloom-language-modifiers.mdx#quantity) `(value: Bound<CartLineProps, 'quantity'>)`
-
-And every universal modifier.
-
-### `cartPanel`
-
-- `CartPanel(vendorName: string, lines: readonly CartLineEntry[], options: CartPanelOptions = {})`
-
-Token sets:
-
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'cartPanel'>)`
-- [`.tip()`](bloom-language-modifiers.mdx#tip) `(value: Binding<string>, choices: readonly CartTipOption[], options?: CartPanelTipOptions)`: The tip row: the tip its binding holds, one of `choices`, as a `CartTipPicker` takes them. Without it no tip row is drawn.
-- [`.promo()`](bloom-language-modifiers.mdx#promo) `(value: Binding<string>, options: CartPanelPromoOptions)`: The promo row: the code its binding holds, as a `CartPromoField` takes them. Without it no promo row is drawn.
-
-And every universal modifier.
-
-### `cartPromoField`
-
-- `CartPromoField(code: Binding<string>, options: CartPromoFieldOptions)`: Bloom `CartPromoField`, writing the code its binding holds.
-
-Takes the universal modifiers.
-
-### `cartTipPicker`
-
-- `CartTipPicker(tip: Binding<string>, choices: readonly CartTipOption[], options: CartTipPickerOptions = {})`: Bloom `CartTipPicker`: the tip its binding holds, one of `choices` (Bloom's `options`).
-
-Takes the universal modifiers.
-
-### `menuItemRow`
-
-- `MenuItemRow(name: string, options: MenuItemRowOptions)`
-
-Token sets:
-
-- `.density()`: `'comfortable'`, `'compact'`
-
-Modifiers:
-
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'menuItemRow'>)`: `comfortable` or `compact`.
-- [`.quantity()`](bloom-language-modifiers.mdx#quantity) `(value: Bound<MenuItemRowProps, 'quantity'>)`
-
-And every universal modifier.
-
-### `menuItemOptions`
-
-- `MenuItemOptions(groups: readonly MenuItemOptionGroup[], options: MenuItemOptionsOptions)`
-
-Modifiers:
-
-- [`.value()`](bloom-language-modifiers.mdx#value) `(value: Bound<MenuItemOptionsProps, 'value'>)`
-- [`.quantity()`](bloom-language-modifiers.mdx#quantity) `(value: Bound<MenuItemOptionsProps, 'quantity'>)`
-
-And every universal modifier.
-
-### `rowActionButton`
-
-- `RowActionButton(icon: RowActionButtonProps['icon'], label: string, options: RowActionButtonOptions = {})`
-
-Token sets:
-
-- `.style()`: [rowActionStyle](bloom-language-tokens.mdx#rowactionstyle), `'plain'`, `'outline'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: RowActionStyle)`: `plain` (default) or `outline`.
-- [`.active()`](bloom-language-modifiers.mdx#active) `(value: boolean | undefined)`: Painted pressed while a menu it opened shows.
-- [`.pressed()`](bloom-language-modifiers.mdx#pressed) `(value: Bound<RowActionButtonProps, 'pressed'>)`
-
-And every universal modifier.
-
-### `swipeRow`
-
-- `SwipeRow(content: Child, actions: SwipeRowActions, options: SwipeRowOptions = {})`: Bloom `SwipeRow` around `content`, the actions behind it on each side.
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The fill the row travels on (the theme's page colour by default).
-
-And every universal modifier.
-
-### `themeToggle`
-
-- `ThemeToggle(options: ThemeToggleOptions = {})`
-
-Token sets:
-
-- `.style()`: [themeToggleStyle](bloom-language-tokens.mdx#themetogglestyle), `'sidebar'`, `'segmented'`, `'sidebar-segmented'`, `'bare-segmented'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ThemeToggleStyle)`: `sidebar` (default), `segmented`, `sidebar-segmented` or `bare-segmented`.
-- [`.collapsed()`](bloom-language-modifiers.mdx#collapsed) `(value?: boolean)`: The collapsed rail's icon button (the `sidebar` variant only).
 
 And every universal modifier.
 

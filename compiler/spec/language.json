@@ -1455,7 +1455,6 @@
       "rotation",
       "scale",
       "breakpoint",
-      "panelWidth",
       "tableWidth"
     ]
   },
@@ -2285,9 +2284,6 @@
     "weekStart": ["value"],
     "locale": ["value"],
     "labels": ["value"],
-    "quickSelect": ["value"],
-    "initialMonth": ["value"],
-    "months": ["value"],
     "step": ["value"],
     "hourFormat": ["hourFormat"],
     "countStyle": ["ratingCountStyle"],
@@ -2522,12 +2518,10 @@
     "favorite": ["value"],
     "starred": ["value"],
     "expandedIds": ["value"],
-    "guestsOpen": ["value"],
     "price": ["value"],
     "downPayment": ["value"],
     "years": ["value"],
     "annualRate": ["value"],
-    "month": ["value"],
     "period": ["value"],
     "quantity": ["value"],
     "date": ["value"],
@@ -3090,10 +3084,6 @@
       "constructors": ["Fill"],
       "modifiers": []
     },
-    "ratio": {
-      "constructors": ["AspectRatio"],
-      "modifiers": []
-    },
     "grid": {
       "constructors": ["Grid"],
       "modifiers": ["columns", "fixedColumns", "minCellWidth", "spacing", "flow", "stretchItems"]
@@ -3192,24 +3182,6 @@
       "tint": "colorRole",
       "params": { "align": ["dividerAlign"] }
     },
-    "alert": {
-      "constructors": ["Alert"],
-      "universal": false,
-      "modifiers": [
-        "message",
-        "confirmLabel",
-        "cancelLabel",
-        "onConfirm",
-        "onCancel",
-        "destructive",
-        "hideCancel",
-        "defaultAction",
-        "dismissible",
-        "testID",
-        "icon",
-        "id"
-      ]
-    },
     "dialog": {
       "constructors": ["Dialog"],
       "universal": false,
@@ -3243,18 +3215,6 @@
       "constructors": ["Popover"],
       "universal": false,
       "modifiers": ["label", "side", "testID", "sideOffset", "alignOffset", "frame", "id"]
-    },
-    "connectionStatus": {
-      "constructors": ["ConnectionStatus"],
-      "universal": false,
-      "modifiers": [
-        "offlineMessage",
-        "reconnectingMessage",
-        "restoredMessage",
-        "reconnectingDelay",
-        "restoredDuration",
-        "id"
-      ]
     },
     "menuContent": {
       "constructors": [],
@@ -3381,10 +3341,6 @@
       "modifiers": ["trailing", "countFormat", "size", "axis", "tint", "showZeroCounts"],
       "size": "controlSize",
       "tint": "engagementBarTone"
-    },
-    "actionGroup": {
-      "constructors": ["ActionGroup"],
-      "modifiers": []
     },
     "lottie": {
       "constructors": ["Lottie"],
@@ -3635,45 +3591,8 @@
       "constructors": [],
       "modifiers": []
     },
-    "appLayout": {
-      "constructors": ["AppLayout"],
-      "universal": false,
-      "modifiers": [
-        "primaryAction",
-        "bottomBar",
-        "shell",
-        "testID",
-        "shellLayout",
-        "shellPresentation",
-        "panels",
-        "destinations",
-        "onReselect",
-        "id",
-        "sidebar",
-        "activeDestination",
-        "panelAppearance",
-        "navFrom",
-        "contentMaxWidth",
-        "reserveBottomBarSpace",
-        "drawer",
-        "gutter",
-        "panelGap",
-        "onBack"
-      ],
-      "params": { "sidebar": ["value"], "gutter": ["space"], "panelGap": ["space"] }
-    },
     "navStack": {
       "constructors": ["Stack"],
-      "universal": false,
-      "modifiers": ["id"]
-    },
-    "route": {
-      "constructors": ["Sheet"],
-      "universal": false,
-      "modifiers": ["id"]
-    },
-    "tabView": {
-      "constructors": ["TabView"],
       "universal": false,
       "modifiers": ["id"]
     },
@@ -3830,11 +3749,6 @@
       ],
       "size": "controlSize"
     },
-    "optionGroup": {
-      "constructors": ["OptionGroup"],
-      "universal": false,
-      "modifiers": ["id"]
-    },
     "chipRow": {
       "constructors": ["ChipRow"],
       "modifiers": ["spacing", "contentInset", "disabled", "ringInset", "keyboardTaps"]
@@ -3849,11 +3763,6 @@
       "modifiers": ["tint", "testID", "id"],
       "tint": "accentTone"
     },
-    "groupedSectionDivider": {
-      "constructors": ["GroupedSectionDivider"],
-      "universal": false,
-      "modifiers": ["inset", "id"]
-    },
     "groupedSectionCollapse": {
       "constructors": ["GroupedSectionCollapse"],
       "universal": false,
@@ -3862,23 +3771,6 @@
     "tabContent": {
       "constructors": ["TabContent"],
       "modifiers": []
-    },
-    "selectionCard": {
-      "constructors": ["SelectionCard"],
-      "modifiers": [
-        "toggle",
-        "selected",
-        "description",
-        "icon",
-        "indicator",
-        "illustration",
-        "density",
-        "disabled",
-        "invalid",
-        "nativeID",
-        "describedBy"
-      ],
-      "densities": ["comfortable", "compact"]
     },
     "scrollView": {
       "constructors": ["ScrollView"],
@@ -3966,21 +3858,6 @@
       "size": "sidebarSize",
       "params": { "bottomToolbar": ["view"] }
     },
-    "navItem": {
-      "constructors": ["NavItem"],
-      "universal": false,
-      "modifiers": [
-        "id",
-        "activeIcon",
-        "badge",
-        "link",
-        "shortcut",
-        "secondary",
-        "onPress",
-        "onLongPress"
-      ],
-      "params": { "onLongPress": ["value"] }
-    },
     "treeSection": {
       "constructors": ["TreeSection"],
       "universal": false,
@@ -3994,43 +3871,6 @@
         "emptyLabel",
         "droppable"
       ]
-    },
-    "treeFolder": {
-      "constructors": ["TreeFolder"],
-      "universal": false,
-      "modifiers": ["id", "trailing", "expanded"]
-    },
-    "treeItem": {
-      "constructors": ["TreeItem"],
-      "universal": false,
-      "modifiers": [
-        "id",
-        "icon",
-        "subtitle",
-        "meta",
-        "link",
-        "trailing",
-        "disabled",
-        "expanded",
-        "emptyLabel",
-        "onPress",
-        "onLongPress",
-        "draggable",
-        "droppable",
-        "dropBeside"
-      ],
-      "params": { "onLongPress": ["value"] }
-    },
-    "rail": {
-      "constructors": ["Rail"],
-      "universal": false,
-      "modifiers": ["selection", "topToolbar", "bottomToolbar", "width", "testID", "id"],
-      "params": { "width": ["space"] }
-    },
-    "railItem": {
-      "constructors": ["RailItem"],
-      "universal": false,
-      "modifiers": ["id", "activeIcon"]
     },
     "command": {
       "constructors": ["Command"],
@@ -4046,82 +3886,6 @@
       "constructors": ["CommandGroup"],
       "universal": false,
       "modifiers": ["id"]
-    },
-    "settings": {
-      "constructors": ["SettingsModal"],
-      "universal": false,
-      "modifiers": ["presented", "selection", "initialView", "presentation", "testID", "id"],
-      "params": { "presentation": ["settingsPresentation"] }
-    },
-    "settingsGroup": {
-      "constructors": ["SettingsGroup"],
-      "universal": false,
-      "modifiers": ["id"]
-    },
-    "settingsItem": {
-      "constructors": ["SettingsItem"],
-      "universal": false,
-      "modifiers": ["id", "content", "title", "fullBleed", "disabled", "onPress"]
-    },
-    "panel": {
-      "constructors": ["Panel"],
-      "universal": false,
-      "modifiers": [
-        "panelRole",
-        "label",
-        "width",
-        "minWidth",
-        "maxWidth",
-        "resizable",
-        "resizeLabel",
-        "hidden",
-        "keepMounted",
-        "presented",
-        "testID",
-        "sticky",
-        "hideBelow",
-        "panelAppearance",
-        "panelChrome",
-        "bottomToolbar",
-        "id"
-      ],
-      "params": {
-        "width": ["panelWidth"],
-        "minWidth": ["panelWidth"],
-        "maxWidth": ["panelWidth"],
-        "panelAppearance": ["panelSurface"],
-        "bottomToolbar": ["view"]
-      }
-    },
-    "destination": {
-      "constructors": ["Destination"],
-      "universal": false,
-      "modifiers": [
-        "label",
-        "icon",
-        "activeIcon",
-        "badge",
-        "page",
-        "preload",
-        "bar",
-        "sidebar",
-        "sidebarAfter",
-        "onPress",
-        "onLongPress",
-        "id"
-      ],
-      "params": { "onLongPress": ["value"] }
-    },
-    "toolbarView": {
-      "constructors": ["Toolbar"],
-      "universal": false,
-      "modifiers": ["trailing", "accessory", "size", "testID", "id"],
-      "size": "controlSize"
-    },
-    "stickySection": {
-      "constructors": ["StickySection"],
-      "universal": false,
-      "modifiers": ["testID", "id"]
     },
     "bottomToolbar": {
       "constructors": ["BottomToolbar"],
@@ -4160,51 +3924,6 @@
       ],
       "size": "scrollbarSize"
     },
-    "scrollSurface": {
-      "constructors": ["ScrollSurface"],
-      "modifiers": [
-        "contentMargins",
-        "contentGrows",
-        "spacing",
-        "axis",
-        "scrollbar",
-        "scrollbarSide",
-        "size",
-        "scrollDismissesKeyboard",
-        "keyboardTaps",
-        "stickyHeader",
-        "stickyFooter",
-        "fadeHeight",
-        "fadeBottom",
-        "fade",
-        "matchSurfacePaint",
-        "style",
-        "safeAreaInset",
-        "safeAreaBar"
-      ],
-      "size": "scrollbarSize",
-      "style": "scrollSurfaceStyle"
-    },
-    "autoHideBar": {
-      "constructors": ["AutoHideBar"],
-      "universal": false,
-      "modifiers": [
-        "summary",
-        "collapsed",
-        "onReveal",
-        "peek",
-        "barHeight",
-        "collapsedHeight",
-        "band",
-        "peekDelay",
-        "unpeekDelay",
-        "hideMotion",
-        "showMotion",
-        "label",
-        "testID",
-        "id"
-      ]
-    },
     "resizeHandle": {
       "constructors": ["ResizeHandle"],
       "universal": false,
@@ -4221,11 +3940,6 @@
         "id"
       ],
       "style": "resizeHandleStyle"
-    },
-    "sidebarMode": {
-      "constructors": ["SidebarMode"],
-      "universal": false,
-      "modifiers": ["id", "shortcut"]
     },
     "settingsSection": {
       "constructors": ["SettingsSection"],
@@ -4246,11 +3960,6 @@
       "size": "controlSize",
       "params": { "width": ["space"] }
     },
-    "settingsDateField": {
-      "constructors": ["SettingsDateField"],
-      "universal": false,
-      "modifiers": ["minDate", "maxDate", "dateFormat", "savedToast", "testID", "id"]
-    },
     "datePicker": {
       "constructors": ["DatePicker"],
       "modifiers": [
@@ -4261,36 +3970,6 @@
         "placeholder",
         "disabled",
         "presented",
-        "labels"
-      ]
-    },
-    "dateRangePicker": {
-      "constructors": ["DateRangePicker"],
-      "modifiers": [
-        "bounds",
-        "unavailable",
-        "weekStart",
-        "locale",
-        "placeholder",
-        "disabled",
-        "presented",
-        "labels",
-        "quickSelect"
-      ]
-    },
-    "calendar": {
-      "constructors": ["Calendar"],
-      "modifiers": ["bounds", "unavailable", "weekStart", "locale", "initialMonth", "labels"]
-    },
-    "rangeCalendar": {
-      "constructors": ["RangeCalendar"],
-      "modifiers": [
-        "bounds",
-        "unavailable",
-        "weekStart",
-        "locale",
-        "initialMonth",
-        "months",
         "labels"
       ]
     },
@@ -4398,7 +4077,7 @@
       "params": { "width": ["tableWidth"], "minWidth": ["tableWidth"], "align": ["tableAlign"] }
     },
     "listItem": {
-      "constructors": ["ListItem", "PersonRow", "CallRow", "ConversationRow"],
+      "constructors": ["ListItem"],
       "modifiers": [
         "supporting",
         "subtitle",
@@ -4452,7 +4131,7 @@
       "densities": ["comfortable", "compact"]
     },
     "list": {
-      "constructors": ["List", "SectionedList"],
+      "constructors": ["List"],
       "modifiers": [
         "separator",
         "scrollable",
@@ -4511,12 +4190,6 @@
       "modifiers": ["width"],
       "params": { "width": ["space"] }
     },
-    "carouselDots": {
-      "constructors": ["CarouselDots"],
-      "modifiers": ["shape", "style", "max", "labels"],
-      "shape": "dotsShape",
-      "style": "dotsStyle"
-    },
     "markdown": {
       "constructors": ["Markdown"],
       "modifiers": ["streaming", "size", "onLinkPress", "codeBlock"],
@@ -4555,38 +4228,6 @@
       "params": { "indicator": ["view"] }
     },
     "accordionContent": { "constructors": ["AccordionContent"], "modifiers": [] },
-    "stepper": {
-      "constructors": ["Stepper"],
-      "modifiers": [
-        "bounds",
-        "step",
-        "disabled",
-        "size",
-        "style",
-        "valueFormat",
-        "onRemove",
-        "labels"
-      ],
-      "size": "stepperSize",
-      "style": "stepperStyle"
-    },
-    "stepperRow": {
-      "constructors": ["StepperRow"],
-      "modifiers": [
-        "bounds",
-        "step",
-        "disabled",
-        "size",
-        "style",
-        "valueFormat",
-        "onRemove",
-        "labels",
-        "supporting",
-        "dividers"
-      ],
-      "size": "stepperSize",
-      "style": "stepperStyle"
-    },
     "tooltip": {
       "constructors": ["Tooltip"],
       "modifiers": ["presented", "side", "openDelay", "size"],
@@ -4678,12 +4319,6 @@
         "autoFocus"
       ]
     },
-    "animatedCheck": {
-      "constructors": ["AnimatedCheck"],
-      "modifiers": ["size", "tint"],
-      "size": "space",
-      "tint": "color"
-    },
     "spinnerIcon": {
       "constructors": ["SpinnerIcon"],
       "modifiers": ["size", "tint"],
@@ -4698,64 +4333,11 @@
       "constructors": ["Collapsible"],
       "modifiers": ["revealMotion", "revealsOnAppear", "keepsMounted"]
     },
-    "dropZone": {
-      "constructors": ["DropZone"],
-      "modifiers": [
-        "fileTypes",
-        "dragActions",
-        "folder",
-        "disabled",
-        "onDragEnter",
-        "onDragOver",
-        "onDragLeave"
-      ]
-    },
-    "mediaInsetBorder": {
-      "constructors": ["MediaInsetBorder"],
-      "modifiers": ["opaque", "mediaCorner"],
-      "params": { "mediaCorner": ["cornerRadius"] }
-    },
-    "factStrip": { "constructors": ["FactStrip"], "modifiers": ["minItemWidth", "contentInset"] },
-    "fact": {
-      "constructors": ["Fact"],
-      "universal": false,
-      "modifiers": ["caption", "onPress", "label", "id"]
-    },
-    "videoPlayback": {
-      "constructors": ["VideoPlayback"],
-      "universal": false,
-      "modifiers": ["autoplay", "id"]
-    },
-    "videoViewability": {
-      "constructors": ["VideoViewability"],
-      "universal": false,
-      "modifiers": ["id"]
-    },
-    "videoViewabilityScope": {
-      "constructors": ["VideoViewabilityScope"],
-      "universal": false,
-      "modifiers": ["id"]
-    },
     "hoverCard": {
       "constructors": ["HoverCard"],
       "modifiers": ["presented", "openDelay", "closeDelay", "side", "align", "padded", "disabled"],
       "params": { "side": ["tooltipSide"], "align": ["floatingAlign"] }
     },
-    "expandableText": {
-      "constructors": ["ExpandableText"],
-      "modifiers": ["lines", "style", "labels"],
-      "style": "expandableTextStyle"
-    },
-    "menubar": {
-      "constructors": ["Menubar"],
-      "modifiers": ["openMenu", "actions"]
-    },
-    "menubarMenu": {
-      "constructors": ["MenubarMenu"],
-      "universal": false,
-      "modifiers": ["id", "disabled", "testID"]
-    },
-    "compositionBar": { "constructors": ["CompositionBar"], "modifiers": ["readoutFormat"] },
     "phoneInput": {
       "constructors": ["PhoneInput"],
       "modifiers": [
@@ -4773,57 +4355,12 @@
       ],
       "size": "controlSize"
     },
-    "mediaFlightLayer": {
-      "constructors": ["MediaFlightLayer"],
-      "universal": false,
-      "modifiers": ["id"]
-    },
-    "mediaFlightHost": {
-      "constructors": ["MediaFlightHost"],
-      "modifiers": ["contentFit", "nativeControls", "surfaceType", "flightId", "videoSlot"],
-      "params": { "contentFit": ["mediaContentFit"] }
-    },
-    "mediaSurface": {
-      "constructors": ["MediaSurface"],
-      "modifiers": ["contentFit", "nativeControls", "surfaceType", "flightId", "videoSlot"],
-      "params": { "contentFit": ["mediaContentFit"] }
-    },
-    "mediaPoster": {
-      "constructors": ["MediaPoster"],
-      "modifiers": ["contentFit"],
-      "params": { "contentFit": ["mediaContentFit"] }
-    },
-    "emptyMediaSurface": { "constructors": ["EmptyMediaSurface"], "modifiers": [] },
-    "avatarAnchor": { "constructors": ["AvatarAnchor"], "modifiers": [] },
-    "avatarFlightLayer": {
-      "constructors": ["AvatarFlightLayer"],
-      "universal": false,
-      "modifiers": ["id"]
-    },
     "inputGroup": {
       "constructors": ["InputGroup"],
       "modifiers": ["size", "invalid", "disabled"],
       "size": "controlSize"
     },
     "inputGroupAddon": { "constructors": ["InputGroupAddon"], "modifiers": ["divider", "flush"] },
-    "notification": {
-      "constructors": ["Notification"],
-      "modifiers": [
-        "description",
-        "timestamp",
-        "status",
-        "icon",
-        "avatar",
-        "buttons",
-        "dismissible",
-        "onDismiss",
-        "autoDismiss",
-        "introDelay",
-        "liveRole",
-        "labels"
-      ]
-    },
-    "linkPreview": { "constructors": ["LinkPreview"], "modifiers": ["coverFill"] },
     "socialButton": {
       "constructors": ["SocialButton"],
       "modifiers": ["size", "style", "iconOnly", "fullWidth", "intent", "link", "disabled"],
@@ -4847,22 +4384,6 @@
       "style": "galleryStyle",
       "params": { "mediaCorner": ["cornerRadius"] }
     },
-    "meetingScheduler": {
-      "constructors": ["MeetingScheduler"],
-      "modifiers": [
-        "bounds",
-        "unavailable",
-        "weekStart",
-        "locale",
-        "labels",
-        "timeSlots",
-        "hourFormat",
-        "onTimezonePress",
-        "triggerTitle",
-        "disabled",
-        "presented"
-      ]
-    },
     "inlineMarkdown": {
       "constructors": ["InlineMarkdown"],
       "modifiers": ["streaming", "onLinkPress", "plainRun", "linkView", "suffix"]
@@ -4873,15 +4394,8 @@
     },
     "sortableChip": { "constructors": ["SortableChip"], "universal": false, "modifiers": [] },
     "viewport": { "constructors": ["Viewport"], "universal": false, "modifiers": ["root", "id"] },
-    "glassGroup": { "constructors": ["GlassGroup"], "modifiers": ["blend"], "blend": "space" },
-    "viewThatFits": { "constructors": ["ViewThatFits"], "modifiers": [] },
     "toolbarGroup": { "constructors": ["ToolbarGroup"], "universal": false, "modifiers": ["id"] },
     "toolbarSpacer": { "constructors": ["ToolbarSpacer"], "universal": false, "modifiers": ["id"] },
-    "confirmationDialog": {
-      "constructors": ["ConfirmationDialog"],
-      "universal": false,
-      "modifiers": ["message", "titleVisibility", "actions", "cancelLabel", "testID", "id"]
-    },
     "agentAvatar": {
       "constructors": ["AgentAvatar"],
       "modifiers": ["size", "mood", "paused", "interactive", "portrait"],
@@ -4897,41 +4411,16 @@
       "modifiers": ["disabled", "activeIndex", "autoGrow"],
       "params": { "autoGrow": ["boolean"] }
     },
-    "compactComposer": { "constructors": ["CompactComposer"], "modifiers": ["disabled"] },
     "composerBanner": {
       "constructors": ["ComposerBanner"],
       "modifiers": ["tint"],
       "tint": "color"
-    },
-    "composerIconButton": {
-      "constructors": ["ComposerIconButton"],
-      "modifiers": ["tint", "size", "iconSize", "disabled"],
-      "size": "space",
-      "tint": "composerButtonTone"
     },
     "suggestionList": {
       "constructors": ["SuggestionList"],
       "modifiers": ["size", "loading", "presented", "activeIndex"],
       "size": "controlSize"
     },
-    "voiceRecorder": { "constructors": ["VoiceRecorder"], "modifiers": [] },
-    "attachmentMenu": {
-      "constructors": ["AttachmentMenu"],
-      "modifiers": ["style", "columns", "presented"],
-      "style": "attachmentLayout"
-    },
-    "emojiPicker": {
-      "constructors": ["EmojiPicker"],
-      "modifiers": ["size", "activeGroup", "query", "skinTone", "activeTab"],
-      "size": "controlSize"
-    },
-    "reactionPicker": {
-      "constructors": ["ReactionPicker"],
-      "modifiers": ["size", "surface"],
-      "size": "reactionPickerSize",
-      "params": { "surface": ["boolean?"] }
-    },
-    "messageContextMenu": { "constructors": ["MessageContextMenu"], "modifiers": ["presented"] },
     "chartPlot": {
       "constructors": ["ChartPlot"],
       "modifiers": [
@@ -4950,36 +4439,11 @@
     },
     "chartCardSurface": { "constructors": ["ChartCardSurface"], "modifiers": ["spacing"] },
     "chartHeadline": { "constructors": ["ChartHeadline"], "modifiers": [] },
-    "contributionsCard": {
-      "constructors": ["ContributionsCard"],
-      "modifiers": ["tint", "activeCell"],
-      "tint": "color"
-    },
-    "heatmapChartCard": {
-      "constructors": ["HeatmapChartCard"],
-      "modifiers": ["tint", "activeTint", "range", "activeCell"],
-      "tint": "color"
-    },
-    "radarChartCard": {
-      "constructors": ["RadarChartCard"],
-      "modifiers": ["style", "legend", "activeIndex", "range"],
-      "style": "radarVariant"
-    },
-    "sleepScoreCard": { "constructors": ["SleepScoreCard"], "modifiers": ["activeIndex"] },
     "sparkline": {
       "constructors": ["Sparkline"],
       "modifiers": ["tint", "shape", "filled", "activeIndex"],
       "tint": "sparklineTone",
       "shape": "chartShape"
-    },
-    "stageBarsCard": {
-      "constructors": ["StageBarsCard"],
-      "modifiers": ["mono", "activeIndex", "range"]
-    },
-    "stepsCard": {
-      "constructors": ["StepsCard"],
-      "modifiers": ["tint", "activeTint", "activeIndex"],
-      "tint": "color"
     },
     "powerSelector": {
       "constructors": ["PowerSelector"],
@@ -5026,44 +4490,12 @@
         "maxLines": ["number"]
       }
     },
-    "composerPill": {
-      "constructors": ["ComposerPill"],
-      "modifiers": [
-        "disabled",
-        "surface",
-        "frosted",
-        "autoGrow",
-        "expandOnFocus",
-        "maxLines",
-        "layout",
-        "placeholder",
-        "onSubmit",
-        "model",
-        "effort",
-        "voiceState",
-        "permission"
-      ],
-      "params": {
-        "surface": ["boolean?"],
-        "autoGrow": ["boolean"],
-        "expandOnFocus": ["boolean"],
-        "layout": ["composerLayout"],
-        "maxLines": ["number"]
-      }
-    },
-    "composerPanelStatusTab": { "constructors": ["ComposerPanelStatusTab"], "modifiers": [] },
     "suggestionStack": { "constructors": ["SuggestionStack"], "modifiers": ["restorationKey"] },
     "aiChatShell": {
       "constructors": ["AiChatShell"],
       "modifiers": ["sidebarSurface", "sidebarScrollbarSide", "surface", "navOpen", "panelOpen"],
       "params": { "surface": ["boolean?"] }
     },
-    "aiChatContainer": {
-      "constructors": ["AiChatContainer"],
-      "modifiers": ["surface", "floatingChrome"],
-      "params": { "surface": ["boolean?"] }
-    },
-    "aiChatThread": { "constructors": ["AiChatThread"], "modifiers": [] },
     "aiChatUserMessage": { "constructors": ["AiChatUserMessage"], "modifiers": [] },
     "aiChatAssistantMessage": { "constructors": ["AiChatAssistantMessage"], "modifiers": [] },
     "aiChatMessageLine": {
@@ -5071,131 +4503,10 @@
       "modifiers": ["tint", "selectable"],
       "tint": "aiChatLineTone"
     },
-    "aiChatTopToolbar": { "constructors": ["AiChatTopToolbar"], "modifiers": [] },
-    "aiChatMobileTopToolbar": { "constructors": ["AiChatMobileTopToolbar"], "modifiers": [] },
-    "aiChatCodePanel": { "constructors": ["AiChatCodePanel"], "modifiers": ["tab"] },
-    "aiChatGalleryPanel": { "constructors": ["AiChatGalleryPanel"], "modifiers": ["tab"] },
-    "playButton": {
-      "constructors": ["PlayButton"],
-      "modifiers": ["size", "style", "loading", "disabled"],
-      "size": "playButtonSize",
-      "style": "playButtonStyle"
-    },
-    "playbackProgress": {
-      "constructors": ["PlaybackProgress"],
-      "modifiers": ["style", "disabled"],
-      "style": "playbackTimes"
-    },
-    "agentLimitsCard": { "constructors": ["AgentLimitsCard"], "modifiers": ["expanded"] },
-    "agentLogToolCall": { "constructors": ["AgentLogToolCall"], "modifiers": ["expanded"] },
-    "agentLogToolCalls": { "constructors": ["AgentLogToolCalls"], "modifiers": [] },
-    "composerLoader": {
-      "constructors": ["ComposerLoader"],
-      "modifiers": ["gradient", "blend", "bloomOnly", "surface"],
-      "params": { "surface": ["boolean?"] }
-    },
-    "conversationSidebar": {
-      "constructors": ["ConversationSidebar"],
-      "modifiers": [
-        "style",
-        "size",
-        "sidebarSurface",
-        "contentAlignment",
-        "primaryActionPlacement",
-        "railLabels",
-        "railSelection",
-        "modesPresentation",
-        "scrollbarSide",
-        "teamPlacement",
-        "query",
-        "mode",
-        "collapsed",
-        "searchQuery",
-        "searchOpen",
-        "destination"
-      ],
-      "size": "sidebarSize",
-      "style": "sidebarVariant"
-    },
-    "questionnaire": { "constructors": ["Questionnaire"], "modifiers": ["step", "answers"] },
-    "chatBackground": {
-      "constructors": ["ChatBackground"],
-      "modifiers": ["style", "tint", "gradient"],
-      "style": "chatBackgroundStyle",
-      "tint": "color"
-    },
-    "chatDateHeader": {
-      "constructors": ["ChatDateHeader"],
-      "modifiers": ["style"],
-      "style": "chatDateHeaderStyle"
-    },
     "chatEmptyState": { "constructors": ["ChatEmptyState"], "modifiers": [] },
-    "chatTopToolbar": {
-      "constructors": ["ChatTopToolbar"],
-      "modifiers": [
-        "tint",
-        "presentation",
-        "titleAlign",
-        "titleLayout",
-        "titleAppearance",
-        "density",
-        "dividers"
-      ],
-      "densities": ["default", "compact"],
-      "tint": "chatStatusTone"
-    },
-    "chatInfoPanel": {
-      "constructors": ["ChatInfoPanel"],
-      "modifiers": ["style", "tab", "memberQuery"],
-      "style": "chatInfoPanelStyle"
-    },
-    "pinnedMessageBar": { "constructors": ["PinnedMessageBar"], "modifiers": ["dismissIcon"] },
-    "scrollToBottomButton": { "constructors": ["ScrollToBottomButton"], "modifiers": [] },
-    "chatFolderTabs": {
-      "constructors": ["ChatFolderTabs"],
-      "modifiers": ["spacing", "dividers", "value"]
-    },
-    "chatSearchField": { "constructors": ["ChatSearchField"], "modifiers": [] },
-    "chatSearchResults": { "constructors": ["ChatSearchResults"], "modifiers": [] },
-    "storiesRow": { "constructors": ["StoriesRow"], "modifiers": ["spacing"] },
-    "storyRing": { "constructors": ["StoryRing"], "modifiers": ["gradient"] },
-    "typingDots": { "constructors": ["TypingDots"], "modifiers": ["tint"], "tint": "color" },
-    "contactMessage": {
-      "constructors": ["ContactMessage"],
-      "modifiers": ["tint", "bubbleTint", "contentTint"],
-      "tint": "messageTone"
-    },
-    "documentGrid": { "constructors": ["DocumentGrid"], "modifiers": ["dividers"] },
-    "gifMessage": {
-      "constructors": ["GifMessage"],
-      "modifiers": ["tint", "bubbleTint", "contentTint", "placeholderTint"],
-      "tint": "messageTone"
-    },
     "imageMessage": {
       "constructors": ["ImageMessage"],
       "modifiers": ["tint", "bubbleTint", "contentTint", "placeholderTint"],
-      "tint": "messageTone"
-    },
-    "locationMessage": {
-      "constructors": ["LocationMessage"],
-      "modifiers": ["tint", "bubbleTint", "contentTint"],
-      "tint": "messageTone"
-    },
-    "pollMessage": {
-      "constructors": ["PollMessage"],
-      "modifiers": ["tint", "bubbleTint", "contentTint"],
-      "tint": "messageTone"
-    },
-    "sharedMediaGrid": { "constructors": ["SharedMediaGrid"], "modifiers": ["columns", "spacing"] },
-    "videoMessage": {
-      "constructors": ["VideoMessage"],
-      "modifiers": ["style", "tint", "bubbleTint", "contentTint", "placeholderTint"],
-      "style": "videoMessageStyle",
-      "tint": "messageTone"
-    },
-    "voiceMessage": {
-      "constructors": ["VoiceMessage"],
-      "modifiers": ["tint", "bubbleTint", "contentTint", "rate", "transcriptOpen"],
       "tint": "messageTone"
     },
     "amenityList": { "constructors": ["AmenityList"], "modifiers": [] },
@@ -5211,7 +4522,6 @@
       "modifiers": ["style"],
       "style": "listingPhotoLayout"
     },
-    "reviewCard": { "constructors": ["ReviewCard"], "modifiers": ["lines", "expanded"] },
     "mapClusterMarker": {
       "constructors": ["MapClusterMarker"],
       "modifiers": ["style"],
@@ -5232,13 +4542,8 @@
       "size": "followButtonSize"
     },
     "subscriptionPlans": { "constructors": ["SubscriptionPlans"], "modifiers": [] },
-    "subscriptionPrice": { "constructors": ["SubscriptionPrice"], "modifiers": [] },
     "trustBadge": { "constructors": ["TrustBadge"], "modifiers": ["size"], "size": "controlSize" },
     "userHoverCard": { "constructors": ["UserHoverCard"], "modifiers": [] },
-    "cardForm": { "constructors": ["CardForm"], "modifiers": ["disabled"] },
-    "cardFormCountry": { "constructors": ["CardFormCountry"], "modifiers": ["disabled"] },
-    "cardFormPostcode": { "constructors": ["CardFormPostcode"], "modifiers": ["disabled"] },
-    "cardFormHostedField": { "constructors": ["CardFormHostedField"], "modifiers": ["disabled"] },
     "checkoutSheet": {
       "constructors": ["CheckoutSheet"],
       "modifiers": ["methodTitleAlign", "methodTitleVariant"]
@@ -5292,88 +4597,18 @@
       "style": "callMode",
       "tint": "color"
     },
-    "groupCallGrid": {
-      "constructors": ["GroupCallGrid"],
-      "modifiers": ["style", "columns", "spacing", "aspectRatio"],
-      "style": "groupCallLayout"
-    },
-    "incomingCallScreen": {
-      "constructors": ["IncomingCallScreen"],
-      "modifiers": ["style", "tint", "answerStyle"],
-      "style": "callMode",
-      "tint": "color"
-    },
-    "incomingCallBanner": {
-      "constructors": ["IncomingCallBanner"],
-      "modifiers": ["style", "tint"],
-      "style": "callMode",
-      "tint": "color"
-    },
     "storyViewer": { "constructors": ["StoryViewer"], "modifiers": ["muted"] },
-    "selectedChipsRow": {
-      "constructors": ["SelectedChipsRow"],
-      "modifiers": ["style"],
-      "style": "selectedChipsLayout"
-    },
-    "newGroupForm": { "constructors": ["NewGroupForm"], "modifiers": ["description"] },
     "messageBubble": {
       "constructors": ["MessageBubble"],
       "modifiers": ["groupPosition", "mediaFit", "tail", "metaOverlay", "senderTint"]
     },
     "typingBubble": { "constructors": ["TypingBubble"], "modifiers": [] },
-    "messageList": { "constructors": ["MessageList"], "modifiers": [] },
-    "mapScaleBar": {
-      "constructors": ["MapScaleBar"],
-      "modifiers": ["style"],
-      "style": "mapAttributionStyle"
-    },
     "mapControls": {
       "constructors": ["MapControls"],
       "modifiers": ["axis", "align", "tilted"],
       "params": { "align": ["mapControlsAlign"] }
     },
-    "locationPuck": {
-      "constructors": ["LocationPuck"],
-      "modifiers": ["style"],
-      "style": "locationPuckMode"
-    },
-    "navigationBanner": { "constructors": ["NavigationBanner"], "modifiers": [] },
-    "placeCard": {
-      "constructors": ["PlaceCard"],
-      "modifiers": ["style", "loading", "favorite"],
-      "style": "placeCardStyle"
-    },
-    "placeHours": { "constructors": ["PlaceHours"], "modifiers": ["expanded"] },
-    "placeInfoList": { "constructors": ["PlaceInfoList"], "modifiers": [] },
-    "placeTransit": { "constructors": ["PlaceTransit"], "modifiers": [] },
-    "placeListCard": { "constructors": ["PlaceListCard"], "modifiers": ["tint"], "tint": "color" },
-    "placeList": { "constructors": ["PlaceList"], "modifiers": ["disabled"] },
-    "directionsSteps": {
-      "constructors": ["DirectionsSteps"],
-      "modifiers": ["size"],
-      "size": "directionsDensity"
-    },
-    "placePicker": {
-      "constructors": ["PlacePicker"],
-      "modifiers": ["size", "disabled", "query"],
-      "size": "controlSize"
-    },
     "mailMessage": { "constructors": ["MailMessage"], "modifiers": ["expanded", "starred"] },
-    "mailThread": { "constructors": ["MailThread"], "modifiers": ["starred", "expandedIds"] },
-    "tripCard": {
-      "constructors": ["TripCard"],
-      "modifiers": ["style"],
-      "style": "tripCardOrientation"
-    },
-    "bookingCard": {
-      "constructors": ["BookingCard"],
-      "modifiers": ["loading", "disabled", "guestsOpen"]
-    },
-    "bookingBar": {
-      "constructors": ["BookingBar"],
-      "modifiers": ["loading", "disabled"]
-    },
-    "priceBreakdown": { "constructors": ["PriceBreakdown"], "modifiers": [] },
     "listingActionBar": {
       "constructors": ["ListingActionBar"],
       "modifiers": ["loading", "disabled"]
@@ -5386,174 +4621,9 @@
     "rentalActionCard": { "constructors": ["RentalActionCard"], "modifiers": ["loading"] },
     "saleActionCard": { "constructors": ["SaleActionCard"], "modifiers": ["loading"] },
     "listingPreviewPane": { "constructors": ["ListingPreviewPane"], "modifiers": ["mode"] },
-    "offeringBadge": {
-      "constructors": ["OfferingBadge"],
-      "modifiers": ["size", "style"],
-      "size": "offeringBadgeSize",
-      "style": "offeringBadgeStyle"
-    },
     "priceEstimate": { "constructors": ["PriceEstimate"], "modifiers": ["expanded"] },
     "pricePerAreaComparison": { "constructors": ["PricePerAreaComparison"], "modifiers": [] },
-    "projectBoard": {
-      "constructors": ["ProjectBoard", "GroupedProjectBoard", "ProjectBoardTemplate"],
-      "modifiers": []
-    },
-    "projectBoardCardContent": { "constructors": ["ProjectBoardCardContent"], "modifiers": [] },
-    "boardDragHandle": { "constructors": ["BoardDragHandle"], "modifiers": [] },
-    "activityFeed": {
-      "constructors": ["ActivityFeed"],
-      "modifiers": ["style", "density", "lines"],
-      "densities": ["comfortable", "compact"],
-      "style": "activityFeedGrouping"
-    },
-    "orderStatusBar": {
-      "constructors": ["OrderStatusBar"],
-      "modifiers": ["style", "tint"],
-      "style": "orderStatusBarStyle",
-      "tint": "accentTone"
-    },
-    "orderStatusTimeline": {
-      "constructors": ["OrderStatusTimeline"],
-      "modifiers": ["axis", "density"],
-      "densities": ["comfortable", "compact"]
-    },
-    "lockup": {
-      "constructors": ["Lockup"],
-      "modifiers": ["size", "shape", "divider", "lines"],
-      "size": "lockupSize",
-      "shape": "shapeName"
-    },
-    "lockupSkeleton": {
-      "constructors": ["LockupSkeleton"],
-      "modifiers": ["size", "divider"],
-      "size": "lockupSize"
-    },
-    "ambientPhoto": { "constructors": ["AmbientPhoto"], "modifiers": [] },
-    "ambientField": { "constructors": ["AmbientField"], "modifiers": ["paused"] },
-    "calendarView": {
-      "constructors": ["CalendarView"],
-      "modifiers": ["density", "month"],
-      "densities": ["default", "compact"]
-    },
-    "calendarViewHeader": { "constructors": ["CalendarViewHeader"], "modifiers": [] },
-    "calendarViewMonthGrid": {
-      "constructors": ["CalendarViewMonthGrid"],
-      "modifiers": ["density"],
-      "densities": ["default", "compact"]
-    },
-    "voiceControls": {
-      "constructors": ["VoiceControls"],
-      "modifiers": ["size", "disabled", "muted", "paused"],
-      "size": "voiceSize"
-    },
-    "agentProfile": { "constructors": ["AgentProfile"], "modifiers": [] },
-    "agentReplyIdentity": { "constructors": ["AgentReplyIdentity"], "modifiers": [] },
-    "aiProfileCard": {
-      "constructors": ["AiProfileCard"],
-      "modifiers": ["tint", "period", "activeCell"],
-      "tint": "color"
-    },
-    "multiAgentChat": { "constructors": ["MultiAgentChat"], "modifiers": [] },
-    "agentChatHistory": {
-      "constructors": ["AgentChatHistory"],
-      "modifiers": ["surface", "query", "selection"],
-      "params": { "surface": ["boolean?"] }
-    },
-    "agentChat": {
-      "constructors": ["AgentChat"],
-      "modifiers": ["titleAlign", "value", "selection"]
-    },
-    "routeStops": {
-      "constructors": ["RouteStops"],
-      "modifiers": ["density"],
-      "densities": ["comfortable", "compact"]
-    },
-    "connectionDots": { "constructors": ["ConnectionDots"], "modifiers": [] },
-    "outlineNav": {
-      "constructors": ["OutlineNav"],
-      "modifiers": ["style"],
-      "style": "outlineNavStyle"
-    },
-    "progressiveBlur": { "constructors": ["ProgressiveBlur"], "modifiers": [] },
-    "addressRow": {
-      "constructors": ["AddressRow"],
-      "modifiers": ["size", "density", "disabled"],
-      "densities": ["comfortable", "compact"],
-      "size": "controlSize"
-    },
-    "addressList": {
-      "constructors": ["AddressList"],
-      "modifiers": ["size", "style", "density", "loading"],
-      "densities": ["comfortable", "compact"],
-      "size": "controlSize",
-      "style": "choiceListStyle"
-    },
-    "paymentMethodMark": {
-      "constructors": ["PaymentMethodMark"],
-      "modifiers": ["density"],
-      "densities": ["comfortable", "compact"]
-    },
-    "paymentMethodRow": {
-      "constructors": ["PaymentMethodRow"],
-      "modifiers": ["density", "disabled"],
-      "densities": ["comfortable", "compact"]
-    },
-    "paymentMethodList": {
-      "constructors": ["PaymentMethodList"],
-      "modifiers": ["style", "density", "disabled", "loading"],
-      "densities": ["comfortable", "compact"],
-      "style": "choiceListStyle"
-    },
-    "priceSummary": { "constructors": ["PriceSummary"], "modifiers": ["expanded"] },
-    "priceSummaryLine": {
-      "constructors": ["PriceSummaryLine"],
-      "modifiers": ["tint"],
-      "tint": "priceLineTone"
-    },
-    "paymentStatusBar": {
-      "constructors": ["PaymentStatusBar"],
-      "modifiers": ["style"],
-      "style": "paymentStatusStyle"
-    },
-    "paymentStatusBlock": {
-      "constructors": ["PaymentStatusBlock"],
-      "modifiers": ["style"],
-      "style": "paymentStatusStyle"
-    },
-    "importantAlertsCard": { "constructors": ["ImportantAlertsCard"], "modifiers": [] },
-    "patientInfoCard": { "constructors": ["PatientInfoCard"], "modifiers": [] },
-    "cartLine": {
-      "constructors": ["CartLine"],
-      "modifiers": ["density", "quantity"],
-      "densities": ["comfortable", "compact"]
-    },
-    "cartPanel": {
-      "constructors": ["CartPanel"],
-      "modifiers": ["density", "tip", "promo"],
-      "densities": ["comfortable", "compact"]
-    },
-    "cartPromoField": { "constructors": ["CartPromoField"], "modifiers": ["disabled"] },
-    "cartTipPicker": { "constructors": ["CartTipPicker"], "modifiers": ["disabled"] },
-    "menuItemRow": {
-      "constructors": ["MenuItemRow"],
-      "modifiers": ["density", "quantity"],
-      "densities": ["comfortable", "compact"]
-    },
-    "menuItemOptions": {
-      "constructors": ["MenuItemOptions"],
-      "modifiers": ["disabled", "value", "quantity"]
-    },
-    "rowActionButton": {
-      "constructors": ["RowActionButton"],
-      "modifiers": ["style", "active", "disabled", "pressed"],
-      "style": "rowActionStyle"
-    },
-    "swipeRow": { "constructors": ["SwipeRow"], "modifiers": ["tint"], "tint": "color" },
-    "themeToggle": {
-      "constructors": ["ThemeToggle"],
-      "modifiers": ["style", "collapsed"],
-      "style": "themeToggleStyle"
-    }
+    "ambientField": { "constructors": ["AmbientField"], "modifiers": ["paused"] }
   },
   "sfSymbols": {
     "$comment": [
@@ -5673,7 +4743,6 @@
     "SkeletonGroup": ["...children"],
     "Image": ["value", "string?"],
     "Fill": ["...children"],
-    "AspectRatio": ["number", "...children"],
     "Grid": ["...children"],
     "Button": ["...children"],
     "Shape": ["value"],
@@ -5684,10 +4753,8 @@
     "Submenu": ["string", "...children"],
     "Section": ["...children"],
     "Divider": ["view?"],
-    "Alert": ["string"],
     "Dialog": ["...children"],
     "Popover": ["...children"],
-    "ConnectionStatus": [],
     "TopToolbar": ["value?"],
     "BottomBar": ["...children"],
     "Tab": ["string", "icon"],
@@ -5701,7 +4768,6 @@
     "DeckAdd": ["...children"],
     "DeckHandle": [],
     "ActionBar": ["...children"],
-    "ActionGroup": ["...children"],
     "Lottie": ["string"],
     "Card": ["...children"],
     "CardHeader": ["...children"],
@@ -5721,10 +4787,7 @@
     "ErrorBoundary": ["...children"],
     "Embed": ["value"],
     "Group": ["...children"],
-    "AppLayout": ["view"],
     "Stack": ["...children"],
-    "Sheet": ["string"],
-    "TabView": [],
     "TextField": ["binding", "string"],
     "SecureField": ["binding", "string"],
     "TextEditor": ["binding", "string?"],
@@ -5738,48 +4801,26 @@
     "Picker": ["value", "...children"],
     "Option": ["value", "string"],
     "Search": ["binding"],
-    "OptionGroup": ["string", "...children"],
     "ChipRow": ["...children"],
     "CappedChipRow": ["...children"],
     "GroupedSectionIcon": ["icon"],
-    "GroupedSectionDivider": [],
     "GroupedSectionCollapse": ["boolean", "...children"],
     "TabContent": ["value", "...children"],
-    "SelectionCard": ["string", "...children"],
     "ScrollView": ["...children"],
     "BottomSheet": ["...children"],
     "Sidebar": ["...children"],
-    "NavItem": ["string", "icon"],
     "TreeSection": ["string", "...children"],
-    "TreeFolder": ["string", "...children"],
-    "TreeItem": ["string", "...children"],
-    "Rail": ["...children"],
-    "RailItem": ["string", "value"],
     "Command": ["...children"],
     "CommandItem": ["string"],
     "CommandGroup": ["string", "...children"],
-    "SettingsModal": ["...children"],
-    "SettingsGroup": ["string", "...children"],
-    "SettingsItem": ["string", "icon"],
-    "Panel": ["panelId", "view?"],
-    "Destination": ["string", "value"],
-    "Toolbar": ["...children"],
-    "StickySection": ["...children"],
     "BottomToolbar": ["...children"],
     "ScrollArea": ["...children"],
-    "ScrollSurface": ["...children"],
-    "AutoHideBar": ["view", "...children"],
     "ResizeHandle": ["value"],
-    "SidebarMode": ["string", "icon"],
     "SettingsSection": ["value", "...children"],
     "SettingsValue": ["string"],
     "RadioIndicator": ["boolean"],
     "SettingsSelect": ["string", "binding", "value"],
-    "SettingsDateField": ["string", "binding"],
     "DatePicker": ["binding"],
-    "DateRangePicker": ["binding"],
-    "Calendar": ["binding"],
-    "RangeCalendar": ["binding"],
     "TimeField": ["binding"],
     "Rating": ["value"],
     "RatingSummary": ["value", "number", "value"],
@@ -5797,23 +4838,16 @@
     "TableRow": ["...children"],
     "TableCell": ["value"],
     "ListItem": ["value?"],
-    "PersonRow": ["value"],
-    "CallRow": ["value"],
-    "ConversationRow": ["value"],
     "MailRow": ["value"],
     "List": ["value"],
-    "SectionedList": ["value"],
     "VirtualList": ["value", "value"],
     "CarouselItem": ["...children"],
-    "CarouselDots": ["number", "binding"],
     "Markdown": ["string"],
     "Slider": ["binding", "string?"],
     "Accordion": ["binding", "...children"],
     "AccordionItem": ["string", "...children"],
     "AccordionTrigger": ["label"],
     "AccordionContent": ["...children"],
-    "Stepper": ["binding"],
-    "StepperRow": ["binding", "label"],
     "Tooltip": ["view", "label"],
     "Breadcrumb": ["...children"],
     "BreadcrumbItem": ["label"],
@@ -5822,134 +4856,54 @@
     "EdgeScrim": ["value"],
     "Video": ["value", "value?"],
     "InputOtp": ["binding"],
-    "AnimatedCheck": ["value?"],
     "SpinnerIcon": [],
     "ContextMenu": ["view", "...children"],
     "Collapsible": ["boolean", "...children"],
-    "DropZone": ["value", "value", "...children"],
-    "MediaInsetBorder": ["...children"],
-    "FactStrip": ["...children"],
-    "Fact": ["string", "value"],
-    "VideoPlayback": ["...children"],
-    "VideoViewability": ["value", "...children"],
-    "VideoViewabilityScope": ["string", "...children"],
     "HoverCard": ["view", "view"],
-    "ExpandableText": ["string", "binding?"],
-    "Menubar": ["...children"],
-    "MenubarMenu": ["string", "...children"],
-    "CompositionBar": ["value", "binding", "string"],
     "PhoneInput": ["binding", "string?"],
-    "MediaFlightLayer": [],
-    "MediaFlightHost": ["string", "value"],
-    "MediaSurface": ["value"],
-    "MediaPoster": ["value"],
-    "EmptyMediaSurface": [],
-    "AvatarAnchor": ["value", "string", "...children"],
-    "AvatarFlightLayer": ["value"],
     "InputGroup": ["...children"],
     "InputGroupAddon": ["...children"],
-    "Notification": ["label"],
-    "LinkPreview": ["value"],
     "SocialButton": ["value", "string?"],
     "Gallery": ["value"],
-    "MeetingScheduler": ["binding", "value", "value", "string"],
     "InlineMarkdown": ["value"],
     "SortableChipRow": ["...children"],
     "SortableChip": ["string", "string", "view"],
     "Viewport": ["...children"],
-    "GlassGroup": ["...children"],
-    "ViewThatFits": ["value", "...children"],
     "ToolbarGroup": ["...children"],
     "ToolbarSpacer": ["value?"],
-    "ConfirmationDialog": ["string", "...children"],
     "AgentAvatar": ["value", "value?"],
     "AgentAvatarSelection": ["value", "binding", "string?"],
     "ChatComposer": ["binding", "value?"],
-    "CompactComposer": ["binding", "value"],
     "ComposerBanner": ["value", "string", "value?"],
-    "ComposerIconButton": ["value", "string", "value?"],
     "SuggestionList": ["value", "value", "value?"],
-    "VoiceRecorder": ["value", "number", "value?"],
-    "AttachmentMenu": ["view", "value?"],
-    "EmojiPicker": ["value", "value?"],
-    "ReactionPicker": ["value?", "value?"],
-    "MessageContextMenu": ["view", "value", "value?"],
     "ChartPlot": ["value", "binding?"],
     "ChartCardSurface": ["view", "value?"],
     "ChartHeadline": ["string", "value?"],
-    "ContributionsCard": ["value?"],
-    "HeatmapChartCard": ["value?"],
-    "RadarChartCard": ["value?"],
-    "SleepScoreCard": ["value", "value?"],
     "Sparkline": ["value", "value?"],
-    "StageBarsCard": ["value?"],
-    "StepsCard": ["value", "value?"],
     "PowerSelector": ["binding", "value", "string", "action"],
     "KeyboardOverlay": ["binding", "...children"],
     "DetentTrack": ["binding", "value", "action?"],
     "ComposerFocusLayout": ["view", "view", "view", "view?"],
     "Composer": ["binding", "value?"],
-    "ComposerPill": ["binding", "value?"],
-    "ComposerPanelStatusTab": ["value?"],
     "SuggestionStack": ["value", "value"],
     "AiChatShell": ["view", "value"],
-    "AiChatContainer": ["view", "value?"],
-    "AiChatThread": ["view", "value?"],
     "AiChatUserMessage": ["view", "value?"],
     "AiChatAssistantMessage": ["view", "value?"],
     "AiChatMessageLine": ["label"],
-    "AiChatTopToolbar": ["view"],
-    "AiChatMobileTopToolbar": ["string"],
-    "AiChatCodePanel": ["string", "value?"],
-    "AiChatGalleryPanel": ["value", "value?"],
-    "PlayButton": ["boolean", "value?"],
-    "PlaybackProgress": ["number", "number", "value?"],
-    "AgentLimitsCard": ["value?"],
-    "AgentLogToolCall": ["string", "value", "value?"],
-    "AgentLogToolCalls": ["view", "value?"],
-    "ComposerLoader": ["view", "value?"],
-    "ConversationSidebar": ["value", "value", "value?"],
-    "Questionnaire": ["value", "value?"],
-    "ChatBackground": ["view?", "value?"],
-    "ChatDateHeader": ["string", "value?"],
     "ChatEmptyState": ["value?"],
-    "ChatTopToolbar": ["string", "value?"],
-    "ChatInfoPanel": ["value?"],
-    "PinnedMessageBar": ["value", "value?"],
-    "ScrollToBottomButton": ["value?"],
-    "ChatFolderTabs": ["value", "value?"],
-    "ChatSearchField": ["binding", "value?"],
-    "ChatSearchResults": ["string", "value", "value?"],
-    "StoriesRow": ["value", "value?"],
-    "StoryRing": ["view", "value"],
-    "TypingDots": ["value?"],
-    "ContactMessage": ["string", "value?"],
-    "DocumentGrid": ["value", "value?"],
-    "GifMessage": ["value", "value?"],
     "ImageMessage": ["value", "value?"],
-    "LocationMessage": ["value?"],
-    "PollMessage": ["string", "value", "value?"],
-    "SharedMediaGrid": ["value", "value?"],
-    "VideoMessage": ["value", "value?"],
-    "VoiceMessage": ["value", "number", "value?"],
     "AmenityList": ["value", "value?"],
     "HostCard": ["string", "value?"],
     "ListingHeader": ["string", "value?"],
     "ListingHeaderAction": ["string", "value?"],
     "ListingPhotoGrid": ["value", "value?"],
-    "ReviewCard": ["string", "string", "value?"],
     "MapClusterMarker": ["value", "value?"],
     "MapPriceMarker": ["string", "value?"],
     "MapSearchAreaButton": ["value?"],
     "FollowButton": ["binding", "value?"],
     "SubscriptionPlans": ["binding", "value"],
-    "SubscriptionPrice": ["value"],
     "TrustBadge": ["number"],
     "UserHoverCard": ["string", "value?"],
-    "CardForm": ["binding", "value?"],
-    "CardFormCountry": ["binding", "value", "value?"],
-    "CardFormPostcode": ["binding", "value?"],
-    "CardFormHostedField": ["string", "boolean", "value"],
     "CheckoutSheet": ["value"],
     "FilterSection": ["string", "view", "value?"],
     "PriceRangeFilter": ["binding", "value"],
@@ -5965,87 +4919,19 @@
     "FloorFilter": ["binding", "value?"],
     "CallScreen": ["string", "value", "value?"],
     "CallMinimisedPill": ["string?", "value?"],
-    "GroupCallGrid": ["value", "value?"],
-    "IncomingCallScreen": ["string", "value?"],
-    "IncomingCallBanner": ["string", "value?"],
     "StoryViewer": ["value", "number", "value"],
-    "SelectedChipsRow": ["value", "value?"],
-    "NewGroupForm": ["binding", "value?"],
     "MessageBubble": ["value", "label?", "value?"],
     "TypingBubble": ["value?"],
-    "MessageList": ["value", "value?"],
-    "MapScaleBar": ["value", "value?"],
     "MapControls": ["value?"],
-    "LocationPuck": ["value?"],
-    "NavigationBanner": ["value", "string", "value?"],
-    "PlaceCard": ["string", "value?"],
-    "PlaceHours": ["value", "value?"],
-    "PlaceInfoList": ["value", "value?"],
-    "PlaceTransit": ["value", "value?"],
-    "PlaceListCard": ["string", "value?"],
-    "PlaceList": ["value", "value?"],
-    "DirectionsSteps": ["value", "value?"],
-    "PlacePicker": ["string", "binding", "value"],
     "MailMessage": ["value", "view?", "value?"],
-    "MailThread": ["value", "value?"],
-    "TripCard": ["string", "value?"],
-    "BookingCard": ["string", "string", "value?"],
-    "BookingBar": ["string", "value?"],
-    "PriceBreakdown": ["value", "value?"],
     "ListingActionBar": ["string", "string", "value?"],
     "MortgageCalculator": ["value?"],
     "RentalActionCard": ["string", "value?"],
     "SaleActionCard": ["string", "value?"],
     "ListingPreviewPane": ["value", "value?"],
-    "OfferingBadge": ["value", "value?"],
     "PriceEstimate": ["number", "number", "value", "value?"],
     "PricePerAreaComparison": ["value"],
-    "ProjectBoard": ["value", "value"],
-    "GroupedProjectBoard": ["value", "value"],
-    "ProjectBoardTemplate": ["value?"],
-    "ProjectBoardCardContent": ["view", "value?"],
-    "BoardDragHandle": ["view"],
-    "ActivityFeed": ["value", "value?"],
-    "OrderStatusBar": ["string", "value?"],
-    "OrderStatusTimeline": ["value", "value?"],
-    "Lockup": ["string", "value?"],
-    "LockupSkeleton": ["value?"],
-    "AmbientPhoto": ["value", "value?"],
-    "AmbientField": ["value?"],
-    "CalendarView": ["value", "value?"],
-    "CalendarViewHeader": ["value", "value"],
-    "CalendarViewMonthGrid": ["value", "value", "value?"],
-    "VoiceControls": ["value?", "value?"],
-    "AgentProfile": ["value", "value?"],
-    "AgentReplyIdentity": ["value", "string", "value?"],
-    "AiProfileCard": ["string", "value?"],
-    "MultiAgentChat": ["value?"],
-    "AgentChatHistory": ["value", "value?"],
-    "AgentChat": ["value", "value?"],
-    "RouteStops": ["value", "value?"],
-    "ConnectionDots": ["view", "view", "value?"],
-    "OutlineNav": ["value", "value?"],
-    "ProgressiveBlur": ["value?"],
-    "AddressRow": ["string", "value?"],
-    "AddressList": ["value", "value?"],
-    "PaymentMethodMark": ["value?"],
-    "PaymentMethodRow": ["value?"],
-    "PaymentMethodList": ["value", "value?"],
-    "PriceSummary": ["value", "value?"],
-    "PriceSummaryLine": ["string", "value?"],
-    "PaymentStatusBar": ["value", "value?"],
-    "PaymentStatusBlock": ["value", "value?"],
-    "ImportantAlertsCard": ["value", "value", "value?"],
-    "PatientInfoCard": ["string", "value", "value?"],
-    "CartLine": ["string", "value"],
-    "CartPanel": ["string", "value", "value?"],
-    "CartPromoField": ["binding", "value"],
-    "CartTipPicker": ["binding", "value", "value?"],
-    "MenuItemRow": ["string", "value"],
-    "MenuItemOptions": ["value", "value"],
-    "RowActionButton": ["value", "string", "value?"],
-    "SwipeRow": ["view", "value", "value?"],
-    "ThemeToggle": ["value?"]
+    "AmbientField": ["value?"]
   },
   "noneModifiers": [
     "accessibilityHidden",

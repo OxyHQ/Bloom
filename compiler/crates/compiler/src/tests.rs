@@ -777,7 +777,7 @@ fn the_button_leftovers_are_checked() {
     assert_eq!(
         output.diagnostics[0].help.as_deref(),
         Some(
-            "'comfortable' is a density of Row, GroupedSection, SelectionCard and 13 more; density tokens: default, compact"
+            "'comfortable' is a density of Row, GroupedSection, ListItem and 1 more; density tokens: default, compact"
         )
     );
 }
@@ -1027,10 +1027,10 @@ fn a_drag_takes_a_motion_value_and_a_swipe_a_direction() {
 
 #[test]
 fn wave_two_controls_are_checked() {
-    let imports = "import { Chip, ChipRow, Dialog, GroupedSectionIcon, Option, Popover, RadioGroup, Row, SelectionCard, TextField, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { Chip, ChipRow, Dialog, GroupedSectionIcon, Option, Popover, RadioGroup, Row, TextField, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (text, open, on) => VStack(TextField(text, 'Name').trailingIcon(I).completion('so').focused(on), RadioGroup(on, Option('a', 'A').tint('success').foreground('white')).style('swatch'), ChipRow(Chip().style('inverted').role('radio')).role('radiogroup').spacing('xs').contentInset('lg').ringInset('2xs').keyboardTaps('always'), Row('Ana').density('compact'), GroupedSectionIcon(I).tint('vivid'), SelectionCard('Pro').indicator('check').density('compact')).dialog(open, Dialog().presentAt('bottom', { lg: 'end' }).frame({ width: '560', maxWidth: '720' }).padding('none').sideGutter('none').maxHeightRatio(0.9)).popover(open, Popover().sideOffset('xs').alignOffset('-sm'));\n",
+        "export const x = (text, open, on) => VStack(TextField(text, 'Name').trailingIcon(I).completion('so').focused(on), RadioGroup(on, Option('a', 'A').tint('success').foreground('white')).style('swatch'), ChipRow(Chip().style('inverted').role('radio')).role('radiogroup').spacing('xs').contentInset('lg').ringInset('2xs').keyboardTaps('always'), Row('Ana').density('compact'), GroupedSectionIcon(I).tint('vivid')).dialog(open, Dialog().presentAt('bottom', { lg: 'end' }).frame({ width: '560', maxWidth: '720' }).padding('none').sideGutter('none').maxHeightRatio(0.9)).popover(open, Popover().sideOffset('xs').alignOffset('-sm'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -1039,7 +1039,6 @@ fn wave_two_controls_are_checked() {
         ("Chip().style('ghost')", "Unknown chipStyle token 'ghost' for .style()"),
         ("Chip().role('switch')", "Unknown role token 'switch' for .role()"),
         ("GroupedSectionIcon(I).tint('lime')", "Unknown accentTone token 'lime' for .tint()"),
-        ("SelectionCard('Pro').indicator('dot')", "Unknown selectionIndicator token 'dot' for .indicator()"),
         ("Row('Ana').density('cozy')", "Unknown density token 'cozy' for .density()"),
         // A row's densities are Bloom's content densities, not a button's control ones.
         ("Row('Ana').density('default')", "Unknown density token 'default' for .density()"),
@@ -1089,7 +1088,7 @@ fn a_group_takes_the_screen_s_chrome_and_no_box() {
 }
 
 /// The app chrome's constructors, imported as a screen file imports them.
-const CHROME: &str = "import { SettingsSection, SettingsValue, SettingsSelect, SettingsDateField, SidebarMode, AutoHideBar, ResizeHandle, ScrollArea, ScrollSurface, StickySection, Toolbar, AppLayout, Destination, Panel, Stack, BottomSheet, Command, CommandGroup, CommandItem, NavItem, SettingsGroup, SettingsItem, SettingsModal, BottomToolbar, Rail, RailItem, ScrollView, Sidebar, Text, TreeFolder, TreeItem, TreeSection } from '@oxy.so/bloom-language';\n";
+const CHROME: &str = "import { SettingsSection, SettingsValue, SettingsSelect, ResizeHandle, ScrollArea, Stack, BottomSheet, Command, CommandGroup, CommandItem, BottomToolbar, ScrollView, Sidebar, Text, TreeSection } from '@oxy.so/bloom-language';\n";
 
 fn chrome(body: &str) -> crate::Output {
     compile(&format!("{CHROME}{body}"), "chrome.tsx")
@@ -1158,22 +1157,18 @@ fn the_screen_and_its_scroll_view_are_checked_against_the_spec() {
 fn a_nodes_other_editable_values_are_binding_modifiers() {
     let check = |body: &str| {
         compile(
-            &format!(
-                "import {{ AvailabilityFilter, ReviewCard, Sidebar, NavItem }} from '@oxy.so/bloom-language';\n{body}"
-            ),
+            &format!("import {{ AvailabilityFilter, Sidebar }} from '@oxy.so/bloom-language';\n{body}"),
             "row.tsx",
         )
     };
     let valid = check(
-        "export const x = (r, t, now, day, open, liked, mode, I) => [ReviewCard('Ana', 'Lovely', r).expanded(open), AvailabilityFilter(now).date(day), Sidebar(NavItem('Home', I)).mode(mode).collapsed(open)];\n",
+        "export const x = (r, t, now, day, open, liked, mode, I) => [AvailabilityFilter(now).date(day), Sidebar().mode(mode).collapsed(open)];\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
         // The value and its handler are one binding, not two modifiers.
-        ("Sidebar(NavItem('Home', I)).onModeChange(f)", "Sidebar has no modifier .onModeChange()"),
-        ("Sidebar(NavItem('Home', I)).onCollapsedChange(f)", "Sidebar has no modifier .onCollapsedChange()"),
-        // A binding belongs to the node that edits that value.
-        ("ReviewCard('Ana', 'Lovely', r).starred(f)", "ReviewCard has no modifier .starred()"),
+        ("Sidebar().onModeChange(f)", "Sidebar has no modifier .onModeChange()"),
+        ("Sidebar().onCollapsedChange(f)", "Sidebar has no modifier .onCollapsedChange()"),
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (r, f, I) => {chain};\n"));
@@ -1195,15 +1190,11 @@ fn a_bottom_sheet_is_checked_against_the_spec() {
 }
 
 #[test]
-fn the_sidebar_rail_and_bottom_toolbar_are_checked_against_the_spec() {
+fn the_sidebar_and_bottom_toolbar_are_checked_against_the_spec() {
     let fine = chrome(
-        "export const S = (Home, select) => Sidebar(NavItem('Home', Home).id('home').link('/').badge(3).shortcut('⌘1').secondary(), TreeSection('Projects', TreeFolder('Archive', TreeItem('Old')).expanded([true, select]), TreeItem('Roadmap').subtitle('Q1').meta('3').disabled()).collapsible().loading().emptyLabel('None')).selection(['home', select]).variant('rail').surface('docked').size('lg').collapsed().searchable(false).themeToggle(false).label('Navigation');\n",
+        "export const S = (Home, select) => Sidebar(TreeSection('Projects').collapsible().loading().emptyLabel('None')).selection(['home', select]).variant('rail').surface('docked').size('lg').collapsed().searchable(false).themeToggle(false).label('Navigation');\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
-    let rail = chrome(
-        "export const R = (icon, select) => Rail(RailItem('Home', icon).id('home').activeIcon(icon)).selection(['home', select]).width('96');\n",
-    );
-    assert!(rail.diagnostics.is_empty(), "{:?}", first_message(&rail));
     let footer = chrome(
         "export const F = () => BottomToolbar(Text('a')).toolbar(Text('b')).pinning('sticky').scrollEdge('auto').ignoresSafeArea();\n",
     );
@@ -1214,47 +1205,19 @@ fn the_sidebar_rail_and_bottom_toolbar_are_checked_against_the_spec() {
     assert_eq!(first_message(&surface), Some("Unknown sidebarSurface token 'glass' for .surface()"));
     let pinning = chrome("export const F = () => BottomToolbar().pinning('fixed');\n");
     assert_eq!(first_message(&pinning), Some("Unknown bottomToolbarPinning token 'fixed' for .pinning()"));
-    let row = chrome("export const S = () => TreeItem('a').padding('md');\n");
-    assert_eq!(first_message(&row), Some("TreeItem has no modifier .padding()"));
     // A selection is one binding: no handler of its own beside it.
     let handler = chrome("export const S = (select) => Sidebar().onSelect(select);\n");
     assert_eq!(first_message(&handler), Some("Sidebar has no modifier .onSelect()"));
-    let rail = chrome("export const R = (select) => Rail().onSelect(select);\n");
-    assert_eq!(first_message(&rail), Some("Rail has no modifier .onSelect()"));
 }
 
 #[test]
-fn the_command_palette_and_the_settings_are_checked_against_the_spec() {
+fn the_command_palette_is_checked_against_the_spec() {
     let fine = chrome(
-        "export const C = (open, set, q, onQ, run, Icon, page) => [Command(CommandItem('New').icon(Icon).subtitle('a').keywords('x', 'y').shortcut('⌘N').disabled().onPress(run), CommandGroup('Go', CommandItem('B'))).presented([open, set]).placeholder('Search').emptyLabel('None').query([q, onQ]).testID('c'), SettingsModal(SettingsGroup('Account', SettingsItem('Profile', Icon).id('p').content(page).title('You').fullBleed(), SettingsItem('Out', Icon).onPress(run)).id('a')).presented([open, set]).selection(['p', set]).initialView('page').presentation('floating')];\n",
+        "export const C = (open, set, q, onQ, run, Icon, page) => [Command(CommandItem('New').icon(Icon).subtitle('a').keywords('x', 'y').shortcut('⌘N').disabled().onPress(run), CommandGroup('Go', CommandItem('B'))).presented([open, set]).placeholder('Search').emptyLabel('None').query([q, onQ]).testID('c')];\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
-    let view = chrome("export const S = () => SettingsModal().initialView('list');\n");
-    assert_eq!(first_message(&view), Some("Unknown settingsView token 'list' for .initialView()"));
     let group = chrome("export const C = () => CommandGroup('Go').title('x');\n");
     assert_eq!(first_message(&group), Some("CommandGroup has no modifier .title()"));
-}
-
-#[test]
-fn the_app_layout_panels_and_destinations_are_checked_against_the_spec() {
-    let fine = chrome(
-        "export const A = (open, set, Icon, again) => AppLayout(Stack()).shellLayout('deck').shellPresentation('floating').panels(Panel('main').panelRole('main'), Panel('details', Text('d')).panelRole('inspector').label('Details').presented([open, set]).width('320').minWidth('280').maxWidth('448').resizable().hidden().keepMounted()).destinations(Destination('index', '/').label('Home').icon(Icon).activeIcon(Icon).badge(2).bar().page().preload().sidebar(false).sidebarAfter('x')).onReselect(again);\n",
-    );
-    assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
-    let layout = chrome("export const A = () => AppLayout(Stack()).shellLayout('grid');\n");
-    assert_eq!(first_message(&layout), Some("Unknown shellLayout token 'grid' for .shellLayout()"));
-    let role = chrome("export const P = () => Panel('a').panelRole('sidebar');\n");
-    assert_eq!(first_message(&role), Some("Unknown panelRole token 'sidebar' for .panelRole()"));
-}
-
-#[test]
-fn the_toolbar_and_the_sticky_section_are_checked_against_the_spec() {
-    let fine = chrome(
-        "export const T = () => [Toolbar(Text('a')).trailing(Text('b')).accessory(Text('c')).size('sm').testID('t'), StickySection(Text('d')).testID('s')];\n",
-    );
-    assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
-    let size = chrome("export const T = () => Toolbar().size('2xl');\n");
-    assert_eq!(first_message(&size), Some("Unknown controlSize token '2xl' for .size()"));
 }
 
 #[test]
@@ -1296,15 +1259,13 @@ fn a_screen_s_fill_and_its_own_top_are_checked_against_the_spec() {
 #[test]
 fn the_rest_of_the_layout_family_is_checked_against_the_spec() {
     let fine = chrome(
-        "export const L = (reveal, resize) => [ScrollArea(Text('a')).contentMargins('horizontal', 'lg').spacing('sm').axis('horizontal').scrollbar('hover').scrollbarSide('start').size('md').keyboardTaps('handled').frame({ height: '48' }), ScrollSurface(Text('b')).stickyHeader(Text('h')).stickyFooter(Text('f')).fadeHeight('lg').fadeBottom(false).matchSurfacePaint().style('secondary').label('Messages'), AutoHideBar(Text('bar'), Text('body')).summary('oxy.so').collapsed().onReveal(reveal).peek(false).barHeight('44').collapsedHeight('xl').label('Show').testID('c'), ResizeHandle(resize).axis('horizontal').style('pill').thickness('14').onResizeStart(reveal).onResizeEnd(reveal).onNudge(resize).label('Resize').testID('r')];\n",
+        "export const L = (reveal, resize) => [ScrollArea(Text('a')).contentMargins('horizontal', 'lg').spacing('sm').axis('horizontal').scrollbar('hover').scrollbarSide('start').size('md').keyboardTaps('handled').frame({ height: '48' }), ResizeHandle(resize).axis('horizontal').style('pill').thickness('14').onResizeStart(reveal).onResizeEnd(reveal).onNudge(resize).label('Resize').testID('r')];\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
     let bar = chrome("export const L = () => ScrollArea(Text('a')).scrollbar('auto');\n");
     assert_eq!(first_message(&bar), Some("Unknown scrollbarVisibility token 'auto' for .scrollbar()"));
     let size = chrome("export const L = () => ScrollArea(Text('a')).size('lg');\n");
     assert_eq!(first_message(&size), Some("Unknown scrollbarSize token 'lg' for .size()"));
-    let surface = chrome("export const L = () => ScrollSurface(Text('a')).style('tertiary');\n");
-    assert_eq!(first_message(&surface), Some("Unknown scrollSurfaceStyle token 'tertiary' for .style()"));
     let handle = chrome("export const L = (r) => ResizeHandle(r).style('bar');\n");
     assert_eq!(first_message(&handle), Some("Unknown resizeHandleStyle token 'bar' for .style()"));
     // A bar and a handle take only their own modifiers.
@@ -1313,53 +1274,9 @@ fn the_rest_of_the_layout_family_is_checked_against_the_spec() {
 }
 
 #[test]
-fn a_bars_band_and_a_surfaces_fade_are_colours_and_its_timings_tokens() {
-    let fine = chrome(
-        "export const L = (brand) => [ScrollSurface(Text('a')).fade('background'), ScrollSurface(Text('a')).fade('card/half'), ScrollSurface(Text('a')).fade(brand), AutoHideBar(Text('bar')).band('card').band(brand).peekDelay('fast').unpeekDelay('250').hideMotion('dismiss').showMotion('expand')];\n",
-    );
-    assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
-    let cases = [
-        (
-            "ScrollSurface(Text('a')).fade('backgrond')",
-            "Unknown color token 'backgrond' for .fade()",
-            Some("background"),
-        ),
-        ("AutoHideBar(Text('a')).band('#ffffff')", "Unknown color token '#ffffff' for .band()", None),
-        (
-            "AutoHideBar(Text('a')).peekDelay('fats')",
-            "Unknown duration token 'fats' for .peekDelay()",
-            Some("fast"),
-        ),
-        (
-            "AutoHideBar(Text('a')).unpeekDelay('25')",
-            "Unknown duration token '25' for .unpeekDelay()",
-            Some("250"),
-        ),
-        (
-            "AutoHideBar(Text('a')).hideMotion('dismis')",
-            "Unknown motion token 'dismis' for .hideMotion()",
-            Some("dismiss"),
-        ),
-        (
-            "AutoHideBar(Text('a')).showMotion('unfold')",
-            "Unknown motion token 'unfold' for .showMotion()",
-            None,
-        ),
-    ];
-    for (chain, message, suggestion) in cases {
-        let output = chrome(&format!("export const L = () => {chain};\n"));
-        assert_eq!(first_message(&output), Some(message), "{chain}");
-        if let Some(token) = suggestion {
-            let help = output.diagnostics[0].help.as_deref().unwrap();
-            assert!(help.starts_with(&format!("did you mean '{token}'?")), "{help}");
-        }
-    }
-}
-
-#[test]
 fn the_sidebar_s_modes_identities_search_and_drops_are_checked_against_the_spec() {
     let fine = chrome(
-        "export const S = (Glyph, choose, team, plan, typed, dropped) => Sidebar(SidebarMode('Search', Glyph).id('search').shortcut('k'), TreeSection('Private', TreeItem('Notes').draggable().droppable(false).dropBeside(false)).droppable(false)).mode(['search', choose]).modePresentation('toggle').modesLabel('Mode').team(team).teamPlacement('topToolbar').plan(plan).onboarding({ title: 'Start', steps: [] }).query(['ho', typed]).onDrop(dropped);\n",
+        "export const S = (Glyph, choose, team, plan, typed, dropped) => Sidebar(TreeSection('Private').droppable(false)).mode(['search', choose]).modePresentation('toggle').modesLabel('Mode').team(team).teamPlacement('topToolbar').plan(plan).onboarding({ title: 'Start', steps: [] }).query(['ho', typed]).onDrop(dropped);\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
     let presentation = chrome("export const S = () => Sidebar().modePresentation('tabs');\n");
@@ -1369,35 +1286,29 @@ fn the_sidebar_s_modes_identities_search_and_drops_are_checked_against_the_spec(
     );
     let placement = chrome("export const S = () => Sidebar().teamPlacement('top');\n");
     assert_eq!(first_message(&placement), Some("Unknown teamPlacement token 'top' for .teamPlacement()"));
-    let mode = chrome("export const S = (G) => SidebarMode('Search', G).badge(3);\n");
-    assert!(first_message(&mode).is_some_and(|m| m.contains(".badge()")), "{:?}", first_message(&mode));
 }
 
 #[test]
 fn the_settings_pages_rows_are_checked_against_the_spec() {
     let fine = chrome(
-        "export const S = (Glyph, choice, text, date, items, low, high, format) => SettingsSection('Account', SettingsValue('Ana').icon(Glyph).muted(), SettingsSelect('Autoplay', choice, items).compact(false).size('sm').disabled().width('200').frame({ maxWidth: '160' }), SettingsDateField('Birthday', date).minDate(low).maxDate(high).dateFormat(format).savedToast(false).testID('b')).description('Yours').trailing(Text('Manage')).inset('sm').padding('md');\n",
+        "export const S = (Glyph, choice, text, date, items, low, high, format) => SettingsSection('Account', SettingsValue('Ana').icon(Glyph).muted(), SettingsSelect('Autoplay', choice, items).compact(false).size('sm').disabled().width('200').frame({ maxWidth: '160' })).description('Yours').trailing(Text('Manage')).inset('sm').padding('md');\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
     let size = chrome("export const S = (c, i) => SettingsSelect('A', c, i).size('2xl');\n");
     assert_eq!(first_message(&size), Some("Unknown controlSize token '2xl' for .size()"));
-    // A field takes only its own modifiers: it has no box (Bloom's takes no style).
-    let boxed = chrome("export const S = (d) => SettingsDateField('B', d).padding('md');\n");
-    assert!(first_message(&boxed).is_some_and(|m| m.contains(".padding()")), "{:?}", first_message(&boxed));
 }
 
 #[test]
 fn date_and_time_pickers_are_checked() {
-    let imports = "import { DatePicker, DateRangePicker, Calendar, RangeCalendar, TimeField, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { DatePicker, TimeField, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (day, range, time, set) => VStack(DatePicker([day, set]).bounds(day, null).weekStart(1).locale('fr').placeholder('Day').presented([true, set]).labels({}), DateRangePicker([range, set]).quickSelect(false).disabled(), Calendar([day, set]).initialMonth(day).unavailable(() => false), RangeCalendar([range, set]).months(2), TimeField([time, set]).bounds('09:00', '18:00').step(15).hourFormat('12h').size('sm'));\n",
+        "export const x = (day, range, time, set) => VStack(DatePicker([day, set]).bounds(day, null).weekStart(1).locale('fr').placeholder('Day').presented([true, set]).labels({}), TimeField([time, set]).bounds('09:00', '18:00').step(15).hourFormat('12h').size('sm'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
         ("TimeField([t, s]).hourFormat('am')", "Unknown hourFormat token 'am' for .hourFormat()"),
         ("TimeField([t, s]).size('lg')", "Unknown timeFieldSize token 'lg' for .size()"),
-        ("Calendar([t, s]).quickSelect(false)", "Calendar has no modifier .quickSelect()"),
         ("DatePicker([t, s]).months(2)", "DatePicker has no modifier .months()"),
     ];
     for (chain, message) in cases {
@@ -1489,10 +1400,10 @@ fn tables_are_checked() {
 
 #[test]
 fn rows_and_lists_are_checked() {
-    let imports = "import { ListItem, PersonRow, List, SectionedList, VirtualList, Text, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { ListItem, List, VirtualList, Text, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (p, items, sections, data, row, set, actions) => VStack(ListItem('Ana').supporting('Design').supportingLines(2).prefix(Text('A')).trailing(Text('>')).footnote(Text('f')).attachments(Text('a')).density('compact').compactPadding('xs').active(true).disabled().link('/a').onPrefetch(set).checkable([true, set]).selecting(true).selectionLabel('Select').rowActions(actions, set).swipeActions({}, undefined).swipeEnabled(false).contextMenu(Text('m')), PersonRow(p), List(items).separator('line').scrollable().scrollHeight('320').stickyHeaders().headerContent(Text('h')).footerContent(Text('f')).emptyState(Text('e')).loading().loadingRows(3), SectionedList(sections).sectionIndex({}), VirtualList(data, row).itemKey(String).itemType(String).estimatedItemSize(56).columns(2).onEndReached(set, 0.5).refreshable([false, set]).stickyIndices([0]).restorationKey('k').tuning({}));\n",
+        "export const x = (p, items, sections, data, row, set, actions) => VStack(ListItem('Ana').supporting('Design').supportingLines(2).prefix(Text('A')).trailing(Text('>')).footnote(Text('f')).attachments(Text('a')).density('compact').compactPadding('xs').active(true).disabled().link('/a').onPrefetch(set).checkable([true, set]).selecting(true).selectionLabel('Select').rowActions(actions, set).swipeActions({}, undefined).swipeEnabled(false).contextMenu(Text('m')), List(items).separator('line').scrollable().scrollHeight('320').stickyHeaders().headerContent(Text('h')).footerContent(Text('f')).emptyState(Text('e')).loading().loadingRows(3), VirtualList(data, row).itemKey(String).itemType(String).estimatedItemSize(56).columns(2).onEndReached(set, 0.5).refreshable([false, set]).stickyIndices([0]).restorationKey('k').tuning({}));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -1511,21 +1422,12 @@ fn rows_and_lists_are_checked() {
 
 #[test]
 fn carousels_are_checked() {
-    let imports = "import { CarouselItem, CarouselDots, Text } from '@oxy.so/bloom-language';\n";
+    let imports = "import { CarouselItem, Text } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (page) => [CarouselItem(Text('a')).width('256'), CarouselDots(5, page).shape('dot').style('onMedia').max(5)];\n",
-    );
+    let valid = check("export const x = () => [CarouselItem(Text('a')).width('256')];\n");
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("CarouselDots(1, p).shape('square')", "Unknown dotsShape token 'square' for .shape()"),
-        ("CarouselDots(1, p).style('solid')", "Unknown dotsStyle token 'solid' for .style()"),
-        ("CarouselItem().loop()", "CarouselItem has no modifier .loop()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (p) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
+    let output = check("export const x = () => CarouselItem().loop();\n");
+    assert_eq!(output.diagnostics[0].message, "CarouselItem has no modifier .loop()");
 }
 
 #[test]
@@ -1579,25 +1481,6 @@ fn accordions_are_checked() {
 }
 
 #[test]
-fn steppers_are_checked() {
-    let imports = "import { Stepper, StepperRow, Text } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (v, f) => [Stepper(v).bounds(0, 10).step(2).disabled().size('sm').style('outline').valueFormat(f).onRemove(f).labels({}), StepperRow(v, 'Adults').supporting(Text('13+')).dividers()];\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("Stepper(v).size('lg')", "Unknown stepperSize token 'lg' for .size()"),
-        ("Stepper(v).style('solid')", "Unknown stepperStyle token 'solid' for .style()"),
-        ("Stepper(v).dividers()", "Stepper has no modifier .dividers()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (v) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
 fn tooltips_breadcrumbs_and_heatmaps_are_checked() {
     let imports = "import { Tooltip, Breadcrumb, BreadcrumbItem, ActivityHeatmap, Text, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
@@ -1646,23 +1529,6 @@ fn one_time_codes_are_checked() {
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (t) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn animated_checks_are_checked() {
-    let imports = "import { AnimatedCheck } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check("export const x = (t) => AnimatedCheck(t).size('64').tint('success').padding('md');\n");
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("AnimatedCheck().size('huge')", "Unknown space token 'huge' for .size()"),
-        ("AnimatedCheck().tint('red')", "Unknown color token 'red' for .tint()"),
-        ("AnimatedCheck().placeholder('x')", "AnimatedCheck has no modifier .placeholder()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = () => {chain};\n"));
         assert_eq!(output.diagnostics[0].message, message, "{chain}");
     }
 }
@@ -1747,80 +1613,6 @@ fn a_reveal_takes_a_timed_motion_token() {
 }
 
 #[test]
-fn drop_zones_are_checked() {
-    let imports = "import { DropZone, Text } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (f) => DropZone(['files'], f, Text('a')).fileTypes(['image/*']).dragActions(['copy', 'move'], 'move').folder('Inbox').disabled().onDragEnter(f).onDragOver(f).onDragLeave(f).padding('md');\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("DropZone(t, t).dragActions(t, 'drag')", "Unknown dragAction token 'drag' for .dragActions()"),
-        ("DropZone(t, t).keepsMounted(false)", "DropZone has no modifier .keepsMounted()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (t) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn media_inset_borders_are_checked() {
-    let imports = "import { MediaInsetBorder, Text } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = () => MediaInsetBorder(Text('a')).opaque().mediaCorner('lg').frame({ width: '160', height: '96' });\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("MediaInsetBorder().mediaCorner('huge')", "Unknown cornerRadius token 'huge' for .mediaCorner()"),
-        ("MediaInsetBorder().contentFit('cover')", "MediaInsetBorder has no modifier .contentFit()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (t) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn fact_strips_are_checked() {
-    let imports = "import { FactStrip, Fact, Text } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (f) => FactStrip(Fact('Ratings', '4.7').caption(Text('x')).onPress(f).label('a').id('r')).minItemWidth('96').contentInset('lg').padding('md');\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("FactStrip().minItemWidth('wide')", "Unknown space token 'wide' for .minItemWidth()"),
-        ("Fact('a', 'b').padding('md')", "Fact has no modifier .padding()"),
-        ("FactStrip().caption('x')", "FactStrip has no modifier .caption()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = () => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn video_playback_is_checked() {
-    let imports = "import { VideoPlayback, VideoViewability, VideoViewabilityScope, Text } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (keys) => VideoPlayback(VideoViewability(keys, VideoViewabilityScope('a', Text('Post')))).autoplay(false);\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("VideoPlayback(t).padding('md')", "VideoPlayback has no modifier .padding()"),
-        ("VideoPlayback(t).autoplay()", ".autoplay() takes 1 argument(s), not 0"),
-        ("VideoViewabilityScope('a', t).autoplay(true)", "VideoViewabilityScope has no modifier .autoplay()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (t) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
 fn hover_cards_are_checked() {
     let imports = "import { HoverCard, Text } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
@@ -1840,10 +1632,10 @@ fn hover_cards_are_checked() {
 
 #[test]
 fn a_components_waits_are_duration_tokens() {
-    let imports = "import { ConnectionStatus, HoverCard, Notification, Text, Tooltip } from '@oxy.so/bloom-language';\n";
+    let imports = "import { HoverCard, Text, Tooltip } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = [HoverCard(Text('a'), Text('b')).openDelay('400').closeDelay('fast'), Tooltip(Text('i'), 'About').openDelay('1000'), Notification('a').autoDismiss('4000').introDelay('0'), ConnectionStatus().reconnectingDelay('3000').restoredDuration('2500')];\n",
+        "export const x = [HoverCard(Text('a'), Text('b')).openDelay('400').closeDelay('fast'), Tooltip(Text('i'), 'About').openDelay('1000')];\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -1862,22 +1654,6 @@ fn a_components_waits_are_duration_tokens() {
             "Unknown duration token '1200' for .openDelay()",
             Some("1000"),
         ),
-        (
-            "Notification('a').autoDismiss('40000')",
-            "Unknown duration token '40000' for .autoDismiss()",
-            Some("4000"),
-        ),
-        ("Notification('a').introDelay('0.2')", "Unknown duration token '0.2' for .introDelay()", Some("0")),
-        (
-            "ConnectionStatus().reconnectingDelay('slower')",
-            "Unknown duration token 'slower' for .reconnectingDelay()",
-            Some("slow"),
-        ),
-        (
-            "ConnectionStatus().restoredDuration('25000')",
-            "Unknown duration token '25000' for .restoredDuration()",
-            Some("2500"),
-        ),
     ];
     for (chain, message, suggestion) in cases {
         let output = check(&format!("export const x = {chain};\n"));
@@ -1887,24 +1663,6 @@ fn a_components_waits_are_duration_tokens() {
             Some(token) => assert!(help.starts_with(&format!("did you mean '{token}'?")), "{help}"),
             None => assert!(help.starts_with("duration tokens: 0,"), "{help}"),
         }
-    }
-}
-
-#[test]
-fn expandable_text_is_checked() {
-    let imports = "import { ExpandableText } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (open) => ExpandableText('Long', open).lines(2).style('inline').labels({}).font('caption-1').foreground('muted');\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("ExpandableText('a').style('outline')", "Unknown expandableTextStyle token 'outline' for .style()"),
-        ("ExpandableText('a').placeholder('b')", "ExpandableText has no modifier .placeholder()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = () => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
     }
 }
 
@@ -1921,42 +1679,6 @@ fn a_heatmaps_colour_scale_is_checked() {
 }
 
 #[test]
-fn menubars_are_checked() {
-    let imports = "import { Menubar, MenubarMenu, Item, Divider } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (open, acts, f) => Menubar(MenubarMenu('File', Item('New').shortcut('Mod+N').onPress(f), Divider()).id('file').disabled(false).testID('file')).openMenu(open).actions(acts).label('App').padding('xs');\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("MenubarMenu('File').padding('xs')", "MenubarMenu has no modifier .padding()"),
-        ("Menubar().openMenu()", ".openMenu() takes 1 argument(s), not 0"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (t) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn composition_bars_are_checked() {
-    let imports = "import { CompositionBar } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (segments, chosen, f) => CompositionBar(segments, chosen, 'Tap a segment').readoutFormat(f).padding('lg');\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("CompositionBar(s, c, 'h').valueFormat(f)", "CompositionBar has no modifier .valueFormat()"),
-        ("CompositionBar(s, c, 'h').readoutFormat()", ".readoutFormat() takes 1 argument(s), not 0"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (s, c, f) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
 fn phone_inputs_are_checked() {
     let imports = "import { PhoneInput } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
@@ -1968,43 +1690,6 @@ fn phone_inputs_are_checked() {
         ("PhoneInput(t).size('2xl')", "Unknown controlSize token '2xl' for .size()"),
         ("PhoneInput(t).showsInfo(true)", ".showsInfo() takes 0 argument(s), not 1"),
         ("PhoneInput(t).keyboard('numeric')", "PhoneInput has no modifier .keyboard()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (t) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn media_flights_are_checked() {
-    let imports = "import { MediaFlightLayer, MediaFlightHost, MediaSurface, MediaPoster, EmptyMediaSurface, Text, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (c) => VStack(MediaFlightLayer(), MediaFlightHost('a', c).contentFit('contain').nativeControls(true).surfaceType('surfaceView').flightId('a').videoSlot(() => Text('v')), MediaSurface(c).contentFit('cover'), MediaPoster(c).contentFit('contain'), EmptyMediaSurface().padding('md'));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("MediaSurface(t).surfaceType('glView')", "Unknown videoSurface token 'glView' for .surfaceType()"),
-        ("MediaPoster(t).nativeControls(true)", "MediaPoster has no modifier .nativeControls()"),
-        ("MediaFlightLayer().padding('md')", "MediaFlightLayer has no modifier .padding()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (t) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn avatar_flights_are_checked() {
-    let imports = "import { AvatarAnchor, AvatarFlightLayer, Text, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (f) => VStack(AvatarAnchor(f, 'a', Text('A')).frame({ width: '44', height: '44' }), AvatarFlightLayer(f));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("AvatarFlightLayer(t).padding('md')", "AvatarFlightLayer has no modifier .padding()"),
-        ("AvatarAnchor(t, 'a').contentFit('cover')", "AvatarAnchor has no modifier .contentFit()"),
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (t) => {chain};\n"));
@@ -2029,36 +1714,6 @@ fn input_groups_are_checked() {
         let output = check(&format!("export const x = () => {chain};\n"));
         assert_eq!(output.diagnostics[0].message, message, "{chain}");
     }
-}
-
-#[test]
-fn notifications_are_checked() {
-    let imports = "import { Notification } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (f, icon, who) => Notification('Saved').description('3 files').timestamp('2m').status('success').icon(icon).avatar(who).buttons([]).dismissible(false).onDismiss(f).autoDismiss('4000').introDelay('normal').liveRole('alert').labels({});\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("Notification('a').status('danger')", "Unknown notificationStatus token 'danger' for .status()"),
-        ("Notification('a').liveRole('polite')", "Unknown liveRole token 'polite' for .liveRole()"),
-        ("Notification('a').placeholder('b')", "Notification has no modifier .placeholder()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = () => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn link_previews_are_checked() {
-    let imports = "import { LinkPreview } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid =
-        check("export const x = (p, f) => LinkPreview(p).coverFill().onPress(f).frame({ width: '320' });\n");
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (p) => LinkPreview(p).streaming();\n");
-    assert_eq!(output.diagnostics[0].message, "LinkPreview has no modifier .streaming()");
 }
 
 #[test]
@@ -2096,30 +1751,6 @@ fn media_galleries_are_checked() {
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (t) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn meeting_schedulers_are_checked() {
-    let imports = "import { MeetingScheduler } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (b, host, meeting, f, open) => MeetingScheduler(b, host, meeting, 'Amsterdam').bounds(null).unavailable(f).weekStart(1).locale('en').labels({}).timeSlots(['09:00']).hourFormat('12h').onTimezonePress(f).triggerTitle('Book').disabled().presented(open);\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        (
-            "MeetingScheduler(b, h, m, 'A').hourFormat('am')",
-            "Unknown hourFormat token 'am' for .hourFormat()",
-        ),
-        (
-            "MeetingScheduler(b, h, m, 'A').placeholder('x')",
-            "MeetingScheduler has no modifier .placeholder()",
-        ),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (b, h, m) => {chain};\n"));
         assert_eq!(output.diagnostics[0].message, message, "{chain}");
     }
 }
@@ -2183,25 +1814,6 @@ fn a_role_may_be_none() {
 }
 
 #[test]
-fn app_layout_shell_options_compile() {
-    // A handler as the primary action, the shell's sidebar, a panel whose width is the app's state.
-    let valid = chrome(concat!(
-        "export const x = (I, go, w, setW, split) => AppLayout(Stack())\n",
-        "  .primaryAction(I, 'New chat', go)\n",
-        "  .sidebar(Sidebar(NavItem('Settings', I).secondary().onPress(go)).variant('rail').searchable(false).primaryAction(I, 'New', go))\n",
-        "  .activeDestination(split ? 'index' : undefined).navFrom('md').contentMaxWidth('none').reserveBottomBarSpace(false)\n",
-        "  .panelAppearance('joined')\n",
-        "  .panels(split ? Panel('list', Text('l')).resizable([w, setW]).minWidth('280').maxWidth('520').resizeLabel('Resize') : null, Panel('detail'));\n",
-    ));
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    // The breakpoints are the shell's, and an appearance is one of Bloom's.
-    let from = chrome("export const x = () => AppLayout(Stack()).navFrom('2xl');\n");
-    assert_eq!(first_message(&from), Some("Unknown shellBreakpoint token '2xl' for .navFrom()"));
-    let look = chrome("export const x = () => AppLayout(Stack()).panelAppearance('glued');\n");
-    assert_eq!(first_message(&look), Some("Unknown panelAppearance token 'glued' for .panelAppearance()"));
-}
-
-#[test]
 fn sortable_chip_rows_are_checked() {
     let imports = "import { SortableChipRow, SortableChip, Text, Button } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
@@ -2256,22 +1868,15 @@ fn agent_avatars_are_checked() {
 
 #[test]
 fn the_chat_composer_family_is_checked() {
-    let imports = "import { AttachmentMenu, ChatComposer, ComposerBanner, ComposerIconButton, EmojiPicker, ReactionPicker, SuggestionList, VStack } from '@oxy.so/bloom-language';\n";
+    let imports =
+        "import { ChatComposer, ComposerBanner, SuggestionList, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (t, i, s, g, m) => VStack(ChatComposer(t).disabled(), ComposerBanner('reply', 'Ana').tint('success/half'), ComposerIconButton(i, 'Send').tint('accent').size('4xl').iconSize('lg').disabled(), SuggestionList('mention', s).size('sm').loading(), AttachmentMenu(m).style('list').columns(3), EmojiPicker(g).size('lg'), ReactionPicker().size('sm').surface(false));\n",
+        "export const x = (t, i, s, g, m) => VStack(ChatComposer(t).disabled(), ComposerBanner('reply', 'Ana').tint('success/half'), SuggestionList('mention', s).size('sm').loading());\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
-        (
-            "ComposerIconButton(i, 'a').tint('primary')",
-            "Unknown composerButtonTone token 'primary' for .tint()",
-        ),
-        ("ComposerIconButton(i, 'a').size('huge')", "Unknown space token 'huge' for .size()"),
-        ("ComposerIconButton(i, 'a').iconSize('big')", "Unknown iconSize token 'big' for .iconSize()"),
         ("ComposerBanner('reply', 'a').tint('gold')", "Unknown color token 'gold' for .tint()"),
-        ("AttachmentMenu(i).style('tiles')", "Unknown attachmentLayout token 'tiles' for .style()"),
-        ("ReactionPicker().size('lg')", "Unknown reactionPickerSize token 'lg' for .size()"),
         ("SuggestionList('mention', i).size('2xl')", "Unknown controlSize token '2xl' for .size()"),
         ("ChatComposer(i).tint('accent')", "ChatComposer has no modifier .tint()"),
     ];
@@ -2283,10 +1888,11 @@ fn the_chat_composer_family_is_checked() {
 
 #[test]
 fn chart_cards_are_checked() {
-    let imports = "import { ChartCardSurface, ChartPlot, HeatmapChartCard, RadarChartCard, Sparkline, StepsCard, VStack } from '@oxy.so/bloom-language';\n";
+    let imports =
+        "import { ChartCardSurface, ChartPlot, Sparkline, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (d) => VStack(ChartPlot(d).style('overlap').shape('sharp').gridLines([0, 1]).palette(6).tint('positive').referenceLine(0.5).bars([0.1]).labels(['a']), ChartCardSurface(d).spacing('sm'), HeatmapChartCard(d).tint('primary').activeTint('error/half'), RadarChartCard().style('score'), Sparkline(d).tint('negative'), StepsCard(d).tint('info').activeTint('primary'));\n",
+        "export const x = (d) => VStack(ChartPlot(d).style('overlap').shape('sharp').gridLines([0, 1]).palette(6).tint('positive').referenceLine(0.5).bars([0.1]).labels(['a']), ChartCardSurface(d).spacing('sm'), Sparkline(d).tint('negative'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -2294,11 +1900,8 @@ fn chart_cards_are_checked() {
         ("ChartPlot(d).shape('step')", "Unknown chartShape token 'step' for .shape()"),
         ("ChartPlot(d).tint('primary')", "Unknown sparklineTone token 'primary' for .tint()"),
         ("ChartPlot(d).filled()", "ChartPlot has no modifier .filled()"),
-        ("RadarChartCard().style('filled-dots')", "Unknown radarVariant token 'filled-dots' for .style()"),
         ("Sparkline(d).tint('primary')", "Unknown sparklineTone token 'primary' for .tint()"),
-        ("HeatmapChartCard(d).activeTint('gold')", "Unknown color token 'gold' for .activeTint()"),
         ("ChartCardSurface(d).spacing('roomy')", "Unknown space token 'roomy' for .spacing()"),
-        ("RadarChartCard().tint('primary')", "RadarChartCard has no modifier .tint()"),
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (d) => {chain};\n"));
@@ -2307,29 +1910,11 @@ fn chart_cards_are_checked() {
 }
 
 #[test]
-fn the_composer_pill_and_status_tab_are_checked() {
-    let imports = "import { ComposerPanelStatusTab, ComposerPill, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (p) => VStack(ComposerPill(p).surface(false).disabled(), ComposerPanelStatusTab({ branch: 'main' }));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("ComposerPill(p).size('sm')", "ComposerPill has no modifier .size()"),
-        ("ComposerPanelStatusTab().loading()", "ComposerPanelStatusTab has no modifier .loading()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (p) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
 fn the_ai_chat_is_checked() {
-    let imports = "import { AiChatAssistantMessage, AiChatContainer, AiChatMessageLine, AiChatThread, AiChatUserMessage } from '@oxy.so/bloom-language';\n";
+    let imports = "import { AiChatAssistantMessage, AiChatMessageLine, AiChatUserMessage, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (t) => AiChatContainer(AiChatThread([AiChatUserMessage(AiChatMessageLine(t)).id('u'), AiChatAssistantMessage(AiChatMessageLine(t).tint('secondary').selectable(false)).id('a')]), { title: 'Trip' });\n",
+        "export const x = (t) => VStack(AiChatUserMessage(AiChatMessageLine(t)).id('u'), AiChatAssistantMessage(AiChatMessageLine(t).tint('secondary').selectable(false)).id('a'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -2343,60 +1928,12 @@ fn the_ai_chat_is_checked() {
 }
 
 #[test]
-fn media_controls_are_checked() {
-    let imports = "import { PlaybackProgress, PlayButton, VStack } from '@oxy.so/bloom-language';\n";
+fn the_chat_media_is_checked() {
+    let imports = "import { ImageMessage, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (s, p) => VStack(PlayButton(p).size('lg').style('inverse').loading().disabled(), PlaybackProgress(1, 2).style('below').disabled());\n",
-    );
+    let valid = check("export const x = (s) => VStack(ImageMessage(s).placeholderTint('mutedFill'));\n");
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("PlayButton(s).size('xl')", "Unknown playButtonSize token 'xl' for .size()"),
-        ("PlayButton(s).style('solid')", "Unknown playButtonStyle token 'solid' for .style()"),
-        ("PlaybackProgress(1, 2).style('above')", "Unknown playbackTimes token 'above' for .style()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (s) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn the_agent_families_are_checked() {
-    let imports =
-        "import { AgentLogToolCall, ComposerLoader, Questionnaire, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (c, q) => VStack(AgentLogToolCall('read', 'done'), ComposerLoader(c, { phase: 'streaming' }), Questionnaire(q));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("ComposerLoader(c).tint('primary')", "ComposerLoader has no modifier .tint()"),
-        ("AgentLogToolCall('read', 'done').size('sm')", "AgentLogToolCall has no modifier .size()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (c) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn the_chat_families_are_checked() {
-    let imports = "import { ChatBackground, ChatDateHeader, ChatTopToolbar, ChatInfoPanel, ImageMessage, SharedMediaGrid, TypingDots, VideoMessage, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (s) => VStack(ChatBackground().style('gradient').tint('primary/half'), ChatDateHeader('Today').style('inline'), ChatTopToolbar('Ana').tint('accent'), ChatInfoPanel().style('screen'), ImageMessage(s).placeholderTint('mutedFill'), SharedMediaGrid(s).columns(3).spacing('2xs'), TypingDots().tint('muted'), VideoMessage(s).style('videoNote'));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("ChatBackground().style('photo')", "Unknown chatBackgroundStyle token 'photo' for .style()"),
-        ("ChatDateHeader('a').style('sticky')", "Unknown chatDateHeaderStyle token 'sticky' for .style()"),
-        ("ChatTopToolbar('a').tint('primary')", "Unknown chatStatusTone token 'primary' for .tint()"),
-        ("ChatInfoPanel().style('sheet')", "Unknown chatInfoPanelStyle token 'sheet' for .style()"),
-        ("ImageMessage(s).tint('left')", "Unknown messageTone token 'left' for .tint()"),
-        ("VideoMessage(s).style('round')", "Unknown videoMessageStyle token 'round' for .style()"),
-        ("ImageMessage(s).bubbleTint('blue')", "Unknown color token 'blue' for .bubbleTint()"),
-    ];
+    let cases = [("ImageMessage(s).bubbleTint('blue')", "Unknown color token 'blue' for .bubbleTint()")];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (s) => {chain};\n"));
         assert_eq!(output.diagnostics[0].message, message, "{chain}");
@@ -2405,10 +1942,10 @@ fn the_chat_families_are_checked() {
 
 #[test]
 fn listings_and_media_are_checked() {
-    let imports = "import { FollowButton, ListingHeader, ListingPhotoGrid, MapPriceMarker, ReviewCard, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { FollowButton, ListingHeader, ListingPhotoGrid, MapPriceMarker, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (b, p) => VStack(FollowButton(b).style('outline').tint('neutral').size('lg').loading(), ListingHeader('a').size('medium'), ListingPhotoGrid(p).style('carousel'), MapPriceMarker('€1').style('visited').size('compact'), ReviewCard('a', 'b').lines(3));\n",
+        "export const x = (b, p) => VStack(FollowButton(b).style('outline').tint('neutral').size('lg').loading(), ListingHeader('a').size('medium'), ListingPhotoGrid(p).style('carousel'), MapPriceMarker('€1').style('visited').size('compact'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -2425,19 +1962,6 @@ fn listings_and_media_are_checked() {
 }
 
 #[test]
-fn the_card_form_is_checked() {
-    let imports =
-        "import { CardForm, CardFormCountry, CardFormPostcode, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (c, s, l) => VStack(CardForm(c).disabled(), CardFormCountry(s, l).disabled(false), CardFormPostcode(s));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (c) => CardForm(c).size('sm');\n");
-    assert_eq!(output.diagnostics[0].message, "CardForm has no modifier .size()");
-}
-
-#[test]
 fn the_checkout_sheet_is_checked() {
     let imports = "import { CheckoutSheet } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
@@ -2445,32 +1969,6 @@ fn the_checkout_sheet_is_checked() {
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let output = check("export const x = (o) => CheckoutSheet(o).style('solid');\n");
     assert_eq!(output.diagnostics[0].message, "CheckoutSheet has no modifier .style()");
-}
-
-#[test]
-fn a_gradient_is_checked_colour_by_colour() {
-    let imports =
-        "import { ChatBackground, ComposerLoader, StoryRing, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (c, brand) => VStack(ComposerLoader(c).gradient(['primary', 'accent', brand.color.sky, 'info/half']), ChatBackground().style('gradient').gradient(['primary', 'secondary']), StoryRing(c, { size: 'xl' }).gradient(['accent']));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    for (call, message) in [
-        (
-            "StoryRing(c, { size: 'xl' }).gradient(['accent', 'pink'])",
-            "Unknown color token 'pink' for .gradient()",
-        ),
-        ("ChatBackground().gradient(['primary/12'])", "Unknown opacity token '12' for .gradient()"),
-        ("ComposerLoader(c).gradient('primary')", ".gradient() takes a list of colours, not 'primary'"),
-        ("ChatBackground().gradient(['primary'], 'accent')", ".gradient() takes 1 argument(s), not 2"),
-        ("ChatTopToolbar('Ana').gradient(['primary'])", "ChatTopToolbar has no modifier .gradient()"),
-    ] {
-        let output = check(&format!(
-            "import {{ ChatTopToolbar }} from '@oxy.so/bloom-language';\nexport const x = (c) => {call};\n"
-        ));
-        assert_eq!(output.diagnostics.first().map(|d| d.message.as_str()), Some(message), "{call}");
-    }
 }
 
 #[test]
@@ -2492,55 +1990,32 @@ fn the_stay_filters_are_checked() {
 }
 
 #[test]
-fn the_project_board_and_the_activity_feed_are_checked() {
-    let imports =
-        "import { ProjectBoard, BoardDragHandle, ActivityFeed, Text } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (c, o, e) => [ProjectBoard(c, o).label('Board'), BoardDragHandle(Text('Move')).onPress(() => {}), ActivityFeed(e).style('none').density('compact').lines(2)];\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (e) => ActivityFeed(e).style('week');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown activityFeedGrouping token 'week' for .style()");
-    let output = check("export const x = (c, o) => ProjectBoard(c, o).size('sm');\n");
-    assert_eq!(output.diagnostics[0].message, "ProjectBoard has no modifier .size()");
-}
-
-#[test]
 fn the_call_screens_are_checked() {
-    let imports = "import { CallScreen, IncomingCallScreen } from '@oxy.so/bloom-language';\n";
+    let imports = "import { CallScreen } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid =
         check("export const x = (n) => CallScreen(n, 'active').style('video').size('md').tint('primary');\n");
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (n) => IncomingCallScreen(n).answerStyle('swipe');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown incomingCallAnswer token 'swipe' for .answerStyle()");
     let output = check("export const x = (n) => CallScreen(n, 'active').style('audio');\n");
     assert_eq!(output.diagnostics[0].message, "Unknown callMode token 'audio' for .style()");
 }
 
 #[test]
-fn the_people_beside_a_chat_are_checked() {
-    let imports =
-        "import { NewGroupForm, SelectedChipsRow, StoryViewer, VStack } from '@oxy.so/bloom-language';\n";
+fn the_story_viewer_is_checked() {
+    let imports = "import { StoryViewer, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (p, s, n) => VStack(SelectedChipsRow(p).style('wrap'), StoryViewer(s, 0, { name: 'Ana', time: '2h' }).label('Story'), NewGroupForm(n));\n",
+        "export const x = (p, s, n) => VStack(StoryViewer(s, 0, { name: 'Ana', time: '2h' }).label('Story'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (p) => SelectedChipsRow(p).style('grid');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown selectedChipsLayout token 'grid' for .style()");
-    let output = check("export const x = (n) => NewGroupForm(n).style('wrap');\n");
-    assert_eq!(output.diagnostics[0].message, "NewGroupForm has no modifier .style()");
 }
 
 #[test]
 fn the_message_bubbles_are_checked() {
-    let imports =
-        "import { MessageBubble, MessageList, TypingBubble, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { MessageBubble, TypingBubble, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (t, items) => VStack(MessageBubble('outgoing', t).groupPosition('last').mediaFit('inset').tail().metaOverlay(false).senderTint('success/half'), TypingBubble().label('Ana is typing'), MessageList(items));\n",
+        "export const x = (t, items) => VStack(MessageBubble('outgoing', t).groupPosition('last').mediaFit('inset').tail().metaOverlay(false).senderTint('success/half'), TypingBubble().label('Ana is typing'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     for (call, message) in [
@@ -2561,76 +2036,11 @@ fn the_message_bubbles_are_checked() {
 }
 
 #[test]
-fn the_order_status_the_lockup_and_the_ambient_photo_are_checked() {
-    let imports = "import { OrderStatusBar, OrderStatusTimeline, Lockup, LockupSkeleton, AmbientPhoto, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (s, u) => VStack(OrderStatusBar('Cooking').style('plain').tint('tertiary'), OrderStatusTimeline(s).axis('horizontal').density('compact'), Lockup('Atlas').size('lg').shape('circle').divider().lines(2), LockupSkeleton().size('sm').divider(false), AmbientPhoto(u));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    for (call, message) in [
-        ("OrderStatusBar('a').tint('danger')", "Unknown accentTone token 'danger' for .tint()"),
-        ("OrderStatusBar('a').style('solid')", "Unknown orderStatusBarStyle token 'solid' for .style()"),
-        ("Lockup('a').size('xl')", "Unknown lockupSize token 'xl' for .size()"),
-        ("Lockup('a').shape('blob')", "Unknown shapeName token 'blob' for .shape()"),
-        ("AmbientPhoto(u).style('plain')", "AmbientPhoto has no modifier .style()"),
-    ] {
-        let output = check(&format!("export const x = (u) => {call};\n"));
-        assert_eq!(output.diagnostics.first().map(|d| d.message.as_str()), Some(message), "{call}");
-    }
-}
-
-#[test]
 fn the_map_chrome_is_checked() {
-    let imports = "import { MapScaleBar, MapControls, LocationPuck } from '@oxy.so/bloom-language';\n";
+    let imports = "import { MapControls } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (s, o) => [MapScaleBar(s).style('inline'), MapControls(o).axis('horizontal').align('start'), \
-         LocationPuck(o).style('navigating')];\n",
-    );
+    let valid = check("export const x = (s, o) => [MapControls(o).axis('horizontal').align('start')];\n");
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (s) => MapScaleBar(s).style('floating');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown mapAttributionStyle token 'floating' for .style()");
-    let output = check("export const x = (o) => LocationPuck(o).size('sm');\n");
-    assert_eq!(output.diagnostics[0].message, "LocationPuck has no modifier .size()");
-}
-
-#[test]
-fn the_places_are_checked() {
-    let imports =
-        "import { PlaceCard, PlaceListCard, DirectionsSteps, PlacePicker } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (l, p, q, o) => [PlaceCard('Forner').style('detail').loading(), \
-         PlaceListCard('Saved').tint('primary'), DirectionsSteps(l).size('compact'), \
-         PlacePicker('Address', p, o).query(q).size('sm').disabled()];\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = () => PlaceCard('Forner').style('compact');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown placeCardStyle token 'compact' for .style()");
-    let output = check("export const x = (l) => DirectionsSteps(l).size('md');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown directionsDensity token 'md' for .size()");
-    let output = check("export const x = (p, o) => PlacePicker('Address', p, o).style('plain');\n");
-    assert_eq!(output.diagnostics[0].message, "PlacePicker has no modifier .style()");
-}
-
-#[test]
-fn the_booking_family_is_checked() {
-    let imports = "import { BookingBar, BookingCard, PriceBreakdown, TripCard, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (r) => VStack(TripCard('Cabin').style('vertical'), BookingCard('$1', '2').loading().disabled(), BookingBar('$1').loading(), PriceBreakdown(r));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("TripCard('a').style('wide')", "Unknown tripCardOrientation token 'wide' for .style()"),
-        ("BookingBar('a').size('sm')", "BookingBar has no modifier .size()"),
-        ("PriceBreakdown(r).loading()", "PriceBreakdown has no modifier .loading()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (r) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
 }
 
 #[test]
@@ -2653,21 +2063,11 @@ fn the_listing_actions_are_checked() {
 }
 
 #[test]
-fn the_listing_editor_and_the_offering_badge_are_checked() {
-    let imports = "import { ListingPreviewPane, OfferingBadge, VStack } from '@oxy.so/bloom-language';\n";
+fn the_listing_editor_is_checked() {
+    let imports = "import { ListingPreviewPane, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (l, i, t) => VStack(ListingPreviewPane(l), OfferingBadge('sale').size('sm').style('onMedia'));\n",
-    );
+    let valid = check("export const x = (l) => VStack(ListingPreviewPane(l));\n");
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("OfferingBadge('sale').size('lg')", "Unknown offeringBadgeSize token 'lg' for .size()"),
-        ("OfferingBadge('sale').style('solid')", "Unknown offeringBadgeStyle token 'solid' for .style()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (i) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
 }
 
 #[test]
@@ -2680,20 +2080,6 @@ fn the_price_insights_are_checked() {
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let output = check("export const x = (r) => PricePerAreaComparison(r).style('bars');\n");
     assert_eq!(output.diagnostics[0].message, "PricePerAreaComparison has no modifier .style()");
-}
-
-#[test]
-fn the_month_calendar_is_checked() {
-    let imports = "import { CalendarView, CalendarViewHeader, CalendarViewMonthGrid, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (e, m, o) => VStack(CalendarView(e).density('compact'), CalendarViewHeader(m, o).label('Month'), CalendarViewMonthGrid(m, e).density('default'));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (e) => CalendarView(e).density('cozy');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown density token 'cozy' for .density()");
-    let output = check("export const x = (m, o) => CalendarViewHeader(m, o).density('compact');\n");
-    assert_eq!(output.diagnostics[0].message, "CalendarViewHeader has no modifier .density()");
 }
 
 #[test]
@@ -2711,73 +2097,15 @@ fn the_action_bars_orientation_and_tone_are_checked() {
 }
 
 #[test]
-fn the_chat_screens_secondary_looks_are_checked() {
-    let imports =
-        "import { ChatTopToolbar, DocumentGrid, PinnedMessageBar, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (p, d) => VStack(ChatTopToolbar('Ana').presentation('bar').titleAlign('center').titleLayout('stacked').titleAppearance('capsule').density('compact').dividers(false), PinnedMessageBar(p).dismissIcon('unpin'), DocumentGrid(d).dividers());\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("ChatTopToolbar('a').titleLayout('rows')", "Unknown titleLayout token 'rows' for .titleLayout()"),
-        ("ChatTopToolbar('a').titleAlign('end')", "Unknown titleAlign token 'end' for .titleAlign()"),
-        (
-            "ChatTopToolbar('a').titleAppearance('pill')",
-            "Unknown titleAppearance token 'pill' for .titleAppearance()",
-        ),
-        (
-            "ChatTopToolbar('a').presentation('sheet')",
-            "Unknown topToolbarPresentation token 'sheet' for .presentation()",
-        ),
-        ("PinnedMessageBar(b).dismissIcon('trash')", "Unknown dismissIcon token 'trash' for .dismissIcon()"),
-        ("DocumentGrid(b).titleLayout('inline')", "DocumentGrid has no modifier .titleLayout()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (b) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn the_agent_families_secondary_looks_are_checked() {
-    let imports = "import { ComposerLoader, ConversationSidebar, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (c, s) => VStack(ComposerLoader(c).blend('screen').bloomOnly().surface(false), ConversationSidebar(s, [c, s], {}).destination([c, s]).style('rail').size('sm').sidebarSurface('docked').contentAlignment('center').primaryActionPlacement('top').railLabels('hidden').railSelection('icon').modesPresentation('toggle').scrollbarSide('start').teamPlacement('topToolbar'));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("ComposerLoader(c).blend('add')", "Unknown blend token 'add' for .blend()"),
-        ("ConversationSidebar(c, {}).style('drawer')", "Unknown sidebarVariant token 'drawer' for .style()"),
-        ("ConversationSidebar(c, {}).size('xl')", "Unknown sidebarSize token 'xl' for .size()"),
-        (
-            "ConversationSidebar(c, {}).sidebarSurface('glass')",
-            "Unknown sidebarSurface token 'glass' for .sidebarSurface()",
-        ),
-        (
-            "ConversationSidebar(c, {}).railSelection('dot')",
-            "Unknown railSelection token 'dot' for .railSelection()",
-        ),
-        ("ComposerLoader(c).teamPlacement('topToolbar')", "ComposerLoader has no modifier .teamPlacement()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (c) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
 fn the_other_secondary_looks_are_checked() {
-    let imports = "import { AiChatContainer, AiChatShell, CheckoutSheet, ComposerPill, FollowButton, ListingHeaderAction, RadarChartCard, Sparkline, StageBarsCard, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { AiChatShell, CheckoutSheet, FollowButton, ListingHeaderAction, Sparkline, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (b, c, o, s) => VStack(FollowButton(b).material('lens').iconOnly(), ListingHeaderAction('Save').iconOnly(), AiChatShell(c, s).sidebarSurface('docked').sidebarScrollbarSide('start').surface(false), AiChatContainer(c).surface(false).floatingChrome(), RadarChartCard(o).legend('overlay'), Sparkline(s).shape('sharp').filled(), StageBarsCard(o).mono(), CheckoutSheet(o).methodTitleAlign('center').methodTitleVariant('title-2-bold'), ComposerPill(b).frosted());\n",
+        "export const x = (b, c, o, s) => VStack(FollowButton(b).material('lens').iconOnly(), ListingHeaderAction('Save').iconOnly(), AiChatShell(c, s).sidebarSurface('docked').sidebarScrollbarSide('start').surface(false), Sparkline(s).shape('sharp').filled(), CheckoutSheet(o).methodTitleAlign('center').methodTitleVariant('title-2-bold'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
         ("FollowButton(b).material('glass')", "Unknown buttonMaterial token 'glass' for .material()"),
-        ("RadarChartCard(b).legend('left')", "Unknown radarLegend token 'left' for .legend()"),
         ("Sparkline(b).shape('round')", "Unknown chartShape token 'round' for .shape()"),
         (
             "CheckoutSheet(b).methodTitleAlign('start')",
@@ -2791,149 +2119,9 @@ fn the_other_secondary_looks_are_checked() {
             "AiChatShell(b, {}).sidebarScrollbarSide('left')",
             "Unknown scrollbarSide token 'left' for .sidebarScrollbarSide()",
         ),
-        ("StageBarsCard(b).legend('top')", "StageBarsCard has no modifier .legend()"),
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (b) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn the_voice_controls_are_checked() {
-    let imports = "import { VoiceControls } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check("export const x = () => [VoiceControls('listening').size('sm').disabled()];\n");
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = () => VoiceControls().size('xs');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown voiceSize token 'xs' for .size()");
-    let output = check("export const x = () => VoiceControls().style('plain');\n");
-    assert_eq!(output.diagnostics[0].message, "VoiceControls has no modifier .style()");
-}
-
-#[test]
-fn the_agent_identity_and_profile_card_are_checked() {
-    let imports = "import { AgentProfile, AiProfileCard } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (a) => [AgentProfile(a).label('Team'), AiProfileCard('Maya').tint('success/half')];\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = () => AiProfileCard('Maya').tint('violet');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown color token 'violet' for .tint()");
-    let output = check("export const x = (a) => AgentProfile(a).multiline();\n");
-    assert_eq!(output.diagnostics[0].message, "AgentProfile has no modifier .multiline()");
-}
-
-#[test]
-fn the_agent_chats_are_checked() {
-    let imports = "import { AgentChat, AgentChatHistory, MultiAgentChat } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (m, t, a, f) => [AgentChat(m).titleAlign('center').selection([a, f]), AgentChatHistory(t).surface(false).selection([a, f]), MultiAgentChat()];\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (m) => AgentChat(m).titleAlign('end');\n");
-    assert_eq!(output.diagnostics[0].message, "Unknown titleAlign token 'end' for .titleAlign()");
-    let output = check("export const x = (t) => AgentChatHistory(t).titleAlign('start');\n");
-    assert_eq!(output.diagnostics[0].message, "AgentChatHistory has no modifier .titleAlign()");
-}
-
-#[test]
-fn route_stops_are_checked() {
-    let imports = "import { RouteStops, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check("export const x = (s) => VStack(RouteStops(s).density('compact'));\n");
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [("RouteStops(b).size('sm')", "RouteStops has no modifier .size()")];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (b) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn the_generic_components_are_checked() {
-    let imports = "import { ConnectionDots, OutlineNav, ProgressiveBlur, Text, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (h) => VStack(ConnectionDots(Text('a'), Text('b')).label('Linking'), OutlineNav(h).style('compact'), ProgressiveBlur().frame({ height: '64' }));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("OutlineNav(b).style('short')", "Unknown outlineNavStyle token 'short' for .style()"),
-        ("ProgressiveBlur().style('top')", "ProgressiveBlur has no modifier .style()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (b) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn addresses_and_payment_methods_are_checked() {
-    let imports = "import { AddressList, AddressRow, PaymentMethodList, PaymentMethodRow, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (s, m) => VStack(AddressRow('Home').size('sm').density('compact').disabled(), AddressList(s).style('picker').density('comfortable').loading(), PaymentMethodRow().density('compact').disabled(), PaymentMethodList(m).style('list').loading());\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("AddressList(s).style('grid')", "Unknown choiceListStyle token 'grid' for .style()"),
-        ("PaymentMethodList(s).style('menu')", "Unknown choiceListStyle token 'menu' for .style()"),
-        ("AddressRow('a').density('cozy')", "Unknown density token 'cozy' for .density()"),
-        ("AddressRow('a').density('default')", "Unknown density token 'default' for .density()"),
-        ("AddressRow('a').tint('accent')", "AddressRow has no modifier .tint()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (s) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn the_price_breakdown_and_payment_status_are_checked() {
-    let imports = "import { PaymentStatusBar, PaymentStatusBlock, PriceSummary, PriceSummaryLine, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (l) => VStack(PriceSummary(l).label('Price'), PriceSummaryLine('Promo').tint('discount'), PaymentStatusBar('paid').style('plain'), PaymentStatusBlock('failed').style('surface'));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("PriceSummaryLine('a').tint('success')", "Unknown priceLineTone token 'success' for .tint()"),
-        ("PaymentStatusBar('paid').style('card')", "Unknown paymentStatusStyle token 'card' for .style()"),
-        ("PriceSummary(l).style('plain')", "PriceSummary has no modifier .style()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (l) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
-fn the_dashboard_cards_are_checked() {
-    let imports = "import { ImportantAlertsCard } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check("export const x = (a) => ImportantAlertsCard(a, 4).padding('md');\n");
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (a) => ImportantAlertsCard(a, 2).style('rose');\n");
-    assert_eq!(output.diagnostics[0].message, "ImportantAlertsCard has no modifier .style()");
-}
-
-#[test]
-fn the_cart_and_menu_items_are_checked() {
-    let imports = "import { CartLine, CartPanel, CartPromoField, CartTipPicker, MenuItemOptions, MenuItemRow, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (o, l, b, t, g) => VStack(CartLine('a', o).density('compact'), CartPanel('a', l).density('comfortable'), CartPromoField(b, o).disabled(), CartTipPicker(b, t).disabled(), MenuItemRow('a', o).density('compact'), MenuItemOptions(g, o).disabled());\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("CartLine('a', o).density('cozy')", "Unknown density token 'cozy' for .density()"),
-        ("CartPanel('a', o).loading()", "CartPanel has no modifier .loading()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (o) => {chain};\n"));
         assert_eq!(output.diagnostics[0].message, message, "{chain}");
     }
 }
@@ -2948,46 +2136,22 @@ fn a_border_width_near_miss_names_the_width_it_meant() {
 }
 
 #[test]
-fn row_actions_the_swipe_row_and_the_theme_toggle_are_checked() {
-    let imports =
-        "import { RowActionButton, SwipeRow, Text, ThemeToggle, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (i, a) => VStack(RowActionButton(i, 'Edit').style('outline').active(true).disabled(), SwipeRow(Text('a'), a).tint('card'), ThemeToggle().style('bare-segmented').collapsed());\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("RowActionButton(b, 'a').style('solid')", "Unknown rowActionStyle token 'solid' for .style()"),
-        ("RowActionButton(b, 'a').size('sm')", "RowActionButton has no modifier .size()"),
-        ("SwipeRow(Text('a'), b).tint('rose')", "Unknown color token 'rose' for .tint()"),
-        ("ThemeToggle().style('switch')", "Unknown themeToggleStyle token 'switch' for .style()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (b) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
 fn values_inside_blooms_own_data_are_bindings() {
-    let imports = "import { CallScreen, CartPanel, ListItem, MailRow, MapControls, VStack } from '@oxy.so/bloom-language';\n";
+    let imports =
+        "import { CallScreen, ListItem, MailRow, MapControls, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (v, s, c, d) => VStack(CartPanel('a', c).tip([v, s], c, { label: 'Tip' }).promo([v, s], { onApply: s }), CallScreen('a', 'active').muted([v, s]).speaker([v, s]).videoOn([v, s]).screenSharing([v, s]).localVideoCorner([v, s]), MailRow(d).starred([v, s]), MapControls().tilted([v, s]));\n",
+        "export const x = (v, s, c, d) => VStack(CallScreen('a', 'active').muted([v, s]).speaker([v, s]).videoOn([v, s]).screenSharing([v, s]).localVideoCorner([v, s]), MailRow(d).starred([v, s]), MapControls().tilted([v, s]));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("CartPanel('a', c).tip([v, s])", ".tip() takes 2 to 3 argument(s), not 1"),
-        ("CartPanel('a', c).promo([v, s])", ".promo() takes 2 argument(s), not 1"),
-        ("ListItem('a').starred([v, s])", "ListItem has no modifier .starred()"),
-    ];
+    let cases = [("ListItem('a').starred([v, s])", "ListItem has no modifier .starred()")];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (v, s, c) => {chain};\n"));
         assert_eq!(output.diagnostics[0].message, message, "{chain}");
     }
 }
 
-const GLASS_IMPORTS: &str = "import { Button, FAB, GlassGroup, HStack, Icon, ScrollView, Text, VStack, regular, identity, useNamespace } from '@oxy.so/bloom-language';
+const GLASS_IMPORTS: &str = "import { Button, FAB, HStack, Icon, ScrollView, Text, VStack, regular, identity, useNamespace } from '@oxy.so/bloom-language';
 import { GlyphIosShare } from '@oxy.so/bloom/icons/GlyphIosShare';
 ";
 
@@ -3023,21 +2187,6 @@ fn glass_in_scrolling_content_is_a_warning_unless_it_says_so() {
     assert!(output.warnings[0].rendered.starts_with("warning[bloom]"));
     let opted = glass("export const x = () => ScrollView(HStack(Text('a')).glass().inContent());\n");
     assert!(opted.warnings.is_empty());
-}
-
-#[test]
-fn glass_side_by_side_belongs_in_a_glass_group() {
-    // Views of glass, not Buttons: a Button stands on the one glass base and takes no `.glass` of its own (B0500).
-    let loose = glass(
-        "export const x = () => HStack(VStack(Text('a')).glass(), VStack(Text('b')).glass(regular.interactive(false)));\n",
-    );
-    assert!(loose.diagnostics.is_empty());
-    assert_eq!(messages(&loose.warnings), ["2 glasses side by side outside a GlassGroup"]);
-    let grouped = glass(
-        "export function X() {\n  const ns = useNamespace();\n  return GlassGroup(HStack(VStack(Text('a')).glass().glassID('a', ns), VStack(Text('b')).glass().glassID('b', ns))).blend('xl');\n}\n",
-    );
-    assert!(grouped.diagnostics.is_empty(), "{:?}", messages(&grouped.diagnostics));
-    assert!(grouped.warnings.is_empty(), "{:?}", messages(&grouped.warnings));
 }
 
 #[test]
@@ -3198,25 +2347,8 @@ fn keyframe_tracks_are_static() {
     assert!(output.diagnostics.is_empty(), "{:?}", messages(&output.diagnostics));
 }
 
-#[test]
-fn view_that_fits_measures_few_candidates() {
-    let imports = "import { Text, ViewThatFits } from '@oxy.so/bloom-language';\n";
-    let few = compile(
-        &format!("{imports}export const x = () => ViewThatFits('horizontal', Text('a'), Text('b'));\n"),
-        "fits.tsx",
-    );
-    assert!(few.warnings.is_empty());
-    let many = compile(
-        &format!(
-            "{imports}export const x = () => ViewThatFits('horizontal', Text('a'), Text('b'), Text('c'), Text('d'));\n"
-        ),
-        "fits.tsx",
-    );
-    assert_eq!(messages(&many.warnings), ["ViewThatFits measures 4 candidates"]);
-}
-
 const RULE_IMPORTS: &str =
-    "import { Button, GlassGroup, HStack, Text, VStack, clear, regular } from '@oxy.so/bloom-language';
+    "import { Button, HStack, Text, TopToolbar, VStack, clear, regular } from '@oxy.so/bloom-language';
 ";
 
 fn rules(body: &str) -> crate::Output {
@@ -3236,11 +2368,11 @@ fn there_is_no_clear_glass() {
 #[test]
 fn one_tinted_control_per_group() {
     let two = rules(
-        "export const x = () => GlassGroup(HStack(Button(Text('Done')).style('glassProminent'), Button(Text('Save')).glass(regular.tint('primary'))));\n",
+        "export const x = () => TopToolbar('Edit').toolbar(HStack(Button(Text('Done')).style('glassProminent'), Button(Text('Save')).glass(regular.tint('primary'))));\n",
     );
     assert_eq!(messages(&two.warnings), ["2 tinted glasses in one group: tint one, the primary action"]);
     let one = rules(
-        "export const x = () => GlassGroup(HStack(Button(Text('Done')).style('glassProminent'), Button(Text('Save')).style('glass')));\n",
+        "export const x = () => TopToolbar('Edit').toolbar(HStack(Button(Text('Done')).style('glassProminent'), Button(Text('Save')).style('glass')));\n",
     );
     assert!(one.warnings.is_empty(), "{:?}", messages(&one.warnings));
 }
@@ -3353,23 +2485,13 @@ fn an_arity_error_shows_the_signature() {
 #[test]
 fn liquid_glass_problems_link_the_rules() {
     let on_glass = glass("export const x = () => VStack(HStack(Text('a')).glass()).glass();\n");
-    assert_eq!(
-        links(&on_glass.diagnostics[0]),
-        ["bloom-language-tour.mdx#liquid-glass-rules", "bloom-language-tour.mdx#glass-groups"]
-    );
+    assert_eq!(links(&on_glass.diagnostics[0]), ["bloom-language-tour.mdx#liquid-glass-rules"]);
     let scrolling = glass("export const x = () => ScrollView(HStack(Text('a')).glass());\n");
     assert_eq!(
         links(&scrolling.warnings[0]),
         ["bloom-language-tour.mdx#liquid-glass-rules", "bloom-language-modifiers.mdx#incontent"]
     );
     assert!(scrolling.warnings[0].rendered.contains("= docs: https://"));
-    let loose = glass(
-        "export const x = () => HStack(Button(Text('a')).glass(), Button(Text('b')).glass(regular.interactive(false)));\n",
-    );
-    assert_eq!(
-        links(&loose.warnings[0]),
-        ["bloom-language-tour.mdx#glass-groups", "bloom-language-nodes.mdx#glassgroup"]
-    );
     let label = glass("export const x = () => Button(Icon(GlyphIosShare));\n");
     assert_eq!(
         links(&label.diagnostics[0]),
@@ -3383,14 +2505,6 @@ fn toolbar_layout_environment_and_motion_problems_link_their_tour_section() {
         "const S = Button(Icon(GlyphIosShare)).label('Share');\nexport const x = () => TopToolbar('Edit').toolbar(ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S));\n",
     );
     assert_eq!(links(&many.warnings[0])[0], "bloom-language-tour.mdx#navigation");
-    let fits = compile(
-        "import { Text, ViewThatFits } from '@oxy.so/bloom-language';\nexport const x = () => ViewThatFits('horizontal', Text('a'), Text('b'), Text('c'), Text('d'));\n",
-        "row.tsx",
-    );
-    assert_eq!(
-        links(&fits.warnings[0]),
-        ["bloom-language-tour.mdx#layout", "bloom-language-nodes.mdx#viewthatfits"]
-    );
     let wrong = environment(
         "const Compact = defineEnvironment('compact', false);\nexport const x = () => VStack().environment(Compact, 'yes');\n",
     );
@@ -3420,7 +2534,7 @@ fn every_link_is_to_a_reference_or_tour_section() {
     let all = crate::doc_links();
     assert!(all.iter().all(|url| url.starts_with(crate::DOCS_BASE) && url.contains(".mdx#")));
     for expected in [
-        "bloom-language-nodes.mdx#applayout",
+        "bloom-language-nodes.mdx#stack",
         "bloom-language-modifiers.mdx#childspacing",
         "bloom-language-tokens.mdx#controlsize",
         "bloom-language-tour.mdx#liquid-glass-rules",
@@ -3532,10 +2646,10 @@ fn every_token_parameter_takes_exactly_what_the_runtime_types_take() {
 
 #[test]
 fn a_node_takes_its_own_narrower_parameters_as_the_runtime_does() {
-    let imports = "import { AccordionTrigger, Dialog, Divider, HStack, Image, ReactionPicker, Tooltip, VirtualList, regular } from '@oxy.so/bloom-language';\n";
+    let imports = "import { AccordionTrigger, Dialog, Divider, HStack, Image, Tooltip, VirtualList, regular } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (t, b, f) => [Image(t).tint('primary'), Divider().align('end').tint('border'), Tooltip(t, 'a').side('bottom'), Dialog().padding('lg'), HStack().glass(regular.tint('primary', 'subtle').interactive(false)), ReactionPicker(f).surface(false), VirtualList(t).refreshable(b)];\n",
+        "export const x = (t, b, f) => [Image(t).tint('primary'), Divider().align('end').tint('border'), Tooltip(t, 'a').side('bottom'), Dialog().padding('lg'), HStack().glass(regular.tint('primary', 'subtle').interactive(false)), VirtualList(t).refreshable(b)];\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -3550,7 +2664,6 @@ fn a_node_takes_its_own_narrower_parameters_as_the_runtime_does() {
         ("Dialog().padding('horizontal', 'lg')", ".padding() takes 1 argument(s), not 2"),
         ("Dialog().padding('-lg')", "Unknown space token '-lg' for .padding()"),
         ("AccordionTrigger(t).indicator('check')", ".indicator() takes a view here, not 'check'"),
-        ("ReactionPicker(t).surface('card')", ".surface() takes a boolean here, not 'card'"),
         ("VirtualList(t).refreshable(t, 'primary')", ".refreshable() takes 1 argument(s), not 2"),
     ];
     for (chain, message) in cases {

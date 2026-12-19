@@ -408,17 +408,12 @@ Taken by: [`.ring()`](bloom-language-modifiers.mdx#ring),
 [`.minItemWidth()`](bloom-language-modifiers.mdx#minitemwidth).
 
 Taken by these nodes' own parameters: [dialog](bloom-language-nodes.mdx#dialog) `.padding()`,
-[appLayout](bloom-language-nodes.mdx#applayout) `.gutter()`,
-[appLayout](bloom-language-nodes.mdx#applayout) `.panelGap()`,
-[rail](bloom-language-nodes.mdx#rail) `.width()`,
 [settingsSelect](bloom-language-nodes.mdx#settingsselect) `.width()`,
 [carouselItem](bloom-language-nodes.mdx#carouselitem) `.width()`.
 
 Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [shape](bloom-language-nodes.mdx#shape),
 [meterRing](bloom-language-nodes.mdx#meterring),
-[animatedCheck](bloom-language-nodes.mdx#animatedcheck),
-[glassGroup](bloom-language-nodes.mdx#glassgroup),
-[composerIconButton](bloom-language-nodes.mdx#composericonbutton).
+[colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker).
 
 ### `padding`
 
@@ -635,7 +630,6 @@ Taken by: [`.aliaLight()`](bloom-language-modifiers.mdx#alialight),
 Taken by: [`.cornerRadius()`](bloom-language-modifiers.mdx#cornerradius).
 
 Taken by these nodes' own parameters: [meter](bloom-language-nodes.mdx#meter) `.barCorner()`,
-[mediaInsetBorder](bloom-language-nodes.mdx#mediainsetborder) `.mediaCorner()`,
 [gallery](bloom-language-nodes.mdx#gallery) `.mediaCorner()`.
 
 ### `columnWidth`
@@ -657,10 +651,6 @@ Taken by these nodes' own parameters: [table](bloom-language-nodes.mdx#table) `.
 ### `panelWidth`
 
 `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'4xl'`, `'5xl'`, `'1'`, `'3'`, `'6'`, `'10'`, `'11'`, `'13'`, `'14'`, `'28'`, `'30'`, `'36'`, `'38'`, `'44'`, `'48'`, `'56'`, `'64'`, `'72'`, `'76'`, `'80'`, `'96'`, `'120'`, `'128'`, `'140'`, `'160'`, `'192'`, `'200'`, `'224'`, `'240'`, `'256'`, `'260'`, `'280'`, `'288'`, `'300'`, `'320'`, `'340'`, `'360'`, `'380'`, `'384'`, `'400'`, `'420'`, `'422'`, `'440'`, `'448'`, `'480'`, `'512'`, `'520'`, `'540'`, `'560'`, `'640'`, `'672'`, `'720'`, `'768'`, `'1200'`
-
-Taken by these nodes' own parameters: [panel](bloom-language-nodes.mdx#panel) `.width()`,
-[panel](bloom-language-nodes.mdx#panel) `.minWidth()`,
-[panel](bloom-language-nodes.mdx#panel) `.maxWidth()`.
 
 ### `separator`
 
@@ -846,21 +836,11 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [rating](bloom-l
 [meter](bloom-language-nodes.mdx#meter),
 [meterRing](bloom-language-nodes.mdx#meterring),
 [statBar](bloom-language-nodes.mdx#statbar),
-[animatedCheck](bloom-language-nodes.mdx#animatedcheck),
 [spinnerIcon](bloom-language-nodes.mdx#spinnericon),
 [composerBanner](bloom-language-nodes.mdx#composerbanner),
-[contributionsCard](bloom-language-nodes.mdx#contributionscard),
-[heatmapChartCard](bloom-language-nodes.mdx#heatmapchartcard),
-[stepsCard](bloom-language-nodes.mdx#stepscard),
-[chatBackground](bloom-language-nodes.mdx#chatbackground),
-[typingDots](bloom-language-nodes.mdx#typingdots),
 [callScreen](bloom-language-nodes.mdx#callscreen),
 [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill),
-[incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen),
-[incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner),
-[placeListCard](bloom-language-nodes.mdx#placelistcard),
-[aiProfileCard](bloom-language-nodes.mdx#aiprofilecard),
-[swipeRow](bloom-language-nodes.mdx#swiperow).
+[wishlistCard](bloom-language-nodes.mdx#wishlistcard).
 
 ### `colorRole`
 
@@ -1331,7 +1311,6 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [loading](bloom-
 [segmented](bloom-language-nodes.mdx#segmented),
 [picker](bloom-language-nodes.mdx#picker),
 [search](bloom-language-nodes.mdx#search),
-[toolbarView](bloom-language-nodes.mdx#toolbarview),
 [settingsSelect](bloom-language-nodes.mdx#settingsselect),
 [slider](bloom-language-nodes.mdx#slider),
 [accordion](bloom-language-nodes.mdx#accordion),
@@ -1340,11 +1319,7 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [loading](bloom-
 [phoneInput](bloom-language-nodes.mdx#phoneinput),
 [inputGroup](bloom-language-nodes.mdx#inputgroup),
 [suggestionList](bloom-language-nodes.mdx#suggestionlist),
-[emojiPicker](bloom-language-nodes.mdx#emojipicker),
-[trustBadge](bloom-language-nodes.mdx#trustbadge),
-[placePicker](bloom-language-nodes.mdx#placepicker),
-[addressRow](bloom-language-nodes.mdx#addressrow),
-[addressList](bloom-language-nodes.mdx#addresslist).
+[trustBadge](bloom-language-nodes.mdx#trustbadge).
 
 ### `glassMaterial`
 
@@ -1390,10 +1365,6 @@ Taken by: [`.contentFit()`](bloom-language-modifiers.mdx#contentfit).
 ### `mediaContentFit`
 
 `'contain'`, `'cover'`
-
-Taken by these nodes' own parameters: [mediaFlightHost](bloom-language-nodes.mdx#mediaflighthost) `.contentFit()`,
-[mediaSurface](bloom-language-nodes.mdx#mediasurface) `.contentFit()`,
-[mediaPoster](bloom-language-nodes.mdx#mediaposter) `.contentFit()`.
 
 ### `videoGravity`
 
@@ -1449,8 +1420,7 @@ Taken by: [`.presentation()`](bloom-language-modifiers.mdx#presentation).
 
 `'bar'`, `'floating'`
 
-Taken by these nodes' own parameters: [settings](bloom-language-nodes.mdx#settings) `.presentation()`,
-[bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar) `.presentation()`.
+Taken by these nodes' own parameters: [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar) `.presentation()`.
 
 ### `topToolbarTone`
 
@@ -1639,8 +1609,7 @@ Taken by: [`.flow()`](bloom-language-modifiers.mdx#flow).
 `'circle'`, `'squircle'`, `'square'`, `'slanted'`, `'arch'`, `'semicircle'`, `'oval'`, `'pill'`, `'triangle'`, `'arrow'`, `'fan'`, `'diamond'`, `'clamshell'`, `'pentagon'`, `'gem'`, `'very-sunny'`, `'sunny'`, `'4-sided-cookie'`, `'6-sided-cookie'`, `'7-sided-cookie'`, `'9-sided-cookie'`, `'12-sided-cookie'`, `'4-leaf-clover'`, `'8-leaf-clover'`, `'burst'`, `'soft-burst'`, `'boom'`, `'soft-boom'`, `'flower'`, `'puffy'`, `'puffy-diamond'`, `'ghost-ish'`, `'pixel-circle'`, `'pixel-triangle'`, `'bun'`, `'heart'`
 
 Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [avatar](bloom-language-nodes.mdx#avatar),
-[avatarGroup](bloom-language-nodes.mdx#avatargroup),
-[lockup](bloom-language-nodes.mdx#lockup).
+[avatarGroup](bloom-language-nodes.mdx#avatargroup).
 
 ### `avatarColor`
 
@@ -1664,8 +1633,7 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [iconCircle](blo
 
 `'chat'`, `'pill'`
 
-Taken by these nodes' own parameters: [composer](bloom-language-nodes.mdx#composer) `.layout()`,
-[composerPill](bloom-language-nodes.mdx#composerpill) `.layout()`.
+Taken by these nodes' own parameters: [composer](bloom-language-nodes.mdx#composer) `.layout()`.
 
 ### `avatarLayout`
 
@@ -1899,8 +1867,7 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [chip](bloom-lan
 
 Taken by: [`.color()`](bloom-language-modifiers.mdx#color).
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon),
-[orderStatusBar](bloom-language-nodes.mdx#orderstatusbar).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon).
 
 ### `selectionIndicator`
 
@@ -2006,8 +1973,6 @@ Taken by: [`.sizing()`](bloom-language-modifiers.mdx#sizing).
 
 Taken by: [`.variant()`](bloom-language-modifiers.mdx#variant).
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar).
-
 ### `sidebarSurface`
 
 `'card'`, `'plain'`, `'docked'`
@@ -2019,8 +1984,7 @@ Taken by: [`.surface()`](bloom-language-modifiers.mdx#surface),
 
 `'sm'`, `'md'`, `'lg'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [sidebar](bloom-language-nodes.mdx#sidebar),
-[conversationSidebar](bloom-language-nodes.mdx#conversationsidebar).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [sidebar](bloom-language-nodes.mdx#sidebar).
 
 ### `bottomToolbarPinning`
 
@@ -2092,8 +2056,6 @@ Taken by: [`.hideBelow()`](bloom-language-modifiers.mdx#hidebelow).
 
 `'solid'`, `'plain'`
 
-Taken by these nodes' own parameters: [panel](bloom-language-nodes.mdx#panel) `.panelAppearance()`.
-
 ### `panelChrome`
 
 `'elevated'`, `'border'`, `'none'`
@@ -2153,14 +2115,11 @@ Taken by: [`.scrollbarSide()`](bloom-language-modifiers.mdx#scrollbarside),
 
 `'sm'`, `'md'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [scrollArea](bloom-language-nodes.mdx#scrollarea),
-[scrollSurface](bloom-language-nodes.mdx#scrollsurface).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [scrollArea](bloom-language-nodes.mdx#scrollarea).
 
 ### `scrollSurfaceStyle`
 
 `'primary'`, `'secondary'`, `'full'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [scrollSurface](bloom-language-nodes.mdx#scrollsurface).
 
 ### `resizeHandleStyle`
 
@@ -2255,13 +2214,9 @@ Taken by these nodes' own parameters: [list](bloom-language-nodes.mdx#list) `.se
 
 `'pill'`, `'dot'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [carouselDots](bloom-language-nodes.mdx#carouseldots).
-
 ### `dotsStyle`
 
 `'default'`, `'onMedia'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [carouselDots](bloom-language-nodes.mdx#carouseldots).
 
 ### `markdownSize`
 
@@ -2273,15 +2228,9 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [markdown](bloom
 
 `'sm'`, `'md'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [stepper](bloom-language-nodes.mdx#stepper),
-[stepperRow](bloom-language-nodes.mdx#stepperrow).
-
 ### `stepperStyle`
 
 `'separate'`, `'outline'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [stepper](bloom-language-nodes.mdx#stepper),
-[stepperRow](bloom-language-nodes.mdx#stepperrow).
 
 ### `tooltipSide`
 
@@ -2317,8 +2266,6 @@ Taken by: [`.dragActions()`](bloom-language-modifiers.mdx#dragactions).
 ### `expandableTextStyle`
 
 `'below'`, `'inline'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [expandableText](bloom-language-nodes.mdx#expandabletext).
 
 ### `videoSurface`
 
@@ -2368,7 +2315,6 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [gallery](bloom-
 
 Taken by: [`.pageIndicator()`](bloom-language-modifiers.mdx#pageindicator).
 
-
 ### `agentMood`
 
 `'neutral'`, `'sad'`
@@ -2379,19 +2325,13 @@ Taken by: [`.mood()`](bloom-language-modifiers.mdx#mood).
 
 `'plain'`, `'accent'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [composerIconButton](bloom-language-nodes.mdx#composericonbutton).
-
 ### `attachmentLayout`
 
 `'grid'`, `'list'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [attachmentMenu](bloom-language-nodes.mdx#attachmentmenu).
-
 ### `reactionPickerSize`
 
 `'sm'`, `'md'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [reactionPicker](bloom-language-nodes.mdx#reactionpicker).
 
 ### `chartPlotStyle`
 
@@ -2410,8 +2350,6 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [chartPlot](bloo
 
 `'filled'`, `'dots'`, `'lines'`, `'score'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [radarChartCard](bloom-language-nodes.mdx#radarchartcard).
-
 ### `sparklineTone`
 
 `'accent'`, `'positive'`, `'negative'`, `'neutral'`
@@ -2428,61 +2366,38 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [aiChatMessageLi
 
 `'sm'`, `'md'`, `'lg'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [playButton](bloom-language-nodes.mdx#playbutton).
-
 ### `playButtonStyle`
 
 `'accent'`, `'inverse'`, `'plain'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [playButton](bloom-language-nodes.mdx#playbutton).
 
 ### `playbackTimes`
 
 `'inline'`, `'below'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [playbackProgress](bloom-language-nodes.mdx#playbackprogress).
-
 ### `chatBackgroundStyle`
 
 `'plain'`, `'pattern'`, `'gradient'`, `'image'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [chatBackground](bloom-language-nodes.mdx#chatbackground).
 
 ### `chatDateHeaderStyle`
 
 `'floating'`, `'inline'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [chatDateHeader](bloom-language-nodes.mdx#chatdateheader).
-
 ### `chatInfoPanelStyle`
 
 `'pane'`, `'screen'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [chatInfoPanel](bloom-language-nodes.mdx#chatinfopanel).
 
 ### `chatStatusTone`
 
 `'muted'`, `'accent'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar).
-
 ### `messageTone`
 
 `'incoming'`, `'outgoing'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [contactMessage](bloom-language-nodes.mdx#contactmessage),
-[gifMessage](bloom-language-nodes.mdx#gifmessage),
-[imageMessage](bloom-language-nodes.mdx#imagemessage),
-[locationMessage](bloom-language-nodes.mdx#locationmessage),
-[pollMessage](bloom-language-nodes.mdx#pollmessage),
-[videoMessage](bloom-language-nodes.mdx#videomessage),
-[voiceMessage](bloom-language-nodes.mdx#voicemessage).
-
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [imageMessage](bloom-language-nodes.mdx#imagemessage).
 ### `videoMessageStyle`
 
 `'thumbnail'`, `'videoNote'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [videoMessage](bloom-language-nodes.mdx#videomessage).
 
 ### `listingHeaderSize`
 
@@ -2538,9 +2453,7 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [filterTriggerBu
 `'voice'`, `'video'`
 
 Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [callScreen](bloom-language-nodes.mdx#callscreen),
-[callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill),
-[incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen),
-[incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner).
+[callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill).
 
 ### `callControlSize`
 
@@ -2552,8 +2465,6 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [callScreen](blo
 
 `'grid'`, `'spotlight'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [groupCallGrid](bloom-language-nodes.mdx#groupcallgrid).
-
 ### `incomingCallAnswer`
 
 `'buttons'`, `'slide'`
@@ -2563,8 +2474,6 @@ Taken by: [`.answerStyle()`](bloom-language-modifiers.mdx#answerstyle).
 ### `selectedChipsLayout`
 
 `'scroll'`, `'wrap'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [selectedChipsRow](bloom-language-nodes.mdx#selectedchipsrow).
 
 ### `messagePosition`
 
@@ -2582,25 +2491,17 @@ Taken by: [`.mediaFit()`](bloom-language-modifiers.mdx#mediafit).
 
 `'island'`, `'inline'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [mapScaleBar](bloom-language-nodes.mdx#mapscalebar).
-
 ### `locationPuckMode`
 
 `'following'`, `'compass'`, `'navigating'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [locationPuck](bloom-language-nodes.mdx#locationpuck).
 
 ### `placeCardStyle`
 
 `'row'`, `'detail'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [placeCard](bloom-language-nodes.mdx#placecard).
-
 ### `directionsDensity`
 
 `'comfortable'`, `'compact'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [directionsSteps](bloom-language-nodes.mdx#directionssteps).
 
 ### `supportingLines`
 
@@ -2612,8 +2513,6 @@ Taken by: [`.supportingLines()`](bloom-language-modifiers.mdx#supportinglines).
 
 `'auto'`, `'horizontal'`, `'vertical'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [tripCard](bloom-language-nodes.mdx#tripcard).
-
 ### `mortgageLayout`
 
 `'auto'`, `'stacked'`, `'split'`
@@ -2624,32 +2523,21 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [mortgageCalcula
 
 `'sm'`, `'md'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [offeringBadge](bloom-language-nodes.mdx#offeringbadge).
-
 ### `offeringBadgeStyle`
 
 `'tinted'`, `'onMedia'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [offeringBadge](bloom-language-nodes.mdx#offeringbadge).
 
 ### `activityFeedGrouping`
 
 `'day'`, `'none'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [activityFeed](bloom-language-nodes.mdx#activityfeed).
-
 ### `orderStatusBarStyle`
 
 `'surface'`, `'plain'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [orderStatusBar](bloom-language-nodes.mdx#orderstatusbar).
-
 ### `lockupSize`
 
 `'sm'`, `'md'`, `'lg'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [lockup](bloom-language-nodes.mdx#lockup),
-[lockupSkeleton](bloom-language-nodes.mdx#lockupskeleton).
 
 ### `engagementBarTone`
 
@@ -2739,45 +2627,29 @@ Taken by: [`.methodTitleAlign()`](bloom-language-modifiers.mdx#methodtitlealign)
 
 `'sm'`, `'md'`, `'lg'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [voiceControls](bloom-language-nodes.mdx#voicecontrols).
-
 ### `outlineNavStyle`
 
 `'full'`, `'compact'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [outlineNav](bloom-language-nodes.mdx#outlinenav).
 
 ### `choiceListStyle`
 
 `'list'`, `'picker'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [addressList](bloom-language-nodes.mdx#addresslist),
-[paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist).
-
 ### `priceLineTone`
 
 `'default'`, `'discount'`, `'muted'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [priceSummaryLine](bloom-language-nodes.mdx#pricesummaryline).
 
 ### `paymentStatusStyle`
 
 `'surface'`, `'plain'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [paymentStatusBar](bloom-language-nodes.mdx#paymentstatusbar),
-[paymentStatusBlock](bloom-language-nodes.mdx#paymentstatusblock).
-
 ### `rowActionStyle`
 
 `'plain'`, `'outline'`
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [rowActionButton](bloom-language-nodes.mdx#rowactionbutton).
-
 ### `themeToggleStyle`
 
 `'sidebar'`, `'segmented'`, `'sidebar-segmented'`, `'bare-segmented'`
-
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [themeToggle](bloom-language-nodes.mdx#themetoggle).
 
 ### `buttonSize`
 

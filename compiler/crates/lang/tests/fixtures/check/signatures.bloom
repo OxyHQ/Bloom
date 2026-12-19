@@ -11,7 +11,6 @@ view Form {
       TextField($name, 42)
       Meter()
       Spacer { Text("x") }
-      AspectRatio(1.5) { Text("ok") }
     }
   }
 }

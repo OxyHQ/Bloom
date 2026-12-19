@@ -48,7 +48,6 @@ Bloom Language and the native runtimes follow the same names:
 | node `Header(title)` (the screen's bar; it renders as Bloom's `PageHeader`) | node `TopToolbar(title)` |
 | node `PageFooter(...)` | node `BottomToolbar(...)` |
 | modifiers `.header()`, `.footer()`, `.headerPlacement()`, `.initialHeaderHeight()`, `.initialFooterHeight()` | `.topToolbar()`, `.bottomToolbar()`, `.topToolbarPlacement()`, `.initialTopToolbarHeight()`, `.initialBottomToolbarHeight()` |
-| `AiChatHeader`, `AiChatMobileHeader`, `ChatHeader` nodes | `AiChatTopToolbar`, `AiChatMobileTopToolbar`, `ChatTopToolbar` |
 | DOM `.bl-page-header`, `.bl-header-*`, `.bl-page-footer`, `.bl-footer-*`, `data-header-placement` | `.bl-top-toolbar`, `.bl-top-toolbar-*`, `.bl-bottom-toolbar`, `.bl-bottom-toolbar-*`, `data-top-toolbar-placement` |
 | Kotlin `ScreenChrome(header, footer, headerPlacement, footerPlacement, footerKeyboard)`, `PageHeader`, `PageFooter`, `HeaderIconButton` | `ScreenChrome(topToolbar, bottomToolbar, topToolbarPlacement, bottomToolbarPlacement, bottomToolbarKeyboard)`, `TopToolbar`, `BottomToolbar`, `TopToolbarIconButton` |
 | Swift `Header`, `.bloomHeader`, `ScreenFooter`, `.bloomScreenFooter`, `BloomHeaderScrim` | `TopToolbar`, `.bloomTopToolbar`, `ScreenBottomToolbar`, `.bloomScreenBottomToolbar`, `BloomTopToolbarScrim` |
@@ -68,7 +67,7 @@ These are sections of content, not bars of a screen.
 | `DialogHeader`, `DialogNavHeader`, `DialogFooter`, `DialogHeaderConfig`, `Dialog` `header` / `footer` props | A dialog's own title row and action row; the dialog is not a screen. The language modifiers `.topToolbar()` / `.bottomToolbar()` still map onto these two props, because the language has one modifier for every container that carries a bar. |
 | `CardHeader`, `CardFooter`, `PopoverHeader`, `PopoverFooter`, `SheetFooter`, `bottom-sheet/footer-position` | Sections of a card, a popover or a sheet. |
 | `TableHeader`, `DataTable` column `header`, `renderColumnHeader`, `renderColumnFooter`, `renderLaneHeader` | Table, board column and lane headers. |
-| `ChatDateHeader`, `CalendarViewHeader`, `PeriodChartHeader`, `ChartHeader`, `ActionCardHeader` | A date separator, a calendar's month row, a chart card's title row. |
+| `PeriodChartHeader`, `ChartHeader`, `ActionCardHeader` | A chart card's title row. |
 | `MediaHeader`, `ProfileHeader`, `CollectionHeader`, `EpisodeHeader`, `AudiobookHeader`, `PodcastShowHeader`, `CoverHeader`, `ListingHeader*`, `src/media-header`, `src/cover-header` | Hero blocks at the top of a page's content. |
 | `FilterFooter`, `WizardFooter*`, `SheetFooter` | The action row of a filter sheet or a wizard step. |
 | `MailComposeHeader` (To / Cc / Subject block), `NoteEditorHeader` (title and save status above the text) | Forms above a writing surface, not a bar. `FormattingToolbar` (BloomUI's `RichTextEditor`) is the editor's formatting toolbar and is unrelated. |

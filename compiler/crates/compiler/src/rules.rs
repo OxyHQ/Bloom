@@ -4,9 +4,8 @@
 //!
 //! What lives here is what a chain's shape decides: the Liquid Glass rules
 //! (glass on glass, glass in scrolling content or per item of a list, clear
-//! glass undimmed, tinted glasses in one group, glasses side by side outside a
-//! `GlassGroup`, a fade over a view that holds glass, the lens budget),
-//! Apple's toolbar rules, a `ViewThatFits` of few candidates, icon-only
+//! glass undimmed, tinted glasses in one group, a fade over a view that holds glass,
+//! the lens budget), Apple's toolbar rules, icon-only
 //! controls without a label, a section of choices holding only tagged items,
 //! and an environment's literal kinds. Modifiers and tokens are checked by
 //! each front end against the same generated tables (`spec`): bloomc types
@@ -139,12 +138,11 @@ const CONTENT_KINDS: &[&str] = &["scrollView", "scrollArea", "scrollSurface", "l
 const LENS_BUDGET: usize = 12;
 
 /// Where a chain is written: inside the children of a glass, of scrolling
-/// content, of a glass group, of a callback drawn per item.
+/// content, of a callback drawn per item.
 #[derive(Clone, Copy, Default)]
 struct Place {
     in_glass: bool,
     in_content: bool,
-    in_group: bool,
     in_list: bool,
     /// Inside a text's runs (`Text(Text(a), Text(b).onPress { … })`): a run is a piece of the sentence, not a control.
     in_text: bool,
@@ -163,7 +161,7 @@ pub struct Scope {
 #[derive(Default)]
 pub struct Rules {
     place: Place,
-    /// Per enclosing glass group, toolbar group or toolbar: its tinted glasses.
+    /// Per enclosing toolbar group or toolbar: its tinted glasses.
     groups: Vec<u32>,
     /// Every glass the module draws, in source order (the lens budget).
     lenses: Vec<Span>,
@@ -212,9 +210,8 @@ impl Rules {
         let outer = self.place;
         self.place.in_glass |= glass;
         self.place.in_content |= CONTENT_KINDS.contains(&chain.kind);
-        self.place.in_group |= chain.kind == "glassGroup";
         self.place.in_text |= chain.kind == "text";
-        let group = chain.kind == "glassGroup" || chain.kind == "toolbarGroup";
+        let group = chain.kind == "toolbarGroup";
         self.enter_group(outer, group.then_some(chain.root))
     }
 
@@ -265,11 +262,11 @@ impl Rules {
                 span,
                 message: format!("{} glasses in one module: past the budget of {LENS_BUDGET}", self.lenses.len()),
                 help: Some(
-                    "every lens is drawn each frame (60 at once were 21% janky frames on a Pixel 8a): group nearby \
-                     glass in a GlassGroup, and keep glass to the navigation layer"
+                    "every lens is drawn each frame (60 at once were 21% janky frames on a Pixel 8a): keep glass to \
+                     the navigation layer"
                         .into(),
                 ),
-                docs: vec![Doc::Tour(Tour::LiquidGlassRules), Doc::Tour(Tour::GlassGroups)],
+                docs: vec![Doc::Tour(Tour::LiquidGlassRules)],
             });
         }
     }
@@ -314,9 +311,9 @@ impl Rules {
                     span: glass.span,
                     message: "glass on glass: this glass is inside another glass".into(),
                     help: Some(
-                        "Liquid Glass is one layer: drop this .glass(), or put both side by side in a GlassGroup".into(),
+                        "Liquid Glass is one layer: drop this .glass(), or put the two side by side".into(),
                     ),
-                    docs: vec![Doc::Tour(Tour::LiquidGlassRules), Doc::Tour(Tour::GlassGroups)],
+                    docs: vec![Doc::Tour(Tour::LiquidGlassRules)],
                 });
             } else if self.place.in_content && !glass.in_content {
                 self.warnings.push(Problem {
@@ -331,19 +328,6 @@ impl Rules {
                 });
             }
         }
-        if !self.place.in_group && chain.kind == "stack" {
-            let siblings = chain.child_chains().filter(|child| glass_of(child).is_some()).count();
-            if siblings > 1 {
-                self.warnings.push(Problem {
-                    span: chain.root,
-                    message: format!("{siblings} glasses side by side outside a GlassGroup"),
-                    help: Some(
-                        "wrap them in GlassGroup(...): nearby glass renders together, blends and morphs as one".into(),
-                    ),
-                    docs: vec![Doc::Tour(Tour::GlassGroups), Doc::Node("glassGroup")],
-                });
-            }
-        }
         if let Some(problem) = unlabelled_icon_control(chain) {
             self.errors.push(problem);
         }
@@ -351,8 +335,7 @@ impl Rules {
     }
 
     /// Apple's toolbar rules (at most three groups in a toolbar, text actions
-    /// kept apart from icon actions within a group), and a `ViewThatFits` of at
-    /// most three candidates.
+    /// kept apart from icon actions within a group).
     fn toolbar(&mut self, chain: &Chain) {
         for modifier in chain.modifiers.iter().rev() {
             if modifier.name != "toolbar" && modifier.name != "toolbarLeading" {
@@ -367,16 +350,6 @@ impl Rules {
                     docs: vec![Doc::Tour(Tour::Navigation), Doc::Node("toolbarGroup")],
                 });
             }
-        }
-        if chain.kind == "viewThatFits" && chain.children.len() > 4 {
-            self.warnings.push(Problem {
-                span: chain.root,
-                message: format!("ViewThatFits measures {} candidates", chain.children.len() - 1),
-                help: Some(
-                    "each candidate is laid out once more to measure it: keep to three, and small".into(),
-                ),
-                docs: vec![Doc::Tour(Tour::Layout), Doc::Node("viewThatFits")],
-            });
         }
         if chain.kind != "toolbarGroup" {
             return;

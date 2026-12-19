@@ -18,13 +18,7 @@ const MODIFIERS: &[(&str, &str)] = &[
 ];
 
 /// A node constructor retired by the rename, and the one that replaces it.
-const NODES: &[(&str, &str)] = &[
-    ("Header", "TopToolbar"),
-    ("ChatHeader", "ChatTopToolbar"),
-    ("AiChatHeader", "AiChatTopToolbar"),
-    ("AiChatMobileHeader", "AiChatMobileTopToolbar"),
-    ("PageFooter", "BottomToolbar"),
-];
+const NODES: &[(&str, &str)] = &[("Header", "TopToolbar"), ("PageFooter", "BottomToolbar")];
 
 fn lookup(table: &'static [(&'static str, &'static str)], name: &str) -> Option<&'static str> {
     table.iter().find(|(old, _)| *old == name).map(|(_, new)| *new)

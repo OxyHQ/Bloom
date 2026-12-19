@@ -33,12 +33,3 @@ warning[B0602]: cannot find TS declarations for "@oxy.so/bloom-language"
   |
 help: check the path, the `paths` map or that the package is installed
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#47-the-foreign-boundary
-
-warning[B0500]: 2 glasses side by side outside a GlassGroup
- --> check/no_clear_glass.bloom:6:5
-  |
-6 |     VStack {
-  |     ^^^^^^^^
-  |
-help: wrap them in GlassGroup(...): nearby glass renders together, blends and morphs as one
-  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tour.mdx#glass-groups
