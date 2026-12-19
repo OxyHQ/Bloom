@@ -1,5 +1,5 @@
-// A hover card is the DOM's: a touch screen has no hover, so Kotlin draws the trigger alone and never composes the card, whatever it is
-// bound to or says about its delays and side.
+// SwiftUI draws a hover card's trigger alone and never composes the card, whatever it is bound to or says about its delays and side
+// (Android's `BloomHoverCard` presents it as the DOM does).
 public struct HoverCardTrigger: View {
   let name: String
   @State private var open = false

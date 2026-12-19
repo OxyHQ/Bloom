@@ -11,12 +11,14 @@ import { $provide, environmentValues } from '../environment';
 import { Fill } from '../fill';
 import { Field, Label, Picker, RadioGroup } from '../forms';
 import {
+  color,
   m$active,
   m$collapses,
   m$description,
   m$disabled,
   m$emptyState,
   m$error,
+  m$foreground,
   m$hoverMenu,
   m$link,
   m$minWidth,
@@ -406,4 +408,18 @@ test("a fill holds its children in one cell, and its rules are the page styleshe
   expect(paint).toContain('.bl-fill>*{grid-area:1/1');
   for (const sheet of ['forms.css', 'table.css', 'breadcrumb.css'])
     expect(paint).toContain(`'${sheet}'`);
+});
+
+test("a radio option's foreground is its label's ink", () => {
+  const [on, setOn] = $signal('a');
+  const group = RadioGroup(
+    [on, setOn] as const,
+    m$foreground(Option('a', 'A'), 'destructive'),
+    Option('b', 'B'),
+  );
+  const [a, b] = group.querySelectorAll<HTMLElement>('.bl-radio-option-label');
+  const probe = document.createElement('span');
+  probe.style.color = color('destructive')!;
+  expect(a!.style.color).toBe(probe.style.color);
+  expect(b!.style.color).toBe('');
 });

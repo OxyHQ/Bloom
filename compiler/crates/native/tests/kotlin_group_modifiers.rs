@@ -55,16 +55,47 @@ fn a_group_scopes_its_views() {
     assert!(text.contains("key(id)"), "{text}");
 }
 
+/// `.testID` on a group is each of its views' (SwiftUI's modifiers on a `Group` apply to each view), those a `for` draws too: a group
+/// has no box to carry one test tag, and the emitter reported it.
+#[test]
+fn a_group_gives_each_view_its_test_id() {
+    let (text, problems) = emit(
+        "test-id",
+        "public struct Gate: View {\n  let names: [String] = [\"a\", \"b\"]\n  var body: some View {\n    VStack {\n      Group {\n        Text(\"one\")\n        for name in names {\n          Text(name)\n        }\n      }\n      .testID(\"gate\")\n      Text(\"after\")\n    }\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(text.contains("Text(\"one\", modifier = Modifier.bloomTestID(\"gate\"))"), "{text}");
+    assert!(
+        text.contains("Text(name, modifier = Modifier.bloomTestID(\"gate\"))"),
+        "each pass's view: {text}"
+    );
+    assert!(text.contains("Text(\"after\")"), "a view after the group keeps none: {text}");
+    // No box: the views stay in the parent's layout.
+    assert!(!text.contains("Box(modifier"), "{text}");
+}
+
+/// A group at a screen's root has the screen's chrome, as a stack has (`ScreenChrome` with its top toolbar's title); it was
+/// reported "outside an island".
+#[test]
+fn a_group_at_a_screens_root_has_its_chrome() {
+    let (text, problems) = emit(
+        "chrome",
+        "public struct Gate: View {\n  var body: some View {\n    Group {\n      Text(\"one\")\n    }\n    .title(\"Inbox\")\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let chrome = text.find("ScreenChrome(").unwrap_or_else(|| panic!("the screen's chrome: {text}"));
+    assert!(text[chrome..].contains("title = \"Inbox\""), "{text}");
+    assert!(text[chrome..].contains("Text(\"one\""), "{text}");
+}
+
 /// What needs a box has none on a group: the checker refuses a padding or a press on one (B0501), and what the language lets a group
-/// say but Compose has no box for (a UI test's id) is reported, so `bloom check` says so rather than the app losing it silently.
+/// say but Compose does not draw on it (a keyboard's room, which a screen's chrome on the native host does not take yet) is reported, so
+/// `bloom check` says so rather than the app losing it silently.
 #[test]
 fn a_group_reports_what_needs_a_box() {
     let (_, problems) = emit(
         "boxed",
-        "public struct Gate: View {\n  var body: some View {\n    Group {\n      Text(\"one\")\n    }\n    .testID(\"gate\")\n  }\n}\n",
+        "public struct Gate: View {\n  var body: some View {\n    Group {\n      Text(\"one\")\n    }\n    .keyboardAvoiding()\n  }\n}\n",
     );
-    assert!(
-        problems.iter().any(|p| p.contains("`.testID` on a `Group`, which has no box of its own")),
-        "{problems:?}"
-    );
+    assert!(problems.iter().any(|p| p.contains("`.keyboardAvoiding`")), "{problems:?}");
 }

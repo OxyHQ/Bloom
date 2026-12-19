@@ -74,5 +74,7 @@ fn the_runtime_signatures_are_read_whole() {
 fn a_generic_runtime_signature_is_read() {
     let option = bloom_native::android::runtime_params_of("Option").expect("the runtime's Option");
     assert!(option.contains("value") || option.contains("label"), "{option:?}");
-    assert!(!option.contains("foreground"), "{option:?}");
+    // Read to its last parameter (an option's ink), and nothing it does not take.
+    assert!(option.contains("foreground"), "{option:?}");
+    assert!(!option.contains("padded"), "{option:?}");
 }

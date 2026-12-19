@@ -110,7 +110,7 @@ fun <T> RadioGroup(
   }
 }
 
-/** One option of a radio group, drawn in the group's style. */
+/** One option of a radio group, drawn in the group's style; [foreground] is its label's ink (`Option(…).foreground(…)`). */
 @Composable @androidx.compose.ui.UiComposable
 internal fun RadioRow(
   scope: RadioGroupScope,
@@ -120,6 +120,7 @@ internal fun RadioRow(
   tint: Color?,
   disabled: Boolean,
   modifier: Modifier,
+  foreground: Color? = null,
 ) {
   val chosen = scope.selection.get() == value
   val off = disabled || scope.disabled
@@ -133,7 +134,7 @@ internal fun RadioRow(
     RadioStyle.default -> Row(press, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
       Box(Modifier.height(line.dp), contentAlignment = Alignment.Center) { RadioIndicator(chosen, scope.size, off) }
       Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, font = labelType, weight = FontWeight.Medium, foreground = Colors.foreground)
+        Text(label, font = labelType, weight = FontWeight.Medium, foreground = foreground ?: Colors.foreground)
         if (described != null) Text(described, font = labelType, foreground = Colors.muted)
       }
     }
@@ -149,7 +150,7 @@ internal fun RadioRow(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(label, font = labelType, weight = FontWeight.Medium, foreground = Colors.foreground, lines = 1)
+          Text(label, font = labelType, weight = FontWeight.Medium, foreground = foreground ?: Colors.foreground, lines = 1)
           if (described != null) Text(described, font = labelType, foreground = Colors.muted, lines = 1)
         }
         RadioIndicator(chosen, scope.size, off)
@@ -170,7 +171,7 @@ internal fun RadioRow(
           label,
           font = if (small) TextStyle(fontSize = 13.sp, lineHeight = 18.sp) else labelType,
           weight = FontWeight.Medium,
-          foreground = Colors.foreground,
+          foreground = foreground ?: Colors.foreground,
           lines = 1,
         )
       }

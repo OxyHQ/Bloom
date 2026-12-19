@@ -6,11 +6,25 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mount } from '../core';
-import { m$iconOnly, m$leadingView, m$size, m$style, m$tabs } from '../modifiers';
+import {
+  color,
+  m$foreground,
+  m$iconOnly,
+  m$leadingView,
+  m$size,
+  m$style,
+  m$tabs,
+} from '../modifiers';
 import { $r, $signal } from '../reactive';
 import { Option, Segmented } from '../segmented';
 
 const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+/** What jsdom keeps of a colour once set on a style (it normalises it). */
+const paintedAs = (c: string): string => {
+  const probe = document.createElement('span');
+  probe.style.color = c;
+  return probe.style.color;
+};
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 /** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
 const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
@@ -121,6 +135,33 @@ test('an option a function builds (a getter) is one of the segments', () => {
   try {
     const segments = app.querySelectorAll<HTMLButtonElement>('.bl-segment');
     expect([...segments].map((segment) => segment.textContent)).toEqual(['All', 'Photos']);
+  } finally {
+    dispose();
+    app.remove();
+  }
+});
+
+test("an option's foreground is its segment's ink", async () => {
+  const [value, setValue] = $signal('a');
+  const [ink, setInk] = $signal<string | null>('destructive');
+  const app = document.body.appendChild(document.createElement('div'));
+  const dispose = mount(
+    () =>
+      Segmented(
+        [value, setValue] as const,
+        m$foreground(Option('a', 'A'), ink as () => string),
+        Option('b', 'B'),
+      ),
+    app,
+  );
+  try {
+    const [a, b] = app.querySelectorAll<HTMLElement>('.bl-segment');
+    expect(a!.style.color).not.toBe('');
+    expect(a!.style.color).toBe(paintedAs(color('destructive')!));
+    expect(b!.style.color).toBe('');
+    setInk(null);
+    await flush();
+    expect(a!.style.color).toBe('');
   } finally {
     dispose();
     app.remove();
