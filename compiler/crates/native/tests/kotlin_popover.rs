@@ -42,6 +42,21 @@ fn a_suggestion_list_hangs_over_its_text() {
 }
 
 #[test]
+fn a_view_wide_popover_takes_its_views_width_and_a_plain_one_its_contents() {
+    let (wide, problems) = emit(
+        "public struct Box: View {\n  @State var text = \"\"\n  @State var open = false\n  public var body: some View {\n    TextEditor($text, \"To\")\n      .popover($open, Popover { Text(\"ada@oxy.so\") }.frame(width: .full))\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(wide.contains("viewWide = true"), "{wide}");
+    assert!(!wide.contains("width = bloomPopoverDp"), "{wide}");
+    let (plain, problems) = emit(
+        "public struct Box: View {\n  @State var open = false\n  public var body: some View {\n    Text(\"Dates\")\n      .popover($open, Popover { Text(\"August\") })\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(!plain.contains("viewWide") && !plain.contains("width ="), "{plain}");
+}
+
+#[test]
 fn a_popover_of_anything_but_a_popover_is_a_problem() {
     let (_, problems) = emit(
         "public struct Box: View {\n  @State var open = false\n  public var body: some View {\n    Text(\"a\").popover($open, Text(\"b\"))\n  }\n}\n",

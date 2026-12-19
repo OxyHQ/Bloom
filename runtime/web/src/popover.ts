@@ -12,9 +12,10 @@
 //   where its owner works: a text a suggestion list is shown over). A press outside the panel and Escape write the binding `false`.
 // - **Placement** (`floating.ts`'s anchored presentation): on `.side` of the view (`bottom` unless it says `top`), aligned to its start,
 //   centre or end (`.side(.top, .end)`, which may change while it is shown: it is placed again), `.sideOffset` away from it (4 by
-//   default) and shifted `.alignOffset` along it; flipped to the
-//   other side when it does not fit there, clamped 8px inside the viewport, as wide as the view unless `.frame` gives it a width of its
-//   own, and placed again once a frame while anything scrolls or the viewport changes. A panel over its view hangs from its bottom edge,
+//   default) and shifted `.alignOffset` along it; flipped to the other side when it does not fit there, clamped 8px inside the viewport,
+//   as wide as its content (SwiftUI's popover; at most the viewport less 8px each side) unless `.frame` gives it a width: points of its
+//   own, or `.frame(width: .full)`, as wide as the view (a select's list under its field), and placed again once a frame while anything
+//   scrolls or the viewport changes. A panel over its view hangs from its bottom edge,
 //   so one whose rows change grows away from it.
 // - **Focus stays where it is.** Opening takes no focus, Tab goes on as it would, and a press on the panel's rows does not move focus out
 //   of the text field that has it (the press's default is prevented, except on a field inside the panel): the keyboard stays up and the
@@ -139,7 +140,17 @@ export function m$popover(
     if (!target?.closest?.('input, textarea, select, [contenteditable="true"]'))
       event.preventDefault();
   });
-  if (body.frame) m$frame(panel, body.frame[0] as Value<string>, body.frame[1]);
+  // `.frame(width: .full)` is the view's width, which placement gives it; any other frame is the panel's own.
+  const viewWide = body.frame !== undefined && isViewWide($v(body.frame[0]));
+  if (body.frame && !viewWide) m$frame(panel, body.frame[0] as Value<string>, body.frame[1]);
+  else if (body.frame && viewWide) {
+    // Its other lengths (`.frame(width: .full, minHeight: 120)`) are still its own.
+    const frame = $v(body.frame[0]);
+    const { width: _view, ...rest } =
+      typeof frame === 'object' && frame !== null ? (frame as Record<string, unknown>) : {};
+    if (Object.keys(rest).length > 0)
+      m$frame(panel, rest as unknown as Value<string>, body.frame[1]);
+  }
   let floating: Floating | null = null;
   const dismiss = () => {
     if (write) void write(false);
@@ -150,7 +161,6 @@ export function m$popover(
     if (body.label !== undefined) panel.setAttribute('aria-label', body.label);
     else panel.removeAttribute('aria-label');
     if (body.testID !== undefined) panel.setAttribute('data-testid', body.testID);
-    const ownWidth = body.frame !== undefined && hasWidth($v(body.frame[0]));
     floating = openFloating({
       anchor,
       trigger: anchor,
@@ -171,7 +181,7 @@ export function m$popover(
         get alignOffset() {
           return body.alignOffset;
         },
-        matchWidth: !ownWidth,
+        matchWidth: viewWide,
       },
       dismiss,
       closeWithOwner: dismiss,
@@ -195,10 +205,12 @@ export function m$popover(
   return node;
 }
 
-/** A frame that gives the panel a width of its own (`.frame(width: 320)`, `.frame(320)`). */
-function hasWidth(frame: unknown): boolean {
-  if (frame == null) return false;
-  if (typeof frame !== 'object') return true;
-  const f = frame as Record<string, unknown>;
-  return f.width !== undefined || f.minWidth !== undefined;
+/** `.frame(width: .full)` (or `.frame(.full)`): the popover as wide as the view it hangs from. */
+function isViewWide(frame: unknown): boolean {
+  if (frame === 'full') return true;
+  return (
+    typeof frame === 'object' &&
+    frame !== null &&
+    (frame as Record<string, unknown>).width === 'full'
+  );
 }

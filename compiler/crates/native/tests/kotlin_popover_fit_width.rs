@@ -1,6 +1,5 @@
-//! `.popover($open, Popover(…).frame(width: .fit))` on the Kotlin backend: a panel as wide as its content (`fitWidth = true`), not the
-//! view's width, nor `bloomPopoverDp(Length.fit)`, which no overload takes and kotlinc rejected (BloomUI's search bar, whose panel
-//! hangs under one of its segments).
+//! `.popover($open, Popover(…).frame(width: .fit))` on the Kotlin backend: a panel as wide as its content, which every popover is (no
+//! argument), never `bloomPopoverDp(Length.fit)`, which no overload takes and kotlinc rejected.
 
 #[test]
 fn a_fit_popover_is_as_wide_as_its_content() {
@@ -22,7 +21,7 @@ fn a_fit_popover_is_as_wide_as_its_content() {
     let _ = std::fs::remove_dir_all(&root);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
-    assert!(text.contains("fitWidth = true"), "{text}");
+    assert!(!text.contains("fitWidth") && !text.contains("viewWide"), "{text}");
     assert!(!text.contains("Length.fit"), "{text}");
     assert!(text.contains("width = bloomPopoverDp(280.0)"), "a width of its own stays: {text}");
 }

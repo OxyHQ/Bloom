@@ -96,12 +96,13 @@ test('the binding presents it and takes it down', async () => {
   expect(panels()).toHaveLength(0);
 });
 
-test('it hangs over its view on `.side(.top)`, as wide as the view, `.sideOffset` away', async () => {
+test('it hangs over its view on `.side(.top)`, as wide as its content, `.sideOffset` away', async () => {
   const { setOpen } = mount('top');
   setOpen(true);
   await flush();
   const panel = panels()[0];
-  expect(panel.style.width).toBe('300px');
+  // Its content's width (SwiftUI's popover), never the view's: a picker or a card wider than its trigger is not cut off at it.
+  expect(panel.style.width).toBe('');
   expect(panel.style.left).toBe('100px');
   // Over the view: it hangs from its bottom edge, `xs` (4) above the view's top (800 - 500 + 4).
   expect(panel.style.bottom).toBe('304px');
@@ -153,6 +154,14 @@ test('the text field keeps its focus: opening takes none, Tab is not taken, a pr
   row.dispatchEvent(press);
   expect(press.defaultPrevented).toBe(true);
   expect(document.activeElement).toBe(field);
+});
+
+test("`.frame(width: .full)`: as wide as the view it hangs from (a select's list under its field)", async () => {
+  const { setOpen } = mount('bottom', (p) => m$frame(p, { width: 'full' }) as HTMLElement);
+  setOpen(true);
+  await flush();
+  const panel = panels()[0];
+  expect(panel.style.width).toBe('300px');
 });
 
 test('its label, test id, offset along the view and own width', async () => {

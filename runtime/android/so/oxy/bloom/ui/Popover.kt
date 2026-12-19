@@ -91,8 +91,8 @@ private const val ANCHOR_PRESS_MS = 300L
 /**
  * `.popover($open, Popover { … })`: while [presented] holds, [content] in a panel against [side] of the view [anchor] records,
  * aligned to its start, centre or end, [sideOffset] away and shifted [alignOffset] along it, flipped when it does not fit, clamped
- * inside the window, as wide as the view unless it has a [width] of its own or [fitWidth] (as wide as its content, at most the window
- * less its gutters: `.frame(width: .fit)`, a search bar's panel under one of its segments). It takes no focus (a text field under it keeps the
+ * inside the window, as wide as its content (SwiftUI's popover, at most the window less its gutters) unless it has a [width] of its
+ * own or is [viewWide] (`.frame(width: .full)`: as wide as the view, a select's list under its field). It takes no focus (a text field under it keeps the
  * keyboard and its typing), a press outside it writes [presented] false, a press on the view leaves it open. Its material is the
  * anchored menu's glass, as the web's popover is the menus' surface.
  */
@@ -105,7 +105,7 @@ fun BloomPopover(
   sideOffset: Dp = POPOVER_OFFSET,
   alignOffset: Dp = 0.dp,
   width: Dp? = null,
-  fitWidth: Boolean = false,
+  viewWide: Boolean = false,
   label: String? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -125,7 +125,8 @@ fun BloomPopover(
       gutter = with(density) { POPOVER_GUTTER.roundToPx() },
     )
   }
-  val panelWidth = width ?: with(density) { bounds.width.toDp() }
+  val panelWidth = width ?: if (viewWide) with(density) { bounds.width.toDp() } else null
+  val widest = (LocalConfiguration.current.screenWidthDp.dp - POPOVER_GUTTER * 2).coerceAtLeast(0.dp)
   Popup(
     popupPositionProvider = positioner,
     onDismissRequest = {
@@ -139,14 +140,9 @@ fun BloomPopover(
   ) {
     var glassOrigin by remember { mutableStateOf<Offset?>(null) }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(POPOVER_CORNER)
-    val sized =
-      if (fitWidth) {
-        Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp.dp - POPOVER_GUTTER * 2).coerceAtLeast(0.dp))
-      } else {
-        Modifier.width(panelWidth)
-      }
     Box(
-      sized
+      Modifier
+        .then(if (panelWidth != null) Modifier.width(panelWidth) else Modifier.widthIn(max = widest))
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
         .clip(shape)
         .bloomSheetGlass(presenter, POPOVER_CORNER, true) { glassOrigin }

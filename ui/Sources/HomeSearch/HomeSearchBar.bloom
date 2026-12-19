@@ -236,8 +236,7 @@ public struct HomeSearchBar: View {
         Binding(get: open, set: { shown in if !shown && dismissible { activeSegment = none } }),
         Popover(panel())
           .side(.bottom, align == .start ? .start : (align == .end ? .end : .center))
-          .sideOffset(.md)
-          .frame(width: .fit),
+          .sideOffset(.md),
       )
     } else {
       bar
