@@ -1,16 +1,23 @@
-// Bloom (media): `SoundPlayer`, a short sound (a chime as a call connects, a tool's tick) or one that loops (a ringtone, the tone a
-// caller hears while it rings), from a sound the app packs or an address.
+// Bloom (media): `SoundPlayer`, a short sound (a chime as a call connects, a tool's tick), one that loops (a ringtone, the tone a
+// caller hears while it rings) or speech the person asked to hear (a reply read aloud, a voice note), from a sound the app packs or an
+// address.
 //
 //     let connected = SoundPlayer("voice-connect")                          // assets/sounds/voice-connect.mp3, packed by name
 //     connected.play()
 //     let ringing = SoundPlayer("ringback", use: .callTone, loops: true)
 //     ringing.play()                                                          // until the call is answered
 //     ringing.stop()
+//     let reading = SoundPlayer(clip.url, use: .speech, onEnded: { if reading.failed { notice = "Could not play" } })
+//     reading.play()                                                          // a reply read aloud
+//     reading.pause()                                                         // held where it is…
+//     reading.resume()                                                        // …and on from there
 //
 // A sound the app packs is a file of its `assets/` (`.mp3`, `.m4a`, `.aac`, `.wav`; `.ogg` on the web and Android), or one `App(resources:)`
 // names, found by its name without the extension, as `Image("name")` finds a picture; any other source is an address (`https://…`, a
-// path of the page). `play()` starts it from its beginning (again, if it was playing); `stop()` ends it; `isPlaying` says whether it
-// plays, and turns false by itself when a sound that does not loop has played to its end (`onEnded` hears it).
+// path of the page). `play()` starts it from its beginning (again, if it was playing); `pause()` holds it where it is and `resume()` goes
+// on from there; `stop()` ends it; `isPlaying` says whether it sounds now (not while it is paused, `isPaused`), and turns false by itself
+// when a sound that does not loop has played to its end (`onEnded` hears it). `failed` says the last play ended because its source would
+// not play (an address that failed, a format the platform cannot decode, a browser that refused to start it), so an app can say so.
 //
 // The app's audio session (ADR 0017): a sound is not media, so the media's mute (`AudioSession.isMuted`) does not silence it; an app with
 // a setting for its sounds checks it before `play()`. What a sound is for (`use`) says how it shares the device's sound:
@@ -23,14 +30,21 @@
 //   sound. Android plays it on the voice-communication signalling path; iOS within the call's session.
 // - **`.ringtone`**: a call coming in, at the ring's volume: it holds the sound while it rings (a video playing with its sound yields,
 //   the person's music pauses, and both come back when it stops). Android takes the audio focus for a while; iOS the playback category.
+// - **`.speech`**: speech the person asked to hear (a reply read aloud, a voice note), at the media volume: it holds the sound while it
+//   plays (a video playing with its sound yields, the person's music pauses, and both come back when it ends or is paused); another
+//   source that takes the sound (a video unmuted, a ringtone) ends it. Android plays it as media speech with the audio focus for a
+//   while; iOS in the playback category's spoken-audio mode, through the ring switch, unless a call holds the session.
 //
 // - **Web.** An `<audio>` element the page never shows. A browser that will not start a sound before the person touched the page (its
-//   autoplay policy) refuses it: it ends at once.
+//   autoplay policy) refuses it: it ends at once, `failed`.
 // - **Android.** `MediaPlayer` from the app's assets or the address, with the use's audio attributes.
 // - **iOS.** `AVAudioPlayer` from the bundle or a downloaded file.
 extern module "./sound-player" {
   private func soundPlay(_ source: String, _ use: String, _ loops: Bool, _ onEnded: () -> Void) -> SoundHandle
   private func soundStop(_ sound: SoundHandle)
+  private func soundPause(_ sound: SoundHandle)
+  private func soundResume(_ sound: SoundHandle)
+  private func soundFailed(_ sound: SoundHandle) -> Bool
 }
 
 /// The runtime's sound as it plays.
@@ -44,6 +58,8 @@ public enum SoundUse: String {
   case callTone
   /// A call coming in, at the ring's volume, holding the sound while it rings.
   case ringtone
+  /// Speech the person asked to hear (a reply read aloud, a voice note), at the media volume, holding the sound while it plays.
+  case speech
 }
 
 /// A sound the app packs or an address, played from its beginning, once or again and again.
@@ -55,14 +71,18 @@ public final class SoundPlayer {
   public let use: SoundUse
   /// Whether it plays again and again until it is stopped.
   public let loops: Bool
-  /// Whether it plays now.
+  /// Whether it sounds now: started, not paused, not ended.
   public private(set) var isPlaying: Bool = false
+  /// Whether it is held where it is (`pause()`), to go on with `resume()`.
+  public private(set) var isPaused: Bool = false
+  /// Whether the last play ended because its source would not play; false again at the next `play()`.
+  public private(set) var failed: Bool = false
   private var handle: SoundHandle? = none
   /// How many times it was started: the one playing now is the last.
   private var startCount: Int = 0
   private let onEnded: () -> Void
 
-  /// `onEnded` hears it end, however it ends: played to its end, stopped, refused.
+  /// `onEnded` hears it end, however it ends: played to its end, stopped, refused (`failed`).
   public init(_ source: String, use: SoundUse = .effect, loops: Bool = false, onEnded: () -> Void = {}) {
     self.source = source
     self.use = use
@@ -76,19 +96,39 @@ public final class SoundPlayer {
     let mine = self.startCount
     if let playing = self.handle { soundStop(playing) }
     self.isPlaying = true
+    self.isPaused = false
+    self.failed = false
     self.handle = soundPlay(self.source, self.use.rawValue, self.loops, { self.soundEnded(mine) })
   }
 
-  /// Ends it where it is. Safe to call when it is not playing.
+  /// Holds it where it is. Safe to call when it is not playing.
+  public func pause() {
+    guard let playing = self.handle, self.isPlaying else { return }
+    soundPause(playing)
+    self.isPlaying = false
+    self.isPaused = true
+  }
+
+  /// Goes on from where `pause()` held it. Safe to call when it is not paused.
+  public func resume() {
+    guard let held = self.handle, self.isPaused else { return }
+    self.isPaused = false
+    self.isPlaying = true
+    soundResume(held)
+  }
+
+  /// Ends it where it is, paused or playing. Safe to call when it is not playing.
   public func stop() {
     if let playing = self.handle { soundStop(playing) }
   }
 
   func soundEnded(_ play: Int) {
     // A sound started again ends the one before: only the one playing now says it ended.
-    guard play == self.startCount, self.handle != none else { return }
+    guard play == self.startCount, let ended = self.handle else { return }
+    self.failed = soundFailed(ended)
     self.handle = none
     self.isPlaying = false
+    self.isPaused = false
     self.onEnded()
   }
 }

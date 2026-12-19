@@ -1,7 +1,15 @@
 // `SoundPlayer` (Sound.bloom) on the DOM: a packed sound found by its name, an address as it is, a sound that ends said once however it
-// ends, a ringtone that holds the app's sound while it rings, and an effect that holds nothing.
+// ends, a ringtone that holds the app's sound while it rings, speech that holds it while it plays and lets it go while paused, a refusal
+// said as a failure, and an effect that holds nothing.
 import { claimAudio, holdsAudio, releaseAudio, resetAudioSession } from '../audio-session';
-import { soundPlay, soundStop, soundURL } from '../sound-player';
+import {
+  soundFailed,
+  soundPause,
+  soundPlay,
+  soundResume,
+  soundStop,
+  soundURL,
+} from '../sound-player';
 
 const g = globalThis as {
   Audio?: unknown;
@@ -78,9 +86,65 @@ test('a sound plays once and says it ended once; a loop plays until it is stoppe
 test('a sound the browser refuses (before a gesture) ends at once', async () => {
   refuse = true;
   const ends: number[] = [];
-  soundPlay('voice-connect', 'effect', false, () => ends.push(1));
+  const refused = soundPlay('voice-connect', 'effect', false, () => ends.push(1));
   await settle();
   expect(ends).toEqual([1]);
+  expect(soundFailed(refused)).toBe(true);
+});
+
+test('a sound played to its end or stopped did not fail; one whose source errs did', async () => {
+  const played = soundPlay('voice-connect', 'effect', false, () => undefined);
+  made[0]?.onended?.();
+  expect(soundFailed(played)).toBe(false);
+  const stopped = soundPlay('voice-connect', 'effect', false, () => undefined);
+  soundStop(stopped);
+  expect(soundFailed(stopped)).toBe(false);
+  const broken = soundPlay('https://cdn.example.com/missing.mp3', 'speech', false, () => undefined);
+  made[2]?.onerror?.();
+  expect(soundFailed(broken)).toBe(true);
+  await settle();
+});
+
+test('speech holds the sound while it plays, lets it go while paused, and goes on where it was', async () => {
+  const video = { name: 'video' };
+  const yielded = jest.fn();
+  claimAudio(video, yielded);
+  const ends: number[] = [];
+  const speech = soundPlay('https://api.example.com/media/clip.mp3', 'speech', false, () =>
+    ends.push(1),
+  );
+  expect(made[0]?.src).toBe('https://api.example.com/media/clip.mp3');
+  expect(yielded).toHaveBeenCalledTimes(1);
+  expect(holdsAudio(speech)).toBe(true);
+  soundPause(speech);
+  expect(made[0]?.paused).toBe(true);
+  expect(holdsAudio(speech)).toBe(false);
+  // Held, not ended: the same element goes on.
+  expect(ends).toEqual([]);
+  soundResume(speech);
+  expect(made.length).toBe(1);
+  expect(made[0]?.paused).toBe(false);
+  expect(holdsAudio(speech)).toBe(true);
+  // Another source taking the sound ends the speech.
+  claimAudio({ name: 'another video' }, () => undefined);
+  expect(ends).toEqual([1]);
+  expect(soundFailed(speech)).toBe(false);
+  // Pausing or resuming what ended does nothing.
+  soundPause(speech);
+  soundResume(speech);
+  expect(ends).toEqual([1]);
+  await settle();
+});
+
+test('a resume the browser refuses ends the sound, failed', async () => {
+  const ends: number[] = [];
+  const speech = soundPlay('voice-connect', 'speech', false, () => ends.push(1));
+  soundPause(speech);
+  refuse = true;
+  soundResume(speech);
+  await settle();
+  expect(ends).toEqual([1]);
+  expect(soundFailed(speech)).toBe(true);
 });
 
 test('a ringtone holds the sound while it rings and gives it back; an effect holds nothing', async () => {

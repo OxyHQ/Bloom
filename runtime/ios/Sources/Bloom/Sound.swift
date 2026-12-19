@@ -5,8 +5,9 @@
 // The audio session (ADR 0017): a call that holds the session (`AudioStream`, `AudioRecorder`: the `playAndRecord` category) is left as it
 // is, and every sound plays within it, where the call's voice comes out. Otherwise an `effect` plays in the `ambient` category (mixed
 // with the person's music, silent under the ring switch), a `callTone` in `playback` mixed with others, and a `ringtone` in `playback`
-// holding the sound (the person's music pauses) until it stops, when the session is given back to the others. Where there is no
-// AVFoundation (Linux) a sound ends at once.
+// holding the sound (the person's music pauses) until it stops, when the session is given back to the others; `speech` (a reply read
+// aloud) holds it the same way in the `spokenAudio` mode, and gives it back while it is paused. Where there is no AVFoundation (Linux) a
+// sound ends at once, failed.
 import Foundation
 import Observation
 
@@ -22,6 +23,8 @@ public enum SoundUse: String, Sendable, Hashable {
   case callTone
   /// A call coming in, at the ring's volume, holding the sound while it rings.
   case ringtone
+  /// Speech the person asked to hear (a reply read aloud, a voice note), at the media volume, holding the sound while it plays.
+  case speech
 }
 
 /// A sound the app packs or an address, played from its beginning, once or again and again.
@@ -33,8 +36,12 @@ public final class SoundPlayer: @unchecked Sendable {
   public let use: SoundUse
   /// Whether it plays again and again until it is stopped.
   public let loops: Bool
-  /// Whether it plays now.
+  /// Whether it sounds now: started, not paused, not ended.
   public private(set) var isPlaying = false
+  /// Whether it is held where it is (`pause()`), to go on with `resume()`.
+  public private(set) var isPaused = false
+  /// Whether the last play ended because its source would not play; false again at the next `play()`.
+  public private(set) var failed = false
   @ObservationIgnored private let onEnded: () -> Void
   @ObservationIgnored private var plays = 0
   #if canImport(AVFoundation)
@@ -43,7 +50,7 @@ public final class SoundPlayer: @unchecked Sendable {
   @ObservationIgnored private var tookSession = false
   #endif
 
-  /// `onEnded` hears it end, however it ends: played to its end, stopped, refused.
+  /// `onEnded` hears it end, however it ends: played to its end, stopped, refused (`failed`).
   public init(_ source: String, use: SoundUse = .effect, loops: Bool = false, onEnded: @escaping () -> Void = {}) {
     self.source = source
     self.use = use
@@ -57,40 +64,70 @@ public final class SoundPlayer: @unchecked Sendable {
     let mine = plays
     release()
     isPlaying = true
+    isPaused = false
+    failed = false
     #if canImport(AVFoundation)
     Task { @MainActor in
       guard let data = await Self.bytes(of: source), mine == plays else {
-        if mine == plays { ended(mine) }
+        if mine == plays { ended(mine, failed: true) }
         return
       }
       guard let player = try? AVAudioPlayer(data: data) else {
-        ended(mine)
+        ended(mine, failed: true)
         return
       }
-      takeSession()
       player.numberOfLoops = loops ? -1 : 0
-      let watcher = SoundEndWatcher { [weak self] in self?.ended(mine) }
+      let watcher = SoundEndWatcher { [weak self] failed in self?.ended(mine, failed: failed) }
       player.delegate = watcher
       self.watcher = watcher
       self.player = player
-      if !player.play() { ended(mine) }
+      // Paused while its bytes came: it waits for its resume.
+      if isPaused { return }
+      takeSession()
+      if !player.play() { ended(mine, failed: true) }
     }
     #else
-    ended(mine)
+    ended(mine, failed: true)
     #endif
   }
 
-  /// Ends it where it is. Safe to call when it is not playing.
-  public func stop() {
+  /// Holds it where it is, giving back the sound it holds. Safe to call when it is not playing.
+  public func pause() {
     guard isPlaying else { return }
-    ended(plays)
+    isPlaying = false
+    isPaused = true
+    #if canImport(AVFoundation)
+    player?.pause()
+    giveSessionBack()
+    #endif
   }
 
-  private func ended(_ play: Int) {
+  /// Goes on from where `pause()` held it. Safe to call when it is not paused.
+  public func resume() {
+    guard isPaused else { return }
+    isPaused = false
+    isPlaying = true
+    #if canImport(AVFoundation)
+    // Its bytes still on their way: `play()`'s task starts it.
+    guard let player else { return }
+    takeSession()
+    if !player.play() { ended(plays, failed: true) }
+    #endif
+  }
+
+  /// Ends it where it is, paused or playing. Safe to call when it is not playing.
+  public func stop() {
+    guard isPlaying || isPaused else { return }
+    ended(plays, failed: false)
+  }
+
+  private func ended(_ play: Int, failed: Bool) {
     // A sound started again ends the one before: only the one playing now says it ended.
-    guard play == plays, isPlaying else { return }
+    guard play == plays, isPlaying || isPaused else { return }
     release()
+    self.failed = failed
     isPlaying = false
+    isPaused = false
     onEnded()
   }
 
@@ -128,14 +165,15 @@ public final class SoundPlayer: @unchecked Sendable {
       case .effect: try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
       case .callTone: try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
       case .ringtone: try session.setCategory(.playback, mode: .default, options: [])
+      case .speech: try session.setCategory(.playback, mode: .spokenAudio, options: [])
       }
       try session.setActive(true)
-      tookSession = use == .ringtone
+      tookSession = use == .ringtone || use == .speech
     } catch {}
     #endif
   }
 
-  /// A ringtone gives the sound back to the others (their music resumes); an effect and a tone took nothing from them.
+  /// A ringtone or speech gives the sound back to the others (their music resumes); an effect and a tone took nothing from them.
   private func giveSessionBack() {
     #if os(iOS)
     guard tookSession else { return }
@@ -150,15 +188,15 @@ public final class SoundPlayer: @unchecked Sendable {
 }
 
 #if canImport(AVFoundation)
-/// The player's delegate: the sound played to its end, or could not be decoded.
+/// The player's delegate: the sound played to its end, or could not be decoded (failed).
 private final class SoundEndWatcher: NSObject, AVAudioPlayerDelegate, @unchecked Sendable {
-  let done: @Sendable () -> Void
-  init(_ done: @escaping @Sendable () -> Void) { self.done = done }
+  let done: @Sendable (Bool) -> Void
+  init(_ done: @escaping @Sendable (Bool) -> Void) { self.done = done }
   func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-    Task { @MainActor in self.done() }
+    Task { @MainActor in self.done(!flag) }
   }
   func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-    Task { @MainActor in self.done() }
+    Task { @MainActor in self.done(true) }
   }
 }
 #endif
