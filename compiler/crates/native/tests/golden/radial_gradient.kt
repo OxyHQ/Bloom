@@ -14,6 +14,7 @@ inline fun Glow(reach: Double, modifier: Modifier = Modifier) {
   ZStack(modifier = modifier) {
     RadialGradient(colors = listOf(Colors.primary, Colors.transparent), center = Anchor.center, startRadius = (0.0).toDouble(), endRadius = (120.0).toDouble())
     RadialGradient(stops = listOf(GradientStop(Colors.accent, (0.0).toFloat()), GradientStop(Colors.transparent, (1.0).toFloat())), center = Anchor.topLeading, startRadius = (8.0).toDouble(), endRadius = (reach).toDouble(), modifier = Modifier.bloomFrame(width = Space._64, height = Space._64))
+    RadialGradient(colors = listOf(androidx.compose.ui.graphics.Color(0xFFAFFFF4L), androidx.compose.ui.graphics.Color(0xFF087F86L)), center = UnitPoint((0.37).toDouble(), (0.32).toDouble()), startRadius = (0.0).toDouble(), endRadius = (17.0).toDouble())
   }
 }
 

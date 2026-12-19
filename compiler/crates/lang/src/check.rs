@@ -443,6 +443,9 @@ pub struct CheckResult {
     /// `Gradient.Stop(color: .clear, location: 0)` (or `.init(color:location:)`) in a
     /// `LinearGradient(stops:…)`: each written as the TS runtime's stop, `{ color, location }`.
     pub gradient_stops: HashSet<ExprId>,
+    /// `UnitPoint(x: 0.37, y: 0.32)` as a `RadialGradient`'s `center:` (SwiftUI's): a point of its box by its fractions, written
+    /// as the TS runtime's `[x, y]`.
+    pub unit_points: HashSet<ExprId>,
     /// `.bottomToolbar(mode)`'s argument when it is the standard library's `BottomToolbarMode` (`.reply(…)`, `.tabs`), not the
     /// view of a screen's own bar: a backend hands it to the app's one toolbar (`docs/toolbar-contract.md` §10).
     pub toolbar_modes: HashSet<ExprId>,

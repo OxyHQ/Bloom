@@ -27,6 +27,7 @@ public struct Glow: View {
       RadialGradient(colors: [.primary, .clear], center: .center, startRadius: 0, endRadius: 120)
       RadialGradient(stops: [Gradient.Stop(color: .accent, location: 0), Gradient.Stop(color: .clear, location: 1)], center: .topLeading, startRadius: 8, endRadius: reach)
       .bloomFrame(width: 64.0, height: 64.0)
+      RadialGradient(colors: [BloomColor(hex: "#affff4"), BloomColor(hex: "#087f86")], center: UnitPoint(x: 0.37, y: 0.32), startRadius: 0, endRadius: 17)
     }
   }
 

@@ -5928,8 +5928,9 @@ impl Checker<'_> {
     }
 
     /// `RadialGradient(colors:center:startRadius:endRadius:)` / `RadialGradient(stops:center:startRadius:endRadius:)`
-    /// (SwiftUI's): the colours or stops as `LinearGradient`'s, the centre a unit point (`.center`, `.topLeading`), and
-    /// the two radii in points, the first colour at `startRadius` from the centre and the last at `endRadius`.
+    /// (SwiftUI's): the colours or stops as `LinearGradient`'s, the centre a unit point (`.center`, `.topLeading`, or
+    /// `UnitPoint(x: 0.37, y: 0.32)`, its fractions of the box), and the two radii in points, the first colour at
+    /// `startRadius` from the centre and the last at `endRadius`.
     fn radial_gradient_args(&mut self, call: &Call, kind: &'static str) {
         let labels: Vec<Option<&str>> =
             call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.as_str())).collect();
@@ -5953,13 +5954,15 @@ impl Checker<'_> {
         };
         let anchor = ui::str_set("anchor");
         let [list, center, start, end] = call.args.as_slice() else { return };
-        self.gradient_token(
-            "RadialGradient",
-            &center.value,
-            &anchor,
-            "center",
-            "a unit point (`.center`, `.topLeading`, …)",
-        );
+        if !self.unit_point(&center.value) {
+            self.gradient_token(
+                "RadialGradient",
+                &center.value,
+                &anchor,
+                "center",
+                "a unit point (`.center`, `.topLeading`, …, or `UnitPoint(x:y:)`)",
+            );
+        }
         for radius in [start, end] {
             let found = self.expr(&radius.value, Some(&Ty::Float));
             if !self.coerce(&found, &Ty::Float) {
@@ -5967,6 +5970,39 @@ impl Checker<'_> {
             }
         }
         self.gradient_colors("RadialGradient", list, stops, kind);
+    }
+
+    /// `UnitPoint(x: 0.37, y: 0.32)` (SwiftUI's): a point of a box by its fractions, each a number, recorded for the TS emitter
+    /// ([`CheckResult::unit_points`]). False for anything else, which is then read as a unit point's token.
+    fn unit_point(&mut self, value: &Expr) -> bool {
+        let ExprKind::Call(point) = &value.kind else { return false };
+        let ExprKind::Name(name) = &point.callee.kind else { return false };
+        if name.as_str() != "UnitPoint" {
+            return false;
+        }
+        let labels: Vec<Option<&str>> =
+            point.args.iter().map(|a| a.label.as_ref().map(|l| l.name.as_str())).collect();
+        if labels.as_slice() != [Some("x"), Some("y")] || point.trailing.is_some() {
+            self.report(
+                Diagnostic::error(
+                    "B0207",
+                    value.span,
+                    "a unit point is `UnitPoint(x:y:)`, the fractions of its box",
+                )
+                .label("SwiftUI's labels, in this order")
+                .help("write `UnitPoint(x: 0.37, y: 0.32)`, or a token: `.center`, `.topLeading`, …"),
+            );
+            return true;
+        }
+        for part in &point.args {
+            let found = self.expr(&part.value, Some(&Ty::Float));
+            if !self.coerce(&found, &Ty::Float) {
+                self.mismatch(part.value.span, &found, &Ty::Float);
+            }
+        }
+        self.out.types.insert(value.id, Ty::Unknown);
+        self.out.unit_points.insert(value.id);
+        true
     }
 
     /// A gradient's colours (`[.clear, .black.opacity(0.6)]`) or stops (`[Gradient.Stop(color:location:), …]`), written in the list.

@@ -19,6 +19,8 @@ import SwiftUI
 
 /// `Gradient.Stop(color:location:)` in an app's file: SwiftUI's gradient and its stops (the same type BloomUI's own files use).
 public typealias Gradient = SwiftUI.Gradient
+/// SwiftUI's unit point, for a `RadialGradient`'s `center: UnitPoint(x: 0.37, y: 0.32)` off the named points.
+public typealias UnitPoint = SwiftUI.UnitPoint
 
 /// `LinearGradient(colors: [.vivid, end], startPoint: .top, endPoint: .bottom)`: Bloom's gradient node, a view and a shape style.
 public struct LinearGradient: View, ShapeStyle {

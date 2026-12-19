@@ -41,3 +41,19 @@ error[B0502]: `RadialGradient`'s `colors:` takes color tokens, and `.blak` is no
    |
 help: did you mean `.black`?
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0201]: expected `Double`, found `String`
+  --> check/radial_gradient_args.bloom:13:71
+   |
+13 |       RadialGradient(colors: [.primary, .clear], center: UnitPoint(x: "left", y: 0.32), startRadius: 0, endRadius: 17)
+   |                                                                       ^^^^^^ this is `String`
+   |
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+
+error[B0207]: a unit point is `UnitPoint(x:y:)`, the fractions of its box
+  --> check/radial_gradient_args.bloom:14:58
+   |
+14 |       RadialGradient(colors: [.primary, .clear], center: UnitPoint(0.37, 0.32), startRadius: 0, endRadius: 17)
+   |                                                          ^^^^^^^^^^^^^^^^^^^^^ SwiftUI's labels, in this order
+   |
+help: write `UnitPoint(x: 0.37, y: 0.32)`, or a token: `.center`, `.topLeading`, …
