@@ -104,6 +104,24 @@ public func patchDigits(_ lines: [PatchLine]) -> Int {
 /// How many of a patch's `total` lines are drawn when `shown` have been asked for.
 public func patchVisible(total: Int, shown: Int) -> Int { min(total, shown) }
 
+/// Whether `points` names `point` (by side and number).
+public func diffPointIn(_ points: [DiffLinePoint], _ point: DiffLinePoint) -> Bool {
+  for each in points {
+    if each.side == point.side && each.line == point.line { return true }
+  }
+  return false
+}
+
+/// How far down `lines` the last annotated line is (one past it), 0 with none: an annotated line is drawn whatever the page.
+public func patchAnnotatedThrough(_ lines: [PatchLine], _ annotated: [DiffLinePoint]) -> Int {
+  var through = 0
+  for (index, line) in lines.enumerated() {
+    if line.kind == .hunk || line.kind == .note { continue }
+    if diffPointIn(annotated, diffLinePoint(line)) { through = index + 1 }
+  }
+  return through
+}
+
 /// The sign before a line: `+` added, `−` removed, a space unchanged.
 public func patchSign(_ kind: PatchLineKind) -> String {
   switch kind {
@@ -133,25 +151,45 @@ struct PatchMetaRow: View {
   }
 }
 
-/// A line of the file: its number, its sign and its code, on its tint when added or removed.
+/// A line's number, right-aligned in the gutter.
+struct PatchNumber: View {
+  let line: PatchLine
+  let gutter: Int
+
+  var body: some View {
+    let number = line.kind == .delete ? line.oldLine : line.newLine
+    Text(number.map { "\($0)" } ?? "")
+      .font(.xs)
+      .font(.mono)
+      .leading("18px")
+      .foreground(.muted)
+      .textAlign(.end)
+      .selectable(false)
+      .padding(.horizontal, .xsPlus)
+      .frame(minWidth: Double(gutter * 9 + 12))
+  }
+}
+
+/// A line of the file: its number, its sign and its code, on its tint when added or removed, on the accent's fill when it is in the
+/// run being commented on. Where the patch takes comments the number is a button that picks its line.
 struct PatchCodeRow: View {
   let line: PatchLine
   let gutter: Int
   let wrap: Bool
+  var selected: Bool = false
+  var onPick: ((DiffLinePoint) -> Void)? = none
 
   var body: some View {
-    let number = line.kind == .delete ? line.oldLine : line.newLine
     HStack(alignment: .top, spacing: .none) {
-      Text(number.map { "\($0)" } ?? "")
-        .font(.xs)
-        .font(.mono)
-        .leading("18px")
-        .foreground(.muted)
-        .textAlign(.end)
-        .selectable(false)
-        .padding(.horizontal, .xsPlus)
-        .frame(minWidth: Double(gutter * 9 + 12))
-        .shrink(.never)
+      if let pick = onPick {
+        PatchNumber(line: line, gutter: gutter)
+          .label(diffCommentLabel(line))
+          .accessibilityState(selected: selected)
+          .onPress { pick(diffLinePoint(line)) }
+          .shrink(.never)
+      } else {
+        PatchNumber(line: line, gutter: gutter).shrink(.never)
+      }
       Text(patchSign(line.kind))
         .font(.xs)
         .font(.mono)
@@ -171,8 +209,9 @@ struct PatchCodeRow: View {
         .when(wrap) { v in v.grow() }
     }
     .padding(.trailing, .md)
-    .when(line.kind == .add) { v in v.background(.successSubtle) }
-    .when(line.kind == .delete) { v in v.background(.errorSubtle) }
+    .when(line.kind == .add && !selected) { v in v.background(.successSubtle) }
+    .when(line.kind == .delete && !selected) { v in v.background(.errorSubtle) }
+    .when(selected) { v in v.background(.accent) }
   }
 }
 
@@ -182,16 +221,38 @@ public struct PatchView: View {
   public let patch: String
   /// A long line wraps under itself rather than the patch scrolling sideways.
   public var wrap: Bool = false
+  /// The run being commented on (its two ends, either order), marked on the accent's fill.
+  public var selection: DiffLineRange? = none
+  /// The person picked a line to comment on: the range from the marked run's first end (or the line itself) to it. None: the lines
+  /// take no comments and their numbers are no buttons.
+  public var onSelectLines: ((DiffLineRange) -> Void)? = none
+  /// The lines something is drawn under (their comments, the one being written), each drawn however far down the patch it is.
+  public var annotated: [DiffLinePoint] = []
+  /// What is drawn under an annotated line, at least 280 and at most 560 wide.
+  public var annotation: ((DiffLinePoint) -> View)? = none
 
   @State private var shown: Int = PATCH_LINES_PAGE
 
   func rows(_ lines: [PatchLine], visible: Int, gutter: Int) -> View {
+    let marked = diffSelectedRows(patch, lines, selection)
     VStack(alignment: .stretch, spacing: .none) {
       for (index, line) in lines.prefix(visible).enumerated() {
         if line.kind == .hunk || line.kind == .note {
           PatchMetaRow(text: line.text).id(index)
         } else {
-          PatchCodeRow(line: line, gutter: gutter, wrap: wrap).id(index)
+          let inRun = marked.map { index >= $0[0] && index <= $0[1] } ?? false
+          if let pick = onSelectLines {
+            PatchCodeRow(line: line, gutter: gutter, wrap: wrap, selected: inRun, onPick: { point in pick(diffPick(point, selection: selection)) })
+              .id(index)
+          } else {
+            PatchCodeRow(line: line, gutter: gutter, wrap: wrap, selected: inRun).id(index)
+          }
+          if let under = annotation, diffPointIn(annotated, diffLinePoint(line)) {
+            VStack(alignment: .stretch, spacing: .none) { under(diffLinePoint(line)) }
+              .frame(width: .full)
+              .frame(minWidth: "280", maxWidth: "560")
+              .id("annotation-\(index)")
+          }
         }
       }
     }
@@ -199,7 +260,7 @@ public struct PatchView: View {
 
   public var body: some View {
     let lines = patchLines(patch)
-    let visible = patchVisible(total: lines.count, shown: shown)
+    let visible = max(patchVisible(total: lines.count, shown: shown), patchAnnotatedThrough(lines, annotated))
     let gutter = patchDigits(lines)
     VStack(alignment: .stretch, spacing: .none) {
       if wrap {

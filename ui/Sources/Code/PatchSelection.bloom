@@ -1,0 +1,130 @@
+// Choosing a patch's lines to comment on: a line is named by its side and its number there (`DiffLinePoint`), a run by its two ends
+// (`DiffLineRange`, either order), and `selectDiffLines(patch, range)` reads the run back as the app's comment needs it: its ends in
+// the patch's order, the lines as a person names them ("lines 3–5", or removed ones) and the excerpt (each line behind its `+`, `-` or
+// space), at most 200 lines (`DIFF_COMMENT_MAX_LINES`). Ported from the kit's `diff-comments.ts`.
+
+/// Which file a line number counts in: the one before the change, or after it.
+public enum DiffSide: Equatable {
+  case old
+  case new
+}
+
+/// One line of a patch, named by a side and its number there.
+public struct DiffLinePoint: Equatable {
+  public let side: DiffSide
+  public let line: Int
+}
+
+/// A run of a patch's lines, both ends included, in either order.
+public struct DiffLineRange: Equatable {
+  public let from: DiffLinePoint
+  public let to: DiffLinePoint
+}
+
+/// The lines a comment is about, as a person names them.
+public struct DiffLineSpan: Equatable {
+  public let side: DiffSide
+  public let start: Int
+  public let end: Int
+}
+
+/// The lines picked in one file's patch.
+public struct DiffSelection: Equatable {
+  /// Its ends in the patch's own order, each named by the side its line is on.
+  public let range: DiffLineRange
+  public let lines: DiffLineSpan
+  /// The picked lines, each behind its `+`, `-` or space.
+  public let snippet: String
+}
+
+/// The longest run one comment covers; a longer selection is cut to its first lines.
+public let DIFF_COMMENT_MAX_LINES = 200
+
+/// The point a line of the file is named by: a removed line by its old number, any other by its new one.
+public func diffLinePoint(_ line: PatchLine) -> DiffLinePoint {
+  if line.kind == .delete { return DiffLinePoint(side: .old, line: line.oldLine ?? 0) }
+  return DiffLinePoint(side: .new, line: line.newLine ?? 0)
+}
+
+/// Whether a line of the file is the one `point` names.
+func diffLineIsAt(_ line: PatchLine, _ point: DiffLinePoint) -> Bool {
+  if point.side == .old { return line.kind != .add && line.oldLine == point.line }
+  return line.kind != .delete && line.newLine == point.line
+}
+
+/// The lines of the file a patch holds (its hunks' headers and notes left out).
+public func diffCodeLines(_ lines: [PatchLine]) -> [PatchLine] {
+  lines.filter { $0.kind == .context || $0.kind == .add || $0.kind == .delete }
+}
+
+/// The line's sign in an excerpt: `+`, `-` or a space.
+func diffSnippetSign(_ kind: PatchLineKind) -> String {
+  switch kind {
+  case .add: return "+"
+  case .delete: return "-"
+  default: return " "
+  }
+}
+
+/// The lines of `patch` between the range's two ends, in either order; none when an end is not a line of this patch.
+public func selectDiffLines(_ patch: String, _ range: DiffLineRange) -> DiffSelection? {
+  let lines = diffCodeLines(patchLines(patch))
+  var first = -1
+  var second = -1
+  for (index, line) in lines.enumerated() {
+    if first < 0 && diffLineIsAt(line, range.from) { first = index }
+    if second < 0 && diffLineIsAt(line, range.to) { second = index }
+  }
+  if first < 0 || second < 0 { return none }
+  let start = min(first, second)
+  let end = min(max(first, second), start + DIFF_COMMENT_MAX_LINES - 1)
+  let picked = Array(lines[start...end])
+  var inNew: [Int] = []
+  var inOld: [Int] = []
+  for line in picked {
+    if let number = line.newLine { inNew.append(number) }
+    inOld.append(line.oldLine ?? 0)
+  }
+  let side: DiffSide = inNew.isEmpty ? .old : .new
+  let numbers = inNew.isEmpty ? inOld : inNew
+  var low = numbers[0]
+  var high = numbers[0]
+  for number in numbers {
+    low = min(low, number)
+    high = max(high, number)
+  }
+  return DiffSelection(
+    range: DiffLineRange(from: diffLinePoint(picked[0]), to: diffLinePoint(picked[picked.count - 1])),
+    lines: DiffLineSpan(side: side, start: low, end: high),
+    snippet: picked.map { "\(diffSnippetSign($0.kind))\($0.text)" }.joined(separator: "\n"),
+  )
+}
+
+/// The places in `lines` a selection's ends are at (first and last), none when the range is not of this patch.
+public func diffSelectedRows(_ patch: String, _ lines: [PatchLine], _ range: DiffLineRange?) -> [Int]? {
+  guard let asked = range, let picked = selectDiffLines(patch, asked) else { return none }
+  var first = -1
+  var last = -1
+  for (index, line) in lines.enumerated() {
+    if line.kind == .hunk || line.kind == .note { continue }
+    let point = diffLinePoint(line)
+    if point == picked.range.from && first < 0 { first = index }
+    if point == picked.range.to { last = index }
+  }
+  if first < 0 || last < 0 { return none }
+  return [first, last]
+}
+
+/// The range a picked line makes: from the run's first end while one is marked, else from the line itself, to the line.
+public func diffPick(_ point: DiffLinePoint, selection: DiffLineRange?) -> DiffLineRange {
+  DiffLineRange(from: selection?.from ?? point, to: point)
+}
+
+/// "Comment on line 12", "Comment on removed line 12": a picked line's button's name.
+func diffCommentLabel(_ line: PatchLine) -> String {
+  let number = line.kind == .delete ? line.oldLine ?? 0 : line.newLine ?? 0
+  if line.kind == .delete {
+    return String(localized: "code.patch.commentRemoved", args: ["line": "\(number)"], defaultValue: "Comment on removed line {line}")
+  }
+  return String(localized: "code.patch.comment", args: ["line": "\(number)"], defaultValue: "Comment on line {line}")
+}

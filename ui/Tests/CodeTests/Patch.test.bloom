@@ -39,3 +39,43 @@ test("the number column is as wide as the largest number, and a page shows at mo
   #expect(patchVisible(total: 12, shown: PATCH_LINES_PAGE) == 12)
   #expect(patchSign(.delete) == "−")
 }
+
+// Choosing lines to comment on, as the kit's `diff-comments.ts` does.
+test("a line is named by its old number when removed, else by its new one") {
+  let lines = patchLines(PATCH)
+  #expect(diffLinePoint(lines[2]) == DiffLinePoint(side: .old, line: 11))
+  #expect(diffLinePoint(lines[3]) == DiffLinePoint(side: .new, line: 11))
+  #expect(diffLinePoint(lines[1]) == DiffLinePoint(side: .new, line: 10))
+}
+
+test("a run read in either order: its ends in the patch's order, its lines and its excerpt") {
+  let forward = DiffLineRange(from: DiffLinePoint(side: .new, line: 10), to: DiffLinePoint(side: .new, line: 12))
+  let backward = DiffLineRange(from: DiffLinePoint(side: .new, line: 12), to: DiffLinePoint(side: .new, line: 10))
+  let picked = selectDiffLines(PATCH, forward)
+  #expect(picked == selectDiffLines(PATCH, backward))
+  #expect(picked?.range == forward)
+  #expect(picked?.lines == DiffLineSpan(side: .new, start: 10, end: 12))
+  #expect(picked?.snippet == " const x = 1\n-const y = 2\n+const y = 3\n+const z = 4")
+}
+
+test("removed lines alone are named in the old file, and a point not in the patch is no run") {
+  let removed = DiffLinePoint(side: .old, line: 11)
+  #expect(selectDiffLines(PATCH, DiffLineRange(from: removed, to: removed))?.lines == DiffLineSpan(side: .old, start: 11, end: 11))
+  #expect(selectDiffLines(PATCH, DiffLineRange(from: removed, to: DiffLinePoint(side: .new, line: 99))) == none)
+}
+
+test("a second pick extends the marked run, a first one starts at itself; the run's rows are found") {
+  let start = DiffLinePoint(side: .new, line: 10)
+  let next = DiffLinePoint(side: .new, line: 13)
+  #expect(diffPick(start, selection: none) == DiffLineRange(from: start, to: start))
+  #expect(diffPick(next, selection: DiffLineRange(from: start, to: start)) == DiffLineRange(from: start, to: next))
+  let lines = patchLines(PATCH)
+  #expect(diffSelectedRows(PATCH, lines, DiffLineRange(from: start, to: next)) == [1, 5])
+  #expect(diffSelectedRows(PATCH, lines, none) == none)
+}
+
+test("an annotated line is drawn however far down it is") {
+  let lines = patchLines(PATCH)
+  #expect(patchAnnotatedThrough(lines, []) == 0)
+  #expect(patchAnnotatedThrough(lines, [DiffLinePoint(side: .new, line: 13)]) == 6)
+}
