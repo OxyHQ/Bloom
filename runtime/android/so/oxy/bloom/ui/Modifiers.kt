@@ -789,12 +789,14 @@ fun Modifier.bloomOnVisible(threshold: Double = 0.5, action: (Boolean) -> Unit):
 }
 
 /**
- * `.scale(.swell)`, `.scale(factor)`: the view drawn that many times its size about its centre, its layout the unscaled one's, as the
- * DOM's CSS `scale` and SwiftUI's `scaleEffect`.
+ * `.scale(.swell)`, `.scale(factor)`, `.scale(1.2).anchor(.bottomTrailing)`: the view drawn that many times its size about its anchor
+ * (its centre by default), its layout the unscaled one's, as the DOM's CSS `scale` with its `transform-origin` and SwiftUI's
+ * `scaleEffect(_:anchor:)`.
  */
-fun Modifier.bloomScale(value: Double): Modifier = graphicsLayer {
+fun Modifier.bloomScale(value: Double, anchor: Anchor = Anchor.center): Modifier = graphicsLayer {
   scaleX = value.toFloat()
   scaleY = value.toFloat()
+  transformOrigin = anchor.origin
 }
 
 /**

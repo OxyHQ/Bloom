@@ -118,6 +118,8 @@ fun Modifier.bloomMotion(
   turn3D: so.oxy.bloom.ui.Turn3D? = null,
   scale: Double? = null,
   corner: androidx.compose.ui.unit.Dp? = null,
+  /** `.anchor(…)`: the point its scale and turn are about (its centre by default). */
+  origin: so.oxy.bloom.ui.Anchor? = null,
 ): Modifier {
   val scope = rememberCoroutineScope()
   val resize = remember { Resize() }
@@ -290,6 +292,7 @@ fun Modifier.bloomMotion(
     scaleX = s * grown.value
     scaleY = s * grown.value
     rotationZ = r
+    if (origin != null) transformOrigin = origin.origin
     if (corner != null) {
       shape = androidx.compose.foundation.shape.RoundedCornerShape(rounded.value.coerceAtLeast(0f).dp)
       clip = true

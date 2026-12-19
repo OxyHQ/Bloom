@@ -86,6 +86,8 @@ export const CALLS = {
   scrollEdge: '.topToolbar(TopToolbar("x")).scrollEdge(.soft)',
   // A line's style is the view's own `.border`'s: alone it draws nothing on any platform.
   borderStyle: '.border(.border).borderStyle(.dashed)',
+  // The point a scale or a turn is about: alone it moves nothing on any platform.
+  anchor: '.scale(.swell).anchor(.bottomTrailing)',
   rotation3DEffect: '.rotation3DEffect(.degrees(10), axis: (x: 0, y: 1, z: 0))',
   drag: '.drag { d in }',
   pinch: '.pinch { p in }',
