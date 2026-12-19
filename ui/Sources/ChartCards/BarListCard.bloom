@@ -18,7 +18,7 @@
 //   rows     12 under the header, 4 apart, 8 in from the card's sides: 36 tall, an 8 corner, 10 in at each side, the label (body
 //            regular) at the leading end and the value (body medium, tabular figures) at the trailing end, 12 apart at least. Behind
 //            them a bar as wide as the row's share of the top row's value, the series colour (chart 2) at 14%, its emphasis at 26% under
-//            the pointer
+//            the pointer; a `highlighted` row's bar the primary at 26% (40% under the pointer), a home glyph before its semibold label
 //   more     past `limit` rows the list fades over its last 44 into the card's fill behind an outline icon button (Bloom's Button,
 //            the chevron turned while open); pressing it shows every row, the button under the list
 //
@@ -29,6 +29,8 @@
 public struct BarListItem: Equatable {
   public let label: String
   public let value: Double
+  /// The row the reader is looking for (this home's price band): its bar in the primary colour and a home glyph before its label.
+  public var highlighted: Bool = false
 }
 
 /// One list of a tabbed `BarListCard`: its tab's id and label, and its rows.
@@ -190,7 +192,11 @@ public struct BarListCard: View {
     let share: String? = metricShown() == .value && showShares ? chartShareLabel(item.value, total: total) : none
     let active = hovered == index
     let line = HStack(alignment: .center, spacing: .md) {
-      Text(item.label).font(.body).foreground(.foreground).lines(1).shrink(.normal)
+      HStack(alignment: .center, spacing: .xsPlus) {
+        if item.highlighted { Icon(.home5Fill).size(.sm).foreground(.primary).accessibilityHidden(true) }
+        Text(item.label).font(.body).weight(item.highlighted ? .semibold : .regular).foreground(.foreground).lines(1).shrink(.normal)
+      }
+      .shrink(.normal)
       HStack(alignment: .center, spacing: .sm) {
         Text(value).font(.body).weight(.medium).foreground(.foreground).monospacedDigit().lines(1)
         if let share {
@@ -204,7 +210,7 @@ public struct BarListCard: View {
     .frame(width: .full, height: "36")
     // The bar behind the label and the value: a Meter as tall as the row, the series colour at 14% (its emphasis at 26% hovered).
     let bar = Meter(barListFraction(item.value, top: top))
-      .tint(active ? "chart2Active/26" : "chart2/14")
+      .tint(item.highlighted ? (active ? "primary/40" : "primary/26") : active ? "chart2Active/26" : "chart2/14")
       .trackTint(.transparent)
       .thickness("36")
       .barCorner(.sm)

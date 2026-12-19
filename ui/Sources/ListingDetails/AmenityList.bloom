@@ -1,0 +1,117 @@
+// AmenityList: what a listing offers, as glyph and label rows in one or two columns.
+//
+//     AmenityList(
+//       items: [Amenity(label: "Wifi", icon: .wifi), Amenity(label: "Dryer", icon: .tShirt, available: false)],
+//       limit: 10,
+//       onShowAll: { showAll() },
+//     )
+//
+//   row          a 24 glyph 16 from the label, 12 above and below
+//   columns      `.auto` is one column, two from the `sm` window (the kit's 560 wide list); two columns are 24 apart
+//   label        body, the reading colour
+//   description  body 2, muted
+//   unavailable  the label struck through in the muted colour, the glyph in the faint one; said "Unavailable: <label>"
+//   show all     a medium outline Button, 24 under the rows, when `onShowAll` is set and there are more than are drawn
+
+/// One amenity of a listing.
+public struct Amenity: Equatable {
+  public let label: String
+  public var icon: Glyph? = none
+  /// A second line ("Available in the building").
+  public var description: String? = none
+  /// `false` strikes the label through and mutes the glyph.
+  public var available: Bool = true
+}
+
+/// How many columns an `AmenityList` draws.
+public enum AmenityListColumns: Equatable {
+  case auto
+  case one
+  case two
+}
+
+/// What a listing offers.
+public struct AmenityList: View {
+  public let items: [Amenity]
+  public var columns: AmenityListColumns = .auto
+  /// Only the first `limit` items.
+  public var limit: Int? = none
+  /// Draws "Show all" when set and more exist than are drawn.
+  public var onShowAll: (() -> Void)? = none
+  /// The full count, when `items` is already a subset.
+  public var total: Int? = none
+  /// "Show all 42 amenities" by default.
+  public var showAllLabel: ((Int) -> String)? = none
+  /// "Unavailable" by default, before an unavailable amenity's name.
+  public var unavailableLabel: String? = none
+
+  public var body: some View {
+    let shown = Array(items.prefix(amenityShownCount(items.count, limit: limit)))
+    let full = amenityFullCount(items.count, total: total)
+    VStack(alignment: .leading, spacing: "2xl") {
+      if columns == .one {
+        rows(shown, two: false)
+      } else if columns == .two {
+        rows(shown, two: true)
+      } else {
+        VStack(alignment: .leading, spacing: .none) { rows(shown, two: false) }
+          .frame(width: .full)
+          .when(.sm) { v in v.hidden() }
+        VStack(alignment: .leading, spacing: .none) { rows(shown, two: true) }
+          .frame(width: .full)
+          .hidden()
+          .when(.sm) { v in v.hidden(false) }
+      }
+      if let showAll = onShowAll, full > shown.count {
+        HStack(alignment: .center, spacing: .none) {
+          Button(showAllLabel.map { $0(full) } ?? amenityShowAllLabel(full))
+            .style(.outline)
+            .tint(.neutral)
+            .onPress { showAll() }
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+
+  func rows(_ shown: [Amenity], two: Bool) -> View {
+    Grid {
+      for (index, amenity) in shown.enumerated() { AmenityRow(amenity: amenity, unavailableLabel: unavailableLabel).id(index) }
+    }
+    .fixedColumns(two ? 2 : 1)
+    .spacing("2xl")
+    .role(.list)
+    .frame(width: .full)
+  }
+
+}
+
+/// One amenity's row.
+struct AmenityRow: View {
+  let amenity: Amenity
+  var unavailableLabel: String? = none
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .lg) {
+      if let glyph = amenity.icon {
+        Icon(glyph).size(.lg).foreground(amenity.available ? .foreground : .textTertiary).accessibilityHidden(true)
+      }
+      VStack(alignment: .leading, spacing: "2xs") {
+        if amenity.available {
+          Text(amenity.label).font(.body).foreground(.foreground)
+        } else {
+          Text(amenity.label).font(.body).foreground(.muted).strikethrough()
+        }
+        if let line = amenity.description, !line.isEmpty {
+          Text(line).font("body-2").foreground(.muted)
+        }
+      }
+      .grow()
+      .shrink(.normal)
+    }
+    .padding(.vertical, .md)
+    .frame(width: .full)
+    .role(.text)
+    .label(amenityAccessibilityLabel(amenity, unavailableLabel: unavailableLabel))
+  }
+}

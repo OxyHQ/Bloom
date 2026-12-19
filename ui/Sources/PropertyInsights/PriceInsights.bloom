@@ -1,0 +1,145 @@
+// The price insights' arithmetic and words, as plain functions: where an asking price sits against an estimated range, the verdict's
+// words and tone, and the estimate bar's geometry.
+
+/// How sure an estimate is. It changes what the bar draws, not only a word.
+public enum EstimateConfidence: Equatable {
+  case low
+  case medium
+  case high
+}
+
+/// Where an asking price sits against an estimated range.
+public enum PriceVerdictPosition: Equatable {
+  case below
+  case within
+  case above
+}
+
+/// The asking price against the range: its side, and how far past the nearest end as a share of that end (0 within).
+public struct PriceVerdict: Equatable {
+  public let position: PriceVerdictPosition
+  public let ratio: Double
+}
+
+/// The estimate bar's numbers, in currency units: the firm band, the band widened by the confidence, and the bar's domain.
+public struct EstimateGeometry: Equatable {
+  public let bandLow: Double
+  public let bandHigh: Double
+  public let softLow: Double
+  public let softHigh: Double
+  public let domainMin: Double
+  public let domainMax: Double
+}
+
+/// Where `asking` sits against `[low, high]`, as a share of the nearest end.
+public func computePriceVerdict(low: Double, high: Double, asking: Double) -> PriceVerdict {
+  let lo = min(low, high)
+  let hi = max(low, high)
+  if asking > hi { return PriceVerdict(position: .above, ratio: hi > 0 ? (asking - hi) / hi : 0.0) }
+  if asking < lo { return PriceVerdict(position: .below, ratio: lo > 0 ? (lo - asking) / lo : 0.0) }
+  return PriceVerdict(position: .within, ratio: 0.0)
+}
+
+/// A verdict's share as a whole percent, never under 1: "8%".
+public func priceVerdictPercent(_ ratio: Double) -> String { "\(max(1, Int((ratio * 100.0).rounded())))%" }
+
+/// The verdict's words: "Fair price", "Above estimate by 8%", "Below estimate by 6%".
+public func priceVerdictWords(_ verdict: PriceVerdict) -> String {
+  let percent = priceVerdictPercent(verdict.ratio)
+  switch verdict.position {
+  case .above:
+    return String(localized: "propertyInsights.aboveEstimate", args: ["percent": percent], defaultValue: "Above estimate by {percent}")
+  case .below:
+    return String(localized: "propertyInsights.belowEstimate", args: ["percent": percent], defaultValue: "Below estimate by {percent}")
+  case .within:
+    return String(localized: "propertyInsights.fairPrice", defaultValue: "Fair price")
+  }
+}
+
+/// The verdict chip's tone.
+public enum PriceVerdictTone: Equatable {
+  case success
+  case warning
+  case danger
+}
+
+/// The verdict chip's tone: within or below is success; above warns up to `highAboveRatio` past the high end, and is danger beyond.
+public func priceVerdictTone(_ verdict: PriceVerdict, highAboveRatio: Double = 0.1) -> PriceVerdictTone {
+  if verdict.position != .above { return .success }
+  return verdict.ratio > highAboveRatio ? .danger : .warning
+}
+
+/// The chip's tint for a verdict's tone.
+public func priceVerdictTint(_ tone: PriceVerdictTone) -> Tone {
+  switch tone {
+  case .success: return .success
+  case .warning: return .warning
+  case .danger: return .danger
+  }
+}
+
+/// The share of the range each side of the band is widened by: none at high confidence, a quarter at medium, a half at low.
+public func estimateWidening(_ confidence: EstimateConfidence) -> Double {
+  switch confidence {
+  case .high: return 0.0
+  case .medium: return 0.25
+  case .low: return 0.5
+  }
+}
+
+/// How many of the confidence meter's three segments are filled.
+public func estimateConfidenceFilled(_ confidence: EstimateConfidence) -> Int {
+  switch confidence {
+  case .low: return 1
+  case .medium: return 2
+  case .high: return 3
+  }
+}
+
+/// The band, its widened ends and the bar's domain (everything drawn, `extra` included, with 12% of room at either end).
+public func estimateGeometry(low: Double, high: Double, confidence: EstimateConfidence, extra: [Double]) -> EstimateGeometry {
+  let lo = min(low, high)
+  let hi = max(low, high)
+  let span = max(max(hi - lo, hi * 0.01), 1.0)
+  let widen = span * estimateWidening(confidence)
+  let softLow = lo - widen
+  let softHigh = hi + widen
+  var least = softLow
+  var most = softHigh
+  for value in extra {
+    least = min(least, value)
+    most = max(most, value)
+  }
+  let pad = (most - least) * 0.12
+  return EstimateGeometry(
+    bandLow: lo,
+    bandHigh: hi,
+    softLow: softLow,
+    softHigh: softHigh,
+    domainMin: least - pad,
+    domainMax: most + pad,
+  )
+}
+
+/// Where `value` sits along the bar, 0 at its start and 1 at its end.
+public func estimateShare(_ value: Double, _ geometry: EstimateGeometry) -> Double {
+  let span = geometry.domainMax - geometry.domainMin
+  if span <= 0 { return 0.0 }
+  return min(1.0, max(0.0, (value - geometry.domainMin) / span))
+}
+
+/// The confidence's words: "Low confidence", "Medium confidence", "High confidence".
+public func estimateConfidenceWords(_ confidence: EstimateConfidence) -> String {
+  switch confidence {
+  case .low: return String(localized: "propertyInsights.lowConfidence", defaultValue: "Low confidence")
+  case .medium: return String(localized: "propertyInsights.mediumConfidence", defaultValue: "Medium confidence")
+  case .high: return String(localized: "propertyInsights.highConfidence", defaultValue: "High confidence")
+  }
+}
+
+/// The comparison bars' lengths: each value's share of the largest (0 when there is none).
+public func pricePerAreaShares(_ values: [Double]) -> [Double] {
+  var top = 0.0
+  for value in values { top = max(top, value) }
+  return values.map { top > 0 ? max(0.0, $0) / top : 0.0 }
+}

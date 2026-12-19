@@ -1,0 +1,171 @@
+// ListingHeader: the title block of a listing page.
+//
+//     ListingHeader(
+//       title: "Loft in Gràcia",
+//       subtitle: ["Apartment", "2 beds", "1 bath", "68 m²"],
+//       rating: 4.8,
+//       reviewsLabel: "12 reviews",
+//       location: "Gràcia, Barcelona",
+//       actions: {
+//         ListingHeaderAction(icon: .share, label: "Share", onPress: { share() })
+//         ListingHeaderAction(icon: saved ? .heartFill : .heart, label: "Save", pressed: saved, onPress: { toggle() })
+//       },
+//     )
+//
+//   title      title 1 semibold (`size: .medium`: title 2 semibold), a heading at `headingLevel` (1)
+//   subtitle   body, muted; its parts joined with " · "
+//   meta row   the badge · the rating (a 16 star and the average, body medium) · the reviews link · the location link, body medium in the reading colour, underlined,
+//              "·" between them in the muted colour; it wraps, 8 across and 4 down
+//   actions    beside the title (16 from it, 4 apart) from the `sm` window, under the meta row below it
+//
+// A link without a handler is plain text, never a control that does nothing.
+
+/// How large a `ListingHeader`'s title is drawn.
+public enum ListingHeaderSize: Equatable {
+  case large
+  case medium
+}
+
+/// A text action of a listing's header (Share, Save): a small plain Button, its label underlined.
+public struct ListingHeaderAction: View {
+  public let icon: Glyph
+  public let label: String
+  /// Pressing it; none draws it disabled.
+  public var onPress: (() -> Void)? = none
+  /// A toggle's state (Save): said to assistive tech as pressed.
+  public var pressed: Bool = false
+  /// The name for assistive tech when it differs from `label`.
+  public var accessibilityLabel: String? = none
+  /// Only the glyph, `label` its name.
+  public var iconOnly: Bool = false
+
+  public var body: some View {
+    if iconOnly {
+      Button(Icon(icon))
+        .style(.plain)
+        .tint(.neutral)
+        .size(.sm)
+        .iconOnly()
+        .pressed(pressed)
+        .label(accessibilityLabel ?? label)
+        .disabled(onPress == none)
+        .onPress { onPress?() }
+    } else {
+      Button(Icon(icon), Text(label).weight(.semibold).underline())
+        .style(.plain)
+        .tint(.neutral)
+        .size(.sm)
+        .pressed(pressed)
+        .label(accessibilityLabel ?? label)
+        .disabled(onPress == none)
+        .onPress { onPress?() }
+    }
+  }
+}
+
+/// The title block of a listing page: its title, facts, rating, reviews, location and actions.
+public struct ListingHeader: View {
+  public let title: String
+  public var size: ListingHeaderSize = .large
+  public var headingLevel: Int = 1
+  /// The facts under the title ("Apartment", "2 beds"…); the empty ones are left out.
+  public var subtitle: [String] = []
+  /// The average on a 5 scale; none draws no rating (never a zero).
+  public var rating: Double? = none
+  /// "12 reviews": a link with `onPressReviews`, text without.
+  public var reviewsLabel: String? = none
+  public var onPressReviews: (() -> Void)? = none
+  /// "Gràcia, Barcelona": a link with `onPressLocation`, text without.
+  public var location: String? = none
+  public var onPressLocation: (() -> Void)? = none
+  /// What leads the meta row (a status badge), made where the header draws it.
+  public var badge: (() -> View)? = none
+  /// The header's actions (`ListingHeaderAction`s), made where the header draws them.
+  public var actions: (() -> View)? = none
+
+  public var body: some View {
+    let facts = listingSubtitle(subtitle)
+    VStack(alignment: .leading, spacing: .sm) {
+      if let make = actions {
+        HStack(alignment: .top, spacing: .lg) {
+          titleText().grow().shrink(.normal)
+          actionRow(make)
+        }
+        .frame(width: .full)
+        .hidden()
+        .when(.sm) { v in v.hidden(false) }
+        titleText().when(.sm) { v in v.hidden() }
+      } else {
+        titleText()
+      }
+      if !facts.isEmpty {
+        Text(facts).font(.body).foreground(.muted)
+      }
+      if hasMeta() { metaRow() }
+      if let make = actions {
+        actionRow(make).when(.sm) { v in v.hidden() }
+      }
+    }
+    .frame(width: .full)
+  }
+
+  func titleText() -> View {
+    Text(title)
+      .font(size == .large ? "title-1" : "title-2")
+      .weight(.semibold)
+      .foreground(.foreground)
+      .role(.header)
+      .headingLevel(headingLevel)
+  }
+
+  func actionRow(_ make: () -> View) -> View {
+    HStack(alignment: .center, spacing: .xs) { make() }.shrink(.never)
+  }
+
+  func hasMeta() -> Bool {
+    badge != none || rating != none || !(reviewsLabel ?? "").isEmpty || !(location ?? "").isEmpty
+  }
+
+  func separator() -> View {
+    Text("·").font(.body).foreground(.muted).accessibilityHidden(true)
+  }
+
+  /// A meta link: Bloom's text link in the reading colour, underlined; plain text without a handler.
+  func inlineLink(_ label: String, _ onPress: (() -> Void)?) -> View {
+    if let press = onPress {
+      return Button(Text(label).weight(.medium).underline())
+        .style(.plain)
+        .linkTone(.text)
+        .size(.sm)
+        .label(label)
+        .onPress { press() }
+    }
+    return Text(label).font(.body).weight(.medium).foreground(.foreground)
+  }
+
+  func metaRow() -> View {
+    HStack(alignment: .center, spacing: .sm) {
+      if let make = badge { make() }
+      if let value = rating {
+        if badge != none { separator() }
+        HStack(alignment: .center, spacing: .xs) {
+          Icon(.starFill).size(.sm).foreground(.foreground).accessibilityHidden(true)
+          Text(listingRatingText(value)).font(.body).weight(.medium).monospacedDigit().foreground(.foreground)
+        }
+        .role(.text)
+        .label(listingRatingLabel(value))
+      }
+      if let reviews = reviewsLabel, !reviews.isEmpty {
+        if badge != none || rating != none { separator() }
+        inlineLink(reviews, onPressReviews)
+      }
+      if let place = location, !place.isEmpty {
+        if badge != none || rating != none || !(reviewsLabel ?? "").isEmpty { separator() }
+        inlineLink(place, onPressLocation)
+      }
+    }
+    .wrap()
+    .verticalSpacing(.xs)
+    .frame(width: .full)
+  }
+}

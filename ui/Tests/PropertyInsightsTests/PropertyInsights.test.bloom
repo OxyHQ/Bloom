@@ -1,0 +1,45 @@
+import PropertyInsights
+
+test("the verdict measures against the nearest end of the range") {
+  #expect(computePriceVerdict(low: 362000, high: 398000, asking: 385000) == PriceVerdict(position: .within, ratio: 0))
+  let above = computePriceVerdict(low: 250000, high: 278000, asking: 300000)
+  #expect(above.position == PriceVerdictPosition.above)
+  #expect(priceVerdictWords(above) == "Above estimate by 8%")
+  #expect(priceVerdictWords(computePriceVerdict(low: 362000, high: 398000, asking: 340000)) == "Below estimate by 6%")
+  #expect(priceVerdictWords(PriceVerdict(position: .above, ratio: 0.001)) == "Above estimate by 1%")
+  #expect(priceVerdictWords(PriceVerdict(position: .within, ratio: 0)) == "Fair price")
+}
+
+test("within or below is success, above warns up to the threshold and is danger beyond") {
+  #expect(priceVerdictTone(PriceVerdict(position: .within, ratio: 0)) == PriceVerdictTone.success)
+  #expect(priceVerdictTone(PriceVerdict(position: .below, ratio: 0.3)) == PriceVerdictTone.success)
+  #expect(priceVerdictTone(PriceVerdict(position: .above, ratio: 0.08)) == PriceVerdictTone.warning)
+  #expect(priceVerdictTone(PriceVerdict(position: .above, ratio: 0.22)) == PriceVerdictTone.danger)
+  #expect(priceVerdictTone(PriceVerdict(position: .above, ratio: 0.08), highAboveRatio: 0.05) == PriceVerdictTone.danger)
+}
+
+test("the confidence widens the drawn band: none, a quarter or a half of the range each side") {
+  let high = estimateGeometry(low: 100, high: 200, confidence: .high, extra: [])
+  #expect(high.softLow == 100)
+  #expect(high.softHigh == 200)
+  let medium = estimateGeometry(low: 100, high: 200, confidence: .medium, extra: [])
+  #expect(medium.softLow == 75)
+  #expect(medium.softHigh == 225)
+  let low = estimateGeometry(low: 100, high: 200, confidence: .low, extra: [])
+  #expect(low.softLow == 50)
+  #expect(low.softHigh == 250)
+  let wide = estimateGeometry(low: 100, high: 200, confidence: .high, extra: [400])
+  #expect(wide.domainMin < 100)
+  #expect(wide.domainMax > 400)
+  #expect(estimateShare(wide.domainMin, wide) == 0)
+  #expect(estimateShare(wide.domainMax, wide) == 1)
+  #expect(estimateConfidenceFilled(.low) == 1)
+  #expect(estimateConfidenceFilled(.high) == 3)
+}
+
+test("the comparison bars are each value's share of the largest, from zero") {
+  #expect(pricePerAreaShares([4050, 4500, 2250]) == [0.9, 1.0, 0.5])
+  #expect(pricePerAreaShares([0, 0]) == [0.0, 0.0])
+  #expect(pricePerAreaShares([-10, 20]) == [0.0, 1.0])
+  #expect(comparablesWords(12) == "Based on 12 comparable homes")
+}

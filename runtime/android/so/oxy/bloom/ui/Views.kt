@@ -2163,7 +2163,9 @@ fun Avatar(
   variant: String = "thumb",
   // `.tint(.blue)`: the initials disc's tint; derived from the name when not set.
   tint: AvatarColor? = null,
-) = Avatar(source, size.dp, modifier, name, initials, shape, variant, tint)
+  // Bloom's verified mark at the bottom trailing corner (`.verified()`).
+  verified: Boolean = false,
+) = Avatar(source, size.dp, modifier, name, initials, shape, variant, tint, verified)
 
 /** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
 @Composable @androidx.compose.ui.UiComposable
@@ -2178,7 +2180,23 @@ fun Avatar(
   variant: String = "thumb",
   // `.tint(.blue)`: the initials disc's tint, over the one its name derives (the DOM's and SwiftUI's `Avatar` too).
   tint: AvatarColor? = null,
+  // Bloom's verified mark at the bottom trailing corner (`.verified()`).
+  verified: Boolean = false,
 ) {
+  if (verified) {
+    // The DOM's `.bl-avatar-verified`: the verified glyph (14) in the primary on the page's fill, a full disc, 2 past the bottom
+    // trailing corner, over the picture; the avatar keeps its own size.
+    Box(modifier) {
+      Avatar(source, size, Modifier, name, initials, shape, variant, tint, verified = false)
+      Box(
+        Modifier.align(Alignment.BottomEnd).offset(x = AVATAR_VERIFIED_OVERHANG, y = AVATAR_VERIFIED_OVERHANG).clip(CircleShape).background(Colors.background),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(Icons.verified, AVATAR_VERIFIED_GLYPH, Colors.primary)
+      }
+    }
+    return
+  }
   // An id (an Oxy file id) loads through the app's resolver; with none (or `none`, or an empty
   // URL), it is no picture: the initials disc, or Bloom's person glyph.
   val source = resolveImageSource(source.orEmpty(), variant)
@@ -2209,6 +2227,10 @@ fun Avatar(
 
 /** `Avatar(…).tint(.blue)`: an initials disc's tint (spec `avatarColor`). */
 enum class AvatarColor { neutral, blue, lime, pink }
+
+/** The verified mark's glyph, and how far past the avatar's corner it sits (the DOM's 14px glyph at `right: -2px; bottom: -2px`). */
+internal val AVATAR_VERIFIED_GLYPH = 14.dp
+internal val AVATAR_VERIFIED_OVERHANG = 2.dp
 
 /** The person glyph's side in an avatar with no picture and no name, as a share of the disc (the DOM's `.bl-avatar-empty`, SwiftUI's `Avatar`). */
 internal const val AVATAR_GLYPH = 0.6f

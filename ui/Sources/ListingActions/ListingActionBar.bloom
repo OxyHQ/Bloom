@@ -1,0 +1,92 @@
+// ListingActionBar: the bar under a listing on a phone, for a stay, a rental, a home for sale or a swap.
+//
+//     ListingActionBar(price: "€1,150", priceUnit: "month", primaryLabel: "Contact", onPrimary: { contact() })
+//       // in the screen's bottom toolbar: `.bottomToolbar(ListingActionBar(…))`
+//
+//   bar        the page's fill, a hairline on top, 12 above and below and 24 at the sides (the toolbar adds the bottom inset)
+//   leading    the price (headline semibold) and its unit (body) with an earlier price struck through; `subtitle` (body 2 medium,
+//              one line) under it, an underlined link with `onPressSubtitle`
+//   trailing   an icon-only large outline Button (`secondaryIcon`, named `secondaryLabel`) 8 before the large solid primary Button
+//
+// A booking bar is this bar with a stay's words.
+
+/// The bar under a listing.
+public struct ListingActionBar: View {
+  /// Written by the app ("€1,150").
+  public let price: String
+  public var originalPrice: String? = none
+  /// "month", drawn "/ month"; none draws no unit.
+  public var priceUnit: String? = none
+  public var priceUnitPrefix: String = "/"
+  public var priceAccessibilityLabel: String? = none
+  /// Under the price ("Oct 12 – 17", "Available from Sep 1").
+  public var subtitle: String? = none
+  /// Makes the subtitle an underlined link.
+  public var onPressSubtitle: (() -> Void)? = none
+  public let primaryLabel: String
+  public var onPrimary: (() -> Void)? = none
+  public var primaryDisabled: Bool = false
+  /// The primary's spinner; its presses are ignored meanwhile.
+  public var loading: Bool = false
+  /// An icon-only button before the primary one (call, save).
+  public var secondaryIcon: Glyph? = none
+  /// Its name, required with `secondaryIcon`.
+  public var secondaryLabel: String? = none
+  public var onSecondary: (() -> Void)? = none
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .lg) {
+      VStack(alignment: .leading, spacing: "2xs") {
+        HStack(alignment: .baseline, spacing: .xs) {
+          if let earlier = originalPrice, !earlier.isEmpty {
+            Text(earlier).font(.body).foreground(.muted).strikethrough().monospacedDigit()
+          }
+          Text(price).font(.headline).weight(.semibold).foreground(.foreground).monospacedDigit()
+          if let unit = priceUnit, !unit.isEmpty {
+            Text("\(priceUnitPrefix) \(unit)").font(.body).foreground(.foreground)
+          }
+        }
+        .wrap()
+        .role(.text)
+        .label(priceAccessibilityLabel ?? price)
+        if let line = subtitle, !line.isEmpty {
+          if let open = onPressSubtitle {
+            Button(Text(line).font("body-2").weight(.medium).underline().lines(1))
+              .style(.plain)
+              .linkTone(.text)
+              .size(.sm)
+              .onPress { open() }
+          } else {
+            Text(line).font("body-2").weight(.medium).foreground(.foreground).lines(1)
+          }
+        }
+      }
+      .grow()
+      .shrink(.normal)
+      HStack(alignment: .center, spacing: .sm) {
+        if let glyph = secondaryIcon {
+          Button(Icon(glyph))
+            .style(.outline)
+            .tint(.neutral)
+            .size(.lg)
+            .iconOnly()
+            .label(secondaryLabel ?? "")
+            .onPress { onSecondary?() }
+        }
+        Button(primaryLabel)
+          .style(.solid)
+          .tint(.accent)
+          .size(.lg)
+          .loading(loading)
+          .disabled(primaryDisabled)
+          .onPress { if !loading { onPrimary?() } }
+      }
+      .shrink(.never)
+    }
+    .padding(.vertical, .md)
+    .padding(.horizontal, "2xl")
+    .background(.page)
+    .border(.border, .thin, .top)
+    .frame(width: .full)
+  }
+}

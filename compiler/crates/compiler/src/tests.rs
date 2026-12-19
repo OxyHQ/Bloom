@@ -1408,10 +1408,10 @@ fn date_and_time_pickers_are_checked() {
 
 #[test]
 fn ratings_are_checked() {
-    let imports = "import { Rating, RatingSummary, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { Rating, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (r, set) => VStack(Rating(4.5).count('1.2k').countStyle('reviews').size('sm').style('stars').showsValue(false).starSize('xl').tint('white').starTint('warning').countTint('muted/half').emptyTint('border').fillValue(4.5).labels({}), RatingSummary(4.4, 128, {}).labels({}));\n",
+        "export const x = (r, set) => VStack(Rating(4.5).count('1.2k').countStyle('reviews').size('sm').style('stars').showsValue(false).starSize('xl').tint('white').starTint('warning').countTint('muted/half').emptyTint('border').fillValue(4.5).labels({}));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -2405,16 +2405,15 @@ fn the_chat_families_are_checked() {
 
 #[test]
 fn listings_and_media_are_checked() {
-    let imports = "import { FollowButton, ListingHeader, ListingPhotoGrid, MapPriceMarker, ReviewCard, VStack } from '@oxy.so/bloom-language';\n";
+    let imports =
+        "import { FollowButton, MapPriceMarker, ReviewCard, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (b, p) => VStack(FollowButton(b).style('outline').tint('neutral').size('lg').loading(), ListingHeader('a').size('medium'), ListingPhotoGrid(p).style('carousel'), MapPriceMarker('€1').style('visited').size('compact'), ReviewCard('a', 'b').lines(3));\n",
+        "export const x = (b, p) => VStack(FollowButton(b).style('outline').tint('neutral').size('lg').loading(), MapPriceMarker('€1').style('visited').size('compact'), ReviewCard('a', 'b').lines(3));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
         ("FollowButton(b).size('xl')", "Unknown followButtonSize token 'xl' for .size()"),
-        ("ListingHeader('a').size('small')", "Unknown listingHeaderSize token 'small' for .size()"),
-        ("ListingPhotoGrid(b).style('mosaic')", "Unknown listingPhotoLayout token 'mosaic' for .style()"),
         ("MapPriceMarker('a').style('selected')", "Unknown mapMarkerState token 'selected' for .style()"),
         ("MapPriceMarker('a').size('large')", "Unknown mapPriceMarkerSize token 'large' for .size()"),
     ];
@@ -2633,25 +2632,6 @@ fn the_booking_family_is_checked() {
 }
 
 #[test]
-fn the_listing_actions_are_checked() {
-    let imports = "import { ListingActionBar, MortgageCalculator, RentalActionCard, SaleActionCard, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = () => VStack(ListingActionBar('$1', 'Apply').loading().disabled(), MortgageCalculator().style('split'), RentalActionCard('$1').loading(), SaleActionCard('$1').loading());\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("MortgageCalculator().style('wide')", "Unknown mortgageLayout token 'wide' for .style()"),
-        ("RentalActionCard('a').pressed(true)", "RentalActionCard has no modifier .pressed()"),
-        ("ListingActionBar('a', 'b').style('auto')", "ListingActionBar has no modifier .style()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = () => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
 fn the_listing_editor_and_the_offering_badge_are_checked() {
     let imports = "import { ListingPreviewPane, OfferingBadge, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
@@ -2667,18 +2647,6 @@ fn the_listing_editor_and_the_offering_badge_are_checked() {
         let output = check(&format!("export const x = (i) => {chain};\n"));
         assert_eq!(output.diagnostics[0].message, message, "{chain}");
     }
-}
-
-#[test]
-fn the_price_insights_are_checked() {
-    let imports = "import { PriceEstimate, PricePerAreaComparison, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (r) => VStack(PriceEstimate(1, 2, 'high').padding('md'), PricePerAreaComparison(r).label('Price per m²'));\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let output = check("export const x = (r) => PricePerAreaComparison(r).style('bars');\n");
-    assert_eq!(output.diagnostics[0].message, "PricePerAreaComparison has no modifier .style()");
 }
 
 #[test]

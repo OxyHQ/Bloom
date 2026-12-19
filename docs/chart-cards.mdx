@@ -41,7 +41,7 @@ BarListCard(
 | Parameter | Default | What it is |
 | --- | --- | --- |
 | `tabs` | `none` | The lists, each under its tab (`BarListTab(id:, label:, items:)`); a tab may name its own `metric:` and `metricLabel:` over the card's. |
-| `items` | `[]` | The rows of a single list (`BarListItem(label:, value:)`), when there are no tabs. |
+| `items` | `[]` | The rows of a single list (`BarListItem(label:, value:)`), when there are no tabs. `highlighted: true` marks the row the reader is looking for (a listing's price band): its bar in the primary colour, a home glyph before its semibold label. |
 | `title` | "Breakdown" | The heading of a single list. |
 | `metricLabel` | "Visitors" | The caption over the values. |
 | `metric` | `.share` | `.share`: each row's share of its list's total; `.value`: the value itself. |

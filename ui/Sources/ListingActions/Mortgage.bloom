@@ -1,0 +1,127 @@
+// The mortgage calculator's arithmetic: the repayment of a fixed-rate annuity loan, compounded monthly, and the parsing of its fields.
+//
+//   loan     = price − downPayment            (the down payment held to 0…price)
+//   r        = annualRate / 100 / 12
+//   n        = years × 12
+//   monthly  = loan × r / (1 − (1 + r)^−n)    (loan / n at a 0% rate)
+//
+// The totals follow from the instalment: totalRepaid = monthly × n, totalInterest = totalRepaid − loan, totalCost = downPayment +
+// totalRepaid. Nothing is rounded: the app formats. An estimate: no fees, taxes, insurance or rate changes.
+
+/// The calculator's term chips, in years.
+public let MORTGAGE_TERM_OPTIONS: [Int] = [10, 15, 20, 25, 30]
+
+/// What a mortgage costs.
+public struct MortgageResult: Equatable {
+  /// The price less the down payment.
+  public let loanAmount: Double
+  /// The fixed monthly instalment.
+  public let monthlyPayment: Double
+  /// `years × 12`.
+  public let payments: Int
+  /// Everything repaid on the loan.
+  public let totalRepaid: Double
+  /// What the loan costs beyond itself.
+  public let totalInterest: Double
+  /// The down payment and everything repaid.
+  public let totalCost: Double
+}
+
+func mortgageFinite(_ value: Double) -> Double { value.isFinite ? value : 0.0 }
+
+/// The repayment of `price` less `downPayment` over `years` at `annualRate` percent (3.5 is 3.5%).
+public func computeMortgage(price: Double, downPayment: Double, years: Double, annualRate: Double) -> MortgageResult {
+  let safePrice = max(0.0, mortgageFinite(price))
+  let down = min(safePrice, max(0.0, mortgageFinite(downPayment)))
+  let loan = safePrice - down
+  let payments = max(0, Int((mortgageFinite(years) * 12.0).rounded()))
+  let r = max(0.0, mortgageFinite(annualRate)) / 100.0 / 12.0
+  var monthly = 0.0
+  if payments > 0 && loan > 0 {
+    monthly = r == 0 ? loan / Double(payments) : loan * r / (1.0 - pow(1.0 + r, -Double(payments)))
+  }
+  let repaid = monthly * Double(payments)
+  let interest = payments > 0 ? max(0.0, repaid - loan) : 0.0
+  return MortgageResult(
+    loanAmount: loan,
+    monthlyPayment: monthly,
+    payments: payments,
+    totalRepaid: repaid,
+    totalInterest: interest,
+    totalCost: down + repaid,
+  )
+}
+
+/// Rounded, grouped digits without a currency: 1234567.8 is "1,234,568".
+public func mortgagePlainAmount(_ value: Double, locale: String = "") -> String {
+  mortgageFinite(value).rounded().formatted(fractionDigits: 0...0, locale: locale)
+}
+
+/// "250,000" or "€ 250.000" is 250000; anything without digits is 0.
+public func mortgageParseAmount(_ text: String) -> Double {
+  let digits = text.characters.filter { $0.isNumber }.joined(separator: "")
+  if digits.isEmpty { return 0.0 }
+  return Double(digits) ?? 0.0
+}
+
+/// "3,5" or "3.5 %" is 3.5; anything else is 0.
+public func mortgageParseRate(_ text: String) -> Double {
+  var cleaned = ""
+  var comma = false
+  for c in text.characters {
+    if c.isNumber || c == "." {
+      cleaned = cleaned + c
+    } else if c == "," && !comma {
+      cleaned = cleaned + "."
+      comma = true
+    }
+  }
+  return parseLeadingDouble(cleaned)
+}
+
+/// `parseFloat`: the longest number at the start ("3.5.1" is 3.5), 0 without one.
+func parseLeadingDouble(_ text: String) -> Double {
+  var taken = ""
+  var dot = false
+  for c in text.characters {
+    if c.isNumber {
+      taken = taken + c
+    } else if c == "." && !dot {
+      dot = true
+      taken = taken + c
+    } else {
+      break
+    }
+  }
+  return Double(taken) ?? 0.0
+}
+
+/// The down payment's share of the price, in percent (0 without a price).
+public func mortgageDownPercent(price: Double, downPayment: Double) -> Double {
+  price > 0 ? min(downPayment, price) / price * 100.0 : 0.0
+}
+
+/// The down payment for a percent of the price, held to 0…100.
+public func mortgageDownForPercent(price: Double, percent: Double) -> Double {
+  (price * min(100.0, max(0.0, percent)) / 100.0).rounded()
+}
+
+/// A percent as its field writes it: one decimal at most.
+public func mortgagePercentText(_ value: Double) -> String { trimmedNumber((value * 10.0).rounded() / 10.0) }
+
+/// A rate as its field writes it: two decimals at most.
+public func mortgageRateText(_ value: Double) -> String { trimmedNumber((value * 100.0).rounded() / 100.0) }
+
+/// A number without a trailing ".0".
+func trimmedNumber(_ value: Double) -> String {
+  if value == value.rounded() { return "\(Int(value))" }
+  return "\(value)"
+}
+
+/// A term chip's name: "25 years".
+public func mortgageTermYears(_ years: Int) -> String {
+  if years == 1 {
+    return String(localized: "listingActions.mortgage.oneYear", args: ["count": "\(years)"], defaultValue: "{count} year")
+  }
+  return String(localized: "listingActions.mortgage.years", args: ["count": "\(years)"], defaultValue: "{count} years")
+}

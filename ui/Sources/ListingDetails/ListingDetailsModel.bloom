@@ -1,0 +1,89 @@
+// The listing page's words and arithmetic, as plain functions: what the header's subtitle reads, how the photo grid splits its photos,
+// a photo's name, how many amenities a list draws and whether it offers the rest.
+
+/// The width a photo grid is laid out at, from which `ListingPhotoGrid`'s `auto` draws the grid (below it, the carousel).
+public let LISTING_PHOTO_GRID_BREAKPOINT: Double = 744.0
+
+/// The header's subtitle: its parts that say something, joined with " · ".
+public func listingSubtitle(_ parts: [String]) -> String {
+  parts.filter { !$0.isEmpty }.joined(separator: " · ")
+}
+
+/// A photo's name: "Terrace, photo 2 of 5", or "Photo 2 of 5" without a description.
+public func listingPhotoLabel(_ photo: ListingPhoto, position: Int, total: Int) -> String {
+  if let alt = photo.alt, !alt.isEmpty {
+    return String(
+      localized: "listingDetails.photoWithAlt",
+      args: ["alt": alt, "position": "\(position)", "total": "\(total)"],
+      defaultValue: "{alt}, photo {position} of {total}",
+    )
+  }
+  return String(
+    localized: "listingDetails.photoOf",
+    args: ["position": "\(position)", "total": "\(total)"],
+    defaultValue: "Photo {position} of {total}",
+  )
+}
+
+/// The carousel's counter: "1 / 24".
+public func listingPhotoCounter(_ position: Int, total: Int) -> String { "\(position) / \(total)" }
+
+/// The grid's right half, by the photos there are: the indices of each row of each column, after the large first photo. One photo has
+/// no right half; two put the second beside it; three stack two; four put one over two; five or more draw a 2 by 2.
+public func listingPhotoGridColumns(_ total: Int) -> [[Int]] {
+  if total <= 1 { return [] }
+  if total == 2 { return [[1]] }
+  if total == 3 { return [[1], [2]] }
+  if total == 4 { return [[1], [2, 3]] }
+  return [[1, 2], [3, 4]]
+}
+
+/// How many of `count` amenities a list draws: the first `limit` when one is set.
+public func amenityShownCount(_ count: Int, limit: Int?) -> Int {
+  if let limit, limit >= 0 { return min(limit, count) }
+  return count
+}
+
+/// The count the "Show all" button names: `total` when the list is already a subset, never fewer than the items.
+public func amenityFullCount(_ count: Int, total: Int?) -> Int { max(total ?? count, count) }
+
+/// "Show all 42 amenities" ("Show 1 amenity").
+public func amenityShowAllLabel(_ count: Int) -> String {
+  if count == 1 {
+    return String(localized: "listingDetails.showOneAmenity", args: ["count": "\(count)"], defaultValue: "Show {count} amenity")
+  }
+  return String(localized: "listingDetails.showAllAmenities", args: ["count": "\(count)"], defaultValue: "Show all {count} amenities")
+}
+
+/// An amenity's name: an unavailable one is said as such ("Unavailable: Dryer").
+public func amenityAccessibilityLabel(_ amenity: Amenity, unavailableLabel: String? = none) -> String {
+  if amenity.available { return amenity.label }
+  let word = unavailableLabel ?? String(localized: "listingDetails.unavailable", defaultValue: "Unavailable")
+  return "\(word): \(amenity.label)"
+}
+
+/// A host card's name for assistive tech: the name, its label, "Verified" and each stat ("214 Reviews").
+public func hostCardAccessibilityLabel(
+  name: String,
+  label: String?,
+  verified: Bool,
+  verifiedLabel: String,
+  stats: [HostStat],
+) -> String {
+  var parts: [String] = [name]
+  if let label, !label.isEmpty { parts.append(label) }
+  if verified { parts.append(verifiedLabel) }
+  let said = stats.map { "\($0.value) \($0.label)" }.joined(separator: ", ")
+  if !said.isEmpty { parts.append(said) }
+  return parts.joined(separator: ", ")
+}
+
+/// The header's rating: the average to two decimals at most ("4.92", "4.8", "5").
+public func listingRatingText(_ value: Double, locale: String = "") -> String {
+  value.formatted(fractionDigits: 0...2, locale: locale)
+}
+
+/// The rating's name: "Rated 4.92 out of 5".
+public func listingRatingLabel(_ value: Double) -> String {
+  String(localized: "listingDetails.ratedOutOf5", args: ["rating": listingRatingText(value)], defaultValue: "Rated {rating} out of 5")
+}

@@ -1,0 +1,182 @@
+// HostCard: the host of a listing, as a profile card, then the lines about them and the message button.
+//
+//     HostCard(
+//       name: "Marta",
+//       avatar: marta.avatarUrl,
+//       verified: true,
+//       label: "Landlord",
+//       stats: [HostStat(value: "12", label: "Listings"), HostStat(value: "4.9", label: "Rating", star: true)],
+//       details: [HostDetail(icon: .global, text: "Speaks Catalan and English")],
+//       responseLines: ["Responds within a day"],
+//       onMessage: { message() },
+//       onPressProfile: { openProfile() },
+//     )
+//
+//   card       a Bloom card with a 20 corner, up to 420 wide, 24 above and below, 20 before and 24 after; the identity and the stats
+//              20 apart, centred across. Pressable as a whole with `onPressProfile`.
+//   identity   a 104 avatar with the verified check (the primary disc in a ring of the card) 8 over the name (title 1 semibold,
+//              centred, two lines at most), and the label (body 2 semibold) with its 14 glyph 4 under it
+//   stats      a column 112 wide on the trailing side, hairlines between its rows (12 above and below each); the value (title 3
+//              semibold, tabular) with a 12 star when `star`, over its label (caption 1 medium, muted), 2 apart
+//   details    20 glyph and body rows, 12 apart
+//   response   body lines in the muted colour, 4 apart
+//   message    a medium outline Button, "Message host"
+//
+// The parts are 24 apart, and each is drawn only when the host has it.
+
+/// The avatar's diameter.
+public let HOST_CARD_AVATAR_SIZE = 104
+
+/// The stats column's width.
+let HOST_CARD_STATS_WIDTH = 112
+
+/// The card's widest.
+let HOST_CARD_MAX_WIDTH = 420
+
+/// One figure of a host's card: "214" "Reviews", "4.92" "Rating" with a star.
+public struct HostStat: Equatable {
+  /// Written by the app ("214", "4.92").
+  public let value: String
+  public let label: String
+  /// Draws a small star after the value.
+  public var star: Bool = false
+}
+
+/// A line about the host with its glyph ("Speaks English and Portuguese").
+public struct HostDetail: Equatable {
+  public let icon: Glyph
+  public let text: String
+}
+
+/// The host of a listing.
+public struct HostCard: View {
+  public let name: String
+  /// The avatar's address; none draws the name's initials.
+  public var avatar: String? = none
+  /// Draws the check on the avatar.
+  public var verified: Bool = false
+  /// "Verified" by default.
+  public var verifiedLabel: String? = none
+  /// A short line under the name ("Landlord", "Top host").
+  public var label: String? = none
+  public var labelIcon: Glyph? = none
+  /// The column at the card's trailing side.
+  public var stats: [HostStat] = []
+  /// Lines with glyphs under the card.
+  public var details: [HostDetail] = []
+  /// Plain lines under the details ("Response rate: 100%").
+  public var responseLines: [String] = []
+  /// Draws the message button.
+  public var onMessage: (() -> Void)? = none
+  /// "Message host" by default.
+  public var messageLabel: String? = none
+  /// Makes the card pressable (open the host's profile).
+  public var onPressProfile: (() -> Void)? = none
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: "2xl") {
+      card()
+      if !details.isEmpty {
+        VStack(alignment: .leading, spacing: .md) {
+          for (index, detail) in details.enumerated() {
+            HStack(alignment: .center, spacing: .md) {
+              Icon(detail.icon).size(.md).foreground(.foreground).accessibilityHidden(true)
+              Text(detail.text).font(.body).foreground(.foreground).grow().shrink(.normal)
+            }
+            .frame(width: .full)
+            .id(index)
+          }
+        }
+        .role(.list)
+        .frame(width: .full)
+      }
+      if !responseLines.isEmpty {
+        VStack(alignment: .leading, spacing: .xs) {
+          for (index, line) in responseLines.enumerated() {
+            Text(line).font(.body).foreground(.muted).id(index)
+          }
+        }
+      }
+      if let message = onMessage {
+        HStack(alignment: .center, spacing: .sm) {
+          Button(messageLabel ?? String(localized: "listingDetails.messageHost", defaultValue: "Message host"))
+            .style(.outline)
+            .tint(.neutral)
+            .onPress { message() }
+        }
+        .wrap()
+      }
+    }
+    .frame(width: .full)
+  }
+
+  func verifiedWord() -> String {
+    verifiedLabel ?? String(localized: "listingDetails.verified", defaultValue: "Verified")
+  }
+
+  func identity() -> View {
+    VStack(alignment: .center, spacing: .xs) {
+      Avatar(avatar ?? "", { name: name })
+        .size(HOST_CARD_AVATAR_SIZE)
+        .verified(verified)
+        .padding(.bottom, .sm)
+      Text(name)
+        .font("title-1")
+        .weight(.semibold)
+        .foreground(.foreground)
+        .textAlign(.center)
+        .lines(2)
+      if let line = label, !line.isEmpty {
+        HStack(alignment: .center, spacing: .xs) {
+          if let glyph = labelIcon { Icon(glyph).size("14").foreground(.foreground) }
+          Text(line).font("body-2").weight(.semibold).foreground(.foreground)
+        }
+      }
+    }
+    .justify(.center)
+    .basis(.none)
+    .grow()
+  }
+
+  func statsColumn() -> View {
+    VStack(alignment: .leading, spacing: .none) {
+      for (index, stat) in stats.enumerated() {
+        VStack(alignment: .leading, spacing: "2xs") {
+          HStack(alignment: .center, spacing: .xs) {
+            Text(stat.value).font("title-3").weight(.semibold).monospacedDigit().foreground(.foreground)
+            if stat.star { Icon(.starFill).size(.xs).foreground(.foreground) }
+          }
+          Text(stat.label).font("caption-1").weight(.medium).foreground(.muted)
+        }
+        .padding(.top, index == 0 ? .none : .md)
+        .padding(.bottom, index == stats.count - 1 ? .none : .md)
+        .border(index == 0 ? .transparent : .border, .thin, .top)
+        .frame(width: .full)
+        .id(index)
+      }
+    }
+    .frame(width: HOST_CARD_STATS_WIDTH)
+    .shrink(.never)
+  }
+
+  func card() -> View {
+    let face = Card {
+      HStack(alignment: .center, spacing: .xl) {
+        identity()
+        if !stats.isEmpty { statsColumn() }
+      }
+      .padding(.vertical, "2xl")
+      .padding(.leading, .xl)
+      .padding(.trailing, "2xl")
+      .frame(width: .full)
+    }
+    .radius(.xl)
+    .elevation(.none)
+    .frame(width: .full, maxWidth: HOST_CARD_MAX_WIDTH)
+    .label(hostCardAccessibilityLabel(name: name, label: label, verified: verified, verifiedLabel: verifiedWord(), stats: stats))
+    if let open = onPressProfile {
+      return face.role(.button).onPress { open() }
+    }
+    return face
+  }
+}

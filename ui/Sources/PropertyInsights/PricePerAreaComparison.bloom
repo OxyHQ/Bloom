@@ -1,0 +1,61 @@
+// PricePerAreaComparison: this home's price per area against its street, neighbourhood and city.
+//
+//     PricePerAreaComparison(rows: [
+//       AreaPriceRow(label: "This home", value: 4050, display: "€4,050/m²", highlight: true),
+//       AreaPriceRow(label: "Gràcia", value: 4400, display: "€4,400/m²"),
+//     ])
+//
+//   row     the label (body; body semibold when highlighted, one line) and the value at the trailing end (body semibold, tabular),
+//           8 over an 8 tall bar; rows 16 apart
+//   bar     the value's share of the largest, from zero, its ends round, and NO track: a bar chart of different subjects, so the
+//           colour says which datum it is (the highlighted row the theme's sixth chart colour, the others the muted ink), never
+//           progress toward something. The row states the value in words; the lengths are the comparison.
+//
+// The list is named by `accessibilityLabel` ("Price per square metre"), and each row is one item named "This home: €4,050/m²".
+
+/// One subject of a `PricePerAreaComparison`.
+public struct AreaPriceRow: Equatable {
+  /// "This home", "Gràcia", "Barcelona".
+  public let label: String
+  /// The price per area, in currency units: the bars are proportional to it.
+  public let value: Double
+  /// Written by the app ("€4,050/m²").
+  public let display: String
+  /// Draws the bar in the chart colour; the others are neutral.
+  public var highlight: Bool = false
+}
+
+/// A home's price per area against its area's.
+public struct PricePerAreaComparison: View {
+  public let rows: [AreaPriceRow]
+  /// "Price per square metre" by default.
+  public var accessibilityLabel: String? = none
+
+  public var body: some View {
+    let shares = pricePerAreaShares(rows.map { $0.value })
+    VStack(alignment: .leading, spacing: .lg) {
+      for (index, row) in rows.enumerated() {
+        VStack(alignment: .leading, spacing: .sm) {
+          HStack(alignment: .baseline, spacing: .md) {
+            Text(row.label).font(.body).weight(row.highlight ? .semibold : .regular).foreground(.foreground).lines(1).grow().shrink(.normal)
+            Text(row.display).font(.body).weight(.semibold).monospacedDigit().foreground(.foreground)
+          }
+          .frame(width: .full)
+          Meter(shares[index], 1.0)
+            .tint(row.highlight ? .chart6 : .muted)
+            .trackTint(.transparent)
+            .thickness(.sm)
+            .decorative()
+            .frame(width: .full)
+        }
+        .frame(width: .full)
+        .role(.text)
+        .label("\(row.label): \(row.display)")
+        .id(index)
+      }
+    }
+    .role(.list)
+    .label(accessibilityLabel ?? String(localized: "propertyInsights.pricePerSquareMetre", defaultValue: "Price per square metre"))
+    .frame(width: .full)
+  }
+}

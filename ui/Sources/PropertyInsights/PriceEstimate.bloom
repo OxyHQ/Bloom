@@ -1,0 +1,251 @@
+// PriceEstimate: an explainable price estimate: the range, where the asking price sits in it, how sure the estimate is, and why.
+//
+//     PriceEstimate(
+//       low: 360000, high: 395000, estimate: 378000, asking: 385000, confidence: .medium,
+//       confidenceNote: "Few recent sales on this street",
+//       format: { $0.formatted(fractionDigits: 0...0, currency: "EUR") },
+//       reasons: ["12 sales within 500 m in the last year"],
+//     )
+//
+//   card        a 20 corner, the hairline rim on the card fill, 20 in, its blocks 20 apart
+//   heading     `title` (body medium, muted) 2 over the range "€360,000 – €395,000" (title 2 semibold, tabular)
+//   bar         an 8 tall track on the muted fill, its ends round; the estimate's band low to high in the primary (its widened ends in the primary's soft tint); the point
+//               estimate a 2 by 16 tick in the muted ink; the asking price a 2 by 24 mark in the reading ink, "Asking €385,000"
+//               (caption 1 semibold) over it; the band's ends under it (caption 1, muted). The asking label sits over its third of
+//               the bar; the band's ends under its two ends.
+//   verdict     a large subtle Chip: "Fair price" success, "Below estimate by 6%" success, "Above estimate by 8%" warning up to
+//               `highAboveRatio` (10%) past the high end and danger beyond
+//   confidence  three 16 by 6 segments 3 apart (the reading ink filled, the muted fill empty), the confidence (body 2 semibold) and the
+//               note (body 2, muted), 10 across and 4 down, wrapping
+//   reasons     "Why this estimate" (a plain Button with its chevron) opens the bullets (body) and the comparables line (body 2, muted)
+//   footer      method · version · updated (caption 1, the faint ink)
+//
+// THE CONFIDENCE CHANGES WHAT IS DRAWN. The band is widened on either side by a share of the range in the softer tint: nothing at
+// high, a quarter at medium, a half at low; at low the core band takes the softer tint too, the point estimate's tick is not drawn
+// and the verdict gives way to "Not enough data for a verdict". A low-confidence estimate must not look like a precise one.
+
+/// A mark's width, as a share of the bar.
+let ESTIMATE_MARK_SHARE = 0.006
+
+/// A confidence segment's width.
+let ESTIMATE_SEGMENT_WIDTH = 16
+
+/// An explainable price estimate.
+public struct PriceEstimate: View {
+  public let low: Double
+  public let high: Double
+  /// The point estimate: a tick inside the band.
+  public var estimate: Double? = none
+  /// The asking price, marked on the bar; without it there is no verdict.
+  public var asking: Double? = none
+  public let confidence: EstimateConfidence
+  /// A line beside the confidence ("Few recent sales on this street").
+  public var confidenceNote: String? = none
+  /// How a price is written; grouped digits by default.
+  public var format: ((Double) -> String)? = none
+  /// "Estimated price" by default.
+  public var title: String? = none
+  /// "Asking" by default.
+  public var askingLabel: String? = none
+  /// The verdict's words; `priceVerdictWords` by default.
+  public var formatVerdict: ((PriceVerdict) -> String)? = none
+  /// Above the range by more than this share is danger, up to it warning.
+  public var highAboveRatio: Double = 0.1
+  /// The confidence's words; `estimateConfidenceWords` by default.
+  public var confidenceLabel: ((EstimateConfidence) -> String)? = none
+  /// In place of the verdict at low confidence ("Not enough data for a verdict" by default).
+  public var lowConfidenceVerdictLabel: String? = none
+  /// The "Why this estimate" bullets.
+  public var reasons: [String] = []
+  /// "Why this estimate" by default.
+  public var reasonsLabel: String? = none
+  /// How many comparables the estimate is made of: a line under the reasons.
+  public var comparables: Int? = none
+  /// "Based on 12 comparable homes" by default.
+  public var comparablesLabel: ((Int) -> String)? = none
+  public var method: String? = none
+  public var version: String? = none
+  public var updated: String? = none
+
+  @State private var expanded = false
+
+  func written(_ value: Double) -> String {
+    if let custom = format { return custom(value) }
+    return value.rounded().formatted(fractionDigits: 0...0)
+  }
+
+  public var body: some View {
+    let geometry = estimateGeometry(low: low, high: high, confidence: confidence, extra: [asking, estimate].compactMap { $0 })
+    let range = "\(written(min(low, high))) – \(written(max(low, high)))"
+    let heading = title ?? String(localized: "propertyInsights.estimatedPrice", defaultValue: "Estimated price")
+    let footer = [method, version, updated].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    VStack(alignment: .leading, spacing: .xl) {
+      VStack(alignment: .leading, spacing: "2xs") {
+        Text(heading).font(.body).weight(.medium).foreground(.muted)
+        Text(range).font("title-2").weight(.semibold).monospacedDigit().foreground(.foreground)
+      }
+      bar(geometry, heading: heading, range: range)
+      VStack(alignment: .leading, spacing: .md) {
+        if let price = asking {
+          verdict(computePriceVerdict(low: low, high: high, asking: price))
+        }
+        confidenceRow()
+      }
+      if !reasons.isEmpty || comparables != none { reasonsBlock() }
+      if !footer.isEmpty {
+        Text(footer).font("caption-1").foreground(.textTertiary)
+      }
+    }
+    .padding(.all, .xl)
+    .background(.card)
+    .border(.border, .thin)
+    .corner(.xl)
+    .frame(width: .full)
+  }
+
+  func askingWords() -> String { askingLabel ?? String(localized: "propertyInsights.asking", defaultValue: "Asking") }
+
+  func confidenceWords() -> String { confidenceLabel.map { $0(confidence) } ?? estimateConfidenceWords(confidence) }
+
+  /// `view` along the bar at `share` of its width, held inside it at its ends.
+  /// A label over a point of the bar: at its leading end in the first third, its trailing end in the last, centred between.
+  func placed(_ share: Double, _ view: View) -> View {
+    if share < 1.0 / 3.0 { return HStack(alignment: .center, spacing: .none) { view }.justify(.start).frame(width: .full) }
+    if share > 2.0 / 3.0 { return HStack(alignment: .center, spacing: .none) { view }.justify(.end).frame(width: .full) }
+    return HStack(alignment: .center, spacing: .none) { view }.justify(.center).frame(width: .full)
+  }
+
+  /// A mark across the bar at `share` of it: one Meter of a clear stretch then the mark, `thickness` tall.
+  func mark(_ share: Double, total: Double, thickness: Space, tint: ColorRole) -> View {
+    let width = total * ESTIMATE_MARK_SHARE
+    let start = max(0.0, min(total - width, share * total - width / 2.0))
+    let paints: [ColorRole] = [.transparent, tint]
+    return Meter(total, total)
+      .segments([start, width], paints)
+      .trackTint(.transparent)
+      .thickness(thickness)
+      .barCorner(.none)
+      .decorative()
+      .frame(width: .full)
+  }
+
+  func bar(_ g: EstimateGeometry, heading: String, range: String) -> View {
+    let total = max(1.0, g.domainMax - g.domainMin)
+    let lowConfidence = confidence == .low
+    let shares = [g.softLow - g.domainMin, g.bandLow - g.softLow, g.bandHigh - g.bandLow, g.softHigh - g.bandHigh]
+    let tints: [ColorRole] = [.mutedFill, .primarySubtle, lowConfidence ? .primarySubtle : .primary, .primarySubtle]
+    var said = "\(heading) \(range)"
+    if let price = asking { said = "\(said), \(askingWords()) \(written(price))" }
+    said = "\(said), \(confidenceWords())"
+    return VStack(alignment: .leading, spacing: .xs) {
+      if let price = asking {
+        placed(
+          estimateShare(price, g),
+          Text("\(askingWords()) \(written(price))").font("caption-1").weight(.semibold).monospacedDigit().foreground(.foreground).lines(1),
+        )
+      }
+      // The track and its band, the point estimate's tick and the asking price's mark, layered across the same width.
+      ZStack {
+        Meter(total, total).segments(shares, tints).trackTint(.mutedFill).thickness(.sm).decorative().frame(width: .full)
+        if let point = estimate, !lowConfidence {
+          mark(estimateShare(point, g), total: total, thickness: .lg, tint: .muted)
+        }
+        if let price = asking {
+          mark(estimateShare(price, g), total: total, thickness: "2xl", tint: .foreground)
+        }
+      }
+      .alignment(.center)
+      .frame(width: .full)
+      HStack(alignment: .center, spacing: .md) {
+        Text(written(g.bandLow)).font("caption-1").monospacedDigit().foreground(.muted).lines(1)
+        Text(written(g.bandHigh)).font("caption-1").monospacedDigit().foreground(.muted).lines(1)
+      }
+      .justify(.between)
+      .frame(width: .full)
+    }
+    .frame(width: .full)
+    .role(.image)
+    .label(said)
+  }
+
+  func verdict(_ v: PriceVerdict) -> View {
+    if confidence == .low {
+      return Text(lowConfidenceVerdictLabel ?? String(localized: "propertyInsights.noVerdict", defaultValue: "Not enough data for a verdict"))
+        .font(.body)
+        .weight(.medium)
+        .foreground(.muted)
+    }
+    return HStack(alignment: .center, spacing: .none) {
+      Chip(Text(formatVerdict.map { $0(v) } ?? priceVerdictWords(v)))
+        .style(.subtle)
+        .size(.lg)
+        .tint(priceVerdictTint(priceVerdictTone(v, highAboveRatio: highAboveRatio)))
+    }
+  }
+
+  func confidenceRow() -> View {
+    let filled = estimateConfidenceFilled(confidence)
+    return HStack(alignment: .center, spacing: .smPlus) {
+      HStack(alignment: .center, spacing: "2xs") {
+        for i in [0, 1, 2] {
+          Meter(i < filled ? 1.0 : 0.0, 1.0)
+            .tint(.foreground)
+            .trackTint(.mutedFill)
+            .thickness(.xsPlus)
+            .decorative()
+            .frame(width: ESTIMATE_SEGMENT_WIDTH)
+            .id(i)
+        }
+      }
+      .role(.progressbar)
+      .label(confidenceWords())
+      Text(confidenceWords()).font("body-2").weight(.semibold).foreground(.foreground).accessibilityHidden(true)
+      if let note = confidenceNote, !note.isEmpty {
+        Text(note).font("body-2").foreground(.muted).shrink(.normal)
+      }
+    }
+    .wrap()
+    .verticalSpacing(.xs)
+    .frame(width: .full)
+  }
+
+  func reasonsBlock() -> View {
+    let toggle = reasonsLabel ?? String(localized: "propertyInsights.whyThisEstimate", defaultValue: "Why this estimate")
+    return VStack(alignment: .leading, spacing: .smPlus) {
+      Button(Text(toggle).weight(.semibold), Icon(.arrowDownS).rotation(expanded ? .half : .none))
+        .style(.plain)
+        .linkTone(.text)
+        .label(toggle)
+        .accessibilityState(expanded: expanded)
+        .onPress { expanded = !expanded }
+      if expanded {
+        VStack(alignment: .leading, spacing: .sm) {
+          if !reasons.isEmpty {
+            VStack(alignment: .leading, spacing: .xsPlus) {
+              for (i, reason) in reasons.enumerated() {
+                HStack(alignment: .top, spacing: .sm) {
+                  Text("•").font(.body).foreground(.muted).accessibilityHidden(true)
+                  Text(reason).font(.body).foreground(.foreground).grow().shrink(.normal)
+                }
+                .frame(width: .full)
+                .id(i)
+              }
+            }
+            .role(.list)
+          }
+          if let count = comparables {
+            Text(comparablesLabel.map { $0(count) } ?? comparablesWords(count)).font("body-2").foreground(.muted)
+          }
+        }
+      }
+    }
+  }
+}
+
+/// "Based on 12 comparable homes".
+public func comparablesWords(_ count: Int) -> String {
+  if count == 1 {
+    return String(localized: "propertyInsights.comparablesOne", args: ["count": "\(count)"], defaultValue: "Based on {count} comparable home")
+  }
+  return String(localized: "propertyInsights.comparables", args: ["count": "\(count)"], defaultValue: "Based on {count} comparable homes")
+}

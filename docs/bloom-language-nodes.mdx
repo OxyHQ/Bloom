@@ -142,7 +142,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [rangeCalendar](#rangecalendar) | `RangeCalendar` |
 | [timeField](#timefield) | `TimeField` |
 | [rating](#rating) | `Rating` |
-| [ratingSummary](#ratingsummary) | `RatingSummary` |
 | [meter](#meter) | `Meter`, `ProgressBar` |
 | [meterRing](#meterring) | `MeterRing`, `ProgressRing` |
 | [progressOutline](#progressoutline) | `ProgressOutline` |  |
@@ -286,11 +285,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [sharedMediaGrid](#sharedmediagrid) | `SharedMediaGrid` |
 | [videoMessage](#videomessage) | `VideoMessage` |
 | [voiceMessage](#voicemessage) | `VoiceMessage` |
-| [amenityList](#amenitylist) | `AmenityList` |
-| [hostCard](#hostcard) | `HostCard` |
-| [listingHeader](#listingheader) | `ListingHeader` |
-| [listingHeaderAction](#listingheaderaction) | `ListingHeaderAction` |
-| [listingPhotoGrid](#listingphotogrid) | `ListingPhotoGrid` |
 | [reviewCard](#reviewcard) | `ReviewCard` |
 | [mapClusterMarker](#mapclustermarker) | `MapClusterMarker` |
 | [mapPriceMarker](#mappricemarker) | `MapPriceMarker` |
@@ -344,14 +338,8 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [bookingCard](#bookingcard) | `BookingCard` |
 | [bookingBar](#bookingbar) | `BookingBar` |
 | [priceBreakdown](#pricebreakdown) | `PriceBreakdown` |
-| [listingActionBar](#listingactionbar) | `ListingActionBar` |
-| [mortgageCalculator](#mortgagecalculator) | `MortgageCalculator` |
-| [rentalActionCard](#rentalactioncard) | `RentalActionCard` |
-| [saleActionCard](#saleactioncard) | `SaleActionCard` |
 | [listingPreviewPane](#listingpreviewpane) | `ListingPreviewPane` |
 | [offeringBadge](#offeringbadge) | `OfferingBadge` |
-| [priceEstimate](#priceestimate) | `PriceEstimate` |
-| [pricePerAreaComparison](#priceperareacomparison) | `PricePerAreaComparison` |
 | [projectBoard](#projectboard) | `ProjectBoard`, `GroupedProjectBoard`, `ProjectBoardTemplate` |
 | [projectBoardCardContent](#projectboardcardcontent) | `ProjectBoardCardContent` |
 | [boardDragHandle](#boarddraghandle) | `BoardDragHandle` |
@@ -2584,16 +2572,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `ratingSummary`
-
-- `RatingSummary(average: number | null, count: number, distribution: Readonly<Partial<Record<number, number>>>)`: Bloom `RatingSummary`: the average (`null` when nobody rated), the count and each star's count.
-
-Modifiers:
-
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: RatingSummaryLabels)`
-
-And every universal modifier.
-
 ### `meter`
 
 - `Meter(value: number, total?: number)`: Bloom `Meter`: a measurement within a known range (a score, a charge): `value` of `total` (1 by default).
@@ -4586,56 +4564,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `amenityList`
-
-- `AmenityList(items: readonly Amenity[], options: AmenityListOptions = {})`
-
-Takes the universal modifiers.
-
-### `hostCard`
-
-- `HostCard(name: string, options: HostCardOptions = {})`
-
-Takes the universal modifiers.
-
-### `listingHeader`
-
-- `ListingHeader(title: string, options: ListingHeaderOptions = {})`
-
-Token sets:
-
-- `.size()`: [listingHeaderSize](bloom-language-tokens.mdx#listingheadersize), `'large'`, `'medium'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: ListingHeaderSize)`: `large` (default) or `medium`.
-
-And every universal modifier.
-
-### `listingHeaderAction`
-
-- `ListingHeaderAction(label: string, options: ListingHeaderActionOptions = {})`
-
-Modifiers:
-
-- [`.iconOnly()`](bloom-language-modifiers.mdx#icononly) `(value?: boolean)`: The icon alone (a narrow top toolbar); its label still names it.
-
-And every universal modifier.
-
-### `listingPhotoGrid`
-
-- `ListingPhotoGrid(photos: readonly ListingPhoto[], options: ListingPhotoGridOptions = {})`
-
-Token sets:
-
-- `.style()`: [listingPhotoLayout](bloom-language-tokens.mdx#listingphotolayout), `'auto'`, `'grid'`, `'carousel'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ListingPhotoLayout)`: `auto` (default), `grid` or `carousel`.
-
-And every universal modifier.
-
 ### `reviewCard`
 
 - `ReviewCard(name: string, text: string, options: ReviewCardOptions = {})`
@@ -5213,54 +5141,6 @@ And every universal modifier.
 
 Takes the universal modifiers.
 
-### `listingActionBar`
-
-- `ListingActionBar(price: string, primaryLabel: string, options: ListingActionBarOptions = {})`: Bloom's listing `ActionBar` at `price` (pre-formatted), its primary action `primaryLabel`.
-
-Modifiers:
-
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`: A spinner in the primary button; presses are ignored.
-
-And every universal modifier.
-
-### `mortgageCalculator`
-
-- `MortgageCalculator(options: MortgageCalculatorOptions = {})`: Bloom `MortgageCalculator`; its values are controlled or start from their defaults, as Bloom's are.
-
-Token sets:
-
-- `.style()`: [mortgageLayout](bloom-language-tokens.mdx#mortgagelayout), `'auto'`, `'stacked'`, `'split'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: MortgageLayout)`: `auto` (default: side by side from 640 wide), `stacked` or `split`.
-- [`.price()`](bloom-language-modifiers.mdx#price) `(value: Bound<MortgageCalculatorProps, 'price'>)`
-- [`.downPayment()`](bloom-language-modifiers.mdx#downpayment) `(value: Bound<MortgageCalculatorProps, 'downPayment'>)`
-- [`.years()`](bloom-language-modifiers.mdx#years) `(value: Bound<MortgageCalculatorProps, 'years'>)`
-- [`.annualRate()`](bloom-language-modifiers.mdx#annualrate) `(value: Bound<MortgageCalculatorProps, 'annualRate'>)`
-
-And every universal modifier.
-
-### `rentalActionCard`
-
-- `RentalActionCard(price: string, options: RentalActionCardOptions = {})`: Bloom `RentalActionCard` at `price` (pre-formatted).
-
-Modifiers:
-
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`: A spinner in the primary action; presses are ignored.
-
-And every universal modifier.
-
-### `saleActionCard`
-
-- `SaleActionCard(price: string, options: SaleActionCardOptions = {})`: Bloom `SaleActionCard` at `price` (pre-formatted).
-
-Modifiers:
-
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`
-
-And every universal modifier.
-
 ### `listingPreviewPane`
 
 - `ListingPreviewPane(listing: ListingPreviewData, options: ListingPreviewPaneOptions = {})`: Bloom `ListingPreviewPane` of `listing` (Bloom's `ListingPreviewData`).
@@ -5286,22 +5166,6 @@ Modifiers:
 - [`.style()`](bloom-language-modifiers.mdx#style) `(value: OfferingBadgeStyle)`: `tinted` (default) on a surface, `onMedia` over a photo.
 
 And every universal modifier.
-
-### `priceEstimate`
-
-- `PriceEstimate(low: number, high: number, confidence: EstimateConfidence, options: PriceEstimateOptions = {})`: Bloom `PriceEstimate` from `low` to `high`, as sure as `confidence`.
-
-Modifiers:
-
-- [`.expanded()`](bloom-language-modifiers.mdx#expanded) `(value: Bound<PriceEstimateProps, 'expanded'>)`
-
-And every universal modifier.
-
-### `pricePerAreaComparison`
-
-- `PricePerAreaComparison(rows: readonly AreaPriceRow[])`: Bloom `PricePerAreaComparison` of `rows`.
-
-Takes the universal modifiers.
 
 ### `projectBoard`
 
