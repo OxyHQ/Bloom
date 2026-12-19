@@ -793,6 +793,10 @@ export function GroupedSectionItem(title: Value<string>): BloomElement {
       },
       wrapControl: (value: Value<boolean> = true) =>
         bind(value, (wraps) => e.classList.toggle('bl-item-wraps', wraps)),
+      // `.destructive()`: an action that deletes or leaves (Sign out, Cancel the plan): its title in the error colour, as Android's
+      // `GroupedSectionItem(destructive = true)` draws it.
+      destructive: (value: Value<boolean> = true) =>
+        bind(value, (on) => e.classList.toggle('bl-item-destructive', !!on)),
     },
     'groupedSectionItem',
   );

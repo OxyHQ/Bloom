@@ -816,6 +816,9 @@
   line-clamp: var(--bl-item-description-lines, 2);
   overflow: clip;
 }
+.bl-item-destructive > .bl-item-text > .bl-item-title {
+  color: var(--error);
+}
 .bl-item-title-unlimited > .bl-item-text > .bl-item-title,
 .bl-item-description-unlimited > .bl-item-text > .bl-item-description {
   display: block;

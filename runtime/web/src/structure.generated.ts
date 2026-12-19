@@ -704,6 +704,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-item-text{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
 .bl-item-title{font-size:15px;line-height:20px;font-weight:500;color:var(--foreground);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--bl-item-title-lines, 1);line-clamp:var(--bl-item-title-lines, 1)}
 .bl-item-description{font-size:13px;line-height:18px;color:var(--muted-foreground);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--bl-item-description-lines, 2);line-clamp:var(--bl-item-description-lines, 2);overflow:clip}
+.bl-item-destructive>.bl-item-text>.bl-item-title{color:var(--error)}
 .bl-item-title-unlimited>.bl-item-text>.bl-item-title,.bl-item-description-unlimited>.bl-item-text>.bl-item-description{display:block;overflow:visible;-webkit-line-clamp:none;line-clamp:none}
 .bl-item-value{color:var(--muted-foreground);font-size:13px;line-height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .bl-item-chevron{flex:none;color:var(--faint-foreground)}
