@@ -1,0 +1,5 @@
+{
+  "constructors": ["SettingsItem"],
+  "universal": false,
+  "modifiers": ["id", "content", "title", "fullBleed", "disabled", "onPress"]
+}

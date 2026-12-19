@@ -1,0 +1,20 @@
+{
+  "constructors": ["AutoHideBar"],
+  "universal": false,
+  "modifiers": [
+    "summary",
+    "collapsed",
+    "onReveal",
+    "peek",
+    "barHeight",
+    "collapsedHeight",
+    "band",
+    "peekDelay",
+    "unpeekDelay",
+    "hideMotion",
+    "showMotion",
+    "label",
+    "testID",
+    "id"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["CartLine"],
+  "modifiers": ["density", "quantity"],
+  "densities": ["comfortable", "compact"]
+}

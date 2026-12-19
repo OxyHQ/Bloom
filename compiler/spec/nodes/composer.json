@@ -1,0 +1,26 @@
+{
+  "constructors": ["Composer"],
+  "modifiers": [
+    "disabled",
+    "autoFocus",
+    "surface",
+    "frosted",
+    "autoGrow",
+    "expandOnFocus",
+    "maxLines",
+    "layout",
+    "placeholder",
+    "onSubmit",
+    "model",
+    "effort",
+    "voiceState",
+    "permission"
+  ],
+  "params": {
+    "surface": ["boolean?"],
+    "autoGrow": ["boolean"],
+    "expandOnFocus": ["boolean"],
+    "layout": ["composerLayout"],
+    "maxLines": ["number"]
+  }
+}

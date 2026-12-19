@@ -1,0 +1,4 @@
+{
+  "constructors": ["ReviewCard"],
+  "modifiers": ["lines", "expanded"]
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["Label"],
+  "modifiers": ["size", "required", "disabled"],
+  "size": "labelSize"
+}

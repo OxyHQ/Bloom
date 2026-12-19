@@ -1,0 +1,7 @@
+{
+  "constructors": ["MediaPoster"],
+  "modifiers": ["contentFit"],
+  "params": {
+    "contentFit": ["mediaContentFit"]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "constructors": ["CarouselItem"],
+  "modifiers": ["width"],
+  "params": {
+    "width": ["space"]
+  }
+}

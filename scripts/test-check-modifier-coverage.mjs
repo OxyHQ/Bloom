@@ -1,9 +1,13 @@
 // node --test scripts/test-check-modifier-coverage.mjs: every modifier of the spec is drawn on every platform it means something on,
 // but the ones being drawn now (scripts/check-modifier-coverage.mjs), as scripts/probe-modifier-coverage.mjs measures it.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkAllowlist, compare, gaps, renderAllowlist } from './check-modifier-coverage.mjs';
+import { readAllowlist, writeAllowlist } from './allowlist-dir.mjs';
+import { checkAllowlist, compare, gaps } from './check-modifier-coverage.mjs';
+import { modifierSignaturesOf, specOf } from '../compiler/spec/load.cjs';
 import {
   codeOnly,
   kotlinFunctions,
@@ -69,25 +73,9 @@ test('a gap is a platform the modifier means something on; the spec says where o
   ]);
 });
 
-test("the allowlist without the compiler: its form, an owner and platforms for each entry, its pairs the spec's", () => {
-  const listed = {
-    $comment: ['who'],
-    'Chip.hue': { missing: ['ios', 'web'], owner: 'the iOS agent' },
-  };
-  assert.deepEqual(checkAllowlist(spec, listed, renderAllowlist(listed)), []);
-  // One entry a line, sorted: a hand edit out of order, or across lines, is put back by --format.
-  assert.equal(
-    renderAllowlist({
-      'Chip.tint': { missing: ['web'], owner: 'x' },
-      $comment: ['who'],
-      'Chip.hue': { missing: ['ios'], owner: 'y' },
-    }),
-    '{\n  "$comment": [\n    "who"\n  ],\n  "Chip.hue": { "missing": ["ios"], "owner": "y" },\n  "Chip.tint": { "missing": ["web"], "owner": "x" }\n}\n',
-  );
-  assert.match(
-    checkAllowlist(spec, listed, JSON.stringify(listed, null, 2)).join('\n'),
-    /is not in its form/,
-  );
+test("the allowlist without the compiler: an owner and platforms for each entry, its pairs the spec's", () => {
+  const listed = { 'Chip.hue': { missing: ['ios', 'web'], owner: 'the iOS agent' } };
+  assert.deepEqual(checkAllowlist(spec, listed), []);
   const bad = {
     'Chip.hue': { missing: ['ios'], owner: ' ' },
     'Chip.tint': { missing: ['tv'], owner: 'x' },
@@ -123,12 +111,8 @@ test('the allowlist held to the measure: a gap it does not list fails, an entry 
 });
 
 test("a probe's calls, from the spec: a token by its Swift name, the trailing optional parameters left out, a node's own set", () => {
-  const real = JSON.parse(
-    readFileSync(new URL('../compiler/spec/language.json', import.meta.url), 'utf8'),
-  );
-  const names = JSON.parse(
-    readFileSync(new URL('../compiler/spec/modifier-signatures.json', import.meta.url), 'utf8'),
-  );
+  const real = specOf();
+  const names = modifierSignaturesOf();
   const write = prober(real, names);
   // `chipHue`'s first token by its Swift name; `.padding(_ edge: Edge? = none, _ value: Padding)` gives the edge, which comes first.
   assert.match(write.call('hue', 'chip', 'Chip'), /^\.hue\(\.[a-z]\w*\)$/);
@@ -264,4 +248,28 @@ test('Compose: a parameter read, one marked unused or never read, one not taken;
     kotlinVerdict(functions, 'VStack(modifier = modifier.bloomOpacity(0.5)) { Chip("x") }', bare),
     null,
   );
+});
+
+test('the allowlist is one file per entry: a universal modifier is universal.name, and a write keeps only the entries given', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'allowlist-'));
+  try {
+    writeAllowlist(dir, {
+      $comment: ['who'],
+      'Chip.hue': { owner: 'y', missing: ['ios'] },
+      '*.padding': { missing: ['web'], owner: 'x' },
+    });
+    assert.deepEqual(readdirSync(dir).sort(), ['Chip.hue.json', 'universal.padding.json']);
+    assert.equal(
+      readFileSync(join(dir, 'Chip.hue.json'), 'utf8'),
+      '{\n  "missing": ["ios"],\n  "owner": "y"\n}\n',
+    );
+    assert.deepEqual(readAllowlist(dir), {
+      '*.padding': { missing: ['web'], owner: 'x' },
+      'Chip.hue': { missing: ['ios'], owner: 'y' },
+    });
+    writeAllowlist(dir, { 'Chip.hue': { missing: ['ios'], owner: 'y' } });
+    assert.deepEqual(readdirSync(dir), ['Chip.hue.json']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -1,0 +1,8 @@
+{
+  "constructors": ["Tooltip"],
+  "modifiers": ["presented", "side", "openDelay", "size"],
+  "size": "tooltipSize",
+  "params": {
+    "side": ["tooltipSide"]
+  }
+}

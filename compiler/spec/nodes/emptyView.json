@@ -1,0 +1,5 @@
+{
+  "constructors": ["EmptyView"],
+  "universal": false,
+  "modifiers": ["id"]
+}

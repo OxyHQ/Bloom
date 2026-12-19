@@ -1,0 +1,6 @@
+{
+  "constructors": ["SpinnerIcon"],
+  "modifiers": ["size", "tint"],
+  "size": "iconSize",
+  "tint": "color"
+}

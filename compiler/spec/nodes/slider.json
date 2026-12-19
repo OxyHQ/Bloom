@@ -1,0 +1,21 @@
+{
+  "constructors": ["Slider"],
+  "modifiers": [
+    "size",
+    "tint",
+    "bounds",
+    "step",
+    "keyboardStep",
+    "disabled",
+    "thickness",
+    "thumbSize",
+    "fillTint",
+    "trackTint",
+    "thumbTint",
+    "showsValue",
+    "onCommit",
+    "valueFormat"
+  ],
+  "size": "controlSize",
+  "tint": "tone"
+}

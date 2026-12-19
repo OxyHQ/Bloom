@@ -1,0 +1,5 @@
+{
+  "constructors": ["OrderStatusTimeline"],
+  "modifiers": ["axis", "density"],
+  "densities": ["comfortable", "compact"]
+}

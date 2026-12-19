@@ -1,0 +1,5 @@
+{
+  "constructors": ["PaymentMethodMark"],
+  "modifiers": ["density"],
+  "densities": ["comfortable", "compact"]
+}

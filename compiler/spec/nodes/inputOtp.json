@@ -1,0 +1,12 @@
+{
+  "constructors": ["InputOtp"],
+  "modifiers": [
+    "length",
+    "characters",
+    "onComplete",
+    "invalid",
+    "disabled",
+    "groupSize",
+    "autoFocus"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "constructors": ["HoverCard"],
+  "modifiers": ["presented", "openDelay", "closeDelay", "side", "align", "padded", "disabled"],
+  "params": {
+    "side": ["tooltipSide"],
+    "align": ["floatingAlign"]
+  }
+}

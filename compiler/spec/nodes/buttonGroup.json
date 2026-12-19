@@ -1,0 +1,5 @@
+{
+  "constructors": ["ButtonGroup"],
+  "modifiers": ["axis", "size", "dividers", "separated"],
+  "size": "controlSize"
+}

@@ -1,0 +1,4 @@
+{
+  "constructors": ["BookingCard"],
+  "modifiers": ["loading", "disabled", "guestsOpen"]
+}

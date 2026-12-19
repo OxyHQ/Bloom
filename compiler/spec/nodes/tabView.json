@@ -1,0 +1,5 @@
+{
+  "constructors": ["TabView"],
+  "universal": false,
+  "modifiers": ["id"]
+}

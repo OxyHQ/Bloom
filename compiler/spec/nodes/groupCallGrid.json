@@ -1,0 +1,5 @@
+{
+  "constructors": ["GroupCallGrid"],
+  "modifiers": ["style", "columns", "spacing", "aspectRatio"],
+  "style": "groupCallLayout"
+}

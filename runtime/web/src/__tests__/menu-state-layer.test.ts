@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { STYLESHEET } from '../styles.generated';
+import { specOf } from '../../../../compiler/spec/load.cjs';
 
 const css = (file: string) =>
   readFileSync(join(__dirname, '..', file), 'utf8')
@@ -12,12 +13,7 @@ const css = (file: string) =>
     .replace(/\s+/g, ' ')
     .replace(/\( /g, '(')
     .replace(/ \)/g, ')');
-const spec = JSON.parse(
-  readFileSync(
-    join(__dirname, '..', '..', '..', '..', 'compiler', 'spec', 'language.json'),
-    'utf8',
-  ),
-);
+const spec = specOf();
 
 test('the state layers are the spec’s numbers, translucent', () => {
   const sheet = STYLESHEET.replace(/\s+/g, ' ');

@@ -1,0 +1,16 @@
+[
+  "sm",
+  "md",
+  "lg",
+  "xl",
+  "2xl",
+  "dark",
+  "hovered",
+  "focused",
+  "pressed",
+  "disabled",
+  "web",
+  "native",
+  "ios",
+  "android"
+]

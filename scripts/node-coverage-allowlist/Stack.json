@@ -1,0 +1,4 @@
+{
+  "missing": ["web", "android", "ios"],
+  "owner": "node-coverage (Bloom agent): a navigation stack no platform draws (iOS's was one file's private helper); ported or it leaves the spec"
+}

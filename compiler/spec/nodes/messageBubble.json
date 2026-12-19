@@ -1,0 +1,4 @@
+{
+  "constructors": ["MessageBubble"],
+  "modifiers": ["groupPosition", "mediaFit", "tail", "metaOverlay", "senderTint"]
+}

@@ -1,0 +1,7 @@
+{
+  "constructors": ["EdgeScrim"],
+  "modifiers": ["color"],
+  "params": {
+    "color": ["color"]
+  }
+}

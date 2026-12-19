@@ -1,0 +1,5 @@
+{
+  "constructors": ["LocationPuck"],
+  "modifiers": ["style"],
+  "style": "locationPuckMode"
+}

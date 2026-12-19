@@ -1,0 +1,4 @@
+{
+  "constructors": ["BookingBar"],
+  "modifiers": ["loading", "disabled"]
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["AgentAvatarSelection"],
+  "modifiers": ["size", "selecting", "revealOnHover", "onToggle"],
+  "size": "avatarSize"
+}

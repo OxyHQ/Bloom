@@ -1,0 +1,5 @@
+{
+  "constructors": ["Fact"],
+  "universal": false,
+  "modifiers": ["caption", "onPress", "label", "id"]
+}

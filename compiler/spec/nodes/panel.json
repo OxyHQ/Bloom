@@ -1,0 +1,30 @@
+{
+  "constructors": ["Panel"],
+  "universal": false,
+  "modifiers": [
+    "panelRole",
+    "label",
+    "width",
+    "minWidth",
+    "maxWidth",
+    "resizable",
+    "resizeLabel",
+    "hidden",
+    "keepMounted",
+    "presented",
+    "testID",
+    "sticky",
+    "hideBelow",
+    "panelAppearance",
+    "panelChrome",
+    "bottomToolbar",
+    "id"
+  ],
+  "params": {
+    "width": ["panelWidth"],
+    "minWidth": ["panelWidth"],
+    "maxWidth": ["panelWidth"],
+    "panelAppearance": ["panelSurface"],
+    "bottomToolbar": ["view"]
+  }
+}

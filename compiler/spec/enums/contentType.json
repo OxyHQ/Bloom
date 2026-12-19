@@ -1,0 +1,16 @@
+[
+  "off",
+  "email",
+  "username",
+  "password",
+  "new-password",
+  "current-password",
+  "one-time-code",
+  "name",
+  "given-name",
+  "family-name",
+  "tel",
+  "postal-code",
+  "street-address",
+  "url"
+]

@@ -1,0 +1,6 @@
+{
+  "constructors": ["AnimatedCheck"],
+  "modifiers": ["size", "tint"],
+  "size": "space",
+  "tint": "color"
+}

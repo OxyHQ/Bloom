@@ -1,0 +1,4 @@
+{
+  "constructors": ["SettingsValue"],
+  "modifiers": ["icon", "muted"]
+}

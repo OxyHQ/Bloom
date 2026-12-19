@@ -1,0 +1,6 @@
+{
+  "constructors": ["Stepper"],
+  "modifiers": ["bounds", "step", "disabled", "size", "style", "valueFormat", "onRemove", "labels"],
+  "size": "stepperSize",
+  "style": "stepperStyle"
+}

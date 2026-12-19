@@ -1,0 +1,5 @@
+{
+  "constructors": ["MenubarMenu"],
+  "universal": false,
+  "modifiers": ["id", "disabled", "testID"]
+}

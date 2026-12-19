@@ -1,0 +1,5 @@
+{
+  "constructors": ["RouteStops"],
+  "modifiers": ["density"],
+  "densities": ["comfortable", "compact"]
+}

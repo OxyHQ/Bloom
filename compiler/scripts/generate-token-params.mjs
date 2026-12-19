@@ -9,15 +9,14 @@
  *
  * The crate's build script (`crates/compiler/build.rs`) runs it into Cargo's OUT_DIR; the table is never committed.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
+import { specOf } from '../spec/load.cjs';
 import { outDirOf } from './out-dir.mjs';
 import { NO_TOKEN, paramsOf, tokenSetsOf, withoutComment } from './token-sets.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const spec = JSON.parse(readFileSync(join(root, 'spec/language.json'), 'utf8'));
+const spec = specOf();
 const outDir = outDirOf('generate-token-params.mjs', 'crates/compiler/build.rs');
 
 const tokenSets = tokenSetsOf(spec);

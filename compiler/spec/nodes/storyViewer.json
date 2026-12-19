@@ -1,0 +1,4 @@
+{
+  "constructors": ["StoryViewer"],
+  "modifiers": ["muted"]
+}

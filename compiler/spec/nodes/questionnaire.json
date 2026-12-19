@@ -1,0 +1,4 @@
+{
+  "constructors": ["Questionnaire"],
+  "modifiers": ["step", "answers"]
+}

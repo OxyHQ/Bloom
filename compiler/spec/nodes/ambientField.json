@@ -1,0 +1,4 @@
+{
+  "constructors": ["AmbientField"],
+  "modifiers": ["paused"]
+}

@@ -1,0 +1,21 @@
+[
+  "button",
+  "link",
+  "header",
+  "image",
+  "text",
+  "none",
+  "checkbox",
+  "radio",
+  "tab",
+  "radiogroup",
+  "tablist",
+  "list",
+  "alert",
+  "progressbar",
+  "imagebutton",
+  "summary",
+  "option",
+  "listbox",
+  "region"
+]

@@ -1,0 +1,5 @@
+{
+  "constructors": ["RailItem"],
+  "universal": false,
+  "modifiers": ["id", "activeIcon"]
+}

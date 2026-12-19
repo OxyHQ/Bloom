@@ -1,0 +1,5 @@
+{
+  "constructors": ["Shape"],
+  "modifiers": ["size", "fill", "stroke", "image"],
+  "size": "space"
+}

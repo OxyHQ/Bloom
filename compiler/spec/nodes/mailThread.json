@@ -1,0 +1,4 @@
+{
+  "constructors": ["MailThread"],
+  "modifiers": ["starred", "expandedIds"]
+}

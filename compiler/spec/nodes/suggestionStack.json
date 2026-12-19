@@ -1,0 +1,4 @@
+{
+  "constructors": ["SuggestionStack"],
+  "modifiers": ["restorationKey"]
+}

@@ -1,0 +1,4 @@
+{
+  "constructors": ["InputGroupAddon"],
+  "modifiers": ["divider", "flush"]
+}

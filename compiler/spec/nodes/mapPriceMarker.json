@@ -1,0 +1,6 @@
+{
+  "constructors": ["MapPriceMarker"],
+  "modifiers": ["style", "size"],
+  "style": "mapMarkerState",
+  "size": "mapPriceMarkerSize"
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["ConfirmationDialog"],
+  "universal": false,
+  "modifiers": ["message", "titleVisibility", "actions", "cancelLabel", "testID", "id"]
+}

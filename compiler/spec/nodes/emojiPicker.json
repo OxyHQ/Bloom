@@ -1,0 +1,5 @@
+{
+  "constructors": ["EmojiPicker"],
+  "modifiers": ["size", "activeGroup", "query", "skinTone", "activeTab"],
+  "size": "controlSize"
+}

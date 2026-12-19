@@ -1,0 +1,18 @@
+{
+  "constructors": ["Row"],
+  "modifiers": [
+    "size",
+    "subtitle",
+    "leadingView",
+    "trailing",
+    "lines",
+    "disabled",
+    "destructive",
+    "selected",
+    "active",
+    "highlighted",
+    "density"
+  ],
+  "densities": ["comfortable", "compact"],
+  "size": "controlSize"
+}

@@ -1,0 +1,6 @@
+{
+  "constructors": ["Admonition"],
+  "modifiers": ["style", "size"],
+  "style": "admonitionStyle",
+  "size": "controlSize"
+}

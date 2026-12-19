@@ -1,0 +1,6 @@
+{
+  "constructors": ["PaymentMethodList"],
+  "modifiers": ["style", "density", "disabled", "loading"],
+  "densities": ["comfortable", "compact"],
+  "style": "choiceListStyle"
+}

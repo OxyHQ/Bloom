@@ -1,0 +1,4 @@
+{
+  "constructors": ["SharedMediaGrid"],
+  "modifiers": ["columns", "spacing"]
+}

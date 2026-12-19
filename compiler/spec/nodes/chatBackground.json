@@ -1,0 +1,6 @@
+{
+  "constructors": ["ChatBackground"],
+  "modifiers": ["style", "tint", "gradient"],
+  "style": "chatBackgroundStyle",
+  "tint": "color"
+}

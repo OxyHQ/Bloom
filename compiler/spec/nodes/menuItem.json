@@ -1,0 +1,24 @@
+{
+  "constructors": ["Item"],
+  "universal": false,
+  "modifiers": [
+    "avatar",
+    "leadingView",
+    "icon",
+    "iconSize",
+    "iconForeground",
+    "subtitle",
+    "destructive",
+    "disabled",
+    "checked",
+    "keepOpen",
+    "onPress",
+    "testID",
+    "tag",
+    "shortcut",
+    "id"
+  ],
+  "params": {
+    "avatar": ["value", "shapeName?"]
+  }
+}

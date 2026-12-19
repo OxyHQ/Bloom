@@ -1,0 +1,8 @@
+{
+  "constructors": ["Tabs"],
+  "modifiers": ["style", "fullWidth", "onReorder", "dragTranslation", "pressOpenTab", "separator"],
+  "style": "tabsStyle",
+  "params": {
+    "separator": ["groupedSeparator"]
+  }
+}

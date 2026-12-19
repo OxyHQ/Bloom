@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { STYLESHEET } from '../styles.generated';
 import { variantModifiers } from '../tokens.generated';
 import { VARIANT_PROPERTIES } from '../variant-properties';
+import { specOf } from '../../../../compiler/spec/load.cjs';
 
 function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void } {
   const host = document.createElement('div');
@@ -230,9 +231,7 @@ describe('the recorder', () => {
   const NOT_DRAWN = ['childSpacing', 'shadow'];
 
   it('is made from the spec’s list', () => {
-    const spec = JSON.parse(
-      readFileSync(join(__dirname, '../../../../compiler/spec/language.json'), 'utf8'),
-    );
+    const spec = specOf();
     expect([...variantModifiers]).toEqual(spec.variants.modifiers);
     expect(Object.keys(SAMPLES).sort()).toEqual([...variantModifiers].sort());
   });

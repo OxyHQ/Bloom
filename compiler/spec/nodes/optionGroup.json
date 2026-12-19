@@ -1,0 +1,5 @@
+{
+  "constructors": ["OptionGroup"],
+  "universal": false,
+  "modifiers": ["id"]
+}

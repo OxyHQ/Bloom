@@ -1,0 +1,5 @@
+{
+  "constructors": ["AttachmentMenu"],
+  "modifiers": ["style", "columns", "presented"],
+  "style": "attachmentLayout"
+}

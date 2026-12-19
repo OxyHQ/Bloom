@@ -1,0 +1,4 @@
+{
+  "constructors": ["CardFormCountry"],
+  "modifiers": ["disabled"]
+}

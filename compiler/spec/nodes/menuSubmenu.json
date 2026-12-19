@@ -1,0 +1,5 @@
+{
+  "constructors": ["Submenu"],
+  "universal": false,
+  "modifiers": ["icon", "iconSize", "iconForeground", "disabled", "testID", "id"]
+}

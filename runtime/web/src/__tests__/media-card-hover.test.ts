@@ -8,11 +8,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Image, Text, VStack, m$corner, m$mediaCardHover, m$onPress, mount } from '../index';
 import { STYLESHEET } from '../styles.generated';
+import { specOf } from '../../../../compiler/spec/load.cjs';
 
 const src = join(__dirname, '..');
-const spec = JSON.parse(
-  readFileSync(join(src, '..', '..', '..', 'compiler', 'spec', 'language.json'), 'utf8'),
-);
+const spec = specOf();
 const nodes = readFileSync(join(src, 'nodes.css'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/\s+/g, ' ');

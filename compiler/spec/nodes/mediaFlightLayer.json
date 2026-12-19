@@ -1,0 +1,5 @@
+{
+  "constructors": ["MediaFlightLayer"],
+  "universal": false,
+  "modifiers": ["id"]
+}

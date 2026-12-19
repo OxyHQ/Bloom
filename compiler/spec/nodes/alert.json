@@ -1,0 +1,18 @@
+{
+  "constructors": ["Alert"],
+  "universal": false,
+  "modifiers": [
+    "message",
+    "confirmLabel",
+    "cancelLabel",
+    "onConfirm",
+    "onCancel",
+    "destructive",
+    "hideCancel",
+    "defaultAction",
+    "dismissible",
+    "testID",
+    "icon",
+    "id"
+  ]
+}

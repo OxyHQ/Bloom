@@ -1,0 +1,4 @@
+{
+  "constructors": ["AvailabilityFilter"],
+  "modifiers": ["disabled", "date"]
+}

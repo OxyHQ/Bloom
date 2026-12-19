@@ -1,0 +1,5 @@
+{
+  "constructors": ["ChatInfoPanel"],
+  "modifiers": ["style", "tab", "memberQuery"],
+  "style": "chatInfoPanelStyle"
+}

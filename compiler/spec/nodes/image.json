@@ -1,0 +1,5 @@
+{
+  "constructors": ["Image"],
+  "modifiers": ["contentFit", "aspectRatio", "tint", "crossFade", "onLoad", "onError"],
+  "tint": "colorRole"
+}

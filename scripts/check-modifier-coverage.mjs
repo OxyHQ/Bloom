@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Fails when a modifier of the spec (`compiler/spec/language.json`) is not drawn on a platform: each one a node takes is part of
+ * Fails when a modifier of the spec (`compiler/spec`, `specOf()`) is not drawn on a platform: each one a node takes is part of
  * the language on the web, Android and iOS. Before this check an app found the gap at port time, or never: `Chip(…).hue(…)` was
  * declared, checked and compiled everywhere, and drawn nowhere (the DOM's handler was `() => {}`, Compose's `Chip` took no hue,
  * SwiftUI's had no method).
@@ -9,15 +9,16 @@
  * What each platform draws is measured where the compiler is built (`--measure`, CI's language job), by
  * `scripts/probe-modifier-coverage.mjs`: a call of every modifier on every constructor (`Chip.hue`; `*.padding` a universal one,
  * on a stack), compiled for the three platforms and run on the DOM. The measure is never committed: it is the compiler's and the
- * runtimes' own, so a change elsewhere never makes it stale. What is committed is `scripts/modifier-coverage-allowlist.json`, the
- * pairs a platform does not draw yet, each with who is drawing it now, one a line and sorted:
+ * runtimes' own, so a change elsewhere never makes it stale. What is committed is `scripts/modifier-coverage-allowlist/`, the
+ * pairs a platform does not draw yet, each with who is drawing it now, one file per pair (`Chip.hue.json`, a universal one's
+ * `universal.padding.json`; scripts/allowlist-dir.mjs):
  *
  * - a platform that does not draw a pair fails, unless the spec says the modifier means nothing there (`modifierPlatforms`: the
  *   document's head is the web's) or the allowlist names the pair with that platform and its owner;
  * - an allowlist entry that is stale fails too (the pair drawn there now): the list only shrinks. A modifier no platform draws
  *   and no app uses leaves the spec instead.
  *
- * Without the compiler (`bun run validate:repo`) it holds the allowlist to the spec alone: its form, an owner for each entry,
+ * Without the compiler (`bun run validate:repo`) it holds the allowlist to the spec alone: an owner for each entry,
  * known platforms, and no pair the spec no longer has.
  *
  * A platform that does not draw the node at all is node coverage's (`scripts/check-node-coverage.mjs`), not a gap here.
@@ -26,17 +27,19 @@
  *        node scripts/check-modifier-coverage.mjs --measure          # and what the compiler draws (CI's language job; needs the
  *                                                                    # binaries, `cargo build -p bloomc -p bloom_native --bins`)
  *        node scripts/check-modifier-coverage.mjs --measure --report # each pair a platform does not draw, and why
- *        node scripts/check-modifier-coverage.mjs --format           # writes the allowlist in its form (one entry a line, sorted)
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readAllowlist } from './allowlist-dir.mjs';
 import { measure, PLATFORMS, probeCases } from './probe-modifier-coverage.mjs';
+import { modifierSignaturesOf, specOf } from '../compiler/spec/load.cjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const read = (file) => JSON.parse(readFileSync(join(root, file), 'utf8'));
-export const ALLOWLIST = 'scripts/modifier-coverage-allowlist.json';
+const _read = (file) => JSON.parse(readFileSync(join(root, file), 'utf8'));
+/** One file per pair (scripts/allowlist-dir.mjs): `Node.modifier.json`, a universal one's `universal.modifier.json`. */
+export const ALLOWLIST = 'scripts/modifier-coverage-allowlist';
 
 /** The platforms a modifier means something on (`spec.modifierPlatforms`), every one when it lists none. */
 export function platformsOf(spec, modifier) {
@@ -67,28 +70,9 @@ export function specPairs(spec) {
   );
 }
 
-/** The allowlist's text in its form: one entry a line, sorted, its comment first. */
-export function renderAllowlist(allowlist) {
-  const comment = allowlist.$comment ?? [];
-  const entries = Object.keys(allowlist)
-    .filter((k) => !k.startsWith('$'))
-    .sort()
-    .map((id) => {
-      const { missing, owner } = allowlist[id];
-      return `  ${JSON.stringify(id)}: { "missing": [${(missing ?? []).map((p) => JSON.stringify(p)).join(', ')}], "owner": ${JSON.stringify(owner)} }`;
-    });
-  const head = `  "$comment": [\n${comment.map((c) => `    ${JSON.stringify(c)}`).join(',\n')}\n  ]`;
-  return `{\n${[head, ...entries].join(',\n')}\n}\n`;
-}
-
 /** What needs no compiler: the allowlist's form, its owners and platforms, and its pairs the spec's; the spec's modifierPlatforms. */
-export function checkAllowlist(spec, allowlist, text) {
+export function checkAllowlist(spec, allowlist) {
   const problems = [];
-  if (text !== undefined && text !== renderAllowlist(allowlist)) {
-    problems.push(
-      `${ALLOWLIST} is not in its form (one entry a line, sorted): run node scripts/check-modifier-coverage.mjs --format.`,
-    );
-  }
   const pairs = specPairs(spec);
   for (const [id, entry] of Object.entries(allowlist)) {
     if (id.startsWith('$')) continue;
@@ -143,18 +127,12 @@ export function compare(rows, allowlist, pairs) {
 }
 
 function main(args) {
-  const spec = read('compiler/spec/language.json');
-  const text = readFileSync(join(root, ALLOWLIST), 'utf8');
-  const allowlist = JSON.parse(text);
-  if (args.includes('--format')) {
-    writeFileSync(join(root, ALLOWLIST), renderAllowlist(allowlist));
-    console.log(`wrote ${ALLOWLIST}`);
-    return 0;
-  }
-  const problems = checkAllowlist(spec, allowlist, text);
+  const spec = specOf();
+  const allowlist = readAllowlist(join(root, ALLOWLIST));
+  const problems = checkAllowlist(spec, allowlist);
   let measured = '';
   if (args.includes('--measure')) {
-    const names = read('compiler/spec/modifier-signatures.json');
+    const names = modifierSignaturesOf();
     const pairs = measure(spec, names);
     const rows = gaps(spec, pairs);
     if (args.includes('--report')) {

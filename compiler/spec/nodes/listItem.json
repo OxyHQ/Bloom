@@ -1,0 +1,27 @@
+{
+  "constructors": ["ListItem", "PersonRow", "CallRow", "ConversationRow"],
+  "modifiers": [
+    "supporting",
+    "subtitle",
+    "supportingLines",
+    "prefix",
+    "trailing",
+    "content",
+    "footnote",
+    "attachments",
+    "density",
+    "compactPadding",
+    "active",
+    "disabled",
+    "link",
+    "onPrefetch",
+    "checkable",
+    "selecting",
+    "selectionLabel",
+    "rowActions",
+    "swipeActions",
+    "swipeEnabled",
+    "contextMenu"
+  ],
+  "densities": ["comfortable", "compact"]
+}

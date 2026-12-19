@@ -1,0 +1,27 @@
+{
+  "constructors": ["MailRow"],
+  "modifiers": [
+    "supporting",
+    "supportingLines",
+    "prefix",
+    "trailing",
+    "content",
+    "footnote",
+    "attachments",
+    "density",
+    "compactPadding",
+    "active",
+    "disabled",
+    "link",
+    "onPrefetch",
+    "checkable",
+    "selecting",
+    "selectionLabel",
+    "rowActions",
+    "swipeActions",
+    "swipeEnabled",
+    "contextMenu",
+    "starred"
+  ],
+  "densities": ["comfortable", "compact"]
+}

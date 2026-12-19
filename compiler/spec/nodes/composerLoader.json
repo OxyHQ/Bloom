@@ -1,0 +1,7 @@
+{
+  "constructors": ["ComposerLoader"],
+  "modifiers": ["gradient", "blend", "bloomOnly", "surface"],
+  "params": {
+    "surface": ["boolean?"]
+  }
+}

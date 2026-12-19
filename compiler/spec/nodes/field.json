@@ -1,0 +1,4 @@
+{
+  "constructors": ["Field"],
+  "modifiers": ["description", "error", "required", "disabled", "multiple"]
+}

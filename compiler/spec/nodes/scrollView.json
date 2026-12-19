@@ -1,0 +1,19 @@
+{
+  "constructors": ["ScrollView"],
+  "modifiers": [
+    "contentMargins",
+    "contentGrows",
+    "spacing",
+    "refreshable",
+    "onEndReached",
+    "scrollIndicators",
+    "scrollDismissesKeyboard",
+    "keyboardTaps",
+    "contentView",
+    "safeAreaInset",
+    "safeAreaBar",
+    "stickyIndices",
+    "restorationKey",
+    "focusScrollAnchor"
+  ]
+}

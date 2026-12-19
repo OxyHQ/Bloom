@@ -1,0 +1,7 @@
+{
+  "constructors": ["Loading"],
+  "modifiers": ["style", "size", "tint"],
+  "style": "loadingStyle",
+  "size": "controlSize",
+  "tint": "tone"
+}

@@ -1,0 +1,4 @@
+{
+  "constructors": ["CardFormPostcode"],
+  "modifiers": ["disabled"]
+}

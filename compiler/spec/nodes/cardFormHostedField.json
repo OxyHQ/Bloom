@@ -1,0 +1,4 @@
+{
+  "constructors": ["CardFormHostedField"],
+  "modifiers": ["disabled"]
+}

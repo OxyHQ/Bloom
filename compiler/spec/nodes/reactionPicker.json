@@ -1,0 +1,8 @@
+{
+  "constructors": ["ReactionPicker"],
+  "modifiers": ["size", "surface"],
+  "size": "reactionPickerSize",
+  "params": {
+    "surface": ["boolean?"]
+  }
+}

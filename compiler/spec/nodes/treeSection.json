@@ -1,0 +1,14 @@
+{
+  "constructors": ["TreeSection"],
+  "universal": false,
+  "modifiers": [
+    "id",
+    "trailing",
+    "collapsible",
+    "expanded",
+    "loading",
+    "error",
+    "emptyLabel",
+    "droppable"
+  ]
+}

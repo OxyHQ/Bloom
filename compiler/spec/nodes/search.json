@@ -1,0 +1,27 @@
+{
+  "constructors": ["Search"],
+  "modifiers": [
+    "placeholder",
+    "size",
+    "disabled",
+    "collapsible",
+    "presented",
+    "tokens",
+    "keyboard",
+    "inputMode",
+    "inputRef",
+    "onSelectionChange",
+    "autocapitalize",
+    "autocorrect",
+    "submitLabel",
+    "onSubmit",
+    "onClearText",
+    "autoFocus",
+    "maxLength",
+    "trigger",
+    "trailing",
+    "focused",
+    "editable"
+  ],
+  "size": "controlSize"
+}

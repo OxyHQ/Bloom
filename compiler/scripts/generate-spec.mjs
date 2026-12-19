@@ -9,9 +9,8 @@
  * whose spec changed; the table is never committed. Committed, it put every pull request that
  * touched the spec in conflict with every other one that did.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   FIELD_TYPES,
@@ -22,10 +21,10 @@ import {
   typeFamiliesOf,
   withoutComment,
 } from './token-sets.mjs';
+import { specOf } from '../spec/load.cjs';
 import { outDirOf } from './out-dir.mjs';
 
-const compilerRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-const spec = JSON.parse(readFileSync(join(compilerRoot, 'spec/language.json'), 'utf8'));
+const spec = specOf();
 const outDir = outDirOf('generate-spec.mjs', 'crates/compiler/build.rs');
 
 const { enums } = spec;

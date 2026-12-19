@@ -1,0 +1,4 @@
+{
+  "constructors": ["AgentChat"],
+  "modifiers": ["titleAlign", "value", "selection"]
+}

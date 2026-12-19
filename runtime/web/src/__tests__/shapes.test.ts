@@ -18,9 +18,10 @@ import {
   mount,
   Shape,
 } from '../index';
+import { specOf } from '../../../../compiler/spec/load.cjs';
 
 const repo = join(__dirname, '../../../..');
-const spec = JSON.parse(readFileSync(join(repo, 'compiler/spec/language.json'), 'utf8')) as {
+const spec = specOf() as {
   tokens?: Record<string, unknown>;
 };
 

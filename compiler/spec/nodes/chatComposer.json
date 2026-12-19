@@ -1,0 +1,7 @@
+{
+  "constructors": ["ChatComposer"],
+  "modifiers": ["disabled", "activeIndex", "autoGrow"],
+  "params": {
+    "autoGrow": ["boolean"]
+  }
+}

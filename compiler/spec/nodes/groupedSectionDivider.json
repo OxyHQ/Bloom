@@ -1,0 +1,5 @@
+{
+  "constructors": ["GroupedSectionDivider"],
+  "universal": false,
+  "modifiers": ["inset", "id"]
+}

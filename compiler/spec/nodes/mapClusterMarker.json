@@ -1,0 +1,5 @@
+{
+  "constructors": ["MapClusterMarker"],
+  "modifiers": ["style"],
+  "style": "mapMarkerState"
+}

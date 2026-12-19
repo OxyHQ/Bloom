@@ -1,0 +1,5 @@
+{
+  "constructors": ["IconCircle"],
+  "modifiers": ["size"],
+  "size": "iconCircleSize"
+}

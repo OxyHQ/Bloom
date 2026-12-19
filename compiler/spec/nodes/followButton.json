@@ -1,0 +1,7 @@
+{
+  "constructors": ["FollowButton"],
+  "modifiers": ["style", "tint", "size", "loading", "material", "iconOnly"],
+  "style": "appearance",
+  "tint": "tone",
+  "size": "followButtonSize"
+}

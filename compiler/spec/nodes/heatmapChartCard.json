@@ -1,0 +1,5 @@
+{
+  "constructors": ["HeatmapChartCard"],
+  "modifiers": ["tint", "activeTint", "range", "activeCell"],
+  "tint": "color"
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["StatBar", "SplitBar"],
+  "modifiers": ["tint", "trackTint", "thickness", "trailing", "rangeLabels"],
+  "tint": "color"
+}

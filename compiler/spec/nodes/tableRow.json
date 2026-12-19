@@ -1,0 +1,4 @@
+{
+  "constructors": ["TableRow"],
+  "modifiers": ["selected"]
+}

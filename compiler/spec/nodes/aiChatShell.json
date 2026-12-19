@@ -1,0 +1,7 @@
+{
+  "constructors": ["AiChatShell"],
+  "modifiers": ["sidebarSurface", "sidebarScrollbarSide", "surface", "navOpen", "panelOpen"],
+  "params": {
+    "surface": ["boolean?"]
+  }
+}

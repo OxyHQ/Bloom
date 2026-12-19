@@ -1,0 +1,7 @@
+{
+  "constructors": ["RadioGroup"],
+  "modifiers": ["style", "size", "tint", "disabled"],
+  "style": "radioStyle",
+  "size": "controlSize",
+  "tint": "tone"
+}

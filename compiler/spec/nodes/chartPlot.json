@@ -1,0 +1,16 @@
+{
+  "constructors": ["ChartPlot"],
+  "modifiers": [
+    "style",
+    "shape",
+    "gridLines",
+    "palette",
+    "tint",
+    "referenceLine",
+    "bars",
+    "labels"
+  ],
+  "style": "chartPlotStyle",
+  "shape": "chartShape",
+  "tint": "sparklineTone"
+}

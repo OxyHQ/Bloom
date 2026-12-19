@@ -1,0 +1,4 @@
+{
+  "constructors": ["Lottie"],
+  "modifiers": ["loop", "speed", "autoplay", "paused", "fallback", "decorative"]
+}

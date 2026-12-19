@@ -1,0 +1,6 @@
+{
+  "constructors": ["Lockup"],
+  "modifiers": ["size", "shape", "divider", "lines"],
+  "size": "lockupSize",
+  "shape": "shapeName"
+}

@@ -1,0 +1,4 @@
+{
+  "constructors": ["InlineMarkdown"],
+  "modifiers": ["streaming", "onLinkPress", "plainRun", "linkView", "suffix"]
+}

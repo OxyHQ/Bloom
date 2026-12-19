@@ -1,0 +1,4 @@
+{
+  "constructors": ["SwitchFilterRow"],
+  "modifiers": ["disabled"]
+}

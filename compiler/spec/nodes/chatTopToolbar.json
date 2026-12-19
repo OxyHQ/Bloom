@@ -1,0 +1,14 @@
+{
+  "constructors": ["ChatTopToolbar"],
+  "modifiers": [
+    "tint",
+    "presentation",
+    "titleAlign",
+    "titleLayout",
+    "titleAppearance",
+    "density",
+    "dividers"
+  ],
+  "densities": ["default", "compact"],
+  "tint": "chatStatusTone"
+}

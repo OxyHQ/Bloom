@@ -1,0 +1,6 @@
+{
+  "constructors": ["ComposerIconButton"],
+  "modifiers": ["tint", "size", "iconSize", "disabled"],
+  "size": "space",
+  "tint": "composerButtonTone"
+}

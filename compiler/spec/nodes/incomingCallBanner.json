@@ -1,0 +1,6 @@
+{
+  "constructors": ["IncomingCallBanner"],
+  "modifiers": ["style", "tint"],
+  "style": "callMode",
+  "tint": "color"
+}

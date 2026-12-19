@@ -1,0 +1,4 @@
+{
+  "constructors": ["SortableChipRow"],
+  "modifiers": ["onReorder", "onDragChange", "trailing", "disabled"]
+}

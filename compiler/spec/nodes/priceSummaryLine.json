@@ -1,0 +1,5 @@
+{
+  "constructors": ["PriceSummaryLine"],
+  "modifiers": ["tint"],
+  "tint": "priceLineTone"
+}

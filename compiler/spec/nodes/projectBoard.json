@@ -1,0 +1,4 @@
+{
+  "constructors": ["ProjectBoard", "GroupedProjectBoard", "ProjectBoardTemplate"],
+  "modifiers": []
+}

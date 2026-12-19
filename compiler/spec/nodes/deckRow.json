@@ -1,0 +1,5 @@
+{
+  "constructors": ["DeckRow"],
+  "signature": ["...children"],
+  "modifiers": ["revealPanel", "deckGap", "deckRadius", "label"]
+}

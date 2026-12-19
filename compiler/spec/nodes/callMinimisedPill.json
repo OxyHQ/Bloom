@@ -1,0 +1,6 @@
+{
+  "constructors": ["CallMinimisedPill"],
+  "modifiers": ["style", "tint", "muted"],
+  "style": "callMode",
+  "tint": "color"
+}

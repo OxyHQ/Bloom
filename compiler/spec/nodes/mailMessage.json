@@ -1,0 +1,4 @@
+{
+  "constructors": ["MailMessage"],
+  "modifiers": ["expanded", "starred"]
+}

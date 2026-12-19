@@ -32,6 +32,7 @@ import {
   mount,
 } from '../index';
 import { STYLESHEET } from '../styles.generated';
+import { specOf } from '../../../../compiler/spec/load.cjs';
 
 const src = join(__dirname, '..');
 const css = (file: string) =>
@@ -40,9 +41,7 @@ const css = (file: string) =>
     .replace(/\s+/g, ' ')
     .replace(/\( /g, '(')
     .replace(/ \)/g, ')');
-const spec = JSON.parse(
-  readFileSync(join(src, '..', '..', '..', 'compiler', 'spec', 'language.json'), 'utf8'),
-);
+const spec = specOf();
 const nodes = css('nodes.css');
 
 /** The surfaces, as the shared rule names them: the list inside its first `:is(…)`. */

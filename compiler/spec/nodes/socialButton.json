@@ -1,0 +1,6 @@
+{
+  "constructors": ["SocialButton"],
+  "modifiers": ["size", "style", "iconOnly", "fullWidth", "intent", "link", "disabled"],
+  "size": "socialButtonSize",
+  "style": "socialButtonStyle"
+}

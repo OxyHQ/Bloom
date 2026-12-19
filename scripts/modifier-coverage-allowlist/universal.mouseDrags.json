@@ -1,0 +1,4 @@
+{
+  "missing": ["android", "ios"],
+  "owner": "modifier-coverage (Bloom agent): .mouseDrags (#2271) writes nothing on Android and is `{ self }` on iOS"
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["VoiceMessage"],
+  "modifiers": ["tint", "bubbleTint", "contentTint", "rate", "transcriptOpen"],
+  "tint": "messageTone"
+}

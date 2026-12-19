@@ -1,0 +1,6 @@
+{
+  "constructors": ["Sparkline"],
+  "modifiers": ["tint", "shape", "filled", "activeIndex"],
+  "tint": "sparklineTone",
+  "shape": "chartShape"
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["PaymentStatusBar"],
+  "modifiers": ["style"],
+  "style": "paymentStatusStyle"
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["RadioIndicator"],
+  "modifiers": ["size", "disabled"],
+  "size": "controlSize"
+}

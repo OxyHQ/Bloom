@@ -1,0 +1,4 @@
+{
+  "constructors": ["ListingPreviewPane"],
+  "modifiers": ["mode"]
+}

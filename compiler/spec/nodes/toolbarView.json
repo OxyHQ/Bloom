@@ -1,0 +1,6 @@
+{
+  "constructors": ["Toolbar"],
+  "universal": false,
+  "modifiers": ["trailing", "accessory", "size", "testID", "id"],
+  "size": "controlSize"
+}

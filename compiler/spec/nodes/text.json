@@ -1,0 +1,21 @@
+{
+  "constructors": ["Text", "RawText"],
+  "modifiers": [
+    "lines",
+    "noWrap",
+    "truncation",
+    "selectable",
+    "textStyle",
+    "link",
+    "textAlign",
+    "italic",
+    "underline",
+    "strikethrough",
+    "textCase",
+    "monospacedDigit",
+    "wordBreak",
+    "textBoxTrim",
+    "textShadow",
+    "contentTransition"
+  ]
+}

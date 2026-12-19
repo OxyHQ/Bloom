@@ -1,0 +1,21 @@
+{
+  "constructors": ["Avatar"],
+  "modifiers": [
+    "motion",
+    "size",
+    "tint",
+    "shape",
+    "verified",
+    "live",
+    "liveBadge",
+    "presence",
+    "cornerRadius"
+  ],
+  "size": "avatarSize",
+  "tint": "avatarColor",
+  "shape": "shapeName",
+  "defaults": {
+    "$comment": "What a modifier the node takes is when the view sets none, a token of its set: every runtime reads it from here (the web's tokens.generated.ts, Android's and SwiftUI's Scale.generated), so an Avatar with no .size is one diameter everywhere.",
+    "size": "xl"
+  }
+}

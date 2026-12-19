@@ -1,0 +1,4 @@
+{
+  "constructors": ["Grid"],
+  "modifiers": ["columns", "fixedColumns", "minCellWidth", "spacing", "flow", "stretchItems"]
+}

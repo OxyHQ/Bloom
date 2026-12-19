@@ -1,0 +1,12 @@
+{
+  "constructors": ["ConnectionStatus"],
+  "universal": false,
+  "modifiers": [
+    "offlineMessage",
+    "reconnectingMessage",
+    "restoredMessage",
+    "reconnectingDelay",
+    "restoredDuration",
+    "id"
+  ]
+}

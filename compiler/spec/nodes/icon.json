@@ -1,0 +1,5 @@
+{
+  "constructors": ["Icon"],
+  "modifiers": ["size"],
+  "size": "iconSize"
+}

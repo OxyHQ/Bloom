@@ -1,0 +1,7 @@
+{
+  "constructors": ["AccordionTrigger"],
+  "modifiers": ["indicator"],
+  "params": {
+    "indicator": ["view"]
+  }
+}

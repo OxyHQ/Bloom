@@ -1,0 +1,5 @@
+{
+  "constructors": ["ProgressOutline"],
+  "modifiers": ["tint", "thickness", "cornerRadius"],
+  "tint": "color"
+}

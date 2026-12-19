@@ -1,0 +1,1 @@
+["open: Bool", "content: () -> View", "options: SheetOptions"]

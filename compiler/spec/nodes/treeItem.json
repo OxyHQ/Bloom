@@ -1,0 +1,23 @@
+{
+  "constructors": ["TreeItem"],
+  "universal": false,
+  "modifiers": [
+    "id",
+    "icon",
+    "subtitle",
+    "meta",
+    "link",
+    "trailing",
+    "disabled",
+    "expanded",
+    "emptyLabel",
+    "onPress",
+    "onLongPress",
+    "draggable",
+    "droppable",
+    "dropBeside"
+  ],
+  "params": {
+    "onLongPress": ["value"]
+  }
+}

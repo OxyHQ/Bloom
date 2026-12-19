@@ -1,0 +1,31 @@
+{
+  "constructors": ["TextEditor"],
+  "modifiers": [
+    "placeholder",
+    "floatingLabel",
+    "description",
+    "size",
+    "disabled",
+    "invalid",
+    "required",
+    "rows",
+    "autoResize",
+    "resize",
+    "maxLength",
+    "showCount",
+    "keyboard",
+    "inputMode",
+    "inputRef",
+    "onSelectionChange",
+    "autocapitalize",
+    "autocorrect",
+    "autoFocus",
+    "focusWhenPresented",
+    "focused",
+    "caret",
+    "onKeyCommand",
+    "textAlign",
+    "textShadow"
+  ],
+  "size": "controlSize"
+}

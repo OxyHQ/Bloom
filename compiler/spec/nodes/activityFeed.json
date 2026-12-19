@@ -1,0 +1,6 @@
+{
+  "constructors": ["ActivityFeed"],
+  "modifiers": ["style", "density", "lines"],
+  "densities": ["comfortable", "compact"],
+  "style": "activityFeedGrouping"
+}

@@ -1,0 +1,5 @@
+{
+  "constructors": ["ImageMessage"],
+  "modifiers": ["tint", "bubbleTint", "contentTint", "placeholderTint"],
+  "tint": "messageTone"
+}

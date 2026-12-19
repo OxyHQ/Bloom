@@ -1,0 +1,21 @@
+{
+  "constructors": ["Destination"],
+  "universal": false,
+  "modifiers": [
+    "label",
+    "icon",
+    "activeIcon",
+    "badge",
+    "page",
+    "preload",
+    "bar",
+    "sidebar",
+    "sidebarAfter",
+    "onPress",
+    "onLongPress",
+    "id"
+  ],
+  "params": {
+    "onLongPress": ["value"]
+  }
+}

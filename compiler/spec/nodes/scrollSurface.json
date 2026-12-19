@@ -1,0 +1,25 @@
+{
+  "constructors": ["ScrollSurface"],
+  "modifiers": [
+    "contentMargins",
+    "contentGrows",
+    "spacing",
+    "axis",
+    "scrollbar",
+    "scrollbarSide",
+    "size",
+    "scrollDismissesKeyboard",
+    "keyboardTaps",
+    "stickyHeader",
+    "stickyFooter",
+    "fadeHeight",
+    "fadeBottom",
+    "fade",
+    "matchSurfacePaint",
+    "style",
+    "safeAreaInset",
+    "safeAreaBar"
+  ],
+  "size": "scrollbarSize",
+  "style": "scrollSurfaceStyle"
+}

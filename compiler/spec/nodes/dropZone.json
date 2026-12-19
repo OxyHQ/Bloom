@@ -1,0 +1,12 @@
+{
+  "constructors": ["DropZone"],
+  "modifiers": [
+    "fileTypes",
+    "dragActions",
+    "folder",
+    "disabled",
+    "onDragEnter",
+    "onDragOver",
+    "onDragLeave"
+  ]
+}

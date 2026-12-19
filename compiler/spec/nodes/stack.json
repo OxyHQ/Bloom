@@ -1,0 +1,18 @@
+{
+  "constructors": ["HStack", "VStack"],
+  "modifiers": [
+    "spacing",
+    "horizontalSpacing",
+    "verticalSpacing",
+    "childSpacing",
+    "align",
+    "justify",
+    "wrap",
+    "axis",
+    "disabled",
+    "hoverHighlight",
+    "listMarker",
+    "avoidsKeyboard",
+    "link"
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "constructors": ["Calendar"],
+  "modifiers": ["bounds", "unavailable", "weekStart", "locale", "initialMonth", "labels"]
+}

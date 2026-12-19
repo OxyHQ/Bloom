@@ -1,0 +1,6 @@
+{
+  "constructors": ["AddressRow"],
+  "modifiers": ["size", "density", "disabled"],
+  "densities": ["comfortable", "compact"],
+  "size": "controlSize"
+}

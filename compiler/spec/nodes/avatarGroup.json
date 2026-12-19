@@ -1,0 +1,24 @@
+{
+  "constructors": ["AvatarGroup"],
+  "modifiers": [
+    "layout",
+    "motion",
+    "size",
+    "shape",
+    "max",
+    "total",
+    "spacing",
+    "overflow",
+    "initials",
+    "onPressItem",
+    "hoverCard",
+    "ringColor",
+    "itemAction",
+    "variant"
+  ],
+  "params": {
+    "variant": ["value"]
+  },
+  "size": "avatarSize",
+  "shape": "shapeName"
+}

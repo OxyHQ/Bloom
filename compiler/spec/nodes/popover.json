@@ -1,0 +1,5 @@
+{
+  "constructors": ["Popover"],
+  "universal": false,
+  "modifiers": ["label", "side", "testID", "sideOffset", "alignOffset", "frame", "id"]
+}

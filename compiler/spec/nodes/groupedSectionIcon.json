@@ -1,0 +1,6 @@
+{
+  "constructors": ["GroupedSectionIcon"],
+  "universal": false,
+  "modifiers": ["tint", "testID", "id"],
+  "tint": "accentTone"
+}

@@ -1,0 +1,4 @@
+{
+  "constructors": ["CartTipPicker"],
+  "modifiers": ["disabled"]
+}

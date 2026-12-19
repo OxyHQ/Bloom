@@ -1,0 +1,16 @@
+{
+  "constructors": ["EmptyState"],
+  "modifiers": [
+    "icon",
+    "description",
+    "media",
+    "style",
+    "action",
+    "secondaryAction",
+    "illustration",
+    "suggestions",
+    "suggestionsLabel",
+    "caption"
+  ],
+  "style": "emptyStateStyle"
+}

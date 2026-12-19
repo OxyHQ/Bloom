@@ -1,0 +1,5 @@
+{
+  "constructors": ["BreadcrumbItem"],
+  "modifiers": ["size", "icon", "prefix", "link", "active", "disabled", "hoverMenu"],
+  "size": "controlSize"
+}

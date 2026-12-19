@@ -1,0 +1,7 @@
+{
+  "constructors": ["AiChatContainer"],
+  "modifiers": ["surface", "floatingChrome"],
+  "params": {
+    "surface": ["boolean?"]
+  }
+}
