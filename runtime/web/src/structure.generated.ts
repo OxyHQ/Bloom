@@ -902,6 +902,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-top-toolbar-root-leading{display:contents}
 .bl-top-toolbar-leading:has(>.bl-top-toolbar-back)>.bl-top-toolbar-root-leading{display:none}
 [data-no-back] .bl-top-toolbar-leading>.bl-top-toolbar-root-leading{display:contents}
+.bl-top-toolbar-root-trailing{display:contents}
 .bl-z:not([style])>:only-child:is(.bl-underlaid,.bl-top-toolbar-screen,.bl-bottom-toolbar-screen),.bl-top-toolbar-viewport>:only-child:is(.bl-underlaid,.bl-top-toolbar-screen,.bl-bottom-toolbar-screen),.bl-navigation-screens>:is(.bl-top-toolbar-screen,.bl-bottom-toolbar-screen,.bl-underlaid){flex:1 0 auto;min-height:0}
 .bl-vlist,.bl-scroll{min-width:0;max-width:100%;min-height:0;max-height:100%}
 .bl-top-toolbar-screen{position:relative;display:flex;flex-direction:column;--bl-edge-canvas: initial;flex:1 0 auto;min-height:0;min-width:0;isolation:isolate}

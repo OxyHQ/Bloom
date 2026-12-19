@@ -91,6 +91,15 @@ export const environmentValues = Object.freeze({
     name: 'rootToolbarLeading',
     defaultValue: undefined,
   }) as EnvironmentKey<(() => unknown) | null | undefined>,
+  /**
+   * `.rootToolbarTrailing { view }`: what ends the top toolbar of every screen inside, after the screen's own actions (a shell's notification bell),
+   * root and pushed alike. Each toolbar builds its own (`top-toolbar.ts`); a sheet and a dialog draw none (they end with their close), and `none` on a
+   * screen takes it away there.
+   */
+  rootToolbarTrailing: Object.freeze({
+    name: 'rootToolbarTrailing',
+    defaultValue: undefined,
+  }) as EnvironmentKey<(() => unknown) | null | undefined>,
   /** What closes the sheet a view is in: the sheet gives it to its content, and a top toolbar drawn there ends with its close (`sheet.ts`). */
   sheetDismiss: Object.freeze({
     name: 'sheetDismiss',

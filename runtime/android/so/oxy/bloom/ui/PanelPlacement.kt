@@ -254,7 +254,7 @@ internal fun PlacedDialogPanel(
             .then(if (scrollable || side) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(PaddingValues(padding)),
         ) {
-          CompositionLocalProvider(LocalSheetDismiss provides { close() }, LocalRootToolbarLeading provides null, LocalBacking provides overlayPanelBacking()) { content() }
+          CompositionLocalProvider(LocalSheetDismiss provides { close() }, LocalRootToolbarLeading provides null, LocalRootToolbarTrailing provides null, LocalBacking provides overlayPanelBacking()) { content() }
         }
       }
     }

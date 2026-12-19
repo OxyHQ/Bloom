@@ -46,6 +46,12 @@ dialog's, a section's and a media's draw none ([the menu button](sidebar-tree.md
 
 It is the host's control, as Back is: a toolbar that holds only it gives way to an inner one with content (`data-toolbar="back"`).
 
+The end of the row has its counterpart: `.rootToolbarTrailing { … }` on what a shell holds gives every screen's top toolbar inside, a pushed
+screen's too, a control after the screen's own actions (an app's notification bell on every page and in the conversation). The DOM builds it in
+`.bl-top-toolbar-root-trailing` at the end of the trailing row (before nothing: a sheet's close is never beside it, since a sheet and a dialog
+draw none); Kotlin reads `LocalRootToolbarTrailing` and draws it after the toolbar's items. It is the host's too: a toolbar that holds only it
+gives way as one holding only the menu button does. iOS accepts it and draws it not yet.
+
 ## 2. A top button appears and leaves with its context
 
 A toolbar's items are views like any other: an item inside an `if` of `.toolbar { … }` (or `.toolbarLeading`) is there while its condition

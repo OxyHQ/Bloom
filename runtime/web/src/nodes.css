@@ -1969,6 +1969,11 @@
 [data-no-back] .bl-top-toolbar-leading > .bl-top-toolbar-root-leading {
   display: contents;
 }
+/* What a shell gives every screen's toolbar at its end (`.rootToolbarTrailing { … }`: an app's notification bell): after the screen's own actions, in a
+   holder that adds no box of its own to the row. */
+.bl-top-toolbar-root-trailing {
+  display: contents;
+}
 /* What is left of the chain grows with its content, and is at least the room it is in: whatever scrolls the screen bounds it, not the chain. */
 .bl-z:not([style])
   > :only-child:is(.bl-underlaid, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen),
