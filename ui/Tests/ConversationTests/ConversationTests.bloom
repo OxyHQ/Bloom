@@ -128,3 +128,15 @@ test("a new token is a new reveal of the same line") {
   #expect(ConversationReveal(id: "m3", token: 1) != ConversationReveal(id: "m3", token: 2))
   #expect(ConversationReveal(id: "m3", token: 1) == ConversationReveal(id: "m3", token: 1))
 }
+
+// `ConversationLines(latestLabel:)`: "scroll to latest" whenever the reader is above the end, "new messages" when lines arrived meanwhile.
+test("the jump button says new messages when lines arrived, else scroll to latest") {
+  #expect(conversationJumpLabel(away: true, arrived: true, newMessages: "New messages", latest: "Scroll to latest") == "New messages")
+  #expect(conversationJumpLabel(away: true, arrived: false, newMessages: "New messages", latest: "Scroll to latest") == "Scroll to latest")
+  #expect(conversationJumpLabel(away: true, arrived: true, newMessages: "", latest: "Scroll to latest") == "Scroll to latest")
+}
+
+test("no jump button at the end, nor without a label for the case") {
+  #expect(conversationJumpLabel(away: false, arrived: true, newMessages: "New messages", latest: "Scroll to latest") == none)
+  #expect(conversationJumpLabel(away: true, arrived: false, newMessages: "New messages", latest: "") == none)
+}
