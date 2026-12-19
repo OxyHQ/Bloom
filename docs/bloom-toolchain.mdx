@@ -342,6 +342,8 @@ let module = Module(dependencies: ["MentionCore"], native: .island)
   A package reads its test targets' directory with a second `.modules(in: "Tests")`, so adding a
   test target adds files and edits no list either (BloomUI's `ui/Package.bloom` has none left).
   Each directory is given once; a module is the directory its `Module.bloom` is in.
+  A directory there that holds `.bloom` files but no `Module.bloom` is an error (B0816): its
+  files would belong to no target, and a test target's tests would never run.
 
 A package without `.modules(in:)` reads exactly as before.
 

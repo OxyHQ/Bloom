@@ -1317,6 +1317,21 @@ pub fn parse_package(source: &str, filename: &str, root: &Path) -> Result<Manife
             missing.render(source, filename);
             out.push(missing);
         }
+        for path in undeclared_directories(root, &dir) {
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let mut undeclared = Diagnostic::error(
+                "B0816",
+                dir_span,
+                format!("\"{dir}/{name}\" holds .bloom files but no Module.bloom"),
+            )
+            .label("`.modules(in:)` reads a target from each directory's Module.bloom")
+            .help(format!(
+                "add {dir}/{name}/Module.bloom: `let module = Module(dependencies: [])` for a module, `let module = Tests(dependencies: [\"…\"])` for a test target"
+            ))
+            .toolchain(SPEC);
+            undeclared.render(source, filename);
+            out.push(undeclared);
+        }
         for path in module_manifests(root, &dir) {
             let name =
                 path.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy().into_owned();
@@ -1374,6 +1389,28 @@ pub fn module_manifests(root: &Path, dir: &str) -> Vec<PathBuf> {
         .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
         .map(|entry| entry.path().join(MODULE_MANIFEST))
         .filter(|path| path.is_file())
+        .collect();
+    out.sort();
+    out
+}
+
+/// The directories of `root/<dir>` that hold `.bloom` files but no `Module.bloom`, sorted: under `.modules(in:)` such a
+/// directory is neither a module nor a test target, so its files would be compiled by nothing and its tests never run.
+pub fn undeclared_directories(root: &Path, dir: &str) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = std::fs::read_dir(root.join(dir))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir() && !path.join(MODULE_MANIFEST).is_file())
+        .filter(|path| {
+            std::fs::read_dir(path)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|f| f.path().extension().is_some_and(|e| e == "bloom"))
+        })
         .collect();
     out.sort();
     out

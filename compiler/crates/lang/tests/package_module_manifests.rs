@@ -446,3 +446,25 @@ fn a_name_two_manifests_declare_names_the_other_file() {
     let twice = errors.iter().find(|e| e.code == "B0813").unwrap_or_else(|| panic!("{errors:#?}"));
     assert!(twice.rendered.contains("Sources/Feed/Module.bloom declares it too"), "{twice:#?}");
 }
+
+#[test]
+fn a_directory_without_its_module_manifest_is_an_error() {
+    // A test target's directory with its tests but no Module.bloom would never run them.
+    let root = discovering(
+        "tests-undeclared",
+        &[
+            ("Package.bloom", DISCOVERING_TESTS),
+            ("Tests/FeedTests/First.test.bloom", "import Feed\n\ntest(\"x\") {\n  #expect(true)\n}\n"),
+        ],
+    );
+    let errors = read(&root).unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:#?}");
+    assert_eq!(errors[0].code, "B0816");
+    assert_eq!(errors[0].message, "\"Tests/FeedTests\" holds .bloom files but no Module.bloom");
+    // A directory with no .bloom file (assets, a README) is no target and no mistake.
+    let root = discovering(
+        "tests-assets",
+        &[("Package.bloom", DISCOVERING_TESTS), ("Tests/fixtures/data.json", "{}\n")],
+    );
+    assert!(read(&root).is_ok());
+}
