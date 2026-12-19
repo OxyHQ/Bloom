@@ -2405,7 +2405,8 @@ fn the_chat_families_are_checked() {
 
 #[test]
 fn listings_and_media_are_checked() {
-    let imports = "import { FollowButton, MapPriceMarker, ReviewCard, VStack } from '@oxy.so/bloom-language';\n";
+    let imports =
+        "import { FollowButton, MapPriceMarker, ReviewCard, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
         "export const x = (b, p) => VStack(FollowButton(b).style('outline').tint('neutral').size('lg').loading(), MapPriceMarker('€1').style('visited').size('compact'), ReviewCard('a', 'b').lines(3));\n",
