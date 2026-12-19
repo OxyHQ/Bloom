@@ -1551,16 +1551,17 @@ internal fun Double.trackingSp(): androidx.compose.ui.unit.TextUnit =
 @Composable @androidx.compose.ui.UiComposable
 fun Text(
   text: String,
+  // What a view around it hands it (`BloomTextTraits`, a control's label type) where it names none.
   font: androidx.compose.ui.text.TextStyle = LocalLabelType.current?.first ?: Font.body,
   weight: androidx.compose.ui.text.font.FontWeight? = LocalLabelType.current?.second,
-  leading: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+  leading: androidx.compose.ui.unit.TextUnit = LocalTextTraits.current.leading,
   foreground: Color? = null,
   lines: Long? = null,
   monospacedDigit: Boolean = false,
   textAlign: TextAlignment? = null,
   textShadow: TextShadowSpec? = null,
   textCase: TextCase? = null,
-  tracking: Double? = null,
+  tracking: Double? = LocalTextTraits.current.tracking,
   // `.link(href)`: Bloom's inline link, the primary ink (its `.foreground()` replaces it) underlined; a tap opens `href`
   // with the platform's opener and it is announced as a link (`bloomLink`). A press of its own (the modifier's) takes
   // the tap in place of the opening.
@@ -1569,7 +1570,7 @@ fun Text(
   // `.selectable()`: the person can select and copy the text (the DOM's `user-select: text`), Compose's selection.
   selectable: Boolean = false,
   // `.tracking(0.5)`: a letter spacing in points (the DOM's px), in place of an em token.
-  trackingPoints: Double? = null,
+  trackingPoints: Double? = if (tracking == null) LocalTextTraits.current.trackingPoints else null,
   // `.underline()`: the line under the text (a pressable "Terms" in a paragraph of its own), as a run's.
   underline: Boolean = false,
   // `.italic()`: the face's italic, as a run's.
@@ -1728,22 +1729,23 @@ private fun capHeight(style: androidx.compose.ui.text.TextStyle, px: Float, font
 @Composable @androidx.compose.ui.UiComposable
 fun Text(
   runs: List<TextRun>,
-  font: androidx.compose.ui.text.TextStyle = Font.body,
-  weight: androidx.compose.ui.text.font.FontWeight? = null,
-  leading: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+  // What a view around it hands it (`BloomTextTraits`) where it names none.
+  font: androidx.compose.ui.text.TextStyle = LocalTextTraits.current.font ?: Font.body,
+  weight: androidx.compose.ui.text.font.FontWeight? = LocalTextTraits.current.weight,
+  leading: androidx.compose.ui.unit.TextUnit = LocalTextTraits.current.leading,
   foreground: Color? = null,
   lines: Long? = null,
   monospacedDigit: Boolean = false,
   textAlign: TextAlignment? = null,
   textShadow: TextShadowSpec? = null,
   textCase: TextCase? = null,
-  tracking: Double? = null,
+  tracking: Double? = LocalTextTraits.current.tracking,
   // `.link(href)`: Bloom's inline link, the primary ink (its `.foreground()` replaces it) underlined; a tap opens `href`
   // with the platform's opener and it is announced as a link (`bloomLink`). A press of its own (the modifier's) takes
   // the tap in place of the opening.
   link: String? = null,
   modifier: Modifier = Modifier,
-  trackingPoints: Double? = null,
+  trackingPoints: Double? = if (tracking == null) LocalTextTraits.current.trackingPoints else null,
   // `.italic()` on the whole text: every run in the face's italic.
   italic: Boolean = false,
   wordBreak: WordBreak? = null,

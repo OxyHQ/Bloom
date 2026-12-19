@@ -7923,6 +7923,9 @@ impl<'a> Emitter<'a> {
         let mut haptics: Option<String> = None;
         // `.environment(\.k, v)`: the app's `EnvironmentKey`s this view provides to what it holds.
         let mut env_provides: Vec<String> = Vec::new();
+        // `.font`, `.weight`, `.leading` and `.tracking` on a view that draws no text of its own (a stack, a view of the app): what
+        // the texts inside it take where they name none (`BloomTextTraits`), as the DOM's inherited font.
+        let mut text_traits: Vec<(&str, &Call)> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. A press of
@@ -8495,6 +8498,9 @@ impl<'a> Emitter<'a> {
                 "toastHost" => toast_host = self.island.is_none(),
                 // `.tabBarStyle(.bare)` on a `NavigationStack`: its own option (the style of its tab bar).
                 "tabBarStyle" if chain.name == "NavigationStack" => node_mods.push((name, call)),
+                "font" | "weight" | "leading" | "tracking" if !self.draws_text_trait(chain.name, name) => {
+                    text_traits.push((name, call))
+                }
                 "hidden" if !node_owns(chain.name, "hidden") => {
                     hidden_chain =
                         Some(call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value)));
@@ -8897,6 +8903,13 @@ impl<'a> Emitter<'a> {
             }
         } else {
             return None;
+        };
+        let drawn = if text_traits.is_empty() {
+            drawn
+        } else {
+            let args = self.text_trait_args(&text_traits);
+            let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+            format!("{p}BloomTextTraits({}) {{\n{inner}{p}}}\n", args.join(", "))
         };
         // The screen's chrome (ADR 0004's native host): its top toolbar floating over it.
         let drawn = if screen_mods.is_empty() {
@@ -9493,6 +9506,47 @@ impl<'a> Emitter<'a> {
             buttons.push(format!("DialogButton({})", fields.join(", ")));
         }
         Ok(format!("listOf({})", buttons.join(", ")))
+    }
+
+    /// Whether a node draws a text trait itself, or lowers it its own way: else the trait is handed to the texts inside it
+    /// (`BloomTextTraits`). A view of the app draws none of its own; a node whose runtime composable does not take it (a stack)
+    /// neither; a node with no composable of its name is the lowering's.
+    fn draws_text_trait(&self, node: &str, trait_name: &str) -> bool {
+        if !NODES.contains(&node) || self.decls.views.contains_key(node) {
+            return !(self.decls.views.contains_key(node) || self.is_local_view_fn(node));
+        }
+        crate::android::runtime_params(node).is_none_or(|params| params.contains(trait_name))
+    }
+
+    /// `BloomTextTraits`'s arguments from a view's text traits: its fonts as one style (as a text's), and the last weight,
+    /// leading and tracking written (a tracking in points, `.tracking(0.5)`, as `trackingPoints`).
+    fn text_trait_args(&mut self, traits: &[(&str, &Call)]) -> Vec<String> {
+        let mut args = Vec::new();
+        let fonts: Vec<&Call> = traits.iter().filter(|(n, _)| *n == "font").map(|(_, c)| *c).collect();
+        if !fonts.is_empty() {
+            args.push(format!("font = {}", self.text_font(&fonts)));
+        }
+        for name in ["weight", "leading", "tracking"] {
+            let Some(a) = traits.iter().rev().find(|(n, _)| *n == name).and_then(|(_, c)| c.args.first())
+            else {
+                continue;
+            };
+            let token = matches!(a.value.kind, ExprKind::ImplicitMember(_) | ExprKind::Str { .. })
+                || self.file.checked.swift_tokens.contains_key(&a.value.id);
+            if name == "tracking" && !token {
+                let points = match &a.value.kind {
+                    ExprKind::Int(n) => format!("{n}.0"),
+                    _ if matches!(self.ty_of(&a.value), Some(Ty::Int)) => {
+                        format!("({}).toDouble()", self.expr(&a.value))
+                    }
+                    _ => self.expr(&a.value),
+                };
+                args.push(format!("trackingPoints = {points}"));
+            } else {
+                args.push(format!("{name} = {}", self.token_or_expr("Text", name, &a.value)));
+            }
+        }
+        args
     }
 
     /// A text's `.font(…)`s, in order, as one style: a size or a role (`"36"`, `.title`) and a face (`.display`, `.mono`,

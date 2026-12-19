@@ -2087,7 +2087,52 @@ fun GroupText(text: String, modifier: Modifier = Modifier) {
  * The type a control's label takes when its text names none (a top toolbar button's label: the size
  * rung `lg` at the medium weight, Bloom's floating `Button`, measured against React Native on the 8a).
  */
-val LocalLabelType = staticCompositionLocalOf<Pair<androidx.compose.ui.text.TextStyle, FontWeight>?> { null }
+val LocalLabelType = staticCompositionLocalOf<Pair<androidx.compose.ui.text.TextStyle, FontWeight?>?> { null }
+
+/**
+ * The text traits a view hands the texts inside it ([BloomTextTraits]), each a `Text` that names none takes: a text of runs reads
+ * its size and weight here (a plain text reads them from [LocalLabelType], beside a control's label type).
+ */
+data class TextTraits(
+  val font: androidx.compose.ui.text.TextStyle? = null,
+  val weight: FontWeight? = null,
+  val leading: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+  val tracking: Double? = null,
+  val trackingPoints: Double? = null,
+)
+
+val LocalTextTraits = staticCompositionLocalOf { TextTraits() }
+
+/**
+ * `.font(…)`, `.weight(…)`, `.leading(…)` and `.tracking(…)` on a view that draws no text of its own (a stack, a view of the app):
+ * every `Text` inside that names none takes them, the nearest set winning, as the DOM's inherited `font` and `letter-spacing`.
+ * The size and weight are [LocalLabelType]'s, which a control's label sets nearer still (a button's label keeps its own type).
+ */
+@Composable @androidx.compose.ui.UiComposable
+fun BloomTextTraits(
+  font: androidx.compose.ui.text.TextStyle? = null,
+  weight: FontWeight? = null,
+  leading: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+  tracking: Double? = null,
+  trackingPoints: Double? = null,
+  content: @Composable () -> Unit,
+) {
+  val label = LocalLabelType.current
+  val type = if (font == null && weight == null) label else (font ?: label?.first ?: Font.body) to (weight ?: label?.second)
+  val outer = LocalTextTraits.current
+  val spaced = tracking != null || trackingPoints != null
+  CompositionLocalProvider(
+    LocalLabelType provides type,
+    LocalTextTraits provides TextTraits(
+      font = font ?: outer.font,
+      weight = weight ?: outer.weight,
+      leading = if (leading != androidx.compose.ui.unit.TextUnit.Unspecified) leading else outer.leading,
+      tracking = if (spaced) tracking else outer.tracking,
+      trackingPoints = if (spaced) trackingPoints else outer.trackingPoints,
+    ),
+    content = content,
+  )
+}
 
 /** The size a top toolbar's glyph is drawn at (an `Icon` in a top toolbar control). */
 internal val LocalIconSize = staticCompositionLocalOf<Dp?> { null }
