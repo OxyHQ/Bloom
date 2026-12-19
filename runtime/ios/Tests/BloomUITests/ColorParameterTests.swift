@@ -56,5 +56,16 @@ import Testing
     #expect(BloomColor(light: .foreground, dark: .muted) == BloomColor(light: .foreground, dark: .muted))
     #expect(BloomColor(light: .foreground, dark: .muted) != BloomColor(light: .muted, dark: .foreground))
   }
+
+  /// A `ColorRole` value (BloomUI's `chartColorRole(n)`, which ChartCards' swatches fill with) paints a `Shape` as its literal does: the
+  /// iOS apps job failed on `Shape("square").fill(chartColorRole(hue))` (2026-12-17).
+  @MainActor @Test func aShapeTakesAColourRoleValue() {
+    let role: Tokens.ColorRole = .chart3
+    #expect(BloomShape("square").fill(role).paint == BloomColor(stringLiteral: "chart3"))
+    #expect(BloomShape("square").fill(role).paint == BloomShape("square").fill("chart3").paint)
+    let ringed = BloomShape("circle").stroke(role, .thick)
+    #expect(ringed.border == BloomColor(stringLiteral: "chart3"))
+    #expect(ringed.borderWidth == CGFloat(Tokens.BorderWidth.thick.value ?? 1))
+  }
 }
 #endif

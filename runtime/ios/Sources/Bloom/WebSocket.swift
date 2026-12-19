@@ -11,14 +11,14 @@ import FoundationNetworking
 /// The runtime's handle of a connection.
 public typealias SocketHandle = BloomSocketConnection
 
-/// A connection to a WebSocket server.
-public struct WebSocket {
+/// A connection to a WebSocket server: a value any code may hold and send on.
+public struct WebSocket: Sendable {
   public let handle: SocketHandle
 
   /// Opens `url` (`ws://` or `wss://`). `onOpen` runs when the handshake completes, `onMessage` for each text message and
   /// `onBinary` for each binary one (its bytes as numbers 0 to 255), `onError` with what went wrong, and `onClose` once, last, with
-  /// the closing code (1006 when the connection dropped) and reason.
-  @MainActor
+  /// the closing code (1006 when the connection dropped) and reason. Callable from any code, as on Android and the web: the program's
+  /// own (the main thread) opens it there at once, and the events always arrive on the main thread.
   public static func connect(
     _ url: String,
     headers: OrderedDictionary<String, String> = [:],
@@ -30,27 +30,40 @@ public struct WebSocket {
     onClose: @escaping (Int, String) -> Void,
     onError: @escaping (String) -> Void
   ) -> WebSocket {
-    let connection = BloomSocketConnection(
-      onOpen: onOpen, onText: onMessage, onBinary: onBinary, onClose: onClose, onError: onError)
-    connection.open(url, headers: headers, protocols: protocols, cancellation: cancellation)
-    return WebSocket(handle: connection)
+    // The program's closures go to the main thread with the connection, which calls them there (as the program's code runs): carried
+    // across unchecked, since Swift cannot see that the caller is the main thread too.
+    let handlers = BloomUncheckedBox((onOpen, onMessage, onBinary, onClose, onError, headers))
+    let open = { @MainActor () -> WebSocket in
+      let (onOpen, onMessage, onBinary, onClose, onError, headers) = handlers.value
+      let connection = BloomSocketConnection(
+        onOpen: onOpen, onText: onMessage, onBinary: onBinary, onClose: onClose, onError: onError)
+      connection.open(url, headers: headers, protocols: protocols, cancellation: cancellation)
+      return WebSocket(handle: connection)
+    }
+    if Thread.isMainThread { return MainActor.assumeIsolated(open) }
+    return DispatchQueue.main.sync { MainActor.assumeIsolated(open) }
   }
 
-  /// Sends a text message; `false` when the connection is not open.
-  @MainActor @discardableResult
-  public func send(_ text: String) -> Bool { handle.send(.string(text)) }
+  /// Sends a text message; `false` when the connection is not open. Callable from any thread (a capture's `onFrame`, as Android's).
+  @discardableResult
+  public func send(_ text: String) -> Bool { handle.sendAnywhere(.string(text)) }
 
-  /// Sends a binary message (each number a byte, 0 to 255); `false` when the connection is not open.
-  @MainActor @discardableResult
-  public func sendBytes(_ bytes: [Int]) -> Bool { handle.send(.data(Data(bytes.map { UInt8(truncatingIfNeeded: $0) }))) }
+  /// Sends a binary message (each number a byte, 0 to 255); `false` when the connection is not open. Callable from any thread.
+  @discardableResult
+  public func sendBytes(_ bytes: [Int]) -> Bool { handle.sendAnywhere(.data(Data(bytes.map { UInt8(truncatingIfNeeded: $0) }))) }
 
-  /// Starts closing with `code` (1000, a normal closing, by default) and `reason`; `onClose` runs when it ends.
-  @MainActor
-  public func close(code: Int = 1000, reason: String = "") { handle.close(code: code, reason: reason) }
+  /// Starts closing with `code` (1000, a normal closing, by default) and `reason`; `onClose` runs when it ends (on the main thread).
+  public func close(code: Int = 1000, reason: String = "") {
+    let handle = self.handle
+    if Thread.isMainThread {
+      MainActor.assumeIsolated { handle.close(code: code, reason: reason) }
+    } else {
+      DispatchQueue.main.async { MainActor.assumeIsolated { handle.close(code: code, reason: reason) } }
+    }
+  }
 
-  /// Whether messages can be sent now.
-  @MainActor
-  public var isOpen: Bool { handle.state == 1 }
+  /// Whether messages can be sent now. Readable from any thread.
+  public var isOpen: Bool { handle.openTask.withLock { $0 != nil } }
 }
 
 /// How long to wait before connecting again after the `attempt`th failure in a row (0 for the first): the base doubling to a
@@ -98,6 +111,8 @@ public final class BloomSocketConnection: NSObject, URLSessionWebSocketDelegate 
   private var session: URLSession?
   private var task: URLSessionWebSocketTask?
   private var unsubscribe: (@Sendable () -> Void)?
+  /// The task while the connection is open (state 1), for a send from any thread; none before it opens and from its closing on.
+  nonisolated let openTask = Locked<URLSessionWebSocketTask?>(nil)
   private let onOpen: () -> Void
   private let onText: (String) -> Void
   private let onBinary: ([Int]) -> Void
@@ -137,8 +152,11 @@ public final class BloomSocketConnection: NSObject, URLSessionWebSocketDelegate 
     receive()
   }
 
-  func send(_ message: URLSessionWebSocketTask.Message) -> Bool {
-    guard state == 1, let task else { return false }
+  func send(_ message: URLSessionWebSocketTask.Message) -> Bool { sendAnywhere(message) }
+
+  /// Sends `message` while the connection is open, from any thread (URLSessionWebSocketTask's send is).
+  nonisolated func sendAnywhere(_ message: URLSessionWebSocketTask.Message) -> Bool {
+    guard let task = openTask.withLock({ $0 }) else { return false }
     task.send(message) { _ in }
     return true
   }
@@ -146,6 +164,7 @@ public final class BloomSocketConnection: NSObject, URLSessionWebSocketDelegate 
   func close(code: Int, reason: String) {
     guard state < 2, let task else { return }
     state = 2
+    openTask.withLock { $0 = nil }
     task.cancel(with: URLSessionWebSocketTask.CloseCode(rawValue: code) ?? .normalClosure, reason: Data(reason.utf8))
   }
 
@@ -176,6 +195,7 @@ public final class BloomSocketConnection: NSObject, URLSessionWebSocketDelegate 
   private func ended(_ code: Int, _ reason: String) {
     guard state != 3 else { return }
     state = 3
+    openTask.withLock { $0 = nil }
     unsubscribe?()
     unsubscribe = nil
     session?.invalidateAndCancel()
@@ -190,6 +210,7 @@ public final class BloomSocketConnection: NSObject, URLSessionWebSocketDelegate 
     MainActor.assumeIsolated {
       guard state == 0 else { return }
       state = 1
+      openTask.withLock { $0 = task }
       onOpen()
     }
   }

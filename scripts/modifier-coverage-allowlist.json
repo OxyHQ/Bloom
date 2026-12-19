@@ -304,7 +304,7 @@
   "PhoneInput.size": { "missing": ["ios"], "owner": "the iOS agent (a45031c2369212bf8)" },
   "Popover.alignOffset": { "missing": ["ios"], "owner": "the iOS agent (a45031c2369212bf8)" },
   "Popover.sideOffset": { "missing": ["ios"], "owner": "the iOS agent (a45031c2369212bf8)" },
-  "ProgressBar.barCorner": { "missing": ["android", "ios"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
+  "ProgressBar.barCorner": { "missing": ["android"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "ProgressBar.fillDuration": { "missing": ["android", "ios"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "ProgressBar.indeterminate": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "ProgressBar.reveal": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },

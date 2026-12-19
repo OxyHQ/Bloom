@@ -211,8 +211,14 @@ public struct BloomShape: View {
   public func size(_ token: Tokens.Space) -> BloomShape { size(Double(token.value)) }
   public func size(_ points: Double) -> BloomShape { var s = self; s.side = CGFloat(points); return s }
   public func fill(_ color: BloomColor) -> BloomShape { var s = self; s.paint = color; return s }
+  /// `.fill(role)` of a colour role value (a function's `ColorRole`, `chartColorRole(n)`), as `.background(role)` takes one.
+  @_disfavoredOverload public func fill(_ role: Tokens.ColorRole) -> BloomShape { fill(BloomColor(stringLiteral: role.rawValue)) }
   public func stroke(_ color: BloomColor, _ width: Tokens.BorderWidth = .thin) -> BloomShape {
     var s = self; s.border = color; s.borderWidth = CGFloat(width.value ?? 1); return s
+  }
+  /// `.stroke(role)` of a colour role value.
+  @_disfavoredOverload public func stroke(_ role: Tokens.ColorRole, _ width: Tokens.BorderWidth = .thin) -> BloomShape {
+    stroke(BloomColor(stringLiteral: role.rawValue), width)
   }
   public func image(_ source: String?, _ alt: String? = nil) -> BloomShape {
     var s = self; s.picture = source; s.alt = alt; return s

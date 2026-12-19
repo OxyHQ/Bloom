@@ -837,7 +837,6 @@ extension View {
   public func accessibilityHint(_ hint: String) -> some View { self }
   public func accessibilityValue(_ value: String) -> some View { self }
   public func accessibilityHidden(_ hidden: Bool) -> some View { self }
-  public func id<ID: Hashable>(_ id: ID) -> some View { self }
   public func accessibilityAddTraits(_ traits: AccessibilityTraits) -> some View { self }
   public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View { self }
   public func onOpenURL(perform action: @escaping (URL) -> Void) -> some View { self }
