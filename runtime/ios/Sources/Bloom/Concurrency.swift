@@ -119,14 +119,20 @@ extension Task where Failure == any Error {
   /// Starts `work` now; it receives the task's cancellation signal, which fires when the task
   /// is cancelled (`cancel()`).
   /// Started in an actor (or on the main actor), `work` is that actor's, as Swift's own `Task { }` is: it may read what the actor holds.
+  /// `work` may capture anything, as a Bloom closure does on the web and Android (a callback a closure was given, Gemies'
+  /// `VoiceClock.after`): it is not `sending`, which Xcode's Swift refuses for a closure holding its caller's parameters ("passing
+  /// closure as a 'sending' parameter risks causing data races"); it crosses into the task in an unchecked box and runs on the actor
+  /// it was made on (a closure that is not `@Sendable` is its context's, and `@isolated(any)` keeps that), so nothing of it runs on two
+  /// threads at once.
   @discardableResult
   public static func run(
-    @_inheritActorContext _ work: sending @escaping @isolated(any) (TaskSignal) async throws -> Success
+    _ work: @escaping @isolated(any) (TaskSignal) async throws -> Success
   ) -> Task<Success, any Error> {
-    Task {
+    let box = BloomUncheckedBox(work)
+    return Task {
       let signal = TaskSignal()
       return try await withTaskCancellationHandler {
-        try await work(signal)
+        try await box.value(signal)
       } onCancel: {
         signal.cancel()
       }
