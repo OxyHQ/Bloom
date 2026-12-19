@@ -221,6 +221,15 @@ export function presence(container: globalThis.Node, motion: Presence): void {
   presences.set(container, motion);
 }
 
+/** The way an item of a list comes and goes (`.transition(.reveal)`, `transition.ts`), by its element: `$each` plays it on a change. */
+const itemPresences = new WeakMap<globalThis.Node, Presence>();
+
+/** The motion `node` plays as an item of a list when the list brings it in or takes it out (see `Presence`). */
+export function itemPresence(node: Element, motion: Presence | null): void {
+  if (motion) itemPresences.set(node, motion);
+  else itemPresences.delete(node);
+}
+
 /** The empty texts that bound the regions (a branch, a list, a row): a region whose children follow another's end needs no start of its own. */
 const markers = new WeakSet<globalThis.Node>();
 function marker(): Text {
@@ -437,7 +446,20 @@ function staying(sources: readonly number[]): Set<number> {
   return out;
 }
 
-function removeRow(r: Row): void {
+function removeRow(r: Row, renewed = false): void {
+  // An item with a way out (`.transition`) stays where it was, a still picture out of the list, until it has left.
+  const motion = r.start === r.end && !renewed ? itemPresences.get(r.start) : undefined;
+  if (motion) {
+    r.dispose();
+    const node = r.start as Element;
+    motion.leave(node, () => {
+      const parent = node.parentNode;
+      if (!parent) return;
+      parent.removeChild(node);
+      childrenChanged(parent);
+    });
+    return;
+  }
   r.dispose();
   const parent = r.start.parentNode;
   if (r.start !== r.end) {
@@ -473,6 +495,8 @@ export function $each<T>(
       });
       // Kept by the item itself: an item equal to the one before is that one (`keepSame`), so its row stays.
       let kept: readonly T[] = [];
+      // Only a change plays an item's way in: the rows the list first draws are drawn as they are.
+      let drawn = false;
       effect(() => {
         const items = key ? list() : (kept = keepSame(kept, list()));
         untrack(() => {
@@ -480,19 +504,25 @@ export function $each<T>(
           if (!p) return;
           const next = new Map<unknown, Row>();
           const order: Row[] = [];
+          const entering: Element[] = [];
+          const stayed = new Set<Row>();
           items.forEach((item, i) => {
             const k = key ? key(constant(item), constant(i)) : item;
             let r = next.has(k) ? undefined : rows.get(k);
             if (r) {
               r.setItem(item);
               r.setIndex(i);
+              stayed.add(r);
             } else {
               r = buildRow(row, item, i);
+              if (drawn && r.start === r.end) entering.push(r.start as Element);
             }
             if (!next.has(k)) next.set(k, r);
             order.push(r);
           });
-          for (const [k, r] of rows) if (next.get(k) !== r) removeRow(r);
+          // A list none of whose items stayed (a page turned, another filter) is a new list: drawn as it is, its rows neither coming nor going.
+          const renewed = rows.size > 0 && order.length > 0 && order.every((r) => !stayed.has(r));
+          for (const [k, r] of rows) if (next.get(k) !== r) removeRow(r, renewed);
           // Where each row is now (a new one is in no place), then the rows that can stay: a longest run already in order. The others are put in place
           // in order, first to last (a row's elements are connected in the order of the list), each before the next row that stays.
           const at = new Map<globalThis.Node, number>();
@@ -514,6 +544,8 @@ export function $each<T>(
           rows = next;
           // The rows are put in place directly, not through `insert`: the stack they are in reads its marks again.
           if (moved) childrenChanged(p);
+          if (!renewed) for (const node of entering) itemPresences.get(node)?.enter(node);
+          drawn = true;
         });
       });
     },

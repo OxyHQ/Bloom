@@ -433,6 +433,8 @@ struct Emitter<'a> {
     decls: &'a Decls,
     file: &'a SourceFile,
     problems: Vec<Problem>,
+    /// Emitting the item of a `for` the runtime's `BloomItems` draws (`item_transition`): its `.transition` is the list's, not the view's.
+    in_item_transition: bool,
     /// The view being emitted uses `task { }`: it needs a coroutine scope.
     needs_scope: bool,
     /// Names bound in the current function to their Bloom types, where known (receivers).
@@ -1449,6 +1451,7 @@ impl<'a> Emitter<'a> {
             decls,
             file,
             problems: Vec::new(),
+            in_item_transition: false,
             needs_scope: false,
             locals: vec![HashMap::new()],
             shorthand_it: false,
@@ -6162,6 +6165,21 @@ impl<'a> Emitter<'a> {
                 if let Some(cond) = &f.filter {
                     let _ = writeln!(skip, "{}if (!({})) continue", pad(indent + 1), self.expr(cond));
                 }
+                // `for x in xs { Row(x).id(x.id).transition(.reveal) }`: the items come and go on their transition as the list changes
+                // (the runtime's `BloomItems`, `ItemPresence.kt`), each kept by its `.id`.
+                if mode == Mode::View
+                    && skip.is_empty()
+                    && let PatternKind::Bind(_) = &f.pattern.kind
+                    && let Some((transition, id)) = item_transition(&f.body.stmts)
+                {
+                    let key = self.expr(id);
+                    let outer = std::mem::replace(&mut self.in_item_transition, true);
+                    let body = self.view_block(&f.body.stmts, indent + 1, None);
+                    self.in_item_transition = outer;
+                    return format!(
+                        "{p}BloomItems({iter}, key = {{ {name} -> {key} }}, transition = BloomTransition.{transition}) {{ {name} ->\n{body}{p}}}\n"
+                    );
+                }
                 // In a view builder, each pass draws its views.
                 let body = if mode == Mode::View {
                     self.view_block(&f.body.stmts, indent + 1, None)
@@ -8392,6 +8410,8 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 "documentMeta" | "documentLink" | "documentLanguage" | "documentStructuredData" => {}
+                // An item's way in and out of its list: the `for` around it draws it (`BloomItems`, `ItemPresence.kt`).
+                "transition" if self.in_item_transition => {}
                 // A colour's palette solved where it was saved: Android solves a recipe on the device, in its first frame.
                 "colorPalette" => {}
                 "task" | "onAppear" => {
@@ -17668,6 +17688,23 @@ fn chord_flag(modifier: &str) -> Option<&'static str> {
         "shift" => "shift",
         _ => return None,
     })
+}
+
+/// The transition token and the `.id` of a `for` body that is one view going `.transition(.reveal)` as an item of its list: what
+/// `BloomItems` (`ItemPresence.kt`) draws it with. None for any other body.
+fn item_transition(stmts: &[Stmt]) -> Option<(&str, &Expr)> {
+    let [stmt] = stmts else { return None };
+    let StmtKind::Expr(e) = &stmt.kind else { return None };
+    let chain = unwind(e)?;
+    let transition = chain.mods.iter().find(|(n, _)| *n == "transition").and_then(|(_, c)| {
+        match &c.args.first()?.value.kind {
+            ExprKind::ImplicitMember(m) if m.name == "reveal" => Some(m.name.as_str()),
+            _ => None,
+        }
+    })?;
+    let id =
+        chain.mods.iter().find(|(n, _)| *n == "id").and_then(|(_, c)| c.args.first()).map(|a| &a.value)?;
+    Some((transition, id))
 }
 
 fn lambda_value(text: String) -> String {

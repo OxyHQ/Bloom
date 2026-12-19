@@ -632,6 +632,7 @@ function nativeScale(): { kotlin: string; swift: string } {
 package so.oxy.bloom.ui
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.Dp
@@ -691,6 +692,19 @@ ${['fade', 'dismiss', 'enter', 'recede']
  */
 object SkeletonMotion {
   val appear: TweenSpec<Float> = tween(${spec.motion.fade.duration}, easing = CubicBezierEasing(${spec.easing[spec.motion.fade.easing].map((n) => `${n}f`).join(', ')}))
+}
+
+/**
+ * An item of a list coming and going (\`.transition(.reveal)\`, \`ItemPresence.kt\`): \`spec.motion\`'s \`reveal\` and \`revealFade\` as it comes,
+ * \`conceal\` and \`concealFade\` as it goes, each its milliseconds and its curve, as the web's \`--motion-reveal\` and the rest.
+ */
+object ItemMotion {
+${['reveal', 'revealFade', 'conceal', 'concealFade']
+  .map(
+    (name) =>
+      `  const val ${name}: Int = ${spec.motion[name].duration}\n  val ${name}Easing: Easing = CubicBezierEasing(${spec.easing[spec.motion[name].easing].map((n) => `${n}f`).join(', ')})`,
+  )
+  .join('\n')}
 }
 
 /**
@@ -797,6 +811,9 @@ const pageRules = [
   `:root,[data-bloom-scope],[data-bloom-scheme]{--wash-pressed:color-mix(in srgb, var(--foreground) ${spec.glass.washPressed * 100}%, transparent)}`,
   // An engagement action's pop and its count's roll (`actions.ts`, `nodes.css`): `spec.motion.pop` and `spec.motion.roll`.
   `:root{--motion-fade:${motionCss('fade')};--motion-press:${motionCss('press')};--motion-pop:${motionCss('pop')};--motion-roll:${motionCss('roll')}}`,
+  // An item of a list coming and going (`.transition(.reveal)`, `transition.ts`, `nodes.css`): `spec.motion.reveal`, `revealFade`, `conceal`
+  // and `concealFade`.
+  `:root{--motion-reveal:${motionCss('reveal')};--motion-reveal-fade:${motionCss('revealFade')};--motion-conceal:${motionCss('conceal')};--motion-conceal-fade:${motionCss('concealFade')}}`,
   minify(readFileSync(join(out, 'page.css'), 'utf8')),
   componentRules(),
 ].join('\n');

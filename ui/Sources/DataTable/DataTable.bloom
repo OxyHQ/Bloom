@@ -112,6 +112,9 @@ public struct DataTable<Row>: View {
   /// Its least width, in points: a narrower frame scrolls it sideways.
   public var minWidth: Double? = none
   public var layout: DataTableLayout = .table
+  /// Rows the table gains or loses (an upload, a delete) come and go with `.transition(.reveal)`: one that comes grows in from under the row
+  /// above it, one that goes collapses away. The rows it first draws, and a new page's (none of the rows stayed), are drawn as they are.
+  public var animatesRows: Bool = false
 
   @State private var ownSort: DataSort? = defaultSort
   @State private var ownPage: Int = 1
@@ -132,10 +135,17 @@ public struct DataTable<Row>: View {
       }
     }
     let lines = TableBody {
-      for index in shown {
-        let row = rows[index]
-        let rowId = id(row)
-        bodyRow(row, rowId: rowId, chosen: chosen).id(rowId)
+      if animatesRows {
+        // One view per row, its id the list's key: the list brings it in and takes it out on its transition.
+        for index in shown {
+          bodyRow(rows[index], rowId: id(rows[index]), chosen: chosen).id(id(rows[index])).transition(.reveal)
+        }
+      } else {
+        for index in shown {
+          let row = rows[index]
+          let rowId = id(row)
+          bodyRow(row, rowId: rowId, chosen: chosen).id(rowId)
+        }
       }
     }
     if let empty = emptyState {

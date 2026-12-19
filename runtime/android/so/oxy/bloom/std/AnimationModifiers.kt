@@ -308,6 +308,8 @@ object Motion {
   private val outQuart = listOf(0.165, 0.84, 0.44, 1.0)
   private val linear = listOf(0.0, 0.0, 1.0, 1.0)
   private val easeOut = listOf(0.0, 0.0, 0.58, 1.0)
+  private val decelerate = listOf(0.0, 0.0, 0.2, 1.0)
+  private val accelerate = listOf(0.4, 0.0, 1.0, 1.0)
   val press = Animation(100.0, inOutQuad, 0.0)
   val select = Animation(420.0, easeOut, 0.0)
   val expand = Animation(380.0, easeOut, 0.0)
@@ -324,6 +326,10 @@ object Motion {
   val spin = Animation(1000.0, linear, 0.0)
   val pulse = Animation(2000.0, listOf(0.4, 0.0, 0.6, 1.0), 0.0)
   val recede = Animation(1000.0, inOutQuad, 0.0)
+  val reveal = Animation(400.0, decelerate, 0.0)
+  val revealFade = Animation(240.0, decelerate, 0.0)
+  val conceal = Animation(225.0, accelerate, 0.0)
+  val concealFade = Animation(160.0, accelerate, 0.0)
 }
 
 /** `.offset({ x, y })` of a view under an `.animation` (`bloomMotion`'s): each a length as `.offset` takes it. */

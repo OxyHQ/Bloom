@@ -2436,7 +2436,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .auto }
   }
 
-  /// `motion`: 16 token(s).
+  /// `motion`: 20 token(s).
   public enum Motion: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case press = "press"
     case select = "select"
@@ -2454,6 +2454,10 @@ public enum Tokens {
     case spin = "spin"
     case pulse = "pulse"
     case recede = "recede"
+    case reveal = "reveal"
+    case revealFade = "revealFade"
+    case conceal = "conceal"
+    case concealFade = "concealFade"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .press }
@@ -2478,6 +2482,10 @@ public enum Tokens {
       case .spin: (1000, [0, 0, 1, 1])
       case .pulse: (2000, [0.4, 0, 0.6, 1])
       case .recede: (1000, [0.455, 0.03, 0.515, 0.955])
+      case .reveal: (400, [0, 0, 0.2, 1])
+      case .revealFade: (240, [0, 0, 0.2, 1])
+      case .conceal: (225, [0.4, 0, 1, 1])
+      case .concealFade: (160, [0.4, 0, 1, 1])
       }
     }
   }
@@ -3673,7 +3681,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sidebar }
   }
 
-  /// `timedMotion`: 14 token(s).
+  /// `timedMotion`: 18 token(s).
   public enum TimedMotion: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case press = "press"
     case present = "present"
@@ -3689,6 +3697,10 @@ public enum Tokens {
     case spin = "spin"
     case pulse = "pulse"
     case recede = "recede"
+    case reveal = "reveal"
+    case revealFade = "revealFade"
+    case conceal = "conceal"
+    case concealFade = "concealFade"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .press }
@@ -3711,6 +3723,10 @@ public enum Tokens {
       case .spin: (1000, [0, 0, 1, 1])
       case .pulse: (2000, [0.4, 0, 0.6, 1])
       case .recede: (1000, [0.455, 0.03, 0.515, 0.955])
+      case .reveal: (400, [0, 0, 0.2, 1])
+      case .revealFade: (240, [0, 0, 0.2, 1])
+      case .conceal: (225, [0.4, 0, 1, 1])
+      case .concealFade: (160, [0.4, 0, 1, 1])
       }
     }
   }
@@ -3865,6 +3881,14 @@ public enum Tokens {
       case .widest: 0.1
       }
     }
+  }
+
+  /// `transition`: 1 token(s).
+  public enum Transition: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case reveal = "reveal"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .reveal }
   }
 
   /// `tripCardOrientation`: 3 token(s).

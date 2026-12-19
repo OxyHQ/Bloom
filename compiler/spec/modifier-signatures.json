@@ -253,7 +253,7 @@
   },
   "animation": ["motion", "value: Any"],
   "animatesColors": [],
-  "transition": ["value: TransitionValue"],
+  "transition": ["value"],
   "keyframes": ["value: KeyframesValue", "trigger: Any"],
   "repeatForever": ["value"],
   "delay": ["value"],
