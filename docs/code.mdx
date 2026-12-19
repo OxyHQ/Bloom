@@ -79,3 +79,30 @@ line numbers in the tertiary text, keywords and operators in the success text, c
 primary colour.
 
 iOS does not build BloomUI's views yet.
+
+## PatchView
+
+One file's unified patch drawn as lines, the way the kit shows what an agent changed in a file: plain Bloom, so the DOM, Compose and
+SwiftUI draw it from one source, with nothing to install.
+
+```swift
+import Code
+
+PatchView(patch: change.patch)
+PatchView(patch: change.patch, wrap: true)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `patch` | | One file's unified patch (`diff --git` headers, then its hunks), or its hunks alone. |
+| `wrap` | `false` | A long line wraps under itself; otherwise every line keeps its width and the patch scrolls sideways. |
+
+`patchLines(patch)` reads it: the lines of its hunks with their numbers (the old file's for a removed line, the new file's for an added
+one, both for context), the headers before the first hunk left out, `\ No newline at end of file` kept as a note, a second file's
+`diff --git` ending it. A line is its number (the monospaced face at 12 on 18, the muted text, right-aligned in a column 9 a digit and
+12 wide, 6 in at each side), its sign (14 wide: `+`, `−`, a space) and its code (the monospaced face at 12 on 18, the text colour,
+selectable), with 12 of room after it; an added line is on the success subtle fill, a removed one on the error subtle fill. A hunk's
+header and a note are the monospaced face at 12 in the muted text on the muted fill, 12 in and 4 above and below. 400 lines are drawn
+(`PATCH_LINES_PAGE`), then "Show N more lines" (a compact outline Button in the neutral tint, centred, 8 above and below) draws the next
+400, so a patch of thousands of lines costs what the person reads. `patchHunkStarts`, `patchDigits`, `patchVisible` and `patchSign` are
+the plain functions the view draws with (`ui/Tests/CodeTests/Patch.test.bloom`).

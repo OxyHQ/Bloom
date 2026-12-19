@@ -1,0 +1,41 @@
+import Code
+
+// `patchLines`, as the kit's `file-changes.ts` reads a patch: the hunks' lines with their numbers, the headers before the first hunk
+// left out, a note kept, a second file's section ending it.
+let PATCH = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -10,3 +10,4 @@ function a() {\n const x = 1\n-const y = 2\n+const y = 3\n+const z = 4\n return x\n\\ No newline at end of file\ndiff --git a/b.ts b/b.ts\n@@ -1 +1 @@\n-b\n+c\n"
+
+test("the headers before the first hunk are no lines of the file") {
+  let lines = patchLines(PATCH)
+  #expect(lines[0].kind == PatchLineKind.hunk)
+  #expect(lines[0].text == "@@ -10,3 +10,4 @@ function a() {")
+}
+
+test("each line has its numbers: context both, removed the old, added the new") {
+  let lines = patchLines(PATCH)
+  #expect(lines[1] == PatchLine(kind: .context, text: "const x = 1", oldLine: 10, newLine: 10))
+  #expect(lines[2] == PatchLine(kind: .delete, text: "const y = 2", oldLine: 11))
+  #expect(lines[3] == PatchLine(kind: .add, text: "const y = 3", newLine: 11))
+  #expect(lines[4] == PatchLine(kind: .add, text: "const z = 4", newLine: 12))
+  #expect(lines[5] == PatchLine(kind: .context, text: "return x", oldLine: 12, newLine: 13))
+}
+
+test("a note is kept and a second file's section ends the patch") {
+  let lines = patchLines(PATCH)
+  #expect(lines[6] == PatchLine(kind: .note, text: "No newline at end of file"))
+  #expect(lines.count == 7)
+}
+
+test("a hunk header without counts, and one that is not a header") {
+  #expect(patchHunkStarts("@@ -1 +1 @@") == [1, 1])
+  #expect(patchHunkStarts("@@ -5,0 +6,2 @@ x") == [5, 6])
+  #expect(patchHunkStarts("@@ nope @@") == none)
+  #expect(patchHunkStarts(" @@ -1 +1 @@") == none)
+}
+
+test("the number column is as wide as the largest number, and a page shows at most what was asked") {
+  #expect(patchDigits(patchLines(PATCH)) == 2)
+  #expect(patchDigits([]) == 1)
+  #expect(patchVisible(total: 1000, shown: PATCH_LINES_PAGE) == 400)
+  #expect(patchVisible(total: 12, shown: PATCH_LINES_PAGE) == 12)
+  #expect(patchSign(.delete) == "−")
+}
