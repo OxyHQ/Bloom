@@ -2,7 +2,7 @@
 package: '@oxy.so/bloom-language-compiler'
 bump: patch
 section: Fixed
-existing: '`.border(…).borderStyle(.dashed)` and `.dotted` draw their line on iOS (it was solid there); Android and the web are unchanged'
+existing: changed
 approved: 'Gemies lead, 2026-12-19: the connectors store tile (`ListItem.border(.border, .thin).borderStyle(.dashed).corner(.lg)`) must be dashed on Android and iOS'
 ---
 
