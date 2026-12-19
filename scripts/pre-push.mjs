@@ -359,7 +359,11 @@ export function buildChecks(scripts, hasFile = existsSync) {
       command: (files) => ['ruff', ['check', ...only(/\.py$/)(files)]],
     });
   }
-  return checks;
+  // The checks that take minutes (a longer timeout than the default: kotlinc, the crates' tests, clippy) run last, so a push that a
+  // second's check fails (a formatter, the test targets) fails in seconds instead of after half an hour of compiling. Each group
+  // keeps its order.
+  const slow = (check) => (check.timeoutMs ?? DEFAULT_TIMEOUT_MS) > DEFAULT_TIMEOUT_MS;
+  return [...checks.filter((check) => !slow(check)), ...checks.filter(slow)];
 }
 
 /** `[{ localSha, remoteSha }]` for the branches this push updates. */
