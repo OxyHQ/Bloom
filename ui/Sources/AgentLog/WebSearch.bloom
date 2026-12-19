@@ -42,9 +42,10 @@ public struct WebSearchSource: Equatable {
 
 /// A site whose mark a source draws in its brand colour (the kit's `WebSearchBrand`): the marks whose colour is black or near-black
 /// (GitHub, X, Apple, Notion, TikTok) take the text colour, which reads on every surface, and Google the accent, as the kit drew them.
-/// Figma's and Bitbucket's marks are in no glyph family Bloom ships, so their sources keep the site's icon.
+/// Figma's and Bitbucket's marks are in no glyph family Bloom ships, and Instagram's logos stay out of the set at Meta's request, so
+/// their sources keep the site's icon.
 public enum WebSearchBrand: String, Equatable {
-  case amazon, apple, discord, dropbox, facebook, github, gitlab, google, instagram, linkedin, microsoft, notion, reddit, slack
+  case amazon, apple, discord, dropbox, facebook, github, gitlab, google, linkedin, microsoft, notion, reddit, slack
   case spotify, telegram, tiktok, twitch, whatsapp, x
 }
 
@@ -56,7 +57,6 @@ let WEB_SEARCH_BRANDS: [(String, WebSearchBrand)] = [
   ("twitter.com", .x),
   ("reddit.com", .reddit),
   ("facebook.com", .facebook),
-  ("instagram.com", .instagram),
   ("linkedin.com", .linkedin),
   ("tiktok.com", .tiktok),
   ("spotify.com", .spotify),
@@ -422,7 +422,6 @@ struct WebSearchBrandMark: View {
     case .github: Icon(.githubFill).size(.xs).foreground(.foreground)
     case .gitlab: Icon(.gitlab.brand).size(.xs)
     case .google: Icon(.googleFill).size(.xs).foreground(.primary)
-    case .instagram: Icon(.instagram.brand).size(.xs)
     case .linkedin: Icon(.linkedin.brand).size(.xs)
     case .microsoft: Icon(.microsoft.brand).size(.xs)
     case .notion: Icon(.notionFill).size(.xs).foreground(.foreground)

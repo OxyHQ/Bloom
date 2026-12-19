@@ -216,7 +216,6 @@ indeterminateCircle  material:do_not_disturb_on
 infinity             material:all_inclusive
 information          oxy-meta:infopano,material:info
 insertColumnRight    material:view_column
-instagram            remix:instagram brand=#FF0069
 italic               material:format_italic
 key2                 material:key
 keyboard             material:keyboard
