@@ -12,7 +12,6 @@
   "*.animatesColors": { "missing": ["android", "ios"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "*.backLabel": { "missing": ["ios"], "owner": "modifier-coverage (Bloom agent): the apps use it most, drawn next" },
   "*.borderColor": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
-  "*.borderStyle": { "missing": ["android", "ios"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "*.buttonStyle": { "missing": ["android", "ios"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "*.collapsable": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "*.colorPalette": { "missing": ["android", "ios"], "owner": "unassigned (coordinator): Mention or Allo uses it" },

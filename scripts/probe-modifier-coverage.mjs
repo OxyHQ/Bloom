@@ -84,6 +84,8 @@ export const CALLS = {
   offset: '.offset(x: number)',
   contentView: '.contentView { v in v.padding("horizontal", "lg") }',
   scrollEdge: '.topToolbar(TopToolbar("x")).scrollEdge(.soft)',
+  // A line's style is the view's own `.border`'s: alone it draws nothing on any platform.
+  borderStyle: '.border(.border).borderStyle(.dashed)',
   rotation3DEffect: '.rotation3DEffect(.degrees(10), axis: (x: 0, y: 1, z: 0))',
   drag: '.drag { d in }',
   pinch: '.pinch { p in }',
