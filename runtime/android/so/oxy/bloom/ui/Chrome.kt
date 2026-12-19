@@ -306,12 +306,15 @@ internal fun LargeTitleRow(speaking: Boolean) {
   LocalChromeStack.current?.largeTitle?.invoke()
 }
 
+/** A top toolbar's title, a heading for TalkBack while [on] holds (`TopToolbar`'s `headingLevel`). */
+private fun Modifier.titleHeading(on: Boolean): Modifier = if (on) semantics { heading() } else this
+
 /**
  * The large title (the DOM's `.bl-top-toolbar-large`): 20 in from the sides and the bar, 4 above what follows; the title 32 on 38, bold, in the
- * display face, -0.5 tracking, the screen's heading; its second line 16 on 22 in the muted ink, 4 under it.
+ * display face, -0.5 tracking, the screen's heading (unless [titleHeading] is false); its second line 16 on 22 in the muted ink, 4 under it.
  */
 @Composable @androidx.compose.ui.UiComposable
-private fun LargeTitle(title: String, subtitle: String?, scroll: ChromeStack) {
+private fun LargeTitle(title: String, subtitle: String?, scroll: ChromeStack, titleHeading: Boolean = true) {
   Column(
     Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -322,7 +325,7 @@ private fun LargeTitle(title: String, subtitle: String?, scroll: ChromeStack) {
         color = Colors.foreground, fontFamily = BloomFonts.display(), fontSize = 32.sp, lineHeight = 38.sp,
         fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp,
       ),
-      modifier = Modifier.semantics { heading() }.onSizeChanged { scroll.largeTitleHeight = it.height.toFloat() },
+      modifier = Modifier.titleHeading(titleHeading).onSizeChanged { scroll.largeTitleHeight = it.height.toFloat() },
     )
     if (!subtitle.isNullOrEmpty()) {
       BasicText(
@@ -1311,13 +1314,17 @@ fun TopToolbar(
   search: (@Composable () -> Unit)? = null,
   tone: TopToolbarTone = TopToolbarTone.default,
   accessory: (@Composable () -> Unit)? = null,
+  headingLevel: Number? = 1,
 ) {
+  // `.headingLevel(n)`: the title is a heading for TalkBack, which has no levels (the web's `aria-level`, SwiftUI's `.h2`); `none` takes
+  // it off, as the web's `.headingLevel(none)` does.
+  val titleHeading = headingLevel != null
   // The screen's top chrome stack (ADR 0020): the toolbar's fill, edge and dock, and a pull's stretch, are its state, read where the bar
   // lays out and draws, never while it composes.
   val stack = LocalChromeStack.current
   // A section's toolbar speaks for no screen: it touches none of the screen's chrome (its edge, its status bar, its Back, its sheet's close).
   if (presentation == TopToolbarPresentation.section) {
-    SectionToolbar(title, titleView, titleWeight, leading, toolbar, modifier)
+    SectionToolbar(title, titleView, titleWeight, leading, toolbar, modifier, titleHeading)
     return
   }
   // A media's toolbar speaks for its media: none of the screen's chrome, but the close of the sheet the media is shown in.
@@ -1429,7 +1436,7 @@ fun TopToolbar(
   val large = titleDisplay == TitleDisplay.large && title != null && scroll != null
   val largeSubtitle = if (large) subtitle?.invoke() else null
   val largeRow: (@Composable () -> Unit)? = if (large && scroll != null && title != null) {
-    remember(scroll, title, largeSubtitle) { { LargeTitle(title, largeSubtitle, scroll) } }
+    remember(scroll, title, largeSubtitle, titleHeading) { { LargeTitle(title, largeSubtitle, scroll, titleHeading) } }
   } else null
   androidx.compose.runtime.DisposableEffect(scroll, largeRow) {
     if (scroll != null && largeRow != null) scroll.largeTitle = largeRow
@@ -1513,7 +1520,7 @@ fun TopToolbar(
             // Under a large title the bar's title is the second level and its second line is the large title's.
             title != null || titleVisual != null -> ToolbarIdentity(
               title, titleVisual, titleLayout, titleAppearance, titleAlign == TextAlignment.center, if (large) null else subtitle,
-              if (large) null else subtitleView, titleWeight,
+              if (large) null else subtitleView, titleWeight, titleHeading,
             )
           }
         }
@@ -1620,6 +1627,7 @@ internal fun SectionToolbar(
   leading: (@Composable () -> Unit)?,
   toolbar: (@Composable () -> Unit)?,
   modifier: Modifier = Modifier,
+  titleHeading: Boolean = true,
 ) {
   Row(
     modifier.fillMaxWidth(),
@@ -1627,7 +1635,7 @@ internal fun SectionToolbar(
     verticalAlignment = Alignment.CenterVertically,
   ) {
     leading?.invoke()
-    Box(Modifier.weight(1f).semantics { heading() }) {
+    Box(Modifier.weight(1f).titleHeading(titleHeading)) {
       when {
         titleView != null -> titleView()
         title != null -> BasicText(
@@ -1739,6 +1747,7 @@ private fun ToolbarIdentity(
   subtitle: (() -> String?)? = null,
   subtitleView: (@Composable () -> Unit)? = null,
   weight: FontWeight? = null,
+  titleHeading: Boolean = true,
 ) {
   val m = ChromeMetrics
   val stacked = layout == TitleLayout.stacked && visual != null
@@ -1760,7 +1769,7 @@ private fun ToolbarIdentity(
           .let { if (weight != null) it.copy(fontWeight = weight) else it },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.semantics { heading() },
+        modifier = Modifier.titleHeading(titleHeading),
       )
     }
   }

@@ -507,6 +507,11 @@ struct Emitter<'a> {
     /// The program is emitted for islands (`bloom-native emit --module …`): its views are drawn in a
     /// host's screen, which draws the screen's chrome.
     island_target: bool,
+    /// The modifier a `Group` gives each of its views (`Group { … }.testID("x")`, which has no box of its own), while they are drawn: a
+    /// `for` of a builder that is given it passes it to each pass's views (`for_body_modifier`), as an `if` does.
+    group_each: Option<String>,
+    /// The modifier the `for` about to be drawn gives each pass's views (taken by it).
+    for_body_modifier: Option<String>,
     /// A file of the app's `Widgets` module (docs/home-screen-widgets.mdx): its views draw with the Glance subset of the
     /// runtime (`so.oxy.bloom.widget`), not Compose's nodes.
     widget: bool,
@@ -1478,6 +1483,8 @@ impl<'a> Emitter<'a> {
             static_owner: None,
             island: None,
             island_target: false,
+            group_each: None,
+            for_body_modifier: None,
             widget: false,
             root_views: Vec::new(),
             composer_slots: std::collections::HashMap::new(),
@@ -6172,9 +6179,10 @@ impl<'a> Emitter<'a> {
                 if let Some(cond) = &f.filter {
                     let _ = writeln!(skip, "{}if (!({})) continue", pad(indent + 1), self.expr(cond));
                 }
-                // In a view builder, each pass draws its views.
+                // In a view builder, each pass draws its views (with what a group gives each of its views).
+                let each = self.for_body_modifier.take();
                 let body = if mode == Mode::View {
-                    self.view_block(&f.body.stmts, indent + 1, None)
+                    self.view_block(&f.body.stmts, indent + 1, each.as_deref())
                 } else {
                     self.block(&f.body.stmts, indent + 1, Mode::Unit)
                 };
@@ -7153,7 +7161,13 @@ impl<'a> Emitter<'a> {
                     self.view_lets.insert(name.name.clone(), l.value.clone());
                 }
                 StmtKind::Expr(e) => out.push_str(&self.view_stmt(e, indent, modifier)),
-                StmtKind::For(_) => out.push_str(&self.stmt(stmt, indent, Mode::View)),
+                StmtKind::For(_) => {
+                    // A group's views drawn by a `for`: each pass's views take what the group gives each of its views.
+                    if modifier.is_some() && self.group_each.as_deref() == modifier {
+                        self.for_body_modifier = modifier.map(str::to_string);
+                    }
+                    out.push_str(&self.stmt(stmt, indent, Mode::View))
+                }
                 _ => out.push_str(&self.stmt(stmt, indent, Mode::Unit)),
             }
         }
@@ -7810,34 +7824,15 @@ impl<'a> Emitter<'a> {
         {
             return Some(self.view_stmt(&a.value, indent, outer));
         }
-        // `HoverCard(trigger) { card }`: a touch screen has no hover, so the card is never presented here (the DOM's, `hover-card.ts`), and
-        // the trigger is drawn alone, as the app draws it without the card: the card's view is never composed, so a feed of posts builds none.
-        // Its own modifiers (when it opens, where, whether it is bound) say nothing on a screen that never shows it; any other modifier
-        // would be applied to a box the trigger does not have, and is reported.
+        // `HoverCard(trigger) { card }`: the runtime's `BloomHoverCard` (`Popover.kt`), the DOM's `hover-card.ts`: the trigger drawn as it
+        // is, and the card in a panel against it while `.presented` holds or a mouse rests on the trigger. A touch opens nothing (a tap
+        // is the trigger's press), so on a phone the card shows only when the app presents it; its view is composed only then.
         if chain.name == "HoverCard"
             && !self.decls.views.contains_key("HoverCard")
             && !self.is_local_view_fn("HoverCard")
             && let Some(trigger) = chain.call.args.first()
         {
-            const SAYS_NOTHING: &[&str] = &[
-                "presented",
-                "openDelay",
-                "closeDelay",
-                "side",
-                "align",
-                "padded",
-                "disabled",
-                "label",
-                "testID",
-                "id",
-            ];
-            for (name, call) in &chain.mods {
-                if !SAYS_NOTHING.contains(name) {
-                    let what = format!("`.{name}` on `HoverCard` (which draws only its trigger here)");
-                    return Some(format!("{}{}\n", pad(indent), self.unsupported(call.callee.span, what)));
-                }
-            }
-            return Some(self.view_stmt(&trigger.value, indent, outer));
+            return Some(self.hover_card(&chain, &trigger.value, outer, indent));
         }
         // `Dialog(content).presented($open)`: Bloom's dialog, which a phone presents from the bottom as the
         // `.sheet` does (`BloomDialog` over `BloomSheet`): its name, padding, width, ceiling and scroll, and
@@ -7852,18 +7847,27 @@ impl<'a> Emitter<'a> {
         // there. What needs no box applies to it as to any view (below, with the group's views drawn in place of a node): its effects
         // (`.task`, `.onAppear`, `.onChange`, BACK), what it presents (a sheet, a dialog), the scopes around its views (a colour, an
         // environment value, haptics) and its identity. They were dropped, and a gate's `.task` never loaded what its screen waited for
-        // (Mention's supervision: search, lists and feeds on a skeleton forever). What needs a box (a padding, a press, a label) has none
-        // to go on: reported, so `bloom check` says so. Its screen chrome (`.title`, `.toolbar`) is reported outside an island, until the
-        // native host (ADR 0004), with its title's `.headingLevel`.
+        // (Mention's supervision: search, lists and feeds on a skeleton forever). Its screen chrome (`.title`, `.toolbar`) is its screen's,
+        // as a stack's is, and its `.testID` each of its views' (SwiftUI's). What needs a box (a padding, a press, a label) has none to go
+        // on: reported, so `bloom check` says so; its title's `.headingLevel` too.
         let group = chain.name == "Group"
             && !self.decls.views.contains_key("Group")
             && !self.is_local_view_fn("Group");
+        // `.testID` on a group: its views' (SwiftUI's modifiers on a `Group` apply to each of its views).
+        let mut each: Option<String> = None;
         let chain = if group {
             let mut mods = Vec::new();
             for (name, call) in chain.mods {
                 if group_applies(name) {
                     mods.push((name, call));
-                } else if category(name) == "screen" || name == "headingLevel" {
+                } else if name == "testID"
+                    && let [a] = call.args.as_slice()
+                {
+                    each = Some(format!("Modifier.bloomTestID({})", self.expr(&a.value)));
+                // The screen's chrome of a group at a screen's root is the screen's, as a stack's is (`screen_chrome`, below).
+                } else if category(name) == "screen" {
+                    mods.push((name, call));
+                } else if name == "headingLevel" {
                     if !self.island_target {
                         self.unsupported(
                             call.callee.span,
@@ -8841,12 +8845,14 @@ impl<'a> Emitter<'a> {
         // A group's views, where it is (`group_applies` let through nothing that would need its box).
         let drawn = if group {
             let mut views = String::new();
+            let outer_each = std::mem::replace(&mut self.group_each, each.clone());
             for a in &chain.call.args {
-                views.push_str(&self.view_stmt(&a.value, indent, None));
+                views.push_str(&self.view_stmt(&a.value, indent, each.as_deref()));
             }
             if let Some(c) = chain.call.trailing.as_deref() {
-                views.push_str(&self.view_block(&c.body, indent, None));
+                views.push_str(&self.view_block(&c.body, indent, each.as_deref()));
             }
+            self.group_each = outer_each;
             views
         // A view the program declares under a node's name (its own `Section`) is the program's.
         } else if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
@@ -9270,8 +9276,10 @@ impl<'a> Emitter<'a> {
             Some(None) => args.push("bleed = true".to_string()),
             Some(Some(value)) => args.push(format!("bleed = {}", self.expr(value))),
         }
-        if let Some(Some(value)) = sheet.keyboard_avoiding {
-            args.push(format!("keyboardAvoiding = {}", self.expr(value)));
+        match sheet.keyboard_avoiding {
+            None => {}
+            Some(None) => args.push("keyboardAvoiding = true".to_string()),
+            Some(Some(value)) => args.push(format!("keyboardAvoiding = {}", self.expr(value))),
         }
         if let Some(fill) = sheet.background {
             let fill = self.token_or_expr("Text", "foregroundStyle", fill);
@@ -9294,7 +9302,78 @@ impl<'a> Emitter<'a> {
         if let Some(block) = sheet.block {
             body.push_str(&self.view_block(block, indent + 1, None));
         }
+        // `.id(v)`: what the sheet draws is a new view for a new `v` (Compose's `key`), as `.id` on any view.
+        let body = match sheet.id {
+            Some(id) => {
+                let k = self.expr(id);
+                let inner: String = body.lines().map(|l| format!("  {l}\n")).collect();
+                format!("{p}  key({k}) {{\n{inner}{p}  }}\n")
+            }
+            None => body,
+        };
         format!("{p}BloomSheet({}) {{\n{body}{p}}}\n", args.join(", "))
+    }
+
+    /// `HoverCard(trigger) { card }` and its own modifiers, as `BloomHoverCard`'s arguments (`Popover.kt`). Its delays are the
+    /// runtime's (400 and 150 ms), as the web's defaults; a modifier that would need a box of the trigger's is reported.
+    fn hover_card(&mut self, chain: &Chain, trigger: &Expr, outer: Option<&str>, indent: usize) -> String {
+        let p = pad(indent);
+        let mut args = Vec::new();
+        let mut modifier = outer.unwrap_or("Modifier").to_string();
+        for (name, call) in &chain.mods {
+            let first = call.args.first().map(|a| &a.value);
+            match *name {
+                "presented" if let Some(b) = first => args.push(format!("presented = {}", self.expr(b))),
+                "padded" | "disabled" => {
+                    let on = first.map_or_else(|| "true".to_string(), |v| self.expr(v));
+                    args.push(format!("{name} = {on}"));
+                }
+                "side" | "align" if let Some(v) = first => {
+                    let set = if *name == "side" { "tooltipSide" } else { "floatingAlign" };
+                    match crate::sheet::Chosen::parse(
+                        v,
+                        &crate::sheet::set_tokens(set),
+                        &format!("a hover card's {name}"),
+                    ) {
+                        Ok(chosen) => {
+                            let v = chosen.render(
+                                &mut |c| self.expr(c),
+                                &|t| format!("{t:?}"),
+                                &|v| format!("({v}).token"),
+                                true,
+                            );
+                            args.push(format!("{name} = {v}"));
+                        }
+                        Err(what) => {
+                            self.unsupported(call.callee.span, what);
+                        }
+                    }
+                }
+                "label" if let Some(v) = first => args.push(format!("label = {}", self.expr(v))),
+                "testID" if let Some(v) = first => {
+                    modifier.push_str(&format!(".bloomTestID({})", self.expr(v)))
+                }
+                // The web's shared card of one person's triggers; each trigger here has its own.
+                "id" | "openDelay" | "closeDelay" => {}
+                _ => {
+                    let what = format!("`.{name}` on `HoverCard`");
+                    return format!("{p}{}\n", self.unsupported(call.callee.span, what));
+                }
+            }
+        }
+        if modifier != "Modifier" {
+            args.push(format!("modifier = {modifier}"));
+        }
+        let drawn = self.view_stmt(trigger, indent + 1, None);
+        args.push(format!("trigger = {{\n{drawn}{p}}}"));
+        let mut card = String::new();
+        if let Some(view) = chain.call.args.get(1) {
+            card.push_str(&self.view_stmt(&view.value, indent + 1, None));
+        }
+        if let Some(c) = chain.call.trailing.as_deref() {
+            card.push_str(&self.view_block(&c.body, indent + 1, None));
+        }
+        format!("{p}BloomHoverCard({}) {{\n{card}{p}}}\n", args.join(", "))
     }
 
     /// `.onDismissed(action)` or `.onDismissed { … }` on a `Dialog` or a `BottomSheet`: the runtime's `onDismissed`, run once the
@@ -9703,9 +9782,13 @@ impl<'a> Emitter<'a> {
                 }
                 // Android draws the top toolbar inside its screen.
                 "inPage" => {}
-                // The bar's title is a heading for TalkBack already (`Chrome.kt`'s `TopToolbar`); TalkBack has no levels, so the one a page gives
-                // its bar's title (level 2 under a page whose own title is its level-1 heading, the web's `<h1>`) changes nothing here.
-                "headingLevel" => {}
+                // The bar's title is a heading for TalkBack (`Chrome.kt`'s `TopToolbar`), which has no levels: the level a page gives its bar's
+                // title (2 under a page whose own title is its level-1 heading, the web's `<h1>`) keeps it one, and `none` takes it off.
+                "headingLevel" => {
+                    if let Some(a) = c.args.first() {
+                        args.push(format!("headingLevel = {}", self.expr(&a.value)));
+                    }
+                }
                 // A bar drawn in the page pads by nothing on Android (the screen's chrome owns the status bar), as
                 // `.safeArea(false)` asks. `.safeArea(true)` (a bar that pads by the device's whole safe area, a full-screen sheet's) is the
                 // screen's: its chrome draws the bar below the status bar (`ScreenChrome`'s `topToolbarSafeArea`, read where the screen is emitted).

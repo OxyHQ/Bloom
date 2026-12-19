@@ -6,7 +6,7 @@
 import { choice } from './choice';
 import { bind, type Child, el, insert } from './core';
 import { glass } from './glass';
-import { m$style } from './modifiers';
+import { color, m$style } from './modifiers';
 import { Button, type BloomElement, own } from './nodes';
 import { ButtonGroup } from './rows';
 import { $v, isGetter, untrack, type Value } from './reactive';
@@ -20,6 +20,8 @@ export interface OptionBody {
   disabled?: Value<boolean>;
   /** `.tint(…)`: a swatch radio's colour (`forms.ts`). */
   tint?: Value<string | null | undefined>;
+  /** `.foreground(…)`: the option's ink: a segment's label and glyph, a radio row's label (`forms.ts`). */
+  foreground?: Value<string | null | undefined>;
   /** `.leadingView(…)`: what the segment draws before its label (the kit's item takes any children: a glyph). */
   leading?: Child[];
   /** `.iconOnly()`: the segment draws its leading view alone, the label its name (an item with a glyph and an `accessibilityLabel`). */
@@ -41,6 +43,9 @@ export function Option(value: Value<unknown>, label: Value<string>): BloomElemen
     },
     tint: (v: Value<string | null | undefined>) => {
       body.tint = v;
+    },
+    foreground: (v: Value<string | null | undefined>) => {
+      body.foreground = v;
     },
     leadingView: (...views: Child[]) => {
       body.leading = views;
@@ -107,6 +112,11 @@ export function Segmented<V>(
     const segment = m$style(Button(...content), 'plain') as HTMLButtonElement;
     segment.classList.add('bl-segment');
     segment.setAttribute('role', 'radio');
+    if (option.foreground !== undefined) {
+      bind(option.foreground, (ink) => {
+        segment.style.color = color(ink) ?? '';
+      });
+    }
     if (option.iconOnly !== undefined) {
       bind(option.iconOnly, (only) => {
         text.hidden = !!only;

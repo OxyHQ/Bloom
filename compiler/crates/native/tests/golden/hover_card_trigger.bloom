@@ -1,5 +1,5 @@
-// A hover card is the DOM's: a touch screen has no hover, so Kotlin draws the trigger alone and never composes the card, whatever it is
-// bound to or says about its delays and side.
+// A hover card on Android is the runtime's `BloomHoverCard`: the trigger as it is, the card composed only while it is presented (bound,
+// or a mouse resting on the trigger; a touch opens nothing), on the side and with the label it says; its delays are the runtime's.
 public struct HoverCardTrigger: View {
   let name: String
   @State private var open = false
@@ -16,6 +16,7 @@ public struct HoverCardTrigger: View {
       .side(.top)
       .presented($open)
       .label("Profile")
+      .padded(false)
       HoverCard(Button("Open") { open = true }, Text("never composed"))
     }
   }
