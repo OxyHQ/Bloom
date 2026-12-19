@@ -3304,6 +3304,38 @@ fun LinearGradient(
 }
 
 /**
+ * `RadialGradient(colors:center:startRadius:endRadius:)` / `RadialGradient(stops:…)` (SwiftUI's): its colours in circles round
+ * [center] (a unit point of its box, as `Anchor`'s), the first at [startRadius] dp from it and the last at [endRadius], the last
+ * colour past it. It takes the space it is given, as [LinearGradient] does. One colour, or no ring, paints the first colour.
+ */
+@Composable @androidx.compose.ui.UiComposable
+fun RadialGradient(
+  center: Anchor,
+  startRadius: Double,
+  endRadius: Double,
+  colors: List<Color>? = null,
+  stops: List<GradientStop>? = null,
+  modifier: Modifier = Modifier,
+) {
+  val drawn = remember(colors, stops) { gradientStops(colors, stops) }
+  Box(
+    StackFill.then(modifier).fillMaxSize().drawBehind {
+      val first = drawn.firstOrNull() ?: return@drawBehind
+      val start = startRadius.coerceAtLeast(0.0).dp.toPx()
+      val end = endRadius.dp.toPx().coerceAtLeast(start)
+      if (drawn.size == 1 || end <= 0f) {
+        drawRect(first.second)
+        return@drawBehind
+      }
+      // Compose's radial brush runs from the centre: each location carried between the two radii, as a fraction of the outer one.
+      val rings = drawn.map { (at, color) -> (start + at * (end - start)) / end to color }
+      val origin = Offset(center.origin.pivotFractionX * size.width, center.origin.pivotFractionY * size.height)
+      drawRect(androidx.compose.ui.graphics.Brush.radialGradient(*rings.toTypedArray(), center = origin, radius = end))
+    },
+  )
+}
+
+/**
  * How much of an `EdgeScrim`'s colour survives down its ramp, 17 stops from its solid edge:
  * smoothstep, as Bloom's `EdgeScrim.tsx` draws it (`SCRIM_STOPS`, rounded to 4 places).
  */

@@ -1013,6 +1013,7 @@ const NODES: &[&str] = &[
     "MapPriceMarker",
     "MapClusterMarker",
     "LinearGradient",
+    "RadialGradient",
     "EdgeScrim",
     "SVGIcon",
     "FollowButton",
@@ -1395,8 +1396,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("ChipRow", "contentInset" | "ringInset") => "Space",
         ("Tooltip", "side") => "TooltipSide",
         (_, "tracking") => "Tracking",
-        ("LinearGradient", "color") => "Colors",
-        ("LinearGradient", "anchor") => "Anchor",
+        ("LinearGradient" | "RadialGradient", "color") => "Colors",
+        ("LinearGradient" | "RadialGradient", "anchor") => "Anchor",
         ("EdgeScrim", "color") => "Colors",
         ("Video", "videoGravity") => "VideoGravity",
         ("Video", "controls") => "VideoControls",
@@ -12424,7 +12425,7 @@ impl<'a> Emitter<'a> {
                 }
                 // `LinearGradient(colors: […] | stops: […], startPoint:, endPoint:)`: the colours as the
                 // runtime's `Colors`, each stop the runtime's `GradientStop`, the points `Anchor`s.
-                ("LinearGradient", Some(l @ ("colors" | "stops"))) => {
+                (node @ ("LinearGradient" | "RadialGradient"), Some(l @ ("colors" | "stops"))) => {
                     let ExprKind::List(items) = &a.value.kind else {
                         args.push(
                             self.unsupported(a.value.span, "gradient colours that are not a list literal"),
@@ -12439,11 +12440,11 @@ impl<'a> Emitter<'a> {
                                     drawn.push(self.unsupported(item.span, "this gradient stop"));
                                     continue;
                                 };
-                                let color = self.token_or_expr("LinearGradient", "color", &color.value);
+                                let color = self.token_or_expr(node, "color", &color.value);
                                 let location = self.expr(&location.value);
                                 format!("GradientStop({color}, ({location}).toFloat())")
                             }
-                            _ => self.token_or_expr("LinearGradient", "color", item),
+                            _ => self.token_or_expr(node, "color", item),
                         };
                         drawn.push(text);
                     }
@@ -12451,6 +12452,13 @@ impl<'a> Emitter<'a> {
                 }
                 ("LinearGradient", Some(l @ ("startPoint" | "endPoint"))) => {
                     format!("{l} = {}", self.token_or_expr("LinearGradient", "anchor", &a.value))
+                }
+                // `RadialGradient(…, center: .center, startRadius: 0, endRadius: 120)`: the centre an `Anchor`, the radii in dp.
+                ("RadialGradient", Some("center")) => {
+                    format!("center = {}", self.token_or_expr("RadialGradient", "anchor", &a.value))
+                }
+                ("RadialGradient", Some(l @ ("startRadius" | "endRadius"))) => {
+                    format!("{l} = ({}).toDouble()", self.expr(&a.value))
                 }
                 // `Video(url:, poster:)` take the stdlib's `URL`s; the runtime plays their text.
                 ("Video", Some(l @ ("url" | "poster"))) => format!("{l} = {}", self.url_text(&a.value)),

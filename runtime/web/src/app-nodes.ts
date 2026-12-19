@@ -1,4 +1,4 @@
-// The nodes a whole app asks of the DOM beyond its display nodes (ADR 0004): `ScrollArea`, `LinearGradient`, `Tabs` and `TabItem`,
+// The nodes a whole app asks of the DOM beyond its display nodes (ADR 0004): `ScrollArea`, `LinearGradient`, `RadialGradient`, `Tabs` and `TabItem`,
 // the AI chat's turns (`AiChatUserMessage`, `AiChatAssistantMessage`, `AiChatMessageLine`), each drawn as the Kotlin runtime draws it
 // (`ui/AiChatMessages.kt`, `Tabs.kt`) from the theme's variables. Their rules are `nodes.css`'s (`/*needs:bl-…*/`).
 
@@ -297,6 +297,61 @@ export function LinearGradient(
   bind(stops, paint);
   bind(start, paint);
   bind(end, paint);
+  return e;
+}
+
+/** A gradient's colours or `{ color, location }` stops as `[css, location]` pairs, each location in [0, 1] and in order (evenly spaced when unset). */
+function gradientStops(stops: readonly unknown[]): [string, number][] {
+  const given = stops.map((item): [string, number | undefined] => {
+    if (item !== null && typeof item === 'object' && !Array.isArray(item) && 'color' in item) {
+      const { color, location } = item as { color: unknown; location?: number };
+      return [cssColor(color), typeof location === 'number' ? location : undefined];
+    }
+    return [cssColor(Array.isArray(item) ? item[0] : item), undefined];
+  });
+  let previous = 0;
+  return given.map(([color, location], i) => {
+    const even = given.length > 1 ? i / (given.length - 1) : 0;
+    previous = Math.max(previous, Math.min(1, Math.max(0, location ?? even)));
+    return [color, previous];
+  });
+}
+
+/**
+ * `RadialGradient(colors: […], center: .center, startRadius: 0, endRadius: 120)` (SwiftUI's): a layer of the colours in circles
+ * round a unit point of its box, the first at `startRadius` points from it and the last at `endRadius` (CSS's `radial-gradient()`,
+ * a circle of `endRadius`, each colour's location carried between the two radii). Past `endRadius` the last colour fills the box.
+ */
+export function RadialGradient(
+  stops: Value<readonly unknown[]>,
+  center: Value<string> = 'center',
+  startRadius: Value<number> = 0,
+  endRadius: Value<number> = 0,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-gradient');
+  e.setAttribute('aria-hidden', 'true');
+  const paint = () => {
+    const [x, y] = ANCHORS[String($v(center))] ?? [0.5, 0.5];
+    const start = Math.max(0, Number($v(startRadius)) || 0);
+    const end = Math.max(start, Number($v(endRadius)) || 0);
+    const list = gradientStops($v(stops) ?? []);
+    const first = list[0];
+    if (!first) {
+      e.style.backgroundImage = '';
+      return;
+    }
+    // One colour, or no ring to spread over: the first colour over the whole box (as LinearGradient with no direction).
+    if (list.length === 1 || end <= 0) {
+      e.style.backgroundImage = `linear-gradient(${first[0]}, ${first[0]})`;
+      return;
+    }
+    const rings = list.map(([color, at]) => `${color} ${start + at * (end - start)}px`);
+    e.style.backgroundImage = `radial-gradient(circle ${end}px at ${x * 100}% ${y * 100}%, ${rings.join(', ')})`;
+  };
+  bind(stops, paint);
+  bind(center, paint);
+  bind(startRadius, paint);
+  bind(endRadius, paint);
   return e;
 }
 

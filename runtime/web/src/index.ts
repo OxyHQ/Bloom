@@ -43,6 +43,7 @@ export {
   ContextMenu,
   EmptyView,
   LinearGradient,
+  RadialGradient,
   ScrollArea,
   SuggestionStack,
   TabItem,

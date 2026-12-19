@@ -162,6 +162,7 @@ pub(crate) const NODES: &[&str] = &[
     // The app's own nodes (`app-nodes.ts`): a scroll region, a gradient, tabs, and the AI chat's turns.
     "ScrollArea",
     "LinearGradient",
+    "RadialGradient",
     "Tabs",
     "TabItem",
     "AiChatUserMessage",

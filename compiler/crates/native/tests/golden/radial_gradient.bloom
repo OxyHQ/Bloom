@@ -1,0 +1,22 @@
+// SwiftUI's `RadialGradient`: `colors:` evenly spaced or `stops:` each at its own location, in circles round a unit point of its box
+// (`center:`, an `anchor` token), the first colour at `startRadius:` points and the last at `endRadius:`. Its colours are tokens.
+
+public struct Glow: View {
+  let reach: Double
+
+  var body: some View {
+    ZStack {
+      RadialGradient(colors: [.primary, .clear], center: .center, startRadius: 0, endRadius: 120)
+      RadialGradient(
+        stops: [
+          Gradient.Stop(color: .accent, location: 0),
+          Gradient.Stop(color: .clear, location: 1),
+        ],
+        center: .topLeading,
+        startRadius: 8,
+        endRadius: reach
+      )
+      .frame(width: "64", height: "64")
+    }
+  }
+}

@@ -1,0 +1,14 @@
+// `RadialGradient` takes SwiftUI's labels in order: its colours or stops written in the list (as `LinearGradient`'s), its centre a
+// unit point token, and its two radii numbers.
+import Bloom
+
+public struct Glows: View {
+  var body: some View {
+    VStack {
+      RadialGradient(colors: [.primary, .clear], center: .center, startRadius: 0, endRadius: 120)
+      RadialGradient(colors: [.primary], startRadius: 0, endRadius: 120)
+      RadialGradient(colors: [.primary, .clear], center: .middle, startRadius: 0, endRadius: 120)
+      RadialGradient(colors: [.primary, .blak], center: .center, startRadius: 0, endRadius: "far")
+    }
+  }
+}
