@@ -45,12 +45,34 @@ public struct ChangedFile: Equatable {
 /// How many changed lines open on their own, file by file in order.
 public let CHANGES_OPEN_BUDGET = 600
 
-/// The sections that start open: in order, until the budget of changed lines is spent (a file with no patch to draw never).
-public func changesInitiallyOpen(_ changes: [ChangedFile]) -> [String] {
+/// Lines picked in one file of a `ChangesViewer`: the file's path and the range in its patch (`PatchView`'s `DiffLineRange`).
+public struct ChangedLines: Equatable {
+  public let path: String
+  public let range: DiffLineRange
+}
+
+/// A line of one file of a `ChangesViewer` that has something drawn under it (a comment): the file's path and the line.
+public struct ChangedLinePoint: Equatable {
+  public let path: String
+  public let point: DiffLinePoint
+}
+
+/// The lines of `path` among a viewer's annotated lines.
+public func changedLinePoints(_ annotated: [ChangedLinePoint], in path: String) -> [DiffLinePoint] {
+  annotated.filter { $0.path == path }.map { $0.point }
+}
+
+/// The sections that start open: every file with an annotated line (its comments are seen), then in order, until the budget of
+/// changed lines is spent (a file with no patch to draw never).
+public func changesInitiallyOpen(_ changes: [ChangedFile], annotated: [ChangedLinePoint] = []) -> [String] {
   var open: [String] = []
   var spent = 0
   for change in changes {
     if change.patch == none || change.binary { continue }
+    if annotated.contains(where: { $0.path == change.path }) {
+      open.append(change.key)
+      continue
+    }
     let size = change.additions + change.deletions
     if spent + size > CHANGES_OPEN_BUDGET { continue }
     spent += size
@@ -220,6 +242,13 @@ public struct ChangedFileSection: View {
   public var wrap: Bool = false
   /// Copying the path (the pasteboard by default).
   public var onCopyPath: ((String) -> Void)? = none
+  /// The lines picked in this file, drawn as picked (`PatchView`'s `selection`).
+  public var selection: DiffLineRange? = none
+  /// Picking lines of this file: its line numbers become buttons (`PatchView`'s `onSelectLines`).
+  public var onSelectLines: ((DiffLineRange) -> Void)? = none
+  /// This file's lines that have something drawn under them, and what (`PatchView`'s `annotated` and `annotation`).
+  public var annotated: [DiffLinePoint] = []
+  public var annotation: ((DiffLinePoint) -> View)? = none
 
   public var body: some View {
     VStack(alignment: .stretch, spacing: .none) {
@@ -262,7 +291,15 @@ public struct ChangedFileSection: View {
           if let notice = changedFileNotice(change) {
             Text(notice).font(.sm).foreground(.muted).padding(.horizontal, .lg).padding(.vertical, .md)
           } else if let patch = change.patch {
-            PatchView(patch: patch, wrap: wrap, layout: layout)
+            PatchView(
+              patch: patch,
+              wrap: wrap,
+              layout: layout,
+              selection: selection,
+              onSelectLines: onSelectLines,
+              annotated: annotated,
+              annotation: annotation,
+            )
           }
         }
         .padding(.bottom, .sm)
@@ -319,13 +356,21 @@ public struct ChangesViewer: View {
   public var header: (() -> View)? = none
   /// Copying a file's path (the pasteboard by default).
   public var onCopyPath: ((String) -> Void)? = none
+  /// The lines picked, in which file (none: nothing picked). Commenting on a file's lines, as `PatchView` does for one patch.
+  public var selection: ChangedLines? = none
+  /// Picking lines of a file: each file's line numbers become buttons, and the pick names its file.
+  public var onSelectLines: ((ChangedLines) -> Void)? = none
+  /// The lines, of any file, that have something drawn under them (a comment); a file with one starts open.
+  public var annotated: [ChangedLinePoint] = []
+  /// What is drawn under an annotated line.
+  public var annotation: ((ChangedLinePoint) -> View)? = none
 
   @State private var opened: [String]? = none
   @State private var arrangement: String = "unified"
   @State private var wrap: Bool = false
 
   public var body: some View {
-    let open = opened ?? changesInitiallyOpen(changes)
+    let open = opened ?? changesInitiallyOpen(changes, annotated: annotated)
     let allOpen = changes.allSatisfy { open.contains($0.key) }
     VStack(alignment: .stretch, spacing: .none) {
       if let over = header { over() }
@@ -361,6 +406,10 @@ public struct ChangesViewer: View {
           layout: arrangement == "split" ? .split : .unified,
           wrap: wrap,
           onCopyPath: onCopyPath,
+          selection: selection.flatMap { $0.path == change.path ? $0.range : none },
+          onSelectLines: onSelectLines.map { pick in { range in pick(ChangedLines(path: change.path, range: range)) } },
+          annotated: changedLinePoints(annotated, in: change.path),
+          annotation: annotation.map { draw in { point in draw(ChangedLinePoint(path: change.path, point: point)) } },
         )
         .id(change.key)
       }

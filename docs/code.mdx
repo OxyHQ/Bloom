@@ -139,7 +139,22 @@ ChangesViewer(changes: changes, header: { CheckpointControls(turn) }, onCopyPath
   info colour), its path (renamed: "Renamed from …" under it), `DiffStat` (`+X −Y`, 12 semibold, the success and error texts, 6 apart),
   a compact plain icon `Button` that copies its path, the chevron; pressing it folds its patch (`PatchView`), drawn only while open. A
   binary file, a patch not recorded, one too large to keep and one with no change to its contents say so instead (`changedFileNotice`).
-- **Opening**: files open in order until 600 changed lines are spent (`CHANGES_OPEN_BUDGET`, `changesInitiallyOpen`).
+- **Opening**: a file with an annotated line opens, then files open in order until 600 changed lines are spent
+  (`CHANGES_OPEN_BUDGET`, `changesInitiallyOpen(changes, annotated:)`).
+- **Comments** on any file's lines, `PatchView`'s line API with the file's path: `selection: ChangedLines?` (the path and the
+  `DiffLineRange`), `onSelectLines: { picked in … }` (a `ChangedLines`), `annotated: [ChangedLinePoint]` (path and `DiffLinePoint`) and
+  `annotation: { at in View }`. Each section is given its own: the selection when it is in that file, its annotated lines
+  (`changedLinePoints(_:in:)`), and the pick and the annotation with its path added (`ChangedFileSection` takes `PatchView`'s own).
+
+  ```swift
+  ChangesViewer(
+    changes: changes,
+    selection: picked,
+    onSelectLines: { lines in picked = lines },
+    annotated: comments.map { c in ChangedLinePoint(path: c.path, point: c.at) },
+    annotation: { at in CommentThread(comments.filter { $0.path == at.path && $0.at == at.point }) },
+  )
+  ```
 - **Split**: `PatchView(layout: .split)` puts the file before the change beside the file after it (`patchSplitRows`): an unchanged line on
   both sides, a run of removed lines beside the added lines that follow it, the rest of the longer run against the muted fill; each
   half wraps its lines, and comments are taken in the unified layout.
