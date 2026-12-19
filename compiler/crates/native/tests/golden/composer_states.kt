@@ -31,6 +31,7 @@ fun Ask(modifier: Modifier = Modifier) {
   val hints = listOf(Hint("1", "Compare the images", "🔍"))
   var recording by remember { mutableStateOf(false) }
   var levels by remember { mutableStateOf<List<Double>>(listOf(0.0, 0.5)) }
+  var heard by remember { mutableStateOf("hola") }
   var note by remember { mutableStateOf("idle") }
   VStack(spacing = Space.md, modifier = modifier) {
     Text("State: ${note}")
@@ -41,7 +42,7 @@ fun Ask(modifier: Modifier = Modifier) {
 }) }, outside = { ComposerSuggestionRows(hints.map { so.oxy.bloom.ui.ComposerSuggestion(id = it.id, label = it.label, emoji = it.emoji) }, onSelect = { id -> val at = hints.indexOfFirst { it.id == id }; if (at >= 0) hints[at].selectedAt(at.toLong(), { hint, index -> 
     note = hint.label
 }) }) }, recordingRow = (if (recording) ({
-        ComposerRecordingRow(levels = levels, onCancel = { 
+        ComposerRecordingRow(levels = levels, transcript = heard, onCancel = { 
     recording = false
 }, onStop = { 
     recording = false
@@ -53,9 +54,9 @@ fun Ask(modifier: Modifier = Modifier) {
 }
 
 
-/** `{ layout: String, expandOnFocus: Bool, placeholder: String, attachments: [Tile], onRemoveAttachment: (Foreign) -> _, suggestions: [_], onSelectSuggestion: (Foreign, Foreign) -> _, onMicrophone: () -> _, recording: Bool, levels: [Double], onCancelRecording: () -> _, onStopRecording: () -> _, onSendRecording: () -> _ }` */
+/** `{ layout: String, expandOnFocus: Bool, placeholder: String, attachments: [Tile], onRemoveAttachment: (Foreign) -> _, suggestions: [_], onSelectSuggestion: (Foreign, Foreign) -> _, onMicrophone: () -> _, recording: Bool, levels: [Double], transcript: String, onCancelRecording: () -> _, onStopRecording: () -> _, onSendRecording: () -> _ }` */
 @Immutable
-data class Record_layout_expandOnFocus_placeholder_attachments_bbc474(
+data class Record_layout_expandOnFocus_placeholder_attachments_3a86a9(
   val layout: String,
   val expandOnFocus: Boolean,
   val placeholder: String,
@@ -66,6 +67,7 @@ data class Record_layout_expandOnFocus_placeholder_attachments_bbc474(
   val onMicrophone: Any?,
   val recording: Boolean,
   val levels: List<Double>,
+  val transcript: String,
   val onCancelRecording: Any?,
   val onStopRecording: Any?,
   val onSendRecording: Any?,

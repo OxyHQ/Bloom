@@ -134,7 +134,8 @@ function disc(
 
 /**
  * The recording row, in the card in place of the field and the action: a round cancel (34), the wave, a stop (a square on a disc of 34) and the
- * send (34). The wave is the recent `levels`, 0 to 1, the newest last.
+ * send (34). The wave is the recent `levels`, 0 to 1, the newest last. A `transcript` (the words heard so far, a dictation's stream) sits after
+ * the wave on one line, muted, its newest words in view: the line is end-aligned in a clipped box, so the oldest go out at the start (CSS).
  */
 export function ComposerRecordingRow(
   levels: readonly number[],
@@ -144,6 +145,7 @@ export function ComposerRecordingRow(
     onSend?: (() => unknown) | null;
   },
   labels = { cancel: 'Cancel recording', stop: 'Stop recording', send: 'Send recording' },
+  transcript = '',
 ): BloomElement {
   const row: BloomElement = el('div', 'bl-composer-recording');
   const wave = el('canvas', 'bl-composer-wave') as HTMLCanvasElement;
@@ -174,9 +176,18 @@ export function ComposerRecordingRow(
     }
   };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(draw).observe(wave);
+  const heard: Node[] = [];
+  if (transcript.trim() !== '') {
+    const box = el('div', 'bl-composer-transcript');
+    const line = el('span', 'bl-composer-transcript-line');
+    line.textContent = transcript;
+    box.append(line);
+    heard.push(box);
+  }
   row.append(
     disc(labels.cancel, Icon(GlyphMetaFbCross), handlers.onCancel),
     wave,
+    ...heard,
     disc(
       labels.stop,
       (() => {

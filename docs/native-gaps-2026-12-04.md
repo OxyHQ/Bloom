@@ -348,7 +348,8 @@ slots of `PortableComposer` are `above` (the files), `outside` (over the card) a
 `attachments: [struct with id, name, kind, src]` and `onRemoveAttachment: { id in }` (a row of tiles, scrolling sideways, an image tile 156 x 126 dp with its picture, round 16, and a
 black disc at its corner with a cross; a file is a chip; each is "Remove <name>" to the accessibility tree), `suggestions: [struct with id, label, emoji]` and
 `onSelectSuggestion: { item, index in }` (rows of 50 dp over the card, the emoji in a column and the label muted), and `recording: Bool`, `levels: [Double]` (the
-voice, newest last, 0 a dot and 1 a bar 30 dp high), `onCancelRecording`, `onStopRecording` and `onSendRecording` (cancel, the wave, a square to stop, send: glass discs of
+voice, newest last, 0 a dot and 1 a bar 30 dp high), `transcript: String` (the words heard so far, a dictation's stream, after the wave on one muted line with its
+newest words in view; with words the wave keeps 72 dp, added 2026-12-19 on the web and Android), `onCancelRecording`, `onStopRecording` and `onSendRecording` (cancel, the wave, a square to stop, send: glass discs of
 34 dp). The levels are the app's to feed (`onLevel` is the app's microphone; the test appends one with a button). The placeholder is centred while the pill is folded and goes
 to the start as it expands (`LocalPlaceholderRest`, one place with the fold's progress). The toolbar's end (`TopActions` in the test) is a `ToolbarGroup` capsule of two icons,
 and a green pill with the microphone while it records. Values are measured in the captures and read in `ConversationInput.tsx` (the React Native SDK): tile sizes, row heights, the wave's

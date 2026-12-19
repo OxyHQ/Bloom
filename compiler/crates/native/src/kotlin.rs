@@ -14227,8 +14227,8 @@ impl<'a> Emitter<'a> {
     }
 
     /// The slots a pill `Composer`'s options draw: `attachments` (the app's list of structs, with `onRemoveAttachment`) as the
-    /// tile row in the card, `suggestions` (with `onSelectSuggestion`) over the card, and `recording` (a Bool, with `levels` and
-    /// `onCancelRecording`, `onStopRecording`, `onSendRecording`) as the row that takes the field's place.
+    /// tile row in the card, `suggestions` (with `onSelectSuggestion`) over the card, and `recording` (a Bool, with `levels`, the
+    /// `transcript` heard so far and `onCancelRecording`, `onStopRecording`, `onSendRecording`) as the row that takes the field's place.
     fn composer_pill_slots(
         &mut self,
         call: &Call,
@@ -14273,6 +14273,10 @@ impl<'a> Emitter<'a> {
             let on = self.expr(on);
             let levels = find("levels").map(|l| self.expr(l)).unwrap_or_else(|| "emptyList()".to_string());
             let mut parts = vec![format!("levels = {levels}")];
+            // The words heard so far (a dictation's stream), after the wave.
+            if let Some(heard) = find("transcript") {
+                parts.push(format!("transcript = {}", self.expr(heard)));
+            }
             for (option, param) in [
                 ("onCancelRecording", "onCancel"),
                 ("onStopRecording", "onStop"),

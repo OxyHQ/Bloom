@@ -123,7 +123,7 @@ fn a_composer_draws_the_apps_own_parts_in_its_slots() {
 
 /// The pill's states (`composer_states` golden): the files waiting to be sent are tiles in the card (`above`), the suggestions stand over it
 /// (`outside`) and a recording takes the field's place (`recordingRow`), each from the options the app writes (`attachments`, `suggestions`,
-/// `recording` and `levels`), and the handlers reach the runtime's parts.
+/// `recording`, `levels` and the `transcript` heard so far), and the handlers reach the runtime's parts.
 #[test]
 fn the_pill_draws_its_states_in_the_slots_the_options_name() {
     let golden = std::fs::read_to_string(
@@ -134,7 +134,7 @@ fn the_pill_draws_its_states_in_the_slots_the_options_name() {
         "above = { ComposerTiles(files.map { so.oxy.bloom.ui.ComposerTile(",
         "outside = { ComposerSuggestionRows(hints.map { so.oxy.bloom.ui.ComposerSuggestion(",
         "recordingRow = (if (recording)",
-        "ComposerRecordingRow(levels = levels, onCancel = {",
+        "ComposerRecordingRow(levels = levels, transcript = heard, onCancel = {",
         "selectedAt(",
     ] {
         assert!(golden.contains(part), "{part} missing in {golden}");

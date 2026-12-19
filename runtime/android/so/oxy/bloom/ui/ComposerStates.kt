@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -119,7 +121,10 @@ fun ComposerSuggestionRows(
 /**
  * The recording row, in the card in place of the field and the action: a round cancel (34), the wave, a stop (the square on a
  * disc of 34) and the send (34, the accent's). The wave is the recent [levels], 0 to 1, the newest last, one mark each 6 apart
- * from the right: no voice (a level of 0) is a dot of 3.5, a voice a bar 2 wide, 4 high and up to 30 with the level.
+ * from the right: no voice (a level of 0) is a dot of 3.5, a voice a bar 2 wide, 4 high and up to 30 with the level. A [transcript]
+ * (the words heard so far, a dictation's stream) sits after the wave on one muted line with its newest words in view: the line is
+ * laid out at its own width, end-aligned in a clipped box, so the oldest words go out at the start. With it the wave keeps 12 marks
+ * (72) and the words take the rest.
  */
 @Composable @androidx.compose.ui.UiComposable
 fun ComposerRecordingRow(
@@ -130,8 +135,10 @@ fun ComposerRecordingRow(
   cancelLabel: String = "Cancel recording",
   stopLabel: String = "Stop recording",
   sendLabel: String = "Send recording",
+  transcript: String = "",
   modifier: Modifier = Modifier,
 ) {
+  val heard = transcript.isNotBlank()
   Row(
     modifier.fillMaxWidth().height(44.dp).padding(horizontal = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -142,7 +149,7 @@ fun ComposerRecordingRow(
       shape = ButtonShape.circle, label = cancelLabel, iconOnly = true, modifier = Modifier.size(34.dp),
     )
     val ink = Colors.foreground
-    Canvas(Modifier.weight(1f).height(34.dp).semantics { contentDescription = "" }) {
+    Canvas((if (heard) Modifier.width(72.dp) else Modifier.weight(1f)).height(34.dp).semantics { contentDescription = "" }) {
       val pitch = 6.dp.toPx()
       val count = (size.width / pitch).toInt().coerceAtLeast(1)
       val recent = levels.takeLast(count)
@@ -159,6 +166,14 @@ fun ComposerRecordingRow(
             cornerRadius = CornerRadius(1.dp.toPx()),
           )
         }
+      }
+    }
+    if (heard) {
+      Box(Modifier.weight(1f).clipToBounds(), contentAlignment = Alignment.CenterEnd) {
+        Text(
+          transcript, font = Font.body, foreground = Colors.muted, lines = 1,
+          modifier = Modifier.wrapContentWidth(align = Alignment.End, unbounded = true),
+        )
       }
     }
     Button(

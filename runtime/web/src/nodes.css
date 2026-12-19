@@ -7832,6 +7832,24 @@ html.bl-root-chat > body {
   height: 34px;
   color: var(--foreground);
 }
+/* The words heard while it records, after the wave: one muted line, end-aligned in a clipped box so its newest words stay in view
+   and the oldest go out at the start; with them the wave keeps 12 marks (72) and the words take the rest. */
+.bl-composer-recording:has(.bl-composer-transcript) .bl-composer-wave {
+  flex: 0 0 72px;
+}
+.bl-composer-transcript {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: flex-end;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  line-height: 20px;
+}
+.bl-composer-transcript-line {
+  flex: none;
+  white-space: nowrap;
+}
 .bl-button.bl-composer-recording-disc {
   width: 34px;
   height: 34px;

@@ -18,6 +18,8 @@ interface PillStates {
   readonly onSelectSuggestion: (item: ComposerSuggestion, index: number) => unknown;
   readonly recording: boolean;
   readonly levels: readonly number[];
+  /** The words heard so far while it records (a dictation's stream), after the wave; empty draws none. */
+  readonly transcript: string;
   readonly onCancelRecording: () => unknown;
   readonly onStopRecording: () => unknown;
   readonly onSendRecording: () => unknown;
@@ -230,11 +232,16 @@ export function Composer(
       },
       get recordingRow() {
         if (!read('recording')) return undefined;
-        return ComposerRecordingRow(read('levels') ?? [], {
-          onCancel: read('onCancelRecording'),
-          onStop: read('onStopRecording'),
-          onSend: read('onSendRecording'),
-        });
+        return ComposerRecordingRow(
+          read('levels') ?? [],
+          {
+            onCancel: read('onCancelRecording'),
+            onStop: read('onStopRecording'),
+            onSend: read('onSendRecording'),
+          },
+          undefined,
+          read('transcript') ?? '',
+        );
       },
     }),
   );

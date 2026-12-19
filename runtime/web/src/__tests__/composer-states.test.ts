@@ -70,6 +70,19 @@ describe('the recording row', () => {
     expect(calls).toEqual(['cancel', 'stop', 'send']);
   });
 
+  it('shows the words heard after the wave, and none while there are none', () => {
+    const quiet = ComposerRecordingRow([0], {});
+    expect(quiet.querySelector('.bl-composer-transcript')).toBeNull();
+    const blank = ComposerRecordingRow([0], {}, undefined, '   ');
+    expect(blank.querySelector('.bl-composer-transcript')).toBeNull();
+    const row = ComposerRecordingRow([0.5], {}, undefined, 'hola, ¿me oyes?');
+    const box = row.querySelector('.bl-composer-transcript');
+    expect(box?.textContent).toBe('hola, ¿me oyes?');
+    // Right after the wave, before stop and send.
+    expect(box?.previousElementSibling?.classList.contains('bl-composer-wave')).toBe(true);
+    expect(box?.nextElementSibling?.classList.contains('bl-composer-recording-disc')).toBe(true);
+  });
+
   it('draws the wave from the right, a dot for silence and a bar for a voice', () => {
     // 60 wide is ten marks 6 apart: the last two are the levels, the rest silence.
     const marks = waveMarks([0.5, 1], 60);
@@ -85,6 +98,7 @@ describe('a pill Composer', () => {
   it('draws its files over the field and its suggestions over the card, and the recording in the field`s place', async () => {
     const [draft, write] = $signal('');
     const [recording, setRecording] = $signal(false);
+    const [heard, setHeard] = $signal('');
     const host = document.createElement('div');
     document.body.appendChild(host);
     const dispose = mount(
@@ -100,6 +114,7 @@ describe('a pill Composer', () => {
             suggestions: [{ id: '1', label: 'Summarise it', emoji: '📝' }],
             recording: recording(),
             levels: [0.4],
+            transcript: heard(),
           })) as never,
         ),
       host,
@@ -111,6 +126,11 @@ describe('a pill Composer', () => {
       setRecording(true);
       await Promise.resolve();
       expect(host.querySelector('.bl-composer-recording')).not.toBeNull();
+      expect(host.querySelector('.bl-composer-transcript')).toBeNull();
+      // The words heard come in as they are spoken, and the row shows them.
+      setHeard('buenos días');
+      await Promise.resolve();
+      expect(host.querySelector('.bl-composer-transcript')?.textContent).toBe('buenos días');
     } finally {
       dispose();
     }

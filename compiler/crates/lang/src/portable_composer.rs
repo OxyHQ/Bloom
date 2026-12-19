@@ -33,6 +33,7 @@ pub const PILL_EXTRAS: &[&str] = &[
     "onSelectSuggestion",
     "recording",
     "levels",
+    "transcript",
     "onCancelRecording",
     "onStopRecording",
     "onSendRecording",

@@ -2518,6 +2518,9 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 
 /*needs:bl-composer-recording*/.bl-composer-recording{display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;height:44px;padding:0 2px}
 .bl-composer-wave{flex:1 1 0;min-width:0;height:34px;color:var(--foreground)}
+.bl-composer-recording:has(.bl-composer-transcript) .bl-composer-wave{flex:0 0 72px}
+.bl-composer-transcript{display:flex;flex:1 1 0;min-width:0;justify-content:flex-end;overflow:hidden;color:var(--muted-foreground);line-height:20px}
+.bl-composer-transcript-line{flex:none;white-space:nowrap}
 .bl-button.bl-composer-recording-disc{width:34px;height:34px;min-width:34px;flex:none;padding:0}
 .bl-composer-stop-mark{display:block;width:14px;height:14px;border-radius:3px;background:var(--foreground)}
 /*end*/

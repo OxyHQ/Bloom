@@ -1,6 +1,7 @@
 // The pill `Composer`'s states beyond its field: the files waiting to be sent (`attachments`, tiles with a remove button each),
 // the suggestions over the card (`suggestions`, `onSelectSuggestion` handed the suggestion and its place) and the recording that takes the
-// field's place (`recording`, the `levels` of the voice, newest last, a level of 0 a dot, with cancel, stop and send).
+// field's place (`recording`, the `levels` of the voice, newest last, a level of 0 a dot, the `transcript` heard so far after the wave, with
+// cancel, stop and send).
 public struct Tile {
   let id: String
   let name: String
@@ -20,6 +21,7 @@ public struct Ask: View {
   let hints = [Hint(id: "1", label: "Compare the images", emoji: "🔍")]
   @State private var recording = false
   @State private var levels: [Double] = [0.0, 0.5]
+  @State private var heard = "hola"
   @State private var note = "idle"
   public var body: some View {
     VStack(spacing: .md) {
@@ -37,6 +39,7 @@ public struct Ask: View {
           onMicrophone: { recording = true },
           recording: recording,
           levels: levels,
+          transcript: heard,
           onCancelRecording: { recording = false },
           onStopRecording: { recording = false },
           onSendRecording: { recording = false },
