@@ -272,8 +272,11 @@ pub struct AppSettings {
     pub social_image: Option<String>,
     /// `socialImageAlt:`: what `socialImage:` shows, in words, for the card's `og:image:alt`.
     pub social_image_alt: Option<String>,
-    /// An image centered on the launch background, relative to the package root.
+    /// An image centered on the launch background, relative to the package root: a PNG, drawn `splashImageWidth` wide.
     pub splash_image: Option<String>,
+    /// `splashImageWidth: 212`: how wide the launch image is drawn, in dp (Android) or points, its height in proportion; by
+    /// default [`AppSettings::SPLASH_IMAGE_WIDTH`] (expo-splash-screen's `imageWidth`).
+    pub splash_image_width: Option<u32>,
     /// `fonts: ["Resources/Fonts/Inter.ttf", …]`: font files (`.ttf`, `.otf`) the app packs, relative to the
     /// package root. The Android build puts each in the app's assets as `fonts/<file name>`, where the runtime
     /// reads Bloom's faces: `InterVariable.ttf` or `Inter.ttf` (the variable face the text is drawn in) and
@@ -390,6 +393,7 @@ pub(crate) const APP_LABELS: &[&str] = &[
     "screensaver",
     "splash",
     "splashImage",
+    "splashImageWidth",
     "description",
     "lang",
     "themeColor",
@@ -714,6 +718,20 @@ fn mipmaps(name: &str, from: &str, dp: u32) -> Vec<(String, AndroidResource)> {
 const BLOOM_ICON_FOREGROUND: &str = "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" android:width=\"108dp\" android:height=\"108dp\" android:viewportWidth=\"108\" android:viewportHeight=\"108\">\n  <path android:fillColor=\"#FFFFFF\" android:pathData=\"M54,30a12,12 0,0 1,12 12a12,12 0,0 1,12 12a12,12 0,0 1,-12 12a12,12 0,0 1,-12 12a12,12 0,0 1,-12 -12a12,12 0,0 1,-12 -12a12,12 0,0 1,12 -12a12,12 0,0 1,12 -12z\" />\n</vector>\n";
 
 impl AppSettings {
+    /// The launch image's width when `splashImageWidth:` says none, in dp: expo-splash-screen's `imageWidth`.
+    pub const SPLASH_IMAGE_WIDTH: u32 = 100;
+
+    /// The launch window's background on Android, light and night, `#RRGGBB`: `splash:` in both, else the page of
+    /// `colorPreset:` in each scheme (as the web page paints it first), else none (the theme's own window).
+    pub fn android_splash_background(&self) -> Option<[String; 2]> {
+        if let Some(colour) = &self.splash {
+            return Some([colour.clone(), colour.clone()]);
+        }
+        let name = self.color_preset.as_deref()?;
+        let page = crate::preset_pages::page(name)?;
+        Some([page.background[0].to_string(), page.background[1].to_string()])
+    }
+
     /// The launcher icon's files under an Android project's `res/`, named as the manifest reads
     /// them (`android:icon="@mipmap/ic_launcher"`, `android:roundIcon="@mipmap/ic_launcher_round"`).
     /// One list for every Android build of the app (React Native's, the native host's, a store
@@ -2003,6 +2021,17 @@ impl Eval<'_> {
         }
         if let Some(v) = self.take(&mut args, "screensaver") {
             settings.screensaver = self.screensaver(v);
+        }
+        if let Some(v) = self.take(&mut args, "splashImageWidth") {
+            match v.value {
+                Value::Int(n) if (1..=1000).contains(&n) => settings.splash_image_width = Some(n as u32),
+                _ => self.error(
+                    Diagnostic::error("B0811", v.span, "`splashImageWidth:` is a width in dp, from 1 to 1000")
+                        .label("such as `splashImageWidth: 212`")
+                        .help("write the launch image's width as a whole number of dp, such as `splashImageWidth: 200`")
+                        .toolchain(SPEC),
+                ),
+            }
         }
         if let Some(v) = self.take(&mut args, "build") {
             match v.value {
@@ -3434,6 +3463,23 @@ let package = Package(
         );
         assert!(e.iter().any(|e| e.contains("\"Demo\" is not a URL scheme")), "{e:?}");
         assert!(e.iter().any(|e| e.contains("\"white\" is not a colour")), "{e:?}");
+    }
+
+    /// The launch image's width (`splashImageWidth:`, expo-splash-screen's `imageWidth`): dp from 1 to 1000.
+    #[test]
+    fn reads_the_splash_image_width() {
+        let m = parse(
+            r##"let package = Package(name: "A", app: App(splash: "#004403", splashImage: "assets/mark.png", splashImageWidth: 212), targets: [.app("A")])"##,
+            "Package.bloom",
+        )
+        .unwrap();
+        let app = m.app;
+        assert_eq!(app.splash_image_width, Some(212));
+        assert_eq!(app.android_splash_background(), Some(["#004403".to_string(), "#004403".to_string()]));
+        let e = errors(
+            "let package = Package(name: \"A\", app: App(splashImageWidth: 0), targets: [.app(\"A\")])",
+        );
+        assert!(e.iter().any(|e| e.contains("`splashImageWidth:` is a width in dp")), "{e:?}");
     }
 
     /// What the web build says about the app: its description, language, theme colours and address.

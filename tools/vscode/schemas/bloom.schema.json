@@ -573,7 +573,13 @@
         },
         "splashImage": {
           "$ref": "#/definitions/file",
-          "description": "An image centred on the launch background."
+          "description": "An image centred on the launch background: a PNG, drawn `splashImageWidth` wide."
+        },
+        "splashImageWidth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "How wide the launch image is drawn, in dp (Android), its height in proportion; by default 100 (expo-splash-screen's `imageWidth`)."
         },
         "themeColor": {
           "$ref": "#/definitions/colour"
