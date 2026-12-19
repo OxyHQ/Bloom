@@ -21,6 +21,8 @@ public struct TextEditor: View {
   private var focusBinding: Binding<Bool>?
   private var capitalization: Tokens.Autocapitalize?
   private var correction: Bool?
+  /// `.keyboard(.emailAddress)`: the keyboard it asks for, as a `TextField`'s.
+  private var keyboardType: Tokens.Keyboard?
   /// `.textAlign(.center)`: the lines in the editor (a story's words).
   private var alignment: Tokens.TextAlign = .start
   /// `.font(.lg)`, `.font(.mono)`: the words typed, as `TextField`'s (the body's by default).
@@ -96,6 +98,7 @@ public struct TextEditor: View {
       .modifier(FloatingFieldLabel(label: label, on: floating, floated: focused || !draft.isEmpty))
       .disabled(disabled)
       .modifier(BloomSecureTraits(capitalization: capitalization, correction: correction, content: nil))
+      .modifier(KeyboardKind(kind: keyboardType))
       .onAppear { if focusOnAppear || focusBinding?.wrappedValue == true { focused = true } }
       .onChange(of: focused) { _, now in if let focusBinding, focusBinding.wrappedValue != now { focusBinding.wrappedValue = now } }
       .onChange(of: focusBinding?.wrappedValue ?? false) { _, want in if focused != want { focused = want } }
@@ -109,6 +112,7 @@ extension TextEditor {
   public func focused(_ binding: Binding<Bool>) -> Self { var copy = self; copy.focusBinding = binding; return copy }
   public func autocapitalize(_ value: Tokens.Autocapitalize) -> Self { var copy = self; copy.capitalization = value; return copy }
   public func autocorrect(_ value: Bool) -> Self { var copy = self; copy.correction = value; return copy }
+  public func keyboard(_ value: Tokens.Keyboard) -> Self { var copy = self; copy.keyboardType = value; return copy }
   public func textAlign(_ value: Tokens.TextAlign) -> Self { var copy = self; copy.alignment = value; return copy }
   public func bloomFont(_ value: Tokens.Font) -> Self { var copy = self; copy.type.setFont(value); return copy }
   public func bloomFont(_ points: Double) -> Self { var copy = self; copy.type.pointSize = points; return copy }
@@ -119,7 +123,6 @@ extension TextEditor {
   public func required(_ value: Bool = true) -> Self { self }
   public func showCount(_ value: Bool = true) -> Self { self }
   public func description(_ value: String?) -> Self { self }
-  public func keyboard(_ value: Tokens.Keyboard) -> Self { self }
   public func maxLength(_ count: Double) -> Self { maxLength(Int(count)) }
 }
 extension Tokens.TextAlign {

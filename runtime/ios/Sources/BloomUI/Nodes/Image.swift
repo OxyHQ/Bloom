@@ -241,7 +241,7 @@ public struct Avatar: View {
   let name: String?
   var diameter = Double(Scale.avatarDefaultSize.value)
   let initials: String?
-  let initialsBackground, initialsForeground: BloomColor?
+  var initialsBackground, initialsForeground: BloomColor?
   /// `.shape(.heart)`: one of Bloom's silhouettes (`Shapes.swift`), the circle by default; the picture and the initials are cut to it.
   var shape = "circle"
 
@@ -280,6 +280,26 @@ public struct Avatar: View {
   public func shape(_ name: Tokens.ShapeName) -> Avatar { shape(name.rawValue) }
   /// A silhouette by the name the spec spells (`"4-sided-cookie"`, which no Swift case names).
   public func shape(_ name: String) -> Avatar { var avatar = self; avatar.shape = name; return avatar }
+  /// `.tint(.blue)`: the initials disc's fill and letter, as the DOM's `bl-avatar-<tint>` paints them: the neutral one the foreground mixed into
+  /// the background (14 % for the fill, 60 % for the letter), the others their role's subtle fill and its text.
+  public func tint(_ value: Tokens.AvatarColor) -> Avatar {
+    var avatar = self
+    switch value {
+    case .neutral:
+      avatar.initialsBackground = BloomColor(mix: BloomColor(.background), with: BloomColor(.foreground), by: 0.14)
+      avatar.initialsForeground = BloomColor(mix: BloomColor(.background), with: BloomColor(.foreground), by: 0.6)
+    case .blue:
+      avatar.initialsBackground = BloomColor(.primarySubtle)
+      avatar.initialsForeground = BloomColor(.primaryText)
+    case .lime:
+      avatar.initialsBackground = BloomColor(.successSubtle)
+      avatar.initialsForeground = BloomColor(.successText)
+    case .pink:
+      avatar.initialsBackground = BloomColor(.errorSubtle)
+      avatar.initialsForeground = BloomColor(.errorText)
+    }
+    return avatar
+  }
   public func size(_ size: Tokens.AvatarSize) -> Avatar { self.size(Double(size.value)) }
   /// `.size(64)`, `.size(logo)` of an `Int`: a diameter past the rungs, in points.
   public func size(_ points: Int) -> Avatar { size(Double(points)) }

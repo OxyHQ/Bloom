@@ -162,8 +162,8 @@ extension BloomInk {
   }
 }
 
-/// `.keyboard(.emailAddress)`: the system keyboard for the field's text.
-private struct KeyboardKind: ViewModifier {
+/// `.keyboard(.emailAddress)`: the system keyboard for the field's text (a `TextEditor`'s too).
+struct KeyboardKind: ViewModifier {
   let kind: Tokens.Keyboard?
   func body(content: Content) -> some View {
     #if canImport(UIKit)

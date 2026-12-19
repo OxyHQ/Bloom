@@ -7,6 +7,7 @@ public struct VStack<Content: View>: View {
   var align: Tokens.Alignment
   var gap: Double
   var justification: Tokens.Justify = .start
+  var wraps = false
   let content: Content
 
   public init(alignment: Tokens.Alignment = .stretch, spacing: Tokens.Space = .none, @ViewBuilder content: () -> Content) {
@@ -23,11 +24,17 @@ public struct VStack<Content: View>: View {
   }
 
   public var body: some View {
-    BloomFlexLayout(axis: .vertical, gap: CGFloat(gap), align: BloomCrossAlign(align), justify: BloomJustify(justification)) {
-      content
+    if wraps {
+      BloomWrapLayout(gap: CGFloat(gap), lineGap: CGFloat(gap), axis: .vertical) { content }
+    } else {
+      BloomFlexLayout(axis: .vertical, gap: CGFloat(gap), align: BloomCrossAlign(align), justify: BloomJustify(justification)) {
+        content
+      }
     }
   }
 
+  /// `.wrap()`: children that do not fit flow onto further columns (CSS's `flex-wrap: wrap` on a column), where its height is bounded.
+  public func wrap(_ value: Bool = true) -> Self { var c = self; c.wraps = value; return c }
   public func spacing(_ space: Tokens.Space) -> Self { var c = self; c.gap = space.value; return c }
   public func spacing(_ points: Double) -> Self { var c = self; c.gap = points; return c }
   public func align(_ alignment: Tokens.Alignment) -> Self { var c = self; c.align = alignment; return c }
@@ -213,41 +220,61 @@ public struct Label: View {
 public struct BloomWrapLayout: Layout {
   let gap: CGFloat
   let lineGap: CGFloat
+  /// The direction a line runs: a row's lines across (`.horizontal`, an `HStack`'s), a column's down (`.vertical`, a `VStack`'s, which
+  /// wraps only where its height is bounded, as CSS's column does).
+  var axis: Axis = .horizontal
+
+  public init(gap: CGFloat, lineGap: CGFloat, axis: Axis = .horizontal) {
+    self.gap = gap
+    self.lineGap = lineGap
+    self.axis = axis
+  }
+
+  private func along(_ s: CGSize) -> CGFloat { axis == .horizontal ? s.width : s.height }
+  private func across(_ s: CGSize) -> CGFloat { axis == .horizontal ? s.height : s.width }
 
   public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let rows = lines(width: proposal.width ?? .infinity, subviews)
-    let width = rows.map(\.width).max() ?? 0
-    let height = rows.map(\.height).reduce(0, +) + lineGap * CGFloat(max(0, rows.count - 1))
-    return CGSize(width: proposal.width.map { min($0, width) } ?? width, height: height)
+    let room = (axis == .horizontal ? proposal.width : proposal.height) ?? .infinity
+    let rows = lines(room: room, subviews)
+    let length = rows.map(\.length).max() ?? 0
+    let depth = rows.map(\.depth).reduce(0, +) + lineGap * CGFloat(max(0, rows.count - 1))
+    if axis == .horizontal {
+      return CGSize(width: proposal.width.map { min($0, length) } ?? length, height: depth)
+    }
+    return CGSize(width: depth, height: proposal.height.map { min($0, length) } ?? length)
   }
 
   public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    var y = bounds.minY
-    for row in lines(width: bounds.width, subviews) {
-      var x = bounds.minX
+    var line0: CGFloat = 0
+    for row in lines(room: axis == .horizontal ? bounds.width : bounds.height, subviews) {
+      var at: CGFloat = 0
       for i in row.items {
         let size = subviews[i].sizeThatFits(.unspecified)
-        subviews[i].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
-        x += size.width + gap
+        let centred = line0 + (row.depth - across(size)) / 2
+        let point = axis == .horizontal
+          ? CGPoint(x: bounds.minX + at, y: bounds.minY + centred)
+          : CGPoint(x: bounds.minX + centred, y: bounds.minY + at)
+        subviews[i].place(at: point, proposal: ProposedViewSize(size))
+        at += along(size) + gap
       }
-      y += row.height + lineGap
+      line0 += row.depth + lineGap
     }
   }
 
-  private struct Line { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+  private struct Line { var items: [Int] = []; var length: CGFloat = 0; var depth: CGFloat = 0 }
 
-  private func lines(width: CGFloat, _ subviews: Subviews) -> [Line] {
+  private func lines(room: CGFloat, _ subviews: Subviews) -> [Line] {
     var out: [Line] = []
     var line = Line()
     for i in subviews.indices {
       let size = subviews[i].sizeThatFits(.unspecified)
-      let next = line.items.isEmpty ? size.width : line.width + gap + size.width
-      if !line.items.isEmpty && next > width {
+      let next = line.items.isEmpty ? along(size) : line.length + gap + along(size)
+      if !line.items.isEmpty && next > room {
         out.append(line)
         line = Line()
       }
-      line.width = line.items.isEmpty ? size.width : line.width + gap + size.width
-      line.height = max(line.height, size.height)
+      line.length = line.items.isEmpty ? along(size) : line.length + gap + along(size)
+      line.depth = max(line.depth, across(size))
       line.items.append(i)
     }
     if !line.items.isEmpty { out.append(line) }
