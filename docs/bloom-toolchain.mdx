@@ -260,7 +260,7 @@ let package = Package(
 | `.module(name, dependencies:, path:)` | a module, in `Sources/<Name>/` unless `path:`; `native: .island` (experimental: it needs `bloom-native`, which does not ship yet) compiles it to a native island |
 | `.bindings(name, npm: "pkg@x.y.z")` | a binding module, in `Bindings/<Name>/` |
 | `.tests(name, dependencies:)` | tests, in `Tests/<Name>/` |
-| `.modules(in: "Sources")` (in `targets:`) | the modules declared beside their files: every `Sources/<Name>/Module.bloom` ([below](#modulebloom)) |
+| `.modules(in: "Sources")` (in `targets:`, once per directory) | the modules and test targets declared beside their files: every `Sources/<Name>/Module.bloom`, `Tests/<Name>/Module.bloom` ([below](#modulebloom)) |
 | `dependencies: .everyModule` (on `.app`) | the app depends on every `.module`, `.native` and `.bindings` target of the package, wherever it is declared |
 | `routes: "app"` (on `.app` and `.module`, and `Module(…)`) | the folder, inside the target's directory, whose files are the target's routes ([file routes](#file-routes)) |
 | `nativeExclude: ["dir", "file.bloom"]` (on `.app` and `.module`) | files and directories, relative to the target's directory as SwiftPM's `exclude:` paths are, that the native build (`bloom-native`, Kotlin + Compose) leaves out; the React Native and web builds still compile them |
@@ -337,6 +337,14 @@ let module = Module(dependencies: ["MentionCore"], native: .island)
   merged graph. A compile's cache key holds every `Module.bloom`'s content; the language server
   asks its client to watch `**/Package.bloom` and `**/Module.bloom` and reads the graph again
   when one is added, changed or removed.
+- **Test targets too**: a `Module.bloom` that is `let module = Tests(dependencies: ["MentionFeed"])`
+  declares test target `<Name>` (`.tests(…)`'s labels without the name: `dependencies:`, `path:`).
+  A package reads its test targets' directory with a second `.modules(in: "Tests")`, so adding a
+  test target adds files and edits no list either (BloomUI's new test targets do; its older ones still have
+  their `.tests(…)` line until they move).
+  Each directory is given once; a module is the directory its `Module.bloom` is in.
+  A directory there that holds `.bloom` files but no `Module.bloom`, and that no `Package.bloom` target is in, is an
+  error (B0816): its files would belong to no target, and a test target's tests would never run.
 
 A package without `.modules(in:)` reads exactly as before.
 

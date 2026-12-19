@@ -501,14 +501,14 @@ pub fn npm_imports(file: &mut File, filename: &str) {
 }
 
 /// The package at `root`, read once per change of its manifest or of a `Module.bloom` (one
-/// added, changed or removed under `.modules(in:)`'s directory).
+/// added, changed or removed under a `.modules(in:)` directory).
 pub fn load(root: &Path) -> Loaded {
     let root = absolute(root);
     let manifest = manifest_path(&root);
     let layout = package::is_json_manifest(&manifest);
-    let stamps = |modules_in: Option<&str>| -> Stamps {
+    let stamps = |modules_in: &[(String, crate::ast::Span)]| -> Stamps {
         let mut files = vec![manifest.clone(), root.join(package::MANIFEST)];
-        if let Some(dir) = modules_in {
+        for (dir, _) in modules_in {
             files.extend(package::module_manifests(&root, dir));
         }
         // A package laid out by convention (bloom.json) is its folders, and its targets' dependencies its files' imports.
@@ -530,8 +530,9 @@ pub fn load(root: &Path) -> Loaded {
         if generation == Some(checked) {
             return loaded;
         }
-        let modules_in = loaded.as_ref().as_ref().ok().and_then(|g| g.manifest.modules_in.as_ref());
-        if stamps(modules_in.map(|(dir, _)| dir.as_str())) == was {
+        let modules_in =
+            loaded.as_ref().as_ref().ok().map(|g| g.manifest.modules_in.as_slice()).unwrap_or_default();
+        if stamps(modules_in) == was {
             if let Some(generation) = generation {
                 PACKAGES.with(|p| {
                     if let Some(entry) = p.borrow_mut().get_mut(&root) {
@@ -552,7 +553,7 @@ pub fn load(root: &Path) -> Loaded {
     if let Ok(graph) = loaded.as_ref() {
         // File routes (ADR 0010): the generated `Route` is current for whatever reads the package (a build reports its problems).
         let _ = crate::file_routes::sync(&root, &graph.manifest);
-        let now = stamps(graph.manifest.modules_in.as_ref().map(|(dir, _)| dir.as_str()));
+        let now = stamps(&graph.manifest.modules_in);
         PACKAGES.with(|p| p.borrow_mut().insert(root, (now, loaded.clone(), generation.unwrap_or(0))));
     }
     loaded
@@ -1859,7 +1860,7 @@ fn resolve_import(
         .collect();
     let help = closest(name, candidates.iter().copied())
         .map(|n| format!("did you mean `{n}`?"))
-        .unwrap_or_else(|| match &manifest.modules_in {
+        .unwrap_or_else(|| match manifest.modules_in.first() {
             Some((dir, _)) => format!(
                 "create {dir}/{name}/Module.bloom (`let module = Module(dependencies: [])`) with the module's files beside it"
             ),
