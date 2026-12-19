@@ -236,6 +236,9 @@ pub struct Decls {
     /// (an app's `AccountSettings` beside OxyServices' own), a file's call takes the declaration it sees ([`Decls::seen_by`]).
     pub view_decls: BTreeMap<String, Vec<(PathBuf, Vec<ParamInfo>)>>,
     pub struct_decls: BTreeMap<String, Vec<(PathBuf, Vec<ParamInfo>)>>,
+    /// The views and structs a file declares without `public` (`internal` or `private`): no other module sees them, so another
+    /// module's call of the same name never takes their parameters ([`Decls::seen_by`]).
+    pub unexported: BTreeSet<(String, PathBuf)>,
     /// Each type's protocols: its declaration's and its extensions'.
     pub conforms: BTreeMap<String, Vec<String>>,
     /// Each protocol's requirements' names, with its inherited protocols' (an implementation
@@ -392,46 +395,79 @@ fn param_info(p: &Param, func: bool) -> ParamInfo {
 }
 
 impl Decls {
-    /// The table as one file sees it: each view and struct name two modules declare is the declaration of the file's own module
-    /// when it has one, else of the one module it imports that has one, and is then no longer shared for that file. A name the
-    /// file reaches in no way, or in two imported modules, stays shared (each argument named). `own` holds the paths of the
-    /// file's module, `imported` those of the modules it imports. None when nothing changes.
+    /// The table as one file sees it: each view and struct name two files declare (as views, as structs, or as a view in one
+    /// module and a struct in another) is the declaration of the file's own module when it has one, else the one public
+    /// declaration of a module it imports, and is then no longer shared for that file; another module's `internal` or `private`
+    /// one is never seen. A name the file reaches in no way, or in two imported modules, stays shared (each argument named).
+    /// `own` holds the paths of the file's module, `imported` those of the modules it imports. None when nothing changes.
     pub fn seen_by(&self, own: &[&Path], imported: &[&Path]) -> Option<Decls> {
-        fn pick<'a>(
-            decls: &'a [(PathBuf, Vec<ParamInfo>)],
-            own: &[&Path],
-            imported: &[&Path],
-        ) -> Option<&'a Vec<ParamInfo>> {
-            if let Some((_, params)) = decls.iter().find(|(p, _)| own.contains(&p.as_path())) {
-                return Some(params);
-            }
-            let mut seen = decls.iter().filter(|(p, _)| imported.contains(&p.as_path()));
-            match (seen.next(), seen.next()) {
-                (Some((_, params)), None) => Some(params),
-                _ => None,
-            }
+        /// What a name is in a file that sees it: a view's props or a struct's fields.
+        enum Seen<'a> {
+            View(&'a Vec<ParamInfo>),
+            Struct(&'a Vec<ParamInfo>),
         }
-        let views: Vec<(String, Vec<ParamInfo>)> = self
+        // The names two files declare: as views, as structs, or as a view in one module and a struct in another (Gemies' data
+        // `NotificationRow` beside NotificationCenter's internal row view).
+        let names: BTreeSet<&String> = self
             .shared_view_names
             .iter()
-            .filter_map(|n| Some((n.clone(), pick(self.view_decls.get(n)?, own, imported)?.clone())))
+            .chain(&self.shared_struct_names)
+            .chain(self.view_decls.keys().filter(|n| self.struct_decls.contains_key(*n)))
             .collect();
-        let structs: Vec<(String, Vec<ParamInfo>)> = self
-            .shared_struct_names
-            .iter()
-            .filter_map(|n| Some((n.clone(), pick(self.struct_decls.get(n)?, own, imported)?.clone())))
-            .collect();
-        if views.is_empty() && structs.is_empty() {
+        let mut chosen: Vec<(String, Seen)> = Vec::new();
+        for name in names {
+            let all: Vec<(&PathBuf, Seen)> = self
+                .view_decls
+                .get(name)
+                .into_iter()
+                .flatten()
+                .map(|(p, params)| (p, Seen::View(params)))
+                .chain(
+                    self.struct_decls
+                        .get(name)
+                        .into_iter()
+                        .flatten()
+                        .map(|(p, params)| (p, Seen::Struct(params))),
+                )
+                .collect();
+            // Its own module's declaration first, whatever its visibility; else the one public declaration of a module it imports.
+            // Another module's `internal` or `private` one is never seen.
+            let seen = match all.iter().position(|(p, _)| own.contains(&p.as_path())) {
+                Some(at) => Some(at),
+                None => {
+                    let mut public = all.iter().enumerate().filter(|(_, (p, _))| {
+                        imported.contains(&p.as_path())
+                            && !self.unexported.contains(&(name.clone(), (*p).clone()))
+                    });
+                    match (public.next(), public.next()) {
+                        (Some((at, _)), None) => Some(at),
+                        _ => None,
+                    }
+                }
+            };
+            if let Some(at) = seen {
+                let (_, decl) = all.into_iter().nth(at).expect("seen");
+                chosen.push((name.clone(), decl));
+            }
+        }
+        if chosen.is_empty() {
             return None;
         }
         let mut d = self.clone();
-        for (name, params) in views {
+        for (name, decl) in chosen {
             d.shared_view_names.remove(&name);
-            d.views.insert(name, params);
-        }
-        for (name, params) in structs {
             d.shared_struct_names.remove(&name);
-            d.structs.insert(name, params);
+            match decl {
+                Seen::View(params) => {
+                    // Another module's struct of the same name is not this file's.
+                    d.structs.remove(&name);
+                    d.views.insert(name, params.clone());
+                }
+                Seen::Struct(params) => {
+                    d.views.remove(&name);
+                    d.structs.insert(name, params.clone());
+                }
+            }
         }
         Some(d)
     }
@@ -464,6 +500,9 @@ impl Decls {
         for item in all.iter().copied() {
             match &item.kind {
                 ItemKind::Struct(s) => {
+                    if !matches!(item.visibility, Visibility::Public | Visibility::PubDefault) {
+                        self.unexported.insert((s.name.name.clone(), path.to_path_buf()));
+                    }
                     let fields: Vec<ParamInfo> = s
                         .fields
                         .iter()
@@ -595,6 +634,9 @@ impl Decls {
                     self.env_keys.entry(c.name.name.clone()).or_default();
                 }
                 ItemKind::View(v) => {
+                    if !matches!(item.visibility, Visibility::Public | Visibility::PubDefault) {
+                        self.unexported.insert((v.name.name.clone(), path.to_path_buf()));
+                    }
                     // A `View` prop is a composable lambda in Kotlin: a trailing closure fills it as it fills a function's.
                     let props = v
                         .params
