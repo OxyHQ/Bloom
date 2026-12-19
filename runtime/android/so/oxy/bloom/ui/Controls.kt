@@ -485,13 +485,15 @@ fun TextEditor(
   keyboard: Keyboard? = null,
   // `.focusWhenPresented()`: focused when it appears, in a sheet once the sheet has finished opening ([LocalSheetSettled]).
   focusWhenPresented: Boolean = false,
+  // `.size(.sm)`: the field's rung, which sets the room beside its text as the DOM's `.bl-tf-<size>` does (`editorInset`).
+  size: ControlSize = ControlSize.md,
 ) {
   if (!description.isNullOrEmpty() || showCount) {
     androidx.compose.foundation.layout.Column(modifier) {
       TextEditor(
         text, label, placeholder, rows, autoResize, disabled, Modifier, useDefaultBackground, invalid, autoFocus, maxLength, caret,
         onKeyCommand, floatingLabel, focused, font, weight, foreground = foreground, textAlign = textAlign, textShadow = textShadow,
-        fit = fit, autocapitalize = autocapitalize, autocorrect = autocorrect, keyboard = keyboard, focusWhenPresented = focusWhenPresented,
+        fit = fit, autocapitalize = autocapitalize, autocorrect = autocorrect, keyboard = keyboard, focusWhenPresented = focusWhenPresented, size = size,
       )
       if (showCount) {
         val count = text.get().length
@@ -604,7 +606,7 @@ fun TextEditor(
         }
         return@BasicTextField
       }
-      Box(if (bare) (if (fit) Modifier else Modifier.fillMaxWidth()) else Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
+      Box(if (bare) (if (fit) Modifier else Modifier.fillMaxWidth()) else Modifier.fillMaxWidth().padding(horizontal = editorInset(size), vertical = Space.sm)) {
         if (value.isEmpty() && !placeholder.isNullOrEmpty()) {
           // A composer at rest (`LocalPlaceholderRest`, 1 folded to 0 focused) draws its placeholder centred in the field.
           val rest = LocalPlaceholderRest.current
@@ -623,6 +625,17 @@ fun TextEditor(
       }
     },
   )
+}
+
+/**
+ * The room beside an editor's text at each rung, the DOM's: the field's side padding (`TEXT_FIELD_GEOMETRY`: 4, 6, 8, 10; a field
+ * stops at `lg`) and the text's own 4 inside it (`--bl-tf-inset`): 8, 10, 12 (`md`, the default) and 14.
+ */
+internal fun editorInset(size: ControlSize): androidx.compose.ui.unit.Dp = when (size) {
+  ControlSize.xs -> 8.dp
+  ControlSize.sm -> 10.dp
+  ControlSize.md -> 12.dp
+  ControlSize.lg, ControlSize.xl -> 14.dp
 }
 
 /**

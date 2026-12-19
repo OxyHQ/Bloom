@@ -83,6 +83,8 @@ public struct Text: View, TextRunConvertible {
   @Environment(\.bloomLiveRegion) private var liveRegion
   @Environment(\.bloomInk) private var ink
   @Environment(\.bloomPalette) private var palette
+  /// Inside a `Button(…).underline()`: underlined as its own `.underline()` draws it.
+  @Environment(\.bloomUnderline) private var inheritedUnderline
 
   public init(_ content: String) { runs = [TextRun(content: content)] }
 
@@ -168,7 +170,7 @@ public struct Text: View, TextRunConvertible {
         .font(tabularDigits ? s.font.monospacedDigit() : s.font)
         .tracking(CGFloat(s.tracking))
         .foregroundColor(runInk.foregroundColor(in: palette))
-        .underline(underlined || href != nil)
+        .underline(underlined || inheritedUnderline || href != nil)
         .italic(italicized)
         .strikethrough(struck)
     }

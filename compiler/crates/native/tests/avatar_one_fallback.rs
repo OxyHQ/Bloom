@@ -21,7 +21,8 @@ fn function<'a>(text: &'a str, signature: &str) -> &'a str {
 #[test]
 fn an_avatar_with_no_picture_and_no_name_draws_the_person_glyph_on_android() {
     let views = runtime("android/so/oxy/bloom/ui/Views.kt");
-    let avatar = function(&views, "fun Avatar(\n  source: String?,\n  size: Dp,");
+    // `Avatar` draws its disc through `AvatarDisc` (and a live one inside `AvatarLive`): the fallback is the disc's.
+    let avatar = function(&views, "fun AvatarDisc(\n  source: String?,\n  size: Dp,");
     assert!(
         avatar.contains("Icon(Icons.user, size * AVATAR_GLYPH, Colors.muted)"),
         "Avatar does not draw the person glyph in the muted ink:\n{avatar}"

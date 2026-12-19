@@ -60,6 +60,7 @@ const WORDS = {
   back: ['bloom.back', 'Back'],
   share: ['bloom.share', 'Share'],
   closeMediaViewer: ['bloom.closeMediaViewer', 'Close media viewer'],
+  live: ['bloom.live', 'LIVE'],
 } as const;
 
 /** One of Bloom's own words, in the reader's language. */

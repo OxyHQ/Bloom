@@ -134,6 +134,7 @@ object BloomWords {
   val back: String get() = word("bloom.back", "Back")
   val share: String get() = word("bloom.share", "Share")
   val closeMediaViewer: String get() = word("bloom.closeMediaViewer", "Close media viewer")
+  val live: String get() = word("bloom.live", "LIVE")
 
   /** [key]'s string in the reader's language, its English where no catalog has it. */
   private fun word(key: String, english: String): String = localize(key, emptyMap(), null, null, english)

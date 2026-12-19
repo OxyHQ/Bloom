@@ -12,6 +12,7 @@ import { colors } from './tokens.generated';
 import type { Value } from './reactive';
 import { $v, callback, onCleanup } from './reactive';
 import { wakeOnInteraction } from './glass';
+import { scrollToTopAction } from './navigator';
 import { space } from './modifiers';
 
 // ---- ScrollArea -----------------------------------------------------------------------------------
@@ -595,9 +596,20 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
   // Tabs drawn later (a `for`, a branch) are marked as they arrive.
   if (typeof MutationObserver !== 'undefined')
     new MutationObserver(mark).observe(row, { childList: true, subtree: true });
+  // `.pressOpenTab(…)`: what a press on the tab already open does. `report` (the default) gives the app its value again; `reselect` takes
+  // the screen the strip is in back to its very top instead (the navigator's `scrollToTop`, read here where the strip is built, so it is
+  // the strip's own stack), as Android's strip hands it to the screen's reselect.
+  let openTab = 'report';
+  const toTop = scrollToTopAction();
   e.addEventListener('click', (event) => {
     const tab = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-tab-id]');
-    if (tab && !(tab as HTMLButtonElement).disabled) pick.choose(tab.dataset.tabId ?? '');
+    if (!tab || (tab as HTMLButtonElement).disabled) return;
+    const id = tab.dataset.tabId ?? '';
+    if (openTab === 'reselect' && id === String(pick.shown())) {
+      toTop();
+      return;
+    }
+    pick.choose(id);
   });
   return own(e, {
     style: (v: Value<string>) => {
@@ -612,7 +624,10 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
       bind(v, (s) => e.classList.toggle('bl-tabs-bare', s === 'none')),
     onReorder: () => {},
     dragTranslation: () => {},
-    pressOpenTab: () => {},
+    pressOpenTab: (v: Value<string>) =>
+      bind(v, (mode) => {
+        openTab = mode === 'reselect' ? 'reselect' : 'report';
+      }),
   });
 }
 

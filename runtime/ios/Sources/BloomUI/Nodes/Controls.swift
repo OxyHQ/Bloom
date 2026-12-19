@@ -138,6 +138,8 @@ public struct Button<Label: View>: View {
   var href: String?
   /// `.popOnActivate()`: its label pops as a press turns the toggle on (the like's pop, `PopEffect`).
   var pops = false
+  /// `.underline()`: a line under its texts (`bloomUnderline`), as the DOM's `text-decoration` on the button and Compose's `LocalUnderline`.
+  var underlined = false
   /// The pop's progress (1 at rest), and whether the press that is waiting found the toggle off.
   @State private var pop = 1.0
   @State private var pressedOn = false
@@ -224,6 +226,7 @@ public struct Button<Label: View>: View {
     let iconShape = label is Text ? nil : (iconOnlyFlag && buttonShape == nil ? .circle : buttonShape)
     let iconWidth: CGFloat? = switch iconShape { case .circle, .squircle: m.height; case .pill: m.height * 1.5; default: nil }
     let button = coloredLabel
+      .environment(\.bloomUnderline, underlined)
       .bloomFont(m.font)
       .bloomWeight(m.weight)
       .modifier(PopEffect(t: pops ? pop : 1, ring: inkOverride.map { palette.color($0) } ?? palette.color(inkKey)))
@@ -341,10 +344,22 @@ public struct Button<Label: View>: View {
     b.inkOverride = switch tone.rawValue { case "primary": BloomColor(.primary); case "secondary": BloomColor(.muted); default: BloomColor(.foreground) }
     return b
   }
-  /// What a fine pointer adds (a hover's ink, an underline on hover), a touch screen's pointer never sends: kept for the chain.
+  /// What a fine pointer adds (a hover's ink), a touch screen's pointer never sends: kept for the chain.
   public func hoverForeground(_ ink: BloomColor) -> Self { self }
-  public func underline(_ value: Bool = true) -> Self { self }
+  public func underline(_ value: Bool = true) -> Self { var b = self; b.underlined = value; return b }
   public func stopPropagation(_ value: Bool = true) -> Self { self }
+}
+
+struct BloomUnderlineKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+extension EnvironmentValues {
+  /// Whether the texts in here are underlined: a `Button(…).underline()`'s label (`Text` reads it beside its own `.underline()`).
+  var bloomUnderline: Bool {
+    get { self[BloomUnderlineKey.self] }
+    set { self[BloomUnderlineKey.self] = newValue }
+  }
 }
 
 /// A Button's badge (`.badge`): a dot of 8, or the count (above 99 `99+`) on a capsule 16 high, in the badge's tone, at its top end.

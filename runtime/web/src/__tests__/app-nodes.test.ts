@@ -18,6 +18,7 @@ import {
   m$axis,
   m$count,
   m$icon,
+  m$pressOpenTab,
   m$scrollbar,
   m$style,
   mount,
@@ -140,6 +141,39 @@ describe('Tabs', () => {
     await painted();
     expect(chosen()).toBe('b');
     expect(tabs[1]?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('reselects on a press of the open tab with `.pressOpenTab(.reselect)`, never telling the app its value again', async () => {
+    const [chosen, set] = $signal('a');
+    const told: string[] = [];
+    const choose = (id: string) => {
+      told.push(id);
+      set(id);
+    };
+    const h = host();
+    mount(
+      (() =>
+        m$pressOpenTab(
+          Tabs(
+            [$r(() => chosen()) as never, choose as never],
+            TabItem('a', 'All'),
+            TabItem('b', 'Unread'),
+          ),
+          'reselect',
+        )) as never,
+      h,
+    );
+    await settle();
+    const tabs = h.querySelectorAll<HTMLElement>('.bl-tabitem');
+    tabs[0]?.click();
+    await painted();
+    expect(told).toEqual([]);
+    tabs[1]?.click();
+    await painted();
+    expect(told).toEqual(['b']);
+    tabs[1]?.click();
+    await painted();
+    expect(told).toEqual(['b']);
   });
 
   it("holds no glyph until it has one: a text tab's label is its first child, so it keeps no gap before it", () => {

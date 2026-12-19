@@ -2716,6 +2716,7 @@ export const m$suggestions = /* @__PURE__ */ ownModifier('suggestions');
 export const m$suggestionsLabel = /* @__PURE__ */ ownModifier('suggestionsLabel');
 export const m$caption = /* @__PURE__ */ ownModifier('caption');
 export const m$verified = /* @__PURE__ */ ownModifier('verified');
+export const m$live = /* @__PURE__ */ ownModifier('live');
 export const m$liveBadge = /* @__PURE__ */ ownModifier('liveBadge');
 export const m$presence = /* @__PURE__ */ ownModifier('presence');
 export const m$cornerRadius = /* @__PURE__ */ ownModifier('cornerRadius');

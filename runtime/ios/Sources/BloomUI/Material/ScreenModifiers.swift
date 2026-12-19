@@ -593,15 +593,32 @@ private struct KeyframeAt: ViewModifier, Animatable {
 
 #if canImport(SwiftUI)
 extension Avatar {
-  /// What the Android avatar does not draw either (its live ring, its verified mark, its presence dot, its motion), accepted so a
-  /// chain compiles; the picture stays as it is, as on Android.
-  public func live(_ value: Bool = true) -> Avatar { self }
-  public func liveBadge(_ value: Bool = true) -> Avatar { self }
+  /// What the Android avatar does not draw either (its verified mark, its presence dot, its motion), accepted so a chain compiles; the
+  /// picture stays as it is, as on Android.
   public func verified(_ value: Bool = true) -> Avatar { self }
   public func presence(_ value: Tokens.Presence?) -> Avatar { self }
   public func motion(_ value: Tokens.AvatarMotion) -> Avatar { self }
   /// `.cornerRadius(12)`: a rounded square of that corner instead of the disc.
   public func cornerRadius(_ value: Double) -> Avatar { self }
+}
+
+/// A live avatar's LIVE pill: Bloom's word in the error colour's ink at 600, 10 (7 on a disc of 32 or less) at any text size, 1 by 3
+/// inside, rounded 4, on the error colour.
+struct AvatarLivePill: View {
+  let large: Bool
+  @Environment(\.bloomPalette) private var palette
+
+  var body: some View {
+    SwiftUI.Text(verbatim: String.common(.live))
+      .font(.custom(BloomTextStyle.interPostScriptName, fixedSize: large ? 10 : 7).weight(.semibold))
+      .foregroundStyle(palette.color(.onError))
+      .lineLimit(1)
+      .fixedSize()
+      .padding(.horizontal, 3)
+      .padding(.vertical, 1)
+      .background(RoundedRectangle(cornerRadius: 4).fill(palette.color(.error)))
+      .allowsHitTesting(false)
+  }
 }
 #endif
 

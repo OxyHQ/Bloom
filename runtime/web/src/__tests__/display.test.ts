@@ -8,6 +8,7 @@ import { inflateRawSync } from 'node:zlib';
 import { setBavInflater } from '../agent-avatar-bav';
 
 import {
+  $r,
   $signal,
   AgentAvatar,
   Avatar,
@@ -20,6 +21,8 @@ import {
   InlineMarkdown,
   m$axis,
   m$label,
+  m$live,
+  m$liveBadge,
   m$dot,
   m$frame,
   m$groupPosition,
@@ -265,6 +268,47 @@ describe('Avatar', () => {
     expect(html).toContain('--bl-avatar: 40px');
     expect(html).toContain('bl-avatar-verified');
     expect(html).toContain('bl-avatar-presence-online');
+  });
+
+  it('draws the live ring and the LIVE pill, the pill smaller on a small disc and gone on 16 or less or with the badge off', () => {
+    const big = drawn(() => m$live(m$size(Avatar('', { name: 'A' }), 'xl')));
+    expect(big).toContain('bl-avatar-live');
+    expect(big).toContain('--bl-avatar-ring: 2px');
+    expect(big).toMatch(/<span class="bl-avatar-live-pill" style="font-size: 10px;">LIVE<\/span>/);
+    expect(drawn(() => m$live(m$size(Avatar('', { name: 'A' }), 24)))).toContain(
+      'font-size: 7px;">LIVE<',
+    );
+    const tiny = drawn(() => m$live(m$size(Avatar('', { name: 'A' }), 16)));
+    expect(tiny).toContain('--bl-avatar-ring: 1px');
+    expect(tiny).not.toContain('bl-avatar-live-pill');
+    const ringOnly = drawn(() => m$liveBadge(m$live(Avatar('', { name: 'A' })), false));
+    expect(ringOnly).toContain('bl-avatar-live');
+    expect(ringOnly).not.toContain('bl-avatar-live-pill');
+    expect(drawn(() => Avatar('', { name: 'A' }))).not.toContain('bl-avatar-live');
+    const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
+    expect(css).toMatch(
+      /\.bl-avatar-live > \.bl-avatar-disc \{\s*outline: var\(--bl-avatar-ring, 2px\) solid var\(--error\);/,
+    );
+  });
+
+  it('takes the ring and the pill away when it is no longer live', async () => {
+    const [live, setLive] = $signal(true);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() => m$live(Avatar('', { name: 'A' }), $r(() => live()) as never)) as never,
+      host,
+    );
+    expect(host.querySelector('.bl-avatar-live-pill')?.textContent).toBe('LIVE');
+    setLive(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.querySelector('.bl-avatar-live')).toBeNull();
+    expect(host.querySelector('.bl-avatar-live-pill')).toBeNull();
+    setLive(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.querySelectorAll('.bl-avatar-live-pill')).toHaveLength(1);
+    dispose();
+    host.remove();
   });
 
   it("is the spec's default with no size (xl, 40, as on Android and iOS)", () => {

@@ -637,6 +637,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "suggestionsLabel",
     "caption",
     "verified",
+    "live",
     "liveBadge",
     "presence",
     "cornerRadius",

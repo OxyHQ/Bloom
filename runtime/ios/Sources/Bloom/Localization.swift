@@ -157,6 +157,7 @@ public enum CommonString: String, Sendable, Hashable, CaseIterable {
   case nameMenu
   case closeMenu
   case closeMediaViewer
+  case live
 
   /// Its English, where no catalog has it.
   var english: String {
@@ -211,6 +212,7 @@ public enum CommonString: String, Sendable, Hashable, CaseIterable {
     case .nameMenu: return "{name} menu"
     case .closeMenu: return "Close menu"
     case .closeMediaViewer: return "Close media viewer"
+    case .live: return "LIVE"
     }
   }
 }
