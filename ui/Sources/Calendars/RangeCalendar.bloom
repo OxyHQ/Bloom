@@ -264,7 +264,10 @@ struct CalendarPanel: View {
       .label(title)
     }
     .padding(.all, .lg)
-    .frame(width: CALENDAR_PANEL_WIDTH, maxWidth: .full)
+    // 328, giving way to a narrower place (a stack keeps its width otherwise). Not `maxWidth: .full`: that is the column's width, and the
+    // panels' row would stretch across it, the panels at its leading edge instead of where their parent puts them.
+    .frame(width: CALENDAR_PANEL_WIDTH)
+    .shrink(.normal)
     .background(.card)
     .corner(.lg)
   }
