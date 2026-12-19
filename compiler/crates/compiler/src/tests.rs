@@ -2721,19 +2721,6 @@ fn the_listing_actions_are_checked() {
 }
 
 #[test]
-fn the_wishlist_card_is_checked() {
-    let imports = "import { WishlistCard, VStack } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check("export const x = (p) => VStack(WishlistCard('Summer', p).tint('primary/half'));\n");
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [("WishlistCard('a', p).tint('pink')", "Unknown color token 'pink' for .tint()")];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (p, c) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
 fn the_listing_editor_and_the_offering_badge_are_checked() {
     let imports = "import { ListingPreviewPane, OfferingBadge, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");

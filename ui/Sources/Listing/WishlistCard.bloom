@@ -1,0 +1,105 @@
+// Listing: a saved collection of homes (the kit's `WishlistCard`, ported from its code).
+//
+//     WishlistCard(name: "Summer", photos: covers, description: "4 saved", icon: .heart3Fill, tint: .chart2, href: "/saved/\(id)")
+//
+//   cover   a square in a 16 corner, its photos 2 apart:
+//             0 photos  the square in `tint` (else the muted fill), holding `empty` in its middle
+//             1         fills it
+//             2         side by side
+//             3         one tall photo at the leading side, two stacked at the trailing one
+//             4 or more the first four, two by two
+//   words   12 under it: the glyph (16, in `tint`, else muted) beside the name (body, semibold, one line), then the description (body,
+//           muted, one line)
+//
+// A link with `href` (an anchor on the web; `onPress` in its place), a button with `onPress` alone. Its name is "name, description".
+// The glyph is decoration beside the name, never inside it: a glyph in the name would be read out as its character.
+
+/// How the cover splits its photos: the tiles of each column, leading to trailing (`wishlistCoverColumns`).
+public func wishlistCoverColumns(_ count: Int) -> [[Int]] {
+  if count <= 0 { return [] }
+  if count == 1 { return [[0]] }
+  if count == 2 { return [[0], [1]] }
+  if count == 3 { return [[0], [1, 2]] }
+  return [[0, 1], [2, 3]]
+}
+
+/// The card's name for a screen reader: "name, description".
+public func wishlistCardName(_ name: String, description: String?) -> String {
+  guard let d = description, !d.isEmpty else { return name }
+  return "\(name), \(d)"
+}
+
+/// A saved collection of homes.
+public struct WishlistCard: View {
+  public let name: String
+  /// The photos' addresses; the first four make the cover.
+  public let photos: [String]
+  public var description: String? = none
+  /// A glyph beside the name, decoration.
+  public var icon: Glyph? = none
+  /// The collection's colour: the glyph's, and the empty cover's.
+  public var tint: Color? = none
+  /// What an empty cover holds in its middle (an icon, a count).
+  public var empty: View? = none
+  public var href: String? = none
+  public var onPress: (() -> Void)? = none
+  /// The card's name for a screen reader; "name, description" by default.
+  public var label: String? = none
+
+  func tile(_ index: Int) -> View {
+    ZStack {
+      Image(photos[index]).contentFit(.cover).frame(width: .full, height: .full).accessibilityHidden(true)
+    }
+    .background(.mutedFill)
+    .basis("0%")
+    .grow()
+    .frame(width: .full)
+    .clipped()
+    .id("\(index)")
+  }
+
+  func cover() -> View {
+    let shown = min(photos.count, 4)
+    return HStack(alignment: .center, spacing: "2xs") {
+      if shown == 0 {
+        VStack(alignment: .center, spacing: .none) {
+          if let inner = empty { inner }
+        }
+        .justify(.center)
+        .frame(width: .full, height: .full)
+        .background(tint ?? .mutedFill)
+      } else {
+        for (column, tiles) in wishlistCoverColumns(shown).enumerated() {
+          VStack(alignment: .center, spacing: "2xs") {
+            for index in tiles { tile(index) }
+          }
+          .basis("0%")
+          .grow()
+          .frame(height: .full)
+          .id("\(column)")
+        }
+      }
+    }
+    .frame(width: .full)
+    .aspectRatio(1.0)
+    .corner(.lg)
+    .clipped()
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      cover()
+      VStack(alignment: .leading, spacing: "2xs") {
+        HStack(alignment: .center, spacing: .xsPlus) {
+          if let glyph = icon { Icon(glyph).size(.sm).foreground(tint ?? .muted).accessibilityHidden(true).shrink(.never) }
+          Text(name).font(.body).weight(.semibold).foreground(.foreground).lines(1).shrink(.normal)
+        }
+        if let d = description, !d.isEmpty { Text(d).font(.body).foreground(.muted).lines(1) }
+      }
+    }
+    .frame(width: .full)
+    .link(href)
+    .onPress(onPress)
+    .label(label ?? wishlistCardName(name, description: description))
+  }
+}

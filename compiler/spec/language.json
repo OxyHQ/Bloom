@@ -5412,7 +5412,6 @@
     },
     "rentalActionCard": { "constructors": ["RentalActionCard"], "modifiers": ["loading"] },
     "saleActionCard": { "constructors": ["SaleActionCard"], "modifiers": ["loading"] },
-    "wishlistCard": { "constructors": ["WishlistCard"], "modifiers": ["tint"], "tint": "color" },
     "listingPreviewPane": { "constructors": ["ListingPreviewPane"], "modifiers": ["mode"] },
     "offeringBadge": {
       "constructors": ["OfferingBadge"],
@@ -6030,7 +6029,6 @@
     "MortgageCalculator": ["value?"],
     "RentalActionCard": ["string", "value?"],
     "SaleActionCard": ["string", "value?"],
-    "WishlistCard": ["string", "value", "value?"],
     "ListingPreviewPane": ["value", "value?"],
     "OfferingBadge": ["value", "value?"],
     "PriceEstimate": ["number", "number", "value", "value?"],
