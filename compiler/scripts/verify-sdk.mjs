@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const compiler = '@oxy.so/bloom-language-compiler';
 const [platform, sdk, native] = process.argv.slice(2);
@@ -36,6 +36,8 @@ assert.equal(
 assert.ok(installed(`${compiler}/compatibility.json`).releases);
 for (const path of ['ui', 'ui/social'])
   assert.ok(existsSync(installed.resolve(`${compiler}/${path}/Package.bloom`)));
+// BloomUI's test targets declare themselves in Tests/<Name>/Module.bloom: its manifest reads that directory.
+assert.ok(existsSync(join(dirname(installed.resolve(`${compiler}/ui/Package.bloom`)), 'Tests')));
 
 mkdirSync('Sources/Reader', { recursive: true });
 writeFileSync(

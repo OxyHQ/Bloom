@@ -78,12 +78,24 @@ test('the SDK carries the two matching source packages and one exact CLI version
     'ui/Sources/Sidebar/Sidebar.bloom',
     // A module's own manifest: BloomUI's modules declare themselves (`.modules(in: "Sources")`), so the SDK carries them.
     'ui/Sources/Sidebar/Module.bloom',
+    // A test target's own manifest: BloomUI's test targets declare themselves (`.modules(in: "Tests")`), and its manifest
+    // does not evaluate without them.
+    'ui/Tests/SidebarTests/Module.bloom',
     'ui/social/Package.bloom',
     'ui/social/Sources/Stories/StoryViewer.bloom',
   ])
     assert.deepEqual(readFileSync(join(stage, file)), readFileSync(join(ROOT, '..', file)));
-  assert.deepEqual(readdirSync(join(stage, 'ui')).sort(), ['Package.bloom', 'Sources', 'social']);
-  assert.deepEqual(readdirSync(join(stage, 'ui/social')).sort(), ['Package.bloom', 'Sources']);
+  assert.deepEqual(readdirSync(join(stage, 'ui')).sort(), [
+    'Package.bloom',
+    'Sources',
+    'Tests',
+    'social',
+  ]);
+  assert.deepEqual(readdirSync(join(stage, 'ui/social')).sort(), [
+    'Package.bloom',
+    'Sources',
+    'Tests',
+  ]);
   assert.ok(JSON.parse(readFileSync(join(stage, 'compatibility.json'), 'utf8')).releases);
   assert.equal(packed.scripts, undefined);
   assert.equal(packed.devDependencies, undefined);

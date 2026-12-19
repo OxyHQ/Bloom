@@ -1,7 +1,9 @@
 // The native CLI embeds the web and Android runtimes. BloomUI and BloomSocial are source
 // packages compiled with the app, so they belong with the platform-independent launcher.
-// Only these manifests and their module sources ship, never the checkout or its build output.
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Only their manifests, module sources and test targets ship, never the checkout or its build output:
+// BloomUI's test targets declare themselves (`.modules(in: "Tests")`, Tests/<Name>/Module.bloom), so its
+// manifest does not evaluate without its Tests directory.
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { platformPackages, ROOT } from './platform-packages.mjs';
@@ -18,8 +20,9 @@ export function stageCompiler(directory, platforms = platformPackages()) {
   for (const file of manifest.files)
     cpSync(join(ROOT, file), join(directory, file), { recursive: true });
   for (const subpath of ['ui', 'ui/social']) {
-    for (const file of ['Package.bloom', 'Sources']) {
+    for (const file of ['Package.bloom', 'Sources', 'Tests']) {
       const source = join(ROOT, '..', subpath, file);
+      if (file === 'Tests' && !existsSync(source)) continue;
       cpSync(source, join(directory, subpath, file), { recursive: true });
     }
   }
