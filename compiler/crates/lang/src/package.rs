@@ -1319,6 +1319,10 @@ pub fn parse_package(source: &str, filename: &str, root: &Path) -> Result<Manife
         }
         for path in undeclared_directories(root, &dir) {
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            // A directory Package.bloom declares a target in (`.tests("FeedTests")`) is declared.
+            if manifest.targets.iter().any(|t| t.dir() == PathBuf::from(&dir).join(&name)) {
+                continue;
+            }
             let mut undeclared = Diagnostic::error(
                 "B0816",
                 dir_span,
@@ -1395,7 +1399,8 @@ pub fn module_manifests(root: &Path, dir: &str) -> Vec<PathBuf> {
 }
 
 /// The directories of `root/<dir>` that hold `.bloom` files but no `Module.bloom`, sorted: under `.modules(in:)` such a
-/// directory is neither a module nor a test target, so its files would be compiled by nothing and its tests never run.
+/// directory, unless Package.bloom declares a target in it, is neither a module nor a test target, so its files would be
+/// compiled by nothing and its tests never run.
 pub fn undeclared_directories(root: &Path, dir: &str) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = std::fs::read_dir(root.join(dir))
         .into_iter()

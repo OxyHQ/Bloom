@@ -461,6 +461,20 @@ fn a_directory_without_its_module_manifest_is_an_error() {
     assert_eq!(errors.len(), 1, "{errors:#?}");
     assert_eq!(errors[0].code, "B0816");
     assert_eq!(errors[0].message, "\"Tests/FeedTests\" holds .bloom files but no Module.bloom");
+    // A directory Package.bloom declares a target in is declared: a package may move its test targets one at a time.
+    let listed = DISCOVERING_TESTS.replace(
+        ".modules(in: \"Tests\"),",
+        ".modules(in: \"Tests\"),\n    .tests(\"FeedTests\", dependencies: [\"Feed\"]),",
+    );
+    let root = discovering(
+        "tests-listed",
+        &[
+            ("Package.bloom", listed.as_str()),
+            ("Tests/FeedTests/First.test.bloom", "import Feed\n\ntest(\"x\") {\n  #expect(true)\n}\n"),
+        ],
+    );
+    let manifest = read(&root).unwrap_or_else(|e| panic!("{e:#?}"));
+    assert!(manifest.targets.iter().any(|t| t.name == "FeedTests" && t.kind == TargetKind::Tests));
     // A directory with no .bloom file (assets, a README) is no target and no mistake.
     let root = discovering(
         "tests-assets",

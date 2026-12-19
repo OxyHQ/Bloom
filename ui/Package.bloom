@@ -1,6 +1,7 @@
-// BloomUI: its modules declare themselves, each in `Sources/<Name>/Module.bloom` (`.modules(in: "Sources")`), so a pull request that
-// adds one adds a file and never edits this manifest. The test targets are one per line, in alphabetical order, so two pull requests
-// that each add one touch different lines.
+// BloomUI: its modules declare themselves, each in `Sources/<Name>/Module.bloom` (`.modules(in: "Sources")`), and so do its test
+// targets, each in `Tests/<Name>/Module.bloom` (`let module = Tests(dependencies: […])`, `.modules(in: "Tests")`): a pull request that
+// adds one adds files and never edits this manifest. The `.tests(…)` lines below are the test targets not moved yet; a new one is
+// never added here (a Tests directory with neither a line here nor its Module.bloom is an error, B0816).
 let package = Package(
   name: "BloomUI",
   platforms: [.iOS(17), .android(26), .web],
