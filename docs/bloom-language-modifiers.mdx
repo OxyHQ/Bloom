@@ -733,13 +733,11 @@ The children's place across the axis.
   [card](bloom-language-nodes.mdx#card),
   [tableColumn](bloom-language-nodes.mdx#tablecolumn),
   [tableCell](bloom-language-nodes.mdx#tablecell),
-  [hoverCard](bloom-language-nodes.mdx#hovercard),
-  [mapControls](bloom-language-nodes.mdx#mapcontrols)
+  [hoverCard](bloom-language-nodes.mdx#hovercard)
 - Narrower on: [divider](bloom-language-nodes.mdx#divider) ([dividerAlign](bloom-language-tokens.mdx#divideralign)),
   [tableColumn](bloom-language-nodes.mdx#tablecolumn) ([tableAlign](bloom-language-tokens.mdx#tablealign)),
   [tableCell](bloom-language-nodes.mdx#tablecell) ([tableAlign](bloom-language-tokens.mdx#tablealign)),
-  [hoverCard](bloom-language-nodes.mdx#hovercard) ([floatingAlign](bloom-language-tokens.mdx#floatingalign))),
-  [mapControls](bloom-language-nodes.mdx#mapcontrols) ([mapControlsAlign](bloom-language-tokens.mdx#mapcontrolsalign))
+  [hoverCard](bloom-language-nodes.mdx#hovercard) ([floatingAlign](bloom-language-tokens.mdx#floatingalign)))
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `alignment` tokens: `'start'`, `'center'`, `'end'`, `'stretch'`, `'baseline'`
 
@@ -790,7 +788,6 @@ Lays the children out along `horizontal` or `vertical`, over the constructor's o
   [scrollArea](bloom-language-nodes.mdx#scrollarea),
   [scrollSurface](bloom-language-nodes.mdx#scrollsurface),
   [resizeHandle](bloom-language-nodes.mdx#resizehandle),
-  [mapControls](bloom-language-nodes.mdx#mapcontrols),
   [orderStatusTimeline](bloom-language-nodes.mdx#orderstatustimeline)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `axis` tokens: `'horizontal'`, `'vertical'`
@@ -1898,7 +1895,6 @@ Disables the view and every control inside it (SwiftUI's `disabled`): a control 
   [composerPill](bloom-language-nodes.mdx#composerpill),
   [playButton](bloom-language-nodes.mdx#playbutton),
   [playbackProgress](bloom-language-nodes.mdx#playbackprogress),
-  [mapSearchAreaButton](bloom-language-nodes.mdx#mapsearchareabutton),
   [cardForm](bloom-language-nodes.mdx#cardform),
   [cardFormCountry](bloom-language-nodes.mdx#cardformcountry),
   [cardFormPostcode](bloom-language-nodes.mdx#cardformpostcode),
@@ -8347,15 +8343,6 @@ The date it is available from, when not now (`null` none yet): a binding Bloom r
 - Parameters: a value
 - Signature: `.date(_ value: Binding<Date?>)`
 - Taken by: [availabilityFilter](bloom-language-nodes.mdx#availabilityfilter)
-
-### `tilted`
-
-The map, tilted: a binding; bound, the tilt button draws and writes it.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.tilted(_ value: Binding<Any>)`
-- Taken by: [mapControls](bloom-language-nodes.mdx#mapcontrols)
 
 ### `speaker`
 

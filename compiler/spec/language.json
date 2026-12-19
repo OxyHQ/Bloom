@@ -1179,7 +1179,6 @@
     "stepperSize": ["sm", "md"],
     "stepperStyle": ["separate", "outline"],
     "tooltipSide": ["top", "bottom"],
-    "mapControlsAlign": ["start", "end"],
     "tooltipSize": ["sm", "md"],
     "otpCharacters": ["numeric", "alphanumeric"],
     "dragAction": ["copy", "move", "link"],
@@ -2532,7 +2531,6 @@
     "period": ["value"],
     "quantity": ["value"],
     "date": ["value"],
-    "tilted": ["value"],
     "speaker": ["value"],
     "videoOn": ["value"],
     "screenSharing": ["value"],
@@ -5231,7 +5229,6 @@
       "style": "mapMarkerState",
       "size": "mapPriceMarkerSize"
     },
-    "mapSearchAreaButton": { "constructors": ["MapSearchAreaButton"], "modifiers": ["disabled"] },
     "followButton": {
       "constructors": ["FollowButton"],
       "modifiers": ["style", "tint", "size", "loading", "material", "iconOnly"],
@@ -5334,11 +5331,6 @@
       "constructors": ["MapScaleBar"],
       "modifiers": ["style"],
       "style": "mapAttributionStyle"
-    },
-    "mapControls": {
-      "constructors": ["MapControls"],
-      "modifiers": ["axis", "align", "tilted"],
-      "params": { "align": ["mapControlsAlign"] }
     },
     "locationPuck": {
       "constructors": ["LocationPuck"],
@@ -5949,7 +5941,6 @@
     "ReviewCard": ["string", "string", "value?"],
     "MapClusterMarker": ["value", "value?"],
     "MapPriceMarker": ["string", "value?"],
-    "MapSearchAreaButton": ["value?"],
     "FollowButton": ["binding", "value?"],
     "SubscriptionPlans": ["binding", "value"],
     "SubscriptionPrice": ["value"],
@@ -5984,7 +5975,6 @@
     "TypingBubble": ["value?"],
     "MessageList": ["value", "value?"],
     "MapScaleBar": ["value", "value?"],
-    "MapControls": ["value?"],
     "LocationPuck": ["value?"],
     "NavigationBanner": ["value", "string", "value?"],
     "PlaceCard": ["string", "value?"],

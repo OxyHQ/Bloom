@@ -1,0 +1,49 @@
+---
+title: MapOverlays
+description: BloomUI's map overlays — the stack of round buttons at a map's side (find me, zoom, tilt) and the control that ties the results to the visible area — on the web, Android and iOS from one source.
+order: 110
+---
+
+# MapOverlays
+
+`MapOverlays` (`ui/Sources/MapOverlays`, `import MapOverlays`) holds the controls that stand over a map, outside it: the buttons at its
+side and the area search. It is ordinary Bloom on Bloom's Button and Checkbox, so the DOM, Compose and SwiftUI draw the same source.
+The app owns the map and what each press does; with the standard library's `MapView` it calls its `MapController` (`zoom(by:)`,
+`move(to:)`) and stands these over the map in its own `ZStack`. The price and cluster markers are the map's own (`MapView`'s
+`marker:`).
+
+```swift
+import MapOverlays
+
+ZStack {
+  MapView(style: styleURL, controller: map, markers: pins, onCameraChanged: { c in if c.isFinal && c.source == .user { moved = true } })
+  MapControls(onLocate: { locate() }, following: following, onZoomIn: { map.zoom(by: 1.0) }, onZoomOut: { map.zoom(by: -1.0) })
+  if moved { MapSearchAreaButton(onPress: { search() }) }
+}
+```
+
+## MapControls
+
+`MapControls(axis:align:onLocate:following:onZoomIn:onZoomOut:canZoomIn:canZoomOut:onTiltChange:tilted:content:)`: a column (or with
+`axis: .horizontal` a row) of Bloom's large (44) outline round buttons, 8 apart, against the map's end side (`align: .start` the other):
+
+- **Find me** (`onLocate`), pressed while `following` ("Stop following my location" then, else "Show my location").
+- **Zoom in** over **zoom out** (side by side in a row), 4 apart, a group named "Zoom"; `canZoomIn` and `canZoomOut` turn one off at
+  the map's limits.
+- **Tilt** (`onTiltChange`), pressed while `tilted` ("Flatten the map" then, else "Tilt the map").
+- Then the app's own buttons (`content`).
+
+Each button draws only when its action is given. The whole is a group named "Map controls". Bloom's map is north up and flat, so there
+is no compass.
+
+## MapSearchAreaButton
+
+`MapSearchAreaButton(onPress:asYouMove:label:disabled:)` ties the results to the map's visible area:
+
+- **"Search this area"**: Bloom's outline button with the search glyph, which the app shows once the person has moved the map
+  (`MapCameraChange`'s `isFinal` from `.user`).
+- **"Search as I move the map"** (`asYouMove:` a binding): a pill 40 tall on the card fill with a hairline, 12 in at its start and 16 at
+  its end, holding Bloom's checkbox and its words; while it is on the app searches each time the map comes to rest.
+
+`disabled` draws either at half opacity and takes no press. The words are `mapOverlays.*` keys with English defaults
+(`MapOverlaysText`).

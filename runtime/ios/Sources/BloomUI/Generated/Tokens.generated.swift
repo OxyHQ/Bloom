@@ -2295,15 +2295,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .island }
   }
 
-  /// `mapControlsAlign`: 2 token(s).
-  public enum MapControlsAlign: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case start = "start"
-    case end = "end"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .start }
-  }
-
   /// `mapMarkerState`: 3 token(s).
   public enum MapMarkerState: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case `default` = "default"

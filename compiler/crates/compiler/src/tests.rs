@@ -2582,11 +2582,10 @@ fn the_order_status_the_lockup_and_the_ambient_photo_are_checked() {
 
 #[test]
 fn the_map_chrome_is_checked() {
-    let imports = "import { MapScaleBar, MapControls, LocationPuck } from '@oxy.so/bloom-language';\n";
+    let imports = "import { MapScaleBar, LocationPuck } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (s, o) => [MapScaleBar(s).style('inline'), MapControls(o).axis('horizontal').align('start'), \
-         LocationPuck(o).style('navigating')];\n",
+        "export const x = (s, o) => [MapScaleBar(s).style('inline'), LocationPuck(o).style('navigating')];\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let output = check("export const x = (s) => MapScaleBar(s).style('floating');\n");
@@ -2970,10 +2969,11 @@ fn row_actions_the_swipe_row_and_the_theme_toggle_are_checked() {
 
 #[test]
 fn values_inside_blooms_own_data_are_bindings() {
-    let imports = "import { CallScreen, CartPanel, ListItem, MailRow, MapControls, VStack } from '@oxy.so/bloom-language';\n";
+    let imports =
+        "import { CallScreen, CartPanel, ListItem, MailRow, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (v, s, c, d) => VStack(CartPanel('a', c).tip([v, s], c, { label: 'Tip' }).promo([v, s], { onApply: s }), CallScreen('a', 'active').muted([v, s]).speaker([v, s]).videoOn([v, s]).screenSharing([v, s]).localVideoCorner([v, s]), MailRow(d).starred([v, s]), MapControls().tilted([v, s]));\n",
+        "export const x = (v, s, c, d) => VStack(CartPanel('a', c).tip([v, s], c, { label: 'Tip' }).promo([v, s], { onApply: s }), CallScreen('a', 'active').muted([v, s]).speaker([v, s]).videoOn([v, s]).screenSharing([v, s]).localVideoCorner([v, s]), MailRow(d).starred([v, s]));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
