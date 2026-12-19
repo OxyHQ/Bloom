@@ -26,8 +26,9 @@ existing: unchanged
   pull request adds or edits.
 - `opt-in`: with `existing: changed` in a change to `runtime/`, `ui/` or `stdlib/`, the new
   modifier, parameter or mode apps use to get the new behaviour (`opt-in: '.bottomToolbar(.docked)'`).
-- `approved`: instead of `opt-in`, for a change that is global by design and that the owner
-  approved: who approved it, and why it is global (`approved: 'the owner, 2026-12-14: one send
+- `approved`: instead of `opt-in`, for a change that is global by design and that the owner (or the
+  coordinator) approved: who approved it, the date and why it is global, as `the owner, <YYYY-MM-DD>: …` or
+  `coordinator, <YYYY-MM-DD>: …` (`changelog:check` refuses any other approver: an app's lead or another agent cannot approve) (`approved: 'the owner, 2026-12-14: one send
   glyph in every app'`). Never an opt-in written for a change no app can switch off. An app's Bloom
   pin pull request lists each `approved:` change and waits for a person (OxyHQ/oxy `bloom-pin.yml`).
 - Without `opt-in` or `approved` the check fails, and a `Changed` or `Breaking` fragment there must say
