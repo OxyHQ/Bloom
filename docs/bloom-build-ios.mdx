@@ -79,6 +79,12 @@ Everything lives in `.bloom/build/ios/`, regenerated on every build and git-igno
   - one `NS…UsageDescription` per permission (`.camera` is `NSCameraUsageDescription`), its text
     from the package's string catalog (`Resources/Localizable/<locale>.json`, key
     `permission.camera`), with an English default, and `InfoPlist.strings` per locale;
+  - `UIBackgroundModes`, each derived from what the app uses, as Android's manifest permissions are, and no key for an app
+    that needs none (App Review refuses a mode an app never uses): `audio` for a call (`AudioStream`) or a live room
+    (`LiveAudio`), which keep sounding and listening when the person leaves the app or locks the phone;
+    `remote-notification` for an app that registers for pushes (`Notifications.pushToken`, `.onPushTokenChange`), which a
+    silent push wakes. `voip` is PushKit's VoIP push, which iOS requires an app to report to CallKit as a call the moment
+    it arrives: no Bloom API receives one yet, so no app declares it;
   - `UILaunchStoryboardName`, `UIRequiredDeviceCapabilities` (arm64),
     `UIApplicationSupportsIndirectInputEvents`, and the scene manifest.
 - **Entitlements** come from a new `capabilities:` field of `App(…)`: `.pushNotifications`
