@@ -1,5 +1,385 @@
 # Changelog
 
+## 2.9.0
+
+### Compatibility
+
+- The language's `ListingCard`, `ListingCardGrid`, `Shelf`, `ShelfSkeleton` and `Carousel` nodes, with the `listingCardLayout`,
+  `shelfLayout`, `arrowsPlacement`, `arrowsVisibility` and `carouselAlign` token sets and the `.arrows`, `.arrowsVisibility`,
+  `.arrowsInset`, `.hidesUnavailableArrows`, `.dots`, `.round` and `.eyebrow` modifiers only they took, are gone from the spec: no
+  runtime drew them (B0960 on the web, nothing on Android or iOS). The names are BloomUI's `Listing` module's views (`import Listing`)
+  and its `Carousel` module's.
+- The language's `WishlistCard` node, which no runtime drew (B0960 on the web, nothing on Android or iOS), is gone from the spec: the
+  name is BloomUI's `Listing` module's view (`import Listing`).
+
+### Breaking
+
+- The language's `AgentLogRow`, `AgentLogShimmerText` and `AgentLogWorkingRow` nodes, which no platform drew (B0960), are gone from
+  the spec: the names are BloomUI's `AgentLog` module's views (`import AgentLog`).
+- The language's `AvatarAnchor` and `AvatarFlightLayer` nodes, which no platform drew (B0960), are gone from the spec. The names are
+  now the standard library's `AvatarFlight` views, which take an `AvatarFlights` (`AvatarAnchor(flights:key:) { … }`).
+- The language's `EvictionReportCard` and `EvictionTimeline` nodes, which no runtime drew (B0960 on the web), are gone from the spec:
+  the names are BloomUI's `Eviction` module's views (`import Eviction`).
+- The language's `FileMessage` and `StickerMessage` nodes and the `fileMessageStyle` token set, which no platform drew (B0960), are
+  gone from the spec: the names are BloomUI's `MessageMedia` module's views (`import MessageMedia`), whose arguments replace the
+  nodes' modifiers.
+- The language's `RatingBar`, `RatingInput`, `PlaceReviewSummary` and `WriteReviewPrompt` nodes, the `ratingInputSize` token set and
+  the `starLabel`, `valueLabel` and `labelWidth` modifiers, which the web never drew (B0960), are gone from the spec: the names are
+  BloomUI's `Ratings` and `PlaceReviews` modules' views (`import Ratings`, `import PlaceReviews`), whose arguments replace those
+  modifiers.
+
+### Added
+
+- `ActivityHeatmapDay(date:count:)`, the standard library's typed day of `ActivityHeatmap`: `.onPressDay { day in … }` is given one
+  (`day.date`, `YYYY-MM-DD`; `day.count`) on the web and Android, checked as that type (before, a value of no declared type: a plain
+  object on the DOM, the runtime's own class on Kotlin), and a graph's data may be a list of them (an app's own struct with a `date`
+  and a `count` is still taken). Android's runtime day is now `HeatmapDay`, its own.
+- BloomUI's `AliaLightMark` (`import AliaLight`): Alia's fixed point of light for compact controls, ported from the Gemies SDK's
+  mark and drawn by the web, Android and iOS from one `.bloom` source: a halo of Alia's teal at a tenth (30 of 32 units) round a core
+  (25 of 32) lit by a four-stop radial gradient centred 37% across and 32% down, reaching 68% of the core. `size` 20 by default.
+- Android: `.anchor(…)` is the point a view's `.scale` is about, as its `.rotation` already was (`bloomScale(…, anchor)`), and under
+  a timing or a `.keyframes` track the motion's layer scales and turns about it (`bloomMotion(origin:)`): a chat bubble's arrival
+  grows from its corner, as on the web. The modifier-coverage probe writes `.anchor` after a `.scale`, its only meaning.
+- `.keyboardShortcut` draws on Android a chord written in the key's text (`"Shift+Enter"`, `"Mod+K"`: its modifiers the shortcut's
+  flags, `Mod` the command key, Ctrl or Meta) and `.scoped`, a shortcut that fires only while the focus is inside the view (a find
+  bar's Enter and Shift+Enter; `Modifier.bloomScopedShortcut`), as the DOM does. Before, both were reported as not drawn. A key
+  sequence (`"g h"`) is still the DOM's only.
+- The Compose build's launch window (`bloom build android`, `bloom-native --android-project`) is the app's splash, as
+  expo-splash-screen drew it: `splash:` (or the page of `colorPreset:` in each scheme) behind `splashImage:`, centred and drawn
+  `splashImageWidth:` dp wide (new, by default 100). Before Android 12 it is the window of the activity's launch theme
+  (`BloomLaunch`); on 12 and later it is the system's splash (`windowSplashScreenBackground`, and the image as
+  `windowSplashScreenAnimatedIcon`). Before, the build ignored all three and launched on a plain white window.
+- `AvatarFlight` in the standard library: avatars that fly from one place on the screen to another instead of vanishing from one and
+  appearing in the other (a chat's greeting avatar into its header, a group's avatars joining it), ported from the old kit's
+  `useAvatarFlights`. `AvatarFlights` holds a screen's flights, `AvatarAnchor(flights:key:) { avatar }` is an avatar's box,
+  `AvatarFlightLayer(flights:)` draws them over the screen, and `await flights.launch([AvatarFlightSpec(key:from:to:)])` starts them,
+  on the old kit's arc and timings (800 ms; `avatarJoinFlights` shrinks into the target's centre and merges over 950 ms, 120 ms
+  apart). Drawn on the web (a top-layer popover, Web Animations) and Android (graphics layers, a box over the screen); iOS draws the
+  anchors and flies nothing yet. The spec's `AvatarAnchor` and `AvatarFlightLayer` nodes, which no renderer drew, are gone.
+- `view.badge(Badge(…))` is drawn on Android and iOS: the badge on the corner its `.placement` names (the top right by default), its
+  edges 4 past the view's, physical corners whatever the direction, as the kit's attached badge; the view keeps its size and place and
+  the badge takes no room. Android draws the runtime's `BloomBadged` (the badge's corner read from its node, `Badge(placement:)`), iOS
+  `bloomBadge(_:)` (an overlay at the corner, `Badge.placement(_:)`). Before, Compose reported "the runtime has no `bloomBadge`".
+- Glyphs for seventeen sites' marks, Remix's, outline and filled, those with a brand colour declared with it (`Icon(.gitlab.brand)`):
+  `.amazon`, `.apple`, `.discord`, `.dropbox`, `.facebook`, `.github`, `.gitlab`, `.google`, `.linkedin`, `.microsoft`,
+  `.notion`, `.reddit`, `.slack`, `.spotify`, `.tiktok`, `.twitch` and `.twitterX`.
+- `Browser.canOpen(_ url: URL) -> Bool`: whether something on this device opens a URL (React Native's `Linking.canOpenURL`), so
+  an app offers a call (`tel:`) or a text (`sms:`) only where one can be made and leaves them out on a tablet with no phone app.
+  Android resolves an activity for it (a view; the dialer's `DIAL` for `tel:`, a `SENDTO` for `sms:`, `smsto:`, `mms:`, `mmsto:`
+  and `mailto:`), iOS asks `UIApplication.canOpenURL`, and the web says true for `http`, `https` and `mailto`, and for a phone's
+  schemes on a phone alone (`navigator.userAgentData.mobile`, else a phone's user agent). The app lists the schemes it asks about
+  in `queries:` (`.scheme("tel")`): iOS's `LSApplicationQueriesSchemes`, as before, and now Android's `<queries>` intents too.
+- What changes for an app already built: one whose `queries:` lists a `.scheme("x")` now also names a view intent for `x:` in
+  Android's `<queries>` (it sees more apps, and asks no permission); an app that lists no scheme is unchanged.
+- BloomUI's `CategoryBar` (`import CategoryBar`): categories as glyphs over labels in a strip that scrolls sideways, one chosen through a
+  binding, a trailing view pinned after it; a tablist whose arrows choose the item they reach. Ported from the kit's component onto
+  `ChipRow`. The web's previous and next buttons over the fades are pending a scroll-edge API.
+- BloomUI's `ColorSwatchPicker` (`import ColorSwatchPicker`): a wrapping row of colour swatches, one chosen, on `ChoiceList`, from one
+  `.bloom` source on the web, Android and iOS. `ColorSwatchPicker(label:value:colors:onValueChange:names:size:disabled:)`; the chosen
+  swatch is ringed in the text colour 3 off its colour; one keyboard stop, the arrows move, Return or Space choose; each swatch said by
+  its name. `ColorSwatch(color:chosen:size:)` draws one on its own.
+- `Composer(…).autoFocus()` (or the option `{ autoFocus: true }`): the composer's field takes the keyboard's focus when the composer appears,
+  on the web, Android and iOS. In a sheet it waits for the sheet to finish opening, as the original's `useFocusWhenPresented` did for the
+  Ask Alia sheet.
+- `TextEditor(…).focusWhenPresented()`: `.autoFocus()` that, in a sheet or dialog, waits for it to finish opening. The DOM waits for the
+  panel's enter animations (`whenPresented`). Android's sheet provides `LocalSheetSettled`, which `AutoFocusOnce` waits for. SwiftUI's
+  sheet sets `bloomSheetSettled` when its card's enter is done (`SheetEntry`), and `FocusWhenPresented` waits for it. A field's
+  `.autoFocus()` is unchanged.
+- `Avatar(…).live()` is drawn on Android and iOS, as on the web: a ring in the error colour inside the disc's edge (2 wide, 1 on a
+  disc of 16 or less), cut to its silhouette, and past 16 across the LIVE pill on the disc's foot, hanging 5 below it (its word 10 at
+  600, 7 on a disc of 32 or less, in the error colour's ink); `.liveBadge(false)` keeps the ring alone. The word is Bloom's own,
+  `String.common(.live)` (`bloom.live`, in every language Bloom ships). Before, Compose dropped both modifiers and SwiftUI's returned
+  itself.
+- `Button(…).underline()` draws the line under its texts on Android (the label's own, and every `Text` of a view's button through
+  `LocalUnderline`) and iOS (`bloomUnderline`, which `Text` reads), as the DOM's `text-decoration` on the button does.
+- `TextEditor(…).size(…)` on Android is the field's rung, the room beside its text as the DOM's `.bl-tf-<size>`: 8, 10, 12 and 14 from
+  `xs` to `lg` (`md`, the default, keeps its 12).
+- `Device.current.name`: the name the person gave the device ("Nate's Pixel"), what a paired phone is listed under. On Android it is
+  the system's device name (`Settings.Global.DEVICE_NAME`), else its Bluetooth name, else the model, with no permission asked; on iOS
+  `UIDevice.name`, which from iOS 16 says the model ("iPhone") unless the app holds Apple's user-assigned device name entitlement;
+  none on the web.
+- `FileDrop(onDrop:, onTargetChange: { over in … })`: told `true` while files are dragged over the content and `false` once they leave
+  it or are dropped, only when that changes (SwiftUI's `isTargeted`), so a composer draws its "drop here" state. The web counts the
+  drag's enters and leaves through the content's children and ignores a drag of anything but files; Android and iOS have nothing
+  dragged over a view and never tell it.
+- `ToolbarActions` gains `roomSource` (`.ownWidth`: the row's own width), `joined` (one ButtonGroup with More at its end), `size`,
+  `disabled`, `moreIcon` and `label`, for a row of commands that is not a top toolbar's. BloomUI's `FormattingToolbar` is built on it:
+  one folding mechanism in BloomUI; its row, sizes, tooltips, toggles and More menu are as they were, and `splitFormattingActions` is
+  `toolbarActionLayout`'s packing.
+- BloomUI's `GalleryPanel` (`import GalleryPanel`): the kit's `AiChatGalleryPanel` ported from its code to Bloom, so the web, Android
+  and iOS draw it from one source. A chat workspace's wall of generated pictures in balanced columns (`distributeGenerations`), the
+  fresh ones at the head of the first, each at its own aspect ratio with its download and more actions and its prompt on the media
+  scrim; a press lifts a picture into a full-width row above the wall (`docs/gallery-panel.mdx`).
+- BloomUI's `GuestPicker` takes a cap for each kind of guest (`limits: GuestLimits(pets: 2)`, over `max`) and the app's own title
+  and line for any kind (`titles:`, `descriptions:` as `GuestTexts`); a kind left out keeps BloomUI's.
+- BloomUI's `GuestPicker` in `HomeSearch`: adults, children, infants and pets as `StepperRow`s over a `GuestCounts`, the one-adult
+  rule (`applyGuestCount`, `minimumAdults`) and a cap on adults and children together (`guestMax`), an optional note and "Close".
+- BloomUI's `HomeSearch` (`import HomeSearch`), the housing search ported from the kit's components in `.bloom` on Bloom's bases
+  (Button, Card, Chip, Badge, Tabs, Segmented, Grid, ListItem, TextField, Popover), so the web, Android and iOS draw one source:
+  `HomeSearchBar(segments:activeSegment:onSearch:searchLabel:query:onQueryChange:panel:dismissible:)` (the 66 tall pill of
+  segments, 1 by 32 separators that hide beside a filled segment, the accent search button that widens to its word while a segment
+  is open, and the open segment's panel in Bloom's popover 12 under the bar, at its start, centre or end), `homeSearchSegments(mode,
+  values:)` (rent, buy, stays and swap), `SearchModeTabs(value:modes:labels:style:)`, `PropertyTypePicker(value:)` (a search's
+  eight kinds as toggle tiles, at least 96 by 92, up to four to a row), `PropertyTypeSelector(value:error:)` (a listing's nine, one
+  chosen, at least 112 tall), `SavedSearchCard(title:criteria:newCount:alertFrequency:onPress:onEdit:onDelete:)`,
+  `StaySearchCompact`, `StaySearchStep`, `StaySearchPanel` and `DestinationSuggestions(items:onSelect:heading:)` (a listbox whose
+  arrows step over disabled rows, Return choosing on the web).
+- `imageSource(bytes: [Int], mimeType:)` and `imageSource(base64:mimeType:)`: an image's source made of bytes in memory (a picture
+  generated or received before it has an address, an attachment not yet uploaded), a `data:` URL that `Image(…)` draws on the web,
+  Android and iOS as any other source. `base64Encoded(_ bytes: [Int])` is the standard library's one standard base64 encoder (with
+  padding), public beside `base64URLEncoded`; BlurHash's and HTML's private copies are gone.
+- iOS: `ActivityHeatmap(days)` draws on SwiftUI as on the web and Android (BloomUI's `ActivityHeatmap`): weeks of rounded cells
+  coloured by the thresholds a day's count meets, in UTC and never by the clock, with `days`, `endDate`, `levels`, `emptyTint`,
+  `colorScale`, `cellSize`, `spacing`, `weekStart`, `labels` and `onPressDay`, which is given the day as the standard library's
+  `ActivityHeatmapDay`. The grid's arithmetic (Bloom's `heatmapGrid`) is held to the DOM's and Android's vectors. An app's own days
+  (a struct with a `date` and a `count`) are made into `ActivityHeatmapDay`s by the Swift backend, as the Kotlin one does. Before,
+  an app drawing one (Bloom's Demo, Gemies' agent page) did not compile for iOS: "cannot find type 'ActivityHeatmapDay'".
+- iOS: `AudioStream` streams for real (it answered `.unavailable`): `AVAudioEngine` with the input's voice processing (echo
+  cancellation, noise suppression, gain control) under the session's `playAndRecord` voice chat, the microphone cut into PCM16 frames
+  at the stream's rate (24 kHz by default) for `onFrame`, the speaker pulled from the same jitter buffer as Android and the web
+  (`prebufferMs`, 100 ms of quiet, `interrupt()` saying how much of the item was heard), the input's mute keeping the microphone open,
+  the levels both ways, the session's interruptions as `.interrupted`, the loudspeaker or the earpiece unless a headset or Bluetooth
+  device is connected (`activeRoute` following), and BloomUI's `AudioSession` leaving the category alone while a stream holds it.
+- iOS: #2231's surface too: `stopReason` and `onStopped` (`.requested`; `.routeLost` when the media services reset or the route's
+  device goes with nothing left; `.interrupted` when an interruption ends without letting the stream resume; `.failed` when the
+  engine cannot run again) and `setOutputMuted` / `isOutputMuted` (the queue plays on silently, `outputLevel` 0).
+- The iOS project writes `UIBackgroundModes` from what the app uses, as Android's manifest permissions are, and no key for an
+  app that needs none: `audio` for an app that uses `AudioStream` (a call) or `LiveAudio` (a live room), so the call keeps
+  sounding and listening when the person leaves the app or locks the phone, and `remote-notification` for an app that
+  registers for pushes (`Notifications.pushToken`, `.onPushTokenChange`). `voip` is written by nothing: it is PushKit's VoIP
+  push, which no Bloom API receives yet.
+- iOS: the standard library's `HTML` works on iOS. Its sanitizer is HTML.bloom itself, compiled by the Swift backend into the
+  runtime (`runtime/ios/Sources/Bloom/HTML.generated.swift`, which a test keeps equal to what the backend writes), so the web,
+  Android and iOS read and clean a stranger's markup with one source; BloomUI's `HTMLContent` draws a `SafeHTML` in a `WKWebView`
+  with the page's JavaScript off, a store of its own, a content rule list that blocks every load but the routed pictures (in place
+  before the document loads) and every link opened outside.
+- iOS: `Picker` (its options as children or a builder, `.placeholder`, `.size`, `.presented`, `.disabled`) on the select family's
+  pill and list, SettingsSelect's (`BloomSelectField`, the detached sheet on a phone), and a `Meter`'s or `ProgressBar`'s
+  `.barCorner(corner)`: BloomUI's ChartCards (AreaChartCard's period, BarListCard's rows) compile for SwiftUI, as on the web and
+  Android.
+- `.transition(.reveal)` on the item of an id'd list (`ForEach(files) { f in FileRow(f).id(f.id).transition(.reveal) }`): an item the list
+  gains grows from nothing to its height while its content comes down (400 ms decelerating, fading in over 240), and one it loses stays in
+  place, inert, while it collapses away (225 ms accelerating, fading out over 160), then leaves. Only a change plays: a list's first rows,
+  and a list none of whose items stayed (a page turned), are drawn as they are; with reduced motion nothing plays. The web plays it in CSS
+  (`transition.ts`, `@starting-style`, the height where the browser interpolates it), Android with `BloomItems` (`ItemPresence.kt`). The
+  timings are the new motion tokens `reveal`, `revealFade`, `conceal` and `concealFade` (on the new `decelerate` and `accelerate` curves).
+  `DataTable(animatesRows: true)` plays it on its rows, as the kit's storage table did.
+- `Icon(.lockUnlock)` (`.lockUnlockFill`): an open padlock, Material's `lock_open_right`, for a "No sign-in" mark (Gemies' connectors
+  store drew Remix's lock-unlock), on the web, Android and iOS.
+- BloomUI's `MapOverlays` (`import MapOverlays`), ported from the kit's map chrome in `.bloom` on Bloom's Button and Checkbox:
+  `MapControls(axis:align:onLocate:following:onZoomIn:onZoomOut:canZoomIn:canZoomOut:onTiltChange:tilted:content:)` (a column of
+  large round outline buttons 8 apart: find me, zoom in over zoom out, tilt, then the app's own) and `MapSearchAreaButton(onPress:
+  asYouMove:label:disabled:)` ("Search this area", or the 40 tall "Search as I move the map" pill with its checkbox), for an app to
+  stand over `MapView` in its own `ZStack`.
+- The spec's `modifierPlatforms`: the modifiers that mean something on some platforms only (`cursor` and the `document*`
+  modifiers are the web's), accepted and drawing nothing elsewhere by design, each shown in its docs as `Platforms:`.
+  Every other modifier is drawn on every platform, which `scripts/check-modifier-coverage.mjs` holds with an allowlist
+  of the gaps and their owners.
+- `NavigationStack(root:, beside: [Route…])`: a route drawn beside the screen that opened it, through the beside sheet's panel (the
+  same as `.sheet(…, { beside: true })`): where the stack has room for a 480 opener, the gap and a 320 companion (a window of at least
+  1024 by 512), the trailing companion with no scrim, its opener shrinking in flow and keeping its state; where it has none, an
+  ordinary pushed screen, never a sheet. Its address and history entry are its own, Back returns to the opener, a resize moves it
+  between the two, and a direct link with no opener shows it on its own. The web and Android draw both presentations; iOS pushes it.
+- BloomUI's `NotificationCenter` module, the kit's notification centre and bell ported from their code, drawn on the web, Android and
+  iOS from one `.bloom` source: `NotificationBell(items:unreadCount:onAction:onMarkAllRead:)`, a plain icon Button with the unread
+  count on its corner (`.badge`, `99+`) and the centre in a popover under it, 440 wide; `NotificationCenter(items:onAction:onMarkAllRead:)`,
+  the unread line and "Mark all read", tabs (All, Mentions, System with their counts) and each `NotificationItem` as a row (its
+  status disc or person, title, description, time, unread dot, actions), read state kept here as well as told to the app.
+- `.onTap { point in … }`: a single tap on any view, given where it went down, from the view's top left corner (`point.x`, `point.y`:
+  px on the web, dp on Android, points on iOS), for a view whose taps are places (a live screenshot whose taps are clicks at the same
+  point, a map, a canvas). The web hears the pointer's click (not one the keyboard makes, which has no point), Android Compose's
+  `detectTapGestures(onTap)`, iOS `onTapGesture(coordinateSpace: .local)`; a tap on a control inside the view is the control's, and the
+  view is made no button (an action stays `.onPress`). Before, only `.onDoubleTap` gave a point.
+- `PhotoLibrary.save(bytes:name:mimeType:)` saves a picture or a video the app holds as bytes (a canvas's render) into the device's
+  photos, and `PhotoLibrary.save(_:name:mimeType:)` also takes an `https:` address, downloaded first: Android writes it into
+  `MediaStore` (no permission on Android 10 and later), iOS adds it through Photos (asking only to add; the Info.plist gets
+  `NSPhotoLibraryAddUsageDescription` when the app saves), the web downloads it (another origin's image fetched first, as a
+  browser downloads only its own). iOS had no `PhotoLibrary.save` before. A remote address passed to `save` used to fail on
+  Android and download nothing on the web for another origin.
+- `PhotoPicker.pick(limit:filter:)`: `limit: none` picks as many as the person chooses, and `filter: .images` (`.videos`) offers only
+  photos (videos) from the library: Android's `PickVisualMedia.ImageOnly` (`VideoOnly`), iOS's `PHPickerFilter`, the web's
+  `accept`. The default stays one item, photos and videos.
+- BloomUI's `CallScreen` takes a `backdrop`, the original call screen's: a decorative layer over the stage's paint, behind the caller
+  and the controls, filling the stage, taking no touch and out of the accessibility tree, so an `AmbientField` driven by the call's
+  levels shows behind the call (`CallScreen(…, backdrop: AmbientField({ input: stream.inputLevel, output: stream.outputLevel }))`).
+- `.replacesRootToolbarLeading(active) { view }`: while `active`, the root screens inside lead their top toolbar with the view in place of
+  the shell's control (`.rootToolbarLeading`, `AppShell(menuButton: true)`'s and `SidebarMenuButton`'s menu button); once it is false the
+  shell's is there again, as it was. A state with its own way out (a selection's close, the welcome's close) takes the menu button's place
+  for as long as it lasts, through the environment, never both and never rebuilt by the app. The DOM and Android draw it (Compose reads
+  the control around where the value is provided); iOS draws no shell's control yet.
+- `RadialGradient`'s `center:` takes SwiftUI's `UnitPoint(x: 0.37, y: 0.32)` beside the named points: a centre by its fractions of
+  the box, for a light's highlight off the middle. The DOM draws it as `radial-gradient(… at 37% 32%)`, Compose as the brush's
+  centre and SwiftUI as its own `UnitPoint` (BloomUI's `UnitPoint` is SwiftUI's).
+- `RadialGradient(colors: [.primary, .clear], center: .center, startRadius: 0, endRadius: 120)` and `RadialGradient(stops: […], …)`,
+  SwiftUI's: a fill of theme colours in circles round a unit point of its box, the first at `startRadius` points and the last at
+  `endRadius`, over the space it is given. Drawn by the web (`radial-gradient()`), Android (`Brush.radialGradient`) and iOS
+  (`RadialGradient`).
+- BloomUI's `RangeSlider` (`import RangeSlider`): two values on one track, `RangeSlider(value:min:max:step:keyboardStep:size:title:label:
+  lowerLabel:upperLabel:formatValue:onCommit:disabled:)` over a `SliderRange(lower:upper:)`, ported from the kit's slider in `.bloom`:
+  the 32 region, a 6 rail (4 small, 8 large) tinted between the thumbs, 20 thumbs (16, 24) whose centres are their values' places and
+  never pass each other, placed by the track's flow from the first frame; a drag takes the nearer thumb, snapped to the step, and
+  commits on letting go; each thumb is a stop its arrows move.
+- BloomUI's `ChoiceList` (`import ChoiceList`): a few choices the app draws, one chosen, `ChoiceList(label:value:options:onValueChange:
+  axis:spacing:wraps:disabled:content:)`: one stop (the chosen option), the arrows moving the focus without choosing, Return or Space
+  choosing (the chosen one too), Home and End on the web; a listbox to a screen reader.
+- `.rootToolbarTrailing { view }`: what ends the top toolbar of every screen drawn inside, after the screen's own actions, root and pushed alike
+  (an app's notification bell on every page and in the conversation), the counterpart of `.rootToolbarLeading`. A sheet's, a dialog's, a
+  section's and a media's toolbar draw none; `none` on a screen takes it away there. The DOM and Android draw it; iOS accepts it.
+- `ScreenPrimaryAction(…, visibility: .alone)`: an action drawn only while its screen's panel is alone (below `lg`), as the kit's
+  `primaryActionVisibility="alone"`; a split's Map/List switch is not drawn at the panel's foot where both panels show. `.always` stays
+  the default.
+- `String.foldedForSearch()`: a text as a search reads it, its accents taken off and lower-cased in the person's language, the fold
+  `localizedStandardContains` matches by, public so a host that searches its own text (a thread's find bar) matches as Bloom's search
+  does («Reunión ÉCOLE» is «reunion ecole»), on the web, Android and iOS.
+- `SoundPlayer` plays speech the person asked to hear (a reply read aloud, a voice note): `use: .speech` plays at the media volume and
+  holds the app's sound while it plays (a video playing with its sound yields, the person's music pauses, and both come back when it
+  ends or is paused; another source that takes the sound ends it). `pause()` holds any sound where it is and `resume()` goes on from
+  there (`isPaused`); `failed` says the last play ended because its source would not play (an address that failed, a format the
+  platform cannot decode, a browser that refused to start it), so the app can say so. Android plays speech as media speech with the
+  audio focus for a while, given back while paused; iOS in the playback category's spoken-audio mode; the web as a ringtone holds the
+  sound. An effect, a call's tone and a ringtone play as before.
+- The space scale's `340` (`.minCellWidth("340")`, a skills grid's least card width), on the web, Android and iOS; and a web build
+  lowers `Grid(…).flow(…)` to the DOM runtime instead of failing with B0960.
+- `TableColumn(…).hiddenBelow(w)` and BloomUI's `DataColumn(hiddenBelow:)`: the column and every cell under it drop out while the
+  table itself is narrower than `w` (a token or points), their track's room going to the other columns: a storage table's date and
+  size in a narrow settings pane, decided by the table's width and never the window's. Android measures it (the column is no track and
+  its cells are neither measured nor drawn); the web asks CSS. Up to the twelfth column.
+- A test target declares itself beside its files, as a module does: `Tests/<Name>/Module.bloom` holding
+  `let module = Tests(dependencies: […])`, read with `.modules(in: "Tests")`. A package may give `.modules(in:)` once per
+  directory. BloomUI's `ui/Package.bloom` keeps no list of test targets, so two pull requests that each add one never
+  collide there.
+- Android draws `TextEditor(…).showCount()`: the count of characters under the field at its trailing end, `count/maxLength` or the
+  count alone, in the faint text (the error text while invalid), as the web does. iOS does not draw it yet.
+- BloomUI's `WishlistCard(mark:)`: a short text (a folder's emoji) beside the name in the glyph's place, at its size, decoration as the
+  glyph is; the glyph wins when both are given. `wishlistMark` is its tested rule.
+
+### Changed
+
+- The compiler's tables from the spec (its names, the token parameters its tests probe, the Swift token names and the Swift
+  backend's node table) are written at build time by the crates' build scripts, with Node or Bun, and no longer committed:
+  building the compiler from source needs one of them on PATH. Every pull request that touched the spec conflicted with
+  every other one in the committed tables.
+- Kotlin: `Popover(…).frame(width: .full)` is `BloomPopover(viewWide = true)`, as wide as the view; with no width the popover is as
+  wide as its content.
+
+### Performance
+
+- Internal: `bloom_lang`'s integration tests are one test binary instead of one per file (130), so a
+  build directory holds about 130 fewer 115 MB executables and a pre-push links one of them.
+
+### Fixed
+
+- `.ring(…)` on Android as the web draws it: `.none` is no ring (it emitted a `Colors.none` the theme has not), and the offset is
+  honoured (`bloomRing(…, offset =)`), passed by name so a view's `.corner(…)` never collides with it (kotlinc refused both).
+- `bloom check` refuses a string among a menu `Section`'s arguments, which are its rows (the web drew it as a row, Android passed it
+  as the section's selection): its heading is `.title(…)`.
+- Android compiles an app's public type named as a runtime class (Inbox's `ComposerAttachment` beside the runtime's
+  `so.oxy.bloom.ui.ComposerAttachment`, renamed in Inbox#401 to get past kotlinc). Another module's file star-imported both
+  packages and kotlinc called the name unresolved; the app's type is now imported there by its name, and the runtime's classes the
+  backend writes for a composer's files and suggestions are written by their full names. `scripts/compile-goldens.sh` now also
+  compiles golden packages of several modules (`tests/golden-packages`), this case the first.
+- Android: `.font`, `.weight`, `.leading` and `.tracking` on a stack or a view of the app are handed to the texts inside it
+  that name none (`BloomTextTraits`), as the web's inherited font. They were reported and dropped, so those texts were drawn
+  at the body's size on Android only.
+- `.borderStyle(.dashed)` and `.borderStyle(.dotted)` on iOS: the view's own `.border` is dashed (three widths and three) or dotted
+  (one and one), round with its corner, as Android and the web draw it (React Native's `borderStyle`). Only the view's own border
+  takes it, never a border of the views inside it. The modifier-coverage probe writes it after a `.border`, its only meaning, and
+  measures it drawn on all three platforms.
+- Android: `Browser.open(url)` hands a URL that is no web page to the system app that takes it, as React Native's
+  `Linking.openURL`: `tel:` to the dialer (`ACTION_DIAL`, never a call, so no permission), `sms:`, `smsto:`, `mms:`, `mmsto:` and
+  `mailto:` to the app that writes it (`ACTION_SENDTO`), any other scheme to the app that views it. Before, every URL went to a
+  Custom Tab, which cannot dial. A web page still opens in the Custom Tab. `Browser.canOpen` asks with the same intents.
+- Android draws `HoverCard`'s card (`BloomHoverCard`, the DOM's `hover-card.ts`): the trigger as it is, and the card against it
+  while `.presented($open)` holds or a mouse or a pen rests on the trigger 400 ms (150 ms to leave), never on a touch; `.padded(false)`
+  leaves the card's own surface bare, `.side`, `.align`, `.disabled`, `.label` and `.testID` are read. It drew the trigger alone.
+- A `Group`'s screen chrome (`.title`, `.toolbar`, `.subtitle`, `.onBack`…) is its screen's on Android, as a stack's is, and its
+  `.testID` each of its views' (SwiftUI's); both were reported.
+- `BottomSheet { … }.id(v)` makes what the sheet draws a new view for a new `v` on Android (`key`) and iOS (`.id`); it was refused.
+  `.keyboardAvoiding()` writes its `true` on Android, and `.keyboardAvoiding(false)` lets the keyboard rise over the sheet's
+  content on iOS, as Android does.
+- `Option(…).foreground(…)` is the option's ink on Android: a segment's label and glyph, a radio row's label.
+- `TopToolbar(…).headingLevel(none)` takes the heading off the bar's title on Android, as the web does; a level keeps it one
+  (TalkBack has no levels).
+- Android tags a dialog by its `.testID("…")` and `.id(key)` (the runtime's `BloomDialog(testID:)` on its body, the DOM's `data-testid`
+  and `data-bl-id`): Compose wrote nothing for either. Who writes them today: `Dialog.testID` Inbox (search-list/SavedSearchBar.bloom,
+  search-list/SearchFiltersBar.bloom); `Dialog.id` no app a scan of Gemies, Mention, Allo, Inbox, Homiio, oxy and Peable found.
+- Android draws modifiers it took and did nothing with (`scripts/check-modifier-coverage.mjs`), each as its docs say and the web draws it:
+  `Avatar(…).tint(.blue)` the initials disc's tint over the one its name derives (`AvatarColor`); `TextEditor(…).keyboard(.emailAddress)`
+  the keyboard it asks for; `VStack { … }.wrap()` children flowing onto further lines (Compose's FlowColumn, FlowRow along
+  `.axis(.horizontal)`, each line with the stack's `justify`); `Dialog(…).detached()` a bottom dialog floating above the safe area, every
+  corner round, the gutters beside it; `VirtualList(…).headerFitsContent()` the header's container stretched across the list at its
+  content's height; `TopToolbar(…).id(key)` the bar's test tag, as a `BottomBar`'s `.id`. Who writes them today: `.headerFitsContent()`
+  Mention (Activity/ActivityScreen.bloom, Jobs/JobDiscoveryScreen.bloom), Allo (allo-channel-screens/AlloChannelScreens.bloom) and Inbox
+  (search-list/SearchListPanel.bloom, subscriptions/SubscriptionsScreen.bloom); the others no app writes (before, Compose refused them).
+- `Dialog(…).presented($open)` was drawn on Android already: the coverage probe wrote it inside `.dialog($flag, …)`, which binds it twice;
+  it is probed as an app writes it now.
+- iOS draws modifiers BloomUI's SwiftUI runtime took as `{ self }` or lacked (`scripts/check-modifier-coverage.mjs`), as Android and the
+  web draw them: `Avatar(…).tint(.blue)` the initials disc's fill and letter (the DOM's `bl-avatar-<tint>`); `TextEditor(…).keyboard(…)`
+  the keyboard it asks for (a `TextField`'s `KeyboardKind`); `VStack { … }.wrap()` children flowing onto further columns where its height
+  is bounded (`BloomWrapLayout` along either axis); `Dialog(…).detached(false)` the window's sheet in place of the floating one a phone
+  presents; `VirtualList(…).headerFitsContent()` the header at its content's height across the list. Who writes them today:
+  `.headerFitsContent()` Mention (Activity/ActivityScreen.bloom, Jobs/JobDiscoveryScreen.bloom), Allo
+  (allo-channel-screens/AlloChannelScreens.bloom) and Inbox (search-list/SearchListPanel.bloom, subscriptions/SubscriptionsScreen.bloom);
+  the others no app.
+- Android: `.onPressDay { day in … }` on an `ActivityHeatmap` compiles. The Kotlin backend bound the closure untyped and called it
+  in place, so `day` had no type. It is now a typed value, `(ActivityHeatmapDay) -> Unit`, before it is called. The Demo example
+  draws one, so kotlinc compiles it on every push that reaches Android.
+- `imageSource(bytes:mimeType:)` and `imageSource(base64:mimeType:)` compile on Android: they are a module of their own
+  (`ImageSource.bloom`, Bloom through and through) that an app calling them links with `SecureRandom`'s `base64Encoded`, where they
+  sat in `Image.bloom`, which no native build compiles (kotlinc: unresolved reference `imageSource`). `BlurHash` and `HTML`, which call
+  `base64Encoded` since it became the library's one encoder, link `SecureRandom` too. A native build links the standard library's
+  module of an overloaded function an app calls (`imageSource$0$bytes$mimeType`), which it took for the checker's own sugar.
+- iOS: `ActivityHeatmap(…).emptyTint(role)` of a colour role value builds its colour from the role's name, as a Shape's `.fill(role)`
+  does: BloomUI compiled on macOS again ("no exact matches in call to initializer", the iOS apps job on main after #2354).
+- iOS: `Array.encode(items) { item in … }` writes the array's type out (`[Item].encode(items, { … })`) as `Array.encode(items, codec)`
+  already did: Swift cannot infer `Element` from `Array` alone, so the trailing-closure form did not compile.
+- iOS: `for x in xs where condition` keeps its condition (Swift's own `where`): the SwiftUI backend dropped it and ran the body for
+  every element, so the standard library's `HTMLElement.attribute(name)` answered the first attribute whatever its name.
+- iOS: a local named as a member of its class shadows it from its declaration on: `var audio = VoiceAudio(…)` then
+  `audio.setInputMuted = …` inside `func audio(…)` writes the local's field, not `self.audio`'s (Gemies' VoiceDevice did not compile).
+- iOS: a `Shape`'s `.fill` and `.stroke` take a `ColorRole` value (`Shape("square").fill(chartColorRole(hue))`), as `.background(role)`
+  does, so BloomUI's ChartCards (their legends' and stat tiles' swatches) compile for SwiftUI; Gemies' iOS build stopped on them. The
+  iOS apps job now runs for a change to BloomUI's views (`ui/`) too.
+- iOS: `Task.run { signal in … }` takes any closure, as on the web and Android, including one that calls a callback its own caller was
+  given (Gemies' `VoiceClock.after`). Xcode's Swift refused it ("passing closure as a 'sending' parameter risks causing data races")
+  while `work` was `sending`; it now crosses into the task in an unchecked box and still runs on the actor it was made on.
+- iOS: `WebSocket` is used from any code, as on Android and the web: `connect`, `send`, `sendBytes`, `isOpen` and `close` are no longer
+  the main actor's, so a program's value type (written `nonisolated` by the Swift backend, Gemies' `VoiceTransport`) opens and uses
+  one, and an `AudioStream`'s `onFrame` sends its frame from the capture's thread. The events still arrive on the main thread.
+- Android: a call takes the declaration its file sees. A name two modules declare as different kinds (an app's data
+  `NotificationRow(id:kind:…)` beside NotificationCenter's internal row view `NotificationRow(item:unread:onAction:)`) took the
+  view's parameters in every file once any file imported NotificationCenter, and kotlinc refused the call ("Mixing named and
+  positional arguments"). Now a file's own module's declaration wins, else the one public declaration of a module it imports; another
+  module's `internal` or `private` view or struct never takes part, for views and structs of one kind too.
+- Kotlin: a `Popover` with `.frame(width: .fit)` is as wide as its content (at most the window less its gutters) instead of not
+  compiling (`bloomPopoverDp(Length.fit)`, which no overload takes). Golden: kotlin_popover_fit_width.
+- Android: a trailing closure takes the arity of the parameter it fills. `@PagedQuery(key:, initialPage:, nextPage:) var x: Page =
+  { page, signal in … }` was written as `fetch = { page, signal, _, _ -> … }` (the four parameters of `nextPage`, the first
+  function-typed parameter past the arguments), which kotlinc cannot type ("Cannot infer type for this parameter"); it is
+  `{ page, signal -> … }`.
+- The language's `ListingHeader`, `ListingHeaderAction`, `ListingPhotoGrid`, `HostCard`, `AmenityList`, `MortgageCalculator`,
+  `ListingActionBar`, `RentalActionCard`, `SaleActionCard`, `PriceEstimate`, `PricePerAreaComparison` and `RatingSummary` nodes, the `listingHeaderSize`,
+  `listingPhotoLayout` and `mortgageLayout` token sets and the `.price`, `.downPayment`, `.years` and `.annualRate` modifiers only they
+  took, which no runtime drew, are gone from the spec: the names are BloomUI's `ListingDetails`, `ListingActions`, `PropertyInsights` and
+  `RatingSummary` modules' views.
+- The spec nodes `MailComposeSurface`, `MailRecipientField`, `MailQuoteToggle` and `NoteEditorToolbar` (and their `mailComposeStyle`
+  and `noteToolbarSize` token sets and the `.minimized()` modifier) are removed: no runtime drew them, and no app wrote them. BloomUI's
+  `Mail.MailComposeSurface`, `Mail.MailQuoteToggle`, `TagField` with its recipient options and `RichTextEditor`'s `FormattingToolbar`
+  are what an app writes; the last node-coverage allowlist entries go with them.
+- Web: a `Popover` whose `.side`, alignment or offsets change while it is shown is placed again, and one whose alignment changes in
+  the same update as its binding opens where it says, never a step behind at the old alignment (a search bar's panel opening under its
+  last segment opened at its start).
+- iOS: the runtime builds again. `routeHref` (what `navigate(…)` goes to) indexed a `String` by what the runtime's own
+  `firstIndex(of:)` answers, an `Int`, and Xcode stopped at "cannot subscript String with an integer range"; it splits the address at
+  its `#` and `?` instead.
+- `Dialog(…).frame(width:)` is drawn on Android: the card that wide (never past its `maxWidth`), a side sheet that wide, as the DOM's
+  `--bl-dialog-width`; `.full` and `.auto` are the dialog's own width. It was reported.
+- `BottomSheet { … }.sizing(.fill)` on iOS is SwiftUI's sheet at its large detent, as tall as its room, as on Android and the web; the
+  SwiftUI backend wrote nothing for it.
+- A web build lowers `TextEditor(…).showCount()` to the DOM runtime's counter (`m$showCount`) instead of failing with B0960.
+- `ToolbarActions` measures a command's width from any of its glyph buttons, so a toolbar with no command always in More folds too (it
+  folded only once More was shown), and announces a command as pressed, or checks its row in More, only when it is a toggle (`selected`).
+
 ## 2.8.0
 
 ### Compatibility

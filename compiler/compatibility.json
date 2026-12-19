@@ -298,6 +298,152 @@
         }
       ],
       "unclassified": 0
+    },
+    "2.9.0": {
+      "previous": "2.8.0",
+      "changes": [
+        {
+          "file": "changes/android-splash.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- The Compose build's launch window (`bloom build android`, `bloom-native --android-project`) is the app's splash, as\n  expo-splash-screen drew it: `splash:` (or the page of `colorPreset:` in each scheme) behind `splashImage:`, centred and drawn\n  `splashImageWidth:` dp wide (new, by default 100). Before Android 12 it is the window of the activity's launch theme\n  (`BloomLaunch`); on 12 and later it is the system's splash (`windowSplashScreenBackground`, and the image as\n  `windowSplashScreenAnimatedIcon`). Before, the build ignored all three and launched on a plain white window.",
+          "optIn": "`App(splash:splashImage:splashImageWidth:)`, `\"splashImageWidth\"` in `bloom.json`"
+        },
+        {
+          "file": "changes/android-stack-text-traits.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Android: `.font`, `.weight`, `.leading` and `.tracking` on a stack or a view of the app are handed to the texts inside it\n  that name none (`BloomTextTraits`), as the web's inherited font. They were reported and dropped, so those texts were drawn\n  at the body's size on Android only.",
+          "approved": "the coordinator, 2026-12-17: a parity fix, Android draws the texts in a stack at the stack's font as the web always has"
+        },
+        {
+          "file": "changes/border-style-native.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `.borderStyle(.dashed)` and `.borderStyle(.dotted)` on iOS: the view's own `.border` is dashed (three widths and three) or dotted\n  (one and one), round with its corner, as Android and the web draw it (React Native's `borderStyle`). Only the view's own border\n  takes it, never a border of the views inside it. The modifier-coverage probe writes it after a `.border`, its only meaning, and\n  measures it drawn on all three platforms.",
+          "approved": "coordinator, 2026-12-20: the connectors store tile (`ListItem.border(.border, .thin).borderStyle(.dashed).corner(.lg)`) must be dashed on Android and iOS"
+        },
+        {
+          "file": "changes/browser-can-open.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `Browser.canOpen(_ url: URL) -> Bool`: whether something on this device opens a URL (React Native's `Linking.canOpenURL`), so\n  an app offers a call (`tel:`) or a text (`sms:`) only where one can be made and leaves them out on a tablet with no phone app.\n  Android resolves an activity for it (a view; the dialer's `DIAL` for `tel:`, a `SENDTO` for `sms:`, `smsto:`, `mms:`, `mmsto:`\n  and `mailto:`), iOS asks `UIApplication.canOpenURL`, and the web says true for `http`, `https` and `mailto`, and for a phone's\n  schemes on a phone alone (`navigator.userAgentData.mobile`, else a phone's user agent). The app lists the schemes it asks about\n  in `queries:` (`.scheme(\"tel\")`): iOS's `LSApplicationQueriesSchemes`, as before, and now Android's `<queries>` intents too.\n- What changes for an app already built: one whose `queries:` lists a `.scheme(\"x\")` now also names a view intent for `x:` in\n  Android's `<queries>` (it sees more apps, and asks no permission); an app that lists no scheme is unchanged.",
+          "optIn": "`Browser.canOpen(url)` and `queries: [.scheme(\"tel\"), .scheme(\"sms\")]`"
+        },
+        {
+          "file": "changes/browser-open-system-apps.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Android: `Browser.open(url)` hands a URL that is no web page to the system app that takes it, as React Native's\n  `Linking.openURL`: `tel:` to the dialer (`ACTION_DIAL`, never a call, so no permission), `sms:`, `smsto:`, `mms:`, `mmsto:` and\n  `mailto:` to the app that writes it (`ACTION_SENDTO`), any other scheme to the app that views it. Before, every URL went to a\n  Custom Tab, which cannot dial. A web page still opens in the Custom Tab. `Browser.canOpen` asks with the same intents.",
+          "approved": "coordinator, 2026-12-20: tel/sms must open the system app, as the original"
+        },
+        {
+          "file": "changes/dialog-test-id-android.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Android tags a dialog by its `.testID(\"…\")` and `.id(key)` (the runtime's `BloomDialog(testID:)` on its body, the DOM's `data-testid`\n  and `data-bl-id`): Compose wrote nothing for either. Who writes them today: `Dialog.testID` Inbox (search-list/SavedSearchBar.bloom,\n  search-list/SearchFiltersBar.bloom); `Dialog.id` no app a scan of Gemies, Mention, Allo, Inbox, Homiio, oxy and Peable found.",
+          "approved": "coordinator, 2026-12-19: drawing documented modifiers that were silently ignored, so apps match what they declared"
+        },
+        {
+          "file": "changes/drawn-modifiers-android.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Android draws modifiers it took and did nothing with (`scripts/check-modifier-coverage.mjs`), each as its docs say and the web draws it:\n  `Avatar(…).tint(.blue)` the initials disc's tint over the one its name derives (`AvatarColor`); `TextEditor(…).keyboard(.emailAddress)`\n  the keyboard it asks for; `VStack { … }.wrap()` children flowing onto further lines (Compose's FlowColumn, FlowRow along\n  `.axis(.horizontal)`, each line with the stack's `justify`); `Dialog(…).detached()` a bottom dialog floating above the safe area, every\n  corner round, the gutters beside it; `VirtualList(…).headerFitsContent()` the header's container stretched across the list at its\n  content's height; `TopToolbar(…).id(key)` the bar's test tag, as a `BottomBar`'s `.id`. Who writes them today: `.headerFitsContent()`\n  Mention (Activity/ActivityScreen.bloom, Jobs/JobDiscoveryScreen.bloom), Allo (allo-channel-screens/AlloChannelScreens.bloom) and Inbox\n  (search-list/SearchListPanel.bloom, subscriptions/SubscriptionsScreen.bloom); the others no app writes (before, Compose refused them).\n- `Dialog(…).presented($open)` was drawn on Android already: the coverage probe wrote it inside `.dialog($flag, …)`, which binds it twice;\n  it is probed as an app writes it now.",
+          "approved": "coordinator, 2026-12-19: drawing documented modifiers that were silently ignored, so apps match what they declared"
+        },
+        {
+          "file": "changes/drawn-modifiers-ios.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- iOS draws modifiers BloomUI's SwiftUI runtime took as `{ self }` or lacked (`scripts/check-modifier-coverage.mjs`), as Android and the\n  web draw them: `Avatar(…).tint(.blue)` the initials disc's fill and letter (the DOM's `bl-avatar-<tint>`); `TextEditor(…).keyboard(…)`\n  the keyboard it asks for (a `TextField`'s `KeyboardKind`); `VStack { … }.wrap()` children flowing onto further columns where its height\n  is bounded (`BloomWrapLayout` along either axis); `Dialog(…).detached(false)` the window's sheet in place of the floating one a phone\n  presents; `VirtualList(…).headerFitsContent()` the header at its content's height across the list. Who writes them today:\n  `.headerFitsContent()` Mention (Activity/ActivityScreen.bloom, Jobs/JobDiscoveryScreen.bloom), Allo\n  (allo-channel-screens/AlloChannelScreens.bloom) and Inbox (search-list/SearchListPanel.bloom, subscriptions/SubscriptionsScreen.bloom);\n  the others no app.",
+          "approved": "coordinator, 2026-12-19: drawing documented modifiers that were silently ignored, so apps match what they declared"
+        },
+        {
+          "file": "changes/heatmap-press-typed.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Android: `.onPressDay { day in … }` on an `ActivityHeatmap` compiles. The Kotlin backend bound the closure untyped and called it\n  in place, so `day` had no type. It is now a typed value, `(ActivityHeatmapDay) -> Unit`, before it is called. The Demo example\n  draws one, so kotlinc compiles it on every push that reaches Android.",
+          "approved": "coordinator, 2026-12-20: blocks every Gemies pin past #2304"
+        },
+        {
+          "file": "changes/language-agent-log-row-entries.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- The language's `AgentLogRow`, `AgentLogShimmerText` and `AgentLogWorkingRow` nodes, which no platform drew (B0960), are gone from\n  the spec: the names are BloomUI's `AgentLog` module's views (`import AgentLog`).",
+          "optIn": "import AgentLog (its AgentLogRow, AgentLogWorkingRow and AgentLogShimmerText replace the removed nodes)"
+        },
+        {
+          "file": "changes/language-avatar-flight-entries.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- The language's `AvatarAnchor` and `AvatarFlightLayer` nodes, which no platform drew (B0960), are gone from the spec. The names are\n  now the standard library's `AvatarFlight` views, which take an `AvatarFlights` (`AvatarAnchor(flights:key:) { … }`).",
+          "optIn": "AvatarFlight (the standard library''s AvatarFlights, AvatarAnchor and AvatarFlightLayer replace the removed nodes)"
+        },
+        {
+          "file": "changes/language-eviction-entries.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- The language's `EvictionReportCard` and `EvictionTimeline` nodes, which no runtime drew (B0960 on the web), are gone from the spec:\n  the names are BloomUI's `Eviction` module's views (`import Eviction`).",
+          "optIn": "import Eviction (its views replace the removed nodes)"
+        },
+        {
+          "file": "changes/language-file-sticker-message-entries.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- The language's `FileMessage` and `StickerMessage` nodes and the `fileMessageStyle` token set, which no platform drew (B0960), are\n  gone from the spec: the names are BloomUI's `MessageMedia` module's views (`import MessageMedia`), whose arguments replace the\n  nodes' modifiers.",
+          "optIn": "import MessageMedia (its FileMessage and StickerMessage replace the removed nodes)"
+        },
+        {
+          "file": "changes/language-place-review-rating-entries.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- The language's `RatingBar`, `RatingInput`, `PlaceReviewSummary` and `WriteReviewPrompt` nodes, the `ratingInputSize` token set and\n  the `starLabel`, `valueLabel` and `labelWidth` modifiers, which the web never drew (B0960), are gone from the spec: the names are\n  BloomUI's `Ratings` and `PlaceReviews` modules' views (`import Ratings`, `import PlaceReviews`), whose arguments replace those\n  modifiers.",
+          "optIn": "import Ratings, import PlaceReviews (their views replace the removed nodes and modifiers)"
+        },
+        {
+          "file": "changes/photo-library-save-bytes.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `PhotoLibrary.save(bytes:name:mimeType:)` saves a picture or a video the app holds as bytes (a canvas's render) into the device's\n  photos, and `PhotoLibrary.save(_:name:mimeType:)` also takes an `https:` address, downloaded first: Android writes it into\n  `MediaStore` (no permission on Android 10 and later), iOS adds it through Photos (asking only to add; the Info.plist gets\n  `NSPhotoLibraryAddUsageDescription` when the app saves), the web downloads it (another origin's image fetched first, as a\n  browser downloads only its own). iOS had no `PhotoLibrary.save` before. A remote address passed to `save` used to fail on\n  Android and download nothing on the web for another origin.",
+          "optIn": "`PhotoLibrary.save(bytes:name:mimeType:)`"
+        },
+        {
+          "file": "changes/popover-fits-content-compiler.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Kotlin: `Popover(…).frame(width: .full)` is `BloomPopover(viewWide = true)`, as wide as the view; with no width the popover is as\n  wide as its content.",
+          "approved": "the coordinator, 2026-12-18: the Compose backend draws a Popover as wide as its content, with `.frame(width: .full)` as wide as its view (`BloomPopover(viewWide = true)`)"
+        },
+        {
+          "file": "changes/coverage-tabs-reselect-dom.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- `Tabs(…).pressOpenTab(.reselect)` on the DOM: the open tab pressed again takes the screen the strip is in back to its very top (the\n  navigator's `scrollToTop`) and no longer gives the app its value again; `.report`, the default, still does. Before, the DOM ignored\n  the modifier. Mention's screens that write it: Activity (`components/Activity/ActivityScreen.bloom`), Saved\n  (`components/Home/SavedScreen.bloom`), Explore (`components/Search/ExploreScreen.bloom`), Topic\n  (`components/Search/TopicScreen.bloom`) and Watch (`components/Watch/WatchScreen.bloom`).",
+          "approved": "the coordinator, 2026-12-19: Tabs.pressOpenTab(.reselect) on the web scrolls the screen to its top, as documented"
+        },
+        {
+          "file": "changes/drawn-modifiers-dom.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- The DOM draws modifiers it took and did nothing with (`scripts/check-modifier-coverage.mjs`): `ScrollView { … }.onEndReached(load,\n  threshold)` asks once each time the end of its content comes within `threshold` viewports (2 by default) of what shows, once for each\n  length (`list.ts`'s `watchScrollEnd`: an observer rooted at the view's scroller watches its content's last view against a band from\n  the threshold below what shows; the list's mark only says the view is in the page and has no box, so a spaced view ends with no gap; no\n  scroll or size is read); `Dialog(…).detached()` floats a dialog presented from the bottom\n  above the safe area with the gutters beside it (`bl-sheet-detached`); `VirtualList(…).headerFitsContent()` keeps the header at its\n  content's height across the list (`flex: none; align-self: stretch`). Who writes them today: `ScrollView.onEndReached` Gemies\n  (skills/SkillsScreens.bloom) and Mention (Profile/ProfileMediaPicker.bloom); `.headerFitsContent()` Mention (Activity/ActivityScreen.bloom,\n  Jobs/JobDiscoveryScreen.bloom), Allo (allo-channel-screens/AlloChannelScreens.bloom) and Inbox (search-list/SearchListPanel.bloom,\n  subscriptions/SubscriptionsScreen.bloom); `Dialog.detached` no app.",
+          "approved": "coordinator, 2026-12-19: drawing documented modifiers that were silently ignored, so apps match what they declared"
+        },
+        {
+          "file": "changes/popover-fits-content.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- A `Popover` with no width of its own is as wide as its content on the web and Android, as SwiftUI's is on iOS (at most the window\n  less 8 each side); it was as wide as the view it hangs from and clipped what was wider. `.frame(width: .full)` keeps the old width\n  for a list that belongs under its field (Mention's composer suggestions), and `.frame(width: N)` is still N.\n  `.frame(width: .fit)` (BloomUI's HomeSearchBar panel) is what every popover now is; it still compiles and asks for nothing more.",
+          "approved": "the coordinator, 2026-12-18: a content popover (a picker, a calendar, a card) sizes to its content as SwiftUI''s does; one as wide as its trigger cut off DateRangePicker''s months and Apply, and every popover wider than its view the same way"
+        },
+        {
+          "file": "changes/range-calendar-fits.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- BloomUI Calendars: `RangeCalendar`'s and `DayCalendar`'s panel is 328 wide only where it has the room. In a narrower place (a\n  phone's sheet, a card's padding round it) it is that place's width: the twelve halves of the gaps between a week's days share what\n  its seven 32 days leave, so the gaps give way alike and the days stay 32 (288 wide at a 320 window, 5.3 apart). Before, the panel kept\n  328 and ran past its place's edge. At 328 nothing moves: the days are 12 apart and the week's ends at the grid's edges.\n  The calendar stays as wide as its panels: it never stretches across its column, so its parent still places it (centred, leading).",
+          "approved": "coordinator, 2026-12-20: RangeCalendar ran about 12 past a phone's search sheet; fix it at the root"
+        }
+      ],
+      "unclassified": 0
     }
   }
 }
