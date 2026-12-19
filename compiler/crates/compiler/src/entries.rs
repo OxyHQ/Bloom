@@ -307,6 +307,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("LanguageRoot", "@oxy.so/bloom-language/core"),
     ("LanguageStyles", "@oxy.so/bloom-language/core"),
     ("LinearGradient", "@oxy.so/bloom-language/core"),
+    ("RadialGradient", "@oxy.so/bloom-language/core"),
     ("LinkPreview", "@oxy.so/bloom-language/link-preview"),
     ("List", "@oxy.so/bloom-language/list"),
     ("ListItem", "@oxy.so/bloom-language/list"),

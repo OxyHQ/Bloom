@@ -3429,6 +3429,12 @@ impl Checker<'_> {
             self.gradient_args(call, kind);
             return Ty::View(Some(kind));
         }
+        // `RadialGradient(colors: […], center: .center, startRadius: 0, endRadius: 120)` and
+        // `RadialGradient(stops: […], …)` (SwiftUI's): from a unit point of its box, between two radii in points.
+        if ctor == "RadialGradient" {
+            self.radial_gradient_args(call, kind);
+            return Ty::View(Some(kind));
+        }
         // `EdgeScrim(.bottom)`: the edge its colour is solid at, a written `scrimEdge` token.
         if ctor == "EdgeScrim" {
             self.edge_scrim_args(call, kind);
@@ -5889,19 +5895,73 @@ impl Checker<'_> {
                 return;
             }
         };
-        let color = ui::str_set("color");
         let anchor = ui::str_set("anchor");
         let [list, start, end] = call.args.as_slice() else { return };
         for (point, label) in [(start, "startPoint"), (end, "endPoint")] {
-            self.gradient_token(&point.value, &anchor, label, "a unit point (`.top`, `.bottomTrailing`, …)");
+            self.gradient_token(
+                "LinearGradient",
+                &point.value,
+                &anchor,
+                label,
+                "a unit point (`.top`, `.bottomTrailing`, …)",
+            );
         }
+        self.gradient_colors("LinearGradient", list, stops, kind);
+    }
+
+    /// `RadialGradient(colors:center:startRadius:endRadius:)` / `RadialGradient(stops:center:startRadius:endRadius:)`
+    /// (SwiftUI's): the colours or stops as `LinearGradient`'s, the centre a unit point (`.center`, `.topLeading`), and
+    /// the two radii in points, the first colour at `startRadius` from the centre and the last at `endRadius`.
+    fn radial_gradient_args(&mut self, call: &Call, kind: &'static str) {
+        let labels: Vec<Option<&str>> =
+            call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.as_str())).collect();
+        let stops = match labels.as_slice() {
+            [Some("colors"), Some("center"), Some("startRadius"), Some("endRadius")] => false,
+            [Some("stops"), Some("center"), Some("startRadius"), Some("endRadius")] => true,
+            _ => {
+                let span = call.args.first().map_or(call.callee.span, |a| a.span);
+                self.report(
+                    Diagnostic::error(
+                        "B0207",
+                        span,
+                        "`RadialGradient` takes `colors:` or `stops:`, then `center:`, `startRadius:` and `endRadius:`",
+                    )
+                    .label("SwiftUI's labels, in this order")
+                    .help("write `RadialGradient(colors: [.primary, .clear], center: .center, startRadius: 0, endRadius: 120)`")
+                    .docs(ui::node_docs(kind)),
+                );
+                return;
+            }
+        };
+        let anchor = ui::str_set("anchor");
+        let [list, center, start, end] = call.args.as_slice() else { return };
+        self.gradient_token(
+            "RadialGradient",
+            &center.value,
+            &anchor,
+            "center",
+            "a unit point (`.center`, `.topLeading`, …)",
+        );
+        for radius in [start, end] {
+            let found = self.expr(&radius.value, Some(&Ty::Float));
+            if !self.coerce(&found, &Ty::Float) {
+                self.mismatch(radius.value.span, &found, &Ty::Float);
+            }
+        }
+        self.gradient_colors("RadialGradient", list, stops, kind);
+    }
+
+    /// A gradient's colours (`[.clear, .black.opacity(0.6)]`) or stops (`[Gradient.Stop(color:location:), …]`), written in the list.
+    fn gradient_colors(&mut self, node: &str, list: &Arg, stops: bool, kind: &'static str) {
+        let color = ui::str_set("color");
         let ExprKind::List(items) = &list.value.kind else {
             self.report(
                 Diagnostic::error(
                     "B0207",
                     list.value.span,
                     format!(
-                        "`LinearGradient`'s {} are written in the list",
+                        "`{}`'s {} are written in the list",
+                        node,
                         if stops { "stops" } else { "colors" }
                     ),
                 )
@@ -5919,7 +5979,7 @@ impl Checker<'_> {
         self.out.types.insert(list.value.id, Ty::Unknown);
         for item in items {
             if !stops {
-                self.gradient_token(item, &color, "colors", "a colour token");
+                self.gradient_token(node, item, &color, "colors", "a colour token");
                 continue;
             }
             // `Gradient.Stop(color: c, location: l)` or `.init(color: c, location: l)`.
@@ -5954,7 +6014,7 @@ impl Checker<'_> {
                 self.boundary(item, None);
                 continue;
             };
-            self.gradient_token(&stop.args[0].value, &color, "color", "a colour token");
+            self.gradient_token(node, &stop.args[0].value, &color, "color", "a colour token");
             let at = &stop.args[1].value;
             let found = self.expr(at, Some(&Ty::Float));
             if !self.coerce(&found, &Ty::Float) {
@@ -5994,8 +6054,8 @@ impl Checker<'_> {
 
     /// One of a gradient's tokens (a colour, a unit point), written as a token is (`.top`,
     /// `.black.opacity(0.6)`).
-    fn gradient_token(&mut self, value: &Expr, set: &Rc<StrSet>, label: &str, what: &str) {
-        if self.swift_token(value, set, &format!("`LinearGradient`'s `{label}:`")) {
+    fn gradient_token(&mut self, node: &str, value: &Expr, set: &Rc<StrSet>, label: &str, what: &str) {
+        if self.swift_token(value, set, &format!("`{node}`'s `{label}:`")) {
             self.out.types.insert(value.id, Ty::Strings(set.clone()));
             // The surface's own fill (and the level above it) is painted by the surface's leaf: a
             // gradient has none.
@@ -6027,7 +6087,7 @@ impl Checker<'_> {
             return;
         }
         self.report(
-            Diagnostic::error("B0502", value.span, format!("`LinearGradient`'s `{label}:` takes {what}"))
+            Diagnostic::error("B0502", value.span, format!("`{node}`'s `{label}:` takes {what}"))
                 .label(format!("not one of the {} tokens", set.name))
                 .help(format!(
                     "write one of the {} tokens by its Swift name (`.{}`)",

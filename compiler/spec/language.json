@@ -4625,6 +4625,10 @@
       "constructors": ["LinearGradient"],
       "modifiers": []
     },
+    "radialGradient": {
+      "constructors": ["RadialGradient"],
+      "modifiers": []
+    },
     "edgeScrim": {
       "constructors": ["EdgeScrim"],
       "modifiers": ["color"],
@@ -5823,6 +5827,7 @@
     "BreadcrumbItem": ["label"],
     "ActivityHeatmap": ["value"],
     "LinearGradient": ["value", "value", "value"],
+    "RadialGradient": ["value", "value", "value", "value"],
     "EdgeScrim": ["value"],
     "Video": ["value", "value?"],
     "InputOtp": ["binding"],

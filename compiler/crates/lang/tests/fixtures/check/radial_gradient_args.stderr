@@ -1,0 +1,43 @@
+error[B0503]: `RadialGradient` takes 4 argument(s), not 3
+ --> check/radial_gradient_args.bloom:9:7
+  |
+9 |       RadialGradient(colors: [.primary], startRadius: 0, endRadius: 120)
+  |       ^^^^^^^^^^^^^^ wrong number of arguments
+  |
+help: write `RadialGradient(value, value, value, value)`: a parameter marked ? is optional
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#radialgradient
+
+error[B0207]: `RadialGradient` takes `colors:` or `stops:`, then `center:`, `startRadius:` and `endRadius:`
+ --> check/radial_gradient_args.bloom:9:22
+  |
+9 |       RadialGradient(colors: [.primary], startRadius: 0, endRadius: 120)
+  |                      ^^^^^^^^^^^^^^^^^^ SwiftUI's labels, in this order
+  |
+help: write `RadialGradient(colors: [.primary, .clear], center: .center, startRadius: 0, endRadius: 120)`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#radialgradient
+
+error[B0502]: `RadialGradient`'s `center:` takes anchor tokens, and `.middle` is not one
+  --> check/radial_gradient_args.bloom:10:59
+   |
+10 |       RadialGradient(colors: [.primary, .clear], center: .middle, startRadius: 0, endRadius: 120)
+   |                                                           ^^^^^^ not a token of this set
+   |
+help: write one of the anchor tokens
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#anchor
+
+error[B0201]: expected `Double`, found `String`
+  --> check/radial_gradient_args.bloom:11:93
+   |
+11 |       RadialGradient(colors: [.primary, .blak], center: .center, startRadius: 0, endRadius: "far")
+   |                                                                                             ^^^^^ this is `String`
+   |
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+
+error[B0502]: `RadialGradient`'s `colors:` takes color tokens, and `.blak` is not one
+  --> check/radial_gradient_args.bloom:11:42
+   |
+11 |       RadialGradient(colors: [.primary, .blak], center: .center, startRadius: 0, endRadius: "far")
+   |                                          ^^^^ not a token of this set
+   |
+help: did you mean `.black`?
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color

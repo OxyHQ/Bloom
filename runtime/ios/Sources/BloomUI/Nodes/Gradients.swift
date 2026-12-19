@@ -1,4 +1,5 @@
-// Bloom's gradients on SwiftUI, as Android draws them (runtime/android/so/oxy/bloom/ui/Views.kt, `LinearGradient` and `EdgeScrim`):
+// Bloom's gradients on SwiftUI, as Android draws them (runtime/android/so/oxy/bloom/ui/Views.kt, `LinearGradient`, `RadialGradient` and
+// `EdgeScrim`):
 //
 // - `LinearGradient(colors: […], startPoint: .top, endPoint: .bottom)` and `LinearGradient(stops: [Gradient.Stop(color:location:), …], …)`
 //   (SwiftUI's labels): its colours from one unit point of its box to the other, filling the space it is given. Colours are Bloom's
@@ -21,7 +22,7 @@ public typealias Gradient = SwiftUI.Gradient
 
 /// `LinearGradient(colors: [.vivid, end], startPoint: .top, endPoint: .bottom)`: Bloom's gradient node, a view and a shape style.
 public struct LinearGradient: View, ShapeStyle {
-  fileprivate enum Paint: Hashable, Sendable {
+  enum Paint: Hashable, Sendable {
     /// Bloom colours, evenly spaced, resolved in the theme where it paints.
     case colors([BloomColor])
     /// SwiftUI's stops, as given.
@@ -65,6 +66,11 @@ public struct LinearGradient: View, ShapeStyle {
 
   /// The stops it paints in `palette`: clamped and in order.
   nonisolated func resolvedStops(in palette: BloomPalette) -> [SwiftUI.Gradient.Stop] {
+    Self.resolvedStops(paint, in: palette)
+  }
+
+  /// A gradient's stops in `palette` (`LinearGradient`'s and `RadialGradient`'s): clamped and in order.
+  nonisolated static func resolvedStops(_ paint: Paint, in palette: BloomPalette) -> [SwiftUI.Gradient.Stop] {
     let given: [(SwiftUI.Color, Double)]
     switch paint {
     case .colors(let colors):
@@ -83,6 +89,46 @@ public struct LinearGradient: View, ShapeStyle {
       return SwiftUI.LinearGradient(colors: [first.color, first.color], startPoint: .top, endPoint: .bottom)
     }
     return SwiftUI.LinearGradient(stops: stops, startPoint: startPoint, endPoint: endPoint)
+  }
+
+  public var body: some View {
+    Rectangle().fill(self)
+  }
+}
+
+/// `RadialGradient(colors: [.primary, .clear], center: .center, startRadius: 0, endRadius: 120)`: Bloom's radial gradient node, a view
+/// and a shape style. Its colours in circles round a unit point of its box, the first at `startRadius` points and the last at
+/// `endRadius` (SwiftUI's own, its colours Bloom's, resolved where it paints). One colour, or no ring, paints the first colour.
+public struct RadialGradient: View, ShapeStyle {
+  private let paint: LinearGradient.Paint
+  private let center: UnitPoint
+  private let startRadius: Double
+  private let endRadius: Double
+
+  public init(colors: [BloomColor], center: UnitPoint, startRadius: Double, endRadius: Double) {
+    self.paint = .colors(colors)
+    self.center = center
+    self.startRadius = startRadius
+    self.endRadius = endRadius
+  }
+
+  /// `RadialGradient(stops: [Gradient.Stop(color: .black, location: 0), …], …)`.
+  @_disfavoredOverload
+  public init(stops: [SwiftUI.Gradient.Stop], center: UnitPoint, startRadius: Double, endRadius: Double) {
+    self.paint = .stops(stops)
+    self.center = center
+    self.startRadius = startRadius
+    self.endRadius = endRadius
+  }
+
+  nonisolated public func resolve(in environment: EnvironmentValues) -> SwiftUI.RadialGradient {
+    let stops = LinearGradient.resolvedStops(paint, in: environment.bloomPalette)
+    let start = max(0, startRadius)
+    let end = max(start, endRadius)
+    if let first = stops.first, stops.count == 1 || end <= 0 {
+      return SwiftUI.RadialGradient(colors: [first.color, first.color], center: center, startRadius: 0, endRadius: 1)
+    }
+    return SwiftUI.RadialGradient(stops: stops, center: center, startRadius: CGFloat(start), endRadius: CGFloat(end))
   }
 
   public var body: some View {

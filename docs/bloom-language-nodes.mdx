@@ -172,6 +172,7 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [breadcrumbItem](#breadcrumbitem) | `BreadcrumbItem` |
 | [activityHeatmap](#activityheatmap) | `ActivityHeatmap` |
 | [linearGradient](#lineargradient) | `LinearGradient` |
+| [radialGradient](#radialgradient) | `RadialGradient` |
 | [edgeScrim](#edgescrim) | `EdgeScrim` |
 | [video](#video) | `Video` |
 | [inputOtp](#inputotp) | `InputOtp` |
@@ -3116,6 +3117,12 @@ And every universal modifier.
 ### `linearGradient`
 
 - `LinearGradient(gradient: GradientColors, startPoint: AnchorName, endPoint: AnchorName)`: SwiftUI's `LinearGradient`: `gradient`'s colours from `startPoint` to `endPoint` of its box (unit points: `.top`, `.bottomTrailing`, …), over the space it is given, as a `Color` fills it. `.bloom` writes `LinearGradient(colors: [.transparent, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)`, the colours evenly spaced, or `LinearGradient(stops: [Gradient.Stop(color: .clear, location: 0), …], …)`, each at its own location.
+
+Takes the universal modifiers.
+
+### `radialGradient`
+
+- `RadialGradient(colors: [Color], center: AnchorName, startRadius: number, endRadius: number)`: SwiftUI's `RadialGradient`: its colours in circles round `center` (a unit point of its box: `.center`, `.topLeading`, …), the first at `startRadius` points from it and the last at `endRadius`, the last colour past it, over the space it is given, as a `Color` fills it. `.bloom` writes `RadialGradient(colors: [.primary, .clear], center: .center, startRadius: 0, endRadius: 120)`, the colours evenly spaced, or `RadialGradient(stops: [Gradient.Stop(color: .accent, location: 0), …], …)`, each at its own location. The colours are theme tokens (or an app's own colour), resolved in the scheme where it paints. Drawn by the DOM (`radial-gradient()`), Compose (`Brush.radialGradient`) and SwiftUI (`RadialGradient`).
 
 Takes the universal modifiers.
 
