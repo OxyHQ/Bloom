@@ -73,7 +73,7 @@ WebSearch(
 
 | Parameter | Default | What it is |
 | --- | --- | --- |
-| `steps` | | `WebSearchStep(label:, query:, icon:, meta:, dwell:, sources:, heading:)`: the words, the query as the agent sent it, the glyph, the tally at the trailing end ("5 results"), how long the step holds when the log paces itself, the sources (`WebSearchSource(title:, domain:, href:, faviconUrl:)`), and whether it heads the trail (the first step only). |
+| `steps` | | `WebSearchStep(label:, query:, icon:, meta:, dwell:, sources:, heading:)`: the words, the query as the agent sent it, the glyph, the tally at the trailing end ("5 results"), how long the step holds when the log paces itself, the sources (`WebSearchSource(title:, domain:, href:, faviconUrl:, brand:)`; `brand: webSearchBrand(of: domain)` draws a known site's own mark in its brand colour in place of its icon: GitHub, GitLab, X, Reddit, Facebook, Instagram, LinkedIn, TikTok, Spotify, Twitch, Notion, Apple, Microsoft, Google, Discord, Slack, Dropbox, Telegram, WhatsApp and Amazon, the black ones in the text colour and Google in the accent, as the kit drew them; Figma and Bitbucket keep their icon, their marks being in no glyph family Bloom ships), and whether it heads the trail (the first step only). |
 | `revealed` | `none` | How many units have landed: each step one, and a step's sources (unless it heads the trail) another. |
 | `run`, `stepInterval`, `startDelay` | `true`, 850, 320 | The log's own pacing (900 between a step and its sources; a step's `dwell` over `stepInterval`). |
 | `showsWorking`, `working` | `true`, "Working" | The line at the trail's foot while it runs, and its words. |

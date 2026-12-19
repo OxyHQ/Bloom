@@ -36,6 +36,52 @@ public struct WebSearchSource: Equatable {
   public var href: String? = none
   /// The site's icon, drawn at 12 in the mark; none (or one that fails to load) is a quiet dot.
   public var faviconUrl: String? = none
+  /// The site's own mark, drawn in place of its icon (`webSearchBrand(of: domain)` finds it for a known site).
+  public var brand: WebSearchBrand? = none
+}
+
+/// A site whose mark a source draws in its brand colour (the kit's `WebSearchBrand`): the marks whose colour is black or near-black
+/// (GitHub, X, Apple, Notion, TikTok) take the text colour, which reads on every surface, and Google the accent, as the kit drew them.
+/// Figma's and Bitbucket's marks are in no glyph family Bloom ships, so their sources keep the site's icon.
+public enum WebSearchBrand: String, Equatable {
+  case amazon, apple, discord, dropbox, facebook, github, gitlab, google, instagram, linkedin, microsoft, notion, reddit, slack
+  case spotify, telegram, tiktok, twitch, whatsapp, x
+}
+
+/// The sites a source's domain is known by, and their brand (the kit's work log's table): a domain is the site or one under it.
+let WEB_SEARCH_BRANDS: [(String, WebSearchBrand)] = [
+  ("github.com", .github),
+  ("gitlab.com", .gitlab),
+  ("x.com", .x),
+  ("twitter.com", .x),
+  ("reddit.com", .reddit),
+  ("facebook.com", .facebook),
+  ("instagram.com", .instagram),
+  ("linkedin.com", .linkedin),
+  ("tiktok.com", .tiktok),
+  ("spotify.com", .spotify),
+  ("twitch.tv", .twitch),
+  ("notion.so", .notion),
+  ("notion.site", .notion),
+  ("apple.com", .apple),
+  ("microsoft.com", .microsoft),
+  ("google.com", .google),
+  ("discord.com", .discord),
+  ("slack.com", .slack),
+  ("dropbox.com", .dropbox),
+  ("telegram.org", .telegram),
+  ("t.me", .telegram),
+  ("whatsapp.com", .whatsapp),
+  ("amazon.com", .amazon),
+]
+
+/// The brand of a source's domain (`www.github.com`, `gist.github.com` and `github.com` are GitHub's), none for any other site.
+public func webSearchBrand(of domain: String) -> WebSearchBrand? {
+  let host = domain.lowercased()
+  for (site, brand) in WEB_SEARCH_BRANDS {
+    if host == site || host.hasSuffix(".\(site)") { return brand }
+  }
+  return none
 }
 
 /// One step of a `WebSearch`: a query it ran or a page it opened.
@@ -317,7 +363,7 @@ struct WebSearchLink: View {
 
   var body: some View {
     let row = HStack(alignment: .center, spacing: .sm) {
-      WebSearchMark(faviconUrl: source.faviconUrl)
+      WebSearchMark(faviconUrl: source.faviconUrl, brand: source.brand)
       Text(source.title).font(.body).foreground(.muted).lines(1).grow().shrink(.normal)
       Text(source.domain).font("caption-1").foreground(.textTertiary).lines(1).shrink(.never).hidden(true).when(.sm) { v in v.hidden(false) }
     }
@@ -334,15 +380,19 @@ struct WebSearchLink: View {
   }
 }
 
-/// A source's mark: a 20 disc ringed in the input colour on the card fill, holding its site's icon at 12 or, without one, a dot.
+/// A source's mark: a 20 disc ringed in the input colour on the card fill, holding its brand's mark or its site's icon at 12 or,
+/// without either, a dot.
 struct WebSearchMark: View {
   let faviconUrl: String?
+  var brand: WebSearchBrand? = none
 
   @State private var failed = false
 
   var body: some View {
     ZStack {
-      if let url = faviconUrl, !failed {
+      if let mark = brand {
+        WebSearchBrandMark(brand: mark)
+      } else if let url = faviconUrl, !failed {
         Image(url).contentFit(.contain).frame(width: WEB_SEARCH_ICON, height: WEB_SEARCH_ICON).corner(.xxs).onError { _ in failed = true }
       } else {
         ZStack {}.frame(width: WEB_SEARCH_DOT, height: WEB_SEARCH_DOT).background(.textTertiary).corner(.full)
@@ -354,5 +404,36 @@ struct WebSearchMark: View {
     .corner(.full)
     .shrink(.never)
     .accessibilityHidden(true)
+  }
+}
+
+/// A brand's mark at 12: its filled glyph in its brand colour (`.brand`, declared once with the glyph), the text colour for the marks
+/// that are black, the accent for Google.
+struct WebSearchBrandMark: View {
+  let brand: WebSearchBrand
+
+  var body: some View {
+    switch brand {
+    case .amazon: Icon(.amazon.brand).size(.xs)
+    case .apple: Icon(.appleFill).size(.xs).foreground(.foreground)
+    case .discord: Icon(.discord.brand).size(.xs)
+    case .dropbox: Icon(.dropbox.brand).size(.xs)
+    case .facebook: Icon(.facebook.brand).size(.xs)
+    case .github: Icon(.githubFill).size(.xs).foreground(.foreground)
+    case .gitlab: Icon(.gitlab.brand).size(.xs)
+    case .google: Icon(.googleFill).size(.xs).foreground(.primary)
+    case .instagram: Icon(.instagram.brand).size(.xs)
+    case .linkedin: Icon(.linkedin.brand).size(.xs)
+    case .microsoft: Icon(.microsoft.brand).size(.xs)
+    case .notion: Icon(.notionFill).size(.xs).foreground(.foreground)
+    case .reddit: Icon(.reddit.brand).size(.xs)
+    case .slack: Icon(.slack.brand).size(.xs)
+    case .spotify: Icon(.spotify.brand).size(.xs)
+    case .telegram: Icon(.telegram.brand).size(.xs)
+    case .tiktok: Icon(.tiktokFill).size(.xs).foreground(.foreground)
+    case .twitch: Icon(.twitch.brand).size(.xs)
+    case .whatsapp: Icon(.whatsapp.brand).size(.xs)
+    case .x: Icon(.twitterXFill).size(.xs).foreground(.foreground)
+    }
   }
 }
