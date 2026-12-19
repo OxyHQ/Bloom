@@ -2388,6 +2388,15 @@ function ownModifier(name: string) {
 /** The (modifier, node kind) pairs already warned about: a view built again and again warns once, never once a build. */
 const warnedUnused = new Set<string>();
 
+/**
+ * Forgets the warnings given, so the next view that takes a modifier that does nothing on its node warns again: for a harness that
+ * mounts many views and reads each one's warnings (`scripts/modifier-coverage-web.ts`), where a warning given once per page would
+ * be read only for the first view that earned it.
+ */
+export function forgetUnusedWarnings(): void {
+  warnedUnused.clear();
+}
+
 /** Warns, once for each modifier and kind of node, that a node took a modifier that does nothing on it. */
 function warnUnused(name: string, e: BloomElement): void {
   const kind = e.$kind ?? e.classList[0] ?? e.localName;

@@ -128,6 +128,7 @@ for (const f of readdirSync(join(output, 'Sources/Probe'))) {
 }
 
 const { mount } = await import(join(src, 'core.ts'));
+const { forgetUnusedWarnings } = await import(join(src, 'modifiers.ts'));
 const out: Record<string, { calls: Call[]; warned: string[]; error?: string }> = {};
 for (const f of readdirSync(join(stage, 'Sources/Probe')).sort()) {
   const module = await import(join(stage, 'Sources/Probe', f));
@@ -136,6 +137,8 @@ for (const f of readdirSync(join(stage, 'Sources/Probe')).sort()) {
     if (!m) continue;
     calls = [];
     warned = [];
+    // The runtime warns once a page for each modifier and kind of node: each probe is read on its own.
+    forgetUnusedWarnings();
     const host = document.body.appendChild(document.createElement('div'));
     let error: string | undefined;
     try {
