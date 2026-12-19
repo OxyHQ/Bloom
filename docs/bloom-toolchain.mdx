@@ -843,6 +843,18 @@ Native's own Gradle plugin (ADR 0002, section 7):
                              background: "assets/images/mention-icon_background.png",
                              monochrome: "assets/images/mention-icon_monochrome.png"),
   ```
+- **The launch window** of the Compose build (`bloom-native --android-project`) comes from `splash:`, `splashImage:` and
+  `splashImageWidth:` (`"splash": "#004403", "splashImage": "assets/images/adaptive-icon-foreground.png", "splashImageWidth": 212`),
+  expo-splash-screen's `backgroundColor`, `image` and `imageWidth`:
+  - the background is `splash:` in both schemes, else the page of `colorPreset:` in each (`values-night`), else the theme's
+    plain window (white, black on TV);
+  - `splashImage:` is a PNG drawn `splashImageWidth` dp wide (by default 100), its height in proportion, centred;
+  - before Android 12 the activity launches in the `BloomLaunch` theme, whose window is the colour and the image; on 12 and later
+    the system's splash takes the colour (`windowSplashScreenBackground`) and the image as its icon
+    (`windowSplashScreenAnimatedIcon`, on the system's 288 dp canvas, masked to a 192 dp circle: keep the mark inside it, as an
+    adaptive icon's foreground is);
+  - the activity takes the app's theme back before its window is made, so the image is never behind the app's views. An app
+    that names none of the three writes none of these files.
 - **The TV bundle.** `tv: TV(banner:)` (`"tv": { "banner": "assets/tv-banner.png" }`) gives the app a TV bundle,
   `bloom build android --tv` ([TV](./tv.mdx)): the same sources with each `X.tv.bloom` first (then `X.android.bloom`,
   `X.native.bloom`, `X.bloom`; a `.tv.bloom` file enters no other build), a TV launcher's manifest (`LEANBACK_LAUNCHER`, the
