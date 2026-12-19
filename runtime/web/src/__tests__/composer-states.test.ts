@@ -163,6 +163,45 @@ describe('the action of a Composer holding files', () => {
   }
 });
 
+describe("the action of a Composer holding the host's own content", () => {
+  // `hasContent` (a review's diff comments, with no words and no files): the empty draft is send, not the microphone nor the
+  // app's empty action, and send is enabled, as Gemies' composer counts its diff comments (`hasContent`).
+  for (const layout of ['pill', 'chat'] as const) {
+    it(`is send while the host has content and the draft is empty (${layout})`, async () => {
+      const [draft, write] = $signal('');
+      const [held, setHeld] = $signal(false);
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const dispose = mount(
+        () =>
+          Composer(
+            [draft, write],
+            $r(() => ({
+              layout,
+              expandOnFocus: layout === 'pill',
+              onSubmit: () => {},
+              onMicrophone: () => {},
+              hasContent: held(),
+            })) as never,
+          ),
+        host,
+      );
+      const label = (name: string) => host.querySelector(`button[aria-label="${name}"]`);
+      try {
+        expect(label('Voice message')).not.toBeNull();
+        setHeld(true);
+        await Promise.resolve();
+        expect(label('Voice message')).toBeNull();
+        const send = label('Send message') as HTMLButtonElement | null;
+        expect(send).not.toBeNull();
+        expect(send!.disabled).toBe(false);
+      } finally {
+        dispose();
+      }
+    });
+  }
+});
+
 describe('the action of the chat islands', () => {
   // The action is a circle of the capsule's height (52) in each of its states: voice for an empty draft, send with text, stop while it streams. The
   // box is the frame's and its radius a capsule, so it is a circle at any size.

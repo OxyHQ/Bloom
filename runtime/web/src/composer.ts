@@ -181,6 +181,10 @@ export function Composer(
       get busy() {
         return read('busy') ?? false;
       },
+      // The host's own content beyond the text and the files (a review's diff comments): the action is then send.
+      get hasContent() {
+        return read('hasContent') ?? false;
+      },
       get onSubmit() {
         return read('onSubmit');
       },

@@ -152,6 +152,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
   let outside: Outside?
   let recordingRow: RecordingRow?
   let hasAttachments: Bool
+  let hasContent: Bool
   var lit: Bool
   var litPaused: Bool
 
@@ -172,7 +173,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
                 if let mode = modeControl {
                   AnyView(mode)
                 }
-              }, PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction }), HStack(alignment: .center, spacing: .xs) {
+              }, PortableMessageAction(message: draft, hasAttachments: hasAttachments || hasContent, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction }), HStack(alignment: .center, spacing: .xs) {
                 if let leading = leading {
                   AnyView(leading)
                 } else if let accessory = onAccessory {
@@ -220,7 +221,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
               if let extra = trailing {
                 AnyView(extra)
               }
-              PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
+              PortableMessageAction(message: draft, hasAttachments: hasAttachments || hasContent, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
             }
             .bloomFrame(width: .full)
           }
@@ -241,7 +242,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
         if let extra = trailing {
           AnyView(extra)
         }
-        PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
+        PortableMessageAction(message: draft, hasAttachments: hasAttachments || hasContent, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
       }
       .bloomPadding(.all, pillInset)
       .bloomGlass()
@@ -287,7 +288,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
             .bloomFrame(minHeight: Double(compactInputHeight))
             .bloomGrow()
             .bloomShrink(.normal)
-            PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: islandEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
+            PortableMessageAction(message: draft, hasAttachments: hasAttachments || hasContent, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: islandEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
           }
           .bloomFrame(width: .full)
         }
@@ -296,7 +297,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     }
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading? = { Optional<EmptyView>.none }, @ViewBuilder modeControl: () -> ModeControl? = { Optional<EmptyView>.none }, @ViewBuilder compactModeControl: () -> CompactModeControl? = { Optional<EmptyView>.none }, @ViewBuilder trailing: () -> Trailing? = { Optional<EmptyView>.none }, @ViewBuilder emptyAction: () -> EmptyAction? = { Optional<EmptyView>.none }, @ViewBuilder above: () -> Above? = { Optional<EmptyView>.none }, @ViewBuilder outside: () -> Outside? = { Optional<EmptyView>.none }, @ViewBuilder recordingRow: () -> RecordingRow? = { Optional<EmptyView>.none }) {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, hasContent: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading? = { Optional<EmptyView>.none }, @ViewBuilder modeControl: () -> ModeControl? = { Optional<EmptyView>.none }, @ViewBuilder compactModeControl: () -> CompactModeControl? = { Optional<EmptyView>.none }, @ViewBuilder trailing: () -> Trailing? = { Optional<EmptyView>.none }, @ViewBuilder emptyAction: () -> EmptyAction? = { Optional<EmptyView>.none }, @ViewBuilder above: () -> Above? = { Optional<EmptyView>.none }, @ViewBuilder outside: () -> Outside? = { Optional<EmptyView>.none }, @ViewBuilder recordingRow: () -> RecordingRow? = { Optional<EmptyView>.none }) {
     self.leading = leading()
     self.modeControl = modeControl()
     self.compactModeControl = compactModeControl()
@@ -322,6 +323,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.microphoneLabel = microphoneLabel
     self.onMicrophone = onMicrophone
     self.hasAttachments = hasAttachments
+    self.hasContent = hasContent
     self.lit = lit
     self.litPaused = litPaused
   }
