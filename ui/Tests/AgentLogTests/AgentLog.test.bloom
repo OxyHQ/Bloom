@@ -76,3 +76,18 @@ test("the ticker waits its start, a beat before a step's sources, then the step'
   #expect(webSearchDelay(3, units: units, steps: search, startDelay: 320.0, stepInterval: 850.0) == 850.0)
   #expect(webSearchDelay(4, units: units, steps: search, startDelay: 320.0, stepInterval: 850.0) == 2000.0)
 }
+
+// `webSearchBrand(of:)`, the kit's work log's table: a source's domain is a known site's, or one under it.
+test("a known site's domain, or one under it, is its brand") {
+  #expect(webSearchBrand(of: "github.com") == WebSearchBrand.github)
+  #expect(webSearchBrand(of: "gist.GitHub.com") == WebSearchBrand.github)
+  #expect(webSearchBrand(of: "twitter.com") == WebSearchBrand.x)
+  #expect(webSearchBrand(of: "t.me") == WebSearchBrand.telegram)
+  #expect(webSearchBrand(of: "notion.site") == WebSearchBrand.notion)
+}
+
+test("any other site has no brand, and a look-alike is not the site") {
+  #expect(webSearchBrand(of: "example.com") == none)
+  #expect(webSearchBrand(of: "notgithub.com") == none)
+  #expect(webSearchBrand(of: "github.com.evil.example") == none)
+}
