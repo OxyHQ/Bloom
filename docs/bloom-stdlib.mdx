@@ -1760,8 +1760,10 @@ Text(device.browser.map { "\($0.family.displayName) on \(device.os.displayName)"
   user agent string, read by Bloom alone. `osVersion` only where the browser still says it (Android, iOS and iPadOS; macOS and
   Windows freeze theirs); `model` is none (browsers no longer say it). An iPad that asks for desktop pages (it says "Macintosh"
   and takes touches) is iPadOS.
-- **Android**: `Build.VERSION.RELEASE` and `Build.MODEL` ("Pixel 10 Pro"); no browser.
-- **iOS**: `UIDevice`'s system version and model ("iPhone", "iPad"; iPadOS on an iPad); no browser.
+- **Android**: `Build.VERSION.RELEASE` and `Build.MODEL` ("Pixel 10 Pro"); no browser. `name` is the one the person gave the
+  phone (`Settings.Global.DEVICE_NAME`, "Nate's Pixel"), else its Bluetooth name, else the model: no permission is asked.
+- **iOS**: `UIDevice`'s system version and model ("iPhone", "iPad"; iPadOS on an iPad); no browser. `name` is `UIDevice.name`:
+  from iOS 16 the system says the model ("iPhone") unless the app holds Apple's user-assigned device name entitlement.
 - **Tests** (`bloom test`): the web's reading of Bun's or Node's agent: the family `.other`.
 
 It is descriptive, never identifying: what tells two of a person's own devices apart in a list ("Chrome on macOS", "Pixel 10 Pro"),
@@ -1832,6 +1834,7 @@ What the app runs on: `Device.current`.
 - `let os: OperatingSystem`
 - `let osVersion: String?`: The operating system's version ("15", "18.2"), or none where it is not said (macOS and Windows in a browser).
 - `let model: String?`: The device's model on Android ("Pixel 10 Pro") and iOS ("iPhone", "iPad"); none on the web.
+- `let name: String?`: The name the person gave the device ("Nate's Pixel"), what a paired phone is listed under; none on the web. Android says its device name, else its Bluetooth name, else the model; iOS says it only with Apple's entitlement, the model ("iPhone") without.
 - `let browser: BrowserIdentity?`: The browser on the web; none on Android and iOS.
 
 ### `struct Device`

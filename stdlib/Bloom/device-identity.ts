@@ -130,6 +130,11 @@ export function deviceModel(): string | undefined {
   return undefined;
 }
 
+/** The web has no name the person gave the device: a browser never says it. */
+export function deviceName(): string | undefined {
+  return undefined;
+}
+
 export function deviceBrowser(): string | undefined {
   return current().browser;
 }
