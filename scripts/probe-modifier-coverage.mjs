@@ -105,6 +105,9 @@ export const CALLS = {
   'DatePicker.labels': '.labels({ cancel: "x" })',
   'Video.labels': '.labels({ play: "x" })',
   'Section.selection': '.selection($text)',
+  // A sheet's default token draws nothing by design (a handle shown, a card as tall as its content): the probe writes another.
+  'BottomSheet.dragIndicator': '.dragIndicator(.hidden)',
+  'BottomSheet.sizing': '.sizing(.fill)',
   'PhoneInput.countries': '.countries([{ iso2: "US", name: "United States", dial: "1" }])',
 };
 

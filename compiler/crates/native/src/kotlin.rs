@@ -9535,11 +9535,32 @@ impl<'a> Emitter<'a> {
                 ("maxHeightRatio", Some(v)) => {
                     args.push(format!("maxHeightRatio = ({}).toFloat()", self.expr(v)))
                 }
+                // `.frame(width:, maxWidth:)`: the dialog's width (its card's, a side sheet's) and its ceiling, as the DOM's
+                // `--bl-dialog-width` and `--bl-dialog-max-width`.
                 ("frame", _)
-                    if let [a] = call.args.as_slice()
-                        && a.label.as_ref().is_some_and(|l| l.name == "maxWidth") =>
+                    if !call.args.is_empty()
+                        && call.args.iter().all(|a| {
+                            a.label.as_ref().is_some_and(|l| matches!(l.name.as_str(), "width" | "maxWidth"))
+                        }) =>
                 {
-                    args.push(format!("maxWidth = {}", self.length_arg(&a.value)))
+                    for a in &call.args {
+                        let name = a.label.as_ref().map_or("", |l| l.name.as_str());
+                        // `.full` and `.auto` are the dialog's own width (all its room); a share or a fit has no twin here.
+                        let token = self.file.checked.swift_tokens.get(&a.value.id).cloned().or(
+                            match &a.value.kind {
+                                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                                _ => None,
+                            },
+                        );
+                        match token.as_deref() {
+                            Some("full" | "auto") => {}
+                            Some(t) if t == "fit" || t.contains('/') || t.ends_with('%') => {
+                                let what = format!("`.frame({name}: {t})` on a `Dialog`");
+                                return format!("{p}{}\n", self.unsupported(call.callee.span, what));
+                            }
+                            _ => args.push(format!("{name} = {}", self.length_arg(&a.value))),
+                        }
+                    }
                 }
                 ("buttons", Some(v)) => match self.dialog_buttons(v) {
                     Ok(list) => args.push(format!("buttons = {list}")),

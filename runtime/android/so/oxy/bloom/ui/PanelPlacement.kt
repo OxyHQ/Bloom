@@ -139,8 +139,9 @@ internal fun presentsAsPanel(placement: DialogPlacement, width: Dp): Boolean = w
 /**
  * A dialog as a side sheet (`left`, `right`) or a centred card (`center`), in its own window over the app: the app behind blurred under the
  * scrim ([bloomBackdrop]), the panel Bloom's one glass. The side sheet is the window's height on its edge, [DialogPanelGeometry.sideWidth]
- * wide and never closer than the gutter to the other edge, round on the corners away from its edge; it comes in from the edge and goes back
- * over 280 ms. The card is centred, 20 from the sides, at most [maxWidth] wide and [maxHeightRatio] of the window high, all corners round; it
+ * wide (or [width]) and never closer than the gutter to the other edge, round on the corners away from its edge; it comes in from the edge and
+ * goes back over 280 ms. The card is centred, 20 from the sides, [width] wide at most (`.frame(width:)`, the DOM's `--bl-dialog-width`), never
+ * more than [maxWidth], and [maxHeightRatio] of the window high, all corners round; it
  * grows from 0.96 and fades. A press beside it ([dismissOnBackdrop]) and Back close it ([onClose]); the owner then sets [open] false and it
  * leaves before it unmounts.
  */
@@ -155,6 +156,7 @@ internal fun PlacedDialogPanel(
   maxWidth: Dp?,
   maxHeightRatio: Float?,
   scrollable: Boolean,
+  width: Dp? = null,
   /** Run once it has gone, its 280 ms out finished (`.onDismissed`); never when it is reopened first or leaves the composition while up. */
   onDismissed: (() -> Unit)? = null,
   content: @Composable () -> Unit,
@@ -201,7 +203,7 @@ internal fun PlacedDialogPanel(
       DialogPlacement.right -> PanelEdge.right
       else -> PanelEdge.none
     }
-    val sideWidth = min(DialogPanelGeometry.sideWidth, windowWidth - DialogPanelGeometry.sideGutter).coerceAtLeast(0.dp)
+    val sideWidth = min(width ?: DialogPanelGeometry.sideWidth, windowWidth - DialogPanelGeometry.sideGutter).coerceAtLeast(0.dp)
     Box(Modifier.fillMaxSize().bloomBackdrop { presence.value }) {
       Box(
         Modifier
@@ -224,7 +226,7 @@ internal fun PlacedDialogPanel(
           .align(Alignment.Center)
           .windowInsetsPadding(WindowInsets.systemBars)
           .padding(horizontal = DialogPanelGeometry.cardGutter)
-          .widthIn(max = maxWidth ?: DialogPanelGeometry.cardMaxWidth)
+          .widthIn(max = (maxWidth ?: DialogPanelGeometry.cardMaxWidth).let { most -> if (width != null) min(width, most) else most })
           .fillMaxWidth()
           .heightIn(max = windowHeight * (maxHeightRatio ?: DialogPanelGeometry.MAX_HEIGHT_RATIO))
           .graphicsLayer {

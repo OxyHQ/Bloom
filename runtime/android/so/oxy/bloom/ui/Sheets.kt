@@ -703,6 +703,8 @@ fun BloomDialog(
   maxWidth: Dp? = null,
   maxHeightRatio: Float? = null,
   buttons: List<DialogButton> = emptyList(),
+  /** `.frame(width:)`: its card's width (never more than [maxWidth]), a side sheet's width (the DOM's `--bl-dialog-width`). */
+  width: Dp? = null,
   placement: DialogPlacements? = null,
   /** `.onDismissed { … }`: run once the dialog has gone, its exit finished, however it was closed ([BloomSheet]'s, [PlacedDialogPanel]'s). */
   onDismissed: (() -> Unit)? = null,
@@ -728,6 +730,7 @@ fun BloomDialog(
       maxWidth = maxWidth,
       maxHeightRatio = maxHeightRatio,
       scrollable = scrollable,
+      width = width,
       onDismissed = gone,
       content = body,
     )
@@ -739,7 +742,7 @@ fun BloomDialog(
     onOpenChange = { presented.set(it) },
     label = label ?: title,
     bodyPadding = PaddingValues(padding),
-    maxWidth = maxWidth ?: SheetGeometry.maxWidth,
+    maxWidth = (maxWidth ?: SheetGeometry.maxWidth).let { most -> if (width != null) minOf(width, most) else most },
     dismissOnBackdrop = dismissOnBackdrop,
     scrollable = scrollable,
     maxHeightRatio = maxHeightRatio ?: if (bottom) DialogPanelGeometry.MAX_HEIGHT_RATIO else null,
