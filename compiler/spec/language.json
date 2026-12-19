@@ -1212,7 +1212,6 @@
     "chatInfoPanelStyle": ["pane", "screen"],
     "chatStatusTone": ["muted", "accent"],
     "messageTone": ["incoming", "outgoing"],
-    "fileMessageStyle": ["bubble", "compact"],
     "videoMessageStyle": ["thumbnail", "videoNote"],
     "listingHeaderSize": ["large", "medium"],
     "listingPhotoLayout": ["auto", "grid", "carousel"],
@@ -5231,12 +5230,6 @@
       "tint": "messageTone"
     },
     "documentGrid": { "constructors": ["DocumentGrid"], "modifiers": ["dividers"] },
-    "fileMessage": {
-      "constructors": ["FileMessage"],
-      "modifiers": ["style", "tint", "bubbleTint", "contentTint"],
-      "style": "fileMessageStyle",
-      "tint": "messageTone"
-    },
     "gifMessage": {
       "constructors": ["GifMessage"],
       "modifiers": ["tint", "bubbleTint", "contentTint", "placeholderTint"],
@@ -5258,11 +5251,6 @@
       "tint": "messageTone"
     },
     "sharedMediaGrid": { "constructors": ["SharedMediaGrid"], "modifiers": ["columns", "spacing"] },
-    "stickerMessage": {
-      "constructors": ["StickerMessage"],
-      "modifiers": ["tint", "bubbleTint", "contentTint"],
-      "tint": "messageTone"
-    },
     "videoMessage": {
       "constructors": ["VideoMessage"],
       "modifiers": ["style", "tint", "bubbleTint", "contentTint", "placeholderTint"],
@@ -6079,13 +6067,11 @@
     "TypingDots": ["value?"],
     "ContactMessage": ["string", "value?"],
     "DocumentGrid": ["value", "value?"],
-    "FileMessage": ["string", "value?"],
     "GifMessage": ["value", "value?"],
     "ImageMessage": ["value", "value?"],
     "LocationMessage": ["value?"],
     "PollMessage": ["string", "value", "value?"],
     "SharedMediaGrid": ["value", "value?"],
-    "StickerMessage": ["value", "value?"],
     "VideoMessage": ["value", "value?"],
     "VoiceMessage": ["value", "number", "value?"],
     "AmenityList": ["value", "value?"],

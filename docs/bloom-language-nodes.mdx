@@ -288,13 +288,11 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [typingDots](#typingdots) | `TypingDots` |
 | [contactMessage](#contactmessage) | `ContactMessage` |
 | [documentGrid](#documentgrid) | `DocumentGrid` |
-| [fileMessage](#filemessage) | `FileMessage` |
 | [gifMessage](#gifmessage) | `GifMessage` |
 | [imageMessage](#imagemessage) | `ImageMessage` |
 | [locationMessage](#locationmessage) | `LocationMessage` |
 | [pollMessage](#pollmessage) | `PollMessage` |
 | [sharedMediaGrid](#sharedmediagrid) | `SharedMediaGrid` |
-| [stickerMessage](#stickermessage) | `StickerMessage` |
 | [videoMessage](#videomessage) | `VideoMessage` |
 | [voiceMessage](#voicemessage) | `VoiceMessage` |
 | [amenityList](#amenitylist) | `AmenityList` |
@@ -4633,24 +4631,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `fileMessage`
-
-- `FileMessage(name: string, options: FileMessageOptions = {})`
-
-Token sets:
-
-- `.tint()`: [messageTone](bloom-language-tokens.mdx#messagetone), `'incoming'`, `'outgoing'`
-- `.style()`: [fileMessageStyle](bloom-language-tokens.mdx#filemessagestyle), `'bubble'`, `'compact'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: FileMessageStyle)`: `bubble` (default) or `compact`.
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: MessageTone)`: `incoming` (default) or `outgoing`: the side of the conversation it is on.
-- [`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint) `(value: ColorToken)`: The bubble's fill it sits on, when it is not Bloom's.
-- [`.contentTint()`](bloom-language-modifiers.mdx#contenttint) `(value: ColorToken)`: What is drawn on the bubble (text, icons), when it is not Bloom's.
-
-And every universal modifier.
-
 ### `gifMessage`
 
 - `GifMessage(source: MessageMediaSource, options: GifMessageOptions = {})`
@@ -4725,22 +4705,6 @@ Modifiers:
 
 - [`.columns()`](bloom-language-modifiers.mdx#columns) `(value: number)`
 - [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`
-
-And every universal modifier.
-
-### `stickerMessage`
-
-- `StickerMessage(source: MessageMediaSource, options: StickerMessageOptions = {})`
-
-Token sets:
-
-- `.tint()`: [messageTone](bloom-language-tokens.mdx#messagetone), `'incoming'`, `'outgoing'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: MessageTone)`: `incoming` (default) or `outgoing`: the side of the conversation it is on.
-- [`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint) `(value: ColorToken)`: The bubble's fill it sits on, when it is not Bloom's.
-- [`.contentTint()`](bloom-language-modifiers.mdx#contenttint) `(value: ColorToken)`: What is drawn on the bubble (text, icons), when it is not Bloom's.
 
 And every universal modifier.
 

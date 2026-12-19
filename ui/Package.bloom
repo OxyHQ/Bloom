@@ -33,6 +33,7 @@ let package = Package(
     .tests("ListingEditorTests", dependencies: ["ListingEditor"]),
     .tests("MailTests", dependencies: ["Mail"]),
     .tests("MediaPartsTests", dependencies: ["MediaParts"]),
+    .tests("MessageMediaTests", dependencies: ["MessageMedia"]),
     .tests("PhoneNumberTests", dependencies: ["PhoneNumber"]),
     .tests("QueryContentTests", dependencies: ["QueryContent"]),
     .tests("RichTextEditorTests", dependencies: ["RichTextEditor", "ToolbarActions"]),

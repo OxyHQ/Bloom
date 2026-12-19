@@ -2445,10 +2445,10 @@ fn the_agent_families_are_checked() {
 
 #[test]
 fn the_chat_families_are_checked() {
-    let imports = "import { ChatBackground, ChatDateHeader, ChatTopToolbar, ChatInfoPanel, FileMessage, ImageMessage, SharedMediaGrid, TypingDots, VideoMessage, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { ChatBackground, ChatDateHeader, ChatTopToolbar, ChatInfoPanel, ImageMessage, SharedMediaGrid, TypingDots, VideoMessage, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (s) => VStack(ChatBackground().style('gradient').tint('primary/half'), ChatDateHeader('Today').style('inline'), ChatTopToolbar('Ana').tint('accent'), ChatInfoPanel().style('screen'), FileMessage('a').style('compact').tint('outgoing').bubbleTint('primary').contentTint('onPrimary'), ImageMessage(s).placeholderTint('mutedFill'), SharedMediaGrid(s).columns(3).spacing('2xs'), TypingDots().tint('muted'), VideoMessage(s).style('videoNote'));\n",
+        "export const x = (s) => VStack(ChatBackground().style('gradient').tint('primary/half'), ChatDateHeader('Today').style('inline'), ChatTopToolbar('Ana').tint('accent'), ChatInfoPanel().style('screen'), ImageMessage(s).placeholderTint('mutedFill'), SharedMediaGrid(s).columns(3).spacing('2xs'), TypingDots().tint('muted'), VideoMessage(s).style('videoNote'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -2456,8 +2456,7 @@ fn the_chat_families_are_checked() {
         ("ChatDateHeader('a').style('sticky')", "Unknown chatDateHeaderStyle token 'sticky' for .style()"),
         ("ChatTopToolbar('a').tint('primary')", "Unknown chatStatusTone token 'primary' for .tint()"),
         ("ChatInfoPanel().style('sheet')", "Unknown chatInfoPanelStyle token 'sheet' for .style()"),
-        ("FileMessage('a').tint('left')", "Unknown messageTone token 'left' for .tint()"),
-        ("FileMessage('a').style('card')", "Unknown fileMessageStyle token 'card' for .style()"),
+        ("ImageMessage(s).tint('left')", "Unknown messageTone token 'left' for .tint()"),
         ("VideoMessage(s).style('round')", "Unknown videoMessageStyle token 'round' for .style()"),
         ("ImageMessage(s).bubbleTint('blue')", "Unknown color token 'blue' for .bubbleTint()"),
     ];

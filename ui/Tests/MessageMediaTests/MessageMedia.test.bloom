@@ -1,0 +1,32 @@
+import MessageMedia
+
+// The kit's message-media `shared.ts`: a file's kind from its name first and its MIME type second, its type word and its meta line.
+test("a file's kind is its name's before its MIME type's") {
+  #expect(fileKindFor("report.pdf") == FileKind.pdf)
+  #expect(fileKindFor("table.csv", mimeType: "text/plain") == FileKind.sheet)
+  #expect(fileKindFor("Deck.KEY") == FileKind.slides)
+  #expect(fileKindFor("voice", mimeType: "audio/ogg") == FileKind.audio)
+  #expect(fileKindFor("scan", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document") == FileKind.doc)
+  #expect(fileKindFor("blob") == FileKind.other)
+}
+
+test("the type word is the extension, else the MIME type's kind, else File") {
+  #expect(fileTypeLabel("report.pdf") == "PDF")
+  #expect(fileTypeLabel("clip", mimeType: "video/mp4") == "VIDEO")
+  #expect(fileTypeLabel("blob") == "File")
+}
+
+test("the meta line leaves out what is missing") {
+  #expect(fileMetaLine(["2.4 MB", "PDF", none]) == "2.4 MB · PDF")
+  #expect(fileMetaLine([none, "", "ZIP"]) == "ZIP")
+  #expect(fileMetaLine([]) == "")
+}
+
+test("every kind has its glyph, and the outgoing bubble its own disc") {
+  let pdf: Glyph = .filePdf
+  let plain: Glyph = .file
+  #expect(fileKindGlyph(.pdf) == pdf)
+  #expect(fileKindGlyph(.other) == plain)
+  #expect(fileKindDisc(.pdf, tone: .incoming) != fileKindDisc(.sheet, tone: .incoming))
+  #expect(fileKindDisc(.pdf, tone: .outgoing) == fileKindDisc(.sheet, tone: .outgoing))
+}

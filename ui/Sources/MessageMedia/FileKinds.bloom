@@ -1,0 +1,114 @@
+import FileUpload
+
+// What a file is drawn as in a message (the kit's message-media `shared.ts`): its kind from its name first and its MIME type second
+// (the name is the one the person sees: a `.csv` served as `text/plain` is still a spreadsheet), the type word beside its size, the
+// "2.4 MB · PDF" meta line, and each kind's glyph and colours. A kind's colour is one of the theme's roles, so it follows the theme:
+// on the incoming bubble its disc is the role's subtle fill and its glyph the role's text colour; on the outgoing (accent) bubble
+// the disc is nearly the bubble's own ink and the glyph keeps the role's text colour on it, so the kind stays colour-coded in both.
+
+/// The kind a file is drawn as.
+public enum FileKind: String, Equatable {
+  case pdf, doc, sheet, slides, zip, audio, video, image, code, other
+}
+
+let FILE_EXTENSION_KINDS: [String: FileKind] = [
+  "pdf": .pdf,
+  "doc": .doc, "docx": .doc, "rtf": .doc, "odt": .doc, "txt": .doc, "md": .doc, "pages": .doc,
+  "xls": .sheet, "xlsx": .sheet, "csv": .sheet, "ods": .sheet, "numbers": .sheet,
+  "ppt": .slides, "pptx": .slides, "odp": .slides, "key": .slides,
+  "zip": .zip, "rar": .zip, "7z": .zip, "gz": .zip, "tar": .zip, "bz2": .zip,
+  "mp3": .audio, "m4a": .audio, "wav": .audio, "aac": .audio, "flac": .audio, "ogg": .audio, "opus": .audio,
+  "mp4": .video, "mov": .video, "mkv": .video, "webm": .video, "avi": .video, "m4v": .video,
+  "png": .image, "jpg": .image, "jpeg": .image, "gif": .image, "webp": .image, "heic": .image, "svg": .image, "avif": .image,
+  "js": .code, "ts": .code, "tsx": .code, "jsx": .code, "json": .code, "py": .code, "rb": .code, "go": .code, "rs": .code,
+  "java": .code, "html": .code, "css": .code, "sh": .code, "yml": .code, "yaml": .code, "xml": .code,
+]
+
+/// MIME prefixes, in the order they are tried.
+let FILE_MIME_KINDS: [(String, FileKind)] = [
+  ("application/pdf", .pdf),
+  ("application/zip", .zip),
+  ("application/x-tar", .zip),
+  ("application/gzip", .zip),
+  ("application/vnd.openxmlformats-officedocument.spreadsheet", .sheet),
+  ("application/vnd.ms-excel", .sheet),
+  ("text/csv", .sheet),
+  ("application/vnd.openxmlformats-officedocument.presentation", .slides),
+  ("application/vnd.ms-powerpoint", .slides),
+  ("application/msword", .doc),
+  ("application/vnd.openxmlformats-officedocument.wordprocessing", .doc),
+  ("audio/", .audio),
+  ("video/", .video),
+  ("image/", .image),
+  ("text/", .doc),
+]
+
+/// The kind a file is drawn as, from its name first and its MIME type second; `other` when neither tells.
+public func fileKindFor(_ name: String, mimeType: String? = none) -> FileKind {
+  if let byName = FILE_EXTENSION_KINDS[fileExtension(name)] { return byName }
+  if let mime = mimeType?.lowercased() {
+    for (prefix, kind) in FILE_MIME_KINDS {
+      if mime.hasPrefix(prefix) { return kind }
+    }
+  }
+  return .other
+}
+
+/// The type word beside the size: the extension in capitals ("PDF"), else the kind the MIME type gave ("AUDIO"), else "File".
+public func fileTypeLabel(_ name: String, mimeType: String? = none) -> String {
+  let ext = fileExtension(name)
+  if !ext.isEmpty { return ext.uppercased() }
+  let kind = fileKindFor(name, mimeType: mimeType)
+  if kind == .other { return String(localized: "messageMedia.file", defaultValue: "File") }
+  return kind.rawValue.uppercased()
+}
+
+/// The "2.4 MB · PDF" line: the parts given, the empty ones left out.
+public func fileMetaLine(_ parts: [String?]) -> String {
+  parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+}
+
+/// A kind's glyph.
+public func fileKindGlyph(_ kind: FileKind) -> Glyph {
+  switch kind {
+  case .pdf: return .filePdf
+  case .doc: return .fileText
+  case .sheet: return .fileExcel2
+  case .slides: return .fileSlides
+  case .zip: return .fileZip
+  case .audio: return .fileAudio
+  case .video: return .video
+  case .image: return .fileImage
+  case .code: return .codeBlock
+  case .other: return .file
+  }
+}
+
+/// A kind's glyph colour: its role's text colour, AA on a bubble.
+public func fileKindInk(_ kind: FileKind) -> Color {
+  switch kind {
+  case .pdf: return .errorText
+  case .doc: return .infoText
+  case .sheet: return .successText
+  case .slides: return .warningText
+  case .zip, .code: return .tertiaryText
+  case .audio: return .secondaryText
+  case .video, .image: return .primaryText
+  case .other: return .muted
+  }
+}
+
+/// The disc a kind's glyph sits on: its role's subtle fill on the incoming bubble; on the outgoing one, nearly the bubble's ink.
+public func fileKindDisc(_ kind: FileKind, tone: MessageTone) -> Color {
+  if tone == .outgoing { return "onPrimary/90" }
+  switch kind {
+  case .pdf: return .errorSubtle
+  case .doc: return .infoSubtle
+  case .sheet: return .successSubtle
+  case .slides: return .warningSubtle
+  case .zip, .code: return .tertiarySubtle
+  case .audio: return .secondarySubtle
+  case .video, .image: return .primarySubtle
+  case .other: return .mutedFill
+  }
+}

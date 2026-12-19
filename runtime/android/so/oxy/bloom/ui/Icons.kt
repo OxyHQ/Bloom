@@ -778,6 +778,12 @@ object Icons {
   val feedbackLine = feedback
   /** `.file`: GlyphDraft. */
   val file = IconData(listOf("M6 22q-.825 0-1.4125-.5875T4 20v-16q0-.825.5875-1.4125T6 2h8l6 6v12q0 .825-.5875 1.4125T18 22H6Zm7-13v-5H6v16h12v-11H13ZM6 4v5v-5v16v-16Z"), 24f, 24f, null)
+  /** `.fileAudio`: GlyphAudioFile. */
+  val fileAudio = IconData(listOf("M10.75 19q.95 0 1.6-.65t.65-1.6v-3.75h3v-2H12v3.875q-.275-.2-.5875-.2875T10.75 14.5q-.95 0-1.6.65t-.65 1.6q0 .95.65 1.6t1.6.65ZM6 22q-.825 0-1.4125-.5875T4 20v-16q0-.825.5875-1.4125T6 2h8l6 6v12q0 .825-.5875 1.4125T18 22H6Zm7-13v-5H6v16h12v-11H13ZM6 4v5v-5v16v-16Z"), 24f, 24f, null)
+  /** `.fileAudioFill`: GlyphAudioFileFill. */
+  val fileAudioFill = IconData(listOf("M10.75 19q.95 0 1.6-.65t.65-1.6v-3.75h3v-2H12v3.875q-.275-.2-.5875-.2875T10.75 14.5q-.95 0-1.6.65t-.65 1.6q0 .95.65 1.6t1.6.65ZM6 22q-.825 0-1.4125-.5875T4 20v-16q0-.825.5875-1.4125T6 2h8l6 6v12q0 .825-.5875 1.4125T18 22H6Zm7-13h5L13 4v5Z"), 24f, 24f, null)
+  /** `.fileAudioLine`: GlyphAudioFile. */
+  val fileAudioLine = fileAudio
   /** `.fileCopy`: GlyphContentCopy. */
   val fileCopy = IconData(listOf("M9 18q-.825 0-1.4125-.5875T7 16v-12q0-.825.5875-1.4125T9 2h9q.825 0 1.4125.5875T20 4v12q0 .825-.5875 1.4125T18 18H9Zm0-2h9v-12H9v12ZM5 22q-.825 0-1.4125-.5875T3 20v-14h2v14h11v2H5Zm4-6v-12v12Z"), 24f, 24f, null)
   /** `.fileCopyFill`: GlyphContentCopyFill. */
@@ -824,12 +830,24 @@ object Icons {
   val filePdfFill = IconData(listOf("M9 12.5h1v-2h1q.425 0 .7125-.2875T12 9.5v-1q0-.425-.2875-.7125T11 7.5h-2v5Zm1-3v-1h1v1h-1Zm3 3h2q.425 0 .7125-.2875T16 11.5v-3q0-.425-.2875-.7125T15 7.5h-2v5Zm1-1v-3h1v3h-1Zm3 1h1v-2h1v-1h-1v-1h1v-1h-2v5ZM8 18q-.825 0-1.4125-.5875T6 16v-12q0-.825.5875-1.4125T8 2h12q.825 0 1.4125.5875T22 4v12q0 .825-.5875 1.4125T20 18H8ZM4 22q-.825 0-1.4125-.5875T2 20v-14h2v14h14v2H4Z"), 24f, 24f, null)
   /** `.filePdfLine`: GlyphPictureAsPdf. */
   val filePdfLine = filePdf
+  /** `.fileSlides`: GlyphSlideshow. */
+  val fileSlides = IconData(listOf("M9.5 16.5l7-4.5l-7-4.5v9ZM5 21q-.825 0-1.4125-.5875T3 19v-14q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5Zm0-2h14v-14H5v14Zm0-14v14v-14Z"), 24f, 24f, null)
+  /** `.fileSlidesFill`: GlyphSlideshowFill. */
+  val fileSlidesFill = IconData(listOf("M9.5 16.5l7-4.5l-7-4.5v9ZM5 21q-.825 0-1.4125-.5875T3 19v-14q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5Z"), 24f, 24f, null)
+  /** `.fileSlidesLine`: GlyphSlideshow. */
+  val fileSlidesLine = fileSlides
   /** `.fileText`: GlyphMetaDocumentpano. */
   val fileText = draft
   /** `.fileTextFill`: GlyphDescriptionFill. */
   val fileTextFill = draftFill
   /** `.fileTextLine`: GlyphMetaDocumentpano. */
   val fileTextLine = draft
+  /** `.fileZip`: GlyphFolderZip. */
+  val fileZip = IconData(listOf("M16 12v-2h2v2h-2Zm0 2h-2v-2h2v2Zm0 2v-2h2v2h-2ZM11.175 8l-2-2H4v12h10v-2h2v2h4v-10H16v2h-2v-2H11.175ZM4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h6l2 2h8q.825 0 1.4125.5875T22 8v10q0 .825-.5875 1.4125T20 20H4Zm0-2v-12v12Z"), 24f, 24f, null)
+  /** `.fileZipFill`: GlyphFolderZipFill. */
+  val fileZipFill = IconData(listOf("M4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h6l2 2h8q.825 0 1.4125.5875T22 8v10q0 .825-.5875 1.4125T20 20H4Zm10-2h2v-2h2v-2h-2v-2h2v-2h-2v-2h-2v2h2v2h-2v2h2v2h-2v2Z"), 24f, 24f, null)
+  /** `.fileZipLine`: GlyphFolderZip. */
+  val fileZipLine = fileZip
   /** `.film`: GlyphMovie. */
   val film = IconData(listOf("M4 4l2 4h3l-2-4h2l2 4h3l-2-4h2l2 4h3l-2-4h3q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4Zm0 6v8h16v-8H4Zm0 0v8v-8Z"), 24f, 24f, null)
   /** `.filmFill`: GlyphMovieFill. */
@@ -2317,6 +2335,7 @@ object Icons {
     icon === arrowUp -> arrowUpFill
     icon === fileList3 -> fileList3Fill
     icon === attachment -> attachmentFill
+    icon === fileAudio -> fileAudioFill
     icon === sparkling -> sparkling2Fill
     icon === magic -> magicFill
     icon === hand -> handFill
@@ -2387,6 +2406,7 @@ object Icons {
     icon === folder -> folderFill
     icon === folder3 -> folder3Fill
     icon === folderOpen -> folderOpenFill
+    icon === fileZip -> fileZipFill
     icon === footprint -> footprintFill
     icon === bold -> boldFill
     icon === formatClear -> formatClearFill
@@ -2559,6 +2579,7 @@ object Icons {
     icon === guide -> guideFill
     icon === skipForward -> skipForwardFill
     icon === skipBack -> skipBackFill
+    icon === fileSlides -> fileSlidesFill
     icon === video -> clipFeatures
     icon === robot2 -> robot2Fill
     icon === spaceBar -> spaceBarFill
@@ -2873,6 +2894,8 @@ object Icons {
     "feedback" -> feedback to feedbackFill
     "feedbackLine" -> feedbackLine to feedbackFill
     "file" -> file to fileFill
+    "fileAudio" -> fileAudio to fileAudioFill
+    "fileAudioLine" -> fileAudioLine to fileAudioFill
     "fileCopy" -> fileCopy to fileCopyFill
     "fileCopyLine" -> fileCopyLine to fileCopyFill
     "fileExcel2" -> fileExcel2 to fileExcel2Fill
@@ -2888,8 +2911,12 @@ object Icons {
     "fileList3Line" -> fileList3Line to fileList3Fill
     "filePdf" -> filePdf to filePdfFill
     "filePdfLine" -> filePdfLine to filePdfFill
+    "fileSlides" -> fileSlides to fileSlidesFill
+    "fileSlidesLine" -> fileSlidesLine to fileSlidesFill
     "fileText" -> fileText to fileTextFill
     "fileTextLine" -> fileTextLine to draftFill
+    "fileZip" -> fileZip to fileZipFill
+    "fileZipLine" -> fileZipLine to fileZipFill
     "film" -> film to filmFill
     "filmLine" -> filmLine to filmFill
     "filter" -> filter to filterFill

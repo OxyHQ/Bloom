@@ -1006,6 +1006,14 @@ extension Glyph {
   /// `GlyphDraft`.
   public static let file = Glyph(
     name: "GlyphDraft", paths: ["M6 22q-.825 0-1.4125-.5875T4 20v-16q0-.825.5875-1.4125T6 2h8l6 6v12q0 .825-.5875 1.4125T18 22H6Zm7-13v-5H6v16h12v-11H13ZM6 4v5v-5v16v-16Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphAudioFile`.
+  public static let fileAudio = Glyph(
+    name: "GlyphAudioFile", paths: ["M10.75 19q.95 0 1.6-.65t.65-1.6v-3.75h3v-2H12v3.875q-.275-.2-.5875-.2875T10.75 14.5q-.95 0-1.6.65t-.65 1.6q0 .95.65 1.6t1.6.65ZM6 22q-.825 0-1.4125-.5875T4 20v-16q0-.825.5875-1.4125T6 2h8l6 6v12q0 .825-.5875 1.4125T18 22H6Zm7-13v-5H6v16h12v-11H13ZM6 4v5v-5v16v-16Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphAudioFileFill`.
+  public static let fileAudioFill = Glyph(
+    name: "GlyphAudioFileFill", paths: ["M10.75 19q.95 0 1.6-.65t.65-1.6v-3.75h3v-2H12v3.875q-.275-.2-.5875-.2875T10.75 14.5q-.95 0-1.6.65t-.65 1.6q0 .95.65 1.6t1.6.65ZM6 22q-.825 0-1.4125-.5875T4 20v-16q0-.825.5875-1.4125T6 2h8l6 6v12q0 .825-.5875 1.4125T18 22H6Zm7-13h5L13 4v5Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphAudioFile`.
+  public static var fileAudioLine: Glyph { .fileAudio }
   /// `GlyphContentCopy`.
   public static let fileCopy = Glyph(
     name: "GlyphContentCopy", paths: ["M9 18q-.825 0-1.4125-.5875T7 16v-12q0-.825.5875-1.4125T9 2h9q.825 0 1.4125.5875T20 4v12q0 .825-.5875 1.4125T18 18H9Zm0-2h9v-12H9v12ZM5 22q-.825 0-1.4125-.5875T3 20v-14h2v14h11v2H5Zm4-6v-12v12Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -1067,12 +1075,28 @@ extension Glyph {
     name: "GlyphPictureAsPdfFill", paths: ["M9 12.5h1v-2h1q.425 0 .7125-.2875T12 9.5v-1q0-.425-.2875-.7125T11 7.5h-2v5Zm1-3v-1h1v1h-1Zm3 3h2q.425 0 .7125-.2875T16 11.5v-3q0-.425-.2875-.7125T15 7.5h-2v5Zm1-1v-3h1v3h-1Zm3 1h1v-2h1v-1h-1v-1h1v-1h-2v5ZM8 18q-.825 0-1.4125-.5875T6 16v-12q0-.825.5875-1.4125T8 2h12q.825 0 1.4125.5875T22 4v12q0 .825-.5875 1.4125T20 18H8ZM4 22q-.825 0-1.4125-.5875T2 20v-14h2v14h14v2H4Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphPictureAsPdf`.
   public static var filePdfLine: Glyph { .filePdf }
+  /// `GlyphSlideshow`.
+  public static let fileSlides = Glyph(
+    name: "GlyphSlideshow", paths: ["M9.5 16.5l7-4.5l-7-4.5v9ZM5 21q-.825 0-1.4125-.5875T3 19v-14q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5Zm0-2h14v-14H5v14Zm0-14v14v-14Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphSlideshowFill`.
+  public static let fileSlidesFill = Glyph(
+    name: "GlyphSlideshowFill", paths: ["M9.5 16.5l7-4.5l-7-4.5v9ZM5 21q-.825 0-1.4125-.5875T3 19v-14q0-.825.5875-1.4125T5 3h14q.825 0 1.4125.5875T21 5v14q0 .825-.5875 1.4125T19 21H5Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphSlideshow`.
+  public static var fileSlidesLine: Glyph { .fileSlides }
   /// `GlyphMetaDocumentpano`.
   public static var fileText: Glyph { .draft }
   /// `GlyphDescriptionFill`.
   public static var fileTextFill: Glyph { .draftFill }
   /// `GlyphMetaDocumentpano`.
   public static var fileTextLine: Glyph { .draft }
+  /// `GlyphFolderZip`.
+  public static let fileZip = Glyph(
+    name: "GlyphFolderZip", paths: ["M16 12v-2h2v2h-2Zm0 2h-2v-2h2v2Zm0 2v-2h2v2h-2ZM11.175 8l-2-2H4v12h10v-2h2v2h4v-10H16v2h-2v-2H11.175ZM4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h6l2 2h8q.825 0 1.4125.5875T22 8v10q0 .825-.5875 1.4125T20 20H4Zm0-2v-12v12Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphFolderZipFill`.
+  public static let fileZipFill = Glyph(
+    name: "GlyphFolderZipFill", paths: ["M4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h6l2 2h8q.825 0 1.4125.5875T22 8v10q0 .825-.5875 1.4125T20 20H4Zm10-2h2v-2h2v-2h-2v-2h2v-2h-2v-2h-2v2h2v2h-2v2h2v2h-2v2Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphFolderZip`.
+  public static var fileZipLine: Glyph { .fileZip }
   /// `GlyphMovie`.
   public static let film = Glyph(
     name: "GlyphMovie", paths: ["M4 4l2 4h3l-2-4h2l2 4h3l-2-4h2l2 4h3l-2-4h3q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4Zm0 6v8h16v-8H4Zm0 0v8v-8Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
