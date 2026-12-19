@@ -44,6 +44,7 @@ object Space {
   val _288: Dp = 288.dp
   val _300: Dp = 300.dp
   val _320: Dp = 320.dp
+  val _340: Dp = 340.dp
   val _360: Dp = 360.dp
   val _380: Dp = 380.dp
   val _384: Dp = 384.dp

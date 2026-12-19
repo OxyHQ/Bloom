@@ -2661,7 +2661,7 @@ A cell's narrowest width before the grid drops a column (Bloom's default: 320).
 
 ### `flow`
 
-`rows` (default) aligns cells in rows; `columns` stacks each column.
+`rows` (default) aligns cells in rows; `columns` stacks each column: one stack per column, each taking every `columns`-th cell (cell `i` in column `i % k`, `k` the columns that fit), top-aligned, its cells `spacing` apart, as the kit's `ResponsiveGrid flow="columns"`. Android measures the columns in its layout; the web keeps CSS's `auto-fit` tracks and places each cell in its column, spanning its height, once sizes are known and before the frame is painted.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [gridFlow](bloom-language-tokens.mdx#gridflow)

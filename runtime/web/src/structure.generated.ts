@@ -618,6 +618,8 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-z{display:grid;place-items:center}
 .bl-z>*{grid-area:1 / 1}
 .bl-grid>*{min-width:0}
+.bl-grid.bl-grid-colflow{grid-auto-rows:1px;grid-auto-flow:row dense}
+.bl-grid-colflow>*{align-self:start}
 .bl-z.bl-z-scroller{flex:1 1 auto;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 .bl-z>.bl-scroll,.bl-z>.bl-vlist{align-self:stretch;justify-self:stretch}
 .bl-spacer{flex:1 1 0;min-width:0;min-height:0}

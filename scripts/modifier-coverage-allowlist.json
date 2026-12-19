@@ -185,7 +185,6 @@
   "Gallery.nativeControls": { "missing": ["ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "Gallery.sourceAnchors": { "missing": ["ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "Gallery.videoOverlay": { "missing": ["ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
-  "Grid.flow": { "missing": ["web"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "Group.backLabel": { "missing": ["android", "ios"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "Group.bottomToolbar": { "missing": ["android"], "owner": "Gemies' lead (a108d12ce172f020f): the app uses it" },
   "Group.colorPalette": { "missing": ["android", "ios"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },

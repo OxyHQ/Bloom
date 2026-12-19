@@ -2629,10 +2629,11 @@ export const m$contentMaxWidth = /* @__PURE__ */ ownModifier('contentMaxWidth');
 export const m$contentGrows = /* @__PURE__ */ ownModifier('contentGrows');
 export const m$itemType = /* @__PURE__ */ ownModifier('itemType');
 export const m$columns = /* @__PURE__ */ ownModifier('columns');
-// Grid's own (`nodes.ts`): its fixed tracks, its least cell width and its cells drawn at their row's height.
+// Grid's own (`nodes.ts`): its fixed tracks, its least cell width, its cells drawn at their row's height, and its cells down columns.
 export const m$fixedColumns = /* @__PURE__ */ ownModifier('fixedColumns');
 export const m$minCellWidth = /* @__PURE__ */ ownModifier('minCellWidth');
 export const m$stretchItems = /* @__PURE__ */ ownModifier('stretchItems');
+export const m$flow = /* @__PURE__ */ ownModifier('flow');
 export const m$itemLayout = /* @__PURE__ */ ownModifier('itemLayout');
 export const m$refreshable = /* @__PURE__ */ ownModifier('refreshable');
 export const m$trace = /* @__PURE__ */ ownModifier('trace');

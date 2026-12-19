@@ -26,6 +26,7 @@ import {
 import { bloomWord } from './bloom-words';
 import { $v, context, onCleanup, type Value, callback, effect } from './reactive';
 import { refusedLink } from './open-url';
+import { columnFlow } from './grid-columns';
 import { installSheetDrag } from './sheet-drag';
 import { observeSheetKeyboard } from './sheet-detents';
 import { observeDialogSize } from './dialog-size';
@@ -181,6 +182,15 @@ export function Grid(...children: Child[]): BloomElement {
         bind(v, (on) => {
           s.alignItems = on ? 'stretch' : 'start';
         }),
+      // `.flow(.columns)`: one stack per column, each taking every `columns`-th cell (`grid-columns.ts`); `.rows` the rows above.
+      flow: (v: Value<string | null | undefined>) => {
+        let stop: (() => void) | undefined;
+        bind(v, (flow) => {
+          stop?.();
+          stop = flow === 'columns' ? columnFlow(e) : undefined;
+        });
+        onCleanup(() => stop?.());
+      },
     },
     'grid',
   );
