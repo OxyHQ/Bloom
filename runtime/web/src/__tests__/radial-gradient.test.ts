@@ -44,6 +44,14 @@ describe('RadialGradient', () => {
     );
   });
 
+  it('centres on a unit point given by its fractions (`UnitPoint(x:y:)`)', () => {
+    const h = host();
+    mount((() => RadialGradient(['white', 'black'], [0.25, 0.75], 0, 40)) as never, h);
+    expect(layer(h).style.backgroundImage).toBe(
+      'radial-gradient(circle 40px at 25% 75%, #fff 0px, #000 40px)',
+    );
+  });
+
   it('paints one colour, or no ring, over the whole box', () => {
     const h = host();
     mount((() => RadialGradient(['black'], 'center', 0, 80)) as never, h);

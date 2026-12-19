@@ -12504,10 +12504,19 @@ impl<'a> Emitter<'a> {
                 ("LinearGradient", Some(l @ ("startPoint" | "endPoint"))) => {
                     format!("{l} = {}", self.token_or_expr("LinearGradient", "anchor", &a.value))
                 }
-                // `RadialGradient(…, center: .center, startRadius: 0, endRadius: 120)`: the centre an `Anchor`, the radii in dp.
-                ("RadialGradient", Some("center")) => {
-                    format!("center = {}", self.token_or_expr("RadialGradient", "anchor", &a.value))
-                }
+                // `RadialGradient(…, center: .center, startRadius: 0, endRadius: 120)`: the centre an `Anchor`, or the runtime's
+                // `UnitPoint` for `UnitPoint(x: 0.37, y: 0.32)`; the radii in dp.
+                ("RadialGradient", Some("center")) => match &a.value.kind {
+                    ExprKind::Call(point)
+                        if matches!(&point.callee.kind, ExprKind::Name(n) if n == "UnitPoint")
+                            && point.args.len() == 2 =>
+                    {
+                        let x = self.expr(&point.args[0].value);
+                        let y = self.expr(&point.args[1].value);
+                        format!("center = UnitPoint(({x}).toDouble(), ({y}).toDouble())")
+                    }
+                    _ => format!("center = {}", self.token_or_expr("RadialGradient", "anchor", &a.value)),
+                },
                 ("RadialGradient", Some(l @ ("startRadius" | "endRadius"))) => {
                     format!("{l} = ({}).toDouble()", self.expr(&a.value))
                 }

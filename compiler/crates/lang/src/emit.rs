@@ -4474,6 +4474,16 @@ impl<'a> Emitter<'a> {
             out.s("{ color: ").f(color).s(", location: ").f(location).s(" }");
             return out;
         }
+        // `UnitPoint(x: 0.37, y: 0.32)` as a `RadialGradient`'s centre: the runtime's point, `[x, y]`.
+        if self.ck.unit_points.contains(&expr.id)
+            && let ExprKind::Call(point) = &expr.kind
+            && let [x, y] = point.args.as_slice()
+        {
+            let x = self.expr(&x.value);
+            let y = self.expr(&y.value);
+            out.s("[").f(x).s(", ").f(y).s("]");
+            return out;
+        }
         // A Bloom view where TS takes a React element (a `ReactNode` prop, what a TS callback returns): the web has no React to draw it.
         if self.ck.elements.contains(&expr.id) {
             return self.dom_react_only(expr.span, "a Bloom view given where TS takes a React element");

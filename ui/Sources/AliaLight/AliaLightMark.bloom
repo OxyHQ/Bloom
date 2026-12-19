@@ -1,0 +1,61 @@
+// Alia's fixed light (the Gemies SDK's `AliaLightMark`): a point of light for compact Alia controls (a pinned Alia, the drawer's
+// "New chat", a small avatar), with no face and no state. Its colours are Alia's own and stay the same in every theme.
+//
+//     import AliaLight
+//
+//     AliaLightMark(size: 20)
+//
+//   box     `size` square (20 by default), the drawing's 32 units scaled to it
+//   halo    a circle 30 of the 32 units across, Alia's teal (#38dedb) at a tenth
+//   core    a circle 25 of the 32 across, a radial gradient round the point 37% across and 32% down its box, reaching 68% of the
+//           core's width: #affff4 at its centre, #60efe1 at 28%, #00b7a6 at 62% and #087f86 at the edge and past it
+//   reader  hidden: the control it stands in names itself
+
+/// The mark's default edge.
+public let ALIA_LIGHT_MARK_SIZE: Double = 20.0
+
+/// The drawing's grid: the mark is 32 units, its halo 30 across and its core 25.
+let ALIA_LIGHT_UNITS: Double = 32.0
+let ALIA_LIGHT_HALO_UNITS: Double = 30.0
+let ALIA_LIGHT_CORE_UNITS: Double = 25.0
+
+/// The halo's diameter in a mark `size` across.
+public func aliaLightHalo(_ size: Double) -> Double { size * ALIA_LIGHT_HALO_UNITS / ALIA_LIGHT_UNITS }
+
+/// The core's diameter in a mark `size` across.
+public func aliaLightCore(_ size: Double) -> Double { size * ALIA_LIGHT_CORE_UNITS / ALIA_LIGHT_UNITS }
+
+/// How far the core's gradient reaches from its centre: 68% of the core's box.
+public func aliaLightReach(_ size: Double) -> Double { aliaLightCore(size) * 0.68 }
+
+/// Alia's point of light.
+public struct AliaLightMark: View {
+  /// Its edge.
+  public var size: Double = ALIA_LIGHT_MARK_SIZE
+
+  public var body: some View {
+    let halo = aliaLightHalo(size)
+    let core = aliaLightCore(size)
+    ZStack {
+      VStack(spacing: .none) {}
+        .frame(width: halo, height: halo)
+        .background(Color(hex: "#38dedb1a"))
+        .corner(.full)
+      RadialGradient(
+        stops: [
+          Gradient.Stop(color: Color(hex: "#affff4"), location: 0),
+          Gradient.Stop(color: Color(hex: "#60efe1"), location: 0.28),
+          Gradient.Stop(color: Color(hex: "#00b7a6"), location: 0.62),
+          Gradient.Stop(color: Color(hex: "#087f86"), location: 1),
+        ],
+        center: UnitPoint(x: 0.37, y: 0.32),
+        startRadius: 0,
+        endRadius: aliaLightReach(size),
+      )
+      .frame(width: core, height: core)
+      .corner(.full)
+    }
+    .frame(width: size, height: size)
+    .accessibilityHidden(true)
+  }
+}

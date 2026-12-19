@@ -317,21 +317,31 @@ function gradientStops(stops: readonly unknown[]): [string, number][] {
   });
 }
 
+/** A radial gradient's centre: a unit point's token (`'center'`, `'top-leading'`) or `UnitPoint(x:y:)`'s fractions, `[x, y]`. */
+export type GradientCenter = string | readonly [number, number];
+
+/** A centre's fractions of the box: a point as it is, a token by `ANCHORS`, the middle otherwise. */
+export function gradientCenter(center: GradientCenter | undefined): readonly [number, number] {
+  if (Array.isArray(center)) return [Number(center[0]) || 0, Number(center[1]) || 0];
+  return ANCHORS[String(center)] ?? [0.5, 0.5];
+}
+
 /**
  * `RadialGradient(colors: […], center: .center, startRadius: 0, endRadius: 120)` (SwiftUI's): a layer of the colours in circles
- * round a unit point of its box, the first at `startRadius` points from it and the last at `endRadius` (CSS's `radial-gradient()`,
- * a circle of `endRadius`, each colour's location carried between the two radii). Past `endRadius` the last colour fills the box.
+ * round a unit point of its box (a token, or `UnitPoint(x:y:)`'s `[x, y]`), the first at `startRadius` points from it and the last
+ * at `endRadius` (CSS's `radial-gradient()`, a circle of `endRadius`, each colour's location carried between the two radii). Past
+ * `endRadius` the last colour fills the box.
  */
 export function RadialGradient(
   stops: Value<readonly unknown[]>,
-  center: Value<string> = 'center',
+  center: Value<GradientCenter> = 'center',
   startRadius: Value<number> = 0,
   endRadius: Value<number> = 0,
 ): BloomElement {
   const e: BloomElement = el('div', 'bl-gradient');
   e.setAttribute('aria-hidden', 'true');
   const paint = () => {
-    const [x, y] = ANCHORS[String($v(center))] ?? [0.5, 0.5];
+    const [x, y] = gradientCenter($v(center));
     const start = Math.max(0, Number($v(startRadius)) || 0);
     const end = Math.max(start, Number($v(endRadius)) || 0);
     const list = gradientStops($v(stops) ?? []);

@@ -1,0 +1,12 @@
+import AliaLight
+
+test("the mark's halo and core keep the drawing's 30 and 25 of its 32 units") {
+  #expect(aliaLightHalo(32) == 30.0)
+  #expect(aliaLightCore(32) == 25.0)
+  #expect(aliaLightHalo(ALIA_LIGHT_MARK_SIZE) == 18.75)
+  #expect(aliaLightCore(ALIA_LIGHT_MARK_SIZE) == 15.625)
+}
+
+test("the core's light reaches 68% of its box") {
+  #expect(aliaLightReach(32) == 17.0)
+}

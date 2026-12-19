@@ -1,0 +1,32 @@
+---
+title: AliaLightMark
+description: BloomUI's AliaLightMark — Alia's fixed point of light for compact controls — on the web, Android and iOS from one source.
+order: 111
+---
+
+# AliaLightMark
+
+`AliaLightMark` (`ui/Sources/AliaLight`, `import AliaLight`) is Alia's fixed light: a point of light for her compact controls (a
+pinned Alia, the drawer's "New chat", a small avatar), with no face and no state. It is ordinary Bloom over
+[`RadialGradient`](bloom-language-nodes.mdx#radialgradient), so the DOM, Compose and SwiftUI draw the same source. Its colours are
+Alia's own and stay the same in every theme.
+
+```swift
+import AliaLight
+
+AliaLightMark(size: 20)
+```
+
+- **The box** is `size` square (20 by default); the drawing is 32 units scaled to it.
+- **The halo** is a circle 30 of the 32 units across, Alia's teal (`#38dedb`) at a tenth.
+- **The core** is a circle 25 of the 32 across: a radial gradient round the point 37% across and 32% down its box
+  (`UnitPoint(x: 0.37, y: 0.32)`), reaching 68% of the core's width: `#affff4` at its centre, `#60efe1` at 28%, `#00b7a6` at 62% and
+  `#087f86` at the edge and past it.
+- **The reader** does not hear it: the control it stands in names itself.
+
+| Name | What it is |
+| --- | --- |
+| `AliaLightMark(size:)` | The mark. |
+| `aliaLightHalo`, `aliaLightCore`, `aliaLightReach`, `ALIA_LIGHT_MARK_SIZE` | Its measures. |
+
+Alia's moving light around a surface is the `.aliaLight()` modifier.

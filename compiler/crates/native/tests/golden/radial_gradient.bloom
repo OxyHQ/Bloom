@@ -1,5 +1,5 @@
 // SwiftUI's `RadialGradient`: `colors:` evenly spaced or `stops:` each at its own location, in circles round a unit point of its box
-// (`center:`, an `anchor` token), the first colour at `startRadius:` points and the last at `endRadius:`. Its colours are tokens.
+// (`center:`, an `anchor` token or `UnitPoint(x:y:)`), the first colour at `startRadius:` points and the last at `endRadius:`. Its colours are tokens.
 
 public struct Glow: View {
   let reach: Double
@@ -17,6 +17,8 @@ public struct Glow: View {
         endRadius: reach
       )
       .frame(width: "64", height: "64")
+      // Off the named points: SwiftUI's `UnitPoint(x:y:)`, the fractions of its box (a light's highlight).
+      RadialGradient(colors: [Color(hex: "#affff4"), Color(hex: "#087f86")], center: UnitPoint(x: 0.37, y: 0.32), startRadius: 0, endRadius: 17)
     }
   }
 }
