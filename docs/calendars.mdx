@@ -84,6 +84,8 @@ RangeCalendar(selection: $stay, minDate: calendarToday(), isUnavailable: { day i
 - **The panel**: 328 wide, a 16 corner, 16 in, the card fill. Its header (the previous and next month's chevrons, plain Buttons, round
   the month's title in body medium) sits 20 over the grid: the weekdays' 24 row (body medium, muted) over the weeks, days 32 square
   12 apart both ways. A week shows only the month's days: the first stands at the grid's trailing end, the last at its leading.
+- **A narrower place**: where its place is less than 328 wide (a phone's sheet, a card's padding round it) the panel is that place's
+  width, never past it: the 12 between two days gives way alike across the week (288 wide at a 320 window: 5.3 apart) and the days stay 32.
 - **The range**: the chosen days on the primary's subtle fill, joined across the 12 between two days of a week (each day carries the
   halves of the room beside it), rounded at the range's ends and at the week's ends. Two presses choose a range, in either order;
   between them the band follows the pointer from the first day.
