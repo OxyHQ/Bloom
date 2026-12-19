@@ -14,10 +14,54 @@ export function mediaCapture(video: boolean): Promise<string[]> {
   return pickFiles(video ? 'video/*' : 'image/*', 1, 'environment');
 }
 
-/** `PhotoLibrary.save` on the web: the file downloaded as `name` (a link to it clicked); a browser keeps no photo library. */
-export function mediaSave(url: string, name: string, _mimeType: string): Promise<boolean> {
+/**
+ * `PhotoLibrary.save` on the web: the file downloaded as `name` (a link to it clicked); a browser keeps no photo library. A browser
+ * downloads only its own origin's files by a link (`download` is ignored on another origin's), so another origin's address is fetched
+ * first and downloaded from the page's own copy (a `blob:` URL); false when it cannot be read.
+ */
+export async function mediaSave(url: string, name: string, mimeType: string): Promise<boolean> {
+  if (!/^https?:/i.test(url) || sameOrigin(url)) return download(url, name);
+  try {
+    const answer = await fetch(url);
+    if (!answer.ok) return false;
+    return downloadBlob(await answer.blob(), name, mimeType);
+  } catch {
+    return false;
+  }
+}
+
+/** `PhotoLibrary.save(bytes:name:mimeType:)` on the web: the bytes downloaded as `name`. */
+export function mediaSaveBytes(
+  bytes: readonly number[],
+  name: string,
+  mimeType: string,
+): Promise<boolean> {
+  return Promise.resolve(
+    downloadBlob(new Blob([Uint8Array.from(bytes)], { type: mimeType }), name, mimeType),
+  );
+}
+
+function sameOrigin(url: string): boolean {
+  const here = (globalThis as { location?: Location }).location;
+  try {
+    return !!here && new URL(url, here.href).origin === here.origin;
+  } catch {
+    return false;
+  }
+}
+
+function downloadBlob(blob: Blob, name: string, mimeType: string): boolean {
+  const typed = blob.type || !mimeType ? blob : new Blob([blob], { type: mimeType });
+  const url = URL.createObjectURL(typed);
+  const done = download(url, name);
+  // The click has handed the file to the browser; the page's copy is let go after it.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  return done;
+}
+
+function download(url: string, name: string): boolean {
   const document = (globalThis as { document?: Document }).document;
-  if (!document?.body) return Promise.resolve(false);
+  if (!document?.body) return false;
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
@@ -25,7 +69,7 @@ export function mediaSave(url: string, name: string, _mimeType: string): Promise
   document.body.appendChild(link);
   link.click();
   link.remove();
-  return Promise.resolve(true);
+  return true;
 }
 
 /** `PhotoLibrary.recent` on the web: a browser reads no photo library, so none. */

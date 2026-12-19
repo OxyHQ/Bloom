@@ -53,6 +53,51 @@ public enum PhotoLibrary {
     return []
     #endif
   }
+
+  /// Saves the picture or the video at `url` (a file the app made, or an `https:` address, downloaded first) into the device's photos.
+  /// iOS asks the person once to let the app add photos (add-only: it reads none). False when it could not be read or saved.
+  public static func save(_ url: BloomURL, name: String, mimeType: String) async -> Bool {
+    guard let address = url.foundationURL else { return false }
+    let data: Data
+    do {
+      if address.isFileURL {
+        data = try Data(contentsOf: address)
+      } else {
+        let (body, answer) = try await URLSession.shared.data(from: address)
+        if let http = answer as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return false }
+        data = body
+      }
+    } catch {
+      return false
+    }
+    return await saveData(data, name: name, mimeType: mimeType)
+  }
+
+  /// Saves a picture or a video the app holds as bytes (a canvas's render) as `save(_:name:mimeType:)` saves a file.
+  public static func save(bytes: [Int], name: String, mimeType: String) async -> Bool {
+    await saveData(Data(bytes.map { UInt8(truncatingIfNeeded: $0) }), name: name, mimeType: mimeType)
+  }
+
+  private static func saveData(_ data: Data, name: String, mimeType: String) async -> Bool {
+    #if canImport(UIKit) && canImport(PhotosUI) && os(iOS)
+    guard !data.isEmpty else { return false }
+    let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+    guard status == .authorized || status == .limited else { return false }
+    do {
+      try await PHPhotoLibrary.shared().performChanges {
+        let options = PHAssetResourceCreationOptions()
+        options.originalFilename = name
+        PHAssetCreationRequest.forAsset().addResource(
+          with: mimeType.hasPrefix("video/") ? .video : .photo, data: data, options: options)
+      }
+      return true
+    } catch {
+      return false
+    }
+    #else
+    return false
+    #endif
+  }
 }
 
 /// A video file as it plays: its frame upright (a phone's rotation applied) and its length.

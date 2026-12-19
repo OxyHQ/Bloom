@@ -78,37 +78,56 @@ internal suspend fun videoMetadata(url: String, timeoutMs: Double): List<Double>
 }
 
 /**
- * `PhotoLibrary.save`: the file at [url] copied into the device's photos (`MediaStore`, Pictures or Movies in an album named after the
- * app, pending until written), which Android 10 and later allow without a permission; false on an older Android or a failed copy.
+ * `PhotoLibrary.save`: the file at [url] (`file:`, `content:`, or `http(s):`, downloaded) copied into the device's photos (`MediaStore`,
+ * Pictures or Movies in an album named after the app, pending until written), which Android 10 and later allow without a permission;
+ * false on an older Android or a failed read or copy.
  */
-internal suspend fun mediaSave(url: String, name: String, mimeType: String): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-  if (android.os.Build.VERSION.SDK_INT < 29) return@withContext false
-  val context = BloomPlatform.context
-  val resolver = context.contentResolver
-  val video = mimeType.startsWith("video/")
-  val album = context.applicationInfo.loadLabel(context.packageManager).toString().ifBlank { "Bloom" }
-  val values = android.content.ContentValues().apply {
-    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
-    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mimeType)
-    put(
-      android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
-      "${if (video) android.os.Environment.DIRECTORY_MOVIES else android.os.Environment.DIRECTORY_PICTURES}/$album",
-    )
-    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
-  }
-  val collection = if (video) android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI else android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-  val target = resolver.insert(collection, values) ?: return@withContext false
-  try {
-    val source = android.net.Uri.parse(url)
-    val input = if (source.scheme == "file") java.io.File(source.path!!).inputStream() else resolver.openInputStream(source)
-    input?.use { from -> resolver.openOutputStream(target)?.use { to -> from.copyTo(to) } } ?: throw java.io.IOException("unreadable")
-    resolver.update(target, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-    true
-  } catch (error: Exception) {
-    resolver.delete(target, null, null)
-    false
+internal suspend fun mediaSave(url: String, name: String, mimeType: String): Boolean = saveToPhotos(name, mimeType) {
+  val source = android.net.Uri.parse(url)
+  when (source.scheme) {
+    "file" -> java.io.File(source.path!!).inputStream()
+    "http", "https" -> (java.net.URL(url).openConnection() as java.net.HttpURLConnection).run {
+      connectTimeout = 15_000
+      readTimeout = 30_000
+      if (responseCode !in 200..299) throw java.io.IOException("HTTP $responseCode")
+      inputStream
+    }
+    else -> BloomPlatform.context.contentResolver.openInputStream(source)
   }
 }
+
+/** `PhotoLibrary.save(bytes:name:mimeType:)`: the bytes the app holds written into the device's photos as [mediaSave] writes a file. */
+internal suspend fun mediaSaveBytes(bytes: List<Long>, name: String, mimeType: String): Boolean = saveToPhotos(name, mimeType) {
+  java.io.ByteArrayInputStream(ByteArray(bytes.size) { bytes[it].toByte() })
+}
+
+private suspend fun saveToPhotos(name: String, mimeType: String, open: () -> java.io.InputStream?): Boolean =
+  kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    if (android.os.Build.VERSION.SDK_INT < 29) return@withContext false
+    val context = BloomPlatform.context
+    val resolver = context.contentResolver
+    val video = mimeType.startsWith("video/")
+    val album = context.applicationInfo.loadLabel(context.packageManager).toString().ifBlank { "Bloom" }
+    val values = android.content.ContentValues().apply {
+      put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+      put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mimeType)
+      put(
+        android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+        "${if (video) android.os.Environment.DIRECTORY_MOVIES else android.os.Environment.DIRECTORY_PICTURES}/$album",
+      )
+      put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    val collection = if (video) android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI else android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    val target = resolver.insert(collection, values) ?: return@withContext false
+    try {
+      open()?.use { from -> resolver.openOutputStream(target)?.use { to -> from.copyTo(to) } } ?: throw java.io.IOException("unreadable")
+      resolver.update(target, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+      true
+    } catch (error: Exception) {
+      resolver.delete(target, null, null)
+      false
+    }
+  }
 
 /**
  * `PhotoLibrary.recent(limit:)`: the newest photos and videos of the device's library (`MediaStore`), newest first, four strings
