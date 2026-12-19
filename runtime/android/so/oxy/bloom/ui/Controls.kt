@@ -478,18 +478,32 @@ fun TextEditor(
   // `.autocapitalize(.characters)`, `.autocorrect(false)`: the keyboard's capitals and corrections (the platform's own by default).
   autocapitalize: Autocapitalize? = null,
   autocorrect: Boolean? = null,
+  // `.showCount()`: the count of characters under the field at its trailing end, `count/maxLength` or the count alone, as the DOM's
+  // (`.bl-tf-count`: 12 on 16, medium, tabular, the faint text, the error text while invalid; 4 + 1 below the field).
+  showCount: Boolean = false,
 ) {
-  if (!description.isNullOrEmpty()) {
+  if (!description.isNullOrEmpty() || showCount) {
     androidx.compose.foundation.layout.Column(modifier) {
       TextEditor(
         text, label, placeholder, rows, autoResize, disabled, Modifier, useDefaultBackground, invalid, autoFocus, maxLength, caret,
         onKeyCommand, floatingLabel, focused, font, weight, foreground = foreground, textAlign = textAlign, textShadow = textShadow,
         fit = fit, autocapitalize = autocapitalize, autocorrect = autocorrect,
       )
-      Text(
-        description, font = fontOfSize(12.0), leading = leadingOf(16.0), weight = Weight.medium,
-        foreground = fieldPalette().hint, modifier = Modifier.padding(top = 5.dp),
-      )
+      if (showCount) {
+        val count = text.get().length
+        val wrong = invalid || LocalFieldControl.current?.invalid == true
+        Text(
+          if (maxLength == null) "$count" else "$count/$maxLength", font = fontOfSize(12.0), leading = leadingOf(16.0),
+          weight = Weight.medium, monospacedDigit = true, foreground = if (wrong) Colors.errorText else Colors.textTertiary,
+          modifier = Modifier.align(androidx.compose.ui.Alignment.End).padding(top = 5.dp).clearAndSetSemantics { },
+        )
+      }
+      if (!description.isNullOrEmpty()) {
+        Text(
+          description, font = fontOfSize(12.0), leading = leadingOf(16.0), weight = Weight.medium,
+          foreground = fieldPalette().hint, modifier = Modifier.padding(top = 5.dp),
+        )
+      }
     }
     return
   }
