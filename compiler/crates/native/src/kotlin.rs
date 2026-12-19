@@ -8269,7 +8269,7 @@ impl<'a> Emitter<'a> {
                 // `BloomShortcut`, beside the view: it registers while the view is drawn and lets go with it). The press is the view's
                 // `.onPress`, or a button's own action.
                 "keyboardShortcut" => {
-                    let flags: Vec<String> = call
+                    let mut flags: Vec<String> = call
                         .args
                         .iter()
                         .skip(1)
@@ -8282,33 +8282,46 @@ impl<'a> Emitter<'a> {
                             _ => None,
                         })
                         .collect();
-                    let key = call.args.first().map(|a| self.expr(&a.value));
-                    // What the DOM reads in the key's text (a chord with its modifiers in it, a sequence of keys: `chord.ts`) and in a flag
-                    // (`.scoped`, the focus inside the view) is not drawn on Android: a plain key and its flags are.
+                    let mut key = call.args.first().map(|a| self.expr(&a.value));
+                    // A chord written in the key's text (`"Shift+Enter"`, `"Mod+K"`, the DOM's `chord.ts`): its modifiers are the
+                    // shortcut's flags and its last part the key (`Mod` is `.command`, Ctrl or Meta on Android). A sequence of keys
+                    // (`"g h"`) is not drawn on Android.
                     let text = call.args.first().and_then(|a| match &a.value.kind {
                         ExprKind::Str { parts, .. } => match parts.as_slice() {
-                            [StrPart::Text(t)] => Some(t.as_str()),
+                            [StrPart::Text(t)] => Some(t.clone()),
                             _ => None,
                         },
                         _ => None,
                     });
-                    if let Some(text) = text
-                        && (text.trim().contains(char::is_whitespace)
-                            || (text.len() > 1 && text.contains('+')))
-                    {
-                        self.unsupported(
-                            call.callee.span,
-                            "`.keyboardShortcut` with a key sequence or a chord written in its text",
-                        );
-                        continue;
+                    if let Some(text) = text {
+                        if text.trim().contains(char::is_whitespace) {
+                            self.unsupported(
+                                call.callee.span,
+                                "`.keyboardShortcut` with a key sequence written in its text",
+                            );
+                            continue;
+                        }
+                        if let Some((mods, last)) = chord_parts(&text) {
+                            let mut unknown = None;
+                            for m in mods {
+                                match chord_flag(&m) {
+                                    Some(flag) => flags.push(flag.to_string()),
+                                    None => unknown = Some(m),
+                                }
+                            }
+                            if let Some(m) = unknown {
+                                self.unsupported(
+                                    call.callee.span,
+                                    format!("`.keyboardShortcut`'s modifier `{m}`"),
+                                );
+                                continue;
+                            }
+                            key = Some(format!("{last:?}"));
+                        }
                     }
-                    if flags.iter().any(|f| f == "scoped") {
-                        self.unsupported(
-                            call.callee.span,
-                            "`.keyboardShortcut` with `.scoped` (a panel's focus)",
-                        );
-                        continue;
-                    }
+                    // `.scoped`: the shortcut fires only while the focus is inside the view (a find bar's Enter), the view's own
+                    // `bloomScopedShortcut`, which reads where the focus is.
+                    let scoped = flags.iter().any(|f| f == "scoped");
                     // A closure runs in place of the press; without one the view's own press runs.
                     let press = call
                         .trailing
@@ -8344,17 +8357,29 @@ impl<'a> Emitter<'a> {
                                     None => "false".to_string(),
                                 })
                                 .unwrap_or_else(|| "true".to_string());
-                            let _ = writeln!(
-                                effects,
-                                "{p}BloomShortcut({key}, command = {}, control = {}, option = {}, shift = {}, global = {}, textFields = {}, enabled = {enabled}, action = {})",
-                                on("command"),
-                                on("control"),
-                                on("option"),
-                                on("shift"),
-                                on("global"),
-                                on("textFields"),
-                                lambda_value(action),
-                            );
+                            if scoped {
+                                layout.push(format!(
+                                    ".bloomScopedShortcut({key}, command = {}, control = {}, option = {}, shift = {}, textFields = {}, enabled = {enabled}, action = {})",
+                                    on("command"),
+                                    on("control"),
+                                    on("option"),
+                                    on("shift"),
+                                    on("textFields"),
+                                    lambda_value(action),
+                                ));
+                            } else {
+                                let _ = writeln!(
+                                    effects,
+                                    "{p}BloomShortcut({key}, command = {}, control = {}, option = {}, shift = {}, global = {}, textFields = {}, enabled = {enabled}, action = {})",
+                                    on("command"),
+                                    on("control"),
+                                    on("option"),
+                                    on("shift"),
+                                    on("global"),
+                                    on("textFields"),
+                                    lambda_value(action),
+                                );
+                            }
                         }
                         _ => {
                             self.unsupported(
@@ -17522,6 +17547,36 @@ fn spreads_runs(e: &Expr) -> bool {
         }
         _ => unwind(e).is_some_and(|c| c.name == "InlineMarkdown"),
     }
+}
+
+/// A chord written as text (`"Shift+Enter"`, `"Mod+K"`, `"Ctrl+Shift++"`): its modifiers and its key, the last part (a `+` itself
+/// when the text ends in `++`); none for a single key (`"k"`, `"+"`).
+fn chord_parts(text: &str) -> Option<(Vec<String>, String)> {
+    let text = text.trim();
+    if text.len() < 2 || !text.contains('+') {
+        return None;
+    }
+    let (mods, last) = if let Some(head) = text.strip_suffix("++") {
+        (head, "+".to_string())
+    } else {
+        let at = text.rfind('+')?;
+        (&text[..at], text[at + 1..].to_string())
+    };
+    if last.is_empty() || mods.is_empty() {
+        return None;
+    }
+    Some((mods.split('+').map(|m| m.trim().to_string()).collect(), last.trim().to_string()))
+}
+
+/// The shortcut's flag a chord's modifier is (the DOM's `chord.ts` names): `Mod` is `.command`, which is Ctrl or Meta on Android.
+fn chord_flag(modifier: &str) -> Option<&'static str> {
+    Some(match modifier.to_lowercase().as_str() {
+        "mod" | "cmd" | "command" | "meta" => "command",
+        "ctrl" | "control" => "control",
+        "alt" | "option" | "opt" => "option",
+        "shift" => "shift",
+        _ => return None,
+    })
 }
 
 fn lambda_value(text: String) -> String {
