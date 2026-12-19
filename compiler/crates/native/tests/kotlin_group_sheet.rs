@@ -74,3 +74,24 @@ fn a_sheets_id_and_keyboard_reach_swiftui() {
         "{text}"
     );
 }
+
+const SHEET_FILL: &str = "public struct Card: View {\n  @State private var open: Bool = false\n  var body: some View {\n    Text(\"x\").sheet(open, { BottomSheet { Text(\"card\") }.dragIndicator(.hidden).sizing(.fill) })\n  }\n}\n";
+
+/// `.dragIndicator(.hidden)` and `.sizing(.fill)` reach the runtime's sheet on Android.
+#[test]
+fn a_sheets_handle_and_sizing_reach_compose() {
+    let (text, problems) = emit_sheet("fill-android", SHEET_FILL, true);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(text.contains("showDragIndicator = false"), "{text}");
+    assert!(text.contains("fill = true"), "{text}");
+}
+
+/// On iOS a handle hidden is `showDragIndicator: false`, and `.sizing(.fill)` is SwiftUI's sheet at its large detent (as tall as its
+/// room); the SwiftUI backend wrote nothing for `fill`.
+#[test]
+fn a_sheets_handle_and_sizing_reach_swiftui() {
+    let (text, problems) = emit_sheet("fill-ios", SHEET_FILL, false);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(text.contains("showDragIndicator: false"), "{text}");
+    assert!(text.contains("detents: (true) ? [.large] : []"), "{text}");
+}

@@ -1556,6 +1556,11 @@ impl Emitter<'_> {
             let _ = write!(glass, ", detents: [{}]", detents.join(", "));
         } else if let Some(list) = sheet.detents_value {
             let _ = write!(glass, ", detents: {}", self.expr(list));
+        } else if sheet.sizing.always("fill") != Some(false) {
+            // `.sizing(.fill)`: the card as tall as its room (a conversation's screen), SwiftUI's sheet at its large detent.
+            let fill =
+                sheet.sizing.is("fill", &mut |c| self.expr(c), &|t| format!("Tokens.SheetSizing.{t}"), false);
+            let _ = write!(glass, ", detents: ({fill}) ? [.large] : []");
         }
         if (!sheet.detents.is_empty() || sheet.detents_value.is_some())
             && let Some(selection) = sheet.detent_selection

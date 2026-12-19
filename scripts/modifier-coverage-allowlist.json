@@ -146,7 +146,6 @@
   "DeckPanel.deckActive": { "missing": ["android"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "Dialog.bottomToolbar": { "missing": ["android"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "Dialog.control": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
-  "Dialog.frame": { "missing": ["android"], "owner": "Gemies' lead (a108d12ce172f020f): the app uses it" },
   "Dialog.page": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "Dialog.panelFrame": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "Dialog.presentAt": { "missing": ["ios"], "owner": "the iOS agent (a45031c2369212bf8)" },
