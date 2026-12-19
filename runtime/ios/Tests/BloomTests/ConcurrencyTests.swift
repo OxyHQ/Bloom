@@ -4,6 +4,10 @@ import Testing
 
 private struct Boom: Error, Equatable {}
 
+@MainActor private final class MainActorCount {
+  var count = 0
+}
+
 @Suite struct Concurrency {
   @Test func runGivesTheTaskItsSignal() async throws {
     let started = TaskSignal()
@@ -21,6 +25,34 @@ private struct Boom: Error, Equatable {}
   @Test func valueIsTheResult() async throws {
     let task = Task.run { _ in 41 + 1 }
     #expect(try await task.value() == 42)
+  }
+
+  /// A closure that holds a callback it was given starts a task that calls it, as Gemies' `VoiceClock.after` does (Xcode's Swift
+  /// refused it while `work` was `sending`).
+  @Test func runTakesAClosureHoldingItsCallersCallback() async throws {
+    let fired = Locked(false)
+    let after: (Int, @escaping () -> Void) -> () -> Void = { ms, fire in
+      let timer = Task.run { signal in
+        try await sleep(for: .milliseconds(Double(ms)), cancellation: signal)
+        fire()
+      }
+      return { timer.cancel() }
+    }
+    _ = after(1) { fired.withLock { $0 = true } }
+    while !fired.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(1)) }
+    #expect(fired.withLock { $0 })
+  }
+
+  /// Work started on the main actor is the main actor's: it reads and writes what the main actor holds (it would not compile were it
+  /// not).
+  @Test @MainActor func runOnTheMainActorIsTheMainActors() async throws {
+    let held = MainActorCount()
+    let task = Task.run { _ in
+      held.count += 1
+      return held.count
+    }
+    #expect(try await task.value() == 1)
+    #expect(held.count == 1)
   }
 
   /// `await Task.cancellation` returns once the task is cancelled, and its `defer` runs then
