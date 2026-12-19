@@ -24,14 +24,27 @@ public enum MediaSource: Sendable, Hashable {
   case videoCamera
 }
 
+/// What the photo picker offers from the library.
+public enum MediaFilter: Sendable, Hashable {
+  /// Photos and videos.
+  case imagesAndVideos
+  /// Photos only.
+  case images
+  /// Videos only.
+  case videos
+}
+
 /// The system's photo picker, and the system's camera.
 public enum PhotoPicker {
-  /// Shows the picker for up to `limit` photos (and videos the person chooses), or with `source: .camera` (`.videoCamera`) the
-  /// system's camera for one photo (video), and gives what they picked or took: none when they cancel.
-  public static func pick(limit: Int = 1, source: MediaSource = .library) async -> [PickedDocument] {
+  /// Shows the picker for up to `limit` photos and videos (`nil`: as many as the person picks), only photos with `filter: .images` or
+  /// only videos with `.videos`, or with `source: .camera` (`.videoCamera`) the system's camera for one photo (video), and gives what
+  /// they picked or took: none when they cancel.
+  public static func pick(limit: Int? = 1, source: MediaSource = .library, filter: MediaFilter = .imagesAndVideos) async -> [PickedDocument] {
     #if canImport(UIKit) && canImport(PhotosUI) && os(iOS)
     do {
-      if source == .library { return pickedDocuments(try await BloomMediaPicking.shared.pick(limit: limit)) }
+      if source == .library {
+        return pickedDocuments(try await BloomMediaPicking.shared.pick(limit: max(0, limit ?? 0), filter: filter))
+      }
       return pickedDocuments(try await BloomMediaPicking.shared.capture(video: source == .videoCamera))
     } catch {
       return []
@@ -115,13 +128,17 @@ final class BloomMediaPicking: NSObject, PHPickerViewControllerDelegate, UIImage
 
   private var pending: CheckedContinuation<[String], any Error>?
 
-  /// The system's photo picker for up to `limit` photos and videos.
-  func pick(limit: Int) async throws -> [String] {
+  /// The system's photo picker for up to `limit` items (0: no limit, PHPicker's own), photos, videos or both.
+  func pick(limit: Int, filter: MediaFilter) async throws -> [String] {
     guard pending == nil else { throw DocumentsError.busy }
     guard let presenter = bloomPresenter() else { throw DocumentsError.noWindow }
     var configuration = PHPickerConfiguration()
-    configuration.selectionLimit = max(1, limit)
-    configuration.filter = .any(of: [.images, .videos])
+    configuration.selectionLimit = limit
+    switch filter {
+    case .imagesAndVideos: configuration.filter = .any(of: [.images, .videos])
+    case .images: configuration.filter = .images
+    case .videos: configuration.filter = .videos
+    }
     configuration.preferredAssetRepresentationMode = .compatible
     let picker = PHPickerViewController(configuration: configuration)
     picker.delegate = self

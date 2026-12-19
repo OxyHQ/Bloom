@@ -373,6 +373,24 @@ fn an_app_that_shares_a_file_of_its_own_lets_the_receiving_app_read_it() {
     );
 }
 
+const PICK_IMAGES: &str = "public struct App: View {\n  @State var count = 0\n  public var body: some View {\n    Button(\"Photos\") { Task { count = (await PhotoPicker.pick(limit: none, filter: .images)).count } }\n  }\n}\n";
+
+#[test]
+fn an_app_picks_only_pictures_with_no_limit() {
+    // `PhotoPicker.pick(limit: none, filter: .images)` (a chat's attachments): the library's photos only, as many as the person picks;
+    // the extern is asked for 0 (no limit) and pictures without videos, which the runtime turns into `PickVisualMedia.ImageOnly`.
+    let p = project("pick-images", PICK_IMAGES, &["Media", "Documents"]);
+    assert!(p.std.contains("mediaPick("), "{}", p.std);
+    assert!(p.std.contains("enum class MediaFilter"), "{}", p.std);
+    let externs = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../runtime/android/so/oxy/bloom/std/MediaExterns.kt"),
+    )
+    .expect("MediaExterns.kt");
+    assert!(externs.contains("fun mediaPick(limit: Long, images: Boolean, videos: Boolean)"), "{externs}");
+    assert!(externs.contains("PickVisualMedia.ImageOnly"), "{externs}");
+}
+
 const WEB: &str = "public struct App: View {\n  @State private var line = WebContentChannel()\n  @State private var height = 200.0\n  public var body: some View {\n    VStack {\n      if let url = URL.parse(\"https://js.provider.example/fields\") {\n        WebContent(url: url, channel: line, permissions: [.payment], title: \"Card\", onMessage: { message in height = message.data[\"height\"]?.number ?? height })\n          .frame(height: height)\n      }\n      Button(\"Pay\") { _ = line.post(message: jsonObject([\"type\": String.encode(\"confirm\")])) }\n    }\n  }\n}\n";
 
 #[test]
