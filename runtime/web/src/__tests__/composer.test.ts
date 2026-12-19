@@ -4,6 +4,7 @@ import {
   $r,
   $signal,
   Composer,
+  m$autoFocus,
   m$autoGrow,
   m$disabled,
   m$layout,
@@ -382,4 +383,17 @@ describe('Enter in the composer', () => {
       document.body.replaceChildren();
     }
   });
+});
+
+it('`.autoFocus()` focuses the field once the composer is in the page', async () => {
+  const [draft, write] = $signal('');
+  const host = document.createElement('div');
+  document.body.append(host);
+  const dispose = mount(() => m$autoFocus(Composer([draft, write])), host);
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+  const field = host.querySelector('textarea');
+  expect(field).not.toBeNull();
+  expect(document.activeElement).toBe(field);
+  dispose();
+  host.remove();
 });

@@ -483,13 +483,15 @@ fun TextEditor(
   showCount: Boolean = false,
   // `.keyboard(.emailAddress)`: the keyboard it asks for, as a text field's (the platform's text keyboard by default).
   keyboard: Keyboard? = null,
+  // `.focusWhenPresented()`: focused when it appears, in a sheet once the sheet has finished opening ([LocalSheetSettled]).
+  focusWhenPresented: Boolean = false,
 ) {
   if (!description.isNullOrEmpty() || showCount) {
     androidx.compose.foundation.layout.Column(modifier) {
       TextEditor(
         text, label, placeholder, rows, autoResize, disabled, Modifier, useDefaultBackground, invalid, autoFocus, maxLength, caret,
         onKeyCommand, floatingLabel, focused, font, weight, foreground = foreground, textAlign = textAlign, textShadow = textShadow,
-        fit = fit, autocapitalize = autocapitalize, autocorrect = autocorrect, keyboard = keyboard,
+        fit = fit, autocapitalize = autocapitalize, autocorrect = autocorrect, keyboard = keyboard, focusWhenPresented = focusWhenPresented,
       )
       if (showCount) {
         val count = text.get().length
@@ -525,7 +527,7 @@ fun TextEditor(
   val isInvalid = invalid || LocalFieldControl.current?.invalid == true
   val palette = fieldPalette()
   val requester = remember { androidx.compose.ui.focus.FocusRequester() }
-  AutoFocusOnce(autoFocus, requester)
+  AutoFocusOnce(autoFocus || focusWhenPresented, requester, waitForSheet = focusWhenPresented)
   var hasFocus by remember { mutableStateOf(false) }
   val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
   val wanted = focused?.get()

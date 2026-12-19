@@ -1636,6 +1636,7 @@ Modifiers:
 - [`.autocapitalize()`](bloom-language-modifiers.mdx#autocapitalize) `(value: Autocapitalize)`
 - [`.autocorrect()`](bloom-language-modifiers.mdx#autocorrect) `(value: boolean)`
 - [`.autoFocus()`](bloom-language-modifiers.mdx#autofocus) `()`: Takes the keyboard's focus when it appears.
+- [`.focusWhenPresented()`](bloom-language-modifiers.mdx#focuswhenpresented) `()`: `.autoFocus()` that waits for its sheet to finish opening.
 - [`.focused()`](bloom-language-modifiers.mdx#focused) `(value: Binding<boolean>)`: Whether it holds the keyboard's focus: focusing or leaving it writes the binding, and setting the binding focuses or blurs it.
 
 And every universal modifier.
@@ -4060,6 +4061,7 @@ Modifiers:
 - [`.expandOnFocus()`](bloom-language-modifiers.mdx#expandonfocus) `(value: boolean)` (here: a boolean, no token)
 - [`.maxLines()`](bloom-language-modifiers.mdx#maxlines) `(value: number)` (here: `number`)
 - [`.layout()`](bloom-language-modifiers.mdx#layout) `(value: 'chat' | 'pill')` (here: [composerLayout](bloom-language-tokens.mdx#composerlayout))
+- [`.autoFocus()`](bloom-language-modifiers.mdx#autofocus) `()`: The field takes the keyboard's focus when the composer appears; in a sheet, once the sheet has finished opening (its editor's `.focusWhenPresented()`; an Ask Alia sheet's composer). Also the option `{ autoFocus: true }`.
 - [`.placeholder()`](bloom-language-modifiers.mdx#placeholder) `(value: string)`
 - [`.onSubmit()`](bloom-language-modifiers.mdx#onsubmit) `(send: (text: string) => void)`
 - [`.model()`](bloom-language-modifiers.mdx#model) `(value: Bound<ComposerPillProps, 'model'>)`

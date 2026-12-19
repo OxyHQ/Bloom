@@ -2988,6 +2988,7 @@ export const m$textContentType = /* @__PURE__ */ ownModifier('textContentType');
 export const m$submitLabel = /* @__PURE__ */ ownModifier('submitLabel');
 export const m$onSubmit = /* @__PURE__ */ ownModifier('onSubmit');
 export const m$autoFocus = /* @__PURE__ */ ownModifier('autoFocus');
+export const m$focusWhenPresented = /* @__PURE__ */ ownModifier('focusWhenPresented');
 export const m$maxLength = /* @__PURE__ */ ownModifier('maxLength');
 /**
  * `.focused($on)`: a field's own (its input's focus, `text-field.ts`); on any other view the keyboard's focus on it or inside it, both

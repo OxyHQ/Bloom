@@ -343,6 +343,7 @@
   "onSubmit": ["value: () -> Void"],
   "onClearText": ["value: () -> Void"],
   "autoFocus": [],
+  "focusWhenPresented": [],
   "maxLength": ["value: Double"],
   "description": ["value: String"],
   "error": ["value: String?"],

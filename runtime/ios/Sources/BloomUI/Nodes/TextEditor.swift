@@ -18,6 +18,8 @@ public struct TextEditor: View {
   /// `.invalid()`: the field on the error's subtle fill.
   private var isInvalid = false
   private var focusOnAppear = false
+  /// `.focusWhenPresented()`: the focus on appearing waits for the sheet the editor is in to finish opening ([FocusWhenPresented]).
+  private var waitsForSheet = false
   private var focusBinding: Binding<Bool>?
   private var capitalization: Tokens.Autocapitalize?
   private var correction: Bool?
@@ -99,7 +101,8 @@ public struct TextEditor: View {
       .disabled(disabled)
       .modifier(BloomSecureTraits(capitalization: capitalization, correction: correction, content: nil))
       .modifier(KeyboardKind(kind: keyboardType))
-      .onAppear { if focusOnAppear || focusBinding?.wrappedValue == true { focused = true } }
+      .onAppear { if (focusOnAppear && !waitsForSheet) || focusBinding?.wrappedValue == true { focused = true } }
+      .modifier(FocusWhenPresented(enabled: focusOnAppear && waitsForSheet) { focused = true })
       .onChange(of: focused) { _, now in if let focusBinding, focusBinding.wrappedValue != now { focusBinding.wrappedValue = now } }
       .onChange(of: focusBinding?.wrappedValue ?? false) { _, want in if focused != want { focused = want } }
       .background { if isInvalid { RoundedRectangle(cornerRadius: 12).fill(palette.color(BloomColor(.errorSubtle))).padding(-8) } }
@@ -109,6 +112,12 @@ extension TextEditor {
   public func maxLength(_ count: Int) -> Self { var copy = self; copy.limit = count; return copy }
   public func invalid(_ value: Bool = true) -> Self { var copy = self; copy.isInvalid = value; return copy }
   public func autoFocus(_ value: Bool = true) -> Self { var copy = self; copy.focusOnAppear = value; return copy }
+  public func focusWhenPresented(_ value: Bool = true) -> Self {
+    var copy = self
+    copy.focusOnAppear = value
+    copy.waitsForSheet = value
+    return copy
+  }
   public func focused(_ binding: Binding<Bool>) -> Self { var copy = self; copy.focusBinding = binding; return copy }
   public func autocapitalize(_ value: Tokens.Autocapitalize) -> Self { var copy = self; copy.capitalization = value; return copy }
   public func autocorrect(_ value: Bool) -> Self { var copy = self; copy.correction = value; return copy }

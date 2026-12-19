@@ -76,6 +76,38 @@ private struct InDetachedSheet: EnvironmentKey { static let defaultValue = false
 
 /// What closes the sheet a view is drawn in (the web's `sheetDismiss`, Compose's `LocalSheetDismiss`): a media's toolbar ends with it
 /// (`TopToolbar(…).presentation(.media)`). None outside a sheet.
+private struct BloomSheetSettledKey: EnvironmentKey { static let defaultValue = true }
+
+extension EnvironmentValues {
+  /// Whether the sheet a view is drawn in has finished opening (its card at rest); true outside a sheet. A field's `.focusWhenPresented()`
+  /// waits for it ([FocusWhenPresented]), so the keyboard rises once the card is up, as the DOM's and Android's sheets do.
+  public var bloomSheetSettled: Bool {
+    get { self[BloomSheetSettledKey.self] }
+    set { self[BloomSheetSettledKey.self] = newValue }
+  }
+}
+
+/// `.focusWhenPresented()`: the field takes the focus once when it appears, or, in a sheet still opening, once the sheet has finished opening
+/// (`bloomSheetSettled`); a sheet opened again draws its content again, which asks again.
+struct FocusWhenPresented: ViewModifier {
+  let enabled: Bool
+  let focus: @MainActor () -> Void
+  @Environment(\.bloomSheetSettled) private var settled
+  @State private var asked = false
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { ask() }
+      .onChange(of: settled) { _, _ in ask() }
+  }
+
+  private func ask() {
+    guard enabled, settled, !asked else { return }
+    asked = true
+    focus()
+  }
+}
+
 private struct BloomSheetDismissKey: EnvironmentKey { static var defaultValue: (@MainActor () -> Void)? { nil } }
 extension EnvironmentValues {
   public var bloomSheetDismiss: (@MainActor () -> Void)? {
@@ -202,6 +234,9 @@ private struct SheetLayer<Body: View>: View {
   /// `.onDismissed { … }`: run once the sheet has gone, however it was closed ([SheetExit]).
   let onDismissed: (@MainActor () -> Void)?
   @State private var exit = SheetExit()
+  /// The card has finished opening: its enter's end ([SheetEntry]), for what waits for it (`bloomSheetSettled`).
+  @State private var entry = SheetEntry()
+  @State private var settled = false
   @Namespace private var movement
   @Environment(\.sheetSourceAnchor) private var sourceAnchor
   @Environment(\.sheetSceneInsets) private var sceneInsets
@@ -223,11 +258,19 @@ private struct SheetLayer<Body: View>: View {
     }
     .allowsHitTesting(isPresented)
     .accessibilityHidden(!isPresented)
-    .onAppear { exit.appeared(presented: isPresented) }
+    .onAppear {
+      exit.appeared(presented: isPresented)
+      entry.appeared(presented: isPresented)
+      // A sheet drawn already up (a route's) is at rest.
+      settled = isPresented
+    }
     .transaction { if reduceMotion { $0.animation = nil } }
     .onChange(of: isPresented) { open in
       panEnd.last = SheetPan()
-      if !open { bodyAtTop = true }
+      if !open {
+        bodyAtTop = true
+        settled = false
+      }
     }
   }
 
@@ -260,6 +303,8 @@ private struct SheetLayer<Body: View>: View {
             .accessibilityHidden(true)
         }
       }
+      // The card's enter carries the opening: once it is done the sheet is settled.
+      .transaction { entry.observe(&$0, presented: isPresented) { settled = true } }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
       .animation(reduceMotion ? nil : (isPresented ? BloomMotion.sheetEnter : BloomMotion.sheetLeave), value: isPresented)
     }
@@ -294,6 +339,7 @@ private struct SheetLayer<Body: View>: View {
           .environment(\.inDetachedSheet, true)
           .environment(\.bloomPalette, palette.onSurface(material.solidGlassColor(in: palette)))
           .environment(\.bloomSheetDismiss, dismiss)
+          .environment(\.bloomSheetSettled, settled)
           .padding(CGFloat(BloomSheetMetrics.padding))
           .padding(.bottom, detached ? 0 : safeArea.bottom)
       }
@@ -372,6 +418,32 @@ private final class SheetPanEnd { var last = SheetPan() }
       Task { @MainActor in fire() }
     } else {
       transaction.addAnimationCompletion(criteria: .removed) { MainActor.assumeIsolated { fire() } }
+    }
+  }
+}
+
+/// When a sheet has finished opening (`bloomSheetSettled`): the transaction that brings its card in (its `presented` turned true) carries the
+/// enter, and the action runs once that animation is done, the card at rest. With no animation (reduced motion) it runs at once. Closed before
+/// the end, the sheet never settled, and nothing runs. A plain reference, as [SheetExit].
+@MainActor final class SheetEntry {
+  private var presented = false
+  private var openings = 0
+
+  func appeared(presented now: Bool) { presented = now }
+
+  func observe(_ transaction: inout Transaction, presented now: Bool, then action: @escaping @MainActor () -> Void) {
+    defer { presented = now }
+    guard !presented, now else { return }
+    openings += 1
+    let opening = openings
+    let fire: @MainActor () -> Void = { [weak self] in
+      guard let self, self.presented, self.openings == opening else { return }
+      action()
+    }
+    if transaction.animation == nil || transaction.disablesAnimations {
+      Task { @MainActor in fire() }
+    } else {
+      transaction.addAnimationCompletion(criteria: .logicallyComplete) { MainActor.assumeIsolated { fire() } }
     }
   }
 }

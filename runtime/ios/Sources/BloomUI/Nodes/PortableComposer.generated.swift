@@ -23,19 +23,30 @@ struct PortableMessageEditor: View {
   @Binding var draft: String
   let placeholder: String
   let lineLimit: Int
+  var autoFocus: Bool
 
   var body: some View {
-    TextEditor($draft, placeholder)
-    .placeholder(placeholder)
-    .rows(1)
-    .autoResize(lineLimit)
-    .bloomBackground(.transparent)
+    if autoFocus {
+      TextEditor($draft, placeholder)
+      .placeholder(placeholder)
+      .rows(1)
+      .autoResize(lineLimit)
+      .focusWhenPresented()
+      .bloomBackground(.transparent)
+    } else {
+      TextEditor($draft, placeholder)
+      .placeholder(placeholder)
+      .rows(1)
+      .autoResize(lineLimit)
+      .bloomBackground(.transparent)
+    }
   }
 
-  init(draft: Binding<String>, placeholder: String, lineLimit: Int) {
+  init(draft: Binding<String>, placeholder: String, lineLimit: Int, autoFocus: Bool = false) {
     self._draft = draft
     self.placeholder = placeholder
     self.lineLimit = lineLimit
+    self.autoFocus = autoFocus
   }
 }
 
@@ -154,6 +165,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
   let hasAttachments: Bool
   var lit: Bool
   var litPaused: Bool
+  var autoFocus: Bool
 
   public var body: some View {
     if layout == "pill" && expandOnFocus {
@@ -168,7 +180,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
           if let recordingRow = recordingRow {
             AnyView(recordingRow)
           } else {
-            ComposerFocusLayout(PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1), HStack(alignment: .center, spacing: .xs) {
+            ComposerFocusLayout(PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus), HStack(alignment: .center, spacing: .xs) {
                 if let mode = modeControl {
                   AnyView(mode)
                 }
@@ -203,7 +215,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
           if let recordingRow = recordingRow {
             AnyView(recordingRow)
           } else {
-            PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
+            PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus)
             .bloomFrame(width: .full)
             HStack(alignment: .center, spacing: .xs) {
               if let leading = leading {
@@ -235,7 +247,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
       .bloomFrame(width: .full)
     } else if layout == "pill" {
       HStack(alignment: .bottom, spacing: .xs) {
-        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
+        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus)
         .bloomGrow()
         .bloomShrink(.normal)
         if let extra = trailing {
@@ -272,7 +284,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
                 if let leading = leading {
                   AnyView(leading)
                 }
-                PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
+                PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus)
                 .bloomGrow()
                 .bloomShrink(.normal)
                 if let extra = trailing {
@@ -296,7 +308,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     }
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading? = { Optional<EmptyView>.none }, @ViewBuilder modeControl: () -> ModeControl? = { Optional<EmptyView>.none }, @ViewBuilder compactModeControl: () -> CompactModeControl? = { Optional<EmptyView>.none }, @ViewBuilder trailing: () -> Trailing? = { Optional<EmptyView>.none }, @ViewBuilder emptyAction: () -> EmptyAction? = { Optional<EmptyView>.none }, @ViewBuilder above: () -> Above? = { Optional<EmptyView>.none }, @ViewBuilder outside: () -> Outside? = { Optional<EmptyView>.none }, @ViewBuilder recordingRow: () -> RecordingRow? = { Optional<EmptyView>.none }) {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, autoFocus: Bool = false, @ViewBuilder leading: () -> Leading? = { Optional<EmptyView>.none }, @ViewBuilder modeControl: () -> ModeControl? = { Optional<EmptyView>.none }, @ViewBuilder compactModeControl: () -> CompactModeControl? = { Optional<EmptyView>.none }, @ViewBuilder trailing: () -> Trailing? = { Optional<EmptyView>.none }, @ViewBuilder emptyAction: () -> EmptyAction? = { Optional<EmptyView>.none }, @ViewBuilder above: () -> Above? = { Optional<EmptyView>.none }, @ViewBuilder outside: () -> Outside? = { Optional<EmptyView>.none }, @ViewBuilder recordingRow: () -> RecordingRow? = { Optional<EmptyView>.none }) {
     self.leading = leading()
     self.modeControl = modeControl()
     self.compactModeControl = compactModeControl()
@@ -324,5 +336,6 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.hasAttachments = hasAttachments
     self.lit = lit
     self.litPaused = litPaused
+    self.autoFocus = autoFocus
   }
 }

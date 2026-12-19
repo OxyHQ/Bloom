@@ -3953,6 +3953,7 @@ Takes the keyboard's focus when it appears.
 - Signature: `.autoFocus()`
 - Taken by: [textField](bloom-language-nodes.mdx#textfield),
   [textEditor](bloom-language-nodes.mdx#texteditor),
+  [composer](bloom-language-nodes.mdx#composer),
   [search](bloom-language-nodes.mdx#search),
   [inputOtp](bloom-language-nodes.mdx#inputotp)
 
@@ -4116,6 +4117,17 @@ The rest of a suggested text, drawn faintly after what is typed (Bloom's `TextFi
 - Parameters: a value
 - Signature: `.completion(_ value: String)`
 - Taken by: [textField](bloom-language-nodes.mdx#textfield)
+
+### `focusWhenPresented`
+
+`.autoFocus()` that waits for the sheet or dialog it is in to finish opening, so the keyboard rises under a card at rest: the DOM waits for
+the panel's enter animations, Android for the sheet's `LocalSheetSettled`, SwiftUI for `bloomSheetSettled`. Outside a sheet it focuses when it
+appears. A sheet opened again draws its content again, which asks again. `Composer(…).autoFocus()` focuses its field this way.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: none
+- Signature: `.focusWhenPresented()`
+- Taken by: [textEditor](bloom-language-nodes.mdx#texteditor)
 
 ### `focused`
 

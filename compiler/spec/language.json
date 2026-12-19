@@ -2084,6 +2084,7 @@
     "onSubmit": ["value"],
     "onClearText": ["value"],
     "autoFocus": [],
+    "focusWhenPresented": [],
     "maxLength": ["value"],
     "description": ["value"],
     "error": ["value"],
@@ -3736,6 +3737,7 @@
         "autocapitalize",
         "autocorrect",
         "autoFocus",
+        "focusWhenPresented",
         "focused",
         "caret",
         "onKeyCommand",
@@ -5010,6 +5012,7 @@
       "constructors": ["Composer"],
       "modifiers": [
         "disabled",
+        "autoFocus",
         "surface",
         "frosted",
         "autoGrow",
