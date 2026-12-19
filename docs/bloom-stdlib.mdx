@@ -4329,6 +4329,106 @@ Pictures and videos made on the device.
 - `static func join(_ clips: [MediaClip], music: MediaMusic? = none, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: `clips` one after another as one video (each cut to its part, at its speed), its sound kept, or `music` in its place. None when it cannot be made, and on the web.
 - `static func transcode(_ url: URL, maxShortSide: Int, bitrate: Int, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: The video at `url` encoded again for an upload: its short side scaled down to at most `maxShortSide` (never up, its aspect kept, its sides even), at about `bitrate` bits a second, its sound kept. Android writes an MP4 (H.264 and AAC, Media3's Transformer); the web plays the video once into a canvas and records it (it takes as long as the video lasts; an MP4 where the browser records one, else a WebM). `onProgress` hears the share done, 0 to 1. None when the platform cannot encode it (the caller then sends the original).
 
+## AvatarFlight
+
+Bloom (avatar flight): avatars that fly from one place on the screen to another instead of vanishing from one and appearing in the
+other: a chat's greeting avatar flying up into its header's participants as the conversation begins, a group's avatars joining it.
+
+```swift
+@State private var flights = AvatarFlights()
+...
+AvatarAnchor(flights: flights, key: "lead:welcome") { GemieAvatar(look: lead.look, size: 96) }     // where it is
+AvatarAnchor(flights: flights, key: "participants") { Participants(gemies) }                      // where it lands
+...
+ZStack { screen; AvatarFlightLayer(flights: flights) }                                            // once, over the screen
+...
+let flying = await flights.launch([AvatarFlightSpec(key: "lead", from: "lead:welcome", to: "participants")])
+started = true                                                                                     // the greeting may go now
+
+```
+
+An `AvatarAnchor` is an avatar's box under a key the app chooses. `launch` measures each flight's source and takes the picture it
+has at that moment, so the source may leave right after (the greeting giving way to the conversation); it is true when something
+flies, false when nothing does (no flights, reduced motion, no source on screen, or a later `launch` or `cancel` superseded it). The
+target is looked for each frame until it is there (a reply that mounts after the launch), the avatar waiting where it left meanwhile;
+a target that never comes ends that flight. An anchor that a flight leaves or lands on is not drawn while the flight is in the air,
+so the avatar is on screen once: the layer draws the one flying, and the target appears as it arrives.
+
+The layer draws the flights above the screen and never takes a touch. On the web it is in the page's top layer (a manual popover),
+so no scroller or clipped panel cuts a flight; the picture is the source's own element, copied as it was. On Android it takes no room
+and draws where the flights are in the window (the last child of the screen's `ZStack`), the picture the source's drawing recorded
+in a graphics layer. iOS draws the anchors where
+they are and flies nothing yet. A flight's motion is the old kit's (`useAvatarFlights`): an arc that bows above the straight line,
+eased, 800 ms; `avatarJoinFlights` makes avatars that join something (a group's header) shrink into its centre and merge into it.
+
+### `typealias AvatarFlightsSession`
+
+What the runtime keeps of one `AvatarFlights`: its anchors and the flights in the air.
+
+### `enum AvatarFlightPath`
+
+How a flight travels: `arc` bows above the straight line and eases in and out; `straight` follows its `ease` alone.
+
+- `case arc`
+- `case straight`
+
+### `enum AvatarFlightEase`
+
+How a flight's time runs: `linear`, or `out`, decelerating into the target.
+
+- `case linear`
+- `case out`
+
+### `let AVATAR_JOIN_DURATION`
+
+A joining avatar's journey: long enough to read as arriving, not as a jump.
+
+### `let AVATAR_JOIN_STAGGER`
+
+Several joining together leave one after another, this far apart.
+
+### `let AVATAR_JOIN_LANDING_SIZE`
+
+The square a joining avatar shrinks into at the centre of the target, as it merges.
+
+### `struct AvatarFlightSpec`
+
+One avatar's journey from an anchor to another.
+
+- `let key: String`: Names this journey; unique within one `launch`.
+- `let from: String`: The anchor it leaves.
+- `let to: String`: The anchor it lands on (it may mount after the launch).
+- `var path: AvatarFlightPath`
+- `var ease: AvatarFlightEase`
+- `var duration: Int`: In milliseconds.
+- `var delay: Int`: In milliseconds: staggers several flights.
+- `var merge: Bool`: The avatar fades out over the last of the journey: it merges into something instead of landing.
+- `var landingSize: Double?`: Lands as a square of this many points at the centre of the target instead of on the target's own box.
+
+### `func avatarJoinFlights(_ keys: [String], from: (String) -> String, to: String) -> [AvatarFlightSpec]`
+
+The flights of avatars joining something (a group's header) rather than landing on a place of their own: each leaves `from(key)`, shrinks into the centre of `to` and merges into it, the next leaving `AVATAR_JOIN_STAGGER` ms after the last. Keys are `join:<key>`.
+
+### `final class AvatarFlights`
+
+A screen's avatar flights: where its avatars are and which are in the air. Hold it in a `@State`, wrap avatars in `AvatarAnchor` and draw one `AvatarFlightLayer` with it.
+
+### `struct AvatarAnchor: View`
+
+An avatar's box under `key`, for the flights of `flights`: not drawn while a flight leaves it or lands on it.
+
+- `let flights: AvatarFlights`
+- `let key: String`
+- `let content: View`
+- `var body: some View`
+
+### `struct AvatarFlightLayer: View`
+
+Where `flights` are drawn while any is in the air: above the screen, never taking a touch. Draw one, the last child of the screen's `ZStack`: it takes no room.
+
+- `let flights: AvatarFlights`
+- `var body: some View`
+
 ## FileDrop
 
 Bloom (I/O): files dropped onto a view from the desktop or another window, as a browser's drag and drop gives them, and files

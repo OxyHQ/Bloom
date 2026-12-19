@@ -4796,12 +4796,6 @@
       "params": { "contentFit": ["mediaContentFit"] }
     },
     "emptyMediaSurface": { "constructors": ["EmptyMediaSurface"], "modifiers": [] },
-    "avatarAnchor": { "constructors": ["AvatarAnchor"], "modifiers": [] },
-    "avatarFlightLayer": {
-      "constructors": ["AvatarFlightLayer"],
-      "universal": false,
-      "modifiers": ["id"]
-    },
     "inputGroup": {
       "constructors": ["InputGroup"],
       "modifiers": ["size", "invalid", "disabled"],
@@ -5847,8 +5841,6 @@
     "MediaSurface": ["value"],
     "MediaPoster": ["value"],
     "EmptyMediaSurface": [],
-    "AvatarAnchor": ["value", "string", "...children"],
-    "AvatarFlightLayer": ["value"],
     "InputGroup": ["...children"],
     "InputGroupAddon": ["...children"],
     "Notification": ["label"],

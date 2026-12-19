@@ -957,6 +957,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/MediaRenderExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/MediaRenderExterns.kt"),
     ),
+    // AvatarFlight.bloom: anchors recorded in graphics layers, and the flights drawn in a box over the screen.
+    (
+        "AvatarFlight",
+        "so/oxy/bloom/std/AvatarFlightExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/AvatarFlightExterns.kt"),
+    ),
     // FileDrop.bloom: the content as it is (a phone's files come from the pickers).
     (
         "FileDrop",

@@ -104,6 +104,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("BlurHash.bloom", include_str!("../../../../stdlib/Bloom/BlurHash.bloom")),
     // A view recorded and replayed as a picture, a colour filter, and pictures and videos made on the device (`MediaRender`).
     ("MediaRender.bloom", include_str!("../../../../stdlib/Bloom/MediaRender.bloom")),
+    // Avatars that fly from one place on the screen to another (`AvatarFlights`, `AvatarAnchor`, `AvatarFlightLayer`).
+    ("AvatarFlight.bloom", include_str!("../../../../stdlib/Bloom/AvatarFlight.bloom")),
     // Files dropped onto a view (`FileDrop`): the web's drag and drop.
     ("FileDrop.bloom", include_str!("../../../../stdlib/Bloom/FileDrop.bloom")),
     // A day of `ActivityHeatmap`, the graph's data and what `.onPressDay` is given (`ActivityHeatmapDay`).
@@ -160,6 +162,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("image-manipulator.ts", include_str!("../../../../stdlib/Bloom/image-manipulator.ts")),
     // `MediaRender` on the web: `SnapshotView` drawn as it is, `Filtered` through an SVG `feColorMatrix`, no file made.
     ("media-render.ts", include_str!("../../../../stdlib/Bloom/media-render.ts")),
+    ("avatar-flight.ts", include_str!("../../../../stdlib/Bloom/avatar-flight.ts")),
     // `FileDrop` on the web: a drag of files over the content and their drop.
     ("file-drop.ts", include_str!("../../../../stdlib/Bloom/file-drop.ts")),
     // A view's read of the preferred locale and the stores, each its own file, imported by the one

@@ -2355,9 +2355,9 @@ impl Witnesses {
     }
 }
 
-/// The standard library's views whose content is a view (`stdlib/Bloom/MediaRender.bloom`, `FileDrop.bloom`; BloomUI's
+/// The standard library's views whose content is a view (`stdlib/Bloom/MediaRender.bloom`, `FileDrop.bloom`, `AvatarFlight.bloom`; BloomUI's
 /// `Nodes/MediaRender.swift`, `Nodes/FileDrop.swift`).
-const STD_CHILD_VIEWS: &[&str] = &["SnapshotView", "Filtered", "Placed", "FileDrop"];
+const STD_CHILD_VIEWS: &[&str] = &["SnapshotView", "Filtered", "Placed", "FileDrop", "AvatarAnchor"];
 
 /// The views BloomUI ships generated from Bloom's own UI package (`runtime/ios/Sources/BloomUI/Nodes/*.generated.swift`).
 const RUNTIME_TWINS: &[&str] = &["PortableComposer", "ComposerBar", "PowerSelector"];
