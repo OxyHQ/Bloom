@@ -786,7 +786,6 @@
   "tab": ["value: Binding<Any>"],
   "navOpen": ["value: Binding<Any>"],
   "panelOpen": ["value: Binding<Any>"],
-  "minimized": ["value: Binding<Any>"],
   "searchQuery": ["value: Binding<Any>"],
   "searchOpen": ["value: Binding<Any>"],
   "answers": ["value: Binding<Any>"],

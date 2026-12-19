@@ -349,12 +349,8 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [placeList](#placelist) | `PlaceList` |
 | [directionsSteps](#directionssteps) | `DirectionsSteps` |
 | [placePicker](#placepicker) | `PlacePicker` |
-| [mailComposeSurface](#mailcomposesurface) | `MailComposeSurface` |
-| [mailRecipientField](#mailrecipientfield) | `MailRecipientField` |
 | [mailMessage](#mailmessage) | `MailMessage` |
 | [mailThread](#mailthread) | `MailThread` |
-| [mailQuoteToggle](#mailquotetoggle) | `MailQuoteToggle` |
-| [noteEditorToolbar](#noteeditortoolbar) | `NoteEditorToolbar` |
 | [tripCard](#tripcard) | `TripCard` |
 | [bookingCard](#bookingcard) | `BookingCard` |
 | [bookingBar](#bookingbar) | `BookingBar` |
@@ -5330,32 +5326,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `mailComposeSurface`
-
-- `MailComposeSurface(body?: Child, options: MailComposeSurfaceOptions = {})`: Bloom `MailComposeSurface` round `body` (the message's editor).
-
-Token sets:
-
-- `.style()`: [mailComposeStyle](bloom-language-tokens.mdx#mailcomposestyle), `'sheet'`, `'docked'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: MailComposeStyle)`: `docked` (default): a window in a corner; `sheet`: the whole pane.
-- [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`: The message is being sent: its send button says so and waits.
-- [`.minimized()`](bloom-language-modifiers.mdx#minimized) `(value: Bound<MailComposeSurfaceProps, 'minimized'>)`
-
-And every universal modifier.
-
-### `mailRecipientField`
-
-- `MailRecipientField(recipients: Binding<MailRecipient[]>, options: MailRecipientFieldOptions = {})`: Bloom `MailRecipientField`: it edits the recipients `recipients` holds.
-
-Modifiers:
-
-- [`.query()`](bloom-language-modifiers.mdx#query) `(value: Binding<string>)`: The text typed before it becomes a recipient (Bloom's `value`).
-
-And every universal modifier.
-
 ### `mailMessage`
 
 - `MailMessage(sender: MailAddress, body?: Child, options: MailMessageOptions = {})`: Bloom `MailMessage` from `sender`; `body` is what it shows expanded.
@@ -5375,30 +5345,6 @@ Modifiers:
 
 - [`.starred()`](bloom-language-modifiers.mdx#starred) `(value: Bound<MailThreadProps, 'starred'>)`
 - [`.expandedIds()`](bloom-language-modifiers.mdx#expandedids) `(value: Bound<MailThreadProps, 'expandedIds'>)`
-
-And every universal modifier.
-
-### `mailQuoteToggle`
-
-- `MailQuoteToggle(quote?: Child, options: MailQuoteToggleOptions = {})`: Bloom `MailQuoteToggle`: the trimmed `quote`, folded behind its toggle.
-
-Modifiers:
-
-- [`.expanded()`](bloom-language-modifiers.mdx#expanded) `(value: Bound<MailQuoteToggleProps, 'expanded'>)`
-
-And every universal modifier.
-
-### `noteEditorToolbar`
-
-- `NoteEditorToolbar(label: string, actions: readonly NoteEditorAction[], options: NoteEditorToolbarOptions = {})`: Bloom `NoteEditorToolbar` named `label` (Bloom requires a name), of `actions`.
-
-Token sets:
-
-- `.size()`: [noteToolbarSize](bloom-language-tokens.mdx#notetoolbarsize), `'md'`, `'sm'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: NoteToolbarSize)`: `md` (default) or `sm`.
 
 And every universal modifier.
 
