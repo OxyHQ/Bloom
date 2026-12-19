@@ -442,7 +442,7 @@ fun Written23(v: so.oxy.bloom.tokens.Ring, faces: List<Face>, modifier: Modifier
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, Space.none))
+  Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, offset = Space.none))
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -452,7 +452,7 @@ fun Passed23(v: so.oxy.bloom.tokens.Ring, faces: List<Face>, modifier: Modifier 
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier.bloomRing(when ((v).token) { "foreground" -> Colors.foreground; "muted" -> Colors.muted; "textTertiary" -> Colors.textTertiary; "primary" -> Colors.primary; "primaryText" -> Colors.primaryText; "onPrimary" -> Colors.onPrimary; "secondary" -> Colors.secondary; "onSecondary" -> Colors.onSecondary; "tertiary" -> Colors.tertiary; "onTertiary" -> Colors.onTertiary; "background" -> Colors.background; "surface" -> Colors.surface; "popover" -> Colors.popover; "border" -> Colors.border; "input" -> Colors.input; "success" -> Colors.success; "successText" -> Colors.successText; "warning" -> Colors.warning; "warningText" -> Colors.warningText; "error" -> Colors.error; "onError" -> Colors.onError; "info" -> Colors.info; "mutedFill" -> Colors.mutedFill; "card" -> Colors.card; "destructive" -> Colors.destructive; "white" -> Colors.white; "black" -> Colors.black; "transparent" -> Colors.transparent; "onSurface" -> Colors.onSurface; "accent" -> Colors.accent; "errorText" -> Colors.errorText; "infoText" -> Colors.infoText; "vivid" -> Colors.vivid; "onVivid" -> Colors.onVivid; "secondaryText" -> Colors.secondaryText; "tertiaryText" -> Colors.tertiaryText; "primarySubtle" -> Colors.primarySubtle; "secondarySubtle" -> Colors.secondarySubtle; "tertiarySubtle" -> Colors.tertiarySubtle; "successSubtle" -> Colors.successSubtle; "warningSubtle" -> Colors.warningSubtle; "errorSubtle" -> Colors.errorSubtle; "infoSubtle" -> Colors.infoSubtle; "page" -> Colors.page; "surfaceFill" -> Colors.surfaceFill; "raisedFill" -> Colors.raisedFill; "mediaScrim" -> Colors.mediaScrim; "wash" -> Colors.wash; "chart1" -> Colors.chart1; "chart2" -> Colors.chart2; "chart3" -> Colors.chart3; "chart4" -> Colors.chart4; "chart5" -> Colors.chart5; "chart6" -> Colors.chart6; "chart7" -> Colors.chart7; "chart8" -> Colors.chart8; "chart9" -> Colors.chart9; "chart1Active" -> Colors.chart1Active; "chart2Active" -> Colors.chart2Active; "chart3Active" -> Colors.chart3Active; "chart4Active" -> Colors.chart4Active; "chart5Active" -> Colors.chart5Active; "chart6Active" -> Colors.chart6Active; "chart7Active" -> Colors.chart7Active; "chart8Active" -> Colors.chart8Active; "chart9Active" -> Colors.chart9Active; else -> Colors.foreground }, BorderWidth.hairline, Space.none))
+  Text("x", modifier = modifier.bloomRing(when ((v).token) { "foreground" -> Colors.foreground; "muted" -> Colors.muted; "textTertiary" -> Colors.textTertiary; "primary" -> Colors.primary; "primaryText" -> Colors.primaryText; "onPrimary" -> Colors.onPrimary; "secondary" -> Colors.secondary; "onSecondary" -> Colors.onSecondary; "tertiary" -> Colors.tertiary; "onTertiary" -> Colors.onTertiary; "background" -> Colors.background; "surface" -> Colors.surface; "popover" -> Colors.popover; "border" -> Colors.border; "input" -> Colors.input; "success" -> Colors.success; "successText" -> Colors.successText; "warning" -> Colors.warning; "warningText" -> Colors.warningText; "error" -> Colors.error; "onError" -> Colors.onError; "info" -> Colors.info; "mutedFill" -> Colors.mutedFill; "card" -> Colors.card; "destructive" -> Colors.destructive; "white" -> Colors.white; "black" -> Colors.black; "transparent" -> Colors.transparent; "onSurface" -> Colors.onSurface; "accent" -> Colors.accent; "errorText" -> Colors.errorText; "infoText" -> Colors.infoText; "vivid" -> Colors.vivid; "onVivid" -> Colors.onVivid; "secondaryText" -> Colors.secondaryText; "tertiaryText" -> Colors.tertiaryText; "primarySubtle" -> Colors.primarySubtle; "secondarySubtle" -> Colors.secondarySubtle; "tertiarySubtle" -> Colors.tertiarySubtle; "successSubtle" -> Colors.successSubtle; "warningSubtle" -> Colors.warningSubtle; "errorSubtle" -> Colors.errorSubtle; "infoSubtle" -> Colors.infoSubtle; "page" -> Colors.page; "surfaceFill" -> Colors.surfaceFill; "raisedFill" -> Colors.raisedFill; "mediaScrim" -> Colors.mediaScrim; "wash" -> Colors.wash; "chart1" -> Colors.chart1; "chart2" -> Colors.chart2; "chart3" -> Colors.chart3; "chart4" -> Colors.chart4; "chart5" -> Colors.chart5; "chart6" -> Colors.chart6; "chart7" -> Colors.chart7; "chart8" -> Colors.chart8; "chart9" -> Colors.chart9; "chart1Active" -> Colors.chart1Active; "chart2Active" -> Colors.chart2Active; "chart3Active" -> Colors.chart3Active; "chart4Active" -> Colors.chart4Active; "chart5Active" -> Colors.chart5Active; "chart6Active" -> Colors.chart6Active; "chart7Active" -> Colors.chart7Active; "chart8Active" -> Colors.chart8Active; "chart9Active" -> Colors.chart9Active; "none" -> androidx.compose.ui.graphics.Color.Transparent; else -> Colors.foreground }, BorderWidth.hairline, offset = Space.none))
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -462,7 +462,7 @@ fun Written24(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, Space.none))
+  Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, offset = Space.none))
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -472,7 +472,7 @@ fun Passed24(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier.bloomRing(Colors.foreground, v, Space.none))
+  Text("x", modifier = modifier.bloomRing(Colors.foreground, v, offset = Space.none))
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -482,7 +482,7 @@ fun Written25(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, Space.none))
+  Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, offset = Space.none))
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -492,7 +492,7 @@ fun Passed25(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, v))
+  Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, offset = v))
 }
 
 @Composable @androidx.compose.ui.UiComposable

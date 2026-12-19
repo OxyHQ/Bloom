@@ -279,28 +279,31 @@ fun cornerShape(radius: Dp, side: CornerSide = CornerSide.all): Shape = when (si
 }
 
 /**
- * `.ring(.primary, .thick)`: a ring around the box that takes no room, in its corner's shape (`corner` and `cornerSide`, which the
- * emitter passes when the view has a `.corner`), drawn behind it: the DOM's box shadow with no blur and no offset (`0 0 0 2px`), and
- * what `.when(.focused) { v in v.ring(…) }` draws.
+ * `.ring(.primary, .thick, .xs)`: a ring around the box that takes no room, `offset` off its edge (the DOM's outline offset), in its
+ * corner's shape grown by the offset (`corner` and `cornerSide`, which the emitter passes when the view has a `.corner`), drawn behind
+ * it: the DOM's outline, and what `.when(.focused) { v in v.ring(…) }` draws.
  */
 fun Modifier.bloomRing(
   color: Color,
   width: Dp = 2.dp,
   corner: Dp = 0.dp,
   cornerSide: CornerSide = CornerSide.all,
+  offset: Dp = 0.dp,
 ): Modifier = drawBehind {
   val w = if (width == Dp.Hairline) 0.5.dp.toPx() else width.toPx()
-  val outline = cornerShape(corner + (w / 2).toDp(), cornerSide).createOutline(Size(size.width + w, size.height + w), layoutDirection, this)
-  translate(-w / 2, -w / 2) { drawOutline(outline, color, style = Stroke(w)) }
+  val out = w / 2 + offset.toPx()
+  val outline = cornerShape(corner + out.toDp(), cornerSide).createOutline(Size(size.width + 2 * out, size.height + 2 * out), layoutDirection, this)
+  translate(-out, -out) { drawOutline(outline, color, style = Stroke(w)) }
 }
 
-/** `.ring(…)` on a view whose corners are set corner by corner ([CornerRadii]): around its shape. */
-fun Modifier.bloomRing(color: Color, width: Dp = 2.dp, corner: CornerRadii): Modifier = drawBehind {
+/** `.ring(…)` on a view whose corners are set corner by corner ([CornerRadii]): around its shape, `offset` off its edge. */
+fun Modifier.bloomRing(color: Color, width: Dp = 2.dp, corner: CornerRadii, offset: Dp = 0.dp): Modifier = drawBehind {
   val w = if (width == Dp.Hairline) 0.5.dp.toPx() else width.toPx()
-  val half = (w / 2).toDp()
-  val grown = CornerRadii(corner.topStart + half, corner.topEnd + half, corner.bottomEnd + half, corner.bottomStart + half)
-  val outline = grown.shape.createOutline(Size(size.width + w, size.height + w), layoutDirection, this)
-  translate(-w / 2, -w / 2) { drawOutline(outline, color, style = Stroke(w)) }
+  val out = w / 2 + offset.toPx()
+  val grow = out.toDp()
+  val grown = CornerRadii(corner.topStart + grow, corner.topEnd + grow, corner.bottomEnd + grow, corner.bottomStart + grow)
+  val outline = grown.shape.createOutline(Size(size.width + 2 * out, size.height + 2 * out), layoutDirection, this)
+  translate(-out, -out) { drawOutline(outline, color, style = Stroke(w)) }
 }
 
 /** `.border(…)` around a view whose corners are set corner by corner ([CornerRadii]): every side, in its shape. */
