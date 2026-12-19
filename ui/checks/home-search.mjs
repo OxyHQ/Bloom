@@ -269,6 +269,17 @@ check(
 );
 await plus(2);
 check('an infant rides free', (await guests()) === '1 2 1 0', await guests());
+await plus(3);
+check('a pet counts up to its own limit', (await guests()) === '1 2 1 1', await guests());
+const petCapped = await p.evaluate(() => {
+  const n = document.querySelectorAll('[aria-label="Increase"]')[3];
+  return n?.disabled === true || n?.getAttribute('aria-disabled') === 'true';
+});
+check("at its limit the pets' plus is off", petCapped, String(petCapped));
+check(
+  "the app's own line for pets is drawn",
+  await p.evaluate(() => document.body.textContent.includes('Cats, dogs and other pets')),
+);
 check('no page errors', logs.length === 0, logs.join(' | '));
 
 await b.close();

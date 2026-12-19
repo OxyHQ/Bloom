@@ -116,6 +116,17 @@ test("the guest cap holds adults and children together, and infants and pets rid
   #expect(guestMax(GuestCounts(adults: 4), .children, max: none, maxGuests: 4) == 0)
 }
 
+test("a kind's own limit and text win over the picker's, and the rest keep theirs") {
+  let limits = GuestLimits(pets: 2)
+  #expect(guestLimit(limits, .pets) == 2)
+  #expect(guestLimit(limits, .adults) == none)
+  #expect(guestMax(GuestCounts(adults: 1), .pets, max: guestLimit(limits, .pets) ?? 5, maxGuests: 4) == 2)
+  #expect(guestMax(GuestCounts(adults: 1), .infants, max: guestLimit(limits, .infants) ?? 5, maxGuests: 4) == 5)
+  let texts = GuestTexts(pets: "Cats, dogs and other pets")
+  #expect(guestText(texts, .pets) == "Cats, dogs and other pets")
+  #expect(guestText(texts, .adults) == none)
+}
+
 test("each kind of guest has its title and its line") {
   #expect(GUEST_KINDS.map { k in guestKindTitle(k) } == ["Adults", "Children", "Infants", "Pets"])
   #expect(guestKindDescription(.adults) == "Ages 13 or above")
