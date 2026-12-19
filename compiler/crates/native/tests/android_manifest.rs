@@ -36,6 +36,28 @@ fn project(tag: &str, app: &str, path: &str) -> Option<String> {
 }
 
 #[test]
+fn a_private_media_session_service_is_opt_in_and_deduplicates_permissions() {
+    let ordinary = manifest("no-media-service", "App(id: \"org.example.player\")");
+    assert!(!ordinary.contains("MediaSessionService"));
+    assert!(!ordinary.contains("android.permission.FOREGROUND_SERVICE\""));
+    assert!(!ordinary.contains("FOREGROUND_SERVICE_MEDIA_PLAYBACK"));
+
+    let selected = manifest(
+        "media-service",
+        r#"App(id: "org.example.player", androidMediaPlaybackService: "org.example.audio.PlayerService", permissions: ["android.permission.FOREGROUND_SERVICE"])"#,
+    );
+    for value in [
+        r#"<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />"#,
+        r#"<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />"#,
+        r#"<service android:name="org.example.audio.PlayerService" android:exported="false" android:foregroundServiceType="mediaPlayback">"#,
+        r#"<action android:name="androidx.media3.session.MediaSessionService" />"#,
+    ] {
+        assert_eq!(selected.matches(value).count(), 1, "{value}\n{selected}");
+    }
+    assert!(!selected.contains("android.permission.WAKE_LOCK"));
+}
+
+#[test]
 fn the_manifest_asks_declares_and_queries_what_the_app_says() {
     let text = manifest(
         "oxy",
