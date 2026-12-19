@@ -332,3 +332,21 @@ console.log('pre-push: how a check ends (signal, timeout, exit code) fixtures pa
   }
   console.log('pre-push: the Android compile finds the SDK or fails fixtures passed');
 }
+
+// The checks that take minutes run after every quick one: a push a formatter or the test targets fail stops in seconds, not after
+// half an hour of kotlinc and cargo test (a push of #2279 failed its 0.1 s test-target check after 33 minutes).
+{
+  const all = buildChecks({ 'lint:rust': 'x', 'verify:fast': 'x' }, () => true);
+  const names = all.map((c) => c.name);
+  const firstSlow = all.findIndex((c) => (c.timeoutMs ?? 0) > 20 * 60 * 1000);
+  assert.ok(firstSlow > 0, names.join(', '));
+  assert.ok(
+    all.slice(firstSlow).every((c) => (c.timeoutMs ?? 0) > 20 * 60 * 1000),
+    `a quick check runs after a slow one: ${names.join(', ')}`,
+  );
+  assert.ok(
+    names.indexOf('cargo fmt') < names.indexOf('Rust tests (touched crates)'),
+    names.join(', '),
+  );
+  console.log('pre-push: quick checks first fixtures passed');
+}
