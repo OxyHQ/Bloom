@@ -86,14 +86,20 @@ public struct DeviceIdentity: Sendable, Hashable {
   public let osVersion: String?
   /// The device's model ("iPhone", "iPad").
   public let model: String?
+  /// The name the person gave the device (`UIDevice.name`). From iOS 16 the system says the model ("iPhone") unless the app holds
+  /// Apple's user-assigned device name entitlement.
+  public let name: String?
   /// None on iOS: the app is no page in a browser.
   public let browser: BrowserIdentity?
 
-  public init(platform: DevicePlatform, os: OperatingSystem, osVersion: String?, model: String?, browser: BrowserIdentity?) {
+  public init(
+    platform: DevicePlatform, os: OperatingSystem, osVersion: String?, model: String?, name: String? = nil, browser: BrowserIdentity?
+  ) {
     self.platform = platform
     self.os = os
     self.osVersion = osVersion
     self.model = model
+    self.name = name
     self.browser = browser
   }
 }
@@ -105,17 +111,18 @@ public enum Device {
 
   static func read() -> DeviceIdentity {
     #if canImport(UIKit) && !os(watchOS)
-    let ask: @MainActor @Sendable () -> (String, String, Bool) = {
+    let ask: @MainActor @Sendable () -> (String, String, Bool, String) = {
       let device = UIDevice.current
-      return (device.systemVersion, device.model, device.userInterfaceIdiom == .pad)
+      return (device.systemVersion, device.model, device.userInterfaceIdiom == .pad, device.name)
     }
-    let (version, model, pad) =
+    let (version, model, pad, name) =
       Thread.isMainThread ? MainActor.assumeIsolated { ask() } : DispatchQueue.main.sync { MainActor.assumeIsolated { ask() } }
     return DeviceIdentity(
       platform: .ios,
       os: pad ? .ipados : .ios,
       osVersion: version.isEmpty ? nil : version,
       model: model.isEmpty ? nil : model,
+      name: name.isEmpty ? nil : name,
       browser: nil
     )
     #else

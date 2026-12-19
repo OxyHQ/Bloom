@@ -5,7 +5,7 @@
  * from Client Hints where the browser has them, else from its user agent string; the most specific browser first (Edge, Opera and
  * Samsung Internet also say Chrome and Safari), an iPad asking for desktop pages is iPadOS, and macOS and Windows have no version.
  */
-import { readDevice } from '../../stdlib/Bloom/device-identity';
+import { deviceName, readDevice } from '../../stdlib/Bloom/device-identity';
 
 const MAC_SAFARI =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15';
@@ -117,4 +117,8 @@ describe('Device.current on the web', () => {
     expect(readDevice('Bun/1.4.5')).toEqual({ os: 'other', browser: 'other' });
     expect(readDevice('')).toEqual({ os: 'other', browser: 'other' });
   });
+});
+
+it('has no name the person gave the device on the web: a browser never says it', () => {
+  expect(deviceName()).toBeUndefined();
 });

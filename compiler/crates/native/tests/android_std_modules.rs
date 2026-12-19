@@ -533,13 +533,13 @@ fn an_app_that_asks_for_another_app_links_the_package_manager_only_then() {
     assert!(!plain.files.iter().any(|f| f.ends_with("std/InstalledAppsExterns.kt")), "{:?}", plain.files);
 }
 
-const DEVICE: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let device = Device.current\n      if let browser = device.browser {\n        shown = \"\\(browser.family.displayName) on \\(device.os.displayName)\"\n      } else {\n        shown = device.model ?? \"\\(device.os.displayName) \\(device.osVersion ?? \"\")\"\n      }\n    }\n  }\n}\n";
+const DEVICE: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let device = Device.current\n      if let browser = device.browser {\n        shown = \"\\(browser.family.displayName) on \\(device.os.displayName)\"\n      } else {\n        shown = device.name ?? device.model ?? \"\\(device.os.displayName) \\(device.osVersion ?? \"\")\"\n      }\n    }\n  }\n}\n";
 
 #[test]
 fn an_app_that_reads_its_device_links_the_build_reading_only_then() {
     let p = project("device", DEVICE, &["Device"]);
     assert!(p.files.iter().any(|f| f.ends_with("std/DeviceExterns.kt")), "{:?}", p.files);
-    for read in ["deviceOS(", "deviceOSVersion(", "deviceModel(", "deviceBrowser("] {
+    for read in ["deviceOS(", "deviceOSVersion(", "deviceModel(", "deviceName(", "deviceBrowser("] {
         assert!(p.std.contains(read), "{read}\n{}", p.std);
     }
     // No permission and no library: `Build` is the platform's. An app that never names it links no Kotlin for it.
