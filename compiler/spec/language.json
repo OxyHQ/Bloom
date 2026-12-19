@@ -4889,11 +4889,6 @@
       "params": { "autoGrow": ["boolean"] }
     },
     "compactComposer": { "constructors": ["CompactComposer"], "modifiers": ["disabled"] },
-    "composerBanner": {
-      "constructors": ["ComposerBanner"],
-      "modifiers": ["tint"],
-      "tint": "color"
-    },
     "composerIconButton": {
       "constructors": ["ComposerIconButton"],
       "modifiers": ["tint", "size", "iconSize", "disabled"],
@@ -5824,7 +5819,6 @@
     "AgentAvatarSelection": ["value", "binding", "string?"],
     "ChatComposer": ["binding", "value?"],
     "CompactComposer": ["binding", "value"],
-    "ComposerBanner": ["value", "string", "value?"],
     "ComposerIconButton": ["value", "string", "value?"],
     "SuggestionList": ["value", "value", "value?"],
     "VoiceRecorder": ["value", "number", "value?"],

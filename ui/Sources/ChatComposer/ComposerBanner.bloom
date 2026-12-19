@@ -1,0 +1,145 @@
+// What the next message is about, over the composer (the kit's `src/chat-composer/create-composer-banner.tsx`): a reply's quote, the
+// message being edited, what is forwarded, or a one-line note (a slow mode's countdown, a scheduled send). Every banner is the same row
+// because they are the same affordance ("the next message is about THIS, and here is how to get out of it"); a note drops the rail and
+// the wash, the difference between "you are in a mode" and "a fact about sending".
+//
+//     import ChatComposer
+//
+//     if editing {
+//       ComposerBanner(kind: .edit, title: "Editing message", onClose: { cancelEdit() }, closeLabel: "Cancel")
+//     }
+//     Composer($draft, { … })
+//
+//   banner   a 12-cornered row on the accent's wash, 8 in at the start, 4 at the end and 6 over and under, 10 between its parts:
+//            a rail 3 wide (2 corner, 32 high at least, as high as the row) in `tint`, the kind's glyph (18) in `tint`, the title
+//            (body 2 medium, `tint`) over the preview (body 2, secondary), each one line, then `trailing` and the close button
+//            (28, its glyph 16)
+//   note     no rail and no wash, 10 in at the start, 6 at the end and 2 over and under, 6 between: the glyph (14, secondary), the
+//            title (caption 1, secondary) and the preview (caption 1, tertiary) side by side, one line each, then `trailing` and
+//            the close button (24, its glyph 14)
+//   reader   the row is said as its title and its preview ("Editing message. see you"); the close button by `closeLabel`
+//
+// `tint` is the rail's, the glyph's and the title's colour (a sender's own colour, to match the quoted bubble); the wash is the
+// accent's whatever the tint, as the kit's.
+
+/// What a banner over the composer is: its glyph comes from it.
+public enum ComposerBannerKind: String, Equatable, CaseIterable {
+  /// A reply: the quoted message.
+  case reply
+  /// The message being edited.
+  case edit
+  /// What is being forwarded.
+  case forward
+  /// A fact about sending (a countdown, a scheduled time): no rail, no wash.
+  case note
+}
+
+/// A kind's glyph.
+public func composerBannerGlyph(_ kind: ComposerBannerKind) -> Glyph {
+  switch kind {
+  case .reply: return .replyLine
+  case .edit: return .pencilLine
+  case .forward: return .shareForward
+  case .note: return .timeLine
+  }
+}
+
+/// What a screen reader says of a banner: its title, and its preview after a stop when there is one.
+public func composerBannerLabel(_ title: String, _ preview: String?) -> String {
+  if let preview, !preview.isEmpty { return "\(title). \(preview)" }
+  return title
+}
+
+/// The close button's default name.
+public func composerBannerCloseWord() -> String {
+  String(localized: "composerBanner.close", defaultValue: "Cancel")
+}
+
+/// The rail's width and least height, and the banner's corner.
+public let COMPOSER_BANNER_RAIL: Double = 3.0
+public let COMPOSER_BANNER_RAIL_MIN_HEIGHT: Double = 32.0
+public let COMPOSER_BANNER_GLYPH: Double = 18.0
+public let COMPOSER_BANNER_NOTE_GLYPH: Double = 14.0
+public let COMPOSER_BANNER_CLOSE: Double = 28.0
+public let COMPOSER_BANNER_NOTE_CLOSE: Double = 24.0
+
+/// A reply, an edit, a forward or a note over the composer.
+public struct ComposerBanner: View {
+  public let kind: ComposerBannerKind
+  /// The heading line: a sender's name, "Editing message", "Forward to Studio".
+  public let title: String
+  /// The line under it (beside it in a note), cut to one line.
+  public var preview: String? = none
+  /// The glyph, when not the kind's own.
+  public var icon: Glyph? = none
+  /// The rail's, the glyph's and the title's colour.
+  public var tint: ColorRole = .primary
+  /// Draws the close button; none without it.
+  public var onClose: (() -> Void)? = none
+  public var closeLabel: String? = none
+  /// Content at the end, before the close button (a countdown, a switch).
+  public var trailing: View? = none
+
+  public var body: some View {
+    if kind == .note {
+      HStack(alignment: .center, spacing: .xsPlus) {
+        Icon(icon ?? composerBannerGlyph(kind))
+          .frame(width: COMPOSER_BANNER_NOTE_GLYPH, height: COMPOSER_BANNER_NOTE_GLYPH)
+          .foreground(.muted)
+          .accessibilityHidden(true)
+        Text(title).font(.caption1).foreground(.muted).lines(1).shrink(.normal)
+        if let preview, !preview.isEmpty {
+          Text(preview).font(.caption1).foreground(.textTertiary).lines(1).shrink(.normal)
+        }
+        Spacer()
+        if let trailing { trailing }
+        if let close = onClose { closeButton(close, COMPOSER_BANNER_NOTE_CLOSE, .xs) }
+      }
+      .padding(.leading, .smPlus)
+      .padding(.trailing, .xsPlus)
+      .padding(.vertical, .xxs)
+      .frame(width: .full)
+      .label(composerBannerLabel(title, preview))
+    } else {
+      HStack(alignment: .center, spacing: .smPlus) {
+        VStack(spacing: .none) {}
+          .frame(width: COMPOSER_BANNER_RAIL, minHeight: COMPOSER_BANNER_RAIL_MIN_HEIGHT)
+          .alignSelf(.stretch)
+          .background(tint)
+          .corner(.xxs)
+          .accessibilityHidden(true)
+        Icon(icon ?? composerBannerGlyph(kind))
+          .frame(width: COMPOSER_BANNER_GLYPH, height: COMPOSER_BANNER_GLYPH)
+          .foreground(tint)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: .none) {
+          Text(title).font(.body2).weight(.medium).foreground(tint).lines(1)
+          if let preview, !preview.isEmpty {
+            Text(preview).font(.body2).foreground(.muted).lines(1)
+          }
+        }
+        .grow()
+        .shrink(.normal)
+        if let trailing { trailing }
+        if let close = onClose { closeButton(close, COMPOSER_BANNER_CLOSE, .sm) }
+      }
+      .padding(.leading, .sm)
+      .padding(.trailing, .xs)
+      .padding(.vertical, .xsPlus)
+      .frame(width: .full)
+      .background(.primarySubtle)
+      .corner(.md)
+      .label(composerBannerLabel(title, preview))
+    }
+  }
+
+  func closeButton(_ close: () -> Void, _ side: Double, _ glyph: IconSize) -> some View {
+    Button(Icon(.close).size(glyph))
+      .style(.plain)
+      .shape(.circle)
+      .tint(.neutral)
+      .label(closeLabel ?? composerBannerCloseWord())
+      .frame(width: side, height: side)
+      .onPress { close() }
+  }
+}
