@@ -8038,8 +8038,9 @@ impl<'a> Emitter<'a> {
         // `.borderStyle(.dashed)`: the view's border's line (React Native's `borderStyle`), drawn
         // by its `.border`.
         let mut border_style: Option<String> = None;
-        // `.rotation(…).anchor(.top)` (`.rotationEffect(_:anchor:)`): the turn is about the anchor.
-        let rotates = chain.mods.iter().any(|(name, _)| *name == "rotation");
+        // `.rotation(…).anchor(.top)` (`.rotationEffect(_:anchor:)`), `.scale(…).anchor(.bottomTrailing)` (`.scaleEffect(_:anchor:)`), and a
+        // timing's or a track's scale and turn: each is about the anchor (the DOM's `transform-origin`).
+        let rotates = chain.mods.iter().any(|(name, _)| matches!(*name, "rotation" | "scale" | "keyframes"));
         let anchor = chain
             .mods
             .iter()
@@ -8204,7 +8205,7 @@ impl<'a> Emitter<'a> {
                 "headingLevel" if !matches!(chain.name, "TopToolbar" | "Group") => {
                     layout.push(".bloomRole(AccessibilityRole.header)".to_string());
                 }
-                // Read with the chain's `.rotation` above.
+                // Read with the chain's `.rotation`, `.scale` or `.keyframes` above.
                 "anchor" if rotates => {}
                 // Under a timing, the turn in depth is the motion's: it transitions as the opacity does (`motion_modifier`).
                 "rotation3DEffect"
@@ -10809,6 +10810,16 @@ impl<'a> Emitter<'a> {
                 None => format!(".bloomRotation({degrees})"),
             };
         }
+        // `.scale(1.2).anchor(.bottomTrailing)`: the view drawn that many times its size about the chain's anchor (a bubble's arrival
+        // grows from its corner).
+        if name == "scale"
+            && let [a] = call.args.as_slice()
+            && a.label.is_none()
+            && let Some(anchor) = self.rotation_anchor.clone()
+        {
+            let value = self.token_or_expr(node, "scale", &a.value);
+            return format!(".bloomScale({value}, {anchor})");
+        }
         // `.opacity(.half)`, `.opacity("55")`, `.opacity(busy ? .half : .opaque)`: each token as
         // its fraction of the opacity scale.
         if name == "opacity"
@@ -11153,7 +11164,10 @@ impl<'a> Emitter<'a> {
             }
             // `.scale(s)` under it: drawn scaled about its centre, as `.scale` is, and scaled to a new size on the timing.
             if let Some((_, call)) = mods.iter().rev().find(|(name, _)| *name == "scale") {
+                // The factor alone: the anchor is the motion's own `origin`, below.
+                let anchor = self.rotation_anchor.take();
                 let scaled = self.layout_modifier("", "scale", call);
+                self.rotation_anchor = anchor;
                 match scaled.strip_prefix(".bloomScale(").and_then(|rest| rest.strip_suffix(')')) {
                     Some(inner) => args.push(format!("scale = {inner}")),
                     None => {
@@ -11210,6 +11224,12 @@ impl<'a> Emitter<'a> {
             .collect();
         if !tracks.is_empty() {
             args.push(format!("keyframes = listOf({})", tracks.join(", ")));
+        }
+        // `.anchor(…)`: the point the motion's scale and turn are about.
+        if !args.is_empty()
+            && let Some(anchor) = self.rotation_anchor.clone()
+        {
+            args.push(format!("origin = {anchor}"));
         }
         Some((last as *const Call, format!(".bloomMotion({})", args.join(", "))))
     }
