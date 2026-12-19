@@ -5,7 +5,6 @@
   ],
   "ActionGroup": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "ActivityFeed": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
-  "ActivityHeatmap": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },
   "AddressList": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "AddressRow": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" },
   "AgentAvatarSelection": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },

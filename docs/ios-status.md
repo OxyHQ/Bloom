@@ -21,6 +21,9 @@ The owner paused iOS app work. This is where it stands and what comes next; the 
   backend into the runtime (`HTML.generated.swift`, held by `compiler/crates/native/tests/swift_std_html.rs`), and BloomUI's
   `HTMLContent` draws a `SafeHTML` in a `WKWebView` (the page's JavaScript off, a content rule list blocking every load but the routed
   pictures, links opened outside).
+- **ActivityHeatmap** (2026-12-19): BloomUI's `ActivityHeatmap` and the standard library's `ActivityHeatmapDay` (Bloom's
+  `ActivityHeatmap.swift`, its grid held to the DOM's and Android's vectors by ActivityHeatmapTests); the Swift backend makes an
+  app's own days into `ActivityHeatmapDay`s (golden `activity_heatmap`).
 - **Video keepAlive** (a docked video plays on, as Android's and the web's) and the **back swipe** answering `present()`,
   `canDismiss()` and `.onBack` (`BackGesture.swift`, `Present.swift`), with Swift tests.
 
