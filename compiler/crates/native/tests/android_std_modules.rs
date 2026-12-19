@@ -88,6 +88,8 @@ const AUDIO_STREAM: &str = "public struct App: View {\n  @State private var leve
 const LIVE_AUDIO: &str = "public struct App: View {\n  @State private var speaking: [String] = []\n  public var body: some View {\n    Text(\"\\(speaking.count)\").task {\n      let room = LiveAudioRoom.join(\"wss://lk.example.com\", token: \"t\", cancellation: Task.signal, onState: { state in if state == .disconnected { speaking = [] } }, onSpeakers: { ids in speaking = ids })\n      let mic = await room.setMicrophone(true)\n      if mic == .blocked { await Permissions.openSettings() }\n      room.leave()\n    }\n  }\n}\n";
 const BOTTOM_ACCESSORY: &str = "public struct App: View {\n  @State private var on = false\n  public var body: some View {\n    Text(\"x\").onPress {\n      if on { BottomAccessory.hide(\"call\") } else { BottomAccessory.show(\"call\") { Text(\"On a call\").padding(.sm) } }\n      on = !on\n    }\n  }\n}\n";
 const SOUND: &str = "public struct App: View {\n  @State private var ringing = false\n  public var body: some View {\n    Text(\"x\").task {\n      let chime = SoundPlayer(\"voice-connect\")\n      chime.play()\n      let ring = SoundPlayer(\"https://cdn.example.com/ring.mp3\", use: .ringtone, loops: true, onEnded: { ringing = false })\n      ring.play()\n      ringing = ring.isPlaying\n      ring.stop()\n    }\n  }\n}\n";
+const HEATMAP: &str = "public struct App: View {\n  @State private var picked = \"\"\n  let days: [ActivityHeatmapDay] = [ActivityHeatmapDay(date: \"2026-12-06\", count: 2)]\n  public var body: some View {\n    ActivityHeatmap(days).onPressDay { day in picked = day.date }\n  }\n}\n";
+const HEATMAP_UNNAMED: &str = "public struct App: View {\n  @State private var picked = 0\n  let days: [String] = []\n  public var body: some View {\n    Text(\"x\")\n  }\n}\n";
 const PLAIN: &str = "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n";
 
 #[test]
@@ -841,4 +843,22 @@ fn a_view_shown_above_the_bottom_toolbar_from_anywhere_reaches_the_toolbars_chan
     assert!(p.std.contains("bottomAccessoryHide("), "{}", p.std);
     let plain = project("no-bottom-accessory", PLAIN, &[]);
     assert!(!plain.files.iter().any(|f| f.contains("BottomAccessory")), "{:?}", plain.files);
+}
+
+#[test]
+fn an_app_that_draws_an_activity_heatmap_links_its_typed_day() {
+    // The day `.onPressDay` gives is the standard library's `ActivityHeatmapDay`, linked with the node (an app's build always compiles
+    // `JSON` of the standard library) into `so.oxy.bloom.std`, where
+    // the Kotlin backend's wrapper of the press names it.
+    let p = project("heatmap", HEATMAP, &["JSON"]);
+    assert!(p.std.contains("package so.oxy.bloom.std"), "{}", p.std);
+    assert!(p.std.contains("class ActivityHeatmapDay"), "{}", p.std);
+    assert!(
+        p.std.contains("so.oxy.bloom.std.ActivityHeatmapDay(date = d__.date, count = d__.count)"),
+        "{}",
+        p.std
+    );
+    // An app with no graph links none of it.
+    let plain = project("no-heatmap", HEATMAP_UNNAMED, &["JSON"]);
+    assert!(!plain.std.contains("class ActivityHeatmapDay"), "{}", plain.std);
 }

@@ -62,7 +62,7 @@ private fun monthNames(locale: java.util.Locale): List<String> =
 
 @Composable @androidx.compose.ui.UiComposable
 fun ActivityHeatmap(
-  data: List<ActivityHeatmapDay>?,
+  data: List<HeatmapDay>?,
   days: Number = DEFAULT_DAYS,
   endDate: String? = null,
   levels: List<Number>? = null,
@@ -71,7 +71,7 @@ fun ActivityHeatmap(
   spacing: Dp = 3.dp,
   weekStart: Number = 0,
   labels: ActivityHeatmapLabels? = null,
-  onPressDay: ((ActivityHeatmapDay) -> Unit)? = null,
+  onPressDay: ((HeatmapDay) -> Unit)? = null,
   colorScale: List<Color>? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -134,7 +134,7 @@ fun ActivityHeatmap(
             }
             var box = Modifier.size(cellSize).clip(shape).background(fill)
             if (!cell.blank && onPressDay != null) {
-              val day = ActivityHeatmapDay(cell.date, cell.count)
+              val day = HeatmapDay(cell.date, cell.count)
               val name = "${cell.date}: ${cell.count}"
               box = box.semantics { contentDescription = name }.clickable(role = Role.Button) { onPressDay(day) }
             }

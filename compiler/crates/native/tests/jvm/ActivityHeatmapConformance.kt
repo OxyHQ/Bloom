@@ -1,7 +1,7 @@
 // ActivityHeatmap's grid on Kotlin (runtime/android/so/oxy/bloom/ui/ActivityHeatmapGrid.kt) on the JVM, held to the DOM's tests
 // (runtime/web/src/__tests__/activity-heatmap.test.ts): the weeks it draws in UTC, ending on `endDate`, each day's level among the
 // thresholds its count meets, the blank days after the end and the month each column starts in.
-import so.oxy.bloom.ui.ActivityHeatmapDay
+import so.oxy.bloom.ui.HeatmapDay
 import so.oxy.bloom.ui.HeatmapGrid
 import so.oxy.bloom.ui.heatmapGrid
 
@@ -31,14 +31,14 @@ fun main() {
   // A day with a count takes the step of the thresholds it meets; none takes the empty fill (level 0, count 0).
   val steps = heatmapGrid(
     listOf(
-      ActivityHeatmapDay("2026-12-06", 1),
-      ActivityHeatmapDay("2026-12-05", 3),
-      ActivityHeatmapDay("2026-12-04", 6),
-      ActivityHeatmapDay("2026-12-03", 10),
-      ActivityHeatmapDay("2026-12-02", 0),
+      HeatmapDay("2026-12-06", 1),
+      HeatmapDay("2026-12-05", 3),
+      HeatmapDay("2026-12-04", 6),
+      HeatmapDay("2026-12-03", 10),
+      HeatmapDay("2026-12-02", 0),
       // Two entries of one day add up; a time after the date is the same day.
-      ActivityHeatmapDay("2026-12-01T23:00:00Z", 2),
-      ActivityHeatmapDay("2026-12-01", 2),
+      HeatmapDay("2026-12-01T23:00:00Z", 2),
+      HeatmapDay("2026-12-01", 2),
     ),
     364, "2026-12-06", defaults, 0, 4,
   )!!
@@ -50,7 +50,7 @@ fun main() {
   check("one day's entries add up", steps.cell("2026-12-01").count to steps.cell("2026-12-01").level, 4L to 1)
 
   // No end given: the latest day of the data, never the clock; the days after it are blank.
-  val latest = heatmapGrid(listOf(ActivityHeatmapDay("2020-02-29", 4)), 7, null, defaults, 0, 4)!!
+  val latest = heatmapGrid(listOf(HeatmapDay("2020-02-29", 4)), 7, null, defaults, 0, 4)!!
   check("the grid ends on the latest day", latest.columns.flatten().last { !it.blank }.date, "2020-02-29")
   check("a leap day's level", latest.cell("2020-02-29").level, 1)
   check("no data and no end is no grid", heatmapGrid(emptyList(), 7, null, defaults, 0, 4), null)
@@ -69,9 +69,9 @@ fun main() {
   check("the last column starts in December", months.months.last(), 11)
 
   // Thresholds of its own over two colours: 2 meets [2], and a level past the scale is clamped to its last colour.
-  val own = heatmapGrid(listOf(ActivityHeatmapDay("2026-12-06", 2)), 364, "2026-12-06", listOf(2.0), 0, 2)!!
+  val own = heatmapGrid(listOf(HeatmapDay("2026-12-06", 2)), 364, "2026-12-06", listOf(2.0), 0, 2)!!
   check("a threshold of its own", own.cell("2026-12-06").level, 1)
-  val clamped = heatmapGrid(listOf(ActivityHeatmapDay("2026-12-06", 50)), 364, "2026-12-06", defaults, 0, 2)!!
+  val clamped = heatmapGrid(listOf(HeatmapDay("2026-12-06", 50)), 364, "2026-12-06", defaults, 0, 2)!!
   check("a level past the scale is its last colour", clamped.cell("2026-12-06").level, 1)
 
   println("activity heatmap (Kotlin backend, JVM): $failed failure(s)")

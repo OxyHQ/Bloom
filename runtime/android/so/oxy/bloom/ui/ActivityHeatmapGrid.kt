@@ -4,13 +4,13 @@
 package so.oxy.bloom.ui
 
 /** A day of the graph: `YYYY-MM-DD` (read in UTC) and its count. */
-class ActivityHeatmapDay(val date: String, count: Number) {
+class HeatmapDay(val date: String, count: Number) {
   /** The day's count, whatever number type the app's struct holds it in. */
   val count: Long = count.toLong()
 
-  override fun equals(other: Any?): Boolean = other is ActivityHeatmapDay && other.date == date && other.count == count
+  override fun equals(other: Any?): Boolean = other is HeatmapDay && other.date == date && other.count == count
   override fun hashCode(): Int = date.hashCode() * 31 + count.hashCode()
-  override fun toString(): String = "ActivityHeatmapDay($date, $count)"
+  override fun toString(): String = "HeatmapDay($date, $count)"
 }
 
 /** Words of the app's own for the graph's axes: twelve short month names (January first), seven weekday names (Sunday first). */
@@ -49,7 +49,7 @@ fun heatmapLevel(count: Long, levels: List<Double>): Int {
  * The grid the DOM draws for [data]: ending on [endDate] (else the latest day of the data; none at all is no grid), [days] days back,
  * the first column starting on [weekStart] (0 Sunday, 1 Monday); each cell's level among the sorted [levels], clamped to [steps] - 1.
  */
-fun heatmapGrid(data: List<ActivityHeatmapDay>, days: Long, endDate: String?, levels: List<Double>, weekStart: Int, steps: Int): HeatmapGrid? {
+fun heatmapGrid(data: List<HeatmapDay>, days: Long, endDate: String?, levels: List<Double>, weekStart: Int, steps: Int): HeatmapGrid? {
   val counts = HashMap<String, Long>()
   var latest: Long? = null
   for (entry in data) {

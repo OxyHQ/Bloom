@@ -1,0 +1,15 @@
+// Bloom (UI): a day of `ActivityHeatmap`, one typed value on every platform.
+//
+//     let days: [ActivityHeatmapDay] = activity.map { ActivityHeatmapDay(date: $0.day, count: $0.interactions) }
+//     ActivityHeatmap(days).endDate(today).onPressDay { day in openDay(day.date) }
+//
+// The graph's data is a list of them (an app's own struct with a `date` and a `count` is taken too), and `.onPressDay` is given the
+// day pressed as one: its `date` (`YYYY-MM-DD`, read in UTC) and its `count` (the counts given for that date, added up).
+
+/// A day of an activity graph: its date (`YYYY-MM-DD`, read in UTC) and its count.
+public struct ActivityHeatmapDay: Equatable {
+  /// `YYYY-MM-DD`, read in UTC.
+  public let date: String
+  /// The day's count; the graph adds up a date's counts.
+  public let count: Int
+}

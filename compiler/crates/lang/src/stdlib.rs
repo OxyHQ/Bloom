@@ -104,6 +104,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("MediaRender.bloom", include_str!("../../../../stdlib/Bloom/MediaRender.bloom")),
     // Files dropped onto a view (`FileDrop`): the web's drag and drop.
     ("FileDrop.bloom", include_str!("../../../../stdlib/Bloom/FileDrop.bloom")),
+    // A day of `ActivityHeatmap`, the graph's data and what `.onPressDay` is given (`ActivityHeatmapDay`).
+    ("ActivityHeatmap.bloom", include_str!("../../../../stdlib/Bloom/ActivityHeatmap.bloom")),
     ("Regex.bloom", include_str!("../../../../stdlib/Bloom/Regex.bloom")),
     ("Validation.bloom", include_str!("../../../../stdlib/Bloom/Validation.bloom")),
     ("Logger.bloom", include_str!("../../../../stdlib/Bloom/Logger.bloom")),

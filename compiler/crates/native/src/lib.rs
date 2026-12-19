@@ -849,6 +849,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("BlurHash", &["URL"]),
     ("MediaRender", &["URL"]),
     ("FileDrop", &["Documents", "URL"]),
+    ("ActivityHeatmap", &["Core"]),
     ("JSON", &["Core", "URL", "Time", "Logger"]),
     ("URL", &["Core"]),
     ("Time", &["Core", "Localization"]),
