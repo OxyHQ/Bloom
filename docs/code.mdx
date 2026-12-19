@@ -96,6 +96,9 @@ PatchView(patch: change.patch, wrap: true)
 | --- | --- | --- |
 | `patch` | | One file's unified patch (`diff --git` headers, then its hunks), or its hunks alone. |
 | `wrap` | `false` | A long line wraps under itself; otherwise every line keeps its width and the patch scrolls sideways. |
+| `selection` | `none` | The run being commented on (`DiffLineRange(from:to:)`, either order), its lines on the accent's fill. |
+| `onSelectLines` | `none` | The person picked a line: the range from the marked run's first end (or the line itself) to it. Without it the lines take no comments and their numbers are no buttons. |
+| `annotated`, `annotation` | `[]`, `none` | The lines something is drawn under (their comments, the one being written) and what: at least 280 and at most 560 wide, drawn however far down the patch the line is. |
 
 `patchLines(patch)` reads it: the lines of its hunks with their numbers (the old file's for a removed line, the new file's for an added
 one, both for context), the headers before the first hunk left out, `\ No newline at end of file` kept as a note, a second file's
@@ -106,3 +109,10 @@ header and a note are the monospaced face at 12 in the muted text on the muted f
 (`PATCH_LINES_PAGE`), then "Show N more lines" (a compact outline Button in the neutral tint, centred, 8 above and below) draws the next
 400, so a patch of thousands of lines costs what the person reads. `patchHunkStarts`, `patchDigits`, `patchVisible` and `patchSign` are
 the plain functions the view draws with (`ui/Tests/CodeTests/Patch.test.bloom`).
+
+Choosing lines to comment on is the kit's `diff-comments.ts`: a line is named by its side and its number there (`DiffLinePoint`: a
+removed line by its old number, any other by its new one), a number is a button ("Comment on line 12", "Comment on removed line 12"),
+and a second line picked while the first is marked extends the run to it (`diffPick`). `selectDiffLines(patch, range)` reads the run
+back as the app's comment needs it: its ends in the patch's order, the lines as a person names them (`DiffLineSpan`: the new file's
+numbers where any picked line is in it, else the old file's) and the excerpt (each line behind its `+`, `-` or space), at most 200 lines
+(`DIFF_COMMENT_MAX_LINES`). The app owns the comments and where they go.
