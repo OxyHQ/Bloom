@@ -3,7 +3,12 @@ import Bloom
 import CategoryBar
 
 // Explore's parts' browser check (explore-parts.mjs): a results screen with the kinds of home as a CategoryBar and a Filters button after
-// it, and a Map action shown only while its panel is alone, in a shell with no bar, so the panel's foot is what draws the action.
+// it, and a Map action shown only while its panel is alone, in a shell with a sidebar and no bar, as Homiio's, so the main panel's foot
+// is what draws the action (a shell of the screen alone, with no sidebar or context, draws the screen bare and no foot).
+public enum Route: Routable {
+  case results
+}
+
 struct Results: View {
   @State private var kind: String? = "all"
   @State private var pressed = ""
@@ -44,9 +49,16 @@ public struct App: View {
   @State private var open = false
   public var body: some View {
     AppShell(
-      main: VStack(spacing: .none) {
-        Results().grow()
-        ScreenPrimaryAction(icon: .mapPin, label: "Map", onPress: {}, visibility: .alone)
+      sidebar: VStack(alignment: .leading, spacing: .sm) {
+        Text("Explore")
+        Text("Saved")
+      }.padding(.all, .lg),
+      main: NavigationStack(root: Route.results) {
+        _ in
+        VStack(spacing: .none) {
+          Results().grow()
+          ScreenPrimaryAction(icon: .mapPin, label: "Map", onPress: {}, visibility: .alone)
+        }
       },
       drawerOpen: $open,
     )
