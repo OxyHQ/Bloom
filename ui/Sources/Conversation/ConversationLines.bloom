@@ -22,6 +22,28 @@ public struct ConversationHistory {
   public var onLoad: () -> Void = {}
 }
 
+/// A line the thread is asked to bring into view and mark (`ConversationLines`' `reveal`): a find's match, a search result, the source a
+/// reply quotes. The list scrolls the line to its top and marks it with a 2 ring in the accent, 4 out from it at a 16 corner (an outline,
+/// which moves nothing the reader is looking at); `held`, the mark stays while this reveal is the list's (find's current match), else
+/// for a moment (`CONVERSATION_REVEAL_MARK_MS`). A new `token` reveals the same line again (find's next match in one message).
+public struct ConversationReveal: Equatable {
+  /// The line's id, one of `ids`.
+  public let id: String
+  /// Changed to reveal the same line again.
+  public var token: Int = 0
+  /// The mark stays while this reveal is the list's; false: it fades after a moment.
+  public var held: Bool = false
+}
+
+/// How long a revealed line stays marked when its reveal is not held, in ms.
+public let CONVERSATION_REVEAL_MARK_MS = 1600
+
+/// The line a reveal marks now: its id while it is held or still in its moment, none otherwise (none, or no reveal).
+public func conversationMarked(_ reveal: ConversationReveal?, inMoment: Bool) -> String? {
+  guard let asked = reveal else { return none }
+  return asked.held || inMoment ? asked.id : none
+}
+
 /// The thread's lines, starting from the newest as iMessage's do (`.defaultScrollAnchor(.bottom)`): a short thread rests over the composer,
 /// the thread opens at its end in its first frame, a line that arrives keeps the end in view while the reader is there, and away from it
 /// nothing moves under them (an earlier page loading above, a line arriving below); then a "new messages" button takes them down. No script
@@ -43,11 +65,15 @@ public struct ConversationLines: View {
   var newMessagesLabel: String = ""
   /// What stands over the first line, in the list (a notice of the conversation's): the list stays the screen's root, its own scroll.
   var header: (() -> View)? = none
+  /// A line to bring into view and mark (find in the thread, a search result, a reply's source); none: nothing is revealed.
+  var reveal: ConversationReveal? = none
   /// The line the list is asked to show (the "new messages" button's), which it takes and gives back as none.
   @State private var current: String? = none
   /// The reader is away from the end, and how many lines there were when they left it.
   @State private var away: Bool = false
   @State private var leftAt: Int = 0
+  /// Whether the last reveal is still in its moment (a held one ignores it).
+  @State private var inMoment: Bool = false
 
   public var body: some View {
     let top: [String] = history.more ? ["conversation-earlier"] : []
@@ -61,7 +87,9 @@ public struct ConversationLines: View {
         } else if row.item == "conversation-tail" {
           ConversationTail(tail: tail)
         } else {
+          let marked = conversationMarked(reveal, inMoment: inMoment) == ids[row.index - top.count]
           line(row.index - top.count)
+            .when(marked) { v in v.ring(.primary, .thick, "xs").corner(.lg) }
         }
       },
     )
@@ -81,6 +109,18 @@ public struct ConversationLines: View {
       ),
     )
     .scrollPosition(id: $current)
+    // A reveal scrolls its line to the top and marks it: held, while it is the list's; else for a moment.
+    .onChange(of: reveal) { _, asked in
+      guard let line = asked else { return }
+      current = line.id
+      inMoment = true
+      if !line.held {
+        Task {
+          do { try await sleep(for: .milliseconds(CONVERSATION_REVEAL_MARK_MS)) } catch { return }
+          if reveal == asked { inMoment = false }
+        }
+      }
+    }
     // The lines start under the toolbar in the flow and scroll under it, over the conversation's background.
     .underlay(ConversationBackground(ambient: ambient))
     // The list fills the screen's width wherever the screen places it (under a notice, in a column that hugs its children): the

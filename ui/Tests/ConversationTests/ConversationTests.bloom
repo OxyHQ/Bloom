@@ -108,3 +108,23 @@ test("a reply's actions keep their order and leave out what the caller does not 
       ["copy", "like", "dislike", "more"],
   )
 }
+
+// `ConversationLines(reveal:)`: the line a find, a search or a reply's source asks for is marked while its reveal is held, else for its
+// moment only.
+test("a held reveal marks its line while it is the list's") {
+  let find = ConversationReveal(id: "m3", held: true)
+  #expect(conversationMarked(find, inMoment: false) == "m3")
+  #expect(conversationMarked(find, inMoment: true) == "m3")
+}
+
+test("a reveal that is not held marks its line for a moment, and none marks nothing") {
+  let source = ConversationReveal(id: "m7")
+  #expect(conversationMarked(source, inMoment: true) == "m7")
+  #expect(conversationMarked(source, inMoment: false) == none)
+  #expect(conversationMarked(none, inMoment: true) == none)
+}
+
+test("a new token is a new reveal of the same line") {
+  #expect(ConversationReveal(id: "m3", token: 1) != ConversationReveal(id: "m3", token: 2))
+  #expect(ConversationReveal(id: "m3", token: 1) == ConversationReveal(id: "m3", token: 1))
+}
