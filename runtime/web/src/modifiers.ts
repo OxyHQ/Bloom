@@ -456,6 +456,8 @@ export function m$wrap(node: Node, v: Value<boolean> = true): BloomElement {
 
 export function m$foreground(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
+  // A node with an ink of its own takes it (an `Option`'s: its segment's or its radio row's label, `segmented.ts`).
+  if (ownCall(e, 'foreground', [v])) return e;
   // A field's ink is its words' and its caret's (`--bl-tf-text`, which its input reads), not only the shell's.
   const field = e.classList.contains('bl-tf');
   bindStyle(e, v, (c) =>

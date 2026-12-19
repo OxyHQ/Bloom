@@ -13,10 +13,21 @@ import so.oxy.bloom.std.*
 fun HoverCardTrigger(name: String, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   VStack(modifier = modifier) {
-    Text(name)
-    Button("Open", onPress = { 
+    BloomHoverCard(side = "top", presented = Binding({ open }, { open = it }), label = "Profile", padded = false, trigger = {
+      Text(name)
+    }) {
+      VStack() {
+        Text("card of ")
+        Text(name)
+      }
+    }
+    BloomHoverCard(trigger = {
+      Button("Open", onPress = { 
     open = true
 })
+    }) {
+      Text("never composed")
+    }
   }
 }
 
