@@ -8,8 +8,8 @@
 //             2         side by side
 //             3         one tall photo at the leading side, two stacked at the trailing one
 //             4 or more the first four, two by two
-//   words   12 under it: the glyph (16, in `tint`, else muted) beside the name (body, semibold, one line), then the description (body,
-//           muted, one line)
+//   words   12 under it: the glyph (16, in `tint`, else muted) or the `mark` (a short text, a folder's emoji, at the glyph's size)
+//           beside the name (body, semibold, one line), then the description (body, muted, one line)
 //
 // A link with `href` (an anchor on the web; `onPress` in its place), a button with `onPress` alone. Its name is "name, description".
 // The glyph is decoration beside the name, never inside it: a glyph in the name would be read out as its character.
@@ -29,6 +29,12 @@ public func wishlistCardName(_ name: String, description: String?) -> String {
   return "\(name), \(d)"
 }
 
+/// The mark drawn beside the name in the glyph's place: a short text (a folder's emoji); none when it is empty.
+public func wishlistMark(_ mark: String?) -> String? {
+  guard let m = mark?.trimmed(), !m.isEmpty else { return none }
+  return m
+}
+
 /// A saved collection of homes.
 public struct WishlistCard: View {
   public let name: String
@@ -37,6 +43,8 @@ public struct WishlistCard: View {
   public var description: String? = none
   /// A glyph beside the name, decoration.
   public var icon: Glyph? = none
+  /// A short text beside the name in the glyph's place (a folder's emoji); the glyph wins when both are given.
+  public var mark: String? = none
   /// The collection's colour: the glyph's, and the empty cover's.
   public var tint: Color? = none
   /// What an empty cover holds in its middle (an icon, a count).
@@ -91,7 +99,11 @@ public struct WishlistCard: View {
       cover()
       VStack(alignment: .leading, spacing: "2xs") {
         HStack(alignment: .center, spacing: .xsPlus) {
-          if let glyph = icon { Icon(glyph).size(.sm).foreground(tint ?? .muted).accessibilityHidden(true).shrink(.never) }
+          if let glyph = icon {
+            Icon(glyph).size(.sm).foreground(tint ?? .muted).accessibilityHidden(true).shrink(.never)
+          } else if let text = wishlistMark(mark) {
+            Text(text).font(.body).lines(1).accessibilityHidden(true).shrink(.never)
+          }
           Text(name).font(.body).weight(.semibold).foreground(.foreground).lines(1).shrink(.normal)
         }
         if let d = description, !d.isEmpty { Text(d).font(.body).foreground(.muted).lines(1) }

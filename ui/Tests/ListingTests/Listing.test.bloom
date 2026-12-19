@@ -85,3 +85,9 @@ test("a wishlist's name is its name and description") {
   #expect(wishlistCardName("Summer", description: "4 saved") == "Summer, 4 saved")
   #expect(wishlistCardName("Summer", description: none) == "Summer")
 }
+
+test("a wishlist's mark is its text beside the name, and none when it is empty") {
+  #expect(wishlistMark("🏖️") == "🏖️")
+  #expect(wishlistMark("  ") == none)
+  #expect(wishlistMark(none) == none)
+}
