@@ -37,7 +37,6 @@ pub const LITERAL_ARGUMENTS: &[(&str, Place, Written, &str)] = &[
     ("AmbientField", Place::Positional(0), Written::Record, "an ambient field's options"),
     ("AiChatUserMessage", Place::Positional(1), Written::Record, "a chat message's options"),
     ("AiChatAssistantMessage", Place::Positional(1), Written::Record, "a chat message's options"),
-    ("ComposerBanner", Place::Positional(2), Written::Record, "a composer banner's options"),
     ("SuggestionList", Place::Positional(2), Written::Record, "a suggestion list's options"),
     ("ChatEmptyState", Place::Positional(0), Written::Record, "a chat empty state's options"),
     ("SubscriptionPlans", Place::Positional(1), Written::Record, "subscription plans' options"),

@@ -219,7 +219,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [agentAvatarSelection](#agentavatarselection) | `AgentAvatarSelection` |
 | [chatComposer](#chatcomposer) | `ChatComposer` |
 | [compactComposer](#compactcomposer) | `CompactComposer` |
-| [composerBanner](#composerbanner) | `ComposerBanner` |
 | [composerIconButton](#composericonbutton) | `ComposerIconButton` |
 | [suggestionList](#suggestionlist) | `SuggestionList` |
 | [voiceRecorder](#voicerecorder) | `VoiceRecorder` |
@@ -3734,20 +3733,6 @@ And every universal modifier.
 - `CompactComposer(text: Binding<string>, options: CompactComposerOptions)`
 
 Takes the universal modifiers.
-
-### `composerBanner`
-
-- `ComposerBanner(kind: ComposerBannerKind, title: string, options: ComposerBannerOptions = {})`: Bloom `ComposerBanner`: a `reply`, `edit`, `forward` or `note`, and its title.
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The accent stripe and title: a colour role (the theme's accent by default).
-
-And every universal modifier.
 
 ### `composerIconButton`
 

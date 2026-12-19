@@ -72,7 +72,6 @@
   "CommandItem": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },
   "CompactComposer": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "Composer": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },
-  "ComposerBanner": { "missing": ["web","ios"], "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others" },
   "ComposerIconButton": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "ComposerLoader": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },
   "ComposerPanelStatusTab": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },

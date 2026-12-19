@@ -226,7 +226,6 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("CommandItem", "@oxy.so/bloom-language/command"),
     ("CompactComposer", "@oxy.so/bloom-language/chat-composer"),
     ("Composer", "@oxy.so/bloom-language/composer-panel"),
-    ("ComposerBanner", "@oxy.so/bloom-language/chat-composer"),
     ("ComposerIconButton", "@oxy.so/bloom-language/chat-composer"),
     ("ComposerLoader", "@oxy.so/bloom-language/agents"),
     ("ComposerPanelStatusTab", "@oxy.so/bloom-language/composer-panel"),

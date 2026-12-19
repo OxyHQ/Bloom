@@ -38,25 +38,16 @@ fun Conversation(modifier: Modifier = Modifier) {
   fun drop(id: String) {
   }
   VStack(modifier = modifier) {
-    ComposerBanner(kind = BannerKind.reply, title = "Ada", preview = "see you", onClose = { 
-})
     SuggestionList(kind = SuggestionKind.mention, suggestions = people.map { so.oxy.bloom.ui.ComposerSuggestion(id = it.id, label = it.label, handle = it.handle, avatar = it.avatar) }, onSelect = { id -> val at = people.indexOfFirst { it.id == id }; if (at >= 0) people[at].selectedAt(at.toLong(), ::pick) }, activeIndex = 0L)
     SuggestionList(kind = SuggestionKind.mention, suggestions = people.map { so.oxy.bloom.ui.ComposerSuggestion(id = it.id, label = it.label, handle = it.handle, avatar = it.avatar) }, onSelect = { id -> val at = people.indexOfFirst { it.id == id }; if (at >= 0) people[at].selectedAt(at.toLong(), ::pick) }, loading = true, showEmpty = true, loadingLabel = "Searching…", emptyLabel = "No results", maxHeight = (232L).toDouble(), label = "People")
     ChatComposerStack(banner = {
-      ComposerBanner(kind = BannerKind.edit, title = "Editing")
+      Text("Editing")
     }, attachments = { ComposerAttachments(files.map { so.oxy.bloom.ui.ComposerAttachment(id = it.id, name = it.name, caption = it.caption) }, onRemove = ::drop) }, suggestions = { SuggestionList(SuggestionKind.mention, people.map { so.oxy.bloom.ui.ComposerSuggestion(id = it.id, label = it.label, handle = it.handle, avatar = it.avatar) }, onSelect = { id -> val at = people.indexOfFirst { it.id == id }; if (at >= 0) people[at].selectedAt(at.toLong(), ::pick) }) }) {
       PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "chat", autoGrow = true, expandOnFocus = false, maxLines = 8L, placeholder = "Message", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = ::send, onStop = null, accessoryLabel = "", onAccessory = null, microphoneLabel = "Voice message", onMicrophone = null, leading = null, modeControl = null, compactModeControl = null, trailing = null, emptyAction = null, above = null, outside = null, recordingRow = null, hasAttachments = files.isNotEmpty())
     }
   }
 }
 
-
-/** `{ preview: String, onClose: () -> _ }` */
-@Immutable
-data class Record_preview_onClose_a00d4a(
-  val preview: String,
-  val onClose: Any?,
-)
 
 /** `{ onSelectSuggestion: (Person, Int) -> Unit }` */
 @Immutable

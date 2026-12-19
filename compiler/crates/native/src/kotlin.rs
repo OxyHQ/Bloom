@@ -1056,7 +1056,6 @@ const NODES: &[&str] = &[
     "ChatEmptyState",
     // A product's plans and the chosen one's price, benefits and purchase action (`SubscriptionPlans.kt`).
     "SubscriptionPlans",
-    "ComposerBanner",
     "SuggestionList",
     "MessageBubble",
     "ImageMessage",
@@ -1326,7 +1325,6 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("GroupedSectionIcon", "tint") => "Colors",
         ("AgentAvatar" | "AgentAvatarSelection", "size") => "AvatarSize",
         ("AgentAvatar", "mood") => "AvatarMood",
-        ("ComposerBanner", "tint") => "Colors",
         // A radio swatch's colour is a role of the theme (`RadioGroup(…).style(.swatch)`'s options).
         ("Option", "tint") => "Colors",
         ("MessageBubble", "groupPosition") => "MessagePosition",
@@ -12044,25 +12042,7 @@ impl<'a> Emitter<'a> {
                     args.push(format!("aspectRatio = ({}).toFloat()", self.expr(&a.value)));
                     continue;
                 }
-                // `ComposerBanner("reply", "Ada", { preview, onClose, closeLabel })`.
-                ("ComposerBanner", None) if positional == 0 => {
-                    positional += 1;
-                    let kind = match &a.value.kind {
-                        ExprKind::Str { parts, .. } if let [StrPart::Text(k)] = parts.as_slice() => {
-                            format!("BannerKind.{}", token_name(k))
-                        }
-                        ExprKind::ImplicitMember(k) => format!("BannerKind.{}", k.name),
-                        _ => format!("BannerKind.valueOf({})", self.expr(&a.value)),
-                    };
-                    args.push(format!("kind = {kind}"));
-                    continue;
-                }
-                ("ComposerBanner", None) if positional == 1 => {
-                    positional += 1;
-                    args.push(format!("title = {}", self.expr(&a.value)));
-                    continue;
-                }
-                ("ComposerBanner" | "SuggestionList", None) if positional == 2 => {
+                ("SuggestionList", None) if positional == 2 => {
                     positional += 1;
                     let ExprKind::Record(fields) = &a.value.kind else {
                         self.unsupported(
@@ -12074,17 +12054,6 @@ impl<'a> Emitter<'a> {
                     let list = call.args.get(1).map(|x| &x.value);
                     for field in fields {
                         match field {
-                            RecordEntry::Field { key, value }
-                                if node == "ComposerBanner"
-                                    && matches!(key.name.as_str(), "preview" | "closeLabel") =>
-                            {
-                                args.push(format!("{} = {}", key.name, self.expr(value)));
-                            }
-                            RecordEntry::Field { key, value }
-                                if node == "ComposerBanner" && key.name == "onClose" =>
-                            {
-                                args.push(format!("onClose = {}", self.handler(value)));
-                            }
                             RecordEntry::Field { key, value }
                                 if node == "SuggestionList" && key.name == "onSelectSuggestion" =>
                             {
