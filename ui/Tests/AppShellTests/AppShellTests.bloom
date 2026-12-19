@@ -53,3 +53,9 @@ test("a claim says whether its action is shown only while alone") {
   #expect(slot.current()?.alone == true)
   #expect(slot.label("New Post") == "Map")
 }
+
+test("a shell of the screen alone draws its foot for a screen's action or a footer, and nothing else") {
+  #expect(shellDrawsBareFoot(action: ShellAction(icon: .add, label: "New", onPress: {}), footer: false))
+  #expect(shellDrawsBareFoot(action: none, footer: true))
+  #expect(!shellDrawsBareFoot(action: none, footer: false))
+}

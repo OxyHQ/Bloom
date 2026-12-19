@@ -56,3 +56,16 @@ fn a_screen_action_shown_only_while_alone_is_hidden_at_the_foot_from_lg() {
     let main = function(&files, "ShellMain");
     assert!(main.contains("ShellActionWindows.never"), "{main}");
 }
+
+#[test]
+fn a_shell_of_the_screen_alone_draws_the_main_panels_foot_for_a_screens_action() {
+    let files = kotlin();
+    let shell = function(&files, "AppShell");
+    // The bare branch (no sidebar, no context, not framed) asks whether there is a foot to draw (`shellDrawsBareFoot`: a screen's
+    // action or the shell's footer), and draws the screen in ShellMain with the slot's action, as every other shape does.
+    assert!(shell.contains("shellDrawsBareFoot(slot.current()"), "{shell}");
+    let bare =
+        &shell[shell.find("if (bareFoot())").unwrap_or_else(|| panic!("no bare foot branch: {shell}"))..];
+    let branch = &bare[..bare.find("} else {").expect("the bare screen after it")];
+    assert!(branch.contains("ShellMain(screen, footer, footerBar, slot.current()"), "{branch}");
+}
