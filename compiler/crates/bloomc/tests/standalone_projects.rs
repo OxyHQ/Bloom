@@ -450,3 +450,53 @@ fn a_changed_program_builds_a_new_apk_and_keeps_each_mapping() {
     assert!(!kept.is_empty() && dist.join("Travel.mapping.txt").is_file(), "no R8 mapping kept");
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// A native module supplies the class, but only the app can register it. Rebuilding in place after
+/// removing the opt-in must leave neither a stale service nor its permissions.
+#[test]
+fn android_playback_service_follows_the_owning_apps_json_manifest() {
+    let app = std::env::temp_dir().join(format!("bloom-playback-manifest-{}", std::process::id()));
+    let module = app.join("modules/AudioTransport");
+    let kotlin = module.join("android/org/example/audio");
+    fs::create_dir_all(&kotlin).unwrap();
+    fs::write(
+        module.join("AudioTransport.bloom"),
+        "extern native \"AudioTransport\" {\n  @extern(\"audioLabel\") public func audioLabel() -> String\n}\n",
+    )
+    .unwrap();
+    let service = r#"package org.example.audio
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+class PlaybackService : MediaSessionService() {
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = null
+}
+"#;
+    fs::write(kotlin.join("PlaybackService.kt"), service).unwrap();
+    fs::write(module.join("android/Label.kt"), "package so.oxy.bloom.std\nfun audioLabel() = \"Audio\"\n")
+        .unwrap();
+    fs::write(
+        app.join("App.bloom"),
+        "import AudioTransport\nstruct App: View { var body: some View { Text(audioLabel()) } }\n",
+    )
+    .unwrap();
+    let plain = r#"{"name":"Radio","app":{"id":"org.example.radio","platforms":{"android":26}}}"#;
+    let opted_in = plain.replace(
+        r#""id":"org.example.radio""#,
+        r#""id":"org.example.radio","androidMediaPlaybackService":"org.example.audio.PlaybackService""#,
+    );
+    let main = app.join(".bloom/native/android/app/src/main");
+    let generate = |json: &str| {
+        fs::write(app.join("bloom.json"), json).unwrap();
+        command(&app, &["build", "android", "--generate"]);
+        fs::read_to_string(main.join("AndroidManifest.xml")).unwrap()
+    };
+    let baseline = generate(plain);
+    assert!(!baseline.contains("PlaybackService"));
+    assert_eq!(
+        fs::read_to_string(main.join("kotlin/org/example/audio/PlaybackService.kt")).unwrap(),
+        service
+    );
+    assert_eq!(generate(&opted_in).matches("org.example.audio.PlaybackService").count(), 1);
+    assert_eq!(generate(plain), baseline);
+    fs::remove_dir_all(app).unwrap();
+}

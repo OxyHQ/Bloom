@@ -2409,6 +2409,19 @@ dependencies {{
         base.push("android.permission.POST_NOTIFICATIONS");
         base.push("android.permission.RECEIVE_BOOT_COMPLETED");
     }
+    // Only the owning app can opt in. A library on the path and the presence of a Video must never enable background playback.
+    let playback = if let Some(service) = &app.android_media_playback_service {
+        base.extend([
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        ]);
+        format!(
+            "    <service android:name=\"{}\" android:exported=\"false\" android:foregroundServiceType=\"mediaPlayback\">\n      <intent-filter>\n        <action android:name=\"androidx.media3.session.MediaSessionService\" />\n      </intent-filter>\n    </service>\n",
+            xml(service)
+        )
+    } else {
+        String::new()
+    };
     let mut uses = bloom_lang::package::android_uses_permissions(&base, &app.permissions);
     if camera {
         uses.push_str(
@@ -2598,7 +2611,7 @@ dependencies {{
 {links}    </activity>
     <!-- BloomPlatform.context, set as the app starts (so/oxy/bloom/std/Platform.kt). -->
     <provider android:name="so.oxy.bloom.std.BloomPlatformInit" android:authorities="${{applicationId}}.bloom-platform" android:exported="false" />
-{files}{removed_services}{push}{widgets}{dream}  </application>
+{files}{removed_services}{push}{widgets}{dream}{playback}  </application>
 </manifest>
 "#
         ),

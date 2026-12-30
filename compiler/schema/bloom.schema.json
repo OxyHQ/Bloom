@@ -521,6 +521,11 @@
           "items": { "type": "string" },
           "description": "Permissions the app defines for the apps signed with its key."
         },
+        "androidMediaPlaybackService": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+$",
+          "description": "Fully qualified class of the app's private Media3 playback service on Android. The app supplies the implementation in a native module."
+        },
         "cleartextHosts": {
           "type": "array",
           "items": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*$" },
