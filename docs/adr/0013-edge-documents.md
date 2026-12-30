@@ -189,10 +189,13 @@ Without the purge, step 3 stays `hit` until `s-maxage` (then `stale` while it is
 
 **Edge identity.** Every origin request comes from Cloudflare's address, so an origin that limits by address or trusts the zone's
 verified-bot header would see the Worker, not the reader. With the Worker secret `BLOOM_EDGE_KEY`, each request to the origin carries
-`X-Bloom-Edge-Key` (the secret), `X-Bloom-Client-IP` (the reader's `CF-Connecting-IP`) and `X-Bloom-Verified-Bot` (`1` when the edge
+`X-Bloom-Edge-Key` (the secret), `X-Bloom-Client-IP` (the reader's `CF-Connecting-IP`), `X-Bloom-Verified-Bot` (`1` when the edge
 verified the reader as a known bot: the zone's own header named by the Worker variable `BLOOM_EDGE_BOT_HEADER`, else
-`request.cf.verifiedBotCategory`); a reader's own `X-Bloom-*` headers are dropped first. The origin trusts the two only when the key matches
-its own copy (Mention: `BLOOM_EDGE_KEY`, docs/seo.md "Edge identity"). Without the secret nothing is sent and nothing changes.
+`request.cf.verifiedBotCategory`) and `X-Bloom-Client-Country` (the reader's country, `request.cf.country`, two letters as Cloudflare says
+them, `XX` (unknown) and `T1` (Tor) included, and none when the request carries none); a reader's own `X-Bloom-*` headers are dropped first.
+The origin sees the Worker's own `CF-IPCountry`, the country where the Worker ran, so the reader's country needs this header. The origin
+trusts all of them only when the key matches its own copy (Mention: `BLOOM_EDGE_KEY`, docs/seo.md "Edge identity"). Without the secret
+nothing is sent and nothing changes.
 
 Without a document origin (Gemies today) the Worker is the hand-written ones' behaviour plus real 404s from the routes.
 

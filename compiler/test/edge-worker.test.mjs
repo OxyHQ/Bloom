@@ -776,6 +776,30 @@ test('with the edge key the origin is told who is asking; a reader cannot say it
   assert.equal(asked[1].headers.get('x-bloom-verified-bot'), '1');
   await worker.fetch(get('/p/1'), env({ BLOOM_EDGE_KEY: 'k3y' }));
   assert.equal(asked[2].headers.get('x-bloom-verified-bot'), '0');
+  // The reader's country comes from Cloudflare's `cf` of this request, never from what the reader sent.
+  const located = (country, headers = {}) => {
+    const request = new Request('https://mention.org/p/1', { headers });
+    Object.defineProperty(request, 'cf', {
+      value: country === undefined ? undefined : { country },
+    });
+    return request;
+  };
+  await worker.fetch(
+    located('es', { 'x-bloom-client-country': 'US' }),
+    env({ BLOOM_EDGE_KEY: 'k3y' }),
+  );
+  assert.equal(asked.at(-1).headers.get('x-bloom-client-country'), 'ES');
+  await worker.fetch(located('XX'), env({ BLOOM_EDGE_KEY: 'k3y' }));
+  assert.equal(asked.at(-1).headers.get('x-bloom-client-country'), 'XX');
+  // No country from Cloudflare: none is sent, and a reader's own is dropped.
+  await worker.fetch(
+    located(undefined, { 'x-bloom-client-country': 'US' }),
+    env({ BLOOM_EDGE_KEY: 'k3y' }),
+  );
+  assert.equal(asked.at(-1).headers.get('x-bloom-client-country'), null);
+  // Without the key no country is sent either.
+  await worker.fetch(located('ES', { 'x-bloom-client-country': 'US' }), env());
+  assert.equal(asked.at(-1).headers.get('x-bloom-client-country'), null);
   // Another method too, with the reader's spoofed headers gone.
   const post = new Request('https://mention.org/ap/inbox', {
     method: 'POST',
@@ -783,8 +807,8 @@ test('with the edge key the origin is told who is asking; a reader cannot say it
     headers: { 'cf-connecting-ip': '203.0.113.9', 'x-bloom-client-ip': '198.51.100.1' },
   });
   await worker.fetch(post, env({ BLOOM_EDGE_KEY: 'k3y' }));
-  assert.equal(asked[3].headers.get('x-bloom-client-ip'), '203.0.113.9');
-  assert.equal(asked[3].headers.get('x-bloom-edge-key'), 'k3y');
+  assert.equal(asked.at(-1).headers.get('x-bloom-client-ip'), '203.0.113.9');
+  assert.equal(asked.at(-1).headers.get('x-bloom-edge-key'), 'k3y');
 });
 
 test('other methods go to the origin as they came', async () => {
