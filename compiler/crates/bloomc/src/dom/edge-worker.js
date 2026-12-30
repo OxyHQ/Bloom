@@ -72,8 +72,10 @@
 // secret `BLOOM_EDGE_KEY` set, every request to the origin carries `X-Bloom-Edge-Key` (the secret, which the origin compares
 // with its own copy), `X-Bloom-Client-IP` (the reader's `CF-Connecting-IP`) and `X-Bloom-Verified-Bot` (`1` when the edge
 // verified the reader as a search engine or an unfurler: the zone's header named by the Worker variable
-// `BLOOM_EDGE_BOT_HEADER`, set by a transform rule on `cf.client.bot`, or `request.cf.verifiedBotCategory`). A reader's own
-// `X-Bloom-*` headers never reach the origin. Without the secret none is sent.
+// `BLOOM_EDGE_BOT_HEADER`, set by a transform rule on `cf.client.bot`, or `request.cf.verifiedBotCategory`) and
+// `X-Bloom-Client-Country` (the reader's country, `request.cf.country`, two letters as Cloudflare says them, `XX` and `T1`
+// included; none when Cloudflare gives none). A reader's own `X-Bloom-*` headers never reach the origin. Without the secret
+// none is sent.
 //
 // A page served with its document says where it came from in `X-Bloom-Edge-Cache`: `hit` (the edge's copy), `stale` (the
 // edge's copy while it is asked for again), `error` (the edge's copy while the origin fails), `miss` (the origin, then
@@ -610,6 +612,20 @@ function identify(headers, request, env) {
   const client = request.headers.get('cf-connecting-ip');
   if (client) headers.set('x-bloom-client-ip', client);
   headers.set('x-bloom-verified-bot', verifiedBot(request, env) ? '1' : '0');
+  const country = clientCountry(request);
+  if (country) headers.set('x-bloom-client-country', country);
+}
+
+/**
+ * The reader's country as Cloudflare places their address (`request.cf.country`, ISO 3166-1 alpha-2, upper case; `XX` is
+ * unknown and `T1` Tor, which the origin decides what to make of), or null when the request carries none (a local run).
+ * Never the Worker's own location: the request's `cf` describes the reader's connection to this Worker.
+ */
+function clientCountry(request) {
+  const country = request.cf?.country;
+  if (typeof country !== 'string') return null;
+  const code = country.trim().toUpperCase();
+  return /^[A-Z0-9]{2}$/.test(code) ? code : null;
 }
 
 /** Whether the edge verified the reader as a known bot: the zone's own header, else Cloudflare's verdict on the request. */
