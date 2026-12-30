@@ -1,5 +1,190 @@
 # Changelog
 
+## 3.9.0
+
+### Compatibility
+
+- The spec's `CategoryBar` node is gone: no renderer drew it (the DOM stopped at B0960, Compose and SwiftUI had none). It is BloomUI's
+  now, `import CategoryBar`, drawn on every platform.
+- The spec's `ColorSwatchPicker` node is gone: no renderer drew it and no app wrote it. It is BloomUI's now, `import ColorSwatchPicker`,
+  drawn on every platform.
+- The spec's `GuestPicker` node is gone, with the `guestPickerSize` tokens only it took: no renderer drew it. It is BloomUI's now,
+  `GuestPicker` in `import HomeSearch`, on BloomUI's Stepper.
+- The spec's `HomeSearchBar`, `SearchModeTabs`, `PropertyTypePicker`, `PropertyTypeSelector`, `SavedSearchCard`,
+  `StaySearchCompact`, `StaySearchPanel`, `StaySearchStep` and `DestinationSuggestions` nodes are gone, with the
+  `searchModeTabsStyle` tokens and the `.highlightedIndex()` modifier only they took: no renderer drew them (the DOM stopped at
+  B0960, Compose and SwiftUI had none). They are BloomUI's now, `import HomeSearch`, drawn on every platform.
+- The spec's `MapControls` and `MapSearchAreaButton` nodes are gone, with the `mapControlsAlign` tokens and the `.tilted()` modifier
+  only they took: no renderer drew them (the DOM stopped at B0960, Compose and SwiftUI had none). They are BloomUI's now,
+  `import MapOverlays`, drawn on every platform.
+- The spec's `RangeSlider` and `ChoiceList` nodes are gone, with the `.optionBox()` modifier only `ChoiceList` took: no renderer drew
+  them (the DOM stopped at B0960, Compose and SwiftUI had none) and no app wrote them. They are BloomUI's now, `import RangeSlider` and
+  `import ChoiceList`, drawn on every platform.
+
+### Added
+
+- BloomUI's `AgentLog` exports the parts its logs are built from, for an app's own log (a thought panel): `AgentLogRow(last:, inset:,
+  content:)` (a row that opens as it arrives, beside its guide), `AgentLogGuide(last:, width:)`, `AgentLogWorkingRow(label:)` (the
+  running tail, off the guide) and `AgentLogShimmerText(text:)` (a line still being worked on, the highlight crossing it every 3.4 s);
+  `AgentTurn`'s `ShimmerLabel` is public, the one shimmer both draw. Each part reads reduced motion itself, as the kit's
+  `useAgentLogMotion` did for a log. `TaskList` and `WebSearch` draw from the same parts, unchanged.
+- `m$badge(view, badge)`, `.badge(Badge(…))` on the DOM: the view and its badge in one grid cell (the overlay's `.bl-overlaid`), the badge
+  on the corner its `.placement` names (`data-placement`, in CSS), its edges 4 past the view's. Before, `.badge` on a view was B0960.
+- `BarListItem(highlighted:)`: the row the reader is looking for (a listing's price band among its area's), its bar in the primary
+  colour and a home glyph before its semibold label ([the chart cards](docs/chart-cards.mdx)).
+- `BarListTab` takes its own `metric` and `metricLabel`, over the card's: one tab of a `BarListCard` can print its rows' shares of a
+  count and another its rows' values (a rent, through the card's `format`). A tab that names neither shows the card's, as before.
+- `ChangesViewer` takes `PatchView`'s line comments for every file: `selection: ChangedLines?`, `onSelectLines: { lines in … }`,
+  `annotated: [ChangedLinePoint]` and `annotation: { at in … }`, each naming its file's path. `ChangedFileSection` takes `PatchView`'s
+  own (`selection`, `onSelectLines`, `annotated`, `annotation`). A file with an annotated line starts open.
+- BloomUI's Code draws the files an agent changed, ported from the kit's changes viewer: `ChangesViewer(changes:)` with a toolbar
+  (Unified or Split, Wrap lines, Collapse all / Expand all), a tree of the files when there is more than one (`ChangesFileTree`,
+  `fileTreeRows`), and a folding section per file (`ChangedFileSection`: its `A`/`M`/`D`/`R` mark, path, `DiffStat`, copy and chevron,
+  its patch while open or why there is none), the first 600 changed lines open; `PatchView(layout: .split)` lays the old and new files
+  side by side (`patchSplitRows`). `ChangedFile` is the app's file and patch.
+- `PatchView` takes comments on its lines, as the kit's patch did: with `onSelectLines` each line's number is a button ("Comment on line
+  12"), a second pick while a run is marked extends it, the run (`selection`) is drawn on the accent's fill, and `annotated` lines draw
+  `annotation`'s view under them whatever the page. `selectDiffLines(patch, range)` reads a run back for the app's comment: its ends,
+  its lines as a person names them and its excerpt, at most 200 lines (`DiffLinePoint`, `DiffLineRange`, `DiffSelection`).
+- BloomUI's Code draws one file's unified patch: `PatchView(patch:, wrap:)`, the kit's patch lines ported from Gemies: each line's
+  number in a column as wide as the largest, its sign and its code in the monospaced face at 12 on 18, added lines on the success
+  subtle fill and removed ones on the error subtle fill, hunk headers and notes on the muted fill, 400 lines at a time with "Show N
+  more lines", wrapped or scrolling sideways; `patchLines(_:)` reads a patch into its numbered lines. One `.bloom` source for the web,
+  Android and iOS.
+- Android: `Avatar(…).verified()` draws Bloom's verified mark at the avatar's bottom trailing corner and `TextField(…).suffix("%")`
+  its words after the input, as the web does; the Kotlin backend reported both as not supported and drew neither.
+- `ConversationLines(reveal:)`: a line brought into view and marked (find in the thread, a search result, the source a reply quotes),
+  scrolled to the list's top and ringed in the accent, 2 wide and 4 out at a 16 corner (an outline: nothing moves); `held` keeps the
+  mark while the reveal is the list's, else it fades after a moment (1.6 s); a new `token` reveals the same line again. On the web,
+  Android and iOS from BloomUI's one `.bloom` source.
+- `ConversationLines(latestLabel: "Scroll to latest")`: the thread's button down to its end shows whenever the reader is above the end,
+  not only once lines arrive while they are away. It is drawn as its arrow alone, with these words as its label, and "new messages"
+  (`newMessagesLabel`) still says so when lines did arrive. `conversationJumpLabel(away:arrived:newMessages:latest:)` is the rule.
+- `conversationToolbar(…, accessory:)`: a row under the conversation's top toolbar, part of the bar (the toolbar's `.accessory`), drawn
+  only when it is given, so a thread's find bar or its turn list sits there; before, the function returned a `View` that `.accessory`
+  could not be chained on (B0501).
+- `Avatar(…).live()` and `.liveBadge(…)` on the DOM (`.bl-avatar-live`, `.bl-avatar-live-pill`): the live ring in the error colour
+  inside the disc's edge and the LIVE pill hanging from its foot, as on Android and iOS. Before, `.live()` was B0960 and `.liveBadge`
+  did nothing.
+- `Divider().axis(.vertical | .horizontal)` on the DOM: the line's own direction over its stack's (`data-axis`), as Android's.
+- `EvictionReportCard` and `EvictionTimeline` (BloomUI's `Eviction` module, `import Eviction`), ported from the kit's code. The report
+  card is a published report of an upcoming eviction: its status, day, time and how far off it is, the COARSE area (it has no field for
+  a door number), the household's chips, the description, the support counters and the attend, share and contact actions, with the
+  community-verified mark. The timeline is a case's history: Tenancy's `TenancyTimeline` with a glyph and a tone per kind and the
+  source beside each date. One `.bloom` source draws them on the web and Android; their words are catalog keys (`eviction.*`) with
+  English defaults, and the mappings are plain functions with their tests.
+- `FileMessage` takes the ink of the bubble it sits in: its `tone` is now optional, and left out it is the bubble's, which the bubble
+  sets for its content (`messageMediaOutgoing`, an environment value). Conversation's person's bubble sets it, so a file chip in
+  it is in the bubble's on-primary ink with no argument, and a bubble an app draws itself sets `.environment(messageMediaOutgoing,
+  true)`. A `FileMessage` given its `tone` is drawn as before.
+- `Grid(…).flow(.columns)` on the DOM (`m$flow`, `grid-columns.ts`): one stack per column, each taking every `columns`-th cell,
+  top-aligned and `spacing` apart, as Android draws it. CSS still chooses the columns (`auto-fit` over `.minCellWidth`, at most
+  `.columns`); each cell is placed in its column and spans its height in 1px rows (`dense`), written when sizes are known, before the
+  frame is painted. Before, the DOM renderer did not draw it (B0960).
+- BloomUI's `Listing` module (`import Listing`), the kit's listing card family ported from its code and drawn on the web and Android
+  from one `.bloom` source: `ListingCard` (a home in a results grid: its photos paged with dots and, on the web under the pointer,
+  previous and next buttons; title, rating, subtitle, location, dates, facts, price lines and total; the badge and status pill; the
+  heart as a sibling of the card's link; a link by `href`, `onPress`, a long press or right click; `hoverZoom`; vertical, horizontal
+  and compact; its skeleton), `ListingCardGrid` (columns by its own width through Bloom's `Grid`) and `ListingCardGridSkeleton`,
+  `Shelf` (a titled row that scrolls sideways, with Show all) and `ShelfSkeleton`, `ListingFavoriteButton`, and the plain functions
+  they compute with (`listingCardName`, `listingPriceLines`, `listingGridColumns`…), with their tests.
+- A listing's page in BloomUI, on the web and Android from one source, ported from the kit's code
+  ([a listing's page](docs/listing-details.mdx)): `ListingDetails` (`ListingHeader`, `ListingHeaderAction`, `ListingPhotoGrid`, `HostCard`,
+  `AmenityList`), `ListingActions` (`RentalActionCard`, `SaleActionCard`, `MortgageCalculator`, `ListingActionBar`, `computeMortgage` and the
+  cards' shell and parts), `PropertyInsights` (`PriceEstimate`, `PricePerAreaComparison`, the verdict and the bar's geometry) and `RatingSummary`.
+  Every word has an English default under its key and takes the app's own. No shadows: the action cards are Bloom's card with its rim.
+- Glyphs from Remix for a listing's page: `.calculator` (the sale card's mortgage line), `.car`, `.restaurant`, `.capsule`,
+  `.stethoscope`, `.shoppingBasket`, `.seedling`, `.mac`, `.rectangle`, `.loopRight` and `.deleteBin6` (amenities and the services nearby).
+- BloomUI's `MessageMedia` module (`import MessageMedia`): `FileMessage(name:, mimeType:, tone:, style:, transfer:, progress:, failed:,
+  onPress:, onDownload:, onCancel:, onRetry:)`, a file in a message with its kind's coloured disc and glyph, its name and
+  "2.4 MB · PDF" meta line and its transfer, and `StickerMessage(source:, animation:, size:, label:, sending:, failed:)`, a sticker with
+  no surface, ported from the kit's message media and drawn on the web, Android and iOS from one source; `fileKindFor`,
+  `fileTypeLabel` and `fileMetaLine` are its rules. Glyphs `.fileSlides`, `.fileZip` and `.fileAudio` (Material) join the set.
+- The DOM runtime's `forgetUnusedWarnings()` forgets the warnings `Bloom DOM: .x() does nothing on this node` already given, so a
+  harness that mounts many views (the modifier coverage guard's) reads each view's own: the runtime warns once a page for each
+  modifier and kind of node.
+- `.inPage()` is declared as meaning something on iOS alone: a top toolbar is its page's own on the web and Android, and only iOS
+  has a system bar to draw Bloom's in place of.
+- The DOM navigator's `beside` routes (`navigationRoot`'s seventh argument): paired with their opener as `related` routes are, drawn by
+  `presentRelated`'s beside row where both fit, and pushed over the opener (`PushedWhenNarrow`: the opener covered, never a sheet)
+  where they do not.
+- `m$onTap(view, point => …)`, `.onTap { point in … }` on the DOM: a pointer's click on the view (`detail` above 0) given its offset in
+  the view's box (`[x, y]`, px from the top left corner); a click the keyboard makes and a click on a control inside the view are not
+  taps, and the view takes no role or tab stop.
+- `RatingBar` and `RatingInput` (BloomUI's `Ratings` module, `import Ratings`) and `PlaceReviewSummary` and `WriteReviewPrompt`
+  (BloomUI's `PlaceReviews` module, `import PlaceReviews`), ported from the kit's code. A rating bar is one row of a breakdown (its
+  label, a 4 tall accent `Meter` of its scale and its value); the rating input is a review form's star picker (a radio group of 24,
+  32 or 40 stars, a hover preview, no half stars and no clearing). The place summary is the top of a building's reviews (the score
+  with its title and count, category bars in two columns where they fit, the deposit and recommendation lines); the prompt invites a
+  past tenant to write one. One `.bloom` source draws them on the web and Android; their words are catalog keys (`rating.*`,
+  `placeReviews.*`) with English defaults, and the numbers are plain functions with their tests.
+- The DOM's top toolbar follows its root leading (`environmentValues.rootToolbarLeading`) instead of reading it once: a value that changes
+  builds the control again in the same slot, first in the row, so a state's own control can take the shell's place and give it back. A
+  value that never changes draws as before; a sheet's or a dialog's toolbar still draws none.
+- `environmentValues.rootToolbarTrailing`: a builder a shell gives the views it holds (`.rootToolbarTrailing { … }`). Every top toolbar built there,
+  a pushed screen's too, ends its trailing row with its own (`.bl-top-toolbar-root-trailing`), after the screen's actions; a sheet resets it, and a
+  dialog, a section and a media toolbar draw none.
+- A bounded `ScrollArea` can follow its end, as a command's output does: `.defaultScrollAnchor(.bottom)` opens it at its end and
+  keeps the end in view as the content grows while the reader is there (scrolled up, nothing moves under them);
+  `.onAwayFromBottom { away in … }` says when the end has left the view (more than a line, 24) and come back, for a "Jump to
+  latest" button; `.scrollToEnd($jump)` is the request that button writes: the area goes to its end, follows again and writes
+  `false` back. The web anchors it in CSS with an end mark, as a list's (`overflow-anchor`, `scroll-initial-target`, the
+  browser's observer of the mark); Android offsets its scroll to the end as the content grows; iOS takes SwiftUI's
+  `defaultScrollAnchor` and a `ScrollViewReader`, and tells `onAwayFromBottom` from iOS 18's scroll geometry.
+- `.armchair`, `.doorOpen`, `.hotel` and `.sofa` (Material's `chair`, `door_open`, `hotel` and `weekend`, outline and filled), the
+  glyphs of the kinds of home a search and a listing offer (a studio, a room, a hostel).
+- `m$hiddenBelow(column, w)`: every `Table` is an inline-size container (`bl-table`), and the first column asking for a width writes
+  that width's one `@container bl-table (width < w)` rule of the page; the column's track (`0px`) and its cells' display (`none`, each
+  of the first twelve cells in its own column's track, so no other cell moves) read what it sets, their own as the fallback.
+- `TextEditor(…).showCount()` on the DOM (`m$showCount`): the count of the field's characters under it at its trailing end, 4 below,
+  `count/maxLength` with a `.maxLength` (whichever the chain writes first) and the count alone without one, following the binding's
+  text: caption 12/16 medium, tabular numerals, the faint ink, the error's while the field is invalid, as the kit's textarea footer.
+  Before, the DOM renderer did not draw it (B0960).
+- `WebSearchSource(brand:)` and `webSearchBrand(of: domain)`: a known site's source draws its own mark in its brand colour in place of
+  its icon, as the kit's work log did (GitHub, GitLab, X, Reddit, Facebook, LinkedIn, TikTok, Spotify, Twitch, Notion,
+  Apple, Microsoft, Google, Discord, Slack, Dropbox, Telegram, WhatsApp, Amazon; a domain is the site or one under it). The marks are
+  glyphs declared once with their colour (`Icon(.github)`, `.gitlab.brand`…, Remix's); the black ones take the text colour.
+- `WishlistCard` in BloomUI's `Listing` module, the kit's saved-collection card ported from its code and drawn on the web and Android:
+  a square cover of its first photos 2 apart (one, two side by side, one tall beside two, two by two; empty, the collection's colour
+  holding a view), the name with its glyph and the description, a link by `href` or a button by `onPress`
+  (`wishlistCoverColumns`, `wishlistCardName`, with their tests).
+
+### Changed
+
+- `Tabs(…).pressOpenTab(.reselect)` on the DOM: the open tab pressed again takes the screen the strip is in back to its very top (the
+  navigator's `scrollToTop`) and no longer gives the app its value again; `.report`, the default, still does. Before, the DOM ignored
+  the modifier. Mention's screens that write it: Activity (`components/Activity/ActivityScreen.bloom`), Saved
+  (`components/Home/SavedScreen.bloom`), Explore (`components/Search/ExploreScreen.bloom`), Topic
+  (`components/Search/TopicScreen.bloom`) and Watch (`components/Watch/WatchScreen.bloom`).
+- A `Popover` with no width of its own is as wide as its content on the web and Android, as SwiftUI's is on iOS (at most the window
+  less 8 each side); it was as wide as the view it hangs from and clipped what was wider. `.frame(width: .full)` keeps the old width
+  for a list that belongs under its field (Mention's composer suggestions), and `.frame(width: N)` is still N.
+  `.frame(width: .fit)` (BloomUI's HomeSearchBar panel) is what every popover now is; it still compiles and asks for nothing more.
+
+### Fixed
+
+- The DOM draws modifiers it took and did nothing with (`scripts/check-modifier-coverage.mjs`): `ScrollView { … }.onEndReached(load,
+  threshold)` asks once each time the end of its content comes within `threshold` viewports (2 by default) of what shows, once for each
+  length (`list.ts`'s `watchScrollEnd`: an observer rooted at the view's scroller watches its content's last view against a band from
+  the threshold below what shows; the list's mark only says the view is in the page and has no box, so a spaced view ends with no gap; no
+  scroll or size is read); `Dialog(…).detached()` floats a dialog presented from the bottom
+  above the safe area with the gutters beside it (`bl-sheet-detached`); `VirtualList(…).headerFitsContent()` keeps the header at its
+  content's height across the list (`flex: none; align-self: stretch`). Who writes them today: `ScrollView.onEndReached` Gemies
+  (skills/SkillsScreens.bloom) and Mention (Profile/ProfileMediaPicker.bloom); `.headerFitsContent()` Mention (Activity/ActivityScreen.bloom,
+  Jobs/JobDiscoveryScreen.bloom), Allo (allo-channel-screens/AlloChannelScreens.bloom) and Inbox (search-list/SearchListPanel.bloom,
+  subscriptions/SubscriptionsScreen.bloom); `Dialog.detached` no app.
+- `Option(…).foreground(…)` on the DOM is the option's ink: its segment's label and glyph, its radio row's label (`segmented.ts`,
+  `forms.ts`); `m$foreground` gives it to a node that takes it as its own. It coloured the option's template, which is never drawn.
+- From 768 a docked sidebar takes the tabs' place (`AiChatShell`, and BloomUI's `AppShell` on it), which hid the whole bottom bar, so the
+  view the app shows from anywhere (`BottomAccessory`: `CallDock`'s minimised call) had nowhere to go on a wide window. The bar now
+  keeps that view alone at the page's foot where the tabs were, on its own capsule, the tabs, their companion and the composer still
+  hidden; with no such view the bar is hidden as before. Android and iOS keep their tabs beside a docked sidebar, and the pill with them.
+- BloomUI Calendars: `RangeCalendar`'s and `DayCalendar`'s panel is 328 wide only where it has the room. In a narrower place (a
+  phone's sheet, a card's padding round it) it is that place's width: the twelve halves of the gaps between a week's days share what
+  its seven 32 days leave, so the gaps give way alike and the days stay 32 (288 wide at a 320 window, 5.3 apart). Before, the panel kept
+  328 and ran past its place's edge. At 328 nothing moves: the days are 12 apart and the week's ends at the grid's edges.
+  The calendar stays as wide as its panels: it never stretches across its column, so its parent still places it (centred, leading).
+
 ## 3.8.0
 
 ### Added
