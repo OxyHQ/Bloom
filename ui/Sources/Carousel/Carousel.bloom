@@ -24,6 +24,21 @@ public func carouselSlot(_ i: Int, index: Int, count: Int) -> Int? {
   return none
 }
 
+/// The middle of the item `at` places from the one in front (`index`), from the front one's middle, when items of their own widths
+/// (`width`, by index) sit `gap` apart edge to edge: half the front one, then each item between whole with its gap, then half this one.
+public func carouselEdgeOffset(_ at: Int, index: Int, count: Int, gap: Double, width: (Int) -> Double) -> Double {
+  if at == 0 || count <= 0 { return 0.0 }
+  let sign = at > 0 ? 1.0 : -1.0
+  var total = width(index) / 2.0
+  var k = 1
+  while k < abs(at) {
+    total += gap + width(((index + Int(sign) * k) % count + count) % count)
+    k += 1
+  }
+  total += gap + width(((index + at) % count + count) % count) / 2.0
+  return sign * total
+}
+
 /// How many places after the one in front (`index`) the item at `i` of `count` is: 0 the one in front, 1 the next, going round.
 public func carouselPosition(_ i: Int, index: Int, count: Int) -> Int {
   if count <= 0 { return 0 }
@@ -37,6 +52,11 @@ public struct Carousel: View {
   let index: Int
   /// How far apart two items' middles are, in points: the widest item and the room between two (`peek`).
   var step: Double = 0.0
+  /// Each item's own width, in points, by its index in `ids` (`peek`): given, the items sit `gap` apart edge to edge whatever their
+  /// widths (a photo carousel of landscape and portrait pictures), and `step` is not read; none, every item is `step` from the next.
+  var width: ((Int) -> Double)? = none
+  /// The room between two items' edges with `width`, in points.
+  var gap: Double = 0.0
   /// How it draws its items.
   var style: CarouselStyle = .peek
   /// Every how many milliseconds a drum turns to its next picture by itself; none: it stays on `index`.
@@ -52,12 +72,19 @@ public struct Carousel: View {
     }
   }
 
+  /// Where the item `at` places from the one in front sits, its middle from the front one's middle: `at` steps, or with `width` the
+  /// widths of the items between and their gaps.
+  func offsetOf(_ at: Int) -> Double {
+    guard let w = width else { return Double(at) * step }
+    return carouselEdgeOffset(at, index: index, count: ids.count, gap: gap, width: w)
+  }
+
   func peek() -> View {
     ZStack {
       for (i, id) in ids.enumerated() {
         if let at = carouselSlot(i, index: index, count: ids.count) {
           item(i)
-            .offset(x: Double(at) * step)
+            .offset(x: offsetOf(at))
             .opacity(at == 0 ? .opaque : CAROUSEL_DIM)
             .animation(.restack, index)
             .id(id)
