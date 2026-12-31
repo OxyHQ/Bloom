@@ -1,4 +1,5 @@
 // The DOM sheet presentation reuses the dialog layer for focus, Escape, scroll lock and backdrop.
+import { bloomWord } from './bloom-words';
 import { glass } from './glass';
 import { installSheetDrag } from './sheet-drag';
 import {
@@ -451,13 +452,36 @@ export function m$sheet(
         speaker = own;
         placeGrabber();
       };
+      // A handle can own dismissal itself. Keep Escape and backdrop handling on the
+      // presentation, and leave the normal toolbar close when there is no handle.
+      const closeWithHandle = () => {
+        if (grabber.hasAttribute('data-dismiss')) dismiss();
+      };
+      grabber.addEventListener('click', closeWithHandle);
+      grabber.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        closeWithHandle();
+      });
       bind(
-        $r(
-          () =>
-            $v(descriptor.dragIndicator) === 'hidden' || $v(descriptor.sizing) === 'full-screen',
+        $r(() =>
+          $v(descriptor.sizing) === 'full-screen' ? 'hidden' : $v(descriptor.dragIndicator),
         ),
-        (hidden) => {
-          grabberHidden = hidden;
+        (indicator) => {
+          grabberHidden = indicator === 'hidden';
+          const only = indicator === 'handle-only' && !descriptor.detents;
+          grabber.toggleAttribute('data-dismiss', only);
+          if (only) {
+            grabber.removeAttribute('aria-hidden');
+            grabber.setAttribute('aria-label', bloomWord('close'));
+            grabber.setAttribute('role', 'button');
+            grabber.tabIndex = 0;
+          } else {
+            grabber.setAttribute('aria-hidden', 'true');
+            grabber.removeAttribute('aria-label');
+            grabber.removeAttribute('role');
+            grabber.removeAttribute('tabindex');
+          }
           placeGrabber();
         },
       );

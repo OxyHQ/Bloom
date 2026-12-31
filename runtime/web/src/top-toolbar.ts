@@ -704,6 +704,7 @@ export function TopToolbar(title?: Child): BloomElement {
   // pushed screen's toolbar starts with its Back. The screen declares its title and actions the same way in every host; the host adds its own control.
   // A dialog's content is built before the dialog is (`Dialog(content)`), out of reach of what it provides: the dialog gives its close to the
   // toolbars of its screens when it opens and when a screen comes in (`hostClose`, `nodes.ts`), the same close a sheet's toolbar ends with.
+  let handleDismisses = false;
   const giveClose = (dismiss: () => unknown, again = false) => {
     if ((close && !again) || topToolbar.dataset.presentation === 'section') return;
     // A sheet's or a dialog's toolbar ends with its close and leads with no shell's control: what is in it is not a root screen of the shell.
@@ -713,6 +714,7 @@ export function TopToolbar(title?: Child): BloomElement {
       back = undefined;
     }
     closeAction = dismiss;
+    if (handleDismisses) return;
     const next = closeButton(topToolbar.dataset.presentation === 'media');
     next.onclick = () => dismiss();
     if (close) close.replaceWith(next);
@@ -724,6 +726,13 @@ export function TopToolbar(title?: Child): BloomElement {
   // header (the sheet's drag starts on it). The sheet gives it to the one toolbar that speaks for it (its screen's, or its own bare one) and takes it
   // back; `data-grabber` says the toolbar holds it, and the room the toolbar reserves grows by its strip (`dialog.css`).
   topToolbar.$own.hostGrabber = (grabber: HTMLElement | null) => {
+    handleDismisses = grabber?.hasAttribute('data-dismiss') ?? false;
+    if (handleDismisses && close) {
+      close.remove();
+      close = undefined;
+    } else if (!handleDismisses && !close && closeAction) {
+      giveClose(closeAction);
+    }
     if (grabber) {
       topToolbar.prepend(grabber);
       topToolbar.setAttribute('data-grabber', '');

@@ -28,14 +28,14 @@ fun PortableMessageEditor(draft: Binding<String>, placeholder: String, lineLimit
 }
 
 @Composable @androidx.compose.ui.UiComposable
-inline fun PortableMicrophone(label: String, disabled: Boolean, edge: Double, noinline onPress: () -> Unit, joined: Boolean = false, modifier: Modifier = Modifier) {
+inline fun PortableMicrophone(label: String, disabled: Boolean, edge: Double?, noinline onPress: () -> Unit, joined: Boolean = false, modifier: Modifier = Modifier) {
   Button({
     Icon(Icons.mic)
   }, style = (if (joined) ButtonStyle.plain else ButtonStyle.glass), shape = ButtonShape.circle, label = label, disabled = disabled, onPress = { onPress() }, iconOnly = true, modifier = modifier.bloomFrame(width = edge, height = edge))
 }
 
 @Composable @androidx.compose.ui.UiComposable
-fun PortableMessageAction(message: String, hasAttachments: Boolean, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Boolean, busy: Boolean, edge: Double, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, onMicrophone: (() -> Unit)?, emptyAction: (@Composable () -> Unit)?, joined: Boolean = false, modifier: Modifier = Modifier) {
+fun PortableMessageAction(message: String, hasAttachments: Boolean, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Boolean, busy: Boolean, edge: Double?, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, onMicrophone: (() -> Unit)?, emptyAction: (@Composable () -> Unit)?, joined: Boolean = false, modifier: Modifier = Modifier) {
   kotlin.run if1@{
     if (busy) {
       val stop = onStop
@@ -92,6 +92,10 @@ fun PortableMessageAction(message: String, hasAttachments: Boolean, sendLabel: S
 fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, expandOnFocus: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, accessoryLabel: String, onAccessory: (() -> Unit)?, microphoneLabel: String, onMicrophone: (() -> Unit)?, leading: (@Composable () -> Unit)?, modeControl: (@Composable () -> Unit)?, compactModeControl: (@Composable () -> Unit)?, trailing: (@Composable () -> Unit)?, emptyAction: (@Composable () -> Unit)?, above: (@Composable () -> Unit)?, outside: (@Composable () -> Unit)?, recordingRow: (@Composable () -> Unit)?, hasAttachments: Boolean, lit: Boolean = false, litPaused: Boolean = false, inDock: Boolean = false, dockEdge: Double = outerDiscEdge, dockActionEdge: Double = controlEdge, autoFocus: Boolean = false, onEditorFocus: ((Boolean) -> Unit)? = null, modifier: Modifier = Modifier) {
   val barEdge = (if (inDock) dockEdge else islandEdge)
   val actionEdge = (if (inDock && layout == "pill" && !expandOnFocus) dockActionEdge else controlEdge)
+  val hasLeading = onAccessory != null || leading != null || modeControl != null
+  val hasInlineControls = hasLeading || emptyAction != null || (!expandOnFocus && trailing != null)
+  val joined = inDock && !expandOnFocus && !hasLeading
+  val pillActionEdge: Double? = (if (hasInlineControls && !joined) null else actionEdge)
   val barInset = (barEdge - actionEdge) / 2.0
   val editorInset = (actionEdge - controlEdge) / 2.0
   if (layout == "pill" && expandOnFocus) {
@@ -126,7 +130,7 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
                 }
               }
             }, {
-              PortableMessageAction(draft.value, hasAttachments, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone, emptyAction)
+              PortableMessageAction(draft.value, hasAttachments, sendLabel, stopLabel, microphoneLabel, disabled, busy, pillActionEdge, onSubmit, onStop, onMicrophone, emptyAction)
             }, {
               HStack(alignment = VAlign.center, spacing = Space.xs) {
                 kotlin.run {
@@ -146,7 +150,7 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
         }
       }
     }
-  } else if (layout == "pill" && (onAccessory != null || leading != null || modeControl != null)) {
+  } else if (layout == "pill" && hasLeading) {
     VStack(alignment = HAlign.start, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full)) {
       kotlin.run {
         val outside = outside
@@ -192,7 +196,7 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
                   extra()
                 }
               }
-              PortableMessageAction(draft.value, hasAttachments, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone, emptyAction)
+              PortableMessageAction(draft.value, hasAttachments, sendLabel, stopLabel, microphoneLabel, disabled, busy, pillActionEdge, onSubmit, onStop, onMicrophone, emptyAction)
             }
           }
         }
@@ -214,7 +218,7 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
             extra()
           }
         }
-        PortableMessageAction(draft.value, hasAttachments, sendLabel, stopLabel, microphoneLabel, disabled, busy, actionEdge, onSubmit, onStop, onMicrophone, emptyAction, inDock)
+        PortableMessageAction(draft.value, hasAttachments, sendLabel, stopLabel, microphoneLabel, disabled, busy, pillActionEdge, onSubmit, onStop, onMicrophone, emptyAction, inDock)
       }
     }
   } else {

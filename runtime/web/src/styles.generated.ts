@@ -1940,11 +1940,11 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 @media(prefers-contrast:more){.bl-detent-track{--bl-detent-mark: var(--foreground);--bl-detent-border: var(--foreground)}.bl-keyboard-overlay{--bl-keyboard-opacity: 82%}}
 @media(forced-colors:active){.bl-keyboard-controls{background:Canvas;color:CanvasText}}
 .bl-focus-composer{position:relative;min-inline-size:0;--bl-composer-action-width: 0px;--bl-composer-action-height: 0px}
-.bl-focus-composer:has(.bl-focus-composer-submit button){--bl-composer-action-width: 36px;--bl-composer-action-height: 36px}
+.bl-focus-composer:has(.bl-focus-composer-submit button){--bl-composer-action-width: var(--bl-control-regular);--bl-composer-action-height: var(--bl-control-regular)}
 .bl-focus-composer:has(.bl-focus-composer-submit .bl-button-sm){--bl-composer-action-width: 32px;--bl-composer-action-height: 32px}
 .bl-focus-composer:has(.bl-focus-composer-submit .bl-button-lg){--bl-composer-action-width: 44px;--bl-composer-action-height: 44px}
 .bl-focus-composer:has(.bl-focus-composer-submit .bl-button-xl){--bl-composer-action-width: 56px;--bl-composer-action-height: 56px}
-.bl-focus-composer-field{box-sizing:border-box;min-block-size:var(--bl-composer-action-height);padding-inline-end:var(--bl-composer-action-width);transition:padding-inline-end 200ms ease-out}
+.bl-focus-composer-field{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;box-sizing:border-box;min-block-size:var(--bl-composer-action-height);padding-inline-end:var(--bl-composer-action-width);transition:padding-inline-end 200ms ease-out}
 .bl-focus-composer:is(:focus-within,[data-held]) .bl-focus-composer-field{padding-inline-end:0}
 .bl-focus-composer-reveal{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows 200ms ease-out,opacity 200ms ease-out,visibility 0s linear 200ms}
 .bl-focus-composer:is(:focus-within,[data-held]) .bl-focus-composer-reveal{grid-template-rows:1fr;opacity:1;visibility:visible;transition-delay:0s}

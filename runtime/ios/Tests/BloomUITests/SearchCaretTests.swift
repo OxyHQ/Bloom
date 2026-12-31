@@ -55,11 +55,15 @@ import AppKit
       @Published var offset = 3
       @Published var editing = true
       @Published var panel = false
+      var mountedPanel: Bool?
     }
     struct Panel: View {
       @ObservedObject var model: Model
       var body: some View {
-        Search($model.query).caret($model.offset).focused($model.editing).id(model.panel)
+        let panel = model.panel
+        Search($model.query).caret($model.offset).focused($model.editing)
+          .onAppear { model.mountedPanel = panel }
+          .id(panel)
       }
     }
     let model = Model()
@@ -70,26 +74,38 @@ import AppKit
     window.contentView = host
     window.makeKeyAndOrderFront(nil)
     defer { window.orderOut(nil); previous?.makeKey() }
-    func settle() {
-      RunLoop.main.run(until: Date().addingTimeInterval(0.12))
-      host.layoutSubtreeIfNeeded()
+    // AppKit briefly hands focus back to the window when SwiftUI replaces the
+    // panel. Observe the replacement, not the outgoing field or a fixed delay.
+    func settle(until ready: () -> Bool) {
+      let deadline = Date().addingTimeInterval(3)
+      repeat {
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+      } while !ready() && Date() < deadline
     }
-    settle()
+    func waitForEditor(at offset: Int) {
+      settle {
+        model.mountedPanel == model.panel &&
+          (window.firstResponder as? NSTextView)?.selectedRange() == NSRange(location: offset, length: 0)
+      }
+      #expect(model.mountedPanel == model.panel)
+    }
+    waitForEditor(at: 3)
     let editor = try #require(window.firstResponder as? NSTextView)
     #expect(editor.selectedRange() == NSRange(location: 3, length: 0))
     editor.setSelectedRange(NSRange(location: 1, length: 3))
-    settle()
+    settle { model.offset == 4 }
     #expect(model.offset == 4)
     #expect(editor.selectedRange() == NSRange(location: 1, length: 3))
     editor.insertText("漢", replacementRange: editor.selectedRange())
-    settle()
+    settle { model.query == "A漢C" && model.offset == 2 }
     #expect(model.query == "A漢C")
     #expect(model.offset == 2)
     model.offset = 1
-    settle()
+    waitForEditor(at: 1)
     #expect(editor.selectedRange() == NSRange(location: 1, length: 0))
     model.panel.toggle()
-    settle()
+    waitForEditor(at: 1)
     let replacement = try #require(window.firstResponder as? NSTextView)
     #expect(replacement.selectedRange() == NSRange(location: 1, length: 0))
     #expect(model.editing)
@@ -97,51 +113,51 @@ import AppKit
     // A marked composition is still owned by the system's input method.
     let current = NSRange(location: NSNotFound, length: 0)
     replacement.setMarkedText("ka", selectedRange: NSRange(location: 2, length: 0), replacementRange: current)
-    settle()
+    settle { replacement.hasMarkedText() }
     #expect(replacement.hasMarkedText())
     replacement.insertText("か", replacementRange: current)
-    settle()
+    settle { !replacement.hasMarkedText() && model.offset == 2 && model.query == "Aか漢C" }
     #expect(!replacement.hasMarkedText())
     #expect(model.query == "Aか漢C")
     #expect(model.offset == 2)
     replacement.insertText(NSAttributedString(string: " 🙂"), replacementRange: current)
-    settle()
+    settle { model.offset == 5 }
     #expect(model.query == "Aか 🙂漢C")
     #expect(replacement.selectedRange() == NSRange(location: 5, length: 0))
     #expect(model.offset == 5)
 
     model.query = ""
-    settle()
+    settle { model.offset == 0 && replacement.string.isEmpty }
     #expect(model.offset == 0)
     #expect(replacement.selectedRange() == NSRange(location: 0, length: 0))
     model.editing = false
-    settle()
+    settle { !(window.firstResponder is NSTextView) }
     model.query = "Cádiz"
     model.offset = 3
-    settle()
+    settle { model.offset == 3 && !model.editing }
     #expect(!model.editing)
     model.editing = true
-    settle()
+    waitForEditor(at: 3)
     let reopened = try #require(window.firstResponder as? NSTextView)
     #expect(reopened.selectedRange() == NSRange(location: 3, length: 0))
 
     model.offset = model.query.utf16.count
-    settle()
+    waitForEditor(at: 5)
     model.panel.toggle()
-    settle()
+    waitForEditor(at: 5)
     let atEnd = try #require(window.firstResponder as? NSTextView)
     #expect(atEnd.selectedRange() == NSRange(location: 5, length: 0))
     atEnd.insertText("!", replacementRange: current)
-    settle()
+    settle { model.query == "Cádiz!" && model.offset == 6 }
     #expect(model.query == "Cádiz!")
     #expect(model.offset == 6)
 
     model.query = "🙂"
     model.offset = 0
-    settle()
+    settle { atEnd.string == "🙂" && atEnd.selectedRange().location == 0 }
     #expect(atEnd.selectedRange() == NSRange(location: 0, length: 0))
     atEnd.insertText("東京", replacementRange: current)
-    settle()
+    settle { model.query == "東京🙂" && model.offset == 2 }
     #expect(model.query == "東京🙂")
     #expect(model.offset == 2)
   }

@@ -105,6 +105,10 @@ thread is its screen's root (Allo's device notices are its `header`), so it is t
 The composer fills the available conversation column up to `CONVERSATION_COLUMN`.
 Keep the draft, its file drop target and any `Composer` suggestions inside that
 column so that the width is independent of the placeholder or suggestion text.
+In a pill that supplies its own actions, Bloom measures the built-in controls on
+the same size scale as their siblings. This keeps the attachment, dictation and
+`Icon(.voiceMode)` buttons aligned with a single-line draft. The field can then
+grow upward as the draft wraps. Test the empty, typing and sending states.
 
 Give `ShellPanel` a full-height conversation and its `bottomToolbar`. On Android and the web the panel
 measures the visible toolbar, including the reply, attachment and editor. Messages can pass

@@ -57,7 +57,14 @@ pruebas locales y la aplicación publicada pueden ir a ritmos distintos.
 - **Conversación.** Usa [ConversationBar](../conversation.mdx) y el compositor de
   Bloom. Las sugerencias y el borrador comparten columna. En Gemies usa
   [AskAliaButton](https://github.com/OxyHQ/Gemies/blob/bloom/packages/sdk/bloom/components/ask-alia/AskAliaButton.bloom)
-  con `compact: true` en la barra. Una sugerencia rellena el borrador y permite editarlo.
+  con `compact: true` en la barra. Monta [AskAliaPresentation](https://github.com/OxyHQ/Gemies/blob/bloom/packages/sdk/bloom/components/ask-alia/AskAliaSheet.bloom)
+  una vez en la raíz y configura `AskAlia.shared` para la cuenta activa. Si la app necesita
+  limpiar su contexto, proporciona `onDismiss`. Una sugerencia rellena el borrador y permite
+  editarlo. Bloom mide los botones y alinea el texto al cambiar de voz a envío.
+- **Hojas.** La hoja decide si necesita una X. Con `.dragIndicator(.handleOnly)` el tirador
+  sirve para arrastrar y cerrar al tocarlo. Dale un nombre accesible con `.label(…)`.
+  Mantén `BottomSheet` directamente en `.sheet` y coloca `Deferred` dentro de la hoja.
+  Comprueba que cerrar y reabrir conserva el borrador y que el botón Atrás funciona.
 - **Correo y contenido.** [MailMessage](../mail.mdx) organiza remitente, fecha y
   acciones. [StoriesTray](../stories.mdx) usa `.normal` por defecto y `.xl` en
   Inicio de Mention. Verifica los aros con el tema y el estado de cada historia.

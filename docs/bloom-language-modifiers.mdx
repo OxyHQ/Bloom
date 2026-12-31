@@ -4806,13 +4806,22 @@ Floats a bottom dialog above the window's safe area, with rounded corners and gu
 
 ### `dragIndicator`
 
-The drag handle at its top: `visible` (default) or `hidden`.
+Use `.visible` (the default), `.hidden` or `.handleOnly` for the sheet’s grabber.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [dragIndicator](bloom-language-tokens.mdx#dragindicator)
 - Signature: `.dragIndicator(_ value: DragIndicator)`
 - Taken by: [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
-- `dragIndicator` tokens: `'visible'`, `'hidden'`
+- `dragIndicator` tokens: `'visible'`, `'hidden'`, `'handle-only'`
+
+With `.handleOnly` a visible dismissal handle replaces the automatic close in
+the toolbar. You can drag or press it. The sheet keeps its accessible name
+through `.label(…)`. A presentation without a dismissal handle, such as a
+full-screen cover or a sheet where the handle changes heights, keeps the
+usual close action. Back on Android and Escape on the web still dismiss.
+
+Put the `BottomSheet` directly inside `.sheet`. To load a conversation lazily,
+defer its content inside the sheet so the native presenter can read its options.
 
 ### `material`
 

@@ -72,6 +72,32 @@ class RelatedPanelTest {
 
   private fun bounds(page: Page) = compose.onNodeWithTag(page.name).fetchSemanticsNode().boundsInRoot
 
+  @Test fun onlyAVisibleDismissHandleCanReplaceTheToolbarClose() {
+    BloomPlatform.install(RuntimeEnvironment.getApplication())
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    val view = ComposeView(activity)
+    activity.setContentView(view)
+    var only by mutableStateOf(false)
+    var visible by mutableStateOf(true)
+    var rests by mutableStateOf(false)
+    view.setContent {
+      BloomThemeProvider {
+        BloomSheet(true, {}, handleOnly = only, showDragIndicator = visible,
+          detents = if (rests) listOf(SheetDetent.Fraction(0.7f)) else emptyList()) {
+          val tag = if (LocalSheetDismiss.current == null) "handle" else "toolbar"
+          Box(Modifier.width(256.dp).height(160.dp).testTag(tag))
+        }
+      }
+    }
+    compose.onNodeWithTag("toolbar").assertExists()
+    compose.runOnIdle { only = true }
+    compose.onNodeWithTag("handle").assertExists()
+    compose.runOnIdle { visible = false }
+    compose.onNodeWithTag("toolbar").assertExists()
+    compose.runOnIdle { visible = true; rests = true }
+    compose.onNodeWithTag("toolbar").assertExists()
+  }
+
   @Test fun relatedSheetReservesRoomAndDismissesWithoutRebuildingItsOpener() {
     BloomPlatform.install(RuntimeEnvironment.getApplication())
     val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()

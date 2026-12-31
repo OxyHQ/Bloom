@@ -9368,14 +9368,14 @@ impl<'a> Emitter<'a> {
             let v = material.render(&mut |c| self.expr(c), &|t| format!("SheetMaterial.{t}"), &|v| v, true);
             args.push(format!("material = {v}"));
         }
-        if sheet.drag_indicator.always("visible") != Some(true) {
-            let v = sheet.drag_indicator.is(
-                "visible",
-                &mut |c| self.expr(c),
-                &|t| format!("{}.{}", token_set_class("dragIndicator"), token_name(t)),
-                true,
-            );
-            args.push(format!("showDragIndicator = {v}"));
+        let indicator = |t: &str| format!("{}.{}", token_set_class("dragIndicator"), token_name(t));
+        if sheet.drag_indicator.always("hidden") != Some(false) {
+            let visible = sheet.drag_indicator.is_not("hidden", &mut |c| self.expr(c), &indicator, true);
+            args.push(format!("showDragIndicator = {visible}"));
+        }
+        if sheet.drag_indicator.always("handleOnly") != Some(false) {
+            let only = sheet.drag_indicator.is("handleOnly", &mut |c| self.expr(c), &indicator, true);
+            args.push(format!("handleOnly = {only}"));
         }
         if sheet.sizing.always("fullScreen") != Some(false) {
             let v = sheet.sizing.is(

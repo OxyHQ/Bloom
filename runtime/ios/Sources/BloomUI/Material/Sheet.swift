@@ -221,6 +221,7 @@ private struct DetachedSheet<Body: View>: ViewModifier {
   let material: BloomMaterial
   let detached: Bool
   let showDragIndicator: Bool
+  var handleOnly: Bool = false
   let label: String?
   let glassIdentity: BloomSheetGlassIdentity?
   let glassTransition: Tokens.GlassTransition?
@@ -268,7 +269,7 @@ private struct DetachedSheet<Body: View>: ViewModifier {
 
   private var presentation: some View {
     SheetLayer(isPresented: $isPresented, radius: radius, maxWidth: maxWidth, material: material, detached: detached,
-      showDragIndicator: showDragIndicator, label: label, glassTransition: glassTransition, glassIdentity: pair,
+      showDragIndicator: showDragIndicator, handleOnly: handleOnly, label: label, glassTransition: glassTransition, glassIdentity: pair,
       dialog: dialog, bleed: bleed, scrollable: scrollable, backdrop: backdrop, fraction: fraction, onDismissed: onDismissed, sheet: sheet)
       .environment(\.bloomRecipe, recipe)
       .environment(\.bloomPalette, palette)
@@ -284,6 +285,7 @@ private struct SheetLayer<Body: View>: View {
   let material: BloomMaterial
   let detached: Bool
   let showDragIndicator: Bool
+  var handleOnly: Bool = false
   let label: String?
   let glassTransition: Tokens.GlassTransition?
   let glassIdentity: BloomSheetGlassIdentity?
@@ -471,6 +473,7 @@ private struct SheetLayer<Body: View>: View {
     let offset = pan.offset(in: proxy.size)
     let showsHandle = showDragIndicator && !centered
     let handleHeight = showsHandle ? BloomSheetMetrics.grabber.strip : 0
+    let toolbarDismiss = (dialog == nil || showDragIndicator) && !(showsHandle && handleOnly)
     let shape = SheetShape(radius: CGFloat(radius), detached: detached || centered)
     return SwiftUI.VStack(spacing: 0) {
       if showsHandle {
@@ -492,7 +495,7 @@ private struct SheetLayer<Body: View>: View {
           .environment(\.bloomPalette, palette.onSurface(material.solidGlassColor(in: palette)))
           // This card is hosted outside the opening screen's navigation stack.
           .environment(\.bloomInsideNavigation, false)
-          .environment(\.bloomSheetDismiss, dialog == nil || showDragIndicator ? dismiss : nil)
+          .environment(\.bloomSheetDismiss, toolbarDismiss ? dismiss : nil)
           .environment(\.bloomSheetSettled, settled)
           .padding(bleed ? 0 : CGFloat(BloomSheetMetrics.padding))
           .padding(.bottom, detached || centered || bleed ? 0 : safeArea.bottom)
@@ -808,7 +811,7 @@ extension View {
   @ViewBuilder public func bloomDetachedSheet<Content: View>(
     isPresented: Binding<Bool>, radius: Double = BloomSheetMetrics.radius, maxWidth: Double = BloomSheetMetrics.maxWidth,
     material: Tokens.SheetMaterial = .surface, detached: Bool = true,
-    showDragIndicator: Bool = true, label: String? = nil,
+    showDragIndicator: Bool = true, handleOnly: Bool = false, label: String? = nil,
     glassIdentity: BloomSheetGlassIdentity? = nil, glassTransition: Tokens.GlassTransition? = nil,
     fullScreen: Bool = false, detents: [BloomPresentationDetent] = [], detentSelection: Binding<BloomPresentationDetent>? = nil,
     bleed: Bool = false, scrollable: Bool = true, background: BloomColor? = nil, backdrop: BloomColor? = nil,
@@ -826,7 +829,7 @@ extension View {
         resting: BloomSheetResting(detents: fraction == nil ? detents : [], selection: detentSelection, radius: radius,
           material: fill, showDragIndicator: showDragIndicator, bleed: bleed),
         detached: modifier(DetachedSheet(isPresented: open, radius: radius, maxWidth: maxWidth, material: fill,
-          detached: detached, showDragIndicator: showDragIndicator, label: label,
+          detached: detached, showDragIndicator: showDragIndicator, handleOnly: handleOnly, label: label,
           glassIdentity: glassIdentity, glassTransition: glassTransition, dialog: nil,
           bleed: bleed, scrollable: scrollable, backdrop: backdrop, fraction: fraction, onDismissed: gone, sheet: content)),
         base: self

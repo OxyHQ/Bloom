@@ -2362,7 +2362,7 @@ fun Passed166(v: so.oxy.bloom.tokens.DragIndicator, faces: List<Face>, modifier:
   Text("a", modifier = modifier)
   BloomSheet(open = open, onOpenChange = { _ -> ({ 
     open = false
-})() }, detached = false, showDragIndicator = ((v) == so.oxy.bloom.tokens.DragIndicator.visible)) {
+})() }, detached = false, showDragIndicator = ((v) != so.oxy.bloom.tokens.DragIndicator.hidden), handleOnly = ((v) == so.oxy.bloom.tokens.DragIndicator.handleOnly)) {
     Text("x")
   }
 }

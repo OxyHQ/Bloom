@@ -4204,8 +4204,8 @@ html.bl-root-chat > body {
   --bl-composer-action-height: 0px;
 }
 .bl-focus-composer:has(.bl-focus-composer-submit button) {
-  --bl-composer-action-width: 36px;
-  --bl-composer-action-height: 36px;
+  --bl-composer-action-width: var(--bl-control-regular);
+  --bl-composer-action-height: var(--bl-control-regular);
 }
 /* The action's size from the first frame, by its button's size (the observer in `composer.ts` only confirms it): a composer whose
    action is not the default's 36 grew under the page once measured, and the light around it heard that growth inside its observer. */
@@ -4222,6 +4222,9 @@ html.bl-root-chat > body {
   --bl-composer-action-height: 56px;
 }
 .bl-focus-composer-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
   box-sizing: border-box;
   min-block-size: var(--bl-composer-action-height);
   padding-inline-end: var(--bl-composer-action-width);

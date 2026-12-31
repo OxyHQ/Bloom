@@ -1628,12 +1628,15 @@ impl Emitter<'_> {
             Some(m) => m.render(&mut |c| self.expr(c), &|t| format!(".{t}"), &|v| v, false),
             None => ".surface".into(),
         };
-        let show_drag_indicator = sheet.drag_indicator.is(
-            "visible",
-            &mut |c| self.expr(c),
-            &|t| format!("Tokens.DragIndicator.{t}"),
-            false,
-        );
+        let indicator = |t: &str| format!("Tokens.DragIndicator.{t}");
+        let show_drag_indicator =
+            sheet.drag_indicator.is_not("hidden", &mut |c| self.expr(c), &indicator, false);
+        let handle_only = if sheet.drag_indicator.always("handleOnly") == Some(false) {
+            String::new()
+        } else {
+            let only = sheet.drag_indicator.is("handleOnly", &mut |c| self.expr(c), &indicator, false);
+            format!(", handleOnly: {only}")
+        };
         let label = sheet.label.map(|value| self.expr(value)).unwrap_or_else(|| "nil".into());
         let mut glass = String::new();
         let radius = sheet.corner_radius.map(|v| format!(", radius: {}", self.expr(v))).unwrap_or_default();
@@ -1749,7 +1752,7 @@ impl Emitter<'_> {
             format!("{inner}Group {{\n{lines}{inner}}}{around}\n")
         };
         format!(
-            "\n{level}.bloomDetachedSheet(isPresented: {binding}{radius}, maxWidth: BloomSheetMetrics.panelMaxWidth, material: {material}, detached: {detached}, showDragIndicator: {show_drag_indicator}, label: {label}{glass}) {{\n{body}{level}}}",
+            "\n{level}.bloomDetachedSheet(isPresented: {binding}{radius}, maxWidth: BloomSheetMetrics.panelMaxWidth, material: {material}, detached: {detached}, showDragIndicator: {show_drag_indicator}{handle_only}, label: {label}{glass}) {{\n{body}{level}}}",
         )
     }
 
