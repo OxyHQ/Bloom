@@ -337,3 +337,28 @@ fn focus_scroll_anchor_sets_the_scrolls_spec() {
         "the refreshing scrolls: {scroll}"
     );
 }
+
+/// A page's head stays while the focus is on its first screen (`docs/tv.mdx` §2): a page's own vertical scroll gives the pivot how far it
+/// has scrolled, and a view the page shows whole at its start holds the page there (an app starting on a hero's Play keeps the app's mark
+/// and the hero's title on screen); past the first screen the focused row is the pivot's, a third from the top.
+#[test]
+fn a_pages_head_stays_while_the_focus_is_on_its_first_screen() {
+    let focus = runtime("Focus.kt");
+    let distance = &focus[focus.find("internal fun pageHeadScrollDistance(").expect("pageHeadScrollDistance")..];
+    let distance = &distance[..distance.find("\n}\n").expect("its end")];
+    assert!(distance.contains("val fromStart = offset + scrolled"), "{distance}");
+    assert!(distance.contains("val foot = containerSize - TvScreen.overscan * containerSize"), "{distance}");
+    assert!(
+        distance.contains(
+            "if (fromStart >= 0f && fromStart + size <= foot) -scrolled else FocusPivot.calculateScrollDistance(offset, size, containerSize)"
+        ),
+        "{distance}"
+    );
+    let spec = &focus[focus.find("internal fun focusAnchorSpec(").expect("focusAnchorSpec")..];
+    let spec = &spec[..spec.find("\n  }\n").expect("its end")];
+    assert!(spec.contains("scrolled != null -> PageHeadPivot(scrolled)"), "{spec}");
+    // Both vertical scrolls say how far they have scrolled.
+    let views = runtime("Views.kt");
+    assert_eq!(views.matches("focusAnchorSpec(focusScrollAnchor, outer, scrolledBy)").count(), 1, "ScrollArea: {views}");
+    assert_eq!(views.matches("focusAnchorSpec(focusScrollAnchor, outerFocusSpec, scrolledBy)").count(), 1, "ScrollView: {views}");
+}

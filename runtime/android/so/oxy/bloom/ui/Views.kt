@@ -556,10 +556,12 @@ fun ScrollArea(
     // Settings) had no edge under its title.
     val offset = remember(state) { ScrollOffset { state.value.toFloat() } }
     rememberStackSource(offset)
-    // Its own anchor for the focus ([focusAnchorSpec]); its content reads the page's again.
+    // Its own anchor for the focus ([focusAnchorSpec]), its head kept while the focus is on its first screen ([PageHeadPivot]); its
+    // content reads the page's again.
     val outer = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+    val scrolledBy = remember(state) { { state.value.toFloat() } }
     androidx.compose.runtime.CompositionLocalProvider(
-      androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides focusAnchorSpec(focusScrollAnchor, outer),
+      androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides focusAnchorSpec(focusScrollAnchor, outer, scrolledBy),
     ) {
       ScrollGlassViewport(modifier) { viewport, events ->
         Column(viewport.pageViewport(page).verticalScroll(state, events).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
@@ -750,10 +752,12 @@ fun ScrollView(
   val density = androidx.compose.ui.platform.LocalDensity.current
   val insetSpacingPx = with(density) { insetSpacing.roundToPx() }
   val room: () -> Int = { if (inset == null) 0 else insetHeight.intValue + insetSpacingPx }
-  // Its own anchor for the focus ([focusAnchorSpec]); its content reads the page's again.
+  // Its own anchor for the focus ([focusAnchorSpec]), its head kept while the focus is on its first screen ([PageHeadPivot]); its
+  // content reads the page's again.
   val outerFocusSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+  val scrolledBy = remember(scrolled) { { scrolled.value.toFloat() } }
   androidx.compose.runtime.CompositionLocalProvider(
-    androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides focusAnchorSpec(focusScrollAnchor, outerFocusSpec),
+    androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides focusAnchorSpec(focusScrollAnchor, outerFocusSpec, scrolledBy),
   ) {
   androidx.compose.runtime.CompositionLocalProvider(
     LocalScrollOffset provides offset,
