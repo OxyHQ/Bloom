@@ -2070,6 +2070,10 @@ fn media_galleries_are_checked() {
         "export const x = (open, page, items, f) => Image('a').fullScreenCover(open, Gallery(items).page(page).style('page').pageIndicator('thumbnails').mediaCorner('full').nativeControls(true).videoOverlay(() => Text('v')).sourceAnchors(['a']).labels({}));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
+    let adaptive = check(
+        "export const x = (open, items) => Image('a').fullScreenCover(open, Gallery(items).style('adaptive'));\n",
+    );
+    assert!(adaptive.diagnostics.is_empty(), "{:?}", adaptive.diagnostics.first().map(|d| &d.message));
     let cases = [
         ("Gallery(t).style('sheet')", "Unknown galleryStyle token 'sheet' for .style()"),
         ("Gallery(t).pageIndicator('bars')", "Unknown galleryIndicator token 'bars' for .pageIndicator()"),

@@ -5,6 +5,13 @@
 
 let installed = false;
 
+const revealFocus = {
+  block: 'nearest',
+  inline: 'nearest',
+  container: 'nearest',
+  behavior: 'instant',
+} as const;
+
 /** Installs the page's listeners once (`mount` calls it). */
 export function installInputModality(): void {
   if (installed || typeof document === 'undefined') return;
@@ -13,6 +20,15 @@ export function installInputModality(): void {
   const set = (input: 'pointer' | 'keyboard') => {
     if (root.getAttribute('data-bl-input') !== input) root.setAttribute('data-bl-input', input);
   };
+  // A browser can accept one visible pixel as sufficient for Tab. Use the
+  // scroller's reserved edges, including its stepping buttons and toolbars.
+  // A drag, tap, programmatic autofocus or a TV focus anchor owns its scroll.
+  document.addEventListener('focusin', ({ target }) => {
+    if (root.dataset.blInput !== 'keyboard' || !(target instanceof Element)) return;
+    if (!target.parentElement?.closest('.bl-scroll,.bl-vlist,.bl-chip-row')) return;
+    if (!target.matches(':focus-visible') || target.closest('[data-focus-scroll-anchor]')) return;
+    target.scrollIntoView?.(revealFocus);
+  });
   document.addEventListener('pointerdown', () => set('pointer'), { capture: true, passive: true });
   document.addEventListener(
     'keydown',

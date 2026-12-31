@@ -2,6 +2,9 @@ package org.oxy.robolectric
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -9,12 +12,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -27,7 +32,9 @@ import so.oxy.bloom.std.Binding
 import so.oxy.bloom.std.BloomPlatform
 import so.oxy.bloom.ui.BloomThemeProvider
 import so.oxy.bloom.ui.Button
+import so.oxy.bloom.ui.ContextMenu
 import so.oxy.bloom.ui.FollowButton
+import so.oxy.bloom.ui.Item
 import so.oxy.bloom.ui.ListItem
 import so.oxy.bloom.ui.Text
 import so.oxy.bloom.ui.bloomOnPress
@@ -57,6 +64,29 @@ class NestedPressTest {
   private fun tap(tag: String) {
     compose.onNodeWithTag(tag, useUnmergedTree = true).performTouchInput { down(center); advanceEventTime(60); up() }
     compose.waitForIdle()
+  }
+
+  @Test fun aContextMenuKeepsTheSwipeInTheListViewport() {
+    var list: android.view.View? = null
+    var trigger: android.view.View? = null
+    var opened = 0
+    show {
+      list = LocalView.current
+      Box(Modifier.padding(horizontal = 12.dp)) {
+        ContextMenu(
+          trigger = {
+            trigger = LocalView.current
+            // A swipe across the list inset, with a tap still owned by the row.
+            Box(Modifier.offset(x = (-12).dp).size(72.dp).testTag("mail").bloomOnPress({ opened++ }))
+          },
+          content = { Item(title = "Archive") },
+        )
+      }
+    }
+    assertSame("An interop view around the trigger clips the row at its inset", list, trigger)
+    assertEquals(0f, compose.onNodeWithTag("mail").fetchSemanticsNode().boundsInRoot.left, 1f)
+    tap("mail")
+    assertEquals(1, opened)
   }
 
   @Test fun followInAPersonRowFollowsAndNeverOpensTheProfileBusyOrNot() {

@@ -4,7 +4,7 @@
 // `.animation`'s value resizes it (measured by the runtime, from the size it showed). The transitions themselves are
 // `nodes.css`'s, held by the Pixel's Chrome in the PR that added them.
 
-import { $r, $signal, m$animation, m$delay, mount, Text } from '../index';
+import { $r, $signal, m$animation, m$delay, HStack, mount, Text } from '../index';
 import { timingOf } from '../timing';
 
 let dispose: (() => void) | undefined;
@@ -130,14 +130,15 @@ describe('.animation(Animation)', () => {
       );
       const played: { frames: Keyframe[]; options: KeyframeAnimationOptions }[] = [];
       // The resize playing: what the runtime hears when it ends.
-      let running: Partial<Animation> | undefined;
+      let running: Animation | undefined;
       view.animate = ((keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
         played.push({ frames: keyframes, options });
-        const resize: Partial<Animation> = { cancel: () => resize.oncancel?.(null as never) };
+        const resize = { cancel: () => resize.oncancel?.(null as never) } as Animation;
         running = resize;
-        return resize as Animation;
+        return resize;
       }) as never;
-      const ro = observed.find((o) => o.target === view)!;
+      const ro = observed.find((o) => o.target === view);
+      if (!ro) throw new Error('Missing size observer');
       ro.report(96, 36);
       // A layout that is not a change of the value is at once.
       ro.report(98, 36);
@@ -154,8 +155,8 @@ describe('.animation(Animation)', () => {
       // The next frame, before it is drawn, reads the size laid out and plays from the one it had.
       frame();
       expect(played).toHaveLength(1);
-      expect(played[0]!.frames).toEqual([{ width: '98px' }, { width: '171px' }]);
-      expect(played[0]!.options).toMatchObject({
+      expect(played[0]?.frames).toEqual([{ width: '98px' }, { width: '171px' }]);
+      expect(played[0]?.options).toMatchObject({
         duration: 240,
         easing: 'cubic-bezier(0.45, 0, 0.55, 1)',
         delay: 0,
@@ -170,6 +171,80 @@ describe('.animation(Animation)', () => {
       expect(played).toHaveLength(1);
     } finally {
       globalThis.requestAnimationFrame = raf;
+    }
+  });
+
+  it('measures every sibling at rest before any resize changes the space available to the others', async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = ((f: FrameRequestCallback) => frames.push(f)) as never;
+    try {
+      const [step, advance] = $signal(0);
+      const slot = (name: string) =>
+        m$animation(
+          Text(name),
+          'fade',
+          $r(() => step()),
+        );
+      const row = draw(() => HStack(slot('Archive'), slot('Read')));
+      const targets: string[] = [];
+      for (const [index, child] of Array.from(row.children).entries()) {
+        const view = child as HTMLElement;
+        view.style.boxSizing = 'border-box';
+        view.style.width = '68px';
+        view.style.height = '72px';
+        observed.find((o) => o.target === view)?.report(index === 0 ? 214 : 24, 72);
+        view.animate = ((keyframes: Keyframe[]) => {
+          targets.push(String(keyframes[1]?.width));
+          // Playing either first keyframe changes the space left in the flex row.
+          (row.children[1 - index] as HTMLElement).style.width = '32px';
+          return { cancel() {} };
+        }) as never;
+      }
+      advance(1);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(frames).toHaveLength(1);
+      for (const frame of frames.splice(0)) frame(0);
+      expect(targets).toEqual(['68px', '68px']);
+    } finally {
+      globalThis.requestAnimationFrame = raf;
+    }
+  });
+
+  it('drops a disposed target without cancelling another tree’s resize in the same frame', async () => {
+    jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
+    const [value, setValue] = $signal(0);
+    const view = () =>
+      m$animation(
+        Text('x'),
+        'fade',
+        $r(() => value()),
+      );
+    const first = draw(view);
+    const secondHost = document.createElement('div');
+    document.body.appendChild(secondHost);
+    const unmount = mount(view as never, secondHost);
+    try {
+      const second = secondHost.firstElementChild as HTMLElement;
+      for (const element of [first, second]) {
+        element.style.boxSizing = 'border-box';
+        element.style.width = '68px';
+        element.style.height = '72px';
+        element.animate = jest.fn(() => ({ cancel() {} })) as never;
+        observed.find((o) => o.target === element)?.report(100, 72);
+      }
+      setValue(1);
+      await Promise.resolve();
+      await Promise.resolve();
+      dispose?.();
+      dispose = undefined;
+      jest.advanceTimersByTime(32);
+      expect(first.animate).not.toHaveBeenCalled();
+      expect(second.animate).toHaveBeenCalledTimes(1);
+    } finally {
+      unmount();
+      secondHost.remove();
     }
   });
 
@@ -191,7 +266,8 @@ describe('.animation(Animation)', () => {
       );
       const animate = jest.fn();
       view.animate = animate as never;
-      const ro = observed.find((o) => o.target === view)!;
+      const ro = observed.find((o) => o.target === view);
+      if (!ro) throw new Error('Missing size observer');
       ro.report(40, 36);
       setText('a longer line');
       await Promise.resolve();

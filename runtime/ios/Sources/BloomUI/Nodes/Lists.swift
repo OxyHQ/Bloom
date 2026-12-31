@@ -18,6 +18,9 @@ public struct ScrollView<Content: View>: View {
   var endReached: (@MainActor () -> Void)?
   var endThreshold = 0.5
   @State private var reachedHeight: CGFloat = -1
+  @State private var holdsForDrag = false
+  @State private var atTop = true
+  @State private var scroller = BloomChromeScroll()
 
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
@@ -30,6 +33,18 @@ public struct ScrollView<Content: View>: View {
         scroll(viewport: nil)
       }
     }
+    .environment(\.bloomAtScrollTop, atTop)
+    // The local toolbar follows a ScrollView just as it follows a VirtualList.
+    .modifier(BloomChromeScrollJoin(scroll: scroller))
+    .onPreferenceChange(BloomScrollOffsetKey.self) { y in
+      MainActor.assumeIsolated {
+        atTop = y <= 0
+        scroller.scrolled(to: y, pulls: false)
+      }
+    }
+    .onPreferenceChange(HoldScrollForDrag.self) { holds in holdsForDrag = holds }
+    .transformPreference(HoldScrollForDrag.self) { $0 = false }
+    .scrollDisabled(holdsForDrag)
     .modifier(BloomRefreshing(options: refresh))
   }
 

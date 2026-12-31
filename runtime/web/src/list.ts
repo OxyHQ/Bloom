@@ -583,6 +583,7 @@ export function VirtualList<T>(
   // `END_REACH` early): the script reads no scroll position or size, and a scroll costs it nothing. Where there is no observer (a test's DOM) it reads them on scroll.
   // The list is in the flow of whatever scrolls its screen (`nodes.css`): the window in the document, a bounded host's pane, a sheet's body; or it scrolls by itself (a list the app gave a height).
   const scroller = (): HTMLElement | null => scrollerOf(e);
+  const scrollRange = (box: HTMLElement) => box.scrollHeight - box.clientHeight;
   const page = () =>
     (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
   // A row gone to (`.scrollPosition(id:)`, `@Environment(\.scrollTo)`): rows off screen are `content-visibility: auto` and only estimated until they
@@ -602,11 +603,21 @@ export function VirtualList<T>(
       const box = own ?? page();
       const top = own ? own.getBoundingClientRect().top : 0;
       const off = Math.abs(target.getBoundingClientRect().top - top - margin);
-      const max = box.scrollHeight - box.clientHeight;
-      if (off > 1 && box.scrollTop < max - 1) go('auto');
+      const max = scrollRange(box);
+      const atEnd = box.scrollTop >= max - 1;
+      // A jump to the last row can reach the end in the very frame the
+      // keyboard or a column resize changes both boxes. The intersection
+      // callback comes *after* ResizeObserver. Publish an end already
+      // reached in this pass, using the offset we measured to settle the row.
+      if (atEnd && own === e && e.dataset.anchor === 'bottom' && target === body.lastElementChild) {
+        e.toggleAttribute('data-at-end', true);
+      } else if (off > 1 && !atEnd) go('auto');
       requestAnimationFrame(settle);
     };
-    requestAnimationFrame(settle);
+    // Check an explicit request for the bottom before a pending resize
+    // can change the row and the viewport on the very next frame.
+    if (e.dataset.anchor === 'bottom' && target === body.lastElementChild) settle();
+    else requestAnimationFrame(settle);
   };
   const check = (near?: boolean) => {
     // No handler to ask now (a feed's next page is none while a read is in flight): nothing is asked for, and nothing is marked as asked, so
@@ -614,7 +625,7 @@ export function VirtualList<T>(
     if (!reached || !untrack(() => $v(endHandler))) return;
     const count = untrack(list).length;
     const box = scroller() ?? page();
-    const reaching = near ?? box.scrollHeight - box.scrollTop - box.clientHeight <= END_REACH;
+    const reaching = near ?? scrollRange(box) - box.scrollTop <= END_REACH;
     if (reaching && count !== reachedAt) {
       reachedAt = count;
       void reached();
@@ -772,9 +783,22 @@ export function VirtualList<T>(
           e.toggleAttribute('data-at-end', true);
           watchBottom();
           // Put in a page already drawn (the app's navigation), its screen is placed at the end by the scroll restoration.
-          whenPlaced(() => {
+          whenPlaced((root) => {
             holdListEnd(e);
-            return () => {};
+            // A self-scrolling thread can lose visible space after it opens
+            // (a portrait title, the keyboard or a growing composer). Keep
+            // the last row visible only while the reader is following it.
+            if (root !== e || typeof ResizeObserver === 'undefined') return () => {};
+            const size = new ResizeObserver(() => {
+              if (e.hasAttribute('data-at-end') && e.dataset.anchor === 'bottom') {
+                e.scrollTop = scrollRange(e);
+              }
+            });
+            size.observe(e);
+            // The end clearance of an overlay toolbar is part of the body’s
+            // border box. Its content height stays the same as the editor grows.
+            size.observe(body, { box: 'border-box' });
+            return () => size.disconnect();
           });
         } else delete e.dataset.anchor;
       }),
@@ -844,9 +868,6 @@ export function VirtualList<T>(
     refreshable: (v: Value<RefreshValue | null | undefined>) => pullToRefresh(e, scroller, v),
     stickyIndices: (v: Value<readonly number[] | undefined>) => {
       pinned = v;
-      bind(v, (indices) =>
-        header.toggleAttribute('data-stack-prefix', indices?.includes(0) ?? false),
-      );
     },
     // `.restorationKey("feed")` is `modifiers.ts`'s: any scroller is kept by key (`scroll-restoration.ts`).
     restorationKey: () => {},

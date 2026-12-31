@@ -89,14 +89,18 @@ class ChromeStackTest {
   @Test fun aKeptTabBehindNeverSpeaksForTheScreen() {
     val front = mutableStateOf("a")
     show { TabContent(front.value) { tab -> Feed(tab) } }
-    assertEquals("the visible inset strip shares the toolbar's tint at rest", 0.65f, state().fill)
+    // These are the shared "inset tabs at rest" and "inset tabs docked" conformance cases.
+    assertEquals("the visible strip has content, but nothing under it yet", 0f, state().fill)
+    assertEquals("the title keeps its reading gradient", 0.65f, state().edge)
     assertEquals(state().fill, state().memberFill)
     scroll("a", 6)
     assertEquals("posts under tab a's strip: the toolbar is filled", 1f, state().fill)
+    assertEquals("a docked strip covers the gradient", 0f, state().edge)
     // Tab b in front, at its top; tab a is kept behind, composed first and still scrolled.
     front.value = "b"
     compose.waitForIdle()
-    assertEquals("tab b at rest: tab a, kept behind, does not dock the toolbar", 0.65f, state().fill)
+    assertEquals("tab b at rest: tab a, kept behind, does not dock the toolbar", 0f, state().fill)
+    assertEquals(0.65f, state().edge)
     assertEquals(state().fill, state().memberFill)
     assertEquals("tab b's own scroll is the page's", 0f, stack!!.offsetPx())
     scroll("b", 6)
@@ -132,7 +136,7 @@ class ChromeStackTest {
     compose.waitForIdle()
     scroll("feed", 6)
     assertEquals("scrolled with the strip folded: no opaque fill", 0f, state().fill)
-    assertEquals("scrolled with the strip folded: the toolbar's edge", 1f, state().edge)
+    assertEquals("a folded strip keeps the inset reading gradient after scrolling", 0.65f, state().edge)
     open.value = true
     compose.waitForIdle()
     assertEquals("the strip back, posts under it: filled", 1f, state().fill)

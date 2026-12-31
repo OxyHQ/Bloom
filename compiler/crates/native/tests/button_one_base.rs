@@ -21,10 +21,13 @@ fn kotlin_fn(text: &str, head: &str) -> String {
 fn an_android_button_stands_on_the_glass_whatever_its_style() {
     let views = runtime("android/so/oxy/bloom/ui/Views.kt");
     let button = kotlin_fn(&views, "fun Button(\n  content: @Composable () -> Unit,");
-    assert!(
-        button.contains(".bloomGlass((glassTint?.let { GlassValue.regular.tint(it) } ?: GlassValue.regular).interactive(), corner)"),
-        "{button}"
-    );
+    for part in [
+        "val glass = glassTint?.let { GlassValue.regular.tint(it) } ?: GlassValue.regular",
+        "touch && style == ButtonStyle.solid && !neutral && !disabled && colors == null && !inverted",
+        ".bloomGlass(glass.copy(opaqueTint = solid).interactive(), corner)",
+    ] {
+        assert!(button.contains(part), "{part} missing in {button}");
+    }
     for gone in ["bloomMaterial(outline", ".border(1.dp, Colors.border", "glassy(style)"] {
         assert!(!button.contains(gone), "an Android Button draws a base of its own ({gone})");
     }

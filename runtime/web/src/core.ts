@@ -292,9 +292,13 @@ function dynamic(parent: globalThis.Node, before: globalThis.Node | null, build:
       children.nextSibling === end
     )
       return;
-    clear(start, end);
-    const at = end.parentNode;
-    if (at) untrack(() => insert(at, children, end));
+    // Removing an active control may run a blur handler synchronously.
+    // Its reads belong to the event, never to the slot being replaced.
+    untrack(() => {
+      clear(start, end);
+      const at = end.parentNode;
+      if (at) insert(at, children, end);
+    });
   });
 }
 
@@ -608,6 +612,15 @@ function handedToAuthSessionOpener(): boolean {
   }
 }
 
+const mounted: (() => void)[] = [];
+let mounting = 0;
+
+/** Run after insertion, before mount returns. Outside a mount the view is already built. */
+export function afterMount(run: () => void): void {
+  if (mounting) mounted.push(run);
+  else run();
+}
+
 /**
  * Mounts a view into `parent`: `view(props)` is called once, its nodes appended. The returned
  * function removes them and disposes every computation the view made. `given` reaches every node
@@ -627,17 +640,32 @@ export function mount<P>(
   for (const failure of Array.from(parent.children)) {
     if (failure.hasAttribute('data-bloom-boot-failure')) failure.remove();
   }
+  return mountRegion(() => view((props ?? {}) as P), parent, given);
+}
+
+/** A nested surface owns just this range, even when the toolbar moves it into a scrolling container. */
+export function mountRegion(
+  build: () => Child,
+  parent: Element,
+  given?: Context,
+  before: globalThis.Node | null = null,
+): () => void {
   return root(
     (dispose) => {
       const start = doc().createTextNode('');
       const end = doc().createTextNode('');
-      parent.appendChild(start);
-      parent.appendChild(end);
-      insert(
-        parent,
-        untrack(() => view((props ?? {}) as P)),
-        end,
-      );
+      parent.insertBefore(start, before);
+      parent.insertBefore(end, before);
+      // A nested mount has its own callbacks. Leave the outer mount's for its insertion.
+      const first = mounted.length;
+      mounting++;
+      try {
+        insert(parent, untrack(build), end);
+        for (let i = first; i < mounted.length; i++) mounted[i]!();
+      } finally {
+        mounting--;
+        mounted.length = first;
+      }
       // After the colour the app names for the page (`scopeTo`'s microtask, queued while the view was built).
       queueMicrotask(releasePrepaint);
       return () => {

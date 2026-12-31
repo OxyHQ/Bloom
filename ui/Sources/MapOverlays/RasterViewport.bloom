@@ -1,0 +1,210 @@
+/// A north-up Web Mercator raster. A grid is named <source>-<column>-<row>,
+/// zero based, starting in the north-west. Its tiles are square, with an
+/// optional gutter of duplicated pixels to avoid seams at fractional zooms.
+public struct RasterMapLayer {
+  public let source: String
+  public let bounds: GeoBounds
+  public var columns: Int = 1
+  public var rows: Int = 1
+  public var tilePixels: Double = 512.0
+  public var gutter: Double = 0.0
+  public var minimumZoom: Double = 0.0
+}
+
+/// Zoom uses the same 512-point world at level zero as MapView.
+public struct RasterMapPosition: Equatable {
+  public let center: GeoCoordinate
+  public let zoom: Double
+}
+
+struct RasterMapTile: Identifiable {
+  let id: String
+  let x: Double
+  let y: Double
+  let width: Double
+  let height: Double
+}
+
+/// The map fills the entire frame. Its focal point belongs to the part
+/// left clear by floating panels, so a selection stays visible on resize.
+public struct RasterViewport {
+  public let bounds: GeoBounds
+  public let width: Double
+  public let height: Double
+  public let padding: EdgeInsets
+  public let maxZoom: Double
+
+  public var minZoom: Double {
+    let nw = MercatorPoint.project(GeoCoordinate(latitude: bounds.north, longitude: bounds.west))
+    let se = MercatorPoint.project(GeoCoordinate(latitude: bounds.south, longitude: bounds.east))
+    let sx = width / max(0.00000001, se.x - nw.x)
+    let sy = height / max(0.00000001, se.y - nw.y)
+    return log2(max(512.0, max(sx, sy)) / 512.0)
+  }
+
+  public func projection(_ position: RasterMapPosition) -> RasterProjection {
+    let nw = MercatorPoint.project(GeoCoordinate(latitude: bounds.north, longitude: bounds.west))
+    let se = MercatorPoint.project(GeoCoordinate(latitude: bounds.south, longitude: bounds.east))
+    let zoom = max(minZoom, min(maxZoom, position.zoom))
+    let scale = 512.0 * pow(2.0, zoom)
+    let focus = MercatorPoint.project(position.center)
+    let dx = (padding.leading - padding.trailing) * 0.5 / scale
+    let dy = (padding.top - padding.bottom) * 0.5 / scale
+    let rx = width * 0.5 / scale
+    let ry = height * 0.5 / scale
+    let x = max(nw.x + rx, min(se.x - rx, focus.x - dx))
+    let y = max(nw.y + ry, min(se.y - ry, focus.y - dy))
+    return RasterProjection(
+      origin: MercatorPoint(x: x, y: y),
+      focus: MercatorPoint(x: x + dx, y: y + dy),
+      scale: scale,
+      zoom: zoom,
+      width: width,
+      height: height,
+    )
+  }
+
+  /// Zoom about a local point (measured from the top left of the canvas).
+  /// The camera focuses on the clear area, so the offset is relative to
+  /// that point rather than the middle of a canvas underneath a panel.
+  public func zoomed(
+    _ view: RasterProjection,
+    by levels: Double,
+    x: Double,
+    y: Double,
+  ) -> RasterMapPosition {
+    let zoom = max(minZoom, min(maxZoom, view.zoom + levels))
+    let shift = 1.0 - pow(2.0, view.zoom - zoom)
+    let dx = x - (width + padding.leading - padding.trailing) * 0.5
+    let dy = y - (height + padding.top - padding.bottom) * 0.5
+    let target = view.dragged(x: -dx * shift, y: -dy * shift)
+    return RasterMapPosition(center: target.center, zoom: zoom)
+  }
+
+  /// Fit a box in the unobscured part of the map, leaving room for markers.
+  public func fitting(_ box: GeoBounds, margin: Double = 44.0) -> RasterMapPosition {
+    let nw = MercatorPoint.project(GeoCoordinate(latitude: box.north, longitude: box.west))
+    let se = MercatorPoint.project(GeoCoordinate(latitude: box.south, longitude: box.east))
+    let w = max(1.0, width - padding.leading - padding.trailing - margin * 2.0)
+    let h = max(1.0, height - padding.top - padding.bottom - margin * 2.0)
+    let sx = w / max(0.00000001, se.x - nw.x)
+    let sy = h / max(0.00000001, se.y - nw.y)
+    let center = MercatorPoint(x: (nw.x + se.x) * 0.5, y: (nw.y + se.y) * 0.5)
+    return RasterMapPosition(
+      center: center.coordinate,
+      zoom: max(minZoom, min(maxZoom, log2(min(sx, sy) / 512.0))),
+    )
+  }
+}
+
+/// One projection drives the image, route and native, accessible markers.
+/// All distances are measured in points from the centre of the full canvas.
+public struct RasterProjection {
+  public let origin: MercatorPoint
+  public let focus: MercatorPoint
+  public let scale: Double
+  public let zoom: Double
+  public let width: Double
+  public let height: Double
+
+  public func point(_ coordinate: GeoCoordinate) -> (x: Double, y: Double) {
+    let p = MercatorPoint.project(coordinate)
+    return (x: (p.x - origin.x) * scale, y: (p.y - origin.y) * scale)
+  }
+
+  public func dragged(x: Double, y: Double) -> RasterMapPosition {
+    let to = MercatorPoint(x: focus.x - x / scale, y: focus.y - y / scale)
+    return RasterMapPosition(center: to.coordinate, zoom: zoom)
+  }
+
+  public func contains(_ coordinate: GeoCoordinate, margin: Double = 0.0) -> Bool {
+    let p = point(coordinate)
+    return abs(p.x) <= width * 0.5 + margin && abs(p.y) <= height * 0.5 + margin
+  }
+
+  func tiles(_ layers: [RasterMapLayer]) -> [RasterMapTile] {
+    var result: [RasterMapTile] = []
+    for layer in layers {
+      if layer.minimumZoom > zoom || layer.columns < 1 || layer.rows < 1 { continue }
+      let nw = point(GeoCoordinate(latitude: layer.bounds.north, longitude: layer.bounds.west))
+      let se = point(GeoCoordinate(latitude: layer.bounds.south, longitude: layer.bounds.east))
+      let w = (se.x - nw.x) / Double(layer.columns)
+      let h = (se.y - nw.y) / Double(layer.rows)
+      if w <= 0 || h <= 0 { continue }
+      let gutter = 1.0 + 2.0 * max(0.0, layer.gutter) / max(1.0, layer.tilePixels)
+      let grid = layer.columns > 1 || layer.rows > 1
+      // A small overscan warms the next tiles before the finger reaches them.
+      let startX = max(0, Int(floor((-width * 0.5 - nw.x - 48.0) / w)))
+      let startY = max(0, Int(floor((-height * 0.5 - nw.y - 48.0) / h)))
+      let endX = min(layer.columns, Int(ceil((width * 0.5 - nw.x + 48.0) / w)))
+      let endY = min(layer.rows, Int(ceil((height * 0.5 - nw.y + 48.0) / h)))
+      if startX >= endX || startY >= endY { continue }
+      for row in startY..<endY {
+        for column in startX..<endX {
+          let key = grid ? "\(layer.source)-\(column)-\(row)" : layer.source
+          let x = nw.x + (Double(column) + 0.5) * w
+          let y = nw.y + (Double(row) + 0.5) * h
+          result.append(RasterMapTile(id: key, x: x, y: y, width: w * gutter, height: h * gutter))
+        }
+      }
+    }
+    return result
+  }
+}
+
+extension RasterProjection {
+  /// Clip the entire hit target to the area left clear by the map's
+  /// surrounding controls. A covered pin must not suppress a visible one.
+  private func canPlace(_ coordinate: GeoCoordinate, insets: EdgeInsets?, radius: Double) -> Bool {
+    guard let edge = insets else { return contains(coordinate, margin: 24.0) }
+    let p = point(coordinate)
+    let x = width * 0.5 + p.x
+    let y = height * 0.5 + p.y
+    return x >= edge.leading + radius && x <= width - edge.trailing - radius
+      && y >= edge.top + radius && y <= height - edge.bottom - radius
+  }
+
+  /// Prefer the active point at every scale. Projected hit targets keep
+  /// their own space even when the map is zoomed far out.
+  public func visible(
+    _ markers: [MapMarker],
+    selectedId: String?,
+    separation: Double,
+    insets: EdgeInsets? = none,
+    hitRadius: Double = 0.0,
+  ) -> [MapMarker] {
+    var placed: [MapMarker] = []
+    var active: [MapMarker] = []
+    var xs: [Double] = []
+    var ys: [Double] = []
+    if let selected = markers.first(where: { pin in pin.id == selectedId }), canPlace(
+      selected.coordinate, insets: insets, radius: hitRadius,
+    ) {
+      let p = point(selected.coordinate)
+      active.append(selected)
+      xs.append(p.x)
+      ys.append(p.y)
+    }
+    for marker in markers {
+      if marker.id == selectedId || !canPlace(marker.coordinate, insets: insets, radius: hitRadius) { continue }
+      let p = point(marker.coordinate)
+      var overlaps = false
+      if separation > 0.0 {
+        for i in 0..<xs.count {
+          let dx = p.x - xs[i]
+          let dy = p.y - ys[i]
+          if dx * dx + dy * dy < separation * separation {
+            overlaps = true
+            break
+          }
+        }
+      }
+      if !overlaps {
+        xs.append(p.x)
+        ys.append(p.y)
+        placed.append(marker)
+      }
+    }
+    return placed + active
+  }
+}

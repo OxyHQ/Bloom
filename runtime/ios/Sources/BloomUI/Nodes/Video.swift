@@ -64,7 +64,10 @@ public final class VideoPlayer {
   /// Whether it plays `fallback` now.
   @ObservationIgnored var failedOver = false
   /// What it plays: its URL, or its fallback once the URL failed.
-  var source: String { failedOver ? (fallback ?? url.absoluteString) : url.absoluteString }
+  var source: String {
+    if failedOver, let fallback { return fallback }
+    return PackedVideo.source(url)
+  }
   /// The language the app says the reader hears by default (`.audioLanguage(…)`), read as the stream's audio renditions become known.
   @ObservationIgnored var audioLanguage: String? = nil
   /// The stream's audio renditions, where it has two or more (an `EXT-X-MEDIA:TYPE=AUDIO` each), and the one heard: the settings' Audio menu.

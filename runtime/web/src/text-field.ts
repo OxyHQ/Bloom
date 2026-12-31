@@ -15,7 +15,7 @@
 //
 // The value is the binding's: typing writes it, and the input shows what it holds after the write
 // (a binding that refuses a change keeps its text, as a controlled input does). The input is written
-// only when that text differs, never while an input method composes, and a focused input keeps its
+// only when that text differs, preserving an input method's active candidate. A focused input keeps its
 // caret and selection in place (`writeFieldText`). `.editable(false)`
 // is Bloom's disabled field, as `TextFieldInput` reports it up to its shell. A search's tokens
 // and its trailing action are not drawn on
@@ -131,15 +131,23 @@ function setActionGlyph(b: HTMLElement, path: string): void {
   b.querySelector('.bl-tf-action-icon')?.replaceChildren(glyph(path));
 }
 
-/** Runs `focus` once the input is in the page (a node is built before it is inserted). */
+/** A field can still be detached or behind a closing modal when its focus binding changes. */
 function whenConnected(input: HTMLElement, run: () => void): void {
-  if (input.isConnected) {
+  if (input.isConnected && !input.closest('[inert]')) {
     run();
     return;
   }
-  const raf = globalThis.requestAnimationFrame ?? ((f: () => void) => setTimeout(f, 0));
-  raf(() => {
-    if (input.isConnected) run();
+  // Return can insert a new block or dismiss a drawer in this commit.
+  // Transfer the caret before the next key, without crossing a modal that stays open.
+  queueMicrotask(() => {
+    if (input.isConnected) {
+      if (!input.closest('[inert]')) run();
+      return;
+    }
+    const raf = globalThis.requestAnimationFrame ?? ((f: () => void) => setTimeout(f, 0));
+    raf(() => {
+      if (input.isConnected && !input.closest('[inert]')) run();
+    });
   });
 }
 
@@ -157,6 +165,26 @@ export function whenPresented(input: HTMLElement, run: () => void): void {
   void Promise.all(opening.map((motion) => motion.finished.catch(() => undefined))).then(() => {
     if (input.isConnected) run();
   });
+}
+
+/** A focus request can be withdrawn while a sheet is opening. */
+export function focusFieldWhenPresented(
+  input: HTMLTextAreaElement | HTMLInputElement,
+  requested: () => boolean = () => true,
+): void {
+  whenConnected(input, () =>
+    whenPresented(input, () => {
+      if (requested()) input.focus();
+    }),
+  );
+}
+
+// On Android, focusing a restored draft can start composition without typing.
+// A tap on Send leaves the IME open and may never produce compositionend. Only
+// allow the model to clear that exact edit. An unsuccessful send keeps the draft.
+const submitted = new WeakSet<Element>();
+export function markEditorSubmitted(editor: HTMLTextAreaElement): void {
+  submitted.add(editor);
 }
 
 interface FieldOptions {
@@ -186,7 +214,6 @@ function field(
   input.setAttribute('rows', editor ? '3' : '1');
   input.setAttribute('spellcheck', search ? 'false' : 'true');
   input.setAttribute('virtualkeyboardpolicy', 'auto');
-  if (search) input.setAttribute('role', 'search');
   const paint = el('div', 'bl-tf-paint');
   makeGlass(paint);
   const rest = el('div', 'bl-tf-rest');
@@ -255,6 +282,9 @@ function field(
     const [type, mode] = keyboardOf(keyboard, inputMode);
     if (input.tagName === 'INPUT') setAttr(input, 'type', secure && !revealed ? 'password' : type);
     setAttr(input, 'inputmode', mode);
+    // A search input is an editable searchbox. An explicit HTML type
+    // (search, url, tel, email) already supplies its own native semantics.
+    if (search) setAttr(input, 'role', !type || type === 'text' ? 'searchbox' : null);
   };
   const showState = () => {
     // A field that takes no typing is Bloom's disabled one (`TextFieldInput` reports it up).
@@ -281,6 +311,7 @@ function field(
   let pendingMultiline: boolean | undefined;
   function syncValue() {
     const held = $v(binding[0]) ?? '';
+    if (composing && held === '' && submitted.delete(input)) composing = false;
     if (!composing) writeFieldText(input, held);
     if (mirror) e.dataset.blEditorValue = input.value;
     value = held;
@@ -290,7 +321,9 @@ function field(
   // A controlled binding may normalize or refuse an edit. The browser owns the marked text
   // until the IME commits it. Assigning to value earlier cancels the candidate and moves the caret.
   e.addEventListener('compositionstart', (event) => {
-    if (event.target === input) composing = true;
+    if (event.target !== input) return;
+    submitted.delete(input);
+    composing = true;
   });
   e.addEventListener('compositionend', (event) => {
     if (event.target !== input) return;
@@ -306,6 +339,7 @@ function field(
   });
   e.addEventListener('input', (event) => {
     if (event.target !== input) return;
+    if (composing) submitted.delete(input);
     if (mirror) e.dataset.blEditorValue = input.value;
     e.classList.toggle('bl-tf-filled', input.value.length > 0);
     void binding[1](input.value);
@@ -319,9 +353,13 @@ function field(
     cancelSearch.hidden = !editing;
     e.toggleAttribute('data-bottom-toolbar-editing', editing);
   };
-  const finishBottomToolbarEditing = () => {
+  const clearQuery = () => {
+    if (input.disabled) return;
     if (onClear) void onClear();
     else void binding[1]('');
+  };
+  const finishBottomToolbarEditing = () => {
+    clearQuery();
     setBottomToolbarEditing(false);
     input.blur();
     cancelSearch?.blur();
@@ -344,17 +382,32 @@ function field(
     if (focusBinding) void focusBinding[1](false);
   });
   e.addEventListener('click', () => input.focus());
+  const searchEscape = (event: KeyboardEvent) =>
+    event.key === 'Escape' &&
+    !event.defaultPrevented &&
+    !composing &&
+    !event.isComposing &&
+    event.keyCode !== 229 &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey;
   e.addEventListener('keydown', (event) => {
-    if (
-      event.key === 'Escape' &&
-      e.hasAttribute('data-bottom-toolbar-editing') &&
-      !composing &&
-      !event.isComposing
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      finishBottomToolbarEditing();
-      return;
+    if (search && searchEscape(event)) {
+      if (e.hasAttribute('data-bottom-toolbar-editing')) {
+        event.preventDefault();
+        event.stopPropagation();
+        finishBottomToolbarEditing();
+        return;
+      }
+      // A collapsed toolbar has its own dismissal and keeps the draft.
+      // An empty field leaves Escape available to the enclosing dialog.
+      if (event.target === input && input.value && !e.hasAttribute('data-search-open')) {
+        event.preventDefault();
+        event.stopPropagation();
+        clearQuery();
+        return;
+      }
     }
     if (event.target !== input) return;
     event.stopPropagation();
@@ -403,16 +456,18 @@ function field(
     clear = actionButton('bl-tf-clear', GlyphMetaFbCross, 16);
     nameWithWord(clear, 'clearSearch');
     clear.setAttribute('data-testid', 'searchTextInputClearBtn');
-    // Bloom's button lets its click reach the shell (`stopPropagation` is off), which focuses the input.
-    clear.addEventListener('click', () => {
-      if ((clear as HTMLButtonElement | null)?.disabled) return;
-      if (onClear) void onClear();
-      input.focus();
-    });
+    // Pressing Clear should not briefly blur the editor and dismiss the keyboard.
+    // A keyboard activation bubbles to the shell, which focuses the input again.
+    clear.addEventListener('pointerdown', (event) => event.preventDefault());
+    clear.addEventListener('click', clearQuery);
     showClear();
   }
 
+  // Once .label supplies the accessible name, a locale change must not
+  // reinstall the constructor's default (notably the translated "Search").
+  let named = false;
   effect(() => {
+    if (named) return;
     name = $v(label) ?? undefined;
     showName();
   });
@@ -424,8 +479,8 @@ function field(
         glass = m$glass(el('div', 'bl-search-input-plate'));
         paint.replaceWith(glass);
         cancelSearch = actionButton('bl-search-cancel', GlyphMetaFbCross, 20, 'glass', 'regular');
-        nameWithWord(cancelSearch, 'close');
-        cancelSearch.hidden = true;
+        nameWithWord(cancelSearch, 'cancel');
+        setBottomToolbarEditing(input === doc().activeElement);
         cancelSearch.addEventListener('pointerdown', (event) => event.preventDefault());
         cancelSearch.addEventListener('click', (event) => {
           event.stopPropagation();
@@ -500,11 +555,13 @@ function field(
         placeholder = $v(v);
         showName();
       }),
-    label: (v: Value<string | null | undefined>) =>
+    label: (v: Value<string | null | undefined>) => {
+      named = true;
       effect(() => {
         name = $v(v) ?? undefined;
         showName();
-      }),
+      });
+    },
     testID: (v: Value<string>) => effect(() => input.setAttribute('data-testid', $v(v))),
     keyboard: (v: Value<string>) =>
       effect(() => {
@@ -544,7 +601,7 @@ function field(
     // `.focusWhenPresented()`: `.autoFocus()` that, in a sheet or dialog still opening, waits for it to finish (`whenPresented`).
     focusWhenPresented: () => {
       input.autofocus = true;
-      whenConnected(e, () => whenPresented(input, () => input.focus()));
+      focusFieldWhenPresented(input);
     },
     // `.caret($at)`: the caret's UTF-16 offset (a selection's end), written as the person types or moves it; a value set from code
     // moves it there, after the text the same change wrote.
@@ -568,10 +625,16 @@ function field(
         // After the value: the binding's text is written in this flush too.
         queueMicrotask(() => {
           const at = Math.min(Math.max(0, Math.round(want)), input.value.length);
-          last = at;
-          if (input.selectionStart === at && input.selectionEnd === at) return;
+          // A binding reporting an existing selection must not collapse it
+          // or interrupt the IME. Do not place the caret inside a surrogate pair.
+          if (composing || input.selectionEnd === at) return;
+          const before = input.value.charCodeAt(at - 1);
+          const after = input.value.charCodeAt(at);
+          const splitPair =
+            before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
+          last = splitPair ? at - 1 : at;
           try {
-            input.setSelectionRange(at, at);
+            input.setSelectionRange(last, last);
           } catch {
             // An input type without a selection (an email field): nothing to move.
           }
@@ -599,10 +662,15 @@ function field(
       focusBinding = b;
       effect(() => {
         const want = !!$v(b[0]);
+        // A detached field cannot own focus. Never queue a blur for its
+        // first frame: a tap may already have put the cursor in it by then.
+        if (!want) {
+          if (doc().activeElement === input) input.blur();
+          return;
+        }
+        if (doc().activeElement === input) return;
         whenConnected(e, () => {
-          const has = doc().activeElement === input;
-          if (want && !has) input.focus();
-          else if (!want && has) input.blur();
+          if (focusBinding === b && $v(b[0]) && doc().activeElement !== input) input.focus();
         });
       });
     },
@@ -629,8 +697,7 @@ function field(
           });
         });
         e.addEventListener('keydown', (event) => {
-          if (event.key !== 'Escape' || event.isComposing || !e.hasAttribute('data-search-open'))
-            return;
+          if (!searchEscape(event) || !e.hasAttribute('data-search-open')) return;
           event.preventDefault();
           event.stopPropagation();
           setOpen(false);

@@ -20,7 +20,7 @@ inline fun Screen(modifier: Modifier = Modifier) {
     }
     Text("Column", modifier = Modifier.weight(1f))
     ZStack() {
-      Text("Alone", modifier = Modifier)
+      Text("Alone", modifier = Modifier.bloomGrow())
     }
   }
 }

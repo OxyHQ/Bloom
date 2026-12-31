@@ -12,6 +12,58 @@ export interface GlassIdentity {
 
 const namespaces = new WeakMap<object, Map<string, Set<HTMLElement>>>();
 
+// A menu selection offers its surface to its own sheet until the first paint.
+// Other choices close normally without cloning any of the menu's rows.
+const registered = new WeakSet<HTMLElement>();
+const chosen = new WeakMap<HTMLElement, HTMLElement>();
+
+export function offerMenuOrigin(trigger: HTMLElement, panel: HTMLElement): void {
+  let source: HTMLElement | null = trigger;
+  while (source && !registered.has(source)) source = source.parentElement;
+  const win = panel.ownerDocument.defaultView;
+  if (!source || !win || win.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const owner = source;
+  chosen.set(owner, panel);
+  win.requestAnimationFrame(() =>
+    win.requestAnimationFrame(() => {
+      if (chosen.get(owner) === panel) chosen.delete(owner);
+    }),
+  );
+}
+
+function menuFace(menu: HTMLElement, bounds: DOMRect, style: CSSStyleDeclaration): HTMLElement {
+  // Only inert ink passes to the sheet, with no floating transform or controls.
+  const face = menu.ownerDocument.createElement('div');
+  face.className = 'bl-menu';
+  face.classList.toggle('bl-menu-prominent', menu.classList.contains('bl-menu-prominent'));
+  face.inert = true;
+  face.setAttribute('aria-hidden', 'true');
+  for (const list of menu.querySelectorAll<HTMLElement>(':scope > .bl-menu-list')) {
+    if (list.hidden) continue;
+    const copy = list.cloneNode(true) as HTMLElement;
+    for (const child of [copy, ...copy.querySelectorAll<HTMLElement>('*')]) {
+      child.removeAttribute('id');
+      child.removeAttribute('role');
+      child.removeAttribute('aria-label');
+      child.removeAttribute('tabindex');
+    }
+    face.append(copy);
+    copy.scrollTop = list.scrollTop;
+  }
+  // The floating panel's inset includes its transparent border. Read both
+  // this custom property and the actual fill from its painted glass.
+  face.style.boxSizing = 'border-box';
+  // A real 1px border can occupy a fraction of a CSS pixel at a noninteger
+  // device scale. Include it so a label that just fits never rewraps.
+  face.style.border = '1px solid transparent';
+  face.style.padding = `calc(${style.getPropertyValue('--bl-shape-inset') || '1px'} - 1px)`;
+  face.style.color = style.color;
+  face.style.width = `${bounds.width}px`;
+  face.style.height = `${bounds.height}px`;
+  menu.style.visibility = 'hidden';
+  return face;
+}
+
 export function registerGlassSource(source: HTMLElement, identity: GlassIdentity): void {
   effect(() => {
     const namespace = $v(identity.namespace);
@@ -27,8 +79,11 @@ export function registerGlassSource(source: HTMLElement, identity: GlassIdentity
       members.set(id, controls);
     }
     controls.add(source);
+    registered.add(source);
     onCleanup(() => {
       controls.delete(source);
+      registered.delete(source);
+      chosen.delete(source);
       if (!controls.size) members.delete(id);
     });
   });
@@ -144,6 +199,10 @@ const presentations = new WeakMap<HTMLElement, number>();
 // with `p`: only the sheet unfolds from the control.
 
 const ENTER_MS = 280;
+// Match the native contour's smoothstep when the origin is already an open
+// surface. A button's fast initial expansion skips the overlap with the rows.
+const MENU_ENTER_MS = 320;
+const MENU_CURVE = [1 / 3, 0, 2 / 3, 1] as const;
 const EXIT_MS = 220;
 const CURVE = [0.2, 0, 0, 1] as const;
 /** A matched card's run, the media viewer's (`OPEN_DURATION`, `CLOSE_DURATION`, a cubic ease out and in). */
@@ -188,12 +247,13 @@ export function originSheetOutline(
   card: Rect,
   progress: number,
   corners: Corners,
+  originRadius = Math.min(origin.width, origin.height) / 2,
 ): MorphOutline {
   const p = clamp01(progress);
   const { width, height } = outlinedSheetFrame(origin, card, p);
   // By the time the destination material appears its own corners coincide with the physical edge.
   const cornerMix = smoothStep(p / 0.42);
-  const start = Math.min(origin.width, origin.height) / 2;
+  const start = originRadius;
   const [tl, tr, bl, br] = corners.map((target) =>
     Math.max(0, start + (target - start) * cornerMix),
   );
@@ -283,6 +343,7 @@ interface Morph {
   tint: HTMLElement;
   outline: HTMLElement;
   face: HTMLElement;
+  menuRadius?: number;
   light?: ReturnType<typeof mountMorphLight>;
   decoration?: HTMLElement;
   lit: boolean;
@@ -341,7 +402,7 @@ export function sheetGlassMotion() {
       for (const name of ['--bl-handoff-width', '--bl-handoff-height', 'transform', 'opacity'])
         m.decoration.style.removeProperty(name);
     }
-    m.panel.classList.remove('bl-sheet-morph');
+    m.panel.classList.remove('bl-sheet-morph', 'bl-sheet-menu-glass');
     for (const name of [
       'transform',
       '--bl-morph-inset',
@@ -377,11 +438,14 @@ export function sheetGlassMotion() {
   }
 
   /** The layers of a morph between `control` and `panel`, measured where both rest now. */
-  function begin(control: HTMLElement, panel: HTMLElement): Morph | undefined {
+  function begin(control: HTMLElement, panel: HTMLElement, opening: boolean): Morph | undefined {
     const root = panel.parentElement;
     root?.classList.add('bl-sheet-glass-matched');
     matched = root;
-    const from = control.getBoundingClientRect();
+    const offered = opening ? chosen.get(control) : undefined;
+    const menu = offered?.isConnected ? offered : undefined;
+    chosen.delete(control);
+    const from = (menu ?? control).getBoundingClientRect();
     const to = panel.getBoundingClientRect();
     if (!from.width || !from.height || !to.width || !to.height) return;
     const shown = getComputedStyle(panel);
@@ -395,9 +459,11 @@ export function sheetGlassMotion() {
     const origin = { x: from.left, y: from.top, width: from.width, height: from.height };
     const card = { x: to.left, y: to.top, width: to.width, height: to.height };
     // The control's fill, which the material takes over (the glass's own body, `::before`).
-    const fill = getComputedStyle(control, '::before').backgroundColor;
+    const style = getComputedStyle(menu ?? control, '::before');
+    const fill = style.backgroundColor;
+    const filter = menu && style.backdropFilter;
     const lit = control.classList.contains('bl-alia-lit');
-    const face = faceOf(control, origin.width, origin.height);
+    const face = menu ? menuFace(menu, from, style) : faceOf(control, origin.width, origin.height);
     const tint = panel.ownerDocument.createElement('span');
     tint.className = 'bl-sheet-morph-tint';
     tint.setAttribute('aria-hidden', 'true');
@@ -409,6 +475,7 @@ export function sheetGlassMotion() {
     (root ?? panel).append(outline);
     panel.classList.add('bl-sheet-morph');
     panel.style.setProperty('--bl-morph-tint-color', fill || 'transparent');
+    if (filter && filter !== 'none') panel.classList.add('bl-sheet-menu-glass');
     // Each piece of the content scales about the panel's centre.
     for (const child of Array.from(panel.children) as HTMLElement[]) {
       if (child === tint) continue;
@@ -425,6 +492,7 @@ export function sheetGlassMotion() {
       tint,
       outline,
       face,
+      menuRadius: menu ? Number.parseFloat(style.borderTopLeftRadius) || 0 : undefined,
       lit,
     };
     if (lit) {
@@ -505,10 +573,15 @@ export function sheetGlassMotion() {
 
   function draw(m: Morph, p: number) {
     const f = outlinedSheetFrame(m.origin, m.card, p);
-    const g = originSheetOutline(m.origin, m.card, p, m.corners);
+    const g = originSheetOutline(m.origin, m.card, p, m.corners, m.menuRadius);
     const x = (m.card.width - g.width) / 2;
     const y = (m.card.height - g.height) / 2;
-    const scale = Math.min(1, g.width / m.card.width, g.height / m.card.height);
+    const sx = g.width / m.card.width;
+    const sy = g.height / m.card.height;
+    // A photograph covers the outline at each frame. Regular content fits inside.
+    const scale = m.root?.classList.contains('bl-sheet-bleed')
+      ? Math.max(sx, sy)
+      : Math.min(1, sx, sy);
     const exposure = outlinedSheetExposure(p);
     const panel = m.panel.style;
     panel.setProperty('transform', `translate(${f.translateX}px, ${f.translateY}px)`);
@@ -518,8 +591,9 @@ export function sheetGlassMotion() {
       `${g.topLeft}px ${g.topRight}px ${g.bottomRight}px ${g.bottomLeft}px`,
     );
     panel.setProperty('--bl-morph-scale', String(scale));
-    panel.setProperty('--bl-morph-content', String(exposure.content));
-    panel.setProperty('--bl-morph-tint', String(exposure.tint));
+    const menu = m.menuRadius !== undefined;
+    panel.setProperty('--bl-morph-content', String(menu ? smoothStep(p / 0.65) : exposure.content));
+    panel.setProperty('--bl-morph-tint', String(menu ? 1 - smoothStep(p / 0.72) : exposure.tint));
     panel.setProperty('--glass-presence', String(exposure.material));
     // Above the sheet: the outline's own layer, in the window, where the live outline is.
     const left = m.card.x + f.translateX + x;
@@ -529,8 +603,15 @@ export function sheetGlassMotion() {
     layer.top = `${top}px`;
     layer.width = `${g.width}px`;
     layer.height = `${g.height}px`;
-    layer.opacity = String(smoothStep((1 - p) / 0.55));
-    m.face.style.opacity = String(Math.max(0, 1 - p / 0.055));
+    layer.opacity = menu ? '1' : String(smoothStep((1 - p) / 0.55));
+    if (menu) {
+      layer.overflow = 'hidden';
+      layer.borderRadius = `${g.topLeft}px ${g.topRight}px ${g.bottomRight}px ${g.bottomLeft}px`;
+      m.face.style.transform = `translate(${(m.origin.width - g.width) / 2}px, ${(m.origin.height - g.height) / 2}px)`;
+    }
+    m.face.style.opacity = String(
+      menu ? 1 - smoothStep((p - 0.2) / 0.65) : Math.max(0, 1 - p / 0.055),
+    );
     m.light?.update(g);
     if (m.decoration) {
       // The voice face at its own size on the growing trailing edge, crossfading as the outline takes the light.
@@ -575,8 +656,10 @@ export function sheetGlassMotion() {
     clock?.cancel();
     // A card grows as the media viewer's picture does (`gallery.ts`: 300 ms out on a cubic ease-out, 280 ms back on a cubic
     // ease-in), so a story and a post's picture open and close alike; a sheet unfolds on the outlined presentation's timing.
-    const duration = c ? (to === 1 ? CARD_OPEN_MS : CARD_CLOSE_MS) : to === 1 ? ENTER_MS : EXIT_MS;
-    const curve = c ? (to === 1 ? CARD_OPEN_CURVE : CARD_CLOSE_CURVE) : CURVE;
+    const menu = m?.menuRadius !== undefined;
+    const enter = menu ? MENU_ENTER_MS : ENTER_MS;
+    const duration = c ? (to === 1 ? CARD_OPEN_MS : CARD_CLOSE_MS) : to === 1 ? enter : EXIT_MS;
+    const curve = c ? (to === 1 ? CARD_OPEN_CURVE : CARD_CLOSE_CURVE) : menu ? MENU_CURVE : CURVE;
     run = { from: progress, to, duration, curve };
     fade = { from: backdrop, to };
     // The run's clock, held and moved by `tick` (its `finished` is what the dialog waits for before it unmounts). It
@@ -640,7 +723,7 @@ export function sheetGlassMotion() {
       backdrop = progress;
       // A clear sheet with a view of the sheet's id unfolds that view alone; any other unfolds the sheet.
       cardMorph = beginCard(control, target, identity ? $v(identity.id) : undefined);
-      if (!cardMorph) morph = begin(control, target);
+      if (!cardMorph) morph = begin(control, target, show);
       if (!morph && !cardMorph) {
         release();
         return;

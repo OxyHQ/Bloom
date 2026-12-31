@@ -62,13 +62,7 @@ public struct MediaShelf: View {
   public var body: some View {
     VStack(alignment: .leading, spacing: .sm) {
       MediaShelfHeader(title: title, icon: icon, action: action, inset: inset)
-      ScrollArea {
-        HStack(alignment: .top, spacing: gap) { content }
-          .padding(.horizontal, cardInset ?? inset)
-      }
-      .axis(.horizontal)
-      .scrollbar(.never)
-      .alignSelf(.stretch)
+      MediaStrip(inset: cardInset ?? inset, trailing: cardInset ?? inset, gap: gap) { content }
       .label(title)
     }
     // The page's width: the cards scroll inside it, they never widen it.

@@ -1,0 +1,1 @@
+public func requestCameraAccess() async -> Bool { await Permissions.request(.camera) == .granted }

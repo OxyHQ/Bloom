@@ -237,3 +237,89 @@ fn an_optional_store_field_compared_with_none_follows_it() {
     assert!(code.contains(r#"$switch(() => (menu$observed().reporting == null) ? 0 : 1"#), "{code}");
     assert!(code.contains(r#"$r(() => Menu$$shared.$get("reporting") != null)"#), "{code}");
 }
+
+/// A store, its factory and the view which sends an action can live in
+/// three files. A nested observable's methods are free functions on the DOM.
+#[test]
+fn a_nested_model_from_a_sibling_factory_keeps_its_method() {
+    let manifest =
+        MANIFEST.replace(".module(\"Live\")", ".module(\"Kit\"), .module(\"Live\", dependencies: [\"Kit\"])");
+    let library = r#"@Observable
+public final class Journal {
+  public var entry = ""
+  public init() {}
+  public func record(_ text: String) { entry = text }
+}
+"#;
+    let store = r#"import Kit
+@Observable
+final class Board {
+  static let shared = Board()
+  let journal = makeJournal()
+}
+"#;
+    let factory = r#"import Kit
+func makeJournal() -> Journal { Journal() }
+struct Detail: View {
+  private let board = Board.shared
+  var body: some View { Text(board.journal.entry) }
+}
+"#;
+    let view = r#"import Kit
+public struct Home: View {
+  private let board = Board.shared
+  public var body: some View {
+    Text("Today").onPress { board.journal.record("Morning") }
+  }
+}
+"#;
+    let root = package(
+        "nested-factory",
+        &[
+            ("Package.bloom", &manifest),
+            ("Sources/Kit/Journal.bloom", library),
+            ("Sources/Live/Factory.bloom", factory),
+            ("Sources/Live/Board.bloom", store),
+            ("Sources/Live/Home.bloom", view),
+        ],
+    );
+    let path = root.join("Sources/Live/Home.bloom");
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compile(view, &path.to_string_lossy(), &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("Journal$record("), "{}", out.code);
+    assert!(!out.code.contains(".journal.record("), "{}", out.code);
+}
+
+#[test]
+fn an_immutable_child_model_uses_the_parent_identity_instead_of_its_redraw_version() {
+    let code = build(
+        "immutable-child",
+        r#"@Observable
+public final class Drawer {
+  public var open = false
+  public init() {}
+}
+
+@Observable
+public final class Library {
+  public let drawer = Drawer()
+  public var page = "Home"
+  public init() {}
+}
+
+public struct Workspace: View {
+  public let library: Library
+  public var body: some View {
+    VStack {
+      if library.drawer.open { Text("Close") }
+      Text(library.page)
+    }
+  }
+}
+"#,
+        &[],
+    );
+    assert!(code.contains(r#"library$observed.identity().drawer.$get("open")"#), "{code}");
+    assert!(code.contains("library$observed().page"), "{code}");
+}

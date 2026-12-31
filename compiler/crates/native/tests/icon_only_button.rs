@@ -30,7 +30,7 @@ fn the_runtime_draws_an_icon_only_button_square() {
     assert!(views.contains("square -> Modifier.size(h)"));
     assert!(views.contains(".padding(horizontal = if (square) 0.dp else padX)"));
     // The glyph at the icon button's size (ADR 0015: 16 compact, 20 regular, 24 large; 14, 16, 20, 20, 24 on the older rungs).
-    assert!(views.contains("LocalIconSize provides iconButtonGlyph(size)"));
+    assert!(views.contains("LocalIconSize provides (iconSize?.dp ?: iconButtonGlyph(size))"));
     assert!(views.contains(
         "ButtonSize.xs -> 14.dp\n  ButtonSize.compact, ButtonSize.sm -> 16.dp\n  ButtonSize.regular, ButtonSize.md, ButtonSize.lg -> 20.dp"
     ));

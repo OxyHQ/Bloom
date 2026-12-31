@@ -25,6 +25,30 @@ extension Tokens.ContentFit {
   }
 }
 
+/// Local thumbnails use a resource name and the gallery may use its
+/// web path. Both resolve to the same bundle URL and decoded cache key.
+/// Do not reinterpret URLs, arbitrary paths or resources of other types.
+enum PackedImage {
+  static let extensions = ["png", "webp", "jpg", "jpeg", "gif", "heic"]
+
+  static func url(_ source: String, in bundle: Bundle = .main) -> URL? {
+    guard !source.isEmpty, !source.contains(":") else { return nil }
+    let relative = source.hasPrefix("/") ? source.dropFirst() : source[...]
+    if relative.hasPrefix("resources/") {
+      let filename = relative.dropFirst("resources/".count)
+      guard !filename.contains("/"), let dot = filename.lastIndex(of: "."), dot != filename.startIndex else { return nil }
+      let ext = String(filename[filename.index(after: dot)...])
+      guard extensions.contains(ext.lowercased()) else { return nil }
+      return bundle.url(forResource: String(filename[..<dot]), withExtension: ext)
+    }
+    guard !source.contains("/") else { return nil }
+    for ext in extensions {
+      if let url = bundle.url(forResource: source, withExtension: ext) { return url }
+    }
+    return nil
+  }
+}
+
 #if canImport(UIKit)
 /// Decoded pictures by URL and pixel size, and the bytes on disk.
 actor ImagePipeline {
@@ -49,19 +73,9 @@ actor ImagePipeline {
     memory.totalCostLimit = 64 * 1024 * 1024
   }
 
-  /// An image the app packs (`App(resources:)`), named without its extension (`Image("gemies-welcome")`): its file URL in the
-  /// bundle, else none (a URL, a data URL, or a name the app does not pack).
-  static func packed(_ name: String) -> String? {
-    guard !name.isEmpty, !name.contains(":"), !name.contains("/") else { return nil }
-    for ext in ["png", "webp", "jpg", "jpeg", "gif", "heic"] {
-      if let url = Bundle.main.url(forResource: name, withExtension: ext) { return url.absoluteString }
-    }
-    return nil
-  }
-
   /// The picture at `source`, decoded for `pixels` on its longest side (0: as stored).
   func image(_ source: String, pixels: Int) async -> UIImage? {
-    let source = Self.packed(source) ?? source
+    let source = PackedImage.url(source)?.absoluteString ?? source
     let key = "\(pixels)@\(source)"
     if let hit = memory.object(forKey: key as NSString) { return hit }
     if let running = inflight[key] { return await running.value }
@@ -166,8 +180,9 @@ struct RemotePicture: View {
       .task(id: "\(source)#\(Self.pixels(geo.size, scale))") {
         let pixels = Self.pixels(geo.size, scale)
         guard pixels > 0 else { return }
-        image = await ImagePipeline.shared.image(source, pixels: pixels)
-        if Task.isCancelled { return }
+        let decoded = await ImagePipeline.shared.image(source, pixels: pixels)
+        guard !Task.isCancelled else { return }
+        image = decoded
         if image == nil { onError?("The picture could not be loaded") } else { onLoad?() }
       }
       #endif

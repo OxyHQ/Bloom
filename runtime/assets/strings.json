@@ -50,6 +50,8 @@
     "nameMenu": "{name} menu",
     "closeMenu": "Close menu",
     "closeMediaViewer": "Close media viewer",
+    "previousItem": "Previous item",
+    "nextItem": "Next item",
     "live": "LIVE"
   },
   "es": {
@@ -103,6 +105,8 @@
     "nameMenu": "Menú de {name}",
     "closeMenu": "Cerrar menú",
     "closeMediaViewer": "Cerrar visor multimedia",
+    "previousItem": "Elemento anterior",
+    "nextItem": "Elemento siguiente",
     "live": "EN DIRECTO"
   },
   "ca": {
@@ -156,6 +160,8 @@
     "nameMenu": "Menú de {name}",
     "closeMenu": "Tanca el menú",
     "closeMediaViewer": "Tanca el visor multimèdia",
+    "previousItem": "Element anterior",
+    "nextItem": "Element següent",
     "live": "EN DIRECTE"
   },
   "de": {
@@ -209,6 +215,8 @@
     "nameMenu": "Menü von {name}",
     "closeMenu": "Menü schließen",
     "closeMediaViewer": "Medienanzeige schließen",
+    "previousItem": "Vorheriges Element",
+    "nextItem": "Nächstes Element",
     "live": "LIVE"
   },
   "fr": {
@@ -262,6 +270,8 @@
     "nameMenu": "Menu de {name}",
     "closeMenu": "Fermer le menu",
     "closeMediaViewer": "Fermer la visionneuse multimédia",
+    "previousItem": "Élément précédent",
+    "nextItem": "Élément suivant",
     "live": "EN DIRECT"
   },
   "it": {
@@ -315,6 +325,8 @@
     "nameMenu": "Menu di {name}",
     "closeMenu": "Chiudi menu",
     "closeMediaViewer": "Chiudi visualizzatore multimediale",
+    "previousItem": "Elemento precedente",
+    "nextItem": "Elemento successivo",
     "live": "LIVE"
   },
   "pt": {
@@ -368,6 +380,8 @@
     "nameMenu": "Menu de {name}",
     "closeMenu": "Fechar menu",
     "closeMediaViewer": "Fechar visualizador de multimédia",
+    "previousItem": "Item anterior",
+    "nextItem": "Próximo item",
     "live": "EM DIRETO"
   },
   "ru": {
@@ -421,6 +435,8 @@
     "nameMenu": "Меню {name}",
     "closeMenu": "Закрыть меню",
     "closeMediaViewer": "Закрыть просмотр медиа",
+    "previousItem": "Предыдущий элемент",
+    "nextItem": "Следующий элемент",
     "live": "ЭФИР"
   },
   "tr": {
@@ -474,6 +490,8 @@
     "nameMenu": "{name} menüsü",
     "closeMenu": "Menüyü kapat",
     "closeMediaViewer": "Medya görüntüleyiciyi kapat",
+    "previousItem": "Önceki öğe",
+    "nextItem": "Sonraki öğe",
     "live": "CANLI"
   },
   "ar": {
@@ -527,6 +545,8 @@
     "nameMenu": "قائمة {name}",
     "closeMenu": "إغلاق القائمة",
     "closeMediaViewer": "إغلاق عارض الوسائط",
+    "previousItem": "العنصر السابق",
+    "nextItem": "العنصر التالي",
     "live": "مباشر"
   },
   "bn": {
@@ -580,6 +600,8 @@
     "nameMenu": "{name} মেনু",
     "closeMenu": "মেনু বন্ধ করুন",
     "closeMediaViewer": "মিডিয়া ভিউয়ার বন্ধ করুন",
+    "previousItem": "আগের আইটেম",
+    "nextItem": "পরের আইটেম",
     "live": "লাইভ"
   },
   "hi": {
@@ -633,6 +655,8 @@
     "nameMenu": "{name} मेन्यू",
     "closeMenu": "मेन्यू बंद करें",
     "closeMediaViewer": "मीडिया व्यूअर बंद करें",
+    "previousItem": "पिछला आइटम",
+    "nextItem": "अगला आइटम",
     "live": "लाइव"
   },
   "id": {
@@ -686,6 +710,8 @@
     "nameMenu": "Menu {name}",
     "closeMenu": "Tutup menu",
     "closeMediaViewer": "Tutup penampil media",
+    "previousItem": "Item sebelumnya",
+    "nextItem": "Item berikutnya",
     "live": "LIVE"
   },
   "ja": {
@@ -739,6 +765,8 @@
     "nameMenu": "{name}のメニュー",
     "closeMenu": "メニューを閉じる",
     "closeMediaViewer": "メディアビューアを閉じる",
+    "previousItem": "前の項目",
+    "nextItem": "次の項目",
     "live": "ライブ"
   },
   "zh": {
@@ -792,6 +820,8 @@
     "nameMenu": "{name} 菜单",
     "closeMenu": "关闭菜单",
     "closeMediaViewer": "关闭媒体查看器",
+    "previousItem": "上一项",
+    "nextItem": "下一项",
     "live": "直播"
   }
 }

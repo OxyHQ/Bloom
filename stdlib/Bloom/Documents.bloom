@@ -210,6 +210,37 @@ public enum FileShareOutcome: String {
   case failed
 }
 
+/// `text` as UTF-8 bytes.
+func utf8Bytes(_ text: String) -> [Int] {
+  let units = text.utf16.codeUnits
+  var out: [Int] = []
+  var k = 0
+  while k < units.count {
+    var point = units[k]
+    if point >= 55296 && point <= 56319 && k + 1 < units.count && units[k + 1] >= 56320 && units[k + 1] <= 57343 {
+      point = 65536 + ((point - 55296) << 10) + (units[k + 1] - 56320)
+      k += 1
+    }
+    if point < 128 {
+      out.append(point)
+    } else if point < 2048 {
+      out.append(192 | (point >> 6))
+      out.append(128 | (point & 63))
+    } else if point < 65536 {
+      out.append(224 | (point >> 12))
+      out.append(128 | ((point >> 6) & 63))
+      out.append(128 | (point & 63))
+    } else {
+      out.append(240 | (point >> 18))
+      out.append(128 | ((point >> 12) & 63))
+      out.append(128 | ((point >> 6) & 63))
+      out.append(128 | (point & 63))
+    }
+    k += 1
+  }
+  return out
+}
+
 /// A file the app writes a slice at a time into its own temporary storage (web: parts of a Blob; Android: a file under
 /// `cacheDir/bloom-files`), finished into a `PickedDocument` an upload, `Image`, `Video` or `FileBytes` reads. `release()` on the
 /// finished document lets it go (web: revokes its `blob:` URL; Android: deletes the file).
@@ -232,6 +263,12 @@ extension FileWriter {
   /// Appends base64 bytes; throws when they are not base64 or the write fails.
   public func append(_ base64: String) async throws {
     try await fileWriterAppend(self.id, base64)
+  }
+
+  /// Appends a string as UTF-8, without a byte order mark. Use one call per
+  /// paragraph or line to export a local document without a second file.
+  public func appendText(_ text: String) async throws {
+    try await append(base64Encoded(utf8Bytes(text)))
   }
 
   /// The written file (`size` filled, `mimeType` as created); the writer cannot be appended to after.

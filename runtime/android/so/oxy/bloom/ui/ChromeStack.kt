@@ -18,6 +18,8 @@ internal const val STACK_RAMP = 12f
 
 /** How much the page scrolls before a lone toolbar's edge is whole, px on the web (on a device 72.dp in px). */
 internal const val STACK_EDGE_SCROLL = 72f
+/** The gradient's maximum coverage. A pinned row paints its own solid fill. */
+internal const val TOOLBAR_EDGE_ALPHA = 0.65f
 
 /** The toolbar's presentation as the stack reads it: `floating` (transparent over the content), `bar` (opaque: `bar`, `navigation`), `content` (the app's own view), `none`. */
 internal enum class StackToolbar { floating, bar, content, none }
@@ -86,14 +88,12 @@ internal fun chromeStackState(input: StackInput, ramp: Float = STACK_RAMP, edgeS
   val stuck = if (member == null) 0f else clamp01(under / ramp)
   val offset = max(0f, input.offset)
   val covered = when (input.edge) {
-    StackEdge.always -> 1f
-    StackEdge.auto -> clamp01(offset / edgeScroll)
-    StackEdge.inset -> 0.65f + 0.35f * clamp01(offset / edgeScroll)
+    StackEdge.inset, StackEdge.always -> TOOLBAR_EDGE_ALPHA
+    StackEdge.auto -> TOOLBAR_EDGE_ALPHA * clamp01(offset / edgeScroll)
     else -> 0f
   }
-  val grouped = if (input.edge == StackEdge.inset && member != null) 0.65f + 0.35f * stuck else stuck
   val draws = (input.toolbar == StackToolbar.floating || input.toolbar == StackToolbar.bar) && input.edge != StackEdge.none
-  val fill = if (draws) grouped else 0f
+  val fill = if (draws) stuck else 0f
   // The fill already obscures the gradient as it grows. Fading both layers lets the page flash through halfway.
   val edge = if (draws && stuck < 1f) covered else 0f
   val hairline = if (input.toolbar == StackToolbar.bar) 1f - stuck else 0f
@@ -112,7 +112,7 @@ internal fun chromeStackState(input: StackInput, ramp: Float = STACK_RAMP, edgeS
     stuck = round3(stuck),
     fill = round3(fill),
     edge = round3(edge),
-    memberFill = round3(if (member != null) grouped else 0f),
+    memberFill = round3(stuck),
     hairline = round3(hairline),
     height = round3(height),
     line = round3(line),

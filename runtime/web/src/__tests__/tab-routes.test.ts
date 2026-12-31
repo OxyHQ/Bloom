@@ -4,7 +4,7 @@
 // its `TabContent` again, while the address, the history and Back are each tab's.
 
 import { $env, $provide } from '../environment';
-import { installRoutes, mount, Text, VStack, ZStack } from '../index';
+import { installRoutes, m$frame, mount, Text, VStack, ZStack } from '../index';
 import { $r, $signal } from '../reactive';
 import {
   navigationAddress,
@@ -77,6 +77,64 @@ beforeEach(() => {
 });
 
 describe('tabs of one screen', () => {
+  it('binds a panel in a real route to the viewport and releases it while covered', async () => {
+    const root = document.createElement('div');
+    root.id = 'root';
+    document.body.append(root);
+    const dispose = mount(
+      () =>
+        navigationRoot([], [], undefined, (r: Route) =>
+          r.kind === 'home'
+            ? m$frame(VStack(Text('panels')), { maxHeight: 'full' })
+            : Text('reader'),
+        ),
+      root,
+    );
+    try {
+      await settle();
+      expect(root.classList.contains('bl-root-fill')).toBe(true);
+      navigationPush({ kind: 'post', id: '42' });
+      await settle();
+      expect(root.classList.contains('bl-root-fill')).toBe(false);
+      navigationBack();
+      await settle(30);
+      expect(root.classList.contains('bl-root-fill')).toBe(true);
+    } finally {
+      dispose();
+      root.remove();
+    }
+  });
+
+  it('returns keyboard focus to the opener on Back without taking it from a shared tab strip', async () => {
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      navigationAddress('/@ada');
+      await settle();
+      const opener = document.querySelector<HTMLElement>('.tab')!;
+      const strip = document.querySelector<HTMLElement>('.chrome')!;
+      opener.tabIndex = strip.tabIndex = 0;
+      opener.focus();
+      navigationPush({ kind: 'media', username: 'ada' });
+      await settle();
+      const detail = document.querySelector<HTMLElement>('.bl-tab-page:not([hidden]) .tab')!;
+      detail.tabIndex = 0;
+      detail.focus();
+      navigationBack();
+      await settle(30);
+      expect(document.activeElement).toBe(opener);
+      strip.focus();
+      navigationPush({ kind: 'media', username: 'ada' });
+      await settle();
+      expect(document.activeElement).toBe(strip);
+      navigationBack();
+      await settle(30);
+      expect(document.activeElement).toBe(strip);
+    } finally {
+      dispose();
+    }
+  });
+
   it('keeps the screen while the tab changes, and the address and Back are each tab', async () => {
     const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
     try {

@@ -19,7 +19,7 @@ TopToolbar("").toolbar(
     actions: [
       ToolbarAction(id: "reply", label: "Reply", icon: .reply, group: "reply", priority: 100, onPress: { reply() }),
       ToolbarAction(id: "archive", label: "Archive", icon: .archive, group: "mail", priority: 90, onPress: { archive() }),
-      ToolbarAction(id: "delete", label: "Delete", icon: .deleteBin, group: "mail", onPress: { delete() }),
+      ToolbarAction(id: "delete", label: "Delete", icon: .deleteBin, group: "mail", destructive: true, onPress: { delete() }),
       ToolbarAction(id: "star", label: "Star", icon: .star, group: "mail", selected: starred, onPress: { toggleStar() }),
       ToolbarAction(id: "print", label: "Print", icon: .printer, group: "more", overflow: .always, onPress: { print() }),
     ],
@@ -41,6 +41,11 @@ TopToolbar("").toolbar(
 - Until the room is known (the first frame, or a platform that does not tell it yet), every command that may be inline is: the row
   is what a wide window shows.
 
+Use `destructive: true` for a command that removes something. Its visual
+treatment follows the same action from the toolbar into the overflow menu.
+It keeps its identity, selected state and disabled state. The flag affects
+presentation only. The caller still owns any confirmation.
+
 ## A row of its own
 
 The same folding serves a row that is not a top toolbar's, BloomUI's one mechanism for it (`FormattingToolbar` is built on it):
@@ -55,3 +60,25 @@ A command with `selected` set (even to `false`) is a toggle: its button is annou
 A command without it is a plain command. Every glyph button is as wide as the first one measured.
 
 `toolbarActionLayout(_:room:itemWidth:gap:reserved:)` is the packing on its own (pure, tested in `ToolbarActionsTests`).
+
+## A labelled shortcut beside a button group
+
+`ActionRow` uses `ToolbarAction` and the same priority rules as `ToolbarActions`.
+It fits the width left beside an avatar, an item or a preview. More is always
+available for the menu supplied by the app.
+
+```swift
+ActionRow(
+  shortcut: ToolbarAction(id: "edit", label: "Edit profile", icon: .editBox, onPress: { edit() }),
+  actions: [ToolbarAction(id: "saved", label: "Saved", icon: .bookmark, onPress: { saved() })],
+  overflowLabel: "More options",
+) {
+  Item("Share profile").onPress { share() }
+}
+```
+
+The row measures its own width, the labelled button and the glyph group with
+its separators. The shortcut moves to the first row of More if space runs out.
+Next, lower priority glyphs move into the same menu. Widening the row restores
+each command. Set the shortcut's `overflow` to `.never` to reserve its width
+first, or `.always` to keep it in More. Use unique IDs across the row.

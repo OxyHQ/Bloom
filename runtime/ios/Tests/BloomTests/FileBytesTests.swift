@@ -67,6 +67,27 @@ private func picture(_ width: Int, _ height: Int) -> [Int] {
     await #expect(throws: FileBytesError.self) { _ = try await discarded.finish() }
   }
 
+  @Test func aFileMixesUTF8TextAndBinarySlicesInOrder() async throws {
+    let writer = try await FileWriter.create(name: "guide.bin", mimeType: "application/octet-stream")
+    try await writer.appendText("Café\n")
+    try await writer.append("AP8=")
+    try await writer.appendText("")
+    try await writer.appendText("e\u{301}駅🌍")
+    let file = try await writer.finish()
+    defer { file.release() }
+    // No BOM, newline conversion or normalization of the combining accent. The binary slice is 00 FF.
+    let expected = Data([
+      0x43, 0x61, 0x66, 0xC3, 0xA9, 0x0A, 0x00, 0xFF,
+      0x65, 0xCC, 0x81, 0xE9, 0xA7, 0x85, 0xF0, 0x9F, 0x8C, 0x8D,
+    ])
+    #expect(file.size == expected.count)
+    #expect(try await FileBytes.read(file.url, offset: 0, length: expected.count) == expected.base64EncodedString())
+    await #expect(throws: FileBytesError.self) { try await writer.appendText("late") }
+    let discarded = try await FileWriter.create(name: "discarded.txt", mimeType: "text/plain")
+    await discarded.discard()
+    await #expect(throws: FileBytesError.self) { try await discarded.appendText("") }
+  }
+
   @Test func aDataURLIsFetchedIntoAFileOfTheApps() async throws {
     let url = BloomURL.parse("data:application/octet-stream;base64,AAECAwQ=")!
     let file = try await FileBytes.fetch(url, name: "five.bin", mimeType: "")

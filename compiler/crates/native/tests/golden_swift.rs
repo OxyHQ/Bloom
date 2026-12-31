@@ -169,3 +169,94 @@ fn the_ios_project_is_written() {
     assert!(!out.join("BloomRuntime/Tests").exists(), "a release does not ship test fixtures");
     let _ = std::fs::remove_dir_all(&out);
 }
+
+/// Both Debug and Release in the Xcode project and the XcodeGen target honour the same app setting.
+#[test]
+fn the_ios_project_opts_into_ipad_without_changing_iphone_orientations() {
+    use bloom_native::swift::project::{project_yml, write_app_project};
+    use bloom_native::{Target, emit, load_modules_for_target};
+    use std::fs;
+
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("swift_tablet");
+    let module = root.join("Sources/Atlas");
+    fs::create_dir_all(&module).unwrap();
+    fs::write(
+        module.join("App.bloom"),
+        "public struct App: View { public var body: some View { Text(\"Atlas\") } }\n",
+    )
+    .unwrap();
+    let write = |setting: &str| {
+        let manifest = format!(
+            r#"let package = Package(
+  name: "Atlas",
+  platforms: [.iOS(17)],
+  app: App(id: "org.example.atlas"{setting}),
+  targets: [.app("Atlas")]
+)
+"#
+        );
+        fs::write(root.join("Package.bloom"), manifest).unwrap();
+        let program = load_modules_for_target(&root, &[], None, Target::SwiftUI).expect("app");
+        let emitted = emit(&program, Target::SwiftUI).expect("SwiftUI");
+        let out = root.join("ios");
+        write_app_project(&out, &program, &emitted, "org.example.atlas", 17).expect("app project");
+        (
+            fs::read_to_string(out.join("Atlas.xcodeproj/project.pbxproj")).unwrap(),
+            fs::read_to_string(out.join("App/Info.plist")).unwrap(),
+            project_yml(&program, "org.example.atlas"),
+        )
+    };
+    let (pbx, plist, yaml) = write(", supportsTablet: true");
+    assert_eq!(pbx.matches("TARGETED_DEVICE_FAMILY = \"1,2\";").count(), 2);
+    assert!(yaml.contains("        TARGETED_DEVICE_FAMILY: \"1,2\"\n"));
+    assert!(plist.contains("<key>UISupportedInterfaceOrientations~ipad</key>\n\t<array>"));
+    assert!(yaml.contains("        UISupportedInterfaceOrientations~ipad:\n"));
+    for orientation in ["Portrait", "PortraitUpsideDown", "LandscapeLeft", "LandscapeRight"] {
+        assert!(plist.contains(&format!("<string>UIInterfaceOrientation{orientation}</string>")));
+        assert!(yaml.contains(&format!("          - UIInterfaceOrientation{orientation}\n")));
+    }
+    for text in [plist, yaml] {
+        assert_eq!(text.matches("UISupportedInterfaceOrientations").count(), 1);
+        assert!(!text.contains("UIRequiresFullScreen"));
+    }
+    let defaults = write("");
+    assert_eq!(defaults, write(", supportsTablet: false"));
+    let (pbx, plist, yaml) = defaults;
+    assert_eq!(pbx.matches("TARGETED_DEVICE_FAMILY = 1;").count(), 2);
+    assert!(yaml.contains("        TARGETED_DEVICE_FAMILY: \"1\"\n"));
+    assert!(!plist.contains("UISupportedInterfaceOrientations"));
+    assert!(!yaml.contains("UISupportedInterfaceOrientations"));
+}
+
+/// A view's name in copy is still text. Interpolation evaluates its expressions on the caller's actor.
+#[test]
+fn actor_isolation_follows_references_including_interpolations() {
+    let source = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("actor_references.bloom");
+    std::fs::write(
+        &source,
+        r#"private struct Chat: View { var body: some View { Text("Hi") } }
+private func productInfo() -> String { "Chat with assistants" }
+let catalog = productInfo()
+func fromComment() -> String {
+  // Viewport, Chat and currentTitle()
+  return "ready"
+}
+func fromCopy() -> String { "Task { currentTitle() } @MainActor" }
+func fromCallText() -> String { "currentTitle()" }
+func currentTitle() -> String { Viewport.shared.wide ? "wide" : "compact" }
+func interpolated() -> String { "Title: \(currentTitle())" }
+func indirect() -> String { interpolated() }
+func start(_ open: () -> Void) { Task { open() } }
+"#,
+    )
+    .unwrap();
+    let swift = emit(&source);
+    assert!(swift.contains("nonisolated let catalog = productInfo()"), "{swift}");
+    assert!(swift.contains("nonisolated private func productInfo("), "{swift}");
+    for name in ["fromComment", "fromCopy", "fromCallText"] {
+        assert!(swift.contains(&format!("nonisolated func {name}(")), "{swift}");
+    }
+    for name in ["currentTitle", "interpolated", "indirect", "start"] {
+        assert!(swift.contains(&format!("\nfunc {name}(")), "{swift}");
+    }
+}

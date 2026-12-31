@@ -31,6 +31,36 @@ fn an_action_bar_in_a_button_group_does_not_bleed() {
     );
 }
 
+/// The 20 dp glyph's fixed 24 dp height also disabled Button's minimum width, leaving Share
+/// at 32 by 24. The trailing action needs its own width even when a post has long counts.
+#[test]
+fn adaptive_post_actions_keep_the_button_target_and_reserve_the_trailing_action() {
+    let views = ui("Views.kt");
+    let bar = views.split("fun ActionBar(").nth(1).unwrap().split("fun Action(").next().unwrap();
+    assert!(bar.contains("adaptiveTouch && trailing != null && !LocalButtonGroup.current"));
+    assert!(bar.contains("HStack(wrap = true, modifier = Modifier.weight(1f), content = content)"));
+    let action = views.split("fun Action(").nth(1).unwrap().split("private fun RollingCount").next().unwrap();
+    assert!(action.contains("val touch = adaptiveTouch && !LocalButtonGroup.current"));
+    assert!(action.contains("touch -> null"), "let Button choose its touch dimensions");
+    assert!(action.contains("else -> look.icon.dp + 4.dp"), "compact without the opt-in");
+    assert!(views.contains(
+        "touch && height == null -> Modifier.heightIn(min = h).widthIn(min = ChromeMetrics.touchTarget)"
+    ));
+}
+
+/// At 115% a short draft's 40 dp line box sat 4 dp below a 48 dp microphone's centre.
+/// Keep the row bottom-aligned as the draft wraps, centring only the editor within it.
+#[test]
+fn the_docked_editor_centres_one_line_and_keeps_the_action_at_the_foot() {
+    let view = ui("PortableComposer.generated.kt");
+    let row = view.split("HStack(alignment = (if (inDock) VAlign.end else VAlign.center)").nth(1).unwrap();
+    let editor = row.lines().find(|line| line.contains("PortableMessageEditor(")).unwrap();
+    assert!(editor.contains(".bloomAlignSelf(SelfAlign.center)"), "{editor}");
+    assert!(editor.contains("if (autoGrow && maxLines > 1L) maxLines else 1L"), "{editor}");
+    assert!(!editor.contains("bloomFrame(height"), "multiple lines must still grow");
+    assert_eq!(view.matches(".bloomAlignSelf(SelfAlign.center)").count(), 1);
+}
+
 /// An image with no address is the placeholder alone (the web's `<img src="">`), and one the pipeline cannot read fails before any work,
 /// unlogged. Each was a `MalformedURLException` thrown and logged for every row that drew an account with no avatar.
 #[test]

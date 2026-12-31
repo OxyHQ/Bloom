@@ -78,6 +78,34 @@ glyphs (44 high instead of 62, 68 narrower, standing on its foot, the labels gon
 back its room and the gap); scrolling up opens both, and at the top it is always open. A run under 3 px in one direction is not a change of
 direction. The motion is 250 ms on `cubic-bezier(0.2, 0.8, 0.2, 1)`; the bare bar does not fold.
 
+Keep the `BottomBar`, its action and the sidebar in the shell. Put the page stack or `TabContent(of:)` in the
+content slot. A change of selection moves the indicator. It must never animate a second copy of the chrome.
+For a finite set of sections with separate lists, `TabContent` keeps each visited list and its scroll position.
+Use a navigation stack for individual items, so opening more items does not add tabs.
+
+The panel reopens its folded bar when the selection is committed. On the web, tabs sharing one scrolling panel
+keep a position per tab. A covered tab, a neighbouring pane and a horizontal shelf each own their own scroll.
+Previewing a selection, updating an unread count or returning to the same route does not reset the viewport.
+
+On the web, `.bottomToolbar(.tabsWithAccessory)` lets the entire row slide away under the bar's own `.accessory`.
+The accessory keeps its width. The row stays open while a tab or its companion has keyboard focus.
+When folded, both controls are inert. Scrolling up restores them. Reduced motion skips the transition.
+An empty accessory, a shell accessory, Android and iOS keep the usual `.tabs` behaviour.
+
+Use `ShellPanel(bottomToolbar: { … })` for a floating bar in a bounded panel. The panel
+supplies a floating `BottomToolbar` and sets `inPanelToolbar` for its contents. `ThreadPanels`
+uses this same slot independently for the list and the detail. `IslandRow` aligns the feet
+of a growing field and its neighbours. A single control uses one glass surface, as does a
+`ToolbarGroup` with several plain actions. The tab bar's accessory uses the same group
+material. The web renderer takes the field height, inset action size and motion timing
+from the portable composer tokens. A labelled tab row uses its own height.
+
+Inside a web `PanelRow`, an overlay with `scope: "panel"` shares one grid cell with its reading
+viewport. The panel measures its own toolbar, including an accessory or a growing editor. It puts
+that space at the end of the primary scroll content or the bottom-anchored list body. The controls
+receive input while gaps between islands let the reader scroll. `scrollEdge: "always"` keeps the
+protective fade even at rest. An inset toolbar keeps a separate row.
+
 | | DOM | Kotlin |
 | --- | --- | --- |
 | Folding | `bottom-bar.ts` (`foldOnScroll`, `data-minimized`), the document's scroll and a bounded host's main scroller; `.minimize(progress)` drives it instead | `BarFold` (`Chrome.kt`), a nested-scroll connection on the tab pages (`TabPages`): every vertical scroll of the page in front; a tab chosen opens it |
@@ -88,16 +116,20 @@ it is in front; the original listed those routes by hand (`/compose`), Bloom rea
 
 ## 4. The top toolbar and a docked strip are one bar
 
-An automatic edge over artwork starts clear. An inset title starts with a 65% reading gradient.
-Both reach full coverage after 72 points of scroll, and retrace the same path on the way back.
+An automatic edge over artwork starts clear and reaches 65% coverage after 72 points of scroll.
+An inset title keeps that same reading gradient, including when the tab strip is folded.
 A layout that fits its viewport stays at rest. The fade occupies the last 48 points of the toolbar,
 including when scrolled. Its coverage is strongest behind the controls. On the web an explicit opaque
 RGB canvas on the scrolling root supplies the gradient colour. Otherwise the panel surface supplies it.
 A docking row brings a single fill over the gradient during its final 12 points of travel.
 
 The app bar at the bottom follows the active screen's theme even when drawn outside the navigation stack.
-Its own reading gradient follows the bar as it folds. A screen's overlay footer has a separate 72-point
-fade that recedes as the end of the content comes into view. Bare and docked navigation keep their own presentation.
+The overlay has one reading edge, even when a toolbar contains a tab bar. The measured height of the
+controls reserves space at the end of the scrollable content. Rows can move behind the controls and the
+last row can scroll clear. On the web the gradient covers the measured row and the toolbar gap above it.
+Its peak opacity is capped at 62% and accounts for the glass veil. On Android the mask uses the bottom inset
+plus 40 dp. A standalone bar paints the inverse of that curve. An inset footer occupies a separate row.
+Bare and docked navigation keep their own presentation.
 
 A screen's first sticky row (a profile's tab strip, Explore's tabs) docks under the top toolbar as the page scrolls. While it is docked the two
 read as one bar: the toolbar's opaque fill and its edge follow the docked row, and a title with `.titleReveal(.onDock)` appears only then (the
@@ -130,11 +162,21 @@ A sheet's or a dialog's header is that toolbar and nothing else ([ADR 0018](adr/
 declares `.topToolbar(TopToolbar(title).toolbar { … })` and draws no title row of its own; the grabber is the header's first row, and a dialog's
 `.topToolbar(…)` is the same toolbar, ending with the dialog's close.
 
+A content-sized Android sheet measures its toolbar and body together. A short screen fits its content.
+A long one scrolls inside the available height. Explicit detents and full-screen presentations keep their
+own height. When a sheet contains a further step with a toolbar `.onBack`, Android Back invokes that step
+first. Returning to the sheet root restores its dismissal behaviour.
+
 ## 6. A toolbar over media
 
-A screen whose first view is a picture that runs under its toolbar (a video's page, its player across the column from the window's top; a reel)
-lays the toolbar over it (`.topToolbarPlacement(.overlay)`) and says so: `TopToolbar(…).tone(.onImage)`, the original kit's `PageHeader
-tone="onImage"`. While a video of the screen is under the toolbar's row (it covers the line of the row's foot), the toolbar is only its glyphs,
+With `.topToolbarPlacement(.overlay)` the first view reaches the top of the screen, including the space behind the
+status bar and camera cutout. The toolbar's controls and docked rows keep their safe area. Ancestor insets are preserved.
+Use this placement for photo covers, album headers and players. A change in toolbar tone cannot move the content.
+For a full-width still cover with `.tone(.onImage)`, Android uses light system glyphs over the shaded
+photograph. The system follows the screen colour scheme when the toolbar gradient or dock covers it.
+The contrast check reads the same stack state as the edge. An adjacent panel keeps its own contrast.
+
+For video, `TopToolbar(…).tone(.onImage)` also adapts the controls' contrast. While a video of the screen is under the toolbar's row (it covers the line of the row's foot), the toolbar is only its glyphs,
 white over the picture: its controls lose their glass, the edge effect (the blur, the veil) and a docked fill are gone, and a title that waits
 for the scroll (`.titleReveal(.onScroll)`) is not there. Once no video is under it (the player has scrolled away), it is the toolbar it always
 is: the glass, the edge, the title. A reel, whose pages are all videos, keeps it light. Mention's watch page (`.tone(.onImage).titleReveal(.onScroll)`)
@@ -168,7 +210,43 @@ regular control size (36 under a fine pointer, 44 under touch). Back, a labelled
 trigger and a search field line up across panels. Declare a panel's persistent search field with
 `TopToolbar().onBack(none).search(Search($query))`. The toolbar reserves the row and keeps it in
 place while the panel scrolls. Declare sibling actions in `.toolbar { … }` and the toolbar supplies
-the gap. The sidebar's floating action has its own size.
+the gap. When there is no title, persistent search occupies the space between the leading and trailing
+actions. A collapsible search retains its action until expanded. The sidebar's floating action has its own size.
+
+**Adaptive controls.** Set `.environment(adaptiveControls, true)` on the common ancestor of
+the panels to reserve touch targets in the layout. On Android the regular target is 48 dp.
+On the web it is 44 CSS px with a coarse pointer or a viewport below 768 CSS px. A wide
+desktop with a fine pointer keeps its compact controls. iOS uses the system control sizes.
+An inner scope can restore the default with `.environment(adaptiveControls, false)`.
+A menu inherits the trigger's sizing even when its contents mount in an overlay.
+The search field's icon and padding belong to its focus target. The action at the
+end of the row stays a separate target while the keyboard is open.
+
+**Gallery presentation.** Set `.environment(adaptiveGalleries, true)` once on the app or panel.
+An unstyled `Gallery` then uses a window on a wide desktop or a full-screen cover on touch
+screens. The presenting screen stays still beneath the dark scrim and blur. A solid dark canvas
+keeps the controls readable when the system disables transparency or blur.
+
+The viewer owns the visible `TopToolbar`. Its reading gradient starts at the window edge.
+An album's title and counter are plain text over that gradient. Close and Share use the
+screen's glass controls, row and safe insets. The presenting screen keeps its reading inset
+until the photo returns. Its Back button, sheet controls and root actions stay on that screen.
+
+An explicit `.style(.overlay)` selects the dark canvas, `.style(.page)` the plain themed page
+and `.style(.adaptive)` the adaptive viewer, regardless of that environment preference.
+Omitting the preference preserves the original dark canvas for unstyled galleries.
+
+In touch layouts a plain toolbar title uses Bloom's 20-point title. An identity with a portrait,
+capsule or status uses a 17-point semibold heading. A toolbar icon defaults to 24 and the
+search field's magnifier to 22. A button's explicit `.iconSize` still takes precedence.
+Tab labels use a full line at the current text scale. A folded tab retains the regular touch target.
+The docked composer has a 52-point outer edge, with a 48 dp Android action or a 44 CSS px
+web action centred beside the editor. While typing, the editor grows upwards and its last
+line stays aligned with that action.
+
+A centred toolbar first reserves each side's actual controls, including their insets and gaps.
+It centres the title on the panel when space allows, shifts it away from a larger group when
+needed, then truncates its text. This also applies to a right-to-left layout.
 
 Outside a toolbar, a group chooses one preset from `.size` or the surrounding stack's `.controlSize`.
 Each button uses that preset for its label, glyph and visible height, including buttons in child
@@ -281,6 +359,7 @@ that knows, so nothing else lists it.
 | Mode | The island | The companion button (one slot beside it) | The page |
 | --- | --- | --- | --- |
 | `.tabs` | the tabs, the selected capsule; folds on scroll (§3) | the app's search (`.onSearch`) or FAB (`.action`) | ends where the toolbar starts (§8), resized live as it folds |
+| `.tabsWithAccessory` | the web's glass bar folds down to its own accessory (§3) | folds with the tabs | follows the accessory's top edge |
 | `.docked` | the tabs, open: they never fold while the screen is in front (a scroll that would fold them in `.tabs` leaves them), on the bar's glass | as `.tabs` | ends at the bar's top edge, exactly the room above the resting bar, and never changes size (a reel: the video stands above the bar, never under it, as Instagram's Reels but on our glass) |
 | `.search(prompt, text:, onText:)` | a search field, focused, its prompt and words | close (×): the words cleared (`onText("")`) and the mode under it until the screen asks for search again; with `.onClose { }`, the screen's own, which decides what comes next (usually `.tabs`) | as `.tabs` |
 | `.reply(placeholder, text:, onText:)` | a separate composer above the tab rail when there are destinations, otherwise the composer alone | Send beside the field when there are words, the rail keeps its companion | as `.tabs`; focused, the pill floats over it (no reflow) |

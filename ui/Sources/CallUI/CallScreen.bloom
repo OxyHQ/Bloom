@@ -62,6 +62,9 @@ public struct CallScreen: View {
   var onMinimise: (() -> Void)? = none
   var statusLabels: CallStatusLabels = CallStatusLabels()
   var labels: CallControlLabels = CallControlLabels()
+  /// Larger actions on a standalone stage.
+  var largeControls: Bool = false
+  @State private var short = false
 
   public var body: some View {
     // The stage's paint, then the backdrop over it, then the caller and the controls: layers of one stack, no offset.
@@ -81,6 +84,7 @@ public struct CallScreen: View {
               icon: .collapseDiagonal,
               label: labels.minimise,
               small: true,
+              large: largeControls,
               onPress: { minimise() },
             )
             .testID("call-screen-minimise")
@@ -114,9 +118,12 @@ public struct CallScreen: View {
               labels: statusLabels,
             ),
             encryption: encryption,
+            runningClock: largeControls && status == .active && statusText.isEmpty && !duration.isEmpty,
           )
         }
+        .axis(short ? .horizontal : .vertical)
         .grow()
+        .justify(largeControls ? .center : .start)
         .frame(width: .full)
         .padding(.horizontal, .lg)
         if callIsLive(status) {
@@ -133,6 +140,7 @@ public struct CallScreen: View {
             outputMuteDisabled: outputMuteDisabled,
             endDisabled: endDisabled,
             labels: labels,
+            largeControls: largeControls,
           )
           .padding(.horizontal, .md)
           .padding(.top, .sm)
@@ -145,6 +153,10 @@ public struct CallScreen: View {
     .background(.background)
     .seed(color)
     .colorScope(.dark)
+    .onLayout { size in
+      let horizontal = largeControls && size.width >= 380.0 && size.height > 0.0 && size.height < 430.0
+      if short != horizontal { short = horizontal }
+    }
     .testID("call-screen")
   }
 }
@@ -155,6 +167,7 @@ struct CallIdentity: View {
   let subtitle: String
   let line: String
   let encryption: String
+  let runningClock: Bool
 
   var body: some View {
     VStack(alignment: .center, spacing: .xs) {
@@ -165,14 +178,14 @@ struct CallIdentity: View {
       .lines(1)
       .testID("call-screen-name")
       if !subtitle.isEmpty { Text(subtitle).font(.body).foreground(.muted).lines(1) }
-      // Tabular figures: a running clock never jitters sideways; the line is announced as it changes.
+      // Keep the running clock readable without repeating the time over the call every second.
       Text(line)
       .font(.body)
       .weight(.medium)
       .foreground(.muted)
       .monospacedDigit()
       .lines(1)
-      .liveRegion(.polite)
+      .liveRegion(runningClock ? .none : .polite)
       .testID("call-screen-status")
       if !encryption.isEmpty {
         HStack(alignment: .center, spacing: .xs) {
@@ -199,6 +212,8 @@ public struct CallControlsRow: View {
   var outputMuteDisabled: Bool = false
   var endDisabled: Bool = false
   var labels: CallControlLabels = CallControlLabels()
+  /// A 56-point control with a 24-point glyph for each action.
+  var largeControls: Bool = false
 
   public var body: some View {
     VStack(alignment: .center, spacing: .none) {
@@ -209,6 +224,7 @@ public struct CallControlsRow: View {
             label: muted ? labels.unmute : labels.mute,
             pressed: muted,
             disabled: muteDisabled,
+            large: largeControls,
             onPress: { mute(!muted) },
           )
           .testID("call-control-mute")
@@ -219,6 +235,7 @@ public struct CallControlsRow: View {
             label: speaker ? labels.speakerOff : labels.speakerOn,
             pressed: speaker,
             disabled: speakerDisabled,
+            large: largeControls,
             onPress: { loud(!speaker) },
           )
           .testID("call-control-speaker")
@@ -229,12 +246,13 @@ public struct CallControlsRow: View {
             label: outputMuted ? labels.unmuteSound : labels.muteSound,
             pressed: outputMuted,
             disabled: outputMuteDisabled,
+            large: largeControls,
             onPress: { sound(!outputMuted) },
           )
           .testID("call-control-sound")
         }
         if let end = onEndCall {
-          CallControl(icon: .phone, label: labels.endCall, end: true, disabled: endDisabled, onPress: { end() })
+          CallControl(icon: .phone, label: labels.endCall, end: true, disabled: endDisabled, large: largeControls, onPress: { end() })
           .testID("call-control-end")
         }
       }

@@ -12,6 +12,26 @@ import SwiftUI
 public protocol Screen: View {}
 
 extension View {
+  /// Scroll ownership is local to this screen. A child list must be given
+  /// the viewport proposal, never the unbounded height of a second scroll.
+  @ViewBuilder public func bloomScreenScroll(_ owner: Tokens.ScreenScroll) -> some View {
+    switch owner {
+    case .auto: SwiftUI.ScrollView { self }
+    case .content: frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    case .none: frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
+    }
+  }
+
+  /// An immersive route owns the canvas and draws its own controls. Keep
+  /// keyboard avoidance and the device insets provided by BloomThemeProvider.
+  @ViewBuilder public func bloomOwnScreen(_ own: Bool = true) -> some View {
+    if own {
+      bloomTopToolbar(false).ignoresSafeArea(.container)
+    } else {
+      self
+    }
+  }
+
   /// The screen's title in its top toolbar.
   public func bloomTitle(_ text: String) -> some View {
     navigationTitle(text).modifier(FloatingTopToolbarEdge(edge: .auto))

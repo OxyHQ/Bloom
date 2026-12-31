@@ -113,6 +113,22 @@ extension View {
   }
 
   /// `.label("Likes")`: what VoiceOver reads.
+  /// Overlay content follows its host's bounds without influencing its proposed size.
+  public func bloomOverlay<Layer: View>(_ layer: Layer, _ anchor: Tokens.OverlayAlignment = .center) -> some View {
+    let alignment: SwiftUI.Alignment = switch anchor {
+    case .center: .center
+    case .leading: .leading
+    case .trailing: .trailing
+    case .top: .top
+    case .bottom: .bottom
+    case .topLeading: .topLeading
+    case .topTrailing: .topTrailing
+    case .bottomLeading: .bottomLeading
+    case .bottomTrailing: .bottomTrailing
+    }
+    return overlay(alignment: alignment) { layer }
+  }
+
   public func bloomLabel(_ text: String) -> some View { accessibilityLabel(text) }
 
   /// `.headingLevel(2)`: a heading of that level for VoiceOver and nothing drawn, as the web's `role="heading"` with its
@@ -417,8 +433,8 @@ extension View {
       .bloomFractionBounds(minWidth: minWidth?.partialFraction, minHeight: minHeight?.partialFraction)
   }
 
-  public func bloomRotation(_ token: Tokens.Rotation) -> some View { rotationEffect(.degrees(token.value)) }
-  public func bloomRotation(_ degrees: Double) -> some View { rotationEffect(.degrees(degrees)) }
+  public func bloomRotation(_ token: Tokens.Rotation, anchor: Tokens.Anchor = .center) -> some View { rotationEffect(.degrees(token.value), anchor: anchor.unitPoint) }
+  public func bloomRotation(_ degrees: Double, anchor: Tokens.Anchor = .center) -> some View { rotationEffect(.degrees(degrees), anchor: anchor.unitPoint) }
 
   /// `.rotation3DEffect(.degrees(48), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 850)`: the view turned in depth
   /// about its anchor, its layout the unturned one's ([Turn3DEffect]). Bloom's perspective is the eye's distance from the view in
@@ -525,7 +541,7 @@ public struct BloomPressTarget<Label: View>: View {
   /// `Pressable` drew nothing of its own.
   var states = false
   var corners: [BloomCornerLayer] = []
-  var double: (@MainActor () -> Void)? = nil
+  var double: (@MainActor ((x: Double, y: Double)) -> Void)? = nil
 
   public func bloomOnLongPress(_ action: (@MainActor () -> Void)?) -> Self {
     var target = self
@@ -533,10 +549,12 @@ public struct BloomPressTarget<Label: View>: View {
     return target
   }
 
-  /// `.onPress { }.onDoubleTap { }`: one gesture of both, SwiftUI's `TapGesture(count: 2)` taking precedence over the
-  /// single tap, which waits for the second to fail (the system's double-tap window), so a double tap never also presses.
-  /// VoiceOver's activation is the press.
+  /// The single tap waits for the double tap to fail. VoiceOver activation still presses the target.
   public func bloomOnDoubleTap(_ action: @escaping @MainActor () -> Void) -> Self {
+    bloomOnDoubleTap { _ in action() }
+  }
+
+  public func bloomOnDoubleTap(_ action: @escaping @MainActor ((x: Double, y: Double)) -> Void) -> Self {
     var target = self
     target.double = action
     return target
@@ -581,7 +599,7 @@ public struct BloomPressTarget<Label: View>: View {
     if let double {
       // Two gestures of their own, the double tap first: the pointer's wash alone, as a hold's.
       label.contentShape(Rectangle())
-        .gesture(TapGesture(count: 2).onEnded { double() }.exclusively(before: TapGesture().onEnded { tap() }))
+        .gesture(bloomDoubleTapGesture(double).exclusively(before: TapGesture().onEnded { tap() }))
         .bloomOnLongPress(hold)
         .modifier(StateLayer(on: states, pressed: false, shape: shape))
         .accessibilityElement(children: .combine)
@@ -769,15 +787,18 @@ struct BorderPaint: ViewModifier {
     let ink = palette.color(color)
     let line = StrokeStyle(lineWidth: w, dash: Self.dash(style, w))
     return content.environment(\.bloomBorderStyle, .solid).overlay {
-      switch edge {
-      case .all:
-        RoundedRectangle(cornerRadius: CGFloat(radius), style: .circular).inset(by: w / 2).stroke(ink, style: line)
-      case .top, .bottom:
-        BorderLine(vertical: false).stroke(ink, style: line).frame(height: w).frame(maxHeight: .infinity, alignment: edge == .top ? .top : .bottom)
-      default:
-        let leading = edge == .leading || (edge == .left) == (direction == .leftToRight)
-        BorderLine(vertical: true).stroke(ink, style: line).frame(width: w).frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
+      Group {
+        switch edge {
+        case .all:
+          RoundedRectangle(cornerRadius: CGFloat(radius), style: .circular).inset(by: w / 2).stroke(ink, style: line)
+        case .top, .bottom:
+          BorderLine(vertical: false).stroke(ink, style: line).frame(height: w).frame(maxHeight: .infinity, alignment: edge == .top ? .top : .bottom)
+        default:
+          let leading = edge == .leading || (edge == .left) == (direction == .leftToRight)
+          BorderLine(vertical: true).stroke(ink, style: line).frame(width: w).frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
+        }
       }
+      .modifier(BloomPaintMotion(ink: ink))
     }
   }
 
@@ -807,11 +828,37 @@ struct BorderLine: Shape {
   }
 }
 
+private struct AnimatePaintKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+extension EnvironmentValues {
+  var bloomAnimatesColors: Bool {
+    get { self[AnimatePaintKey.self] }
+    set { self[AnimatePaintKey.self] = newValue }
+  }
+}
+
+/// Only the paint participates in the animation the app has supplied.
+/// Never attach a default animation to the surrounding layout or scroll view.
+struct BloomPaintMotion: ViewModifier {
+  let ink: SwiftUI.Color
+  @Environment(\.bloomAnimatesColors) private var enabled
+  @Environment(\.accessibilityReduceMotion) private var reduced
+
+  func body(content: Content) -> some View {
+    content.transaction(value: ink) { transaction in
+      if reduced || !enabled { transaction.animation = nil }
+    }
+  }
+}
+
 struct RoleBackground: ViewModifier {
   let color: BloomColor
   @Environment(\.bloomPalette) private var palette
   func body(content: Content) -> some View {
-    content.background(palette.color(color))
+    let ink = palette.color(color)
+    content.background { ink.modifier(BloomPaintMotion(ink: ink)) }
   }
 }
 
@@ -891,7 +938,7 @@ struct BloomRole: ViewModifier {
     case "progressbar": content.accessibilityElement(children: .combine).accessibilityAddTraits(.updatesFrequently)
     case "alert": content.accessibilityElement(children: .combine)
     case "tablist": content.accessibilityElement(children: .contain).accessibilityAddTraits(.isTabBar)
-    case "list", "listbox", "radiogroup", "region", "group", "menu": content.accessibilityElement(children: .contain)
+    case "list", "listbox", "radiogroup", "region", "navigation", "group", "menu": content.accessibilityElement(children: .contain)
     default: content
     }
   }

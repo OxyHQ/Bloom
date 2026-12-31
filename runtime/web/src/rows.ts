@@ -5,6 +5,7 @@
 import { glass } from './glass';
 import { bind, type Child, el, insert, variant } from './core';
 import { yieldToInner } from './inner-press';
+import { space } from './modifiers';
 import { Checkbox, Icon, own, type BloomElement } from './nodes';
 import { $v, type Value } from './reactive';
 
@@ -92,7 +93,8 @@ export function ButtonGroup(...children: Child[]): BloomElement {
  * `ListItem(title)`: Bloom's list row as React Native draws it on a phone. A row of `.prefix` (in a 36 box), the text (the
  * title in `body` medium, one line, and the `.supporting` line in `body-2` in the secondary text, 2 under it) or the
  * caller's `.content`, and `.trailing`; 10 apart, 10 across and 8 down, at least 56 tall (`.density(.compact)`: 8 apart, 6
- * across, `.compactPadding` down, 30 tall). The row is 28 round; a press tints it with the selected fill, as `.active` does;
+ * across, `.compactPadding` down, 30 tall). The spacious row is at least 68 tall, with 16 across and 12 between slots.
+ * The row is 28 round; a press tints it with the selected fill, as `.active` does;
  * `.disabled` dims it to half and takes no press. Its name is its title (or `.label`), read as a button when it has a press.
  *
  * `.checkable($picked)` (the kit's `checked`/`onCheckedChange`): Bloom's checkbox in the row's leading box. A row with a `.prefix` (a
@@ -283,9 +285,12 @@ export function ListItem(title?: Value<string>): BloomElement {
         sync();
       }),
     density: (v: Value<string>) =>
-      bind(v, (d) => e.classList.toggle('bl-li-compact', d === 'compact')),
+      bind(v, (d) => {
+        e.classList.toggle('bl-li-compact', d === 'compact');
+        e.classList.toggle('bl-li-spacious', d === 'spacious');
+      }),
     compactPadding: (v: Value<number | string>) =>
-      bind(v, (n) => e.style.setProperty('--bl-li-compact-pad', `${Number(n) || 0}px`)),
+      bind(v, (n) => e.style.setProperty('--bl-li-compact-pad', space(n) ?? '0px')),
     active: (v: Value<boolean> = true) =>
       bind(v, (on) => {
         e.classList.toggle('bl-li-active', !!on);

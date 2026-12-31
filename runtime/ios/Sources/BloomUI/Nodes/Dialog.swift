@@ -4,9 +4,6 @@
 #if canImport(SwiftUI)
 import SwiftUI
 import Bloom
-#if canImport(UIKit)
-import UIKit
-#endif
 
 /// A dialog's button (`.buttons([{ label, color, onPress, disabled, loading, shouldCloseOnPress }])`, Bloom's DialogAction):
 /// `color` is `default` (solid, accent), `secondary` (the toolbar's glass, neutral), `cancel` (subtle, neutral) or `destructive`
@@ -61,10 +58,107 @@ public struct DialogButton: BloomOptions {
   }
 }
 
+/// The optional breakpoint overrides of a dialog's placement, built by the backend as `.with { $0.md = .center }`.
+public struct DialogTiers: BloomOptions, Sendable {
+  public var sm: Tokens.DialogPlacement?
+  public var md: Tokens.DialogPlacement?
+  public var lg: Tokens.DialogPlacement?
+  public var xl: Tokens.DialogPlacement?
+  public init() {}
+
+  /// The widest named tier reached by this window wins, including the breakpoint itself.
+  func placement(at width: CGFloat, base: Tokens.DialogPlacement) -> Tokens.DialogPlacement {
+    if let xl, width >= Tokens.Breakpoint.xl.value { return xl }
+    if let lg, width >= Tokens.Breakpoint.lg.value { return lg }
+    if let md, width >= Tokens.Breakpoint.md.value { return md }
+    if let sm, width >= Tokens.Breakpoint.sm.value { return sm }
+    return base
+  }
+}
+
+/// SwiftUI positions and transitions from semantic edges. Convert physical
+/// edges once, before holding the surface for the lifetime of an opening.
+enum DialogSurface: Equatable {
+  case bottom, center, side(SwiftUI.HorizontalEdge)
+
+  var alignment: Alignment {
+    switch self {
+    case .bottom: return .bottom
+    case .center: return .center
+    case .side(let edge): return edge == .leading ? .leading : .trailing
+    }
+  }
+
+  var transition: AnyTransition {
+    switch self {
+    case .bottom: return .move(edge: .bottom)
+    case .center: return .scale(scale: 0.96).combined(with: .opacity)
+    case .side(let edge): return .move(edge: edge == .leading ? .leading : .trailing)
+    }
+  }
+}
+
+/// Only the default centre falls back to a sheet in a narrow window.
+struct DialogPresentation {
+  var base: Tokens.DialogPlacement = .center
+  var tiers = DialogTiers()
+  var width: Tokens.Length?
+  var maxWidth: Double?
+  var heightRatio: Double?
+
+  var scrollable = true
+
+  func surface(at width: CGFloat, direction: LayoutDirection) -> DialogSurface {
+    switch tiers.placement(at: width, base: base) {
+    case .bottom: return .bottom
+    case .center: return width >= Tokens.Breakpoint.md.value ? .center : .bottom
+    case .start: return .side(.leading)
+    case .end: return .side(.trailing)
+    case .left: return .side(direction == .leftToRight ? .leading : .trailing)
+    case .right: return .side(direction == .leftToRight ? .trailing : .leading)
+    }
+  }
+
+  /// A side panel leaves room to tap outside, even on a narrow window.
+  func sideWidth(in viewport: CGFloat) -> CGFloat {
+    let available = max(0, viewport - BloomDialogMetrics.sideGutter)
+    let requested: CGFloat
+    switch width?.measure {
+    case .points(let points): requested = points
+    case .fraction(let share): requested = viewport * share
+    default: requested = BloomDialogMetrics.sideWidth
+    }
+    return max(0, min(requested, maxWidth ?? available, available))
+  }
+
+  func widthLimit(available: CGFloat, centered: Bool) -> CGFloat {
+    let limit = max(0, maxWidth ?? (centered ? BloomDialogMetrics.cardMaxWidth : BloomSheetMetrics.maxWidth))
+    switch width?.measure {
+    case .points(let points): return min(limit, max(0, points))
+    case .fraction(let share): return min(limit, max(0, available * share))
+    default: return limit
+    }
+  }
+}
+
+extension View {
+  /// Keep the dialog mounted through dismissal so its sheet can finish leaving and run its closing actions.
+  /// The scene's sheet host presents the panel. Its source adds no space to the opener.
+  public func bloomDialog<Panel: View>(_ isPresented: Binding<Bool>, _ dialog: Dialog<Panel>) -> some View {
+    overlay { dialog.presented(isPresented) }
+  }
+}
+
 /// The dialog's numbers.
 public enum BloomDialogMetrics {
   /// A dialog's corner (the sheet's is 20).
   public static let radius = 28.0
+  /// The centred card's defaults, as in Android's DialogPanelGeometry.
+  static let cardMaxWidth = 480.0
+  static let cardGutter: CGFloat = 20
+  static let sideWidth: CGFloat = 460
+  static let sideGutter: CGFloat = 24
+  static let cardMaxHeightRatio = 0.9
   /// The title: 22 on 30, semibold, 16 above the content (4 above a message).
   public static let titleSize = 22.0
   public static let titleLeading = 30.0
@@ -84,7 +178,8 @@ public enum BloomDialogMetrics {
 /// action runs once the dialog has gone, after `.onDismissed` ([DialogActions]), unless it says `shouldCloseOnPress: false`, when it runs
 /// at once and the dialog stays up.
 public struct Dialog<Content: View>: View {
-  let content: Content
+  // A closed dialog can contain a deferred screen with its own model. Build it only inside the presented sheet.
+  private let content: () -> Content
   private var presentedBinding: Binding<Bool>?
   private var titleText: String?
   private var art: AnyView?
@@ -92,21 +187,18 @@ public struct Dialog<Content: View>: View {
   private var accessibilityName: String?
   private var actions: [DialogButton] = []
   private var closesOnBackdrop = true
-  private var scrolls = false
   private var bodyPadding: Double = BloomSheetMetrics.padding
-  private var widthLimit: Double = BloomSheetMetrics.maxWidth
-  private var heightRatio: Double?
+  private var presentation = DialogPresentation()
   private var dismissed: (@MainActor () -> Void)?
   private var identifier: String?
-  /// `.detached()`: the bottom dialog floats above the safe area, every corner round, gutters beside it. A phone presents every dialog
-  /// from the bottom floating so (the centre's card on a phone, as Android's), unless it says `.detached(false)`: the window's sheet.
+  /// A bottom dialog floats above the safe area unless explicitly attached. A centred card always floats.
   private var floats = true
   @State private var ownOpen = false
   @State private var exits = DialogActions()
 
-  public init(_ content: Content) { self.content = content }
+  public init(_ content: @autoclosure @escaping () -> Content) { self.content = content }
 
-  public init(@ViewBuilder content: () -> Content) { self.content = content() }
+  public init(@ViewBuilder content: @escaping () -> Content) { self.content = content }
 
   public var body: some View {
     let open = presentedBinding ?? $ownOpen
@@ -116,8 +208,8 @@ public struct Dialog<Content: View>: View {
     SwiftUI.Color.clear
       .frame(width: 0, height: 0)
       .accessibilityHidden(true)
-      .bloomDetachedSheet(
-        isPresented: sheetBinding, radius: BloomDialogMetrics.radius, maxWidth: widthLimit, material: .surface, detached: floats,
+      .bloomDialogSheet(
+        isPresented: sheetBinding, presentation: presentation, detached: floats,
         showDragIndicator: closes, label: accessibilityName ?? titleText, onDismissed: { [exits, dismissed] in exits.gone(dismissed) }
       ) {
         dialogBody(open)
@@ -125,7 +217,7 @@ public struct Dialog<Content: View>: View {
   }
 
   @ViewBuilder private func dialogBody(_ open: Binding<Bool>) -> some View {
-    let inner = SwiftUI.VStack(alignment: .leading, spacing: 0) {
+    SwiftUI.VStack(alignment: .leading, spacing: 0) {
       if let art {
         art.frame(maxWidth: .infinity).padding(.bottom, 16)
       }
@@ -140,7 +232,7 @@ public struct Dialog<Content: View>: View {
       if let messageText {
         Text(messageText).bloomFont(16).bloomLeading(22).bloomForeground(BloomColor(.muted)).padding(.bottom, 16)
       }
-      content
+      content()
       if !actions.isEmpty {
         SwiftUI.VStack(spacing: CGFloat(BloomDialogMetrics.buttonGap)) {
           ForEach(actions.indices, id: \.self) { i in
@@ -167,12 +259,6 @@ public struct Dialog<Content: View>: View {
     // The sheet pads its body by its own 20: the dialog's padding takes its place.
     .padding(CGFloat(BloomDialogMetrics.paddingCorrection(bodyPadding)))
     .accessibilityIdentifier(identifier ?? "")
-    if scrolls {
-      SwiftUI.ScrollView { inner }
-        .frame(maxHeight: heightRatio.map { CGFloat($0) * BloomDialogScreen.height } ?? .infinity)
-    } else {
-      inner
-    }
   }
 
   public func presented(_ binding: Binding<Bool>) -> Self { var d = self; d.presentedBinding = binding; return d }
@@ -184,8 +270,9 @@ public struct Dialog<Content: View>: View {
   public func bloomLabel(_ text: String) -> Self { var d = self; d.accessibilityName = text; return d }
   public func buttons(_ list: [DialogButton]) -> Self { var d = self; d.actions = list; return d }
   public func dismissOnBackdrop(_ value: Bool) -> Self { var d = self; d.closesOnBackdrop = value; return d }
-  public func scrollable(_ value: Bool = true) -> Self { var d = self; d.scrolls = value; return d }
-  public func maxHeightRatio(_ value: Double) -> Self { var d = self; d.heightRatio = value; return d }
+  /// A sidebar with its own scrolling list keeps its header and footer fixed.
+  public func scrollable(_ value: Bool = true) -> Self { var d = self; d.presentation.scrollable = value; return d }
+  public func maxHeightRatio(_ value: Double) -> Self { var d = self; d.presentation.heightRatio = value; return d }
   /// `.onDismissed { … }`: run once the dialog has gone, its sheet's exit finished, however it was closed (`bloomDetachedSheet`'s).
   public func onDismissed(_ action: @escaping @MainActor () -> Void) -> Self { var d = self; d.dismissed = action; return d }
   public func bloomTestID(_ id: String) -> Self { var d = self; d.identifier = id; return d }
@@ -198,28 +285,27 @@ public struct Dialog<Content: View>: View {
   /// `.frame(maxWidth: 420)`: the card's width at most.
   public func bloomFrame(minWidth: Double? = nil, maxWidth: Double? = nil, minHeight: Double? = nil, maxHeight: Double? = nil) -> Self {
     var d = self
-    if let maxWidth { d.widthLimit = maxWidth }
+    if let maxWidth { d.presentation.maxWidth = maxWidth }
     return d
   }
-  public func bloomFrame(width: Tokens.Length? = nil, height: Tokens.Length? = nil) -> Self { self }
-  /// `.presentAt(…)`, `.sideGutter(…)`: a phone presents every dialog from the bottom.
-  public func presentAt(_ placement: Tokens.DialogPlacement) -> Self { self }
-  /// `.presentAt(.bottom, { md: .right })`: the placement from each breakpoint up (the web's and Android's side sheet and card); a phone
-  /// presents from the bottom whatever the map says.
-  public func presentAt(_ placement: Tokens.DialogPlacement, _ tiers: Any) -> Self { self }
+  public func bloomFrame(width: Tokens.Length? = nil, height: Tokens.Length? = nil) -> Self {
+    var d = self
+    if let width { d.presentation.width = width }
+    return d
+  }
+  public func bloomFrame(width: Double, height: Double? = nil) -> Self {
+    bloomFrame(width: Tokens.Length(points: width))
+  }
+  public func presentAt(_ placement: Tokens.DialogPlacement) -> Self { presentAt(placement, DialogTiers()) }
+  /// Resolve the placement in the presenting window when the dialog opens. A centre becomes a card from md up.
+  public func presentAt(_ placement: Tokens.DialogPlacement, _ tiers: DialogTiers) -> Self {
+    var d = self
+    d.presentation.base = placement
+    d.presentation.tiers = tiers
+    return d
+  }
   public func detached(_ value: Bool = true) -> Self { var d = self; d.floats = value; return d }
   public func sideGutter(_ points: Double) -> Self { self }
-}
-
-/// The screen's height, which `.maxHeightRatio` is a share of.
-enum BloomDialogScreen {
-  @MainActor static var height: CGFloat {
-    #if canImport(UIKit)
-    UIScreen.main.bounds.height
-    #else
-    800
-    #endif
-  }
 }
 
 // ---- Deferred ----------------------------------------------------------------------------

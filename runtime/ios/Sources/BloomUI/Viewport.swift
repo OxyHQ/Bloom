@@ -18,7 +18,7 @@ import Observation
   public private(set) var wide: Bool = Viewport.width() >= 1024
   /// A TV (Apple TV): the remote drives the app from across the room. A device never changes it.
   public let tv: Bool = Viewport.isTV()
-  /// Moves whenever the window's width changes, so a view that asked `fits` is drawn again.
+  /// Moves whenever the window's size changes, so a view that asked `fits` is drawn again.
   private var crossings: Int = 0
 
   public init() {}
@@ -29,6 +29,12 @@ import Observation
     return Viewport.width() >= width
   }
 
+  /// A window at least `height` points tall.
+  public func fitsHeight(_ height: Double) -> Bool {
+    _ = crossings
+    return Viewport.dimensions().height >= height
+  }
+
   func update() {
     let w = Viewport.width()
     regular = w >= 600
@@ -36,17 +42,18 @@ import Observation
     crossings += 1
   }
 
-  /// The key window's width in points (the screen's before a window exists).
-  static func width() -> Double {
+  static func width() -> Double { dimensions().width }
+
+  /// The key window's size in points (the screen's before a window exists).
+  static func dimensions() -> (width: Double, height: Double) {
     #if canImport(UIKit)
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    if let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first {
-      return window.bounds.width
+    let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first
+    if let size = window?.bounds.size ?? scenes.first?.screen.bounds.size {
+      return (Double(size.width), Double(size.height))
     }
-    return scenes.first.map { Double($0.screen.bounds.width) } ?? 390
-    #else
-    return 390
     #endif
+    return (390, 844)
   }
 
   /// Whether the device is a TV (tvOS, or a UIKit idiom of `.tv`).

@@ -35,6 +35,11 @@ fn a_screens_bottom_toolbar_replaces_the_bar_and_its_top_toolbar_overlays_the_co
          \x20     .bottomToolbar(Composer($draft).layout(\"chat\"), { keyboard: \"follow\", placement: \"overlay\", scrollEdge: \"none\" })\n\
          \x20 }\n\
          }\n\
+         public struct Panel: View {\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Reader\").bottomToolbar(Text(\"Controls\"), { placement: \"overlay\", scope: \"panel\", keyboard: \"follow\", scrollEdge: \"soft\" })\n\
+         \x20 }\n\
+         }\n\
          public struct Profile: View {\n\
          \x20 let banner: Bool\n\
          \x20 var body: some View {\n\
@@ -49,6 +54,11 @@ fn a_screens_bottom_toolbar_replaces_the_bar_and_its_top_toolbar_overlays_the_co
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     let (apple, _) = bloom_native::swift::emit_all(&app);
     let apple: String = apple.iter().map(|file| file.text.as_str()).collect();
+    assert!(
+        apple
+            .contains(".bloomScreenBottomToolbar(placement: .overlay, keyboard: .follow, scrollEdge: .soft)"),
+        "{apple}"
+    );
     assert!(
         apple
             .contains(".bloomScreenBottomToolbar(placement: .overlay, keyboard: .follow, scrollEdge: .none)"),

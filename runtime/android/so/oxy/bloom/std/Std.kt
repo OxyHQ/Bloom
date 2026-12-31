@@ -15,7 +15,9 @@ interface RawValued<out R> {
 
 /** `Identifiable`: a value with a stable `id` (a list's key). */
 interface Identifiable {
-  val id: String
+  // A concrete id keeps its own type. Only the list's string binding needs
+  // a textual key (integer ids must not change type in the emitted model).
+  val id: Any
 }
 
 /** A thrown Bloom value (`throw x`). */

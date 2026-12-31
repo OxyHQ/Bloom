@@ -22,7 +22,7 @@ StoriesTray(
   own: me,                          // the reader's own: "Your story", first
   loading: feed.loading,            // the skeleton while it loads
   menu: [StoryMenuAction(id: "mute", label: "Mute"), StoryMenuAction(id: "report", label: "Report", destructive: true)],
-  onAdd: { openCamera() },          // Android and iOS only (see "Making a story")
+  onAdd: { openEditor() },          // See "Making a story"
   onSeen: { user, item in markSeen(user, item) },
   onReply: { user, item, words in await reply(user, item, words) },   // whether it went
   onReact: { user, item, emoji in react(user, item, emoji) },
@@ -54,7 +54,7 @@ The component reads nothing from the network: the app hands it its people and he
 | `onViewers(user, item)` | "Seen by" on the reader's own story |
 | `onOverlay(user, item, overlay)` | a link or a mention pressed |
 | `onClose()` | the viewer closed |
-| `onAdd()` | make a story (native only) |
+| `onAdd()` | open the app’s story editor |
 
 The rules the viewer follows are plain functions, tested on their own: `storyStart` (a person opens at their first unseen item),
 `storyNext` / `storyPrevious` (through the items, then to the next or previous person with stories; past the last it closes),
@@ -65,23 +65,35 @@ people a viewer opened with, each as the app has them now: a deleted story leave
 past), `storyRing`, `storyDurationMS` (5 s for a picture or a text, a video's own length),
 `storyAge` ("now", "5m", "2h", "3d", "1w"), `storyViewerCount` (an item's "Seen by", else the person's).
 
+`storyItemAt(users, position)` returns the story at that position or `none` if the page is loading or the position is out of bounds.
+
 ## The tray
 
-A row of avatars that scrolls sideways (the platform's own momentum), each a 56 picture in its ring: 2.5 of stroke and 2.5 of the
-page's colour between, a 66 square, the name under it in a 74 tile. Something unseen is the warm gradient (yellow, orange, magenta,
-violet from the bottom-leading corner), something unseen shared with close friends the green one, everything seen a thin grey ring;
-"LIVE" sits on the ring's foot. The colours are the tray's (`colors`, `closeFriendsColors`, four each). While it loads the tray is its
-skeleton. `StoryAvatar` is the ring alone; `StoryRingButton` is the ring that opens the viewer, for a profile's header; `StoryPreview(item:)` is
-one story's card as the viewer draws it, for an app's editor (a press on a link or a mention is `onOverlay`).
+`StoriesTray` scrolls sideways. Choose a size where the tray appears. Loading
+placeholders and live rooms use the same size, so content keeps its place.
 
-The ring is three layers of one square stack in flow: the gradient filling it, the page's colour as the gap, the picture; each the
-one before padded inward. Nothing is measured or offset.
+| `size` | Picture diameter | Ring diameter | Tile width |
+| --- | ---: | ---: | ---: |
+| `.normal` (default) | 56 | 66 | 74 |
+| `.xl` | 64 | 74 | 82 |
+
+Only the picture and its containing box grow. Both sizes use a 2.5 stroke,
+a transparent 2.5 gap and the same caption. An unread ring uses the active
+theme's tertiary text, primary and primary text colours. Close friends use
+success colours. A seen story has a thin border. Without a story there is
+only the picture and any add button. The add badge and the LIVE label each
+have their own cutout, independent of the centred hole in the ring.
+
+`StoryAvatar` draws the ring and picture. `StoryRingButton` opens the viewer
+from another surface such as a profile. They inherit the same theme roles.
+Pass `colors` or `closeFriendsColors` to override one palette explicitly.
+`StoryPreview(item:)` shows a story in an editor and sends presses on links
+and mentions to `onOverlay`.
 
 ### Live rooms
 
 `rooms: [StoryRoom]` puts live audio rooms in the tray after the reader's own tile and before the people, as Twitter's Spaces sat in
-its fleets row; `onRoom(id)` is a press (the app joins). Each is a `StoryRoomTile`: a capsule two tiles wide (148) and a ring tall
-(66) in `roomColors` (`StoryRoomColors(fill:ink:)`, the app's live colour; the theme's accent with none), the
+its fleets row; `onRoom(id)` is a press (the app joins). Each is a `StoryRoomTile`: a capsule two tiles wide and one ring tall in `roomColors` (`StoryRoomColors(fill:ink:)`, the app's live colour; the theme's accent with none), the
 first two of its `people` overlapping inside it (`StoryRoomFaces`, Bloom's `AvatarGroup`), "+N" for everyone else in it (`count`,
 listeners included), the room glyph (`.liveRoomFill`) on a disc at its bottom-trailing corner with the gap round it cut out of the
 capsule, and the room's name under it. The app hands the rooms; the tray reads nothing.
@@ -173,10 +185,11 @@ action), and it asks for more stories (`onMore`) as the grid's end comes into vi
 
 ## Making a story
 
-Making a story happens in the app's camera and editor, on Android and iOS only. `STORY_CREATION` is a platform constant
-(`StoryCreation.bloom`, `StoryCreation.web.bloom`): natively the reader's own tile carries the "+" and, with no story yet, its press
-calls `onAdd`; on the web there is no "+", a press with no story does nothing, and `onAdd` is never called. Viewing, replying and
-reacting are on every platform.
+The web and native hosts enable `STORY_CREATION`. The reader’s first tile
+carries a plus badge. With no stories, pressing the tile calls `onAdd`.
+With stories, the tile opens the viewer and the badge can call `onAdd`
+separately. Supply that callback to open the app’s editor. The editor can
+offer a camera on a phone or a file picker on the web.
 
 ## The generic pieces
 

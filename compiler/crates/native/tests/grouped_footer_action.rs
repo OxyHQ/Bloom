@@ -35,3 +35,39 @@ fn the_foot_row_reaches_compose_and_swiftui() {
     let swift: String = swift.iter().map(|f| f.text.as_str()).collect();
     assert!(swift.contains(".footerAction(\"See all\")"), "{swift}");
 }
+
+/// A grouped option keeps the row's own press and obtains the state that any view can expose to a screen reader.
+#[test]
+fn grouped_option_state_reaches_compose_and_swiftui() {
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("grouped-option-state");
+    let module = root.join("Sources/Rows");
+    std::fs::create_dir_all(&module).unwrap();
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(name: \"State\", platforms: [.iOS(17), .android(26)], targets: [.module(\"Rows\")])\n",
+    )
+    .unwrap();
+    std::fs::write(
+        module.join("Plan.bloom"),
+        r#"public struct Plan: View {
+  let chosen: Bool
+  let select: () -> Void
+  var body: some View {
+    GroupedSection {
+      GroupedSectionItem("Family").role(.radio).accessibilityState(checked: chosen).onPress { select() }
+    }
+  }
+}
+"#,
+    )
+    .unwrap();
+    let app = bloom_native::load_modules(&root, &[], None).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (kotlin, errors) = bloom_native::kotlin::emit_all(&app);
+    assert!(errors.is_empty(), "{:?}", errors.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let kotlin: String = kotlin.iter().map(|f| f.text.as_str()).collect();
+    assert!(kotlin.contains(".bloomAccessibilityState(checked = chosen)"), "{kotlin}");
+    let (swift, errors) = bloom_native::swift::emit_all(&app);
+    assert!(errors.is_empty(), "{:?}", errors.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let swift: String = swift.iter().map(|f| f.text.as_str()).collect();
+    assert!(swift.contains(".bloomAccessibilityState(checked: chosen)"), "{swift}");
+}

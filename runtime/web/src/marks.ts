@@ -35,6 +35,25 @@ const isStack = (e: Element): boolean => {
  */
 const isGroup = (e: Element): boolean => e.classList.contains('bl-group-contents');
 
+// At the window, the navigation host and its screens also use display: contents.
+// A stack with its own tab bar is a real column and takes responsibility for its children.
+function rootLayer(e: Element): boolean {
+  const l = e.classList;
+  return (
+    isGroup(e) ||
+    l.contains('bl-navigation-screens') ||
+    (l.contains('bl-navigation-stack') && !l.contains('bl-navigation-tabs'))
+  );
+}
+
+function* rootViews(parent: Element): Generator<Element> {
+  for (let c = parent.firstElementChild; c; c = c.nextElementSibling) {
+    if (c.hasAttribute(COVERED) || c.hasAttribute('hidden')) continue;
+    if (rootLayer(c)) yield* rootViews(c);
+    else yield c;
+  }
+}
+
 /** The children `e` lays out: its own, and those of the Groups in it. */
 function* laidOut(e: Element): Generator<Element> {
   for (let c = e.firstElementChild; c; c = c.nextElementSibling)
@@ -56,10 +75,9 @@ export function childrenChanged(parent: globalThis.Node | null): void {
     stacks.add(parent);
     schedule();
   }
-  if (parent.id === 'root' || parent.parentElement?.id === 'root') {
-    rootDirty = true;
-    schedule();
-  }
+  let outer = stack;
+  while (outer && rootLayer(outer)) outer = outer.parentElement;
+  if (outer?.id === 'root' || outer?.parentElement?.id === 'root') rootChanged();
 }
 
 /** `e`'s own inline style changed: the marks of the stack it is in (and its own, a ZStack's) are read again. */
@@ -86,12 +104,18 @@ function settle(e: HTMLElement): void {
     const l = c.classList;
     if (l.contains('bl-spacer')) spacer = true;
     if (l.contains('bl-scroll') || l.contains('bl-vlist')) scroller = true;
-    // A child that grows (`.grow()`, `.flex(…)`: an inline `flex-grow`, or `data-grows`) and one that is the column's width (an inline
-    // `width`, `min-width` or `max-width` of `100%`), as the inline style says it.
+    // A limit isn't a request to stretch. In particular, .lines(1) adds a
+    // max-width so a timestamp can truncate, while its stack must still hug
+    // the text. An explicit .frame(maxWidth: .full) carries bl-fill-w.
     if (c instanceof HTMLElement && c.hasAttribute('style')) {
-      const css = c.style.cssText;
-      if (css.includes('flex-grow')) grows = true;
-      if (css.includes('width: 100%')) fullWidth = true;
+      const style = c.style;
+      if (style.flexGrow) grows = true;
+      if (
+        style.width === '100%' ||
+        style.minWidth === '100%' ||
+        (style.maxWidth === '100%' && l.contains('bl-fill-w'))
+      )
+        fullWidth = true;
     }
     if (c.hasAttribute('data-grows')) grows = true;
   }
@@ -208,7 +232,7 @@ function settleRoot(): void {
   let fills = false;
   let chat = false;
   if (root)
-    for (let c = root.firstElementChild; c; c = c.nextElementSibling) {
+    for (const c of rootViews(root)) {
       if (c.classList.contains('bl-fill-h')) fills = true;
       if (c.classList.contains('bl-chat-shell')) chat = true;
       if (c.classList.contains('bl-z'))
@@ -255,6 +279,7 @@ export function pageFlag(name: string, e: Element, on: boolean): void {
 
 /** A screen was covered or is in front again: the page's flags and what else reads the page say only what the screens in sight ask. */
 export function coveredChanged(): void {
+  rootChanged();
   for (const [name, holders] of pageFlags) settleFlag(name, holders);
   for (const listener of coverListeners) listener();
 }

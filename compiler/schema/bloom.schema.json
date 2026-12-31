@@ -401,6 +401,11 @@
             "monochrome": { "$ref": "#/definitions/file" }
           }
         },
+        "supportsTablet": {
+          "type": "boolean",
+          "default": false,
+          "description": "Build the iOS app for both iPhone and iPad. On iPad the app supports all four interface orientations."
+        },
         "tv": {
           "type": "object",
           "description": "The app's TV bundle (bloom build android --tv): Android TV and Google TV, from the same sources, a .tv.bloom file first.",
@@ -525,6 +530,11 @@
           "type": "array",
           "items": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*$" },
           "description": "Hosts the app talks plain http:// to (a server on the device or the person's network, such as a local model's at localhost): Android's network security config and iOS's App Transport Security permit them alone."
+        },
+        "debugCleartextHosts": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)*$" },
+          "description": "Extra hosts allowed to use plain HTTP in debug builds of Android and iOS apps. Use lowercase names such as localhost without a scheme, port or path. Release and store builds use only cleartextHosts."
         },
         "queries": {
           "type": "array",

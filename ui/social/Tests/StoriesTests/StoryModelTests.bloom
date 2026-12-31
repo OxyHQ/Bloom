@@ -149,6 +149,43 @@ func trips() -> [StoryHighlight] {
   ]
 }
 
+test("opening a middle highlight gives its two waiting neighbours a page without a story") {
+  let reels = ["oslo": [item("o1")]]
+  let users = storyHighlightReels(trips(), reels: reels, own: true)
+  let opening = storyStart(users, userID: "oslo")
+  #expect(storyHighlightsWaiting(trips(), reels: reels) == ["rome", "lima"])
+  #expect(storyItemAt(users, opening)?.id == "o1")
+  for index in [0, 2] {
+    let shown = storyShown(users, index, cursor: [:], opening: opening)
+    #expect(storyItemAt(users, StoryPosition(user: index, item: shown)) == none)
+  }
+}
+
+test("a waiting neighbour reached going back resolves to its last story when it loads") {
+  let reels = ["oslo": [item("o1")]]
+  let users = storyHighlightReels(trips(), reels: reels, own: true)
+  let opening = storyStart(users, userID: "oslo")
+  let back = storyPrevious(users, opening, waiting: storyHighlightsWaiting(trips(), reels: reels))
+  #expect(storyItemAt(users, back) == none)
+  let loaded = storyHighlightReels(trips(), reels: ["rome": [item("r1"), item("r2")]], own: true)
+  let kept = storyKept(users, loaded)
+  let shown = storyShown(kept, back.user, cursor: ["rome": back.item], opening: opening)
+  #expect(storyItemAt(kept, StoryPosition(user: back.user, item: shown))?.id == "r2")
+  #expect(storyItemAt(kept, opening) == none)
+}
+
+test("a removed story or page leaves no target for a delayed viewer action") {
+  let users = people()
+  let opening = storyStart(users, userID: "ana")
+  let live = storyLive(users, [users[2]])
+  #expect(storyItemAt(live, opening) == none)
+  #expect(storyItemAt(storyKept(users, []), opening) == none)
+  #expect(storyItemAt(users, StoryPosition(user: -1, item: 0)) == none)
+  #expect(storyItemAt(users, StoryPosition(user: users.count, item: 0)) == none)
+  #expect(storyItemAt(users, StoryPosition(user: 0, item: -1)) == none)
+  #expect(storyItemAt(users, StoryPosition(user: 0, item: users[0].items.count)) == none)
+}
+
 test("a highlight's last story goes on into the next highlight, and the last highlight's end closes") {
   let reels = ["rome": [item("r1"), item("r2")], "oslo": [item("o1")], "lima": [item("l1"), item("l2"), item("l3")]]
   let users = storyHighlightReels(trips(), reels: reels, own: false)
@@ -344,6 +381,17 @@ test("a clip's length reads as minutes and seconds; only a clip the reader may s
   clip.shared = StoryShared(id: "p", available: false, video: "v.mp4")
   #expect(!storyHasSound(clip))
   #expect(storyPreload(StoryItem(id: "s", kind: .shared, shared: StoryShared(id: "p", image: "a.jpg"))) == "a.jpg")
+}
+
+test("the tray scales its pictures and labels together, keeping the ring inset") {
+  #expect(storyTrayAvatar(.normal) == STORY_AVATAR)
+  #expect(storyTrayAvatar(.xl) == 64.0)
+  #expect(storyTileWidth(.normal) == STORY_TILE)
+  #expect(storyTileWidth(.xl) == 82.0)
+  #expect(storyTileWidth(.normal) * 2.0 == STORY_ROOM_WIDTH)
+  for size in [StoryTraySize.normal, StoryTraySize.xl] {
+    #expect(storyTileWidth(size) - storyRingBox(storyTrayAvatar(size)) == 8.0)
+  }
 }
 
 test("a ring's gaps are cut out, not painted: the stroke is what the picture and its gap leave of the box") {

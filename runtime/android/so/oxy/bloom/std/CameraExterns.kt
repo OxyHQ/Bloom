@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.Observer
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -56,7 +57,10 @@ import kotlinx.coroutines.withContext
 internal class CameraRig {
   @Volatile var capture: ImageCapture? = null
   @Volatile var camera: Camera? = null
-  @Volatile var provider: ProcessCameraProvider? = null
+  // The provider is process-wide. A departing surface may only detach the
+  // use cases it bound, even when the next surface already owns the camera.
+  var owner: Any? = null
+  var detach: (() -> Unit)? = null
   /** The video use case, when the device binds it beside the photo one. */
   @Volatile var video: VideoCapture<Recorder>? = null
   @Volatile var recording: Recording? = null
@@ -75,12 +79,14 @@ internal fun cameraSession(): Any = CameraRig()
 
 internal fun cameraRelease(session: Any?) {
   val s = session as? CameraRig ?: return
+  s.owner = null
   s.recording?.stop()
   s.recording = null
   s.video = null
   s.capture = null
   s.camera = null
-  s.provider?.unbindAll()
+  s.detach?.invoke()
+  s.detach = null
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -107,17 +113,19 @@ internal fun cameraSurface(
       scaleType = PreviewView.ScaleType.FILL_CENTER
     }
   }
-  DisposableEffect(owner, facing) {
+  DisposableEffect(s, owner, facing) {
+    cameraRelease(s)
+    val token = Any()
+    s.owner = token
     onState("starting")
     val future = ProcessCameraProvider.getInstance(context)
-    var live = true
     future.addListener(
       {
-        if (!live) return@addListener
-        val provider = future.get()
+        if (s.owner !== token) return@addListener
         val selector =
           if (facing == "front") CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
-        if (!provider.hasCamera(selector)) {
+        val provider = runCatching { future.get().takeIf { it.hasCamera(selector) } }.getOrNull()
+        if (provider == null) {
           onState("unavailable")
           return@addListener
         }
@@ -135,34 +143,35 @@ internal fun cameraSurface(
         // The front camera's video is mirrored as its preview is (Instagram's and the system camera's way), as its photos are.
         val video = VideoCapture.Builder(recorder).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY).build()
         try {
-          provider.unbindAll()
           try {
             s.camera = provider.bindToLifecycle(owner, selector, preview, capture, video)
             s.video = video
           } catch (_: Exception) {
-            provider.unbindAll()
+            provider.unbind(preview, capture, video)
             s.camera = provider.bindToLifecycle(owner, selector, preview, capture)
             s.video = null
           }
+          // A successful bind can precede the first frame by several hundred
+          // milliseconds. Only enable the shutter while this preview streams.
+          val frames = view.previewStreamState
+          val observer = Observer<PreviewView.StreamState> { state ->
+            if (s.owner === token) onState(if (state == PreviewView.StreamState.STREAMING) "ready" else "starting")
+          }
+          s.detach = {
+            frames.removeObserver(observer)
+            provider.unbind(preview, capture, video)
+          }
           s.capture = capture
-          s.provider = provider
           s.front = facing == "front"
-          onState("ready")
+          frames.observe(owner, observer)
         } catch (_: Exception) {
+          provider.unbind(preview, capture, video)
           onState("unavailable")
         }
       },
       ContextCompat.getMainExecutor(context),
     )
-    onDispose {
-      live = false
-      s.recording?.stop()
-      s.recording = null
-      s.video = null
-      s.capture = null
-      s.camera = null
-      s.provider?.unbindAll()
-    }
+    onDispose { if (s.owner === token) cameraRelease(s) }
   }
   LaunchedEffect(flash, s.capture) {
     s.capture?.flashMode = when (flash) {

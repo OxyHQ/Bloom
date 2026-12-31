@@ -58,7 +58,21 @@ public struct MapOverlaysText {
 }
 
 /// The round buttons at a map's side.
+public struct MapToolGroup: View {
+  public let content: View
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .none) { content }
+    .padding(.xxs)
+    .background(.card.opacity(0.9))
+    .corner(.full)
+    .glass()
+  }
+}
+
 public struct MapControls: View {
+  /// Make the controls legible directly over a map or photograph.
+  public var glass: Bool = false
   public var axis: Axis = .vertical
   public var align: MapControlsAlign = .end
   /// Draws "find me"; `following` presses it.
@@ -77,16 +91,33 @@ public struct MapControls: View {
 
   /// Zoom in over zoom out (side by side in a row), 4 apart, a group named "Zoom".
   func zoomPair(_ zoomIn: () -> Void, _ zoomOut: () -> Void) -> View {
+    if glass && axis == .vertical {
+      return MapToolGroup {
+        Button(icon: .add, label: MapOverlaysText.zoomIn())
+        .size(.lg)
+        .style(.plain)
+        .disabled(!canZoomIn)
+        .onPress { zoomIn() }
+        Divider().frame(width: .xl).opacity(.half)
+        Button(icon: .subtract, label: MapOverlaysText.zoomOut())
+        .size(.lg)
+        .style(.plain)
+        .disabled(!canZoomOut)
+        .onPress { zoomOut() }
+      }
+      .role(.region)
+      .label(MapOverlaysText.zoom())
+    }
     let plus = Button(Icon(.add))
       .size(.lg)
-      .style(.outline)
+      .style(glass ? .glass : .outline)
       .iconOnly()
       .disabled(!canZoomIn)
       .label(MapOverlaysText.zoomIn())
       .onPress { zoomIn() }
     let minus = Button(Icon(.subtract))
       .size(.lg)
-      .style(.outline)
+      .style(glass ? .glass : .outline)
       .iconOnly()
       .disabled(!canZoomOut)
       .label(MapOverlaysText.zoomOut())
@@ -95,12 +126,12 @@ public struct MapControls: View {
       return HStack(alignment: .center, spacing: .xs) {
         plus
         minus
-      }.label(MapOverlaysText.zoom())
+      }.role(.region).label(MapOverlaysText.zoom())
     }
     return VStack(alignment: .center, spacing: .xs) {
       plus
       minus
-    }.label(MapOverlaysText.zoom())
+    }.role(.region).label(MapOverlaysText.zoom())
   }
 
   func buttons() -> View {
@@ -108,7 +139,7 @@ public struct MapControls: View {
       if let onLocate {
         Button(Icon(.focus3))
         .size(.lg)
-        .style(.outline)
+        .style(glass ? .glass : .outline)
         .iconOnly()
         .pressed(following)
         .label(following ? MapOverlaysText.following() : MapOverlaysText.locate())
@@ -118,7 +149,7 @@ public struct MapControls: View {
       if let onTiltChange {
         Button(Icon(.box3))
         .size(.lg)
-        .style(.outline)
+        .style(glass ? .glass : .outline)
         .iconOnly()
         .pressed(tilted)
         .label(tilted ? MapOverlaysText.tiltOff() : MapOverlaysText.tilt())
@@ -130,9 +161,10 @@ public struct MapControls: View {
 
   public var body: some View {
     if axis == .horizontal {
-      HStack(alignment: .center, spacing: .sm) { buttons() }.label(MapOverlaysText.group())
+      HStack(alignment: .center, spacing: .sm) { buttons() }.role(.region).label(MapOverlaysText.group())
     } else {
       VStack(alignment: align == .start ? .leading : .trailing, spacing: .sm) { buttons() }
+      .role(.region)
       .label(MapOverlaysText.group())
     }
   }

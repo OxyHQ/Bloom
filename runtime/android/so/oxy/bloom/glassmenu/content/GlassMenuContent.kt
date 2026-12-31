@@ -53,6 +53,7 @@ internal class GlassMenuContent(
   /** A row's title size and height, in dp: the host's ([so.oxy.bloom.glassmenu.records.GlassMenuLook]), set before the items. */
   var titleSize = Metrics.TitleSize
   var rowHeight = Metrics.RowHeight
+  var iconWell = 0f
   var separatorBlock = Metrics.SeparatorBlock
   var headingHeight = Metrics.HeadingHeight
   private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
@@ -162,8 +163,16 @@ internal class GlassMenuContent(
 
   private fun leading(item: GlassMenuItem): Float = when {
     item.heading -> if (reservesCheck) Metrics.LeadingWithCheck else Metrics.LeadingPlain
-    reservesCheck -> if (hasIcon(item)) Metrics.TextAfterIconWithCheck else Metrics.LeadingWithCheck
-    else -> if (hasIcon(item)) Metrics.TextAfterIconPlain else Metrics.LeadingPlain
+    !hasIcon(item) -> if (reservesCheck) Metrics.LeadingWithCheck else Metrics.LeadingPlain
+    iconWell > 0f -> iconCenter() + iconWell / 2f + 12f
+    reservesCheck -> Metrics.TextAfterIconWithCheck
+    else -> Metrics.TextAfterIconPlain
+  }
+
+  private fun iconCenter(): Float = when {
+    !reservesCheck -> Metrics.IconCenterPlain
+    iconWell > 0f -> Metrics.LeadingWithCheck + iconWell / 2f
+    else -> Metrics.IconCenterWithCheck
   }
 
   private fun hasIcon(item: GlassMenuItem) = item.icon != null || item.iconPath != null || item.iconSlot != null
@@ -269,12 +278,16 @@ internal class GlassMenuContent(
       drawIcon(canvas, "check", null, Metrics.CheckCenter * density, centerY, 13.5f, color, 1.9f)
     }
     if (hasIcon(row.item)) {
-      val center = (if (reservesCheck) Metrics.IconCenterWithCheck else Metrics.IconCenterPlain) * density
+      val center = iconCenter() * density
+      if (iconWell > 0f) {
+        fillPaint.color = withAlpha(base, .08f * alpha)
+        canvas.drawCircle(center, centerY, iconWell * density / 2f, fillPaint)
+      }
       val slot = row.item.iconSlot
       if (slot != null) {
         drawIconView(canvas, slot, center, centerY, alpha)
       } else {
-        drawIcon(canvas, row.item.icon, row.item.iconPath, center, centerY, Metrics.IconSize, color, 1.45f)
+        drawIcon(canvas, row.item.icon, row.item.iconPath, center, centerY, if (iconWell > 0f) 22f else Metrics.IconSize, color, 1.45f)
       }
     }
     if (row.submenu || row.back) {

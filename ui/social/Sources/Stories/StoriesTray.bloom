@@ -9,8 +9,21 @@
 
 import lazy { StoryViewer } from "./StoryViewer"
 
-/// A tile's width: the ring and its name under it, 74.
+/// The regular tile's width, including room for its name.
 public let STORY_TILE = 74.0
+
+/// Keep the same ring stroke, gap and label in either size.
+public enum StoryTraySize: Equatable {
+  case normal
+  case xl
+}
+
+public func storyTrayAvatar(_ size: StoryTraySize) -> Double { size == .xl ? 64.0 : STORY_AVATAR }
+
+public func storyTileWidth(_ size: StoryTraySize) -> Double {
+  STORY_TILE + (storyTrayAvatar(size) - STORY_AVATAR)
+}
+
 /// The skeleton's name bar: 48 wide, on the name's own line (its `.xs` text), so the tray is as tall loading as loaded.
 let STORY_SKELETON_NAME_WIDTH = 48.0
 /// The tiles the skeleton draws.
@@ -21,8 +34,10 @@ let STORY_SKELETON_TILES = 6
 ///     StoriesTray(users: following, own: me, onAdd: { compose() }, onSeen: { user, item in markSeen(user, item) })
 public struct StoriesTray: View {
   public let users: [StoryUser]
-  /// The reader's own: first, as "Your story". Its press opens their stories when they have some; on Android and iOS it carries the
-  /// "+" and, with none, asks for one (`onAdd`), where the platform makes stories (`STORY_CREATION`).
+  /// Sizes the photos, room capsules and loading placeholders together.
+  public var size: StoryTraySize = .normal
+  /// The first tile, "Your story". Pressing it opens existing stories or
+  /// calls `onAdd` when empty. Web and native both support the add badge.
   public var own: StoryUser? = none
   /// Live rooms, after the reader's own tile and before the people (`StoryRoomTile`), as Twitter's Spaces sat in its fleets row.
   public var rooms: [StoryRoom] = []
@@ -32,8 +47,8 @@ public struct StoriesTray: View {
   public var onRoom: ((String) -> Void)? = none
   /// While the people load: the skeleton.
   public var loading: Bool = false
-  public var colors: StoryRingColors = STORY_RING_WARM
-  public var closeFriendsColors: StoryRingColors = STORY_RING_CLOSE_FRIENDS
+  public var colors: StoryRingColors? = none
+  public var closeFriendsColors: StoryRingColors? = none
   public var menu: [StoryMenuAction] = []
   /// The viewer's "…" menu on the reader's own stories (Delete…).
   public var ownMenu: [StoryMenuAction] = []
@@ -93,6 +108,7 @@ public struct StoriesTray: View {
   /// One person in the tray: their ring (the viewer's glass source) and their name under it, muted once all is seen.
   func tile(_ user: StoryUser, name: String, adds: Bool) -> View {
     let ring = storyRing(user)
+    let width = storyTileWidth(size)
     VStack(alignment: .center, spacing: .xs) {
       StoryAvatar(
         name: user.name,
@@ -101,6 +117,7 @@ public struct StoriesTray: View {
         live: user.live,
         adds: adds,
         onAdd: adds && STORY_CREATION && !user.items.isEmpty ? onAdd : none,
+        size: storyTrayAvatar(size),
         colors: colors,
         closeFriendsColors: closeFriendsColors,
       )
@@ -110,9 +127,9 @@ public struct StoriesTray: View {
       .foregroundStyle(ring == .seen ? .muted : .foreground)
       .lineLimit(1)
       .textAlign(.center)
-      .frame(width: STORY_TILE)
+      .frame(width: width)
     }
-    .frame(width: STORY_TILE)
+    .frame(width: width)
     .role(.button)
     .label(
       user.isOwn ? name : ring == .unseen || ring == .closeFriends ? String(
@@ -132,11 +149,18 @@ public struct StoriesTray: View {
     ScrollArea {
       HStack(alignment: .top, spacing: .sm) {
         if loading {
-          for index in 0..<STORY_SKELETON_TILES { StoryTileSkeleton().id("skeleton-\(index)") }
+          for index in 0..<STORY_SKELETON_TILES {
+            StoryTileSkeleton(size: size).id("skeleton-\(index)")
+          }
         } else {
           for entry in storyTrayEntries(own: own, rooms: rooms, users: users) {
             if let room = entry.room {
-              StoryRoomTile(room: room, colors: roomColors, onPress: { onRoom?.(room.id) })
+              StoryRoomTile(
+                room: room,
+                size: size,
+                colors: roomColors,
+                onPress: { onRoom?.(room.id) },
+              )
               .id(entry.id)
             } else if let user = entry.user {
               tile(
@@ -194,15 +218,18 @@ public struct StoriesTray: View {
 
 /// A tile while the tray loads: a grey ring and a grey name, as tall as a tile.
 struct StoryTileSkeleton: View {
+  var size: StoryTraySize = .normal
+
   var body: some View {
-    let box = storyRingBox(STORY_AVATAR)
+    let box = storyRingBox(storyTrayAvatar(size))
+    let width = storyTileWidth(size)
     VStack(alignment: .center, spacing: .xs) {
       Skeleton("circle").frame(width: box, height: box)
       // A line of the name's font (`Skeleton("text")`, 1lh with the bar in it), not a fixed 10: the name's line is 16, and a 10 bar left the
       // skeleton 6 shorter than the tray, which the feed under it jumped by when the people came.
       Skeleton("text").font(.xs).frame(width: STORY_SKELETON_NAME_WIDTH)
     }
-    .frame(width: STORY_TILE)
+    .frame(width: width)
     .accessibilityHidden(true)
   }
 }

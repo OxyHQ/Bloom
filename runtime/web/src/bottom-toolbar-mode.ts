@@ -47,6 +47,8 @@ export interface BottomToolbarModeValue {
   readonly busy?: boolean;
   /** `.onClose { }`: what search's close (×) does in place of Bloom's (the screen decides what comes next). */
   readonly close?: (() => unknown) | null;
+  /** `.tabsWithAccessory` keeps the bar's own accessory when scrolling the tabs away. */
+  readonly collapseToAccessory?: boolean;
   /** The runtime's own: what a screen's own bar asks (`.bottomToolbar(view)`), which a mode the screen declares overrides. */
   readonly ownBar?: boolean;
 }
@@ -198,26 +200,27 @@ export function publishStackMode(
 }
 
 /**
- * The channel: what the screen in front of the app asks of its bottom toolbar, `undefined` when it asks nothing (the toolbar's own
- * default: the tabs). A bar the app draws itself (`BottomBar`) follows it.
+ * A shell can declare a mode around a stack (PanelTabs). The front screen
+ * gets first choice, then its shell, then the bar's own default. Publishing
+ * a stack with no request of its own must not discard a live shell search.
  */
 export const frontToolbarMode: Getter<BottomToolbarModeValue | undefined> = $r(() => {
   const published = stacks();
   const stack = published[published.length - 1];
-  return stack ? stack.front() : appSlot.current();
+  return stack?.front() ?? appSlot.current();
 });
 
 export const frontToolbarSource = $r(() => {
   const published = stacks();
   const stack = published[published.length - 1];
-  return stack ? stack.themeSource() : appSlot.themeSource();
+  return stack?.themeSource() ?? appSlot.themeSource();
 });
 
 /** The search's close on the channel's screen in front. */
 export function closeFrontSearch(): void {
   const published = untrack(stacks);
   const stack = published[published.length - 1];
-  if (stack) stack.closeSearch();
+  if (stack && untrack(stack.front)) stack.closeSearch();
   else appSlot.closeSearch();
 }
 

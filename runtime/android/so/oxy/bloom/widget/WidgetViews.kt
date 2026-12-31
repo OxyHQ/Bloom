@@ -66,7 +66,7 @@ typealias Modifier = GlanceModifier
 // ── The gap between a stack's children ──────────────────────────────────────────────────────────────────────────
 
 /** The stack a node is drawn in, counting its children so each after the first is drawn after the stack's gap. */
-class WidgetGap(val horizontal: Boolean, val gap: Dp) {
+class WidgetGap(val horizontal: Boolean, val gap: Dp, val grow: GlanceModifier) {
   var drawn: Boolean = false
 }
 
@@ -93,6 +93,11 @@ internal fun StackGap() {
 val LocalWidgetForeground = staticCompositionLocalOf<ColorProvider?> { null }
 
 // ── The scopes: `.grow()` is the stack's weight ─────────────────────────────────────────────────────────────────
+
+/** A separate view has no lexical RowScope or ColumnScope. Its root grows
+ * along the axis of the stack that draws it, if any. */
+@Composable
+fun GlanceModifier.bloomGrow(): GlanceModifier = then(LocalWidgetGap.current?.grow ?: GlanceModifier)
 
 /** A row's children: `.grow()` (`Modifier.weight(1f)`) takes the row's slack. */
 class WidgetRowScope(private val row: RowScope) {
@@ -127,7 +132,7 @@ fun VStack(
     },
   ) {
     val scope = WidgetColumnScope(this)
-    Stacked(WidgetGap(horizontal = false, gap = spacing), foreground) { scope.content() }
+    Stacked(WidgetGap(horizontal = false, gap = spacing, grow = GlanceModifier.defaultWeight()), foreground) { scope.content() }
   }
 }
 
@@ -151,7 +156,7 @@ fun HStack(
     verticalAlignment = verticalOf(alignment),
   ) {
     val scope = WidgetRowScope(this)
-    Stacked(WidgetGap(horizontal = true, gap = spacing), foreground) { scope.content() }
+    Stacked(WidgetGap(horizontal = true, gap = spacing, grow = GlanceModifier.defaultWeight()), foreground) { scope.content() }
   }
 }
 

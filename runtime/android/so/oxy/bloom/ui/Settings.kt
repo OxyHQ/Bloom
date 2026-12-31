@@ -133,7 +133,7 @@ fun <T, V> SettingsSelect(
   var own by rememberSaveable(enabled) { mutableStateOf(false) }
   val open = presented?.get() ?: own
   val setOpen: (Boolean) -> Unit = { next -> if (presented != null) presented.set(next) else own = next }
-  val geometry = when (size) {
+  val geometry = if (adaptiveTouch) SelectGeometry.lg else when (size) {
     ControlSize.xs -> SelectGeometry.xs
     ControlSize.sm -> SelectGeometry.sm
     ControlSize.md -> SelectGeometry.md
@@ -155,7 +155,7 @@ fun <T, V> SettingsSelect(
           if (enabled) onClick { show(); true } else markDisabled()
         }
         .then(if (interactive) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = show) else Modifier)
-        .heightIn(min = 44.dp)
+        .heightIn(min = ChromeMetrics.control)
         .padding(horizontal = geometry.side.dp, vertical = if (compact) 5.dp else geometry.block.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else geometry.gap.dp),

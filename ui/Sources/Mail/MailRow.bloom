@@ -1,3 +1,5 @@
+import AppShell
+
 // MailRow: an inbox's row, the kit's `ListItem` mail recipe (`src/list/ListMail.tsx`, `src/mail-list/{parts,shared}.ts`, 24.5.0) on
 // Bloom's one `ListItem`: the sender's picture (36), the sender over the subject and its snippet, and the time over the row's states
 // (a paperclip, the conversation's count, the star). Unread mail is semibold in the text colour and its time in the accent; read mail
@@ -32,6 +34,8 @@ public struct MailRowData: Equatable {
   public var unread: Bool = false
   public var starred: Bool = false
   public var hasAttachment: Bool = false
+  /// Optional image in the thread row's metadata instead of a paperclip.
+  public var thumbnail: String = ""
   /// How many messages the conversation holds; the count shows from 2.
   public var threadCount: Int? = none
   /// A draft: "Draft" in the negative ink before the snippet.
@@ -78,7 +82,7 @@ public func mailRowName(_ data: MailRowData, _ strings: MailRowStrings) -> Strin
   if let time = data.time { parts.append(time) }
   if data.unread { parts.append(strings.unread) }
   if data.starred { parts.append(strings.starred) }
-  if data.hasAttachment { parts.append(strings.attachment) }
+  if data.hasAttachment || !data.thumbnail.isEmpty { parts.append(strings.attachment) }
   if let count = data.threadCount, count > 1 { parts.append(strings.threadCount(count)) }
   for label in data.labels { parts.append(label.name) }
   return parts.filter { p in !p.isEmpty }.joined(separator: ", ")
@@ -88,6 +92,9 @@ public func mailRowName(_ data: MailRowData, _ strings: MailRowStrings) -> Strin
 public struct MailRow: View {
   public let data: MailRowData
   public let strings: MailRowStrings
+  /// Opt into ThreadRow with a stable key unique in the list. This same key
+  /// coordinates open swipes across virtualized rows and across selections.
+  public var rowKey: String? = none
   /// The row of the conversation open beside the list.
   public var active: Bool = false
   public var onPress: (() -> Unit)? = none
@@ -197,8 +204,8 @@ public struct MailRow: View {
   }
 
   /// The picture, or the checkbox in its place when the row can be chosen and is, the list is choosing, or a pointer is over it.
-  func prefix() -> View {
-    let picture = Avatar(data.avatar ?? "", { name: data.sender }).size(36).accessibilityHidden(true)
+  func prefix(_ edge: Double) -> View {
+    let picture = Avatar(data.avatar ?? "", { name: data.sender }).size(Int(edge)).accessibilityHidden(true)
     if let change = onCheckedChange {
       MailRowHoverFrame(
         onHover: { over in overPicture = over },
@@ -209,7 +216,7 @@ public struct MailRow: View {
             picture
           }
         }
-        .frame(width: "36", height: "36"),
+        .frame(width: edge, height: edge),
       )
     } else {
       picture
@@ -255,7 +262,7 @@ public struct MailRow: View {
 
   func row(_ commands: [MailRowAction]) -> View {
     ListItem(data.sender)
-      .prefix(prefix())
+      .prefix(prefix(36.0))
       .content(content())
       .trailing(hovered && !selecting && !commands.isEmpty ? moreMenu(commands) : trailing())
       .active(active || checked)
@@ -264,9 +271,52 @@ public struct MailRow: View {
       .onLongPress { hold() }
   }
 
+  private func extras() -> View? {
+    if data.labels.isEmpty && footer == none && attachments == none { return none }
+    return VStack(alignment: .leading, spacing: .xxs) {
+      if !data.labels.isEmpty { labelChips() }
+      if let footer { footer }
+      if let attachments { attachments }
+    }
+  }
+
+  private func thread(_ key: String, _ commands: [MailRowAction]) -> View {
+    let swipes = swipe.map { plan in
+      mailRowSwipes(plan, key: key, onAction: { action in perform(action) })
+    }
+    return ThreadRow(
+      name: data.sender,
+      preview: data.snippet ?? "",
+      subject: data.subject,
+      timestamp: data.time ?? "",
+      unread: data.unread,
+      selected: active || checked,
+      thumbnail: data.thumbnail,
+      hasAttachment: data.hasAttachment,
+      draftLabel: data.draft ? strings.draft : "",
+      extra: extras(),
+      starred: data.starred,
+      count: data.threadCount ?? 1,
+      selecting: selecting,
+      accessibleName: mailRowName(data, strings),
+      portrait: { prefix(THREAD_PORTRAIT_EDGE) },
+      actions: { moreMenu(commands) },
+      onOpen: { press() },
+      onHold: { hold() },
+      hasActions: !commands.isEmpty,
+      swipes: swipes,
+    )
+  }
+
   public var body: some View {
     let commands = selecting ? [] : mailRowCommands(actions, swipe)
-    if commands.isEmpty && onCheckedChange == none {
+    if let rowKey {
+      MailRowContextMenu(
+        commands: commands,
+        onAction: { action in perform(action) },
+        inner: thread(rowKey, commands),
+      )
+    } else if commands.isEmpty && onCheckedChange == none {
       // The row as it always was.
       ListItem(data.sender)
         .prefix(Avatar(data.avatar ?? "", { name: data.sender }).size(36).accessibilityHidden(true))

@@ -1,3 +1,14 @@
+/* Inset padding follows the view's direction, even when the app changes
+   direction in place. Its camera cutout stays on the same physical edge. */
+.bl-safe-inline {
+  --bl-safe-inline-start: var(--bl-safe-left);
+  --bl-safe-inline-end: var(--bl-safe-right);
+}
+.bl-safe-inline:dir(rtl) {
+  --bl-safe-inline-start: var(--bl-safe-right);
+  --bl-safe-inline-end: var(--bl-safe-left);
+}
+
 /* Bloom's control scale (docs/control-sizing.mdx, ADR 0015): a Button is `compact` (28), `regular` (36 under a fine pointer, 44 under touch:
    every app's default, a toolbar's circles and search, a glass button) or `large` (44, 52 under touch); a compact button's target is 44 under
    touch, past its box (it takes 28 of room, as Android's `clickable` widens a target without moving the layout), its paint 28. The older rungs (`xs` 24, `sm` 32, `md` 36, `lg` 44) stay for the controls not yet on the scale. A button's own sizes are
@@ -21,10 +32,29 @@
     --bl-control-large: 52px;
   }
 }
+/* Navigation.adaptiveControls uses the same scale at compact widths and under a finger.
+   Resolve the target in layout, so adjacent controls never borrow one another's taps.
+   A toolbar's screen reads the same regular edge when it reserves the bar's room. */
+@media (pointer: coarse), (max-width: 767px) {
+  :where(
+    [data-adaptive-controls],
+    .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-adaptive-controls])
+  ) {
+    --bl-control-regular: 44px;
+    --bl-control-large: 52px;
+  }
+  :where(.bl-button:not(.bl-own-h), .bl-button-group)[data-adaptive-controls] {
+    --bl-control-xs: var(--bl-control-regular);
+    --bl-control-sm: var(--bl-control-regular);
+    --bl-control-md: var(--bl-control-regular);
+    --bl-control-compact: var(--bl-control-regular);
+  }
+}
 /* The DOM runtime's nodes, after Bloom's own components on the web (each rule names its source).
    Paints are the generated variables: a surface's `--bl-fill` and what its children sit on
    (`--bl-surface`), a button's palette (`--bl-btn-*`), a switch's (`--bl-switch-*`). */
 :where(.bl-button, .bl-switch, .bl-select, .bl-dialog-backdrop) {
+  -webkit-tap-highlight-color: transparent;
   font: inherit;
   color: inherit;
   border: 0;
@@ -409,15 +439,17 @@
 ) {
   --bl-state: var(--bl-pressed, var(--wash-pressed));
 }
-:where(
-  .bl-states,
-  .bl-li-pressable,
-  .bl-hover-wash,
-  .bl-hover-wash-driven,
-  .bl-composer-suggestion,
-  .bl-button-plain:not(:has(.bl-image, .bl-avatar, .bl-video))
-):active {
-  transition: --bl-state var(--motion-press);
+@media (prefers-reduced-motion: no-preference) {
+  :where(
+    .bl-states,
+    .bl-li-pressable,
+    .bl-hover-wash,
+    .bl-hover-wash-driven,
+    .bl-composer-suggestion,
+    .bl-button-plain:not(:has(.bl-image, .bl-avatar, .bl-video))
+  ):active {
+    transition: --bl-state var(--motion-press);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   :where(
@@ -549,14 +581,14 @@
   -webkit-backdrop-filter: var(--glass-rim);
   backdrop-filter: var(--glass-rim);
   /* The light, less on the sides, minus what is inside the ring. */
+  --bl-rim-gradient: linear-gradient(
+    #000 0%,
+    rgb(0 0 0 / var(--glass-rim-alpha)) var(--glass-rim-stop),
+    rgb(0 0 0 / var(--glass-rim-alpha)) calc(100% - var(--glass-rim-stop)),
+    #000 100%
+  );
   mask:
-    linear-gradient(
-      #000 0%,
-      rgb(0 0 0 / var(--glass-rim-alpha)) var(--glass-rim-stop),
-      rgb(0 0 0 / var(--glass-rim-alpha)) calc(100% - var(--glass-rim-stop)),
-      #000 100%
-    )
-    padding-box,
+    var(--bl-rim-gradient) padding-box,
     linear-gradient(#000 0 0) content-box;
   mask-composite: subtract;
 }
@@ -583,6 +615,33 @@
   --glass-tint: var(--bl-btn-bg);
   --glass-veil: var(--glass-tinted-veil);
   --bl-fill: var(--bl-btn-bg);
+}
+/* A solid tone is paired with its own contrasting ink. The glass rim and lens stay intact. */
+.bl-button.bl-button-solid[data-adaptive-controls]:not(
+  .bl-tone-neutral,
+  .bl-inverted,
+  .bl-colors,
+  :disabled,
+  [aria-disabled="true"]
+) {
+  --glass-tinted-veil: 1;
+  --bl-btn-bg: var(--bl-btn-solid);
+  --bl-btn-h: color-mix(in srgb, var(--bl-btn-bg) 96%, black);
+  --bl-btn-a: color-mix(in srgb, var(--bl-btn-bg) 92%, black);
+}
+/* An opaque button already knows the colour under its rim. Filter that colour inside the
+   mask. A masked backdrop filter can brighten the entire layer in a composited sheet. */
+.bl-button.bl-button-solid.bl-glass[data-adaptive-controls]:not(
+  .bl-tone-neutral,
+  .bl-inverted,
+  .bl-colors,
+  :disabled,
+  [aria-disabled="true"]
+)::after {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--glass-tint);
+  filter: var(--glass-rim);
 }
 @media (hover: hover) {
   .bl-button.bl-glass:is(.bl-button-solid, .bl-button-glassProminent, .bl-button-subtle):not(
@@ -632,7 +691,8 @@
 :root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass::after {
   inset: 0;
   padding: 0;
-  border: 1px solid var(--border);
+  --bl-solid-rim: var(--border);
+  border: 1px solid var(--bl-solid-rim);
   border-radius: inherit;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -647,7 +707,8 @@
   .bl-glass::after {
     inset: 0;
     padding: 0;
-    border: 1px solid var(--border);
+    --bl-solid-rim: var(--border);
+    border: 1px solid var(--bl-solid-rim);
     border-radius: inherit;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -974,7 +1035,9 @@
   align-self: stretch;
   padding: 0;
 }
-.bl-button-label > .bl-text {
+/* An unstyled label uses its button's typography. A Text with an explicit
+   role keeps that role's type scale and line height, just as on native. */
+.bl-button-label > .bl-text:where(:not([data-bl-font])) {
   font: inherit;
   letter-spacing: inherit;
 }
@@ -983,7 +1046,8 @@
     transition: scale 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .bl-button.bl-surface:active:not(:disabled, [aria-disabled="true"], .bl-loading) {
-    scale: 1.025 1.05;
+    /* Pressure stays within the assigned area, including a joined control. */
+    scale: 0.988 0.964;
   }
 }
 /* The action row owns its rung. Size requests, style and wrappers (Group, Menu, conditional content) do not
@@ -992,21 +1056,177 @@
     .bl-top-toolbar:not([data-presentation="content"])
       > .bl-top-toolbar-row
       > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing),
-    .bl-bottom-toolbar[data-presentation="floating"]
+    .bl-bottom-toolbar[data-presentation="floating"]:not([data-bl-id="app-shell-dock"])
   )
-  .bl-button:not(.bl-fab, .bl-tf-action) {
+  .bl-button:not(.bl-fab, .bl-tf-action),
+[data-bl-id="app-shell-islands"] .bl-button:not(.bl-fab, .bl-tf-action) {
   --bl-btn-height: var(--bl-control-regular);
   height: var(--bl-btn-height);
   min-block-size: var(--bl-btn-height);
   max-block-size: var(--bl-btn-height);
 }
+/* A panel toolbar floats over a single scroll owner. The dock sizes the
+   individual islands. Within a shared plate the buttons keep the regular
+   interaction target. A labelled tab rail and its companion share their own
+   height. No descendant rule sizes the tabs or the editor's text. */
+.bl-bottom-toolbar[data-bl-id="app-shell-dock"] {
+  --bl-field-edge: var(--bl-control-island);
+  --bl-dock-gap: var(--bl-toolbar-gap);
+  box-sizing: border-box;
+  justify-content: center;
+  min-width: 0;
+}
+/* A screen already reserves the safe area. Inherit that decision through
+   optional groups and tab switches. A standalone dock still pads itself. */
+.bl-bottom-toolbar-screen:not([data-bottom-toolbar-foot="bleed"]) > .bl-screen-bottom-toolbar {
+  --bl-dock-foot: 0px;
+}
+.bl-bottom-toolbar[data-bl-id="app-shell-dock"]:not(:has(.bl-bottom-bar)) {
+  padding-block: var(
+    --bl-panel-controls-padding,
+    var(--bl-toolbar-gap) var(--bl-dock-foot, max(12px, env(safe-area-inset-bottom, 0px)))
+  );
+}
+[data-bl-id="app-shell-dock"] > .bl-bottom-bar {
+  width: 100%;
+}
+/* The field shrinks inside its row. A content-sized column above the
+   keyboard must not first size that row wider than the dock. */
+[data-bl-id="app-shell-dock"] > .bl-v {
+  max-inline-size: 100%;
+}
+[data-bl-id="app-shell-dock"] [data-bl-id="app-shell-islands"] {
+  --bl-row-edge: var(--bl-control-island);
+  --bl-row-icon: 24px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  max-inline-size: 640px;
+  padding-inline: var(--bl-dock-side, 12px);
+}
+[data-bl-id="app-shell-dock"] .bl-toolbar-group:not(:empty) {
+  --bl-row-edge: var(--bl-control-regular);
+  --bl-row-icon: 22px;
+  --bl-fill: var(--bl-b-glass-neutral, var(--surface, var(--background)));
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: var(--bl-control-island);
+  padding: 0 var(--bl-toolbar-gap);
+  align-items: center;
+}
+[data-bl-id="app-shell-dock"] .bl-toolbar-group:only-child {
+  flex: 1 1 0;
+}
+/* A spanning accessory reads the combined width of both tracks. Its
+   intrinsic title length must never widen the companion's max-content track. */
+[data-bl-id="app-shell-dock"] .bl-bottom-accessory:not(:empty) {
+  contain: inline-size;
+}
+[data-bl-id="app-shell-dock"] .bl-bottom-accessory > * {
+  min-inline-size: 0;
+  flex: 1 1 0;
+}
+[data-bl-id="app-shell-dock"]
+  :is([data-bl-id="app-shell-islands"], .bl-toolbar-group)
+  .bl-button:not(.bl-fab, .bl-tf-action) {
+  --bl-btn-height: var(--bl-row-edge);
+  height: var(--bl-btn-height);
+  min-block-size: var(--bl-btn-height);
+  max-block-size: var(--bl-btn-height);
+}
+[data-bl-id="app-shell-dock"] .bl-button.bl-shape-circle > .bl-button-label > .bl-icon:only-child {
+  --bl-icon: var(--bl-button-glyph, var(--bl-row-icon, 20px));
+}
+[data-bl-id="app-shell-dock"]
+  .bl-bottom-bar:not([data-appearance="bare"])
+  .bl-bottom-tab
+  .bl-glyph-badged {
+  --bl-glyph: 24px;
+}
+[data-bl-id="app-shell-dock"] .bl-bottom-tab-label {
+  font-size: clamp(9.5px, 2.8vw, 11px);
+}
+[data-bl-id="app-shell-dock"] .bl-bottom-search-button {
+  --bl-row-icon: 26px;
+}
+[data-bl-id="app-shell-dock"] .bl-bottom-tab[aria-selected="false"] {
+  --bl-btn-fg: var(--foreground);
+}
+[data-bl-id="app-shell-dock"] [data-bl-id="app-shell-islands"] .bl-tf:not(.bl-editor) {
+  height: var(--bl-row-edge);
+  min-height: var(--bl-row-edge);
+  max-height: var(--bl-row-edge);
+}
+[data-bl-id="app-shell-dock"] [data-bl-id="app-shell-islands"] > .bl-composer {
+  flex: 1 1 0;
+}
+/* An action inside the input shares the field's plate. Detached actions
+   keep the full island height, including when the field grows. */
+[data-bl-id="app-shell-dock"] .bl-composer .bl-capsule {
+  --bl-row-edge: var(--bl-control-inset);
+  --bl-row-icon: 22px;
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .bl-composer[data-adaptive-controls] {
+    --bl-control-inset: var(--bl-control-regular);
+  }
+}
+[data-bl-id="app-shell-dock"] .bl-composer .bl-capsule .bl-button.bl-shape-circle {
+  inline-size: var(--bl-row-edge);
+  min-inline-size: var(--bl-row-edge);
+  max-inline-size: var(--bl-row-edge);
+}
+/* A new row enters from the foot. A change to a composer action only moves
+   its glyph so the field and the action slot stay put. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-bl-id="app-shell-dock"] [data-bl-id="app-shell-islands"] {
+    animation: bl-island-enter var(--bl-island-motion) cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform-origin: 50% 100%;
+  }
+  [data-bl-id="app-shell-panels"] .bl-vlist[data-anchor="bottom"] > .bl-vlist-floating .bl-button,
+  [data-bl-id="app-shell-dock"] .bl-composer .bl-button .bl-icon {
+    animation: bl-island-glyph var(--bl-island-motion) cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes bl-island-enter {
+  from {
+    scale: 0.96;
+  }
+}
+@keyframes bl-island-glyph {
+  from {
+    opacity: 0;
+    scale: 0.72;
+  }
+}
+/* Featured actions keep the standard Button and glass paints. Their
+   circular ends are larger than a toolbar, with emphasis on the solid action. */
+[data-bl-id="app-shell-featured"] .bl-button.bl-shape-circle {
+  --bl-btn-height: var(--bl-control-xl);
+  block-size: var(--bl-btn-height);
+  inline-size: var(--bl-btn-height);
+}
+[data-bl-id="app-shell-featured"] .bl-button.bl-shape-circle.bl-button-solid {
+  --bl-btn-height: calc(var(--bl-control-xl) + 2 * var(--bl-toolbar-gap));
+  --glass-veil: 1;
+}
+/* Featured controls supply defaults only when the caller leaves the glyph unspecified. */
+[data-bl-id="app-shell-featured"] .bl-button.bl-shape-circle:not([data-icon-size]) .bl-icon {
+  --bl-icon: 24px;
+}
+[data-bl-id="app-shell-featured"]
+  .bl-button.bl-shape-circle.bl-button-solid:not([data-icon-size])
+  .bl-icon {
+  --bl-icon: 32px;
+}
+
 /* An action row nested in a toolbar still separates individual islands. A group's own segments and
    a button's label are their own layout. The gap of an HStack is an inline style, even for zero. */
 :is(
     .bl-top-toolbar:not([data-presentation="content"])
       > .bl-top-toolbar-row
       > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing),
-    .bl-bottom-toolbar[data-presentation="floating"]
+    .bl-bottom-toolbar[data-presentation="floating"]:not([data-bl-id="app-shell-dock"])
   )
   .bl-h:not(.bl-toolbar-group):has(> :is(.bl-button, .bl-button-group, .bl-menu-trigger)) {
   column-gap: var(--bl-toolbar-gap) !important;
@@ -1066,6 +1286,34 @@
 .bl-button-xl .bl-button-label > .bl-icon:only-child,
 .bl-button-xl.bl-button-icon-only .bl-icon {
   --bl-icon: 24px;
+}
+/* Button.iconSize overrides its size rung. An Icon's own inline .size still wins. */
+.bl-button[data-icon-size] > .bl-button-label .bl-icon {
+  --bl-icon: var(--bl-button-glyph);
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .bl-button[data-adaptive-controls]:not(.bl-button-link, .bl-fab, .bl-own-h, .bl-tf-action) {
+    min-inline-size: var(--bl-control-regular);
+    min-block-size: var(--bl-control-regular);
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .bl-button[data-adaptive-controls] {
+    --bl-control-glyph: var(--bl-row-icon, 22px);
+  }
+  .bl-button[data-adaptive-controls]:is(
+    .bl-button-regular,
+    .bl-button-lg,
+    .bl-button-large,
+    .bl-button-xl
+  ),
+  .bl-top-toolbar .bl-button[data-adaptive-controls],
+  .bl-bottom-toolbar[data-presentation="floating"] .bl-button[data-adaptive-controls] {
+    --bl-control-glyph: var(--bl-row-icon, 24px);
+  }
+  .bl-button[data-adaptive-controls] > .bl-button-label .bl-icon {
+    --bl-icon: var(--bl-button-glyph, var(--bl-control-glyph));
+  }
 }
 /* A busy button (`.loading(true)`): its content stays, unseen, keeping the button's size, and Bloom's spinner (`spinner.ts`) takes its place in its ink,
    at the size's glyph (14, 18, 20, 20 and 24 at `xl`; an icon-only button's own table, 16 at `sm`). Both are one cell of the button's grid.
@@ -1134,16 +1382,20 @@
   .bl-button::before {
     border: var(--bl-btn-bw, 0px) solid var(--bl-btn-bd, transparent);
   }
+  /* A framed capsule can narrow during a reveal. Its material follows
+     both authored axes, even when the label is a single icon. */
   .bl-button.bl-shape-circle::before,
   .bl-button.bl-shape-circle::after,
   .bl-button:is(.bl-button-icon-only, :has(> .bl-button-label > .bl-icon:only-child)):not(
     .bl-fill-w,
     .bl-wide,
+    .bl-w.bl-own-h,
     [data-grows]
   )::before,
   .bl-button:is(.bl-button-icon-only, :has(> .bl-button-label > .bl-icon:only-child)):not(
     .bl-fill-w,
     .bl-wide,
+    .bl-w.bl-own-h,
     [data-grows]
   )::after {
     aspect-ratio: 1;
@@ -1307,6 +1559,28 @@
   cursor: pointer;
   outline: none;
 }
+/* An unlabelled Checkbox has a real footprint. It never borrows any of the
+   focusable input beside it, including its first line in a checklist. */
+@media (pointer: coarse), (max-width: 767px) {
+  .bl-checkbox[data-adaptive-controls] {
+    min-height: var(--bl-control-regular);
+    align-items: center;
+  }
+  .bl-checkbox[data-adaptive-controls]:has(> .bl-cb-text:empty) {
+    min-width: var(--bl-control-regular);
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .bl-checkbox[data-adaptive-controls] > .bl-cb-text:empty {
+    display: none;
+  }
+  .bl-checkbox[data-adaptive-controls] > .bl-cb-ring,
+  .bl-checkbox[data-adaptive-controls] .bl-cb-box {
+    width: 20px;
+    height: 20px;
+    margin-top: 0;
+  }
+}
 .bl-cb-ring {
   flex-shrink: 0;
   width: 16px;
@@ -1408,9 +1682,23 @@
     min-height: 44px;
   }
 }
-.bl-select:hover:not(:disabled) .bl-select-field {
-  --bl-fill: var(--bl-select-bg-hover);
-  border-color: var(--bl-select-border-hover);
+@media (hover: hover) {
+  .bl-select:hover:not(:disabled) .bl-select-field {
+    --bl-fill: var(--bl-select-bg-hover);
+    border-color: var(--bl-select-border-hover);
+  }
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .bl-select[data-adaptive-controls] > .bl-select-field,
+  .bl-picker.bl-select[data-adaptive-controls] > .bl-select-field {
+    box-sizing: border-box;
+    min-height: var(--bl-control-regular);
+  }
+  .bl-select[data-adaptive-controls] .bl-select-value,
+  .bl-picker.bl-select[data-adaptive-controls] .bl-select-value {
+    font-size: 16px;
+    line-height: 22px;
+  }
 }
 /* `focus-visible:ring-2 ring-offset-2`: the ring on the field, the button's own outline off. */
 .bl-select:focus-visible .bl-select-field {
@@ -1480,6 +1768,11 @@
 .bl-tf-pill {
   --bl-tf-radius: 9999px;
 }
+/* A Search with an explicit search keyboard already owns its clear action.
+   Keep the browser action on plain fields that use the same input type. */
+.bl-tf:has(> .bl-tf-clear) > .bl-tf-input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
 .bl-tf-input {
   -moz-appearance: textfield;
   -webkit-appearance: none;
@@ -1504,6 +1797,9 @@
   color: var(--bl-tf-text);
   outline: none;
 }
+.bl-tf[data-bl-weight] > .bl-tf-input {
+  font-weight: inherit;
+}
 /* Words centred or set at the end sit between equal insets: the inset after them as before them. */
 .bl-tf:is([data-bl-tf-align="center"], [data-bl-tf-align="end"], [data-bl-tf-align="right"])
   > input.bl-tf-input {
@@ -1516,8 +1812,10 @@
   align-items: stretch;
   padding-block: 6px;
   min-width: 0;
-  font-size: var(--bl-tf-font, 16px);
-  line-height: 1.4;
+  /* The auto-sizing mirror and the native textarea inherit one line box.
+     Honour the same explicit font ramp as a single-line field. */
+  font-size: var(--bl-tf-text-size, var(--bl-tf-font, 16px));
+  line-height: var(--bl-tf-text-leading, 1.4);
 }
 .bl-tf.bl-editor > textarea.bl-tf-input,
 .bl-editor-auto::after {
@@ -1675,18 +1973,25 @@
   z-index: 0;
   pointer-events: none;
 }
-.bl-tf[data-input-plate="floating"] > .bl-tf-clear,
+/* A committed query can be cleared after dismissing the keyboard. While
+   editing, the detached cancel action takes over this job. */
+.bl-tf[data-bottom-toolbar-editing] > .bl-tf-clear,
 .bl-tf[data-input-plate="floating"] > .bl-tf-rest,
 .bl-tf[data-input-plate="group"] > :is(.bl-tf-paint, .bl-tf-rest) {
   display: none;
 }
+/* Detached search actions occupy the same slot as the action they replace. */
 .bl-tf[data-bottom-toolbar-editing] {
+  --bl-bottom-toolbar-control-size: var(--bl-row-edge, var(--bl-control-regular));
   padding-inline-end: calc(var(--bl-bottom-toolbar-control-size) + 18px);
 }
 .bl-tf[data-bottom-toolbar-editing] > :is(.bl-search-input-plate, .bl-tf-ring) {
   inset-inline-end: calc(var(--bl-bottom-toolbar-control-size) + 8px);
 }
 .bl-tf > .bl-search-cancel {
+  --bl-btn-height: var(--bl-bottom-toolbar-control-size);
+  inline-size: var(--bl-btn-height);
+  block-size: var(--bl-btn-height);
   position: absolute;
   inset-inline-end: 0;
   z-index: 30;
@@ -1716,6 +2021,7 @@
    toolbar's) and a collapsible one draw no inset. */
 @media (pointer: coarse) {
   .bl-tf-pill.bl-tf-md:not(
+    [data-adaptive-controls],
     [data-input-plate="floating"],
     [data-input-plate="group"],
     [data-search-collapsible]
@@ -1723,6 +2029,7 @@
     min-height: 44px;
   }
   .bl-tf-pill.bl-tf-md:not(
+      [data-adaptive-controls],
       [data-input-plate="floating"],
       [data-input-plate="group"],
       [data-search-collapsible]
@@ -1731,8 +2038,35 @@
     inset: 4px;
   }
 }
-.bl-tf:hover > .bl-tf-ring {
-  border-color: var(--bl-tf-ring-hover);
+@media (hover: hover) {
+  .bl-tf:hover > .bl-tf-ring {
+    border-color: var(--bl-tf-ring-hover);
+  }
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .bl-tf[data-adaptive-controls]:not(.bl-editor) {
+    --bl-tf-icon-size: 22px;
+    --bl-tf-text-size: 16px;
+    --bl-tf-text-leading: 22px;
+    min-height: var(--bl-control-regular);
+  }
+  .bl-tf[data-adaptive-controls] > input.bl-tf-input {
+    min-height: var(--bl-row-edge, var(--bl-control-regular));
+  }
+  .bl-tf[data-adaptive-controls] > .bl-tf-reveal {
+    margin-inline: 0;
+  }
+  .bl-tf[data-adaptive-controls] .bl-tf-action {
+    --bl-tf-glyph: 22px;
+    min-width: var(--bl-control-regular);
+    min-height: var(--bl-control-regular);
+  }
+  .bl-tf[data-adaptive-controls]:is(:has(> .bl-tf-reveal), .bl-tf-filled:has(> .bl-tf-clear)):not(
+    [data-input-plate],
+    [data-search-collapsible]
+  ) {
+    padding-inline-end: 0;
+  }
 }
 .bl-tf-focused > .bl-tf-ring {
   border-color: var(--bl-tf-ring-focus);
@@ -1774,7 +2108,11 @@
 .bl-tf-affix.bl-tf-end {
   margin: 0 0 0 var(--bl-tf-trail);
 }
-.bl-tf:hover > .bl-tf-affix,
+@media (hover: hover) {
+  .bl-tf:hover > .bl-tf-affix {
+    color: var(--bl-tf-text);
+  }
+}
 .bl-tf-focused > .bl-tf-affix {
   color: var(--bl-tf-text);
 }
@@ -1841,6 +2179,11 @@
 .bl-input-group.bl-tf-lg {
   min-height: 44px;
   --bl-ig-rung: 44px;
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .bl-input-group.bl-tf[data-adaptive-controls] {
+    --bl-ig-rung: var(--bl-control-regular);
+  }
 }
 .bl-input-group:has(> .bl-input-group-flush[data-edge="leading"]) {
   padding-inline-start: 4px;
@@ -2026,23 +2369,64 @@
   align-self: stretch;
   flex: none;
 }
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:not(
-  :has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
-) {
+/* Placement describes where the first item starts. The scroll owner describes
+   which viewport travels behind the bar. Neither depends on the edge paint. */
+.bl-top-toolbar-screen:is([data-top-toolbar-placement="overlay"], [data-screen-scroll="content"]) {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:not(
-    :has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
-  )
+.bl-top-toolbar-screen:is([data-top-toolbar-placement="overlay"], [data-screen-scroll="content"])
   > * {
   grid-area: 1 / 1;
 }
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:not(
-    :has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
-  )
+.bl-top-toolbar-screen:is([data-top-toolbar-placement="overlay"], [data-screen-scroll="content"])
   > .bl-top-toolbar {
   align-self: start;
+}
+.bl-top-toolbar-screen[data-screen-scroll="content"] {
+  overflow: clip;
+}
+/* An inset panel already gives both bars their own rows. Feather just
+   the ends of its scroll viewport. The controls and their hit targets
+   stay outside the mask, including when a search field gains focus. */
+@media not (prefers-reduced-transparency: reduce) {
+  .bl-top-toolbar-screen[data-screen-scroll="none"][data-top-toolbar-placement="inset"]:has(
+      > .bl-top-toolbar[data-scroll-edge="soft"]
+    )
+    > .bl-top-toolbar-viewport {
+    mask-image: linear-gradient(to bottom, transparent, black min(8px, 6%));
+  }
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="inset"][data-bottom-toolbar-scroll-edge="soft"]
+    > .bl-bottom-toolbar-viewport {
+    mask-image: linear-gradient(to top, transparent, black min(8px, 6%));
+  }
+}
+.bl-top-toolbar-screen[data-screen-scroll="content"]:not([data-top-toolbar-placement="overlay"])
+  > .bl-top-toolbar-viewport {
+  --bl-scroll-head: var(--bl-reading-top, 0px);
+}
+.bl-top-toolbar-screen[data-screen-scroll="content"]
+  > .bl-top-toolbar-viewport
+  :is(.bl-vlist, .bl-scroll:not(.bl-scroll-area-horizontal)):not(.bl-vlist *, .bl-scroll *) {
+  overflow-y: auto;
+  flex-shrink: 1;
+  scroll-padding-block-start: var(--bl-scroll-head, 0px);
+}
+.bl-top-toolbar-screen[data-screen-scroll="content"]
+  > .bl-top-toolbar-viewport
+  .bl-vlist:not(.bl-vlist *, .bl-scroll *)
+  > .bl-vlist-header,
+.bl-top-toolbar-screen[data-screen-scroll="content"]
+  > .bl-top-toolbar-viewport
+  .bl-scroll:not(.bl-scroll-area-horizontal, .bl-vlist *, .bl-scroll *)::before {
+  flex: none;
+  padding-block-start: var(--bl-scroll-head, 0px);
+}
+.bl-top-toolbar-screen[data-screen-scroll="content"]
+  > .bl-top-toolbar-viewport
+  .bl-scroll:not(.bl-scroll-area-horizontal, .bl-vlist *, .bl-scroll *)::before {
+  content: "";
+  display: block;
 }
 .bl-top-toolbar-viewport {
   display: flex;
@@ -2092,6 +2476,8 @@
   --bl-reading-top: var(--bl-top-toolbar-inset);
   --bl-stack-grabber: 0px;
 }
+.bl-gallery-top,
+.bl-gallery-window,
 .bl-top-toolbar-screen:has(
   > .bl-top-toolbar:not(
       [data-presentation="bar"],
@@ -2179,7 +2565,8 @@
    full-bleed player (docked) nor a panel with its own edge needs this fade. */
 .bl-bottom-bar:where([data-mode="tabs"], [data-mode="reply"], [data-mode="search"]):not(
   [data-appearance="bare"],
-  [data-in-panel]
+  [data-in-panel],
+  .bl-screen-bottom-toolbar *
 ) {
   background-image: var(--bl-edge-fade);
 }
@@ -2485,7 +2872,7 @@
   justify-self: center;
   inline-size: 100%;
   max-inline-size: 560px;
-  min-block-size: 52px;
+  min-block-size: var(--bl-control-island);
   padding: 4px 8px;
   border-radius: 999px;
   --bl-fill: var(--bl-b-glass-neutral, var(--surface, var(--background)));
@@ -2576,17 +2963,33 @@
    `.onSearch`), 10 apart. The room around the island and the companion lets a press through to the page under the bar. Folded (`data-minimized`: the page scrolled
    down) the island is its glyphs, 44 high and 34 narrower at each end, and the action steps aside (it fades, shrinks and gives back its room). */
 .bl-bottom-bar:not([data-appearance="bare"]) > .bl-bottom-dock {
+  --bl-tab-height: var(--bl-control-fab);
   box-sizing: border-box;
   /* The island and the companion stand on the dock's foot: folded, the island keeps its foot where it was and gives up its top. */
   align-items: flex-end;
-  gap: 10px;
-  padding: 0 12px max(16px, env(safe-area-inset-bottom, 0px));
+  gap: var(--bl-dock-gap, 10px);
+  padding: 0 var(--bl-dock-side, 12px)
+    var(--bl-dock-foot, max(16px, env(safe-area-inset-bottom, 0px)));
+}
+/* The scroll-driven tab island can fold without changing the page's
+   scroll range. Let it shrink against the foot of its original dock.
+   Search, reply, the bare bar and an accessory-only fold own their size. */
+.bl-screen-bottom-toolbar
+  .bl-bottom-bar[data-adaptive-controls][data-mode="tabs"]:not(
+    [data-appearance="bare"],
+    [data-fold-to-accessory]
+  )
+  > .bl-bottom-dock {
+  min-block-size: calc(
+    var(--bl-tab-height) +
+    var(--bl-dock-foot, max(16px, env(safe-area-inset-bottom, 0px)))
+  );
 }
 /* The island's geometry, by the mode it draws (`data-shape`: `.hidden` keeps the last one as it slides away): its width (its flex basis), its
    height and its corners move together on the bar's motion. */
 .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-island {
   --bl-island-basis: var(--bl-bottom-tabs-width, 360px);
-  --bl-island-height: 62px;
+  --bl-island-height: var(--bl-tab-height);
   --bl-island-radius: 31px;
   flex: 0 1 var(--bl-island-basis);
   block-size: var(--bl-island-height);
@@ -2647,6 +3050,31 @@
 .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab-label {
   display: none;
 }
+/* The whole equal-width cell belongs to its tab. Let the label use its width and
+   reserve a full line as text grows, including accented capitals. */
+@media (pointer: coarse), (max-width: 767px) {
+  .bl-bottom-bar[data-adaptive-controls]:not([data-appearance="bare"]) .bl-bottom-tab {
+    /* The tab shares the remaining room with its siblings after the dock
+       measures the action. The viewport alone can't predict its width. */
+    container-type: inline-size;
+    min-block-size: var(--bl-control-regular);
+    padding-inline: 0;
+  }
+  .bl-bottom-bar[data-adaptive-controls] .bl-bottom-tab > .bl-button-label {
+    padding: 0;
+    min-width: 0;
+  }
+  .bl-bottom-bar[data-adaptive-controls] .bl-bottom-tab .bl-glyph-badged {
+    --bl-glyph: 24px;
+  }
+  .bl-bottom-bar[data-adaptive-controls] .bl-bottom-tab-label {
+    max-inline-size: 100%;
+    max-block-size: 1.36em;
+    font-size: clamp(0.625rem, 18cqi, 0.6875rem);
+    line-height: 1.36;
+    text-overflow: ellipsis;
+  }
+}
 .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-action > .bl-fab {
   inline-size: var(--bl-control-fab);
   padding: 0;
@@ -2666,8 +3094,8 @@
 /* Search beside the island (`.onSearch`): the one Button, round, on the toolbar's glass, as tall as the island and folding with it; unlike the
    action it stays while the island is folded. */
 .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-search-button {
-  inline-size: 62px;
-  block-size: 62px;
+  inline-size: var(--bl-tab-height);
+  block-size: var(--bl-tab-height);
   padding: 0;
   transition:
     inline-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -2753,33 +3181,38 @@
 .bl-bottom-bar:is([data-shape="search"], [data-shape="reply"]) > .bl-bottom-dock {
   align-items: flex-end;
   gap: 8px;
-  padding: 0 8px calc(22px + env(safe-area-inset-bottom, 0px));
+  padding: 0 var(--bl-dock-side, 8px)
+    var(--bl-dock-foot, calc(22px + env(safe-area-inset-bottom, 0px)));
 }
 .bl-bottom-bar:is([data-shape="search"], [data-shape="reply"]) .bl-bottom-island {
   --bl-island-basis: 100%;
-  --bl-island-height: 48px;
-  --bl-island-radius: 24px;
+  --bl-island-height: var(--bl-field-edge, 48px);
+  --bl-island-radius: calc(var(--bl-field-edge, 48px) / 2);
   --bl-fill: var(--bl-b-glass-neutral, var(--surface, var(--background)));
   flex: 0 1 var(--bl-island-basis);
   block-size: var(--bl-island-height);
   border-radius: var(--bl-island-radius);
 }
-/* The reply grows upward from its foot as its lines come, to 4 (about 92), its corners staying 24 (round at one line, a rounded box past it). */
+/* A reply grows upward from the same end cap as the neighbouring action. */
 .bl-bottom-bar[data-shape="reply"] .bl-bottom-island {
   --bl-island-height: auto;
-  min-block-size: 48px;
+  min-block-size: var(--bl-field-edge, 48px);
 }
 .bl-bottom-search-field,
 .bl-bottom-reply {
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  min-block-size: 48px;
+  min-block-size: var(--bl-field-edge, 48px);
   padding-inline: 12px 4px;
   gap: 8px;
 }
 .bl-bottom-search-field {
   padding-inline: 16px;
+  cursor: text;
+}
+.bl-bottom-search-input {
+  align-self: stretch;
 }
 .bl-bottom-search-field > .bl-icon {
   --bl-icon: 20px;
@@ -2860,10 +3293,10 @@
 .bl-bottom-reply-expand[hidden] {
   display: none;
 }
-/* Send (the reply's companion, there with words) and the search's close: a 48 circle, Send in the accent's glass, an up arrow. */
+/* The search and reply companions take the field's resting diameter. */
 .bl-bottom-companion :is(.bl-bottom-send, .bl-bottom-close) {
-  inline-size: 48px;
-  block-size: 48px;
+  inline-size: var(--bl-field-edge, 48px);
+  block-size: var(--bl-field-edge, 48px);
   padding: 0;
 }
 .bl-bottom-companion :is(.bl-bottom-send, .bl-bottom-close) .bl-icon {
@@ -2878,7 +3311,13 @@
   translate: 0
     calc(
       -1 *
-      max(0px, var(--bl-keyboard-inset, 0px) + 12px - 22px - env(safe-area-inset-bottom, 0px))
+      max(
+        0px,
+        var(--bl-keyboard-inset, 0px) +
+        12px -
+        var(--bl-toolbar-foot, 0px) -
+        var(--bl-dock-foot, calc(22px + env(safe-area-inset-bottom, 0px)))
+      )
     );
 }
 /* `.hidden` (and a full-screen presentation up): the dock slides down out of the window and fades on the bar's motion, its glass by its
@@ -2916,6 +3355,38 @@
 .bl-bottom-dock :is(.bl-bottom-accessory > *, .bl-bottom-companion) {
   transition: opacity 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* .tabsWithAccessory: the player keeps both columns and the safe-area inset.
+   Only the second track and its gap close. The tabs slide down from the
+   player's foot, fading their glass layers without clipping its backdrop. */
+.bl-bottom-bar[data-fold-to-accessory] > .bl-bottom-dock {
+  grid-template-rows: auto var(--bl-tab-height);
+  transition:
+    grid-template-rows 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    gap 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    padding 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    translate 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s;
+}
+.bl-bottom-bar[data-fold-to-accessory]
+  > .bl-bottom-dock
+  > :is(.bl-bottom-island, .bl-bottom-companion) {
+  align-self: start;
+}
+.bl-bottom-bar[data-accessory-only] > .bl-bottom-dock {
+  grid-template-rows: auto 0px;
+  row-gap: 0;
+}
+.bl-bottom-bar[data-accessory-only] > .bl-bottom-dock > .bl-bottom-island::before,
+.bl-bottom-bar[data-accessory-only] > .bl-bottom-dock > .bl-bottom-island::after,
+.bl-bottom-bar[data-accessory-only] > .bl-bottom-dock > .bl-bottom-island > .bl-bottom-layer,
+.bl-bottom-bar[data-accessory-only] > .bl-bottom-dock > .bl-bottom-companion {
+  opacity: 0;
+}
+.bl-bottom-bar[data-accessory-only]
+  > .bl-bottom-dock
+  > :is(.bl-bottom-island, .bl-bottom-companion) {
+  pointer-events: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .bl-bottom-bar,
   .bl-bottom-bar *,
@@ -2946,6 +3417,14 @@
 }
 .bl-top-toolbar[data-safe-area="off"] {
   padding-top: 0;
+}
+/* Physical edges are independent of reading direction. The bar and its
+   gradient still reach the screen edge, while actions stay inside a side
+   cutout on rotation. Full-bleed accessories own their own safe area. */
+.bl-top-toolbar:not([data-safe-area="off"]),
+.bl-bottom-toolbar-screen:not([data-bottom-toolbar-foot="bleed"]) > .bl-screen-bottom-toolbar {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 .bl-top-toolbar-row {
   position: relative;
@@ -2995,6 +3474,11 @@
   gap: var(--bl-toolbar-gap);
   pointer-events: auto;
 }
+/* A leading label can yield space to the actions, just like a title.
+   Its flex item's automatic minimum would otherwise be the entire line. */
+.bl-top-toolbar-leading:has(> .bl-text) {
+  min-inline-size: 0;
+}
 .bl-top-toolbar-search {
   min-width: 0;
   pointer-events: auto;
@@ -3032,10 +3516,18 @@
   z-index: 1;
   flex-shrink: 0;
 }
+/* A field, like an icon, occupies the row's control size. On touch the
+   material reaches the same edge as the button beside it. Editors can grow. */
+[data-bl-id="app-shell-islands"] .bl-tf:not(.bl-editor),
 .bl-top-toolbar-search .bl-tf {
   height: var(--bl-control-regular);
   min-height: var(--bl-control-regular);
   max-height: var(--bl-control-regular);
+}
+[data-bl-id="app-shell-islands"]
+  .bl-tf-pill.bl-tf-md:not([data-input-plate])
+  > :is(.bl-tf-paint, .bl-tf-rest, .bl-tf-ring) {
+  inset: 0;
 }
 .bl-top-toolbar-back {
   width: var(--bl-control-regular);
@@ -3226,6 +3718,12 @@
   inset: 0 0 calc(-1 * var(--bl-reading-transition));
   background-image: var(--bl-edge-fade);
 }
+/* Tabs, actions and editors inherit the same reading gradient. Let it
+   complement the glass veil without adding another opaque layer. */
+.bl-bottom-bar:not([data-in-panel], .bl-screen-bottom-toolbar *),
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"] > .bl-screen-bottom-toolbar {
+  --bl-edge-fade-alpha: min(0.62, calc(1 - var(--glass-veil, 0.38)));
+}
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"] > .bl-screen-bottom-toolbar {
   isolation: isolate;
 }
@@ -3243,7 +3741,9 @@
     [data-bottom-toolbar-scroll-edge="none"]
   )
   > .bl-screen-bottom-toolbar::before {
-  inset: calc(-1 * var(--bl-reading-transition)) 0 0;
+  /* The measured row already clears its controls. Only the reading gutter
+     extends above it, including when a multiline editor grows. */
+  inset: calc(-1 * var(--bl-toolbar-gap)) 0 0;
   z-index: -1;
 }
 
@@ -3573,6 +4073,7 @@ html.bl-root-chat > body {
 }
 
 .bl-bottom-toolbar-screen {
+  --bl-edge-canvas: initial;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -3593,7 +4094,10 @@ html.bl-root-chat > body {
   inset-block-end: var(--bl-frame-bottom, 0px);
   flex: none;
   min-width: 0;
-  padding-bottom: max(env(safe-area-inset-bottom), 12px);
+  /* The search/reply field already sits this far above the edge.
+     A focus change without a software keyboard must leave it in place. */
+  --bl-toolbar-foot: max(env(safe-area-inset-bottom, 0px), 12px);
+  padding-bottom: var(--bl-toolbar-foot);
 }
 /* A toolbar whose view draws nothing (a reply bar a signed-out reader does not get: `.bottomToolbar(Group { if … })`) holds no room. */
 .bl-screen-bottom-toolbar:not(:has(:not(.bl-group-contents))) {
@@ -3601,6 +4105,8 @@ html.bl-root-chat > body {
 }
 /* `foot: "bleed"`: the toolbar pads its own foot (a banner with a solid fill: React Native's `paddingBottom: max(20, inset)`), so the host adds none. */
 .bl-bottom-toolbar-screen[data-bottom-toolbar-foot="bleed"] > .bl-screen-bottom-toolbar {
+  --bl-toolbar-foot: 0px;
+  --bl-panel-controls-padding: 0px;
   padding-bottom: 0;
 }
 /* `role: "bar"`: the toolbar is the screen's bottom bar (the original kit's `bottomBar` slot, a band such as the sign-in invitation, `BottomPromo`). It reserves
@@ -4540,7 +5046,7 @@ html.bl-root-chat > body {
   border-width: 2px;
 }
 /*end*/
-/*needs:bl-card-header,bl-card-body,bl-card-footer,bl-card-title,bl-card-description*/
+/*needs:bl-card-header|bl-card-body|bl-card-footer*/
 /* A card's parts (`CardHeader`, `CardBody`, `CardFooter`): columns 16 in from the card's sides; the header 16 from its top and 8 above
    what follows, the body 8 above and below, the footer 8 under what precedes and 16 from the bottom, its actions a row at the trailing
    end, 8 apart. The title is 17 on 22 semibold in the card's ink, the description 14 on 20 in the muted ink. */
@@ -4562,6 +5068,8 @@ html.bl-root-chat > body {
   gap: 8px;
   padding-bottom: 16px;
 }
+/*end*/
+/*needs:bl-card-title|bl-card-description*/
 :is(.bl-card-title, .bl-card-description) {
   white-space: pre-wrap;
   overflow-wrap: break-word;
@@ -4599,6 +5107,11 @@ html.bl-root-chat > body {
   );
   box-shadow: none;
   margin: var(--bl-panel-gap);
+}
+/* A bounded main panel fills the row with its two margins included.
+   The panel row with explicit insets supplies a zero panel gap. */
+[data-bl-id="app-shell-row"] > .bl-card-panel[data-bl-id="app-shell-main"] {
+  max-block-size: calc(100% - 2 * var(--bl-panel-gap));
 }
 .bl-card-panel + .bl-card-panel {
   margin-inline-start: 0;
@@ -5894,6 +6407,12 @@ html.bl-root-chat > body {
 .bl-overlay > * {
   pointer-events: auto;
 }
+/* A badge normally hugs the start of a stack. Inside an overlay the corner
+   chosen by the owner takes precedence, including through a conditional Group. */
+.bl-overlay > .bl-badge,
+.bl-overlay > .bl-group-contents > .bl-badge {
+  align-self: auto;
+}
 .bl-overlay[data-align^="top"] {
   justify-content: flex-start;
 }
@@ -6083,7 +6602,7 @@ html.bl-root-chat > body {
     .bl-vlist-row[data-pinned],
     .bl-z-through
   )
-  > :is(.bl-wide, .bl-fill-w) {
+  > :is(.bl-wide, .bl-fill-w):not(.bl-capped-w) {
   align-self: var(--bl-w-self, auto);
   justify-self: stretch;
 }
@@ -6142,7 +6661,7 @@ html.bl-root-chat > body {
     .bl-vlist-row[data-pinned],
     .bl-z-through
   )
-  > :is(.bl-wide, .bl-fill-w):is(.bl-fill-h, .bl-tall) {
+  > :is(.bl-wide, .bl-fill-w):is(.bl-fill-h, .bl-tall):not(.bl-capped-w) {
   align-self: stretch;
   flex-grow: 1;
 }
@@ -6365,6 +6884,11 @@ html.bl-root-chat > body {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  /* A mobile player may paint its system play button while still connecting. */
+  opacity: 0;
+}
+.bl-camera-video[data-playing] {
+  opacity: 1;
 }
 .bl-camera-mirrored {
   transform: scaleX(-1);
@@ -6442,23 +6966,180 @@ html.bl-root-chat > body {
   justify-content: center;
   flex: none;
 }
-/* The capsule is round the title's text: a glass-like pill with a hairline, under the visual when the layout is stacked. */
+/* The avatar, text and disclosure form one accessible title action. Only the
+   text plate is glass, so the portrait keeps its original colours. */
+.bl-top-toolbar-title-text > .bl-title-disclosure {
+  display: none;
+}
 .bl-top-toolbar[data-title-appearance="capsule"] .bl-top-toolbar-title-text {
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
-  border: 1px solid var(--surface-hairline);
+  font-family: var(--bloom-font-sans);
   border-radius: 9999px;
-  padding: 6px 14px;
+  padding: 5px 13px;
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px var(--surface-hairline);
+}
+.bl-top-toolbar[data-title-appearance="capsule"]
+  .bl-top-toolbar-title-action
+  .bl-top-toolbar-title-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 4px;
+  padding-inline-end: 9px;
+}
+.bl-top-toolbar[data-title-appearance="capsule"] .bl-title-disclosure {
+  display: inline-flex;
+  --bl-icon: 13px;
+  grid-area: 1 / 2 / 3 / 3;
+  color: var(--muted-foreground);
+}
+.bl-title-disclosure:dir(rtl) {
+  scale: -1 1;
+}
+.bl-top-toolbar[data-title-appearance="capsule"][data-title-layout="stacked"]
+  .bl-top-toolbar-title {
+  gap: 0;
+}
+.bl-top-toolbar-title-text.bl-glass {
+  --glass-veil: var(--glass-overlay-veil);
 }
 
-/* A centred title is centred over the toolbar's width (the panel's), never between whatever the two sides hold: three columns, the side
-   ones equal (`1fr` each, `min-width: 0`), so the title sits on the middle whatever the sides hold, with nothing measured. It
-   shortens (an ellipsis) before it reaches a control. The controls sit on the first control row, centred there, and so does an inline title; a
-   stacked title (the portrait over the name) hangs from the top of the toolbar, as the sides' tops do, so the circles keep one line. */
+/* An overlay shares the panel's cell with its viewport. Only the islands
+   intercept input. The measured foot is inside the scrolling content, so the
+   last row can clear a multiline composer or a folding player. An inset bar
+   still takes a separate row. */
+[data-bl-id="app-shell-panels"]
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"][data-bottom-toolbar-placement="overlay"] {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  --bl-panel-foot: var(--bl-reading-bottom, 0px);
+  --bl-dock-side: 12px;
+}
+/* The empty composer is one line even if the translated hint is long.
+   Only a draft can make it taller. Keep the full accessible label. */
+.bl-composer .bl-editor-auto > textarea.bl-tf-input::placeholder {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Only a bounded composer host can give its editors a height budget.
+   Measure the reading panel itself, including when it is shorter than the
+   window. Keep a whole line editable and let longer drafts scroll inside it. */
+[data-bl-id="app-shell-panels"]
+  .bl-bottom-toolbar-screen.bl-fill-h[data-bottom-toolbar-scope="panel"][data-bottom-toolbar-placement="overlay"]:has(
+    > .bl-screen-bottom-toolbar .bl-composer
+  ) {
+  container: bl-conversation / size;
+}
+@container bl-conversation (max-height: 420px) {
+  .bl-top-toolbar[data-title-layout="stacked"] .bl-top-toolbar-title {
+    flex-direction: row;
+    gap: 6px;
+  }
+  .bl-composer .bl-editor-auto > textarea.bl-tf-input,
+  .bl-composer .bl-editor-auto::after {
+    max-height: min(var(--bl-editor-max, 2lh), 2lh);
+  }
+}
+@container bl-conversation (max-height: 320px) {
+  .bl-composer .bl-editor-auto > textarea.bl-tf-input,
+  .bl-composer .bl-editor-auto::after {
+    max-height: 1lh;
+  }
+}
+[data-bl-id="app-shell-panels"]
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"][data-bottom-toolbar-placement="overlay"]
+  > * {
+  grid-area: 1 / 1;
+}
+[data-bl-id="app-shell-panels"]
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"][data-bottom-toolbar-placement="overlay"]
+  > .bl-screen-bottom-toolbar {
+  align-self: end;
+  pointer-events: none;
+}
+[data-bl-id="app-shell-panels"]
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"][data-bottom-toolbar-placement="overlay"]
+  > .bl-screen-bottom-toolbar
+  :is(
+    button,
+    a,
+    input,
+    textarea,
+    select,
+    label,
+    [role],
+    [tabindex],
+    [contenteditable],
+    .bl-composer,
+    /* The scroll surface owns drags even between its children. */
+    .bl-scroll,
+    .bl-vlist
+  ):not(:where(.bl-disabled *)) {
+  pointer-events: auto;
+}
+/* A bottom-anchored thread points to its newest message from the foot.
+   Keep the first line completely readable at the start of the scroll.
+   The sticky line takes no space and follows the measured editor as it
+   grows. Other lists keep their floating content by the header. */
+[data-bl-id="app-shell-panels"]
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"][data-bottom-toolbar-placement="overlay"]
+  > .bl-bottom-toolbar-viewport
+  .bl-vlist[data-anchor="bottom"]
+  > .bl-vlist-floating {
+  top: calc(100% - var(--bl-panel-foot) - var(--bl-toolbar-gap));
+  align-self: center;
+  inline-size: 100%;
+  max-inline-size: var(--bl-vlist-column, none);
+  box-sizing: border-box;
+  padding-inline: var(--bl-dock-side);
+  justify-content: flex-end;
+  align-items: flex-end;
+}
+/* A standalone jump control has no reading edge. Islands in a panel dock
+   already have one, and inherit the same glass as the top toolbar. */
+[data-bl-id="app-shell-panels"] .bl-vlist[data-anchor="bottom"] > .bl-vlist-floating .bl-glass {
+  --glass-veil: var(--glass-overlay-veil);
+  --glass-body: var(--glass-overlay-body);
+}
+[data-bl-id="app-shell-panels"]
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"][data-bottom-toolbar-placement="overlay"]
+  > .bl-bottom-toolbar-viewport
+  .bl-scroll:not(.bl-scroll-area-horizontal, .bl-scroll .bl-scroll),
+[data-bl-id="app-shell-panels"]
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"][data-bottom-toolbar-placement="overlay"]
+  > .bl-bottom-toolbar-viewport
+  .bl-vlist[data-anchor="bottom"]
+  > .bl-vlist-body {
+  box-sizing: border-box;
+  padding-block-end: var(--bl-panel-foot, 0px);
+}
+
+/* ConversationLines puts a list inside a full-height underlay behind the
+   composer. This bounded list owns its scroll. End-align short conversations
+   only while they fit, so that the first line always remains reachable. */
+[data-bl-id="app-shell-panels"] .bl-underlaid.bl-fill-h::before {
+  display: none;
+}
+/* The underlay shares the bounded cell. A page's negative viewport margins
+   would give the clipping container a second, invisible scroll range and
+   scrollIntoView would shift it along with the list on a jump to the end. */
+[data-bl-id="app-shell-panels"] .bl-underlaid.bl-fill-h > .bl-underlay {
+  position: static;
+  align-self: stretch;
+  height: auto;
+  margin: 0;
+}
+[data-bl-id="app-shell-panels"] .bl-underlaid.bl-fill-h > .bl-vlist[data-anchor="bottom"] {
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  justify-content: safe flex-end;
+}
+
+/* Centre on the panel whenever both sides fit. Each side reserves the actual width of its
+   controls before the title takes the remainder, including when one side is a button group.
+   A stacked portrait hangs from the first row without displacing either side. */
 .bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: start;
   padding-inline: 12px;
 }
@@ -6466,6 +7147,16 @@ html.bl-root-chat > body {
   .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
   > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) {
   min-height: var(--bl-top-toolbar-row, 56px);
+}
+/* A centred presentation can omit an unavailable action, for example Share.
+   Balance its single icon slot without mounting a placeholder or catching taps.
+   Wider groups still reserve their own intrinsic width. */
+.bl-top-toolbar[data-title-align="center"][data-titled]:not([data-title-layout="stacked"])
+  > .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing):has(
+    > .bl-button-regular.bl-button-icon-only:only-child
+  ) {
+  min-inline-size: var(--bl-control-regular);
 }
 .bl-top-toolbar[data-title-align="center"]
   .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
@@ -6484,6 +7175,8 @@ html.bl-root-chat > body {
   > .bl-top-toolbar-title {
   grid-column: 2;
   justify-self: center;
+  box-sizing: border-box;
+  max-inline-size: 100%;
   min-height: 56px;
   text-align: center;
 }
@@ -6537,6 +7230,55 @@ html.bl-root-chat > body {
   line-height: 18px;
   color: var(--muted-foreground);
 }
+/* An inline identity is an island even with a status line. Stacked
+   portraits still take their intrinsic height above the name. */
+[data-bl-id="app-shell-panels"]
+  .bl-top-toolbar[data-title-appearance="capsule"]:not([data-title-layout="stacked"])
+  .bl-top-toolbar-title-text {
+  justify-content: center;
+  min-block-size: var(--bl-control-regular);
+  padding-block: 0;
+}
+[data-bl-id="app-shell-panels"]
+  .bl-top-toolbar[data-title-appearance="capsule"]:not([data-title-layout="stacked"])
+  .bl-top-toolbar-title-name:has(+ .bl-top-toolbar-title-subtitle[data-open]) {
+  font-size: var(--bl-identity-size, 14px);
+  line-height: var(--bl-identity-leading, 17px);
+}
+[data-bl-id="app-shell-panels"]
+  .bl-top-toolbar[data-title-appearance="capsule"]:not([data-title-layout="stacked"])
+  .bl-top-toolbar-title-subtitle-line {
+  font-size: var(--bl-status-size, 12px);
+  line-height: var(--bl-status-leading, 15px);
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .bl-top-toolbar[data-adaptive-controls]:not([data-presentation="content"], .bl-section-toolbar)
+    > .bl-top-toolbar-row {
+    --bl-identity-size: 17px;
+    --bl-identity-leading: 22px;
+    --bl-status-size: 13px;
+    --bl-status-leading: 18px;
+    padding-inline: 12px;
+  }
+  .bl-top-toolbar[data-adaptive-controls]:not([data-presentation="content"], .bl-section-toolbar)
+    > .bl-top-toolbar-row
+    > .bl-top-toolbar-title {
+    font-family: var(--bloom-font-sans);
+    font-size: 20px;
+    line-height: 26px;
+    font-weight: 600;
+  }
+  .bl-top-toolbar[data-adaptive-controls]:is(
+      [data-title-appearance="capsule"],
+      :has(.bl-top-toolbar-visual, .bl-top-toolbar-title-subtitle[data-open])
+    )
+    > .bl-top-toolbar-row
+    > .bl-top-toolbar-title {
+    font-size: var(--bl-identity-size);
+    line-height: var(--bl-identity-leading);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bl-top-toolbar-title-subtitle {
     transition: none;
@@ -6589,6 +7331,27 @@ html.bl-root-chat > body {
 .bl-scroll-area > * {
   flex-shrink: 0;
 }
+/* A tray pulled from the first row switches touch ownership only at the
+   scroll boundary. No layout or style writes during inertial scrolling. */
+.bl-scroll:has(> .bl-drag-scroll-top) {
+  container-type: scroll-state;
+}
+@container scroll-state(scrollable: top) {
+  .bl-drag-scroll-top {
+    --bl-vertical-pan: auto;
+  }
+}
+/* A one-pixel origin for browsers without scroll-state queries. */
+.bl-scroll:has(> .bl-drag-origin) {
+  position: relative;
+}
+.bl-drag-origin {
+  position: absolute;
+  top: 0;
+  inline-size: 1px;
+  block-size: 1px;
+  pointer-events: none;
+}
 /* `.defaultScrollAnchor(.bottom)` on a ScrollArea (a command's output), as on a list: the area's first place is its end mark
    (`scroll-initial-target`), and while the end is in view (`data-at-end`, the browser's observer of the mark) the mark is the scroll's anchor
    (`overflow-anchor`, the content gives it up), so output that arrives keeps the end in view; away from it the content is the anchor and nothing
@@ -6608,6 +7371,8 @@ html.bl-root-chat > body {
   scroll-initial-target: nearest;
 }
 .bl-scroll-area-horizontal {
+  /* Two pixels of focus outline and its offset. */
+  scroll-padding-inline: 4px;
   flex-direction: row;
   overflow-x: auto;
   overflow-y: hidden;
@@ -6615,6 +7380,47 @@ html.bl-root-chat > body {
   align-items: center;
   max-width: 100%;
 }
+
+/*needs:bl-scroll-buttons*/
+/* Leave room for the 36px stepping controls, their inset and the focus ring.
+   The first and last items still align to the natural ends of the strip. */
+@media (pointer: fine) {
+  .bl-steppable > .bl-scroll-area-horizontal {
+    scroll-padding-inline: 48px;
+  }
+}
+/* ScrollArea.scrollButtons: the overlay keeps the row's size. Only an available arrow can take a click. */
+.bl-overlay > .bl-scroll-buttons {
+  pointer-events: none;
+  box-sizing: border-box;
+  width: 100%;
+  padding-inline: 8px;
+  justify-content: space-between;
+  opacity: 0;
+}
+.bl-scroll-buttons:not([hidden]) {
+  display: flex;
+}
+.bl-steppable:is(:hover, :focus-within) > .bl-overlay > .bl-scroll-buttons {
+  opacity: 1;
+}
+.bl-steppable:is(:hover, :focus-within)
+  > .bl-overlay
+  > .bl-scroll-buttons
+  > button[aria-disabled="false"] {
+  pointer-events: auto;
+}
+.bl-scroll-buttons > button[aria-disabled="true"]:not(:focus) {
+  visibility: hidden;
+}
+.bl-scroll-buttons > button[aria-disabled="true"]:focus {
+  opacity: 0.5;
+  pointer-events: auto;
+}
+.bl-scroll-buttons:dir(rtl) .bl-icon {
+  scale: -1 1;
+}
+/*end*/
 .bl-scroll-area-grows > * {
   flex-grow: 1;
 }
@@ -6756,6 +7562,12 @@ html.bl-root-chat > body {
 }
 .bl-tabitem[aria-selected="true"] {
   color: var(--foreground);
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .bl-tabs[data-adaptive-controls] > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem {
+    min-height: var(--bl-control-regular);
+    min-width: var(--bl-control-regular);
+  }
 }
 .bl-tabitem.bl-disabled {
   opacity: 0.4;
@@ -6905,6 +7717,394 @@ html.bl-root-chat > body {
 }
 /*end*/
 
+/*needs:bl-message-context*/
+/* The message in the flow keeps its measurements while its inert preview is
+   lifted. The three controls lay out in one column at the source edge. */
+.bl-message-context {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  max-inline-size: 100%;
+  inline-size: fit-content;
+  border-radius: 19px;
+}
+.bl-message-context img {
+  -webkit-user-drag: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-bl-id="message-reaction"] {
+    animation: bl-reaction-in var(--bl-island-motion) cubic-bezier(0.22, 0.9, 0.32, 1.25);
+  }
+}
+@keyframes bl-reaction-in {
+  from {
+    opacity: 0;
+    scale: 0.55;
+  }
+}
+[data-bl-id="message-speaker"][data-selecting],
+.bl-message-context[data-selecting] {
+  opacity: 0;
+}
+.bl-message-selection {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: var(--bl-select-left, 0px) minmax(0, 1fr);
+  grid-template-rows: var(--bl-select-top, 0px) minmax(0, 1fr);
+  overscroll-behavior: contain;
+}
+.bl-message-selection .bl-message-scrim {
+  grid-area: 1 / 1 / -1 / -1;
+  --scrim-color: rgb(29 31 47 / 24%);
+  --scrim-filter: blur(1px);
+}
+/* When the message must leave its original gap, soften the neighbouring
+   lines behind its new position. In place, the conversation remains legible. */
+.bl-message-scrim[data-displaced] {
+  --scrim-filter: blur(4px);
+  --scrim-color: rgb(29 31 47 / 32%);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .bl-message-selection .bl-message-scrim {
+    --scrim-filter: none;
+    --scrim-color: rgb(29 31 47 / 60%);
+  }
+}
+.bl-message-stack {
+  grid-area: 2 / 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: start;
+  --bl-selection-gap: 12px;
+  --bl-reactions-height: 58px;
+  max-height: var(--bl-select-height);
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+  outline: none;
+}
+.bl-message-stack:not(:has(.bl-message-reactions)) {
+  --bl-reactions-height: 0px;
+}
+.bl-message-stack[data-mine] {
+  align-items: flex-end;
+}
+.bl-message-stack > * {
+  pointer-events: auto;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.bl-message-stack .bl-message-preview,
+.bl-message-stack .bl-message-options,
+.bl-message-stack .bl-message-choices {
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.bl-message-line {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  --bl-line-measure: var(--bl-select-bubble);
+  --bl-line-inset: clamp(0px, var(--bl-select-inset), 100% - var(--bl-line-measure));
+  padding-inline-start: var(--bl-line-inset);
+  pointer-events: none;
+}
+.bl-message-line:has(.bl-message-options) {
+  padding-block-start: var(--bl-selection-gap);
+  --bl-line-measure: clamp(226px, 63vw, 258px);
+  /* Reserve the actions first, then scroll a long message within its own
+     preview. On a short screen both regions remain independently usable. */
+  flex-shrink: 0;
+  --bl-preview-reserve: clamp(var(--bl-control-island), calc(var(--bl-select-height) / 6), 164px);
+  max-height: min(
+    472px,
+    calc(
+      var(--bl-select-height) -
+      var(--bl-reactions-height) -
+      var(--bl-selection-gap) -
+      var(--bl-preview-reserve)
+    )
+  );
+}
+.bl-message-stack[data-mine] .bl-message-line {
+  justify-content: flex-end;
+  padding-inline: 0 var(--bl-line-inset);
+}
+.bl-message-preview,
+.bl-message-options {
+  width: var(--bl-line-measure);
+  min-width: 0;
+  max-width: 100%;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+.bl-message-preview {
+  align-self: end;
+  max-height: 100%;
+  overflow: auto;
+}
+.bl-message-line:has(> .bl-message-preview) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--bl-selection-gap) minmax(0, auto);
+}
+.bl-message-preview {
+  grid-column: 1;
+  grid-row: 2;
+}
+.bl-message-stack[data-mine] .bl-message-preview {
+  justify-self: end;
+}
+.bl-message-preview > .bl-message-context {
+  width: 100%;
+}
+.bl-message-stack .bl-message-options,
+.bl-message-stack .bl-message-reactions {
+  --bl-fill: var(--bl-b-glass-neutral, var(--surface, var(--background)));
+}
+/* Action labels sit directly over other text. Compress its residual contrast
+   even when the compositor skips backdrop sampling. The reaction strip uses
+   the same unmodified material as other overlays. */
+.bl-message-stack .bl-glass[data-bl-glass="overlay"] {
+  --glass-veil: calc((3 + var(--glass-overlay-veil)) / 4);
+}
+.bl-message-stack .bl-message-reactions {
+  --glass-veil: var(--glass-overlay-veil);
+  display: grid;
+  grid-template-columns: var(--bl-dot-space, 0px) minmax(0, 1fr) var(--bl-dot-space, 0px);
+  grid-template-rows: var(--bl-reactions-height) 0;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  height: var(--bl-reactions-height);
+  overflow: visible;
+  transform-origin: 50% 100%;
+}
+.bl-message-choices {
+  grid-area: 1 / 1 / 2 / -1;
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  padding: var(--bl-reaction-gap);
+  gap: var(--bl-reaction-gap);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.bl-message-choices .bl-button {
+  --bl-btn-height: var(--bl-reaction-edge);
+  flex: none;
+  height: var(--bl-reaction-edge);
+  width: var(--bl-reaction-edge);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+.bl-message-choices .bl-button-label > .bl-text {
+  font-size: min(28px, calc(var(--bl-reaction-edge) * 0.61));
+  line-height: 1.16;
+}
+.bl-message-reactions .bl-button[aria-pressed="true"] {
+  background: var(--bl-reaction-active, var(--primary));
+}
+/* Keep the target still while the chosen glyph responds to a hold or hover. */
+.bl-message-reactions .bl-button[data-aimed] {
+  background-color: var(--wash);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bl-message-reactions .bl-button-label {
+    transition: scale 130ms cubic-bezier(0.23, 0.8, 0.4, 1.18);
+  }
+  .bl-message-reactions .bl-button:is([data-aimed], :focus-visible) .bl-button-label {
+    scale: 1.22;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .bl-message-reactions .bl-button:hover .bl-button-label {
+    scale: 1.18;
+  }
+}
+.bl-message-options {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 460px;
+  overflow-y: auto;
+  border-radius: 26px;
+  padding: 6px;
+  transform-origin: 15% 0;
+}
+.bl-message-stack[data-mine] .bl-message-options {
+  transform-origin: 85% 0;
+}
+.bl-message-options .bl-button {
+  flex-shrink: 0;
+  justify-content: flex-start;
+  min-height: 46px;
+  width: 100%;
+  padding-inline: 16px;
+  border-radius: 18px;
+}
+.bl-message-options .bl-button-label {
+  gap: 15px;
+  font-size: 16px;
+  font-weight: 450;
+}
+.bl-message-options .bl-button-label > .bl-icon {
+  --bl-icon: 21px;
+}
+.bl-message-options > .bl-divider {
+  width: calc(100% - 32px);
+  align-self: center;
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+.bl-message-options .bl-message-action {
+  color: var(--foreground);
+}
+.bl-message-stack .bl-message-more .bl-icon {
+  --bl-icon: 23px;
+}
+/* Let the glass follow the picker only when it has room beside the
+   message. Clip its two existing layers, never the toolbar or its buttons:
+   they remain a single focus group and can scroll without moving the rim. */
+.bl-message-reactions:has(> .bl-message-more)::before,
+.bl-message-reactions:has(> .bl-message-more)::after {
+  border-radius: 0;
+  block-size: calc(100% + var(--bl-picker-edge) + var(--bl-dot-space) + 1px);
+  scale: var(--bl-tray-direction, 1) 1;
+  clip-path: var(--bl-tray);
+}
+.bl-message-reactions:has(> .bl-message-more)::after {
+  mask: var(--bl-rim-gradient);
+  clip-path: var(--bl-tray-rim);
+  border: none;
+  background-color: var(--bl-solid-rim, transparent);
+}
+.bl-message-reactions > .bl-message-more {
+  grid-area: 2 / 2;
+  align-self: start;
+  justify-self: end;
+  min-height: 0;
+  width: var(--bl-picker-edge);
+  height: var(--bl-picker-edge);
+  color: color-mix(in srgb, var(--foreground) 70%, var(--background));
+}
+.bl-message-reactions[data-extend-start] {
+  --bl-tray-direction: -1;
+}
+.bl-message-reactions[data-extend-start] > .bl-message-more {
+  justify-self: start;
+}
+.bl-message-speaker {
+  display: flex;
+  align-items: flex-end;
+  grid-area: 2 / 1;
+  align-self: end;
+  justify-self: end;
+  pointer-events: none;
+}
+.bl-message-stack .bl-message-line[data-speaker] {
+  padding-inline: 0;
+  grid-template-columns: var(--bl-line-inset) minmax(0, 1fr);
+}
+.bl-message-line[data-speaker] .bl-message-preview {
+  grid-column: 2;
+}
+.bl-message-stack .bl-message-line[data-picker] {
+  --bl-line-measure: min(358px, 100%);
+}
+/* A selected category shares the palette's glass. Keep the same wash as
+   a plain toolbar action when the pointer leaves the selected button. */
+.bl-message-palette .bl-button-plain.bl-pressed:not(:active, .bl-no-states) {
+  --bl-state: var(--bl-hover);
+}
+.bl-message-palette {
+  --bl-fill: var(--bl-b-glass-neutral, var(--surface, var(--background)));
+  pointer-events: auto;
+  min-height: 0;
+  width: var(--bl-line-measure);
+  border-radius: 26px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+/* Let grid allocate whatever is left after the action list. A standalone
+   photo fits that space proportionally, anchored to its edge of the chat.
+   Mixed content retains its readable text size and can scroll. */
+@supports (height: 1cqh) {
+  .bl-message-preview[data-photo] {
+    container-type: size;
+    height: var(--bl-photo-height);
+    transform-origin: top left;
+  }
+  .bl-message-stack[data-mine] .bl-message-preview[data-photo] {
+    transform-origin: top right;
+  }
+  .bl-message-preview[data-photo] .bl-image {
+    max-width: min(100%, calc(100cqh * var(--bl-photo-ratio)));
+  }
+}
+.bl-message-preview[data-overflow] {
+  border-radius: 19px;
+  scrollbar-width: thin;
+}
+/* In landscape the preview and its rail stay on their own side of the
+   conversation. The menu (or picker) uses the other column. */
+.bl-message-stack[data-split] {
+  display: grid;
+  grid-template-columns: var(--bl-select-rail) minmax(0, 1fr);
+  grid-template-rows: var(--bl-reactions-height) minmax(0, auto);
+  column-gap: var(--bl-select-column-gap);
+  align-items: stretch;
+  justify-items: stretch;
+}
+.bl-message-stack[data-split][data-mine] {
+  grid-template-columns: minmax(0, 1fr) var(--bl-select-rail);
+}
+.bl-message-stack[data-split][data-mine] .bl-message-reactions {
+  justify-self: end;
+}
+.bl-message-stack[data-split] .bl-message-reactions {
+  justify-self: start;
+  grid-area: 1 / 1;
+}
+.bl-message-stack[data-split] .bl-message-line:has(.bl-message-preview) {
+  grid-area: 2 / 1;
+  align-content: start;
+}
+.bl-message-stack[data-split] .bl-message-line:has(.bl-message-options) {
+  grid-area: 1 / 2 / 3 / 3;
+  --bl-line-measure: 100%;
+  padding: 0;
+  max-height: var(--bl-select-height);
+  align-self: center;
+}
+.bl-message-stack[data-split][data-mine]
+  :is(.bl-message-reactions, .bl-message-line:has(.bl-message-preview)) {
+  grid-column: 2;
+}
+.bl-message-stack[data-split][data-mine] .bl-message-line:has(.bl-message-options) {
+  grid-column: 1;
+}
+.bl-message-stack [hidden] {
+  display: none;
+}
+@media (max-height: 430px) {
+  .bl-message-stack {
+    --bl-selection-gap: 6px;
+    --bl-reactions-height: 50px;
+  }
+  .bl-message-options .bl-button {
+    min-height: 40px;
+  }
+}
+
+/*end*/
 /*needs:bl-context-menu*/
 /* ContextMenu: the view as it is; the menu's trigger is a point where the press was, so the view's own presses stay its own. */
 .bl-context-menu {
@@ -7514,6 +8714,23 @@ html.bl-root-chat > body {
   min-height: 0;
 }
 
+/* The tail itself is a Bloom vector in the same overlay on every renderer. */
+[data-bl-id="message-tail"]:dir(rtl) {
+  scale: -1 1;
+}
+
+/* Layout layers let a press through the space between controls. A scrollable
+   viewport is itself interactive throughout its bounds, including an image or
+   blank space. Giving the gesture to the native scroller also preserves axis
+   handoff between a horizontal strip and the vertical panel under a trackpad. */
+.bl-z
+  > :is(.bl-v, .bl-h)
+  :is(.bl-scroll, .bl-vlist, .bl-top-toolbar-screen):not(
+    :where(.bl-disabled *, [style*="pointer-events: none"] *)
+  ) {
+  pointer-events: auto;
+}
+
 /* A composer takes its column's width (a text field is greedy), whatever its parent aligns to. */
 .bl-composer {
   align-self: stretch;
@@ -7535,14 +8752,34 @@ html.bl-root-chat > body {
 }
 
 /* A stack laid over what is under it (a ZStack child, a band or a floating column) takes no touch where it holds nothing: its own box and its
-   spacers let a press through (SwiftUI hit-tests content, not layout); what it holds that can be pressed or typed in still does. */
-.bl-z > :is(.bl-v, .bl-h):not([role], [tabindex]),
-.bl-z > :is(.bl-v, .bl-h) :is(.bl-v, .bl-h, .bl-spacer):not([role], [tabindex]) {
+   spacers let a press through (SwiftUI hit-tests content, not layout); what it holds that can be pressed or typed in still does.
+   A selection item owns the gaps around its mark. A linked row inherits the pointer target of its anchor, including
+   the padding and spacers inside it, even when the anchor is the only keyboard stop. */
+.bl-z > :is(.bl-v, .bl-h):not([role], [tabindex], [data-selection-item]),
+.bl-z
+  > :is(.bl-v, .bl-h)
+  :is(.bl-v, .bl-h, .bl-spacer):not(
+    [role],
+    [tabindex],
+    [data-selection-item],
+    :where(.bl-link[href] *)
+  ) {
   pointer-events: none;
 }
 .bl-z
   > :is(.bl-v, .bl-h)
-  :is(button, a, input, textarea, select, label, [role], [tabindex], [contenteditable]) {
+  :is(
+    button,
+    a,
+    input,
+    textarea,
+    select,
+    label,
+    [role],
+    [tabindex],
+    [contenteditable],
+    [data-selection-item]
+  ) {
   pointer-events: auto;
 }
 
@@ -7558,6 +8795,16 @@ html.bl-root-chat > body {
 .bl-tf.bl-editor[data-bl-painted]:not(.bl-composer *) > textarea.bl-tf-input,
 .bl-editor-auto[data-bl-painted]:not(.bl-composer *)::after {
   padding: 0;
+}
+@media (pointer: coarse), (max-width: 767px) {
+  /* Leave the transparent editor unboxed. Add the missing height inside the
+     input itself, so a tap anywhere in the line places the caret. The mirror
+     measures identical padding when field-sizing is unavailable. */
+  .bl-tf.bl-editor[data-bl-painted][data-adaptive-controls]:not(.bl-composer *)
+    > textarea.bl-tf-input,
+  .bl-editor-auto[data-bl-painted][data-adaptive-controls]:not(.bl-composer *)::after {
+    padding-block: max(0px, (var(--bl-control-regular) - var(--bl-editor-rows, 3) * 1lh) / 2);
+  }
 }
 
 /*needs:bl-chat-turn*/
@@ -7592,6 +8839,16 @@ html.bl-root-chat > body {
 /* A stack holding a view that fills the width (`.frame(width: .full)`) fills the column it is in, as a flexible child does in SwiftUI. */
 .bl-v > :is(.bl-v, .bl-h).bl-holds-full-width {
   align-self: stretch;
+}
+
+/* The explicit width is already 100%. Stretch would pin the child to the
+   leading edge once max-width takes effect. Respect the stack's alignment
+   and any explicit .alignSelf, without changing a row's vertical alignment. */
+.bl-v > .bl-fill-w.bl-capped-w {
+  align-self: auto;
+}
+.bl-z > .bl-fill-w.bl-capped-w {
+  justify-self: auto;
 }
 
 /* A bare tab bar is the last row of the tabs' column, sticky at the foot (with the hosts, below): the content passes under it and ends above it. A screen's bottom toolbar (the
@@ -7696,6 +8953,15 @@ html.bl-root-chat > body {
 /* The composer's editor is a line of the scale beside its buttons: at least `md`, so its text is centred on theirs (the messenger bar's outer discs are 44 on both targets). */
 .bl-composer .bl-tf {
   min-height: var(--bl-control-md);
+}
+@media (pointer: coarse), (max-width: 767px) {
+  /* The editor fills PortableMessageEditor's minimum height. Its field handles
+     taps between the text and the edge of the toolbar, even in an overlay. */
+  .bl-composer[data-adaptive-controls] .bl-v > .bl-tf.bl-editor:not(:where(.bl-disabled *)) {
+    flex-grow: 1;
+    align-items: center;
+    pointer-events: auto;
+  }
 }
 
 /*needs:bl-media*/
@@ -8375,31 +9641,47 @@ html.bl-root-chat > body {
 }
 /*end*/
 /* BloomUI's Sidebar (`Sources/Sidebar`; the kit's `src/sidebar/parts.tsx`, `useSidebarWebCss`): a row, the logo and the collapse control take the pointer, draw no outline of their own (the
-   focus ring is the variant's, `.when(.focused)`), and their fill and ring ease: the fill over 300ms ease-in-out, the ring 150ms. */
+   focus ring is the variant's, `.when(.focused)`). SidebarDestinations owns the sliding selection.
+   Fading the temporary row background as well would leave the old theme visible over it after measurement. */
 /*needs:sidebar-item*/
 [data-bl-id="sidebar-item"],
-[data-bl-id="sidebar-logo"],
-[data-bl-id="sidebar-collapse"] {
+[data-bl-id="sidebar-logo"]:not(.bl-button),
+[data-bl-id="sidebar-collapse"]:not(.bl-button) {
   cursor: pointer;
   outline: none;
   text-decoration: none;
-  transition:
-    background-color 300ms ease-in-out,
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    --bl-state var(--motion-fade);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-bl-id="sidebar-logo"]:not(.bl-button),
+  [data-bl-id="sidebar-collapse"]:not(.bl-button) {
+    transition:
+      background-color 300ms ease-in-out,
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      --bl-state var(--motion-fade);
+  }
+  [data-bl-id="sidebar-item"] {
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      --bl-state var(--motion-fade);
+  }
+  [data-bl-id="sidebar-item"]:active {
+    transition: --bl-state var(--motion-press);
+  }
 }
 /* A row's hover is the popover fill, the original's (`backgroundTertiary`), on the shared layer; the chosen row keeps its own fill. */
 [data-bl-id="sidebar-item"] {
   --bl-hover: var(--popover);
   --bl-pressed: color-mix(in srgb, var(--popover), var(--foreground) 6%);
 }
-[data-bl-id="sidebar-item"][aria-selected="true"] {
+[data-bl-id="sidebar-item"][aria-selected="true"],
+[data-bl-id="sidebar-item"][aria-current="page"] {
   --bl-hover: transparent;
 }
 [data-bl-id="sidebar-item"]:focus-visible,
-[data-bl-id="sidebar-logo"]:focus-visible,
-[data-bl-id="sidebar-collapse"]:focus-visible {
+[data-bl-id="sidebar-logo"]:not(.bl-button):focus-visible,
+[data-bl-id="sidebar-collapse"]:not(.bl-button):focus-visible {
   outline: none;
 }
 /*end*/
@@ -8436,8 +9718,10 @@ html.bl-root-chat > body {
     min-height: 44px;
   }
 }
-:root .bl-button.bl-button-link:hover:not(:disabled, [aria-disabled="true"]) {
-  text-decoration: underline;
+@media (hover: hover) {
+  :root .bl-button.bl-button-link:hover:not(:disabled, [aria-disabled="true"]) {
+    text-decoration: underline;
+  }
 }
 :root .bl-button.bl-button.bl-link-tone-primary {
   --bl-btn-fg: var(--primary);
@@ -8449,11 +9733,16 @@ html.bl-root-chat > body {
   --bl-btn-fg: var(--foreground);
 }
 :root
-  .bl-button.bl-button.bl-link-tone-text:is(:hover, :active, .bl-pressed):not(
+  .bl-button.bl-button.bl-link-tone-text:is(:active, .bl-pressed):not(
     :disabled,
     [aria-disabled="true"]
   ) {
   --bl-btn-fg: var(--muted-foreground);
+}
+@media (hover: hover) {
+  :root .bl-button.bl-button.bl-link-tone-text:hover:not(:disabled, [aria-disabled="true"]) {
+    --bl-btn-fg: var(--muted-foreground);
+  }
 }
 a.bl-button {
   text-decoration: none;
@@ -8546,9 +9835,16 @@ a.bl-button[aria-disabled="true"] {
   initial-value: 0px;
 }
 .bl-cutout {
+  /* A ring can sit inside a second mask for a badge. Unspecified coordinates
+     and scroll targets belong to this cutout, even inside a moving one. */
+  --bl-cut-x: 50%;
+  --bl-cut-y: 50%;
+  --bl-cut-to-s: 1;
+  --bl-cut-to-dx: 0px;
+  --bl-cut-to-dy: 0px;
   --bl-cut-r: calc(var(--bl-cut-d, 0px) * var(--bl-cut-s) / 2);
-  --bl-cut-cy: calc(var(--bl-cut-y, 50%) + var(--bl-cut-dy));
-  --bl-cut-at: left calc(var(--bl-cut-x, 50%) + var(--bl-cut-dx)) top var(--bl-cut-cy);
+  --bl-cut-cy: calc(var(--bl-cut-y) + var(--bl-cut-dy));
+  --bl-cut-at: left calc(var(--bl-cut-x) + var(--bl-cut-dx)) top var(--bl-cut-cy);
   --bl-cut-mask: radial-gradient(
     circle at var(--bl-cut-at),
     transparent calc(var(--bl-cut-r) - 0.5px),
@@ -8593,14 +9889,14 @@ a.bl-button[aria-disabled="true"] {
   isolation: isolate;
 }
 .bl-cutout:dir(rtl) {
-  --bl-cut-at: right calc(var(--bl-cut-x, 50%) + var(--bl-cut-dx)) top var(--bl-cut-cy);
+  --bl-cut-at: right calc(var(--bl-cut-x) + var(--bl-cut-dx)) top var(--bl-cut-cy);
 }
 @supports (animation-timeline: scroll()) {
   @keyframes bl-cutout {
     to {
-      --bl-cut-s: var(--bl-cut-to-s, 1);
-      --bl-cut-dx: var(--bl-cut-to-dx, 0px);
-      --bl-cut-dy: var(--bl-cut-to-dy, 0px);
+      --bl-cut-s: var(--bl-cut-to-s);
+      --bl-cut-dx: var(--bl-cut-to-dx);
+      --bl-cut-dy: var(--bl-cut-to-dy);
     }
   }
   .bl-cutout-linked {
@@ -8689,11 +9985,15 @@ a.bl-button[aria-disabled="true"] {
   border-radius: 9999px;
 }
 /* A top toolbar's controls are one height: a group in it stands at `regular` (36 under a fine pointer, 44 under touch) whatever it asks. */
+[data-bl-id="app-shell-islands"] .bl-button-group,
 .bl-top-toolbar .bl-button-group,
 .bl-bottom-toolbar[data-presentation="floating"] .bl-button-group,
 .bl-group-floating,
 .bl-group-regular {
   --bl-group-h: var(--bl-control-regular);
+}
+[data-bl-id="app-shell-dock"] [data-bl-id="app-shell-islands"] .bl-button-group {
+  --bl-group-h: var(--bl-row-edge, var(--bl-control-regular));
 }
 .bl-group-compact {
   --bl-group-h: var(--bl-control-compact);
@@ -8897,6 +10197,21 @@ a.bl-button[aria-disabled="true"] {
   border-radius: 28px;
   outline: none;
 }
+.bl-list-item.bl-li-spacious {
+  min-height: 72px;
+  padding: 10px 12px;
+  gap: 12px;
+  border-radius: 20px;
+}
+.bl-li-spacious > .bl-li-body > .bl-li-title {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.bl-li-spacious > .bl-li-body > .bl-li-supporting {
+  font-size: 14px;
+  line-height: 20px;
+}
 .bl-list-item.bl-li-compact {
   gap: 8px;
   min-height: 30px;
@@ -9052,9 +10367,24 @@ a.bl-button[aria-disabled="true"] {
 .bl-bottom-toolbar-screen {
   --bl-chrome-bottom: calc(var(--bl-frame-bottom, 0px) + var(--bl-reading-bottom, 0px));
 }
-.bl-navigation-screens :is([id], [data-bl-id], .bl-vlist-row) {
+/* Content scrolls behind the bars. A bar's own targets (including a nested scroll area)
+   must not reserve that bar's height a second time when focused or scrolled into view. */
+.bl-navigation-screens
+  :is([id], [data-bl-id], .bl-vlist-row):not(
+    :where(.bl-top-toolbar, .bl-bottom-toolbar, .bl-bottom-bar) *
+  ) {
   scroll-margin-block: var(--bl-chrome-stack, var(--bl-chrome-top, 0px))
     var(--bl-chrome-bottom, 0px);
+}
+/* The screen or its containing pane may own the vertical scroll. Targets
+   in the content use the measured insets of the toolbar over that content. */
+:root[data-bl-input="keyboard"]
+  .bl-top-toolbar-viewport
+  :focus-visible:not(
+    :is(.bl-top-toolbar, .bl-bottom-toolbar, .bl-screen-bottom-toolbar, [data-focus-scroll-anchor])
+      *
+  ) {
+  scroll-margin-block: var(--bl-chrome-stack, 0px) var(--bl-panel-foot, 0px);
 }
 /* A bare tab bar is the column's last row too, its plate over the content that passes under it. */
 .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"][data-shape="tabs"] > .bl-bottom-dock {
@@ -9131,10 +10461,14 @@ html:not(.bl-bounded, #root.bl-bounded)
   min-height: calc(var(--deck-room) + var(--deck-opening));
 }
 
-/* A bounded host: its pane is the scroller of its screens, a box the shell sizes; the frame's gap is outside it. */
+/* A bounded host: its pane scrolls its screens. A reveal shell can also
+   inherit that height from the app that hosts it, with its own toolbar
+   above it. Give the grid its actual allocation, not another viewport. */
+html.bl-bounded .bl-chat-shell,
 [data-bl-id="app-shell-bounded"] {
   grid-template-rows: minmax(0, 1fr);
 }
+html.bl-bounded .bl-chat-shell > .bl-chat-pane,
 [data-bl-id="app-shell-bounded"] > .bl-chat-pane,
 .bl-deck-part {
   overflow-x: clip;
@@ -9144,14 +10478,26 @@ html:not(.bl-bounded, #root.bl-bounded)
   --bl-frame-bottom: 0px;
 }
 /* The pane gives up its height to its cell; a Deck's card keeps its least (224, an engagement panel 128: `.bl-deck-part` above), which its handle stops at. */
+html.bl-bounded .bl-chat-shell > .bl-chat-pane,
 [data-bl-id="app-shell-bounded"] > .bl-chat-pane {
   min-height: 0;
 }
+/* The compact column includes the sticky tab bar. Its scrollable extent
+   includes every article, even inside a smaller host window. */
+html.bl-bounded .bl-chat-shell > .bl-chat-pane > .bl-v {
+  flex-shrink: 0;
+}
 /* A bounded shell's own cells (`AppShell(scroll: .bounded)`: its side columns, its main card, the two screens of a split column) have no pane around their screens:
    each screen there is the scroller of its own content, as tall as its cell gives it (never as its rows), its toolbar sticky at its top. Without this a bounded shell's
-   screens were as tall as their rows, past the window, and nothing scrolled them. A screen in a Deck's card or the compact pane, or inside another screen, is its host's. */
+   screens were as tall as their rows, past the window, and nothing scrolled them. A screen in a Deck's card or the compact pane, or inside another screen, is its host's.
+   A dialog may mount under this shell for colour inheritance. Its body owns the scroll and takes its natural height, even inside a bounded layout. */
 [data-bl-id="app-shell-bounded"]
-  .bl-top-toolbar-screen:not(.bl-deck-part *, .bl-chat-pane *, .bl-top-toolbar-screen *) {
+  .bl-top-toolbar-screen:not(
+    .bl-deck-part *,
+    .bl-chat-pane *,
+    .bl-top-toolbar-screen *,
+    .bl-dialog-root *
+  ) {
   flex: 1 1 0;
   min-height: 0;
   overflow-x: clip;
@@ -9229,7 +10575,7 @@ html:not(.bl-bounded, #root.bl-bounded)
   --bl-btn-height: calc(var(--bl-act-icon) + 4px);
   --bl-btn-label-pad: 0px;
   height: var(--bl-btn-height);
-  padding: 0 6px;
+  padding: 0 var(--bl-action-padding, 6px);
   gap: 4px;
 }
 .bl-actionbar .bl-action > .bl-button-label {
@@ -9239,6 +10585,17 @@ html:not(.bl-bounded, #root.bl-bounded)
   display: flex;
   align-items: center;
   min-width: 0;
+}
+/* Keep the trailing buttons at their natural width. Let additional actions flow in the
+   remaining space only when their full targets and counts cannot fit on one line. */
+@media (pointer: coarse), (max-width: 767px) {
+  .bl-actionbar[data-adaptive-controls]:where(:not(.bl-actionbar-vertical, .bl-button-group > *)) {
+    align-items: flex-start;
+    --bl-action-padding: 2px;
+  }
+  .bl-actionbar[data-adaptive-controls]:not(.bl-actionbar-vertical) > .bl-actionbar-row {
+    flex-wrap: wrap;
+  }
 }
 /* An ActionBar in a ButtonGroup is a segment of its island (a video page's like | downvote): no bleed past the island, and its actions the
    group's height. */
@@ -9383,7 +10740,7 @@ html:not(.bl-bounded, #root.bl-bounded)
 }
 /*end*/
 /*needs:bl-link*/
-/* `.link(href)`: an `<a>` around a view that takes no room of its own, so the view is laid out as it was (a flex item, a grow, a
+/* `.link(href)`: an `<a>` around a view normally takes no room of its own, so the view is laid out as it was (a flex item, a grow, a
    frame are the view's own). The keyboard's ring is drawn round what the link holds; a text in it is Bloom's inline link (the
    primary ink, underlined) until its own `.foreground()` says another ink. A link with no address is the view alone. */
 .bl-link {
@@ -9394,6 +10751,14 @@ html:not(.bl-bounded, #root.bl-bounded)
 .bl-link[href] {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+/* A full-width row in a column already occupies that width. Give the anchor that box so the browser can focus it
+   from the keyboard. Leave growing views and full-height panels as direct participants in their parent's layout. */
+.bl-v > .bl-link[href]:has(> :is(.bl-h, .bl-v).bl-fill-w:not([data-grows], .bl-fill-h)) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  flex: none;
 }
 .bl-link[href] > .bl-text {
   color: var(--primary);
@@ -10532,14 +11897,19 @@ button.bl-heatmap-cell:focus-visible {
 .bl-backdrop:focus-visible {
   outline: none;
 }
-/* The media viewer (`gallery.ts`, the kit's `ZoomableMediaGallery`): a layer over the page, its parts stacked in one cell of a grid, each placed by its
-   own alignment. The backdrop is every overlay's press that closes it (`.bl-backdrop`), opaque: the media's canvas (`--media-canvas`), or the theme's
-   background in the `page` style; nothing of the page shows through a picture. The backdrop and the chrome over it follow the backdrop's own fade and
-   the drag (`--bl-gallery-progress`), never the picture's flight; the chrome shows once the open has landed. On the canvas, the chrome is the media's
-   ink in every theme. */
+/* The viewer (gallery.ts) fits a photo between the controls. The adaptive
+   backdrop uses the shared dark scrim over the blurred presenting page.
+   The other styles retain their solid canvas. Wait for the backdrop to
+   obscure the previous labels before revealing the new ones. */
 /*needs:bl-gallery*/
 .bl-gallery {
   --bl-gallery-progress: 0;
+  --bl-gallery-cover-at: 0.8;
+  --bl-gallery-canvas-alpha: calc(var(--bl-gallery-progress) / var(--bl-gallery-cover-at));
+  --bl-gallery-details-alpha: calc(
+    (var(--bl-gallery-progress) - var(--bl-gallery-cover-at)) /
+    (1 - var(--bl-gallery-cover-at))
+  );
   --bl-gallery-scrim: var(--media-scrim);
   --bl-gallery-ink: var(--media-ink);
   position: fixed;
@@ -10554,17 +11924,28 @@ button.bl-heatmap-cell:focus-visible {
 }
 /* Each part paints in its order: the flight's transform and the backdrop's fade make those two layers of their own, which paint
    over parts in the flow, so every part is one (`position: relative`, nothing offset). */
-.bl-gallery > * {
+.bl-gallery > *,
+.bl-gallery-window > * {
   position: relative;
   grid-area: 1 / 1;
   min-width: 0;
   min-height: 0;
 }
-.bl-gallery > [hidden] {
+.bl-gallery-window {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-self: center;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+.bl-gallery > [hidden],
+.bl-gallery-window > [hidden],
+.bl-gallery-footer [hidden] {
   display: none;
 }
 .bl-gallery > .bl-gallery-backdrop {
-  opacity: var(--bl-gallery-progress);
+  opacity: var(--bl-gallery-canvas-alpha);
   background-color: var(--media-canvas);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -10621,16 +12002,26 @@ button.bl-heatmap-cell:focus-visible {
   object-fit: contain;
   -webkit-user-drag: none;
 }
-/* The indicator, 48 above the bottom of the safe area: the counter pill (12 by 4, 13 semibold) over the dots (7 wide, 6 apart) or the strip of 52
-   tiles (8 corners, a 2 edge), 10 apart. */
+/* The description and the current position share a stack with the strip.
+   Its measured height also works for a wrapped caption or larger text. */
+.bl-gallery-footer,
+.bl-gallery-details,
 .bl-gallery-indicator {
-  align-self: end;
   display: flex;
   flex-direction: column;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
   gap: 10px;
-  padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
+}
+.bl-gallery-footer {
+  align-self: end;
+  padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+}
+.bl-gallery-footer,
+.bl-gallery-top .bl-top-toolbar-title {
+  opacity: var(--bl-gallery-details-alpha);
 }
 .bl-gallery-counter,
 .bl-gallery-caption-text {
@@ -10687,17 +12078,13 @@ button.bl-heatmap-cell:focus-visible {
   height: 100%;
   object-fit: cover;
 }
-/* The active picture's alt text, over the indicator (110 above the safe area with one, 48 without), 24 in from the sides: a pill at most 600 wide,
-   14 by 8, 12 corners, 13/18, four lines at most. */
 .bl-gallery-caption {
-  align-self: end;
   display: flex;
   justify-content: center;
-  padding: 0 24px calc(48px + env(safe-area-inset-bottom, 0px));
-  pointer-events: none;
-}
-.bl-gallery-caption-raised {
-  padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 24px;
+  box-sizing: border-box;
 }
 .bl-gallery-caption-text {
   max-width: 600px;
@@ -10710,64 +12097,250 @@ button.bl-heatmap-cell:focus-visible {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
 }
-.bl-gallery-indicator,
-.bl-gallery-caption {
-  opacity: var(--bl-gallery-progress);
-}
-/* The arrows (44 discs, 24 glyphs, 16 in from the sides, centred) and the top row (Close at its start, Share at its end, 16 in from the top corners of
-   the safe area): Bloom's glass. Shown once the viewer has settled; an arrow with no page beyond it keeps its room, unseen. */
+/* The gallery uses TopToolbar's own row and safe area. There is no
+   independent inset or second set of controls during the flight. */
 .bl-gallery-arrows {
   align-self: center;
   display: flex;
   justify-content: space-between;
-  padding: 0 16px;
+  padding-inline: 12px;
   pointer-events: none;
-}
-.bl-gallery-top {
-  align-self: start;
-  display: flex;
-  justify-content: space-between;
-  padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 0
-    calc(16px + env(safe-area-inset-left, 0px));
-  pointer-events: none;
-}
-.bl-gallery-top > [hidden] {
-  display: none;
 }
 .bl-gallery-arrows,
 .bl-gallery-top {
+  opacity: var(--bl-gallery-progress);
+}
+.bl-gallery-window[data-unobstructed] .bl-top-toolbar-title {
   visibility: hidden;
 }
-.bl-gallery-settled .bl-gallery-arrows,
-.bl-gallery-settled .bl-gallery-top {
-  visibility: visible;
+.bl-gallery-top .bl-button[hidden],
+.bl-gallery-top [hidden] {
+  display: none;
 }
 /* The chrome's controls are Bloom's glass Buttons (`gallery.ts`); the viewer only lets them take presses through its layer. */
 .bl-gallery-button {
   pointer-events: auto;
 }
-/* The `page` style: the theme's background, opaque, and its chrome the theme's (`backgroundSecondary` under `text`). */
-.bl-gallery-opaque {
+/* Glass controls read the palette in their own window. */
+.bl-gallery-themed {
   --bl-gallery-scrim: var(--muted);
   --bl-gallery-ink: var(--foreground);
 }
-.bl-gallery-opaque .bl-gallery-backdrop {
+.bl-gallery-themed .bl-gallery-backdrop {
   background-color: var(--background);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
 }
-.bl-gallery-opaque .bl-gallery-dot {
+.bl-gallery-themed .bl-gallery-dot {
   background: var(--muted-foreground);
 }
-.bl-gallery-opaque .bl-gallery-dot.bl-gallery-mark-on {
+.bl-gallery-themed .bl-gallery-dot.bl-gallery-mark-on {
   background: var(--foreground);
 }
-.bl-gallery-opaque .bl-gallery-tile {
+.bl-gallery-themed .bl-gallery-tile {
   border-color: var(--border);
 }
-.bl-gallery-opaque .bl-gallery-tile.bl-gallery-mark-on {
+.bl-gallery-themed .bl-gallery-tile.bl-gallery-mark-on {
   border-color: var(--foreground);
+}
+/* The adaptive viewer anchors metadata between the two top controls.
+   With touch input it fills the screen. A pointer can work within a
+   bounded window, including when the app itself has several panes. */
+/* One backdrop, one blur and the same dark scrim as a sheet. Leave the
+   page stationary during the transition, including its bottom toolbar. */
+.bl-gallery-scrim {
+  opacity: var(--bl-gallery-canvas-alpha);
+}
+@media (width < 768px), (height < 480px), (pointer: coarse), (pointer: none) {
+  /* The host's controls set the row's inset, not the canvas's. The
+     toolbar owns the full fade from the window edge through that inset. */
+  .bl-gallery-window .bl-gallery-top {
+    --bl-top-inset: calc(var(--bl-gallery-host-top, 0px) + var(--bl-safe-top, 0px));
+  }
+}
+.bl-gallery-window[data-unobstructed] :is(.bl-gallery-footer, .bl-gallery-arrows) {
+  visibility: hidden;
+}
+.bl-gallery-window {
+  --bloom-surface: var(--media-canvas);
+  --bl-edge-canvas: var(--media-scrim);
+  box-sizing: border-box;
+  container-type: size;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bl-gallery-scrim {
+    background-color: var(--media-canvas);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .bl-gallery-scrim {
+    --scrim-filter: none;
+    background-color: var(--media-canvas);
+  }
+}
+/* Fit about the centre in the actual gallery viewport. A filmstrip and
+   two-line caption can measure quite differently on the same device. */
+.bl-gallery-window .bl-gallery-media {
+  width: min(
+    var(--bl-gallery-width, 96cqw),
+    calc(
+      max(48px, 100cqh - 2 * (var(--bl-gallery-bar, var(--bl-top-toolbar-row)) + 8px)) *
+      var(--bl-gallery-ratio)
+    ),
+    var(--bl-gallery-intrinsic, 100000px)
+  );
+}
+.bl-gallery-window[data-unobstructed] .bl-gallery-media {
+  /* Only the filmstrip disappears. Keep both buttons and the home
+     indicator clear, shifting a tall portrait only as far as needed. */
+  --bl-gallery-top-room: calc(var(--bl-gallery-header, var(--bl-top-toolbar-row)) + 8px);
+  --bl-gallery-bottom-room: calc(8px + env(safe-area-inset-bottom, 0px));
+  width: min(
+    96cqw,
+    calc(
+      max(48px, 100cqh - var(--bl-gallery-top-room) - var(--bl-gallery-bottom-room)) *
+      var(--bl-gallery-ratio)
+    ),
+    var(--bl-gallery-intrinsic, 100000px)
+  );
+  translate: 0 max(0px, 50% + var(--bl-gallery-top-room) - 50cqh);
+}
+.bl-gallery-window .bl-gallery-footer {
+  padding: 0 env(safe-area-inset-right, 0px) calc(12px + env(safe-area-inset-bottom, 0px))
+    env(safe-area-inset-left, 0px);
+}
+.bl-gallery-window .bl-gallery-footer .bl-gallery-caption-text {
+  background: none;
+  border-radius: 20px;
+  text-align: center;
+}
+.bl-gallery-window .bl-gallery-top .bl-gallery-details {
+  gap: 0;
+  justify-content: center;
+  line-height: 17px;
+}
+.bl-gallery-window .bl-top-toolbar-title-text {
+  justify-content: center;
+  min-block-size: var(--bl-control-regular);
+  padding-block: 0;
+}
+.bl-gallery-window .bl-gallery-top .bl-gallery-caption,
+.bl-gallery-window .bl-gallery-top .bl-gallery-caption-text,
+.bl-gallery-window .bl-gallery-top .bl-gallery-counter {
+  padding: 0;
+  background: none;
+}
+.bl-gallery-window .bl-gallery-top .bl-gallery-caption-text {
+  display: block;
+  line-height: 18px;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bl-gallery-window .bl-gallery-counter {
+  font-size: 12px;
+  font-weight: 500;
+}
+.bl-gallery-window .bl-gallery-strip {
+  gap: 4px;
+}
+.bl-gallery-window .bl-gallery-tile {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+}
+/* Alongside a portrait strip the controls never cover the photograph,
+   even when a narrow browser uses a mouse instead of touch. */
+@media (orientation: portrait) and ((width < 768px) or (pointer: coarse) or (pointer: none)) {
+  .bl-gallery-window .bl-gallery-arrows {
+    align-self: end;
+    padding: 0 calc(12px + env(safe-area-inset-right, 0px))
+      calc(12px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+  }
+  .bl-gallery-window .bl-gallery-indicator {
+    justify-content: center;
+    max-width: calc(100% - 120px);
+    min-height: 44px;
+  }
+  .bl-gallery-window .bl-gallery-strip {
+    padding-inline: 6px;
+  }
+}
+/* A phone held sideways has room beside the image for both the title
+   and the strip. Keep the toolbar's two buttons in their regular slots. */
+@media (min-width: 568px) and (height < 480px) {
+  .bl-gallery-window {
+    --bl-gallery-side: min(28cqw, 220px);
+  }
+  .bl-gallery-window[data-unobstructed] .bl-gallery-media {
+    --bl-gallery-side: calc(
+      20px +
+      var(--bl-control-regular) +
+      max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))
+    );
+  }
+  .bl-gallery-window .bl-gallery-media,
+  .bl-gallery-window[data-unobstructed] .bl-gallery-media {
+    translate: none;
+    width: min(
+      calc(100cqw - 2 * var(--bl-gallery-side)),
+      calc(96cqh * var(--bl-gallery-ratio)),
+      var(--bl-gallery-intrinsic, 100000px)
+    );
+  }
+  .bl-gallery-window .bl-gallery-top[data-title-align="center"] > .bl-top-toolbar-row {
+    --bl-gallery-title-room: calc(
+      var(--bl-gallery-side) -
+      32px -
+      var(--bl-control-regular) -
+      max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))
+    );
+    grid-template-columns: max-content minmax(0, var(--bl-gallery-title-room)) 1fr;
+  }
+  .bl-gallery-window .bl-gallery-footer {
+    justify-self: start;
+    width: calc(var(--bl-gallery-side) - 8px);
+    box-sizing: border-box;
+    padding-inline: max(8px, env(safe-area-inset-left, 0px))
+      max(8px, env(safe-area-inset-right, 0px));
+  }
+  .bl-gallery-window .bl-gallery-strip,
+  .bl-gallery-window .bl-gallery-caption {
+    padding-inline: 0;
+  }
+  .bl-gallery-window .bl-gallery-arrows {
+    padding-inline: calc(12px + env(safe-area-inset-left, 0px))
+      calc(12px + env(safe-area-inset-right, 0px));
+  }
+}
+@media (min-width: 768px) and (min-height: 480px) and (pointer: fine) {
+  .bl-gallery-window {
+    --bl-top-inset: 0px;
+    --bl-gallery-width: calc(100cqw - 132px);
+    width: min(calc(100% - 80px), 1080px);
+    height: min(90%, 854px);
+    border-radius: 28px;
+  }
+  .bl-gallery-window::before {
+    content: "";
+    grid-area: 1 / 1;
+    border-radius: inherit;
+    background-color: var(--media-scrim);
+    opacity: var(--bl-gallery-canvas-alpha);
+    pointer-events: none;
+  }
+  .bl-gallery-window .bl-gallery-pager {
+    border-radius: 28px;
+  }
+  .bl-gallery-window .bl-gallery-top::before {
+    border-start-start-radius: 28px;
+    border-start-end-radius: 28px;
+  }
+  .bl-gallery-window .bl-gallery-counter {
+    color: var(--muted-foreground);
+  }
 }
 /*end*/
 /* The segmented control (`segmented.ts`, the kit's `SegmentedControl`): a full-pill track, 4 of padding and 2 between the segments, the chosen
@@ -10779,6 +12352,16 @@ button.bl-heatmap-cell:focus-visible {
    selected pill (the ButtonGroup's rule); its sizes and type are the Button's. */
 .bl-segmented {
   max-width: 100%;
+}
+/* A choice in a flexible slot shares the surplus with its siblings. Let
+   longer labels keep their intrinsic share, including in translation. */
+.bl-segmented > .bl-segment {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.bl-segment-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .bl-segment-leading {
   display: inline-flex;
@@ -10901,9 +12484,11 @@ button.bl-heatmap-cell:focus-visible {
 /*end*/
 
 /* `.layerAlignment(x:y:)` (`gestures.ts`): a layer that fills its ZStack, its view at the fractions its grid's free room is split by. A view
-   that fills a direction fills the layer that way. The layer takes no press; its view does. */
+   that fills a direction fills the layer that way. The layer takes no press; its view does. Position the layer like images
+   and gradients so a label drawn after them in a ZStack paints on top. */
 /*needs:bl-layer-at*/
 .bl-layer-at {
+  position: relative;
   display: grid;
   align-self: stretch;
   justify-self: stretch;
@@ -11367,6 +12952,7 @@ button.bl-heatmap-cell:focus-visible {
   }
 }
 .bl-chip-row {
+  scroll-padding-inline: 4px;
   --bl-chip-row-mask: linear-gradient(
     to right,
     transparent 0,
@@ -11676,3 +13262,13 @@ button.bl-heatmap-cell:focus-visible {
   }
 }
 /*end*/
+
+/* A row's sustained press belongs to range selection, never the OS callout. */
+[data-selection-item] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-selecting-range] {
+  cursor: default;
+}

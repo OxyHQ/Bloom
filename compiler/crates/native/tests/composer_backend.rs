@@ -13,6 +13,10 @@ fn standalone_composer_calls_the_shared_compiled_view_on_each_platform() {
         let files = bloom_native::emit(&program, target).unwrap_or_else(|p| panic!("{p:?}"));
         let src = files.iter().map(|f| f.text.as_str()).collect::<String>();
         assert_eq!(src.matches("PortableComposer(").count(), 4, "{src}");
+        if matches!(target, bloom_native::Target::KotlinCompose) {
+            assert_eq!(src.matches("dockEdge = dockControlEdge").count(), 4, "{src}");
+            assert_eq!(src.matches("dockActionEdge = dockActionEdge").count(), 4, "{src}");
+        }
         for value in ["\"pill\"", "\"chat\"", "maxLines", "onSubmit", "grow"] {
             assert!(src.contains(value), "{value} missing in {src}");
         }
@@ -35,15 +39,19 @@ fn every_circular_control_of_a_bar_has_the_bars_one_edge() {
     let circles = view.matches("shape = ButtonShape.circle").count();
     assert_eq!(circles, 3, "the stop, the microphone and the send: {view}");
     assert_eq!(view.matches("bloomFrame(width = edge, height = edge)").count(), circles, "{view}");
-    // Which edge each layout hands its action: inside the capsule the control, and in the islands the circle as high as a pill (`islandEdge`), the
-    // pill's end cap; the islands' capsule is as high as a pill (`compactInputHeight`), as every pill is.
-    assert_eq!(view.matches(", controlEdge, onSubmit").count(), 3, "{view}");
-    assert_eq!(view.matches(", islandEdge, onSubmit").count(), 1, "{view}");
-    assert!(!view.contains("outerDiscEdge"), "the islands take the pill's measures, not a disc of their own");
-    assert!(
-        view.contains("bloomFrame(minHeight = (compactInputHeight).toDouble())"),
-        "the islands' capsule is as high as a pill: {view}"
-    );
+    // The host chooses the dock diameter and the joined action target together.
+    // Only the joined editor can grow, using the inset left by its own action.
+    assert_eq!(view.matches(", controlEdge, onSubmit").count(), 2, "{view}");
+    assert_eq!(view.matches(", actionEdge, onSubmit").count(), 1, "{view}");
+    assert_eq!(view.matches(", barEdge, onSubmit").count(), 1, "{view}");
+    assert!(view.contains("dockEdge: Double = outerDiscEdge"), "{view}");
+    assert!(view.contains("val barEdge = (if (inDock) dockEdge else islandEdge)"), "{view}");
+    assert!(view.contains("dockActionEdge: Double = controlEdge"), "{view}");
+    assert!(view.contains("val barInset = (barEdge - actionEdge) / 2.0"), "{view}");
+    assert!(view.contains("val editorInset = (actionEdge - controlEdge) / 2.0"), "{view}");
+    assert!(view.contains("onMicrophone, emptyAction, inDock)"), "{view}");
+    assert!(view.contains("if (inDock) VAlign.end else VAlign.center"), "{view}");
+    assert_eq!(view.matches("minHeight = barEdge").count(), 5, "{view}");
     assert!(
         bar.contains("val outerDiscSize = Math.addExact(controlSize, Math.multiplyExact(2L, capsuleInset))"),
         "{bar}"
@@ -116,8 +124,11 @@ fn a_composer_draws_the_apps_own_parts_in_its_slots() {
     assert_eq!(view.matches("val leading = leading").count(), 3, "{view}");
     // The pill that expands on focus draws no folded mode icon, as Bloom's React pill does not.
     assert!(!view.contains("val compact = compactModeControl"), "{view}");
-    // Three layouts hand the action the app's own; the microphone stays beside it, one disc of the bar's edge.
-    assert_eq!(view.matches(", onMicrophone, emptyAction)").count(), 4, "{view}");
+    // All four call sites keep the app's empty action and microphone. Only the chat pill
+    // can join them to an enclosing panel's glass. The other rows keep their own discs.
+    assert_eq!(view.matches(", onMicrophone, emptyAction)").count(), 3, "{view}");
+    assert_eq!(view.matches(", onMicrophone, emptyAction, inDock)").count(), 1, "{view}");
+    assert_eq!(view.matches("edge, microphone, joined").count(), 2, "{view}");
     assert_eq!(view.matches("PortableMicrophone(").count(), 3, "{view}");
 }
 
@@ -143,7 +154,7 @@ fn the_pill_draws_its_states_in_the_slots_the_options_name() {
     let view = std::fs::read_to_string(root.join("PortableComposer.generated.kt")).unwrap();
     // The states are drawn in the card of the pill that expands on focus and in the pill with an accessory, not in the plain pill or the chat bar.
     // The islands (the chat layout) have the same states.
-    assert_eq!(view.matches("val above = above").count(), 3, "{view}");
+    assert_eq!(view.matches("val above = above").count(), 4, "{view}");
     assert_eq!(view.matches("val recordingRow = recordingRow").count(), 3, "{view}");
 }
 

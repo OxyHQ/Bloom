@@ -116,3 +116,16 @@ test("the call's sound control speaks the app's language") {
   words.muteSound = "Silenciar la llamada"
   #expect(words.muteSound == "Silenciar la llamada")
 }
+
+test("without a system call notification the app keeps control of its session") {
+  var actions = 0
+  #expect(!CallNotification.isSupported)
+  let notice = CallNotification.show(
+    title: "Local preview", channel: "Calls", startedAt: Date.now,
+    returnToCall: "Return", endCall: "End",
+    onReturn: { actions += 1 }, onEnd: { actions += 1 },
+  )
+  #expect(notice == none)
+  CallNotification.hide("expired")
+  #expect(actions == 0)
+}

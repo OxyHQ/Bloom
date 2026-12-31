@@ -68,6 +68,7 @@ export function m$onPressingChanged(
 // finger lets go, where the view decides where it rests (a flick's velocity). A drag starts past 8 px (3 with a mouse); the click
 // that ends one is the drag's, never the view's `.onPress`.
 //
+// `.onPinchBegan` receives the first two fingers’ midpoint or the trackpad’s initial pointer, local to the view.
 // `.pinch { p in … }` (`MagnifyGesture`): two fingers' spread as a factor of where it began (`p.scale`, 2 twice as far apart) and
 // how fast it changes (`p.velocity`, a second), and the two fingers' turn since it began (`p.rotation`, degrees, clockwise: a sticker
 // turned with two fingers); `.onPinchEnded { p in … }` once fewer than two remain. A trackpad's pinch (a wheel with Ctrl, as browsers
@@ -93,8 +94,10 @@ interface Gestures {
   axis: Value<string | undefined | null>;
   /** A mouse drags the view too (`.mouseDrags`, true unless it says `false`); a finger and a pen always do. */
   mouse: Value<boolean | undefined | null>;
+  fromTop?: Value<boolean | undefined | null>;
   drag?: Handler<DragValue>;
   dragEnded?: Handler<DragValue>;
+  pinchBegan?: Handler<readonly [x: number, y: number]>;
   pinch?: Handler<PinchValue>;
   pinchEnded?: Handler<PinchValue>;
 }
@@ -139,6 +142,10 @@ function call<T>(handler: Handler<T> | undefined, value: T): void {
   if (run) void run(value);
 }
 
+function takesPinch(g: Gestures): boolean {
+  return !!(g.pinchBegan || g.pinch || g.pinchEnded);
+}
+
 /** The view's tracker, its listeners installed the first time a gesture modifier asks for it. */
 function gestures(e: BloomElement): Gestures {
   const known = gestureTrackers.get(e);
@@ -158,6 +165,7 @@ function gestures(e: BloomElement): Gestures {
         sy: number;
         slop: number;
         moving: boolean;
+        fromTop: boolean;
         samples: Sample[];
       }
     | undefined;
@@ -216,6 +224,17 @@ function gestures(e: BloomElement): Gestures {
     }
     drag = undefined;
   };
+  // Convert client coordinates once at the start of each gesture. The view may
+  // have moved since the first pointer went down.
+  const localPoint = (x: number, y: number) => {
+    const box = e.getBoundingClientRect();
+    return { x: x - box.left, y: y - box.top };
+  };
+  const beginPinch = (x: number, y: number) => {
+    if (!g.pinchBegan) return;
+    const point = localPoint(x, y);
+    call(g.pinchBegan, [point.x, point.y]);
+  };
   const endPinch = () => {
     if (!pinch) return;
     const last = pinch.samples[pinch.samples.length - 1];
@@ -254,6 +273,12 @@ function gestures(e: BloomElement): Gestures {
         if (across >= drag.slop) drag = undefined;
         return;
       }
+      // Choose once at touch slop. Reversing a scroll halfway through never
+      // hands it to the drawer, even if the scroll just reached its top.
+      if (drag.fromTop && dy <= 0) {
+        drag = undefined;
+        return;
+      }
       drag.moving = true;
       try {
         e.setPointerCapture?.(event.pointerId);
@@ -287,19 +312,24 @@ function gestures(e: BloomElement): Gestures {
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     // `.mouseDrags(false)`: a mouse's press stays a click (and its text a selection); only a finger or a pen drags the view.
     const mouseDrags = event.pointerType !== 'mouse' || $v(g.mouse) !== false;
-    if (pointers.size === 1 && (g.drag || g.dragEnded) && mouseDrags) {
-      const box = e.getBoundingClientRect();
+    const fromTop = !!$v(g.fromTop);
+    const away = fromTop && (e.closest('.bl-scroll')?.scrollTop ?? 0) > 0;
+    if (pointers.size === 1 && (g.drag || g.dragEnded) && mouseDrags && !away) {
+      const point = localPoint(event.clientX, event.clientY);
       drag = {
         id: event.pointerId,
         x0: event.clientX,
         y0: event.clientY,
-        sx: event.clientX - box.left,
-        sy: event.clientY - box.top,
+        sx: point.x,
+        sy: point.y,
         slop: event.pointerType === 'mouse' ? DRAG_SLOP.mouse : DRAG_SLOP.touch,
         moving: false,
+        fromTop,
         samples: [{ t: performance.now(), x: event.clientX, y: event.clientY }],
       };
-    } else if (pointers.size === 2 && (g.pinch || g.pinchEnded)) {
+    } else if (pointers.size === 2 && takesPinch(g)) {
+      // A pending wheel timeout must not end the new two-finger pinch.
+      if (pinch?.wheel) endPinch();
       // A second finger turns a drag into a pinch: the drag ends where it is.
       if (drag) {
         const at = pointers.get(drag.id);
@@ -311,16 +341,24 @@ function gestures(e: BloomElement): Gestures {
         turn: 0,
         samples: [{ t: performance.now(), x: 1, y: 0 }],
       };
+      if (g.pinchBegan) {
+        const first = pointers.values().next().value;
+        if (first) beginPinch((first.x + event.clientX) / 2, (first.y + event.clientY) / 2);
+      }
     }
   });
   // A trackpad's pinch: the browser sends it as a wheel with Ctrl held, its zoom kept for the view.
   e.addEventListener(
     'wheel',
     (event) => {
-      if (!event.ctrlKey || !(g.pinch || g.pinchEnded) || pointers.size > 0) return;
+      if (!event.ctrlKey || !takesPinch(g) || pointers.size > 0) return;
+      if (e.getAttribute('aria-disabled') === 'true') return;
       event.preventDefault();
       const t = performance.now();
-      if (!pinch) pinch = { d0: 0, a0: 0, turn: 0, samples: [{ t, x: 1, y: 0 }] };
+      if (!pinch) {
+        pinch = { d0: 0, a0: 0, turn: 0, samples: [{ t, x: 1, y: 0 }] };
+        beginPinch(event.clientX, event.clientY);
+      }
       const previous = pinch.samples[pinch.samples.length - 1]?.x ?? 1;
       const scale = previous * Math.exp(-event.deltaY / 100);
       pinch.samples.push({ t, x: scale, y: 0 });
@@ -360,8 +398,9 @@ function gestures(e: BloomElement): Gestures {
 /** What the browser keeps of a touch on the view: the scroll along the axis the view does not move on, and no pinch it takes. */
 function touchAction(e: BloomElement, g: Gestures): void {
   bind(g.axis, (a) => {
+    if (g.fromTop !== undefined) return;
     const drags = !!(g.drag || g.dragEnded);
-    const pinches = !!(g.pinch || g.pinchEnded);
+    const pinches = takesPinch(g);
     const pan =
       !drags && pinches
         ? 'pan-x pan-y'
@@ -377,6 +416,65 @@ function touchAction(e: BloomElement, g: Gestures): void {
     const drags = !!(g.drag || g.dragEnded);
     e.style.userSelect = drags && mouse !== false ? 'none' : '';
   });
+}
+
+/**
+ * The vertical drag of a scroll's content. Until the tray is fully open it
+ * takes the drag. Once open only pulling down from the very top resizes it.
+ * Decide the browser's pan directions before pointerdown. Normal scrolling,
+ * momentum and tap dispatch stay with the browser.
+ */
+export function m$dragFromScrollTop(
+  node: Node,
+  value: Value<boolean | undefined | null> = true,
+): BloomElement {
+  const e = element(node);
+  const g = gestures(e);
+  g.fromTop = value;
+  let disposed = false;
+  let origin: HTMLElement | undefined;
+  let observer: IntersectionObserver | undefined;
+  let away = false;
+  const update = () => {
+    e.style.touchAction = !$v(value)
+      ? 'pan-x'
+      : away
+        ? 'auto'
+        : 'var(--bl-vertical-pan, pan-x pan-down)';
+  };
+  e.classList.add('bl-drag-scroll-top');
+  bind(value, update);
+  queueMicrotask(() => {
+    if (disposed) return;
+    const scroller = e.closest('.bl-scroll');
+    if (!scroller || typeof IntersectionObserver === 'undefined') return;
+    if (
+      e.parentElement === scroller &&
+      globalThis.CSS?.supports?.('container-type', 'scroll-state')
+    )
+      return;
+    // The root marker belongs to the scroll view, outside the app's rows.
+    // The browser notifies us at the boundary rather than on every movement.
+    origin = e.ownerDocument.createElement('span');
+    origin.className = 'bl-drag-origin';
+    origin.setAttribute('aria-hidden', 'true');
+    scroller.append(origin);
+    observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry || disposed) return;
+        away = entry.intersectionRatio < 1;
+        update();
+      },
+      { root: scroller, threshold: 1 },
+    );
+    observer.observe(origin);
+  });
+  onCleanup(() => {
+    disposed = true;
+    observer?.disconnect();
+    origin?.remove();
+  });
+  return e;
 }
 
 /** `.drag { d in … }`, `.drag(.horizontal) { d in … }`: told as a finger moves the view. */
@@ -416,6 +514,18 @@ export function m$onDragEnded(node: Node, action: Handler<DragValue>): BloomElem
   const e = element(node);
   const g = gestures(e);
   g.dragEnded = action;
+  touchAction(e, g);
+  return e;
+}
+
+/** `.onPinchBegan { p in … }`: the initial local midpoint, once before the first pinch update. */
+export function m$onPinchBegan(
+  node: Node,
+  action: Handler<readonly [x: number, y: number]>,
+): BloomElement {
+  const e = element(node);
+  const g = gestures(e);
+  g.pinchBegan = action;
   touchAction(e, g);
   return e;
 }
@@ -488,7 +598,9 @@ const unit = (v: unknown, fallback: number): number =>
 /** `.layerAlignment(x:y:)`: the view at that fraction of its ZStack, in a layer that fills the stack. */
 export function m$layerAlignment(
   node: Node,
-  at: Value<{ readonly x?: number; readonly y?: number } | null | undefined>,
+  at: Value<
+    { readonly x?: number; readonly y?: number; readonly centered?: boolean } | null | undefined
+  >,
 ): BloomElement {
   const view = element(node);
   const layer: BloomElement = el('div', 'bl-layer-at');
@@ -505,8 +617,14 @@ export function m$layerAlignment(
   };
   view.$shareChanged = columns;
   bind(at, (point) => {
-    x = unit(point?.x, 0.5);
-    const y = unit(point?.y, 0.5);
+    // A projected point belongs to the whole canvas. Move that layer, leaving
+    // the view's own transform available for zoom, rotation and selection.
+    const centered = point?.centered;
+    layer.style.translate = centered
+      ? `${((point.x ?? 0.5) - 0.5) * 100}% ${((point.y ?? 0.5) - 0.5) * 100}%`
+      : '';
+    x = centered ? 0.5 : unit(point?.x, 0.5);
+    const y = centered ? 0.5 : unit(point?.y, 0.5);
     columns();
     layer.style.gridTemplateRows = `${y}fr auto ${1 - y}fr`;
   });

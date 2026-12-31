@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 
 import {
+  $provide,
   $r,
   $signal,
   Composer,
@@ -21,6 +22,85 @@ import {
   outerDiscEdge,
   outerDiscSize,
 } from '../composer-bar.generated';
+
+it('keeps the same live menu when typing or updating the submit state', async () => {
+  const [draft, write] = $signal('');
+  const [busy, setBusy] = $signal(false);
+  const menu = jest.fn(() => document.createElement('button'));
+  const dispose = mount(
+    () =>
+      Composer([draft, write], {
+        layout: 'pill',
+        expandOnFocus: true,
+        get busy() {
+          return busy();
+        },
+        get leading() {
+          return menu();
+        },
+        onSubmit: () => {},
+        onStop: () => {},
+      }),
+    document.body,
+  );
+  try {
+    await Promise.resolve();
+    const field = document.querySelector('textarea')!;
+    expect(menu).toHaveBeenCalledTimes(1);
+    write('A');
+    await Promise.resolve();
+    write('An answer');
+    await Promise.resolve();
+    expect(menu).toHaveBeenCalledTimes(1);
+    setBusy(true);
+    await Promise.resolve();
+    expect(menu).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('textarea')).toBe(field);
+    expect(field.value).toBe('An answer');
+  } finally {
+    dispose();
+  }
+});
+
+it.each(['chat', 'pill'])(
+  'clears an accepted marked draft on Send without replacing or blurring the %s editor',
+  async (layout) => {
+    const [draft, write] = $signal('See you at the café');
+    const send = jest.fn();
+    const dispose = mount(
+      () => m$onSubmit(m$layout(Composer([draft, write]), layout), send),
+      document.body,
+    );
+    try {
+      await Promise.resolve();
+      const field = document.querySelector('textarea')!;
+      field.focus();
+      // Android can mark a word simply by focusing an existing draft. It may never
+      // deliver compositionend when the send button keeps focus in the editor.
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      document.querySelector('button')!.click();
+      expect(send).toHaveBeenCalledWith('See you at the café');
+      expect(field.value).toBe('See you at the café');
+      write('');
+      await Promise.resolve();
+      expect(document.querySelector('textarea')).toBe(field);
+      expect(document.activeElement).toBe(field);
+      expect(field.value).toBe('');
+      write('Next');
+      await Promise.resolve();
+      expect(field.value).toBe('Next');
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      write('');
+      await Promise.resolve();
+      expect(field.value).toBe('Next');
+      field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      await Promise.resolve();
+      expect(field.value).toBe('');
+    } finally {
+      dispose();
+    }
+  },
+);
 
 it.each(['chat', 'pill'])(
   'keeps the live draft and submits only through an enabled action in %s layout',
@@ -396,4 +476,63 @@ it('`.autoFocus()` focuses the field once the composer is in the page', async ()
   expect(document.activeElement).toBe(field);
   dispose();
   host.remove();
+});
+
+it('keeps the same editor, caret and focus when a reply starts and ends', async () => {
+  const [draft, write] = $signal('Un borrador');
+  const [replying, reply] = $signal(false);
+  const dispose = mount(
+    () =>
+      Composer(
+        [draft, write],
+        $r(() => ({ layout: 'pill' as const, autoFocus: replying() })),
+      ),
+    document.body,
+  );
+  try {
+    await Promise.resolve();
+    const editor = document.querySelector('textarea');
+    if (!editor) throw new Error('Missing message editor');
+    expect(document.activeElement).not.toBe(editor);
+    editor.setSelectionRange(3, 7);
+    reply(true);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(editor);
+    reply(false);
+    await Promise.resolve();
+    expect(document.querySelector('textarea')).toBe(editor);
+    expect(document.activeElement).toBe(editor);
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([3, 7]);
+  } finally {
+    dispose();
+  }
+});
+
+it('uses a single island for the field and its changing action inside a panel toolbar', async () => {
+  const [draft, write] = $signal('');
+  const send = jest.fn();
+  const dispose = mount(
+    () =>
+      $provide([[{ name: 'inPanelToolbar', defaultValue: false }, true]], () =>
+        Composer([draft, write], { layout: 'pill', onMicrophone: jest.fn(), onSubmit: send }),
+      ),
+    document.body,
+  );
+  try {
+    await Promise.resolve();
+    const field = document.querySelector('textarea')!;
+    const island = field.closest('.bl-capsule')!;
+    expect(island.classList.contains('bl-glass')).toBe(true);
+    expect(island.querySelector('button')!.classList.contains('bl-button-plain')).toBe(true);
+    write('Hola');
+    await Promise.resolve();
+    expect(document.querySelector('textarea')).toBe(field);
+    const action = island.querySelector('button')!;
+    expect(action.classList.contains('bl-button-plain')).toBe(true);
+    expect(action.closest('.bl-glass')).toBe(island);
+    action.click();
+    expect(send.mock.calls).toEqual([['Hola']]);
+  } finally {
+    dispose();
+  }
 });

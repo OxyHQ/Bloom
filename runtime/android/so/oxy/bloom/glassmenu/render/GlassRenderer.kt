@@ -14,6 +14,8 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.atomic.AtomicBoolean
 import so.oxy.bloom.glassmenu.backdrop.GlassBackdrop
 import so.oxy.bloom.glassmenu.backdrop.GlassLens
@@ -27,7 +29,16 @@ import kotlin.math.min
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class GlassRenderer(private val density: Float, private val minimumFieldStep: Float) {
-  private val material = RuntimeShader(GlassMaterialShader)
+  // RuntimeShader compiles AGSL synchronously. Each renderer owns its uniforms
+  // and textures. Only pristine, never-bound programs may cross threads.
+  private class Programs {
+    val material = RuntimeShader(GlassMaterialShader)
+    val portal = RuntimeShader(GlassPortalShader)
+  }
+  private val programs = prepared.poll()?.also {
+    ForkJoinPool.commonPool().execute { prepared.offer(Programs()) }
+  } ?: Programs()
+  private val material = programs.material
   private val materialPaint = Paint().apply { shader = material }
   private var solidColor: Int? = null
   private var solidInput: Shader? = null
@@ -39,7 +50,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
   val foregroundBounds: Rect get() = foregroundRect
   private val warmPaint = Paint().apply { color = Color.WHITE }
   private val windowLimits = Rect()
-  private val portal = RuntimeShader(GlassPortalShader)
+  private val portal = programs.portal
   private val glassNode = RenderNode("GlassMenu.glass")
   private val foregroundNode = RenderNode("GlassMenu.foreground")
   private val field = GlassGaussianField(minimumFieldStep)
@@ -68,6 +79,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     val step = minimumFieldStep
     val unit = density
     Thread({
+      repeat(Reserve) { prepared.offer(Programs()) }
       val warm = GlassGaussianField(step)
       val menu = RectF(0f, 0f, 250f * unit, 335f * unit)
       val trigger = RectF(100f * unit, 0f, 250f * unit, 44f * unit)
@@ -373,6 +385,9 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
   }
 
   private companion object {
+    // Enough for one toolbar, bounded independently of list or album size.
+    const val Reserve = 4
+    val prepared = ArrayBlockingQueue<Programs>(Reserve)
     val fieldWarmed = AtomicBoolean(false)
     val pipelinesWarmed = AtomicBoolean(false)
     const val MorphBlur = 1.2f

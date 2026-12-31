@@ -1,7 +1,7 @@
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 import { $each, $r, Text, VStack } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
-function $index(index: number): number | undefined {
+function $optionalIndex(index: number): number | undefined {
   return index < 0 ? undefined : index;
 }
 
@@ -24,7 +24,7 @@ return posts.slice(at, (at + 10));
 }
 
 function place(ids: readonly string[], id: string): number {
-return $index(ids.indexOf(id)) ?? (-1);
+return $optionalIndex(ids.indexOf(id)) ?? (-1);
 }
 
 function numbered(ids: readonly string[]): readonly string[] {

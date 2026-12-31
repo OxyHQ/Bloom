@@ -132,7 +132,9 @@ impl Emitter<'_> {
                             let mut unwrapped: Vec<String> = binding_names
                                 .iter()
                                 .filter(|b| mentions_word(&text, b))
-                                .map(|b| format!("let {n} = {n}.wrappedValue; ", n = kw(b)))
+                                // Keep a writable projection for actions captured in a stateful view.
+                                // A local value snapshot breaks actions such as opening a drawer.
+                                .map(|b| format!("@Binding(projectedValue: {n}) var {n}; ", n = kw(b)))
                                 .collect();
                             for (n, value) in &computed_lets {
                                 if mentions_word(&text, n) {
@@ -595,6 +597,14 @@ impl Emitter<'_> {
             return self.view_expr(&lifted, indent);
         }
         let chain = self.view_chain(e);
+        // SwiftUI takes the transform origin on each operation. Keep it local
+        // to this chain, including held views, so a child never inherits it.
+        let anchor = chain
+            .mods
+            .iter()
+            .rfind(|(name, _, _)| name.name == "anchor")
+            .and_then(|(_, call, _)| call.args.first())
+            .map(|arg| &arg.value);
         // A view a value holds or makes (a stored `content`, `item.icon(selected, size)`, a view-typed parameter): erased to a
         // view whatever it is (`any View` does not conform to `View`), then its modifiers.
         // An optional view a function makes (`renderItem(cell)`, `(any View)?`): drawn when there is one.
@@ -610,14 +620,20 @@ impl Emitter<'_> {
         if self.holds_view(chain.base) {
             let mut out = format!("AnyView({})", self.expr(chain.base));
             for (name, call, span) in &chain.mods {
-                out.push_str(&self.modifier(name, call, *span, indent, false, None));
+                if let Some(pinch) = self.pinch_handler(&chain.mods, &name.name, call, indent) {
+                    out.push_str(&pinch);
+                } else if let Some(transform) = self.anchored_transform(&name.name, call, anchor, indent) {
+                    out.push_str(&transform);
+                } else {
+                    out.push_str(&self.modifier(name, call, *span, indent, false, None));
+                }
             }
             return out;
         }
         let ctor = constructor(chain.base).map(str::to_string);
-        if ctor.as_deref() == Some("Composer")
-            && !self.decls.views.contains_key("Composer")
-            && !self.program_witnesses.is_some_and(|w| w.public_types.contains("Composer"))
+        if let Some(name @ ("Composer" | "ChatComposer")) = ctor.as_deref()
+            && !self.decls.views.contains_key(name)
+            && !self.program_witnesses.is_some_and(|w| w.public_types.contains(name))
         {
             return match bloom_lang::portable_composer::native_call_with(e, true) {
                 Ok(view) => self.view_expr(&view, indent),
@@ -639,7 +655,13 @@ impl Emitter<'_> {
                 {
                     continue;
                 }
-                out.push_str(&self.modifier(name, call, *span, indent, false, None));
+                if let Some(pinch) = self.pinch_handler(&chain.mods, &name.name, call, indent) {
+                    out.push_str(&pinch);
+                } else if let Some(transform) = self.anchored_transform(&name.name, call, anchor, indent) {
+                    out.push_str(&transform);
+                } else {
+                    out.push_str(&self.modifier(name, call, *span, indent, false, None));
+                }
             }
             return out;
         }
@@ -789,6 +811,18 @@ impl Emitter<'_> {
                 && let [arg] = call.args.as_slice()
             {
                 own.push(format!("\n{}.focused({})", pad(indent), self.expr(&arg.value)));
+                continue;
+            }
+            if !is_own && let Some(pinch) = self.pinch_handler(&mods, &name.name, call, indent) {
+                if !pinch.is_empty() {
+                    rest.push(pinch);
+                }
+                continue;
+            }
+            if !is_own && let Some(transform) = self.anchored_transform(&name.name, call, anchor, indent) {
+                if !transform.is_empty() {
+                    rest.push(transform);
+                }
                 continue;
             }
             let text = self.modifier(name, call, *span, indent, is_own, fill_corners.as_deref());
@@ -1054,6 +1088,62 @@ impl Emitter<'_> {
         }
     }
 
+    // A pinch with a starting point uses a single recognizer. Independent SwiftUI
+    // gestures could deliver the first update before the app learned the midpoint.
+    fn pinch_handler(
+        &mut self,
+        mods: &[(&Ident, &Call, Span)],
+        name: &str,
+        call: &Call,
+        indent: usize,
+    ) -> Option<String> {
+        let pinch = |n: &str| matches!(n, "onPinchBegan" | "pinch" | "onPinchEnded");
+        if !pinch(name) || !mods.iter().any(|(n, _, _)| n.name == "onPinchBegan") {
+            return None;
+        }
+        let (_, first, _) = mods.iter().find(|(n, _, _)| pinch(&n.name))?;
+        if !std::ptr::eq(*first, call) {
+            return Some(String::new());
+        }
+        let mut args = Vec::new();
+        for (modifier, label) in
+            [("onPinchBegan", ""), ("pinch", "onChange: "), ("onPinchEnded", "onEnded: ")]
+        {
+            let Some((_, handler, span)) = mods.iter().find(|(n, _, _)| n.name == modifier) else {
+                continue;
+            };
+            let action = match handler.trailing.as_deref() {
+                Some(c) => self.closure(c, c.span.to(*span), indent),
+                None => self.expr(&handler.args.last()?.value),
+            };
+            args.push(format!("{label}{action}"));
+        }
+        Some(format!("\n{}.bloomOnPinchBegan({})", pad(indent), args.join(", ")))
+    }
+
+    fn anchored_transform(
+        &mut self,
+        name: &str,
+        call: &Call,
+        anchor: Option<&Expr>,
+        indent: usize,
+    ) -> Option<String> {
+        let origin = anchor?;
+        if name == "anchor" {
+            return Some(String::new());
+        }
+        if !matches!(name, "scale" | "rotation" | "keyframes") {
+            return None;
+        }
+        let args = call.args.iter().map(|arg| self.expr(&arg.value)).collect::<Vec<_>>().join(", ");
+        Some(format!(
+            "\n{}.{}({args}, anchor: {})",
+            pad(indent),
+            swift_modifier(name, false),
+            self.expr(origin)
+        ))
+    }
+
     fn modifier(
         &mut self,
         name: &Ident,
@@ -1063,6 +1153,10 @@ impl Emitter<'_> {
         own: bool,
         fill_corners: Option<&str>,
     ) -> String {
+        // The web's pointer buttons. A finger scrolls the row directly.
+        if own && name.name == "scrollButtons" {
+            return String::new();
+        }
         // The document's head is the web's (`.documentTitle`, `.documentMeta`, `.documentLink`, `.documentLanguage`, `.documentStructuredData`):
         // SwiftUI has no document, so they draw nothing.
         if !own
@@ -1140,8 +1234,9 @@ impl Emitter<'_> {
                     return self.unsupported(span, "spread screen bottom toolbar options");
                 };
                 // `scope: panel` (a phone's panel is its screen) and `role: bar` (the web shell's reservation) change nothing here,
-                // whatever they are computed from.
-                if matches!(key.name.as_str(), "scope" | "role") {
+                // The background of a SwiftUI bar also extends through the home
+                // indicator for either foot. Its content keeps the safe area.
+                if matches!(key.name.as_str(), "scope" | "role" | "foot") {
                     continue;
                 }
                 // The screen's own bar takes the tabs' place; `tabs: true` keeps the tabs under it.
@@ -1164,10 +1259,10 @@ impl Emitter<'_> {
                     ("placement", "inset" | "overlay") => placement = choice,
                     // `inline`: in the flow under the content, which on a phone's screen is what `inset` is (as on Android and the DOM).
                     ("placement", "inline") => placement = "inset",
-                    // `foot: bleed`: the bar runs under the home indicator, its own room padded: a SwiftUI bar's background already
-                    // reaches the screen's edge while its content keeps the safe area, as `inset` is.
-                    ("foot", "bleed" | "inset") => {}
                     ("scrollEdge", "auto") => scroll_edge = ", scrollEdge: .auto",
+                    ("scrollEdge", "soft") => scroll_edge = ", scrollEdge: .soft",
+                    ("scrollEdge", "always") => scroll_edge = ", scrollEdge: .always",
+                    ("scrollEdge", "softToolbar") => scroll_edge = ", scrollEdge: .softToolbar",
                     ("scrollEdge", "none") => scroll_edge = ", scrollEdge: .none",
                     ("keyboard", "hide" | "visible" | "follow") => keyboard = choice,
                     _ => {
@@ -1188,6 +1283,33 @@ impl Emitter<'_> {
         }
         if name.name == "sheet" && call.args.first().is_some_and(|arg| arg.label.is_none()) {
             return self.sheet_presentation(call, span, indent);
+        }
+        // Bloom accepts a record or named arguments in any order. Swift needs declaration order.
+        if !own && name.name == "accessibilityState" {
+            let mut fields = Vec::new();
+            for arg in &call.args {
+                if let Some(key) = &arg.label {
+                    fields.push((key, &arg.value));
+                } else if let ExprKind::Record(entries) = &arg.value.kind {
+                    for entry in entries {
+                        match entry {
+                            RecordEntry::Field { key, value } => fields.push((key, value)),
+                            RecordEntry::Spread(value) => {
+                                return self.unsupported(value.span, "a spread accessibility state");
+                            }
+                        }
+                    }
+                } else {
+                    return self.unsupported(arg.value.span, "a dynamic accessibility state");
+                }
+            }
+            let keys = ["selected", "checked", "busy", "expanded", "disabled", "current"];
+            fields.sort_by_key(|(key, _)| keys.iter().position(|k| *k == key.name));
+            let args = fields
+                .into_iter()
+                .map(|(key, value)| format!("{}: {}", key.name, self.expr(value)))
+                .collect::<Vec<_>>();
+            return format!("\n{}.bloomAccessibilityState({})", pad(indent), args.join(", "));
         }
         // `.labels({ play: "Reproducir", … })`: a node's own wording, its fields as the node's labelled arguments
         // (`.labels(play: "Reproducir")`; a word left out keeps the node's own).
@@ -1219,12 +1341,13 @@ impl Emitter<'_> {
                 {
                     let body = self.view_stmt(&a.value, indent + 1);
                     format!("Group {{\n{body}{}}}", pad(indent))
-                } else if name.name == "frame"
+                } else if (name.name == "frame"
+                    || (matches!(name.name.as_str(), "padding" | "margin") && index + 1 == call.args.len()))
                     && let ExprKind::Ternary(cond, yes, no) = &a.value.kind
                     && (is_token_arg(yes) || is_token_arg(no))
                 {
-                    // `.frame(width: grid ? .full : POSTER)`: one length (`Tokens.Length`) whichever branch is taken, a number its
-                    // points (Swift types a conditional's branches alike).
+                    // Both branches must be the same Swift type. A point value may come
+                    // from a custom scale as well as from a layout measurement.
                     let branch = |em: &mut Self, e: &Expr| {
                         if matches!(
                             em.file.checked.types.get(&e.id),
@@ -1232,8 +1355,16 @@ impl Emitter<'_> {
                         ) && !is_token_arg(e)
                         {
                             format!("Tokens.Length(points: {})", em.expr(e))
+                        } else if matches!(
+                            em.file.checked.types.get(&e.id),
+                            Some(bloom_lang::backend::Ty::Foreign(_))
+                        ) && !is_token_arg(e)
+                        {
+                            // A defineTokens entry is opaque to the checker. Swift knows
+                            // whether its scale stores points or a proportional length.
+                            format!("Tokens.Length(resolving: {})", em.expr(e))
                         } else {
-                            numeric_modifier_arg("frame", e).unwrap_or_else(|| em.expr(e))
+                            numeric_modifier_arg(length, e).unwrap_or_else(|| em.expr(e))
                         }
                     };
                     let (c, y, n) = (self.expr(cond), branch(self, yes), branch(self, no));
@@ -1306,7 +1437,7 @@ impl Emitter<'_> {
                 "image" => "accessibilityAddTraits(.isImage)",
                 "text" => "accessibilityAddTraits(.isStaticText)",
                 "summary" => "accessibilityAddTraits(.isSummaryElement)",
-                "list" | "listbox" | "radiogroup" | "region" | "group" | "menu" => {
+                "list" | "listbox" | "radiogroup" | "region" | "navigation" | "group" | "menu" => {
                     "accessibilityElement(children: .contain)"
                 }
                 // VoiceOver has no alert, tab, radio or option of its own (`BloomRole` in the runtime says the same):
@@ -1340,6 +1471,7 @@ impl Emitter<'_> {
                         | "toolbar"
                         | "toolbarLeading"
                         | "titleVisual"
+                        | "accessory"
                         | "sheet"
                         | "contextMenu"
                 ) =>
@@ -1504,6 +1636,7 @@ impl Emitter<'_> {
         );
         let label = sheet.label.map(|value| self.expr(value)).unwrap_or_else(|| "nil".into());
         let mut glass = String::new();
+        let radius = sheet.corner_radius.map(|v| format!(", radius: {}", self.expr(v))).unwrap_or_default();
         if let Some((id, namespace)) = sheet.glass_id {
             let _ = write!(
                 glass,
@@ -1567,6 +1700,20 @@ impl Emitter<'_> {
         {
             let _ = write!(glass, ", detentSelection: {}", self.expr(selection));
         }
+        if let Some(bleed) = sheet.bleed {
+            let value = bleed.map(|v| self.expr(v)).unwrap_or_else(|| "true".into());
+            let _ = write!(glass, ", bleed: {value}");
+        }
+        if let Some(scrollable) = sheet.scrollable {
+            let value = scrollable.map(|v| self.expr(v)).unwrap_or_else(|| "true".into());
+            let _ = write!(glass, ", scrollable: {value}");
+        }
+        if let Some(color) = sheet.background {
+            let _ = write!(glass, ", background: {}", self.expr(color));
+        }
+        if let Some(color) = sheet.backdrop {
+            let _ = write!(glass, ", backdrop: {}", self.expr(color));
+        }
         if let Some(related) = sheet.related {
             let _ = write!(glass, ", related: {}", self.expr(related));
         }
@@ -1602,7 +1749,7 @@ impl Emitter<'_> {
             format!("{inner}Group {{\n{lines}{inner}}}{around}\n")
         };
         format!(
-            "\n{level}.bloomDetachedSheet(isPresented: {binding}, maxWidth: BloomSheetMetrics.panelMaxWidth, material: {material}, detached: {detached}, showDragIndicator: {show_drag_indicator}, label: {label}{glass}) {{\n{body}{level}}}",
+            "\n{level}.bloomDetachedSheet(isPresented: {binding}{radius}, maxWidth: BloomSheetMetrics.panelMaxWidth, material: {material}, detached: {detached}, showDragIndicator: {show_drag_indicator}, label: {label}{glass}) {{\n{body}{level}}}",
         )
     }
 
@@ -1665,6 +1812,9 @@ impl Emitter<'_> {
             && !self.program_witnesses.is_some_and(|w| w.public_types.contains(name))
         {
             return self.unsupported(base.span, format!("the `{name}` node"));
+        }
+        if name == "MessageContextMenu" && !self.decls.views.contains_key(name) {
+            return self.message_menu(call, base.span, indent);
         }
         if name == "AiChatShell" && !self.decls.views.contains_key(name) {
             return self.chat_shell(call, base.span, indent);
@@ -1861,6 +2011,14 @@ impl Emitter<'_> {
                     .unwrap_or(0)
             });
         }
+        // Bloom's trailing view supplies content, even when other named builders
+        // follow it in Swift's synthesised init. Swift would bind it to the last
+        // slot. Pass it in place ahead of any such builders.
+        let content_at = slots.and_then(|slots| {
+            let content = slots.iter().position(|name| name == "content")?;
+            let later = &slots[content + 1..];
+            arguments.iter().position(|a| a.label.as_ref().is_some_and(|l| later.contains(&l.name)))
+        });
         let mut args: Vec<String> = arguments
             .into_iter()
             .map(|a| {
@@ -1868,6 +2026,11 @@ impl Emitter<'_> {
                     // `VirtualList(posts, { row in PostRow(…) })`: a row builder.
                     ExprKind::Closure(c)
                         if matches!(name, "VirtualList" | "List" | "ForEach" | "NavigationStack")
+                            // An optional view builder is a regular function parameter. Its
+                            // literal still draws a view, but forwarding its value must not
+                            // wrap that function in AnyView or reorder the argument.
+                            || matches!(self.file.checked.types.get(&a.value.id),
+                                Some(bloom_lang::backend::Ty::Fn(f)) if matches!(f.ret, bloom_lang::backend::Ty::View(_)))
                             || a.label
                                 .as_ref()
                                 .is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name))) =>
@@ -1962,6 +2125,10 @@ impl Emitter<'_> {
         // Bloom's `Shape` is BloomUI's `BloomShape`: SwiftUI's own `Shape` is a protocol.
         let callee = if name == "Shape" { "BloomShape".to_string() } else { self.expr(&call.callee) };
         let trailing = match call.trailing.as_deref() {
+            Some(c) if builder && let Some(at) = content_at => {
+                args.insert(at, format!("content: {}", self.view_closure(c, indent)));
+                String::new()
+            }
             Some(c) if builder => format!(" {}", self.view_closure(c, indent)),
             Some(c) => format!(" {}", self.closure(c, c.span, indent)),
             None => String::new(),
@@ -1976,6 +2143,71 @@ impl Emitter<'_> {
     /// Whether a view of the program takes children (a `content` prop of a builder type).
     /// A chat shell owns views in its options. Lower those slots as views rather than
     /// materializing a dictionary that erases their modifiers and their binding.
+    /// Pass records and a module's own action structs through the same
+    /// boundary. The runtime must not depend on a particular chat module.
+    fn message_menu(&mut self, call: &Call, span: Span, indent: usize) -> String {
+        let [content, actions, options @ ..] = call.args.as_slice() else {
+            return self.unsupported(span, "a message menu without content and actions");
+        };
+        let view = self.view_arg(&content.value, indent);
+        let actions = match &actions.value.kind {
+            ExprKind::List(items) if items.iter().all(|v| matches!(v.kind, ExprKind::Record(_))) => {
+                let mut rows = Vec::new();
+                let fields = ["label", "icon", "hidden", "destructive", "startsGroup", "onPress"];
+                for item in items {
+                    let ExprKind::Record(entries) = &item.kind else { unreachable!() };
+                    let mut args = Vec::new();
+                    for pair in entries {
+                        let RecordEntry::Field { key, value } = pair else {
+                            return self.unsupported(item.span, "a spread message action");
+                        };
+                        let Some(index) = fields.iter().position(|&f| f == key.name) else {
+                            return self
+                                .unsupported(value.span, format!("a message action's `{}`", key.name));
+                        };
+                        args.push((index, format!("{}: {}", key.name, self.expr(value))));
+                    }
+                    args.sort_by_key(|&(i, _)| i);
+                    let row = args.into_iter().map(|(_, arg)| arg).collect::<Vec<_>>().join(", ");
+                    rows.push(format!("BloomMessageAction({row})"));
+                }
+                format!("[{}]", rows.join(", "))
+            }
+            _ => {
+                let items = self.expr(&actions.value);
+                format!(
+                    "({items}).map {{ BloomMessageAction(label: $0.label, icon: $0.icon, hidden: $0.hidden, destructive: $0.destructive, startsGroup: $0.startsGroup, onPress: $0.onPress) }}"
+                )
+            }
+        };
+        let mut args = vec![view, actions];
+        if let Some(options) = options.first() {
+            let ExprKind::Record(entries) = &options.value.kind else {
+                return self.unsupported(options.value.span, "message menu options outside a record literal");
+            };
+            let mut fields = Vec::new();
+            for pair in entries {
+                let RecordEntry::Field { key, value } = pair else {
+                    return self.unsupported(options.value.span, "spread options in a message menu");
+                };
+                let value = match key.name.as_str() {
+                    "picker" => format!(
+                        "BloomMessagePicker.from({}) {{ BloomMessagePicker(label: $0.label, icon: $0.icon, content: $0.content) }}",
+                        self.expr(value)
+                    ),
+                    "label" | "speaker" | "reactionTint" | "mine" | "reactionLabel" | "reactions"
+                    | "selected" | "selection" | "onReact" | "onOpen" => self.expr(value),
+                    other => return self.unsupported(value.span, format!("message menu option `{other}`")),
+                };
+                fields.push(format!("$0.{} = {value}", key.name));
+            }
+            if !fields.is_empty() {
+                args.push(format!("BloomMessageOptions {{ {} }}", fields.join("; ")));
+            }
+        }
+        format!("MessageContextMenu({})", args.join(", "))
+    }
+
     fn chat_shell(&mut self, call: &Call, span: Span, indent: usize) -> String {
         let [content, options] = call.args.as_slice() else {
             return self.unsupported(span, "AiChatShell needs content and named sidebar options");
@@ -2249,8 +2481,25 @@ fn press_states(rest: &mut Vec<String>, corner_layers: &[String], indent: usize,
         let m = m.trim_start();
         m.starts_with(".bloomOnPress(") || m.starts_with(".bloomOnPress {")
     };
-    if !rest.iter().any(is_press) {
-        return;
+    let Some(press) = rest.iter().position(is_press) else { return };
+    // A label or another wrapper erases BloomPressTarget. Attach the double tap
+    // while it can still take precedence over the same target's single press.
+    let following = &mut rest[press + 1..];
+    if let Some(double) = following.iter().position(|m| m.trim_start().starts_with(".bloomOnDoubleTap")) {
+        following[..=double].rotate_right(1);
+    }
+    // SwiftUI applies an accessibility label to every child until the press
+    // combines them. Name the assembled button once, after its gestures.
+    if let Some(label) = rest[..press].iter().position(|m| m.trim_start().starts_with(".bloomLabel(")) {
+        let spoken = rest.remove(label);
+        let gestures = rest[press..]
+            .iter()
+            .take_while(|m| {
+                let m = m.trim_start();
+                m.starts_with(".bloomOnLongPress") || m.starts_with(".bloomOnDoubleTap")
+            })
+            .count();
+        rest.insert(press + gestures, spoken);
     }
     let mut after = Vec::new();
     if let Some(at) = rest.iter().position(|m| m.trim_start().starts_with(".bloomInteractionStates(")) {

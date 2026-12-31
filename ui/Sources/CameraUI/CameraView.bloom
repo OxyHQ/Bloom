@@ -1,0 +1,163 @@
+// bloom:allow B0520 The viewfinder has no navigation toolbar. Its arrow dismisses the camera beside the shutter.
+import MediaParts
+
+/// A live photo tool in the space offered by its host. The binding controls
+/// its lifetime, including dismissal while permission or a shot is pending.
+public struct CameraView: View {
+  @Binding public var presented: Bool
+  public var initialFacing: CameraFacing = .back
+  public var onFacingChanged: ((CameraFacing) -> Void)? = none
+  public let onCapture: (CapturedPhoto) -> Void
+  @State private var camera = CameraController()
+  @State private var active = false
+  @State private var busy = false
+  @State private var opening = false
+  @State private var failed = false
+  @State private var denied = false
+  @State private var generation = 0
+
+  private func stop() {
+    generation += 1
+    active = false
+    camera.release()
+  }
+
+  private func close() {
+    // Keep the preview in the closing animation. Its view releases the
+    // session on disappearance. A closing view accepts no further actions.
+    presented = false
+  }
+
+  private func capture() {
+    if !presented || !active || busy || camera.state != .ready { return }
+    busy = true
+    failed = false
+    let ticket = generation
+    Task {
+      let result = await camera.capture()
+      busy = false
+      guard let shot = result else {
+        if ticket == generation { failed = true }
+        return
+      }
+      if !presented || ticket != generation {
+        PickedDocument(url: shot.url, name: shot.name, size: shot.size, mimeType: shot.mimeType)
+        .release()
+        if let small = shot.thumbnail {
+          PickedDocument(url: small, name: shot.name, size: none, mimeType: shot.mimeType).release()
+        }
+        return
+      }
+      onCapture(shot)
+      close()
+    }
+  }
+
+  private func use(_ lens: CameraFacing) {
+    if !presented || busy || camera.facing == lens { return }
+    failed = false
+    camera.facing = lens
+    if let onFacingChanged { onFacingChanged(lens) }
+  }
+
+  public var body: some View {
+    let ready = active && camera.state == .ready
+    let options = String(localized: "camera.options", defaultValue: "Camera options")
+    ZStack {
+      if active { CameraPreview(camera: camera).frame(width: .full, height: .full) }
+      VStack(alignment: .center, spacing: .md) {
+        Spacer()
+        if denied || camera.state == .needsPermission {
+          Text(
+            String(
+              localized: "camera.permission",
+              defaultValue: "Allow camera access to take a photo.",
+            ),
+          )
+          .textAlign(.center)
+          .font(.headline)
+        } else if camera.state == .unavailable {
+          Text(String(localized: "camera.unavailable", defaultValue: "Camera unavailable."))
+          .textAlign(.center)
+          .font(.headline)
+        } else if failed {
+          Text(
+            String(
+              localized: "camera.failed",
+              defaultValue: "Could not take the photo. Try again.",
+            ),
+          )
+          .textAlign(.center)
+          .font(.headline)
+        } else if opening && presented && !ready {
+          Text(String(localized: "camera.opening", defaultValue: "Opening camera…")).font(.headline)
+        }
+        Spacer()
+        HStack(alignment: .center, spacing: .none) {
+          Spacer()
+          Button(Icon(.arrowLeft))
+          .label(String(localized: "camera.close", defaultValue: "Close camera"))
+          .shape(.circle)
+          .size(.regular)
+          .style(.solid)
+          .colors(.black.opacity(0.45), .white)
+          .onPress { close() }
+          .keyboardShortcut("Escape")
+          Spacer()
+          CameraShutter(
+            recording: false,
+            busy: busy || !ready,
+            overPreview: true,
+            onPhoto: { capture() },
+          )
+          .disabled(!ready || busy)
+          Spacer()
+          Menu(
+            Button(Icon(.more2Line))
+              .shape(.circle)
+              .size(.regular)
+              .style(.solid)
+              .colors(.black.opacity(0.45), .white)
+              .label(options),
+          ) {
+            Item(String(localized: "camera.back", defaultValue: "Rear camera"))
+            .icon(.camera)
+            .checked(camera.facing == .back)
+            .onPress { use(.back) }
+            Item(String(localized: "camera.front", defaultValue: "Front camera"))
+            .icon(.cameraSwitch)
+            .checked(camera.facing == .front)
+            .onPress { use(.front) }
+          }
+          .menuStyle(.dropdown)
+          .label(options)
+          .disabled(!active || busy || camera.state == .needsPermission)
+          Spacer()
+        }
+        .frame(width: .full)
+      }
+      .padding(.vertical, .lg)
+      .padding(.horizontal, .sm)
+      .safeAreaPadding(.bottom)
+      .frame(width: .full, height: .full)
+    }
+    .frame(width: .full, height: .full)
+    .background(.black)
+    .colorScope(.dark)
+    .task(id: presented) {
+      if !presented || active { return }
+      let ticket = generation
+      let allowed = await requestCameraAccess()
+      if ticket != generation || !presented { return }
+      denied = !allowed
+      if !allowed { return }
+      camera.facing = initialFacing
+      active = true
+      // The transition already gives feedback for an ordinary start.
+      do { try await sleep(for: .milliseconds(360)) } catch { return }
+      if ticket == generation && presented && camera.state == .starting { opening = true }
+    }
+    .onChange(of: presented) { _, visible in if !visible { generation += 1 } }
+    .onDisappear { stop() }
+  }
+}

@@ -29,3 +29,28 @@ test("a box around coordinates") {
   #expect(GeoBounds.around([]) == none)
   #expect(GeoBounds.around([GeoCoordinate(latitude: 1, longitude: 2), GeoCoordinate(latitude: -1, longitude: 5)]) == GeoBounds(west: 2, south: -1, east: 5, north: 1))
 }
+
+private func lookup<T: Equatable>(_ values: [T], _ needle: T) -> Int? {
+  values.contains(needle) ? values.firstIndex(of: needle) : none
+}
+
+test("a coordinate is found by value, including through an Equatable constraint") {
+  let points = places().map { marker in marker.coordinate }
+  let target = GeoCoordinate(latitude: 41.3875, longitude: 2.1705)
+  let other = GeoCoordinate(latitude: 41.3875, longitude: 2.17)
+  #expect(points.contains(target))
+  #expect(!points.contains(other))
+  #expect(points.firstIndex(of: target) == 1)
+  #expect(points.firstIndex(of: other) == none)
+  #expect(lookup(points, target) == 1)
+}
+
+test("marker lookup compares the whole value and returns the first match") {
+  let target = MapMarker(id: "b", coordinate: GeoCoordinate(latitude: 41.3875, longitude: 2.1705))
+  let markers = places() + [target]
+  #expect(markers.firstIndex(of: target) == 1)
+  #expect(!markers.contains(MapMarker(id: "b", coordinate: target.coordinate, label: "new")))
+  let missing: [MapMarker]? = none
+  #expect(missing?.contains(target) == none)
+  #expect(missing?.firstIndex(of: target) == none)
+}

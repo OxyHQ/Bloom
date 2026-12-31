@@ -664,6 +664,29 @@ fn a_widget_mistake_is_named_in_bloom_json() {
 }
 
 #[test]
+fn ipad_support_is_an_opt_in_boolean() {
+    for (app, enabled) in
+        [("{}", false), (r#"{"supportsTablet":false}"#, false), (r#"{"supportsTablet":true}"#, true)]
+    {
+        let source = format!(r#"{{"name":"Atlas","app":{app}}}"#);
+        let root = package_at("tablet", &[("bloom.json", &source)]);
+        assert_eq!(read(&root).expect("manifest").app.supports_tablet, enabled);
+    }
+    for value in [r#""true""#, "1"] {
+        let source = format!(
+            r#"{{ "name": "Atlas", "app": {{
+  "supportsTablet": {value} }} }}"#
+        );
+        let root = package_at("tablet-error", &[("bloom.json", &source)]);
+        let found = errors(&root);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].code, "B0811");
+        assert_eq!(found[0].line, 2);
+        assert!(found[0].message.contains("`supportsTablet:` is `true` or `false`"));
+    }
+}
+
+#[test]
 fn the_tv_bundle_is_declared_by_its_banner() {
     let root = package_at(
         "tv",
@@ -955,4 +978,44 @@ fn a_build_configuration_without_a_builds_value_or_in_a_library_is_an_error() {
     let root = package_at("config-library", &[("bloom.json", library), ("lib/Kit.bloom", SESSION)]);
     let found = errors(&root);
     assert!(found.iter().any(|d| d.code == "B0818" && d.message.contains("only an app")), "{found:?}");
+}
+
+#[test]
+fn an_app_exports_its_components_without_replacing_the_hosts_router() {
+    let host = MANIFEST.replace(
+        "\"dependencies\": { \"Bloom\": \"24.5.0\" }",
+        r#""dependencies": { "Bloom": "24.5.0", "Catalog": { "path": "../Catalog" }, "Library": { "path": "../Library" } }"#,
+    );
+    let catalog = MANIFEST.replace("Shop", "Catalog");
+    let tree = package_at(
+        "app_dependency",
+        &[
+            ("Host/bloom.json", &host),
+            ("Host/app/index.bloom", HOME),
+            ("Catalog/bloom.json", &catalog),
+            ("Catalog/app/index.bloom", HOME),
+            ("Catalog/components/Feed/First.bloom", FEED),
+            ("Catalog/lib/Posts/Post.bloom", POST),
+            (
+                "Library/Package.bloom",
+                r#"let package = Package(name: "Library", targets: [.module("Routes")])"#,
+            ),
+            ("Library/Sources/Routes/Session.bloom", SESSION),
+        ],
+    );
+    let loaded = bloom_lang::modules::load(&tree.join("Host"));
+    let graph: &PackageGraph = loaded.as_ref().as_ref().unwrap_or_else(|e| panic!("{e:?}"));
+    let packages = bloom_lang::modules::dependency_packages(graph).unwrap();
+    let exports = |package: &str| {
+        packages
+            .iter()
+            .flat_map(|p| &p.modules)
+            .filter(|m| m.package == package)
+            .map(|m| m.name.as_str())
+            .collect::<Vec<_>>()
+    };
+    assert!(exports("Catalog").contains(&"Feed"));
+    assert!(!exports("Catalog").contains(&"Routes"));
+    assert_eq!(exports("Library"), ["Routes"]);
+    assert!(graph.manifest.targets.iter().any(|target| target.name == "Routes"));
 }

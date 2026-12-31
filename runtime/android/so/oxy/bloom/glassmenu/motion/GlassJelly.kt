@@ -2,10 +2,7 @@ package so.oxy.bloom.glassmenu.motion
 
 import android.graphics.RectF
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.sin
 import kotlin.math.tanh
 
 class GlassJelly {
@@ -75,26 +72,27 @@ class GlassJelly {
     out.set(centerX - width / 2f, centerY - height / 2f, centerX + width / 2f, centerY + height / 2f)
   }
 
-  fun swell(height: Float, density: Float, amount: Float): Float =
-    1f + press.value * ControlLift * density * amount / height.coerceAtLeast(1f)
+  /** Optical pressure lives inside the measured shape. Its travel is in dp,
+   * independent of field width, drag length and spring overshoot. */
+  fun controlInset(shortSide: Float, density: Float, amount: Float): Float =
+    min(shortSide.coerceAtLeast(0f) * .04f, ControlInset * density) *
+      press.value.coerceIn(0f, 1f) * amount.coerceIn(0f, 1f)
 
   fun deformControl(out: RectF, density: Float, amount: Float) {
-    val width = out.width().coerceAtLeast(1f)
-    val height = out.height().coerceAtLeast(1f)
-    val longest = maxOf(width, height)
-    val shortest = min(width, height)
-    val dx = dragX.value
-    val dy = dragY.value
-    val scale = swell(height, density, amount)
-    val angle = atan2(dy, dx)
-    val stretch = ControlLift * density * amount / height
-    val scaleX = scale + stretch * abs(cos(angle) * dx / longest) * min(width / height, 1f)
-    val scaleY = scale + stretch * abs(sin(angle) * dy / longest) * min(height / width, 1f)
-    val centerX = out.centerX() + shortest * tanh(DragLean * dx / shortest) * amount
-    val centerY = out.centerY() + shortest * tanh(DragLean * dy / shortest) * amount
-    val halfWidth = width * scaleX / 2f
-    val halfHeight = height * scaleY / 2f
-    out.set(centerX - halfWidth, centerY - halfHeight, centerX + halfWidth, centerY + halfHeight)
+    val shortSide = min(out.width(), out.height())
+    val inset = controlInset(shortSide, density, amount)
+    if (inset <= 0f) return
+    // A drag redistributes the inset between opposing edges. Neither edge
+    // can cross the resting boundary, even during a very fast reversal.
+    val reach = (shortSide * .55f).coerceAtLeast(1f)
+    val x = tanh(dragX.value / reach)
+    val y = tanh(dragY.value / reach)
+    val sx = inset * (1f - .35f * abs(x))
+    val sy = inset * (1f - .35f * abs(y))
+    out.set(
+      out.left + sx * (1f + x), out.top + sy * (1f + y),
+      out.right - sx * (1f - x), out.bottom - sy * (1f - y),
+    )
   }
 
   fun releaseDrag() {
@@ -107,8 +105,7 @@ class GlassJelly {
     const val MenuStretch = 16f
     const val MenuSquash = 21f
     const val MenuShift = 21f
-    const val ControlLift = 4f
-    const val DragLean = .05f
+    const val ControlInset = 1.5f
     val JellySpring = GlassSpringSpec(.5f, .45f)
     val DragFollow = GlassSpringSpec(.65f, .18f)
     val LightFollow = GlassSpringSpec(.8f, .16f)

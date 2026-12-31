@@ -65,36 +65,6 @@ extern module "./map-view" {
 /// The runtime's map: its engine and its markers (maplibre-gl on the web, MapLibre Native on Android).
 public typealias MapSession = Foreign<"any">
 
-/// A point on the Earth, in WGS 84 degrees.
-public struct GeoCoordinate: Equatable {
-  public let latitude: Double
-  public let longitude: Double
-}
-
-/// A box on the Earth, in WGS 84 degrees: its west and east longitudes and its south and north latitudes.
-public struct GeoBounds: Equatable {
-  public let west: Double
-  public let south: Double
-  public let east: Double
-  public let north: Double
-
-  /// The box around `coordinates`; none when there are none.
-  public static func around(_ coordinates: [GeoCoordinate]) -> GeoBounds? {
-    guard let first = coordinates.first else { return none }
-    var west = first.longitude
-    var east = first.longitude
-    var south = first.latitude
-    var north = first.latitude
-    for c in coordinates {
-      west = min(west, c.longitude)
-      east = max(east, c.longitude)
-      south = min(south, c.latitude)
-      north = max(north, c.latitude)
-    }
-    return GeoBounds(west: west, south: south, east: east, north: north)
-  }
-}
-
 /// Where a map's camera is to be: a point at a zoom, or a box framed with `padding` points of room on each side (a box with no
 /// area is its centre, close in).
 public enum MapCamera: Equatable {
@@ -122,14 +92,6 @@ public struct MapCameraChange: Equatable {
   public let source: MapMoveSource
   /// Whether the camera has settled (the end of a gesture or an animation); false while it moves.
   public let isFinal: Bool
-}
-
-/// A point drawn on a map as a marker.
-public struct MapMarker: Equatable, Identifiable {
-  public let id: String
-  public let coordinate: GeoCoordinate
-  /// A short text in the marker: a price, a name. None: a compact marker.
-  public var label: String? = none
 }
 
 /// Markers drawn as one, as `MapView(clustering:)` groups them.
@@ -221,13 +183,10 @@ struct MapSlot: Equatable, Identifiable {
   let item: MapMarkerItem
 }
 
-/// A coordinate as points on the world drawn `scale` points across: Web Mercator, as MapLibre's zoom is defined on 512-point
-/// tiles (the poles cut at 85.051129°).
+/// A coordinate on a world drawn at the given scale (512 points per tile).
 func mapProject(_ c: GeoCoordinate, scale: Double) -> [Double] {
-  let lat = max(-85.051129, min(85.051129, c.latitude)) * Double.pi / 180
-  let x = (c.longitude + 180) / 360 * scale
-  let y = (1 - log(tan(lat) + 1 / cos(lat)) / Double.pi) / 2 * scale
-  return [x, y]
+  let point = MercatorPoint.project(c)
+  return [point.x * scale, point.y * scale]
 }
 
 /// A marker as a map draws it: `active` when it is the selected one, `visited` once pressed.

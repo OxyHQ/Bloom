@@ -38,10 +38,11 @@ fn a_menu_reports_what_it_does_not_draw() {
 /// `.label(title)` names the menu (its trigger's accessibility name), beside the trigger itself.
 #[test]
 fn a_menus_label_is_its_name() {
-    let source = "public struct Menus: View {\n  let title: String\n  var body: some View {\n    Menu(Text(\"More\")) {\n      Item(\"Copy\")\n    }\n    .label(title)\n  }\n}\n";
+    let source = "public struct Menus: View {\n  let title: String\n  var body: some View {\n    Menu(Text(\"More\")) {\n      Item(\"Copy\")\n    }\n    .menuStyle(.prominent).label(title)\n  }\n}\n";
     let (text, problems) = emit("label", source);
     assert!(problems.is_empty(), "{problems:?}");
     assert!(text.contains("label = title"), "{text}");
+    assert!(text.contains("menuStyle = MenuStyle.prominent"), "{text}");
 }
 
 /// The menu and its actions must be composed inside the owning sheet, including on dismissal.
@@ -79,7 +80,7 @@ fn a_sheet_takes_its_corner_and_bleeds() {
     VStack { Text("x") }
       .sheet(open, {
         BottomSheet { Text("panel").safeAreaPadding(.bottom) }
-          .material(.flat).detached(false).dragIndicator(.hidden).presentationCornerRadius(34).bleed()
+          .material(.flat).detached(false).dragIndicator(.hidden).presentationCornerRadius(34).bleed().backdrop(.clear)
       }, { onDismiss: { open = false } })
   }
 }"#;
@@ -89,6 +90,7 @@ fn a_sheet_takes_its_corner_and_bleeds() {
     assert!(sheet.contains("detached = false") && sheet.contains("showDragIndicator = false"), "{text}");
     assert!(sheet.contains("cornerRadius = androidx.compose.ui.unit.Dp((34L).toFloat())"), "{text}");
     assert!(sheet.contains("bleed = true"), "{text}");
+    assert!(sheet.contains("backdrop = Colors.transparent"), "{text}");
     // The controls over a bleeding panel keep clear of the gesture bar.
     assert!(sheet.contains(".bloomSafeAreaPadding(\"bottom\")"), "{text}");
 }

@@ -47,6 +47,9 @@ public struct Sidebar: View {
   public var contentPadding: Double? = none
   /// What takes the header row's place while it is given (`contextualTopToolbar`: the bar of a selection, with its own cancel and options); the collapsed panel keeps its own row.
   public var contextualTopToolbar: (() -> View)? = none
+  /// The dock's own top toolbar in both width classes. A window with a
+  /// fixed rail can omit the fold control while keeping its destinations.
+  public var columnToolbar: ((Bool) -> View)? = none
   /// The tools under the header row (`toolbar`: a search, the app's buttons), given whether the panel is collapsed.
   public var toolbar: ((Bool) -> View)? = none
   /// The app's own rows after the destinations, in the room that scrolls (`content`: a conversation list, its sections and their titles); none while the panel is collapsed.
@@ -54,49 +57,182 @@ public struct Sidebar: View {
   /// Which form it draws: both, by the window (`responsive`), or the one the shell chose.
   public var form: SidebarForm = .responsive
 
-  /// The sidebar is two forms of one panel, and the window says which shows (the kit's shell mounts the one it needs, `mobile`): from `lg` the docked panel, which collapses; below it
-  /// the drawer's, which never does (`collapsed = mobile ? false : …`) and closes where the docked one collapses. The window decides in the stylesheet (`.when(.lg)`), nothing is measured.
+  /// Opt into the labelled rail. Pass the same option to `sidebarWidth`.
+  public var railLabels: SidebarRailLabels = .hidden
+  @State private var keepMenu = false
+
+  func panel(mobile: Bool, collapsed: Bool, held: Bool = false) -> View {
+    SidebarPanel(
+      state: state,
+      items: items,
+      selected: selected,
+      onNavigate: onNavigate,
+      size: size,
+      contentAlignment: contentAlignment,
+      logo: logo,
+      team: team,
+      modes: modes,
+      mode: mode,
+      modesPresentation: modesPresentation,
+      modesLabel: modesLabel,
+      modesFromLg: modesFromLg,
+      onModeChange: onModeChange,
+      primaryAction: primaryAction,
+      footer: footer,
+      onClose: { if held && mobile { state.hide() } else { onClose() } },
+      messages: messages,
+      contentPadding: contentPadding,
+      contextualTopToolbar: contextualTopToolbar,
+      columnToolbar: columnToolbar,
+      toolbar: toolbar,
+      content: content,
+      mobile: mobile,
+      collapsed: collapsed,
+      held: held,
+      labelled: railLabels == .visible,
+    )
+  }
+
+  func dock(held: Bool) -> View {
+    // The temporary menu belongs to the constrained column. Whether its
+    // destinations have captions is independent of how it opens.
+    Group {
+      if railLabels == .visible && (held || state.collapsed) {
+        SidebarRail(
+          items: items,
+          selected: selected,
+          onNavigate: onNavigate,
+          railSelection: .row,
+          railWidth: SIDEBAR_LABELED_RAIL_WIDTH,
+          menu: { SidebarToggle(state: state, collapsed: true, held: held, messages: messages) },
+          primaryAction: primaryAction,
+          footer: footer,
+          messages: messages,
+        )
+      } else {
+        panel(mobile: false, collapsed: held || state.collapsed, held: held)
+      }
+      if held {
+        // A constrained column opens over the reader without changing its
+        // width, the current page or the person's preferred docked state.
+        Dialog(
+          Group {
+            if state.open || keepMenu {
+              SidebarMenuBody(mounted: { keepMenu = true }) {
+                panel(mobile: true, collapsed: false, held: true)
+              }
+            }
+          },
+        )
+        .label(messages.sidebar)
+        .presentAt(.start)
+        .frame(width: sidebarWidth(size, collapsed: false))
+        .padding(.none)
+        .scrollable(false)
+        .onDismissed { if !state.open { keepMenu = false } }
+        .presented(Binding(get: state.open, set: { value in state.open = value }))
+      }
+    }
+  }
+
   public var body: some View {
     switch form {
     case .responsive:
       Group {
-        SidebarPanel(
-          state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, team: team, modes: modes, mode: mode,
-          modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-          onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
-          mobile: false, collapsed: state.collapsed,
-        )
-          .hidden()
-          .when(.lg) { v in v.hidden(false) }
-        SidebarPanel(
-          state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, team: team, modes: modes, mode: mode,
-          modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-          onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
-          mobile: true, collapsed: false,
-        )
-          .when(.lg) { v in v.hidden() }
+        dock(held: false).hidden().when(.lg) { v in v.hidden(false) }
+        panel(mobile: true, collapsed: false).when(.lg) { v in v.hidden() }
       }
     case .docked:
-      SidebarPanel(
-        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, team: team, modes: modes, mode: mode,
-        modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-        onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
-          mobile: false, collapsed: state.collapsed,
-      )
+      dock(held: false)
     case .drawer:
-      SidebarPanel(
-        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, team: team, modes: modes, mode: mode,
-        modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-        onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
-          mobile: true, collapsed: false,
-      )
+      panel(mobile: true, collapsed: false)
     case .rail:
-      SidebarPanel(
-        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, team: team, modes: modes, mode: mode,
-        modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-        onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
-          mobile: false, collapsed: true, held: true,
-      )
+      dock(held: true)
+    }
+  }
+}
+
+/// Retain the visible column through its exit, then release its contents.
+private struct SidebarMenuBody: View {
+  let mounted: () -> Void
+  let content: () -> View
+
+  var body: some View {
+    VStack(spacing: .none) { content() }.frame(width: .full, height: .full).onAppear { mounted() }
+  }
+}
+
+/// Keep the controls at the edge of a moving column. Only the leading
+/// group gives up space, even before the title and mark fit side by side.
+public struct SidebarToolbar: View {
+  public let title: () -> View
+  public let actions: () -> View
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .none) {
+      // Clip the title's content, leaving a focus ring outside a title button intact.
+      HStack(alignment: .center, spacing: .none) { title().shrink(.normal).clipped() }
+      .grow()
+      .basis(.none)
+      .shrink(.normal)
+      HStack(alignment: .center, spacing: .sm) { actions() }.shrink(.never)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// The labelled rail and the full column share a keyboard focus handoff.
+/// A held rail opens its temporary menu, a manually folded one expands inline.
+public struct SidebarToggle: View {
+  public let state: SidebarState
+  public var collapsed: Bool = false
+  public var held: Bool = false
+  public var messages: SidebarMessages = SidebarMessages()
+  @State private var focused = false
+
+  public var body: some View {
+    let closing = !collapsed && state.open
+    let name = closing ? messages.close : (collapsed ? messages.expand : messages.collapse)
+    VStack(spacing: .none) {
+      // Folding changes the action, not its landmark or its symbol.
+      // Match adjacent toolbar controls at both pointer and touch sizes.
+      Button(icon: closing ? .close : .panelLeading, label: name)
+      .style(.glass)
+      .tint(.neutral)
+      .size(.regular)
+      .shape(.circle)
+      .iconOnly()
+      .help(closing ? "" : name)
+      .disabled(!held && state.disabled)
+      .accessibilityState(expanded: held ? state.open : !collapsed)
+      .focused($focused)
+      .onPress {
+        if closing {
+          state.hide()
+        } else if held {
+          state.show()
+        } else if !state.disabled {
+          state.focusToggle = true
+          state.toggle()
+        }
+      }
+      .id("sidebar-collapse")
+    }
+    .onAppear {
+      if state.focusToggle {
+        state.focusToggle = false
+        focused = true
+      }
+    }
+    .onDisappear {
+      if held && state.open {
+        // Closing the temporary column on a wider window removes its
+        // opener too. Transfer focus only if the menu was in use.
+        state.focusToggle = Viewport.shared.wide
+        state.hide()
+      } else if focused && !state.open && Viewport.shared.fits(768.0) {
+        state.focusToggle = true
+      }
     }
   }
 }
@@ -129,6 +265,9 @@ struct SidebarPanel: View {
   public var contentPadding: Double? = none
   /// What takes the header row's place while it is given (`contextualTopToolbar`: the bar of a selection, with its own cancel and options); the collapsed panel keeps its own row.
   public var contextualTopToolbar: (() -> View)? = none
+  /// The dock's own top toolbar in both width classes. A window with a
+  /// fixed rail can omit the fold control while keeping its destinations.
+  public var columnToolbar: ((Bool) -> View)? = none
   /// The tools under the header row (`toolbar`: a search, the app's buttons), given whether the panel is collapsed.
   public var toolbar: ((Bool) -> View)? = none
   /// The app's own rows after the destinations, in the room that scrolls (`content`: a conversation list, its sections and their titles); none while the panel is collapsed.
@@ -137,19 +276,28 @@ struct SidebarPanel: View {
   public let collapsed: Bool
   /// Folded by the shell, not by the person (the rail: a window without room for the expanded panel, the kit's `collapseDisabled`): the collapse control is held.
   public var held: Bool = false
+  var labelled: Bool = false
 
   /// What pressing a row does: its own action, else navigation to its key (`sidebarItemAction`).
   func press(_ item: SidebarNavItem) {
+    if mobile && held { state.hide() }
     if let action = item.onPress { action() } else { onNavigate(item.id) }
   }
 
   public var body: some View {
     let metrics = sidebarMetrics(size)
     // The app's own rows are a tree to the kit (`hasTree`): the destinations then sit flush with them, with no inset of their own.
-    let geometry = sidebarGeometry(metrics, hasAction: primaryAction != none, hasTree: content != none, contentAlignment: contentAlignment)
+    let geometry = sidebarGeometry(
+      metrics,
+      hasAction: primaryAction != none,
+      hasTree: content != none,
+      contentAlignment: contentAlignment,
+    )
     // The panel's inset: the size's 12 (or the app's `contentPadding`) across expanded, 7 collapsed (`scrollInsets`).
     let padding = contentPadding ?? metrics.padding
     let inset = collapsed ? metrics.collapsedPaddingX : padding
+    // Rows in the fixed foot use the same icon and label columns as the scrolling destinations.
+    let rowInset = collapsed ? geometry.collapsedRowInset : geometry.expandedInset
     // The drawer's identity is its header row's (`identityGrouped = !mobile && …`): only the docked panel groups the logo with the destinations.
     let grouped = contentAlignment == .center && !mobile
     let top = contentAlignment == .top
@@ -161,38 +309,86 @@ struct SidebarPanel: View {
       VStack(alignment: .leading, spacing: .md) {
         if top, let logo {
           SidebarLogoView(logo: logo, collapsed: collapsed, geometry: geometry, stretch: !square)
-            .alignSelf(square ? .center : .leading)
+          .alignSelf(square ? .center : .leading)
         }
         if let contextual = contextualTopToolbar, !collapsed {
           contextual()
+        } else if let columnToolbar, !mobile || held {
+          columnToolbar(collapsed)
         } else if square {
-          SidebarCollapseControl(state: state, collapsed: true, mobile: false, held: held, onClose: onClose, geometry: geometry, messages: messages, row: metrics)
-            .alignSelf(.center)
+          SidebarCollapseControl(
+            state: state,
+            collapsed: true,
+            mobile: false,
+            held: held,
+            onClose: onClose,
+            geometry: geometry,
+            messages: messages,
+            row: metrics,
+          )
+          .alignSelf(.center)
         } else {
           SidebarHeader(
-            state: state, size: size, mobile: mobile, collapsed: collapsed, held: held, onClose: onClose, logo: grouped || top ? none : logo, hasLogo: logo != none || team != none,
-            team: !top && logo == none ? team : none, grouped: grouped, inlineModes: inlineModes,
-            modes: modes, mode: mode, modesLabel: modesLabel ?? messages.mode, modesFromLg: modesFromLg, onModeChange: onModeChange, geometry: geometry, messages: messages,
+            state: state,
+            labelled: labelled,
+            size: size,
+            mobile: mobile,
+            collapsed: collapsed,
+            held: held,
+            onClose: onClose,
+            logo: grouped || top ? none : logo,
+            hasLogo: logo != none || team != none,
+            team: !top && logo == none ? team : none,
+            grouped: grouped,
+            inlineModes: inlineModes,
+            modes: modes,
+            mode: mode,
+            modesLabel: modesLabel ?? messages.mode,
+            modesFromLg: modesFromLg,
+            onModeChange: onModeChange,
+            geometry: geometry,
+            messages: messages,
           )
         }
         // With a logo in the header row, the team is under it (the kit's identity under the row it does not lead).
-        if top || logo != none, let team { SidebarTeamSwitcher(team: team, collapsed: collapsed, geometry: geometry, messages: messages) }
+        if top || logo != none, let team {
+          SidebarTeamSwitcher(
+            team: team,
+            collapsed: collapsed,
+            geometry: geometry,
+            messages: messages,
+          )
+        }
         if let toolbar { toolbar(collapsed) }
         if modes.count > 0 && !inlineModes {
           if compactModes {
-            SidebarModeToggle(modes: modes, value: mode, label: modesLabel ?? messages.mode, onChange: onModeChange, fromLg: modesFromLg, messages: messages, row: square ? metrics : none)
-              .alignSelf(collapsed ? .center : .leading)
+            SidebarModeToggle(
+              modes: modes,
+              value: mode,
+              label: modesLabel ?? messages.mode,
+              onChange: onModeChange,
+              fromLg: modesFromLg,
+              messages: messages,
+              row: square ? metrics : none,
+            )
+            .alignSelf(collapsed ? .center : .leading)
           } else {
-            SidebarSegmentedModes(modes: modes, value: mode, label: modesLabel ?? messages.mode, collapsed: collapsed, onChange: onModeChange)
+            SidebarSegmentedModes(
+              modes: modes,
+              value: mode,
+              label: modesLabel ?? messages.mode,
+              collapsed: collapsed,
+              onChange: onModeChange,
+            )
           }
         }
       }
-        .padding(.top, padding)
-        .padding(.bottom, .md)
-        .padding(.horizontal, inset)
-        .frame(width: .full)
-        .shrink(.never)
-        .id("sidebar-top")
+      .padding(.top, padding)
+      .padding(.bottom, .md)
+      .padding(.horizontal, inset)
+      .frame(width: .full)
+      .shrink(.never)
+      .id("sidebar-top")
       // The room: the destinations scroll here, the group centred in it under `.center`.
       ScrollView {
         VStack(alignment: .leading, spacing: .none) {
@@ -201,25 +397,34 @@ struct SidebarPanel: View {
             VStack(alignment: .leading, spacing: .md) {
               SidebarLogoView(logo: logo, collapsed: collapsed, geometry: geometry)
             }
-              .padding(.bottom, .md)
-              .padding(.horizontal, inset)
-              .frame(width: .full)
+            .padding(.bottom, .md)
+            .padding(.horizontal, inset)
+            .frame(width: .full)
           }
           VStack(alignment: .leading, spacing: .none) {
             SidebarDestinations(
-              items: items, secondary: false, selected: selected, collapsed: collapsed, size: size, square: square, press: { item in press(item) },
+              items: items,
+              secondary: false,
+              selected: selected,
+              collapsed: collapsed,
+              size: size,
+              square: square,
+              press: { item in press(item) },
             )
-              .padding(.horizontal, collapsed ? geometry.collapsedRowInset : geometry.expandedInset)
-              .frame(width: .full)
+            .padding(.horizontal, rowInset)
+            .frame(width: .full)
             if let content, !collapsed { content() }
           }
-            .padding(.bottom, .sm)
-            .padding(.horizontal, inset)
-            .frame(width: .full)
+          .padding(.bottom, .sm)
+          .padding(.horizontal, inset)
+          .frame(width: .full)
           Spacer()
         }
         .frame(width: .full, minHeight: .full)
       }
+      // Each destination owns a Tab stop. Firefox also focuses the
+      // scroller itself once its contents overflow.
+      .focusable(false)
       .grow()
       .shrink(.normal)
       // The fixed foot.
@@ -230,21 +435,31 @@ struct SidebarPanel: View {
         // The secondary rows (`secondaryItems`: settings, the app's links), over the app's foot.
         if items.contains(where: { item in item.secondary }) {
           SidebarDestinations(
-            items: items, secondary: true, selected: selected, collapsed: collapsed, size: size, square: square, press: { item in press(item) },
+            items: items,
+            secondary: true,
+            selected: selected,
+            collapsed: collapsed,
+            size: size,
+            square: square,
+            press: { item in press(item) },
           )
-            .padding(.horizontal, collapsed ? geometry.collapsedRowInset : 0.0)
-            .frame(width: .full)
+          .padding(.horizontal, rowInset)
+          .frame(width: .full)
         }
         if let footer { footer(collapsed) }
       }
-        .padding(.bottom, padding)
-        .padding(.horizontal, inset)
-        .frame(width: .full)
-        .shrink(.never)
-        .id("sidebar-foot")
+      .padding(.bottom, padding)
+      .padding(.horizontal, inset)
+      .frame(width: .full)
+      .shrink(.never)
+      .id("sidebar-foot")
     }
+    // SwiftUI already bounds the column. Edge-to-edge Compose draws its
+    // background under system bars, while the fixed controls stay clear.
+    .when("android") { panel in panel.safeAreaPadding(.vertical) }
     .frame(width: .full, height: .full)
     .clipped()
+    .role(.navigation)
     .label(messages.sidebar)
     .id("sidebar")
   }
@@ -255,6 +470,7 @@ struct SidebarPanel: View {
 /// the start, its own width, and at the end the close control, in a row 36 high.
 struct SidebarHeader: View {
   public let state: SidebarState
+  let labelled: Bool
   public let size: SidebarSize
   public let mobile: Bool
   public let collapsed: Bool
@@ -275,39 +491,103 @@ struct SidebarHeader: View {
   public let messages: SidebarMessages
 
   public var body: some View {
-    let expandedHeight: Double = hasLogo ? 36.0 : 20.0
+    let expandedHeight: Double = labelled ? 48.0 : (hasLogo ? 36.0 : 20.0)
     let collapsedHeight: Double = hasLogo ? 66.0 : 20.0
     if mobile {
       HStack(alignment: .center, spacing: .sm) {
-        if let logo { SidebarLogoView(logo: logo, collapsed: false, geometry: geometry, stretch: false) }
-        if let team { SidebarTeamSwitcher(team: team, collapsed: false, geometry: geometry, messages: messages) }
+        if let logo {
+          SidebarLogoView(logo: logo, collapsed: false, geometry: geometry, stretch: false)
+        }
+        if let team {
+          SidebarTeamSwitcher(team: team, collapsed: false, geometry: geometry, messages: messages)
+        }
         Spacer()
         if inlineModes {
-          SidebarModeToggle(modes: modes, value: mode, label: modesLabel, onChange: onModeChange, fromLg: modesFromLg, messages: messages)
+          SidebarModeToggle(
+            modes: modes,
+            value: mode,
+            label: modesLabel,
+            onChange: onModeChange,
+            fromLg: modesFromLg,
+            messages: messages,
+          )
         }
-        SidebarCollapseControl(state: state, collapsed: false, mobile: true, held: false, onClose: onClose, geometry: geometry, messages: messages)
+        if labelled {
+          Button(icon: .close, label: messages.close)
+          .style(.plain)
+          .tint(.neutral)
+          .size(.large)
+          .shape(.circle)
+          .iconOnly()
+          .frame(width: "48", height: "48")
+          .onPress { onClose() }
+          .id("sidebar-close")
+        } else {
+          SidebarCollapseControl(
+            state: state,
+            collapsed: false,
+            mobile: true,
+            held: false,
+            onClose: onClose,
+            geometry: geometry,
+            messages: messages,
+          )
+        }
       }
-        .frame(width: .full, height: expandedHeight)
+      .frame(width: .full, height: expandedHeight)
     } else if collapsed {
       VStack(alignment: .leading, spacing: .none) {
         if let logo { SidebarLogoView(logo: logo, collapsed: true, geometry: geometry) }
-        if let team { SidebarTeamSwitcher(team: team, collapsed: true, geometry: geometry, messages: messages) }
+        if let team {
+          SidebarTeamSwitcher(team: team, collapsed: true, geometry: geometry, messages: messages)
+        }
         Spacer()
-        SidebarCollapseControl(state: state, collapsed: true, mobile: false, held: held, onClose: onClose, geometry: geometry, messages: messages)
+        SidebarCollapseControl(
+          state: state,
+          collapsed: true,
+          mobile: false,
+          held: held,
+          onClose: onClose,
+          geometry: geometry,
+          messages: messages,
+        )
       }
-        .frame(width: .full, height: collapsedHeight)
+      .frame(width: .full, height: collapsedHeight)
     } else {
       HStack(alignment: .center, spacing: .sm) {
         // Its own width, so the controls at the row's end keep theirs (a stretched mark took the whole row from them).
-        if let logo { SidebarLogoView(logo: logo, collapsed: false, geometry: geometry, stretch: false) }
-        if let team { SidebarTeamSwitcher(team: team, collapsed: false, geometry: geometry, messages: messages) }
+        if let logo {
+          SidebarLogoView(logo: logo, collapsed: false, geometry: geometry, stretch: false)
+        }
+        if let team {
+          SidebarTeamSwitcher(team: team, collapsed: false, geometry: geometry, messages: messages)
+        }
         Spacer()
         if inlineModes {
-          SidebarModeToggle(modes: modes, value: mode, label: modesLabel, onChange: onModeChange, fromLg: modesFromLg, messages: messages)
+          SidebarModeToggle(
+            modes: modes,
+            value: mode,
+            label: modesLabel,
+            onChange: onModeChange,
+            fromLg: modesFromLg,
+            messages: messages,
+          )
         }
-        SidebarCollapseControl(state: state, collapsed: false, mobile: false, held: held, onClose: onClose, geometry: geometry, messages: messages)
+        if labelled {
+          SidebarToggle(state: state, messages: messages)
+        } else {
+          SidebarCollapseControl(
+            state: state,
+            collapsed: false,
+            mobile: false,
+            held: held,
+            onClose: onClose,
+            geometry: geometry,
+            messages: messages,
+          )
+        }
       }
-        .frame(width: .full, height: expandedHeight)
+      .frame(width: .full, height: expandedHeight)
     }
   }
 }
@@ -327,27 +607,32 @@ struct SidebarCollapseControl: View {
   public var body: some View {
     if mobile {
       ZStack { Icon(.close).size("md") }
-        .foreground(.muted)
-        .frame(width: SIDEBAR_CONTROL, height: SIDEBAR_CONTROL)
-        .shrink(.never)
-        .corner(.xsPlus)
-        .when(.focused) { v in v.ring(.primary, .thick) }
-        .role(.button)
-        .label(messages.close)
-        .id("sidebar-collapse")
-        .onPress { onClose() }
+      .foreground(.muted)
+      .frame(width: SIDEBAR_CONTROL, height: SIDEBAR_CONTROL)
+      .shrink(.never)
+      .corner(.xsPlus)
+      .when(.focused) { v in v.ring(.primary, .thick) }
+      .role(.button)
+      .label(messages.close)
+      .id("sidebar-collapse")
+      .onPress { onClose() }
     } else {
-      ZStack { Icon(.sideBarFill).size(row?.rowIconSize ?? "md").rotation(collapsed ? .none : .half) }
-        .foreground(.muted)
-        .frame(width: row?.rowSquare ?? (collapsed ? geometry.collapsedLane : SIDEBAR_CONTROL), height: row?.rowSquare ?? SIDEBAR_CONTROL)
-        .shrink(.never)
-        .corner(row != none ? .full : .xsPlus)
-        .when(.focused) { v in v.ring(.primary, .thick) }
-        .role(.button)
-        .accessibilityState(expanded: !collapsed, disabled: state.disabled || held)
-        .label(collapsed ? messages.expand : messages.collapse)
-        .id("sidebar-collapse")
-        .onPress { if !held { state.toggle() } }
+      ZStack {
+        Icon(.sideBarFill).size(row?.rowIconSize ?? "md").rotation(collapsed ? .none : .half)
+      }
+      .foreground(.muted)
+      .frame(
+        width: row?.rowSquare ?? (collapsed ? geometry.collapsedLane : SIDEBAR_CONTROL),
+        height: row?.rowSquare ?? SIDEBAR_CONTROL,
+      )
+      .shrink(.never)
+      .corner(row != none ? .full : .xsPlus)
+      .when(.focused) { v in v.ring(.primary, .thick) }
+      .role(.button)
+      .accessibilityState(expanded: !collapsed, disabled: state.disabled || held)
+      .label(collapsed ? messages.expand : messages.collapse)
+      .id("sidebar-collapse")
+      .onPress { if !held { state.toggle() } }
     }
   }
 }

@@ -29,12 +29,12 @@ fn a_top_toolbar_draws_the_title_visual_stacked_over_a_capsule() {
         "enum class TitleAppearance { plain, capsule }",
         // The bar's own width is centred in what it is given (nothing changes without one).
         "Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth()",
-        // The title as one button: 44 dp at least each way, the toolbar's own press (a small scale, dimmed), a button role.
-        "sizeIn(minWidth = 44.dp, minHeight = 44.dp)",
+        // The title as one button with the same target as its neighbours and the toolbar's own press.
+        "sizeIn(minWidth = ChromeMetrics.control, minHeight = ChromeMetrics.control)",
         "if (down) 0.96f else 1f",
         ".pressedLook { pressed }",
         // The capsule rises over the visual's foot by an eighth of the visual's height, 12 dp at most.
-        "minOf(12.dp.roundToPx(), ((if (visualHeight.intValue > 0) visualHeight.intValue.toFloat() else m.control.toPx()) / 8f)",
+        "minOf(12.dp.roundToPx(), ((if (visualHeight.intValue > 0) visualHeight.intValue.toFloat() else control.toPx()) / 8f)",
         // A stacked identity hangs from the row's top and is not held to the row's height.
         "wrapContentHeight(Alignment.Top, unbounded = true)",
     ] {
@@ -62,15 +62,15 @@ fn a_top_toolbar_subtitle_is_read_by_its_own_line() {
         "val value = text?.invoke()",
         "expandVertically(tween(160))",
         "liveRegion = LiveRegionMode.Polite",
-        // A centred title is the middle of three slots that weigh the same: the sides weigh 1 and the title keeps its own size.
-        "Box(Modifier.weight(1f).padding(start = m.topToolbarStart)",
-        "hanging.keepingSides(m.topToolbarSide)",
+        // The actual controls, including their insets and gaps, reserve the title's width.
+        "val room = ToolbarTitleRoom(loose.maxWidth, startRoom, endRoom)",
+        "val centre = children[2].measure(loose.copy(maxWidth = room.width))",
+        "room.position(centre.width)",
     ] {
         assert!(chrome.contains(part), "{part} missing in Chrome.kt");
     }
-    // Nothing is measured and handed back: the row has no `Layout` that places the title from the sides' widths.
-    assert!(
-        !chrome.contains("val room = (constraints.maxWidth - leadEnd"),
-        "the title's room is measured again"
-    );
+    // One pass. No onSizeChanged callback or state transfer between slots.
+    let row = chrome.split("private fun CentredToolbarRow(").nth(1).unwrap().split("\n}").next().unwrap();
+    assert_eq!(row.matches(".measure(").count(), 3);
+    assert!(!row.contains("onSizeChanged") && !row.contains("remember"));
 }

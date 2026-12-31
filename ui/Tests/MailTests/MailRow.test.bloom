@@ -57,6 +57,10 @@ test("a swipe moves the row only toward a side with an action, and no further th
   #expect(mailSwipeTravel(40.0, rowWidth: 400.0, swipe: swipe) == 40.0)
   #expect(mailSwipeTravel(900.0, rowWidth: 400.0, swipe: swipe) == 400.0)
   #expect(mailSwipeTravel(-40.0, rowWidth: 400.0, swipe: swipe) == 0.0)
+  let trash = MailRowSwipe(right: deleteAction)
+  let travel = mailSwipeTravel(-500.0, rowWidth: 400.0, swipe: trash)
+  #expect(travel == -MAIL_SWIPE_ACTION_WIDTH)
+  #expect(mailSwipeEnd(travel, rowWidth: 400.0) == MailSwipeEnd.open("right"))
   // Not measured yet: no full swipe, so no further than the action.
   #expect(mailSwipeTravel(300.0, rowWidth: 0.0, swipe: swipe) == MAIL_SWIPE_ACTION_WIDTH)
 }
@@ -83,4 +87,11 @@ test("a row's menu holds its actions, then its swipes' it does not already have"
 test("an attached file's chip reads its name, and its caption after it") {
   #expect(attachmentText(MailComposeAttachment(id: "f1", name: "plan.pdf", caption: "2 MB")) == "plan.pdf · 2 MB")
   #expect(attachmentText(MailComposeAttachment(id: "f1", name: "plan.pdf")) == "plan.pdf")
+}
+
+test("a thumbnail takes the paperclip's place but the attachment is announced exactly once") {
+  var row = MailRowData(sender: "Ada", subject: "Lunch", thumbnail: "photo")
+  #expect(mailRowName(row, rowStrings()) == "Ada, Lunch, Has attachment")
+  row.hasAttachment = true
+  #expect(mailRowName(row, rowStrings()) == "Ada, Lunch, Has attachment")
 }

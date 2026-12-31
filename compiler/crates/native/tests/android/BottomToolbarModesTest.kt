@@ -1,15 +1,33 @@
 package org.oxy.robolectric
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
@@ -22,9 +40,15 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import so.oxy.bloom.std.Binding
 import so.oxy.bloom.std.BloomPlatform
+import so.oxy.bloom.std.BloomWords
+import so.oxy.bloom.ui.BarFold
 import so.oxy.bloom.ui.BarItem
 import so.oxy.bloom.ui.BloomThemeProvider
+import so.oxy.bloom.ui.BottomBar
+import so.oxy.bloom.ui.BottomBarStyle
+import so.oxy.bloom.ui.BottomToolbar
 import so.oxy.bloom.ui.BottomToolbarHost
 import so.oxy.bloom.ui.BottomToolbarInset
 import so.oxy.bloom.ui.BottomToolbarKind
@@ -34,6 +58,8 @@ import so.oxy.bloom.ui.BottomToolbarMode__hidden
 import so.oxy.bloom.ui.BottomToolbarMode__reply
 import so.oxy.bloom.ui.BottomToolbarMode__search
 import so.oxy.bloom.ui.BottomToolbarMode__tabs
+import so.oxy.bloom.ui.Button
+import so.oxy.bloom.ui.ChromeMetrics
 import so.oxy.bloom.ui.ClaimBottomToolbar
 import so.oxy.bloom.ui.Colors
 import so.oxy.bloom.ui.FloatingBottomBar
@@ -41,8 +67,12 @@ import so.oxy.bloom.ui.HidesBottomToolbar
 import so.oxy.bloom.ui.Icons
 import so.oxy.bloom.ui.LocalBottomToolbarHost
 import so.oxy.bloom.ui.LocalDark
+import so.oxy.bloom.ui.LocalPanelBarFold
 import so.oxy.bloom.ui.LocalScreenToolbarRequest
 import so.oxy.bloom.ui.ScreenToolbarRequest
+import so.oxy.bloom.ui.Search
+import so.oxy.bloom.ui.Tab
+import so.oxy.bloom.ui.TopToolbarPresentation
 import so.oxy.bloom.ui.ToolbarFront
 import so.oxy.bloom.ui.pageFoot
 
@@ -87,6 +117,236 @@ class BottomToolbarModesTest {
       compose.waitForIdle()
       assertSame("the toolbar was mounted again for ${next.kind}", first, inset.drawn)
     }
+  }
+
+  @Test fun panelTabsKeepOneHorizontalInsetWithAndWithoutAControlRow() {
+    val panel = BarFold(1f)
+    val tabs = (1..5).map { Tab("$it", "Tab $it", "home") }
+    var wrapped by mutableStateOf(false)
+    val view = show {
+      CompositionLocalProvider(LocalPanelBarFold provides panel) {
+        Box(Modifier.width(320.dp)) {
+          if (wrapped) {
+            BottomToolbar(presentation = TopToolbarPresentation.floating) {
+              BottomBar(tabs, null, BottomBarStyle.glass, Modifier.padding(horizontal = ChromeMetrics.barInset))
+            }
+          } else {
+            BottomBar(tabs, null, BottomBarStyle.glass)
+          }
+        }
+      }
+    }
+    val expected = (ChromeMetrics.barInset + ChromeMetrics.rowPad).value * view.resources.displayMetrics.density
+    for (inRow in listOf(false, true)) {
+      wrapped = inRow
+      compose.waitForIdle()
+      val left = compose.onNodeWithContentDescription("Tab 1").fetchSemanticsNode().boundsInRoot.left
+      assertEquals("tab inset with control row = $inRow", expected, left, 1f)
+    }
+  }
+
+  @Test fun clearUsesTheBindingOrTheOverrideAndKeepsFocus() {
+    var query by mutableStateOf("Pier")
+    var editable by mutableStateOf(false)
+    var custom by mutableStateOf(false)
+    var clears = 0
+    show {
+      val clearAction: (() -> Unit)? = if (custom) ({ clears++; query = "All" }) else null
+      Search(Binding({ query }, { query = it }), label = "Places", editable = editable, onClearText = clearAction)
+    }
+    val clear = compose.onNodeWithContentDescription(BloomWords.clearSearch)
+    clear.assertIsNotEnabled()
+    editable = true
+    clear.performClick()
+    compose.onNodeWithContentDescription("Places").assertIsFocused()
+    assertEquals("", query)
+    clear.assertDoesNotExist()
+    custom = true
+    query = "Pier"
+    clear.performClick()
+    compose.waitForIdle()
+    assertEquals(1, clears)
+    assertEquals("All", query)
+  }
+
+  @Test fun aFloatingQueryCanBeClearedAfterDismissingTheKeyboard() {
+    var query by mutableStateOf("")
+    show {
+      // Robolectric is in keyboard mode. A lone field regains default focus
+      // immediately on submit, so provide a destination as a real page does.
+      Column {
+        Button("Filters", onPress = {})
+        BottomToolbar(presentation = TopToolbarPresentation.floating) {
+          Search(Binding({ query }, { query = it }), label = "Places")
+        }
+      }
+    }
+    val field = compose.onNodeWithContentDescription("Places")
+    val clear = compose.onNodeWithContentDescription(BloomWords.clearSearch)
+    field.performTextInput("Pier")
+    clear.assertDoesNotExist()
+    field.performImeAction()
+    field.assertIsNotFocused()
+    assertEquals("Pier", query)
+    clear.performClick()
+    field.assertIsFocused()
+    assertEquals("", query)
+    clear.assertDoesNotExist()
+  }
+
+  /** The panel can still publish its previous mode while the focused editor receives the next key. */
+  @Test fun toolbarSearchKeepsTheCaretUntilThePanelPublishesTheQuery() {
+    var published by mutableStateOf("")
+    val changes = mutableListOf<String>()
+    var submitted = ""
+    show {
+      val mode = BottomToolbarMode__search("Find photos", published) { changes.add(it) }
+        .onSubmit { submitted = it }
+      FloatingBottomBar(items, selected = 0, onSelect = {}, mode = mode)
+    }
+    val field = compose.onNodeWithContentDescription("Find photos")
+    for (letter in "puerto") field.performTextInput(letter.toString())
+    field.assertTextEquals("puerto").performImeAction()
+    assertEquals(listOf("p", "pu", "pue", "puer", "puert", "puerto"), changes)
+    assertEquals("puerto", submitted)
+
+    // A selection change does not report another query. The panel catching up must not move the selection.
+    field.performTextInputSelection(TextRange(1, 4))
+    published = "puerto"
+    field.assertTextEquals("puerto").performTextInput("a")
+    field.assertTextEquals("pato")
+    assertEquals(7, changes.size)
+    assertEquals("pato", changes.last())
+
+    // Clear from the screen and type again in the same field.
+    published = ""
+    field.assertTextEquals("").performTextInput("mar")
+    field.assertTextEquals("mar")
+    assertEquals("mar", changes.last())
+  }
+
+  /** A panel can acknowledge an earlier edit after another keystroke already reached the field. */
+  @Test fun searchKeepsNewerEditsWhenThePanelCatchesUpInSteps() {
+    var published by mutableStateOf("")
+    val changes = mutableListOf<String>()
+    show {
+      val mode = BottomToolbarMode__search("Find photos", published) { changes.add(it) }
+      FloatingBottomBar(items, selected = 0, onSelect = {}, mode = mode)
+    }
+    val field = compose.onNodeWithContentDescription("Find photos")
+    for (letter in "puer") field.performTextInput(letter.toString())
+    published = "pue"
+    compose.waitForIdle()
+    field.performTextInput("to")
+    field.assertTextEquals("puerto")
+    assertEquals(listOf("p", "pu", "pue", "puer", "puerto"), changes)
+    // The next publication can skip ahead. Once settled, an external
+    // change to a previously typed value must count as a new query.
+    published = "puerto"
+    field.assertTextEquals("puerto")
+    published = "pu"
+    field.assertTextEquals("pu")
+  }
+
+  /** Hardware key events can arrive in one batch between two recompositions. */
+  @Test fun fastKeysAndBackspaceEditOneSearchBuffer() {
+    var query by mutableStateOf("")
+    show {
+      val mode = BottomToolbarMode__search("Find albums", query) { query = it }
+      FloatingBottomBar(items, selected = 0, onSelect = {}, mode = mode)
+    }
+    val field = compose.onNodeWithContentDescription("Find albums")
+    field.assertIsFocused().performKeyInput {
+      repeat(4) {
+        for (key in listOf(Key.P, Key.U, Key.E, Key.R, Key.T, Key.O)) pressKey(key)
+      }
+      pressKey(Key.Backspace)
+      pressKey(Key.Backspace)
+      pressKey(Key.T)
+      pressKey(Key.O)
+    }
+    field.assertTextEquals("puerto".repeat(4))
+    assertEquals("puerto".repeat(4), query)
+  }
+
+  /** A reply uses the same toolbar contract. Coalescing or acknowledging an
+   * earlier edit must preserve both the most recent text and its selection. */
+  @Test fun replyKeepsEditsUntilItsScreenAcknowledgesThem() {
+    var published by mutableStateOf("")
+    var latest = ""
+    show {
+      val reply = BottomToolbarMode__reply("Reply here", published) { latest = it }
+      FloatingBottomBar(items, selected = 0, onSelect = {}, mode = reply)
+    }
+    val field = compose.onNodeWithContentDescription("Reply here")
+    field.performClick().performTextInput("pu")
+    field.performTextInput("erto")
+    field.performTextInputSelection(TextRange(1, 4))
+    published = "pu"
+    field.assertTextEquals("puerto").performTextInput("a")
+    field.assertTextEquals("pato")
+    assertEquals("pato", latest)
+    published = "pato"
+    field.assertTextEquals("pato")
+    published = ""
+    field.assertTextEquals("")
+    // The screen clearing its own draft does not count as typing.
+    assertEquals("pato", latest)
+  }
+
+  @Test fun sendReadsTheLiveBufferWhileAReplyIsStillBeingPublished() {
+    var submitted = ""
+    show {
+      val reply = BottomToolbarMode__reply("Reply here", "Good", {}).onSubmit { submitted = it }
+      FloatingBottomBar(items, selected = 0, onSelect = {}, mode = reply)
+    }
+    val field = compose.onNodeWithContentDescription("Reply here")
+    field.performClick().performTextInputSelection(TextRange(4))
+    field.performTextInput(" morning")
+    field.assertTextEquals("Good morning")
+    compose.onNodeWithContentDescription(BloomWords.send).performClick()
+    assertEquals("Good morning", submitted)
+  }
+
+  /** A physical keyboard can deliver both deletions before the next panel update. */
+  @Test fun searchHandlesSuccessiveBackspacesAtTheEnd() {
+    var query by mutableStateOf("puerto")
+    show {
+      val mode = BottomToolbarMode__search("Find photos", query) { query = it }
+      FloatingBottomBar(items, selected = 0, onSelect = {}, mode = mode)
+    }
+    val field = compose.onNodeWithContentDescription("Find photos")
+    field.assertIsFocused().performKeyInput {
+      pressKey(Key.MoveEnd)
+      pressKey(Key.Backspace)
+      pressKey(Key.Backspace)
+    }
+    field.assertTextEquals("puer")
+    assertEquals("puer", query)
+    field.performTextInput("to")
+    field.assertTextEquals("puerto")
+    assertEquals("puerto", query)
+  }
+
+  /** With only the first key delayed, an editor reset to the empty query put the next five before that key ("uertop"). */
+  @Test fun searchContinuesAfterADelayedFirstCharacter() {
+    var published by mutableStateOf("")
+    var latest = ""
+    show {
+      val mode = BottomToolbarMode__search("Find photos", published) {
+        latest = it
+        if (published.isNotEmpty()) published = it
+      }
+      FloatingBottomBar(items, selected = 0, onSelect = {}, mode = mode)
+    }
+    val field = compose.onNodeWithContentDescription("Find photos")
+    field.performTextInput("p")
+    compose.waitForIdle()
+    published = latest
+    field.assertTextEquals("p")
+    for (letter in "uerto") field.performTextInput(letter.toString())
+    field.assertTextEquals("puerto")
+    assertEquals("puerto", published)
   }
 
   /** At rest the placeholder, the actions and Expand, no Send; with words the actions go and Send comes; empty again, Send goes. */

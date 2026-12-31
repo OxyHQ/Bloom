@@ -167,8 +167,9 @@ internal fun PlacedDialogPanel(
   val presenter = LocalView.current
   val close by rememberUpdatedState { if (open) onClose() }
   val dismissed by rememberUpdatedState(onDismissed)
+  val toolbarBack = remember { mutableStateOf<(() -> Unit)?>(null) }
   Dialog(
-    onDismissRequest = { close() },
+    onDismissRequest = { toolbarBack.value?.invoke() ?: close() },
     properties = DialogProperties(
       dismissOnBackPress = dismissOnBackdrop,
       dismissOnClickOutside = false,
@@ -192,12 +193,15 @@ internal fun PlacedDialogPanel(
         dismissed?.invoke()
       }
     }
-    if (window != null) BloomWindowBlur(window) { presence.value }
+    if (window != null) BloomWindowBlur(window, presenter) { presence.value }
     val density = LocalDensity.current
     val size = LocalWindowInfo.current.containerSize
     val windowWidth = with(density) { size.width.toDp() }
     val windowHeight = with(density) { size.height.toDp() }
     val side = placement == DialogPlacement.left || placement == DialogPlacement.right
+    val ceiling = if (side) windowHeight else windowHeight * (maxHeightRatio ?: DialogPanelGeometry.MAX_HEIGHT_RATIO)
+    val screens = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val scrollBody = (scrollable || side) && screens.intValue == 0
     val edge = when (placement) {
       DialogPlacement.left -> PanelEdge.left
       DialogPlacement.right -> PanelEdge.right
@@ -228,7 +232,7 @@ internal fun PlacedDialogPanel(
           .padding(horizontal = DialogPanelGeometry.cardGutter)
           .widthIn(max = (maxWidth ?: DialogPanelGeometry.cardMaxWidth).let { most -> if (width != null) min(width, most) else most })
           .fillMaxWidth()
-          .heightIn(max = windowHeight * (maxHeightRatio ?: DialogPanelGeometry.MAX_HEIGHT_RATIO))
+          .heightIn(max = ceiling)
           .graphicsLayer {
             val scale = DialogPanelGeometry.CARD_FROM + (1f - DialogPanelGeometry.CARD_FROM) * presence.value
             scaleX = scale
@@ -253,10 +257,15 @@ internal fun PlacedDialogPanel(
           Modifier
             .fillMaxWidth()
             .then(if (side) Modifier.windowInsetsPadding(WindowInsets.systemBars) else Modifier)
-            .then(if (scrollable || side) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .then(if (scrollBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(PaddingValues(padding)),
         ) {
-          CompositionLocalProvider(LocalSheetDismiss provides { close() }, LocalRootToolbarLeading provides null, LocalRootToolbarTrailing provides null, LocalBacking provides overlayPanelBacking()) { content() }
+          CompositionLocalProvider(LocalBacking provides overlayPanelBacking()) {
+            SheetScreenScope(
+              open, { close() }, toolbarBack, screens, scrollBody, ceiling,
+              fitsContent = !side, fullScreen = false, content = content,
+            )
+          }
         }
       }
     }

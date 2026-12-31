@@ -29,6 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableFloatStateOf
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
@@ -64,7 +68,9 @@ fun DialogHost() {
   val pending by queue.pending.collectAsState()
   val top = pending.lastOrNull() ?: return
   key(top) {
-    DialogCard(top, onAlternate = { queue.answerAlternate(top) }) { confirmed -> queue.answer(top, confirmed) }
+    WindowOverlayColors {
+      DialogCard(top, onAlternate = { queue.answerAlternate(top) }) { confirmed -> queue.answer(top, confirmed) }
+    }
   }
 }
 
@@ -92,20 +98,38 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
     // The card's backdrop is every overlay's (`bloomBackdrop`, the scrim, the window's blur and the fade): no platform dim under it.
     // Edge to edge (`PresentationWindow`): the backdrop covers the whole screen, the bars drawn over it.
     val window = presentationWindow(lightBars = !LocalDark.current)
-    LaunchedEffect(window) { window?.setDimAmount(0f) }
+    val instant = Environment.accessibilityReduceMotion
+    LaunchedEffect(window) {
+      window?.setDimAmount(0f)
+      window?.setWindowAnimations(0)
+    }
     val fade = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(instant) {
       fade.animateTo(
         1f,
-        androidx.compose.animation.core.tween(SheetGeometry.FADE_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        androidx.compose.animation.core.tween(if (instant) 0 else SheetGeometry.FADE_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing),
       )
     }
-    if (window != null) BloomWindowBlur(window) { fade.value }
+    var retreat by remember { mutableFloatStateOf(0f) }
+    var reset by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val scope = rememberCoroutineScope()
+    PresentationBack(
+      window, true,
+      begin = { reset?.cancel() },
+      progress = { if (!instant) retreat = it },
+      cancel = {
+        reset = scope.launch { androidx.compose.animation.core.Animatable(retreat).animateTo(0f, androidx.compose.animation.core.tween(135)) { retreat = value } }
+      },
+      commit = { onAnswer(false) },
+    )
+    val presence = { fade.value * (1f - 0.8f * retreat) }
+    val wash = { presence() * 0.36f }
+    if (window != null) BloomWindowBlur(window, presenter) { presence() * 0.26f }
     Box(Modifier.fillMaxSize()) {
       Box(
         Modifier
           .fillMaxSize()
-          .bloomBackdrop { fade.value }
+          .bloomBackdrop(wash)
           .clickable(interactionSource = null, indication = null) { onAnswer(false) },
       )
       val shape = RoundedCornerShape(CARD_RADIUS)
@@ -118,9 +142,14 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
           .widthIn(max = CARD_MAX_WIDTH)
           .fillMaxWidth()
           // A floating panel: Bloom's one glass at the overlay's veil, as the web's dialog (`glass(panel, true, 'overlay')`).
+          .graphicsLayer {
+            alpha = presence()
+            scaleX = 0.9f + 0.1f * alpha
+            scaleY = scaleX
+          }
           .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
           .clip(shape)
-          .bloomSheetGlass(presenter, CARD_RADIUS, true, { fade.value }) { glassOrigin }
+          .bloomSheetGlass(presenter, CARD_RADIUS, true, wash) { glassOrigin }
           .semantics { paneTitle = request.title }
           .padding(CARD_PADDING),
       ) {

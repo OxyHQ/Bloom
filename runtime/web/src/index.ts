@@ -59,6 +59,11 @@ export {
   type BottomToolbarModeValue,
 } from './bottom-toolbar-mode';
 export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
+export {
+  MessageContextMenu,
+  type MessageMenuItem,
+  type MessageContextMenuOptions,
+} from './message-context-menu';
 export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';
 export { openURLAction, REFUSED_LINK_SCHEMES, refusedLink } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
@@ -175,7 +180,9 @@ export {
   m$drag,
   m$layerAlignment,
   m$mouseDrags,
+  m$dragFromScrollTop,
   m$onDragEnded,
+  m$onPinchBegan,
   m$onPinchEnded,
   m$onPressingChanged,
   m$onShake,

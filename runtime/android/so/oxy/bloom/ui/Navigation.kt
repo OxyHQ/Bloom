@@ -7,8 +7,8 @@
 //   `replace(route)` swaps the screen in front.
 // - With `tabs:`, the root is the tab bar's pages; a tab's route pushed selects it.
 // - A screen under another stays composed, so its `@State`, its lists' scroll and its loaded data
-//   are there when it is back in front (SwiftUI's `NavigationStack` keeps them too), but it is
-//   neither measured nor drawn while a screen covers it.
+//   are there when it is back in front. Covered pages are unplaced except for the one render
+//   layer that a depth transition can reveal on the next interactive Back frame.
 //
 // - Each `NavigationPanel` gives the stacks in it a history of their own (Back, Forward, go(delta), a serializable history): the panels of a window navigate apart,
 //   the system's Back goes to the active panel, and a bare `push(route)` goes to the panel the person last touched (`docs/panel-navigation.mdx`).
@@ -79,15 +79,23 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -196,10 +204,13 @@ internal class RouteEntry(route: Any, val key: Long, val sheet: Boolean, shown: 
    */
   var route by mutableStateOf(route)
 
+  // Restoring history or opening a deep link must not lay out an unseen predecessor.
+  val pushedOverPage = !shown && !sheet
+
   /** The routes it showed before the one in front (tabs of its screen, addresses of a `@reuse` case), the latest last: Back returns to them before it takes the screen away. */
   val routesBefore = mutableStateListOf<Any>()
 
-  /** 0: in front, at rest. 1: out (to the right for a pushed screen, below for a sheet). */
+  /** 0: in front, at rest. 1: fully dismissed. */
   val out = Animatable(if (shown) 0f else 1f)
 
   /** Going away: no longer the screen Back or `dismiss()` takes. */
@@ -343,6 +354,8 @@ class Navigator internal constructor(
    * `fade` motion and out on `dismiss`, a TV app's way (a video opened from a shelf), never sliding from the side.
    */
   internal var tv = false
+  internal var depthMotion = false
+  internal var reducedMotion = false
 
   /** How a screen comes in and goes: a TV's fades, else the push's springs. */
   internal val enter: androidx.compose.animation.core.AnimationSpec<Float> get() = if (tv) TvMotion.fade else ENTER
@@ -409,6 +422,35 @@ class Navigator internal constructor(
       else ahead.add(Ahead(route, key, isSheet(route)))
     }
     if (notify) changed()
+  }
+
+  /** Keep the layers for the shared prefix of two panel histories. A host may
+   * trim the forward list when acknowledging Back, or append a new detail.
+   * Neither should reconstruct the visible page or interrupt a gesture. */
+  internal fun reconcile(held: NavigationHistory) {
+    val now = snapshot()
+    val next = held.index.toInt()
+    val front = now.index.toInt()
+    if (held.index < 0 || held.index >= held.entries.size ||
+      (0..minOf(front, next)).any { i ->
+        val a = now.entries[i]
+        val b = held.entries[i]
+        if (i == 0) a.path != b.path && !(b.path == "/" && base == root && tabs.isEmpty())
+        else a != b
+      }) {
+      restore(held)
+      return
+    }
+    // A host writing its own history is not a user navigation. Do not echo
+    // intermediate indexes back to it, especially while a gesture settles.
+    val tail = held.entries.drop(minOf(front, next) + 1).map { e ->
+      val route = routeOfPath(e.path) ?: return restore(held)
+      Ahead(route, e.key, isSheet(route))
+    }
+    if (next < front) repeat(front - next) { top()?.let { leave(it, remember = false, notify = false) } }
+    ahead.clear()
+    ahead.addAll(tail)
+    if (next > front) repeat(next - front) { advance(notify = false) }
   }
 
   /** The screen Back takes away, if any. */
@@ -480,19 +522,21 @@ class Navigator internal constructor(
       // The screen is composed and drawn first, at its start (out of sight): the frame that composes it is often long, and an animation
       // that had started would leap past its beginning there (a shared view's move from the feed would show at its end).
       repeat(2) { androidx.compose.runtime.withFrameNanos { } }
-      entry.out.animateTo(0f, enter)
+      if (!entry.leaving && !entry.out.isRunning && entry.out.value == 1f) entry.out.animateTo(0f, enter)
     }
     changed()
   }
 
   /** Forward: the screen Back left comes in again, and what is ahead of it stays ahead. */
-  fun forward(): Boolean {
+  fun forward(): Boolean = advance(notify = true)
+
+  private fun advance(notify: Boolean): Boolean {
     val next = ahead.firstOrNull() ?: return false
     ahead.removeAt(0)
     val entry = RouteEntry(next.route, nextKey++, next.sheet, shown = scope == null, historyKey = next.historyKey)
     entries.add(entry)
     scope?.launch { entry.out.animateTo(0f, enter) }
-    changed()
+    if (notify) changed()
     return true
   }
 
@@ -589,12 +633,12 @@ class Navigator internal constructor(
     return true
   }
 
-  internal fun leave(entry: RouteEntry, remember: Boolean = true) {
+  internal fun leave(entry: RouteEntry, remember: Boolean = true, notify: Boolean = true) {
     entry.leaving = true
     // A presented screen that goes any way but `complete` answers its `present` with none.
     entry.presented?.complete(null)
     if (remember) ahead.add(0, Ahead(entry.route, keyOf(entry), entry.sheet))
-    changed()
+    if (notify) changed()
     val scope = scope
     if (scope == null) {
       entries.remove(entry)
@@ -753,8 +797,10 @@ fun navigationAddress(href: String, replacing: Boolean = false) {
   val query = address.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate { pair ->
     decode(pair.substringBefore('=').replace("+", " ")) to decode(pair.substringAfter('=', "").replace("+", " "))
   }
-  val route = nav.routeOf(segments, query) ?: return
-  if (replacing) nav.replace(route) else nav.push(route)
+  // A local panel may expose fewer destinations than its host application.
+  val target = if (nav.panel != null && nav.routeOf(segments, query) == null) Navigation.page ?: nav else nav
+  val route = target.routeOf(segments, query) ?: return
+  if (replacing) target.replace(route) else target.push(route)
 }
 
 /**
@@ -891,9 +937,15 @@ fun NavigationPanel(
   content: @Composable () -> Unit,
 ) {
   val host = remember(id) { PanelHost(id) }
-  host.active = active ?: { true }
+  val inFront = LocalBackInFront.current
+  // The host itself is stable. A skipped stack still has to observe changes to
+  // an enclosing panel's selection or to the layer owning the back gesture.
+  val latestActive = rememberUpdatedState(active)
+  val latestFront = rememberUpdatedState(inFront)
+  val latestState = rememberUpdatedState(state)
+  host.active = { latestFront.value && (latestActive.value?.invoke() ?: true) }
   host.source = source
-  host.state = state
+  host.state = { latestState.value?.invoke() }
   host.onChange = onChange
   host.openPanel = openPanel
   host.scroll = scroll
@@ -948,6 +1000,7 @@ fun <T : Any> NavigationStack(
   // The page before the first tab (`leading:`, a camera before Home) and whether it is settled open (`leadingOpen:`).
   leading: (@Composable () -> Unit)? = null,
   leadingOpen: so.oxy.bloom.std.Binding<Boolean>? = null,
+  depthMotion: Boolean = false,
   content: @Composable (T) -> Unit,
 ) {
   val scope = rememberCoroutineScope()
@@ -970,6 +1023,8 @@ fun <T : Any> NavigationStack(
   }
   nav.scope = scope
   nav.tv = LocalTv.current
+  nav.depthMotion = depthMotion
+  nav.reducedMotion = Environment.accessibilityReduceMotion
   // The tabs as drawn now: a tab's route that changed (the reader's own profile once known) replaces the one the stack started with.
   SideEffect { nav.updateTabs(tabs) }
   nav.destinations = destinations
@@ -997,7 +1052,7 @@ fun <T : Any> NavigationStack(
   // A history the host owns is drawn as it changes it (no news to the host).
   val held = host?.state?.invoke()
   LaunchedEffect(nav, held) {
-    if (held != null && held != nav.snapshot()) nav.restore(held)
+    if (held != null) nav.reconcile(held)
   }
   // The platform's Back. A pushed screen or a sheet follows the predictive gesture; let go, it
   // leaves; cancelled, it slides back in.
@@ -1009,13 +1064,7 @@ fun <T : Any> NavigationStack(
       nav.back()
       return@PredictiveBackHandler
     }
-    try {
-      progress.collect { event -> top.out.snapTo(event.progress * 0.9f) }
-      nav.leave(top)
-    } catch (e: CancellationException) {
-      scope.launch { top.out.animateTo(0f, Navigator.ENTER) }
-      throw e
-    }
+    ScreenBack(nav, top).follow(progress) { nav.leave(top) }
   }
   // The stack the person touches or types in is the one a bare `push(…)` reaches; each stack is a group of its own to a screen reader.
   val touched = Modifier
@@ -1113,13 +1162,28 @@ fun <T : Any> NavigationStack(
     }
     // The base: the root, or the tab bar's pages.
     // Keyed by the base: a TV's rail destination that becomes the base takes the focus as a screen brought in front does.
-    Layer(shown = { cover < 0 }, inFront = nav.top() == null, key = nav.base, frame = if (detail == 0) above else Modifier) {
+    val parentInFront = LocalBackInFront.current
+    // Keep only the page directly below an interactive push. The root's index is -1.
+    // Sheets and split views already show their opener. Older pages stay unplaced.
+    val preview = if (depthMotion && !split && !nav.tv && !nav.reducedMotion && nav.entries.lastOrNull()?.pushedOverPage == true) {
+      nav.entries.lastIndex - 1
+    } else null
+    Layer(
+      shown = { cover < 0 },
+      inFront = parentInFront && nav.top() == null,
+      key = nav.base,
+      frame = if (detail == 0) above else Modifier,
+      preview = preview == -1,
+    ) {
       // The window's glass of the base (its top toolbar, the bar) is out of sight once a screen is
       // pushed over it, and back once none is.
       val baseVisible = remember(nav, detail) { { nav.entries.isEmpty() || detail == 0 && nav.entries.size == 1 } }
       CompositionLocalProvider(
+        // A nested stack's root is not its parent's pushed screen. Back
+        // inside that root (e.g. closing a row) must not drag the parent.
+        LocalScreenBack provides null,
         LocalRouteInFront provides (nav.entries.isEmpty()),
-        LocalBackInFront provides (nav.top() == null),
+        LocalBackInFront provides (parentInFront && nav.top() == null),
         LocalLayerVisible provides baseVisible,
         LocalSharedLayer provides baseLayer,
       ) {
@@ -1144,7 +1208,12 @@ fun <T : Any> NavigationStack(
     for ((index, entry) in nav.entries.withIndex()) {
       key(entry.key) {
         val opener = split && index == detail - 1
-        Layer(shown = { cover <= index }, inFront = nav.top() === entry, frame = if (opener) above else Modifier) {
+        Layer(
+          shown = { cover <= index },
+          inFront = parentInFront && nav.top() === entry,
+          frame = if (opener) above else Modifier,
+          preview = preview == index && !entry.sheet,
+        ) {
           val visible = remember(entry, opener) { { nav.entries.lastOrNull() === entry || nav.entries.indexOf(entry) == nav.entries.size - 2 && (opener || nav.entries.last().leaving) } }
           val back = remember(nav, entry) { ScreenBack(nav, entry) }
           val sharedLayer = remember(entry) { SharedLayer(entry.key, { entry.out.value }, entry.sheet) }
@@ -1161,7 +1230,7 @@ fun <T : Any> NavigationStack(
           CompositionLocalProvider(
             LocalTabScroll provides rows,
             LocalRouteInFront provides (index == nav.entries.lastIndex),
-            LocalBackInFront provides (nav.top() === entry),
+            LocalBackInFront provides (parentInFront && nav.top() === entry),
             LocalScreenBack provides back,
             LocalLayerVisible provides visible,
             LocalSharedLayer provides sharedLayer,
@@ -1170,7 +1239,7 @@ fun <T : Any> NavigationStack(
             holder.SaveableStateProvider(entry.key) {
               if (besideSplit && index == detail) {
                 SheetPanel(true, { entry.out.value }, sideWidth) { draw(entry.route) }
-              } else if (entry.sheet) SheetLayer(nav, entry, draw, split && index == detail) else PushedLayer(entry, draw, shared, pageFold)
+              } else if (entry.sheet) SheetLayer(nav, entry, draw, split && index == detail) else PushedLayer(entry, draw, shared, pageFold, depthMotion)
             }
           }
         }
@@ -1210,11 +1279,15 @@ fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
     under.value = last.value
     last.value = front
   }
-  val fade = remember(screen) { Animatable(1f) }
-  LaunchedEffect(front) {
+  // The outgoing tab's alpha can already be one. Start the new layer at its
+  // own first-frame value before layout, including when a second tap interrupts.
+  val instant = Environment.accessibilityReduceMotion
+  val fade = remember(screen, front, instant) { Animatable(if (instant || under.value == null) 1f else 0f) }
+  LaunchedEffect(fade) {
     if (under.value == null) return@LaunchedEffect
-    fade.snapTo(0f)
-    fade.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+    if (!instant) {
+      fade.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+    }
     under.value = null
   }
   val inFront = LocalBackInFront.current
@@ -1229,7 +1302,7 @@ fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
       val key = tabKey(tab)
       key(key) {
         val shown = key == front
-        val placed = shown || key == under.value
+        val placed = shown || (!instant && key == under.value)
         val visible = remember(layerVisible) { { layerVisible() && key == frontNow.value } }
         val shownInScreen = remember(inScreen) { { inScreen() && key == frontNow.value } }
         Box(
@@ -1269,33 +1342,72 @@ private fun tabKey(route: Any): Any = (route as? Routable)?.routeSegments ?: rou
 internal class ScreenBack(private val nav: Navigator, private val entry: RouteEntry) {
   suspend fun follow(progress: kotlinx.coroutines.flow.Flow<androidx.activity.BackEventCompat>, action: () -> Unit) {
     try {
-      progress.collect { event -> entry.out.snapTo(event.progress * 0.9f) }
+      // Scaling describes the preview. Reserve the fade for a confirmed
+      // dismissal so the foreground remains readable at every drag distance.
+      val limit = if (nav.depthMotion && !entry.sheet) PREVIEW else 0.9f
+      progress.collect { event ->
+        if (!entry.leaving && !nav.reducedMotion) {
+          entry.out.snapTo(event.progress.coerceIn(0f, 1f) * limit)
+        }
+      }
     } catch (e: CancellationException) {
-      nav.scope?.launch { entry.out.animateTo(0f, Navigator.ENTER) } ?: entry.out.snapTo(0f)
+      if (!entry.leaving) restore()
       throw e
     }
+    if (entry.leaving) return
     action()
     // The action may have taken the screen away: it leaves from where the finger let go. If it did
     // not, the screen comes back.
-    if (!entry.leaving) nav.scope?.launch { entry.out.animateTo(0f, Navigator.ENTER) } ?: entry.out.snapTo(0f)
+    if (!entry.leaving) restore()
+  }
+
+  private suspend fun restore() {
+    val scope = nav.scope
+    if (scope == null) entry.out.snapTo(0f)
+    else scope.launch { if (!entry.leaving) entry.out.animateTo(0f, Navigator.EXIT) }
   }
 }
 
 /** The screen of a stack in scope, null at the base (the root or a tab's page) and outside a stack. */
 internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
 
-/** A layer of the stack: composed always, measured and drawn only while [shown]. */
+/** A fully covered preview has no hit region. Its coordinates stay in place, which
+ * also keeps glass backdrops aligned when a drag changes direction. */
+private object CoveredPage : Shape {
+  private val empty = Outline.Rectangle(Rect.Zero)
+  override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = empty
+}
+
+/** All routes keep their composition. An interactive predecessor retains its render
+ * layer, so the first gesture frame only changes visibility, without rebuilding
+ * the covered list. Do not expose the preview as a second accessibility tree. */
 @Composable @androidx.compose.ui.UiComposable
-private fun Layer(shown: () -> Boolean, inFront: Boolean, key: Any? = null, frame: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun Layer(
+  shown: () -> Boolean,
+  inFront: Boolean,
+  key: Any? = null,
+  frame: Modifier = Modifier,
+  preview: Boolean = false,
+  content: @Composable () -> Unit,
+) {
   val focus = remember { ScreenFocusState() }
+  val semantics = if (preview && !inFront) Modifier.clearAndSetSemantics {} else Modifier
   Box(
     // Each screen is a focus section: Back gives the D-pad's focus back to the view that pushed the screen over it (`Focus.kt`).
-    Modifier.screenFocus(inFront, focus, key).then(frame).layout { measurable, constraints ->
-      if (!shown()) {
+    Modifier.screenFocus(inFront, focus, key).then(frame).then(semantics).layout { measurable, constraints ->
+      if (!preview && !shown()) {
         layout(constraints.fillWidth(), constraints.fillHeight()) {}
       } else {
         val placeable = measurable.measure(constraints)
-        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        layout(placeable.width, placeable.height) {
+          if (!preview) placeable.place(0, 0)
+          else placeable.placeWithLayer(0, 0) {
+            val covered = !shown()
+            alpha = if (covered) 0f else 1f
+            clip = covered
+            shape = if (covered) CoveredPage else RectangleShape
+          }
+        }
       }
     },
   ) { CompositionLocalProvider(LocalScreenFocus provides focus) { content() } }
@@ -1311,7 +1423,24 @@ internal val LocalOwnScreen = staticCompositionLocalOf<androidx.compose.runtime.
  * Whether the screen in scope draws its content under the status bar, because its top toolbar floats over it:
  * the stack's [Screen] then leaves the status bar's inset to [ScreenChrome], which keeps the first row clear of it.
  */
-internal val LocalScreenEdge = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+internal class ScreenEdge {
+  // A page and its replacement can coexist throughout an interactive pop.
+  // Removing one claim must leave all the others intact.
+  private val owners = androidx.compose.runtime.mutableIntStateOf(0)
+  val claimed: Boolean get() = owners.intValue > 0
+  fun enter() { owners.intValue++ }
+  fun leave() { owners.intValue-- }
+}
+
+internal val LocalScreenEdge = staticCompositionLocalOf<ScreenEdge?> { null }
+
+@Composable @androidx.compose.ui.UiComposable
+internal fun ClaimScreenEdge(edge: ScreenEdge?, enabled: Boolean) {
+  DisposableEffect(edge, enabled) {
+    if (enabled) edge?.enter()
+    onDispose { if (enabled) edge?.leave() }
+  }
+}
 
 /**
  * A screen's room: the status bar's inset kept clear, as SwiftUI's safe area is, unless the screen
@@ -1320,25 +1449,49 @@ internal val LocalScreenEdge = staticCompositionLocalOf<androidx.compose.runtime
 @Composable @androidx.compose.ui.UiComposable
 private fun Screen(content: @Composable () -> Unit) {
   val own = remember { mutableStateOf(false) }
-  val edge = remember { mutableStateOf(false) }
+  val edge = remember { ScreenEdge() }
+  // An edge-to-edge page in a nested panel owns the same physical status
+  // inset as the surrounding screen. Pass its claim up to the window.
+  ClaimScreenEdge(LocalScreenEdge.current, own.value || edge.claimed)
   val top = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
   val sides = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
   // The screen's underlay (`.underlay(…)`) is drawn across the whole window, under the system bars' room its content leaves clear.
   val underlay = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
   Box(Modifier.fillMaxSize()) {
     underlay.value?.let { layer -> ScreenUnderlay(layer) }
-    Box(Modifier.fillMaxSize().then(if (own.value) Modifier else Modifier.windowInsetsPadding(if (edge.value) sides else top))) {
-      CompositionLocalProvider(LocalOwnScreen provides own, LocalScreenEdge provides edge, LocalScreenUnderlay provides underlay) { content() }
+    Box(Modifier.fillMaxSize().then(if (own.value) Modifier else Modifier.windowInsetsPadding(if (edge.claimed) sides else top))) {
+      // A child panel may have a separate stack. Its toolbar must count only
+      // the status inset which this parent has not already applied to the box.
+      val consumed = LocalAppConsumedInsets.current
+      val applied = if (own.value || edge.claimed) consumed else consumed.union(top)
+      CompositionLocalProvider(
+        LocalOwnScreen provides own, LocalScreenEdge provides edge,
+        LocalScreenUnderlay provides underlay, LocalAppConsumedInsets provides applied,
+      ) { content() }
     }
   }
 }
 
-/**
- * A pushed screen: slid in from the end, opaque. On a TV, and one that moves from a shared view under it ([SharedElements.zooms]), it
- * fades in over the screen it covers instead, the shared view growing out of its place above both (the overlay), and fades out as it goes back into it.
- */
+private const val PREVIEW = 0.56f
+
+/** One reversible path for push, interactive Back, cancellation and release.
+ * The layer is opaque until the finger lets go. Only the last part fades.
+ * No viewport-sized translation, screenshot or measure pass during the drag. */
+private fun androidx.compose.ui.graphics.GraphicsLayerScope.depthOfPage(out: Float) {
+  val p = out.coerceIn(0f, 1f)
+  val progress = (p / PREVIEW).coerceAtMost(1f)
+  val fade = ((p - PREVIEW) / (1f - PREVIEW)).coerceIn(0f, 1f)
+  alpha = 1f - fade * fade * (3f - 2f * fade)
+  translationX = 0f
+  scaleX = 1f - p * 0.13f
+  scaleY = scaleX
+  clip = p > 0f
+  shape = if (p > 0f) RoundedCornerShape(26.dp.toPx() * progress) else androidx.compose.ui.graphics.RectangleShape
+}
+
+/** A pushed screen. A TV or shared element uses its own crossfade. */
 @Composable @androidx.compose.ui.UiComposable
-private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shared: SharedElements, fold: BarFold) {
+private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shared: SharedElements, fold: BarFold, depthMotion: Boolean) {
   // On a TV a pushed screen fades in over the one under it, which darkens as it does (the screen's own page colour comes over it).
   val tv = LocalTv.current
   Box(
@@ -1352,6 +1505,8 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shar
             if (tv || shared.zooms(entry.key)) {
               // Never fully transparent: the screen is still drawn, so its shared view is recorded for the overlay.
               alpha = (1f - entry.out.value).coerceIn(0.001f, 1f)
+            } else if (depthMotion) {
+              depthOfPage(entry.out.value)
             } else {
               translationX = entry.out.value * placeable.width
             }
@@ -1782,20 +1937,36 @@ fun BottomBar(
     host.appBars++
     onDispose { host.appBars-- }
   }
-  FloatingBottomBar(
-    items = items,
-    selected = tabs.indexOfFirst { it.route == selection?.value },
-    onSelect = { selection?.set(tabs[it].route) },
-    action = action,
-    modifier = modifier,
-    appearance = appearance,
-    mode = host.mode(),
-    onSearch = onSearch,
-    searchLabel = searchLabel,
-    accessory = accessory,
-    windowFoot = false,
-    onCloseSearch = host::closeSearch,
-  )
+  val panel = LocalPanelBarFold.current
+  val insetByToolbar = panel != null && LocalFloatingBottomToolbarInput.current
+  val selected = tabs.indexOfFirst { it.route == selection?.value }
+  LaunchedEffect(panel, selected) { panel?.open() }
+  // A composed bar owns its own button metrics. Do not let an enclosing
+  // panel's inline toolbar force a 44 dp height on the taller tab companion.
+  CompositionLocalProvider(
+    LocalTopToolbarControls provides false,
+    LocalFloatingBottomToolbarInput provides false,
+    LocalBloomButtonStyle provides ButtonStyle.solid,
+  ) {
+    FloatingBottomBar(
+      items = items,
+      selected = selected,
+      folded = panel?.folded == true,
+      onSelect = { selection?.set(tabs[it].route) },
+      action = action,
+      modifier = modifier,
+      appearance = appearance,
+      mode = host.mode(embedded = panel != null),
+      onSearch = onSearch,
+      searchLabel = searchLabel,
+      accessory = accessory,
+      // A bar inside a panel already has the panel's safe inset. A bar
+      // drawn directly at the window edge owns the navigation gesture gap.
+      windowFoot = panel == null,
+      insetByToolbar = insetByToolbar,
+      onCloseSearch = host::closeSearch,
+    )
+  }
 }
 
 /**

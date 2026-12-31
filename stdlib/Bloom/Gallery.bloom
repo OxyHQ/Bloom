@@ -2,10 +2,13 @@
 //
 //     .fullScreenCover($open, Gallery([GalleryMedia(uri: full, previewUri: thumb, alt: alt)]).page($page))
 //
-// `Gallery` is Bloom's `ZoomableMediaGallery`: the pictures in a pager over the page, swiped sideways, dragged or tapped away,
-// zoomed with two fingers, the "2 / 5" pill and the dots under them and the active picture's alt text above.
-// It grows out of the picture that was pressed and shrinks back into it: the view `.fullScreenCover` is chained on is where it
-// finds a page's thumbnail (an `Image` of its `previewUri`, else of its `uri`); with none on screen, or under reduced motion, it fades.
+// Swipe between photos, pinch to zoom and drag to dismiss. In an adaptive gallery, tap to hide or show details.
+// The shared top toolbar draws a multi-photo caption and count directly over its reading gradient.
+// A single photo can have a longer caption below it. The controls keep their targets in both cases.
+//
+// The photo grows from the thumbnail in the view that owns `.fullScreenCover` and returns to it on dismissal.
+// The thumbnail is an `Image` of its `previewUri` or `uri`. The transition fades when there is no visible
+// thumbnail or the person has requested reduced motion.
 
 /// A picture of the media viewer (the kit's `GalleryImage`).
 public struct GalleryMedia: Equatable {

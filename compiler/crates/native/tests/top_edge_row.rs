@@ -1,8 +1,8 @@
 //! The toolbars' edges are plain gradients of the surface they sit on (ADR 0015: no blur). The top toolbar's (`.scrollEdge(.auto)`,
 //! arriving with the scroll, and `.always`) lives inside the toolbar's box: from the window's top, over the status bar and the cutout,
 //! to the toolbar's foot (its band under the controls, and its accessory's when it has one), where the content starts, with no tail
-//! past it, as the web's spans its row. Its 48dp ramp stays fixed as the opacity grows. The bottom edge's is 72dp
-//! above the bottom toolbar, as on the web.
+//! past it, as the web's spans its row. Its 48dp ramp stays fixed as the opacity grows. A shared, inset-aware ramp
+//! covers the lower edge for panel and standalone bottom toolbars.
 //! These read the runtime's Kotlin: nothing here draws it (no device was connected).
 
 use std::path::Path;
@@ -22,11 +22,14 @@ fn the_top_edge_has_no_tail_past_the_row() {
     // the accessory's measured room). It was the controls' foot, and the ramp ran through the title row: a title over a scrolled page was
     // half veiled.
     assert!(
-        chrome.contains(
-            "val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + accessoryExtra\n"
-        ),
-        "the band is the status inset plus the toolbar's band (its sheet's grabber, its accessory), and nothing more"
+        chrome.contains("val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + extra\n"),
+        "the band includes the status inset, sheet grabber, stacked title and accessory once"
     );
+    let reserve =
+        chrome.split("val extra = with(density) {").nth(1).unwrap().split(").toDp()").next().unwrap();
+    assert!(reserve.contains("topToolbarReserve("));
+    assert!(reserve.contains("if (stackedVisual) titleRoom?.intValue ?: 0 else 0"));
+    assert!(reserve.contains("if (accessory != null) accessoryRoom?.intValue ?: 0 else 0"));
     // The container never takes the ramp's length as a tail again.
     let band = &chrome[chrome.find("val edgeBox").unwrap()..];
     let band = &band[..band.find("if (docking && edge != ScrollEdge.none) {").unwrap()];
@@ -55,16 +58,16 @@ fn the_edges_are_gradients_of_the_surface_and_nothing_blurs_them() {
     for blur in ["BlurEffect", "renderEffect", "ProgressiveScreenEdge", "readingEdges"] {
         assert!(!edge.contains(blur), "the screen's backdrop draws no edge of its own: {blur}");
     }
-    // The bottom toolbar's band is its room plus the ramp, read at layout (the keyboard moves it every frame): the surface's gradient over the ramp,
-    // solid under the toolbar.
+    // A standalone toolbar paints the inverse of the content mask used by panels.
+    // Embedded controls must never contribute a second layer over that mask.
     let chrome = runtime("Chrome.kt");
     assert!(!chrome.contains("ProgressiveScreenEdge"));
-    assert!(chrome.contains(
-        "(bottomToolbarRoom.intValue - keyboard).coerceAtLeast(0) + ProgressiveEdgeRamp.bottomLengthDp.dp.roundToPx()"
-    ));
-    assert!(chrome.contains(
-        "EdgeScrim(edge = Edge.bottom, color = edgeFill, modifier = Modifier.height(ProgressiveEdgeRamp.bottomLengthDp.dp))"
-    ));
+    assert!(chrome.contains("val fade = !embedded"));
+    assert!(chrome.contains("Modifier.readingFoot(backing"));
+    assert!(chrome.contains("bottomSoft && reachesFoot -> readingFoot(insetBottom)"));
+    assert!(chrome.contains("overlaysBottomToolbar -> ScrollEdge.soft"));
+    assert!(!chrome.contains("opticalBottomToolbar"));
+    assert!(!chrome.contains("background(edgeFill)"));
 }
 
 #[test]

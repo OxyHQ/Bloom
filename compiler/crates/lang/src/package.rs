@@ -236,6 +236,8 @@ pub struct AppSettings {
     /// Android's adaptive launcher icon (`adaptiveIcon: AdaptiveIcon(…)`), as Expo's
     /// `android.adaptiveIcon`: what Android 8+ masks to the launcher's shape.
     pub adaptive_icon: Option<AdaptiveIcon>,
+    /// `supportsTablet: true` builds the iOS app for both iPhone and iPad. Defaults to iPhone only.
+    pub supports_tablet: bool,
     /// `tv: TV(banner: "assets/tv-banner.png")`: the app has a TV bundle (`bloom build android --tv`, docs/tv.mdx): the same
     /// sources on Android TV and Google TV, its `.tv.bloom` files first.
     pub tv: Option<TvSettings>,
@@ -306,6 +308,8 @@ pub struct AppSettings {
     /// person's own network: a local model's Ollama, a dev server). Android refuses cleartext by default: the build permits it for
     /// these hosts alone (its network security config), and iOS's App Transport Security the same. None: `https` only, as before.
     pub cleartext_hosts: Vec<String>,
+    /// Additional plain HTTP hosts the app explicitly opts into for debug builds only.
+    pub debug_cleartext_hosts: Vec<String>,
     /// `googleServices: "google-services.json"`: the app's Firebase config for Android, the file Firebase gives, relative to the
     /// package root. An app that uses `Notifications` takes the client of its id (and of `<id>.dev`, a development build's) from
     /// it as the resources Firebase starts from. A file that is not there, or has no client for the id, builds the app without
@@ -394,6 +398,7 @@ pub(crate) const APP_LABELS: &[&str] = &[
     "shareTarget",
     "icon",
     "adaptiveIcon",
+    "supportsTablet",
     "tv",
     "screensaver",
     "splash",
@@ -413,6 +418,7 @@ pub(crate) const APP_LABELS: &[&str] = &[
     "declaredPermissions",
     "queries",
     "cleartextHosts",
+    "debugCleartextHosts",
     "widgets",
     "googleServices",
 ];
@@ -1836,6 +1842,22 @@ impl Eval<'_> {
         Some(args.args.remove(at).value)
     }
 
+    fn flag(&mut self, args: &mut Labeled, label: &str, default: bool) -> bool {
+        match self.take(args, label) {
+            None => default,
+            Some(Spanned { value: Value::Bool(b), .. }) => b,
+            Some(other) => {
+                self.error(
+                    Diagnostic::error("B0811", other.span, format!("`{label}:` is `true` or `false`"))
+                        .label("expected a boolean")
+                        .help(format!("write `\"{label}\": {}`", !default))
+                        .toolchain(SPEC),
+                );
+                default
+            }
+        }
+    }
+
     fn required(&mut self, args: &mut Labeled, label: &str, what: &str) -> Option<Spanned> {
         let value = self.take(args, label);
         if value.is_none() {
@@ -2100,6 +2122,7 @@ impl Eval<'_> {
             social_image,
             social_image_alt,
             google_services,
+            supports_tablet: self.flag(&mut args, "supportsTablet", false),
             ..AppSettings::default()
         };
         if let Some(v) = self.take(&mut args, "colorPreset") {
@@ -2314,20 +2337,23 @@ impl Eval<'_> {
                 }
             }
         }
-        if let Some(v) = self.take(&mut args, "cleartextHosts")
-            && let Some((items, _)) = self.array(v, "`cleartextHosts:`")
-        {
+        for (label, hosts) in [
+            ("cleartextHosts", &mut settings.cleartext_hosts),
+            ("debugCleartextHosts", &mut settings.debug_cleartext_hosts),
+        ] {
+            let Some(v) = self.take(&mut args, label) else { continue };
+            let Some((items, _)) = self.array(v, &format!("`{label}:`")) else { continue };
             for item in items {
                 if let Some((host, span)) = self.string(item, "a host") {
                     if !is_cleartext_host(&host) {
                         self.error(
                             Diagnostic::error("B0811", span, format!("\"{host}\" is not a host"))
                                 .label("a host alone, lowercase, such as \"localhost\" or \"127.0.0.1\"")
-                                .help("write the host without its scheme, port or path: `cleartextHosts: [\"localhost\"]`")
+                                .help(format!("write the host without its scheme, port or path: `{label}: [\"localhost\"]`"))
                                 .toolchain(SPEC),
                         );
-                    } else if !settings.cleartext_hosts.contains(&host) {
-                        settings.cleartext_hosts.push(host);
+                    } else if !hosts.contains(&host) {
+                        hosts.push(host);
                     }
                 }
             }
@@ -2483,23 +2509,8 @@ impl Eval<'_> {
         let min_size = pair(self, "minSize", 2000);
         let min_resize = pair(self, "minResize", 2000);
         let max_resize = pair(self, "maxResize", 2000);
-        let mut flag = |eval: &mut Self, label: &str| -> bool {
-            match eval.take(&mut args, label) {
-                None => true,
-                Some(Spanned { value: Value::Bool(b), .. }) => b,
-                Some(other) => {
-                    eval.error(
-                        Diagnostic::error("B0811", other.span, format!("`{label}:` is `true` or `false`"))
-                            .label("expected a boolean")
-                            .help(format!("write `\"{label}\": false`"))
-                            .toolchain(SPEC),
-                    );
-                    true
-                }
-            }
-        };
-        let resizable = flag(self, "resizable");
-        let dynamic_colors = flag(self, "dynamicColors");
+        let resizable = self.flag(&mut args, "resizable", true);
+        let dynamic_colors = self.flag(&mut args, "dynamicColors", true);
         let mut whole = |eval: &mut Self, label: &str, min: i64, unit: &str| -> Option<u32> {
             let v = eval.take(&mut args, label)?;
             match v.value {
@@ -2705,19 +2716,7 @@ impl Eval<'_> {
                 ScreensaverSettings::DEFAULT_IDLE
             }
         };
-        let system = match self.take(&mut args, "system") {
-            None => false,
-            Some(Spanned { value: Value::Bool(b), .. }) => b,
-            Some(other) => {
-                self.error(
-                    Diagnostic::error("B0811", other.span, "`system:` is `true` or `false`")
-                        .label("expected a boolean")
-                        .help("write `\"system\": true`")
-                        .toolchain(SPEC),
-                );
-                false
-            }
-        };
+        let system = self.flag(&mut args, "system", false);
         let known = ScreensaverSettings::form_factors();
         let mut on: Vec<String> = Vec::new();
         match self.take(&mut args, "on") {
@@ -3660,11 +3659,13 @@ let package = Package(
             )
         );
         assert!(is_ip_host("127.0.0.1") && !is_ip_host("localhost") && !is_ip_host("1.2.3"));
-        for bad in ["http://localhost", "localhost:11434", "Localhost", "a..b", ""] {
-            let e = errors(&format!(
-                "let package = Package(name: \"A\", app: App(cleartextHosts: [\"{bad}\"]), targets: [.app(\"A\")])"
-            ));
-            assert!(e.iter().any(|e| e.contains("is not a host")), "{bad}: {e:?}");
+        for key in ["cleartextHosts", "debugCleartextHosts"] {
+            for bad in ["http://localhost", "localhost:11434", "Localhost", "a..b", ""] {
+                let e = errors(&format!(
+                    "let package = Package(name: \"A\", app: App({key}: [\"{bad}\"]), targets: [.app(\"A\")])"
+                ));
+                assert!(e.iter().any(|e| e.contains("is not a host")), "{key} {bad}: {e:?}");
+            }
         }
         let none =
             parse("let package = Package(name: \"A\", targets: [.app(\"A\")])", "Package.bloom").unwrap();

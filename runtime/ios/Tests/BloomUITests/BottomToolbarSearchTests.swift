@@ -33,6 +33,48 @@ import Testing
     #expect(height(BottomToolbar { search }) < height(bottomToolbar))
     #expect(height(BottomToolbar { ToolbarGroup { search } }.presentation(.floating)) < height(bottomToolbar))
   }
+
+  @Test func fieldsRespectTheirExplicitSizeAndInheritTheContainerSize() {
+    let field = BloomUI.TextField(.constant(""), "Group")
+    #expect(height(field) == 36)
+    #expect(height(field.size(.sm)) == 32)
+    #expect(height(field.size(.xl).bloomFont(.title2)) == 56)
+    #expect(height(field.environment(\.bloomControlSize, .lg)) == 44)
+    #expect(height(field.size(.xl).environment(\.bloomControlSize, .sm)) == 56)
+    #expect(height(BloomUI.SecureField(.constant(""), "Password").size(.xl)) == 56)
+  }
+
+  @Test func enteringAQueryDoesNotResizeItsFieldOrToolbar() {
+    let empty = Search(.constant(""))
+    let filled = Search(.constant("Pier"))
+    #expect(height(filled) == height(empty))
+    #expect(height(filled.environment(\.bloomControlSize, .xl)) == 56)
+    #expect(height(BottomToolbar { filled }.presentation(.floating))
+      == height(BottomToolbar { empty }.presentation(.floating)))
+    #expect(height(BottomToolbar { ToolbarGroup { filled } }.presentation(.floating))
+      == height(BottomToolbar { ToolbarGroup { empty } }.presentation(.floating)))
+  }
+
+  @Test func aSearchClearsItsOwnBindingUnlessTheAppOverridesTheAction() {
+    final class Model {
+      var query = "Pier"
+      var clears = 0
+    }
+    let model = Model()
+    let query = Binding(get: { model.query }, set: { model.query = $0 })
+    let field = Search(query)
+    field.editable(false).clearQuery()
+    #expect(model.query == "Pier")
+    field.onClearText {
+      model.clears += 1
+      model.query = "Another"
+    }.clearQuery()
+    #expect(model.clears == 1)
+    #expect(model.query == "Another")
+    field.clearQuery()
+    #expect(model.query.isEmpty)
+  }
+
   @Test func cancellingTheFocusedFieldClearsTheBindingOnce() throws {
     final class Model: ObservableObject {
       @Published var query = "Example"

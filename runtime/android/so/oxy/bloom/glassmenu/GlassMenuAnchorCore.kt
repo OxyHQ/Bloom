@@ -426,14 +426,24 @@ class GlassMenuAnchorCore(
     val triggerRefraction: Float, val triggerRim: Float,
   )
 
+  private fun rememberPress(x: Float, y: Float) {
+    pressX = x
+    pressY = y
+    pressTime = SystemClock.uptimeMillis()
+  }
+
+  /** A Compose context trigger receives the hold in the anchor's local pixels. */
+  internal fun openFromPress(x: Float, y: Float) {
+    rememberPress(x, y)
+    open(null, null, null, null)
+  }
+
   /** The view's `dispatchTouchEvent`: [superDispatch] is its base class's. */
   fun dispatchTouchEvent(event: MotionEvent, superDispatch: (MotionEvent) -> Boolean): Boolean {
     if (paintOnly) return false
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
-        pressX = event.x
-        pressY = event.y
-        pressTime = SystemClock.uptimeMillis()
+        rememberPress(event.x, event.y)
         tapping = openOnTap && items.isNotEmpty()
       }
       MotionEvent.ACTION_MOVE ->
@@ -621,7 +631,7 @@ class GlassMenuAnchorCore(
     if (SystemClock.uptimeMillis() - pressTime > PressMemory) return null
     val bounds = RectF()
     target.anchorRect(this, bounds)
-    val half = min(bounds.height() / 2f, PressRadius * density)
+    val half = minOf(bounds.width() / 2f, bounds.height() / 2f, PressRadius * density)
     val centerX = (bounds.left + pressX).coerceIn(bounds.left + half, bounds.right - half)
     val centerY = (bounds.top + pressY).coerceIn(bounds.top + half, bounds.bottom - half)
     return RectF(centerX - half, centerY - half, centerX + half, centerY + half)

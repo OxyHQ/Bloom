@@ -38,17 +38,27 @@ public enum BloomMotion {
 public struct BloomBackdrop: View {
   let progress: Double
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
+  private let protectContent: Bool
 
-  public init(progress: Double) {
+  /// Protect dense content like a photo viewer's source when the material
+  /// cannot reliably separate it from the controls.
+  public init(progress: Double, protectContent: Bool = false) {
     self.progress = progress
+    self.protectContent = protectContent
+  }
+
+  static func scrimOpacity(protectContent: Bool, reduceTransparency: Bool, contrast: ColorSchemeContrast) -> Double {
+    protectContent && (reduceTransparency || contrast == .increased) ? 1 : GlassTokens.scrimAlpha
   }
 
   public var body: some View {
+    let opacity = Self.scrimOpacity(protectContent: protectContent, reduceTransparency: reduceTransparency, contrast: contrast)
     SwiftUI.ZStack {
-      if !reduceTransparency {
+      if !reduceTransparency && opacity < 1 {
         Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark).opacity(progress)
       }
-      GlassTokens.scrimColor.opacity(GlassTokens.scrimAlpha * progress)
+      GlassTokens.scrimColor.opacity(opacity * progress)
     }
     .ignoresSafeArea()
   }
@@ -162,7 +172,7 @@ public struct BloomTopToolbarScrim: View {
     GeometryReader { proxy in
       let top = Double(proxy.safeAreaInsets.top)
       let height = top + Self.rowHeight + Self.outerInset
-      Self.gradient(palette.color(fill), height: height, edge: progress, fill: 0)
+      Self.gradient(palette.color(fill), height: height, edge: bloomToolbarEdgeAlpha * progress, fill: 0)
       .frame(height: CGFloat(height))
       .ignoresSafeArea(edges: .top)
     }
@@ -180,6 +190,23 @@ public struct BloomScrollOffsetKey: PreferenceKey {
 }
 
 extension View {
+  /// Only the reading viewport fades at a measured toolbar. The controls
+  /// stay outside the mask even when the keyboard changes the available height.
+  func bloomInsetEdge(_ edge: VerticalEdge, enabled: Bool) -> some View {
+    bloomWhen(enabled) { view in
+      view.mask {
+        GeometryReader { proxy in
+          let ramp = min(0.06, 8 / max(1, proxy.size.height))
+          SwiftUI.LinearGradient(stops: [
+            .init(color: .clear, location: 0),
+            .init(color: .black, location: ramp),
+            .init(color: .black, location: 1)
+          ], startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
+        }
+      }
+    }
+  }
+
   /// Reports the scroll view's offset as `BloomScrollOffsetKey` (iOS 18's scroll geometry; on
   /// iOS 17 the content's frame in the scroll view's space).
   func bloomReportsScrollOffset(_ offset: Binding<Double>) -> some View {

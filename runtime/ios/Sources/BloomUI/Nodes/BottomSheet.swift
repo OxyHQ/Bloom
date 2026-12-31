@@ -12,6 +12,7 @@ public struct BottomSheetPresentation: Equatable, Sendable {
   public var dragIndicator: Tokens.DragIndicator = .visible
   public var cornerRadius: Double?
   public var background: BloomColor?
+  public var backdrop: BloomColor?
   public var material: Tokens.SheetMaterial = .surface
   public var scrollable = true
   public var sizing: Tokens.SheetSizing = .content
@@ -51,6 +52,7 @@ public struct BottomSheet<Content: View>: View {
   public func dragIndicator(_ value: Tokens.DragIndicator) -> Self { with { $0.dragIndicator = value } }
   public func presentationCornerRadius(_ points: Double) -> Self { with { $0.cornerRadius = points } }
   public func presentationBackground(_ color: BloomColor) -> Self { with { $0.background = color } }
+  public func backdrop(_ color: BloomColor) -> Self { with { $0.backdrop = color } }
   public func material(_ value: Tokens.SheetMaterial) -> Self { with { $0.material = value } }
   public func scrollable(_ value: Bool = true) -> Self { with { $0.scrollable = value } }
   public func sizing(_ value: Tokens.SheetSizing) -> Self { with { $0.sizing = value } }

@@ -18,3 +18,11 @@ test("a cutout is the avatar's box alone unless it says where it starts and how 
   let profile = CoverCutout(diameter: 90.0, leading: 16.0, collapse: 120.0, scale: 0.45, drop: 16.0)
   #expect(profile.leading == 16.0 && profile.scale == 0.45)
 }
+
+test("a cover centres its cutout at any avatar diameter unless its caller chose a rise") {
+  let face = CoverCutout(diameter: 98.0, leading: 16.0)
+  #expect(coverHeaderOverlap(none, cutout: face) == 49.0)
+  #expect(coverHeaderOverlap(none, cutout: none) == COVER_HEADER_OVERLAP)
+  #expect(coverHeaderOverlap(0.0, cutout: face) == 0.0)
+  #expect(coverHeaderOverlap(41.0, cutout: face) == 41.0)
+}

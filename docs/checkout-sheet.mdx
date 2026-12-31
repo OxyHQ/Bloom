@@ -1,0 +1,113 @@
+---
+title: CheckoutSheet
+description: Present a quote, let the customer choose an available payment method and ask the app to confirm the order.
+order: 99
+---
+
+# CheckoutSheet
+
+Import `CheckoutSheet` from BloomUI to show an order in a sheet or a page. The app supplies
+the quote, formats each amount and handles confirmation. The view displays those values and
+sends the customer's choices back to the app.
+
+## Show the order and the amount due
+
+Use `header` to replace the default merchant heading with a custom summary. Keep the
+merchant's name accessible and mark decorative artwork with `.accessibilityHidden(true)`.
+The order, available payment methods and confirmation button keep their usual positions
+below the summary.
+
+```bloom
+import CheckoutSheet
+
+struct AlbumReview: View {
+  let methods: [CheckoutMethod]
+  let paying: Bool
+  let confirm: (CheckoutMethod) -> Void
+  @State private var selected: String? = none
+
+  var body: some View {
+    CheckoutSheet(
+      merchant: "Island Press",
+      items: [
+        CheckoutItem(id: "album", name: "Photo album", detail: "Hardcover", amount: "€32.90"),
+      ],
+      totals: [
+        CheckoutTotal(label: "Delivery", amount: "€4.90"),
+      ],
+      methods: methods,
+      selected: selected,
+      onSelect: { id in selected = id },
+      payLabel: "Confirm €37.80",
+      paying: paying,
+      methodsTitle: "Pay with",
+      onPay: {
+        if let method = selectedCheckoutMethod(selected, in: methods) {
+          confirm(method)
+        }
+      },
+      header: VStack(alignment: .center, spacing: .xs) {
+        Text("Island Press").font(.headline).role(.header)
+        Text("€37.80").font(.display3).weight(.bold).monospacedDigit()
+      }.frame(width: .full),
+      methodSummary: { method in
+        GroupedSection {
+          GroupedSectionItem(method.label)
+            .description(method.detail ?? "")
+            .hint("Change payment method")
+            .disabled(paying)
+            .onPress { if !paying { selected = none } }
+        }
+      },
+    )
+  }
+}
+```
+
+Omit `header` to display `merchant` as the heading. When a payment has a single recipient
+and amount, the summary can show the whole quote. Pass `items: []` and `totals: []` to omit
+the order group and its spacing. Supplying either a line or a total restores the group.
+Use the same formatted amount in the summary and the confirmation button.
+
+| Value | What the app supplies |
+| --- | --- |
+| `CheckoutItem` | A stable `id`, `name` and formatted line `amount` including the full quantity. The optional `detail` describes the item. A `quantity` above one appears beside the name. |
+| `CheckoutTotal` | A `label` and formatted `amount` for each charge, discount or total. Set `emphasized: true` to give a figure more weight. |
+| `CheckoutMethod` | A unique `id` and a customer-facing `label`. Set `disabled: true` to keep a method visible but unavailable. Use `detail` to explain why. |
+
+## Keep the choice valid
+
+Start with `selected: none` if the customer should choose a method. Store the ID received
+by `onSelect` and pass it back as `selected`. The picker uses radio rows that expose their
+checked state to assistive technology. Set `methodsTitle` to name the group.
+
+The picker stays hidden when the only method is enabled and already selected. A review
+with a custom header also omits the empty picker when the quote has no methods.
+If the quote lists several methods, disabled options stay visible.
+
+For a compact review, pass `methodSummary` a closure that takes the selected method and
+returns a view in place of the picker. A row can show the method and open a separate
+chooser or clear the selection to reveal the picker again. Pass all available methods to
+`CheckoutSheet`. If the selected method expires
+or becomes disabled, the summary disappears, the picker offers the available methods
+and payment stays disabled until the customer picks one.
+
+Use the optional `methodContent` view for provider fields or a handoff beneath the
+picker or summary. It appears only while the selected method is still offered and enabled.
+
+Use `selectedCheckoutMethod(_:in:)` again when confirming. It returns the first enabled
+method matching the ID, or `none` for an absent, disabled or removed choice. If the quote
+has changed, the app still needs to check the price and availability before it proceeds.
+
+## Handle confirmation
+
+| State | Built-in method picker | Confirmation button |
+| --- | --- | --- |
+| No valid selection | Offers the available methods | Disabled |
+| `payDisabled: true` | Still accepts an enabled choice | Disabled |
+| `paying: true` | Locks the choice | Shows progress and ignores presses |
+
+Use `payDisabled` while required information is missing. Set `paying` as soon as the app
+accepts a submission and apply the same guard to any custom controls. The app handles
+authorization, prevents duplicate submissions and presents the outcome. An optional
+`notice` appears below the button.

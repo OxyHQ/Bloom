@@ -12,10 +12,17 @@ public struct TopToolbar {
   private(set) var leading: [AnyView] = []
   private(set) var trailing: [AnyView] = []
   private(set) var searchField: Search?
+  private(set) var accessoryRow: AnyView?
+  @MainActor public func accessory<V: View>(@ViewBuilder _ row: () -> V) -> Self {
+    var copy = self
+    copy.accessoryRow = AnyView(row())
+    return copy
+  }
   /// `.frame(maxWidth:)`: the column's width. The system navigation bar owns its width, so it is kept and not applied.
   private(set) var maxWidth: Double?
   // The title's look (Chrome.kt's `TopToolbar` and `ToolbarIdentity`): drawn in the bar's principal slot when it is more than the
   // system's plain title (a visual, a subtitle, a capsule, a press, or a title that comes with the scroll).
+  private(set) var weight: Tokens.Weight?
   private(set) var align = Tokens.TitleAlign.start
   private(set) var reveal = Tokens.TitleReveal.auto
   private(set) var layout = Tokens.TitleLayout.inline
@@ -30,8 +37,24 @@ public struct TopToolbar {
   private(set) var backHidden = false
   /// `.tone(.onImage)`: the reading gradient steps aside for a video covering the toolbar's foot.
   private(set) var toolbarTone = Tokens.TopToolbarTone.default
-  /// `.inPage()`: the bar is the page's own. A system navigation bar always is, so it is kept.
+  /// `.inPage()`: a panel can own its controls independently of its siblings.
   private(set) var inPageFlag = false
+
+  func usesPanelBar(inRow: Bool, regular: Bool) -> Bool {
+    // A compact screen with an implicit back item needs the navigation
+    // controller. A screen providing its own navigation can measure the full
+    // height of its in-page title, including a stacked contact portrait.
+    inRow && inPageFlag && titleDisplay == .inline && (regular || backHidden || backAction != nil)
+  }
+  private(set) var extendIntoSafeArea: Bool?
+
+  /// The system positions controls below the status bar. Only the reading
+  /// gradient can extend behind it. A panel can opt out of that extension.
+  public func safeArea(_ value: Bool? = nil) -> Self {
+    var copy = self
+    copy.extendIntoSafeArea = value
+    return copy
+  }
 
   public init(_ title: String = "") { self.title = title }
 
@@ -76,6 +99,7 @@ public struct TopToolbar {
 
   /// `.titleAlign(.center)`: the title in the middle of the bar (the system's inline title already is; a title drawn in the
   /// principal slot is centred there).
+  public func titleWeight(_ value: Tokens.Weight) -> Self { var copy = self; copy.weight = value; return copy }
   public func titleAlign(_ value: Tokens.TitleAlign) -> Self { var copy = self; copy.align = value; return copy }
 
   /// `.titleReveal(.onScroll)`: the title comes in over the first 20 points of scroll (`.onDock`: the same); `.always` and
@@ -125,7 +149,10 @@ public struct TopToolbar {
 
   /// Whether the title is drawn by the runtime (the principal slot) rather than as the system's plain title.
   var drawsIdentity: Bool {
-    visual != nil || subtitleText != nil || appearance == .capsule || titleActionRun != nil || reveal == .onScroll || reveal == .onDock
+    // A weight or reveal alone cannot occupy the space between buttons
+    // while a cover supplies the title. Keep the spacer until text arrives.
+    guard !title.isEmpty || visual != nil || subtitleText != nil else { return false }
+    return weight != nil || visual != nil || subtitleText != nil || appearance == .capsule || titleActionRun != nil || reveal == .onScroll || reveal == .onDock
   }
 
   @MainActor public func bloomToolbar<each Item: View>(_ items: repeat each Item) -> Self {
@@ -142,13 +169,77 @@ public struct TopToolbar {
   }
 }
 
+// Use the proposed width, never the rendered group: the number of commands the
+// group shows depends on this value and must not feed back into its measurement.
+struct ToolbarRoomReporter: ViewModifier {
+  @Environment(\.bloomInSystemToolbar) private var inToolbar
+  let report: @MainActor (Double?) -> Void
+
+  func body(content: Content) -> some View {
+    if inToolbar {
+      ToolbarRoomLayout(report: report) { content }
+    } else {
+      content.onAppear { report(nil) }
+    }
+  }
+}
+
+private struct ToolbarRoomLayout: Layout {
+  let report: @MainActor (Double?) -> Void
+  struct Cache { var sent = false; var last: CGFloat? }
+  func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+    subviews.first?.sizeThatFits(proposal) ?? .zero
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: proposal)
+    let room = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+    if !cache.sent || cache.last != room {
+      cache.sent = true
+      cache.last = room
+      Task { @MainActor [report] in report(room.map { Double($0) }) }
+    }
+  }
+}
+
+
 struct BloomTopToolbarOverlay: PreferenceKey {
   static let defaultValue = false
   static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
+extension EnvironmentValues {
+  @Entry var bloomPanelRow = false
+}
+
+private struct BloomPanelUnderlap: PreferenceKey {
+  static let defaultValue = false
+  static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// Extend the row itself so a clipped card never cuts its artwork off at
+/// the status bar. Only the innermost row consumes this preference.
+struct BloomPanelBoundary: ViewModifier {
+  @State private var underlap = false
+
+  func body(content: Content) -> some View {
+    content
+      .environment(\.bloomPanelRow, true)
+      .ignoresSafeArea(.container, edges: underlap ? .top : [])
+      .onPreferenceChange(BloomPanelUnderlap.self) { underlap = $0 }
+      .transformPreference(BloomPanelUnderlap.self) { $0 = false }
+  }
+}
+
 private struct NavigationTopToolbar: ViewModifier {
+  @Environment(\.safeAreaInsets) private var insets
+  @Environment(\.bloomPanelRow) private var inRow
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   let topToolbar: TopToolbar
+  @Environment(\.bloomInsideNavigation) private var insideNavigation
+  @Environment(\.bloomSheetDismiss) private var sheetDismiss
   @State private var searchOpen = false
   /// The scroll offset, clamped to the title's reveal (`revealDistance`).
   @State private var scrollY = 0.0
@@ -198,13 +289,69 @@ private struct NavigationTopToolbar: ViewModifier {
   }
 
   @ViewBuilder func body(content: Content) -> some View {
-    let field = topToolbar.searchField
-    let editing = field.map { !$0.canCollapse || searchOpen } ?? false
-    // A start-aligned inline title (Bloom's default, as Android's and the web's bars draw it) is the runtime's, beside the leading
-    // controls: the system's inline title is centred.
-    let leadingTitle = topToolbar.align == .start && topToolbar.titleDisplay == .inline
-      && (topToolbar.drawsIdentity || !topToolbar.title.isEmpty)
-    let stacked = content
+    // A detached panel has no system bar. Its own navigation stack, when
+    // provided, still owns the bar just like a full screen does.
+    if let dismiss = sheetDismiss, !insideNavigation {
+      SwiftUI.VStack(spacing: 0) {
+        panelBar(dismiss: dismiss)
+        content
+      }
+    } else if topToolbar.usesPanelBar(inRow: inRow, regular: Viewport.shared.regular) {
+      // SwiftUI merges toolbar items from siblings in a single NavigationStack.
+      // Give each pane its own inset and scroll edge, with no window-wide chrome.
+      panelContent(content)
+        .bloomBackGesture(ownBack: topToolbar.backAction)
+        .preference(key: BloomPanelUnderlap.self, value: underlap)
+        #if os(iOS)
+        .toolbar(.hidden, for: .navigationBar)
+        #endif
+    } else {
+      navigationContent(content)
+    }
+  }
+
+  @ViewBuilder private func panelContent(_ content: Content) -> some View {
+    if !overlay && topToolbar.edge == .soft {
+      // A local scroll sits between measured controls. The edge belongs
+      // to that viewport so it never dims a search field or the toolbar.
+      SwiftUI.VStack(spacing: 0) {
+        panelHeader.fixedSize(horizontal: false, vertical: true)
+        measured(content).bloomInsetEdge(.top, enabled: !reduceTransparency)
+      }
+    } else {
+      measured(content)
+        .safeAreaInset(edge: .top, spacing: 0) { if !overlay { panelHeader } }
+        .overlay(alignment: .top) { if overlay { panelHeader } }
+    }
+  }
+
+  private var underlap: Bool {
+    overlay && !Viewport.shared.regular && topToolbar.extendIntoSafeArea != false
+  }
+
+  private var panelHeader: some View {
+    panelBar(dismiss: nil)
+      .bloomWhen(topToolbar.toolbarTone == .onImage) { $0.bloomColorScope(scheme: .dark) }
+      .padding(.top, underlap ? CGFloat(insets.top) : 0)
+      .background {
+        // Use this inset's height, not a global foot that includes the pane's
+        // offset and could dim the first row of its scroll view.
+        GeometryReader { proxy in
+          BloomTopToolbarScrim.gradient(palette.color(BloomColor(.surfaceFill)),
+            height: Double(proxy.size.height), edge: stack.state.edge, fill: stack.state.fill)
+            .opacity(overVideo ? 0 : 1)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+      }
+  }
+
+  private func panelBar(dismiss: (@MainActor () -> Void)?) -> some View {
+    TopToolbarRow(topToolbar: topToolbar, dismiss: dismiss, searchOpen: $searchOpen, identity: identity)
+  }
+
+  private func measured(_ content: Content) -> some View {
+    content
       .environment(\.bloomChromeStack, stack)
       .transformPreference(BloomBottomToolbarKey.self) { request in request.palette = request.palette ?? palette }
       .environment(\.bloomVideoToolbarFoot, topToolbar.toolbarTone == .onImage ? foot : nil)
@@ -217,6 +364,30 @@ private struct NavigationTopToolbar: ViewModifier {
       }
       .onChange(of: stackToolbar, initial: true) { _, now in stack.toolbar = now }
       .onChange(of: stackEdge, initial: true) { _, now in stack.edge = now }
+      .onPreferenceChange(BloomScrollOffsetKey.self) { y in
+        MainActor.assumeIsolated {
+          // Only the reveal's first 20 points change what is drawn: past them the state holds still, so a scroll does not
+          // re-render the toolbar at each frame.
+          if topToolbar.reveal == .onScroll { scrollY = min(max(y, 0), Self.revealDistance) }
+        }
+      }
+  }
+
+  @ViewBuilder private func navigationContent(_ content: Content) -> some View {
+    let field = topToolbar.searchField
+    let editing = field.map { !$0.canCollapse || searchOpen } ?? false
+    // A start-aligned inline title (Bloom's default, as Android's and the web's bars draw it) is the runtime's, beside the leading
+    // controls: the system's inline title is centred.
+    let leadingTitle = topToolbar.align == .start && topToolbar.titleDisplay == .inline
+      && (topToolbar.drawsIdentity || !topToolbar.title.isEmpty)
+    let stacked = measured(content)
+      // Reserve the actual row below the navigation bar. The geometry reader
+      // above observes the combined inset, which is also the sticky row's stop.
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if let accessory = topToolbar.accessoryRow {
+          accessory.padding(.horizontal, 12).padding(.vertical, 8)
+        }
+      }
     let titled = stacked.navigationTitle(editing || leadingTitle ? "" : topToolbar.title).toolbar {
       if editing, let field {
         ToolbarItem(placement: .principal) {
@@ -263,13 +434,6 @@ private struct NavigationTopToolbar: ViewModifier {
       .navigationBarBackButtonHidden(topToolbar.backHidden || topToolbar.backAction != nil)
       // The back swipe runs the toolbar's own back (`.onBack`), as Android's Back does (BackGesture.swift).
       .bloomBackGesture(ownBack: topToolbar.backAction)
-      .onPreferenceChange(BloomScrollOffsetKey.self) { y in
-        MainActor.assumeIsolated {
-          // Only the reveal's first 20 points change what is drawn: past them the state holds still, so a scroll does not
-          // re-render the toolbar at each frame.
-          if topToolbar.reveal == .onScroll { scrollY = min(max(y, 0), Self.revealDistance) }
-        }
-      }
     #if os(macOS)
     styled(backed)
     #else
@@ -282,14 +446,7 @@ private struct NavigationTopToolbar: ViewModifier {
   @ViewBuilder private var identity: some View {
     let shown = topToolbar.reveal == .onDock ? stack.state.stuck : topToolbar.reveal == .onScroll ? scrollY / Self.revealDistance : 1
     let hidden = topToolbar.reveal == .onScroll && overVideo
-    let face = BloomToolbarIdentity(
-      title: topToolbar.title,
-      subtitle: topToolbar.subtitleText,
-      visual: topToolbar.visual,
-      stacked: topToolbar.layout == .stacked && topToolbar.visual != nil,
-      capsule: topToolbar.appearance == .capsule,
-      centred: topToolbar.align == .center
-    )
+    let face = topToolbar.identity
     .opacity(hidden ? 0 : shown)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hidden)
     if let run = topToolbar.titleActionRun {
@@ -314,11 +471,87 @@ private struct NavigationTopToolbar: ViewModifier {
     }
     #else
     if stackToolbar == .floating || stackToolbar == .bar {
-      content.modifier(FloatingTopToolbarEdge(edge: topToolbar.edge, stack: stack, foot: foot, overVideo: overVideo))
+      content.modifier(FloatingTopToolbarEdge(edge: topToolbar.edge, stack: stack, foot: foot, overVideo: overVideo, extendIntoSafeArea: topToolbar.extendIntoSafeArea != false))
     } else {
       content
     }
     #endif
+  }
+}
+
+extension TopToolbar {
+  @MainActor var identity: BloomToolbarIdentity {
+    BloomToolbarIdentity(
+      title: title,
+      weight: weight ?? .medium,
+      subtitle: subtitleText,
+      visual: visual,
+      stacked: layout == .stacked && visual != nil,
+      capsule: appearance == .capsule,
+      centred: align == .center
+    )
+  }
+}
+
+/// The TopToolbar of a panel or a transparent full-screen presentation without
+/// a system navigation bar. Both hosts provide the same sizing and item slots.
+struct TopToolbarRow<Identity: View>: View {
+  let topToolbar: TopToolbar
+  var dismiss: (@MainActor () -> Void)?
+  @Binding var searchOpen: Bool
+  let identity: Identity
+  /// A standalone row has no surrounding stack to paint its edge.
+  var standaloneFill: BloomColor? = nil
+
+  var body: some View {
+    SwiftUI.VStack(spacing: 0) { content }
+      .environment(\.bloomInPanelToolbar, true)
+      .background {
+        if topToolbar.edge == .always, let standaloneFill {
+          BloomTopToolbarScrim(progress: 1, fill: standaloneFill)
+        }
+      }
+  }
+
+  @ViewBuilder private var content: some View {
+    let centered = topToolbar.align == .center
+    let field = topToolbar.searchField
+    let editing = field.map { !$0.canCollapse || searchOpen } ?? false
+    SwiftUI.HStack(spacing: 8) {
+      if editing, let field {
+        BoundSearchField(field: field, focusOnOpen: field.canCollapse,
+          dismiss: field.canCollapse ? { searchOpen = false } : nil)
+      } else {
+        SwiftUI.HStack(spacing: 8) {
+          if let back = topToolbar.backAction, !topToolbar.backHidden {
+            Button(Icon(.arrowLeft))
+              .iconOnly().size(.lg).shape(.circle).style(.subtle).tint(.neutral)
+              .bloomLabel(topToolbar.backText).bloomOnPress(back)
+          }
+          ForEach(topToolbar.leading.indices, id: \.self) { topToolbar.leading[$0] }
+        }
+        .frame(maxWidth: centered ? .infinity : nil, alignment: .leading)
+        if topToolbar.title.isEmpty && !topToolbar.drawsIdentity {
+          SwiftUI.Spacer(minLength: 0)
+        } else {
+          identity.frame(maxWidth: centered ? nil : .infinity, alignment: .leading)
+        }
+      }
+      SwiftUI.HStack(spacing: 8) {
+        if !editing {
+          ForEach(topToolbar.trailing.indices, id: \.self) { topToolbar.trailing[$0] }
+          if let field { SearchTrigger(field: field) { searchOpen = true } }
+        }
+        if let dismiss {
+          Button(Icon(.close))
+            .iconOnly().size(.lg).shape(.circle).style(.subtle).tint(.neutral)
+            .bloomLabel(String.common(.close)).bloomOnPress(dismiss)
+        }
+      }
+      .frame(maxWidth: centered && !editing ? .infinity : nil, alignment: .trailing)
+    }
+    .padding(8)
+    if let row = topToolbar.accessoryRow { row.padding(.horizontal, 12).padding(.bottom, 8) }
   }
 }
 
@@ -328,6 +561,7 @@ private struct NavigationTopToolbar: ViewModifier {
 /// 10 × 4 in when stacked.
 struct BloomToolbarIdentity: View {
   let title: String
+  let weight: Tokens.Weight
   let subtitle: String?
   let visual: AnyView?
   let stacked: Bool
@@ -374,7 +608,7 @@ struct BloomToolbarIdentity: View {
           .lines(1)
           .bloomFont(16)
           .bloomLeading(22)
-          .bloomWeight(.medium)
+          .bloomWeight(weight)
           .accessibilityAddTraits(.isHeader)
       }
       if let subtitle {
@@ -395,6 +629,7 @@ struct FloatingTopToolbarEdge: ViewModifier {
   var stack: BloomChromeStack?
   var foot = 0.0
   var overVideo = false
+  var extendIntoSafeArea = true
 
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -432,7 +667,7 @@ struct FloatingTopToolbarEdge: ViewModifier {
               .opacity(overVideo ? 0 : 1)
               .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: overVideo)
           }
-          .ignoresSafeArea(edges: .top)
+          .ignoresSafeArea(.container, edges: extendIntoSafeArea ? .top : [])
           .allowsHitTesting(false)
           .accessibilityHidden(true)
         }
@@ -479,7 +714,7 @@ struct MediaToolbar: View {
         if let visual = topToolbar.visual {
           visual
         } else if !topToolbar.title.isEmpty {
-          Text(topToolbar.title).lines(1)
+          Text(topToolbar.title).lines(1).bloomWeight(topToolbar.weight ?? .medium)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)

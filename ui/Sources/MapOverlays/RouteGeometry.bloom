@@ -1,0 +1,59 @@
+/// Simplify once on route selection, outside the gesture loop. The error
+/// budget is in screen points at the closest zoom the map supports. Keep
+/// endpoints even when the path doubles back along the same street.
+public func simplifyMapLine(
+  _ points: [GeoCoordinate],
+  maxZoom: Double,
+  tolerance: Double = 1.0,
+) -> [GeoCoordinate] {
+  let last = points.count - 1
+  if last < 2 || tolerance <= 0.0 { return points }
+  let normalized = points.map { coordinate in MercatorPoint.project(coordinate) }
+  let radius = tolerance / (512.0 * pow(2.0, maxZoom))
+  var keep: [Bool] = Array(repeating: false, count: points.count)
+  keep[0] = true
+  keep[last] = true
+  // Douglas–Peucker with an explicit stack also handles a long, uneven trail.
+  var work = [0, last]
+  while work.count >= 2 {
+    let end = work[work.count - 1]
+    let start = work[work.count - 2]
+    work.remove(at: work.count - 1)
+    work.remove(at: work.count - 1)
+    let a = normalized[start]
+    let b = normalized[end]
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let squared = dx * dx + dy * dy
+    var split = start
+    var farthest = radius * radius
+    for i in (start + 1)..<end {
+      let x = normalized[i].x - a.x
+      let y = normalized[i].y - a.y
+      let t = squared == 0.0 ? 0.0 : max(0.0, min(1.0, (x * dx + y * dy) / squared))
+      let ex = x - t * dx
+      let ey = y - t * dy
+      let distance = ex * ex + ey * ey
+      if distance > farthest {
+        split = i
+        farthest = distance
+      }
+    }
+    if split > start {
+      keep[split] = true
+      if split > start + 1 {
+        work.append(start)
+        work.append(split)
+      }
+      if end > split + 1 {
+        work.append(split)
+        work.append(end)
+      }
+    }
+  }
+  var result: [GeoCoordinate] = []
+  for i in 0..<points.count {
+    if keep[i] { result.append(points[i]) }
+  }
+  return result
+}

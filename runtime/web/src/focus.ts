@@ -187,6 +187,31 @@ export function m$onPlayPauseCommand(
   });
 }
 
+// Floating menus live in a portal. Focus in a menu (or its submenu) is
+// still inside the opener for a row that shows its actions while focused.
+const floatingFrom = new WeakMap<HTMLElement, HTMLElement>();
+
+export function floatingFocus(panel: HTMLElement, trigger: HTMLElement | null): void {
+  if (trigger) floatingFrom.set(panel, trigger);
+  else floatingFrom.delete(panel);
+}
+
+// Follow only the panel currently holding focus. No listeners on the
+// document, and no work on unrelated rows when the keyboard moves.
+function focusPanel(view: HTMLElement, target: EventTarget | null): HTMLElement | null {
+  let node = target instanceof Element ? target : null;
+  let panel: HTMLElement | null = null;
+  while (node) {
+    if (node === view) return panel;
+    const trigger = node instanceof HTMLElement && floatingFrom.get(node);
+    if (trigger) {
+      panel ??= node as HTMLElement;
+      node = trigger;
+    } else node = node.parentElement;
+  }
+  return null;
+}
+
 /**
  * `.onFocusChange { focused in … }`: whether the focus is in the view, on it or inside it, each time that changes (`focusin` and
  * `focusout`, which bubble; a move between two of its own views is no change).
@@ -199,10 +224,17 @@ export function m$onFocusChange(
   const run = callback(action);
   if (!run) return e;
   let inside = false;
+  let focusedPanel: HTMLElement | null = null;
   const check = (event: FocusEvent) => {
-    const now =
-      event.type === 'focusin' ||
-      (event.relatedTarget instanceof Node && e.contains(event.relatedTarget));
+    const target = event.relatedTarget;
+    const local = event.type === 'focusin' || (target instanceof Node && e.contains(target));
+    const panel = local ? null : focusPanel(e, target);
+    if (focusedPanel !== panel) {
+      focusedPanel?.removeEventListener('focusout', check);
+      focusedPanel = panel;
+      focusedPanel?.addEventListener('focusout', check);
+    }
+    const now = local || panel !== null;
     if (now === inside) return;
     inside = now;
     run(now);
@@ -210,6 +242,7 @@ export function m$onFocusChange(
   e.addEventListener('focusin', check);
   e.addEventListener('focusout', check);
   onCleanup(() => {
+    focusedPanel?.removeEventListener('focusout', check);
     e.removeEventListener('focusin', check);
     e.removeEventListener('focusout', check);
   });

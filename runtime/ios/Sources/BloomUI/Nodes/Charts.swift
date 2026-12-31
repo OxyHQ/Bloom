@@ -555,6 +555,9 @@ public struct StatBar: View {
 
 // ---- MeterRing ------------------------------------------------------------------------------------
 
+/// Task progress has the same rendering and accessibility as the circular meter.
+public typealias ProgressRing = MeterRing
+
 /// `MeterRing(value, total)`: the share as an arc of a circle.
 public struct MeterRing: View {
   let value: Double

@@ -5,7 +5,14 @@
 
 import { installRoutes, m$title, mount, ScrollView, Text, VStack } from '../index';
 import { navigationBack, navigationPush, navigationRoot } from '../navigator';
-import { keepPlace, MOVED, resetScrollPlaces, scrollPlaces } from '../scroll-restoration';
+import {
+  holdListEnd,
+  keepPlace,
+  MOVED,
+  resetScrollPlaces,
+  scrollPlaces,
+  yieldScroll,
+} from '../scroll-restoration';
 import { traversed } from './traversal';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -325,6 +332,45 @@ describe('the place of the document, in a single column', () => {
 });
 
 describe('the place of a VirtualList', () => {
+  it('brings the end above the composer when it is inside the window but below the list', async () => {
+    const screen = document.createElement('div');
+    screen.className = 'bl-bottom-toolbar-screen';
+    document.body.appendChild(screen);
+    const { box, total } = list(screen, [600, 40], { header: 0, edge: 48 });
+    box.dataset.anchor = 'bottom';
+    scrolls(box, { max: total() });
+    Object.defineProperties(box, {
+      clientHeight: { value: 600 },
+      scrollHeight: { value: 640 },
+    });
+    const composer = document.createElement('div');
+    composer.className = 'bl-bottom-composer';
+    screen.append(composer);
+    const end = document.createElement('div');
+    end.className = 'bl-vlist-end';
+    box.append(end);
+    const edge = box.getBoundingClientRect().bottom;
+    end.getBoundingClientRect = () => ({ bottom: edge + total() - box.scrollTop }) as DOMRect;
+    const reveal = jest.fn(() => {
+      box.scrollTop = total();
+    });
+    end.scrollIntoView = reveal;
+    try {
+      expect(end.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight);
+      expect(end.getBoundingClientRect().bottom).toBeGreaterThan(edge);
+      holdListEnd(box);
+      await frames(2);
+      expect(end.getBoundingClientRect().bottom).toBe(edge);
+      expect(reveal).toHaveBeenCalledWith({ block: 'end', inline: 'nearest', behavior: 'instant' });
+      // A second layout with the marker already at the edge must leave the scroll alone.
+      holdListEnd(box);
+      await frames(2);
+      expect(reveal).toHaveBeenCalledTimes(1);
+    } finally {
+      yieldScroll(box);
+    }
+  });
+
   /** What is read when the first screen was left, written into the list of the screen drawn again (rows only estimated). */
   function leftAt(real: number[], at: number, options?: Parameters<typeof list>[2]) {
     const screen = document.createElement('div');

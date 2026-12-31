@@ -169,6 +169,7 @@ pub(crate) const NODES: &[&str] = &[
     "AiChatAssistantMessage",
     "AiChatMessageLine",
     "ContextMenu",
+    "MessageContextMenu",
     "AmbientField",
     "SuggestionStack",
     // A card's and a list's rows and groups (`rows.ts`).
@@ -491,6 +492,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onDismissAttempt",
     "topToolbar",
     "topToolbarPlacement",
+    "screenScroll",
     "titleDisplay",
     "inPage",
     "onBack",
@@ -596,6 +598,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onClearText",
     // The display and chat nodes' own.
     "trackTint",
+    "backdrop",
     "thickness",
     "rangeLabels",
     "segments",
@@ -809,6 +812,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "tuning",
     "screen",
     "scrollbar",
+    "scrollButtons",
     "scrollTargetBehavior",
     "scrollDismissesKeyboard",
     "keyboardTaps",
@@ -827,6 +831,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "replacesRootToolbarLeading",
     "buttonStyle",
     // A press held and let go, and a layer placed by a fraction of its stack (`gestures.ts`).
+    "selectionItem",
+    "onSelectionDrag",
     "onPressingChanged",
     "layerAlignment",
     // A finger dragging the view and two pinching it, as they move and where they let go (`gestures.ts`).
@@ -834,7 +840,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onDragEnded",
     // Whether a mouse drags the view too, or only a finger and a pen (`gestures.ts`).
     "mouseDrags",
+    "dragFromScrollTop",
     "pinch",
+    "onPinchBegan",
     "onPinchEnded",
     // The device shaken while the view is drawn (`gestures.ts`, `devicemotion`).
     "onShake",
@@ -979,6 +987,8 @@ pub(super) struct DomView {
     view_factories: HashSet<LocalId>,
     /// Props, read where they are used: `$props.title`, with its default when absent.
     props: HashMap<LocalId, String>,
+    /// Optional children with a presence bit on the view's props.
+    optional_slots: HashSet<LocalId>,
     /// What the view's TS hooks gave, read from the host that runs them (`props.$hooks().x`).
     hooks: HashMap<LocalId, String>,
     /// Each `@Observable` model the view reads, through its observation (`model$observed()`):
@@ -1062,6 +1072,22 @@ impl Emitter<'_> {
         self.dom.as_ref().is_some_and(|d| d.observed.contains_key(&local))
     }
 
+    /// A stored `let` changes only when the owning instance is replaced. Reading it
+    /// through the model's version also rebuilt views bound to a constant child
+    /// (such as a sidebar) on unrelated writes to its parent (the current page).
+    pub(super) fn dom_constant_base(&self, object: &Expr, field: &str) -> Option<String> {
+        let dom = self.dom.as_ref()?;
+        let NameRes::Local(local) = self.ck.names.get(&object.id)?;
+        let observation = dom.observed.get(local)?;
+        let ty = match self.expr_ty(object) {
+            Ty::Option(inner) => *inner,
+            other => other,
+        };
+        let Ty::Adt(def, _) = ty else { return None };
+        let class = self.ck.defs[def].class.as_ref()?;
+        class.constants.iter().any(|name| name == field).then(|| format!("{observation}.identity()"))
+    }
+
     /// A name the DOM runtime exports, imported from `.bloom/dom/`.
     pub(super) fn dom_import(&mut self, name: &str) -> String {
         self.dom_imports.insert(name.to_string());
@@ -1119,12 +1145,23 @@ impl Emitter<'_> {
         spans.into_iter().filter_map(|s| self.local_at(s)).collect()
     }
 
+    /// Testing a slot for absence is a layout decision, not a request to
+    /// construct its subtree. Keep dynamic optionals reactive on the fallback.
+    pub(super) fn dom_slot_presence(&self, expr: &Expr) -> Option<String> {
+        let dom = self.dom.as_ref()?;
+        let NameRes::Local(id) = self.ck.names.get(&expr.id)?;
+        dom.optional_slots
+            .contains(id)
+            .then(|| format!("{}.$has${}", self.props_param(), self.ck.locals[*id].name))
+    }
+
     /// The name a getter or prop local reads as (`x()`, `$props.title`), for [`Emitter::local_name`].
     pub(super) fn dom_local(&self, local: LocalId) -> Option<String> {
         let dom = self.dom.as_ref()?;
-        if let Some(read) =
-            dom.observed.get(&local).or_else(|| dom.props.get(&local)).or_else(|| dom.hooks.get(&local))
-        {
+        if let Some(observed) = dom.observed.get(&local) {
+            return Some(format!("{observed}()"));
+        }
+        if let Some(read) = dom.props.get(&local).or_else(|| dom.hooks.get(&local)) {
             return Some(read.clone());
         }
         if dom.getters.contains(&local) {
@@ -1380,6 +1417,12 @@ impl Emitter<'_> {
             let key = prop_key(&param.name.name);
             let optional = if param.default.is_some() { "?" } else { "" };
             fields.push(format!("  readonly {key}{optional}: {};", self.ts_type(&ty)));
+            // A concrete child in an optional slot is known to exist without calling
+            // its getter. Other callers (including JS) keep the normal null check.
+            if matches!(&ty, Ty::Option(inner) if matches!(**inner, Ty::View(_))) {
+                fields.push(format!("  readonly $has${}?: true;", param.name.name));
+                self.dom.as_mut().expect("the view").optional_slots.insert(*local);
+            }
             let read = member(Frag::of(props), &param.name.name).text;
             let read = match &param.default {
                 // `var postId: String? = none`: left out, the prop is already `undefined`.
@@ -1435,7 +1478,7 @@ impl Emitter<'_> {
                 "const {observation} = {function}(() => {read}, [{}]);",
                 fields.join(", ")
             )));
-            this.dom.as_mut().expect("the view").observed.insert(local, format!("{observation}()"));
+            this.dom.as_mut().expect("the view").observed.insert(local, observation);
         };
         for (member, locals) in v.members.iter().zip(&info.members) {
             self.dom_member(member, locals);
@@ -1795,7 +1838,7 @@ impl Emitter<'_> {
         let function = self.dom_import("$observed");
         let fields: Vec<String> = fields.iter().map(|f| format!("{f:?}")).collect();
         let line = format!("const {observation} = {function}(() => {read}, [{}]);", fields.join(", "));
-        self.dom.as_mut()?.observed.insert(local, format!("{observation}()"));
+        self.dom.as_mut()?.observed.insert(local, observation.clone());
         Some((observation, line))
     }
 
@@ -2162,32 +2205,99 @@ impl Emitter<'_> {
         Some((tests, arms, reactive))
     }
 
-    /// The body of a function that returns a view (a view's `func tabList(_ key: String) -> View`, or a module's) when the whole of it is an
-    /// `if … else if … else` whose arms are each one view (after `let`s): the arm the tests pick, kept while they pick it (`$choose`), as a
-    /// body's branch is kept and as SwiftUI and Compose keep a view by its place. Run as plain code, its tests were read by the region the
-    /// call is drawn in, which built the arm again on every write they read, though it picked the same arm: Mention's profile drew its whole
-    /// tab list again (its Feed, its rows, its pictures) on each read of anyone into its store of people. None for any other body, which
-    /// is emitted as it was.
+    /// A switch selects by case. Its payload stays live inside the selected arm, whether the
+    /// switch appears directly in a builder or in a function returning its view.
+    fn dom_match_arms(&mut self, m: &MatchExpr, reactive: bool) -> (Vec<Frag>, Vec<Frag>) {
+        // A reactive subject that needs a temp (even a path through a class) must be
+        // tracked by the switch. A plain temp would subscribe the surrounding view.
+        let subject = if self.direct_subject(&m.scrutinee) {
+            self.expr(&m.scrutinee).text
+        } else if !reactive && is_path(&m.scrutinee) {
+            self.subject(&m.scrutinee, &[])
+        } else {
+            let derive = self.dom_import("$derive");
+            let (prelude, value) = self.dom_with_prelude(|this| this.expr(&m.scrutinee));
+            let temp = self.temp();
+            let mut line = Frag::of(format!("const {temp} = {derive}("));
+            line.f(Self::dom_thunk(prelude, value)).s(");");
+            self.push_stmt(line);
+            format!("{temp}()")
+        };
+        let mut tests = Vec::new();
+        let mut arms = Vec::new();
+        for arm in &m.arms {
+            let mut test = self.pattern_test(&arm.pattern, &subject);
+            // A reactive subject's arm reads what its pattern binds through the subject while the arm holds (`held`).
+            let held = (reactive && !self.pattern_locals(&arm.pattern).is_empty()).then(|| {
+                (if test.is_empty() { "true".to_string() } else { test.join(" && ") }, subject.clone())
+            });
+            if let Some(guard) = &arm.guard {
+                test.push(self.operand(guard).text);
+            }
+            tests.push(Frag::of(if test.is_empty() { "true".to_string() } else { test.join(" && ") }));
+            let stmts = match &arm.body {
+                ArmBody::Expr(e) => vec![Stmt { kind: StmtKind::Expr(e.clone()), span: e.span }],
+                ArmBody::Block(b) => b.stmts.clone(),
+            };
+            let body = match held {
+                Some((holds, subject)) => self.dom_held_arm(&arm.pattern, &holds, &subject, &stmts),
+                None => self.dom_branch(&stmts),
+            };
+            arms.push(body);
+        }
+        (tests, arms)
+    }
+
+    /// Only lift a direct choice of views. A branch with imperative statements, a guard or
+    /// other control flow keeps normal function semantics, including its early returns.
+    fn dom_view_choice(&mut self, stmts: &[Stmt]) -> Option<(Vec<Frag>, Vec<Frag>)> {
+        let (head, tail) = stmts.split_first()?;
+        let StmtKind::Expr(expr) = &head.kind else { return None };
+        let returned = |stmts: &[Stmt]| {
+            let [Stmt { kind: StmtKind::Return(Some(e)), .. }] = stmts else { return None };
+            matches!(e.kind, ExprKind::Call(_))
+                .then(|| Stmt { kind: StmtKind::Expr(e.clone()), span: e.span })
+        };
+        match &expr.kind {
+            ExprKind::If(branch) if tail.is_empty() && self.dom_view_chain(branch) => {
+                let (tests, arms, _) = self.dom_if_arms(branch)?;
+                Some((tests, arms))
+            }
+            ExprKind::If(branch) if branch.otherwise.is_none() && matches!(branch.cond, Cond::Expr(_)) => {
+                let yes = returned(&branch.then.stmts)?;
+                let no = returned(tail)?;
+                let (test, _) = self.dom_condition(&branch.cond)?;
+                Some((vec![test], vec![self.dom_branch(&[yes]), self.dom_branch(&[no])]))
+            }
+            ExprKind::Match(m) if tail.is_empty() && self.dom_reactive(&m.scrutinee) => {
+                let mut choice = m.clone();
+                for arm in &mut choice.arms {
+                    if arm.guard.is_some() {
+                        return None;
+                    }
+                    let ArmBody::Block(block) = &mut arm.body else { return None };
+                    block.stmts = vec![returned(&block.stmts)?];
+                }
+                Some(self.dom_match_arms(&choice, true))
+            }
+            _ => None,
+        }
+    }
+
+    /// Key a view helper by the choice it makes (`$choose`), not by every value its tests
+    /// read. A refresh of a model in the same arm must not recreate a chat's toolbar,
+    /// an editor with a selection or a list at its current scroll position.
     pub(super) fn dom_view_branch_body(&mut self, f: &FnDecl, ret: &Ty) -> Option<Frag> {
         if self.dom.is_none() || f.is_async || !matches!(ret, Ty::View(_)) {
-            return None;
-        }
-        let [Stmt { kind: StmtKind::Expr(expr), .. }] = f.body.stmts.as_slice() else {
-            return None;
-        };
-        let ExprKind::If(if_expr) = &expr.kind else {
-            return None;
-        };
-        if !self.dom_view_chain(if_expr) {
             return None;
         }
         // Built as a body's branch is: its reads are the arm's views' own.
         let depth = std::mem::replace(&mut self.handler_depth, 0);
         self.bufs.push(Vec::new());
-        let chosen = self.dom_if_arms(if_expr);
+        let chosen = self.dom_view_choice(&f.body.stmts);
         let lines = self.bufs.pop().expect("the branch's buffer");
         self.handler_depth = depth;
-        let (tests, arms, _) = chosen?;
+        let (tests, arms) = chosen?;
         let mut index = Frag::default();
         for (i, test) in tests.iter().enumerate() {
             index.f(test.clone().wrap("(", ")")).s(&format!(" ? {i} : "));
@@ -2278,50 +2388,7 @@ impl Emitter<'_> {
             }
             ExprKind::Match(m) => {
                 let reactive = self.dom_reactive(&m.scrutinee);
-                // A reactive subject that needs a temp (even a path through a class) must be
-                // tracked by the switch. A plain temp would subscribe the surrounding view.
-                let subject = if self.direct_subject(&m.scrutinee) {
-                    self.expr(&m.scrutinee).text
-                } else if !reactive && is_path(&m.scrutinee) {
-                    self.subject(&m.scrutinee, &[])
-                } else {
-                    let derive = self.dom_import("$derive");
-                    let (prelude, value) = self.dom_with_prelude(|this| this.expr(&m.scrutinee));
-                    let temp = self.temp();
-                    let mut line = Frag::of(format!("const {temp} = {derive}("));
-                    line.f(Self::dom_thunk(prelude, value)).s(");");
-                    self.push_stmt(line);
-                    format!("{temp}()")
-                };
-                let mut tests = Vec::new();
-                let mut arms = Vec::new();
-                for arm in &m.arms {
-                    let mut test = self.pattern_test(&arm.pattern, &subject);
-                    // A reactive subject's arm reads what its pattern binds through the subject while the arm holds (`held`).
-                    let held = (reactive && !self.pattern_locals(&arm.pattern).is_empty()).then(|| {
-                        (
-                            if test.is_empty() { "true".to_string() } else { test.join(" && ") },
-                            subject.clone(),
-                        )
-                    });
-                    if let Some(guard) = &arm.guard {
-                        test.push(self.operand(guard).text);
-                    }
-                    tests.push(Frag::of(if test.is_empty() {
-                        "true".to_string()
-                    } else {
-                        test.join(" && ")
-                    }));
-                    let stmts = match &arm.body {
-                        ArmBody::Expr(e) => vec![Stmt { kind: StmtKind::Expr(e.clone()), span: e.span }],
-                        ArmBody::Block(b) => b.stmts.clone(),
-                    };
-                    let body = match held {
-                        Some((holds, subject)) => self.dom_held_arm(&arm.pattern, &holds, &subject, &stmts),
-                        None => self.dom_branch(&stmts),
-                    };
-                    arms.push(body);
-                }
+                let (tests, arms) = self.dom_match_arms(m, reactive);
                 self.dom_select(expr.span, tests, arms, reactive)
             }
             // A function that returns a view (`filterRow(langs, selected: language)`, a view's `fn` member) runs once where it is
@@ -2423,6 +2490,16 @@ impl Emitter<'_> {
                     let derive = self.dom_import("$derive");
                     let (prelude, read) = self.dom_with_prelude(|this| this.expr(value));
                     // A later clause's value is read only once the clauses before it hold.
+                    // An optional View prop is a builder. Tracking each read of the
+                    // preceding clauses inside the builder would replace its node
+                    // (and lose focus) even when their combined answer stays true.
+                    if !tests.is_empty() && self.dom_slot_presence(value).is_some() {
+                        let gate = self.temp();
+                        let mut line = Frag::at(value.span, format!("const {gate} = {derive}(() => "));
+                        line.f(Frag::join(std::mem::take(&mut tests), " && ")).s(");");
+                        self.push_stmt(line);
+                        tests.push(Frag::of(format!("{gate}()")));
+                    }
                     let read = if tests.is_empty() {
                         read
                     } else {
@@ -2796,9 +2873,11 @@ impl Emitter<'_> {
                 // environment; the node itself, and its other arguments, take what is set above it,
                 // as on the React path.
                 let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
-                // An error boundary builds what it holds itself, so an error thrown while it is built is the boundary's and a
-                // retry builds it again: its content is one function, not nodes made before the boundary is.
-                if ctor == "ErrorBoundary" {
+                // The container owns its content. An error boundary catches and retries construction.
+                // A dialog starts its child tasks on presentation and releases them after the exit.
+                if ctor == "ErrorBoundary"
+                    || (ctor == "Dialog" && (!call.args.is_empty() || call.trailing.is_some()))
+                {
                     let (prelude, kids) = self.dom_with_prelude(|this| {
                         let mut kids: Vec<Frag> =
                             call.args.iter().map(|a| this.dom_placed(&a.value)).collect();
@@ -2809,7 +2888,7 @@ impl Emitter<'_> {
                     });
                     let mut build = Self::dom_thunk(prelude, kids);
                     if let Some(entries) = &provided {
-                        // Under the chain's environment: the function the boundary calls builds its content inside `$provide`.
+                        // The builder keeps the environment of the chain that declared it.
                         let provide = self.dom_import("$provide");
                         let mut wrapped = Frag::of(format!("() => {provide}({entries}, "));
                         wrapped.f(build).s(")");
@@ -2923,12 +3002,12 @@ impl Emitter<'_> {
                         index == 0 && arg.label.is_none() && crate::bloomui::ICON_NODES.contains(&ctor);
                     let view = !glyph && holds_views(self.ck.types.get(&arg.value.id));
                     let value = match &provided {
-                        _ if ctor == "AiChatShell"
+                        _ if matches!(ctor, "AiChatShell" | "Composer" | "ChatComposer")
                             && index == 1
                             && let ExprKind::Record(fields) = &arg.value.kind =>
                         {
-                            // Responsive slots are read independently: building both views here
-                            // would start the desktop sidebar's effects on every mobile mount.
+                            // Give each slot the same getter as a view prop. Reading a scalar
+                            // (busy, disabled) must not mount a menu or a sidebar as a side effect.
                             let entries = fields
                                 .iter()
                                 .map(|field| match field {
@@ -3004,6 +3083,13 @@ impl Emitter<'_> {
             }
             CallRes::Modifier { object } => {
                 let ExprKind::Field(receiver, name) = &call.callee.kind else { return None };
+                // Platform guards are settled at compile time. Never ask the DOM
+                // recorder to implement a modifier in a native-only branch.
+                if name.name == "when"
+                    && matches!(literal_condition(call), Some("native" | "android" | "ios"))
+                {
+                    return Some(self.dom_receiver(receiver));
+                }
                 // A modifier of a variant's chain (`v.hidden().frame(…)`): the recorder's method, which records what it can (`dom_variant_call`).
                 if self.dom_in_variant(receiver) {
                     return Some(self.dom_variant_call(receiver, name, call));
@@ -3154,7 +3240,16 @@ impl Emitter<'_> {
                     params.get(next).cloned().unwrap_or_default()
                 }
             };
-            let value = self.dom_view_prop(&name, &arg.value);
+            let mut value = self.dom_view_prop(&name, &arg.value);
+            if matches!(self.ck.types.get(&arg.value.id), Some(Ty::View(_)))
+                && let Some(Ty::Fn(sig)) = self.ck.types.get(&call.callee.id)
+                && sig.params.iter().any(|p| {
+                    p.name.as_deref() == Some(name.as_str())
+                        && matches!(&p.ty, Ty::Option(inner) if matches!(**inner, Ty::View(_)))
+                })
+            {
+                value.s(&format!(", $has${name}: true"));
+            }
             given.push((name, value));
         }
         if let Some(closure) = &call.trailing
@@ -3859,17 +3954,20 @@ fn is_getter_call(text: &str) -> bool {
     false
 }
 
-/// A `.when(…)`'s condition when it is live (a breakpoint or a state: `.md`, `.hovered`), which the stylesheet holds;
-/// `None` for one the view settles as it renders (a platform, `disabled`, the app's own boolean).
-fn live_condition(call: &Call) -> Option<String> {
-    let name = match &call.args.first()?.value.kind {
+fn literal_condition(call: &Call) -> Option<&str> {
+    Some(match &call.args.first()?.value.kind {
         ExprKind::ImplicitMember(m) => m.name.as_str(),
         ExprKind::Str { parts, .. } => match parts.as_slice() {
             [StrPart::Text(t)] => t.as_str(),
             _ => return None,
         },
         _ => return None,
-    };
+    })
+}
+
+/// A live breakpoint or interaction state, as opposed to a platform or app boolean.
+fn live_condition(call: &Call) -> Option<String> {
+    let name = literal_condition(call)?;
     let conditions = bloom_language_compiler::spec::TOKEN_SETS.iter().find(|(set, _)| *set == "condition")?.1;
     let settled = matches!(name, "web" | "native" | "ios" | "android" | "disabled");
     (conditions.contains(&name) && !settled).then(|| name.to_string())
@@ -3945,6 +4043,8 @@ mod tests {
             "bottom-bar.ts",
             "bottom-toolbar-mode.ts",
             "list.ts",
+            "selection-drag.ts",
+            "scroll-buttons.ts",
             "toast.ts",
         ]
         .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));

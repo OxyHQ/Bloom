@@ -10,10 +10,13 @@ interface Session {
   limit?: ReturnType<typeof setTimeout>;
   chunks: Blob[];
   startedAt: number;
+  generation: number;
+  finished?: Promise<void>;
+  stoppedAt?: number;
 }
 
 export function recorderSession(maxDurationMs: number): Session {
-  return { maxDurationMs, chunks: [], startedAt: 0 };
+  return { maxDurationMs, chunks: [], startedAt: 0, generation: 0 };
 }
 
 /** 0 to 1 from samples (−1 to 1): the RMS as dBFS over a −60 floor. */
@@ -48,47 +51,73 @@ export async function recorderStart(
   };
   const devices = g.navigator?.mediaDevices;
   if (!devices?.getUserMedia || !g.MediaRecorder) throw new Error('Bloom: no microphone here');
-  teardown(session);
+  recorderCancel(session);
+  const ticket = session.generation;
   const stream = await devices.getUserMedia({ audio: true });
-  const mimeType = TYPES.find((type) => g.MediaRecorder?.isTypeSupported?.(type));
-  const recorder = new g.MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-  session.stream = stream;
-  session.recorder = recorder;
-  session.chunks = [];
-  recorder.ondataavailable = (event) => {
-    if (event.data.size > 0) session.chunks.push(event.data);
-  };
-  if (g.AudioContext) {
-    const context = new g.AudioContext();
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 1024;
-    context.createMediaStreamSource(stream).connect(analyser);
-    const samples = new Float32Array(analyser.fftSize);
-    session.context = context;
-    session.timer = setInterval(() => {
-      analyser.getFloatTimeDomainData(samples);
-      onLevel(levelOfSamples(samples));
-    }, 40);
+  if (ticket !== session.generation) {
+    for (const track of stream.getTracks()) track.stop();
+    throw new Error('recording cancelled');
   }
-  recorder.start();
-  session.startedAt = Date.now();
-  if (session.maxDurationMs > 0)
-    session.limit = setTimeout(
-      () => session.recorder?.state === 'recording' && session.recorder.stop(),
-      session.maxDurationMs,
-    );
+  session.stream = stream;
+  try {
+    const mimeType = TYPES.find((type) => g.MediaRecorder?.isTypeSupported?.(type));
+    const recorder = new g.MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    session.recorder = recorder;
+    session.stoppedAt = undefined;
+    const chunks: Blob[] = [];
+    session.chunks = chunks;
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0 && session.recorder === recorder) chunks.push(event.data);
+    };
+    // Install the completion handler *before* starting. The platform can finish
+    // ahead of stop(), e.g. at the duration limit or when the mic goes away.
+    session.finished = new Promise<void>((resolve) => {
+      recorder.onstop = () => {
+        if (session.recorder === recorder) {
+          session.stoppedAt ??= Date.now();
+          teardown(session);
+        }
+        resolve();
+      };
+    });
+    if (g.AudioContext) {
+      const context = new g.AudioContext();
+      session.context = context;
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      context.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      session.timer = setInterval(() => {
+        analyser.getFloatTimeDomainData(samples);
+        onLevel(levelOfSamples(samples));
+      }, 40);
+    }
+    recorder.start();
+    session.startedAt = Date.now();
+    if (session.maxDurationMs > 0)
+      session.limit = setTimeout(() => {
+        if (session.recorder === recorder && recorder.state === 'recording') {
+          session.stoppedAt = Date.now();
+          recorder.stop();
+        }
+      }, session.maxDurationMs);
+  } catch (error) {
+    recorderCancel(session);
+    throw error;
+  }
 }
 
 /** The clip: its URL, name, size, MIME type and duration in milliseconds. */
 export async function recorderStop(session: Session): Promise<string[]> {
   const recorder = session.recorder;
   if (!recorder) throw new Error('not recording');
-  const duration = Date.now() - session.startedAt;
-  const ended = new Promise<void>((resolve) => {
-    recorder.onstop = () => resolve();
-  });
+  session.stoppedAt ??= Date.now();
   if (recorder.state !== 'inactive') recorder.stop();
-  await ended;
+  await session.finished;
+  if (recorder !== session.recorder) throw new Error('recording cancelled');
+  const elapsed = Math.max(0, session.stoppedAt - session.startedAt);
+  const duration = session.maxDurationMs > 0 ? Math.min(session.maxDurationMs, elapsed) : elapsed;
+  session.finished = undefined;
   const type = (recorder.mimeType || 'audio/webm').split(';')[0]!;
   session.recorder = undefined;
   teardown(session);
@@ -106,12 +135,11 @@ export async function recorderStop(session: Session): Promise<string[]> {
 }
 
 export function recorderCancel(session: Session): void {
+  ++session.generation;
   const recorder = session.recorder;
   session.recorder = undefined;
-  if (recorder && recorder.state !== 'inactive') {
-    recorder.onstop = null;
-    recorder.stop();
-  }
+  session.finished = undefined;
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
   teardown(session);
   session.chunks = [];
 }

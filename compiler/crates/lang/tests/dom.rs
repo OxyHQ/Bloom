@@ -487,7 +487,10 @@ public struct AddPanel: View {
     let out = build(&root, "Sources/Settings/AddPanel.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
-    assert!(js.contains("m$presented(m$dismissOnBackdrop(m$frame(m$topToolbar(m$label(Dialog("), "{js}");
+    assert!(
+        js.contains("m$presented(m$dismissOnBackdrop(m$frame(m$topToolbar(m$label(Dialog(() => ["),
+        "{js}"
+    );
     assert!(js.contains("{ title: \"Add panel\" }"), "{js}");
     assert!(js.contains("[$r(() => open()), (_: boolean) => {"), "{js}");
     assert!(!js.contains("\"react"), "{js}");
@@ -1332,6 +1335,24 @@ fn static_chat_shell_navigation_is_built_only_when_its_presentation_reads_it() {
     let out = build(&root, file, &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("get sidebar()") && out.code.contains("get mobileSidebar()"), "{}", out.code);
+}
+
+#[test]
+fn reading_composer_state_does_not_rebuild_attachment_views() {
+    let source = r#"public struct Answer: View {
+  @State private var draft = ""
+  @State private var sending = false
+  var body: some View {
+    Composer($draft, { layout: "pill", busy: sending, leading: Text("Attach"), onSubmit: { text in sending = true } })
+  }
+}
+"#;
+    let file = "Sources/Settings/Answer.bloom";
+    let root = package("composer_fields", &[("Package.bloom", MANIFEST), (file, source)]);
+    let out = build(&root, file, &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("get leading()") && out.code.contains("get busy()"), "{}", out.code);
+    assert_eq!(out.code.matches("Text(\"Attach\")").count(), 1, "{}", out.code);
 }
 
 #[test]

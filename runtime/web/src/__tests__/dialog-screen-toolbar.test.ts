@@ -1,6 +1,8 @@
 /** @jest-environment jsdom */
 import {
+  $provide,
   $r,
+  environmentValues,
   $signal,
   Dialog,
   m$onBack,
@@ -19,7 +21,10 @@ import { EDGE_SCROLL_LINKED } from '../chrome-stack-model';
 test("a screen's top toolbar in a dialog ends with the dialog's close, given when it opens and to a screen that comes in later", async () => {
   const [open, setOpen] = $signal(false);
   const holder = ScrollView();
-  const first = m$topToolbar(ScrollView(Text('Body')), TopToolbar('First'));
+  const first = $provide([[environmentValues.navigationBack, () => {}]], () =>
+    m$topToolbar(ScrollView(Text('Body')), TopToolbar('First')),
+  );
+  expect(first.querySelector('.bl-top-toolbar-back')).not.toBeNull();
   holder.appendChild(first);
   const dialog = m$presented(Dialog(holder), [open, setOpen] as const);
   document.body.append(dialog);
@@ -28,10 +33,15 @@ test("a screen's top toolbar in a dialog ends with the dialog's close, given whe
   const close = document.querySelector<HTMLButtonElement>('.bl-dialog .bl-top-toolbar-close');
   expect(close?.getAttribute('aria-label')).toBe('Close');
   // A screen pushed in while the dialog is open gets its close too, once.
-  const second = m$topToolbar(ScrollView(Text('Next')), TopToolbar('Second'));
+  expect(first.querySelector('.bl-top-toolbar-back')).toBeNull();
+  const second = m$topToolbar(
+    ScrollView(Text('Next')),
+    m$onBack(TopToolbar('Second'), () => {}),
+  );
   holder.replaceChildren(second);
   await new Promise((r) => setTimeout(r, 0));
   expect(second.querySelectorAll('.bl-top-toolbar-close')).toHaveLength(1);
+  expect(second.querySelectorAll('.bl-top-toolbar-back')).toHaveLength(1);
   second.querySelector<HTMLButtonElement>('.bl-top-toolbar-close')!.click();
   expect(open()).toBe(false);
   dialog.remove();

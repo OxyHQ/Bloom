@@ -14,7 +14,7 @@ import { GlyphMetaFbCross, GlyphMetaVerified, GlyphPerson } from './glyphs';
 import { Button, Icon, own, type BloomElement } from './nodes';
 import { color, m$onPress, m$shape, m$size, m$style, m$tint } from './modifiers';
 import { bloomWord, nameWithWord } from './bloom-words';
-import { $v, type Value, callback, effect, onCleanup } from './reactive';
+import { $v, type Value, callback, effect, onCleanup, untrack } from './reactive';
 import { applyShapeMask, SHAPE_VIEW_BOX, shapeOutline } from './shapes';
 import * as tokens from './tokens.generated';
 import {
@@ -339,7 +339,7 @@ interface AvatarOptions {
 }
 
 /**
- * `Avatar(source, { name: n, initials: i })`: a picture (an `https:`, `data:` or `blob:` address, or a path;
+ * `Avatar(source, { name: n, initials: i })`: a picture (an `https:`, `data:` or `blob:` address, a path or an app resource;
  * an id of an Oxy file needs the app's resolver, which the page has none), or with none the initials disc
  * of the name (tinted by it unless `.tint` says), else Bloom's person glyph in the muted disc: one rule on the web, Android and iOS. `.size` is a rung or a diameter,
  * `.shape` one of Bloom's silhouettes (`shapes.ts`, the circle by default), `.verified()` Bloom's tick at the corner and `.presence(…)` its dot.
@@ -404,13 +404,16 @@ export function Avatar(
     const label = name || initials;
     if (label) e.setAttribute('aria-label', label);
     else e.removeAttribute('aria-label');
-    if (src && /^(https?:|data:|blob:|\/)/.test(src)) {
+    const url = /^(https?:|data:|blob:|\/)/.test(src) ? src : packedPictureURL(src);
+    if (url) {
+      // A label, tint or size change must keep a decoded picture on screen.
+      if (disc.firstElementChild?.getAttribute('src') === url) return;
       const img = doc().createElement('img');
       img.alt = '';
       // As `Image`'s: decoded off the main thread, loaded once it is near the viewport.
       img.decoding = 'async';
       img.loading = 'lazy';
-      img.src = src;
+      img.src = url;
       img.draggable = false;
       disc.replaceChildren(img);
       disc.className = 'bl-avatar-disc';
@@ -426,18 +429,21 @@ export function Avatar(
     }
     // Neither a picture nor a name: Bloom's person glyph in the muted disc, the same on Android and iOS. Its side is the disc's
     // (`nodes.css`'s `.bl-avatar-empty`), so `.size` needs no redraw for it.
+    if (disc.classList.contains('bl-avatar-empty')) return;
     disc.className = 'bl-avatar-disc bl-avatar-empty';
     disc.style.fontSize = '';
     disc.replaceChildren(Icon(GlyphPerson));
   };
-  bind(source as Value<string | null | undefined>, draw);
-  bind(options as Value<AvatarOptions | null | undefined>, draw);
+  // Read the source and label together, once per change. Size and tint
+  // bindings must not subscribe their parent view to the photo.
+  effect(draw);
   const size = (v: Value<string | number>) =>
     bind(v, (s) => {
       diameter =
         typeof s === 'number' ? s : (AVATAR_SIZES[s] ?? (Number(s) || tokens.avatarDefaultSize));
       e.style.setProperty('--bl-avatar', `${diameter}px`);
-      draw();
+      if (disc.classList.contains('bl-avatar-initials'))
+        disc.style.fontSize = initialsSize(diameter);
       if (live) showLive();
     });
   size(40);
@@ -446,7 +452,7 @@ export function Avatar(
     tint: (v: Value<string>) =>
       bind(v, (t) => {
         tint = t ?? null;
-        draw();
+        if (disc.classList.contains('bl-avatar-initials')) untrack(draw);
       }),
     shape: setShape,
     cornerRadius: (v: Value<number>) =>
@@ -713,11 +719,16 @@ const CARD_RADII: Readonly<Record<string, number>> = {
  */
 function pictureURL(src: string | null | undefined): string {
   if (!src) return '';
-  if (/[/:.]/.test(src)) return appAddress(src);
+  return /[/:.]/.test(src) ? appAddress(src) : (packedPictureURL(src) ?? src);
+}
+
+// Only names in the bundle are pictures. An unresolved avatar ID stays an
+// initials disc instead of turning into a request relative to the current URL.
+function packedPictureURL(src: string): string | undefined {
   const packed = (globalThis as { __bloomApp?: { resources?: Record<string, string> } }).__bloomApp
     ?.resources;
   const file = packed?.[src];
-  return file === undefined ? src : appAddress(file);
+  return typeof file === 'string' && file !== '' ? appAddress(file) : undefined;
 }
 
 /**

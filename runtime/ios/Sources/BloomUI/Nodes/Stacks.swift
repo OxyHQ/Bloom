@@ -3,7 +3,16 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
+/// SwiftUI looks up the nearest ancestor with this name. A row can report
+/// its frame in a column while its children report theirs in the row.
+enum BloomLayoutSpace: Hashable { case parent }
+
+private extension Tokens.Axis {
+  var stackAxis: SwiftUI.Axis { self == .vertical ? .vertical : .horizontal }
+}
+
 public struct VStack<Content: View>: View {
+  var direction: Tokens.Axis = .vertical
   var align: Tokens.Alignment
   var gap: Double
   var justification: Tokens.Justify = .start
@@ -23,11 +32,13 @@ public struct VStack<Content: View>: View {
     self.content = content()
   }
 
-  public var body: some View {
+  public var body: some View { stack.coordinateSpace(.named(BloomLayoutSpace.parent)) }
+
+  @ViewBuilder private var stack: some View {
     if wraps {
-      BloomWrapLayout(gap: CGFloat(gap), lineGap: CGFloat(gap), axis: .vertical) { content }
+      BloomWrapLayout(gap: CGFloat(gap), lineGap: CGFloat(gap), axis: direction.stackAxis) { content }
     } else {
-      BloomFlexLayout(axis: .vertical, gap: CGFloat(gap), align: BloomCrossAlign(align), justify: BloomJustify(justification)) {
+      BloomFlexLayout(axis: direction.stackAxis, gap: CGFloat(gap), align: BloomCrossAlign(align), justify: BloomJustify(justification)) {
         content
       }
     }
@@ -35,6 +46,7 @@ public struct VStack<Content: View>: View {
 
   /// `.wrap()`: children that do not fit flow onto further columns (CSS's `flex-wrap: wrap` on a column), where its height is bounded.
   public func wrap(_ value: Bool = true) -> Self { var c = self; c.wraps = value; return c }
+  public func axis(_ value: Tokens.Axis) -> Self { var c = self; c.direction = value; return c }
   public func spacing(_ space: Tokens.Space) -> Self { var c = self; c.gap = space.value; return c }
   public func spacing(_ points: Double) -> Self { var c = self; c.gap = points; return c }
   public func align(_ alignment: Tokens.Alignment) -> Self { var c = self; c.align = alignment; return c }
@@ -42,6 +54,7 @@ public struct VStack<Content: View>: View {
 }
 
 public struct HStack<Content: View>: View {
+  var direction: Tokens.Axis = .horizontal
   var align: Tokens.Alignment
   var gap: Double
   var justification: Tokens.Justify = .start
@@ -63,17 +76,24 @@ public struct HStack<Content: View>: View {
     self.content = content()
   }
 
-  public var body: some View {
+  public var body: some View { stack.coordinateSpace(.named(BloomLayoutSpace.parent)) }
+
+  @ViewBuilder private var stack: some View {
+    // Vertical spacing follows the physical axis, including when a row becomes a column.
+    let verticalGap = lineGap ?? gap
+    let along = direction == .horizontal ? gap : verticalGap
     if wraps {
-      BloomWrapLayout(gap: CGFloat(gap), lineGap: CGFloat(lineGap ?? gap)) { content }
+      let across = direction == .horizontal ? verticalGap : gap
+      BloomWrapLayout(gap: CGFloat(along), lineGap: CGFloat(across), axis: direction.stackAxis) { content }
     } else {
-      BloomFlexLayout(axis: .horizontal, gap: CGFloat(gap), align: BloomCrossAlign(align), justify: BloomJustify(justification)) {
+      BloomFlexLayout(axis: direction.stackAxis, gap: CGFloat(along), align: BloomCrossAlign(align), justify: BloomJustify(justification)) {
         content
       }
     }
   }
 
   public func wrap(_ value: Bool = true) -> Self { var c = self; c.wraps = value; return c }
+  public func axis(_ value: Tokens.Axis) -> Self { var c = self; c.direction = value; return c }
   public func verticalSpacing(_ space: Tokens.Space) -> Self { var c = self; c.lineGap = space.value; return c }
   public func verticalSpacing(_ points: Double) -> Self { var c = self; c.lineGap = points; return c }
   public func horizontalSpacing(_ space: Tokens.Space) -> Self { spacing(space) }
@@ -96,7 +116,12 @@ public struct ZStack<Content: View>: View {
   }
 
   public var body: some View {
-    SwiftUI.ZStack(alignment: layerAlignment) { content }
+    SwiftUI.ZStack(alignment: layerAlignment) { content }.coordinateSpace(.named(BloomLayoutSpace.parent))
+  }
+
+  @_disfavoredOverload
+  public func alignment(_ placement: Tokens.OverlayAlignment) -> Self {
+    alignment(Tokens.Anchor(rawValue: placement.rawValue) ?? .center)
   }
 
   /// `.alignment(.bottom)`: where the layers sit in the stack.

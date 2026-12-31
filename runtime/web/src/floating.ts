@@ -36,6 +36,8 @@
 //   150ms `ease-out` between the resting panel and `opacity 0, scale .95, blur 2px`, from the side it opens on.
 
 import { doc } from './core';
+import { floatingFocus } from './focus';
+import { floatingPanels as open } from './floating-stack';
 import { GlyphMetaCheckpano } from './glyphs';
 import {
   acquireRank,
@@ -325,9 +327,6 @@ export function placeFromTrigger(
   return { left, top, corner: `${down ? 'top' : 'bottom'}-${right ? 'right' : 'left'}` };
 }
 
-/** The open panels, innermost last: only it takes Escape and Tab (`escape-stack.ts`). */
-const open: HTMLElement[] = [];
-
 type MorphFrame = { box: Keyframe; rows: number; source: number };
 
 /** Reopening cancels the old exit and resumes from what is actually on screen. */
@@ -393,6 +392,7 @@ export function openFloating(o: FloatingOptions): Floating {
   panel.style.zIndex = z;
   if (!modal) releasePalette = followPortalPalette(anchor, panel);
   mountSurface(panel, anchor, modal);
+  floatingFocus(panel, trigger);
 
   // A menu or a select grows out of its trigger and sits where it is; a panel whose anchor keeps its presses stays clear of it.
   const grows = o.morph !== false && !card && !anchored && !o.anchorPresses;
@@ -655,6 +655,7 @@ export function openFloating(o: FloatingOptions): Floating {
     globalThis.removeEventListener('resize', onLayout);
     globalThis.removeEventListener('scroll', onLayout, true);
     if (panel.contains(doc().activeElement)) trigger.focus({ preventScroll: true });
+    floatingFocus(panel, null);
     panel.classList.remove('bl-floating-in');
     panel.classList.add('bl-floating-out');
     panel.style.pointerEvents = 'none';
@@ -694,6 +695,7 @@ export function openFloating(o: FloatingOptions): Floating {
     releasePalette?.();
     if (!modal) releasePalette = followPortalPalette(anchor, panel);
     mountSurface(panel, anchor, modal);
+    floatingFocus(panel, trigger);
     place();
     const to = panel.getBoundingClientRect();
     const dx = from.left - to.left;

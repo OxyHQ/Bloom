@@ -180,7 +180,13 @@ public struct BloomFlexLayout: Layout {
       } else if flex.zeroBasis && mainRoom != nil {
         basis.append(0)
       } else if isFullMain(flex), let mainRoom {
-        basis.append(mainRoom)
+        // An inner full frame can pass its layout value through an outer
+        // fixed or capped frame. Offer the room, then distribute what the
+        // child actually leaves to its siblings. SwiftUI caches the same
+        // proposal for the cross-size pass of an unconstrained full frame.
+        let cross = crossProposal(child, room: crossRoom, main: mainRoom)
+        let measured = child.sizeThatFits(propose(main: mainRoom, cross: cross))
+        basis.append(min(mainRoom, mainOf(measured)))
       } else if let share = mainShare(flex), let shareMain {
         basis.append(shareMain * share)
       } else {

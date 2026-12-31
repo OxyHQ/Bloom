@@ -83,6 +83,12 @@ test('a root that fills the height is the window: its panels are bounded viewpor
   expect(sheet).toMatch(/#root > \.bl-fill-h \{\s*flex: 1 1 0;\s*min-height: 0;/);
 });
 
+test('a shell does not translate or fade the whole panel and its permanent bars on entry', () => {
+  expect(css()).not.toMatch(
+    /\[data-bl-id="app-shell-panels"\] > \.bl-card-panel\s*\{[^}]*animation:/,
+  );
+});
+
 test('a screen is a column in the flow in every host: the bars are sticky and nothing pads the content for them', () => {
   const sheet = css();
   // the frame (the card) is ONE piece for every shell (`card-frame.ts`): a sticky layer behind the content (`::before`) and a veil with a hole of the same

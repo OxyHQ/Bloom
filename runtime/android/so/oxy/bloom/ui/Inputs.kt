@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -117,8 +118,8 @@ internal val LocalTopToolbarSearch = androidx.compose.runtime.staticCompositionL
 /**
  * `Search($query)`: Bloom's search field (src/search), the field presentation: a [TextField] shell
  * that is a pill, 44 tall under a finger (Bloom's touch target; 36 is its look on a pointer), the
- * magnifying glass first, and the ✕ while it has text, which calls `.onClearText` and keeps the
- * focus. Its name is `.label()` (the system's "Search" by default), its placeholder too unless
+ * magnifying glass first, and the ✕ while it has text, which clears the binding (or calls `.onClearText`) and keeps the
+ * focus. Its name is `.label()` (Bloom's localized "Search" by default), its placeholder too unless
  * `.placeholder()` says otherwise. The return key is the search key: it runs `.onSubmit` and leaves
  * the field. No autocorrect and no capitals unless asked; a press that focuses it selects its text.
  *
@@ -146,14 +147,15 @@ fun Search(
   collapsible: Boolean = false,
   presented: Binding<Boolean>? = null,
   modifier: Modifier = Modifier,
+  caret: Binding<Long>? = null,
 ) {
   val topToolbar = LocalTopToolbarSearch.current
   val local = topToolbar ?: androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
   val open = collapsible && (presented?.value ?: local.value)
   if (topToolbar != null && presented != null) androidx.compose.runtime.SideEffect { topToolbar.value = open }
   val change: (Boolean) -> Unit = { value -> if (presented != null) presented.set(value) else local.value = value }
-  val searchName = label ?: androidx.compose.ui.res.stringResource(android.R.string.search_go)
-  val cancel = androidx.compose.ui.res.stringResource(android.R.string.cancel)
+  val searchName = label ?: so.oxy.bloom.std.BloomWords.search
+  val clearQuery = onClearText ?: { text.set("") }
   val trigger = remember { FocusRequester() }
   var restore by remember { mutableStateOf(false) }
   val dismiss = { restore = true; change(false) }
@@ -172,40 +174,47 @@ fun Search(
       autocorrect = autocorrect, contentType = null, submitLabel = submitLabel, onSubmit = onSubmit,
       autoFocus = autoFocus, maxLength = maxLength, focused = focused, editable = editable,
       revealable = false, secure = false, shape = CircleShape, minHeight = SEARCH_TOUCH_HEIGHT,
-      search = true, onClearText = onClearText, modifier = modifier,
+      search = true, onClearText = clearQuery, modifier = modifier, caret = caret,
     )
     return
   }
   val ownsPlate = inBottomToolbar && !inGroup
+  val editor = remember { FocusRequester() }
   var editing by remember { mutableStateOf(false) }
   val focusManager = LocalFocusManager.current
   val focusBinding = if (ownsPlate) Binding({ focused?.get() ?: editing }, { value ->
     editing = value
     if (focused != null && focused.get() != value) focused.set(value)
   }) else focused
-  Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-    val plate = if (ownsPlate) Modifier.weight(1f).bloomGlass(GlassValue.regular).padding(vertical = Space.xs)
-      else Modifier.weight(1f)
+  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+    val plate = when {
+      !ownsPlate -> Modifier.weight(1f)
+      adaptiveTouch -> Modifier.weight(1f).heightIn(min = chromeControl).bloomGlass(GlassValue.regular)
+      else -> Modifier.weight(1f).bloomGlass(GlassValue.regular).padding(vertical = Space.xs)
+    }
     CompositionLocalProvider(LocalButtonGroup provides (inGroup || ownsPlate), LocalBottomToolbarSearchControls provides ownsPlate) {
       Row(plate, verticalAlignment = Alignment.CenterVertically) {
-        if (open && !ownsPlate) TopToolbarIconButton(Icons.close, cancel, dismiss)
+        if (open && !ownsPlate) TopToolbarIconButton(Icons.close, so.oxy.bloom.std.BloomWords.close, dismiss)
         TextField(
           text, label = searchName, placeholder = placeholder ?: searchName, size = size,
-          disabled = disabled, keyboard = keyboard, inputMode = inputMode, autocapitalize = autocapitalize,
-          autocorrect = autocorrect, submitLabel = submitLabel ?: SubmitLabel.search, onSubmit = onSubmit,
+          disabled = disabled, keyboard = keyboard, inputMode = inputMode, autocapitalize = autocapitalize ?: Autocapitalize.none,
+          autocorrect = autocorrect ?: false, submitLabel = submitLabel ?: SubmitLabel.search, onSubmit = onSubmit,
           autoFocus = autoFocus || open, maxLength = maxLength, focused = focusBinding, editable = editable,
-          modifier = Modifier.weight(1f),
+          modifier = Modifier.weight(1f).focusRequester(editor), caret = caret,
           icon = if (inBottomToolbar) Icons.search else null, bare = inBottomToolbar || inGroup,
         )
-        if (!ownsPlate && text.value.isNotEmpty() && onClearText != null) {
-          TopToolbarIconButton(Icons.close, so.oxy.bloom.std.BloomWords.clearSearch, !disabled, onClearText)
+        // While editing, a floating toolbar already presents Cancel outside the field.
+        if ((!ownsPlate || !editing) && text.value.isNotEmpty()) {
+          TopToolbarIconButton(Icons.close, so.oxy.bloom.std.BloomWords.clearSearch, !disabled && editable) {
+            clearQuery()
+            runCatching { editor.requestFocus() }
+          }
         }
       }
     }
     if (ownsPlate && editing) {
-      Spacer(Modifier.width(Space.sm))
-      TopToolbarIconButton(Icons.close, cancel, !disabled) {
-        if (onClearText != null) onClearText() else text.set("")
+      TopToolbarIconButton(Icons.close, so.oxy.bloom.std.BloomWords.cancel, !disabled && editable) {
+        clearQuery()
         focusManager.clearFocus()
         if (open) dismiss()
       }
@@ -364,12 +373,6 @@ fun surfaceFillOn(parent: Color): Color {
   val step = mixColors(parent, Colors.foreground, amount)
   return if (contrastRatio(step, Colors.foreground) >= 4.5) step else mixColors(parent, Colors.background, amount * 2f)
 }
-
-/** The panel directly on the base takes the palette's card. Every nested surface takes a relative step. */
-@Composable @androidx.compose.ui.UiComposable
-@ReadOnlyComposable
-internal fun containerFillOn(parent: Color): Color =
-  if (parent == Colors.background && LocalBacking.current == null) Colors.card else surfaceFillOn(parent)
 
 /** `surfaceTextOn(…).textTertiary`: the quietest text rung legible on `parent` (AA, 4.5:1). */
 @Composable @androidx.compose.ui.UiComposable
@@ -689,10 +692,9 @@ internal fun keptSelection(state: TextFieldValue, text: String): TextFieldValue 
  * is without a binding or when it is there already.
  */
 internal fun withCaret(base: TextFieldValue, caret: Binding<Long>?): TextFieldValue {
-  val want = caret?.get()?.toInt() ?: return base
-  if (base.selection.end == want) return base
-  val at = want.coerceIn(0, base.text.length)
-  return if (base.selection.end == at) base else base.copy(selection = TextRange(at))
+  val want = caret?.get()?.coerceIn(0L, base.text.length.toLong())?.toInt() ?: return base
+  val at = if (want > 0 && lowSurrogate(base.text, want) && base.text[want - 1].isHighSurrogate()) want - 1 else want
+  return if (base.selection.end == at || base.composition != null) base else base.copy(selection = TextRange(at))
 }
 
 /**
@@ -757,7 +759,14 @@ internal fun FieldInput(
   var revealed by remember { mutableStateOf(false) }
   val requester = remember { FocusRequester() }
   val focusManager = LocalFocusManager.current
-  val h = maxOf(fieldHeight(size), minHeight)
+  val inPlate = bare && LocalBottomToolbarSearchControls.current
+  val touch = adaptiveTouch && (!bare || inPlate || group != null)
+  val target = when {
+    !touch -> 0.dp
+    inPlate -> dockControlEdge.dp
+    else -> ChromeMetrics.touchTarget
+  }
+  val h = maxOf(fieldHeight(size), minHeight, target)
   val scope = rememberCoroutineScope()
   // The text and its selection, the binding's text kept (Compose's `String` field's own state): a text the binding changed keeps
   // the selection in place (`keptSelection`).
@@ -769,11 +778,14 @@ internal fun FieldInput(
   // put the caret; a focus from code (`.autoFocus`, the ✕) selects nothing.
   var pressed by remember { mutableStateOf(false) }
 
-  AutoFocusOnce(autoFocus, requester)
+  // Navigation retains the page behind the current one. It can participate in
+  // measurement and predictive Back but must not reopen an old IME connection.
+  val front = LocalBackInFront.current
+  AutoFocusOnce(autoFocus && front, requester)
   val wanted = focused?.get()
-  LaunchedEffect(wanted) {
-    if (wanted == true && !hasFocus) runCatching { requester.requestFocus() }
-    if (wanted == false && hasFocus) focusManager.clearFocus()
+  LaunchedEffect(front, wanted) {
+    if (front && wanted == true && !hasFocus) runCatching { requester.requestFocus() }
+    if ((!front || wanted == false) && hasFocus) focusManager.clearFocus()
   }
 
   val hidden = secure && !revealed
@@ -811,8 +823,9 @@ internal fun FieldInput(
     isDisabled -> palette.iconDisabled
     else -> palette.icon
   }
-  val inPlate = bare && LocalBottomToolbarSearchControls.current
-  val ownStyle = if (inPlate) {
+  val ownStyle = if (touch) {
+    inputStyle(Font.headlineRegular, textColor)
+  } else if (inPlate) {
     textStyleOf(Font.body, TextUnit.Unspecified).copy(color = textColor, fontFamily = BloomFonts.sans())
   } else inputStyle(if (size == ControlSize.xs) Font.caption1Regular else Font.bodyRegular, textColor)
   // The field's `.font`: its size (or ramp step) over the size's own, in the face it names (Bloom's display face, the monospace one),
@@ -829,20 +842,31 @@ internal fun FieldInput(
   val floats = floatingLabel && !search && !bare
   val lineStyle = if (floats) valueStyle.copy(lineHeight = FLOAT_FIELD_LINE) else valueStyle
   var shell = modifier.fillMaxWidth()
-  if (group != null) {
-    // The group's shell holds the height; a press anywhere on the field's part of it puts the caret in it.
-    shell = shell.pointerInput(Unit) { detectTapGestures { runCatching { requester.requestFocus() } } }
-  } else if (bare) {
+  // A decoration (notably Search's magnifier) belongs to the field. Observe
+  // only unconsumed taps so selection, scrolling and trailing buttons win.
+  if (front && !isDisabled && (group != null || icon != null)) {
+    val ime = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    shell = shell.pointerInput(requester, editable, inputMode, ime) {
+      detectTapGestures {
+        if (hasFocus) {
+          if (editable && inputMode != InputMode.none) ime?.show()
+        } else {
+          requester.requestFocus()
+        }
+      }
+    }
+  }
+  if (group == null && bare) {
     shell = shell.heightIn(min = h)
-  } else {
-    shell = (if (floats || multiline) shell.heightIn(min = h) else shell.height(h)).bloomMaterial(shape, fill)
+  } else if (group == null) {
+    shell = (if (floats || multiline || touch) shell.heightIn(min = h) else shell.height(h)).bloomMaterial(shape, fill)
     if (!isInvalid) shell = shell.border(1.dp, palette.restBorder, shape)
     shell = shell.border(2.dp, ring, shape)
   }
   Row(
     shell.padding(
       start = if (group != null) 0.dp else if (leadingAddon != null) 4.dp else fieldPadding(size),
-      end = if (group != null) 0.dp else fieldPadding(size),
+      end = if (group != null || touch && ((search && value.isNotEmpty()) || (secure && revealable))) 0.dp else fieldPadding(size),
     ),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -850,7 +874,7 @@ internal fun FieldInput(
       Box(Modifier.padding(end = 2.dp)) { leadingAddon() }
     }
     if (icon != null) {
-      Icon(icon, IconSize.md, iconColor, Modifier.padding(end = 2.dp))
+      Icon(icon, if (touch) 22.dp else IconSize.md.dp, iconColor, Modifier.padding(end = 2.dp))
     }
     if (!prefix.isNullOrEmpty()) {
       Text(
@@ -863,7 +887,9 @@ internal fun FieldInput(
     val contentHeight = when {
       inPlate -> Modifier.padding(vertical = Space.sm)
       multiline && !floats -> Modifier.padding(vertical = ((h - lineHeight) / 2).coerceAtLeast(0.dp))
-      bare || floats -> Modifier
+      // A touch field has a minimum target, not a fixed height. Filling the
+      // proposal here steals the entire pane from siblings in a bounded stack.
+      bare || floats || touch -> Modifier
       else -> Modifier.fillMaxHeight()
     }
     Box(Modifier.weight(1f).then(contentHeight).padding(start = 4.dp), contentAlignment = if (floats || multiline) Alignment.TopStart else Alignment.CenterStart) {
@@ -912,6 +938,7 @@ internal fun FieldInput(
           ),
           modifier = Modifier
             .fillMaxWidth()
+            .focusProperties { canFocus = front }
             .focusRequester(requester)
             .keyCommands(onKeyCommand)
             .then(
@@ -952,12 +979,13 @@ internal fun FieldInput(
       )
     }
     if (search && value.isNotEmpty()) {
-      // The ✕: Bloom's Button, plain neutral, compact and round, 8 after the text (ADR 0015). It calls `.onClearText` (the app clears the
-      // query) and puts the focus back in the field.
+      // The clear action keeps the keyboard and selection under the editor's control.
+      val canClear = !isDisabled && editable
       Button(
-        content = { Icon(Icons.close, IconSize.sm) },
+        content = { Icon(Icons.close) },
+        disabled = !canClear,
         onPress = {
-          if (!isDisabled) {
+          if (canClear) {
             onClearText?.invoke()
             runCatching { requester.requestFocus() }
           }
@@ -973,7 +1001,8 @@ internal fun FieldInput(
     if (secure && revealable) {
       // The reveal button: Bloom's Button, plain neutral, compact and round, on the trailing icon's 8 px gap (ADR 0015).
       Button(
-        content = { Icon(if (revealed) Icons.eyeOff else Icons.eye, IconSize.md) },
+        content = { Icon(if (revealed) Icons.eyeOff else Icons.eye, if (touch) null else IconSize.md) },
+        disabled = isDisabled,
         onPress = { if (!isDisabled) revealed = !revealed },
         size = ButtonSize.compact,
         style = ButtonStyle.plain,

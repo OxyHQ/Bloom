@@ -102,3 +102,8 @@
   flex-direction: column;
   min-width: 0;
 }
+/* The frame sizes the content until placement constrains its panel. Leave room for the
+   panel's own inset on both sides, including when it acquires a vertical scrollbar. */
+.bl-popover-content > .bl-w {
+  max-width: 100%;
+}

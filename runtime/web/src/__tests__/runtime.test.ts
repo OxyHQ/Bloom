@@ -908,6 +908,32 @@ describe('@Observable on the DOM: $observed', () => {
     expect(root.textContent).toBe('');
   });
 
+  test('a constant follows the model identity and ignores changes to its siblings', async () => {
+    const [model, setModel] = $signal(new Feed());
+    const root = host();
+    let builds = 0;
+    const dispose = mount(() => {
+      const feed = $observed(model, ['count']);
+      return Text(
+        $r(() => {
+          builds++;
+          return feed.identity().title;
+        }),
+      );
+    }, root);
+    expect(root.textContent).toBe('a');
+    model().$set('count', 3);
+    await flush();
+    expect(builds).toBe(1);
+    const replacement = new Feed();
+    replacement.title = 'b';
+    setModel(replacement);
+    await flush();
+    expect(root.textContent).toBe('b');
+    expect(builds).toBe(2);
+    dispose();
+  });
+
   test('a new model (its state changed) is observed in place of the old one', async () => {
     const first = new Feed();
     const second = new Feed();

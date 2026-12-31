@@ -617,6 +617,10 @@ Text(phrase).animation(.timingCurve(0.3, 0, 0.38, 1, duration: 770), phrase)
 Each backend plays it as it plays a timed motion: the web as the browser's transition over `cubic-bezier(x1, y1, x2, y2)`
 for `duration` milliseconds after `wait`, Compose as a `tween` over `CubicBezierEasing`, SwiftUI as `timingCurve`.
 
+### `func nextDisplayFrame() async throws -> Double`
+
+Waits for the next display frame. The monotonic timestamp is in milliseconds. Use differences between these timestamps to settle an interactive gesture, including when the display changes its refresh rate or misses a frame.
+
 ### `struct Animation: Equatable`
 
 A timing: `duration` milliseconds over the cubic-bezier `curve` (`[x1, y1, x2, y2]`, CSS's and SwiftUI's control points), starting `wait` milliseconds after the change it plays.
@@ -1293,7 +1297,8 @@ if Viewport.shared.regular { Menu(…) } else { Slider(…) }
 it, so the other is never drawn (hidden) beside it. `regular` is a window at least 600 points wide (768 CSS pixels on the web) that is driven by a fine pointer on the web;
 anything else (a phone, a touch screen) is compact. `fits(width)` is a window at least `width` points wide, for a layout whose threshold is its own sum of widths (AppShell's
 sidebar folds to its rail where the expanded panel and the columns beside it no longer fit). Each is observed: a view that reads it is drawn again when the window crosses.
-Android reads the width when the app starts; the web follows the window (a media query for each threshold, nothing measured). `tv` is
+`fitsHeight(height)` applies the same test to the window's height. Both axes follow the window through rotation and
+resizing. The web shares one media query per axis and threshold. `tv` is
 a TV, driven by a D-pad from across the room (docs/tv.mdx): a shared view may choose a TV structure by it.
 
 ### `final class Viewport`
@@ -1715,6 +1720,35 @@ The device's push notifications.
 - `static func scheduled() async -> [ScheduledNotification]`: The local notifications still to come, the soonest first (a repeating one stays until it is cancelled). Empty where nothing is scheduled (the web, iOS for now, tests).
 - `static func cancel(_ id: String) async`: Cancels the local notification `id` (`schedule`'s), so it is not shown again; one already in the shade stays there.
 - `static func cancelAll() async`: Cancels every local notification still to come; those already in the shade stay there.
+
+## CallNotification
+
+Bloom (app): an optional local notification with a running timer and the controls for returning to an ongoing
+call or hanging up. The app owns the call and its lifetime. Keep an in-app way back to the call on every platform.
+
+```swift
+let notice = CallNotification.show(
+  title: name, channel: "Calls", startedAt: connectedAt,
+  returnToCall: "Return to call", endCall: "Hang up",
+  onReturn: { restore() }, onEnd: { hangUp() },
+)
+if let notice { CallNotification.hide(notice) }
+
+```
+
+Android uses a silent, private notification of category `CALL`. Ask with `Permissions.request(.notifications)`
+in response to a user action if needed. The timer belongs to the system. Neither a foreground service nor an
+account in Telecom is created. The app must handle its own media and any integration with Telecom for real calls.
+
+The web, iOS and tests use the in-app controls. They never prompt for permission through this API.
+
+### `struct CallNotification`
+
+System controls for one app-owned call at a time.
+
+- `static var isSupported: Bool`: Whether this platform implements the notification, independent of the person's permission.
+- `static func show(title: String, channel: String, startedAt: Date, returnToCall: String, endCall: String, onReturn: () -> Void, onEnd: () -> Void) -> String?`: Shows the active call, replacing a previous notification. Returns its id, or `none` where unavailable or denied. A tap reopens the app and runs `onReturn`. The end action removes the notification and runs `onEnd` in place. This never starts a call or asks for a permission. Supply the channel name and action labels in the app's language.
+- `static func hide(_ id: String)`: Removes the notification without invoking either action. An old id leaves a newer call alone.
 
 ## InstalledApps
 
@@ -2632,10 +2666,13 @@ Bloom (UI): a picture of the media viewer.
 
 ```
 
-`Gallery` is Bloom's `ZoomableMediaGallery`: the pictures in a pager over the page, swiped sideways, dragged or tapped away,
-zoomed with two fingers, the "2 / 5" pill and the dots under them and the active picture's alt text above.
-It grows out of the picture that was pressed and shrinks back into it: the view `.fullScreenCover` is chained on is where it
-finds a page's thumbnail (an `Image` of its `previewUri`, else of its `uri`); with none on screen, or under reduced motion, it fades.
+Swipe between photos, pinch to zoom and drag to dismiss. In an adaptive gallery, tap to hide or show details.
+The shared top toolbar draws a multi-photo caption and count directly over its reading gradient.
+A single photo can have a longer caption below it. The controls keep their targets in both cases.
+
+The photo grows from the thumbnail in the view that owns `.fullScreenCover` and returns to it on dismissal.
+The thumbnail is an `Image` of its `previewUri` or `uri`. The transition fades when there is no visible
+thumbnail or the person has requested reduced motion.
 
 ### `struct GalleryMedia: Equatable`
 
@@ -3418,6 +3455,45 @@ The live preview of a `CameraController`, filling its frame cropped.
 - `let camera: CameraController`
 - `var body: some View`
 
+## Geography
+
+Geometry shared by a tiled map and an offline image. Importing the value types
+or projecting a coordinate never needs a rendering engine or device location.
+
+### `struct GeoCoordinate: Equatable`
+
+A point on the Earth, in WGS 84 degrees.
+
+- `let latitude: Double`
+- `let longitude: Double`
+
+### `struct GeoBounds: Equatable`
+
+A box on the Earth, in WGS 84 degrees: its west and east longitudes and its south and north latitudes.
+
+- `let west: Double`
+- `let south: Double`
+- `let east: Double`
+- `let north: Double`
+- `static func around(_ coordinates: [GeoCoordinate]) -> GeoBounds?`: The box around `coordinates`; none when there are none.
+
+### `struct MapMarker: Equatable, Identifiable`
+
+A point drawn on a map as a marker.
+
+- `let id: String`
+- `let coordinate: GeoCoordinate`
+- `var label: String?`: A short text in the marker: a price, a name. None: a compact marker.
+
+### `struct MercatorPoint: Equatable`
+
+Web Mercator in the unit square. North is at the top, west on the left.
+
+- `let x: Double`
+- `let y: Double`
+- `static func project(_ coordinate: GeoCoordinate) -> MercatorPoint`
+- `var coordinate: GeoCoordinate`
+
 ## Map
 
 Bloom (maps): a map of the world in the app's layout, drawn from any MapLibre style, with markers given as data.
@@ -3470,23 +3546,6 @@ only. iOS does not draw it yet (TODO(ios-map): MapLibre Native for iOS in BloomU
 
 The runtime's map: its engine and its markers (maplibre-gl on the web, MapLibre Native on Android).
 
-### `struct GeoCoordinate: Equatable`
-
-A point on the Earth, in WGS 84 degrees.
-
-- `let latitude: Double`
-- `let longitude: Double`
-
-### `struct GeoBounds: Equatable`
-
-A box on the Earth, in WGS 84 degrees: its west and east longitudes and its south and north latitudes.
-
-- `let west: Double`
-- `let south: Double`
-- `let east: Double`
-- `let north: Double`
-- `static func around(_ coordinates: [GeoCoordinate]) -> GeoBounds?`: The box around `coordinates`; none when there are none.
-
 ### `enum MapCamera: Equatable`
 
 Where a map's camera is to be: a point at a zoom, or a box framed with `padding` points of room on each side (a box with no area is its centre, close in).
@@ -3510,14 +3569,6 @@ Where a map's camera is, as `onCameraChanged` reports it.
 - `let bounds: GeoBounds`: The box on screen.
 - `let source: MapMoveSource`: Who moved it.
 - `let isFinal: Bool`: Whether the camera has settled (the end of a gesture or an animation); false while it moves.
-
-### `struct MapMarker: Equatable, Identifiable`
-
-A point drawn on a map as a marker.
-
-- `let id: String`
-- `let coordinate: GeoCoordinate`
-- `var label: String?`: A short text in the marker: a price, a name. None: a compact marker.
 
 ### `struct MapCluster: Equatable, Identifiable`
 
@@ -3627,6 +3678,7 @@ A recording, as a file the app owns.
 - `let size: Int?`: Its size in bytes.
 - `let mimeType: String`: Its MIME type (`audio/mp4`, `audio/webm`).
 - `let durationMs: Int`: How long it lasts, in milliseconds.
+- `func release()`: Release the local recording after the last draft or player using it is gone.
 
 ### `final class AudioRecorder`
 
@@ -4807,6 +4859,8 @@ A word every app's controls say, in every language Bloom ships (`runtime/assets/
 - `case nameMenu`
 - `case closeMenu`
 - `case closeMediaViewer`
+- `case previousItem`
+- `case nextItem`
 - `case live`
 
 ### `extension String`
@@ -4862,6 +4916,8 @@ A word every app's controls say, in every language Bloom ships (`runtime/assets/
 - `case .nameMenu: return localize("bloom.nameMenu", args, none, none, "{name} menu")`
 - `case .closeMenu: return localize("bloom.closeMenu", args, none, none, "Close menu")`
 - `case .closeMediaViewer: return localize("bloom.closeMediaViewer", args, none, none, "Close media viewer")`
+- `case .previousItem: return localize("bloom.previousItem", args, none, none, "Previous item")`
+- `case .nextItem: return localize("bloom.nextItem", args, none, none, "Next item")`
 - `case .live: return localize("bloom.live", args, none, none, "LIVE")`
 
 ### `func registerLocalizations(_ locale: String, _ catalog: JSONValue)`
@@ -5077,7 +5133,9 @@ One of a reply composer's actions at rest (Gallery, GIF): a Bloom icon name, its
 - `var expand: ((String) -> Void)?`: The reply's Expand (↗): the screen's full composer, with the words so far.
 - `var busy: Bool`: A send under way: Send waits and the field keeps its words.
 - `var close: (() -> Void)?`: What search's close (×) does: the screen's own (it usually sets its mode back to `.tabs`). None: × clears the words through `onText("")` and the toolbar goes back to the mode under the search until the screen asks for search again.
+- `var collapseToAccessory: Bool`: On Android and the web, fold the tabs and their companion together when the bar has an accessory.
 - `static var tabs: BottomToolbarMode`: The tabs on the island, the companion button beside it: what a screen that declares nothing gets, a pushed one too (a post's detail, a profile keep the tabs).
+- `static var tabsWithAccessory: BottomToolbarMode`: Keep a mini player in reach as the tabs slide away on scroll. Without an accessory or on iOS, keep the usual tabs.
 - `static var hidden: BottomToolbarMode`: No toolbar: what a full-screen or immersive route declares (a reel's viewer, a camera, a compose screen).
 - `static var docked: BottomToolbarMode`: The tabs, never folding while the screen is in front; the page is the room above them (a reel).
 - `static func search(_ prompt: String, text: String, onText: (String) -> Void) -> BottomToolbarMode`: The island as a search field.
@@ -5089,9 +5147,9 @@ One of a reply composer's actions at rest (Gallery, GIF): a Bloom icon name, its
 - `func sending(_ busy: Bool) -> BottomToolbarMode`: A send under way.
 - `func onClose(_ action: () -> Void) -> BottomToolbarMode`: What search's close (×) does in place of Bloom's: the screen decides what comes next (`mode = .tabs`).
 
-### `func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], related: [R] = [], beside: [R] = [], destinations: [R] = [], action: View? = none, leading: View? = none, leadingOpen: Binding<Bool>? = none, destination: (R) -> View) -> View`
+### `func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], related: [R] = [], beside: [R] = [], destinations: [R] = [], action: View? = none, leading: View? = none, leadingOpen: Binding<Bool>? = none, depthMotion: Bool = false, destination: (R) -> View) -> View`
 
-The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as sheets on Android and iOS; on the web a screen of the stack in place of the one under it, as Expo Router's web stack draws a `presentation: 'modal'` screen), each drawn by `destination`. A case is a sheet with any of its values (`sheets: [Route.deviceDetail(deviceId: "")]` makes every device's details one), so a file route an original stack presents as a modal is listed once. With `tabs:`, the root is the tab bar's pages; `action:` is the bar's primary action beside it: a view, Bloom's `FAB` (its glyph, its label and its press), the same slot `BottomBar(…).action(…)` takes, so an app that draws its bar with `BottomBar` on one shell and with the stack's tabs on another declares its action once. It folds with the bar as the page scrolls down and comes back with it.  `related:` lists routes that belong to the screen that opened them. A wide shell with room for two scrolling surfaces presents one below the other. A phone opens a bottom sheet. Declare a case once with any of its values, as for `sheets:`. A push, a link and Back still use the same routes and the opening screen keeps its state.  `beside:` lists routes drawn beside the screen that opened them, as a `.sheet(…, { beside: true })` is: where the stack has room for a 480 opener, the gap and a 320 companion (a window of at least 1024 by 512), the route is the trailing companion, with no scrim, its opener shrinking in flow and keeping its state; where it has none (a phone, a narrow column), it is an ordinary pushed screen, never a sheet. Its address is its own (`/@handle/edit`), Back (or its close) returns to the opener, a resize moves it between the two, and a direct link with no opener shows it on its own. Declare a case once with any of its values: `beside: [Route.gemieEdit(handle: "")]`.  A native stack, on every platform: the screens under the one in front stay as they were while they are covered (a push, the browser's Back and Forward, a link), out of sight, of the layout and of the accessibility tree, their sound and videos paused. Back shows the screen that was covered exactly as it was left: the same views (not built again), the same state and data (no `.task` runs again, nothing is read again, no skeleton), where it was scrolled to (before the page is painted on the web) and with the focus where it was. A screen that leaves the stack (Back, a replace, a tab chosen) goes with everything it drew; Forward to a screen Back took away draws it again. Each page of the tab bar is kept once it has been shown, as a tab navigator keeps its tabs, and so are the root and `destinations:`. `.onScreenFocus` runs each time a screen is in front again, and its end each time the screen is covered. Since nothing is read again, a screen that shows what changes while it is covered reads it again in `.onScreenFocus(initial: false)` (each time it is in front again, never at its first appearance), or its keyed queries take `refetchOnScreenFocus: true`.  The stack is built once: its tabs, sheets and action are read where they are drawn, so a tab's badge, title or picture that changes (an unread count, the reader's language) changes that tab alone, and the screens, what they hold and where they are scrolled stay.  `destinations:` are the app's other places, the ones its own navigation opens (a sidebar, a bar the app draws itself with `BottomBar`, as the web's shell does): each is kept once it has been shown, as a tab's page and the root are. Pushed again anywhere in the stack (Home pressed in the sidebar from Explore, Clips from the bar), a place is the screen it already is, shown as it was left: no skeleton, nothing read again, where it was scrolled to, at the address it was left at (another address of its case, such as Clips' reel in front). On the web each press is still an entry of the browser's history (Back returns to where the press was made); on Android and iOS a place held under the screen in front comes back with the screens over it gone. The root and the tabs are places without being listed.  `leading:` is a page before the first tab on Android and iOS, as Instagram's camera before its Home: a swipe towards the start on the first tab uncovers it, following the finger, and a fling or the half way settles it open or back; Back, or a swipe towards the end, returns to the first tab, and the tab bar is not drawn over it. `leadingOpen` is whether it is settled open (true only once the page rests in front, never while it is peeked at), and setting it opens or closes it: a page that runs a camera starts it on true and lets it go on false. The web draws no leading page (its first tab takes the swipe as before).
+The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as sheets on Android and iOS; on the web a screen of the stack in place of the one under it, as Expo Router's web stack draws a `presentation: 'modal'` screen), each drawn by `destination`. A case is a sheet with any of its values (`sheets: [Route.deviceDetail(deviceId: "")]` makes every device's details one), so a file route an original stack presents as a modal is listed once. With `tabs:`, the root is the tab bar's pages; `action:` is the bar's primary action beside it: a view, Bloom's `FAB` (its glyph, its label and its press), the same slot `BottomBar(…).action(…)` takes, so an app that draws its bar with `BottomBar` on one shell and with the stack's tabs on another declares its action once. It folds with the bar as the page scrolls down and comes back with it.  `related:` lists routes that belong to the screen that opened them. A wide shell with room for two scrolling surfaces presents one below the other. A phone opens a bottom sheet. Declare a case once with any of its values, as for `sheets:`. A push, a link and Back still use the same routes and the opening screen keeps its state.  `beside:` lists routes drawn beside the screen that opened them, as a `.sheet(…, { beside: true })` is: where the stack has room for a 480 opener, the gap and a 320 companion (a window of at least 1024 by 512), the route is the trailing companion, with no scrim, its opener shrinking in flow and keeping its state; where it has none (a phone, a narrow column), it is an ordinary pushed screen, never a sheet. Its address is its own (`/@handle/edit`), Back (or its close) returns to the opener, a resize moves it between the two, and a direct link with no opener shows it on its own. Declare a case once with any of its values: `beside: [Route.gemieEdit(handle: "")]`.  A native stack, on every platform: the screens under the one in front stay as they were while they are covered (a push, the browser's Back and Forward, a link), out of sight, of the layout and of the accessibility tree, their sound and videos paused. Back shows the screen that was covered exactly as it was left: the same views (not built again), the same state and data (no `.task` runs again, nothing is read again, no skeleton), where it was scrolled to (before the page is painted on the web) and with the focus where it was. A screen that leaves the stack (Back, a replace, a tab chosen) goes with everything it drew; Forward to a screen Back took away draws it again. Each page of the tab bar is kept once it has been shown, as a tab navigator keeps its tabs, and so are the root and `destinations:`. `.onScreenFocus` runs each time a screen is in front again, and its end each time the screen is covered. Since nothing is read again, a screen that shows what changes while it is covered reads it again in `.onScreenFocus(initial: false)` (each time it is in front again, never at its first appearance), or its keyed queries take `refetchOnScreenFocus: true`.  The stack is built once: its tabs, sheets and action are read where they are drawn, so a tab's badge, title or picture that changes (an unread count, the reader's language) changes that tab alone, and the screens, what they hold and where they are scrolled stay.  `destinations:` are the app's other places, the ones its own navigation opens (a sidebar, a bar the app draws itself with `BottomBar`, as the web's shell does): each is kept once it has been shown, as a tab's page and the root are. Pushed again anywhere in the stack (Home pressed in the sidebar from Explore, Clips from the bar), a place is the screen it already is, shown as it was left: no skeleton, nothing read again, where it was scrolled to, at the address it was left at (another address of its case, such as Clips' reel in front). On the web each press is still an entry of the browser's history (Back returns to where the press was made); on Android and iOS a place held under the screen in front comes back with the screens over it gone. The root and the tabs are places without being listed.  `leading:` is a page before the first tab on Android and iOS, as Instagram's camera before its Home: a swipe towards the start on the first tab uncovers it, following the finger, and a fling or the half way settles it open or back; Back, or a swipe towards the end, returns to the first tab, and the tab bar is not drawn over it. `leadingOpen` is whether it is settled open (true only once the page rests in front, never while it is peeked at), and setting it opens or closes it: a page that runs a camera starts it on true and lets it go on false. The web draws no leading page (its first tab takes the swipe as before).  On Android, `depthMotion: true` previews Back by scaling the page around its centre. Releasing the gesture settles the page over its parent, cancelling restores the same layer. Sheets, shared views, the web and iOS keep their own transitions.
 
 ### `func push<R>(_ route: R, transition: NavigationTransition = .automatic)`
 
@@ -5196,6 +5254,14 @@ A panel's stacks: every `NavigationStack` drawn in `content` keeps a history of 
 ### `let headingElements`
 
 Whether the headings drawn under a view are the page's own `<h1>` to `<h6>` too, on the web (`@Environment(\.headingElements)`): a text with `.headingLevel(n)` has its words in that element, which draws nothing and is announced once, for the outline a search engine reads. Off by default: a heading is its role alone, as it always was. Native apps have no page, so it changes nothing there.  VStack { Text(title).headingLevel(1) }.environment(headingElements, true)
+
+### `let adaptiveControls`
+
+Choose the touch layout for controls inside this view. Android gives regular buttons and toolbar actions at least 48 points. On the web, compact windows and touch screens use a 44 pixel target and larger labels and glyphs. A wide window with a fine pointer keeps the desktop sizes. The default is off. On iOS the system keeps its own control sizing.  Root().environment(adaptiveControls, true)
+
+### `let adaptiveGalleries`
+
+Present galleries over a dark, blurred view of the current screen. A wide desktop uses a window and a touch screen uses the full display. The viewer can use a solid canvas when transparency is unavailable. A tap toggles the details. An explicit `Gallery.style` wins. Without this preference an unstyled gallery keeps its dark media canvas.  Root().environment(adaptiveGalleries, true)
 
 ## Presentation
 
@@ -5736,6 +5802,7 @@ A file the app writes a slice at a time into its own temporary storage (web: par
 
 - `static func create(name: String, mimeType: String) async throws -> FileWriter`: A new, empty file named `name` of the MIME type `mimeType`.
 - `func append(_ base64: String) async throws`: Appends base64 bytes; throws when they are not base64 or the write fails.
+- `func appendText(_ text: String) async throws`: Appends a string as UTF-8, without a byte order mark. Use one call per paragraph or line to export a local document without a second file.
 - `func finish() async throws -> PickedDocument`: The written file (`size` filled, `mimeType` as created); the writer cannot be appended to after.
 - `func discard() async`: Drops what was written (an aborted send).
 

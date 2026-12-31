@@ -6,12 +6,19 @@ struct PortableMessageEditor: View {
   // `Composer(…).autoFocus()`: the field takes the focus when it appears, in a sheet once the sheet has finished opening (the editor's
   // `.focusWhenPresented()`, which waits for its sheet on every platform).
   var autoFocus: Bool = false
+  var onEditorFocus: ((Bool) -> Void)? = none
+
+  private func reportFocus(_ active: Bool) {
+    if let focus = onEditorFocus { focus(active) }
+  }
 
   var body: some View {
     if autoFocus {
-      TextEditor($draft, placeholder).placeholder(placeholder).rows(1).autoResize(lineLimit).background(.transparent).focusWhenPresented()
+      TextEditor($draft, placeholder).placeholder(placeholder).rows(1).autoResize(lineLimit).background(.transparent)
+        .onFocusChange { active in reportFocus(active) }.focusWhenPresented()
     } else {
       TextEditor($draft, placeholder).placeholder(placeholder).rows(1).autoResize(lineLimit).background(.transparent)
+        .onFocusChange { active in reportFocus(active) }
     }
   }
 }
@@ -22,9 +29,10 @@ struct PortableMicrophone: View {
   let disabled: Bool
   let edge: Double
   let onPress: () -> Void
+  var joined: Bool = false
 
   var body: some View {
-    Button(Icon(.mic)).style(.glass).shape(.circle).label(label)
+    Button(Icon(.mic)).style(joined ? .plain : .glass).shape(.circle).label(label)
       .disabled(disabled)
       .frame(width: edge, height: edge)
       .onPress { onPress() }
@@ -46,11 +54,12 @@ struct PortableMessageAction: View {
   let onStop: (() -> Void)?
   let onMicrophone: (() -> Void)?
   let emptyAction: View?
+  var joined: Bool = false
 
   // Every circular control of a bar shares `edge`: the stop, the microphone and the send are one disc.
   var body: some View {
     if busy, let stop = onStop {
-      Button(HStack {}.frame(width: "14", height: "14").background(.foreground).corner(.xs)).style(.glass).shape(.circle).label(stopLabel)
+      Button(HStack {}.frame(width: "14", height: "14").background(.foreground).corner(.xs)).style(joined ? .plain : .glass).shape(.circle).label(stopLabel)
         .frame(width: edge, height: edge)
         .onPress { stop() }
     } else if message.isEmpty && !hasAttachments, let empty = emptyAction {
@@ -58,15 +67,17 @@ struct PortableMessageAction: View {
       // microphone, when there is one, stays beside it (RN's `composerAction`: `emptyWithMicrophone`).
       HStack(alignment: .center, spacing: .xs) {
         if let microphone = onMicrophone {
-          PortableMicrophone(label: microphoneLabel, disabled: disabled || busy, edge: edge, onPress: microphone)
+          PortableMicrophone(label: microphoneLabel, disabled: disabled || busy, edge: edge, onPress: microphone, joined: joined)
         }
         empty
       }
     } else if message.isEmpty && !hasAttachments, let microphone = onMicrophone {
       // An empty draft with a microphone: the same slot dictates (RN's composer: `composerAction`).
-      PortableMicrophone(label: microphoneLabel, disabled: disabled || busy, edge: edge, onPress: microphone)
+      PortableMicrophone(label: microphoneLabel, disabled: disabled || busy, edge: edge, onPress: microphone, joined: joined)
     } else if let send = onSubmit {
-      Button(Icon(.arrowUp)).style(.glass).shape(.circle).label(sendLabel)
+      Button {
+        if joined { Icon(.arrowUpCircleFill).size(.xxl) } else { Icon(.arrowUp) }
+      }.style(joined ? .plain : .glass).shape(.circle).label(sendLabel)
         .disabled(disabled || busy || (message.isEmpty && !hasAttachments))
         .frame(width: edge, height: edge)
         .onPress { send(message) }
@@ -115,11 +126,25 @@ public struct PortableComposer: View {
   // (the suggestions over the card stay unlit). `litPaused` rests it.
   var lit: Bool = false
   var litPaused: Bool = false
+  // A panel supplies the gap between detached islands. Inside a joined plate
+  // the submit glyph sits on the field's own glass.
+  var inDock: Bool = false
+  // The host gives the field the exact same diameter as adjacent controls.
+  var dockEdge: Double = outerDiscEdge
+  // The action shares the field's glass. Its hit area fits inside the dock's edge.
+  var dockActionEdge: Double = controlEdge
   // `Composer(…).autoFocus()` (or `{ autoFocus: true }`): the field takes the focus when the composer appears, in a sheet once the sheet has
   // finished opening (a composer in a sheet, as the original's `useFocusWhenPresented`).
   var autoFocus: Bool = false
+  var onEditorFocus: ((Bool) -> Void)? = none
 
   var body: some View {
+    // All the pieces of the row take the same outer height. A panel
+    // uses the toolbar's control and inset. A standalone pill uses its own.
+    let barEdge = inDock ? dockEdge : islandEdge
+    let actionEdge = inDock && layout == "pill" && !expandOnFocus ? dockActionEdge : controlEdge
+    let barInset = (barEdge - actionEdge) / 2.0
+    let editorInset = (actionEdge - controlEdge) / 2.0
     if layout == "pill" && expandOnFocus {
       VStack(alignment: .leading, spacing: .xs) {
         if let outside = outside {
@@ -133,7 +158,7 @@ public struct PortableComposer: View {
             recordingRow
           } else {
             ComposerFocusLayout(
-              PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus),
+              PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus, onEditorFocus: onEditorFocus),
               // The mode control: it fades in after the add button as the field expands.
               HStack(alignment: .center, spacing: .xs) {
                 if let mode = modeControl {
@@ -151,7 +176,7 @@ public struct PortableComposer: View {
               }
             )
           }
-        }.padding(.all, pillInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(width: .full, minHeight: Double(compactInputHeight))
+        }.padding(.all, barInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(width: .full, minHeight: barEdge)
       }.frame(width: .full)
     } else if layout == "pill" && (onAccessory != nil || leading != nil || modeControl != nil) {
       VStack(alignment: .leading, spacing: .xs) {
@@ -165,7 +190,7 @@ public struct PortableComposer: View {
           if let recordingRow = recordingRow {
             recordingRow
           } else {
-        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus)
+        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus, onEditorFocus: onEditorFocus)
           .frame(width: .full)
         HStack(alignment: .center, spacing: .xs) {
           if let leading = leading {
@@ -183,27 +208,42 @@ public struct PortableComposer: View {
           PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
         }.frame(width: .full)
           }
-        }.padding(.all, pillInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(width: .full, minHeight: Double(compactInputHeight))
+        }.padding(.all, barInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(width: .full, minHeight: barEdge)
       }.frame(width: .full)
     } else if layout == "pill" {
-      HStack(alignment: .bottom, spacing: .xs) {
-        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus).grow().shrink(.normal)
-        if let extra = trailing {
-          extra
+      // Only the editor grows above the toolbar. Its joined action stays
+      // level with adjacent controls as the draft wraps.
+      VStack(alignment: .leading, spacing: .none) {
+        if let above = above {
+          above
         }
-        PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
-      }.padding(.all, pillInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(width: .full, minHeight: Double(compactInputHeight))
+        HStack(alignment: inDock ? .bottom : .center, spacing: .xs) {
+          // On Android a single text line can be shorter than the action. Center the
+          // editor in the row. Once it grows taller, the action stays at the bottom.
+          PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus, onEditorFocus: onEditorFocus)
+            .when("native") { v in v.padding(.leading, .sm).padding(.vertical, .xs) }
+            .when("android") { v in v.alignSelf(.center) }
+            .padding(.leading, editorInset)
+            .when("native") { v in v.padding(.vertical, editorInset) }
+            .when("web") { v in v.frame(minHeight: actionEdge) }
+            .grow().shrink(.normal)
+          if let extra = trailing {
+            extra
+          }
+          PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: actionEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction, joined: inDock)
+        }.frame(width: .full)
+      }.padding(.all, barInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(width: .full, minHeight: barEdge)
     } else {
-      // The islands: the pill taken apart. The field keeps its capsule (as high as a pill, its controls `pillInset` from the edge, the pill's corner) and the action
-      // is a circle of its own of the pill's height; the files, the suggestions and a recording are the pill's too.
+      // The capsule and detached action use one edge. The toolbar
+      // supplies the same inset for text, attachments and recordings.
       VStack(alignment: .leading, spacing: .xs) {
         if let outside = outside {
           outside
         }
         if let recordingRow = recordingRow {
-          recordingRow.padding(.all, pillInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(width: .full, minHeight: Double(compactInputHeight))
+          recordingRow.padding(.all, barInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(width: .full, minHeight: barEdge)
         } else {
-          HStack(alignment: .bottom, spacing: .xs) {
+          HStack(alignment: .bottom, spacing: inDock ? .sm : .xs) {
             VStack(alignment: .leading, spacing: .none) {
               if let above = above {
                 above
@@ -212,14 +252,14 @@ public struct PortableComposer: View {
                 if let leading = leading {
                   leading
                 }
-                PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus).grow().shrink(.normal)
+                PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus, onEditorFocus: onEditorFocus).grow().shrink(.normal)
                 if let extra = trailing {
                   extra
                 }
               }
             }
-              .padding(.all, pillInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(minHeight: Double(compactInputHeight)).grow().shrink(.normal)
-            PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: islandEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
+              .padding(.all, barInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(minHeight: barEdge).grow().shrink(.normal)
+            PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: barEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
           }.frame(width: .full)
         }
       }.frame(width: .full)

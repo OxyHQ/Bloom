@@ -12,7 +12,7 @@
 //   `resolveSurfaceMaterial`), the button palettes (`resolveButtonPalette`), the switch's
 //   (`resolveBloomColors`, `resolveSwitchOffPaint`); then the nodes' rules (`nodes.css`).
 //   A part only some pages need is wrapped in `/*needs:a,b*/ … /*end*/`: the DOM build keeps
-//   it when every name it needs is a string the page's bundle holds (a button style, a tone).
+//   it when the bundle contains each requirement. A pipe separates alternatives within a requirement.
 // - `structure.generated.ts` and the compiler's `preset_pages.generated.rs`.
 //
 // The colour and paint engine (`src/paint-engine`, recovered from the React kit) is the runtime's own source, read here and where the
@@ -28,6 +28,7 @@ import {
   topEdgeFade,
 } from '../../design-tokens/progressive-edge';
 import { chromeStackRules } from '../../design-tokens/chrome-stack';
+import { islandEdge, actionTransitionMS, controlSize } from '../../src/composer-bar.generated';
 import { toolbarMediaRules } from '../../design-tokens/toolbar-media';
 import { topInsetRules } from '../../design-tokens/top-edge-inset';
 import { topEdgeScrollRules } from '../../design-tokens/top-edge-scroll';
@@ -389,6 +390,10 @@ const componentRules = (structureOnly = false) =>
     // A top toolbar over media (`.tone(.onImage)`): no edge while a video is under its row, its controls' glass kept; a title that waits for the scroll.
     `/*needs:bl-top-toolbar*/${minify(toolbarMediaRules())}/*end*/`,
     ...styleParts(structureOnly),
+    // The portable chat editor, accessory and detached toolbar controls share one edge.
+    minify(
+      `:where(:root){--bl-control-island:${islandEdge}px;--bl-control-inset:${controlSize}px;--bl-island-motion:${actionTransitionMS}ms}`,
+    ),
     minifyNodes(readFileSync(join(out, 'nodes.css'), 'utf8')),
     variantRules(),
     fontRoleCss(),

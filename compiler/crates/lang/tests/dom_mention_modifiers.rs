@@ -214,6 +214,78 @@ fn an_optional_view_prop_is_read_once() {
     assert_eq!(out.code.matches("props.extra").count(), 1, "{}", out.code);
 }
 
+/// Asking if a pane is present must not construct it, run its tasks or mount a dialog.
+/// A truly optional value can still become absent, even if the argument was supplied.
+#[test]
+fn presence_of_a_concrete_view_does_not_draw_the_slot() {
+    let source = r#"
+struct Slot: View {
+  var extra: View? = none
+  var body: some View {
+    VStack {
+      if extra != none { Text("Present") }
+      if none == extra { Text("Absent") }
+      if let extra { extra }
+    }
+  }
+}
+public struct Sample: View {
+  var replacement: View? = none
+  public var body: some View {
+    VStack {
+      Slot(extra: Text("Concrete"))
+      Slot(extra: replacement)
+      Slot()
+    }
+  }
+}
+"#;
+    let out = build("view-prop-presence", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("$has$extra: true").count(), 1, "{}", out.code);
+    assert!(out.code.contains("props.$has$extra || props.extra != null"), "{}", out.code);
+    assert!(out.code.contains("!props.$has$extra && props.extra == null"), "{}", out.code);
+}
+
+/// Rendering a column should depend on its visibility, not on every dimension
+/// read by a predicate that still returns true.
+#[test]
+fn a_guarded_view_slot_is_retained_while_its_guard_stays_true() {
+    let source = r#"
+public struct Slot: View {
+  var extra: View? = none
+  var narrow: Bool = false
+  var body: some View {
+    VStack {
+      if narrow, let extra { extra }
+    }
+  }
+}
+"#;
+    let out = build("view-prop-guard", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("props.extra").count(), 1, "{}", out.code);
+    let slot = out.code.lines().find(|line| line.contains("props.extra")).expect("slot builder");
+    assert!(slot.contains("$derive(") && !slot.contains("props.narrow"), "{}", out.code);
+    assert!(
+        out.code.lines().any(|line| line.contains("$derive(") && line.contains("props.narrow")),
+        "{}",
+        out.code
+    );
+}
+
+/// A page is current even when it has a local navigation action and no URL.
+#[test]
+fn a_navigation_landmark_can_name_its_current_destination() {
+    let out = build(
+        "current-page",
+        &view("VStack { Button(\"Home\").accessibilityState(current: true) }.role(.navigation)"),
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$role(") && out.code.contains("\"navigation\""), "{}", out.code);
+    assert!(out.code.contains("current: true"), "{}", out.code);
+}
+
 /// `SVGIcon`: a vector mark (Mention's brand) of path data in a view box, tinted by `.foreground`.
 #[test]
 fn a_vector_mark_is_drawn() {

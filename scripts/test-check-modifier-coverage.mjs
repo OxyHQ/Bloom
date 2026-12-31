@@ -185,6 +185,15 @@ test('comments and strings are blanked, their length kept, so a brace in them is
   assert.ok(!code.includes('x') && !code.slice(8).includes('{'));
 });
 
+test('SwiftUI: a nested row model is not the standalone Row node', () => {
+  const types = swiftTypes(
+    'struct Commands { struct Row: Identifiable { let id: String } }\n' +
+      'public struct ListItem: View { public func density(_ v: Density) -> Self { apply(v) } }',
+  );
+  assert.equal(swiftVerdict(types, 'Row', 'Row()\n  .density(.compact)', 'Row()'), 'node');
+  assert.equal(swiftMethod(types, 'ListItem', 'density'), 'drawn');
+});
+
 test("SwiftUI: a node's method, its protocols' and View's; one that returns itself or sets what nothing reads does nothing; one nowhere is missing", () => {
   const types = swiftTypes(
     [

@@ -18,6 +18,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import so.oxy.bloom.std.Binding
+import so.oxy.bloom.std.BloomWords
 import so.oxy.bloom.ui.*
 
 @RunWith(AndroidJUnit4::class)
@@ -47,7 +48,7 @@ class BottomToolbarSearchTest {
       compose.onNodeWithTag("search plate").assertHeightIsEqualTo(expected)
       compose.onNodeWithContentDescription("Find").performClick().performTextInput("Example")
       compose.onNodeWithTag("search plate").assertHeightIsEqualTo(expected)
-      compose.onNodeWithContentDescription(app.getString(android.R.string.cancel)).performClick()
+      compose.onNodeWithContentDescription(BloomWords.cancel).performClick()
       compose.onNodeWithContentDescription("Find").assertIsNotFocused().assertTextEquals("")
     }
   }

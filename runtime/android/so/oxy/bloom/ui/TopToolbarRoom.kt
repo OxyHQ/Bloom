@@ -10,3 +10,12 @@ package so.oxy.bloom.ui
  * ([ChromeInsets.topReserve]), so its first row rests under the title and the tabs in the first frame, never behind them.
  */
 internal fun topToolbarReserve(control: Int, stackedTitle: Int, accessory: Int): Int = maxOf(0, stackedTitle - control) + maxOf(0, accessory)
+
+/** The sides include their outer insets and their gaps. Keep a short title centred on the page,
+ * then allow it to move towards the shorter side before it needs to truncate. Coordinates are logical. */
+internal class ToolbarTitleRoom(private val row: Int, start: Int, end: Int) {
+  private val left = minOf(start, row)
+  val width = (row - left - end).coerceAtLeast(0)
+
+  fun position(title: Int): Int = ((row - title) / 2).coerceIn(left, left + (width - title).coerceAtLeast(0))
+}

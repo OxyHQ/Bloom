@@ -241,6 +241,31 @@ describe('ListItem', () => {
     });
   });
 
+  it('updates the row density independently of the prefix and removes the previous class', async () => {
+    const [density, setDensity] = $signal('spacious');
+    const { host, dispose } = mounted(() => m$density(ListItem('x'), density));
+    const row = host.querySelector('.bl-list-item')!;
+    expect(row.classList.contains('bl-li-spacious')).toBe(true);
+    setDensity('compact');
+    await new Promise((done) => setTimeout(done, 0));
+    expect(row.classList.contains('bl-li-spacious')).toBe(false);
+    expect(row.classList.contains('bl-li-compact')).toBe(true);
+    setDensity('comfortable');
+    await new Promise((done) => setTimeout(done, 0));
+    expect(row.classList.contains('bl-li-compact')).toBe(false);
+    expect(row.classList.contains('bl-li-spacious')).toBe(false);
+    dispose();
+  });
+
+  it('resolves space tokens as well as points in compact rows', () => {
+    const { host, dispose } = mounted(() =>
+      m$compactPadding(m$density(ListItem('x'), 'compact'), 'sm'),
+    );
+    const row = host.querySelector<HTMLElement>('.bl-list-item')!;
+    expect(row.style.getPropertyValue('--bl-li-compact-pad')).toBe('8px');
+    dispose();
+  });
+
   it('is compact, active and tuned by its own modifiers', () => {
     const { host, dispose } = mounted(() =>
       m$compactPadding(m$active(m$density(ListItem('x'), 'compact')), 2),

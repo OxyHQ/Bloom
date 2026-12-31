@@ -48,6 +48,7 @@ private struct NestedSheet: Identifiable {
 private struct SheetRequests {
   var layers: [NestedSheet] = []
   var sources: [BloomSheetGlassIdentity: Anchor<CGRect>] = [:]
+  var menus: [BloomSheetGlassIdentity: SheetMenu] = [:]
 }
 
 private struct NestedSheets: PreferenceKey {
@@ -56,6 +57,7 @@ private struct NestedSheets: PreferenceKey {
     let next = nextValue()
     value.layers.append(contentsOf: next.layers)
     value.sources.merge(next.sources) { _, rhs in rhs }
+    value.menus.merge(next.menus) { _, rhs in rhs }
   }
 }
 // The scene claims only the sources of its presented sheets. Stable identities leave the
@@ -67,6 +69,42 @@ private struct PresentedSheetSources: PreferenceKey, EnvironmentKey {
   }
 }
 private struct SourcePaintID: Hashable { let id: String }
+
+// A system popover lives in a separate window. A menu paired with a sheet must
+// instead occupy the sheet's source slot, so its *live* bounds are the first
+// frame of the transition. Only an open menu publishes rows.
+private struct SheetMenu {
+  let content: AnyView
+  let presented: Binding<Bool>
+  let width: CGFloat
+  let trigger: Anchor<CGRect>
+}
+
+private struct MenuSourceKey: EnvironmentKey { static let defaultValue: BloomSheetGlassIdentity? = nil }
+private struct SheetMenuKey: EnvironmentKey { static var defaultValue: SheetMenu? { nil } }
+
+extension EnvironmentValues {
+  var bloomMenuSource: BloomSheetGlassIdentity? {
+    get { self[MenuSourceKey.self] }
+    set { self[MenuSourceKey.self] = newValue }
+  }
+  fileprivate var sheetMenu: SheetMenu? {
+    get { self[SheetMenuKey.self] }
+    set { self[SheetMenuKey.self] = newValue }
+  }
+}
+
+extension View {
+  func bloomSheetMenu<Rows: View>(_ source: BloomSheetGlassIdentity, presented: Binding<Bool>, width: CGFloat,
+    @ViewBuilder rows: @escaping () -> Rows) -> some View {
+    let visible = presented.wrappedValue
+    return transformAnchorPreference(key: NestedSheets.self, value: .bounds) { requests, anchor in
+      if visible {
+        requests.menus[source] = SheetMenu(content: AnyView(rows()), presented: presented, width: width, trigger: anchor)
+      }
+    }
+  }
+}
 
 private struct SheetSourceAnchor: EnvironmentKey { static let defaultValue: Anchor<CGRect>? = nil }
 
@@ -147,7 +185,9 @@ private struct SheetPresentations: ViewModifier {
       .overlayPreferenceValue(NestedSheets.self) { requests in
         SwiftUI.ZStack {
           ForEach(requests.layers) { layer in
-            layer.view.environment(\.sheetSourceAnchor, layer.glassIdentity.flatMap { requests.sources[$0] })
+            layer.view
+              .environment(\.sheetSourceAnchor, layer.glassIdentity.flatMap { requests.sources[$0] })
+              .environment(\.sheetMenu, layer.glassIdentity.flatMap { requests.menus[$0] })
           }
         }
       }
@@ -184,9 +224,20 @@ private struct DetachedSheet<Body: View>: ViewModifier {
   let label: String?
   let glassIdentity: BloomSheetGlassIdentity?
   let glassTransition: Tokens.GlassTransition?
+  let dialog: DialogPresentation?
+  var bleed = false
+  var scrollable = true
+  var backdrop: BloomColor? = nil
+  var fraction: Double? = nil
   let onDismissed: (@MainActor () -> Void)?
   let sheet: () -> Body
   @Environment(\.inDetachedSheet) private var nested
+  // The overlay belongs to the scene, but the panel belongs to its opener.
+  // Forward the local theme and language without moving host or focus state.
+  @Environment(\.bloomPalette) private var palette
+  @Environment(\.bloomRecipe) private var recipe
+  @Environment(\.bloomLocale) private var locale
+  @Environment(\.layoutDirection) private var direction
   @Namespace private var identity
 
   func body(content: Content) -> some View {
@@ -204,6 +255,7 @@ private struct DetachedSheet<Body: View>: ViewModifier {
   private func register<V: View>(_ view: V) -> some View {
     let key = pair
     return view
+      .environment(\.bloomMenuSource, glassTransition == .matchedGeometry ? key : nil)
       .modifier(SheetSourcePaint(identity: glassIdentity == nil ? key : nil))
       .transformAnchorPreference(key: NestedSheets.self, value: .bounds) { requests, anchor in
         if glassIdentity == nil, let key { requests.sources[key] = anchor }
@@ -217,7 +269,11 @@ private struct DetachedSheet<Body: View>: ViewModifier {
   private var presentation: some View {
     SheetLayer(isPresented: $isPresented, radius: radius, maxWidth: maxWidth, material: material, detached: detached,
       showDragIndicator: showDragIndicator, label: label, glassTransition: glassTransition, glassIdentity: pair,
-      onDismissed: onDismissed, sheet: sheet)
+      dialog: dialog, bleed: bleed, scrollable: scrollable, backdrop: backdrop, fraction: fraction, onDismissed: onDismissed, sheet: sheet)
+      .environment(\.bloomRecipe, recipe)
+      .environment(\.bloomPalette, palette)
+      .environment(\.bloomLocale, locale)
+      .environment(\.layoutDirection, direction)
   }
 }
 
@@ -231,6 +287,14 @@ private struct SheetLayer<Body: View>: View {
   let label: String?
   let glassTransition: Tokens.GlassTransition?
   let glassIdentity: BloomSheetGlassIdentity?
+  let dialog: DialogPresentation?
+  var bleed = false
+  var scrollable = true
+  var backdrop: BloomColor? = nil
+  var fraction: Double? = nil
+  /// Choose once per presentation, including its exit. Resizing can reflow the same card without replacing its content.
+  @State private var heldSurface: DialogSurface?
+  @Environment(\.layoutDirection) private var direction
   /// `.onDismissed { … }`: run once the sheet has gone, however it was closed ([SheetExit]).
   let onDismissed: (@MainActor () -> Void)?
   @State private var exit = SheetExit()
@@ -239,6 +303,7 @@ private struct SheetLayer<Body: View>: View {
   @State private var settled = false
   @Namespace private var movement
   @Environment(\.sheetSourceAnchor) private var sourceAnchor
+  @Environment(\.sheetMenu) private var menu
   @Environment(\.sheetSceneInsets) private var sceneInsets
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let sheet: () -> Body
@@ -256,8 +321,8 @@ private struct SheetLayer<Body: View>: View {
         .environment(\.sheetSceneInsets, insets)
         .ignoresSafeArea(.container)
     }
-    .allowsHitTesting(isPresented)
-    .accessibilityHidden(!isPresented)
+    .allowsHitTesting(isPresented || menu != nil)
+    .accessibilityHidden(!isPresented && menu == nil)
     .onAppear {
       exit.appeared(presented: isPresented)
       entry.appeared(presented: isPresented)
@@ -277,21 +342,54 @@ private struct SheetLayer<Body: View>: View {
   private func layer(_ proxy: GeometryProxy, safeArea: EdgeInsets) -> some View {
     let offset = pan.offset(in: proxy.size)
     let source = !reduceMotion && glassTransition != .materialize ? sourceAnchor.map { proxy[$0] } : nil
+    let surface = heldSurface ?? dialog?.surface(at: proxy.size.width, direction: direction) ?? .bottom
+    let alignment = surface.alignment
     return SwiftUI.ZStack(alignment: .bottom) {
       SwiftUI.ZStack {
         if isPresented {
-          BloomBackdrop(progress: min(max(1 - offset / max(height, 1), 0), 1))
-            .onTapGesture { isPresented = false }
-            .transition(.opacity)
+          let presence = min(max(1 - offset / max(height, 1), 0), 1)
+          SwiftUI.Group {
+            if let backdrop {
+              palette.color(backdrop).opacity(presence).ignoresSafeArea()
+            } else {
+              BloomBackdrop(progress: presence)
+            }
+          }
+          .contentShape(Rectangle())
+          .onTapGesture { isPresented = false }
+          .transition(.opacity)
+        } else if let menu {
+          SwiftUI.Color.clear.contentShape(Rectangle())
+            .onTapGesture { menu.presented.wrappedValue = false }
+            .accessibilityHidden(true)
         }
       }
       // The backdrop is the last to go (its fade outlasts the card's leave): its leave's end is the sheet's.
       .transaction { exit.observe(&$0, presented: isPresented, then: onDismissed) }
       .animation(reduceMotion ? nil : BloomMotion.sheetFade, value: isPresented)
-      SwiftUI.ZStack(alignment: .bottom) {
+      SwiftUI.ZStack(alignment: alignment) {
         if isPresented {
-          card(proxy, safeArea: safeArea, matched: source != nil)
-            .transition(source != nil || glassTransition == .materialize || reduceMotion ? .opacity : .move(edge: .bottom))
+          panel(proxy, safeArea: safeArea, matched: source != nil, surface: surface)
+            .onAppear { if dialog != nil { heldSurface = surface } }
+            .onDisappear { if dialog != nil { heldSurface = nil } }
+            .transition(source != nil || glassTransition == .materialize || reduceMotion ? .opacity : surface.transition)
+            .accessibilityElement(children: .contain)
+            .modifier(SheetAccessibilityName(label: label))
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape) { isPresented = false }
+        } else if let menu {
+          let shape = RoundedRectangle(cornerRadius: CGFloat(BloomMenuMetrics.prominentRadius), style: .continuous)
+          SheetMenuLayout(trigger: proxy[menu.trigger], width: menu.width, insets: safeArea) {
+            menu.content
+              .environment(\.bloomMenuSource, nil)
+              .bloomMaterial(.glass(.overlay), in: shape)
+              .clipShape(shape)
+              .matchedGeometryEffect(id: "card", in: movement)
+              .accessibilityElement(children: .contain)
+              .accessibilityAddTraits(.isModal)
+              .accessibilityAction(.escape) { menu.presented.wrappedValue = false }
+          }
+          .transition(.opacity)
         } else if let source, !source.isEmpty {
           // Retain the source layout as the card’s return destination, without drawing or
           // announcing another control.
@@ -305,23 +403,77 @@ private struct SheetLayer<Body: View>: View {
       }
       // The card's enter carries the opening: once it is done the sheet is settled.
       .transaction { entry.observe(&$0, presented: isPresented) { settled = true } }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+      .padding(surface == .center ? safeArea : EdgeInsets())
+      .animation(reduceMotion ? nil : (isPresented ? BloomMotion.sheetEnter : BloomMotion.sheetFade), value: menu != nil)
       .animation(reduceMotion ? nil : (isPresented ? BloomMotion.sheetEnter : BloomMotion.sheetLeave), value: isPresented)
     }
     .modifier(SheetPresentations())
     .onChange(of: proxy.size) { _ in panEnd.last = SheetPan() }
   }
 
-  private func card(_ proxy: GeometryProxy, safeArea: EdgeInsets, matched: Bool) -> some View {
+  @ViewBuilder private func panel(
+    _ proxy: GeometryProxy, safeArea: EdgeInsets, matched: Bool, surface: DialogSurface
+  ) -> some View {
+    if case .side(let edge) = surface, let dialog {
+      sidePanel(dialog, edge: edge, size: proxy.size, safeArea: safeArea)
+    } else {
+      card(proxy, safeArea: safeArea, matched: matched, centered: surface == .center)
+    }
+  }
+
+  /// Side panels run to the edge of the scene. Keep the controls inside
+  /// its safe area, round only the free corners, and leave list gestures
+  /// to the content instead of installing the bottom sheet's drag.
+  private func sidePanel(
+    _ dialog: DialogPresentation, edge: SwiftUI.HorizontalEdge, size: CGSize, safeArea: EdgeInsets
+  ) -> some View {
+    let leading = edge == .leading
+    let free = CGFloat(radius)
+    let shape = UnevenRoundedRectangle(
+      topLeadingRadius: leading ? 0 : free, bottomLeadingRadius: leading ? 0 : free,
+      bottomTrailingRadius: leading ? free : 0, topTrailingRadius: leading ? free : 0)
+    let insets = EdgeInsets(top: safeArea.top, leading: leading ? safeArea.leading : 0,
+      bottom: safeArea.bottom, trailing: leading ? 0 : safeArea.trailing)
+    let body = SwiftUI.VStack(spacing: 0) { sheet() }.padding(CGFloat(BloomSheetMetrics.padding))
+    return SwiftUI.Group {
+      if dialog.scrollable {
+        SheetBodyViewport(maxHeight: max(0, size.height - insets.top - insets.bottom), scrollable: scrollable) { body }
+      } else {
+        body.bloomBottomToolbarSilenced()
+      }
+    }
+    .environment(\.inDetachedSheet, true)
+    .environment(\.bloomPalette, palette.onSurface(material.solidGlassColor(in: palette)))
+    .environment(\.bloomInsideNavigation, false)
+    .environment(\.bloomSheetDismiss, showDragIndicator ? dismiss : nil)
+    .environment(\.bloomSheetSettled, settled)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .padding(insets)
+    .frame(width: dialog.sideWidth(in: size.width))
+    .bloomMaterial(material, in: shape)
+    .clipShape(shape)
+    .contentShape(shape)
+  }
+
+  private func card(_ proxy: GeometryProxy, safeArea: EdgeInsets, matched: Bool, centered: Bool) -> some View {
     let screen = Double(proxy.size.height)
-    let layout = SheetBounds(viewport: proxy.size, top: safeArea.top,
-      bottom: safeArea.bottom, maxWidth: maxWidth, detached: detached)
+    let layout: SheetBounds
+    if let dialog, centered {
+      layout = SheetBounds(centered: dialog, viewport: proxy.size, safeArea: safeArea)
+    } else {
+      let available = proxy.size.width - (detached ? 2 * BloomSheetMetrics.gap : 0)
+      layout = SheetBounds(viewport: proxy.size, top: safeArea.top, bottom: safeArea.bottom,
+        maxWidth: bleed ? available : (dialog?.widthLimit(available: available, centered: false) ?? CGFloat(maxWidth)),
+        detached: detached, maxHeightRatio: fraction ?? dialog?.heightRatio)
+    }
     let bottom = layout.bottom
     let offset = pan.offset(in: proxy.size)
-    let handleHeight = showDragIndicator ? BloomSheetMetrics.grabber.strip : 0
-    let shape = SheetShape(radius: CGFloat(radius), detached: detached)
+    let showsHandle = showDragIndicator && !centered
+    let handleHeight = showsHandle ? BloomSheetMetrics.grabber.strip : 0
+    let shape = SheetShape(radius: CGFloat(radius), detached: detached || centered)
     return SwiftUI.VStack(spacing: 0) {
-      if showDragIndicator {
+      if showsHandle {
         Capsule()
         .fill(palette.color(BloomColor(.foreground, opacity: 0.5)))
         .frame(width: CGFloat(BloomSheetMetrics.grabber.width), height: CGFloat(BloomSheetMetrics.grabber.height))
@@ -334,22 +486,28 @@ private struct SheetLayer<Body: View>: View {
         .accessibilityLabel(String.common(.close))
         .accessibilityAddTraits(.isButton)
       }
-      SheetBodyViewport(maxHeight: max(0, layout.height - handleHeight)) {
+      SheetBodyViewport(maxHeight: max(0, layout.height - handleHeight), scrollable: scrollable) {
         SwiftUI.VStack(spacing: 0) { sheet() }
           .environment(\.inDetachedSheet, true)
           .environment(\.bloomPalette, palette.onSurface(material.solidGlassColor(in: palette)))
-          .environment(\.bloomSheetDismiss, dismiss)
+          // This card is hosted outside the opening screen's navigation stack.
+          .environment(\.bloomInsideNavigation, false)
+          .environment(\.bloomSheetDismiss, dialog == nil || showDragIndicator ? dismiss : nil)
           .environment(\.bloomSheetSettled, settled)
-          .padding(CGFloat(BloomSheetMetrics.padding))
-          .padding(.bottom, detached ? 0 : safeArea.bottom)
+          .padding(bleed ? 0 : CGFloat(BloomSheetMetrics.padding))
+          .padding(.bottom, detached || centered || bleed ? 0 : safeArea.bottom)
+          .frame(height: scrollable && fraction != nil ? max(0, layout.height - handleHeight) : nil)
       }
       .onPreferenceChange(SheetScrolled.self) { bodyAtTop = !$0 }
-      .simultaneousGesture(drag(viewport: proxy.size, fromHandle: false))
+      .simultaneousGesture(drag(viewport: proxy.size, fromHandle: false), including: centered ? .subviews : .all)
     }
     .frame(maxWidth: .infinity)
     .bloomMaterial(material, in: shape)
     .clipShape(shape)
     .modifier(SheetMatchedCard(enabled: matched, namespace: movement, identity: glassIdentity))
+    // Propose the resting height *outside* the match. A non-scrolling preview
+    // must accept the height of the menu as well as its width on the first frame.
+    .frame(height: !scrollable && fraction != nil ? layout.height : nil)
     .background {
       GeometryReader { sheet in
         SwiftUI.Color.clear
@@ -358,13 +516,10 @@ private struct SheetLayer<Body: View>: View {
       }
     }
     .padding(.horizontal, layout.side)
+    .animation(reduceMotion ? nil : BloomMotion.expand, value: centered ? dialog?.maxWidth : nil)
     .padding(.bottom, CGFloat(bottom))
     .scaleEffect(CGFloat(1 - BloomSheetMetrics.travelScale * min(max(offset, 0) / max(screen, 1), 1)), anchor: .bottom)
     .offset(y: CGFloat(offset))
-    .accessibilityElement(children: .contain)
-    .modifier(SheetAccessibilityName(label: label))
-    .accessibilityAddTraits(.isModal)
-    .accessibilityAction(.escape) { isPresented = false }
   }
 
   /// What closes this sheet, for what it draws (`bloomSheetDismiss`).
@@ -477,12 +632,24 @@ struct SheetPan {
 
 struct SheetBounds {
   let side, bottom, height: CGFloat
-  init(viewport: CGSize, top: CGFloat, bottom: CGFloat, maxWidth: CGFloat, detached: Bool) {
+  init(viewport: CGSize, top: CGFloat, bottom: CGFloat, maxWidth: CGFloat, detached: Bool, maxHeightRatio: Double? = nil) {
     let gap = detached ? BloomSheetMetrics.gap : 0
     side = max(gap, (viewport.width - maxWidth) / 2)
     self.bottom = detached ? bottom + gap : 0
     let available = max(0, viewport.height - top - gap - self.bottom)
-    height = viewport.width >= BloomSheetMetrics.panelMaxWidth ? min(available, viewport.height * 0.85) : available
+    let ratio = maxHeightRatio ?? (viewport.width >= BloomSheetMetrics.panelMaxWidth ? 0.85 : 1)
+    height = min(available, viewport.height * max(0, ratio))
+  }
+
+  /// The layer centres the card in the safe rectangle. Keep 20 points on each side inside that rectangle.
+  init(centered dialog: DialogPresentation, viewport: CGSize, safeArea: EdgeInsets) {
+    let gutter = BloomDialogMetrics.cardGutter
+    let safeWidth = max(0, viewport.width - safeArea.leading - safeArea.trailing)
+    let limit = dialog.widthLimit(available: max(0, safeWidth - 2 * gutter), centered: true)
+    side = max(gutter, (safeWidth - limit) / 2)
+    bottom = 0
+    let safeHeight = max(0, viewport.height - safeArea.top - safeArea.bottom)
+    height = min(safeHeight, viewport.height * max(0, dialog.heightRatio ?? BloomDialogMetrics.cardMaxHeightRatio))
   }
 }
 
@@ -508,13 +675,19 @@ private struct SheetBodyLayout: Layout {
 
 private struct SheetBodyViewport<Content: View>: View {
   let maxHeight: CGFloat
+  let scrollable: Bool
   @ViewBuilder let content: () -> Content
   @Namespace private var space
   @State private var measured: CGFloat?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    if #available(macOS 13.3, iOS 16.4, *) {
+    if !scrollable {
+      content()
+        .frame(maxHeight: maxHeight)
+        .transformPreference(BloomScrollOffsetKey.self) { $0 = 0 }
+        .bloomBottomToolbarSilenced()
+    } else if #available(macOS 13.3, iOS 16.4, *) {
       scroll.scrollBounceBehavior(.basedOnSize, axes: .vertical)
     } else {
       scroll
@@ -611,6 +784,17 @@ extension View {
 }
 
 extension View {
+  /// Dialogs use the same scene, material, accessibility and dismissal path as detached sheets.
+  func bloomDialogSheet<Content: View>(
+    isPresented: Binding<Bool>, presentation: DialogPresentation, detached: Bool,
+    showDragIndicator: Bool, label: String?, onDismissed: @escaping @MainActor () -> Void,
+    @ViewBuilder content: @escaping () -> Content
+  ) -> some View {
+    modifier(DetachedSheet(isPresented: isPresented, radius: BloomDialogMetrics.radius, maxWidth: BloomSheetMetrics.maxWidth,
+      material: .glass(.overlay), detached: detached, showDragIndicator: showDragIndicator, label: label,
+      glassIdentity: nil, glassTransition: nil, dialog: presentation, onDismissed: onDismissed, sheet: content))
+  }
+
   /// The standalone scene owns every sheet's viewport, including one requested by a tiny label.
   /// Embedded islands that present from a native full-screen cover can use the modifier directly.
   public func bloomSheetHost() -> some View {
@@ -627,17 +811,24 @@ extension View {
     showDragIndicator: Bool = true, label: String? = nil,
     glassIdentity: BloomSheetGlassIdentity? = nil, glassTransition: Tokens.GlassTransition? = nil,
     fullScreen: Bool = false, detents: [BloomPresentationDetent] = [], detentSelection: Binding<BloomPresentationDetent>? = nil,
+    bleed: Bool = false, scrollable: Bool = true, background: BloomColor? = nil, backdrop: BloomColor? = nil,
     related: Bool = false, beside: Bool = false, onDismissed: (@MainActor () -> Void)? = nil,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
+    // A fixed matched sheet can use the existing scene layer and its real source.
+    // A draggable choice of heights still belongs to SwiftUI's detent coordinator.
+    let fraction = detents.count == 1 && detents.first?.kind == "fraction" && detentSelection == nil &&
+      (backdrop != nil || glassIdentity != nil) ? detents.first?.value : nil
+    let fill: BloomMaterial = background.map { .solid($0.role) } ?? (material == .flat ? .solid(.background) : .glass(.overlay))
     let presenter = { (open: Binding<Bool>, gone: (@MainActor () -> Void)?) in
       BloomSheetChoice(
         fullScreen: fullScreen, isPresented: open, label: label, onDismissed: gone, content: content,
-        resting: BloomSheetResting(detents: detents, selection: detentSelection, radius: radius,
-          material: material == .flat ? .solid(.background) : .glass(.overlay), showDragIndicator: showDragIndicator),
-        detached: modifier(DetachedSheet(isPresented: open, radius: radius, maxWidth: maxWidth, material: material == .flat ? .solid(.background) : .glass(.overlay),
+        resting: BloomSheetResting(detents: fraction == nil ? detents : [], selection: detentSelection, radius: radius,
+          material: fill, showDragIndicator: showDragIndicator, bleed: bleed),
+        detached: modifier(DetachedSheet(isPresented: open, radius: radius, maxWidth: maxWidth, material: fill,
           detached: detached, showDragIndicator: showDragIndicator, label: label,
-          glassIdentity: glassIdentity, glassTransition: glassTransition, onDismissed: gone, sheet: content)),
+          glassIdentity: glassIdentity, glassTransition: glassTransition, dialog: nil,
+          bleed: bleed, scrollable: scrollable, backdrop: backdrop, fraction: fraction, onDismissed: gone, sheet: content)),
         base: self
       )
     }
@@ -719,6 +910,7 @@ struct BloomSheetResting {
   let radius: Double
   let material: BloomMaterial
   let showDragIndicator: Bool
+  var bleed = false
 
   /// The selection seen as SwiftUI's detent, both ways: a native detent written back as the one of the list it is.
   var nativeSelection: Binding<SwiftUI.PresentationDetent>? {
@@ -794,7 +986,7 @@ private struct BloomSheetChoice<Base: View, Detached: View, Content: View>: View
     let detents = Set(resting.detents.map(\.native))
     let sheet = SwiftUI.VStack(spacing: 0) { content() }
       .environment(\.bloomSheetDismiss, dismiss)
-      .padding(CGFloat(BloomSheetMetrics.padding))
+      .padding(resting.bleed ? 0 : CGFloat(BloomSheetMetrics.padding))
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .bloomSheetHost()
       .accessibilityLabel(label ?? "")

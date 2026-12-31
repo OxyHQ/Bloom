@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -44,10 +46,13 @@ import so.oxy.bloom.ui.GroupedSection
 import so.oxy.bloom.ui.GroupedSectionItem
 import so.oxy.bloom.ui.Icons
 import so.oxy.bloom.ui.LocalBloomControlSize
+import so.oxy.bloom.ui.LocalSheetFitsContent
 import so.oxy.bloom.ui.Meter
+import so.oxy.bloom.ui.ScrollView
 import so.oxy.bloom.ui.Pager
 import so.oxy.bloom.ui.Table
 import so.oxy.bloom.ui.Text
+import so.oxy.bloom.ui.TextAlignment
 import so.oxy.bloom.ui.TopToolbarIconButton
 
 /**
@@ -70,6 +75,40 @@ class LayoutBoundsTest {
     view.setContent { BloomThemeProvider { content() } }
     compose.waitForIdle()
     return view
+  }
+
+  @Test fun aSheetScrollFitsItsContentWithoutShrinkingARegularScreen() {
+    val fits = mutableStateOf(true)
+    val tall = mutableStateOf(false)
+    show {
+      // The activity passes tight window bounds to its root. The inner box
+      // supplies the same loose height ceiling that a sheet gives its child.
+      Box {
+        Box(Modifier.width(300.dp).height(420.dp).testTag("window")) {
+          CompositionLocalProvider(LocalSheetFitsContent provides fits.value) {
+            ScrollView(Modifier.testTag("viewport")) {
+              Box(Modifier.width(168.dp).height(if (tall.value) 840.dp else 84.dp).testTag("body"))
+            }
+          }
+        }
+      }
+    }
+    fun height(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.height
+    assertEquals(height("body"), height("viewport"), 1f)
+    compose.runOnIdle { tall.value = true }
+    assertEquals(height("window"), height("viewport"), 1f)
+    compose.runOnIdle { tall.value = false; fits.value = false }
+    assertEquals(height("window"), height("viewport"), 1f)
+  }
+
+  @Test fun numericTransitionCentersTheWholeLine() {
+    show {
+      Text("42", modifier = Modifier.width(240.dp).testTag("figure"),
+        textAlign = TextAlignment.center, contentTransition = ContentTransition.numeric)
+    }
+    val figure = compose.onNodeWithTag("figure").fetchSemanticsNode().boundsInRoot
+    fun glyph(value: String) = compose.onNodeWithText(value, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    assertEquals(figure.center.x, (glyph("4").left + glyph("2").right) / 2f, 1f)
   }
 
   @Test fun numericPriceKeepsCurrencyInItsOwnSlot() {

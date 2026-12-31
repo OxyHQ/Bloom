@@ -1,5 +1,7 @@
 /** @jest-environment jsdom */
 // `.onLayout` on the DOM: the frame the runtime measured, handed over as React Native's `LayoutChangeEvent`, once per change.
+import { $nodes } from '../core';
+import { $r } from '../reactive';
 import { m$onLayout, m$onToolbarRoom, mount, Text } from '../index';
 
 test('hands the view’s frame over after each layout that changes it, in the next frame, never inside the observer', () => {
@@ -77,6 +79,34 @@ test('the event is the frame too: `.onLayout { size in size.width }`', () => {
   dispose();
   host.remove();
   globalThis.requestAnimationFrame = raf;
+});
+
+test('a layout observer measures the actual column for a content slot, and keeps its children', () => {
+  const prior = globalThis.ResizeObserver;
+  const observed = new Set<Element>();
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+    observe(element: Element) {
+      expect(element).toBeInstanceOf(Element);
+      observed.add(element);
+    }
+    disconnect() {
+      observed.clear();
+    }
+  };
+  const host = document.body.appendChild(document.createElement('div'));
+  try {
+    const stop = mount(
+      () => m$onLayout($nodes($r(() => [Text('Waterfront'), Text('Ferry Building')])), () => {}),
+      host,
+    );
+    expect(Array.from(observed)).toEqual([host.firstElementChild]);
+    expect(host.textContent).toBe('WaterfrontFerry Building');
+    stop();
+    expect(observed.size).toBe(0);
+  } finally {
+    host.remove();
+    globalThis.ResizeObserver = prior;
+  }
 });
 
 test('a toolbar action’s room is its width and the room between the actions and what leads, less the gap', async () => {

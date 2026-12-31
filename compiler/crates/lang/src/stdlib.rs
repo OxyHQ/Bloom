@@ -41,6 +41,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("IsolatedKey.bloom", include_str!("../../../../stdlib/Bloom/IsolatedKey.bloom")),
     // Push notifications (`Notifications`): the device's token, each new one, a tapped notification's data, the icon's badge.
     ("Notifications.bloom", include_str!("../../../../stdlib/Bloom/Notifications.bloom")),
+    // Ongoing in-app call controls in Android's notification shade. No push token or external service.
+    ("CallNotification.bloom", include_str!("../../../../stdlib/Bloom/CallNotification.bloom")),
     // Whether another app is on this device (`InstalledApps`): the package manager on Android, `canOpenURL` on iOS, never on the web.
     ("InstalledApps.bloom", include_str!("../../../../stdlib/Bloom/InstalledApps.bloom")),
     // What the app runs on (`Device.current`): the platform, the operating system and its version, the model, the browser.
@@ -83,6 +85,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Permissions.bloom", include_str!("../../../../stdlib/Bloom/Permissions.bloom")),
     ("Media.bloom", include_str!("../../../../stdlib/Bloom/Media.bloom")),
     ("Camera.bloom", include_str!("../../../../stdlib/Bloom/Camera.bloom")),
+    ("Geography.bloom", include_str!("../../../../stdlib/Bloom/Geography.bloom")),
     ("Map.bloom", include_str!("../../../../stdlib/Bloom/Map.bloom")),
     ("Audio.bloom", include_str!("../../../../stdlib/Bloom/Audio.bloom")),
     // A view the app's bottom toolbar keeps above its island on every screen (`BottomAccessory`: a call minimised).
@@ -183,6 +186,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("push-notifications.ts", include_str!("../../../../stdlib/Bloom/push-notifications.ts")),
     // Its local notifications on the web: one due now through the Notifications API; the web schedules none for later.
     ("local-notifications.ts", include_str!("../../../../stdlib/Bloom/local-notifications.ts")),
+    ("call-notification.ts", include_str!("../../../../stdlib/Bloom/call-notification.ts")),
     // `InstalledApps` on the web: no other app is visible to a page.
     ("installed-apps.ts", include_str!("../../../../stdlib/Bloom/installed-apps.ts")),
     // `Device.current` on the web: Client Hints, else the user agent string, read here alone.

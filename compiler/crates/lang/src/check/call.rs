@@ -5846,6 +5846,15 @@ impl Checker<'_> {
         if self.positional_in(call, &params, first_last) {
             self.throwing_span(expr.span);
         }
+        // A value search compares elements as `==` does. The predicate overloads are `any` and `findIndex`.
+        if recv_kind == Recv::List && matches!(method, "contains" | "indexOf") {
+            let element = self.zonk(&params[0]);
+            if let Some(witness) = self.equatable_param(&element) {
+                self.out.witness_eq.insert(expr.id, witness);
+            } else if super::equality(&self.out.defs, &element) == super::Equality::Structural {
+                self.out.structural.insert(expr.id, element);
+            }
+        }
         self.out.calls.insert(expr.id, CallRes::Method { recv: recv_kind, name: method });
         ret
     }
@@ -6686,8 +6695,13 @@ fn modifier_closure(kind: &str, modifier: &str, arity: usize, recv: &Ty) -> Opti
         };
         return (arity <= params.len()).then(|| fn_of(params.into_iter().take(arity).collect(), Ty::Unknown));
     }
+    // A selection drag identifies an item by its stable key, including in a virtual list.
+    if modifier == "onSelectionDrag" {
+        return (arity == 2).then(|| fn_of(vec![Ty::Str, Ty::Str], Ty::Unit));
+    }
     // A gesture's value, on any view (`gestures.ts`, `LayerGestures.kt`): `.onTap { point in … }` and `.onDoubleTap { point in … }` the
-    // point tapped, from the view's top leading corner; `.drag { d in … }` and `.onDragEnded { d in … }` how far the finger has moved since it went down
+    // point tapped, `.onPinchBegan` the starting midpoint, all from the view's top left corner;
+    // `.drag { d in … }` and `.onDragEnded { d in … }` how far the finger has moved since it went down
     // and how fast (points a second), and where it went down (`startX`, `startY`, from the view's top leading corner); `.pinch { p in
     // … }` and `.onPinchEnded { p in … }` the fingers' spread as a factor of where it began, how fast it changes (a second) and their
     // turn since it began (`rotation`, degrees, clockwise). Labelled tuples, so `d.velocityY` reads as written on every backend.
@@ -6715,7 +6729,7 @@ fn modifier_closure(kind: &str, modifier: &str, arity: usize, recv: &Ty) -> Opti
 fn gesture_value(modifier: &str) -> Option<Ty> {
     let tuple = |labels: &[&str]| Ty::Tuple(vec![Ty::Float; labels.len()], Labels::of(labels));
     match modifier {
-        "onTap" | "onDoubleTap" => Some(tuple(&["x", "y"])),
+        "onTap" | "onDoubleTap" | "onPinchBegan" => Some(tuple(&["x", "y"])),
         "drag" | "onDragEnded" => Some(tuple(&["x", "y", "velocityX", "velocityY", "startX", "startY"])),
         "pinch" | "onPinchEnded" => Some(tuple(&["scale", "velocity", "rotation"])),
         // `.onVisible { visible in … }`: whether the view is on screen past its threshold.

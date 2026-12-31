@@ -186,3 +186,34 @@ fn a_media_card_hover_compiles_and_draws_nothing_natively() {
         assert!(swift.contains("func bloomMediaCardHover("), "{view}");
     }
 }
+
+#[test]
+fn swiftui_labels_the_combined_press_once() {
+    let root = package(
+        "swift-row-label",
+        r#"
+public struct Places: View {
+  let open: () -> Unit
+  var body: some View {
+    HStack {
+      Text("Presidio")
+      Text("Tunnel Tops")
+    }
+      .label("Open Presidio")
+      .interactionStates(true)
+      .onPress { open() }
+      .onLongPress { open() }
+  }
+}
+"#,
+    );
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::swift::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{problems:?}");
+    let view = &files.iter().find(|f| f.text.contains("struct Places:")).unwrap().text;
+    let label = ".bloomLabel(\"Open Presidio\")";
+    assert_eq!(view.matches(label).count(), 1, "{view}");
+    assert!(view.find(".bloomOnPress").unwrap() < view.find(".bloomInteractionStates").unwrap(), "{view}");
+    assert!(view.find(".bloomOnLongPress").unwrap() < view.find(label).unwrap(), "{view}");
+}

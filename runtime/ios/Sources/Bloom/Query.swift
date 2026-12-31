@@ -12,6 +12,43 @@ import Observation
 /// A key of the cache: a list of JSON values (`["post", id]`), matched by its start (`["post"]` takes every post).
 public typealias QueryKey = [JSONValue]
 
+/// A query's retry policy. With no policy the cache uses its default.
+public enum QueryRetry: Equatable, Sendable {
+  case never
+  case count(Int)
+  case always
+}
+
+/// A typed description of one keyed read (Data.bloom). Creating the description does not start a request.
+/// The fetch runs on the cache's actor so a host can safely capture its observable account or store.
+public struct QuerySpec<T>: Sendable {
+  public let key: QueryKey
+  public let enabled: Bool
+  public let staleTime: Duration?
+  public let gcTime: Duration?
+  public let retry: QueryRetry?
+  public let persists: Bool
+  let fetch: @MainActor (TaskSignal) async throws -> T
+
+  public init(
+    key: QueryKey,
+    enabled: Bool = true,
+    staleTime: Duration? = nil,
+    gcTime: Duration? = nil,
+    retry: QueryRetry? = nil,
+    persists: Bool = true,
+    _ fetch: @escaping @MainActor (TaskSignal) async throws -> T
+  ) {
+    self.key = key
+    self.enabled = enabled
+    self.staleTime = staleTime
+    self.gcTime = gcTime
+    self.retry = retry
+    self.persists = persists
+    self.fetch = fetch
+  }
+}
+
 /// What one optimistic change replaced, by key: what a rollback puts back.
 public final class QueryRecord {
   fileprivate var snapshots: [String: QueryEntry] = [:]

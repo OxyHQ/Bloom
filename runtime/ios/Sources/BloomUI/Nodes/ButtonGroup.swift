@@ -50,7 +50,21 @@ struct BloomInSystemToolbarKey: EnvironmentKey {
   static let defaultValue = false
 }
 
+private struct BloomPanelToolbarKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
 extension EnvironmentValues {
+  /// A panel draws its own material but uses the same action size as a navigation bar.
+  var bloomInPanelToolbar: Bool {
+    get { self[BloomPanelToolbarKey.self] }
+    set { self[BloomPanelToolbarKey.self] = newValue }
+  }
+
+  var bloomUsesToolbarSize: Bool {
+    bloomInPanelToolbar || bloomInSystemToolbar || bloomFloatingBottomToolbarInput
+  }
+
   /// Whether the view is an item of the system's navigation bar (a `TopToolbar`'s), which draws the glass around its items itself.
   var bloomInSystemToolbar: Bool {
     get { self[BloomInSystemToolbarKey.self] }
@@ -66,14 +80,14 @@ public struct ButtonGroup<Content: View>: View {
   let content: Content
   @Environment(\.bloomControlSize) private var inheritedSize
   @Environment(\.bloomInSystemToolbar) private var inSystemToolbar
-  @Environment(\.bloomFloatingBottomToolbarInput) private var inFloatingBottomToolbar
+  @Environment(\.bloomUsesToolbarSize) private var inToolbar
   @Environment(\.bloomButtonStyle) private var inheritedStyle
   @Environment(\.bloomPalette) private var palette
 
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
   public var body: some View {
-    let size = inSystemToolbar || inFloatingBottomToolbar ? .md : controlSize ?? inheritedSize
+    let size = inToolbar ? .md : controlSize ?? inheritedSize
     let side = BloomButtonGroupMetrics.height(size)
     let island = !isSeparated && !systemGlass
     _VariadicView.Tree(BloomButtonGroupSegments(

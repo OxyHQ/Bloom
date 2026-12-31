@@ -1,0 +1,102 @@
+// One toolbar row with room for its vertical insets and soft edge.
+private func headerHeight(_ controls: Double) -> Double { max(44.0, controls) + 24.0 }
+
+/// A complete group in a PanelScroll with a handle above and a measured toolbar
+/// below. Measure the group and toolbar at their natural height, never the
+/// viewport that the gesture resizes. Zero keeps the default during layout.
+public func panelScrollPreview(content: Double, toolbar: Double) -> Double {
+  if content <= 0.0 || toolbar <= 0.0 { return 0.0 }
+  let handle = 16.0
+  let scrollMargins = 16.0
+  let toolbarInsets = 20.0
+  return handle + headerHeight(0.0) + scrollMargins + content + toolbarInsets + toolbar
+}
+
+// Intrinsic sizes are independent of the inspector's detent. A drag
+// only changes the viewport, so it never measures the page again.
+@Observable
+final class PanelScrollSize {
+  var content = 0.0
+  var controls = 0.0
+
+  var height: Double {
+    if content <= 0.0 { return 0.0 }
+    return content + headerHeight(controls)
+  }
+}
+
+private let unfitted: PanelScrollSize? = none
+let fittingPanel = EnvironmentKey("fittingPanel", default: unfitted)
+
+/// A reading surface lets rows pass behind the controls. A compact tool
+/// surface keeps them in a separate row outside the scroll viewport.
+public enum ToolbarSurface {
+  case gradient
+  case opaque
+}
+
+// One choice for both edges, including a search row outside the scroller.
+// A standalone reader gets the same default as a ShellPanel.
+let panelToolbarSurface = EnvironmentKey("panelToolbarSurface", default: ToolbarSurface.gradient)
+
+/// Controls stay reachable while the rows pass behind the reading gradient.
+/// A compact ShellPanel instead reserves a separate row at each edge.
+public struct PanelScroll: View {
+  public var title: String = ""
+  public var centered: Bool = true
+  /// A floating inspector already sits inside the window's safe edges.
+  public var safeArea: Bool = true
+  /// Reset only the reading position when the result set changes. The
+  /// surrounding toolbar, search field and keyboard keep their identity.
+  public var scrollID: String = ""
+  public let leading: () -> View
+  public let actions: () -> View
+  public let content: () -> View
+
+  @Environment(\.panelToolbarSurface) private var surface
+  @Environment(\.fittingPanel) private var fit
+
+  public var body: some View {
+    let compact = surface == .opaque
+    ScrollView {
+      CanvasPanelContent {
+        if let fit {
+          VStack(spacing: .none) { content() }
+          .frame(width: .full)
+          .padding(.bottom, .sm)
+          .onLayout {
+            size in
+            if size.height > 0.0 && size.height != fit.content { fit.content = size.height }
+          }
+        } else {
+          content()
+        }
+      }
+    }
+    .id(scrollID)
+    .frame(width: .full, height: .full)
+    .screenScroll(compact ? .none : .content)
+    .topToolbarPlacement(.inset)
+    .topToolbar(
+      TopToolbar(title)
+        .titleAlign(centered ? .center : .start)
+        .titleWeight(centered ? .semibold : .bold)
+        .titleReveal(.always)
+        .presentation(.floating)
+        .scrollEdge(compact ? .soft : .auto)
+        .safeArea(safeArea)
+        .navigationBarBackButtonHidden()
+        .toolbarLeading { leading() }
+        .toolbar {
+          if let fit {
+            actions()
+            .onLayout { size in if size.height != fit.controls { fit.controls = size.height } }
+          } else {
+            actions()
+          }
+        }
+        .inPage(),
+    )
+    .frame(width: .full, height: .full)
+  }
+}

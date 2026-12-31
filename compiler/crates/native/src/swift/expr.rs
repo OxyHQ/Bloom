@@ -762,6 +762,9 @@ impl Emitter<'_> {
     /// `x.field`. A string's `count` is Swift's own: grapheme clusters, as Bloom defines it on
     /// every backend (ADR 0003).
     fn field(&mut self, base: &Expr, field: &Ident) -> String {
+        if field.name == "Stop" && matches!(&base.kind, ExprKind::Name(n) if n == "Gradient") {
+            return "BloomGradientStop".into();
+        }
         let b = self.postfix_base(base);
         format!("{b}.{}", self.member_name(base, &field.name))
     }
@@ -1080,10 +1083,7 @@ impl Emitter<'_> {
         };
         let callee = match &call.callee.kind {
             _ if renamed.is_some() => renamed.unwrap_or_default(),
-            ExprKind::Field(base, method) => {
-                let b = self.postfix_base(base);
-                format!("{b}.{}", self.member_name(base, &method.name))
-            }
+            ExprKind::Field(base, method) => self.field(base, method),
             _ => self.postfix_base(&call.callee),
         };
         let q = if call.optional { "?" } else { "" };

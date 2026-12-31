@@ -78,14 +78,16 @@ fn the_glass_is_the_webs_and_bends_nothing() {
 fn every_floating_panel_is_overlay_glass_over_its_scrim() {
     for (file, call) in [
         ("Sheets.kt", "bloomSheetGlass(presenter, cornerRadius, detached, backdropProgress)"),
-        ("DialogHost.kt", "bloomSheetGlass(presenter, CARD_RADIUS, true, { fade.value })"),
+        ("DialogHost.kt", "bloomSheetGlass(presenter, CARD_RADIUS, true, wash)"),
+        ("MessageContextMenu.kt", "bloomSheetGlass(view, radius, true, { progress() * MESSAGE_WASH })"),
         ("Popover.kt", "bloomSheetGlass(presenter, POPOVER_CORNER, true)"),
-        ("AnchoredMenu.kt", "bloomSheetGlass(presenter, AnchoredMenuGeometry.corner, true)"),
+        ("AnchoredMenu.kt", "bloomSheetGlass(presenter, corner, true)"),
     ] {
         let source = read(&format!("../../../runtime/android/so/oxy/bloom/ui/{file}"));
         assert!(source.contains(call), "{file}'s panel is the overlay's glass ({call})");
     }
     let host = read("../../../runtime/android/so/oxy/bloom/ui/DialogHost.kt");
+    assert!(host.contains(".bloomBackdrop(wash)"), "the card shares the scrim's predictive motion");
     assert!(!host.contains("bloomMaterial("), "the dialog's card is glass, not a solid surface");
     let renderer = read("../../../runtime/android/so/oxy/bloom/glassmenu/render/GlassRenderer.kt");
     assert!(

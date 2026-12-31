@@ -11,7 +11,7 @@ import {
 import { bind, type Child, el, insert, mount, type Node } from './core';
 import { sheetGlassMotion, type GlassIdentity } from './glass-presentation';
 import { $env, $provide, environmentValues, ownCall, type EnvironmentKey } from './environment';
-import { TopToolbar } from './top-toolbar';
+import { presentationToolbar } from './top-toolbar';
 import { coverBottomToolbar } from './bottom-toolbar-mode';
 import { color } from './modifiers';
 import { type BloomElement, type DialogAnchor, dialogSurface } from './nodes';
@@ -59,6 +59,7 @@ interface Body {
   dragIndicator?: Value<string>;
   material?: Value<string>;
   background?: Value<string>;
+  backdrop?: Value<string>;
   scrollable?: Value<boolean>;
   sizing?: Value<string>;
   presentationCornerRadius?: Value<number>;
@@ -99,6 +100,9 @@ export function BottomSheet(...children: Child[]): BloomElement {
     // (a story's card over Bloom's one backdrop), and a matched sheet unfolds only what it draws.
     presentationBackground: (value: Value<string>) => {
       body.background = value;
+    },
+    backdrop: (value: Value<string>) => {
+      body.backdrop = value;
     },
     scrollable: (value: Value<boolean> = true) => {
       body.scrollable = value;
@@ -340,6 +344,21 @@ export function m$sheet(
         ),
         (value) => glass(panel, value !== 'flat', 'overlay'),
       );
+      // Preserve the modal target, focus trap and Escape even for a clear backdrop.
+      bind(descriptor.backdrop, (value) => {
+        const layer = root.querySelector<HTMLElement>(':scope > .bl-backdrop');
+        if (!layer) return;
+        if (value == null) {
+          layer.style.removeProperty('--scrim-color');
+          layer.style.removeProperty('--scrim-filter');
+        } else {
+          layer.style.setProperty(
+            '--scrim-color',
+            value === 'clear' ? 'transparent' : (color(value) ?? 'transparent'),
+          );
+          layer.style.setProperty('--scrim-filter', 'none');
+        }
+      });
       bind(descriptor.background, (value) => {
         const fill = value == null ? undefined : color(value);
         const clear = fill === 'transparent' || value === 'clear';
@@ -392,15 +411,7 @@ export function m$sheet(
       // `sheet-drag.ts`). The sheet's toolbar is built with nothing of the sheet's (no close, no Back): its title and close are the screen's.
       const grabber = el('div', 'bl-top-toolbar-grabber');
       grabber.setAttribute('aria-hidden', 'true');
-      const bare = $provide(
-        [
-          [environmentValues.sheetDismiss, undefined],
-          [environmentValues.navigationBack, undefined],
-          [environmentValues.rootToolbarLeading, undefined],
-          [environmentValues.rootToolbarTrailing, undefined],
-        ],
-        () => TopToolbar(),
-      );
+      const bare = presentationToolbar();
       bare.classList.add('bl-sheet-toolbar');
       bare.setAttribute('data-bare', '');
       // Nothing scrolls under it (it is above the body): it draws no edge, only the grabber.

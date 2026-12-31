@@ -18,6 +18,10 @@ public struct ActionTile: View {
   /// The Button's tint: `neutral` (the default), or a tone for the one action the row leads with.
   var tint: Tone = .neutral
   var disabled: Bool = false
+  /// A full spoken action when the caption alone would not name its destination.
+  var accessibilityLabel: String? = none
+  /// In a fixed-column grid the column already owns the tile's width.
+  var fillsColumn: Bool = false
 
   var body: some View {
     VStack(alignment: .center, spacing: .xs) {
@@ -27,12 +31,13 @@ public struct ActionTile: View {
       .size(.large)
       .style(.glass)
       .tint(tint)
-      .label(label)
+      .label(accessibilityLabel ?? label)
       .disabled(disabled)
       .onPress { onPress() }
       TileCaption(text: label, detail: "")
     }
-    .frame(width: ACTION_TILE_WIDTH)
+    .when(!fillsColumn) { tile in tile.frame(width: ACTION_TILE_WIDTH) }
+    .when(fillsColumn) { tile in tile.frame(width: .full) }
   }
 }
 
@@ -103,13 +108,16 @@ public struct TileRow: View {
       ScrollArea { HStack(alignment: .top, spacing: gap) { content }.padding(.horizontal, inset) }
       .axis(.horizontal)
       .scrollbar(.never)
+      .scrollButtons()
       .alignSelf(.stretch)
+      .role(.region)
       .label(label)
     } else {
       HStack(alignment: .top, spacing: .none) { content }
       .justify(.between)
       .padding(.horizontal, inset)
       .frame(width: .full)
+      .role(.region)
       .label(label)
     }
   }

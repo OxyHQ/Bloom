@@ -229,11 +229,14 @@ public struct BottomToolbarMode {
   /// What search's close (×) does in place of Bloom's (`onClose(_:)`): the screen decides what comes next. None: × clears the words
   /// through `onText("")` and the toolbar goes back to the tabs until the screen asks for search again.
   public var close: (@MainActor () -> Void)?
+  /// Preserved for shared code. Only the web renderer folds the entire tab row away.
+  public var collapseToAccessory: Bool
 
   public init(
     kind: BottomToolbarKind, prompt: String = "", text: String = "", onText: (@MainActor (String) -> Void)? = nil,
     picture: DestinationAvatar? = nil, actions: [BottomToolbarAction] = [], submit: (@MainActor (String) -> Void)? = nil,
-    expand: (@MainActor (String) -> Void)? = nil, busy: Bool = false, close: (@MainActor () -> Void)? = nil
+    expand: (@MainActor (String) -> Void)? = nil, busy: Bool = false, close: (@MainActor () -> Void)? = nil,
+    collapseToAccessory: Bool = false
   ) {
     self.kind = kind
     self.prompt = prompt
@@ -245,10 +248,15 @@ public struct BottomToolbarMode {
     self.expand = expand
     self.busy = busy
     self.close = close
+    self.collapseToAccessory = collapseToAccessory
   }
 
   /// The tabs on the island, the companion button beside it.
   public static var tabs: BottomToolbarMode { BottomToolbarMode(kind: .tabs) }
+  /// Shared screens using `.tabsWithAccessory` get the standard tabs on iOS.
+  public static var tabsWithAccessory: BottomToolbarMode {
+    BottomToolbarMode(kind: .tabs, collapseToAccessory: true)
+  }
   /// No toolbar.
   public static var hidden: BottomToolbarMode { BottomToolbarMode(kind: .hidden) }
   /// The tabs, never folding while the screen is in front; the page is the room above them (a reel).

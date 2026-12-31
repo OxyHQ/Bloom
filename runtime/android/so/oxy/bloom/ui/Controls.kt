@@ -66,7 +66,9 @@ class MenuSelection<T>(val get: () -> T?, val set: (T) -> Unit)
  * this runtime both are a glass panel anchored to the control ([AnchoredMenu]); `sheet` is the detached bottom sheet,
  * asked for by name (a long list, or an app that wants it).
  */
-enum class MenuStyle { platform, dropdown, sheet }
+enum class MenuStyle { platform, dropdown, sheet, prominent }
+
+private val LocalProminentMenu = staticCompositionLocalOf { false }
 
 /** The selection of the section being drawn, which its items check themselves against. */
 private val LocalMenuSelection = staticCompositionLocalOf<MenuSelection<Any?>?> { null }
@@ -90,7 +92,8 @@ internal val LocalTriggerPress = staticCompositionLocalOf<(() -> Unit)?> { null 
  * gutter with its 16dp tick 8dp from the edge.
  */
 internal object MenuGeometry {
-  val rowHeight = 44.dp
+  val rowHeight: androidx.compose.ui.unit.Dp
+    @Composable get() = if (adaptiveTouch) ChromeMetrics.touchTarget else 44.dp
   val rowInset = 8.dp
   val rowBlock = 4.dp
   val rowGap = 2.dp
@@ -130,7 +133,10 @@ fun Menu(
   // anchored panel below; `.menuStyle(.sheet)` is the sheet by name.
   // On a TV it is always the anchored panel, which the D-pad moves through (`docs/tv.mdx` §2).
   if (menuStyle != MenuStyle.sheet && supportsGlassMenu() && !LocalTv.current) {
-    GlassMenu(trigger, presented, label, modifier, menuWidth = menuWidth?.toFloat(), content = content)
+    GlassMenu(
+      trigger, presented, label, modifier,
+      menuWidth = menuWidth?.toFloat(), prominent = menuStyle == MenuStyle.prominent, content = content,
+    )
     return
   }
   var own by remember { mutableStateOf(false) }
@@ -139,7 +145,7 @@ fun Menu(
   // Innermost, so a parent-data modifier the caller passes (`.alignSelf`) is applied after it and wins. On a TV the control is the
   // trigger's Button itself (it opens the menu, `LocalTriggerPress`): the one focus stop, wearing the Button's focus look, where a
   // pressable box around it would be a second, unmarked stop the D-pad lands on first.
-  val anchor = modifier.bloomAlignSelf(SelfAlign.start)
+  val anchor = modifier.menuTriggerAlignment()
   Box(
     (
       if (LocalTv.current) anchor else anchor.clickable(
@@ -152,8 +158,11 @@ fun Menu(
     CompositionLocalProvider(LocalTriggerPress provides { setOpen(true) }) { trigger() }
     // Anchored to the control: a glass panel grown out of it, as the web's menu is, closed by Back, a press outside
     // or a row. The popup is placed against this box, the control's.
-    if (menuStyle != MenuStyle.sheet) AnchoredMenu(open, setOpen, label) {
-      CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
+    if (menuStyle != MenuStyle.sheet) AnchoredMenu(open, setOpen, label, prominent = menuStyle == MenuStyle.prominent) {
+      CompositionLocalProvider(
+        LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true,
+        LocalProminentMenu provides (menuStyle == MenuStyle.prominent),
+      ) {
         MenuRows(content)
       }
     }
@@ -177,10 +186,11 @@ fun ContextMenu(
   trigger: @Composable () -> Unit,
   vararg rows: @Composable () -> Unit,
   modifier: Modifier = Modifier,
+  content: (@Composable () -> Unit)? = null,
 ) {
-  val content: @Composable () -> Unit = { for (row in rows) row() }
+  val grouped: @Composable () -> Unit = { for (row in rows) row(); content?.invoke() }
   if (supportsGlassMenu()) {
-    GlassMenu(trigger, null, null, modifier, longPress = true, content = content)
+    GlassMenu(trigger, null, null, modifier, longPress = true, content = grouped)
     return
   }
   var open by remember { mutableStateOf(false) }
@@ -188,7 +198,7 @@ fun ContextMenu(
     trigger()
     AnchoredMenu(open, { open = it }, null) {
       CompositionLocalProvider(LocalMenuDismiss provides { open = false }, LocalInMenu provides true) {
-        MenuRows(content)
+        MenuRows(grouped)
       }
     }
   }
@@ -372,13 +382,14 @@ fun Item(
     destructive -> Colors.errorText
     else -> Colors.foreground
   }
+  val prominent = LocalProminentMenu.current
   val highlight = !disabled && (pressed || chosen)
   Box(
     modifier
       // The D-pad's focus on the row (a TV's menu): the focus look every press wears, in the row's corner.
       .bloomFocusLook(MenuGeometry.corner)
       .fillMaxWidth()
-      .heightIn(min = MenuGeometry.rowHeight)
+      .heightIn(min = if (prominent) ProminentMenuLook.rowHeight.dp else MenuGeometry.rowHeight)
       .clip(RoundedCornerShape(MenuGeometry.corner))
       .background(if (highlight) Colors.surface else Color.Transparent)
       .clickable(interactionSource = source, indication = null, enabled = !disabled, role = Role.Button) {
@@ -403,26 +414,29 @@ fun Item(
           bottom = MenuGeometry.rowBlock,
         ),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(MenuGeometry.itemGap),
+      horizontalArrangement = Arrangement.spacedBy(if (prominent) 12.dp else MenuGeometry.itemGap),
     ) {
       if (leadingView != null) {
         Box(Modifier.size(MenuGeometry.leading), contentAlignment = Alignment.Center) { leadingView() }
       } else if (avatar != null) {
         Box(Modifier.size(MenuGeometry.leading), contentAlignment = Alignment.Center) { MenuAvatar(avatar, avatarShape) }
       } else if (icon != null) {
-        Box(Modifier.size(MenuGeometry.leading), contentAlignment = Alignment.Center) {
+        val tile = if (prominent) {
+          Modifier.size(ProminentMenuLook.iconWell.dp).background(ink.copy(alpha = .08f), RoundedCornerShape(50))
+        } else Modifier.size(MenuGeometry.leading)
+        Box(tile, contentAlignment = Alignment.Center) {
           Icon(
             icon,
             size = iconSize ?: IconSize.md,
-            foreground = iconForeground ?: if (destructive) Colors.errorText else Colors.muted,
+            foreground = iconForeground ?: if (prominent || destructive) ink else Colors.muted,
           )
         }
       }
       if (subtitle.isNullOrEmpty()) {
-        Text(title, font = Font.body, foreground = ink, lines = 1, modifier = Modifier.weight(1f))
+        Text(title, font = if (prominent) Font.headline else Font.body, foreground = ink, lines = if (prominent || adaptiveTouch) 2 else 1, modifier = Modifier.weight(1f))
       } else {
         Column(Modifier.weight(1f)) {
-          Text(title, font = Font.body, foreground = ink, lines = 1)
+          Text(title, font = if (prominent) Font.headline else Font.body, foreground = ink, lines = if (prominent || adaptiveTouch) 2 else 1)
           Text(subtitle, font = Font.caption1Regular, foreground = if (disabled) Colors.textTertiary else Colors.muted, lines = 1)
         }
       }

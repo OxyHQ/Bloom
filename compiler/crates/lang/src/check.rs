@@ -715,12 +715,12 @@ pub struct CheckResult {
     pub claim_only: HashSet<LocalId>,
     /// `{}` where a TS object type Bloom does not map is expected: the empty object, not a closure.
     pub empty_objects: HashSet<ExprId>,
-    /// `a == b` / `a != b` on a type compared field by field: the type.
+    /// Equality or list search on a type compared field by field: the type.
     pub structural: HashMap<ExprId, Ty>,
     /// Module constants whose record literal keeps its string literals' types (`let SIZES =
     /// { small: "8" }` is `{ small: "8" }`), by the value's id: TS's `as const`.
     pub literal_consts: HashSet<ExprId>,
-    /// `a == b` on a type parameter constrained `Equatable`: its witness parameter.
+    /// Equality or list search on a type parameter constrained `Equatable`: its witness parameter.
     pub witness_eq: HashMap<ExprId, String>,
     /// The module's declared conformances to protocols, with how each requirement is met.
     pub conformances: Vec<Conformance>,
@@ -6056,9 +6056,25 @@ impl<'o> Checker<'o> {
                 _ => {}
             }
         }
+        // A public constant can take its type from a private one declared even later in the file
+        // (e.g. an EnvironmentKey's default). Read annotations, literals and initializers as for
+        // stored properties, without exporting the private name or checking its body.
+        let mut private_constants = Vec::new();
         for item in &file.items {
             if let ItemKind::Protocol(p) = &item.kind {
                 self.protocol_requirements(p);
+            } else if !item.visibility.exported(self.options.modules)
+                && let ItemKind::Const(c) = &item.kind
+            {
+                let ty = match &c.ty {
+                    Some(annotation) => self.resolve_type(annotation),
+                    None if let Some(inferred) = crate::extensions::literal_type(&c.value) => {
+                        self.resolve_type(&inferred)
+                    }
+                    None => continue,
+                };
+                self.declare(&c.name, ty, LocalKind::ModuleConst);
+                private_constants.push(&c.name.name);
             }
         }
         let _ = first;
@@ -6130,6 +6146,9 @@ impl<'o> Checker<'o> {
         } // A stored property whose type is its default's, for an importer.
         self.forwarded_handles(file);
         self.infer_field_types(file, false);
+        for name in private_constants {
+            self.scopes[0].remove(name);
+        }
     }
 
     // ---- statements -----------------------------------------------------
@@ -14407,6 +14426,22 @@ fn import_defs_into(here_defs: &mut Vec<Def>, defs: &[Def]) -> Vec<DefId> {
             let whole = remap_def(d, &map);
             here_defs[id].kind = whole.kind;
             here_defs[id].tagged = whole.tagged;
+        } else if d.class.is_some()
+            && matches!(d.origin, Origin::Bloom { .. })
+            && here_defs[id].origin == d.origin
+            && let (DefKind::Struct(local), DefKind::Struct(imported)) = (&mut here_defs[id].kind, &d.kind)
+        {
+            // An import cycle can bring in a class before the return type of
+            // its field's factory is known. Complete only the missing types,
+            // using the importing file's numbering for the new references.
+            for (field, known) in local.iter_mut().zip(imported) {
+                if matches!(field.ty, Ty::Unknown)
+                    && !matches!(known.ty, Ty::Unknown)
+                    && field.name == known.name
+                {
+                    field.ty = remap(&known.ty, &map);
+                }
+            }
         }
         // A class first read as a placeholder (its name, before its fields) gets what its members
         // say of their fields: `private(set)`, `let`, `@ObservationIgnored` (`crate::refresh`).

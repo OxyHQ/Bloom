@@ -222,7 +222,7 @@ fun Written10(v: so.oxy.bloom.tokens.Flex, faces: List<Face>, modifier: Modifier
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier)
+  Text("x", modifier = modifier.bloomGrow())
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -232,7 +232,7 @@ fun Passed10(v: so.oxy.bloom.tokens.Flex, faces: List<Face>, modifier: Modifier 
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier)
+  Text("x", modifier = modifier.then(when ((v).token) { "1", "auto", "grow" -> Modifier.bloomGrow(); "initial" -> Modifier.flexShrink(1f); else -> Modifier }))
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -856,7 +856,7 @@ fun Passed57(v: so.oxy.bloom.tokens.ScreenScroll, faces: List<Face>, modifier: M
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  ScreenChrome(topToolbar = null) {
+  ScreenChrome(topToolbar = null, boundedCanvas = v == so.oxy.bloom.tokens.ScreenScroll.none) {
     Text("x", modifier = modifier)
   }
 }
@@ -1446,7 +1446,7 @@ fun Written110(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   var time by remember { mutableStateOf<String?>(null) }
   Button(content = { ButtonRow {
     Text("x")
-  } }, colors = (Colors.foreground to Colors.foreground), modifier = modifier)
+  } }, colors = Pair(Colors.foreground, Colors.foreground), modifier = modifier)
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -1458,7 +1458,7 @@ fun Passed110(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   var time by remember { mutableStateOf<String?>(null) }
   Button(content = { ButtonRow {
     Text("x")
-  } }, colors = (v to Colors.foreground), modifier = modifier)
+  } }, colors = Pair(v, Colors.foreground), modifier = modifier)
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -1470,7 +1470,7 @@ fun Written111(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   var time by remember { mutableStateOf<String?>(null) }
   Button(content = { ButtonRow {
     Text("x")
-  } }, colors = (Colors.foreground to Colors.foreground), modifier = modifier)
+  } }, colors = Pair(Colors.foreground, Colors.foreground), modifier = modifier)
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -1482,7 +1482,7 @@ fun Passed111(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   var time by remember { mutableStateOf<String?>(null) }
   Button(content = { ButtonRow {
     Text("x")
-  } }, colors = (Colors.foreground to v), modifier = modifier)
+  } }, colors = Pair(Colors.foreground, v), modifier = modifier)
 }
 
 @Composable @androidx.compose.ui.UiComposable

@@ -69,6 +69,68 @@ struct VideoTile: View {
 A poster painted by hand and pressed (`ZStack { … }.corner(.sm).onPress { … }`) is a button made by hand: `bloom check` warns (B0500)
 and names `MediaCard(label:onPress:) { poster }` as its fix.
 
+## PhotoCover
+
+`PhotoCover(image:tint:height:captionAtBottom:content:)` fills a given height with a
+cropped photograph and blends its lower edge into the next surface. Give `tint` the
+surface's opaque six-digit hex colour including the initial `#`. Use
+`captionAtBottom: true` to increase the contrast behind a caption placed over
+the bottom of a photo. The caller supplies the title and actions in `content`.
+The photograph is decorative. Provide a name for each action and the subject
+of the cover in the caption.
+
+## Opening a camera
+
+Import `CameraUI` for the presentation, permission state, live preview and photo controls.
+A page that only needs a shutter can keep importing `MediaParts`. Present the camera from
+the control itself and keep that control mounted until the presentation ends.
+
+```swift
+import CameraUI
+
+public struct AddPhoto: View {
+  public let onPhoto: (CapturedPhoto) -> Void
+  @State private var showing = false
+
+  public var body: some View {
+    CameraSheet(presented: $showing, onCapture: onPhoto) {
+      Button(Icon(.camera)).label("Take a photo").onPress { showing = true }
+    }
+  }
+}
+```
+
+The trailing closure can also hold a menu. Each action controls its own presentation.
+
+```swift
+CameraSheet(presented: $showing, onCapture: onPhoto) {
+  Menu(Button(Icon(.add)).shape(.circle).label("Attach")) {
+    Item("Camera").icon(.camera).onPress { showing = true }
+    Item("Photos").icon(.image).onPress { choosePhotos() }
+  }
+  .menuStyle(.prominent)
+  .label("Attach")
+}
+```
+
+- In a compact layout the sheet grows from the source. A prominent menu
+  lends its current bounds and rows to the transition. The close action returns
+  to the trigger. Reduced motion skips the movement. A wide workspace uses
+  the accessory dialog. The chosen lens survives a change of presentation.
+- `onCapture` receives one `CapturedPhoto` after a successful shot. The app owns the
+  photo and its optional thumbnail. It can preview, keep or discard them. Closing
+  without taking a photo leaves the draft unchanged.
+- `CameraView(presented:initialFacing:onFacingChanged:onCapture:)` places the same
+  viewfinder inside a custom host. Give it a bounded area, bind its lifetime to the
+  host and unmount it on dismissal. The default lens is `.back`. The menu allows
+  switching lenses. To drive the session directly, see the
+  [camera primitives](bloom-stdlib.mdx#camera).
+- On the web, serve the page over HTTPS or localhost. The browser asks for camera
+  access when the preview starts. If the active video track ends, the shutter
+  disables until another lens starts. Native builds use the platform permission
+  request. A standalone app using only `CameraSheet` for capture needs camera
+  access. Adding an audio recorder also requests microphone access when used.
+
 ## The other pieces
 
 | Piece | What it draws |
@@ -86,8 +148,10 @@ and names `MediaCard(label:onPress:) { poster }` as its fix.
 | `MuteButton(mute:unmute:look:)` | The one mute control of every media ([ADR 0017](./adr/0017-one-audio-session.md)): Bloom's Button, `glass` and round over a video, `plain` over a story's chrome. It writes the app's `AudioSession.shared`, so a press unmutes every video of the app. |
 | `MediaPlayers.shared.player(_:url:)` | One player per video for the whole app: every view that draws the same video asks for its player by what it plays, so the feed's video, its watch page and its reel are one playback (`.sharedElement` moves it). The app keeps the `MEDIA_PLAYERS_KEPT` (24) asked for last, never one that plays. |
 | `HeartBurst(trigger:)` | The heart a double tap likes a video with: it bursts in, holds, rises and fades each time `trigger` changes, on the compositor. It takes no touches and is hidden from assistive technology; under reduced motion nothing plays. |
-| `CameraShutter(recording:elapsed:limit:busy:onPhoto:onRecordStart:onRecordEnd:onZoomDrag:)` | A camera's shutter: a tap takes a photo; held, it records, the disc shrinking into a red square and the ring filling over the longest a clip may run. The program owns the camera; the shutter says what the finger did. |
+| `CameraShutter(recording:elapsed:limit:busy:overPreview:onPhoto:onRecordStart:onRecordEnd:onZoomDrag:)` | A tap takes a photo. With recording callbacks, holding starts a clip and the ring tracks its length. Set `overPreview: true` for a dark rim over live imagery. The program owns the camera. |
 | `mediaTimestamps(in:duration:)`, `mediaTimestampSeconds(_:)` | The times a text names (`3:12`, `1:02:03`), as YouTube links them in a description: each a `MediaTimestamp(start:end:seconds:)` the caller draws as a link that seeks its player. A time past the video's end is prose. |
+
+On the web, a `MediaStrip` that overflows offers direction buttons under a fine pointer on hover or keyboard focus. Use Enter, Space or the arrow keys on a button. A finger still scrolls directly.
 
 ## Rules
 

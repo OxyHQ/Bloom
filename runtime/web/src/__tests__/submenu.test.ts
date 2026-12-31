@@ -5,6 +5,8 @@
 
 import { AIM_MS, aiming, HOVER_OPEN_MS } from '../menu';
 import { placeBeside } from '../floating';
+import { root } from '../reactive';
+import { keyboardShortcut } from '../shortcuts';
 import { Button, Item, m$onPress, Menu, mount, Section, Submenu, Text } from '../index';
 
 const flush = () => Promise.resolve();
@@ -195,6 +197,25 @@ describe('a submenu beside its menu (a pointer that hovers, room beside it)', ()
     expect(rows[1]!.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(rows[1]);
     expect(host.querySelector('button')?.getAttribute('aria-expanded')).toBe('true');
+    dispose();
+    host.remove();
+  });
+
+  it('gives Escape to the menu before a shortcut on its containing panel', () => {
+    const { host, panel, dispose } = setup();
+    const dismiss = jest.fn();
+    const unregister = root((stop) => {
+      keyboardShortcut(host, 'Escape', [], dismiss);
+      return stop;
+    });
+    const escape = () =>
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    panel.dispatchEvent(escape());
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(host.querySelector('button')?.getAttribute('aria-expanded')).toBe('false');
+    host.dispatchEvent(escape());
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    unregister();
     dispose();
     host.remove();
   });

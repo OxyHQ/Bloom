@@ -90,6 +90,7 @@ public struct Collapsible<Content: View>: View {
 /// Its content at its own height, the box that height times `progress`: what is under it moves with the box, in flow.
 struct CollapsibleReveal: Layout {
   var progress: Double
+  var fromTop = false
 
   var animatableData: Double {
     get { progress }
@@ -104,12 +105,14 @@ struct CollapsibleReveal: Layout {
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     subviews.first?.place(
-      at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: nil))
+      at: fromTop ? CGPoint(x: bounds.minX, y: bounds.maxY) : bounds.origin,
+      anchor: fromTop ? .bottomLeading : .topLeading,
+      proposal: ProposedViewSize(width: bounds.width, height: nil))
   }
 }
 
 /// The box's clip while it opens or shuts; none at rest open, so what reaches past it (a focus ring) is drawn.
-private struct RevealClip: Shape {
+struct RevealClip: Shape {
   var clips: Bool
 
   func path(in rect: CGRect) -> Path {

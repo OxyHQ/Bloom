@@ -40,6 +40,13 @@ public struct CoverCutout: Equatable {
   public var drop: Double = 0.0
 }
 
+/// Use the same diameter for the cutout and the overlap, including the avatar's gap.
+public func coverHeaderOverlap(_ requested: Double?, cutout: CoverCutout?) -> Double {
+  if let requested { return requested }
+  if let cutout { return cutout.diameter / 2.0 }
+  return COVER_HEADER_OVERLAP
+}
+
 /// A profile's header: `content` over the lower edge of a cover band.
 ///
 ///     CoverHeader(image: user.coverURL) {
@@ -55,8 +62,8 @@ public struct CoverHeader: View {
   public var actions: View? = none
   /// The band's height.
   public var height: Double = COVER_HEADER_HEIGHT
-  /// How far the content rises into the band (clamped to `0…height`).
-  public var overlap: Double = COVER_HEADER_OVERLAP
+  /// How far the content rises into the band. By default the band meets the centre of the avatar's cutout.
+  public var overlap: Double? = none
   /// The avatar at the start of the content's first row, cut out of the band with its gap; `none` cuts nothing.
   public var cutout: CoverCutout? = none
   /// The content: the avatar row first, then whatever follows it.
@@ -65,7 +72,10 @@ public struct CoverHeader: View {
   public var body: some View {
     // Two layers in one stack, both from its top: the band at its height, and the content column, which starts where the
     // band's overlap begins. The column is the header's height (the taller layer), so what follows the header flows after it.
-    let inset = coverHeaderInset(height: height, overlap: overlap)
+    let inset = coverHeaderInset(
+      height: height,
+      overlap: coverHeaderOverlap(overlap, cutout: cutout),
+    )
     ZStack {
       if let hole = cutout {
         // The avatar's box, its top where the content starts and `leading` in, cleared from the band (past its foot too).

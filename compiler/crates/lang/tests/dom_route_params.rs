@@ -65,3 +65,55 @@ fn a_switch_on_a_constant_binds_its_values_once() {
     let out = web(&source);
     assert!(!out.code.contains("$unwrapped(() =>"), "{}", out.code);
 }
+
+/// A helper returning one screen per case must behave like the same switch in a body.
+/// Updating a message inside a chat still picks the chat arm and keeps its editor.
+#[test]
+fn a_screen_helper_keeps_the_view_while_its_switch_stays_on_the_same_case() {
+    let source = SOURCE
+        .replace("switch route {", "content()\n  }\n\n  private func content() -> View {\n    switch route {")
+        .replace("Text(\"home\")", "return Text(\"home\")")
+        .replace("Watch(id: id,", "return Watch(id: id,");
+    let out = web(&source);
+    assert!(
+        out.diagnostics.iter().all(|d| d.severity != bloom_lang::Severity::Error),
+        "{:#?}",
+        out.diagnostics
+    );
+    let js = out.code;
+    assert!(js.contains("$choose(() => (props.route.kind === \"home\") ? 0 : "), "{js}");
+    assert!(
+        js.contains("$unwrapped(() => (props.route.kind === \"watch\") ? props.route : undefined)"),
+        "{js}"
+    );
+    assert!(js.contains("get id() {"), "{js}");
+    assert!(js.contains("get mediaIndex() {"), "{js}");
+}
+
+#[test]
+fn a_direct_return_in_each_branch_keeps_a_message_bar() {
+    let source = r#"public struct Reader: View {
+  public let request: Bool
+  public var body: some View { bar() }
+  private func bar() -> View {
+    if request { return Text("Accept") }
+    return Text("Type")
+  }
+}
+"#;
+    let out = web(source);
+    assert!(
+        out.diagnostics.iter().all(|d| d.severity != bloom_lang::Severity::Error),
+        "{:#?}",
+        out.diagnostics
+    );
+    assert!(out.code.contains("$choose(() => (props.request) ? 0 : 1"), "{}", out.code);
+    // An early exit with work to do, rather than a choice of two views, stays ordinary code.
+    let other = web(&source.replace("return Text(\"Accept\")", "let a = 1\n    return Text(String(a))"));
+    assert!(
+        other.diagnostics.iter().all(|d| d.severity != bloom_lang::Severity::Error),
+        "{:#?}",
+        other.diagnostics
+    );
+    assert!(!other.code.contains("$choose("), "{}", other.code);
+}

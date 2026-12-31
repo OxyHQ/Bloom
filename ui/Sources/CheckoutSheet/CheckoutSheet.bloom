@@ -44,6 +44,12 @@ public struct CheckoutMethod: Equatable {
   public var disabled: Bool = false
 }
 
+/// Use the same check at review and when the host receives the pay action.
+/// A selection cannot outlive the quote that offered it.
+public func selectedCheckoutMethod(_ id: String?, in methods: [CheckoutMethod]) -> CheckoutMethod? {
+  methods.first { $0.id == id && !$0.disabled }
+}
+
 /// The checkout's content: the merchant, the order, the ways to pay, the chosen way's content and the pay button.
 public struct CheckoutSheet: View {
   /// Who is paid, as the heading says it.
@@ -69,54 +75,74 @@ public struct CheckoutSheet: View {
   public let onPay: () -> Void
   /// The chosen method's own content (a provider's fields, a wallet's hand-off), drawn under the methods.
   public var methodContent: View? = none
+  /// A branded summary, including the merchant name. With no custom header
+  /// the checkout keeps the standard text heading.
+  public var header: View? = none
+  /// Replace the picker with a summary of the chosen method. The summary
+  /// can open a separate chooser. A missing or disabled selection restores
+  /// the built-in picker so the customer can still choose another method.
+  public var methodSummary: ((CheckoutMethod) -> View)? = none
 
   func choosable(_ method: CheckoutMethod) -> Bool { !method.disabled && !paying }
 
   public var body: some View {
-    let chosen = methods.first { $0.id == selected && !$0.disabled }
+    let chosen = selectedCheckoutMethod(selected, in: methods)
+    let enabled = chosen != none && !payDisabled && !paying
     VStack(alignment: .leading, spacing: .lg) {
-      Text(merchant).font(.title2).weight(.semibold).role(.header)
-      GroupedSection {
-        for item in items {
-          GroupedSectionItem(item.quantity > 1 ? "\(item.name) × \(item.quantity)" : item.name)
+      if let summary = header {
+        summary
+      } else {
+        Text(merchant).font(.title2).weight(.semibold).role(.header)
+      }
+      // A single payment can be fully described in the summary. An empty
+      // section would still reserve room between it and the payment method.
+      if header == none || !items.isEmpty || !totals.isEmpty {
+        GroupedSection {
+          for item in items {
+            GroupedSectionItem(item.quantity > 1 ? "\(item.name) × \(item.quantity)" : item.name)
             .description(item.detail ?? "")
             .value(item.amount)
             .chevron(false)
             .lines(0)
             .id(item.id)
-        }
-        for total in totals {
-          GroupedSectionItem(total.label)
-            .trailing(Text(total.amount).weight(total.emphasized ? .semibold : .regular).monospacedDigit())
+          }
+          for total in totals {
+            GroupedSectionItem(total.label)
+            .trailing(
+              Text(total.amount).weight(total.emphasized ? .semibold : .regular).monospacedDigit(),
+            )
             .chevron(false)
             .id("total:\(total.label)")
+          }
         }
       }
-      if methods.count > 1 || chosen == none {
+      if let method = chosen, let summary = methodSummary {
+        summary(method)
+      } else if methods.count > 1 || (chosen == none && (!methods.isEmpty || header == none)) {
         GroupedSection {
           for method in methods {
+            let checked = method.id == selected && !method.disabled
             GroupedSectionItem(method.label)
-              .description(method.detail ?? "")
-              .leadingView(RadioIndicator(method.id == selected && !method.disabled).disabled(!choosable(method)))
-              .chevron(false)
-              .disabled(!choosable(method))
-              .role(.radio)
-              .onPress { if choosable(method) { onSelect(method.id) } }
-              .id("method:\(method.id)")
+            .description(method.detail ?? "")
+            .leadingView(RadioIndicator(checked).disabled(!choosable(method)))
+            .chevron(false)
+            .disabled(!choosable(method))
+            .role(.radio)
+            .accessibilityState(checked: checked)
+            .onPress { if choosable(method) { onSelect(method.id) } }
+            .id("method:\(method.id)")
           }
         }
         .title(methodsTitle)
       }
-      if chosen != none, let content = methodContent {
-        content
-      }
+      if chosen != none, let content = methodContent { content }
       Button(payLabel)
-        .style(.solid)
-        .size(.lg)
-        .frame(width: .full)
-        .loading(paying)
-        .disabled(chosen == none || payDisabled || paying)
-        .onPress { onPay() }
+      .style(.solid)
+      .size(.lg)
+      .frame(width: .full)
+      .loading(paying)
+      .disabled(!enabled)
+      .onPress { if enabled { onPay() } }
       if let words = notice {
         Text(words).font(.sm).foreground(.muted).textAlign(.center).frame(width: .full)
       }

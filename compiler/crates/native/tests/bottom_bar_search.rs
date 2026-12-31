@@ -50,10 +50,11 @@ fn the_runtimes_bar_draws_search_on_the_one_button_and_the_accessory_on_the_glas
     let navigation = std::fs::read_to_string(ui.join("Navigation.kt")).unwrap();
     assert!(navigation.contains("  onSearch: (() -> Unit)? = null,"), "BottomBar takes no search");
     // `BottomBar` is the app's one toolbar where the app places it: search and the accessory are drawn by `FloatingBottomBar`.
-    assert!(
-        navigation
-            .contains("    onSearch = onSearch,\n    searchLabel = searchLabel,\n    accessory = accessory,")
-    );
+    assert!(navigation.contains(
+        "      onSearch = onSearch,\n      searchLabel = searchLabel,\n      accessory = accessory,"
+    ));
+    assert!(navigation.contains("mode = host.mode(embedded = panel != null)"));
+    assert!(navigation.contains("folded = panel?.folded == true"));
     let chrome = std::fs::read_to_string(ui.join("Chrome.kt")).unwrap();
     let bar = chrome.split("fun FloatingBottomBar(").nth(1).expect("FloatingBottomBar");
     assert!(

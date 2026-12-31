@@ -661,6 +661,22 @@ internal class GlassMenuOverlay private constructor(
 
     private val overlays = WeakHashMap<ViewGroup, WeakReference<GlassMenuOverlay>>()
 
+    /** Only a sheet whose source encloses this menu may take over its closing surface. */
+    fun takeSelection(source: View, node: RenderNode, bounds: RectF, base: IntArray): MenuSelection? {
+      val root = source.rootView as? ViewGroup ?: return null
+      val owner = overlays[root]?.get() ?: return null
+      val overlay = owner.panel ?: owner
+      val active = overlay.session ?: return null
+      var view: View? = active.anchor.view
+      while (view != null && view !== source) view = view.parent as? View
+      if (view == null) return null
+      val selection = active.recordSelection(node, bounds) ?: return null
+      overlay.getLocationOnScreen(overlay.location)
+      bounds.offset((overlay.location[0] - base[0]).toFloat(), (overlay.location[1] - base[1]).toFloat())
+      overlay.finishSession(notify = false)
+      return selection
+    }
+
     fun obtain(root: ViewGroup): GlassMenuOverlay =
       overlays[root]?.get() ?: GlassMenuOverlay(root.context, root).also { overlay ->
         overlays[root] = WeakReference(overlay)

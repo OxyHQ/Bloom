@@ -1,0 +1,171 @@
+import MapOverlays
+
+// Exactly the middle half of a Mercator world in both directions.
+// At zoom 1 it spans 512 points. An 11.25° longitude step is 32 points.
+private let extent = GeoBounds(
+  west: -90.0,
+  south: -66.51326044311186,
+  east: 90.0,
+  north: 66.51326044311186,
+)
+private let zero = GeoCoordinate(latitude: 0.0, longitude: 0.0)
+private let noInsets = EdgeInsets(top: 0.0, leading: 0.0, bottom: 0.0, trailing: 0.0)
+private let square = RasterViewport(
+  bounds: extent,
+  width: 512.0,
+  height: 512.0,
+  padding: noInsets,
+  maxZoom: 4.0,
+)
+private let inset = RasterViewport(
+  bounds: extent,
+  width: 512.0,
+  height: 384.0,
+  padding: EdgeInsets(top: 16.0, leading: 192.0, bottom: 96.0, trailing: 32.0),
+  maxZoom: 4.0,
+)
+
+test("Mercator puts north at the top, clips the poles and inverts a nonzero latitude") {
+  let nw = MercatorPoint.project(GeoCoordinate(latitude: 90.0, longitude: -180.0))
+  let se = MercatorPoint.project(GeoCoordinate(latitude: -90.0, longitude: 180.0))
+  #expect(nw.x == 0.0 && abs(nw.y) < 0.000001)
+  #expect(se.x == 1.0 && abs(se.y - 1.0) < 0.000001)
+  #expect(abs(nw.coordinate.latitude - 85.05112878) < 0.000001)
+  let site = GeoCoordinate(latitude: 66.51326044311186, longitude: -90.0)
+  let p = MercatorPoint.project(site)
+  #expect(p.x == 0.25 && abs(p.y - 0.25) < 0.000001)
+  #expect(abs(p.coordinate.latitude - site.latitude) < 0.000001)
+  #expect(p.coordinate.longitude == site.longitude)
+}
+
+test("a zoom request at either extreme respects the raster coverage and resolution") {
+  let view = square.projection(RasterMapPosition(center: zero, zoom: -10.0))
+  #expect(abs(square.minZoom - 1.0) < 0.000001)
+  #expect(abs(view.scale - 1024.0) < 0.000001)
+  let corner = view.point(GeoCoordinate(latitude: extent.south, longitude: extent.east))
+  #expect(abs(corner.x - 256.0) < 0.000001 && abs(corner.y - 256.0) < 0.000001)
+  #expect(square.projection(RasterMapPosition(center: zero, zoom: 19.0)).zoom == square.maxZoom)
+}
+
+test("a sidebar and bottom sheet shift the focal point, including after a fractional-zoom drag") {
+  let view = inset.projection(RasterMapPosition(center: zero, zoom: 2.5))
+  let p = view.point(zero)
+  #expect(abs(p.x - 80.0) < 0.000001 && abs(p.y + 40.0) < 0.000001)
+  let moved = inset.projection(view.dragged(x: -60.0, y: 25.0))
+  let q = moved.point(zero)
+  #expect(moved.zoom == 2.5)
+  #expect(abs(q.x - 20.0) < 0.000001 && abs(q.y + 15.0) < 0.000001)
+  let back = moved.dragged(x: 60.0, y: -25.0)
+  #expect(abs(back.center.latitude) < 0.000001 && abs(back.center.longitude) < 0.000001)
+}
+
+test("pinching a marker keeps it at the same local point with both sidebar and sheet insets") {
+  let site = GeoCoordinate(latitude: 6.5, longitude: 11.25)
+  let view = inset.projection(RasterMapPosition(center: zero, zoom: 2.5))
+  let p = view.point(site)
+  for levels in [-0.5, 0.0, 0.35, 1.0, 9.0] {
+    let next = inset.zoomed(view, by: levels, x: 256.0 + p.x, y: 192.0 + p.y)
+    #expect(next.zoom == min(4.0, 2.5 + levels))
+    let q = inset.projection(next).point(site)
+    #expect(abs(p.x - q.x) < 0.000001 && abs(p.y - q.y) < 0.000001)
+  }
+}
+
+test("zooming out stops at the atlas boundary without revealing an empty edge") {
+  let view = square.projection(RasterMapPosition(center: zero, zoom: 3.0))
+  let next = square.projection(square.zoomed(view, by: -7.0, x: 8.0, y: 40.0))
+  #expect(next.zoom == square.minZoom)
+  #expect(abs(next.point(zero).x) < 0.000001 && abs(next.point(zero).y) < 0.000001)
+}
+
+test("dragging past any corner pins the full canvas, including the area under panels") {
+  let view = inset.projection(RasterMapPosition(center: zero, zoom: 2.0))
+  for x in [-1.0, 1.0] {
+    for y in [-1.0, 1.0] {
+      let edge = inset.projection(view.dragged(x: -x * 10000.0, y: -y * 10000.0))
+      let corner = edge.point(
+        GeoCoordinate(latitude: -y * extent.north, longitude: x * extent.east),
+      )
+      #expect(abs(corner.x - x * 256.0) < 0.000001)
+      #expect(abs(corner.y - y * 192.0) < 0.000001)
+      let next = inset.projection(RasterMapPosition(center: edge.focus.coordinate, zoom: edge.zoom))
+      #expect(abs(next.origin.x - edge.origin.x) < 0.000001)
+      #expect(abs(next.origin.y - edge.origin.y) < 0.000001)
+    }
+  }
+}
+
+test("fitting uses the unobscured rectangle and reserves marker space on both axes") {
+  let wide = GeoBounds(west: -11.25, south: -2.0, east: 11.25, north: 2.0)
+  let view = inset.projection(inset.fitting(wide, margin: 16.0))
+  #expect(abs(view.zoom - 3.0) < 0.000001)
+  let left = view.point(GeoCoordinate(latitude: 0.0, longitude: wide.west))
+  let right = view.point(GeoCoordinate(latitude: 0.0, longitude: wide.east))
+  #expect(abs(left.x + 48.0) < 0.000001 && abs(right.x - 208.0) < 0.000001)
+  let tall = GeoBounds(west: -1.0, south: -5.0, east: 1.0, north: 25.0)
+  let portrait = inset.projection(inset.fitting(tall, margin: 16.0))
+  let top = portrait.point(GeoCoordinate(latitude: tall.north, longitude: 0.0))
+  let bottom = portrait.point(GeoCoordinate(latitude: tall.south, longitude: 0.0))
+  #expect(abs(top.y + 160.0) < 0.000001 && abs(bottom.y - 80.0) < 0.000001)
+  let point = GeoBounds(west: 0.0, south: 0.0, east: 0.0, north: 0.0)
+  #expect(inset.fitting(point).zoom == inset.maxZoom)
+}
+
+test("a camera move keeps the previous zoom unless supplied and zooming preserves the selection") {
+  let camera = RasterCamera(center: zero, zoom: 2.25)
+  let site = GeoCoordinate(latitude: 4.0, longitude: 5.0)
+  camera.move(to: site)
+  #expect(camera.position.zoom == 2.25)
+  camera.zoom(by: -0.25)
+  #expect(camera.position.center == site && camera.position.zoom == 2.0)
+  camera.move(to: zero, zoom: 3.5)
+  #expect(camera.position.center == zero && camera.position.zoom == 3.5)
+}
+
+private func pin(_ id: String, _ x: Double) -> MapMarker {
+  MapMarker(id: id, coordinate: GeoCoordinate(latitude: 0.0, longitude: x * 360.0 / 1024.0))
+}
+
+test("a selected marker wins collisions, draws last and never duplicates when separation is disabled") {
+  let view = square.projection(RasterMapPosition(center: zero, zoom: 1.0))
+  let pins = [pin("a", 0.0), pin("b", 16.0), pin("c", 32.0), pin("d", 96.0)]
+  let plain = view.visible(pins, selectedId: none, separation: 32.0)
+  #expect(plain.map { p in p.id } == ["a", "c", "d"])
+  let selected = view.visible(pins, selectedId: "b", separation: 32.0)
+  #expect(selected.map { p in p.id } == ["d", "b"])
+  let all = view.visible(pins, selectedId: "b", separation: 0.0)
+  #expect(all.map { p in p.id } == ["a", "c", "d", "b"])
+}
+
+test("the 24-point overscan includes edge pins but offscreen selections reserve no space") {
+  let view = square.projection(RasterMapPosition(center: zero, zoom: 1.0))
+  let pins = [pin("left", -280.0), pin("edge", 280.0), pin("out", 281.0)]
+  #expect(!view.contains(pins[1].coordinate))
+  #expect(view.contains(pins[1].coordinate, margin: 24.0))
+  let shown = view.visible(pins, selectedId: "out", separation: 44.0)
+  #expect(shown.map { p in p.id } == ["left", "edge"])
+}
+
+test("marker collisions use radial distance in screen points and clear on zoom") {
+  let view = square.projection(RasterMapPosition(center: zero, zoom: 1.0))
+  let diagonal = MercatorPoint(x: 0.5 + 24.0 / 1024.0, y: 0.5 + 24.0 / 1024.0)
+  let pins = [
+    pin("first", 0.0),
+    pin("near", -16.0),
+    MapMarker(id: "corner", coordinate: diagonal.coordinate),
+  ]
+  let visible = view.visible(pins, selectedId: none, separation: 32.0)
+  #expect(visible.map { p in p.id } == ["first", "corner"])
+  let closer = square.projection(RasterMapPosition(center: zero, zoom: 2.0))
+  #expect(closer.visible(pins, selectedId: none, separation: 32.0).count == 3)
+}
+
+test("covered targets cannot hide their reachable neighbours or receive a hit through a panel") {
+  let view = square.projection(RasterMapPosition(center: zero, zoom: 1.0))
+  let pins = [pin("covered", -50.0), pin("west", -38.0), pin("east", 170.0), pin("tools", 180.0)]
+  let padding = EdgeInsets(top: 0.0, leading: 192.0, bottom: 0.0, trailing: 60.0)
+  let visible = view.visible(pins, selectedId: "covered", separation: 50.0, insets: padding, hitRadius: 22.0)
+  #expect(visible.map { point in point.id } == ["west", "east"])
+  let tray = EdgeInsets(top: 0.0, leading: 0.0, bottom: 240.0, trailing: 0.0)
+  #expect(view.visible(pins, selectedId: none, separation: 0.0, insets: tray, hitRadius: 22.0).isEmpty)
+}

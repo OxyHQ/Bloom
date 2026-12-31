@@ -1,5 +1,5 @@
 import { bind, el, insert, type Child } from './core';
-import { $env, environmentValues } from './environment';
+import { $env, applyAdaptiveControls, environmentValues } from './environment';
 import { HStack, type BloomElement } from './nodes';
 import { m$glass } from './modifiers';
 import { $r, $v, type Value } from './reactive';
@@ -23,6 +23,7 @@ export function bottomToolbarControlEnvironment(presentation: Value<string>) {
 
 export function BottomToolbar(...children: Child[]): BloomElement {
   const bottomToolbar: BloomElement = el('footer', 'bl-bottom-toolbar');
+  applyAdaptiveControls(bottomToolbar);
   const actions = el('div', 'bl-bottom-toolbar-actions');
   insert(bottomToolbar, children);
   bottomToolbar.$own = {
@@ -42,8 +43,13 @@ export function BottomToolbar(...children: Child[]): BloomElement {
   return bottomToolbar;
 }
 
-export function ToolbarGroup(...children: Child[]): BloomElement {
-  const group = m$glass(HStack(...children));
+/** One plate for joined actions. A bottom bar reuses its stable slot as
+ * the group so the player can stay mounted while the tabs change shape. */
+export function toolbarGroupPlate(group: BloomElement): BloomElement {
   group.classList.add('bl-toolbar-group');
-  return group;
+  return m$glass(group);
+}
+
+export function ToolbarGroup(...children: Child[]): BloomElement {
+  return toolbarGroupPlate(HStack(...children));
 }

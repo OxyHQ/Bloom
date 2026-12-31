@@ -1,5 +1,5 @@
 // An icon-only button is the kit's square (`Button.tsx`'s `isSquare`: `iconOnly`, or an icon and no children): as wide as it is high, with
-// no side padding, and its painted layers square too under a finger, unless it fills or grows.
+// no side padding, and its painted layers square too under a finger, unless it fills, grows or supplies both dimensions.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +19,8 @@ test('an icon-only button is as wide as it is high, with no side padding', () =>
   expect(body).toContain('padding: 0');
 });
 
-test("under a finger its painted layers are square inside the 44 target, as a circle button's", () => {
-  expect(css).toContain(`${SQUARE}::before,`);
-  expect(css).toContain(`${SQUARE}::after {`);
+test('touch material is square by default and respects an explicit width and height', () => {
+  const layers = SQUARE.replace('[data-grows]', '.bl-w.bl-own-h, [data-grows]');
+  expect(css).toContain(`${layers}::before,`);
+  expect(css).toContain(`${layers}::after {`);
 });

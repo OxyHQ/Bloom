@@ -6,16 +6,28 @@
 
 import { glass as makeGlass } from './glass';
 import { Backdrop } from './backdrop';
-import { bind, bindClass, type Child, doc, el, insert, type Node, variant } from './core';
+import {
+  afterMount,
+  bind,
+  bindClass,
+  type Child,
+  doc,
+  el,
+  insert,
+  mountRegion,
+  type Node,
+  variant,
+} from './core';
 import { SPINNER_ICON_SIZE, sizeSpinnerGlyph, spinnerGlyph } from './spinner';
 import { taker } from './environment';
 import { marksAncestors } from './marks';
-import { m$frame } from './modifiers';
+import { color, m$frame } from './modifiers';
 import { GLYPHS } from './icons';
 import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
 import {
   closeLayer,
+  focusAfterStep,
   focusOnOpen,
   type Layer,
   mountSurface,
@@ -153,6 +165,8 @@ export function Grid(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-grid');
   const s = e.style;
   s.display = 'grid';
+  // A full width includes the grid's own padding, just as for a stack.
+  s.boxSizing = 'border-box';
   s.setProperty('--bl-grid-columns', '2');
   s.setProperty('--bl-grid-min', '320px');
   s.setProperty('--bl-grid-gap', '16px');
@@ -522,6 +536,16 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
           }
         : {}),
       shape: (v: Value<string>) => bindClass(e, 'bl-shape-', v),
+      // The glyph rung is independent of the control's size. Keep the
+      // value on the button so a label replaced by a signal inherits it too.
+      iconSize: (v: Value<string | number>) =>
+        bind(v, (size) => {
+          const px = typeof size === 'number' ? size : Number(iconSize[size] ?? size);
+          const valid = Number.isFinite(px) && px > 0;
+          e.toggleAttribute('data-icon-size', valid);
+          if (valid) e.style.setProperty('--bl-button-glyph', `${px}px`);
+          else e.style.removeProperty('--bl-button-glyph');
+        }),
       // `.iconOnly()`: the button's glyph is its size's (`docs/control-sizing.mdx`), whatever view draws it (a view of the program that holds an icon).
       iconOnly: (v: Value<boolean> = true) =>
         bind(v, (only) => e.classList.toggle('bl-button-icon-only', !!only)),
@@ -544,8 +568,8 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
       // are the pair, and a press darkens it (`nodes.css`, `.bl-colors`).
       colors: (background: Value<string>, foreground: Value<string>) => {
         e.classList.add('bl-colors');
-        bind(background, (c) => e.style.setProperty('--bl-btn-bg', colors[c] ?? c));
-        bind(foreground, (c) => e.style.setProperty('--bl-btn-fg', colors[c] ?? c));
+        bind(background, (c) => e.style.setProperty('--bl-btn-bg', color(c) ?? ''));
+        bind(foreground, (c) => e.style.setProperty('--bl-btn-fg', color(c) ?? ''));
       },
       // `.stopPropagation()`: the click goes no further than the button. A pressable around a button (a row's `.onPress`) never takes
       // its click anyway, with or without it (`inner-press.ts`); this keeps it from every other listener above too.
@@ -917,7 +941,7 @@ export function EdgeScrim(edge: Value<string>): BloomElement {
 function svg(
   size: number,
   viewBox: number,
-  path: string,
+  path: Value<string>,
   stroke?: { color: string; width: number; linecap?: string; linejoin?: string },
 ): SVGSVGElement {
   const s = doc().createElementNS(SVG_NS, 'svg');
@@ -927,7 +951,11 @@ function svg(
   s.setAttribute('fill', 'none');
   s.setAttribute('aria-hidden', 'true');
   const p = doc().createElementNS(SVG_NS, 'path');
-  p.setAttribute('d', path);
+  // A tab changing its fill updates just the path. The other glyphs
+  // keep their painted SVG when the same selection signal invalidates them.
+  bind(path, (next) => {
+    if (p.getAttribute('d') !== next) p.setAttribute('d', next);
+  });
   if (stroke) {
     p.setAttribute('stroke', stroke.color);
     p.setAttribute('stroke-width', String(stroke.width));
@@ -1245,7 +1273,7 @@ export function SettingsSelect(
 export function Icon(glyph: Value<string>): BloomElement {
   const e: BloomElement = el('span', 'bl-icon');
   e.setAttribute('aria-hidden', 'true');
-  bind(glyph, (path) => e.replaceChildren(svg(24, 24, path)));
+  e.appendChild(svg(24, 24, glyph));
   const sized = (size: string | number) => {
     const px = typeof size === 'number' ? size : (iconSize[size] ?? Number(size));
     e.style.setProperty('--bl-icon', `${px}px`);
@@ -1299,11 +1327,19 @@ let dialogIds = 0;
  *
  * The page under it is inert and still; Escape (not an IME's), the close button and a press on
  * the backdrop (`.dismissOnBackdrop(false)` turns that off) write the binding false; focus moves
- * into the panel and back to the opener when it closes. The content is built once, with the view,
- * and kept while closed.
+ * into the panel and back to the opener when it closes. The compiler passes a builder for the
+ * content. Keep its work alive through the exit and a reversal, just as for a sheet.
  */
-export function Dialog(...content: Child[]): BloomElement {
-  return dialogSurface(content);
+export function Dialog(...content: Child[] | [() => Child]): BloomElement {
+  const build = content[0];
+  // A hand-built node or a reactive value is already a child, including a branded getter.
+  if (typeof build !== 'function' || '$r' in build) return dialogSurface(content as Child[]);
+  const scope = context();
+  // The toolbar can move this slot. Read its parent at presentation, after all the modifiers.
+  const slot = doc().createTextNode('');
+  return dialogSurface([slot], () =>
+    mountRegion(build, slot.parentElement!, scope ?? undefined, slot),
+  );
 }
 
 /** A dialog's anchor, and the view it is presented from when the anchor is not in the page (`.dialog($open, Dialog(…))`, `modifiers.ts`). */
@@ -1345,7 +1381,6 @@ export function dialogSurface(
   let onDismissed: (() => unknown) | null = null;
   let open = false;
   let generation = 0;
-  let opener: Element | null = null;
   let leaving: ReturnType<typeof setTimeout> | null = null;
   /** What a closing action runs once the dialog has closed (`DialogContext.close(cb)`). */
   let afterExit: (() => unknown)[] = [];
@@ -1366,8 +1401,11 @@ export function dialogSurface(
   let grabber: HTMLElement | null = null;
   let removeDrag: (() => void) | null = null;
   /** Where the dialog is presented from: its anchor, or the view `.dialog(…)` presents it from while the anchor is not in the page. */
-  const source = (): HTMLElement =>
-    anchor.isConnected ? anchor : ((anchor as DialogAnchor).$source ?? anchor);
+  // A standalone dialog mounts its anchor. A modifier can instead have a host,
+  // or be attached to a region with no single element to wait for.
+  const presenter = () =>
+    anchor.isConnected || !('$source' in anchor) ? anchor : (anchor as DialogAnchor).$source;
+  const source = (): HTMLElement => presenter() ?? anchor;
   // Where this opening presents: resolved against the window now and kept until the dialog has gone. From the bottom it is Bloom's bottom
   // sheet (its rules, `dialog.css`), the grabber its first row and a pull down on it closing it, unless a press beside it may not
   // (`.dismissOnBackdrop(false)`: a pull is a dismissal too); on a side, the side sheet (`[data-placement]`).
@@ -1409,8 +1447,25 @@ export function dialogSurface(
       (bar.$own?.hostClose as ((close: () => unknown) => void) | undefined)?.(dismiss);
     }
   };
+  // Follow the focused control, not each content update. A step can replace it
+  // without closing the dialog. A live text field keeps its focus and selection.
+  let focused: Element | null = null;
+  panel.addEventListener(
+    'focusin',
+    (event) => {
+      focused = event.target instanceof Element && event.target !== panel ? event.target : null;
+    },
+    true,
+  );
   const screensComing =
-    typeof MutationObserver === 'undefined' ? null : new MutationObserver(closeToolbars);
+    typeof MutationObserver === 'undefined'
+      ? null
+      : new MutationObserver(() => {
+          closeToolbars();
+          if (!focused || panel.contains(focused)) return;
+          focused = null;
+          focusAfterStep(layer);
+        });
 
   let stopSizing: (() => void) | undefined;
   let stopKeyboard: (() => void) | undefined;
@@ -1419,7 +1474,10 @@ export function dialogSurface(
     if (leaving !== null) clearTimeout(leaving);
     leaving = null;
     root.classList.remove('bl-leaving');
-    opener = doc().activeElement;
+    backdrop.inert = false;
+    panel.inert = false;
+    panel.removeAttribute('aria-hidden');
+    layer.opener = doc().activeElement;
     releaseBody ??= mountBody?.(root, panel, inner);
     place();
     stopKeyboard?.();
@@ -1434,16 +1492,46 @@ export function dialogSurface(
     if (!isSideSheet(placed)) stopSizing = observeDialogSize(panel, inner);
     focusOnOpen(panel, initial);
   };
+  // Cached branches can share a binding. Only a mounted presenter can take
+  // the page's keyboard and scrolling. Initial bindings run before insertion.
+  let requested = false;
+  let attachment: MutationObserver | undefined;
+  const present = () => {
+    if (
+      requested &&
+      presenter()?.isConnected === false &&
+      typeof MutationObserver !== 'undefined'
+    ) {
+      // A child dialog can be cached inside its parent's detached content.
+      if (!attachment) {
+        attachment = new MutationObserver(present);
+        attachment.observe(doc().body, { childList: true, subtree: true });
+      }
+      return;
+    }
+    attachment?.disconnect();
+    attachment = undefined;
+    if (requested === open) return;
+    open = requested;
+    if (open) show();
+    else hide();
+  };
   // A dismissal (the binding turned false): the layer closes, the card fades out, then
   // `onDismissed`, as Bloom's `DialogView` calls it.
   const hide = () => {
     const closing = ++generation;
     screensComing?.disconnect();
+    focused = null;
     stopSizing?.();
     stopSizing = undefined;
     closeLayer(layer);
-    restoreFocus(opener, panel);
-    opener = null;
+    restoreFocus(layer.opener ?? null, root);
+    layer.opener = null;
+    // A departing surface is still visible for its animation. Its fields must
+    // leave keyboard navigation and the accessibility tree immediately.
+    backdrop.inert = true;
+    panel.inert = true;
+    panel.setAttribute('aria-hidden', 'true');
     // Bloom's centred card fades out in 150 ms (`CENTER_FADE_OUT_DURATION`), taking no input
     // (inline, over the one `mountSurface` may have set).
     root.classList.add('bl-leaving');
@@ -1476,6 +1564,8 @@ export function dialogSurface(
   // The view going away is no dismissal: the layer and its root go, the page gets its inertness,
   // scroll and keys back, and `onDismissed` is not called (its binding never turned false).
   onCleanup(() => {
+    requested = false;
+    attachment?.disconnect();
     screensComing?.disconnect();
     stopSizing?.();
     stopSizing = undefined;
@@ -1485,8 +1575,8 @@ export function dialogSurface(
     leaving = null;
     if (open) {
       closeLayer(layer, false);
-      restoreFocus(opener, panel);
-      opener = null;
+      restoreFocus(layer.opener ?? null, root);
+      layer.opener = null;
     }
     unmountSurface(root);
     releaseBody?.();
@@ -1580,10 +1670,9 @@ export function dialogSurface(
     presented: (b: readonly [Value<boolean>, (value: boolean) => unknown]) => {
       binding = b;
       bind(b[0], (v) => {
-        if (!!v === open) return;
-        open = !!v;
-        if (open) show();
-        else hide();
+        if (requested === !!v) return;
+        requested = !!v;
+        afterMount(present);
       });
     },
     topToolbar: header,
@@ -1615,7 +1704,10 @@ export function dialogSurface(
         const width = len(f?.width);
         if (width) panel.style.setProperty('--bl-dialog-width', width);
         else panel.style.removeProperty('--bl-dialog-width');
-        panel.style.setProperty('--bl-dialog-max-width', len(f?.maxWidth) || '480px');
+        // Each placement has its own CSS default when a frame omits the cap.
+        const max = len(f?.maxWidth);
+        if (max) panel.style.setProperty('--bl-dialog-max-width', max);
+        else panel.style.removeProperty('--bl-dialog-max-width');
       }),
     padding: (v: Value<string | number>) =>
       bind(v, (p) => {

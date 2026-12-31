@@ -6,6 +6,7 @@
 // press brought; nothing animates a change no press made. The bar's layout and the two animations are `nodes.css`'s (`/*needs:bl-actionbar*/`).
 
 import { bind, type Child, el, insert } from './core';
+import { applyAdaptiveControls } from './environment';
 import { Button, Icon, own, type BloomElement } from './nodes';
 import { spinnerGlyph } from './spinner';
 import { $r, $signal, $v, effect, type Value, callback, untrack } from './reactive';
@@ -43,6 +44,7 @@ const SIZES: Readonly<Record<string, readonly [number, number]>> = {
  */
 export function ActionBar(...children: Child[]): BloomElement {
   const e: Bar = el('div', 'bl-actionbar');
+  applyAdaptiveControls(e);
   const row = el('div', 'bl-actionbar-row');
   const tail = el('div', 'bl-actionbar-trailing');
   tail.hidden = true;

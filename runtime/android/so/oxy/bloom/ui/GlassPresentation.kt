@@ -51,7 +51,7 @@ internal fun supportsGlassPresentation() =
 /** The same native view and spring own standalone and embedded sheet presentations. */
 @Composable @androidx.compose.ui.UiComposable
 internal fun GlassSheetOverlay(
-  source: View, destination: View, open: Boolean, onProgress: (Float) -> Unit,
+  source: View, destination: View, open: Boolean, cornerRadius: Float, onProgress: (Float) -> Unit,
   onSettled: (Boolean) -> Unit, onUnavailable: () -> Unit,
   onCoordinator: (GlassMatchedSheetView?) -> Unit,
 ) {
@@ -81,7 +81,7 @@ internal fun GlassSheetOverlay(
     coordinator.setEndpoints(source, destination)
     coordinator.expanded = open
     coordinator.dark = isDark
-    coordinator.radius = SheetGeometry.corner.value
+    coordinator.radius = cornerRadius
     coordinator.originTint = color
     coordinator.sheetTint = color
     coordinator.onProgress = onProgress

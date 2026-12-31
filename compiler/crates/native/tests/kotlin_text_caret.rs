@@ -16,7 +16,7 @@ fn package(source: &str) -> std::path::PathBuf {
     root
 }
 
-const SOURCE: &str = "public struct Box: View {\n  @State private var text = \"\"\n  @State private var at = 0\n  @State private var open = false\n  public var body: some View {\n    VStack {\n      TextEditor($text, \"Post\")\n        .caret($at)\n        .onKeyCommand { key in\n          if !open { return false }\n          return key == \"ArrowDown\" || key == \"Enter\"\n        }\n      TextField($text, \"Search\").caret($at).onKeyCommand { key in key == \"Escape\" }\n    }\n  }\n}\n";
+const SOURCE: &str = "public struct Box: View {\n  @State private var text = \"\"\n  @State private var at = 0\n  @State private var open = false\n  public var body: some View {\n    VStack {\n      TextEditor($text, \"Post\")\n        .caret($at)\n        .onKeyCommand { key in\n          if !open { return false }\n          return key == \"ArrowDown\" || key == \"Enter\"\n        }\n      Search($text).caret($at)\n      TextField($text, \"Search\").caret($at).onKeyCommand { key in key == \"Escape\" }\n    }\n  }\n}\n";
 
 #[test]
 fn the_caret_and_the_key_commands_are_the_fields_parameters() {
@@ -27,6 +27,6 @@ fn the_caret_and_the_key_commands_are_the_fields_parameters() {
     let problems: Vec<String> = problems.into_iter().map(|p| p.message).collect();
     assert!(problems.is_empty(), "{problems:?}");
     let text: String = files.iter().map(|f| f.text.clone()).collect();
-    assert_eq!(text.matches("caret = Binding({ at }, { at = it })").count(), 2, "{text}");
+    assert_eq!(text.matches("caret = Binding({ at }, { at = it })").count(), 3, "{text}");
     assert_eq!(text.matches("onKeyCommand = ").count(), 2, "{text}");
 }

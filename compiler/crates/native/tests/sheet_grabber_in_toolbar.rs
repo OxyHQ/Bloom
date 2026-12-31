@@ -31,15 +31,11 @@ fn the_screens_toolbar_takes_the_sheets_grabber_into_its_band() {
     assert!(chrome.contains("outer.top + statusTop + grabberRoom + (if (contentBand.value > 0.dp)"));
     assert!(chrome.contains("LocalToolbarGrabber provides toolbarGrabber"), "the toolbar is told");
     // The toolbar's edge and fill span the grabber's strip and the band: one box from the grabber's top to the foot.
-    assert!(
-        chrome.contains(
-            "val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + accessoryExtra\n"
-        )
-    );
+    assert!(chrome.contains("val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + extra\n"));
     // The grabber is the first row of the toolbar's column, in flow, before its row of controls.
     let column = between(
         &chrome,
-        "  FloatingRegion {\n    Column(Modifier.fillMaxWidth()) {",
+        "  FloatingRegion {\n    Column(Modifier.fillMaxWidth().then(statusEdge)) {",
         "CompositionLocalProvider(LocalTopToolbarControls provides true)",
     );
     assert!(column.contains("if (grabber != null) SheetGrabber(onPress = grabber.onPress)"), "{column}");

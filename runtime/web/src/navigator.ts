@@ -57,7 +57,7 @@ import type { NavigationTransitionValue } from './sweep';
 import { stackHeldAt } from './chrome-stack';
 import { scrollerOf, scrollTo } from './tab-transition';
 import { scrollListToRow } from './list';
-import { COVERED, coveredChanged } from './marks';
+import { COVERED, coveredChanged, rootChanged } from './marks';
 import { followAppLink, navigateTo, onMenuExit, setLinkFollower } from './navigation';
 import { openURLAction } from './open-url';
 import { yieldToInner } from './inner-press';
@@ -1737,6 +1737,7 @@ export function navigationRoot<R>(
       bar?.remove();
       bar = undefined;
       host.classList.remove('bl-navigation-tabs', 'bl-tabs-bare');
+      rootChanged();
       if (tabsOf().length === 0) return;
       const made = tabBar(tabsOf, actionOf, navigator);
       if (look) (made.$own?.style as ((style: string) => void) | undefined)?.(look);
@@ -1859,7 +1860,7 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
   /** The tabs drawn so far, by their key (a route's address, a value's text); where each was left; the tab in sight. */
   const pages = new Map<string, Kept>();
   const tops = new Map<string, number>();
-  let current: { readonly path: string; readonly page: Kept } | undefined;
+  let current: { readonly path: string; readonly page: Kept; readonly depth: number } | undefined;
   /**
    * The views every tab shares, learned from a tab taking them from the one before: they never move. Until the first move has shown which they are,
    * every view is taken for one (only the coming tab's own parts move once they are known).
@@ -1914,8 +1915,9 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
 
   /** The tab at `path` in place of the one in sight, at once and at its place: nothing fades or slides, so only the tab's own content changes. */
   const show = (path: string, tab: unknown) => {
+    const depth = routed && navigator ? navigator.history().index : 0;
     if (!current) {
-      current = { path, page: drawn(path, tab) };
+      current = { path, page: drawn(path, tab), depth };
       return;
     }
     if (current.path === path) return;
@@ -1929,7 +1931,7 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
     if (shared) remember(leaving.page, sharedIn(leaving.page.box));
     leaving.page.cover();
     const page = drawn(path, tab);
-    current = { path, page };
+    current = { path, page, depth };
     // What the coming tab took from the one before is what every tab shares: the largest of those views, and all that is in them.
     const taken = new WeakSet<Element>();
     for (const part of page.box.querySelectorAll('*'))
@@ -1951,6 +1953,17 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
       const at = stackHeldAt(page.box, scroller) ?? dock;
       scrollTo(scroller, Math.max(at, tops.get(path) ?? at));
     } else scrollTo(scroller, top);
+    // A detail inside a tabs layout never leaves this screen, so arrived() does not run.
+    // Restore its opener on Back only. A tab strip or a field outside the page keeps focus.
+    const opener = page.focus;
+    if (depth < leaving.depth && opener instanceof HTMLElement) {
+      queueMicrotask(() => {
+        if (current?.page !== page || !opener.isConnected || !page.box.contains(opener)) return;
+        const focused = document.activeElement;
+        if (!focused || focused === document.body || leaving.page.box.contains(focused))
+          opener.focus({ preventScroll: true });
+      });
+    }
     coveredChanged();
   };
 

@@ -2,7 +2,7 @@
 // `.caret($at)` and `.onKeyCommand { key in … }` on the DOM's text fields and editors: the caret's UTF-16 offset written as the
 // person moves it and moved by the binding (after a text written in the same change), and the keys an autocomplete takes first.
 
-import { m$caret, m$onKeyCommand, mount, TextEditor, TextField } from '../index';
+import { m$caret, m$onKeyCommand, mount, Search, TextEditor, TextField } from '../index';
 import { $signal } from '../reactive';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -43,6 +43,23 @@ describe('.caret', () => {
     input.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await settle();
     expect(caret()).toBe(3);
+  });
+
+  it('keeps a search selection while reporting its UTF-16 end', async () => {
+    const query = $signal('a🌱 bloom');
+    const [caret, setCaret] = $signal(2);
+    const input = draw(() => m$caret(Search(query), [caret, setCaret]));
+    await settle();
+    expect(input.selectionEnd).toBe(1);
+    input.focus();
+    input.setSelectionRange(1, 3);
+    document.dispatchEvent(new Event('selectionchange'));
+    await settle();
+    expect(caret()).toBe(3);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([1, 3]);
+    setCaret(4);
+    await settle();
+    expect([input.selectionStart, input.selectionEnd]).toEqual([4, 4]);
   });
 
   it('moves the caret where the binding says, after the text written in the same change', async () => {

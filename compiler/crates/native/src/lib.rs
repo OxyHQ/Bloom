@@ -24,6 +24,7 @@ use bloom_lang::ast::*;
 
 pub mod android;
 pub mod kotlin;
+mod package_dependencies;
 mod sheet;
 pub mod swift;
 mod view_chain;
@@ -110,6 +111,49 @@ pub struct Program {
     pub root: PathBuf,
     /// The TV bundle (`bloom build android --tv`, docs/tv.mdx): its `.tv.bloom` files first, a TV launcher's manifest and the TV host.
     pub tv: bool,
+}
+
+impl Program {
+    /// The native bundles share one file list. Only checked expressions from
+    /// this package can opt a movie in from the web's public directory.
+    pub(crate) fn bundled_resources(&self) -> Vec<PathBuf> {
+        // The app's own and its packages' (`build_pictures`: a package's photos, which every app that draws its view packs).
+        let mut resources = bloom_lang::modules::build_pictures(&self.root, &self.app.resources);
+        // A literal "/film.mp4" can be shared with the web's public/ directory. Only pack
+        // direct files named by checked app expressions. Ignore URLs, comments, and interpolations.
+        let public = self.root.join("public");
+        if public.is_dir() && !public.is_symlink() {
+            let mut videos = BTreeSet::new();
+            for file in self.modules.iter().flat_map(|m| &m.files) {
+                if !file.path.starts_with(&self.root) || !file.source.contains(".mp4") {
+                    continue;
+                }
+                for span in file.types.keys() {
+                    let Some(name) = file
+                        .source
+                        .get(span.start as usize..span.end as usize)
+                        .and_then(|s| s.strip_prefix('"'))
+                        .and_then(|s| s.strip_suffix('"'))
+                        .and_then(|s| s.strip_prefix('/'))
+                    else {
+                        continue;
+                    };
+                    if !name.ends_with(".mp4") || name.contains(['/', '\\', '"']) {
+                        continue;
+                    }
+                    let path = public.join(name);
+                    if !path.is_symlink()
+                        && path.is_file()
+                        && !resources.iter().any(|r| r.file_name() == path.file_name())
+                    {
+                        videos.insert(path);
+                    }
+                }
+            }
+            resources.extend(videos);
+        }
+        resources
+    }
 }
 
 /// A construct a backend does not cover yet, or a check error.
@@ -226,6 +270,9 @@ pub struct Decls {
     pub extensions: BTreeMap<String, Vec<(PathBuf, TypeBody)>>,
     /// The file that declares each struct, enum and class.
     pub declared_in: BTreeMap<String, PathBuf>,
+    /// Inline protocols by declaring file for nominal names shared across modules.
+    /// These include empty lists: an unadorned struct must not inherit another's `Identifiable`.
+    nominal_protocols: BTreeMap<String, Vec<(PathBuf, Vec<String>)>>,
     /// The file that declares each view (`struct Search: View`): whose module a file must see to call it.
     pub views_in: BTreeMap<String, PathBuf>,
     /// The struct names two modules both declare (Mention's `ProfileLink` and OxyCore's): a call names each argument.
@@ -450,10 +497,27 @@ impl Decls {
                 chosen.push((name.clone(), decl));
             }
         }
-        if chosen.is_empty() {
-            return None;
+        // The name can also cross kinds (an enum in one module, a struct in
+        // another). Scope its interfaces and overrides with the same lookup.
+        let mut scoped = None;
+        for (name, declarations) in &self.nominal_protocols {
+            let Some((path, protocols)) = declarations.iter().find(|(path, _)| own.contains(&path.as_path()))
+            else {
+                continue;
+            };
+            let d = scoped.get_or_insert_with(|| self.clone());
+            d.declared_in.insert(name.clone(), path.clone());
+            d.conforms.insert(name.clone(), protocols.clone());
+            for (file, body) in self.extensions.get(name).into_iter().flatten() {
+                if own.contains(&file.as_path()) {
+                    d.conformances(name, &body.conformances);
+                }
+            }
         }
-        let mut d = self.clone();
+        if chosen.is_empty() {
+            return scoped;
+        }
+        let mut d = scoped.unwrap_or_else(|| self.clone());
         for (name, decl) in chosen {
             d.shared_view_names.remove(&name);
             d.shared_struct_names.remove(&name);
@@ -482,12 +546,6 @@ impl Decls {
         let nested = nested_items(&file.items);
         let all: Vec<&Item> = file.items.iter().chain(nested.iter()).collect();
         for item in all.iter().copied() {
-            if let ItemKind::Struct(StructDecl { name, .. })
-            | ItemKind::Enum(EnumDecl { name, .. })
-            | ItemKind::Class(ClassDecl { name, .. }) = &item.kind
-            {
-                self.declared_in.insert(name.name.clone(), path.to_path_buf());
-            }
             if let ItemKind::View(v) = &item.kind
                 && self
                     .views_in
@@ -521,10 +579,10 @@ impl Decls {
                         .or_default()
                         .push((path.to_path_buf(), fields.clone()));
                     self.structs.insert(s.name.name.clone(), fields);
-                    self.declared.insert(s.name.name.clone());
+                    let written = s.surface.as_ref().map_or(&[][..], |s| s.conformances.as_slice());
+                    self.declare_type(path, &s.name.name, written);
                     if let Some(surface) = &s.surface {
                         self.members(&s.name.name, surface);
-                        self.conformances(&s.name.name, &surface.conformances);
                     }
                 }
                 ItemKind::Enum(e) => {
@@ -555,11 +613,10 @@ impl Decls {
                         all.push(info.clone());
                     }
                     self.enums.insert(e.name.name.clone(), info);
-                    self.declared.insert(e.name.name.clone());
-                    self.conformances(&e.name.name, &e.conformances);
+                    self.declare_type(path, &e.name.name, &e.conformances);
                 }
                 ItemKind::Class(c) => {
-                    self.declared.insert(c.name.name.clone());
+                    self.declare_type(path, &c.name.name, &c.body.conformances);
                     self.classes.insert(c.name.name.clone());
                     if let Some(init) = c.body.members.iter().find_map(|m| match &m.kind {
                         TypeMemberKind::Func(f) if f.name.name == "init" => Some(f),
@@ -569,7 +626,6 @@ impl Decls {
                         self.class_inits.insert(c.name.name.clone(), params);
                     }
                     self.members(&c.name.name, &c.body);
-                    self.conformances(&c.name.name, &c.body.conformances);
                 }
                 ItemKind::Alias(a) if let TypeKind::Composition(parts) = &a.ty.kind => {
                     self.compositions.insert(a.name.name.clone(), parts.clone());
@@ -719,6 +775,16 @@ impl Decls {
         }
     }
 
+    fn declare_type(&mut self, path: &Path, ty: &str, protocols: &[TypeExpr]) {
+        self.declared.insert(ty.to_string());
+        self.declared_in.insert(ty.to_string(), path.to_path_buf());
+        self.nominal_protocols
+            .entry(ty.to_string())
+            .or_default()
+            .push((path.to_path_buf(), protocols.iter().filter_map(type_name).collect()));
+        self.conformances(ty, protocols);
+    }
+
     fn conformances(&mut self, ty: &str, written: &[TypeExpr]) {
         let list = self.conforms.entry(ty.to_string()).or_default();
         for name in written.iter().filter_map(type_name) {
@@ -730,6 +796,7 @@ impl Decls {
 
     /// Folds each protocol's inherited requirements into it.
     fn resolve(&mut self) {
+        self.nominal_protocols.retain(|_, decls| decls.len() > 1);
         // A view alias is one whose constant names a view; its calls take the view's props.
         let views = &self.views;
         self.view_aliases.retain(|_, target| views.contains_key(target));
@@ -869,6 +936,25 @@ pub fn load_with_std(dir: &Path, std: &[&str]) -> Result<Program, Vec<Problem>> 
     load_modules(dir, std, None)
 }
 
+/// A library reference written in the app. The checker also synthesizes
+/// imports for candidate members such as `.shared`. Those don't request the
+/// module's permissions or background modes. Keep named overloads (`$0`).
+fn imported_std(import: &Import) -> Option<&str> {
+    if let ImportKind::Named(names) = &import.kind
+        && !names.iter().any(|n| {
+            let name = n.name.name.as_str();
+            !name.split_once("$0").map_or(name, |(base, _)| base).contains('$')
+        })
+    {
+        return None;
+    }
+    let path = Path::new(&import.source);
+    if path.extension()? != "bloom" || !path.parent()?.ends_with(".bloom/std/Bloom") {
+        return None;
+    }
+    path.file_stem()?.to_str()
+}
+
 /// The standard library modules a module's Bloom code calls into: `JSON`'s coders read `URL`s
 /// and `Date`s (`Time`), and log an `@unknownCase` enum's unknown values (`Logger`). `--std JSON`
 /// brings them.
@@ -878,13 +964,16 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("AccountScope", &["Core", "Storage", "Concurrency", "HTTP"]),
     ("AccountViews", &["AccountScope"]),
     ("WebSocket", &["Concurrency", "Time"]),
-    ("Documents", &["URL"]),
+    // FileWriter.appendText encodes UTF-8 bytes with SecureRandom's base64Encoded.
+    ("Documents", &["URL", "SecureRandom"]),
     ("Media", &["Documents", "URL"]),
     ("Camera", &["URL", "Documents"]),
-    ("Audio", &["URL", "Permissions"]),
+    // RecordedAudio.release discards its local file through PickedDocument.
+    ("Audio", &["Documents", "Permissions"]),
     ("AudioStream", &["Concurrency", "Permissions"]),
     ("LiveAudio", &["Concurrency", "Permissions"]),
     ("Geolocation", &["Permissions"]),
+    ("Map", &["Geography"]),
     ("DeviceContacts", &["Permissions"]),
     ("DeviceCalendar", &["Permissions", "Time"]),
     ("ImageManipulator", &["URL"]),
@@ -905,6 +994,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("IsolatedKey", &["Core"]),
     ("InstalledApps", &["Core"]),
     ("Notifications", &["Core"]),
+    ("CallNotification", &["Time"]),
     ("Haptics", &["Core", "Storage"]),
     ("Device", &["Core"]),
     ("QRCode", &["Core"]),
@@ -982,17 +1072,36 @@ pub fn load_program(
     target: Target,
     tv: bool,
 ) -> Result<Program, Vec<Problem>> {
+    load_program_for_build(dir, std, only, target, BuildConditions { tv, ..Default::default() })
+}
+
+/// Compile-time choices independent of the source backend. Tools which do not
+/// request a particular build retain the release, non-TV defaults.
+#[derive(Clone, Copy, Default)]
+pub struct BuildConditions {
+    pub tv: bool,
+    pub debug: bool,
+}
+
+/// Compile the app and its entire module closure with the same `#if DEBUG` value.
+pub fn load_program_for_build(
+    dir: &Path,
+    std: &[&str],
+    only: Option<&[String]>,
+    target: Target,
+    build: BuildConditions,
+) -> Result<Program, Vec<Problem>> {
     let platform = match target {
         Target::KotlinCompose => bloom_lang::Platform::Android,
         Target::SwiftUI => bloom_lang::Platform::Ios,
     };
-    load_for(dir, std, only, platform, tv)
+    load_for(dir, std, only, platform, build)
 }
 
 /// A package checked as `platform` compiles it (its files for that platform: `X.web.bloom` before `X.bloom` on the web), for a
 /// tool that reads what the checker resolved there (which apps call which modifier, `examples/modifier_uses.rs`) rather than emit.
 pub fn load_program_on(dir: &Path, platform: bloom_lang::Platform) -> Result<Program, Vec<Problem>> {
-    load_for(dir, &[], None, platform, false)
+    load_for(dir, &[], None, platform, BuildConditions::default())
 }
 
 fn load_for(
@@ -1000,8 +1109,9 @@ fn load_for(
     std: &[&str],
     only: Option<&[String]>,
     platform: bloom_lang::Platform,
-    tv: bool,
+    build: BuildConditions,
 ) -> Result<Program, Vec<Problem>> {
+    let BuildConditions { tv, debug } = build;
     // The app and its dependencies need the same absolute path representation. On Windows
     // canonicalize alone gives the app a verbatim drive prefix (`\\?\D:`), while imports use `D:`.
     let dir = &bloom_lang::modules::real(dir);
@@ -1021,7 +1131,17 @@ fn load_for(
         .map(|m| m.name.clone())
         .or_else(|| package_name(&manifest))
         .unwrap_or_else(|| "App".into());
-    let app = parsed.as_ref().map(|manifest| manifest.app.clone()).unwrap_or_default();
+    let mut app = parsed.as_ref().map(|manifest| manifest.app.clone()).unwrap_or_default();
+    // Resolve once, before either emitter writes the platform network policy.
+    // A URL in BuildConfig alone never grants permission for plain HTTP.
+    let debug_hosts = std::mem::take(&mut app.debug_cleartext_hosts);
+    if debug {
+        for host in debug_hosts {
+            if !app.cleartext_hosts.contains(&host) {
+                app.cleartext_hosts.push(host);
+            }
+        }
+    }
     // File routes (ADR 0010): the generated `Route` and `RouteScreen` are written before the modules are read.
     if let Some(parsed) = &parsed {
         let mut problems = bloom_lang::file_routes::sync(dir, parsed);
@@ -1050,12 +1170,12 @@ fn load_for(
     let options = bloom_lang::Options {
         root: Some(dir.to_path_buf()),
         platform: Some(platform),
+        debug: Some(debug),
         native: true,
         ..Default::default()
     };
     let mut problems = Vec::new();
     let mut modules: Vec<Module> = Vec::new();
-    let mut decls = Decls::default();
     let mut sets: Vec<(String, Vec<PathBuf>, bool)> = Vec::new();
     let mut dirs: HashMap<String, PathBuf> = HashMap::new();
     // The modules of the packages it depends on by `path:`: only those something imports are loaded.
@@ -1225,36 +1345,32 @@ fn load_for(
         let keep = module_closure(&sets, only);
         sets.retain(|(n, _, is_std)| *is_std || keep.contains(n));
     }
+    // Only a standalone app is a closed set of consumers. Libraries and islands
+    // keep all entry points for their hosts. Always type-check the full graph.
+    let standalone = matches!(only, Some([entry]) if parsed.as_ref().is_some_and(|manifest| {
+        manifest.targets.iter().any(|t| t.name == *entry && t.kind == bloom_lang::package::TargetKind::App)
+            && !manifest.targets.iter().any(|t| t.island)
+    }));
+    let link_before_std = platform == bloom_lang::Platform::Android && !std.is_empty();
     for (module_name, mut paths, is_std) in sets {
         // The standard-library set follows the app modules. An app links the standard-library
         // modules it imports (`import Storage` is `.bloom/std/Bloom/Storage.bloom`, whether the
         // import is in the app's own file or in a dependency's) and the modules those need
         // (`std_closure`): nothing else is compiled into the app. Only the modules the Android runtime
         // has Kotlin for are linked (`android::links_std`): `Navigation`'s names are the runtime's stack.
-        if is_std && platform == bloom_lang::Platform::Android {
+        if is_std && link_before_std {
             let std_dir = bloom_lang::stdlib::dir(dir);
-            // The checker lowers every file's sugar into imports of its own (`Mutation$callAsFunction`
-            // of Data, JSON's codecs): a name with a `$` is that, never one the app wrote, but an overload's.
+            // Android links runtime code and infers permissions from the files that
+            // remain. An unused voice editor next to a shutter cannot require a mic.
+            if standalone && problems.is_empty() {
+                package_dependencies::retain(&mut modules, &dependency_modules);
+            }
             let imported: BTreeSet<String> = modules
                 .iter()
                 .flat_map(|m| &m.files)
                 .flat_map(|f| &f.lowered.imports)
-                .filter(|import| match &import.kind {
-                    // An overloaded function is imported by its overload's name (`imageSource$0$bytes$mimeType`): the app wrote it.
-                    bloom_lang::ast::ImportKind::Named(names) => names.iter().any(|n| {
-                        let name = n.name.name.as_str();
-                        // `$0` is the overload marker (`bloom_lang`'s `extensions::OVERLOAD`): the name before it is the function's.
-                        !name.split_once("$0").map_or(name, |(base, _)| base).contains('$')
-                    }),
-                    _ => true,
-                })
-                .filter_map(|import| {
-                    let path = Path::new(&import.source);
-                    if path.extension()? != "bloom" || !path.parent()?.ends_with(".bloom/std/Bloom") {
-                        return None;
-                    }
-                    Some(path.file_stem()?.to_string_lossy().into_owned())
-                })
+                .filter_map(imported_std)
+                .map(str::to_owned)
                 .filter(|module| android::links_std(module))
                 .collect();
             let wanted: Vec<&str> = imported.iter().map(String::as_str).collect();
@@ -1296,16 +1412,6 @@ fn load_for(
             for d in &syntax {
                 problems.push(Problem { file: path.clone(), span: d.span, message: d.rendered.clone() });
             }
-            decls.collect(&ast, &path);
-            let package = if is_std {
-                "so.oxy.bloom.std".to_string()
-            } else {
-                crate::kotlin::package_of(&name, &module_name)
-            };
-            for p in decls.env_keys.values_mut().filter(|p| p.is_empty()) {
-                p.clone_from(&package);
-            }
-            decls.collect_statics(&checked.lowered);
             let types = checked.result.types(&source).into_iter().collect();
             files.push(SourceFile {
                 path,
@@ -1319,10 +1425,30 @@ fn load_for(
         let dir = dirs.remove(&module_name);
         modules.push(Module { name: module_name, dir, files, std: is_std });
     }
-    decls.resolve();
     if platform == bloom_lang::Platform::Android {
         problems.extend(widgets::problems(&modules, &app, dir));
     }
+    if standalone && problems.is_empty() && !link_before_std {
+        package_dependencies::retain(&mut modules, &dependency_modules);
+    }
+    // Only linked declarations can shadow a native node. Otherwise an omitted
+    // file's private ProgressBar can still intercept every system ProgressBar.
+    let mut decls = Decls::default();
+    for module in &modules {
+        let package = if module.std {
+            "so.oxy.bloom.std".to_string()
+        } else {
+            crate::kotlin::package_of(&name, &module.name)
+        };
+        for file in &module.files {
+            decls.collect(&file.ast, &file.path);
+            decls.collect_statics(&file.lowered);
+        }
+        for p in decls.env_keys.values_mut().filter(|p| p.is_empty()) {
+            p.clone_from(&package);
+        }
+    }
+    decls.resolve();
     let islands = match platform {
         bloom_lang::Platform::Android => only
             .map(<[String]>::to_vec)

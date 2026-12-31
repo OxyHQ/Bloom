@@ -10,6 +10,22 @@ import Foundation
 import SwiftUI
 import Bloom
 
+// Keep this environment value available to shared views. SwiftUI owns its control sizes.
+private struct AdaptiveControlsKey: EnvironmentKey { static let defaultValue = false }
+private struct AdaptiveGalleriesKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+  public var adaptiveControls: Bool {
+    get { self[AdaptiveControlsKey.self] }
+    set { self[AdaptiveControlsKey.self] = newValue }
+  }
+
+  public var adaptiveGalleries: Bool {
+    get { self[AdaptiveGalleriesKey.self] }
+    set { self[AdaptiveGalleriesKey.self] = newValue }
+  }
+}
+
 /// The navigation state of the app: each tab's stack, the selected tab, the sheet in front.
 @MainActor
 public final class BloomRouter: ObservableObject {
@@ -454,7 +470,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   @State private var scrolls = BloomScrollPages()
 
   /// `beside:` routes are pushed: iOS has no trailing companion of a route yet (a phone never has the room), never a sheet.
-  public init(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], beside: [R] = [], destinations: [R] = [], @ViewBuilder destination: @escaping (R) -> Destination) {
+  public init(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], beside: [R] = [], destinations: [R] = [], depthMotion: Bool = false, @ViewBuilder destination: @escaping (R) -> Destination) {
     self.root = root
     self.tabs = tabs
     self.sheets = sheets + related
@@ -464,7 +480,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   }
 
   /// With `action:`, the bar's primary action beside the tabs (Bloom's `FAB`), folding with the island as the page scrolls.
-  public init<Action: View>(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], beside: [R] = [], destinations: [R] = [], action: Action?,
+  public init<Action: View>(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], related: [R] = [], beside: [R] = [], destinations: [R] = [], action: Action?, depthMotion: Bool = false,
                             @ViewBuilder destination: @escaping (R) -> Destination) {
     self.root = root
     self.tabs = tabs
@@ -624,6 +640,7 @@ public struct BottomBar: View {
   @State private var actionWidth = 0.0
 
   public init(_ tabs: Bloom.Tab<String>...) { self.tabs = tabs }
+  public init(_ tabs: [Bloom.Tab<String>]) { self.tabs = tabs }
   public func selection(_ value: Binding<String>) -> Self { var copy = self; copy.binding = value; return copy }
   public func style(_ value: Tokens.BottomBarStyle) -> Self { var copy = self; copy.appearance = value; return copy }
   public func action<Accessory: View>(_ view: Accessory) -> Self {
@@ -639,6 +656,7 @@ public struct BottomBar: View {
     var copy = self; copy.aboveView = AnyView(view); return copy
   }
 
+  @Environment(\.bloomSearchReplacesTabs) private var searching
   private var bare: Bool { appearance == .bare }
 
   private func scene(width: Double) -> BottomToolbarScene {
@@ -652,6 +670,10 @@ public struct BottomBar: View {
   }
 
   public var body: some View {
+    if !searching { rail }
+  }
+
+  @ViewBuilder private var rail: some View {
     let selection = Binding(get: { tabs.firstIndex { $0.route == binding?.wrappedValue } ?? -1 },
                             set: { index in if tabs.indices.contains(index) { binding?.wrappedValue = tabs[index].route } })
     let items = tabs.map { BloomTabItem($0) }
@@ -684,24 +706,11 @@ enum BottomBarMetrics {
 /// A tab's glyph by its Bloom icon name (`"home"`), filled when selected.
 enum TabGlyph {
   static func named(_ name: String, selected: Bool) -> Glyph {
-    switch (name, selected) {
-    case ("sparkling", false): .sparkling
-    case ("sparkling", true): .sparklingFill
-    case ("robot2", false): .robot2
-    case ("robot2", true): .robot2Fill
-    case ("notification3", false): .notification3
-    case ("notification3", true): .notification3Fill
-    case ("home", false): .home
-    case ("home", true): .homeFill
-    case ("settings", false): .settings3
-    case ("settings", true): .settings3Fill
-    case ("search", false): .search
-    case ("search", true): .searchFill
-    case ("notification", false), ("notifications", false): .notification
-    case ("notification", true), ("notifications", true): .notificationFill
-    case ("user", false), ("profile", false): .user
-    case ("user", true), ("profile", true): .userFill
-    default: .home
+    switch name {
+    case "settings": Glyph.named("settings3", selected: selected)
+    case "notifications": Glyph.named("notification", selected: selected)
+    case "profile": Glyph.named("user", selected: selected)
+    default: Glyph.named(name, selected: selected)
     }
   }
 }

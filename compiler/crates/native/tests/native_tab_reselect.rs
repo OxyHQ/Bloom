@@ -95,7 +95,7 @@ fn every_screen_of_a_stack_answers_scroll_to_a_row() {
     );
     let views = runtime("Views.kt");
     assert!(
-        views.contains("holds = { id -> rowsNow.any { it.id == id } }"),
+        views.contains("holds = { id -> rowsNow.any { it.id.toString() == id } }"),
         "found in the list's rows, composed or not"
     );
     assert!(

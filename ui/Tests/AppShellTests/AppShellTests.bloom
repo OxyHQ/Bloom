@@ -1,5 +1,26 @@
 import AppShell
 
+test("a previous tab in history does not give the current root a Back button") {
+  let tabs = [
+    Tab(route: "library", title: "Library", icon: "home5"),
+    Tab(route: "people", title: "People", icon: "accountCircle"),
+  ]
+  let library = PanelRoute(id: "library")
+  let people = library.opening("people", tabs: tabs)
+  #expect(people.role == PanelRouteRole.root)
+  #expect(people.selectedTab == "people")
+  #expect(people.opening("library", tabs: tabs).role == PanelRouteRole.root)
+  let item = library.opening("item", tabs: tabs)
+  #expect(item.role == PanelRouteRole.detail)
+  let person = item.opening("people", tabs: tabs, asRole: .detail)
+  #expect(person.role == PanelRouteRole.detail)
+  #expect(person.selectedTab == "library")
+  let compose = person.opening("write", tabs: tabs, asRole: .presentation)
+  #expect(compose.role == PanelRouteRole.presentation)
+  #expect(compose.selectedTab == "library")
+  #expect(compose.opening("people", tabs: tabs) == people)
+}
+
 test("nobody claims the slot: the bar keeps its own action") {
   let slot = ShellActionSlot()
   #expect(!slot.claimed())

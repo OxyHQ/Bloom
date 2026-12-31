@@ -87,6 +87,13 @@ final class BloomBackGesture: NSObject, UIGestureRecognizerDelegate {
     recognizer === edge ? swipe == .own : swipe == .pop
   }
 
+  /// A canvas can pan freely inside the screen. At the leading edge, let the
+  /// system's interactive pop decide before a child drag takes the gesture.
+  func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+    guard let navigation, recognizer === navigation.interactivePopGestureRecognizer else { return false }
+    return other.view?.isDescendant(of: navigation.view) == true && other.view !== navigation.view
+  }
+
   @objc private func edgeMoved(_ recognizer: UIScreenEdgePanGestureRecognizer) {
     guard recognizer.state == .ended, let view = recognizer.view, let top = navigation?.topViewController else { return }
     let sign: CGFloat = edge.edges == .right ? -1 : 1

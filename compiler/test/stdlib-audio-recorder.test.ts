@@ -103,6 +103,29 @@ describe('AudioRecorder on the web', () => {
     await recorderStart(session, () => undefined);
     jest.advanceTimersByTime(2100);
     expect(recorders[0]!.state).toBe('inactive');
+    expect(stopped).toHaveBeenCalledTimes(1);
+    const clip = await recorderStop(session);
+    expect(clip[4]).toBe('2000');
+    await expect(recorderStop(session)).rejects.toThrow('not recording');
+  });
+
+  it('closes a late stream when the requesting composer has gone away', async () => {
+    const session = recorderSession(300000);
+    const opening = recorderStart(session, () => undefined);
+    recorderCancel(session);
+    await expect(opening).rejects.toThrow('cancelled');
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(recorders).toHaveLength(0);
+  });
+
+  it('discards an in-flight stop without consuming a new recording', async () => {
+    const session = recorderSession(0);
+    await recorderStart(session, () => undefined);
+    const stopping = recorderStop(session);
+    recorderCancel(session);
+    await recorderStart(session, () => undefined);
+    await expect(stopping).rejects.toThrow('cancelled');
+    expect((await recorderStop(session))[2]).toBe('5');
   });
 
   it('throws where there is no microphone, and cancel throws the clip away', async () => {

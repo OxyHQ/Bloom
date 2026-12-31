@@ -1,5 +1,13 @@
 /** @jest-environment jsdom */
-import { $signal, Button, m$allowsHitTesting, m$onHover, Text, VStack } from '../index';
+import {
+  $signal,
+  Button,
+  m$accessibilityHidden,
+  m$allowsHitTesting,
+  m$onHover,
+  Text,
+  VStack,
+} from '../index';
 
 const pointer = (type: string, pointerType = 'mouse') => {
   const event = new Event(type, { bubbles: false });
@@ -39,6 +47,32 @@ test('allowsHitTesting(false) lets the pointer through, and it is reactive', asy
   setOn(true);
   await Promise.resolve();
   expect(view.style.pointerEvents).toBe('');
+});
+
+test('hidden controls stay out of focus and hit testing until their group is available', async () => {
+  const [active, setActive] = $signal(false);
+  const [hidden, setHidden] = $signal(true);
+  const group = VStack(Button(Text('Return')));
+  const view = m$accessibilityHidden(m$allowsHitTesting(group, active), hidden);
+  const reversed = m$allowsHitTesting(m$accessibilityHidden(VStack(), hidden), active);
+  const owned = VStack();
+  owned.setAttribute('inert', '');
+  m$accessibilityHidden(m$allowsHitTesting(owned, active), hidden);
+  for (const el of [view, reversed]) expect(el.hasAttribute('inert')).toBe(true);
+  setHidden(false);
+  await Promise.resolve();
+  for (const el of [view, reversed]) {
+    expect(el.hasAttribute('inert')).toBe(false);
+    expect(el.style.pointerEvents).toBe('none');
+  }
+  setHidden(true);
+  await Promise.resolve();
+  expect(view.hasAttribute('inert')).toBe(true);
+  setActive(true);
+  await Promise.resolve();
+  expect(view.hasAttribute('inert')).toBe(false);
+  expect(view.getAttribute('aria-hidden')).toBe('true');
+  expect(owned.hasAttribute('inert')).toBe(true);
 });
 
 test('a child that grows marks itself, so the row that holds it can fill its column', async () => {

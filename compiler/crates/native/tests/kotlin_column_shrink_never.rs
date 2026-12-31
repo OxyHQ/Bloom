@@ -1,7 +1,7 @@
 //! `.shrink(.never)` in a column on the Kotlin backend.
 
 /// A column's fixed top and foot around a growing scroller (BloomUI's `SidebarPanel`): `.shrink(.never)` is CSS's `flex-shrink: 0`, a child at
-/// its own height, which a plain child of a Compose column already is. A weight there split the room left with the scroller (each a third of
+/// its own height even in a smaller window. A weight there split the room left with the scroller (each a third of
 /// the panel), and the drawer's destinations were cut to the last third with its foot floating under them. `.shrink(.normal)` keeps its weight.
 #[test]
 fn a_column_child_that_never_shrinks_takes_no_weight_from_its_growing_sibling() {
@@ -29,6 +29,6 @@ fn a_column_child_that_never_shrinks_takes_no_weight_from_its_growing_sibling() 
         "only `.shrink(.normal)` gives way: {text}"
     );
     assert_eq!(text.matches(".weight(1f)").count(), 1, "the scroller grows: {text}");
-    assert!(text.contains("Text(\"top\", modifier = Modifier)\n"), "{text}");
-    assert!(text.contains("Text(\"foot\", modifier = Modifier)\n"), "{text}");
+    assert!(text.contains("Text(\"top\", modifier = Modifier.flexShrink(0f))\n"), "{text}");
+    assert!(text.contains("Text(\"foot\", modifier = Modifier.flexShrink(0f))\n"), "{text}");
 }

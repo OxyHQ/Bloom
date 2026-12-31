@@ -46,8 +46,9 @@ fn a_top_toolbars_title_and_tabs_are_the_contents_room_in_the_first_pass() {
         "the top toolbar is not measured before the content"
     );
     assert!(
-        body.contains("topReserve = topReserve,"),
-        "the content is not handed the toolbar's room as a layout-time read"
+        body.contains("topReserve = if (separateHeader) outerReserve else topReserve,")
+            && body.contains("val origin = if (separateHeader) head?.height ?: 0 else 0"),
+        "an inset header must consume its measured height exactly once, with other toolbars reserving it at layout"
     );
     let toolbar = chrome.split("\nfun TopToolbar(").nth(1).expect("TopToolbar");
     let toolbar = toolbar.split("\n}\n").next().unwrap();
@@ -133,7 +134,7 @@ fn the_first_frame_is_laid_out_as_the_last() {
     let generate = Command::new(env!("CARGO_BIN_EXE_bloom-native"))
         .args(["emit", "--target", "kotlin-compose"])
         .arg(&source)
-        .args(["--std", "JSON,Core,Viewport", "--android-project"])
+        .args(["--std", "JSON,Core,Viewport,Animation", "--android-project"])
         .arg(&project)
         .args(["--app-id", "org.oxy.firstframe"])
         .status()

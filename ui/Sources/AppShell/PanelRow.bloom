@@ -1,0 +1,185 @@
+import Sidebar
+import ToolbarActions
+
+// A solitary column and its descendants share the window's edges.
+// The environment also carries this through a view supplied as a slot.
+private let fillsWindow = EnvironmentKey("fillsWindow", default: false)
+
+/// True while the navigation column has room for labels. A common search or
+/// tool can move to the content toolbar when that column becomes a rail.
+public let expandedPanelNavigation = EnvironmentKey("expandedPanelNavigation", default: false)
+
+/// A bounded workspace. One inset around the row, the same space between panels.
+/// A docked sidebar already owns the leading inset. A narrow screen can run
+/// edge to edge, so its toolbar and content share the whole available width.
+public struct PanelRow: View {
+  public var docked: Bool = false
+  public var edgeToEdge: Bool = false
+  public var gutter: Space = .sm
+  /// A resize handle supplies its own gap. Report only the room between the
+  /// navigation column and the trailing inset, including the divider.
+  public var onSplitWidth: ((Double) -> Void)? = none
+  /// An optional sidebar for this row. Keep the preference on the owner
+  /// even while an edge-to-edge window uses its compact controls.
+  @State private var localSide = SidebarState()
+  public var navigation: PanelNavigation? = none
+  public var expandFrom: Double = panelExpansionWidth()
+  public let content: View
+
+  public var body: some View {
+    let side = navigation?.state ?? localSide
+    let full = edgeToEdge || (!docked && !Viewport.shared.fits(600.0))
+    let inset: Space = full ? .none : gutter
+    let hasSidebar = !full && navigation != none
+    // Navigation owns both of its insets. Only sibling surfaces share a gutter.
+    HStack(alignment: .top, spacing: .none) {
+      if !full, let navigation {
+        PanelSidebar(navigation: navigation, state: side, rail: !Viewport.shared.fits(expandFrom))
+      }
+      // A divider can appear while a field has focus. Change the spacing
+      // and the measurement callback without moving the editor to a new branch.
+      HStack(alignment: .top, spacing: onSplitWidth == none ? gutter : .none) { content }
+      .frame(height: .full)
+      .grow()
+      .basis(.none)
+      .shrink(.normal)
+      .id("app-shell-panels")
+      .onLayout { size in if let onSplitWidth { onSplitWidth(size.width) } }
+    }
+    .padding(.vertical, inset)
+    .padding(.leading, docked || hasSidebar ? .none : inset)
+    .padding(.trailing, inset)
+    .frame(width: .full, height: .full)
+    .environment(fillsWindow, full)
+    .environment(
+      expandedPanelNavigation,
+      hasSidebar && Viewport.shared.fits(expandFrom) && !side.collapsed,
+    )
+    .panelGap(.none)
+    .background(.background)
+    .id("app-shell-row")
+  }
+}
+
+/// The panel reports its own bounds, independent of the dock's content.
+/// An inline tray uses that same panel for the entire gesture.
+private let noTray: TrayState? = none
+public let panelTray = EnvironmentKey("panelTray", default: noTray)
+
+/// Actions keep the same insets and control sizes whether they replace a tab
+/// bar or live permanently at the foot of a reader.
+private func panelControls(_ items: () -> View, _ tray: TrayState?, padded: Bool = false) -> View {
+  BottomToolbar {
+    items()
+    .environment(inPanelToolbar, true)
+    .environment(panelTray, tray)
+    .when("native") {
+      v in
+      v
+      .padding(.horizontal, tray?.inPanel == true ? .none : .md)
+      .padding(.vertical, padded ? .sm : .none)
+    }
+  }
+  .presentation(.floating)
+  .id("app-shell-dock")
+}
+
+/// A pane that has its own BottomBar. Switching between tabs, search and
+/// contextual actions leaves the scrolling content and its keyboard host in place.
+public struct PanelTabs: View {
+  public let content: View
+  /// A reader with permanent actions needs no tab bar.
+  public var bar: View? = none
+  public var mode: BottomToolbarMode = .tabs
+  public var actions: (() -> View)? = none
+
+  public var body: some View {
+    content
+    .bottomToolbar(
+      Group { if let actions { panelControls(actions, none) } else if let bar { bar } },
+      { placement: "overlay", scope: "panel", keyboard: "follow" },
+    )
+    .bottomToolbar(actions == none ? mode : .tabs)
+    .frame(width: .full, height: .full)
+  }
+}
+
+/// One bounded surface, shared by list, detail and context. Keep the toolbar,
+/// the scroller and any accessory inside this single mask.
+public struct ShellPanel: View {
+  public let content: View
+
+  /// Items at the foot of this panel. The panel owns the overlay, reading
+  /// inset and glass context. A scroll, a split and a chat use the same host.
+  public var bottomToolbar: (() -> View)? = none
+  /// The panel and its PanelScroll share one surface. Search and other
+  /// persistent controls keep their reading insets in either mode.
+  public var surface: ToolbarSurface = .gradient
+
+  @Environment(\.canvasPanelLayout) private var canvas
+
+  @Environment(\.fillsWindow) private var full
+
+  /// A reader that moves between containers can retain the same accessory.
+  public var accessory: TrayState? = none
+  @State private var localTray = TrayState()
+
+  public var body: some View {
+    // Keep the content and its overlay mounted as the window crosses the
+    // split threshold. Only the shape changes when this is the only panel.
+    let tray: TrayState = accessory ?? localTray
+    Card {
+      if surface == .opaque, let bottomToolbar {
+        content
+        .bottomToolbar(
+          panelControls(bottomToolbar, tray, padded: true),
+          { placement: "inset", scope: "panel", keyboard: "follow", scrollEdge: "soft" },
+        )
+        .frame(width: .full, height: .full)
+      } else if let bottomToolbar {
+        content
+        .bottomToolbar(
+          // A floating inspector has consumed the system safe area. Keep
+          // the controls clear of its corners even with a reading gradient.
+          panelControls(bottomToolbar, tray, padded: canvas.width > 0.0),
+          {
+            placement: "overlay",
+            scope: "panel",
+            keyboard: "follow",
+            foot: tray.inPanel ? "bleed" : "inset",
+          },
+        )
+        .frame(width: .full, height: .full)
+      } else {
+        content
+      }
+    }
+    .environment(panelToolbarSurface, surface)
+    .onLayout { size in
+      if size.height > 0 && tray.height != size.height { tray.height = size.height }
+      if size.width > 0 && tray.width != size.width { tray.width = size.width }
+    }
+    .pinned(false)
+    .radius(full ? .none : .xl)
+    .clipped()
+    .elevation(.none)
+    .frame(width: .full, height: .full)
+  }
+}
+
+/// A row of independent toolbar controls. ButtonGroup joins actions within
+/// one island. The row aligns a field, a menu or a group with its neighbours.
+public struct IslandRow: View {
+  /// A prominent action flanked by secondary controls over artwork.
+  /// In a toolbar, leave this off so all islands share the field height.
+  public var featured: Bool = false
+  public let content: View
+  @Environment(\.inPanelToolbar) private var inDock
+
+  public var body: some View {
+    HStack(alignment: inDock && !featured ? .bottom : .center, spacing: featured ? .xl : .sm) {
+      content
+    }
+    .id(featured ? "app-shell-featured" : "app-shell-islands")
+  }
+}

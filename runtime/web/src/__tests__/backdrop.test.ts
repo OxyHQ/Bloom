@@ -10,6 +10,7 @@ import {
   BottomSheet,
   Button,
   Dialog,
+  m$backdrop,
   m$background,
   m$label,
   m$onPress,
@@ -119,6 +120,36 @@ test('a dialog, a sheet and the media viewer each draw Bloom’s one backdrop, o
       await flush();
       await new Promise((resolve) => setTimeout(resolve, 400));
     }
+  } finally {
+    dispose();
+    app.remove();
+  }
+});
+
+test('a sheet can leave the page visible and still dismiss through its one modal backdrop', async () => {
+  const app = document.body.appendChild(document.createElement('div'));
+  const [open, setOpen] = $signal(false);
+  const dispose = mount(
+    () =>
+      m$sheet(
+        Button(Text('Open')),
+        open,
+        () => m$backdrop(m$presentationBackground(BottomSheet(Text('Preview')), 'black'), 'clear'),
+        $r(() => ({ onDismiss: () => setOpen(false) })),
+      ),
+    app,
+  );
+  try {
+    setOpen(true);
+    await flush();
+    const root = document.querySelector<HTMLElement>('.bl-sheet-root')!;
+    const layer = root.querySelector<HTMLButtonElement>(':scope > .bl-backdrop')!;
+    expect(root.classList.contains('bl-sheet-clear')).toBe(false);
+    expect(layer.style.getPropertyValue('--scrim-color')).toBe('transparent');
+    expect(layer.style.getPropertyValue('--scrim-filter')).toBe('none');
+    layer.click();
+    await flush();
+    expect(open()).toBe(false);
   } finally {
     dispose();
     app.remove();

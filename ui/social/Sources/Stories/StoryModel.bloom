@@ -531,6 +531,14 @@ public func storyShown(_ users: [StoryUser], _ index: Int, cursor: [String: Int]
   return index < opening.user ? last : storyFirstUnseen(user)
 }
 
+/// The story at this position, or none while its page is loading or after the person or item has gone.
+public func storyItemAt(_ users: [StoryUser], _ at: StoryPosition) -> StoryItem? {
+  guard at.user >= 0 && at.user < users.count else { return none }
+  let items = users[at.user].items
+  guard at.item >= 0 && at.item < items.count else { return none }
+  return items[at.item]
+}
+
 /// Where a step to `to` from the person in front (`front`) lands: another item of theirs as `to` says, and another person on the story
 /// their page shows (`storyShown`), whichever way it was reached, so the turn shows the very face it lands on and never draws it anew
 /// as it turns; someone whose stories are still on their way as `to` says. None (past the last person): the viewer closes.

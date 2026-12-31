@@ -12,5 +12,8 @@ CP="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.2.10):$STDLIB:$(jar 
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB" -d "$OUT" \
-  "$ROOT"/runtime/android/so/oxy/bloom/glassmenu/overlay/GlassMenuPlacement.kt "$HERE"/tests/jvm/GlassMenuPlacementConformance.kt 2>&1 | grep -v "^warning" || true
+  "$ROOT"/runtime/android/so/oxy/bloom/glassmenu/overlay/GlassMenuPlacement.kt \
+  "$ROOT"/runtime/android/so/oxy/bloom/glassmenu/motion/Glass{Spring,Jelly}.kt \
+  "$HERE"/tests/jvm/Glass{MenuPlacement,Control}Conformance.kt
 java -cp "$OUT:$STDLIB" GlassMenuPlacementConformanceKt
+java -cp "$OUT:$STDLIB" android.graphics.GlassControlConformanceKt

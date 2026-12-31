@@ -3,7 +3,16 @@
 // (`nodes.css`: the rows at the foot, `scroll-initial-target` on the end mark, `overflow-anchor` while at the end), and `.onAwayFromBottom`
 // is told when its end leaves the view.
 
-import { m$defaultScrollAnchor, m$onAwayFromBottom, mount, Text, VirtualList } from '../index';
+import {
+  m$defaultScrollAnchor,
+  m$onAwayFromBottom,
+  m$itemKey,
+  m$scrollPosition,
+  mount,
+  Text,
+  VirtualList,
+} from '../index';
+import { $signal } from '../reactive';
 import { STYLESHEET } from '../styles.generated';
 
 beforeEach(() => {
@@ -90,5 +99,90 @@ test('.onAwayFromBottom is told when the end leaves the view and comes back', as
     expect(list.hasAttribute('data-at-end')).toBe(true);
   } finally {
     globalThis.IntersectionObserver = Real;
+  }
+});
+
+test('resizing a bounded thread follows the end only while its reader is there', async () => {
+  const Real = globalThis.ResizeObserver;
+  // A list can have both scroll restoration and end anchoring watching its
+  // body. A second observer must not overwrite the first observer's request.
+  const observers = new Map<
+    ResizeObserverCallback,
+    Map<Element, ResizeObserverBoxOptions | undefined>
+  >();
+  globalThis.ResizeObserver = class {
+    private boxes = new Map<Element, ResizeObserverBoxOptions | undefined>();
+    constructor(private callback: ResizeObserverCallback) {
+      observers.set(callback, this.boxes);
+    }
+    observe(target: Element, options?: ResizeObserverOptions) {
+      this.boxes.set(target, options?.box);
+    }
+    unobserve(target: Element) {
+      this.boxes.delete(target);
+    }
+    disconnect() {
+      this.boxes.clear();
+    }
+  } as typeof ResizeObserver;
+  try {
+    mount(() => {
+      const list = m$defaultScrollAnchor(
+        VirtualList(['a', 'b'], ({ item }) => Text(item)),
+        'bottom',
+      );
+      list.style.overflowY = 'auto';
+      return list;
+    }, document.getElementById('root')!);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const list = document.querySelector<HTMLElement>('.bl-vlist')!;
+    const body = list.querySelector('.bl-vlist-body')!;
+    const watch = [...observers].find(([, boxes]) => boxes.has(list) && boxes.has(body));
+    expect(watch).toBeDefined();
+    const [resize, boxes] = watch!;
+    // A taller composer changes only the end padding of the list body.
+    expect(boxes.get(body)).toBe('border-box');
+    Object.defineProperties(list, { scrollHeight: { value: 901 }, clientHeight: { value: 640 } });
+    resize([], {} as ResizeObserver);
+    expect(list.scrollTop).toBe(261);
+    list.removeAttribute('data-at-end');
+    list.scrollTop = 77;
+    resize([], {} as ResizeObserver);
+    expect(list.scrollTop).toBe(77);
+  } finally {
+    globalThis.ResizeObserver = Real;
+  }
+});
+
+test('a jump to the last row follows a resize before the intersection observer has fired', async () => {
+  const [id, setId] = $signal<string | null>(null);
+  const dispose = mount(() => {
+    const list = m$scrollPosition(
+      m$defaultScrollAnchor(
+        m$itemKey(
+          VirtualList(['a', 'b'], ({ item }) => Text(item)),
+          (key: string) => key,
+        ),
+        'bottom',
+      ),
+      { id: [id, (next: string | null) => setId(next)] },
+    );
+    list.style.overflowY = 'auto';
+    return list;
+  }, document.getElementById('root')!);
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const list = document.querySelector<HTMLElement>('.bl-vlist')!;
+    const last = list.querySelector<HTMLElement>('[data-bl-id="b"]')!;
+    Object.defineProperties(list, { scrollHeight: { value: 900 }, clientHeight: { value: 640 } });
+    list.removeAttribute('data-at-end');
+    last.scrollIntoView = () => {
+      list.scrollTop = 260;
+    };
+    setId('b');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(list.hasAttribute('data-at-end')).toBe(true);
+  } finally {
+    dispose();
   }
 });

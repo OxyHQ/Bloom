@@ -3,10 +3,11 @@
 import SwiftUI
 import Bloom
 
-/// `ListItem.density`: the comfortable row (56) or the compact one (30).
+/// `ListItem.density`: comfortable (56), compact (30) or spacious (72).
 public enum ListItemDensity: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
   case comfortable
   case compact
+  case spacious
   public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .comfortable }
 }
 
@@ -15,9 +16,9 @@ public enum BloomListItemMetrics {
   public static let radius = 28.0
   public static let prefixBox = 36.0
   public static let textGap = 2.0
-  public static func minHeight(_ density: ListItemDensity) -> Double { density == .compact ? 30 : 56 }
-  public static func paddingX(_ density: ListItemDensity) -> Double { density == .compact ? 6 : 10 }
-  public static func gap(_ density: ListItemDensity) -> Double { density == .compact ? 8 : 10 }
+  public static func minHeight(_ density: ListItemDensity) -> Double { density == .spacious ? 72 : (density == .compact ? 30 : 56) }
+  public static func paddingX(_ density: ListItemDensity) -> Double { density == .spacious ? 12 : (density == .compact ? 6 : 10) }
+  public static func gap(_ density: ListItemDensity) -> Double { density == .spacious ? 12 : (density == .compact ? 8 : 10) }
   /// The selected fill: the text colour over the surface fill at 6%, 9% in the dark.
   public static func selectedAmount(dark: Bool) -> Double { dark ? 0.09 : 0.06 }
   /// `.supportingLines(.adaptive)`: three.
@@ -67,7 +68,7 @@ public struct ListItem: View {
   public init(_ title: String = "") { self.title = title }
 
   public var body: some View {
-    let shape = RoundedRectangle(cornerRadius: CGFloat(BloomListItemMetrics.radius), style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: CGFloat(rowDensity == .spacious ? 20 : BloomListItemMetrics.radius), style: .continuous)
     let selected = palette.rgba(.surfaceFill).mixed(with: palette.rgba(.foreground), BloomListItemMetrics.selectedAmount(dark: palette.scheme == .dark)).color
     let row = rowContent
       .frame(maxWidth: .infinity, minHeight: CGFloat(BloomListItemMetrics.minHeight(rowDensity)), alignment: .leading)
@@ -134,12 +135,12 @@ public struct ListItem: View {
           contentView
         } else {
           SwiftUI.VStack(alignment: .leading, spacing: CGFloat(BloomListItemMetrics.textGap)) {
-            Text(title).lines(1).bloomFont(.body).bloomWeight(.medium).bloomForeground(BloomColor(.foreground))
+            Text(title).lines(1).bloomFont(rowDensity == .spacious ? .headline : .body).bloomWeight(rowDensity == .spacious ? .semibold : .medium).bloomForeground(BloomColor(.foreground))
             if let subtitleText, !subtitleText.isEmpty {
-              Text(subtitleText).lines(1).bloomFont(.body2).bloomWeight(.regular).bloomForeground(BloomColor(.muted))
+              Text(subtitleText).lines(1).bloomFont(rowDensity == .spacious ? .body : .body2).bloomWeight(.regular).bloomForeground(BloomColor(.muted))
             }
             if let supportingText {
-              Text(supportingText).lines(supportingLineCount).bloomFont(.body2).bloomWeight(.regular).bloomForeground(BloomColor(.muted))
+              Text(supportingText).lines(supportingLineCount).bloomFont(rowDensity == .spacious ? .body : .body2).bloomWeight(.regular).bloomForeground(BloomColor(.muted))
             }
           }
         }
@@ -148,7 +149,7 @@ public struct ListItem: View {
       if let trailingView { trailingView }
     }
     .padding(.horizontal, CGFloat(BloomListItemMetrics.paddingX(rowDensity)))
-    .padding(.vertical, CGFloat(compact ? compactPaddingPoints : 8))
+    .padding(.vertical, CGFloat(compact ? compactPaddingPoints : (rowDensity == .spacious ? 10 : 8)))
   }
 
   public func bloomSubtitle(_ text: String) -> Self { var r = self; r.subtitleText = text; return r }

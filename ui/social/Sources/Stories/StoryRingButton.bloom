@@ -12,8 +12,8 @@ public struct StoryRingButton: View {
   public let user: StoryUser
   /// The picture's diameter; the ring adds its gaps and stroke round it (`storyRingBox`).
   public var size: Double = STORY_AVATAR
-  public var colors: StoryRingColors = STORY_RING_WARM
-  public var closeFriendsColors: StoryRingColors = STORY_RING_CLOSE_FRIENDS
+  public var colors: StoryRingColors? = none
+  public var closeFriendsColors: StoryRingColors? = none
   /// Room round the ring (`StoryAvatar`'s): a profile's avatar keeps the box and the gap its plain avatar has, so the ringed one
   /// takes the plain one's size and place.
   public var outerGap: Double = 0.0

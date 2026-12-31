@@ -52,11 +52,16 @@ public struct RecordedAudio: Equatable, Hashable, Sendable {
     self.mimeType = mimeType
     self.durationMs = durationMs
   }
+
+  public func release() {
+    PickedDocument(url: url, name: name, size: size, mimeType: mimeType).release()
+  }
 }
 
 /// The microphone: `start` it, `stop` it for the clip.
 public final class AudioRecorder: @unchecked Sendable {
   private let recording = Locked(false)
+  private let generation = Locked(0)
   /// Whether it is recording now.
   public var isRecording: Bool {
     get { recording.withLock { $0 } }
@@ -74,11 +79,14 @@ public final class AudioRecorder: @unchecked Sendable {
 
   /// Asks for the permission when it can be asked, then starts recording.
   public func start() async -> RecorderStart {
+    let active = generation.withLock { $0 += 1; return $0 }
     let answer = await Permissions.request(.microphone)
+    guard generation.withLock({ $0 == active }) else { return .unavailable }
     if answer == .blocked { return .blocked }
     if answer != .granted { return .denied }
     do {
       try await session.start(onLevel: onLevel)
+      guard generation.withLock({ $0 == active }) else { session.cancel(); return .unavailable }
       isRecording = true
       return .started
     } catch {
@@ -95,6 +103,7 @@ public final class AudioRecorder: @unchecked Sendable {
 
   /// Ends the recording and throws the clip away.
   public func cancel() {
+    generation.withLock { $0 += 1 }
     isRecording = false
     session.cancel()
   }
@@ -155,7 +164,8 @@ public final class RecorderSession: @unchecked Sendable {
     if !audio.isInputAvailable { throw RecorderError(message: "there is no microphone") }
     #endif
     let now = Date().timeIntervalSince1970
-    let file = FileManager.default.temporaryDirectory.appendingPathComponent(Self.fileName(millis: Int(now * 1000)))
+    try FileManager.default.createDirectory(at: FileBytes.directory, withIntermediateDirectories: true)
+    let file = FileBytes.directory.appendingPathComponent(Self.fileName(millis: Int(now * 1000)))
     let settings: [String: Any] = [
       AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
       AVSampleRateKey: 44_100.0,

@@ -1,0 +1,121 @@
+import Sidebar
+
+/// History can contain earlier tabs for a system Back gesture. Their presence
+/// does not turn the selected tab into a detail with a Back button. Store this
+/// role with the page so it stays stable during a push or a cancelled gesture.
+public enum PanelRouteRole: Equatable {
+  case root
+  case detail
+  case presentation
+}
+
+/// A selected tab owns its pushed screens and presentations. Opening another
+/// person's profile, for example, doesn't select the viewer's Profile tab.
+/// Keep this value in history together with the screen's other parameters.
+public struct PanelRoute: Equatable {
+  public let id: String
+  public var role: PanelRouteRole = .root
+  public var sourceTab: String? = none
+
+  public var selectedTab: String {
+    sourceTab ?? id
+  }
+
+  /// Direct selections use the bar's own destinations. A link to a specific
+  /// item can open the same destination as a detail instead.
+  public func opening(
+    _ target: String,
+    tabs: [Tab<String>],
+    asRole: PanelRouteRole? = none,
+  ) -> PanelRoute {
+    let isTab = tabs.contains(where: { tab in tab.route == target })
+    let kind = asRole ?? (isTab ? PanelRouteRole.root : PanelRouteRole.detail)
+    return PanelRoute(id: target, role: kind, sourceTab: kind == .root ? none : selectedTab)
+  }
+}
+
+/// The destinations of a list-and-detail workspace. The same selection drives
+/// its compact tabs or folder picker; the shell owns the column and folding.
+public struct PanelNavigation {
+  public let title: String
+  public let glyph: Glyph
+  public let items: [SidebarNavItem]
+  public let selected: String
+  public let onNavigate: (String) -> Void
+  /// The product's mark in the glyph slot and optional tools beneath it.
+  public var mark: (() -> View)? = none
+  public var toolbar: ((Bool) -> View)? = none
+  /// Share the manual fold across destinations in the same workspace.
+  /// Width-driven rail mode never changes this preference.
+  public var state: SidebarState? = none
+}
+
+/// A named sidebar destination. Keep the name available to the rail even when
+/// its visible label folds away.
+public func panelDestination(
+  _ key: String,
+  _ name: String,
+  _ glyph: Glyph,
+  secondary: Bool = false,
+  sectionTitle: String? = none,
+  railLabel: String? = none,
+  inRail: Bool = true,
+  railParent: String? = none,
+  onPress: (() -> Void)? = none,
+) -> SidebarNavItem {
+  SidebarNavItem(
+    id: key,
+    label: name,
+    icon: { _, size in Icon(glyph).size(size) },
+    onPress: onPress,
+    secondary: secondary,
+    sectionTitle: sectionTitle,
+    railLabel: railLabel,
+    inRail: inRail,
+    railParent: railParent,
+  )
+}
+
+struct PanelSidebar: View {
+  let navigation: PanelNavigation
+  let state: SidebarState
+  let rail: Bool
+
+  var body: some View {
+    let width = sidebarWidth(.md, collapsed: rail || state.collapsed, railLabels: .visible)
+    VStack(spacing: .none) {
+      Sidebar(
+        state: state,
+        items: navigation.items,
+        selected: navigation.selected,
+        onNavigate: navigation.onNavigate,
+        columnToolbar: {
+          _ in
+          SidebarToolbar(
+            title: {
+              HStack(alignment: .center, spacing: .sm) {
+                if let mark = navigation.mark {
+                  mark().accessibilityHidden(true)
+                } else {
+                  Icon(navigation.glyph).size(.lg).foreground(.primary).accessibilityHidden(true)
+                }
+                Text(navigation.title).font(.headline).weight(.semibold).lines(1).shrink(.normal)
+              }
+              .padding(.leading, .md)
+              .padding(.trailing, .sm)
+            },
+            actions: { SidebarToggle(state: state) },
+          )
+        },
+        toolbar: navigation.toolbar,
+        form: rail ? .rail : .docked,
+        railLabels: .visible,
+      )
+    }
+    .frame(width: width, height: .full)
+    .shrink(.never)
+    .clipped()
+    .animation(.slide, width)
+    .id("panel-navigation")
+  }
+}

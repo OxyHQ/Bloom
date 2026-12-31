@@ -811,8 +811,8 @@ fn helper_text(name: &str) -> &'static str {
         "toFloat" => {
             "function $toFloat(text: string): number | undefined {\n  const value = Number(text.trim());\n  return text.trim() !== \"\" && !Number.isNaN(value) ? value : undefined;\n}"
         }
-        "index" => {
-            "function $index(index: number): number | undefined {\n  return index < 0 ? undefined : index;\n}"
+        "optionalIndex" => {
+            "function $optionalIndex(index: number): number | undefined {\n  return index < 0 ? undefined : index;\n}"
         }
         // A `@rest` field's value: the struct's object less its named keys, each an own key (a wire
         // `"__proto__"` too: `fromEntries` defines it, where `out[key] =` would set the prototype).
@@ -1588,9 +1588,9 @@ impl<'a> Emitter<'a> {
                 self.dom_imports.insert("Node".into());
                 "Node".into()
             }
-            // A library (`--lib`) ships no runtime to import a getter's type from: its binding is the
-            // value and its setter.
-            Ty::Binding(t) if self.options.library => {
+            // A library's plain data API ships without the DOM runtime. Its views, however,
+            // already import Node and read bindings with $v just like an application's views.
+            Ty::Binding(t) if self.options.library && self.view.is_none() => {
                 let t = self.ts_type(t);
                 format!("readonly [{t}, (value: {t}) => void]")
             }
@@ -5510,6 +5510,11 @@ impl<'a> Emitter<'a> {
             if let Some(value) = value {
                 let mut out = self.operand(value);
                 out.s(if op == BinaryOp::Eq { " == null" } else { " != null" });
+                if let Some(known) = self.dom_slot_presence(value) {
+                    let guard =
+                        if op == BinaryOp::Eq { format!("(!{known} && ") } else { format!("({known} || ") };
+                    return out.wrap(&guard, ")");
+                }
                 return out;
             }
         }
@@ -5728,6 +5733,10 @@ impl<'a> Emitter<'a> {
                 return out;
             }
             Some(FieldRes::Extension(_) | FieldRes::Witness { .. }) => self.expr(object),
+            Some(FieldRes::Field) => self
+                .dom_constant_base(object, &name.name)
+                .map(Frag::of)
+                .unwrap_or_else(|| self.operand(object)),
             _ => self.operand(object),
         };
         // `a?.b.c`: `b` is optional only by the chain, and JS's `?.` already stops at `a`; a
@@ -8246,7 +8255,7 @@ impl<'a> Emitter<'a> {
             None => self.operand(receiver),
         };
         let dot = (optional || self.guarded.contains(&receiver.id)) && direct;
-        let lowered = self.method_lowered(call, recv, name, object, dot);
+        let lowered = self.method_lowered(expr.id, call, recv, name, object, dot);
         match guard {
             Some(name) => {
                 let mut out = Frag::of(format!("({name} == null ? undefined : "));
@@ -8258,7 +8267,15 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    fn method_lowered(&mut self, call: &Call, recv: Recv, name: &str, object: Frag, optional: bool) -> Frag {
+    fn method_lowered(
+        &mut self,
+        id: ExprId,
+        call: &Call,
+        recv: Recv,
+        name: &str,
+        object: Frag,
+        optional: bool,
+    ) -> Frag {
         let dot = if optional { "?." } else { "." };
         // `xs.enumerated().map { (i, x) in … }` fused into `xs.map((x, i) => …)`: the closure
         // takes the index too, hoisted or not.
@@ -8367,7 +8384,23 @@ impl<'a> Emitter<'a> {
                 out.s("[").f(args.into_iter().next().unwrap_or_default()).s("]");
                 out
             }
-            (Recv::List, "indexOf") => helper(self, "index", vec![call_on(object, "indexOf", args)]),
+            (Recv::List, "contains" | "indexOf") => {
+                // Bind the needle once, even on an empty list. Keep JS's direct search for identity equality.
+                let equal = self
+                    .ck
+                    .witness_eq
+                    .get(&id)
+                    .cloned()
+                    .or_else(|| self.ck.structural.get(&id).cloned().map(|ty| self.eq_helper(&ty)));
+                let contains = name == "contains";
+                let search = if let Some(equal) = equal {
+                    let predicate = Frag::join(args, ", ").wrap(&format!("{equal}.bind(undefined, "), ")");
+                    call_on(object, if contains { "some" } else { "findIndex" }, vec![predicate])
+                } else {
+                    call_on(object, if contains { "includes" } else { "indexOf" }, args)
+                };
+                if contains { search } else { helper(self, "optionalIndex", vec![search]) }
+            }
             (Recv::List, "enumerated") => call_on(object, "map", vec![Frag::of("(x, i) => [i, x] as const")]),
             (Recv::List, "compactMap") => {
                 let f = args.first().map(|a| lambda(a, 1)).unwrap_or_default();
@@ -8375,7 +8408,7 @@ impl<'a> Emitter<'a> {
             }
             (Recv::List, "findIndex") => {
                 let f = args.first().map(|a| lambda(a, 1)).unwrap_or_default();
-                helper(self, "index", vec![call_on(object, "findIndex", vec![f])])
+                helper(self, "optionalIndex", vec![call_on(object, "findIndex", vec![f])])
             }
             (Recv::List, "reduce") => {
                 let mut args = args.into_iter();
@@ -8405,7 +8438,6 @@ impl<'a> Emitter<'a> {
                 let f = args.next().unwrap_or_default();
                 call_on(object, "reduce", vec![f, initial])
             }
-            (Recv::List, "contains") => call_on(object, "includes", args),
             (Recv::List, "sorted") if args.is_empty() => helper(self, "sortedNatural", vec![object]),
             (Recv::List, "sorted") => {
                 let mut values = vec![object];

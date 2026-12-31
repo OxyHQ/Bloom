@@ -2088,6 +2088,13 @@ extension Glyph {
     name: "GlyphPaletteFill", paths: ["M12 22q-2.05 0-3.875-.7875t-3.1875-2.15Q3.575 17.7 2.7875 15.875T2 12q0-2.075.8125-3.9t2.2-3.175Q6.4 3.575 8.25 2.7875T12.2 2q2 0 3.775.6875t3.1125 1.9q1.3375 1.2125 2.125 2.875T22 11.05q0 2.875-1.75 4.4125T16 17h-1.85q-.225 0-.3125.125t-.0875.275q0 .3.375.8625t.375 1.2875q0 1.25-.6875 1.85T12 22ZM6.5 13q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm3-4q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm5 0q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm3 4q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphPalette`.
   public static var paletteLine: Glyph { .palette }
+  /// `GlyphPanelLeading`.
+  public static let panelLeading = Glyph(
+    name: "GlyphPanelLeading", paths: ["M5.6 3h12.8C21.2 3 22.5 4.3 22.5 7v10c0 2.7-1.3 4-4.1 4H5.6C2.8 21 1.5 19.7 1.5 17V7C1.5 4.3 2.8 3 5.6 3ZM5.7 4.8C3.9 4.8 3.3 5.4 3.3 7.1v9.8c0 1.7.6 2.3 2.4 2.3h3.7V4.8H5.7ZM11.1 4.8v14.4h7.2c1.8 0 2.4-.6 2.4-2.3V7.1c0-1.7-.6-2.3-2.4-2.3h-7.2ZM5.5 7h1.7a.75.75 0 0 1 0 1.5H5.5A.75.75 0 0 1 5.5 7ZM5.5 10.25h1.7a.75.75 0 0 1 0 1.5H5.5a.75.75 0 0 1 0-1.5ZM5.5 13.5h1.7a.75.75 0 0 1 0 1.5H5.5a.75.75 0 0 1 0-1.5Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphPanelLeading`.
+  public static var panelLeadingFill: Glyph { .panelLeading }
+  /// `GlyphPanelLeading`.
+  public static var panelLeadingLine: Glyph { .panelLeading }
   /// `GlyphPassword`.
   public static let password = Glyph(
     name: "GlyphPassword", paths: ["M2 19v-2h20v2H2Zm1.15-6.05l-1.3-.75l.85-1.5H1v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Zm8 0l-1.3-.75l.85-1.5h-1.7v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Zm8 0l-1.3-.75l.85-1.5h-1.7v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -3226,4 +3233,740 @@ extension Glyph {
     name: "GlyphWebAssetFill", paths: ["M4 20q-.825 0-1.4125-.5875T2 18v-12q0-.825.5875-1.4125T4 4h16q.825 0 1.4125.5875T22 6v12q0 .825-.5875 1.4125T20 20H4Zm0-2h16v-10H4v10Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphWebAsset`.
   public static var windowLine: Glyph { .window }
+
+  static func named(_ name: String, selected: Bool) -> Glyph {
+    switch name {
+    case "accessibility", "accessibilityLine": selected ? .accessibilityFill : .accessibility
+    case "accessibilityFill": .accessibilityFill
+    case "accountCircle", "accountCircleLine": selected ? .accountCircleFill : .accountCircle
+    case "accountCircleFill": .accountCircleFill
+    case "add", "addFill", "addLine": .add
+    case "addCircle", "addCircleLine": selected ? .addCircleFill : .addCircle
+    case "addCircleFill": .addCircleFill
+    case "alarmWarning", "alarmWarningLine": selected ? .alarmWarningFill : .alarmWarning
+    case "alarmWarningFill": .alarmWarningFill
+    case "album", "albumLine", "disc", "discLine": selected ? .albumFill : .album
+    case "albumFill", "discFill": .albumFill
+    case "alert", "alertLine": selected ? .alertFill : .alert
+    case "alertFill": .alertFill
+    case "algorithm", "algorithmLine": selected ? .algorithmFill : .algorithm
+    case "algorithmFill": .algorithmFill
+    case "amazon", "amazonLine": selected ? .amazonFill : .amazon
+    case "amazonFill": .amazonFill
+    case "anchor", "anchorLine": selected ? .anchorFill : .anchor
+    case "anchorFill": .anchorFill
+    case "apple", "appleLine": selected ? .appleFill : .apple
+    case "appleFill": .appleFill
+    case "apps", "appsLine": selected ? .appsFill : .apps
+    case "appsFill": .appsFill
+    case "archive", "archiveLine": selected ? .archiveFill : .archive
+    case "archiveFill": .archiveFill
+    case "armchair", "armchairLine": selected ? .armchairFill : .armchair
+    case "armchairFill": .armchairFill
+    case "arrowDown", "arrowDownLine": selected ? .arrowDownFill : .arrowDown
+    case "arrowDownCircle", "arrowDownCircleLine": selected ? .arrowDownCircleFill : .arrowDownCircle
+    case "arrowDownCircleFill": .arrowDownCircleFill
+    case "arrowDownFill": .arrowDownFill
+    case "arrowDownS", "arrowDownSFill", "arrowDownSLine": .arrowDownS
+    case "arrowGoBack", "arrowGoBackLine": selected ? .arrowGoBackFill : .arrowGoBack
+    case "arrowGoBackFill": .arrowGoBackFill
+    case "arrowGoForward", "arrowGoForwardLine": selected ? .arrowGoForwardFill : .arrowGoForward
+    case "arrowGoForwardFill": .arrowGoForwardFill
+    case "arrowLeft", "arrowLeftFill", "arrowLeftLine": .arrowLeft
+    case "arrowLeftRight", "arrowLeftRightLine": selected ? .arrowLeftRightFill : .arrowLeftRight
+    case "arrowLeftRightFill": .arrowLeftRightFill
+    case "arrowLeftS", "arrowLeftSFill", "arrowLeftSLine": .arrowLeftS
+    case "arrowRight", "arrowRightFill", "arrowRightLine": .arrowRight
+    case "arrowRightS", "arrowRightSFill", "arrowRightSLine": .arrowRightS
+    case "arrowRightUp", "arrowRightUpLine": selected ? .arrowRightUpFill : .arrowRightUp
+    case "arrowRightUpFill": .arrowRightUpFill
+    case "arrowUp", "arrowUpLine": selected ? .arrowUpFill : .arrowUp
+    case "arrowUpCircle", "arrowUpCircleLine": selected ? .arrowUpCircleFill : .arrowUpCircle
+    case "arrowUpCircleFill": .arrowUpCircleFill
+    case "arrowUpFill": .arrowUpFill
+    case "arrowUpS", "arrowUpSFill", "arrowUpSLine": .arrowUpS
+    case "at", "atLine": selected ? .atFill : .at
+    case "atFill": .atFill
+    case "attachment", "attachmentLine": selected ? .attachmentFill : .attachment
+    case "attachmentFill": .attachmentFill
+    case "backspace", "backspaceLine": selected ? .backspaceFill : .backspace
+    case "backspaceFill": .backspaceFill
+    case "bank", "bankLine": selected ? .bankFill : .bank
+    case "bankCard", "bankCardLine": selected ? .bankCardFill : .bankCard
+    case "bankCardFill": .bankCardFill
+    case "bankFill": .bankFill
+    case "barChart", "barChartLine": selected ? .barChartFill : .barChart
+    case "barChartBox", "barChartBoxLine": selected ? .barChartBoxFill : .barChartBox
+    case "barChartBoxFill": .barChartBoxFill
+    case "barChartFill": .barChartFill
+    case "barChartHorizontal", "barChartHorizontalLine": selected ? .barChartHorizontalFill : .barChartHorizontal
+    case "barChartHorizontalFill": .barChartHorizontalFill
+    case "bed", "bedLine": selected ? .bedFill : .bed
+    case "bedFill": .bedFill
+    case "bell", "bellLine", "notification", "notificationLine": selected ? .bellFill : .bell
+    case "bellFill", "notificationFill": .bellFill
+    case "bluetooth", "bluetoothLine": selected ? .bluetoothFill : .bluetooth
+    case "bluetoothFill": .bluetoothFill
+    case "bold", "boldLine": selected ? .boldFill : .bold
+    case "boldFill": .boldFill
+    case "book", "bookLine": selected ? .bookFill : .book
+    case "bookFill": .bookFill
+    case "bookOpen", "bookOpenLine": selected ? .bookOpenFill : .bookOpen
+    case "bookOpenFill": .bookOpenFill
+    case "bookmark", "bookmarkLine": selected ? .bookmarkFill : .bookmark
+    case "bookmarkFill": .bookmarkFill
+    case "box3", "box3Line": selected ? .box3Fill : .box3
+    case "box3Fill": .box3Fill
+    case "briefcase4", "briefcase4Line": selected ? .briefcase4Fill : .briefcase4
+    case "briefcase4Fill": .briefcase4Fill
+    case "broadcast", "broadcastLine", "live", "liveLine": selected ? .broadcastFill : .broadcast
+    case "broadcastFill", "liveFill": .broadcastFill
+    case "brush", "brushLine": selected ? .brushFill : .brush
+    case "brushFill": .brushFill
+    case "bug", "bugLine": selected ? .bugFill : .bug
+    case "bugFill": .bugFill
+    case "building", "buildingLine": selected ? .buildingFill : .building
+    case "building2", "building2Line": selected ? .building2Fill : .building2
+    case "building2Fill": .building2Fill
+    case "buildingFill": .buildingFill
+    case "cake2", "cake2Line": selected ? .cake2Fill : .cake2
+    case "cake2Fill": .cake2Fill
+    case "calculator", "calculatorFill", "calculatorLine": .calculator
+    case "calendar", "calendarLine": selected ? .calendarFill : .calendar
+    case "calendar2", "calendar2Line": selected ? .calendar2Fill : .calendar2
+    case "calendar2Fill": .calendar2Fill
+    case "calendarEvent", "calendarEventLine": selected ? .calendarEventFill : .calendarEvent
+    case "calendarEventFill": .calendarEventFill
+    case "calendarFill": .calendarFill
+    case "calendarSchedule", "calendarScheduleLine": selected ? .calendarScheduleFill : .calendarSchedule
+    case "calendarScheduleFill": .calendarScheduleFill
+    case "camera", "cameraFill", "cameraLine": .camera
+    case "cameraSwitch", "cameraSwitchLine": selected ? .cameraSwitchFill : .cameraSwitch
+    case "cameraSwitchFill": .cameraSwitchFill
+    case "capsule", "capsuleFill", "capsuleLine": .capsule
+    case "car", "carFill", "carLine": .car
+    case "caretLeft", "caretLeftFill", "caretLeftLine": .caretLeft
+    case "carousel", "carouselFill", "carouselLine": .carousel
+    case "cast", "castLine": selected ? .castFill : .cast
+    case "castFill": .castFill
+    case "chat3", "chat3Line", "sendPlane", "sendPlaneLine": selected ? .chat3Fill : .chat3
+    case "chat3Fill", "sendPlaneFill": .chat3Fill
+    case "chatNew", "chatNewLine": selected ? .chatNewFill : .chatNew
+    case "chatNewFill": .chatNewFill
+    case "chatSmile2", "chatSmile2Line", "emotion", "emotionHappy", "emotionHappyLine", "emotionLine": selected ? .chatSmile2Fill : .chatSmile2
+    case "chatSmile2Fill", "emotionFill", "emotionHappyFill": .chatSmile2Fill
+    case "check", "checkLine": selected ? .checkFill : .check
+    case "checkDouble", "checkDoubleLine": selected ? .checkDoubleFill : .checkDouble
+    case "checkDoubleFill": .checkDoubleFill
+    case "checkFill": .checkFill
+    case "checkbox", "checkboxLine": selected ? .checkboxFill : .checkbox
+    case "checkboxBlankCircle", "checkboxBlankCircleLine": selected ? .checkboxBlankCircleFill : .checkboxBlankCircle
+    case "checkboxBlankCircleFill": .checkboxBlankCircleFill
+    case "checkboxCircle", "checkboxCircleLine": selected ? .checkboxCircleFill : .checkboxCircle
+    case "checkboxCircleFill": .checkboxCircleFill
+    case "checkboxFill": .checkboxFill
+    case "clipFeatures", "clipFeaturesFill", "clipFeaturesLine", "tvFill", "videoFill", "watchFill": .clipFeatures
+    case "clipGallery", "clipGalleryFill", "clipGalleryLine": .clipGallery
+    case "clipboard", "clipboardLine": selected ? .clipboardFill : .clipboard
+    case "clipboardFill": .clipboardFill
+    case "clips", "clipsLine": selected ? .clipsFill : .clips
+    case "clipsFill": .clipsFill
+    case "clipsSeries", "clipsSeriesLine": selected ? .clipsSeriesFill : .clipsSeries
+    case "clipsSeriesFill": .clipsSeriesFill
+    case "clockDotted", "clockDottedFill", "clockDottedLine", "time", "timeLine": selected ? .timeFill : .clockDotted
+    case "close", "closeFill", "closeLine": .close
+    case "closeCircle", "closeCircleLine": selected ? .closeCircleFill : .closeCircle
+    case "closeCircleFill": .closeCircleFill
+    case "closedCaptioning", "closedCaptioningLine": selected ? .closedCaptioningFill : .closedCaptioning
+    case "closedCaptioningFill": .closedCaptioningFill
+    case "cloud", "cloudLine": selected ? .cloudFill : .cloud
+    case "cloudFill": .cloudFill
+    case "code", "codeLine": selected ? .codeFill : .code
+    case "codeBlock", "codeBlockLine": selected ? .codeBlockFill : .codeBlock
+    case "codeBlockFill": .codeBlockFill
+    case "codeFill": .codeFill
+    case "coins", "coinsLine": selected ? .coinsFill : .coins
+    case "coinsFill": .coinsFill
+    case "collapseDiagonal", "collapseDiagonalLine": selected ? .collapseDiagonalFill : .collapseDiagonal
+    case "collapseDiagonalFill": .collapseDiagonalFill
+    case "comment", "commentLine": selected ? .commentFill : .comment
+    case "commentFill": .commentFill
+    case "commentsOff", "commentsOffFill", "commentsOffLine": .commentsOff
+    case "community", "communityLine": selected ? .communityFill : .community
+    case "communityFill": .communityFill
+    case "compass3", "compass3Line": selected ? .compass3Fill : .compass3
+    case "compass3Fill": .compass3Fill
+    case "computer", "computerLine": selected ? .computerFill : .computer
+    case "computerFill": .computerFill
+    case "contacts", "contactsLine": selected ? .contactsFill : .contacts
+    case "contactsFill": .contactsFill
+    case "contract", "contractLine": selected ? .contractFill : .contract
+    case "contractFill": .contractFill
+    case "cookie", "cookieLine": selected ? .cookieFill : .cookie
+    case "cookieFill": .cookieFill
+    case "cornerDownRight", "cornerDownRightLine": selected ? .cornerDownRightFill : .cornerDownRight
+    case "cornerDownRightFill": .cornerDownRightFill
+    case "cpu", "cpuLine": selected ? .cpuFill : .cpu
+    case "cpuFill": .cpuFill
+    case "crop", "cropLine": selected ? .cropFill : .crop
+    case "cropFill": .cropFill
+    case "cross", "crossFill", "crossLine": .cross
+    case "cursor", "cursorLine": selected ? .cursorFill : .cursor
+    case "cursorFill": .cursorFill
+    case "customerService", "customerServiceLine": selected ? .customerServiceFill : .customerService
+    case "customerServiceFill": .customerServiceFill
+    case "dashboard", "dashboardLine": selected ? .dashboardFill : .dashboard
+    case "dashboardFill": .dashboardFill
+    case "database2", "database2Line": selected ? .database2Fill : .database2
+    case "database2Fill": .database2Fill
+    case "dearAlgorithm", "dearAlgorithmFill", "dearAlgorithmLine": .dearAlgorithm
+    case "deleteBin", "deleteBinLine": selected ? .deleteBinFill : .deleteBin
+    case "deleteBin6", "deleteBin6Fill", "deleteBin6Line": .deleteBin6
+    case "deleteBinFill": .deleteBinFill
+    case "devices", "devicesLine": selected ? .devicesFill : .devices
+    case "devicesFill": .devicesFill
+    case "direct", "directFill", "directLine": .direct
+    case "directClip", "directClipLine": selected ? .directClipFill : .directClip
+    case "directClipFill": .directClipFill
+    case "discord", "discordLine": selected ? .discordFill : .discord
+    case "discordFill": .discordFill
+    case "doorOpen", "doorOpenLine": selected ? .doorOpenFill : .doorOpen
+    case "doorOpenFill": .doorOpenFill
+    case "dotsHorizontal", "dotsHorizontalFill", "dotsHorizontalLine": .dotsHorizontal
+    case "doubleQuotesL", "doubleQuotesLLine": selected ? .doubleQuotesLFill : .doubleQuotesL
+    case "doubleQuotesLFill": .doubleQuotesLFill
+    case "download", "downloadLine": selected ? .downloadFill : .download
+    case "download2", "download2Line": selected ? .download2Fill : .download2
+    case "download2Fill": .download2Fill
+    case "downloadFill": .downloadFill
+    case "draft", "draftLine", "fileText", "fileTextLine": selected ? .draftFill : .draft
+    case "draftFill", "fileTextFill": .draftFill
+    case "draggable", "draggableLine": selected ? .draggableFill : .draggable
+    case "draggableFill": .draggableFill
+    case "drizzle", "drizzleLine": selected ? .drizzleFill : .drizzle
+    case "drizzleFill": .drizzleFill
+    case "drop", "dropLine": selected ? .dropFill : .drop
+    case "dropFill": .dropFill
+    case "dropbox", "dropboxLine": selected ? .dropboxFill : .dropbox
+    case "dropboxFill": .dropboxFill
+    case "earth", "earthLine", "global", "globalLine": selected ? .earthFill : .earth
+    case "earthFill", "globalFill": .earthFill
+    case "edit", "editBox", "editBoxLine", "editLine": selected ? .editBoxFill : .edit
+    case "editBoxFill", "editFill": .editBoxFill
+    case "eighteenPlus", "eighteenPlusFill", "eighteenPlusLine": .eighteenPlus
+    case "emotionUnhappy", "emotionUnhappyLine": selected ? .emotionUnhappyFill : .emotionUnhappy
+    case "emotionUnhappyFill": .emotionUnhappyFill
+    case "equalizer", "equalizerLine": selected ? .equalizerFill : .equalizer
+    case "equalizerFill": .equalizerFill
+    case "errorCircle", "errorCircleFill", "errorCircleLine": .errorCircle
+    case "errorWarning", "errorWarningLine": selected ? .errorWarningFill : .errorWarning
+    case "errorWarningFill": .errorWarningFill
+    case "exchange", "exchangeLine": selected ? .exchangeFill : .exchange
+    case "exchangeFill": .exchangeFill
+    case "expandDiagonalS", "expandDiagonalSLine": selected ? .expandDiagonalSFill : .expandDiagonalS
+    case "expandDiagonalSFill": .expandDiagonalSFill
+    case "expandUpDown", "expandUpDownLine": selected ? .expandUpDownFill : .expandUpDown
+    case "expandUpDownFill": .expandUpDownFill
+    case "explicit", "explicitFill", "explicitLine": .explicit
+    case "externalLink", "externalLinkLine": selected ? .externalLinkFill : .externalLink
+    case "externalLinkFill": .externalLinkFill
+    case "eye", "eyeLine": selected ? .eyeFill : .eye
+    case "eyeFill": .eyeFill
+    case "eyeOff", "eyeOffLine": selected ? .eyeOffFill : .eyeOff
+    case "eyeOffFill": .eyeOffFill
+    case "facebook", "facebookLine": selected ? .facebookFill : .facebook
+    case "facebookFill": .facebookFill
+    case "faircoin", "faircoinLine": selected ? .faircoinFill : .faircoin
+    case "faircoinFill": .faircoinFill
+    case "fediverse", "fediverseLine": selected ? .fediverseFill : .fediverse
+    case "fediverseFill": .fediverseFill
+    case "feedback", "feedbackLine", "flag", "flagLine", "report", "reportFill", "reportLine": selected ? .feedbackFill : .feedback
+    case "feedbackFill", "flagFill": .feedbackFill
+    case "file", "fileLine": selected ? .fileFill : .file
+    case "fileAudio", "fileAudioLine": selected ? .fileAudioFill : .fileAudio
+    case "fileAudioFill": .fileAudioFill
+    case "fileCopy", "fileCopyLine": selected ? .fileCopyFill : .fileCopy
+    case "fileCopyFill": .fileCopyFill
+    case "fileExcel2", "fileExcel2Line": selected ? .fileExcel2Fill : .fileExcel2
+    case "fileExcel2Fill": .fileExcel2Fill
+    case "fileFill": .fileFill
+    case "fileGif", "fileGifLine": selected ? .fileGifFill : .fileGif
+    case "fileGifFill": .fileGifFill
+    case "fileImage", "fileImageLine", "image", "imageLine": selected ? .fileImageFill : .fileImage
+    case "fileImageFill", "imageFill": .fileImageFill
+    case "fileList2", "fileList2Line": selected ? .fileList2Fill : .fileList2
+    case "fileList2Fill": .fileList2Fill
+    case "fileList3", "fileList3Line": selected ? .fileList3Fill : .fileList3
+    case "fileList3Fill": .fileList3Fill
+    case "filePdf", "filePdfLine": selected ? .filePdfFill : .filePdf
+    case "filePdfFill": .filePdfFill
+    case "fileSlides", "fileSlidesLine": selected ? .fileSlidesFill : .fileSlides
+    case "fileSlidesFill": .fileSlidesFill
+    case "fileZip", "fileZipLine": selected ? .fileZipFill : .fileZip
+    case "fileZipFill": .fileZipFill
+    case "film", "filmLine": selected ? .filmFill : .film
+    case "filmFill": .filmFill
+    case "filter", "filterLine": selected ? .filterFill : .filter
+    case "filter3", "filter3Line": selected ? .filter3Fill : .filter3
+    case "filter3Fill": .filter3Fill
+    case "filterFill": .filterFill
+    case "fire", "fireLine": selected ? .fireFill : .fire
+    case "fireFill": .fireFill
+    case "flashlight", "flashlightLine": selected ? .flashlightFill : .flashlight
+    case "flashlightFill": .flashlightFill
+    case "flask", "flaskLine": selected ? .flaskFill : .flask
+    case "flaskFill": .flaskFill
+    case "flood", "floodLine": selected ? .floodFill : .flood
+    case "floodFill": .floodFill
+    case "flower", "flowerLine": selected ? .flowerFill : .flower
+    case "flowerFill": .flowerFill
+    case "focus3", "focus3Fill", "focus3Line", "radioChecked", "radioCheckedFill", "radioCheckedLine": .focus3
+    case "folder", "folderLine": selected ? .folderFill : .folder
+    case "folder3", "folder3Line": selected ? .folder3Fill : .folder3
+    case "folder3Fill": .folder3Fill
+    case "folderFill": .folderFill
+    case "folderOpen", "folderOpenLine": selected ? .folderOpenFill : .folderOpen
+    case "folderOpenFill": .folderOpenFill
+    case "fontSize", "fontSizeLine": selected ? .fontSizeFill : .fontSize
+    case "fontSizeFill": .fontSizeFill
+    case "footprint", "footprintLine": selected ? .footprintFill : .footprint
+    case "footprintFill": .footprintFill
+    case "forbid", "forbidLine": selected ? .forbidFill : .forbid
+    case "forbidFill": .forbidFill
+    case "formatClear", "formatClearLine": selected ? .formatClearFill : .formatClear
+    case "formatClearFill": .formatClearFill
+    case "fridge", "fridgeLine": selected ? .fridgeFill : .fridge
+    case "fridgeFill": .fridgeFill
+    case "fullscreen", "fullscreenLine": selected ? .fullscreenFill : .fullscreen
+    case "fullscreenFill": .fullscreenFill
+    case "functions", "functionsLine": selected ? .functionsFill : .functions
+    case "functionsFill": .functionsFill
+    case "gallery", "galleryLine": selected ? .galleryFill : .gallery
+    case "galleryFill": .galleryFill
+    case "gamepad", "gamepadFill", "gamepadLine": .gamepad
+    case "gear", "gearLine": selected ? .gearFill : .gear
+    case "gearFill": .gearFill
+    case "gift", "giftLine": selected ? .giftFill : .gift
+    case "giftFill": .giftFill
+    case "gitMerge", "gitMergeLine": selected ? .gitMergeFill : .gitMerge
+    case "gitMergeFill": .gitMergeFill
+    case "github", "githubLine": selected ? .githubFill : .github
+    case "githubFill": .githubFill
+    case "gitlab", "gitlabLine": selected ? .gitlabFill : .gitlab
+    case "gitlabFill": .gitlabFill
+    case "google", "googleLine": selected ? .googleFill : .google
+    case "googleFill": .googleFill
+    case "group", "groupLine", "team", "teamLine", "userCommunity", "userCommunityLine": selected ? .groupFill : .group
+    case "groupFill", "teamFill", "userCommunityFill": .groupFill
+    case "groupStory", "groupStoryLine": selected ? .groupStoryFill : .groupStory
+    case "groupStoryFill": .groupStoryFill
+    case "guide", "guideLine": selected ? .guideFill : .guide
+    case "guideFill": .guideFill
+    case "guides", "guidesLine": selected ? .guidesFill : .guides
+    case "guidesFill": .guidesFill
+    case "hammer", "hammerLine": selected ? .hammerFill : .hammer
+    case "hammerFill": .hammerFill
+    case "hand", "handLine": selected ? .handFill : .hand
+    case "handFill": .handFill
+    case "handHeart", "handHeartLine": selected ? .handHeartFill : .handHeart
+    case "handHeartFill": .handHeartFill
+    case "hashtag", "hashtagLine": selected ? .hashtagFill : .hashtag
+    case "hashtagFill": .hashtagFill
+    case "headphone", "headphoneLine": selected ? .headphoneFill : .headphone
+    case "headphoneFill": .headphoneFill
+    case "heart", "heartLine": selected ? .heartFill : .heart
+    case "heart3", "heart3Line": selected ? .heart3Fill : .heart3
+    case "heart3Fill": .heart3Fill
+    case "heartFill": .heartFill
+    case "heartPulse", "heartPulseLine": selected ? .heartPulseFill : .heartPulse
+    case "heartPulseFill": .heartPulseFill
+    case "history", "historyLine": selected ? .historyFill : .history
+    case "historyFill": .historyFill
+    case "home", "home4", "home4Line", "home5", "home5Line", "homeLine": selected ? .home4Fill : .home
+    case "home4Fill", "home5Fill", "homeFill": .home4Fill
+    case "homeHeart", "homeHeartLine": selected ? .homeHeartFill : .homeHeart
+    case "homeHeartFill": .homeHeartFill
+    case "homiio", "homiioFill", "homiioLine": .homiio
+    case "hotel", "hotelLine": selected ? .hotelFill : .hotel
+    case "hotelFill": .hotelFill
+    case "idCard", "idCardLine": selected ? .idCardFill : .idCard
+    case "idCardFill": .idCardFill
+    case "imageAdd", "imageAddLine": selected ? .imageAddFill : .imageAdd
+    case "imageAddFill": .imageAddFill
+    case "inbosh", "inboshFill", "inboshLine": .inbosh
+    case "inbox", "inboxLine": selected ? .inboxFill : .inbox
+    case "inboxFill": .inboxFill
+    case "indeterminateCircle", "indeterminateCircleLine": selected ? .indeterminateCircleFill : .indeterminateCircle
+    case "indeterminateCircleFill": .indeterminateCircleFill
+    case "infinity", "infinityLine": selected ? .infinityFill : .infinity
+    case "infinityFill": .infinityFill
+    case "information", "informationLine": selected ? .informationFill : .information
+    case "informationFill": .informationFill
+    case "insertColumnRight", "insertColumnRightLine": selected ? .insertColumnRightFill : .insertColumnRight
+    case "insertColumnRightFill": .insertColumnRightFill
+    case "italic", "italicLine": selected ? .italicFill : .italic
+    case "italicFill": .italicFill
+    case "key2", "key2Line": selected ? .key2Fill : .key2
+    case "key2Fill": .key2Fill
+    case "keyboard", "keyboardLine": selected ? .keyboardFill : .keyboard
+    case "keyboardFill": .keyboardFill
+    case "landscape", "landscapeLine": selected ? .landscapeFill : .landscape
+    case "landscapeFill": .landscapeFill
+    case "laptop", "laptopLine": selected ? .laptopFill : .laptop
+    case "laptopFill": .laptopFill
+    case "layoutGrid", "layoutGridLine": selected ? .layoutGridFill : .layoutGrid
+    case "layoutGridFill": .layoutGridFill
+    case "leaf", "leafLine": selected ? .leafFill : .leaf
+    case "leafFill": .leafFill
+    case "lightbulb", "lightbulbLine": selected ? .lightbulbFill : .lightbulb
+    case "lightbulbFill": .lightbulbFill
+    case "lightbulbFlash", "lightbulbFlashLine": selected ? .lightbulbFlashFill : .lightbulbFlash
+    case "lightbulbFlashFill": .lightbulbFlashFill
+    case "like", "likeLine", "notification3", "notification3Line": selected ? .likeFill : .like
+    case "likeFill", "notification3Fill": .likeFill
+    case "lineChart", "lineChartLine": selected ? .lineChartFill : .lineChart
+    case "lineChartFill": .lineChartFill
+    case "link", "linkLine", "linkM", "linkMLine": selected ? .linkFill : .link
+    case "linkFill", "linkMFill": .linkFill
+    case "linkedin", "linkedinLine": selected ? .linkedinFill : .linkedin
+    case "linkedinFill": .linkedinFill
+    case "links", "linksLine": selected ? .linksFill : .links
+    case "linksFill": .linksFill
+    case "listCheck3", "listCheck3Line": selected ? .listCheck3Fill : .listCheck3
+    case "listCheck3Fill": .listCheck3Fill
+    case "listOrdered", "listOrderedLine": selected ? .listOrderedFill : .listOrdered
+    case "listOrderedFill": .listOrderedFill
+    case "listUnordered", "listUnorderedLine": selected ? .listUnorderedFill : .listUnordered
+    case "listUnorderedFill": .listUnorderedFill
+    case "liveRoom", "liveRoomLine": selected ? .liveRoomFill : .liveRoom
+    case "liveRoomFill": .liveRoomFill
+    case "lock", "lockLine": selected ? .lockFill : .lock
+    case "lock2", "lock2Fill", "lock2Line": .lock2
+    case "lockFill": .lockFill
+    case "lockPerson", "lockPersonLine": selected ? .lockPersonFill : .lockPerson
+    case "lockPersonFill": .lockPersonFill
+    case "lockUnlock", "lockUnlockLine": selected ? .lockUnlockFill : .lockUnlock
+    case "lockUnlockFill": .lockUnlockFill
+    case "loginBox", "loginBoxLine": selected ? .loginBoxFill : .loginBox
+    case "loginBoxFill": .loginBoxFill
+    case "logoutBoxR", "logoutBoxRLine": selected ? .logoutBoxRFill : .logoutBoxR
+    case "logoutBoxRFill": .logoutBoxRFill
+    case "logoutCircle", "logoutCircleLine": selected ? .logoutCircleFill : .logoutCircle
+    case "logoutCircleFill": .logoutCircleFill
+    case "loopRight", "loopRightFill", "loopRightLine": .loopRight
+    case "mac", "macFill", "macLine": .mac
+    case "magic", "magicLine": selected ? .magicFill : .magic
+    case "magicFill": .magicFill
+    case "magnifyingGlass", "magnifyingGlassLine": selected ? .magnifyingGlassFill : .magnifyingGlass
+    case "magnifyingGlassFill": .magnifyingGlassFill
+    case "mail", "mailLine": selected ? .mailFill : .mail
+    case "mailCheck", "mailCheckLine": selected ? .mailCheckFill : .mailCheck
+    case "mailCheckFill": .mailCheckFill
+    case "mailFill": .mailFill
+    case "mailLock", "mailLockLine": selected ? .mailLockFill : .mailLock
+    case "mailLockFill": .mailLockFill
+    case "mailOpen", "mailOpenLine": selected ? .mailOpenFill : .mailOpen
+    case "mailOpenFill": .mailOpenFill
+    case "manageAccounts", "manageAccountsLine": selected ? .manageAccountsFill : .manageAccounts
+    case "manageAccountsFill": .manageAccountsFill
+    case "mapPin", "mapPinLine": selected ? .mapPinFill : .mapPin
+    case "mapPin2", "mapPin2Line": selected ? .mapPin2Fill : .mapPin2
+    case "mapPin2Fill": .mapPin2Fill
+    case "mapPinFill": .mapPinFill
+    case "markPen", "markPenLine": selected ? .markPenFill : .markPen
+    case "markPenFill": .markPenFill
+    case "mediaAttachment", "mediaAttachmentFill", "mediaAttachmentLine": .mediaAttachment
+    case "megaphone", "megaphoneLine": selected ? .megaphoneFill : .megaphone
+    case "megaphoneFill": .megaphoneFill
+    case "mention", "mentionFill", "mentionLine": .mention
+    case "menu", "menuFill": .menu
+    case "menuLine": selected ? .menuLineFill : .menuLine
+    case "menuLineFill": .menuLineFill
+    case "mic", "mic2", "mic2Line", "micLine": selected ? .mic2Fill : .mic
+    case "mic2Fill", "micFill": .mic2Fill
+    case "micOff", "micOffLine": selected ? .micOffFill : .micOff
+    case "micOffFill": .micOffFill
+    case "microsoft", "microsoftLine": selected ? .microsoftFill : .microsoft
+    case "microsoftFill": .microsoftFill
+    case "moneyDollarCircle", "moneyDollarCircleLine": selected ? .moneyDollarCircleFill : .moneyDollarCircle
+    case "moneyDollarCircleFill": .moneyDollarCircleFill
+    case "moon", "moonLine": selected ? .moonFill : .moon
+    case "moonFill": .moonFill
+    case "more", "moreLine": selected ? .moreFill : .more
+    case "more2", "more2Line", "moreVertical", "moreVerticalLine": selected ? .more2Fill : .more2
+    case "more2Fill", "moreVerticalFill": .more2Fill
+    case "moreFill": .moreFill
+    case "music2", "music2Line": selected ? .music2Fill : .music2
+    case "music2Fill": .music2Fill
+    case "newsOff", "newsOffFill", "newsOffLine": .newsOff
+    case "nodeTree", "nodeTreeLine": selected ? .nodeTreeFill : .nodeTree
+    case "nodeTreeFill": .nodeTreeFill
+    case "notificationOff", "notificationOffLine": selected ? .notificationOffFill : .notificationOff
+    case "notificationOffFill": .notificationOffFill
+    case "notion", "notionLine": selected ? .notionFill : .notion
+    case "notionFill": .notionFill
+    case "palette", "paletteLine": selected ? .paletteFill : .palette
+    case "paletteFill": .paletteFill
+    case "panelLeading", "panelLeadingFill", "panelLeadingLine": .panelLeading
+    case "password", "passwordLine": selected ? .passwordFill : .password
+    case "passwordFill": .passwordFill
+    case "pause", "pauseLine": selected ? .pauseFill : .pause
+    case "pauseFill": .pauseFill
+    case "penNib", "penNibLine": selected ? .penNibFill : .penNib
+    case "penNibFill": .penNibFill
+    case "pencil", "pencilLine": selected ? .pencilFill : .pencil
+    case "pencilFill": .pencilFill
+    case "phone", "phoneLine": selected ? .phoneFill : .phone
+    case "phoneFill": .phoneFill
+    case "phoneLock", "phoneLockLine": selected ? .phoneLockFill : .phoneLock
+    case "phoneLockFill": .phoneLockFill
+    case "pictureInPicture", "pictureInPictureLine": selected ? .pictureInPictureFill : .pictureInPicture
+    case "pictureInPictureExit", "pictureInPictureExitLine": selected ? .pictureInPictureExitFill : .pictureInPictureExit
+    case "pictureInPictureExitFill": .pictureInPictureExitFill
+    case "pictureInPictureFill": .pictureInPictureFill
+    case "plane", "planeLine": selected ? .planeFill : .plane
+    case "planeFill": .planeFill
+    case "plant", "plantLine": selected ? .plantFill : .plant
+    case "plantFill": .plantFill
+    case "play", "playLine": selected ? .playFill : .play
+    case "playCircle", "playCircleLine": selected ? .playCircleFill : .playCircle
+    case "playCircleFill": .playCircleFill
+    case "playFill": .playFill
+    case "playList", "playListLine": selected ? .playListFill : .playList
+    case "playListFill": .playListFill
+    case "plug", "plugLine": selected ? .plugFill : .plug
+    case "plugFill": .plugFill
+    case "priceTag3", "priceTag3Line": selected ? .priceTag3Fill : .priceTag3
+    case "priceTag3Fill": .priceTag3Fill
+    case "printer", "printerLine": selected ? .printerFill : .printer
+    case "printerFill": .printerFill
+    case "pulse", "pulseLine": selected ? .pulseFill : .pulse
+    case "pulseFill": .pulseFill
+    case "pushpin", "pushpinLine": selected ? .pushpinFill : .pushpin
+    case "pushpinFill": .pushpinFill
+    case "qrCode", "qrCodeLine": selected ? .qrCodeFill : .qrCode
+    case "qrCodeFill": .qrCodeFill
+    case "question", "questionLine": selected ? .questionFill : .question
+    case "questionFill": .questionFill
+    case "questionnaire", "questionnaireLine": selected ? .questionnaireFill : .questionnaire
+    case "questionnaireFill": .questionnaireFill
+    case "quillPen", "quillPenLine": selected ? .quillPenFill : .quillPen
+    case "quillPenFill": .quillPenFill
+    case "radio", "radioLine": selected ? .radioFill : .radio
+    case "radioFill": .radioFill
+    case "receipt", "receiptLine": selected ? .receiptFill : .receipt
+    case "receiptFill": .receiptFill
+    case "rectangle", "rectangleFill", "rectangleLine": .rectangle
+    case "recycle", "recycleLine": selected ? .recycleFill : .recycle
+    case "recycleFill": .recycleFill
+    case "reddit", "redditLine": selected ? .redditFill : .reddit
+    case "redditFill": .redditFill
+    case "refresh", "refreshLine": selected ? .refreshFill : .refresh
+    case "refreshFill": .refreshFill
+    case "repeat", "repeatLine": selected ? .repeatFill : .`repeat`
+    case "repeat2", "repeat2Line", "repost", "repostLine": selected ? .repeat2Fill : .repeat2
+    case "repeat2Fill", "repostFill": .repeat2Fill
+    case "repeatFill": .repeatFill
+    case "reply", "replyFill": .reply
+    case "replyLine": selected ? .replyLineFill : .replyLine
+    case "replyLineFill": .replyLineFill
+    case "repostCheck", "repostCheckFill", "repostCheckLine": .repostCheck
+    case "restaurant", "restaurantFill", "restaurantLine": .restaurant
+    case "robot2", "robot2Line": selected ? .robot2Fill : .robot2
+    case "robot2Fill": .robot2Fill
+    case "rocket2", "rocket2Line": selected ? .rocket2Fill : .rocket2
+    case "rocket2Fill": .rocket2Fill
+    case "route", "routeLine": selected ? .routeFill : .route
+    case "routeFill": .routeFill
+    case "save", "saveLine": selected ? .saveFill : .save
+    case "saveFill": .saveFill
+    case "school", "schoolLine": selected ? .schoolFill : .school
+    case "schoolFill": .schoolFill
+    case "sealCheck", "sealCheckFill", "sealCheckLine": .sealCheck
+    case "search", "searchLine": selected ? .searchFill : .search
+    case "searchFill": .searchFill
+    case "seedling", "seedlingFill", "seedlingLine": .seedling
+    case "sendArrow", "sendArrowFill", "sendArrowLine": .sendArrow
+    case "server", "serverLine": selected ? .serverFill : .server
+    case "serverFill": .serverFill
+    case "settings", "settings3", "settings3Line", "settingsLine": selected ? .settings3Fill : .settings
+    case "settings3Fill", "settingsFill": .settings3Fill
+    case "settings4", "settings4Line": selected ? .settings4Fill : .settings4
+    case "settings4Fill": .settings4Fill
+    case "settings6", "settings6Line": selected ? .settings6Fill : .settings6
+    case "settings6Fill": .settings6Fill
+    case "shapes", "shapesLine": selected ? .shapesFill : .shapes
+    case "shapesFill": .shapesFill
+    case "share", "share2", "share2Line": selected ? .share2Fill : .share
+    case "share2Fill", "shareFill": .share2Fill
+    case "shareBox", "shareBoxLine": selected ? .shareBoxFill : .shareBox
+    case "shareBoxFill": .shareBoxFill
+    case "shareForward", "shareForwardLine": selected ? .shareForwardFill : .shareForward
+    case "shareForwardFill": .shareForwardFill
+    case "shareLine": selected ? .shareLineFill : .shareLine
+    case "shareLineFill": .shareLineFill
+    case "shield", "shieldLine": selected ? .shieldFill : .shield
+    case "shieldCheck", "shieldCheckLine": selected ? .shieldCheckFill : .shieldCheck
+    case "shieldCheckFill": .shieldCheckFill
+    case "shieldFill": .shieldFill
+    case "shieldLock", "shieldLockLine": selected ? .shieldLockFill : .shieldLock
+    case "shieldLockFill": .shieldLockFill
+    case "shieldUser", "shieldUserLine": selected ? .shieldUserFill : .shieldUser
+    case "shieldUserFill": .shieldUserFill
+    case "shoppingBag3", "shoppingBag3Line": selected ? .shoppingBag3Fill : .shoppingBag3
+    case "shoppingBag3Fill": .shoppingBag3Fill
+    case "shoppingBasket", "shoppingBasketFill", "shoppingBasketLine": .shoppingBasket
+    case "shoppingCart", "shoppingCartLine": selected ? .shoppingCartFill : .shoppingCart
+    case "shoppingCartFill": .shoppingCartFill
+    case "showers", "showersLine": selected ? .showersFill : .showers
+    case "showersFill": .showersFill
+    case "shuffle", "shuffleLine": selected ? .shuffleFill : .shuffle
+    case "shuffleFill": .shuffleFill
+    case "sideBar", "sideBarLine": selected ? .sideBarFill : .sideBar
+    case "sideBarFill": .sideBarFill
+    case "skipBack", "skipBackLine": selected ? .skipBackFill : .skipBack
+    case "skipBackFill": .skipBackFill
+    case "skipForward", "skipForwardLine": selected ? .skipForwardFill : .skipForward
+    case "skipForwardFill": .skipForwardFill
+    case "slack", "slackLine": selected ? .slackFill : .slack
+    case "slackFill": .slackFill
+    case "smartphone", "smartphoneLine": selected ? .smartphoneFill : .smartphone
+    case "smartphoneFill": .smartphoneFill
+    case "snowflake", "snowflakeLine": selected ? .snowflakeFill : .snowflake
+    case "snowflakeFill": .snowflakeFill
+    case "sofa", "sofaLine": selected ? .sofaFill : .sofa
+    case "sofaFill": .sofaFill
+    case "spaceBar", "spaceBarLine": selected ? .spaceBarFill : .spaceBar
+    case "spaceBarFill": .spaceBarFill
+    case "spam", "spamLine": selected ? .spamFill : .spam
+    case "spamFill": .spamFill
+    case "sparkle", "sparkleFill", "sparkleLine": .sparkle
+    case "sparkling", "sparkling2", "sparkling2Line", "sparklingLine": selected ? .sparkling2Fill : .sparkling
+    case "sparkling2Fill", "sparklingFill": .sparkling2Fill
+    case "speaker", "speakerLine": selected ? .speakerFill : .speaker
+    case "speakerFill": .speakerFill
+    case "speedUp", "speedUpLine": selected ? .speedUpFill : .speedUp
+    case "speedUpFill": .speedUpFill
+    case "spotify", "spotifyLine": selected ? .spotifyFill : .spotify
+    case "spotifyFill": .spotifyFill
+    case "stack", "stackLine": selected ? .stackFill : .stack
+    case "stackFill": .stackFill
+    case "star", "starLine": selected ? .starFill : .star
+    case "starFill": .starFill
+    case "stethoscope", "stethoscopeFill", "stethoscopeLine": .stethoscope
+    case "stickyNote", "stickyNoteLine": selected ? .stickyNoteFill : .stickyNote
+    case "stickyNoteFill": .stickyNoteFill
+    case "stock", "stockLine": selected ? .stockFill : .stock
+    case "stockFill": .stockFill
+    case "stop", "stopLine": selected ? .stopFill : .stop
+    case "stopFill": .stopFill
+    case "store2", "store2Line": selected ? .store2Fill : .store2
+    case "store2Fill": .store2Fill
+    case "strikethrough", "strikethroughLine": selected ? .strikethroughFill : .strikethrough
+    case "strikethroughFill": .strikethroughFill
+    case "subtract", "subtractLine": selected ? .subtractFill : .subtract
+    case "subtractFill": .subtractFill
+    case "sun", "sunLine": selected ? .sunFill : .sun
+    case "sunFill": .sunFill
+    case "sunFoggy", "sunFoggyLine": selected ? .sunFoggyFill : .sunFoggy
+    case "sunFoggyFill": .sunFoggyFill
+    case "supervisorAccount", "supervisorAccountLine": selected ? .supervisorAccountFill : .supervisorAccount
+    case "supervisorAccountFill": .supervisorAccountFill
+    case "table", "tableLine": selected ? .tableFill : .table
+    case "tableFill": .tableFill
+    case "tablet", "tabletLine": selected ? .tabletFill : .tablet
+    case "tabletFill": .tabletFill
+    case "telegram", "telegramLine": selected ? .telegramFill : .telegram
+    case "telegramFill": .telegramFill
+    case "tempHot", "tempHotLine": selected ? .tempHotFill : .tempHot
+    case "tempHotFill": .tempHotFill
+    case "terminalBox", "terminalBoxLine": selected ? .terminalBoxFill : .terminalBox
+    case "terminalBoxFill": .terminalBoxFill
+    case "text", "textLine": selected ? .textFill : .text
+    case "textFill": .textFill
+    case "thumbDown", "thumbDownLine": selected ? .thumbDownFill : .thumbDown
+    case "thumbDownFill": .thumbDownFill
+    case "thumbUp", "thumbUpLine": selected ? .thumbUpFill : .thumbUp
+    case "thumbUpFill": .thumbUpFill
+    case "ticket", "ticketLine": selected ? .ticketFill : .ticket
+    case "ticketFill": .ticketFill
+    case "tiktok", "tiktokLine": selected ? .tiktokFill : .tiktok
+    case "tiktokFill": .tiktokFill
+    case "timeFill": .timeFill
+    case "timer", "timerFlash", "timerFlashLine", "timerLine": selected ? .timerFill : .timer
+    case "timerFill", "timerFlashFill": .timerFill
+    case "toggle", "toggleLine": selected ? .toggleFill : .toggle
+    case "toggleFill": .toggleFill
+    case "tools", "toolsLine": selected ? .toolsFill : .tools
+    case "toolsFill": .toolsFill
+    case "translate2", "translate2Line": selected ? .translate2Fill : .translate2
+    case "translate2Fill": .translate2Fill
+    case "tree", "treeLine": selected ? .treeFill : .tree
+    case "treeFill": .treeFill
+    case "trophy", "trophyLine": selected ? .trophyFill : .trophy
+    case "trophyFill": .trophyFill
+    case "tv", "tvLine", "watch", "watchLine": selected ? .clipFeatures : .tv
+    case "twitch", "twitchLine": selected ? .twitchFill : .twitch
+    case "twitchFill": .twitchFill
+    case "twitterX", "twitterXLine": selected ? .twitterXFill : .twitterX
+    case "twitterXFill": .twitterXFill
+    case "underline", "underlineLine": selected ? .underlineFill : .underline
+    case "underlineFill": .underlineFill
+    case "unpin", "unpinLine": selected ? .unpinFill : .unpin
+    case "unpinFill": .unpinFill
+    case "upload", "uploadLine": selected ? .uploadFill : .upload
+    case "upload2", "upload2Line": selected ? .upload2Fill : .upload2
+    case "upload2Fill": .upload2Fill
+    case "uploadCloud2", "uploadCloud2Line": selected ? .uploadCloud2Fill : .uploadCloud2
+    case "uploadCloud2Fill": .uploadCloud2Fill
+    case "uploadFill": .uploadFill
+    case "user", "userLine": selected ? .userFill : .user
+    case "userAdd", "userAddLine": selected ? .userAddFill : .userAdd
+    case "userAddFill": .userAddFill
+    case "userEdit", "userEditLine": selected ? .userEditFill : .userEdit
+    case "userEditFill": .userEditFill
+    case "userFill": .userFill
+    case "userFollow", "userFollowLine": selected ? .userFollowFill : .userFollow
+    case "userFollowFill": .userFollowFill
+    case "userHeart", "userHeartLine": selected ? .userHeartFill : .userHeart
+    case "userHeartFill": .userHeartFill
+    case "userOff", "userOffLine": selected ? .userOffFill : .userOff
+    case "userOffFill": .userOffFill
+    case "userSearch", "userSearchLine": selected ? .userSearchFill : .userSearch
+    case "userSearchFill": .userSearchFill
+    case "userSmile", "userSmileLine": selected ? .userSmileFill : .userSmile
+    case "userSmileFill": .userSmileFill
+    case "userTag", "userTagLine": selected ? .userTagFill : .userTag
+    case "userTagFill": .userTagFill
+    case "userUnfollow", "userUnfollowLine": selected ? .userUnfollowFill : .userUnfollow
+    case "userUnfollowFill": .userUnfollowFill
+    case "users", "usersFill", "usersLine": .users
+    case "verified", "verifiedBadge", "verifiedBadgeLine", "verifiedLine": selected ? .verifiedBadgeFill : .verified
+    case "verifiedBadgeFill", "verifiedFill": .verifiedBadgeFill
+    case "video", "videoLine": selected ? .clipFeatures : .video
+    case "videoOn", "videoOnLine": selected ? .videoOnFill : .videoOn
+    case "videoOnFill": .videoOnFill
+    case "vipCrown", "vipCrownLine": selected ? .vipCrownFill : .vipCrown
+    case "vipCrownFill": .vipCrownFill
+    case "volumeDown", "volumeDownLine": selected ? .volumeDownFill : .volumeDown
+    case "volumeDownFill": .volumeDownFill
+    case "volumeMute", "volumeMuteLine": selected ? .volumeMuteFill : .volumeMute
+    case "volumeMuteFill": .volumeMuteFill
+    case "volumeUp", "volumeUpLine": selected ? .volumeUpFill : .volumeUp
+    case "volumeUpFill": .volumeUpFill
+    case "walk", "walkLine": selected ? .walkFill : .walk
+    case "walkFill": .walkFill
+    case "wallet3", "wallet3Line": selected ? .wallet3Fill : .wallet3
+    case "wallet3Fill": .wallet3Fill
+    case "whatsapp", "whatsappLine": selected ? .whatsappFill : .whatsapp
+    case "whatsappFill": .whatsappFill
+    case "wifi", "wifiLine": selected ? .wifiFill : .wifi
+    case "wifiFill": .wifiFill
+    case "wifiOff", "wifiOffLine": selected ? .wifiOffFill : .wifiOff
+    case "wifiOffFill": .wifiOffFill
+    case "window", "windowLine": selected ? .windowFill : .window
+    case "windowFill": .windowFill
+    default: .home
+    }
+  }
 }

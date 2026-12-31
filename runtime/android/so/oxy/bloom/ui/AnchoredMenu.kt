@@ -72,6 +72,7 @@ internal fun AnchoredMenu(
   open: Boolean,
   onOpenChange: (Boolean) -> Unit,
   label: String? = null,
+  prominent: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   var mounted by remember { mutableStateOf(open) }
@@ -102,7 +103,8 @@ internal fun AnchoredMenu(
     // It takes the focus: on a TV its window hides the system bars as the app's does.
     presentationPopup()
     var glassOrigin by remember { mutableStateOf<Offset?>(null) }
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(AnchoredMenuGeometry.corner)
+    val corner = if (prominent) ProminentMenuLook.panelRadius.dp else AnchoredMenuGeometry.corner
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
     Box(
       Modifier
         .width(width)
@@ -116,7 +118,7 @@ internal fun AnchoredMenu(
         }
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
         .clip(shape)
-        .bloomSheetGlass(presenter, AnchoredMenuGeometry.corner, true) { glassOrigin }
+        .bloomSheetGlass(presenter, corner, true) { glassOrigin }
         .semantics {
           if (label != null) contentDescription = label
           dismiss { onOpenChange(false); true }

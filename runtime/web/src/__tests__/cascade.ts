@@ -10,6 +10,8 @@ export interface Env {
   supports?: (condition: string) => boolean;
   /** What the modelled browser answers `@media` (`(pointer: coarse)`). */
   media?: (query: string) => boolean;
+  /** The named size container of the elements under test. */
+  container?: (query: string) => boolean;
 }
 
 export interface Rule {
@@ -82,6 +84,8 @@ export function parseSheet(source: string, env: Env = {}): Sheet {
         if (env.supports?.(prelude.slice('@supports'.length).trim())) walk(body);
       } else if (prelude.startsWith('@media')) {
         if (env.media?.(prelude.slice('@media'.length).trim())) walk(body);
+      } else if (prelude.startsWith('@container')) {
+        if (env.container?.(prelude.slice('@container'.length).trim())) walk(body);
       } else if (prelude.startsWith('@keyframes')) {
         const frames = new Map<string, Map<string, string>>();
         let j = 0;

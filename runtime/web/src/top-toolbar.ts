@@ -2,11 +2,19 @@
 // content and its controls never inherit the scroll or the material's mask.
 import { bind, el, insert, presence, type Child, type Node, type Presence } from './core';
 import { watchBrowserChrome } from './browser-chrome';
-import { STACK_EDGE_SCROLL, EDGE_SCROLL_LINKED } from './chrome-stack-model';
+import { EDGE_SCROLL_LINKED, toolbarEdgeCoverage } from './chrome-stack-model';
 import { scrollerOf } from './tab-transition';
-import { declareToolbarSource } from './bottom-toolbar-mode';
-import { $env, environmentValues, ownCall, stopInherited } from './environment';
-import { GlyphMetaFbArrowleft, GlyphMetaFbCross } from './glyphs';
+import { declareToolbarSource, fullScreenPresented } from './bottom-toolbar-mode';
+import {
+  $env,
+  $provide,
+  applyAdaptiveControls,
+  environmentValues,
+  ownCall,
+  stopInherited,
+} from './environment';
+import { glass } from './glass';
+import { GlyphMetaChevronrightpano, GlyphMetaFbArrowleft, GlyphMetaFbCross } from './glyphs';
 import { Button, Icon, type BloomElement } from './nodes';
 import { nameWithWord } from './bloom-words';
 import {
@@ -32,7 +40,21 @@ export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom'):
       entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
     chrome.parentElement?.style.setProperty(`--bl-reading-${side}`, `${height}px`);
   });
-  observer.observe(chrome, { box: 'border-box' });
+  const watch = () => observer.observe(chrome, { box: 'border-box' });
+  const adaptive =
+    side === 'bottom'
+      ? (context()?.env?.get('adaptiveControls') as Value<boolean> | undefined)
+      : undefined;
+  if (adaptive) {
+    // An opaque cover temporarily hides the bar. Keep the last reading
+    // inset so the page underneath cannot clamp its scroll position or
+    // move the source of a returning photo. Resume with a fresh measurement
+    // even when the underlying route changed while the cover was shown.
+    effect(() => {
+      if ($v(adaptive) && fullScreenPresented()) observer.disconnect();
+      else watch();
+    });
+  } else watch();
   const stop = () => {
     observer.disconnect();
     chrome.parentElement?.style.removeProperty(`--bl-reading-${side}`);
@@ -180,6 +202,7 @@ const largeTitleLinked = (): boolean =>
 
 export function TopToolbar(title?: Child): BloomElement {
   const topToolbar: BloomElement = el('header', 'bl-top-toolbar');
+  applyAdaptiveControls(topToolbar);
   const row = el('div', 'bl-top-toolbar-row');
   const leading = el('div', 'bl-top-toolbar-leading');
   const trailing = el('div', 'bl-top-toolbar-trailing');
@@ -262,7 +285,7 @@ export function TopToolbar(title?: Child): BloomElement {
       // Re-resolve on a change of scroll owner, e.g. a pane becoming a page.
       const target = event?.target === doc ? doc.scrollingElement : event?.target;
       if (!port || port !== target) port = scrollerOf(topToolbar);
-      const next = String(Math.min(1, Math.max(0, port.scrollTop / STACK_EDGE_SCROLL)));
+      const next = String(toolbarEdgeCoverage(port.scrollTop));
       if (topToolbar.style.getPropertyValue('--bl-edge-progress') !== next)
         topToolbar.style.setProperty('--bl-edge-progress', next);
     };
@@ -469,7 +492,10 @@ export function TopToolbar(title?: Child): BloomElement {
         stopStacked = value === 'stacked' ? measureReadingEdge(topToolbar, 'top') : undefined;
       }),
     titleAppearance: (v: Value<string>) =>
-      bind(v, (value) => (topToolbar.dataset.titleAppearance = value)),
+      bind(v, (value) => {
+        topToolbar.dataset.titleAppearance = value;
+        glass(text, value === 'capsule');
+      }),
     titleVisual: (...views: Child[]) => {
       const visual = el('div', 'bl-top-toolbar-visual');
       insert(visual, views);
@@ -489,6 +515,13 @@ export function TopToolbar(title?: Child): BloomElement {
       const label = named ? (labelOrAction as Value<string | undefined>) : undefined;
       const on = action !== undefined;
       heading.classList.toggle('bl-top-toolbar-title-action', on);
+      text.querySelector('.bl-title-disclosure')?.remove();
+      if (on) {
+        const chevron = Icon(GlyphMetaChevronrightpano);
+        chevron.classList.add('bl-title-disclosure');
+        chevron.setAttribute('aria-hidden', 'true');
+        text.append(chevron);
+      }
       if (!on) {
         heading.removeAttribute('role');
         heading.removeAttribute('tabindex');
@@ -595,7 +628,9 @@ export function TopToolbar(title?: Child): BloomElement {
     search: (value: Child) => {
       const slot = el('div', 'bl-top-toolbar-search');
       insert(slot, value);
-      row.appendChild(slot);
+      // Search occupies the principal slot between the two control groups. A
+      // collapsible search remains an action until it replaces the row.
+      row.insertBefore(slot, slot.querySelector('[data-search-collapsible]') ? null : trailing);
     },
     // `.accessory { … }` (the old kit's `accessory`): a row under the bar's row, across the bar, for a page's tabs or a toolbar of its own. It is in the
     // toolbar's box, after its row in the flow: the bar's edge, veil and border cover it, it stays with the bar as the screen scrolls, and the content
@@ -650,6 +685,9 @@ export function TopToolbar(title?: Child): BloomElement {
   // A toolbar drawn in a screen pushed over another has its Back (the navigator gives it, `navigationBack`): a later `.onBack` replaces or removes it.
   const pushedBack = untrack($env(environmentValues.navigationBack));
   if (pushedBack) (topToolbar.$own.onBack as (action: () => void) => void)(pushedBack);
+  // A dialog mounts a prebuilt view. Remember the parent route's control
+  // so only that inherited action is removed, never an explicit onBack.
+  const inheritedBack = back;
   // A toolbar drawn in a Deck's panel carries the panel's own controls (its grip, its menu): the Deck gives a builder, `deckPanelActions`, and each toolbar of the
   // panel (the screen's, a pushed screen's) builds its own set at the end of its actions, so the controls are in the header as the panel's screens draw it.
   const panelActions = context()?.env?.get('deckPanelActions');
@@ -669,6 +707,10 @@ export function TopToolbar(title?: Child): BloomElement {
     if ((close && !again) || topToolbar.dataset.presentation === 'section') return;
     // A sheet's or a dialog's toolbar ends with its close and leads with no shell's control: what is in it is not a root screen of the shell.
     dropRootLeading();
+    if (inheritedBack && back === inheritedBack) {
+      inheritedBack.remove();
+      back = undefined;
+    }
     closeAction = dismiss;
     const next = closeButton(topToolbar.dataset.presentation === 'media');
     next.onclick = () => dismiss();
@@ -738,6 +780,20 @@ export function TopToolbar(title?: Child): BloomElement {
   return topToolbar;
 }
 
+/** Standalone presentations share the toolbar's slots, material and metrics, without
+ * projecting Back, the sheet's close or app-level actions from the screen behind. */
+export function presentationToolbar(title?: Child): BloomElement {
+  return $provide(
+    [
+      [environmentValues.sheetDismiss, undefined],
+      [environmentValues.navigationBack, undefined],
+      [environmentValues.rootToolbarLeading, undefined],
+      [environmentValues.rootToolbarTrailing, undefined],
+    ],
+    () => TopToolbar(title),
+  );
+}
+
 /**
  * The close a toolbar ends with in a sheet or a dialog: a glass island, as Back is; a media's (`.presentation(.media)`) is the media's own
  * control, the glyph alone, plain and white over the picture, as its items are drawn.
@@ -787,9 +843,10 @@ export function attachTopToolbar(node: Node, value: Child | true): BloomElement 
       (node as BloomElement).$control instanceof HTMLElement
         ? (node as BloomElement).$control!
         : node;
-    const placement =
-      node.dataset.topToolbarPlacement ?? (content as HTMLElement).dataset.topToolbarPlacement;
-    if (placement) host.dataset.topToolbarPlacement = placement;
+    for (const name of ['topToolbarPlacement', 'screenScroll'] as const) {
+      const option = node.dataset[name] ?? (content as HTMLElement).dataset[name];
+      if (option) host.dataset[name] = option;
+    }
     setToolbarCanvas(host, node);
   }
   host.appendChild(viewport);

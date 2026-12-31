@@ -241,9 +241,21 @@ public struct GlyphShape: Shape {
   }
 }
 
+private struct ButtonGlyphSize: EnvironmentKey {
+  static let defaultValue: Double? = nil
+}
+
+extension EnvironmentValues {
+  var bloomButtonGlyphSize: Double? {
+    get { self[ButtonGlyphSize.self] }
+    set { self[ButtonGlyphSize.self] = newValue }
+  }
+}
+
 public struct Icon: View {
+  @Environment(\.bloomButtonGlyphSize) private var buttonGlyphSize
   let glyph: Glyph
-  var size: Tokens.IconSize = .md
+  var size: Tokens.IconSize?
   /// `.size("15")`: points, over the token.
   var points: Double? = nil
   @Environment(\.bloomInk) private var ink
@@ -252,7 +264,7 @@ public struct Icon: View {
   public init(_ glyph: Glyph) { self.glyph = glyph }
 
   public var body: some View {
-    let side = CGFloat(points ?? size.value)
+    let side = CGFloat(points ?? size?.value ?? buttonGlyphSize ?? Tokens.IconSize.md.value)
     let color = ink.foregroundColor(in: palette)
     let shape = GlyphShape(glyph)
     Group {

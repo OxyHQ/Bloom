@@ -38,6 +38,8 @@ pub(crate) struct Presentation<'a> {
     pub glass_transition: Option<Chosen<'a>>,
     /// `.presentationBackground(.card)`: the sheet's own fill.
     pub background: Option<&'a Expr>,
+    /// The layer over the presenter. An explicit color replaces both its blur and its dimming.
+    pub backdrop: Option<&'a Expr>,
     /// `.sizing(.fill)`: the card is as tall as its room (a conversation's screen), not as its content. `.sizing(.fullScreen)`: the
     /// sheet is the window, edge to edge, with no corner and no handle; its content pads the safe area itself (SwiftUI's full-screen
     /// cover), and a downward drag still closes it. `content` (the default) is as tall as its content.
@@ -259,6 +261,7 @@ impl<'a> Presentation<'a> {
             glass_id: None,
             glass_transition: None,
             background: None,
+            backdrop: None,
             sizing: Chosen::Token("content"),
             scrollable: None,
             max_height_ratio: None,
@@ -318,6 +321,7 @@ impl<'a> Presentation<'a> {
                 }
                 "presentationCornerRadius" => sheet.corner_radius = first,
                 "presentationBackground" => sheet.background = first,
+                "backdrop" => sheet.backdrop = first,
                 "bleed" => sheet.bleed = Some(first),
                 "keyboardAvoiding" => sheet.keyboard_avoiding = Some(first),
                 "id" => sheet.id = first,

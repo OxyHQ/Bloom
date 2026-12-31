@@ -103,3 +103,25 @@ test('a list row is as wide as its column, and the columns around it as wide as 
   expect(label?.classList.contains('bl-wide')).toBe(false);
   expect(STYLESHEET).toContain('.bl-v>:is(.bl-wide,.bl-fill-w){align-self:stretch');
 });
+
+test('a full frame with a maximum fills its column up to the cap and then follows its alignment', () => {
+  const grid = m$frame(VStack(Text('One'), Text('Two')), { width: 'full', maxWidth: 420 });
+  const parent = VStack(grid);
+  expect(parent.classList.contains('bl-wide')).toBe(true);
+  expect(grid.style.width).toBe('100%');
+  expect(grid.style.maxWidth).toBe('420px');
+  expect(grid.classList.contains('bl-capped-w')).toBe(true);
+  expect(grid.classList.contains('bl-max-w')).toBe(false);
+  expect(STYLESHEET).toContain('.bl-v>.bl-fill-w.bl-capped-w{align-self:auto}');
+  expect(STYLESHEET).toContain('.bl-z>.bl-fill-w.bl-capped-w{justify-self:auto}');
+
+  for (const frame of [
+    { width: 'full' },
+    { width: 'full', maxWidth: 'full' },
+    { maxWidth: '420' },
+  ]) {
+    expect(m$frame(VStack(), frame).classList.contains('bl-capped-w')).toBe(false);
+  }
+  m$frame(grid, 'full');
+  expect(grid.classList.contains('bl-capped-w')).toBe(false);
+});

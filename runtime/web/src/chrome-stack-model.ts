@@ -19,6 +19,12 @@
 export const STACK_RAMP = 12;
 /** How much the page scrolls before a lone toolbar's edge is whole, px. Independent of title reveal and docking. */
 export const STACK_EDGE_SCROLL = 72;
+/** A cover reveals the same reading gradient as a list. A pinned row owns its solid fill. */
+export const TOOLBAR_EDGE_ALPHA = 0.65;
+export function toolbarEdgeCoverage(offset: number): number {
+  return TOOLBAR_EDGE_ALPHA * clamp01(offset / STACK_EDGE_SCROLL);
+}
+
 /** The same support condition selects the CSS timeline or its scroll fallback. */
 export const EDGE_SCROLL_LINKED = `(animation-timeline: scroll()) and (animation-range: 0px ${STACK_EDGE_SCROLL}px)`;
 
@@ -87,18 +93,14 @@ export function chromeStackState(input: StackInput): StackState {
   const under = member ? (member.flow === null ? STACK_RAMP : -member.flow) : 0;
   const stuck = member ? clamp01(under / STACK_RAMP) : 0;
   const offset = Math.max(0, input.offset);
-  const progress = clamp01(offset / STACK_EDGE_SCROLL);
-  const inset = input.edge === 'inset';
-  const covered = inset
-    ? 0.65 + 0.35 * progress
-    : input.edge === 'always'
-      ? 1
+  const covered =
+    input.edge === 'inset' || input.edge === 'always'
+      ? TOOLBAR_EDGE_ALPHA
       : input.edge === 'auto'
-        ? progress
+        ? toolbarEdgeCoverage(offset)
         : 0;
-  const grouped = inset && member ? 0.65 + 0.35 * stuck : stuck;
   const draws = (input.toolbar === 'bar' || input.toolbar === 'floating') && input.edge !== 'none';
-  const fill = draws ? grouped : 0;
+  const fill = draws ? stuck : 0;
   // The fill already hides this layer by source-over compositing. Fading
   // both would let content flash through a fully covered title at half dock.
   const edge = draws && stuck < 1 ? covered : 0;
@@ -117,7 +119,7 @@ export function chromeStackState(input: StackInput): StackState {
     stuck: round(stuck),
     fill: round(fill),
     edge: round(edge),
-    memberFill: round(member ? grouped : 0),
+    memberFill: round(stuck),
     hairline: round(hairline),
     height: round(height),
     line: round(line),

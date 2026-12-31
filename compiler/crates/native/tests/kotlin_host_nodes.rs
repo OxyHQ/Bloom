@@ -62,3 +62,57 @@ fn a_sheet_can_be_a_panel_to_the_edges() {
     assert!(text.contains("cornerRadius = androidx.compose.ui.unit.Dp((40L).toFloat())"), "{text}");
     assert!(text.contains("background = Colors.card"), "{text}");
 }
+
+/// A nested back handler belongs to the selected message, not the toolbar. Its
+/// action list, theme and reaction callbacks all have to survive emission.
+#[test]
+fn a_conversation_keeps_its_actions_theme_and_inner_back_handler() {
+    let root = scratch::fixture("host-nodes");
+    std::fs::write(
+        root.join("Sources/HostNodes/Conversation.bloom"),
+        r#"
+struct MessageMenuAction {
+  let label: String
+  let icon: Glyph
+  var hidden: Bool = false
+  var destructive: Bool = false
+  var startsGroup: Bool = false
+  let onPress: () -> Void
+}
+
+struct Conversation: View {
+  let reply: () -> Void
+  let react: (String) -> Void
+  let close: () -> Void
+  var body: some View {
+    let items = [MessageMenuAction(label: "Reply", icon: .replyLine, onPress: reply)]
+    VStack {
+      MessageContextMenu(
+        Text("A message"), items,
+        { label: "Message", reactions: ["!", "?"], onReact: react, mine: false },
+      )
+      .onBack { close() }
+    }.buttonStyle(.plain).background(.primary).animatesColors()
+  }
+}
+"#,
+    )
+    .unwrap();
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text = &files.iter().find(|f| f.text.contains("fun Conversation(")).unwrap().text;
+    for fragment in [
+        "OnBack({ close() })",
+        "LocalBloomButtonStyle provides",
+        "bloomBackground(bloomAnimatedColor(",
+        "MessageContextMenu(content = ",
+        "BloomMessageAction(it.label, it.onPress, it.icon, it.hidden, it.destructive, it.startsGroup)",
+        "menuLabel = \"Message\"",
+        "reactions = listOf(\"!\", \"?\")",
+        "onReact = react",
+    ] {
+        assert!(text.contains(fragment), "missing {fragment} in {text}");
+    }
+    assert!(!text.contains("TopToolbar(onBack"), "{text}");
+}

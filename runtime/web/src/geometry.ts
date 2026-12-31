@@ -31,7 +31,7 @@ export function m$onLayout(
   node: Node,
   handler: Value<((event: LayoutChangeEvent) => void) | undefined>,
 ): BloomElement {
-  const e = node as BloomElement;
+  const e = element(node);
   if (typeof ResizeObserver === 'undefined') return e;
   effect(() => {
     const call = $v(handler);
@@ -77,7 +77,7 @@ export function m$onToolbarRoom(
   node: Node,
   handler: Value<((width: number | undefined) => void) | undefined>,
 ): BloomElement {
-  const e = node as BloomElement;
+  const e = element(node);
   effect(() => {
     const call = $v(handler);
     if (typeof call !== 'function') return;

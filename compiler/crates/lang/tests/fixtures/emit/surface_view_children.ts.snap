@@ -4,6 +4,7 @@ import type { Node } from "@oxy.so/bloom-language/dom";
 export interface CardProps {
   readonly title: string;
   readonly children?: Node | undefined;
+  readonly $has$children?: true;
 }
 export function Card(props: CardProps): Node {
 const $t0 = $derive(() => props.children);

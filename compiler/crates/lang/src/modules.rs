@@ -81,6 +81,16 @@ impl PackageGraph {
         absolute(&self.root.join(self.manifest.targets[index].dir()))
     }
 
+    /// An app can export its components as a dependency. Its generated router belongs
+    /// solely to that app, just like its app target. A hand-written module named
+    /// Routes in a library remains importable.
+    fn exports_module(&self, index: usize) -> bool {
+        let target = &self.manifest.targets[index];
+        matches!(target.kind, TargetKind::Module)
+            && !(target.name == crate::layout::ROUTES_MODULE
+                && self.dir(index) == self.root.join(crate::layout::ROUTES_DIR))
+    }
+
     /// The target whose directory holds `file` (the deepest one; of a `bloom.json` package, a test file is
     /// its module's test target's, and a file the toolchain wrote for a target is that target's).
     pub fn target_of(&self, file: &Path) -> Option<usize> {
@@ -344,7 +354,7 @@ fn path_modules(graph: &PackageGraph, name: &str, native: bool) -> Result<Vec<Pa
             }
         };
         let Some(t) = other.target(name) else { continue };
-        if !matches!(other.manifest.targets[t].kind, TargetKind::Module) {
+        if !other.exports_module(t) {
             continue;
         }
         if let Some(npm) = dependency.npm.as_deref() {
@@ -431,7 +441,7 @@ fn collect_dependency_packages(
         let mut native = Vec::new();
         for (t, target) in other.manifest.targets.iter().enumerate() {
             match &target.kind {
-                TargetKind::Module => modules.push(DependencyModule {
+                TargetKind::Module if other.exports_module(t) => modules.push(DependencyModule {
                     package: dependency.name.clone(),
                     name: target.name.clone(),
                     dir: other.dir(t),

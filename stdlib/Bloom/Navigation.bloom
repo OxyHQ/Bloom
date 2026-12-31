@@ -235,10 +235,16 @@ public struct BottomToolbarMode {
   /// What search's close (×) does: the screen's own (it usually sets its mode back to `.tabs`). None: × clears the words through
   /// `onText("")` and the toolbar goes back to the mode under the search until the screen asks for search again.
   public var close: (() -> Void)? = none
+  /// On Android and the web, fold the tabs and their companion together when the bar has an accessory.
+  public var collapseToAccessory: Bool = false
 
   /// The tabs on the island, the companion button beside it: what a screen that declares nothing gets, a pushed one too (a post's detail,
   /// a profile keep the tabs).
   public static var tabs: BottomToolbarMode { BottomToolbarMode(kind: .tabs) }
+  /// Keep a mini player in reach as the tabs slide away on scroll. Without an accessory or on iOS, keep the usual tabs.
+  public static var tabsWithAccessory: BottomToolbarMode {
+    BottomToolbarMode(kind: .tabs, collapseToAccessory: true)
+  }
   /// No toolbar: what a full-screen or immersive route declares (a reel's viewer, a camera, a compose screen).
   public static var hidden: BottomToolbarMode { BottomToolbarMode(kind: .hidden) }
   /// The tabs, never folding while the screen is in front; the page is the room above them (a reel).
@@ -254,27 +260,27 @@ public struct BottomToolbarMode {
 
   /// The reader's picture at the reply's start.
   public func avatar(_ picture: DestinationAvatar?) -> BottomToolbarMode {
-    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: expand, busy: busy, close: close)
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: expand, busy: busy, close: close, collapseToAccessory: collapseToAccessory)
   }
   /// One more action at rest (`icon`, a Bloom icon name; `label`, its name).
   public func action(_ icon: String, _ label: String, _ press: () -> Void) -> BottomToolbarMode {
-    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions + [BottomToolbarAction(icon: icon, label: label, press: press)], submit: submit, expand: expand, busy: busy, close: close)
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions + [BottomToolbarAction(icon: icon, label: label, press: press)], submit: submit, expand: expand, busy: busy, close: close, collapseToAccessory: collapseToAccessory)
   }
   /// What a submit does: search's, the reply's Send.
   public func onSubmit(_ action: (String) -> Void) -> BottomToolbarMode {
-    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: action, expand: expand, busy: busy, close: close)
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: action, expand: expand, busy: busy, close: close, collapseToAccessory: collapseToAccessory)
   }
   /// What the reply's Expand (↗) does.
   public func onExpand(_ action: (String) -> Void) -> BottomToolbarMode {
-    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: action, busy: busy, close: close)
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: action, busy: busy, close: close, collapseToAccessory: collapseToAccessory)
   }
   /// A send under way.
   public func sending(_ busy: Bool) -> BottomToolbarMode {
-    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: expand, busy: busy, close: close)
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: expand, busy: busy, close: close, collapseToAccessory: collapseToAccessory)
   }
   /// What search's close (×) does in place of Bloom's: the screen decides what comes next (`mode = .tabs`).
   public func onClose(_ action: () -> Void) -> BottomToolbarMode {
-    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: expand, busy: busy, close: action)
+    BottomToolbarMode(kind: kind, prompt: prompt, text: text, onText: onText, picture: picture, actions: actions, submit: submit, expand: expand, busy: busy, close: action, collapseToAccessory: collapseToAccessory)
   }
 }
 
@@ -322,6 +328,9 @@ public struct BottomToolbarMode {
 /// returns to the first tab, and the tab bar is not drawn over it. `leadingOpen` is whether it is settled open (true only once the page
 /// rests in front, never while it is peeked at), and setting it opens or closes it: a page that runs a camera starts it on true and
 /// lets it go on false. The web draws no leading page (its first tab takes the swipe as before).
+///
+/// On Android, `depthMotion: true` previews Back by scaling the page around its centre. Releasing the gesture settles the
+/// page over its parent, cancelling restores the same layer. Sheets, shared views, the web and iOS keep their own transitions.
 public func NavigationStack<R>(
   root: R,
   tabs: [Tab<R>] = [],
@@ -332,6 +341,7 @@ public func NavigationStack<R>(
   action: View? = none,
   leading: View? = none,
   leadingOpen: Binding<Bool>? = none,
+  depthMotion: Bool = false,
   destination: (R) -> View,
 ) -> View {
   navigationRoot({ tabs }, { sheets }, { action }, destination, { destinations }, { related }, { beside })
@@ -493,5 +503,27 @@ public func NavigationPanel(id: String, active: (() -> Bool)? = none, source: St
 ///     VStack { Text(title).headingLevel(1) }.environment(headingElements, true)
 public let headingElements = EnvironmentKey(
   "headingElements",
+  default: false,
+)
+
+/// Choose the touch layout for controls inside this view. Android gives regular buttons and toolbar actions
+/// at least 48 points. On the web, compact windows and touch screens use a 44 pixel target and larger
+/// labels and glyphs. A wide window with a fine pointer keeps the desktop sizes. The default is off.
+/// On iOS the system keeps its own control sizing.
+///
+///     Root().environment(adaptiveControls, true)
+public let adaptiveControls = EnvironmentKey(
+  "adaptiveControls",
+  default: false,
+)
+
+/// Present galleries over a dark, blurred view of the current screen. A wide desktop
+/// uses a window and a touch screen uses the full display. The viewer can use a solid
+/// canvas when transparency is unavailable. A tap toggles the details. An explicit `Gallery.style` wins.
+/// Without this preference an unstyled gallery keeps its dark media canvas.
+///
+///     Root().environment(adaptiveGalleries, true)
+public let adaptiveGalleries = EnvironmentKey(
+  "adaptiveGalleries",
   default: false,
 )

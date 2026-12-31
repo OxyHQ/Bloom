@@ -55,14 +55,29 @@ struct SidebarDestinations: View {
       .accessibilityHidden(true)
 
       VStack(alignment: .leading, spacing: .xs) {
-        for item in items {
-          if item.secondary == secondary {
+        for item in items.filter({ row in row.secondary == secondary }) {
+          Group {
+            if let title = item.sectionTitle {
+              if collapsed {
+                VStack { Divider().opacity(.half) }.padding(.vertical, .sm).frame(width: .full)
+              } else {
+                Text(title)
+                .font(.body2)
+                .weight(.semibold)
+                .lineLimit(1)
+                .foreground(.muted)
+                .headingLevel(2)
+                .padding(.horizontal, .md)
+                .padding(.top, .lg)
+                .padding(.bottom, .xs)
+              }
+            }
             SidebarItem(
               item: item, selected: item.id == selected, collapsed: collapsed, size: size, onPress: { press(item) }, square: square, groupedSelection: shown,
             )
             .onLayout { event in place(item.id, event.nativeEvent.layout.y, event.nativeEvent.layout.height) }
-            .id(item.id)
           }
+          .id(item.id)
         }
       }
       .frame(width: .full)

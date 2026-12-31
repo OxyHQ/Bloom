@@ -565,7 +565,7 @@ export function $uniqueId(): { readonly string: string } {
 export function $observed<M extends ObservedModel | null | undefined>(
   model: () => M,
   fields: readonly string[],
-): Getter<M> {
+): Getter<M> & { readonly identity: Getter<M> } {
   const [version, setVersion] = $signal(0);
   // The model itself: a write of the same object is no change ($signal's `Object.is`).
   const [current, setCurrent] = $signal<M>(undefined as M);
@@ -576,10 +576,13 @@ export function $observed<M extends ObservedModel | null | undefined>(
     if (held == null) return;
     onCleanup(untrack(() => held.$subscribe(fields, () => setVersion(++writes))));
   });
-  return $r(() => {
+  const read = $r(() => {
     version();
     return current();
   });
+  // A stored constant follows a replacement of the whole model, without
+  // subscribing to every mutable field that a sibling reads.
+  return Object.assign(read, { identity: current });
 }
 
 /** Each model's fields read through `$get`, each a signal its `$set` writes (subscribed once, for the model's life). */

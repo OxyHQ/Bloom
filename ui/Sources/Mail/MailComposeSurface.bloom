@@ -53,6 +53,9 @@ public struct MailComposeSurface: View {
   public var onDiscard: (() -> Void)? = none
   /// The app's actions after Attach (templates, save, more send options).
   public var footer: View? = none
+  /// Size the editor to its fields in a self-sizing sheet or dialog. In a
+  /// full-height reader the editor continues to fill the space above the actions.
+  public var fitsContent: Bool = false
 
   func remover(_ file: MailComposeAttachment) -> (() -> Void)? {
     guard let remove = onAttachmentRemove else { return none }
@@ -112,7 +115,11 @@ public struct MailComposeSurface: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: .none) {
-      VStack(alignment: .leading, spacing: .none) { content }.grow()
+      if fitsContent {
+        content
+      } else {
+        VStack(alignment: .leading, spacing: .none) { content }.grow()
+      }
       if !attachments.isEmpty { files() }
       Divider()
       actions()

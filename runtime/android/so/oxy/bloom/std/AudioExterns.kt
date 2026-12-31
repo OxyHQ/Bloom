@@ -23,10 +23,11 @@ internal class AudioRig(val maxDurationMs: Long) {
   @Volatile var recorder: MediaRecorder? = null
   @Volatile var file: File? = null
   @Volatile var startedAt = 0L
+  @Volatile var reachedLimit = false
   @Volatile var poll: Job? = null
 }
 
-private val audioScope = CoroutineScope(Dispatchers.Default)
+private val audioScope = CoroutineScope(Dispatchers.Main.immediate)
 
 internal fun recorderSession(maxDurationMs: Long): Any = AudioRig(maxDurationMs)
 
@@ -52,7 +53,9 @@ internal suspend fun recorderStart(session: Any?, onLevel: (Double) -> Unit) {
     throw SecurityException("the microphone is not allowed")
   }
   release(rig, deleteFile = true)
-  val file = File(context.cacheDir, "REC_${System.currentTimeMillis()}.m4a")
+  rig.reachedLimit = false
+  val clips = File(context.cacheDir, "bloom-files").apply { mkdirs() }
+  val file = File(clips, "REC_${System.currentTimeMillis()}.m4a")
   @Suppress("DEPRECATION")
   val recorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
   try {
@@ -62,7 +65,15 @@ internal suspend fun recorderStart(session: Any?, onLevel: (Double) -> Unit) {
     recorder.setAudioChannels(1)
     recorder.setAudioSamplingRate(44100)
     recorder.setAudioEncodingBitRate(64000)
-    if (rig.maxDurationMs > 0) recorder.setMaxDuration(rig.maxDurationMs.toInt())
+    if (rig.maxDurationMs > 0) {
+      recorder.setMaxDuration(rig.maxDurationMs.toInt())
+      recorder.setOnInfoListener { source, event, _ ->
+        if (event == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED && source === rig.recorder) {
+          rig.reachedLimit = true
+          rig.poll?.cancel()
+        }
+      }
+    }
     recorder.setOutputFile(file.path)
     recorder.prepare()
     recorder.start()
@@ -87,13 +98,14 @@ internal suspend fun recorderStart(session: Any?, onLevel: (Double) -> Unit) {
 internal suspend fun recorderStop(session: Any?): List<String> {
   val rig = session as AudioRig
   val file = rig.file ?: throw IllegalStateException("not recording")
-  val duration = System.currentTimeMillis() - rig.startedAt
+  val elapsed = System.currentTimeMillis() - rig.startedAt
+  val duration = if (rig.maxDurationMs > 0) minOf(elapsed, rig.maxDurationMs) else elapsed
   rig.poll?.cancel()
   rig.poll = null
   val recorder = rig.recorder ?: throw IllegalStateException("not recording")
   rig.recorder = null
   try {
-    recorder.stop()
+    if (!rig.reachedLimit) recorder.stop()
   } catch (error: RuntimeException) {
     // Stopped before it had any sound to keep.
     runCatching { recorder.release() }

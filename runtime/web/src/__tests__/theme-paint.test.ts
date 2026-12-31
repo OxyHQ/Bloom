@@ -32,15 +32,37 @@ describe('nested colour scopes', () => {
     expect(style.textContent).not.toContain('@scope');
   });
 
-  it('use @scope in a browser that has it', () => {
+  it('use @scope in a browser that has it', async () => {
     (globalThis as { CSSScopeRule?: unknown }).CSSScopeRule = class {};
     try {
       const view = m$colorPreset(VStack(Text('a')), 'cherry');
       const name = view.getAttribute('data-bloom-scope')!;
+      const find = () => document.head.querySelector(`style[data-bloom-scope-style="${name}"]`);
+      // Preparing a preview in a closed popover does not install a live sheet.
+      expect(find()).toBeNull();
+      const second = m$colorPreset(VStack(Text('b')), 'cherry');
+      document.body.append(view, second);
+      await Promise.resolve();
+      const sheet = find();
       const css = document.head.querySelector(`style[data-bloom-scope-style="${name}"]`)!
         .textContent!;
       expect(css).toContain(`@scope ([data-bloom-scope="${name}"])`);
       expect(css).toContain(':where(:scope .bl-surface)');
+      expect(css.match(/:where\(:scope \.bl-surface\)\{/g)).toHaveLength(1);
+      expect(css).toContain('--bl-b-solid-accent-tone:');
+      expect(css).toContain('--bl-b-solid-danger-tone:');
+      expect(css).not.toContain('--bl-b-solid-neutral-tone:');
+      view.remove();
+      await Promise.resolve();
+      expect(find()).toBe(sheet);
+      second.remove();
+      await Promise.resolve();
+      expect(find()).toBeNull();
+      document.body.append(view);
+      await Promise.resolve();
+      expect(find()?.textContent).toBe(css);
+      view.remove();
+      await Promise.resolve();
     } finally {
       delete (globalThis as { CSSScopeRule?: unknown }).CSSScopeRule;
     }

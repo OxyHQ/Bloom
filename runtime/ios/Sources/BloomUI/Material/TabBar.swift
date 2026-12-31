@@ -103,6 +103,7 @@ public struct BloomTabBar: View {
   @State private var lastTicked = 0
   @State private var ticks = 0
   @Environment(\.bloomPalette) private var palette
+  @Environment(\.adaptiveControls) private var adaptive
   @Environment(\.layoutDirection) private var direction
 
   public init(_ items: [BloomTabItem], selection: Binding<Int>, minimized: Double = 0, haptics: Bool = true,
@@ -161,7 +162,8 @@ public struct BloomTabBar: View {
     // How near the highlight is (1 on it, 0 a tab or more away): the selected glyph and the
     // active tint cross-fade with it.
     let proximity = 1 - min(abs(position - Double(index)), 1)
-    let activeRole: Tokens.Color = bare ? (palette.scheme == .dark ? .white : .black) : .primary
+    let accent: Tokens.Color = adaptive ? .primaryText : .primary
+    let activeRole: Tokens.Color = bare ? (palette.scheme == .dark ? .white : .black) : accent
     let active = palette.rgba(activeRole)
     let inactive = palette.rgba(.foreground)
     let tint = inactive.mixed(with: active, proximity)

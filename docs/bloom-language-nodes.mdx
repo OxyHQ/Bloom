@@ -741,7 +741,7 @@ And every universal modifier.
 Modifiers:
 
 - [`.actions()`](bloom-language-modifiers.mdx#actions) `(value: MenuActionsView)`: What its tagged rows do: an `actions()` view, whose body (it may call hooks) runs only when a row is chosen. The rows stay plain data, which every platform can present before the menu opens.
-- [`.menuStyle()`](bloom-language-modifiers.mdx#menustyle) `(value: MenuStyle)`: `dropdown`: Bloom's own DropdownMenu on every platform (its panel and rows, as an app's `<DropdownMenu>` draws them), not the platform's menu (the lens menu on Android and OxyOS, SwiftUI's on iOS). `platform` is the default.
+- [`.menuStyle()`](bloom-language-modifiers.mdx#menustyle) `(value: MenuStyle)`: Use `platform` (default) for the platform menu, `dropdown` for Bloom's compact menu, `prominent` for a short list of actions with large icons and taller rows, or `sheet` to show choices in a sheet.
 - [`.menuWidth()`](bloom-language-modifiers.mdx#menuwidth) `(value: number)`: The panel's width in points, where the content's own is not the design's (Bloom's add menu is 361): the lens menu of the native hosts and the DOM's panel take it; React Native's menus size themselves.
 - [`.presented()`](bloom-language-modifiers.mdx#presented) `(value: Binding<boolean>)`: The menu open through a binding, SwiftUI's `isPresented`: the app opens it (setting `true`) as its trigger's press does, and hears it close (`false`). The system menu on iOS opens only from its trigger, so a presented menu is Bloom's menu there.
 
@@ -1265,6 +1265,7 @@ Modifiers:
 - [`.label()`](bloom-language-modifiers.mdx#label) `(value: string | undefined)`
 - [`.hint()`](bloom-language-modifiers.mdx#hint) `(value: string | undefined)`
 - [`.role()`](bloom-language-modifiers.mdx#role) `(value: Role | undefined)`: What the row is to assistive technology (a `link` that opens a page); a pressed row is a `button` otherwise.
+- [`.accessibilityState()`](bloom-language-modifiers.mdx#accessibilitystate) lets a selectable row announce its current state. On a row with `.role(.radio)` or `.role(.checkbox)`, pass `.accessibilityState(checked: selected)` using the same value as the visual indicator.
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.padding()`](bloom-language-modifiers.mdx#padding) `(value: PaddingToken | Points)` or `(edge: Edge, value: PaddingToken | Points)`: A padding token, or points the view computes as it renders (a thread's indent times its depth, a bar's measured height and a gap), as `.frame()` takes; a number written out is a token (`'44'`).
 - [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: FrameSpec)`
@@ -1584,6 +1585,7 @@ Modifiers:
 - [`.trailingIcon()`](bloom-language-modifiers.mdx#trailingicon) `(value: IconComponent)`: A glyph after the text (and after a suffix).
 - [`.completion()`](bloom-language-modifiers.mdx#completion) `(value: string)`: The rest of a suggested text, drawn faintly after what is typed (Bloom's `TextFieldGhost`).
 - [`.focused()`](bloom-language-modifiers.mdx#focused) `(value: Binding<boolean>)`: Whether it holds the keyboard's focus: focusing or leaving it writes the binding, and setting the binding focuses or blurs it.
+- [`.caret()`](bloom-language-modifiers.mdx#caret) `(value: Binding<Int>)` tracks the UTF-16 offset of the insertion point.
 - [`.multiline()`](bloom-language-modifiers.mdx#multiline) `(value?: boolean)`: Text over several lines, the field growing with it (React Native's `multiline`).
 - [`.editable()`](bloom-language-modifiers.mdx#editable) `(value: boolean)`: `false`: the text is shown and selectable but takes no typing (React Native's `editable`).
 - [`.textAlign()`](bloom-language-modifiers.mdx#textalign) `(value: TextAlign)`: Where the words typed (and the placeholder) sit in the field: `center` for a code typed into a box of its own.
@@ -1622,6 +1624,7 @@ Modifiers:
 - [`.autoFocus()`](bloom-language-modifiers.mdx#autofocus) `()`: Takes the keyboard's focus when it appears.
 - [`.focusWhenPresented()`](bloom-language-modifiers.mdx#focuswhenpresented) `()`: `.autoFocus()` that waits for its sheet to finish opening.
 - [`.focused()`](bloom-language-modifiers.mdx#focused) `(value: Binding<boolean>)`: Whether it holds the keyboard's focus: focusing or leaving it writes the binding, and setting the binding focuses or blurs it.
+- [`.caret()`](bloom-language-modifiers.mdx#caret) `(value: Binding<Int>)` tracks the UTF-16 offset of the insertion point.
 
 And every universal modifier.
 
@@ -1789,6 +1792,7 @@ Modifiers:
 - [`.trigger()`](bloom-language-modifiers.mdx#trigger) `(value: ButtonView)`: The collapsed search's button: a `Button`'s style, tint, size and test id (Search owns its glyph and name).
 - [`.trailing()`](bloom-language-modifiers.mdx#trailing) `(...value: Child[])`: An action at the field's end (a voice search).
 - [`.focused()`](bloom-language-modifiers.mdx#focused) `(value: Binding<boolean>)`: Whether it holds the keyboard's focus: focusing or leaving it writes the binding, and setting the binding focuses or blurs it.
+- [`.caret()`](bloom-language-modifiers.mdx#caret) `(value: Binding<Int>)` tracks the UTF-16 offset of the insertion point.
 - [`.editable()`](bloom-language-modifiers.mdx#editable) `(value: boolean)`: `false`: the text is shown but takes no typing (React Native's `editable`), as a search that is full; `.disabled()` is Bloom's disabled look.
 
 And every universal modifier.
@@ -1925,6 +1929,7 @@ Modifiers:
 
 - [`.glassID()`](bloom-language-modifiers.mdx#glassid) `(id: string, namespace: Namespace)`: Unfold from the live control with this identity in the same namespace.
 - [`.glassTransition()`](bloom-language-modifiers.mdx#glasstransition) `(value: GlassTransition)`: Match the control's frame or present this sheet in place.
+- [`.backdrop()`](bloom-language-modifiers.mdx#backdrop) `(value: Color)`: Set the scrim behind the sheet. A camera can use `.clear` to leave the surrounding content visible. On iOS a sheet with multiple system detents keeps the system backdrop.
 - [`.detached()`](bloom-language-modifiers.mdx#detached) `(value?: boolean)`: Inset from the screen's edges with every corner rounded; full width with a rounded top by default.
 - [`.dragIndicator()`](bloom-language-modifiers.mdx#dragindicator) `(value: DragIndicator)`: The drag handle at its top: `visible` (default) or `hidden`.
 - [`.presentationCornerRadius()`](bloom-language-modifiers.mdx#presentationcornerradius) `(value: number)`: The top corners' radius in points, in place of the sheet's 20. The native hosts draw it.
@@ -2269,6 +2274,7 @@ Modifiers:
 - [`.spacing()`](bloom-language-modifiers.mdx#spacing)
 - [`.axis()`](bloom-language-modifiers.mdx#axis)
 - [`.scrollbar()`](bloom-language-modifiers.mdx#scrollbar)
+- [`.scrollButtons()`](bloom-language-modifiers.mdx#scrollbuttons)
 - [`.scrollbarSide()`](bloom-language-modifiers.mdx#scrollbarside)
 - [`.size()`](bloom-language-modifiers.mdx#size)
 - [`.scrollDismissesKeyboard()`](bloom-language-modifiers.mdx#scrolldismisseskeyboard)
@@ -2342,7 +2348,7 @@ Takes only the modifiers above (no universal modifiers).
 
 - `ResizeHandle(onResize: (distance: number) => void)`: The separator between two panes that resizes them (Bloom `ResizeHandle`): `onResize` is told the distance along the resize axis from where the drag started (reversed in a right-to-left page, so a positive distance always widens the pane before it), and once more as it lets go.
 
-It is the room between the two panes, a flow item of the stack they are in: 8 across by default (the shell's panel gap), `.frame(width:)` (`.frame(height:)` along `.axis(.horizontal)`) sets it, so the panes are laid out by the stack alone. The web and Android draw it; iOS does not yet. BloomUI's `AppShellPanels` is a list beside its detail built on it.
+It is the room between the two panes, a flow item of the stack they are in: 8 across by default (the shell's panel gap), `.frame(width:)` (`.frame(height:)` along `.axis(.horizontal)`) sets it, so the panes are laid out by the stack alone. The web, Android and iOS draw it. BloomUI's `AppShellPanels` is a list beside its detail built on it.
 
 ```swift
 HStack(spacing: .none) {
@@ -3518,17 +3524,17 @@ And every universal modifier.
 
 ### `gallery`
 
-- `Gallery(items: readonly GalleryMedia[])`: Bloom `ZoomableMediaGallery` of `items`, presented with `.fullScreenCover(isPresented, Gallery(items))`. Its backdrop is opaque (nothing of the page shows through) and its top row holds Close at its start and Share at its end; a tap on the page, a vertical drag, Escape and Back close it too.
+- `Gallery(items: readonly GalleryMedia[])`: Bloom `ZoomableMediaGallery` of `items`, presented with `.fullScreenCover(isPresented, Gallery(items))`. Its top row holds Close at the start and Share at the end. A tap on the backdrop, a vertical drag, Escape and Back can also dismiss it.
 
 Token sets:
 
-- `.style()`: [galleryStyle](bloom-language-tokens.mdx#gallerystyle), `'overlay'`, `'page'`
+- `.style()`: [galleryStyle](bloom-language-tokens.mdx#gallerystyle), `'overlay'`, `'page'`, `'adaptive'`
 
 Modifiers:
 
 - [`.page()`](bloom-language-modifiers.mdx#page) `(value: Binding<number>)`: The page shown: where it opens, and what swiping sets (the first by default).
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: GalleryStyle)`: `overlay` (default: the media's canvas, black in every theme, its chrome in the media's ink) or `page` (the theme's background, its chrome the theme's).
-- [`.pageIndicator()`](bloom-language-modifiers.mdx#pageindicator) `(value: GalleryIndicator)`
+- [`.style()`](bloom-language-modifiers.mdx#style) `(value: GalleryStyle)`: `overlay` uses a black canvas by default. `page` uses the theme's background. `adaptive` uses a centred window over the opener on the web with a fine pointer and at least 768 × 480 CSS pixels. Touch, native and compact viewers fill the screen. The adaptive viewer uses a dark scrim over a blurred view of its opener. A solid dark canvas protects readability when transparency is unavailable. The active item survives resizing. Adaptive viewers reserve space for the controls around the fitted image. Tap a photo to hide the caption and thumbnail strip or bring them back. Close stays available. A sideways swipe changes the page while an unzoomed vertical drag can dismiss the viewer.
+- [`.pageIndicator()`](bloom-language-modifiers.mdx#pageindicator) `(value: GalleryIndicator)`. Use `.thumbnails` to keep a scrollable strip in sync with the current page. For an adaptive album the caption and count sit directly on the top toolbar gradient. A single photo can show a longer description in the footer. Web users can navigate the strip with the arrow keys.
 - [`.mediaCorner()`](bloom-language-modifiers.mdx#mediacorner) `(value: Exclude<CornerName, 'concentric'>)` (here: [cornerRadius](bloom-language-tokens.mdx#cornerradius)): The media's corner, as its thumbnails have it; `full` is a circle at every size (an avatar).
 - [`.nativeControls()`](bloom-language-modifiers.mdx#nativecontrols) `(value: boolean)`: The platform's playback controls on a video page (off: a video opens as a moving picture).
 - [`.videoOverlay()`](bloom-language-modifiers.mdx#videooverlay) `(value: (media: GalleryVideo) => Child)`: Status or actions of your own over the active video.
@@ -3822,7 +3828,24 @@ And every universal modifier.
 
 ### `messageContextMenu`
 
-- `MessageContextMenu(message: Child, items: readonly MessageMenuItem[], options: MessageContextMenuOptions = {})`: Bloom `MessageContextMenu` on `message`, with these items.
+- `MessageContextMenu(message: Child, items: readonly MessageMenuItem[], options: MessageContextMenuOptions = {})` presents actions for a message.
+
+On Android and the web a long press lifts the message with its reactions and actions.
+The web also accepts a context click or Shift+F10. Each item takes `label`, `onPress` and optionally `icon`, `hidden`,
+`destructive` or `startsGroup`. Hidden actions take no space.
+
+| Option | Meaning |
+| --- | --- |
+| `label`, `reactionLabel` | Accessible labels for the dialog and its reaction choices. |
+| `mine` | Align the actions with an outgoing message. |
+| `reactions`, `onReact` | Quick emoji and the callback that receives the chosen emoji. |
+| `selected`, `reactionTint` | The current emoji and its selection colour. |
+| `picker` | A label, icon and lazy content builder to replace the actions with an emoji picker. |
+| `onOpen` | A separate short press, for example to open a photo. |
+| `selection` | A boolean turns the message into a pressed or unpressed toggle. Use `none` to restore the menu. |
+
+See [selecting a message](conversation.mdx#selecting-a-message-on-the-web) for the BloomUI
+item types, group portraits and selection controls.
 
 Modifiers:
 

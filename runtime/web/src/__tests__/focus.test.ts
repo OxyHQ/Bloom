@@ -4,6 +4,7 @@
 // while the focus is in the view, which then keep them.
 
 import {
+  floatingFocus,
   focusedBinding,
   m$defaultFocus,
   m$focusable,
@@ -132,6 +133,41 @@ test('.onFocusChange hears the focus come into the view and leave it, not its mo
   second.focus();
   outside.focus();
   expect(heard).toEqual([true, false]);
+});
+
+test('a focus-only action survives entering a floating menu, a submenu and returning', () => {
+  const heard: boolean[] = [];
+  const trigger = button('options');
+  const menu = document.createElement('div');
+  const sub = document.createElement('div');
+  const first = button('first');
+  const second = button('more');
+  const nested = button('nested');
+  const outside = button('page');
+  const row = draw(() => {
+    const v = document.createElement('div');
+    v.append(trigger);
+    return m$onFocusChange(v, (focused) => heard.push(focused));
+  });
+  menu.append(first, second);
+  sub.append(nested);
+  document.body.append(row, menu, sub, outside);
+  floatingFocus(menu, trigger);
+  floatingFocus(sub, second);
+  trigger.focus();
+  first.focus();
+  second.focus();
+  nested.focus();
+  second.focus();
+  trigger.focus();
+  expect(heard).toEqual([true]);
+  first.focus();
+  outside.focus();
+  expect(heard).toEqual([true, false]);
+  floatingFocus(menu, null);
+  trigger.focus();
+  first.focus();
+  expect(heard).toEqual([true, false, true, false]);
 });
 
 test('.defaultFocus() takes no focus where a pointer drives the page', () => {

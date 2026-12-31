@@ -11,6 +11,70 @@ fn command(cwd: &Path, args: &[&str]) -> String {
 }
 
 #[test]
+fn native_build_config_tracks_the_requested_destination_across_rebuilds() {
+    let root = std::env::temp_dir().join(format!("bloom-native-config-{}", std::process::id()));
+    fs::create_dir_all(root.join("app")).unwrap();
+    fs::write(
+        root.join("bloom.json"),
+        r#"{
+  "name": "Compass",
+  "app": { "id": "so.example.compass", "debugCleartextHosts": ["localhost"], "version": "1.0.0", "build": 1, "platforms": { "android": 28, "ios": 17 } },
+  "config": { "api": { "debug": "http://localhost:4140", "release": "https://api.example.com" } }
+}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("app/index.bloom"),
+        r#"import BuildConfig
+
+struct HomeScreen: View {
+  var body: some View { Text(BuildConfig.api) }
+}"#,
+    )
+    .unwrap();
+    let mut mismatches = Vec::new();
+    for (platform, path) in [
+        ("android", "app/src/main/kotlin/bloom/compass/buildconfig/BuildConfig.kt"),
+        ("ios", "Sources/BuildConfig/BuildConfig.swift"),
+    ] {
+        // Use the same directory for both flavours, just as a developer would. Neither
+        // the prior generated module nor the last project can select the next host.
+        for release in [false, true, false] {
+            let mut args = vec!["build", platform, "--generate"];
+            if release {
+                args.push("--release");
+            }
+            command(&root, &args);
+            let project = root.join(".bloom/native").join(platform);
+            let config = fs::read_to_string(project.join(path)).unwrap();
+            if platform == "android" {
+                let manifest = fs::read_to_string(project.join("app/src/main/AndroidManifest.xml")).unwrap();
+                let xml = project.join("app/src/main/res/xml/bloom_network_security.xml");
+                assert_eq!(xml.is_file(), !release);
+                assert_eq!(manifest.contains("android:networkSecurityConfig"), !release);
+                assert!(!manifest.contains("android:usesCleartextTraffic"));
+                if !release {
+                    let xml = fs::read_to_string(xml).unwrap();
+                    assert_eq!(xml.matches("<domain ").count(), 1);
+                    assert!(xml.contains(r#"<domain includeSubdomains="false">localhost</domain>"#));
+                }
+            } else {
+                let plist = fs::read_to_string(project.join("App/Info.plist")).unwrap();
+                assert_eq!(plist.contains("NSAllowsLocalNetworking"), !release);
+                assert!(!plist.contains("NSAllowsArbitraryLoads"));
+            }
+            if config.contains("http://localhost:4140") == release
+                || config.contains("https://api.example.com") != release
+            {
+                mismatches.push(format!("{args:?}:\n{config}"));
+            }
+        }
+    }
+    fs::remove_dir_all(root).unwrap();
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}
+
+#[test]
 fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
     let dir = std::env::temp_dir().join(format!("bloom-new-native-targets-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();

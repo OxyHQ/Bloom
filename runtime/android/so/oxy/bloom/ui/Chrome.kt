@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.requiredSize
@@ -87,7 +88,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import so.oxy.bloom.glassmenu.render.GlassTokens
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
@@ -106,6 +109,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -260,6 +264,21 @@ internal val LocalTopToolbarPlacement = staticCompositionLocalOf { ChromePlaceme
 /** Set by the top toolbar to its edge when that is `soft` or `softToolbar`: the screen's chrome fades the content ([softEdges]). */
 internal val LocalSoftEdge = staticCompositionLocalOf<androidx.compose.runtime.MutableState<ScrollEdge?>?> { null }
 
+private const val EDGE_STEPS = 16
+private fun readingFoot(inset: Dp) = inset + SOFT_EDGE_EXTENSION
+
+// A standalone bar lives outside the screen, so paint the inverse of the
+// panel's alpha mask over the page. Cache the brush until size or insets change.
+private fun Modifier.readingFoot(color: Color, inset: Dp) = drawWithCache {
+  val length = minOf(size.height, readingFoot(inset).toPx())
+  if (length <= 0f) return@drawWithCache onDrawBehind {}
+  val brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+    colors = List(EDGE_STEPS + 1) { i -> color.copy(alpha = color.alpha * smoothstep(i.toFloat() / EDGE_STEPS)) },
+    startY = size.height - length, endY = size.height,
+  )
+  onDrawBehind { drawRect(brush) }
+}
+
 // The soft edge profile is `smoothstep` of SuggestionStackMotion.kt (the same curve, clamped to 0..1).
 
 /**
@@ -269,14 +288,15 @@ internal val LocalSoftEdge = staticCompositionLocalOf<androidx.compose.runtime.M
  */
 internal fun Modifier.softEdges(topFrom: Dp?, topTo: Dp?, bottomLength: Dp?, bottomHold: Dp = 0.dp): Modifier =
   if (topTo == null && bottomLength == null) this
-  else graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
-    drawContent()
+  else graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithCache {
+    // Geometry changes with the insets or the window, not when content scrolls.
+    // Cache only the mask. The live content must be redrawn on every frame.
     val h = size.height
-    if (h <= 0f) return@drawWithContent
-    val stops = ArrayList<Pair<Float, Color>>()
-    val steps = 16
+    if (h < 1f) return@drawWithCache onDrawWithContent { drawContent() }
+    val stops = ArrayList<Pair<Float, Color>>(34)
+    val steps = EDGE_STEPS
     if (topTo != null) {
-      val from = (topFrom ?: 0.dp).toPx().coerceIn(0f, h)
+      val from = (topFrom ?: 0.dp).toPx().coerceIn(0f, h - 1f)
       val to = topTo.toPx().coerceIn(from + 1f, h)
       for (i in 0..steps) stops.add(((from + (to - from) * i / steps) / h) to Color.Black.copy(alpha = smoothstep(i.toFloat() / steps)))
     } else stops.add(0f to Color.Black)
@@ -290,10 +310,11 @@ internal fun Modifier.softEdges(topFrom: Dp?, topTo: Dp?, bottomLength: Dp?, bot
         stops.add(maxOf(at, last) to Color.Black.copy(alpha = 1f - smoothstep(i.toFloat() / steps)))
       }
     } else stops.add(1f to Color.Black)
-    drawRect(
-      brush = androidx.compose.ui.graphics.Brush.verticalGradient(colorStops = stops.toTypedArray(), startY = 0f, endY = h),
-      blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-    )
+    val mask = androidx.compose.ui.graphics.Brush.verticalGradient(colorStops = stops.toTypedArray(), startY = 0f, endY = h)
+    onDrawWithContent {
+      drawContent()
+      drawRect(brush = mask, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    }
   }
 
 /**
@@ -388,6 +409,8 @@ object ChromeMetrics {
   val maxItem = 88.dp
   /** The folded glass capsule (the page scrolled down): 44 high, 68 narrower, each tab's pill 35 high. */
   val foldedBarHeight = 44.dp
+  val foldedRailHeight: Dp
+    @Composable get() = if (adaptiveTouch) touchTarget else foldedBarHeight
   val foldNarrower = 68.dp
   val foldedHighlight = 35.dp
   /** `ICON_SIZE` and `LABEL_FONT_SIZE`, `LABEL_HEIGHT`, `ITEM_GAP`. */
@@ -411,26 +434,29 @@ object ChromeMetrics {
   val searchIcon = 22.dp
   /** `EDGE_GAP`: the least room under the bar where the window has no inset. */
   val edgeGap = 16.dp
-  /** The floating top toolbar's controls: Apple's bar buttons, 44 under a finger. */
-  val control = 44.dp
+  /** Reserve the full Android target in layout, including within a group of neighbouring buttons. */
+  val touchTarget = 48.dp
+  val control: Dp
+    @Composable get() = if (adaptiveTouch) touchTarget else buttonRung(ButtonSize.regular).first
   /** The top toolbar's row: below the status bar, and in from the sides. */
   val topToolbarTop = 6.dp
   /** A pushed screen's top toolbar sits this much lower than a tab page's (React Native's stack top toolbar on
    * the 8a: Profile's and Explore's controls 16 px below Home's). */
   val pushedLift = 6.dp
+  fun topToolbarInset(pushed: Boolean) = topToolbarTop + if (pushed) pushedLift else 0.dp
   /** A pushed screen's band also ends this much further below its controls: React Native's stack
    * top toolbar ends 68 below the status bar on the 8a (lift 6 + band 58 + 4), where a sticky row docks. */
   val pushedFoot = 4.dp
   val topToolbarStart = 12.dp
-  val topToolbarEnd = 20.dp
+  val topToolbarEnd: Dp
+    @Composable get() = if (adaptiveTouch) topToolbarStart else 20.dp
   /** Between the top toolbar's islands. */
   val topToolbarGap = 8.dp
-  /** What a centred title leaves each side of the row: two controls and the gap between them. */
-  val topToolbarSide = control * 2 + topToolbarGap
   /** A start-aligned title's inset after the leading controls' gap (`TITLE_PADDING`). */
   val titleInset = 4.dp
   /** What the top toolbar covers below the status bar: its row and the room under it. */
-  val topToolbarBand = 58.dp
+  val topToolbarBand: Dp
+    @Composable get() = topToolbarTop + control + topToolbarGap
 }
 
 /** A tab of the bar: its title, its glyph and its selected glyph, or a view in the glyph's place. */
@@ -563,6 +589,7 @@ fun FloatingBottomBar(
   inset: BottomToolbarInset? = null,
   liveMode: (() -> BottomToolbarMode)? = null,
   windowFoot: Boolean = true,
+  insetByToolbar: Boolean = false,
   onCloseSearch: (() -> Unit)? = null,
 ) {
   val m = ChromeMetrics
@@ -599,6 +626,8 @@ fun FloatingBottomBar(
     val floatSpec: androidx.compose.animation.core.AnimationSpec<Float> = if (instant) androidx.compose.animation.core.snap() else BarFold.MOTION
     // `.docked` never folds while its screen is in front: the page is the room above the resting bar.
     val away = islandFolded(folded, bare, face, kind)
+    // An embedded accessory remains reachable while its navigation is folded.
+    val keepsAccessory = mode.collapseToAccessory && accessory != null
     val fold by androidx.compose.animation.core.animateFloatAsState(if (away) 1f else 0f, floatSpec, label = "bar fold")
     val hide = androidx.compose.animation.core.animateFloatAsState(if (hidden) 1f else 0f, floatSpec, label = "bar hide")
     // The faces' crossfade on the bar's motion: the one leaving out over 120 ms, the one coming in over 180 after 70.
@@ -621,9 +650,18 @@ fun FloatingBottomBar(
         )
       }
     }
+    val wordsHeight = with(density) { wordsPx.intValue.toDp() }
+    val composerHeight = androidx.compose.animation.core.animateDpAsState(
+      if (composer) pillHeight(wordsHeight.value).dp + m.accessoryGap else 0.dp, dpSpec, label = "reply room",
+    )
+    // The send button follows the same editor even while the panel is
+    // publishing its reply. Dispose the buffer with the outgoing face.
     val reply = modes[IslandFace.reply]
-    val send = (face == IslandFace.reply || composer) && reply != null &&
-      replyParts(focused.value, reply.text.isNotEmpty(), reply.picture != null, reply.actions.isNotEmpty(), reply.expand != null, reply.submit != null).send
+    val showComposer = items.isNotEmpty() && (composer || composerHeight.value > 0.dp)
+    val showReply = face == IslandFace.reply || replyAlpha > 0f
+    val replyField = if (reply != null && (showComposer || showReply)) rememberToolbarField(reply) else null
+    val send = (face == IslandFace.reply || composer) && reply != null && replyField != null &&
+      replyParts(focused.value, replyField.text.isNotEmpty(), reply.picture != null, reply.actions.isNotEmpty(), reply.expand != null, reply.submit != null).send
     val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // The tabs' face with no tab and no companion (a stack with no tabs) draws nothing and covers nothing.
     val noTabs = items.isEmpty() && tabsCompanion == null
@@ -638,25 +676,30 @@ fun FloatingBottomBar(
     val row = min(maxWidth, m.barMaxWidth)
     val maxItem = if (bare) m.bareCellWidth else m.maxItem
     val railHeight = if (bare) m.bareRailHeight else m.barHeight
-    val tabsInset = if (bare) m.bareBarInset else m.barInset
+    // Every panel owns its scroll edge. Only tabs inside a floating control
+    // row already have that row's horizontal padding.
+    val embedded = LocalPanelBarFold.current != null
+    val tabsInset = if (insetByToolbar) 0.dp else if (bare) m.bareBarInset else m.barInset
     val tabsRoom = if (tabsCompanion != null) m.barHeight + m.actionGap else 0.dp
     val navWidth = min(row - tabsInset * 2 - tabsRoom, maxItem * items.size + m.rowPad * 2)
     val companionTarget = companionRoom(face, send, (if (away) 0.dp else tabsRoom).value).dp
     val pill = pillWidth(row.value, companionTarget.value).dp
-    val wordsHeight = with(density) { wordsPx.intValue.toDp() }
-    val composerHeight = androidx.compose.animation.core.animateDpAsState(
-      if (composer) pillHeight(wordsHeight.value).dp + m.accessoryGap else 0.dp, dpSpec, label = "reply room",
-    )
+    // Keep composable reads out of face-specific branches. All modes share the
+    // same animation state and the same live inset for the lifetime of this bar.
+    val foldedHeight = m.foldedRailHeight
     val heightTarget = when (face) {
       IslandFace.tabs -> when {
         items.isEmpty() -> if (tabsCompanion != null) m.barHeight else 0.dp
-        away -> m.foldedBarHeight
+        away && keepsAccessory -> 0.dp
+        away -> foldedHeight
         else -> railHeight
       }
       IslandFace.search -> t.PILL.dp
       IslandFace.reply -> pillHeight(wordsHeight.value).dp
     }
-    val widthTarget = if (face == IslandFace.tabs) navWidth - (if (away) m.foldNarrower else 0.dp) else pill
+    // Folding can hide the labels, but must keep a full touch target for each remaining tab.
+    val foldRoom = if (adaptiveTouch) (navWidth - m.touchTarget * items.size - m.rowPad * 2).coerceAtLeast(0.dp) else m.foldNarrower
+    val widthTarget = if (face == IslandFace.tabs) navWidth - (if (away) min(m.foldNarrower, foldRoom) else 0.dp) else pill
     val cornerTarget = if (face == IslandFace.reply) pillCorner(heightTarget.value).dp else heightTarget / 2
     val islandWidth by androidx.compose.animation.core.animateDpAsState(widthTarget, dpSpec, label = "island width")
     val islandHeight = androidx.compose.animation.core.animateDpAsState(heightTarget, dpSpec, label = "island height")
@@ -682,9 +725,9 @@ fun FloatingBottomBar(
     val ime = WindowInsets.ime
     val rides = windowFoot && (face != IslandFace.tabs || composer) && focused.value
     val keyboardGapPx = with(density) { t.KEYBOARD_GAP.dp.roundToPx() }
-    val fade = !bare && kind != BottomToolbarKind.docked && !hidden && (!noTabs || face != IslandFace.tabs)
+    val fade = !embedded && !bare && kind != BottomToolbarKind.docked && !hidden && (!noTabs || face != IslandFace.tabs)
     // The island is outside the pages. Its controls and the reading gradient follow the route in front.
-    val theme = LocalBottomToolbarHost.current.frontRequest()?.theme
+    val theme = if (embedded) null else LocalBottomToolbarHost.current.frontRequest()?.theme
     val backing = theme?.surface ?: Colors.surfaceFill
     CompositionLocalProvider(
       LocalLayerVisible provides visible,
@@ -696,12 +739,7 @@ fun FloatingBottomBar(
       FloatingRegion {
         Column(
           Modifier
-            .then(if (!fade) Modifier else Modifier.drawBehind {
-              val ramp = minOf(size.height, ProgressiveEdgeRamp.bottomLengthDp.dp.toPx())
-              if (ramp > 0f) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
-                colors = listOf(backing.copy(alpha = 0f), backing), endY = ramp,
-              ))
-            })
+            .then(if (fade) Modifier.readingFoot(backing, if (windowFoot) navigation else 0.dp) else Modifier)
             // Its foot above the window's (the keyboard's, while a focused field rides it), and how far it has slid away as it hides: read
             // as it is laid out, so the keyboard rising moves it with nothing composed again.
             .layout { measurable, constraints ->
@@ -720,16 +758,16 @@ fun FloatingBottomBar(
             Row(
               Modifier
                 .width(row)
-                .padding(horizontal = m.barInset)
-                .padding(bottom = m.accessoryGap)
+                .padding(horizontal = tabsInset)
+                .onSizeChanged { accessoryPx.intValue = it.height }
+                .padding(bottom = if (keepsAccessory) m.accessoryGap * (1f - fold) else m.accessoryGap)
                 .heightIn(min = m.accessoryHeight)
-                .onSizeChanged { accessoryPx.intValue = it.height + with(density) { m.accessoryGap.roundToPx() } }
                 .bloomGlass(GlassValue.regular)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) { accessory() }
           }
-          if (reply != null && (composer || composerHeight.value > 0.dp) && items.isNotEmpty()) {
+          if (showComposer && reply != null && replyField != null) {
             val room = composerHeight.value
             val full = pillHeight(wordsHeight.value).dp + m.accessoryGap
             Row(
@@ -741,13 +779,15 @@ fun FloatingBottomBar(
               horizontalArrangement = Arrangement.spacedBy(t.COMPANION_GAP.dp),
             ) {
               Box(Modifier.weight(1f).fillMaxHeight().bloomGlass(GlassValue.regular, t.MULTILINE_CORNER.dp)) {
-                ReplyFace(reply, focused, { px -> if (wordsPx.intValue != px) wordsPx.intValue = px })
+                ReplyFace(reply, replyField, focused, { px -> if (wordsPx.intValue != px) wordsPx.intValue = px })
               }
-              if (send) IslandSend(reply)
+              if (send) IslandSend(reply, replyField)
             }
           }
           Row(
-            Modifier.width(row).padding(horizontal = sides).height(islandHeight.value),
+            Modifier.width(row).padding(horizontal = sides).height(islandHeight.value)
+              .then(if (keepsAccessory) Modifier.clipToBounds().graphicsLayer { alpha = 1f - fold } else Modifier)
+              .then(if (keepsAccessory && away) Modifier.clearAndSetSemantics {} else Modifier),
             horizontalArrangement = Arrangement.Center,
             // The island and the companion stand on the toolbar's foot: folded, the island keeps its foot and gives up its top.
             verticalAlignment = Alignment.Bottom,
@@ -776,9 +816,9 @@ fun FloatingBottomBar(
                     SearchFace(search, focused)
                   }
                 }
-                if (reply != null && (face == IslandFace.reply || replyAlpha > 0f)) {
+                if (showReply && reply != null && replyField != null) {
                   Box(Modifier.requiredSize(pill, heightTarget).graphicsLayer { alpha = replyAlpha * (1f - hide.value) }) {
-                    ReplyFace(reply, focused, { px -> if (wordsPx.intValue != px) wordsPx.intValue = px })
+                    ReplyFace(reply, replyField, focused, { px -> if (wordsPx.intValue != px) wordsPx.intValue = px })
                   }
                 }
               }
@@ -818,8 +858,8 @@ fun FloatingBottomBar(
                 if (face == IslandFace.search || searchAlpha > 0f) {
                   Box(Modifier.graphicsLayer { alpha = searchAlpha }) { IslandClose { onCloseSearch?.invoke() } }
                 }
-                if (reply != null && face == IslandFace.reply && (send || (replyAlpha > 0f && companion.value > 0f))) {
-                  Box(Modifier.graphicsLayer { alpha = replyAlpha }) { IslandSend(reply) }
+                if (reply != null && replyField != null && face == IslandFace.reply && (send || (replyAlpha > 0f && companion.value > 0f))) {
+                  Box(Modifier.graphicsLayer { alpha = replyAlpha }) { IslandSend(reply, replyField) }
                 }
               }
             }
@@ -864,7 +904,12 @@ internal fun TabCapsule(
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val bare = appearance == BottomBarStyle.bare
   // Folded (`fold` 1): the capsule 62 to 44 high and each tab's pill 54 to 35, as the DOM's bar folds.
-  val railHeight = if (bare) m.bareRailHeight else androidx.compose.ui.unit.lerp(m.barHeight, m.foldedBarHeight, fold)
+  val railHeight = if (bare) m.bareRailHeight else androidx.compose.ui.unit.lerp(m.barHeight, m.foldedRailHeight, fold)
+  val touch = adaptiveTouch
+  val labelSize = if (touch) 11.sp else m.tabLabel.sp
+  val labelLine = if (touch) 15.sp else 13.sp
+  // Reserve the scaled line box. At 115% text size a fixed 13 dp box clips the accents.
+  val labelHeight = if (touch) with(LocalDensity.current) { labelLine.toDp() } else m.labelHeight
   val highlightHeight = if (bare) m.bareHighlightHeight else androidx.compose.ui.unit.lerp(m.barHeight - m.highlightInset * 2, m.foldedHighlight, fold)
   var drag by remember(items.size) { mutableStateOf<Float?>(null) }
   // The plate's place in tabs: on a finger dragging along the bar or on the pages moving under it (`tracking`), else gliding to the tab
@@ -924,9 +969,14 @@ internal fun TabCapsule(
     Row(Modifier.fillMaxSize().padding(horizontal = m.rowPad), verticalAlignment = Alignment.CenterVertically) {
       for ((index, tab) in items.withIndex()) {
         val on = index == (drag?.roundToInt() ?: selected)
-        // The tab in front: the accent's in the glass capsule; on the bare bar's plate, the foreground, as ChatGPT draws it (its filled glyph, white).
-        val tint = if (on && !bare) Colors.primary else Colors.foreground
-        val iconSize = if (bare) m.bareIcon else m.tabIcon
+        // Adaptive labels and their glyph use the palette's text accent over
+        // the translucent plate. The fill accent can look disabled in dark mode.
+        val tint = when {
+          !on || bare -> Colors.foreground
+          touch -> Colors.primaryText
+          else -> Colors.primary
+        }
+        val iconSize = if (bare || touch) m.bareIcon else m.tabIcon
         // The tab is Bloom's Button (ADR 0015): plain, a pill, its glyph over its name; it draws no selected fill of its own: the bar's one
         // sliding pill under the tabs (above) is the selected paint, following a drag between them.
         Button(
@@ -944,16 +994,16 @@ internal fun TabCapsule(
                 BasicText(
                   tab.title,
                   // Folded, the label closes to nothing and fades out sooner (its 150 ms in the fold's 250).
-                  Modifier.height(m.labelHeight * (1f - fold)).graphicsLayer { alpha = (1f - fold * 250f / 150f).coerceIn(0f, 1f) },
+                  Modifier.height(labelHeight * (1f - fold)).graphicsLayer { alpha = (1f - fold * 250f / 150f).coerceIn(0f, 1f) },
                   style = Font.caption2.copy(
-                    fontSize = m.tabLabel.sp,
-                    lineHeight = 13.sp,
+                    fontSize = labelSize,
+                    lineHeight = labelLine,
                     fontWeight = FontWeight.SemiBold,
                     color = tint,
                     fontFamily = BloomFonts.sans(),
                   ),
                   maxLines = 1,
-                  overflow = TextOverflow.Clip,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
             }
@@ -966,6 +1016,9 @@ internal fun TabCapsule(
           tint = Tone.neutral,
           foreground = tint,
           height = railHeight,
+          // The tab owns a whole equal-width cell. A second inset from
+          // Button would clip labels such as "Biblioteca" unnecessarily.
+          padding = 0.dp,
           modifier = Modifier
             .width(item)
             .semantics {
@@ -1220,6 +1273,8 @@ internal val LocalTopToolbarControls = staticCompositionLocalOf { false }
 
 /** Whether the views drawn are a media's toolbar's items ([MediaToolbar]): they come and go at once. */
 internal val LocalMediaToolbar = staticCompositionLocalOf { false }
+/** A bar inside a panel follows the scroll of that panel alone. */
+internal val LocalPanelBarFold = staticCompositionLocalOf<BarFold?> { null }
 internal val LocalFloatingBottomToolbarInput = staticCompositionLocalOf { false }
 internal val LocalBottomToolbarSearchControls = staticCompositionLocalOf { false }
 
@@ -1266,6 +1321,22 @@ fun Modifier.bloomOnToolbarRoom(handler: (Double?) -> Unit): Modifier = composed
 /** A surrounding stack's control size. A group can set its own for its whole island. */
 val LocalBloomControlSize = staticCompositionLocalOf<ControlSize?> { null }
 
+/** Navigation's opt-in control scale. Scoped to a view, including its menus and sheets. */
+val adaptiveControls = so.oxy.bloom.std.EnvironmentKey("adaptiveControls", default = false)
+
+/** Unstyled galleries inherit the presentation from the app or panel that opened them. */
+val adaptiveGalleries = so.oxy.bloom.std.EnvironmentKey("adaptiveGalleries", default = false)
+
+internal val adaptiveTouch: Boolean
+  @Composable get() = adaptiveControls.current && !LocalTv.current
+
+/** The dock and its generated editor share the ComposerBar scale. */
+val dockControlEdge: Double
+  @Composable get() = if (adaptiveTouch) islandEdge else outerDiscEdge
+
+val dockActionEdge: Double
+  @Composable get() = if (adaptiveTouch) ChromeMetrics.touchTarget.value.toDouble() else controlEdge
+
 internal val inheritedButtonSize: ButtonSize
   @Composable get() = LocalBloomControlSize.current?.let { ButtonSize.valueOf(it.name) } ?: ButtonSize.regular
 
@@ -1277,8 +1348,19 @@ internal val inheritedButtonSize: ButtonSize
  * exactly that high around its buttons, with no room of its own.
  */
 internal val chromeControl: Dp
-  @Composable get() = if (!LocalTopToolbarControls.current && !LocalBottomToolbarSearchControls.current && LocalBloomControlSize.current != null) buttonRung(inheritedButtonSize).first
-    else if (LocalBottomToolbarSearchControls.current) Space._36 else buttonRung(ButtonSize.regular).first
+  @Composable get() = toolbarControl()
+
+/** The outside edge belongs to the toolbar. Only controls *inside* another
+ * surface (e.g. search or transport) use the inset control size. */
+@Composable @androidx.compose.ui.UiComposable
+internal fun toolbarControl(joined: Boolean = false): Dp = when {
+  joined -> dockActionEdge.dp
+  LocalBottomToolbarSearchControls.current -> buttonRung(ButtonSize.md).first
+  LocalFloatingBottomToolbarInput.current -> dockControlEdge.dp
+  !LocalTopToolbarControls.current && LocalBloomControlSize.current != null ->
+    buttonRung(inheritedButtonSize).first.coerceAtLeast(if (adaptiveTouch) ChromeMetrics.touchTarget else 0.dp)
+  else -> ChromeMetrics.control
+}
 
 /**
  * Bloom's `TopToolbar`, its `floating` presentation: one row 6 below the screen's top (the status
@@ -1336,12 +1418,15 @@ fun TopToolbar(
   RecomposeProbe.hit("TopToolbar")
   val expanded = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
   val searching = search != null && expanded.value
+  // An untitled bar gives its centre to search. Both sides measure their controls first.
+  val searchInTitle = search != null && title.isNullOrEmpty() && titleVisual == null && titleView == null
   val pushed = LocalPushedScreen.current
   // A screen pushed over another draws Back by itself (SwiftUI's navigation bar does): the screen's
   // own `.onBack` when it has one, else the stack's, unless `.navigationBarBackButtonHidden()`.
   val hidden = backHidden || LocalBackHidden.current
   val back: (() -> Unit)? = onBack ?: if (pushed && !hidden) ::dismiss else null
   val sheetClose = LocalSheetDismiss.current
+  SheetToolbarBack(onBack)
   // A root screen's toolbar (no Back, not a sheet's or a dialog's) leads with what the shell around it gives, where a pushed screen has Back.
   val rootLeading = if (back == null && sheetClose == null) LocalRootToolbarLeading.current else null
   // Every screen's toolbar (root or pushed, not a sheet's or a dialog's) ends with what the shell around it gives, after its own actions.
@@ -1363,8 +1448,9 @@ fun TopToolbar(
         scroll.media.values.any { (top, bottom) -> top < line && bottom > line }
     }
   }
-  // The status bar's glyphs light over the media, the theme's again once the toolbar has its own look (Android draws the window edge to edge).
-  StatusBarOverMedia(tone == TopToolbarTone.onImage && overMedia)
+  // A full-width cover owns the status strip, including after scrolling
+  // from its photo to the page's tinted background.
+  val statusEdge = StatusBarOverMedia(tone == TopToolbarTone.onImage, overMedia)
   val ownLook = androidx.compose.animation.core.animateFloatAsState(if (overMedia) 0f else 1f, tween(200), label = "toolbar over media")
   // A row the screen's list pins under the top toolbar (a feed's tab strip): the top toolbar's opaque fill follows the stack whatever
   // `titleReveal` says, as `TopToolbar.tsx` draws its fill; `titleReveal` drives the title alone. Read while composing only to know whether
@@ -1432,7 +1518,15 @@ fun TopToolbar(
   // edge and the docked fill reach its foot.
   val accessoryRoom = LocalTopToolbarAccessoryHeight.current
   // The toolbar's own edge and fill reach the accessory's foot (read while composing: only the edge follows a frame later).
-  val accessoryExtra = if (accessory != null) with(LocalDensity.current) { (accessoryRoom?.intValue ?: 0).toDp() } else 0.dp
+  // The glass samples the same band that reserves room in the scroller.
+  // A hanging portrait and a pinned message each contribute exactly once.
+  val extra = with(density) {
+    topToolbarReserve(
+      m.control.roundToPx(),
+      if (stackedVisual) titleRoom?.intValue ?: 0 else 0,
+      if (accessory != null) accessoryRoom?.intValue ?: 0 else 0,
+    ).toDp()
+  }
   androidx.compose.runtime.DisposableEffect(accessoryRoom) { onDispose { accessoryRoom?.intValue = 0 } }
   // `.titleDisplay(.large)`: the screen's speaking scroll draws the large title as its first row; the bar's title waits for it to pass.
   val large = titleDisplay == TitleDisplay.large && title != null && scroll != null
@@ -1446,11 +1540,13 @@ fun TopToolbar(
   }
   if (scroll != null && (docking || !floating || (edge != ScrollEdge.none && edge != ScrollEdge.soft && edge != ScrollEdge.softToolbar))) {
     val status = WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding()
-    val fill = Colors.surfaceFill
+    // An overlay belongs to the screen behind it (artwork, album,
+    // profile). Use that backing for both the fade and the glass.
+    val fill = if (overlay) LocalScreenBackdrop.current?.background ?: LocalBacking.current ?: Colors.surfaceFill else Colors.surfaceFill
     // The edge effect (the surface's gradient) lives inside the toolbar's box: from the window's top, over the status
     // bar and the cutout, to the toolbar's foot (its band under its controls, and its accessory's), where the content starts, with
     // no tail past it. The curve holds the surface under the controls without shortening the ramp as the page scrolls.
-    val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + accessoryExtra
+    val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + extra
     Box(
       Modifier.fillMaxWidth().layout { measurable, constraints ->
         val up = status.roundToPx()
@@ -1467,7 +1563,7 @@ fun TopToolbar(
         .graphicsLayer { alpha = ownLook.value },
     ) {
       if (progressive || edge == ScrollEdge.always) {
-        // The edge is a plain gradient of the surface it sits on (ADR 0015, the web's `--bl-edge-fade`), no blur: solid from the window's
+        // The edge is a plain gradient of the surface it sits on (ADR 0015, the web's `--bl-edge-fade`). It holds from the window's
         // top to where the ramp starts, fading to nothing at the toolbar's foot on the smoothstep over `min(48, the box)`, never past it.
         // The stack's edge: `auto` arrives with the scroll (its first `STACK_EDGE_SCROLL`), and the stuck fill takes it over.
         val ramp = minOf(ProgressiveEdgeRamp.lengthDp.dp, edgeBox)
@@ -1479,7 +1575,7 @@ fun TopToolbar(
         }
       }
       if (docking && edge != ScrollEdge.none) {
-        // A live inset strip shares the panel body with this band, tinted at rest and solid when docked.
+        // A live strip takes over from the edge only while it docks.
         // The controls above it keep their own material.
         Box(
           Modifier
@@ -1491,13 +1587,13 @@ fun TopToolbar(
     }
   }
   FloatingRegion {
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().then(statusEdge)) {
       // A sheet's grabber is the band's first row: the toolbar's row under it, the edge and fill from its top ([SheetGrabberSlot]).
       if (grabber != null) SheetGrabber(onPress = grabber.onPress)
       CompositionLocalProvider(LocalTopToolbarControls provides true) {
         // A centred title is the middle slot of three: the sides weigh the same and the title takes its own size (at most the width less what the
         // sides keep), so it is at the centre of the row whatever the sides hold. Nothing is measured and handed back: the row only distributes.
-        val symmetric = titleAlign == TextAlignment.center && !searching
+        val symmetric = titleAlign == TextAlignment.center && !searching && !searchInTitle
         val reveal = when {
           // From 35 % of the large title's line scrolled under the bar, over the next 55 % (the DOM's `revealTitle`).
           large && scroll != null -> Modifier.graphicsLayer {
@@ -1514,6 +1610,7 @@ fun TopToolbar(
         }
         val titleBlock: @Composable () -> Unit = {
           when {
+            searchInTitle && search != null -> CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
             searching -> Unit
             // A view in the title's place (an app's mark): drawn at the top toolbar's 28.
             titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
@@ -1543,13 +1640,13 @@ fun TopToolbar(
             if (!searching && rootTrailing != null) {
               CompositionLocalProvider(LocalToolbarActions provides true, LocalTopToolbarTrailing provides true) { rootTrailing() }
             }
-            if (search != null) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
+            if (search != null && !searchInTitle) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
             // A toolbar drawn in a sheet is the sheet's chrome: it ends with the sheet's close (`LocalSheetDismiss`, `Sheets.kt`).
             if (!searching && sheetClose != null) TopToolbarIconButton(Icons.close, so.oxy.bloom.std.BloomWords.close, sheetClose)
           }
         }
         val hasLeading = !searching && (back != null || rootLeading != null || leading != null)
-        val hasTrailing = toolbar != null || search != null || sheetClose != null || rootTrailing != null
+        val hasTrailing = (search != null && !searchInTitle) || (!searching && (toolbar != null || sheetClose != null || rootTrailing != null))
         Row(
           // A bar with a width of its own (`.frame(maxWidth:)`: the column's) sits in the middle of the room it is given; without one the line changes nothing.
           modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth()
@@ -1560,9 +1657,9 @@ fun TopToolbar(
               val placeable = measurable.measure(constraints)
               layout(placeable.width, placeable.height + grown) { placeable.place(0, grown / 2) }
             }
-            .padding(top = lift + m.topToolbarTop).height(m.control)
+            .padding(top = m.topToolbarInset(pushed)).height(m.control)
             .then(
-            // The insets belong to the sides' slots when the title is symmetric: the slots then cover the whole width and weigh the same.
+            // The centred layout includes each outer inset in that side's measured width.
             if (symmetric) Modifier else Modifier.padding(start = m.topToolbarStart, end = m.topToolbarEnd),
           ).then(
             // The line a video over media is read against: the row's foot, in the window.
@@ -1581,17 +1678,17 @@ fun TopToolbar(
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
           } else Modifier
           if (symmetric) {
-            Box(Modifier.weight(1f).padding(start = m.topToolbarStart), contentAlignment = Alignment.CenterStart) { leadingControls() }
-            Box(hanging.keepingSides(m.topToolbarSide).then(reveal).then(press).then(told), contentAlignment = Alignment.Center) { titleBlock() }
-            Box(Modifier.weight(1f).padding(end = m.topToolbarEnd), contentAlignment = Alignment.CenterEnd) { trailingControls() }
+            CentredToolbarRow(leadingControls, trailingControls, stackedVisual, hasLeading, hasTrailing) {
+              Box(hanging.then(reveal).then(press).then(told), contentAlignment = Alignment.Center) { titleBlock() }
+            }
           } else {
             // A start-aligned title follows the leading controls by the row's gap and its own inset (Bloom's `START_GAP` + `TITLE_PADDING`: 12, at
             // React Native's x on the 8a) and ends a gap before the trailing ones.
             if (hasLeading) leadingControls()
             Box(
               hanging.weight(1f).then(reveal).then(press).then(told)
-                .padding(start = if (hasLeading) m.topToolbarGap + m.titleInset else 0.dp, end = if (hasTrailing) m.topToolbarGap else 0.dp),
-              contentAlignment = if (stackedVisual) Alignment.TopStart else Alignment.CenterStart,
+                .padding(start = if (hasLeading) m.topToolbarGap + (if (searchInTitle) 0.dp else m.titleInset) else 0.dp, end = if (hasTrailing) m.topToolbarGap else 0.dp),
+              contentAlignment = if (searchInTitle) Alignment.CenterEnd else if (stackedVisual) Alignment.TopStart else Alignment.CenterStart,
             ) { titleBlock() }
             if (hasTrailing) trailingControls()
           }
@@ -1725,15 +1822,40 @@ private fun TrailingToolbarItems(gap: Dp, content: @Composable () -> Unit) {
   }
 }
 
-/**
- * A centred title's own width is at most the row's less [side] on each side: what two controls and the gap between them need, so the
- * slots that weigh the same keep room for their controls and the title is the one that narrows (an ellipsis inside its capsule).
- */
-private fun Modifier.keepingSides(side: Dp): Modifier = layout { measurable, constraints ->
-  val room = if (constraints.maxWidth == androidx.compose.ui.unit.Constraints.Infinity) constraints.maxWidth
-  else (constraints.maxWidth - 2 * side.roundToPx()).coerceAtLeast(0)
-  val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = minOf(constraints.maxWidth, room)))
-  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+/** One measurement of each slot. A labelled control or a group can be wider than two discs.
+ * The title gets only the space the sides leave, in the same pass that measures a hanging portrait. */
+@Composable @androidx.compose.ui.UiComposable
+private fun CentredToolbarRow(
+  leading: @Composable () -> Unit,
+  trailing: @Composable () -> Unit,
+  stacked: Boolean,
+  hasLeading: Boolean,
+  hasTrailing: Boolean,
+  title: @Composable () -> Unit,
+) {
+  val m = ChromeMetrics
+  Layout(content = {
+    Box(Modifier.padding(start = m.topToolbarStart)) { leading() }
+    Box(Modifier.padding(end = m.topToolbarEnd)) { trailing() }
+    title()
+  }) { children, constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val gap = m.topToolbarGap.roundToPx()
+    val start = children[0].measure(loose)
+    val end = children[1].measure(loose.offset(horizontal = -start.width))
+    val startRoom = start.width + if (hasLeading) gap else 0
+    val endRoom = end.width + if (hasTrailing) gap else 0
+    val room = ToolbarTitleRoom(loose.maxWidth, startRoom, endRoom)
+    val centre = children[2].measure(loose.copy(maxWidth = room.width))
+    val width = constraints.fillWidth(startRoom + centre.width + endRoom)
+    val height = maxOf(start.height, centre.height, end.height).coerceIn(constraints.minHeight, constraints.maxHeight)
+    val x = if (constraints.hasBoundedWidth) room.position(centre.width) else startRoom
+    layout(width, height) {
+      start.placeRelative(0, (height - start.height) / 2)
+      end.placeRelative(width - end.width, (height - end.height) / 2)
+      centre.placeRelative(x, if (stacked) 0 else (height - centre.height) / 2)
+    }
+  }
 }
 
 /**
@@ -1743,7 +1865,7 @@ private fun Modifier.keepingSides(side: Dp): Modifier = layout { measurable, con
  * height (12 at most), the label held clear of that overlap by the capsule's own padding.
  */
 @Composable @androidx.compose.ui.UiComposable
-private fun ToolbarIdentity(
+internal fun ToolbarIdentity(
   title: String?,
   visual: (@Composable () -> Unit)?,
   layout: TitleLayout,
@@ -1758,20 +1880,26 @@ private fun ToolbarIdentity(
   val stacked = layout == TitleLayout.stacked && visual != null
   val capsule = appearance == TitleAppearance.capsule
   val overlapping = stacked && centred && capsule
+  val control = m.control
+  val twoLines = subtitle != null || subtitleView != null
+  val compactPadding = adaptiveTouch && twoLines && !stacked
   // The visual's height in px, written as it is measured: the column measures it before the capsule, which reads it as it is laid out, so the
   // capsule's rise over the visual's foot is right in the first frame (read while composing, it came a frame late and the title grew by it).
   val visualHeight = remember { androidx.compose.runtime.mutableIntStateOf(0) }
   RecomposeProbe.hit("ToolbarIdentity")
   val overlapPx: androidx.compose.ui.unit.Density.() -> Int = {
-    minOf(12.dp.roundToPx(), ((if (visualHeight.intValue > 0) visualHeight.intValue.toFloat() else m.control.toPx()) / 8f).roundToInt())
+    minOf(12.dp.roundToPx(), ((if (visualHeight.intValue > 0) visualHeight.intValue.toFloat() else control.toPx()) / 8f).roundToInt())
   }
   val label: @Composable () -> Unit = {
     if (title != null) {
       BasicText(
         title,
-        // `.titleWeight(.bold)`: the label in a weight of Text's set, over the headline's 500.
-        style = Font.headlineMedium.copy(color = Colors.foreground, fontFamily = BloomFonts.display())
-          .let { if (weight != null) it.copy(fontWeight = weight) else it },
+        style = when {
+          !adaptiveTouch -> Font.headlineMedium.copy(color = Colors.foreground, fontFamily = BloomFonts.display())
+          capsule || twoLines || visual != null ->
+            Font.headlineSemibold.copy(color = Colors.foreground, fontSize = 17.sp, fontFamily = BloomFonts.sans())
+          else -> Font.title2Semibold.copy(color = Colors.foreground, fontFamily = BloomFonts.sans())
+        }.let { if (weight != null) it.copy(fontWeight = weight) else it },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.titleHeading(titleHeading),
@@ -1799,7 +1927,12 @@ private fun ToolbarIdentity(
             val placeable = measurable.measure(constraints)
             layout(placeable.width, (placeable.height - overlapPx()).coerceAtLeast(0)) { placeable.place(0, 0) }
           } else Modifier)
-          .bloomGlass(GlassValue.regular, 24.dp)
+          // Match .bl-top-toolbar-title-text.bl-glass on the web. Only the text
+          // capsule uses the overlay veil. The band around it remains transparent.
+          .bloomGlass(
+            GlassValue.regular.tint(Colors.background.copy(alpha = if (LocalDark.current) GlassTokens.OverlayVeilDark else GlassTokens.OverlayVeilLight)),
+            24.dp,
+          )
           .heightIn(min = if (overlapping) 40.dp else if (stacked) 0.dp else m.control)
           // Over the visual's foot, the label is held clear of the rise by as much (read as it is laid out, as the rise is).
           .then(if (overlapping) Modifier.layout { measurable, constraints ->
@@ -1810,8 +1943,8 @@ private fun ToolbarIdentity(
           .padding(
             start = if (overlapping) 13.dp else if (stacked) 10.dp else 14.dp,
             end = if (overlapping) 13.dp else if (stacked) 10.dp else 14.dp,
-            top = if (overlapping) 0.dp else if (stacked) 4.dp else 6.dp,
-            bottom = if (overlapping) 6.dp else if (stacked) 4.dp else 6.dp,
+            top = if (overlapping || compactPadding) 0.dp else if (stacked) 4.dp else 6.dp,
+            bottom = if (compactPadding) 0.dp else if (overlapping) 6.dp else if (stacked) 4.dp else 6.dp,
           ),
         contentAlignment = Alignment.Center,
       ) { lines() }
@@ -1899,7 +2032,7 @@ private fun Modifier.titlePress(label: String, status: (() -> String?)?, onPress
   val source = remember { MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
   return this
-    .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+    .sizeIn(minWidth = ChromeMetrics.control, minHeight = ChromeMetrics.control)
     .pressedLook { pressed }
     .clickable(interactionSource = source, indication = null, onClick = onPress)
     // One node: the label and a button's role, over what is inside it (the visual and the text are not read again).
@@ -1924,8 +2057,9 @@ internal fun TopToolbarIconButton(icon: IconData, label: String, enabled: Boolea
   // Bloom's Button (ADR 0015): a round glass icon button (a toolbar's or a group's control: its island, or its segment); a disabled one
   // takes no press.
   Button(
-    content = { Icon(icon, IconSize.md) },
-    onPress = { if (enabled) onPress() },
+    content = { Icon(icon) },
+    onPress = onPress,
+    disabled = !enabled,
     style = ButtonStyle.glass,
     shape = ButtonShape.circle,
     iconOnly = true,
@@ -1943,7 +2077,11 @@ fun BottomToolbar(
   content: @Composable () -> Unit = {},
 ) {
   val floating = presentation == TopToolbarPresentation.floating
-  CompositionLocalProvider(LocalTopToolbarControls provides floating, LocalFloatingBottomToolbarInput provides floating) {
+  CompositionLocalProvider(
+    LocalTopToolbarControls provides floating,
+    LocalFloatingBottomToolbarInput provides floating,
+    LocalBloomButtonStyle provides (if (floating) ButtonStyle.glass else LocalBloomButtonStyle.current),
+  ) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ChromeMetrics.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
       content()
       if (actions != null) {
@@ -1964,6 +2102,8 @@ fun ButtonGroup(
   modifier: Modifier = Modifier,
   size: ControlSize? = null,
   separated: Boolean = false,
+  dividers: Boolean = true,
+  distribute: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val surface = if (separated) null else remember { MenuSurface() }
@@ -1975,33 +2115,75 @@ fun ButtonGroup(
     LocalSeparatedButtonGroup provides separated,
     LocalToolbarActions provides false,
   ) {
-    Row(
-      if (separated) modifier.height(chromeControl) else modifier.height(chromeControl).bloomGlass(GlassValue.regular),
-      horizontalArrangement = Arrangement.spacedBy(if (separated) ChromeMetrics.topToolbarGap else 0.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      if (separated) content() else GroupSegments(content)
+    val island = if (separated) modifier.height(chromeControl) else modifier.height(chromeControl).bloomGlass(GlassValue.regular)
+    if (distribute && !separated) {
+      // Preserve the parent's exact width. A Row would offer the layout only a maximum.
+      GroupSegments(content, island, distribute = true)
+    } else {
+      Row(
+        island,
+        horizontalArrangement = Arrangement.spacedBy(if (separated) ChromeMetrics.topToolbarGap else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (separated || !dividers) content() else GroupSegments(content)
+      }
     }
   }
 }
 
 /** The group's segments, a hairline between each two (Bloom's `dividers`), 60% of the group's height. */
 @Composable @androidx.compose.ui.UiComposable
-private fun GroupSegments(content: @Composable () -> Unit) {
+private fun GroupSegments(
+  content: @Composable () -> Unit,
+  modifier: Modifier = Modifier,
+  distribute: Boolean = false,
+) {
   val line = Colors.foreground.copy(alpha = if (LocalDark.current) 0.2f else 0.14f)
   val cuts = remember { mutableListOf<Int>() }
   Layout(
     content,
-    Modifier.drawBehind {
+    modifier.drawBehind {
       val h = size.height * 0.6f
       val top = (size.height - h) / 2f
       for (x in cuts) drawRect(line, topLeft = Offset(x.toFloat(), top), size = Size(1.dp.toPx(), h))
     },
   ) { measurables, constraints ->
     val loose = constraints.copy(minWidth = 0)
-    val placeables = measurables.map { it.measure(loose) }
     val divider = 1.dp.roundToPx()
-    val width = placeables.sumOf { it.width } + divider * (placeables.size - 1).coerceAtLeast(0)
+    val gaps = divider * (measurables.size - 1).coerceAtLeast(0)
+    val placeables = if (distribute && constraints.hasBoundedWidth && measurables.isNotEmpty()) {
+      // Share the remainder *after* the natural labels. Long option names can use their
+      // space, and every pixel of the island belongs to a hit target or a divider.
+      val widths = measurables.map { it.maxIntrinsicWidth(constraints.maxHeight) }
+      val natural = widths.sum()
+      val room = (natural + gaps).coerceIn(constraints.minWidth, constraints.maxWidth) - gaps
+      var extra = room - natural
+      var remaining = room.coerceAtLeast(0)
+      measurables.mapIndexed { i, item ->
+        val count = measurables.size - i
+        val share = extra / count
+        val width = if (count == 1) remaining else (widths[i] + share).coerceIn(0, remaining)
+        remaining -= width
+        extra -= width - widths[i]
+        item.measure(loose.copy(minWidth = width, maxWidth = width))
+      }
+    } else if (constraints.hasBoundedWidth && measurables.any { ((it.parentData as? FlexItem)?.weight ?: 0f) > 0f }) {
+      // Labels marked .grow() take the space left by fixed controls. Preserve the
+      // controls' hit targets and measure each segment only once.
+      val weights = measurables.map { (it.parentData as? FlexItem)?.weight ?: 0f }
+      val fixed = measurables.mapIndexed { i, item -> if (weights[i] > 0f) null else item.measure(loose) }
+      var room = (constraints.maxWidth - gaps - fixed.sumOf { it?.width ?: 0 }).coerceAtLeast(0)
+      var weight = weights.sum()
+      measurables.mapIndexed { i, item ->
+        fixed[i] ?: run {
+          val width = if (weight <= weights[i]) room else (room * weights[i] / weight).roundToInt().coerceIn(0, room)
+          room -= width
+          weight -= weights[i]
+          item.measure(loose.copy(minWidth = width, maxWidth = width))
+        }
+      }
+    } else measurables.map { it.measure(loose) }
+    val width = placeables.sumOf { it.width } + gaps
     // The group's height (its Row's `height(chromeControl)`); an intrinsic query has none, and then the tallest segment's.
     val h = constraints.fillHeight(placeables.maxOfOrNull { it.height } ?: 0)
     cuts.clear()
@@ -2024,39 +2206,62 @@ private fun GroupSegments(content: @Composable () -> Unit) {
  * (the island's glass is its body). It is [chromeControl] high: a glyph alone is a square of that side; with a label, 12 in from each side.
  */
 @Composable @androidx.compose.ui.UiComposable
-internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)?, modifier: Modifier = Modifier, pressed: Boolean? = null, decoration: (@Composable () -> Unit)? = null, badge: String? = null) {
-  val control = chromeControl
-  val grouped = LocalButtonGroup.current
+internal fun ChromeButton(
+  content: @Composable () -> Unit,
+  onPress: (() -> Unit)?,
+  modifier: Modifier = Modifier,
+  pressed: Boolean? = null,
+  decoration: (@Composable () -> Unit)? = null,
+  badge: String? = null,
+  joined: Boolean = false,
+  iconOnly: Boolean = false,
+  iconSize: IconSize? = null,
+  disabled: Boolean = false,
+  loading: Boolean = false,
+  onLongPress: (() -> Unit)? = null,
+) {
+  val control = toolbarControl(joined)
+  val grouped = LocalButtonGroup.current || joined
   // Pressed (`.pressed(on)`): the segment's selected paint, the muted fill under the group's glass
   // (Profile's poke, pixel-checked against React Native on the 8a).
   val on = pressed == true
   val state = if (pressed != null) Modifier.semantics { this.toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier
   val fill = if (on) Modifier.background(Colors.wash, androidx.compose.foundation.shape.CircleShape) else Modifier
   // Over media (`TopToolbarTone.onImage`) too: the glass and the theme's ink (there is no clear material, ADR 0015).
-  val body = (if (grouped) modifier else modifier.bloomGlass(GlassValue.regular.interactive())).then(fill).then(state)
+  val body = (if (grouped) modifier else modifier.bloomGlass(GlassValue.regular.interactive(!disabled && !loading))).then(fill).then(state)
+  val glyph = iconSize?.dp ?: iconButtonGlyph(if (LocalTopToolbarControls.current) ButtonSize.regular else inheritedButtonSize)
+  val ink = if (disabled) Colors.textTertiary else Colors.foreground
   Layout(
     content = {
       if (decoration != null) ButtonDecoration(Modifier, decoration)
       CompositionLocalProvider(
-        LocalForeground provides Colors.foreground,
+        LocalForeground provides ink,
         LocalToolbarActions provides false,
-        LocalIconSize provides iconButtonGlyph(if (LocalTopToolbarControls.current) ButtonSize.regular else inheritedButtonSize),
+        LocalIconSize provides glyph,
         LocalLabelType provides (Font.lg to FontWeight.Medium),
       ) {
         // `.badge("HD")`: a few words over the glyph's top trailing corner (the DOM's `.bl-button-badge`), out of the layout.
         Box(contentAlignment = Alignment.Center) {
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+          Row(
+            modifier = if (loading) Modifier.graphicsLayer { alpha = 0f } else Modifier,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) { content() }
+          if (loading) BloomSpinner(glyph, ink)
           if (!badge.isNullOrEmpty()) ChromeBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-7).dp))
         }
       }
     },
-    modifier = if (onPress == null) body else body.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress),
+    modifier = body.bloomNodePress(onPress, onLongPress, enabled = !disabled && !loading, role = Role.Button)
+      .then(if (disabled) Modifier.semantics { this.disabled() } else Modifier)
+      .then(if (loading) Modifier.semantics { stateDescription = "busy" } else Modifier),
   ) { measurables, constraints ->
     val inner = measurables.last().measure(constraints.copy(minWidth = 0, minHeight = 0))
     val side = control.roundToPx()
     val pad = 12.dp.roundToPx()
     // A glyph alone (no wider than a glyph and its room) sits in a square.
-    val width = if (inner.width <= 24.dp.roundToPx()) side else inner.width + pad * 2
+    val natural = if (iconOnly || inner.width <= 24.dp.roundToPx()) side else inner.width + pad * 2
+    val width = natural.coerceIn(constraints.minWidth, constraints.maxWidth)
     val light = if (decoration == null) null else measurables.first().measure(androidx.compose.ui.unit.Constraints.fixed(width, side))
     layout(width, side) {
       light?.place(0, 0)
@@ -2178,36 +2383,32 @@ fun ScreenChrome(
   // `.navigationBarBackButtonHidden(…)` on the screen's root: no top toolbar within the screen draws the stack's Back.
   backHidden: Boolean = false,
   modifier: Modifier = Modifier,
-  // Its top toolbar is over media (`.tone(.onImage)`): with the overlay placement, the screen's first view (a cover, a reel) runs from the
-  // window's top, under the status bar, and the toolbar over it keeps the status bar's room.
-  topToolbarOverMedia: Boolean = false,
   // `TopToolbar(…).safeArea(true)`: the bar pads by the device's safe area wherever the screen is (a full-screen sheet, which is under the status
   // bar): it is drawn below the status bar and the content starts below it.
-  topToolbarSafeArea: Boolean = false,
+  topToolbarSafeArea: Boolean? = null,
+  boundedCanvas: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val hide = backHidden || LocalBackHidden.current
   val reaching: @Composable () -> Unit = {
     CompositionLocalProvider(LocalBackHidden provides hide, content = content)
   }
-  if (underlay == null) {
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
-    return
-  }
   val host = LocalScreenUnderlay.current
-  if (host != null) {
+  if (underlay != null && host != null) {
     val latest by androidx.compose.runtime.rememberUpdatedState(underlay)
     androidx.compose.runtime.DisposableEffect(host) {
       host.value = { latest() }
       onDispose { host.value = null }
     }
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
-  } else {
-    Box(Modifier.fillMaxSize()) {
-      ScreenUnderlay(underlay)
-      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
-    }
   }
+  ScreenChromeBody(
+    topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar,
+    bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement,
+    bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard,
+    bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge,
+    bottomToolbarFoot = bottomToolbarFoot, topToolbarSafeArea = topToolbarSafeArea, boundedCanvas = boundedCanvas,
+    localUnderlay = if (host == null) underlay else null, modifier = modifier, content = reaching,
+  )
 }
 
 /**
@@ -2234,8 +2435,9 @@ private fun ScreenChromeBody(
   bottomToolbarKeyboardGap: Number = 8,
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
-  topToolbarOverMedia: Boolean = false,
-  topToolbarSafeArea: Boolean = false,
+  topToolbarSafeArea: Boolean? = null,
+  boundedCanvas: Boolean = false,
+  localUnderlay: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -2258,8 +2460,8 @@ private fun ScreenChromeBody(
       topToolbar = topToolbar, drawsTopToolbar = !innerToolbar.value, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar,
       bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement,
       bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap,
-      bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia,
-      topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = content,
+      bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot,
+      topToolbarSafeArea = topToolbarSafeArea, boundedCanvas = boundedCanvas, localUnderlay = localUnderlay, modifier = modifier, content = content,
     )
   }
 }
@@ -2304,8 +2506,9 @@ private fun ScreenChromeLayers(
   bottomToolbarKeyboardGap: Number = 8,
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
-  topToolbarOverMedia: Boolean = false,
-  topToolbarSafeArea: Boolean = false,
+  topToolbarSafeArea: Boolean? = null,
+  boundedCanvas: Boolean = false,
+  localUnderlay: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -2325,31 +2528,40 @@ private fun ScreenChromeLayers(
   val filled = if (background != null) modifier.background(background) else modifier
   val safeTop = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
   // A screen with a top toolbar draws its content from the window's top, under the status bar, as the web's
-  // page runs under its chrome: the stack's screen leaves the status bar to it, the content's first row starts
-  // below it ([ChromeInsets.status]) and the top toolbar sits below it.
+  // page runs under its chrome: the stack's screen leaves the status bar to it, the first row starts
+  // below it ([ChromeInsets.status]) unless it is an overlay and the top toolbar sits below it.
   val edge = LocalScreenEdge.current
   val outer = LocalChromeInsets.current
   val drawnTopToolbar = if (drawsTopToolbar) topToolbar else null
-  val behindStatus = topToolbar != null && !ownScreen && edge != null
-  androidx.compose.runtime.DisposableEffect(behindStatus, edge) {
-    if (behindStatus) edge?.value = true
-    onDispose { if (behindStatus) edge?.value = false }
-  }
+  // A bounded canvas has no screen scroll. Its children may scroll within it,
+  // but cannot spend the same top inset again or slide behind the controls.
+  val separateHeader = boundedCanvas && drawnTopToolbar != null && topToolbarPlacement == ChromePlacement.inset
+  val ownsTop = topToolbar != null && !ownScreen && edge != null
+  val behindStatus = ownsTop && topToolbarSafeArea != false
+  // A toolbar that opts out still owns this edge. Otherwise the outer
+  // bottom toolbar would pad the same inset a second time.
+  ClaimScreenEdge(edge, ownsTop)
   // A screen within one that already draws under the status bar (its first rows are inset by it) leaves it alone.
   // A chrome with no top toolbar of its own (a bottom toolbar around a thread) leaves the status bar to the screen within it
   // that declares one: that screen's content runs under the bar, and padding it here would clip the content at the inset.
-  val withinDrawsBehind = topToolbar == null && edge?.value == true
+  val withinDrawsBehind = topToolbar == null && edge?.claimed == true
   // A screen in a sheet: the sheet sits below the status bar and above the navigation bar and the keyboard, so the screen owes them nothing,
   // and it tells the sheet it is the host's screen (the sheet then pads nothing of its own, `Sheets.kt`).
   val inSheet = LocalSheetContent.current
-  val hostsScreen = LocalSheetHostsScreen.current
-  if (inSheet && hostsScreen != null && (topToolbar != null || bottomToolbar != null)) {
-    androidx.compose.runtime.SideEffect { if (!hostsScreen.value) hostsScreen.value = true }
+  val screens = LocalSheetScreens.current
+  if (inSheet && screens != null && (topToolbar != null || bottomToolbar != null)) {
+    androidx.compose.runtime.DisposableEffect(screens) {
+      screens.intValue++
+      onDispose { screens.intValue-- }
+    }
   }
-  val screen = if (inSheet || ownScreen || behindStatus || withinDrawsBehind || outer.status > 0.dp) filled else filled.windowInsetsPadding(safeTop)
+  val screen = if (inSheet || ownScreen || topToolbarSafeArea == false || behindStatus || withinDrawsBehind || outer.status > 0.dp) filled else filled.windowInsetsPadding(safeTop)
   if ((topToolbar == null && bottomToolbar == null) || ownScreen) {
-    Box(screen.fillMaxSize()) {
-      content()
+    Box(screen.screenViewport()) {
+      // The canvas owns the window. A toolbar in a floating panel must
+      // not clear its parent's edge-to-edge request.
+      if (ownScreen) CompositionLocalProvider(LocalOwnScreen provides null) { content() }
+      else content()
     }
     return
   }
@@ -2358,6 +2570,7 @@ private fun ScreenChromeLayers(
   // The bottom toolbar's room from its top to the screen's foot (the app's bar under it, the navigation bar), in px. Written when the
   // toolbar is laid out and read only in layout and draw blocks (never while composing): a composer growing line by line, or the
   // keyboard rising under it frame by frame, moves the content's end without recomposing the screen.
+  val panelFold = if (bottomToolbar != null) remember(density.density) { BarFold(density.density) } else null
   val bottomToolbarRoom = remember { androidx.compose.runtime.mutableIntStateOf(0) }
   val clearancePx = with(density) { BOTTOM_TOOLBAR_CLEARANCE.roundToPx() }
   // Bloom's Screen hides its bottom toolbar while the software keyboard is up (`bottomBarKeyboardBehavior`
@@ -2388,7 +2601,7 @@ private fun ScreenChromeLayers(
   val pushed = LocalPushedScreen.current
   val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.topToolbarBand + ChromeMetrics.pushedFoot else ChromeMetrics.topToolbarBand
   // `.safeArea(true)` on its toolbar: the bar is below the status bar wherever the screen is (a full-screen sheet's), as a screen behind it.
-  val padsSafeArea = topToolbar != null && topToolbarSafeArea && !behindStatus
+  val padsSafeArea = topToolbar != null && topToolbarSafeArea == true && !behindStatus
   val statusTop = if (behindStatus || padsSafeArea) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else 0.dp
   // A `content` top toolbar (`.presentation(.content)`) tells the room its own view measured: that is its band.
   val contentBand = remember { mutableStateOf(0.dp) }
@@ -2429,14 +2642,18 @@ private fun ScreenChromeLayers(
   val drawnTop = top + with(density) { topToolbarReserve(controlPx, titleBand.intValue, accessoryBand.intValue).toDp() }
   // All optical chrome samples the same content layer. The content
   // itself never receives this reference, so glass cannot record itself recursively.
-  val api = android.os.Build.VERSION.SDK_INT
   // Whether the top toolbar says `soft` or `softToolbar`: the content fades into the page under it (`LocalSoftEdge`, set by the top toolbar).
   val softEdge = remember { mutableStateOf<ScrollEdge?>(null) }
   val topSoft = if (drawnTopToolbar != null) softEdge.value else null
-  // The bottom toolbar's edge: its own option, or, when it names none (`auto`), the screen's `.scrollEdge(.softToolbar)`, which fades the content
-  // into both bars.
-  val bottomEdge = if (bottomToolbarScrollEdge == ScrollEdge.auto && topSoft == ScrollEdge.softToolbar) ScrollEdge.softToolbar else bottomToolbarScrollEdge
-  val opticalBottomToolbar = overlaysBottomToolbar && bottomEdge != ScrollEdge.none && bottomEdge != ScrollEdge.soft && bottomEdge != ScrollEdge.softToolbar
+  // The host owns the edge. A persistent gradient uses the same mask as an
+  // automatic overlay. Only a deliberately inset row reserves a separate band.
+  val bottomEdge = when {
+    overlaysBottomToolbar && bottomToolbarScrollEdge == ScrollEdge.always -> ScrollEdge.soft
+    bottomToolbarScrollEdge != ScrollEdge.auto -> bottomToolbarScrollEdge
+    topSoft == ScrollEdge.softToolbar -> ScrollEdge.softToolbar
+    overlaysBottomToolbar -> ScrollEdge.soft
+    else -> ScrollEdge.auto
+  }
   val followsIme = overlaysBottomToolbar && keyboardPolicy == BottomToolbarKeyboard.follow
   // Never less than the room at the foot of the room in scope (the app's toolbar under the screen, its live inset as it folds and morphs): an
   // overlay bottom toolbar that pads its own foot (`foot: "bleed"`, Mention's sign-in banner, empty while someone is signed in) is shorter than
@@ -2444,17 +2661,10 @@ private fun ScreenChromeLayers(
   val reserve = remember(clearancePx, outer, density) { { maxOf(bottomToolbarRoom.intValue, outer.footPx(density)) + clearancePx } }
   // The glass over the content (the islands', Android 13+, and the content's own, drawn by its host) samples the screen's content; the
   // toolbars' edges are plain gradients and read nothing.
-  val needsSource = api >= 33
-  val backdrop = if (needsSource) {
-    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
-    val view = androidx.compose.ui.platform.LocalView.current
-    // What the content stands on: the screen's own background, the surface in scope, or what the content around this screen stands on (a
-    // sheet's card).
-    val base = background ?: LocalBacking.current ?: LocalContentBackdrop.current?.takeIf { it.view === view }?.background ?: Colors.page
-    remember(layer, base, view) { ScreenBackdrop(layer, base, view) }
-  } else null
+  val backdrop = rememberScreenBackdrop(background)
   // Both edges, in the safe areas: the bottom's too when the bottom toolbar asks for `soft`, or the top's is `soft`.
-  val bottomSoft = bottomEdge == ScrollEdge.soft || topSoft == ScrollEdge.soft || topSoft == ScrollEdge.softToolbar
+  val bottomSoft = bottomEdge == ScrollEdge.soft ||
+    (!showsBottomToolbar && (topSoft == ScrollEdge.soft || topSoft == ScrollEdge.softToolbar))
   val insetTop = if (behindStatus) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else null
   val insetBottom = bottomSystem.asPaddingValues().calculateBottomPadding()
   val reachesFoot = !(showsBottomToolbar && !overlaysBottomToolbar)
@@ -2475,10 +2685,16 @@ private fun ScreenChromeLayers(
   val bottomRamp = min(SOFT_EDGE_TOOLBAR, bottomToolbarRoomDp)
   val maskBottom = when {
     bottomSoftToolbar -> bottomRamp.coerceAtLeast(1.dp)
-    bottomSoft && reachesFoot -> insetBottom + SOFT_EDGE_EXTENSION
+    bottomSoft && reachesFoot -> readingFoot(insetBottom)
     else -> null
   }
-  val edgeMask = Modifier.softEdges(maskFrom, maskTo, maskBottom, if (bottomSoftToolbar) (bottomToolbarRoomDp - bottomRamp).coerceAtLeast(0.dp) else 0.dp)
+  // An inset panel's body is already below the toolbar. Only soften the
+  // ends of that viewport, never a second status bar or navigation inset.
+  val edgeMask = if (separateHeader && topSoft == ScrollEdge.soft) {
+    Modifier.softEdges(null, 8.dp, null)
+  } else {
+    Modifier.softEdges(maskFrom, maskTo, maskBottom, if (bottomSoftToolbar) (bottomToolbarRoomDp - bottomRamp).coerceAtLeast(0.dp) else 0.dp)
+  }
   // The screen's box, a Box's layout with one difference: the bottom toolbar is measured first and its room written before the content is
   // measured, in the same pass, so the content keeps clear of it from the first frame (a room told after layout reached the content a frame late).
   Layout(content = {
@@ -2486,18 +2702,16 @@ private fun ScreenChromeLayers(
       LocalSoftEdge provides softEdge,
       LocalTopToolbarPlacement provides topToolbarPlacement,
       LocalChromeInsets provides outer.copy(
-        top = top,
+        top = if (separateHeader) outer.top else top,
         // The inset bottom toolbar shortens the viewport. Overlay keeps it full height and reserves
         // enough at the scroll's end for the final message to clear the bottom toolbar.
         followBottomToolbar = followsIme,
         bottom = if (overlaysBottomToolbar || showsBottomToolbar) 0.dp else outer.bottom,
         reserve = if (overlaysBottomToolbar) reserve else if (showsBottomToolbar) null else outer.reserve,
-        topReserve = topReserve,
-        // Under an overlaid top toolbar the content's first view rises under the toolbar's band; over media (a cover, a reel) under the
-        // status bar too, from the window's top, as the web's page under `viewport-fit=cover` (the toolbar keeps the status bar's room).
-        underlay = if (topToolbar != null && topToolbarPlacement == ChromePlacement.overlay) {
-          top - outer.top - (if (topToolbarOverMedia && behindStatus) 0.dp else statusTop)
-        } else 0.dp,
+        topReserve = if (separateHeader) outerReserve else topReserve,
+        // Placement owns geometry. The overlay reaches the screen's top, including its own safe area,
+        // while the toolbar slot and sticky rows still use the full inset. Leave ancestor room intact.
+        underlay = if (topToolbarPlacement == ChromePlacement.overlay) top - outer.top else 0.dp,
         status = outer.status + statusTop,
       ),
       LocalScreenBackdrop provides null,
@@ -2511,9 +2725,18 @@ private fun ScreenChromeLayers(
       // One place for the content whatever the bottom toolbar does: it hides while the keyboard is up, and a content moved to
       // another branch was composed anew (its fields, their `.autoFocus()` and saved state, its lists' scroll). A search whose
       // keyboard was put away was drawn again as the banner came back, focused itself and raised the keyboard, which hid the banner.
-      val viewport = if (showsBottomToolbar && !overlaysBottomToolbar) Modifier.footPadding { reserve() } else Modifier
-      Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().then(edgeMask).recordScreenBackdrop(backdrop).then(viewport)) { content() }
+      // Apply the fade inside the measured viewport. The full backdrop also
+      // includes the reserved toolbar room, below the last visible row.
+      val viewport = if (!reachesFoot) {
+        Modifier.footPadding { reserve() }.softEdges(null, null, if (bottomEdge == ScrollEdge.soft) 8.dp else null)
+      } else Modifier
+      Box(Modifier.screenViewport().then(if (separateHeader) Modifier.clipToBounds() else Modifier)) {
+        // Keep the fade inside the retained layer so glass sees the same soft edge as the rest of the screen.
+        val layer = Modifier.screenViewport().recordScreenBackdrop(backdrop).then(edgeMask)
+        Box(layer) {
+          if (localUnderlay != null) ScreenUnderlay(localUnderlay)
+          Box(Modifier.screenViewport().then(viewport)) { content() }
+        }
         ContentGlassHost(backdrop, Modifier.matchParentSize())
       }
     }
@@ -2530,25 +2753,6 @@ private fun ScreenChromeLayers(
       // Above the navigation bar where nothing below has kept it clear (a tab page; a pushed screen's
       // layer already has): React Native's main panel ends above it, and the banner pads its own foot.
       Box(Modifier.layoutId(BottomToolbarSlot).fillMaxWidth()) {
-        if (opticalBottomToolbar) {
-          val edgeFill = Colors.surfaceFill
-          // The edge is what the bottom toolbar's glass sits on ([chromeBacking]), as the top toolbar's fill is.
-          Box(Modifier.matchParentSize().then(if (followsIme) Modifier.windowInsetsPadding(ime) else Modifier).chromeBacking(backdrop)) {
-            // The bottom toolbar's edge: a plain gradient of the surface it sits on (ADR 0015, the web's `--bl-edge-fade`), no blur:
-            // solid under the whole measured bottom toolbar (the system inset too while the IME leaves it uncovered) and fading to
-            // nothing over [ProgressiveEdgeRamp.bottomLengthDp] above it, past its slot without growing the keyboard or scroll inset.
-            // Its height is read at layout: the keyboard rising changes it every frame, and nothing recomposes.
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-              .wrapContentHeight(Alignment.Bottom, unbounded = true)
-              .heightFrom {
-                val keyboard = if (followsIme) ime.getBottom(this) else 0
-                (bottomToolbarRoom.intValue - keyboard).coerceAtLeast(0) + ProgressiveEdgeRamp.bottomLengthDp.dp.roundToPx()
-              }) {
-              EdgeScrim(edge = Edge.bottom, color = edgeFill, modifier = Modifier.height(ProgressiveEdgeRamp.bottomLengthDp.dp))
-              Box(Modifier.fillMaxWidth().weight(1f).background(edgeFill))
-            }
-          }
-        }
         Box(
           Modifier.fillMaxWidth()
             .onFocusChanged { typingInBottomToolbar = it.hasFocus }
@@ -2569,22 +2773,36 @@ private fun ScreenChromeLayers(
               layout(placeable.width, placeable.height + extra) { placeable.placeRelative(0, 0) }
             } else Modifier),
         ) {
-          CompositionLocalProvider(LocalScreenBackdrop provides backdrop) { bottomToolbar() }
+          CompositionLocalProvider(LocalScreenBackdrop provides backdrop, LocalPanelBarFold provides panelFold) { bottomToolbar() }
         }
       }
     }
-  }, modifier = screen.fillMaxSize()) { measurables, constraints ->
+  }, modifier = screen.screenViewport().then(if (panelFold == null) Modifier else Modifier.nestedScroll(panelFold))) { measurables, constraints ->
     val loose = constraints.copy(minWidth = 0, minHeight = 0)
     val bar = measurables.firstOrNull { it.layoutId == BottomToolbarSlot }?.measure(loose)
     if (bar != null && bottomToolbarRoom.intValue != bar.height) bottomToolbarRoom.intValue = bar.height
     // The top toolbar before the content too: its stacked title and its accessory write their room as they are measured.
     val head = measurables.firstOrNull { it.layoutId == TopToolbarSlot }?.measure(loose)
-    val placeables = measurables.map { if (it.layoutId == BottomToolbarSlot) bar!! else if (it.layoutId == TopToolbarSlot) head!! else it.measure(loose) }
+    val origin = if (separateHeader) head?.height ?: 0 else 0
+    val viewport = if (origin > 0) loose.offset(vertical = -origin) else loose
+    val placeables = measurables.map {
+      when (it.layoutId) {
+        BottomToolbarSlot -> bar!!
+        TopToolbarSlot -> head!!
+        else -> it.measure(viewport)
+      }
+    }
     val width = maxOf(constraints.minWidth, placeables.maxOfOrNull { it.width } ?: 0)
-    val height = maxOf(constraints.minHeight, placeables.maxOfOrNull { it.height } ?: 0)
+    val height = constraints.constrainHeight(placeables.maxOfOrNull {
+      if (it === head || it === bar) it.height else origin + it.height
+    } ?: 0)
     layout(width, height) {
-      // In the order written (the content, the top toolbar, the bottom toolbar over both); the bottom toolbar at the foot, in the middle.
-      for (p in placeables) if (p === bar) p.place((width - p.width) / 2, height - p.height) else p.placeRelative(0, 0)
+      // In the order written (the content, the top toolbar, the bottom toolbar over both).
+      for (p in placeables) when {
+        p === bar -> p.place((width - p.width) / 2, height - p.height)
+        p === head -> p.placeRelative(0, 0)
+        else -> p.placeRelative(0, origin)
+      }
     }
   }
 }
@@ -2668,18 +2886,33 @@ fun AgentGlyph(size: Dp = 20.dp, modifier: Modifier = Modifier, color: Color = C
   }
 }
 
-/**
- * The status bar's glyphs while a top toolbar is over media ([TopToolbarTone.onImage]): light over the picture, the theme's again once
- * the toolbar has its own look or leaves. The window is edge to edge (`enableEdgeToEdge`), so the picture is under the glyphs.
- */
+/** Only the visible screen can set window contrast. A split panel cannot
+ * recolor its siblings' status strip, and a covered screen never restores
+ * its local scheme over the current app theme. */
 @Composable @androidx.compose.ui.UiComposable
-internal fun StatusBarOverMedia(over: Boolean) {
+internal fun StatusBarOverMedia(onImage: Boolean, overVideo: Boolean): Modifier {
+  if (!onImage || !LocalBackInFront.current) return Modifier
+  val bars = LocalSystemBars.current ?: return Modifier
   val view = androidx.compose.ui.platform.LocalView.current
-  val dark = LocalDark.current
-  androidx.compose.runtime.DisposableEffect(view, over, dark) {
-    val window = (view.context as? android.app.Activity)?.window
-    val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
-    if (over) controller?.isAppearanceLightStatusBars = false
-    onDispose { if (over) controller?.isAppearanceLightStatusBars = !dark }
+  val windowWidth = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+  val width = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+  if (windowWidth > 0 && width.intValue >= windowWidth) {
+    val owner = remember { Any() }
+    val stack = LocalChromeStack.current
+    val density = LocalDensity.current
+    // The cover has a dark top scrim. As the surface replaces it, only the contrast
+    // crossover needs composition. The continuous gradient remains a draw-layer read.
+    val cover by remember(stack, density) {
+      androidx.compose.runtime.derivedStateOf {
+        val paint = stack?.state(density)
+        paint != null && (1f - paint.edge) * (1f - paint.fill) > .5f
+      }
+    }
+    val dark = overVideo || LocalDark.current || (LocalTopToolbarPlacement.current == ChromePlacement.overlay && cover)
+    androidx.compose.runtime.DisposableEffect(bars, view) {
+      onDispose { bars.status(owner, view, null) }
+    }
+    androidx.compose.runtime.SideEffect { bars.status(owner, view, dark) }
   }
+  return Modifier.onSizeChanged { width.intValue = it.width }
 }

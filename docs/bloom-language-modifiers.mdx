@@ -190,8 +190,12 @@ Every node takes these, except the nodes that take only their own ([emptyView](b
 [`.sharedElement()`](#sharedelement),
 [`.drag()`](#drag),
 [`.onDragEnded()`](#ondragended),
+[`.dragFromScrollTop()`](#dragfromscrolltop),
+[`.selectionItem()`](#selectionitem),
+[`.onSelectionDrag()`](#onselectiondrag),
 [`.mouseDrags()`](#mousedrags),
 [`.swipe()`](#swipe),
+[`.onPinchBegan()`](#onpinchbegan),
 [`.pinch()`](#pinch),
 [`.onPinchEnded()`](#onpinchended),
 [`.help()`](#help),
@@ -1360,11 +1364,11 @@ Web: the pointer over this view is what `group-hover:` styles inside it answer (
 
 ### `accessibilityState`
 
-What assistive technology reads of the view's state: `selected`, `checked` (or `'mixed'`), `busy`, `expanded`, `disabled` (React Native's `accessibilityState`, as an app writes it).
+What assistive technology reads of the view's state: `selected`, `checked` (or `'mixed'`), `busy`, `expanded`, `disabled` and `current`. Use `current: true` for the current page in a `.role(.navigation)` group. It sets `aria-current="page"` on web and the selected trait on native. Keep `selected` for selection within a widget such as a tab list.
 
 - Category: `accessibility`, what assistive technology reads, and test ids
-- Parameters: `{ selected, checked, busy, expanded, disabled }`, each [accessibilityChecked](bloom-language-tokens.mdx#accessibilitychecked)
-- Signature: `.accessibilityState(selected: AccessibilityChecked? = none, checked: AccessibilityChecked? = none, busy: AccessibilityChecked? = none, expanded: AccessibilityChecked? = none, disabled: AccessibilityChecked? = none)`
+- Parameters: `{ selected, checked, busy, expanded, disabled, current }`, each [accessibilityChecked](bloom-language-tokens.mdx#accessibilitychecked)
+- Signature: `.accessibilityState(selected: AccessibilityChecked? = none, checked: AccessibilityChecked? = none, busy: AccessibilityChecked? = none, expanded: AccessibilityChecked? = none, disabled: AccessibilityChecked? = none, current: AccessibilityChecked? = none)`
 - Taken by: every node (universal)
 - `accessibilityState` tokens: `'mixed'`
 
@@ -1485,14 +1489,14 @@ What pressing the open tab does: `report` tells its value again, `reselect` take
 
 ### `menuStyle`
 
-`dropdown`: Bloom's own DropdownMenu on every platform (its panel and rows, as an app's `<DropdownMenu>` draws them), not the platform's menu (the lens menu on Android and OxyOS, SwiftUI's on iOS). `platform` is the default.
+Use `platform` (default) for the platform menu, `dropdown` for Bloom's compact menu, `prominent` for a short list of actions with large icons and taller rows, or `sheet` to show choices in a sheet.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [menuStyle](bloom-language-tokens.mdx#menustyle)
 - Signature: `.menuStyle(_ value: MenuStyle)`
 - Taken by: [menu](bloom-language-nodes.mdx#menu),
   [settingsSelect](bloom-language-nodes.mdx#settingsselect)
-- `menuStyle` tokens: `'platform'`, `'dropdown'`, `'sheet'`
+- `menuStyle` tokens: `'platform'`, `'dropdown'`, `'sheet'`, `'prominent'`
 
 ### `multiple`
 
@@ -1714,7 +1718,7 @@ What the view is to assistive technology (`accessibilityRole`, or a web role as 
 - Parameters: [role](bloom-language-tokens.mdx#role)
 - Signature: `.role(_ value: Role)`
 - Taken by: every node (universal), and [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem)
-- `role` tokens: `'button'`, `'link'`, `'header'`, `'image'`, `'text'`, `'none'`, `'checkbox'`, `'radio'`, `'tab'`, `'radiogroup'`, `'tablist'`, `'list'`, `'alert'`, `'progressbar'`, `'imagebutton'`, `'summary'`, `'option'`, `'listbox'`, `'region'`
+- `role` tokens: `'button'`, `'link'`, `'header'`, `'image'`, `'text'`, `'none'`, `'checkbox'`, `'radio'`, `'tab'`, `'radiogroup'`, `'tablist'`, `'list'`, `'alert'`, `'progressbar'`, `'imagebutton'`, `'summary'`, `'option'`, `'listbox'`, `'region'`, `'navigation'`
 
 ### `hitSlop`
 
@@ -3343,8 +3347,8 @@ How the view comes and goes as an item of an id'd list (`ForEach(files) { f in F
 the item from nothing to its height while its content comes down from above it (the `reveal` motion, fading in on `revealFade`), and
 takes it out the reverse way (`conceal`, fading out on `concealFade`). Only a change of the list plays: the items it first draws, and a list
 none of whose items stayed (a page turned), are drawn as they are; with reduced motion nothing plays. The web plays it on a list's rows
-(`transition.ts`, in CSS) and Android on a `ForEach` whose item is one view with an `.id` (`BloomItems`, `ItemPresence.kt`); it draws
-nothing elsewhere, nor on iOS yet.
+(`transition.ts`, in CSS) and Android on a `ForEach` whose item is one view with an `.id` (`BloomItems`, `ItemPresence.kt`).
+On iOS a SwiftUI insertion or removal uses the same height and opacity timings, with the layout of `Collapsible`.
 
 - Category: `motion`, transforms and animation: scale, rotation, transitions, matched geometry
 - Parameters: [transition](bloom-language-tokens.mdx#transition)
@@ -3564,6 +3568,38 @@ What a drag is told where the finger lets go (SwiftUI's `DragGesture().onEnded`)
 - Signature: `.onDragEnded(_ action: ((x: Double, y: Double, velocityX: Double, velocityY: Double, startX: Double, startY: Double)) -> Void)`
 - Taken by: every node (universal)
 
+### `dragFromScrollTop`
+
+A downward drag inside a vertical scroller can move the enclosing draggable view when the content is at its start.
+Use it on the draggable view of an expanded tray. While the content is scrolled, the same movement scrolls it back to the start.
+
+- Category: `interaction`, presses, hovers, gestures and hit testing
+- Parameters: a value (optional)
+- Signature: `.dragFromScrollTop(_ enabled: Bool? = none)`
+- Taken by: every node (universal)
+
+### `selectionItem`
+
+Identify the selectable surface of a row or tile with a stable, nonempty key. An empty key disables selection
+for this item. The nearest [`.onSelectionDrag`](#onselectiondrag) receives keys from its own descendants.
+
+- Category: `interaction`, presses, hovers, gestures and hit testing
+- Parameters: a value
+- Signature: `.selectionItem(_ key: String)`
+- Taken by: every node (universal)
+
+### `onSelectionDrag`
+
+A long press starts selection. The handler receives the key and phase `began`, then `changed` as the pointer
+crosses different items, then `ended` on release or `cancelled` when interrupted. Shift-click on the web emits
+`extend`. The handler owns the selected keys and the order of the items. See [AppShell](app-shell-panels.mdx) for
+a selection model that adds the interval between two items and restores the starting set on cancellation.
+
+- Category: `interaction`, presses, hovers, gestures and hit testing
+- Parameters: a value
+- Signature: `.onSelectionDrag(_ action: (String, String) -> Void)`
+- Taken by: every node (universal)
+
 ### `mouseDrags`
 
 `.mouseDrags(false)`: a mouse (or a trackpad) never drags the view; a finger and a pen still do, so a row that swipes under a finger keeps, for a pointer, its clicks, its text selection and its hover (BloomUI's `MailRow`, whose actions a pointer reaches by its menu and a right click). It changes what [`.drag`](#drag) and [`.onDragEnded`](#ondragended) hear; `.mouseDrags()` is `true`, as a view without it is. Web (Pointer Events' `pointerType`), Android (a mouse on a Chromebook or a tablet); SwiftUI's drags take no pointer kind.
@@ -3583,9 +3619,18 @@ The view follows a swipe toward `direction` and, released past a quarter of the 
 - Taken by: every node (universal)
 - `swipeDirection` tokens: `'left'`, `'right'`, `'up'`, `'down'`
 
+### `onPinchBegan`
+
+`.onPinchBegan { p in setFocus(p.x, p.y) }` reports the initial midpoint of the fingers once, before the first [`.pinch`](#pinch) update. The coordinates are local to the view, measured from its top left in CSS pixels on the web, dp on Android and points on Apple platforms. On the web, a trackpad pinch or Ctrl-wheel uses the pointer position of the first wheel event.
+
+- Category: `interaction`, presses, hovers, gestures and hit testing
+- Parameters: a closure of `(x: Double, y: Double)`
+- Signature: `.onPinchBegan(_ action: ((x: Double, y: Double)) -> Void)`
+- Taken by: every node (universal)
+
 ### `pinch`
 
-`.pinch { p in zoom = p.scale }` (SwiftUI's `MagnifyGesture`): as two fingers pinch the view, `p.scale` is their spread as a factor of where it began (2 is twice as far apart), `p.velocity` how fast it changes (a second, over the last 100 ms) and `p.rotation` the two fingers' turn since it began (degrees, clockwise, counting on past half a circle: a sticker turned with two fingers, SwiftUI's `RotateGesture` in the same hands). A trackpad's pinch on the web (a wheel with Ctrl held, as browsers send it) is one too, never turning. The view takes the pinch from the browser's zoom; a second finger on a view that drags ends the drag and starts the pinch. Where it rests is [`.onPinchEnded`](#onpinchended)'s. Web, Android.
+`.pinch { p in zoom = p.scale }` (SwiftUI's `MagnifyGesture`): as two fingers pinch the view, `p.scale` is their spread as a factor of where it began (2 is twice as far apart), `p.velocity` how fast it changes (a second, over the last 100 ms) and `p.rotation` the two fingers' turn since it began (degrees, clockwise, counting on past half a circle: a sticker turned with two fingers, SwiftUI's `RotateGesture` in the same hands). A trackpad's pinch on the web (a wheel with Ctrl held, as browsers send it) is one too, never turning. The view takes the pinch from the browser's zoom; a second finger on a view that drags ends the drag and starts the pinch. Use [`.onPinchBegan`](#onpinchbegan) to anchor the zoom and [`.onPinchEnded`](#onpinchended) to commit it. Web, Android and iOS.
 
 - Category: `interaction`, presses, hovers, gestures and hit testing
 - Parameters: a closure of `(scale: Double, velocity: Double, rotation: Double)`
@@ -3594,7 +3639,7 @@ The view follows a swipe toward `direction` and, released past a quarter of the 
 
 ### `onPinchEnded`
 
-What a pinch is told once fewer than two fingers remain (a trackpad's, 150 ms after its last step): its last `(scale, velocity, rotation)`, where the view settles (`zoom = max(1, min(4, p.scale))`). Web, Android.
+What a pinch is told once fewer than two fingers remain (a trackpad's, 150 ms after its last step): its last `(scale, velocity, rotation)`, where the view settles (`zoom = max(1, min(4, p.scale))`). Web, Android and iOS.
 
 - Category: `interaction`, presses, hovers, gestures and hit testing
 - Parameters: a closure of `(scale: Double, velocity: Double, rotation: Double)`
@@ -3661,7 +3706,11 @@ Image(data: frame.jpeg)
 
 ### `onDoubleTap`
 
-`onTapGesture(count: 2)`: two taps in quick succession run `action`, on Bloom's gesture layer. A single tap is still the view's own (`.onPress()`), which then waits out the double-tap window (300 ms on the web and Android, the system's on iOS), so a double tap never also presses: the web counts the taps on that window itself, never the browser's double-click count, and a click from the keyboard (which has no double tap) presses at once; Android is Compose's `combinedClickable` with `onDoubleClick`; iOS is `TapGesture(count: 2)` taking precedence over the single tap. A screen reader cannot double tap a view: name what the double tap does with `.accessibilityAction()`. `.onDoubleTap { point in … }` is given where the second tap was, from the view's top leading corner (`point.x`, `point.y`, px on the web, dp on Android): a heart drawn where a reel was liked. A node that presses as itself (a `Button`, a list row) takes none on Android.
+Use `.onDoubleTap { refresh() }` for an action or `.onDoubleTap { point in zoomAt(point.x, point.y) }` to act at the second tap. The point is measured from the top left of the view in CSS pixels on the web, dp on Android and points on iOS.
+
+When the same view has `.onPress`, a single tap waits for the double-tap window to close. A double tap runs the double-tap action once. On iOS, SwiftUI gives the local double tap priority over the single tap. Keyboard and screen reader activation still run the primary press. Offer the secondary action through [`.accessibilityAction`](#accessibilityaction) as well.
+
+The web tracks a 300 ms interval independently of the browser's double-click count. On Android, the gesture uses Compose’s `combinedClickable` with `onDoubleClick` on pressable surfaces. Controls with their own press handling, such as buttons and list rows, do not take this modifier on Android.
 
 - Category: `interaction`, presses, hovers, gestures and hit testing
 - Parameters: a closure, of nothing or of `(x: Double, y: Double)`
@@ -5535,6 +5584,15 @@ When its bar shows: as it scrolls (`scroll`, default), on `hover`, `always`, `ne
   [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `scrollbarVisibility` tokens: `'scroll'`, `'hover'`, `'always'`, `'never'`
 
+### `scrollButtons`
+
+On an overflowing horizontal row, show Previous and Next on hover or keyboard focus with a fine pointer. Each step aligns the adjacent item at the initial inset, or pans part of a wider item. Touch scrolling stays native.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: none
+- Signature: `.scrollButtons()`
+- Taken by: [scrollArea](bloom-language-nodes.mdx#scrollarea)
+
 ### `scrollTargetBehavior`
 
 How a scroll comes to rest: `paging`, one page (the list's height) at a time, each row a page, as SwiftUI's `.scrollTargetBehavior(.paging)` (Bloom's `ScreenPager`: Mention's reels). On the web it pages its screen's scroller, so it is drawn inside a screen there.
@@ -6219,12 +6277,12 @@ The track's and the fill's corner; half the thickness (a capsule) by default.
 
 ### `backdrop`
 
-A disc under the whole ring: the scrim that lets it read over a photo.
+On `MeterRing` this draws a disc under the ring. On `BottomSheet` it sets the colour behind the sheet. Use `.clear` to keep the underlying page visible while the sheet still owns input.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [color](bloom-language-tokens.mdx#color)
 - Signature: `.backdrop(_ value: Color)`
-- Taken by: [meterRing](bloom-language-nodes.mdx#meterring)
+- Taken by: [meterRing](bloom-language-nodes.mdx#meterring), [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
 - `color` tokens: 46, listed under [color](bloom-language-tokens.mdx#color)
 
 ### `cap`
@@ -8377,11 +8435,13 @@ Told `true` as the primary pointer goes down on the view and `false` as it is le
 
 ### `layerAlignment`
 
-In a ZStack the layer fills the stack and its view sits at that fraction of it (`.layerAlignment(x: 0.3, y: 0.7)`), the view's own centre on the point.
+In a `ZStack`, `.layerAlignment(x: 0.3, y: 0.7)` lines up the point 30% across and 70% down the view with the same point in the stack. The view stays within the edges for fractions between 0 and 1. Only the view accepts presses.
+
+For an image tile or marker, use `.layerAlignment(x: x, y: y, centered: true)`. The **centre** of the view then follows the requested point, including positions outside the stack. Clip the canvas once to reveal a tile as it crosses the edge.
 
 - Category: `layout`, places or sizes the view in its parent: padding, frame, flex, position
-- Parameters: `x` and `y`, each a fraction of the stack from 0 to 1
-- Signature: `.layerAlignment()`
+- Parameters: `x` and `y` as fractions of the stack, with `centered` optional
+- Signature: `.layerAlignment(x: Double, y: Double, centered: Bool? = none)`
 
 ### `timer`
 
@@ -8403,12 +8463,12 @@ How a [`Pager`](bloom-language-nodes.mdx#pager)'s pages turn while they move: `.
 
 ### `caret`
 
-The caret's UTF-16 offset in a text field or editor, both ways: a binding (`.caret($at)`).
+Bind the UTF-16 offset of the caret in a field, editor or search with `.caret($at)`. Keep the binding with the query when moving a search between the sidebar and toolbar. Offsets outside the text clamp to the nearest end.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
-- Signature: `.caret(_ value: Binding<Double>)`
-- Taken by: [textField](bloom-language-nodes.mdx#textfield)
+- Signature: `.caret(_ value: Binding<Int>)`
+- Taken by: [textField](bloom-language-nodes.mdx#textfield), [textEditor](bloom-language-nodes.mdx#texteditor), [search](bloom-language-nodes.mdx#search)
 
 ### `onKeyCommand`
 

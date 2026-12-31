@@ -4,10 +4,11 @@ import { glass as makeGlass } from './glass';
 import { GlyphArrowUpward, GlyphMetaFbCross, GlyphNorthEast, GlyphRemixSearch } from './glyphs';
 import { bind, el, insert, type Child } from './core';
 import { Avatar, Skeleton } from './display';
-import { ownCall } from './environment';
+import { applyAdaptiveControls, ownCall } from './environment';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$shape, m$size, m$style } from './modifiers';
 import { choice } from './choice';
+import { scrollTo } from './tab-transition';
 import {
   $derive,
   $r,
@@ -22,6 +23,7 @@ import {
 import { followSourceTheme } from './overlay';
 import { buildShellAccessory, frontShellAccessory } from './bottom-accessory';
 import { keyboardInset } from './sheet-detents';
+import { toolbarGroupPlate } from './bottom-toolbar';
 import {
   type BottomToolbarKind,
   type BottomToolbarModeValue,
@@ -41,12 +43,21 @@ const DIRECTION_THRESHOLD = 3;
 const MAX_TAB = 88;
 const ROW_PAD = 4;
 
+// Both a standalone BottomBar (tabs) and an editor inside a BottomToolbar
+// can be hosted by a panel. Only a page-level bar owns the document inset.
+const panelToolbarHost = (bar: HTMLElement) =>
+  bar.closest('.bl-screen-bottom-toolbar, [data-bl-id="app-shell-dock"]');
+
 /**
  * The bar folds as the page scrolls (the kit's `useMinimizeOnScroll`): down past the top zone it folds, up it opens; at the top it is open. Every vertical scroll of
  * the page counts, the document's and a bounded host's main scroller (a pane as tall as half the window or more), so the one bar follows whatever is in front.
  */
-function foldOnScroll(fold: (on: boolean) => void): () => void {
-  if (typeof document === 'undefined') return () => {};
+function foldOnScroll(
+  bar: HTMLElement,
+  fold: (on: boolean) => void,
+  selected?: () => number,
+): void {
+  if (typeof document === 'undefined') return;
   const last = new WeakMap<object, number>();
   // A scroller's height, as the browser last laid it out: read once when it first scrolls, then kept by an observer (after a layout, when reading it costs
   // nothing), never during a scroll, when the style may be stale and a read would lay the page out again. A scroller taken out of the page is let go.
@@ -75,8 +86,55 @@ function foldOnScroll(fold: (on: boolean) => void): () => void {
     }
     return height;
   };
+  // The host is attached after this bar is built. A panel's toolbar only
+  // follows its own vertical viewport. A shelf, inspector or dialog may
+  // scroll independently, even when it fills most of the window.
+  let panel: Element | null | undefined;
+  // One pane may scroll all its tabs. Keep a position per slot, only for
+  // that pane. A new scroller or a navigation stack owns its own position.
+  let pane: HTMLElement | undefined;
+  const tops = new WeakMap<HTMLElement, number[]>();
+  let slot: number | undefined;
+  if (selected)
+    effect(() => {
+      const old = slot;
+      slot = selected();
+      if (old === undefined || old === slot) return;
+      fold(false);
+      if (old < 0 || slot < 0 || !pane) return;
+      const to = slot;
+      const view = pane;
+      // The page changes during this flush. Restore only after its content
+      // is in place and before paint, without folding on the resulting scroll.
+      queueMicrotask(() => {
+        // TabContent and navigation stacks cover their own panes. Only
+        // a viewport still shared with the incoming tab needs restoration.
+        if (!view.isConnected || view.closest('[hidden]')) {
+          if (pane === view) pane = undefined;
+          return;
+        }
+        if (slot !== to || !bar.isConnected || !panel?.contains(bar)) return;
+        scrollTo(view, tops.get(view)?.[to] ?? 0);
+        last.set(view, view.scrollTop);
+      });
+    });
   const onScroll = (event: Event) => {
+    if (!bar.isConnected) {
+      stop();
+      return;
+    }
+    if (panel === undefined || (panel && !panel.contains(bar))) {
+      panel = panelToolbarHost(bar)?.closest('.bl-bottom-toolbar-screen') ?? null;
+    }
     const target = event.target;
+    if (
+      panel &&
+      (!(target instanceof HTMLElement) ||
+        (!panel.contains(target) && target !== panel.closest('.bl-chat-pane')) ||
+        target.classList.contains('bl-scroll-area-horizontal') ||
+        bar.contains(target))
+    )
+      return;
     const scroller =
       target === document || target === document.documentElement || target === document.body
         ? (document.scrollingElement ?? document.documentElement)
@@ -87,15 +145,28 @@ function foldOnScroll(fold: (on: boolean) => void): () => void {
     const y = scroller.scrollTop;
     const before = last.get(scroller) ?? 0;
     last.set(scroller, y);
+    if (
+      panel &&
+      slot !== undefined &&
+      slot >= 0 &&
+      target instanceof HTMLElement &&
+      bar.dataset.mode === 'tabs'
+    ) {
+      pane = target;
+      let positions = tops.get(pane);
+      if (!positions) tops.set(pane, (positions = []));
+      positions[slot] = y;
+    }
     if (y < TOP_ZONE) fold(false);
     else if (y - before > DIRECTION_THRESHOLD) fold(true);
     else if (before - y > DIRECTION_THRESHOLD) fold(false);
   };
-  document.addEventListener('scroll', onScroll, { capture: true, passive: true });
-  return () => {
+  const stop = () => {
     document.removeEventListener('scroll', onScroll, { capture: true });
     sized?.disconnect();
   };
+  document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  onCleanup(stop);
 }
 
 /**
@@ -167,20 +238,25 @@ interface TabEntry {
  * the bar is not built again). Each glyph is the build's for the icon's name.
  */
 export function barTabs(tabs: () => readonly TabEntry[]): Destination[] {
-  return untrack(tabs).map((tab, i) => {
-    const now = () => tabs()[i] ?? tab;
+  // One read per update. The shape is fixed here, while the bindings below
+  // keep following the latest values without subscribing the surrounding layout.
+  const entries = $derive(tabs);
+  return untrack(entries).map((tab, i) => {
+    const now = () => entries()[i] ?? tab;
     const [line, filled] = namedGlyphs[tab.icon] ?? namedGlyphs.info ?? ['', undefined];
     // `icon: "avatar"` names no glyph: Bloom's empty avatar in its place, until `.avatar(…)` gives it a picture.
     const avatar =
       tab.picture != null || tab.icon === AVATAR_TAB
         ? $r(() => now().picture ?? (tab.icon === AVATAR_TAB ? {} : undefined))
         : undefined;
+    // A new list can differ in just one counter. Propagate only changed
+    // fields, keeping the other tabs' labels and accessibility nodes intact.
     return barTab(
-      $r(() => now().title),
-      $r(() => now().route),
+      $derive(() => now().title),
+      $derive(() => now().route),
       tab.icon === AVATAR_TAB ? AVATAR_TAB : line,
       filled ?? line,
-      $r(() => now().marker),
+      $derive(() => now().marker),
       avatar,
     );
   });
@@ -415,7 +491,8 @@ function searchLayer(
   setWords: (words: string) => void,
   close: () => void,
 ): { layer: HTMLElement; field: HTMLInputElement } {
-  const layer = el('div', 'bl-bottom-layer bl-bottom-search-field');
+  // The entire island, including its icon and side insets, activates the native field.
+  const layer = el('label', 'bl-bottom-layer bl-bottom-search-field');
   const field = el('input', 'bl-bottom-search-input') as HTMLInputElement;
   field.type = 'search';
   field.enterKeyHint = 'search';
@@ -450,9 +527,12 @@ function searchLayer(
 function publishInset(bar: HTMLElement): void {
   if (typeof ResizeObserver !== 'function') return;
   const root = bar.ownerDocument.documentElement.style;
+  let local = false;
   new ResizeObserver(([entry]) => {
-    // A panel's reply (`.inPanel()`) is its panel's bottom toolbar, which keeps its own room: it is not the page's foot.
-    if (bar.hasAttribute('data-in-panel')) return;
+    // Panel toolbars already measure their own reading edge. A detached panel
+    // must not clear the page's inset when its final resize arrives.
+    if (bar.isConnected) local = bar.hasAttribute('data-in-panel') || !!panelToolbarHost(bar);
+    if (local) return;
     const size = entry && bar.isConnected ? (entry.borderBoxSize[0]?.blockSize ?? 0) : undefined;
     if (size === undefined) root.removeProperty('--bl-bottom-bar-inset');
     else root.setProperty('--bl-bottom-bar-inset', `${size}px`);
@@ -519,8 +599,9 @@ function rideKeyboard(bar: HTMLElement, dock: HTMLElement): void {
  */
 export function BottomBar(...tabs: Destination[]): BloomElement {
   const bar: BloomElement = el('nav', 'bl-bottom-bar');
+  applyAdaptiveControls(bar);
   const dock = el('div', 'bl-bottom-dock');
-  const accessory = el('div', 'bl-bottom-accessory');
+  const accessory = toolbarGroupPlate(el('div', 'bl-bottom-accessory'));
   const island = el('div', 'bl-bottom-island');
   const rail = el('div', 'bl-bottom-tabs bl-bottom-layer');
   const companion = el('div', 'bl-bottom-companion');
@@ -571,34 +652,75 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     const now = untrack(kind);
     return now === 'tabs' || (now === 'reply' && hasRail);
   };
+  // The accessory fold keeps the open columns. The normal fold narrows the
+  // companion, which would also change the width of the player above it.
+  let folded = false;
+  let foldsToAccessory = false;
   const fold = (on: boolean) => {
-    if (bar.hasAttribute('data-minimized') === on) return;
-    bar.toggleAttribute('data-minimized', on);
+    const active = document.activeElement;
+    if (
+      on &&
+      foldsToAccessory &&
+      (island.contains(active) || companion.contains(active)) &&
+      active?.matches(':focus-visible')
+    ) {
+      on = false;
+    }
+    folded = on;
+    const accessoryOnly = on && foldsToAccessory;
+    bar.toggleAttribute('data-minimized', on && !accessoryOnly);
+    bar.toggleAttribute('data-accessory-only', accessoryOnly);
+    island.inert = accessoryOnly;
+    companion.inert = accessoryOnly;
     // The action that steps aside is out of reach and of the accessibility tree until the bar opens again.
     action.inert = on;
-    if (on && action.contains(document.activeElement))
-      (document.activeElement as HTMLElement | null)?.blur?.();
+    if (on && action.contains(active)) (active as HTMLElement | null)?.blur?.();
   };
+  effect(() => {
+    const now = mode();
+    const requested =
+      hasRail && now.kind === 'tabs' && now.collapseToAccessory && appearance() !== 'bare';
+    const sync = () => {
+      const next =
+        !!requested && !accessory.hasAttribute('data-shell') && !accessory.matches(':empty');
+      if (next === foldsToAccessory) return;
+      foldsToAccessory = next;
+      bar.toggleAttribute('data-fold-to-accessory', next);
+      fold(folded);
+    };
+    sync();
+    // An accessory may itself be conditional, or a shell accessory may temporarily replace it.
+    if (requested && typeof MutationObserver === 'function') {
+      const observer = new MutationObserver(sync);
+      observer.observe(accessory, {
+        childList: true,
+        attributes: true,
+        attributeFilter: ['data-shell'],
+      });
+      onCleanup(() => observer.disconnect());
+    }
+  });
   publishInset(bar);
   rideKeyboard(bar, bar);
-  // The page's scroll is read for as long as the bar is on the page: a bar the page has let go of stops at the next scroll. (Not the reactive owner's
-  // cleanup: a slot's view is built by a computation that may run again while the bar it built stays where it was put.)
-  const stopFolding = foldOnScroll((on) => {
-    if (!bar.isConnected) {
-      stopFolding();
-      return;
-    }
-    if (!driven && bar.dataset.appearance !== 'bare' && folds()) fold(on);
-  });
   const [selection, bindSelection] = $signal<Selection | undefined>(undefined);
   const [local, select] = $signal('');
+  const accepted = $derive(() => {
+    const external = selection();
+    return $v(external ? external[0] : local());
+  });
+  // Only a committed selection moves the pane. The optimistic pill can
+  // move a frame earlier, even if the app ultimately rejects the change.
+  foldOnScroll(
+    bar,
+    (on) => {
+      if (!driven && folded !== on && bar.dataset.appearance !== 'bare' && folds()) fold(on);
+    },
+    hasRail ? () => tabs.findIndex((tab) => $v(tab.route) === accepted()) : undefined,
+  );
   // The tab in front: the app's binding once it gives one, the bar's own until then. A press marks its tab in the frame after it, and the app has
   // it once that is painted (`choice.ts`): building the tab's page, or writing its address, never holds the mark back.
   const pick = choice<string>([
-    $r(() => {
-      const external = selection();
-      return $v(external ? external[0] : local());
-    }),
+    accepted,
     (route: string) => {
       const external = untrack(selection);
       if (external) external[1](route);
@@ -625,14 +747,18 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     if (tab.avatar !== undefined || tab.glyph === AVATAR_TAB) {
       const slot = el('span', 'bl-bottom-avatar');
       slot.setAttribute('aria-hidden', 'true');
+      const given = () => $v(tab.avatar);
+      const loading = $derive(() => !!given()?.loading);
       effect(() => {
-        const given = tab.avatar === undefined ? undefined : $v(tab.avatar);
-        const side = GLYPH[appearance()];
-        if (given?.loading) {
+        if (loading()) {
           slot.replaceChildren(Skeleton('circle'));
         } else {
-          const picture = Avatar(given?.url ?? '', { name: given?.name ?? '' });
-          ownCall(picture, 'size', [side]);
+          const name = $derive(() => given()?.name);
+          const picture = Avatar(
+            $derive(() => given()?.url),
+            $r(() => ({ name: name() })),
+          );
+          ownCall(picture, 'size', [$r(() => GLYPH[appearance()])]);
           slot.replaceChildren(picture);
         }
       });
@@ -706,15 +832,30 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   };
   // Search's close (×, Escape): the screen's own (`.onClose`), which decides what comes next; else the words cleared and the mode under
   // the search until the screen asks for it again.
+  let searchTab: HTMLElement | undefined;
   const closeSearch = () => {
     const now = untrack(mode);
-    (document.activeElement as HTMLElement | null)?.blur?.();
-    if (now.close) {
-      now.close();
-      return;
+    const active = document.activeElement;
+    const returnFocus = !!panelToolbarHost(bar) && bar.contains(active);
+    if (active instanceof HTMLElement && bar.contains(active)) active.blur();
+    if (now.close) now.close();
+    else {
+      now.onText?.('');
+      untrack(source).closeSearch();
     }
-    now.onText?.('');
-    untrack(source).closeSearch();
+    if (returnFocus) {
+      queueMicrotask(() => {
+        // Only go back to the trigger if the action really closed search
+        // and the app hasn't already focused a new destination.
+        if (
+          bar.isConnected &&
+          bar.dataset.mode === 'tabs' &&
+          document.activeElement === document.body
+        ) {
+          (searchTab ?? search.querySelector('button'))?.focus({ preventScroll: true });
+        }
+      });
+    }
   };
   // Each field mode's layer and its companion button, built with the bar (so a screen that opens in `.reply` paints the pill in its first
   // frame) and kept, out of sight and of reach while their mode is not the one drawn.
@@ -772,6 +913,11 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     untrack(() => {
       const composing = now === 'reply';
       const layer = composing && hasRail ? 'tabs' : LAYER_OF[now];
+      if (layer === 'search' && shape !== 'search') {
+        // A search tab and a separate magnifier share this field. Remember
+        // the focused tab before making its rail inert.
+        searchTab = buttons.find((button) => button === document.activeElement);
+      }
       if (layer) shape = layer;
       bar.dataset.mode = now;
       bar.dataset.shape = shape;
@@ -798,7 +944,8 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   effect(() => {
     if (kind() !== 'search') return;
     queueMicrotask(() => {
-      if (searching.field.isConnected) searching.field.focus({ preventScroll: true });
+      if (searching.field.isConnected && bar.dataset.mode === 'search')
+        searching.field.focus({ preventScroll: true });
     });
   });
   // The accessory drawn: the app's shown from anywhere (`BottomAccessory`), else the bar's own. The shown view is built here, in this

@@ -9,6 +9,7 @@ import {
   AiChatMessageLine,
   AiChatUserMessage,
   AmbientField,
+  Button,
   ContextMenu,
   EmptyView,
   Image,
@@ -17,6 +18,7 @@ import {
   m$alignment,
   m$axis,
   m$count,
+  m$disabled,
   m$icon,
   m$pressOpenTab,
   m$scrollbar,
@@ -207,20 +209,119 @@ describe('the AI chat turns', () => {
 });
 
 describe('ContextMenu', () => {
+  it.each(['F10', 'ContextMenu'])(
+    'keeps the row as the only tab stop and returns focus after %s',
+    (key) => {
+      const h = host();
+      const remove = mount(() => ContextMenu(Button(Text('Open row')), Item('Copy')), h);
+      try {
+        const row = h.querySelector('button') as HTMLButtonElement;
+        const anchor = h.querySelector('.bl-context-anchor') as HTMLElement;
+        expect(anchor.tabIndex).toBe(-1);
+        expect(anchor.hasAttribute('role')).toBe(false);
+        expect(h.querySelectorAll('button,[tabindex="0"]')).toHaveLength(1);
+        row.setAttribute('aria-expanded', 'false');
+        const press = jest.fn();
+        row.addEventListener('click', press);
+        row.focus();
+        const event = new KeyboardEvent('keydown', {
+          key,
+          shiftKey: key === 'F10',
+          bubbles: true,
+          cancelable: true,
+        });
+        row.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        expect(document.activeElement?.textContent).toBe('Copy');
+        expect(row.getAttribute('aria-expanded')).toBe('false');
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Escape',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        expect(document.activeElement).toBe(row);
+        expect(press).not.toHaveBeenCalled();
+      } finally {
+        remove();
+        h.remove();
+      }
+    },
+  );
+
+  it('preserves the native menu on an editor inside a row', () => {
+    const h = host();
+    const input = document.createElement('input');
+    const remove = mount(() => ContextMenu(input, Item('Copy')), h);
+    try {
+      const event = new KeyboardEvent('keydown', {
+        key: 'F10',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      input.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(
+        input.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+      ).toBe(true);
+    } finally {
+      remove();
+      h.remove();
+    }
+  });
+
+  it('removes a plain view from the tab order while the menu is disabled', async () => {
+    const [off, setOff] = $signal(false);
+    const h = host();
+    const remove = mount(() => m$disabled(ContextMenu(Text('Status'), Item('Copy')), $r(off)), h);
+    try {
+      const row = h.querySelector('.bl-text') as HTMLElement;
+      expect(row.tabIndex).toBe(0);
+      expect(row.getAttribute('aria-keyshortcuts')).toBe('Shift+F10');
+      setOff(true);
+      await settle();
+      expect(row.tabIndex).toBe(-1);
+      expect(row.hasAttribute('aria-keyshortcuts')).toBe(false);
+      expect(
+        row.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }),
+        ),
+      ).toBe(true);
+      setOff(false);
+      await settle();
+      expect(row.tabIndex).toBe(0);
+    } finally {
+      remove();
+      h.remove();
+    }
+  });
+
   it('keeps the view and opens its menu from a right click', async () => {
     const h = host();
-    mount((() => ContextMenu(Text('turn'), Item('Copy'))) as never, h);
-    expect(h.querySelector('.bl-context-menu')?.textContent).toContain('turn');
-    const event = new MouseEvent('contextmenu', {
-      bubbles: true,
-      cancelable: true,
-      clientX: 10,
-      clientY: 12,
-    });
-    h.querySelector('.bl-text')?.dispatchEvent(event);
-    await settle();
-    expect(event.defaultPrevented).toBe(true);
-    expect(document.querySelector('[role="menu"]')?.textContent).toContain('Copy');
+    const remove = mount(() => ContextMenu(Text('turn'), Item('Copy')), h);
+    try {
+      expect(h.querySelector('.bl-context-menu')?.textContent).toContain('turn');
+      expect(h.querySelector<HTMLElement>('.bl-text')?.tabIndex).toBe(0);
+      const anchor = h.querySelector('.bl-context-anchor') as HTMLElement;
+      anchor.getBoundingClientRect = () => ({ left: 6, top: -4 }) as DOMRect;
+      const event = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 10,
+        clientY: 12,
+      });
+      h.querySelector('.bl-text')?.dispatchEvent(event);
+      await settle();
+      expect(event.defaultPrevented).toBe(true);
+      expect(anchor.style.left).toBe('4px');
+      expect(anchor.style.top).toBe('16px');
+      expect(document.querySelector('[role="menu"]')?.textContent).toContain('Copy');
+    } finally {
+      remove();
+      h.remove();
+    }
   });
 });
 

@@ -47,3 +47,113 @@ test("persistent controls before the commands take their room") {
   #expect(toolbarActionLayout(actions, room: 80.0, itemWidth: 40.0, gap: 8.0).inline == ["a", "b"])
   #expect(toolbarActionLayout(actions, room: 80.0, itemWidth: 40.0, gap: 8.0, reserved: 40.0).inline == [])
 }
+
+test("the labelled shortcut returns at its measured width and shares one More with the glyphs") {
+  let title = cmd("edit", icon: .editBox)
+  let tools = [cmd("chart", priority: 2), cmd("settings", priority: 1)]
+  let exact = actionRowLayout(
+    title,
+    actions: tools,
+    room: 252.0,
+    titleWidth: 100.0,
+    itemWidth: 48.0,
+    gap: 8.0,
+  )
+  #expect(exact.inline == ["edit", "chart", "settings"])
+  #expect(exact.overflow.isEmpty)
+  let short = actionRowLayout(
+    title,
+    actions: tools,
+    room: 251.0,
+    titleWidth: 100.0,
+    itemWidth: 48.0,
+    gap: 8.0,
+  )
+  #expect(short.inline == ["chart", "settings"])
+  #expect(short.overflow == ["edit"])
+  let translated = actionRowLayout(
+    title,
+    actions: tools,
+    room: 252.0,
+    titleWidth: 137.0,
+    itemWidth: 48.0,
+    gap: 8.0,
+  )
+  #expect(translated == short)
+  let small = actionRowLayout(
+    title,
+    actions: tools,
+    room: 143.0,
+    titleWidth: 100.0,
+    itemWidth: 48.0,
+    gap: 8.0,
+  )
+  #expect(small.inline == ["chart"])
+  #expect(small.overflow == ["edit", "settings"])
+  let tiny = actionRowLayout(
+    title,
+    actions: tools,
+    room: 60.0,
+    titleWidth: 100.0,
+    itemWidth: 48.0,
+    gap: 8.0,
+  )
+  #expect(tiny.inline.isEmpty)
+  #expect(tiny.overflow == ["edit", "chart", "settings"])
+}
+
+test("pinned, menu-only and hidden shortcuts respect More and native group dividers") {
+  let tools = [cmd("chart", priority: 2), cmd("settings", priority: 1)]
+  let pinned = actionRowLayout(
+    cmd("edit", overflow: .never),
+    actions: tools,
+    room: 253.0,
+    titleWidth: 100.0,
+    itemWidth: 48.0,
+    gap: 8.0,
+    divider: 1.0,
+  )
+  #expect(pinned.inline == ["edit", "chart"])
+  #expect(pinned.overflow == ["settings"])
+  let exact = actionRowLayout(
+    cmd("edit"),
+    actions: tools,
+    room: 254.0,
+    titleWidth: 100.0,
+    itemWidth: 48.0,
+    gap: 8.0,
+    divider: 1.0,
+  )
+  #expect(exact.inline == ["edit", "chart", "settings"])
+  let menu = actionRowLayout(
+    cmd("edit", overflow: .always),
+    actions: tools,
+    room: none,
+    titleWidth: 0.0,
+    itemWidth: 0.0,
+    gap: 8.0,
+  )
+  #expect(menu.overflow == ["edit"])
+  let hidden = actionRowLayout(
+    cmd("edit", overflow: .never, visible: false),
+    actions: tools,
+    room: 146.0,
+    titleWidth: 100.0,
+    itemWidth: 48.0,
+    gap: 8.0,
+    divider: 1.0,
+  )
+  #expect(hidden.inline == ["chart", "settings"])
+  #expect(hidden.overflow.isEmpty)
+}
+
+test("a destructive action keeps its tone and priority as it moves into More") {
+  let trash = ToolbarAction(id: "trash", label: "Trash", icon: .deleteBin, destructive: true, onPress: {})
+  let commands = [cmd("archive", priority: 10), trash]
+  #expect(!commands[0].destructive)
+  let wide = toolbarActionLayout(commands, room: 124.0, itemWidth: 40.0, gap: 8.0)
+  #expect(wide.inline == ["archive", "trash"])
+  let small = toolbarActionLayout(commands, room: 40.0, itemWidth: 40.0, gap: 8.0)
+  #expect(small.overflow == ["archive", "trash"])
+  #expect(commands.first(where: { $0.id == small.overflow[1] })?.destructive == true)
+}

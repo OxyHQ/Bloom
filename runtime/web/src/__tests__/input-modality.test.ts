@@ -38,3 +38,34 @@ test('after a pointer no pressable is ringed, a text field keeps its ring, and a
   void VStack;
   void Text;
 });
+
+test('Tab reveals a card inside its nearest scroller, while a click leaves it in place', () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const dispose = mount(() => Text('Library'), container);
+  const strip = document.createElement('div');
+  strip.className = 'bl-scroll';
+  const card = document.createElement('button');
+  card.scrollIntoView = jest.fn();
+  strip.append(card);
+  document.body.append(strip);
+  card.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+  card.focus();
+  expect(card.scrollIntoView).not.toHaveBeenCalled();
+  card.blur();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  card.focus();
+  expect(card.scrollIntoView).toHaveBeenCalledWith({
+    block: 'nearest',
+    inline: 'nearest',
+    behavior: 'instant',
+    container: 'nearest',
+  });
+  card.blur();
+  strip.dataset.focusScrollAnchor = 'bottom';
+  card.focus();
+  expect(card.scrollIntoView).toHaveBeenCalledTimes(1);
+  strip.remove();
+  dispose();
+  container.remove();
+});

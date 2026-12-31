@@ -22,6 +22,14 @@ let STORY_SCRIM = 120.0
 /// How long the chrome takes to fade away while a story is held, and back: 150 ms.
 let STORY_FADE_MS = 150.0
 
+/// A loaded story's ids, kept together for actions that can outlive the page.
+struct StoryTarget {
+  let user: String
+  let item: String
+
+  func key() -> String { "\(user):\(item)" }
+}
+
 /// Every person's stories, full screen, opening at `start`'s first unseen item (at `startItem` when it names one of theirs).
 ///
 ///     StoryViewer(users: users, start: tapped, onClose: { open = false }, onSeen: { user, item in markSeen(user, item) })
@@ -105,8 +113,17 @@ public struct StoryViewer: View {
     storyShown(people, index, cursor: cursor, opening: storyStart(people, userID: start, itemID: startItem))
   }
 
-  /// The item the person at `index` shows.
-  func shownItem(_ index: Int) -> StoryItem { people[index].items[itemOf(index)] }
+  /// A waiting neighbour and a person whose last story disappeared have a page but no item.
+  func target(_ index: Int) -> StoryTarget? {
+    let at = StoryPosition(user: index, item: itemOf(index))
+    guard let item = storyItemAt(people, at) else { return none }
+    return StoryTarget(user: people[index].id, item: item.id)
+  }
+
+  func liked(_ index: Int) -> Bool {
+    guard let shown = target(index) else { return false }
+    return storyItemLiked(users, userID: shown.user, itemID: shown.item)
+  }
 
   func position() -> StoryPosition { StoryPosition(user: page, item: itemOf(page)) }
 
@@ -121,6 +138,7 @@ public struct StoryViewer: View {
       onClose()
       return
     }
+    guard next.user >= 0 && next.user < people.count else { return }
     if next == position() { restart += 1 }
     cursor = cursor.setting(people[next.user].id, next.item)
     page = next.user
@@ -128,7 +146,10 @@ public struct StoryViewer: View {
 
   func forward() { go(storyNext(people, position(), waiting: waiting)) }
 
-  func back() { go(storyPrevious(people, position(), waiting: waiting)) }
+  func back() {
+    guard page >= 0 && page < people.count else { return }
+    go(storyPrevious(people, position(), waiting: waiting))
+  }
 
   func hold(_ down: Bool) {
     held = down
@@ -139,12 +160,11 @@ public struct StoryViewer: View {
   func send(_ index: Int) {
     let words = draft.trimmed()
     if words.isEmpty || sending { return }
-    let user = people[index].id
-    let item = shownItem(index).id
+    guard let shown = target(index) else { return }
     sending = true
     unsent = false
     Task {
-      let went = await onReply?.(user, item, words) ?? true
+      let went = await onReply?.(shown.user, shown.item, words) ?? true
       sending = false
       if went {
         draft = ""
@@ -155,10 +175,9 @@ public struct StoryViewer: View {
     }
   }
 
-  func like(_ index: Int) { onLike?.(people[index].id, shownItem(index).id) }
-
   func react(_ index: Int, _ emoji: String) {
-    onReact?.(people[index].id, shownItem(index).id, emoji)
+    guard let shown = target(index) else { return }
+    onReact?.(shown.user, shown.item, emoji)
     reacting = false
   }
 
@@ -175,7 +194,7 @@ public struct StoryViewer: View {
       paused: index != page || paused(),
       bare: index == page && bare,
       muted: audio.isMuted,
-      liked: storyItemLiked(users, userID: people[index].id, itemID: shownItem(index).id),
+      liked: liked(index),
       sending: sending,
       unsent: unsent,
       wide: viewport.wide,
@@ -197,26 +216,33 @@ public struct StoryViewer: View {
       onSend: { send(index) },
       onReacting: { reacting = !reacting },
       onReact: { emoji in react(index, emoji) },
-      onLike: { like(index) },
-      onShare: { onShare?.(people[index].id, shownItem(index).id) },
-      onMenu: { action in onMenu?.(people[index].id, shownItem(index).id, action) },
-      onViewers: { onViewers?.(people[index].id, shownItem(index).id) },
+      onLike: { if let shown = target(index) { onLike?.(shown.user, shown.item) } },
+      onShare: { if let shown = target(index) { onShare?.(shown.user, shown.item) } },
+      onMenu: {
+        action in
+        if let shown = target(index) { onMenu?.(shown.user, shown.item, action) }
+      },
+      onViewers: { if let shown = target(index) { onViewers?.(shown.user, shown.item) } },
       // A link or a mention goes where it points with the viewer closed, as a shared post does: never behind the viewer's sheet.
-      onOverlay: { overlay in
-        let item = shownItem(index).id
-        onClose()
-        onOverlay?.(people[index].id, item, overlay)
+      onOverlay: {
+        overlay in
+        if let shown = target(index) {
+          onClose()
+          onOverlay?.(shown.user, shown.item, overlay)
+        }
       },
     )
   }
 
   public var body: some View {
-    let at = position()
-    let seenKey = people.isEmpty ||
-      people[at.user].items.isEmpty ? "" : "\(people[at.user].id):\(people[at.user].items[at.item].id)"
+    let seen = target(page)
+    let seenKey = seen?.key() ?? ""
     // The people side by side, a page each: the pager draws the one in front and its two neighbours (the neighbours' current item
     // loads, so a turn shows it at once) and holds the others' room itself.
-    Pager($page, people.count) { index in storyPage(index) }
+    Pager($page, people.count) {
+      index in
+      if index >= 0 && index < people.count { storyPage(index) }
+    }
     .pageTransition(viewport.wide ? .slide : .cube)
     .frame(width: .full, height: .full)
     .colorScope(.dark)
@@ -224,9 +250,7 @@ public struct StoryViewer: View {
     .keyboardShortcut("Left") { back() }
     .keyboardShortcut("Space") { stopped = !stopped }
     .label(String(localized: "stories.viewer", defaultValue: "Stories"))
-    .task(id: seenKey) {
-      if !seenKey.isEmpty { onSeen?.(people[at.user].id, people[at.user].items[at.item].id) }
-    }
+    .task(id: seenKey) { if let shown = seen { onSeen?.(shown.user, shown.item) } }
     .task {
       let stop = AppLifecycle.onChange { front in away = !front }
       defer { stop() }
@@ -236,7 +260,9 @@ public struct StoryViewer: View {
       let kept = storyKept(people, now)
       people = kept
       // The person in front was left with no story (their last deleted, a mute): on to the next person, or closed.
-      if page >= 0 && page < kept.count && !storyHasStories(kept[page], waiting: waiting) {
+      if page < 0 || page >= kept.count {
+        onClose()
+      } else if !storyHasStories(kept[page], waiting: waiting) {
         go(storyNextUser(kept, StoryPosition(user: page, item: 0), waiting: waiting))
       }
     }

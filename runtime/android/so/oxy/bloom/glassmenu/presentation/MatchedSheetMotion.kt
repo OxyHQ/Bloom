@@ -12,6 +12,7 @@ internal class MatchedSheetMotion {
   private val destination = RectF()
   private val handoff = RectF()
   private var destinationRadius = 0f
+  private var menuRadius: Float? = null
   var radius = 0f
     private set
   var progress = 0f
@@ -23,16 +24,17 @@ internal class MatchedSheetMotion {
   private var start = 0f
   private var time = 0f
 
-  fun initialize(from: RectF, to: RectF, toRadius: Float) {
+  fun initialize(from: RectF, to: RectF, toRadius: Float, fromMenu: Float? = null) {
     expanded = false
     scrubbing = false
     start = 0f
     time = 0f
     progress = 0f
-    updateEndpoints(from, to, toRadius)
+    updateEndpoints(from, to, toRadius, fromMenu)
   }
 
-  fun updateEndpoints(from: RectF, to: RectF, toRadius: Float) {
+  fun updateEndpoints(from: RectF, to: RectF, toRadius: Float, fromMenu: Float? = null) {
+    menuRadius = fromMenu
     source.set(from)
     destination.set(to)
     destinationRadius = min(toRadius, min(to.width(), to.height()) * .5f)
@@ -99,6 +101,15 @@ internal class MatchedSheetMotion {
 
   private fun position(p: Float) {
     progress = p.coerceIn(0f, 1f)
+    // Menu rows retain their type size at the leading edge. Its four sides can
+    // therefore travel directly from the floating rectangle to the resting sheet.
+    menuRadius?.let { corner ->
+      fun edge(a: Float, b: Float) = a + (b - a) * progress
+      bounds.set(edge(source.left, destination.left), edge(source.top, destination.top),
+        edge(source.right, destination.right), edge(source.bottom, destination.bottom))
+      radius = edge(corner, destinationRadius)
+      return
+    }
     val leavingSource = progress < SourceHandoff
     val a = if (leavingSource) source else handoff
     val b = if (leavingSource) handoff else destination

@@ -269,6 +269,7 @@ fun BloomImage(
   onError: ((String) -> Unit)? = null,
   placeholder: Boolean = true,
   failedState: Boolean = true,
+  preview: ImageBitmap? = null,
 ) {
   val context = LocalContext.current
   val failed = androidx.compose.runtime.rememberUpdatedState(onError)
@@ -290,12 +291,14 @@ fun BloomImage(
       }
     }
   }
-  val current = bitmap
+  // A gallery may already have the decoded thumbnail. Keep it visible
+  // while the pipeline independently requests the full-size image.
+  val current = bitmap ?: preview
   // Under a view that presents the media viewer, the picture is one the viewer can fly from (`GallerySources`).
   val sources = LocalGallerySources.current
   Box(
     modifier
-      .then(if (sources == null) Modifier else GallerySourceElement(sources, url, contentFit == ContentFit.contain))
+      .then(if (sources == null) Modifier else GallerySourceElement(sources, url, contentFit == ContentFit.contain, current))
       .onSizeChanged { size = it }
       // The placeholder only until the picture arrives: a picture with transparency (a sticker)
       // shows what is behind it, as React Native's image does.
@@ -381,18 +384,21 @@ internal data class GallerySourceElement(
   val sources: GallerySources,
   val url: String,
   val contain: Boolean,
+  val image: ImageBitmap?,
 ) : ModifierNodeElement<GallerySourceNode>() {
-  override fun create() = GallerySourceNode(sources, url, contain)
+  override fun create() = GallerySourceNode(sources, url, contain, image)
 
   override fun update(node: GallerySourceNode) {
+    // The flight stands in for a particular photo, not a reusable list cell.
+    if (node.sources.hidden === node && (node.sources !== sources || node.url != url)) node.sources.hidden = null
     if (node.sources !== sources) {
       node.sources.pictures.remove(node)
-      if (node.sources.hidden === node) node.sources.hidden = null
       node.sources = sources
       if (node.isAttached) sources.pictures.add(node)
     }
     node.url = url
     node.contain = contain
+    node.image = image
   }
 }
 
@@ -401,6 +407,7 @@ class GallerySourceNode(
   var sources: GallerySources,
   var url: String,
   var contain: Boolean,
+  internal var image: ImageBitmap? = null,
 ) : Modifier.Node(), LayoutAwareModifierNode, DrawModifierNode {
   private var coordinates: LayoutCoordinates? = null
 

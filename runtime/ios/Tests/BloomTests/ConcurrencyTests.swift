@@ -55,6 +55,71 @@ private struct Boom: Error, Equatable {}
     #expect(held.count == 1)
   }
 
+  /// A handler kept by the main actor can be called again after the deadline-bound work.
+  /// Making the closure `sending` without actor inheritance wrongly rejected this capture.
+  @Test @MainActor func timeoutKeepsTheCallersHandlerOnTheMainActor() async throws {
+    let held = MainActorCount()
+    let handlers: [() -> Void] = [{
+      MainActor.preconditionIsolated()
+      held.count += 1
+    }]
+    for handler in handlers {
+      try await withTimeout(.seconds(5)) { _ in
+        await Task.yield()
+        handler()
+      }
+    }
+    handlers[0]()
+    #expect(held.count == 2)
+  }
+
+  @Test func timeoutKeepsAnActorsIsolation() async throws {
+    actor Counter {
+      var count = 0
+      func bump() async throws -> Int {
+        try await withTimeout(.seconds(5)) { _ in
+          self.count += 1
+          return self.count
+        }
+      }
+    }
+    #expect(try await Counter().bump() == 1)
+  }
+
+  @Test func timeoutForwardsCallerCancellation() async throws {
+    let (started, report) = AsyncStream<TaskSignal>.makeStream()
+    let caller = Task {
+      try await withTimeout(.seconds(5)) { signal in
+        report.yield(signal)
+        await Task.cancellation
+        return 1
+      }
+    }
+    var iterator = started.makeAsyncIterator()
+    let signal = try #require(await iterator.next())
+    caller.cancel()
+    await #expect(throws: CancellationError.self) { try await caller.value }
+    #expect(signal.aborted)
+  }
+
+  @Test func timeoutDropsLateWorkWithoutWaitingForIt() async throws {
+    // Awaiting an independent task ignores the worker's cancellation. A finite fallback
+    // lets this test fail even if a regression makes the caller wait for that task.
+    let gate = Task { try? await Task.sleep(for: .seconds(5)) }
+    let (events, report) = AsyncStream<Bool>.makeStream()
+    let duration = Duration.milliseconds(50)
+    await #expect(throws: TimeoutError(duration: duration)) {
+      try await withTimeout(duration) { signal in
+        _ = await gate.value
+        report.yield(Task.isCancelled && signal.aborted && gate.isCancelled)
+        return "late"
+      }
+    }
+    gate.cancel()
+    var iterator = events.makeAsyncIterator()
+    #expect(await iterator.next() == true)
+  }
+
   /// `await Task.cancellation` returns once the task is cancelled, and its `defer` runs then
   /// (React's effect cleanup); a task cancelled before it waits returns at once.
   @Test func cancellationReturnsWhenTheTaskIsCancelled() async throws {

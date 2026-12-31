@@ -1,6 +1,8 @@
 package so.oxy.bloom.ui
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
@@ -8,6 +10,7 @@ import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.ParentDataModifierNode
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.offset
@@ -43,6 +46,9 @@ internal class GridState {
   var ay = 0f
   var uw = Float.NaN
   var uh = Float.NaN
+  // Parent data is visited inside out. A padding outside the nearest
+  // frame makes the size depend on layout again.
+  var outerFrame: GridFrameNode? = null
 
   fun reset(x: Float, y: Float, endX: Float, endY: Float) {
     cx = x
@@ -70,6 +76,7 @@ internal abstract class GridItemNode : Modifier.Node(), ParentDataModifierNode {
     }
     val shared = (parentData as? FlexItem) ?: FlexItem()
     item = shared
+    shared.grid.outerFrame = this@GridItemNode as? GridFrameNode
     return shared
   }
 
@@ -162,6 +169,39 @@ internal class GridFrameNode(
   var minHeightFraction: Float = Float.NaN,
   var maxHeightFraction: Float = Float.NaN,
 ) : GridItemNode(), LayoutModifierNode {
+  // A fixed axis is the frame's intrinsic size. Never ask a lazy list or another
+  // subcomposed child to premeasure that axis. Relative bounds apply only when
+  // the parent supplies finite space, as in measure().
+  private fun Density.fixed(side: Dp): Int? =
+    if (side.value.isFinite()) side.roundToPx().coerceAtLeast(0) else null
+
+  private fun Density.fit(room: Int, side: Dp, least: Dp, most: Dp): Int =
+    fixed(side) ?: room.coerceAtMost(fixed(most) ?: Constraints.Infinity).coerceAtLeast(fixed(least) ?: 0)
+
+  override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int {
+    fixed(width)?.let { return it }
+    val offered = fit(height, this@GridFrameNode.height, minHeight, maxHeight)
+    return fit(measurable.minIntrinsicWidth(offered), width, minWidth, maxWidth)
+  }
+
+  override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int {
+    fixed(width)?.let { return it }
+    val offered = fit(height, this@GridFrameNode.height, minHeight, maxHeight)
+    return fit(measurable.maxIntrinsicWidth(offered), width, minWidth, maxWidth)
+  }
+
+  override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int {
+    fixed(height)?.let { return it }
+    val offered = fit(width, this@GridFrameNode.width, minWidth, maxWidth)
+    return fit(measurable.minIntrinsicHeight(offered), height, minHeight, maxHeight)
+  }
+
+  override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int {
+    fixed(height)?.let { return it }
+    val offered = fit(width, this@GridFrameNode.width, minWidth, maxWidth)
+    return fit(measurable.maxIntrinsicHeight(offered), height, minHeight, maxHeight)
+  }
+
   override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
     val g = grid ?: GridState()
     val sx = g.cx
@@ -287,6 +327,20 @@ internal class GridRef {
   var item: FlexItem? = null
   val state: GridState get() = item?.grid ?: fallback
   private val fallback = GridState()
+  var frame: GridFrameNode? = null
+
+  /** The resting box of a fixed frame. Its parent can itself be animating,
+   * so constrain the displayed size on each frame, not this destination. */
+  fun fixedSize(density: Density): IntSize? {
+    val fixed = frame ?: return null
+    if (!fixed.width.value.isFinite() || !fixed.height.value.isFinite()) return null
+    return with(density) {
+      IntSize(
+        gridRound(state.cx + fixed.width.toPx()).toInt().coerceAtLeast(0),
+        gridRound(state.cy + fixed.height.toPx()).toInt().coerceAtLeast(0),
+      )
+    }
+  }
 }
 
 internal class GridRootNode(var ref: GridRef) : GridItemNode() {
@@ -294,11 +348,13 @@ internal class GridRootNode(var ref: GridRef) : GridItemNode() {
     if (parentData != null && parentData !is FlexItem) {
       item = null
       ref.item = null
+      ref.frame = null
       return parentData
     }
     val shared = (parentData as? FlexItem) ?: FlexItem()
     item = shared
     ref.item = shared
+    ref.frame = shared.grid.outerFrame
     return shared
   }
 }
@@ -311,5 +367,5 @@ private data class GridRootElement(val ref: GridRef) : ModifierNodeElement<GridR
   }
 }
 
-/** The innermost node of a stack's chain: hands the stack its grid state. */
+/** Share the grid state with a stack or a motion enclosing its frame. */
 internal fun Modifier.gridRoot(ref: GridRef): Modifier = this.then(GridRootElement(ref))

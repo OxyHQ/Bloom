@@ -30,6 +30,7 @@
 //   IME's composition and a held key's repeats are never a shortcut.
 
 import { type Chord, isApplePlatform, matchesChord, parseSequence } from './chord';
+import { floatingPanels } from './floating-stack';
 import { $v, onCleanup, type Value } from './reactive';
 
 /** What a shortcut is: the view it belongs to, its key and its flags (a value or a getter, read when a key is pressed), and what it does. */
@@ -140,6 +141,12 @@ function advance(candidates: readonly Candidate[], depth: number): boolean {
 
 function onKeyDown(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.isComposing || event.repeat || registry.length === 0) return;
+  // Menus handle Escape at the target (an in-place submenu) or on the
+  // way back up to the document. Don't let a parent consume it on capture.
+  if (event.key === 'Escape' && floatingPanels.length > 0) {
+    forget();
+    return;
+  }
   const apple = isApplePlatform();
   const inField = isTextField(event.target);
   const matching = (candidates: readonly Candidate[], step: number) =>

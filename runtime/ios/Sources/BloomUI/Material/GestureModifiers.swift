@@ -49,7 +49,32 @@ private func along(_ v: DragGesture.Value, _ axis: Tokens.Axis?) -> Bool {
   }
 }
 
+// Only an opted-in vertical drag coordinates with the enclosing scroll.
+// ScrollView provides the nearest edge, the content asks it to hold still
+// only while the drawer is compact. Both gesture readers get the same flag.
+private enum DragFromTopKey: EnvironmentKey { static let defaultValue: Bool? = nil }
+enum HoldScrollForDrag: PreferenceKey {
+  static var defaultValue: Bool { false }
+  static func reduce(value: inout Bool, nextValue: () -> Bool) {
+    let child = nextValue()
+    value = value || child
+  }
+}
+private enum AtScrollTopKey: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues {
+  var bloomAtScrollTop: Bool {
+    get { self[AtScrollTopKey.self] }
+    set { self[AtScrollTopKey.self] = newValue }
+  }
+  fileprivate var dragFromTop: Bool? {
+    get { self[DragFromTopKey.self] }
+    set { self[DragFromTopKey.self] = newValue }
+  }
+}
 private struct DragReader: ViewModifier {
+  @Environment(\.dragFromTop) private var fromTop
+  @Environment(\.bloomAtScrollTop) private var atTop
+  @State private var yielded = false
   let axis: Tokens.Axis?
   let changed: (@MainActor (BloomDragValue) -> Void)?
   let ended: (@MainActor (BloomDragValue) -> Void)?
@@ -58,43 +83,72 @@ private struct DragReader: ViewModifier {
     content.simultaneousGesture(
       DragGesture(minimumDistance: 10)
         .onChanged { v in
-          if !engaged { engaged = along(v, axis) }
+          if !engaged && !yielded {
+            yielded = fromTop == true && (!atTop || v.translation.height <= 0)
+            engaged = !yielded && along(v, axis)
+          }
           if engaged { changed?(dragValue(v, axis, ended: true)) }
         }
         .onEnded { v in
-          if engaged || ended != nil && along(v, axis) { ended?(dragValue(v, axis)) }
+          if engaged || (fromTop == nil && ended != nil && along(v, axis)) { ended?(dragValue(v, axis)) }
           engaged = false
+          yielded = false
         }
     )
   }
 }
 
+// Magnification and rotation can first arrive in different samples. Both
+// belong to one gesture, with one origin and the same final value.
+@MainActor struct PinchProgress {
+  private var last: Date?
+  private(set) var value = BloomPinchValue(scale: 1, velocity: 0, rotation: 0)
+
+  mutating func update(
+    start: CGPoint, magnification: Double?, rotation: Double?, at now: Date,
+    began: (@MainActor ((x: Double, y: Double)) -> Void)?
+  ) {
+    if last == nil { began?((x: start.x, y: start.y)) }
+    let scale = magnification ?? value.scale
+    let elapsed = last.map { now.timeIntervalSince($0) } ?? 0
+    let speed = elapsed > 0 ? (scale - value.scale) / elapsed : value.velocity
+    value = BloomPinchValue(scale: scale, velocity: speed, rotation: rotation ?? value.rotation)
+    last = now
+  }
+}
+
 private struct PinchReader: ViewModifier {
+  let began: (@MainActor ((x: Double, y: Double)) -> Void)?
   let changed: (@MainActor (BloomPinchValue) -> Void)?
   let ended: (@MainActor (BloomPinchValue) -> Void)?
-  @State private var scale = 1.0
-  @State private var turn = 0.0
-  @State private var last: (Date, Double)? = nil
-  @State private var speed = 0.0
+  @State private var progress = PinchProgress()
+  @GestureState private var tracking = false
   func body(content: Content) -> some View {
     content.simultaneousGesture(
       MagnifyGesture().simultaneously(with: RotateGesture())
+        .updating($tracking) { _, active, _ in active = true }
         .onChanged { v in
-          if let m = v.first?.magnification { scale = m }
-          if let r = v.second?.rotation { turn = r.degrees }
-          let now = Date()
-          if let (t, s) = last, now.timeIntervalSince(t) > 0 { speed = (scale - s) / now.timeIntervalSince(t) }
-          last = (now, scale)
-          changed?(BloomPinchValue(scale: scale, velocity: speed, rotation: turn))
+          guard let start = v.first?.startLocation ?? v.second?.startLocation else { return }
+          progress.update(start: start, magnification: v.first.map { Double($0.magnification) },
+                          rotation: v.second?.rotation.degrees, at: Date(), began: began)
+          changed?(progress.value)
         }
         .onEnded { _ in
-          ended?(BloomPinchValue(scale: scale, velocity: speed, rotation: turn))
-          scale = 1
-          turn = 0
-          last = nil
-          speed = 0
+          ended?(progress.value)
+          progress = PinchProgress()
         }
     )
+    // SwiftUI can cancel a gesture without calling onEnded.
+    .onChange(of: tracking) { _, active in if !active { progress = PinchProgress() } }
+  }
+}
+
+// Both a standalone double tap and a press target use the same local coordinates.
+@MainActor func bloomDoubleTapGesture(
+  _ action: @escaping @MainActor ((x: Double, y: Double)) -> Void
+) -> some Gesture {
+  SpatialTapGesture(count: 2, coordinateSpace: .local).onEnded { tap in
+    action((x: Double(tap.location.x), y: Double(tap.location.y)))
   }
 }
 
@@ -104,25 +158,44 @@ extension View {
     modifier(DragReader(axis: axis, changed: action, ended: nil))
   }
 
+  public func bloomDragFromScrollTop(_ enabled: Bool = true) -> some View {
+    environment(\.dragFromTop, enabled)
+      .preference(key: HoldScrollForDrag.self, value: !enabled)
+  }
+
   /// `.onDragEnded { d in … }`: told where the finger lets go.
   public func bloomOnDragEnded(_ action: @escaping @MainActor (BloomDragValue) -> Void) -> some View {
     modifier(DragReader(axis: nil, changed: nil, ended: action))
   }
 
+  /// `.onPinchBegan { p in … }` reports the local starting midpoint before the first change.
+  public func bloomOnPinchBegan(
+    _ action: @escaping @MainActor ((x: Double, y: Double)) -> Void,
+    onChange: (@MainActor (BloomPinchValue) -> Void)? = nil,
+    onEnded: (@MainActor (BloomPinchValue) -> Void)? = nil
+  ) -> some View {
+    modifier(PinchReader(began: action, changed: onChange, ended: onEnded))
+  }
+
   /// `.pinch { p in … }`: told as two fingers pinch or turn the view.
   public func bloomPinch(_ action: @escaping @MainActor (BloomPinchValue) -> Void) -> some View {
-    modifier(PinchReader(changed: action, ended: nil))
+    modifier(PinchReader(began: nil, changed: action, ended: nil))
   }
 
   /// `.onPinchEnded { p in … }`: told once fewer than two fingers remain.
   public func bloomOnPinchEnded(_ action: @escaping @MainActor (BloomPinchValue) -> Void) -> some View {
-    modifier(PinchReader(changed: nil, ended: action))
+    modifier(PinchReader(began: nil, changed: nil, ended: action))
   }
 
   /// `.onTap { point in … }`: a single tap on the view, given where it went down (points, from the view's top left corner): a live
   /// screenshot whose taps are clicks at the same point, a map. The view is no button (an action is `.onPress`).
   public func bloomOnTap(_ action: @escaping @MainActor ((x: Double, y: Double)) -> Void) -> some View {
     contentShape(Rectangle()).onTapGesture(coordinateSpace: .local) { at in action((x: Double(at.x), y: Double(at.y))) }
+  }
+
+  /// `.onDoubleTap { point in … }` receives the second tap in the view's coordinate space.
+  public func bloomOnDoubleTap(_ action: @escaping @MainActor ((x: Double, y: Double)) -> Void) -> some View {
+    simultaneousGesture(bloomDoubleTapGesture(action))
   }
 
   /// `.onDoubleTap { … }`.
@@ -170,6 +243,13 @@ private struct ShakeReader: ViewModifier {
   }
 }
 
+func bloomIsVisible(_ frame: CGRect, in window: CGRect, viewport: CGRect?, threshold: Double) -> Bool {
+  let area = frame.width * frame.height
+  guard area > 0 else { return false }
+  let shown = frame.intersection(window).intersection(viewport ?? window)
+  return !shown.isEmpty && shown.width * shown.height / area >= min(1, max(0, threshold)) - 1e-3
+}
+
 private struct VisibilityReader: ViewModifier {
   let threshold: Double
   let action: @MainActor (Bool) -> Void
@@ -179,22 +259,17 @@ private struct VisibilityReader: ViewModifier {
       .background {
         GeometryReader { box in
           let frame = box.frame(in: .global)
-          Color.clear
-            .onAppear { tell(frame) }
-            .onChange(of: frame) { _, f in tell(f) }
+          // The nearest scroll may end well inside the window (a floating
+          // inspector or sheet). Its bounds are in the reader's local space.
+          let clip = box.bounds(of: .scrollView)?.offsetBy(dx: frame.minX, dy: frame.minY)
+          let now = bloomIsVisible(frame, in: bloomScreenBounds(), viewport: clip, threshold: threshold)
+          Color.clear.onChange(of: now, initial: true) { _, value in tell(value) }
         }
       }
-      .onDisappear { if visible { visible = false; action(false) } }
+      .onDisappear { tell(false) }
   }
 
-  private func tell(_ frame: CGRect) {
-    let area = frame.width * frame.height
-    var now = false
-    if area > 0 {
-      let screen = bloomScreenBounds()
-      let shown = frame.intersection(screen)
-      now = !shown.isNull && shown.width * shown.height / area >= min(1, max(0, threshold)) - 1e-3
-    }
+  private func tell(_ now: Bool) {
     if now != visible {
       visible = now
       action(now)
@@ -223,9 +298,10 @@ extension View {
   /// `.screenBackground(.black)`: the screen's own colour, to its edges.
   public func bloomScreenBackground(_ color: BloomColor) -> some View { modifier(ScreenFill(color: color)) }
 
-  /// `.panelGap(gutter)`: the gap between a wide window's panels; a phone has one panel.
-  public func bloomPanelGap(_ gap: Tokens.Space) -> some View { self }
-  public func bloomPanelGap(_ gap: Double) -> some View { self }
+  /// The HStack owns the gutter on SwiftUI. Descendants use the panel
+  /// boundary to keep in-page toolbars out of the window's shared bar.
+  public func bloomPanelGap(_ gap: Tokens.Space) -> some View { modifier(BloomPanelBoundary()) }
+  public func bloomPanelGap(_ gap: Double) -> some View { modifier(BloomPanelBoundary()) }
 
   /// On a single-panel host the screen already has all the available space.
   public func bloomExpandedPanel(_ panel: Tokens.PanelId) -> some View { self }
@@ -277,8 +353,8 @@ extension View {
   public func bloomCursor(_ cursor: Tokens.Cursor) -> some View { self }
 
   /// `.scale(.swell)`, `.scale(1.2)`: drawn that many times its size about its centre, its layout unscaled.
-  public func bloomScale(_ token: Tokens.Scale) -> some View { scaleEffect(token.value) }
-  public func bloomScale(_ factor: Double) -> some View { scaleEffect(factor) }
+  public func bloomScale(_ token: Tokens.Scale, anchor: Tokens.Anchor = .center) -> some View { scaleEffect(token.value, anchor: anchor.unitPoint) }
+  public func bloomScale(_ factor: Double, anchor: Tokens.Anchor = .center) -> some View { scaleEffect(factor, anchor: anchor.unitPoint) }
 
   /// `.matchedGeometry(id, namespace)`: SwiftUI's matched geometry.
   public func bloomMatchedGeometry<ID: Hashable>(_ id: ID, _ namespace: Namespace.ID) -> some View {

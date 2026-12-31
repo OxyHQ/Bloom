@@ -14,6 +14,7 @@
 // shell and marks the inputs in it; `.disabled()` reaches them through the environment, as it reaches every control under it.
 
 import { bind, type Child, el, insert, variant } from './core';
+import { applyAdaptiveControls } from './environment';
 import { glass } from './glass';
 import { type BloomElement, own } from './nodes';
 import { $v, effect, type Value } from './reactive';
@@ -36,6 +37,7 @@ function placeAddons(group: HTMLElement): void {
 /** `InputGroup { InputGroupAddon("https://"); TextField($domain, "Domain"); InputGroupAddon(".so") }`: one field's shell around them. */
 export function InputGroup(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-tf bl-input-group');
+  applyAdaptiveControls(e);
   e.setAttribute('role', 'group');
   // The field's chrome, behind everything it holds: its fill on the material, the resting outline, the ring.
   const paint = el('div', 'bl-tf-paint bl-input-group-layer');

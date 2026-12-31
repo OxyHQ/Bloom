@@ -32,12 +32,15 @@ public struct WebSocket: Sendable {
   ) -> WebSocket {
     // The program's closures go to the main thread with the connection, which calls them there (as the program's code runs): carried
     // across unchecked, since Swift cannot see that the caller is the main thread too.
-    let handlers = BloomUncheckedBox((onOpen, onMessage, onBinary, onClose, onError, headers))
+    let handlers = BloomUncheckedBox((
+      open: onOpen, text: onMessage, binary: onBinary, close: onClose, error: onError, headers: headers
+    ))
     let open = { @MainActor () -> WebSocket in
-      let (onOpen, onMessage, onBinary, onClose, onError, headers) = handlers.value
+      let callbacks = handlers.value
       let connection = BloomSocketConnection(
-        onOpen: onOpen, onText: onMessage, onBinary: onBinary, onClose: onClose, onError: onError)
-      connection.open(url, headers: headers, protocols: protocols, cancellation: cancellation)
+        onOpen: callbacks.open, onText: callbacks.text, onBinary: callbacks.binary,
+        onClose: callbacks.close, onError: callbacks.error)
+      connection.open(url, headers: callbacks.headers, protocols: protocols, cancellation: cancellation)
       return WebSocket(handle: connection)
     }
     if Thread.isMainThread { return MainActor.assumeIsolated(open) }

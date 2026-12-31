@@ -388,7 +388,7 @@ def kotlin(glyphs, names, fills):
     return "\n".join(lines)
 
 
-def swift(glyphs, names):
+def swift(glyphs, names, fills):
     lines = [f"// {HEADER}", "", "extension Glyph {"]
     first = {}
     for name, comp in names.items():
@@ -399,7 +399,17 @@ def swift(glyphs, names):
         first[comp] = ident
         lines.append(f'  /// `{comp}`.\n  public static let {ident} = Glyph(\n    name: "{comp}", paths: ["{glyphs[comp]}"], width: 24, '
                      "height: 24, strokeWidth: nil, cap: .butt, join: .miter)")
-    lines.append("}\n")
+    # Resolve tab icons at runtime from the same aliases and filled forms as Kotlin.
+    variants = {}
+    for name, comp in names.items():
+        variants.setdefault(comp, []).append(f'"{name}"')
+    lines += ["", "  static func named(_ name: String, selected: Bool) -> Glyph {", "    switch name {"]
+    for comp, aliases in variants.items():
+        base = first[comp]
+        active = first[fills[comp]] if comp in fills else base
+        value = f"selected ? .{active} : .{base}" if active != base else f".{base}"
+        lines.append(f'    case {", ".join(aliases)}: {value}')
+    lines += ["    default: .home", "    }", "  }", "}\n"]
     return "\n".join(lines)
 
 
@@ -435,7 +445,7 @@ def emit(check):
     glyphs, names, sources, fills = build()
     current_docs = OUT_DOCS.read_text() if OUT_DOCS.exists() else ""
     outputs = [(OUT_TS, ts(glyphs)), (OUT_RS, rust(glyphs, names, fills)), (OUT_KT, kotlin(glyphs, names, fills)),
-               (OUT_SWIFT, swift(glyphs, names)), (OUT_DOCS, docs(glyphs, names, sources, fills, current_docs))]
+               (OUT_SWIFT, swift(glyphs, names, fills)), (OUT_DOCS, docs(glyphs, names, sources, fills, current_docs))]
     stale = []
     for path, text in outputs:
         if check:

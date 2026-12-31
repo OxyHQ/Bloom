@@ -62,3 +62,19 @@ fn an_app_that_needs_no_background_declares_no_mode() {
         assert!(!text.contains("UIBackgroundModes"), "{tag}: {text}");
     }
 }
+
+#[test]
+fn camera_states_do_not_request_background_audio() {
+    let app = r#"public struct App: View {
+  @State private var camera = CameraController()
+  public var body: some View {
+    if camera.state == .starting || camera.state == .unavailable { Text("Wait") }
+    else { CameraPreview(camera: camera) }
+  }
+}
+"#;
+    let text = plist("camera", app);
+    assert!(text.contains("NSCameraUsageDescription"), "{text}");
+    assert!(!text.contains("NSMicrophoneUsageDescription"), "{text}");
+    assert!(!text.contains("UIBackgroundModes"), "{text}");
+}

@@ -13,7 +13,7 @@ fn a_checkable_list_row_is_drawn_on_kotlin() {
     .expect("manifest");
     std::fs::write(
         module.join("Rows.bloom"),
-        "public struct Picker: View {\n  @State private var picked = false\n  let selecting: Bool\n\n  var body: some View {\n    VStack {\n      ListItem(\"Ana\").supporting(\"@ana\").prefix(Text(\"A\")).checkable($picked).selecting(selecting).selectionLabel(\"Pick Ana\")\n      ListItem(\"Luis\").checkable($picked)\n    }\n  }\n}\n",
+        "public struct Picker: View {\n  @State private var picked = false\n  let selecting: Bool\n\n  var body: some View {\n    VStack {\n      ListItem(\"Ana\").supporting(\"@ana\").prefix(Text(\"A\")).checkable($picked).selecting(selecting).selectionLabel(\"Pick Ana\")\n      ListItem(\"Luis\").checkable($picked).density(selecting ? .spacious : .comfortable)\n    }\n  }\n}\n",
     )
     .expect("source");
     let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
@@ -24,6 +24,11 @@ fn a_checkable_list_row_is_drawn_on_kotlin() {
     assert!(text.contains("checkable = Binding({ picked }, { picked = it })"), "{text}");
     assert!(text.contains("selecting = selecting"), "{text}");
     assert!(text.contains("selectionLabel = \"Pick Ana\""), "{text}");
+    assert!(
+        text.contains("density = (if (selecting) ListItemDensity.spacious else ListItemDensity.comfortable)"),
+        "{text}"
+    );
+    assert!(!text.contains("ListItemDensity.valueOf((if"), "{text}");
     assert!(!text.contains("TODO"), "{text}");
 }
 

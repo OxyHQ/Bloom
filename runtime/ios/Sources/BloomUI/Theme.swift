@@ -60,6 +60,8 @@ public struct BloomPalette: Sendable {
 
   /// The theme colour `key`.
   public func rgba(_ key: String) -> BloomRGBA {
+    // Clear paint has no theme entry and is independent of every preset.
+    if key == "transparent" { return BloomRGBA(red: 0, green: 0, blue: 0, alpha: 0) }
     if key == "surfaceFill" { return backing ?? rgba("page") }
     if key == "page" { return lookup(key) ?? rgba("background") }
     if key == "raisedFill" {
@@ -183,6 +185,7 @@ public struct BloomThemeProvider<Content: View>: View {
       .environment(\.bloomRecipe, recipe)
       .environment(\.bloomPalette, palette)
       .background(fillsBackground ? palette.color(.background) : .clear)
+      .modifier(BloomWindowInsets())
   }
 }
 

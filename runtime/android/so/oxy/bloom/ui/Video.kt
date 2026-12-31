@@ -738,12 +738,20 @@ internal val LocalVideoWarm = compositionLocalOf { false }
  * extractor sniffing (Mention's `utils/hlsSource.ts` rule); else as it comes.
  */
 internal fun mediaItem(url: String, captions: List<VideoCaption> = emptyList(), now: VideoNowPlaying? = null): MediaItem {
-  val uri = android.net.Uri.parse(url)
+  // The same resource:/film.mp4 a native app gives AVPlayer. Media3's
+  // asset data source reads that file in the application's resource folder.
+  val source = android.net.Uri.parse(url)
+  val uri = if (source.scheme == "resource" && source.authority.isNullOrEmpty() && source.isHierarchical) {
+    val file = source.pathSegments.singleOrNull()
+    if (file != null && file.endsWith(".mp4") && '/' !in file && '\\' !in file)
+      android.net.Uri.parse("asset:///resources/").buildUpon().appendPath(file).build()
+    else source
+  } else source
   fun playlist(u: android.net.Uri): Boolean =
     u.path.orEmpty().trimEnd('/').lowercase().endsWith(".m3u8") || u.getQueryParameter("variant") == "hls_master"
   // Oxy's ladder (`?variant=hls_master`, no extension), a `.m3u8` path, or one proxied (`?url=`).
   val hls = playlist(uri) || uri.getQueryParameter("url")?.let { playlist(android.net.Uri.parse(it)) } == true
-  val builder = MediaItem.Builder().setUri(url)
+  val builder = MediaItem.Builder().setUri(uri)
   if (now != null) {
     builder.setMediaMetadata(
       androidx.media3.common.MediaMetadata.Builder()
