@@ -482,10 +482,32 @@ impl<'a> Emitter<'a> {
     /// Whether the file draws or binds: it declares a view or an environment key, or names
     /// `Binding`.
     fn uses_swiftui(&self) -> bool {
+        // A state module can store a registry of renderers without declaring
+        // a view of its own. Its signatures still name SwiftUI.View.
+        fn draws(f: &FnDecl) -> bool {
+            f.ret.as_ref().is_some_and(stores_view) || f.params.iter().any(|p| stores_view(&p.ty))
+        }
+        fn has_renderer(body: &TypeBody) -> bool {
+            body.members.iter().any(|m| match &m.kind {
+                TypeMemberKind::Stored { ty, .. } => ty.as_ref().is_some_and(stores_view),
+                TypeMemberKind::Computed { ty, .. } => stores_view(ty),
+                TypeMemberKind::Func(f) => draws(f),
+                TypeMemberKind::Subscript { params, ret, .. } => {
+                    stores_view(ret) || params.iter().any(|p| stores_view(&p.ty))
+                }
+                _ => false,
+            })
+        }
         self.file.ast.items.iter().any(|i| match &i.kind {
             ItemKind::View(_) => true,
-            ItemKind::Fn(function) => function.ret.as_ref().is_some_and(stores_view),
-            ItemKind::Struct(record) => record.fields.iter().any(|field| stores_view(&field.ty)),
+            ItemKind::Fn(function) => draws(function),
+            ItemKind::Struct(record) => {
+                record.fields.iter().any(|field| stores_view(&field.ty))
+                    || record.surface.as_deref().is_some_and(has_renderer)
+            }
+            ItemKind::Extension(ext) => has_renderer(&ext.body),
+            ItemKind::Class(class) => has_renderer(&class.body),
+            ItemKind::Alias(alias) => stores_view(&alias.ty),
             _ => false,
         }) || self.file.source.contains("Binding")
             || self.file.source.contains("EnvironmentKey(")

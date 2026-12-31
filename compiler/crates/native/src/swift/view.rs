@@ -794,7 +794,8 @@ impl Emitter<'_> {
                 continue;
             }
             let is_own = ctor.as_deref().is_some_and(|c| nodes::is_own(c, &name.name))
-                || (ctor.as_deref() == Some("Button") && matches!(name.name.as_str(), "onPress" | "label"));
+                || (ctor.as_deref() == Some("Button") && matches!(name.name.as_str(), "onPress" | "label"))
+                || (name.name == "when" && ctor.as_deref().is_some_and(|c| configures_node(c, call)));
             if !is_own && let Some(param) = colour_param(&name.name) {
                 if let [argument] = call.args.as_slice() {
                     colour.push((param.0, format!("{}: {}", param.1, self.expr(&argument.value))));
@@ -1189,8 +1190,8 @@ impl Emitter<'_> {
             let value = self.expr(&value.value);
             return format!("\n{}.environment({path}, {value})", pad(indent));
         }
-        if name.name == "when" && !own {
-            return self.when_modifier(call, span, indent, fill_corners);
+        if name.name == "when" {
+            return self.when_modifier(call, span, indent, fill_corners, own);
         }
         // `.toastHost()`: the view hosts the toasts while it is on screen, BloomUI's `bloomHostsToasts()` (the app root's own stack is
         // `bloomToastHost()`, which the app's entry draws).
@@ -1523,6 +1524,7 @@ impl Emitter<'_> {
         span: Span,
         indent: usize,
         fill_corners: Option<&str>,
+        own: bool,
     ) -> String {
         let Some(first) = call.args.first() else {
             return self.unsupported(span, "a `.when` without its condition");
@@ -1578,9 +1580,11 @@ impl Emitter<'_> {
         mods.reverse();
         let mut chain = String::new();
         for (m, c, s) in mods {
-            chain.push_str(&self.modifier(m, c, s, indent + 1, false, fill_corners));
+            chain.push_str(&self.modifier(m, c, s, indent + 1, own, fill_corners));
         }
-        format!("\n{}.bloomWhen({condition}) {{ {p} in {p}{chain} }}", pad(indent))
+        let method =
+            if own && !condition.starts_with("BloomWhen.") { "bloomConfigured" } else { "bloomWhen" };
+        format!("\n{}.{method}({condition}) {{ {p} in {p}{chain} }}", pad(indent))
     }
 
     /// The positional Bloom presentation drives a single native sheet. Its closure builds
@@ -2312,6 +2316,27 @@ fn colour_param(modifier: &str) -> Option<(usize, &'static str)> {
 /// TextEditor and Search), as Android's `node_owns` does, rather than as the universal focus of any view (`bloomFocused`).
 fn field_owns_focus(node: &str, name: &str) -> bool {
     name == "focused" && matches!(node, "TextField" | "TextEditor" | "Search")
+}
+
+/// A variant made entirely of a node's own methods must reach the node, not
+/// an outer frame or padding. Unlike a ternary lift it needs no previous
+/// value for the field: the node's own default survives the false case.
+fn configures_node(ctor: &str, call: &Call) -> bool {
+    let Some(variant) = call.trailing.as_deref().or_else(|| match &call.args.get(1)?.value.kind {
+        ExprKind::Closure(c) => Some(c),
+        _ => None,
+    }) else {
+        return false;
+    };
+    let ([param], [Stmt { kind: StmtKind::Expr(body), .. }]) =
+        (variant.params.as_slice(), variant.body.as_slice())
+    else {
+        return false;
+    };
+    let chain = unwind(body);
+    matches!(&chain.base.kind, ExprKind::Name(n) if *n == param.name.name)
+        && !chain.mods.is_empty()
+        && chain.mods.iter().all(|(m, _, _)| nodes::is_own(ctor, &m.name))
 }
 
 fn swift_modifier(name: &str, own: bool) -> String {

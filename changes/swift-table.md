@@ -1,0 +1,14 @@
+---
+package: '@oxy.so/bloom-language-compiler'
+bump: minor
+section: Added
+existing: unchanged
+---
+
+- On iOS, `Table` and the BloomUI `DataTable` built on it now draw headers,
+  aligned cells, sortable labels, selection and empty states. Columns can fit
+  their content, share space or drop out as the table narrows.
+- A computed text colour keeps a SwiftUI text run intact in a highlighted line.
+- In generated Swift, a responsive stack keeps its own axis and spacing, a
+  renderer registry can mention views, and optional JSON reads, rounded
+  numbers and notification payloads keep their declared types.

@@ -34,6 +34,12 @@ struct BloomWhenView<Base: View, Variant: View>: View {
 }
 
 extension View {
+  /// A breakpoint that only configures the node (axis, spacing, …) keeps its
+  /// type and identity, even when the expression has more node modifiers.
+  public func bloomConfigured(_ on: Bool, _ configure: (Self) -> Self) -> Self {
+    on ? configure(self) : self
+  }
+
   /// The variant while `on` holds.
   @ViewBuilder public func bloomWhen<Variant: View>(_ on: Bool, _ variant: (Self) -> Variant) -> some View {
     if on { variant(self) } else { self }

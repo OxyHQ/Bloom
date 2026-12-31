@@ -105,6 +105,6 @@ All flow: the toolbar row (12 in, 4 above and below, 12 apart; the title over th
 
 - **Web (DOM):** everything. A generic view (`DataTable<Row>`) is a generic TS function; a `Picker` follows options written in a `for` over the screen's data.
 - **Android (Compose):** everything: `Table.kt` draws `.style(.inset)` and widths in points.
-- **iOS (SwiftUI):** not yet: the SwiftUI runtime does not draw `Table` itself.
+- **iOS (SwiftUI):** `Table.swift` shares the header’s tracks with body rows, including rows built by `ForEach`. Fixed and content-sized columns take their space before flexible ones. The table measures its own width for `hiddenBelow` and scrolls horizontally when the available width falls below `minWidth`.
 
 Not ported: the kit's density toggle (Normal / Compact) and the controlled sort (`sort` with `onSortChange`), which no consumer used; the pagination's narrow form (the arrows without their words below 420) and the search growing into a narrow toolbar's room, which need a measure of the container the DOM does not give a view yet.

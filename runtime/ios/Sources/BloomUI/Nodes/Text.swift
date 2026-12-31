@@ -100,6 +100,9 @@ public struct Text: View, TextRunConvertible {
 
   public init(_ content: String) { runs = [TextRun(content: content)] }
 
+  /// A styled child of a single-run Text keeps its inline marks.
+  public init(_ content: Text) { runs = content.textRuns }
+
   public init(verbatim content: String) { runs = [TextRun(content: content)] }
 
   /// `Text("Read ", Text("this").weight(.semibold), " and ")`: runs drawn as one text, each
@@ -328,6 +331,12 @@ public struct Text: View, TextRunConvertible {
   public func bloomLabel(_ label: String) -> Text { var t = self; t.spoken = label; return t }
 
   public func bloomForeground(_ color: BloomColor) -> Text { var t = self; t.own.foreground = color; return t }
+
+  /// A computed role must keep a text run a Text, just like a literal colour.
+  /// View's environment modifier would erase it before Text(runs) combines the line.
+  @_disfavoredOverload public func bloomForeground(_ role: Tokens.ColorRole) -> Text {
+    bloomForeground(BloomColor(stringLiteral: role.rawValue))
+  }
 
   public func bloomWeight(_ weight: Tokens.Weight) -> Text { var t = self; t.own.weight = weight; return t }
 

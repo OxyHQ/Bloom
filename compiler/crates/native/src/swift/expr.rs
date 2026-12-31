@@ -310,33 +310,29 @@ impl Emitter<'_> {
                 // A member chain read where the checker narrowed it present (`u.name!`).
                 if self.file.checked.narrowed_paths.contains(&e.id) { format!("{text}!") } else { text }
             }
-            // `x?.f` of an `x` the checker knows present (Bloom chains through a value too): Swift's plain member.
-            ExprKind::OptField(base, field)
-                if matches!(base.kind, ExprKind::Name(_))
-                    && self.file.checked.types.get(&base.id).is_some_and(|t| {
-                        !matches!(t, bloom_lang::backend::Ty::Option(_) | bloom_lang::backend::Ty::Unknown)
-                    }) =>
-            {
+            ExprKind::OptField(base, field) if self.chain_is_present(base) => {
                 format!("{}.{}", self.postfix_base(base), kw(&field.name))
             }
             ExprKind::OptField(base, field) => format!("{}?.{}", self.postfix_base(base), kw(&field.name)),
             // A `JSONValue`'s member or element, `none` where it has none (a lenient read).
-            ExprKind::Index(base, index) if self.file.checked.json_reads.contains(&e.id) => {
-                format!("{}.read({})", self.postfix_base(base), self.expr(index))
-            }
-            ExprKind::OptIndex(base, index) if self.file.checked.json_reads.contains(&e.id) => {
-                format!("{}?.read({})", self.postfix_base(base), self.expr(index))
+            ExprKind::Index(base, index) | ExprKind::OptIndex(base, index)
+                if self.file.checked.json_reads.contains(&e.id) =>
+            {
+                let chain = self.subscript_chain(e, base);
+                format!("{}{chain}.read({})", self.postfix_base(base), self.expr(index))
             }
             ExprKind::Index(base, index) | ExprKind::OptIndex(base, index)
                 if self.is_string_slice(e, base) =>
             {
                 let receiver = self.postfix_base(base);
-                let chain = if matches!(e.kind, ExprKind::OptIndex(..)) { "?." } else { "." };
+                let chain = self.subscript_chain(e, base);
                 let args = self.string_slice_args(index);
-                format!("{receiver}{chain}slice({args})")
+                format!("{receiver}{chain}.slice({args})")
             }
-            ExprKind::Index(base, index) => format!("{}[{}]", self.postfix_base(base), self.expr(index)),
-            ExprKind::OptIndex(base, index) => format!("{}?[{}]", self.postfix_base(base), self.expr(index)),
+            ExprKind::Index(base, index) | ExprKind::OptIndex(base, index) => {
+                let chain = self.subscript_chain(e, base);
+                format!("{}{chain}[{}]", self.postfix_base(base), self.expr(index))
+            }
             // `Array.encode(items, codec)` or `Array.encode(items) { item in … }`: the array's type written out (`[String].encode(…)`),
             // so Swift never infers `Element` (it cannot: "generic parameter 'Element' could not be inferred"). The trailing closure is
             // the codec, handed as the second argument.
@@ -399,6 +395,24 @@ impl Emitter<'_> {
             }
             ExprKind::Error => self.unsupported(e.span, "an unreadable expression"),
         }
+    }
+
+    // Bloom still accepts optional chaining where the checker has proved
+    // presence. Swift receives an unwrapped value here (e.g. tool.result!).
+    fn chain_is_present(&self, base: &Expr) -> bool {
+        use bloom_lang::backend::Ty;
+        self.file.checked.narrowed_paths.contains(&base.id)
+            || (matches!(base.kind, ExprKind::Name(_))
+                && self
+                    .file
+                    .checked
+                    .types
+                    .get(&base.id)
+                    .is_some_and(|t| !matches!(t, Ty::Option(_) | Ty::Unknown)))
+    }
+
+    fn subscript_chain(&self, e: &Expr, base: &Expr) -> &'static str {
+        if matches!(e.kind, ExprKind::OptIndex(..)) && !self.chain_is_present(base) { "?" } else { "" }
     }
 
     /// Whether `e` reads a local of an optional type where Bloom's flow narrowing made it present
