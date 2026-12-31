@@ -314,6 +314,8 @@ Takes the free space along its parent's axis.
 
 ### `shrink`
 
+How it gives way when its stack is too small (`flex-shrink`): `.first` before `.normal`, `.never` not at all. On the root of a view a helper function returns (`func label() -> View { Text(name).shrink(.normal) }`), it gives way in the stack that calls the helper, on Android as on the web.
+
 - Category: `layout`, places or sizes the view in its parent: padding, frame, flex, position
 - Parameters: [shrink](bloom-language-tokens.mdx#shrink)
 - Signature: `.shrink(_ value: Shrink)`
@@ -433,7 +435,7 @@ Leaves the layout (`display: none`) while staying mounted; `hidden(false)` puts 
 
 ### `basis`
 
-Its length along its parent's axis before free space is shared (`flex-basis`): a space rung, a length of the parent, or `fit`.
+Its length along its parent's axis before free space is shared (`flex-basis`): a space rung, a length of the parent, or `fit`. On the root of a view a helper function returns, it is the length along the stack that calls the helper (its width in a row, its height in a column), on Android as on the web.
 
 - Category: `layout`, places or sizes the view in its parent: padding, frame, flex, position
 - Parameters: [length](bloom-language-tokens.mdx#length)
@@ -770,7 +772,7 @@ The free space is the stack's length along its axis less its children's and thei
 
 ### `wrap`
 
-Children that do not fit flow onto further lines.
+Children that do not fit flow onto further lines. On each line, children with a weight (`.flex(1)`, `.grow()`, a helper's root included) share the room the others leave, as in a row that does not wrap.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)

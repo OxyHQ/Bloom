@@ -19,6 +19,7 @@ const ROBOLECTRIC_TESTS: &[(&str, &str)] = &[
     ("ChromeStackTest.kt", include_str!("android/ChromeStackTest.kt")),
     ("ComposerGeometryTest.kt", include_str!("android/ComposerGeometryTest.kt")),
     ("FlexInHelperTest.kt", include_str!("android/FlexInHelperTest.kt")),
+    ("FlexOutsideStackScopeTest.kt", include_str!("android/FlexOutsideStackScopeTest.kt")),
     ("GalleryCoverTest.kt", include_str!("android/GalleryCoverTest.kt")),
     ("HandlerTaskTest.kt", include_str!("android/HandlerTaskTest.kt")),
     ("LayoutBoundsTest.kt", include_str!("android/LayoutBoundsTest.kt")),

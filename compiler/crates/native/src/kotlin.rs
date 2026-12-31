@@ -10790,13 +10790,13 @@ impl<'a> Emitter<'a> {
             name
         };
         if matches!(name, "grow" | "shrink") {
-            if !matches!(self.scopes.last(), Some(&"row" | &"column")) {
-                // Slots are drawn by their owner (e.g. a search in a toolbar row).
-                // Carry the weight to the actual flex parent even outside its lexical scope.
-                return if name == "grow" { ".bloomGrow()".into() } else { String::new() };
-            }
+            // Outside a stack's scope (the root of a view a helper function returns, a slot its owner draws, e.g. a search in a
+            // toolbar row) the view still lays out in whatever stack draws it: its grow and its shrink are the stacks' own parent
+            // data (`FlexItem`), which `FlexRow`, `FlexColumn` and `FlexWrapRow` read wherever the view is. A shrink is a row's
+            // factor there, which a column gives way by as it gives way by its own shrink.
+            let lexical = matches!(self.scopes.last(), Some(&"row" | &"column"));
             if name == "grow" {
-                return ".weight(1f)".into();
+                return if lexical { ".weight(1f)" } else { ".bloomGrow()" }.into();
             }
             // In a row, React Native's flex-shrink (the runtime's `FlexRow`): `.first` gives way
             // before `.normal`. In a column only shrinking children take a weight.
@@ -10805,7 +10805,7 @@ impl<'a> Emitter<'a> {
                 && !matches!(&a.value.kind, ExprKind::ImplicitMember(_))
             {
                 let v = self.expr(&a.value);
-                return if self.scopes.last() == Some(&"row") {
+                return if self.scopes.last() != Some(&"column") {
                     format!(
                         ".flexShrink(when (({v}).token) {{ \"first\" -> 10f; \"never\", \"none\" -> 0f; else -> 1f }})"
                     )
@@ -10815,7 +10815,7 @@ impl<'a> Emitter<'a> {
                     )
                 };
             }
-            if self.scopes.last() == Some(&"row") {
+            if self.scopes.last() != Some(&"column") {
                 let factor = match call.args.first().map(|a| &a.value.kind) {
                     Some(ExprKind::ImplicitMember(m)) if m.name == "first" => "10f",
                     Some(ExprKind::ImplicitMember(m)) if m.name == "never" || m.name == "none" => "0f",
@@ -10832,17 +10832,23 @@ impl<'a> Emitter<'a> {
             return ".weight(1f, fill = false)".into();
         }
         // `.basis(length)`: the view's length along its stack's axis before the room left is shared (CSS's `flex-basis`): its
-        // width in a row, its height in a column (a weight after it still shares the room left); outside a stack, nothing.
+        // width in a row, its height in a column (a weight after it still shares the room left); outside a stack's scope, the
+        // runtime's `bloomBasis`, which takes the side of the stack that draws it, and nothing outside a stack.
         if name == "basis"
             && let [a] = call.args.as_slice()
         {
             let side = match self.scopes.last() {
                 Some(&"row") => "width",
                 Some(&"column") => "height",
-                _ => return String::new(),
+                // Outside a stack's scope (a helper's root, a slot): the side of the stack that lays it out, read there.
+                _ => "",
             };
             let length = self.token_or_expr(node, "length", &a.value);
-            return format!(".bloomFrame({side} = {length})");
+            return if side.is_empty() {
+                format!(".bloomBasis({length})")
+            } else {
+                format!(".bloomFrame({side} = {length})")
+            };
         }
         if name == "scrollLinked" {
             return self.scroll_linked(call);

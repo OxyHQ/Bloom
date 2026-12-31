@@ -60,11 +60,18 @@ fun FlexColumn(
     val gap = spacing.roundToPx()
     val gapU = spacing.toPx()
     val items = measurables.map { it.parentData as? FlexItem }
+    for (item in items) item?.axis = Axis.vertical
     val placeables = arrayOfNulls<Placeable>(n)
     val unroundedW = FloatArray(n)
     val unroundedH = FloatArray(n)
     val boundedH = constraints.hasBoundedHeight
     val maxH = if (boundedH) constraints.maxHeight else Constraints.Infinity
+    // A shrink a row's factor carries (`.flexShrink`, written where no stack scope is: a helper's root, a slot, or a row's child
+    // when the row turns vertical) gives way in a column as the column's own shrink does: measured after the rigid children, in
+    // a share of the room left, no taller than its content (`weight(1f, fill = false)`). Only
+    // where the column is bounded: in a scroll there is no room to give way in, and the child keeps its height.
+    fun weight(i: Int): Float = items[i]?.let { if (it.weight > 0f) it.weight else if (it.shrink > 0f && boundedH) 1f else 0f } ?: 0f
+    fun fills(i: Int): Boolean = items[i]?.let { it.weight > 0f && it.fill } ?: true
     val cross = Constraints(0, constraints.maxWidth, 0, maxH)
     var used = if (n > 1) gap * (n - 1) else 0
     var accY = 0f
@@ -88,7 +95,7 @@ fun FlexColumn(
       unroundedH[i] = gridLength(g?.uh, p.height)
     }
     for (i in 0 until n) {
-      if ((items[i]?.weight ?: 0f) > 0f) {
+      if (weight(i) > 0f) {
         accY += gapU
         continue
       }
@@ -102,23 +109,23 @@ fun FlexColumn(
       used += placeables[i]!!.height
       accY += unroundedH[i] + gapU
     }
-    val growing = (0 until n).filter { (items[it]?.weight ?: 0f) > 0f }
+    val growing = (0 until n).filter { weight(it) > 0f }
     if (growing.isNotEmpty()) {
       val room = if (boundedH) (maxH - used).coerceAtLeast(0) else 0
-      val sum = growing.sumOf { (items[it]?.weight ?: 0f).toDouble() }
+      val sum = growing.sumOf { weight(it).toDouble() }
       // A filling child's unrounded height is its share of the room, not its content's, so the
       // children below it start where it ends, as under Yoga's flex-grow.
-      val rigidU = (0 until n).filter { (items[it]?.weight ?: 0f) == 0f }.sumOf { unroundedH[it].toDouble() }
+      val rigidU = (0 until n).filter { weight(it) == 0f }.sumOf { unroundedH[it].toDouble() }
       val roomU = if (boundedH) (maxH - gapU * (n - 1) - rigidU.toFloat()).coerceAtLeast(0f) else 0f
       var left = room
       accY = 0f
       growing.forEachIndexed { k, i ->
-        val share = if (k == growing.lastIndex) left else (room * (items[i]?.weight ?: 0f) / sum).toInt()
+        val share = if (k == growing.lastIndex) left else (room * weight(i) / sum).toInt()
         left -= share
-        val fill = items[i]?.fill != false
+        val fill = fills(i)
         val c = if (fill) cross.copy(minHeight = share, maxHeight = share) else cross.copy(maxHeight = share)
         measure(i, c)
-        if (fill && boundedH) unroundedH[i] = (roomU * (items[i]?.weight ?: 0f) / sum).toFloat()
+        if (fill && boundedH) unroundedH[i] = (roomU * weight(i) / sum).toFloat()
         used += placeables[i]!!.height
       }
     }
