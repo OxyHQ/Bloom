@@ -2457,6 +2457,12 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 [data-bl-id=app-shell-panels] .bl-underlaid.bl-fill-h>.bl-vlist[data-anchor=bottom]{overflow:hidden auto;overscroll-behavior-y:contain;justify-content:safe flex-end}
 .bl-top-toolbar[data-title-align=center] .bl-top-toolbar-row:not(:has(>.bl-top-toolbar-search)){display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);align-items:start;padding-inline:12px}
 .bl-top-toolbar[data-title-align=center] .bl-top-toolbar-row:not(:has(>.bl-top-toolbar-search))>:is(.bl-top-toolbar-leading,.bl-top-toolbar-trailing){min-height:var(--bl-top-toolbar-row, 56px)}
+.bl-top-toolbar:not([data-titled]) .bl-top-toolbar-title:has(>.bl-top-toolbar-visual):not(:has(.bl-top-toolbar-title-subtitle[data-open])){column-gap:0}
+.bl-top-toolbar[data-title-align=center] .bl-top-toolbar-row:not(:has(>.bl-top-toolbar-search)):has(>.bl-top-toolbar-trailing>[data-toolbar-flexible]){grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(min-content,1fr)}
+.bl-top-toolbar-trailing:has(>[data-toolbar-flexible]){inline-size:100%;pointer-events:none}
+.bl-top-toolbar-trailing>[data-toolbar-flexible]{flex:auto;contain:inline-size;min-inline-size:var(--bl-control-regular)}
+.bl-top-toolbar-trailing>[data-toolbar-flexible]>.bl-button{align-self:flex-end;pointer-events:auto}
+.bl-top-toolbar-trailing:has(>[data-toolbar-flexible])>:not([data-toolbar-flexible]){pointer-events:auto}
 .bl-top-toolbar[data-title-align=center][data-titled]:not([data-title-layout=stacked])>.bl-top-toolbar-row:not(:has(>.bl-top-toolbar-search))>:is(.bl-top-toolbar-leading,.bl-top-toolbar-trailing):has(>.bl-button-regular.bl-button-icon-only:only-child){min-inline-size:var(--bl-control-regular)}
 .bl-top-toolbar[data-title-align=center] .bl-top-toolbar-row:not(:has(>.bl-top-toolbar-search))>.bl-top-toolbar-leading{grid-column:1;justify-self:start}
 .bl-top-toolbar[data-title-align=center] .bl-top-toolbar-row:not(:has(>.bl-top-toolbar-search))>.bl-top-toolbar-trailing{grid-column:3;justify-self:end}
