@@ -28,7 +28,8 @@ AppShell(
 - **What.** One `Card` (the theme's raised fill, a hairline, 16 round, no lift) with `label` over the code. It grows with the window in four
   steps (`getTheAppSize`): 120, 140, 157 and 174 wide with a code of 86, 106, 123 and 141, from 768, 956, 1100 and 1200, 24 from the window's
   edges and 32 from 1100. The code is the standard library's `QRCodeView` in the `dots` style: round dots and rounded finders in the theme's
-  text colour on the card, light on dark in dark mode.
+  text colour on the card, light on dark in dark mode, drawn on the card itself (`.surfaceFill`) so no box of another tone shows
+  around it.
 - **A press** opens a `Dialog` over Bloom's frosted backdrop with the code at 244 (`GET_THE_APP_DIALOG_CODE`) on a card of its own and
   `title` under it; its close, Escape or a press on the backdrop closes it. The card grows to 1.07 under the pointer and gives to 0.93 under
   the press (CSS variants).
