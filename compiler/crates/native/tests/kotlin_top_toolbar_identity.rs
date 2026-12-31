@@ -64,7 +64,7 @@ fn a_top_toolbar_subtitle_is_read_by_its_own_line() {
         "liveRegion = LiveRegionMode.Polite",
         // The actual controls, including their insets and gaps, reserve the title's width.
         "val room = ToolbarTitleRoom(loose.maxWidth, startRoom, endRoom)",
-        "val centre = children[2].measure(loose.copy(maxWidth = room.width))",
+        "val centre = mark ?: measureCentre(room.width)",
         "room.position(centre.width)",
     ] {
         assert!(chrome.contains(part), "{part} missing in Chrome.kt");

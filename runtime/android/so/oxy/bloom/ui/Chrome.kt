@@ -1611,6 +1611,10 @@ fun TopToolbar(
             Modifier.graphicsLayer { alpha = (scroll.offsetPx() / 20.dp.toPx()).coerceIn(0f, 1f) }
           else -> Modifier
         }
+        // An inline visual without text is the whole title. Measure its real size before
+        // a trailing label can expand and consume the space reserved for the mark.
+        val markOnly = titleVisual != null && !stackedVisual && titleView == null && title.isNullOrEmpty() &&
+          subtitle == null && subtitleView == null && titleAppearance == TitleAppearance.plain
         val titleBlock: @Composable () -> Unit = {
           when {
             searchInTitle && search != null -> CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
@@ -1621,7 +1625,7 @@ fun TopToolbar(
             // Bloom's display face, as React Native's `Text` draws a heading on a phone.
             // Under a large title the bar's title is the second level and its second line is the large title's.
             title != null || titleVisual != null -> ToolbarIdentity(
-              title, titleVisual, titleLayout, titleAppearance, titleAlign == TextAlignment.center, if (large) null else subtitle,
+              if (markOnly) null else title, titleVisual, titleLayout, titleAppearance, titleAlign == TextAlignment.center, if (large) null else subtitle,
               if (large) null else subtitleView, titleWeight, titleHeading,
             )
           }
@@ -1681,7 +1685,7 @@ fun TopToolbar(
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
           } else Modifier
           if (symmetric) {
-            CentredToolbarRow(leadingControls, trailingControls, stackedVisual, hasLeading, hasTrailing) {
+            CentredToolbarRow(leadingControls, trailingControls, stackedVisual, hasLeading, hasTrailing, markOnly) {
               Box(hanging.then(reveal).then(press).then(told), contentAlignment = Alignment.Center) { titleBlock() }
             }
           } else {
@@ -1826,7 +1830,8 @@ private fun TrailingToolbarItems(gap: Dp, content: @Composable () -> Unit) {
 }
 
 /** One measurement of each slot. A labelled control or a group can be wider than two discs.
- * The title gets only the space the sides leave, in the same pass that measures a hanging portrait. */
+ * A standalone mark keeps its space before the trailing action expands. Text and stacked
+ * portraits use the space both sides leave. All three are placed in the same pass. */
 @Composable @androidx.compose.ui.UiComposable
 private fun CentredToolbarRow(
   leading: @Composable () -> Unit,
@@ -1834,22 +1839,36 @@ private fun CentredToolbarRow(
   stacked: Boolean,
   hasLeading: Boolean,
   hasTrailing: Boolean,
+  markOnly: Boolean,
   title: @Composable () -> Unit,
 ) {
   val m = ChromeMetrics
+  val minEnd = if (markOnly && hasTrailing) m.topToolbarEnd + m.control else 0.dp
   Layout(content = {
     Box(Modifier.padding(start = m.topToolbarStart)) { leading() }
     Box(Modifier.padding(end = m.topToolbarEnd)) { trailing() }
     title()
   }) { children, constraints ->
     val loose = constraints.copy(minWidth = 0, minHeight = 0)
-    val gap = m.topToolbarGap.roundToPx()
+    val gap = (if (markOnly) m.topToolbarStart else m.topToolbarGap).roundToPx()
     val start = children[0].measure(loose)
-    val end = children[1].measure(loose.offset(horizontal = -start.width))
     val startRoom = start.width + if (hasLeading) gap else 0
-    val endRoom = end.width + if (hasTrailing) gap else 0
+    val endGap = if (hasTrailing) gap else 0
+    // Keep at least one full action. A centred mark reserves both its width and the
+    // gap on either side. An ordinary title can still move or ellipsize for actions.
+    fun measureCentre(maxWidth: Int) = children[2].measure(loose.copy(maxWidth = maxWidth))
+    val mark = if (markOnly && constraints.hasBoundedWidth) {
+      measureCentre((loose.maxWidth - startRoom - minEnd.roundToPx() - endGap).coerceAtLeast(0))
+    } else null
+    val endConstraints = if (mark != null) {
+      val rest = loose.maxWidth - mark.width
+      val centred = maxOf(rest / 2 - endGap, minEnd.roundToPx())
+      loose.copy(maxWidth = minOf(centred, rest - startRoom - endGap).coerceAtLeast(0))
+    } else loose.offset(horizontal = -start.width)
+    val end = children[1].measure(endConstraints)
+    val endRoom = end.width + endGap
     val room = ToolbarTitleRoom(loose.maxWidth, startRoom, endRoom)
-    val centre = children[2].measure(loose.copy(maxWidth = room.width))
+    val centre = mark ?: measureCentre(room.width)
     val width = constraints.fillWidth(startRoom + centre.width + endRoom)
     val height = maxOf(start.height, centre.height, end.height).coerceIn(constraints.minHeight, constraints.maxHeight)
     val x = if (constraints.hasBoundedWidth) room.position(centre.width) else startRoom
