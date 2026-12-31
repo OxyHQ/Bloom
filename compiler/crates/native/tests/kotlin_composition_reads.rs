@@ -60,3 +60,78 @@ fn a_parameter_giving_back_a_view_or_none_is_composable_and_its_closure_hands_ba
     // One that draws a view hands back the lambda that draws it.
     assert!(text.contains("{ n -> { Text(n) } }"), "{text}");
 }
+
+/// A caller can pass a conditional control into the leading slot of a composer. No
+/// branch may draw it before its parent lays the slot out next to the text field.
+#[test]
+fn an_optional_view_implicitly_returns_each_branch_for_its_slot() {
+    let code = emit(
+        "optional-slot",
+        r#"
+public struct Field: View {
+  let leading: View?
+  var body: some View {
+    HStack {
+      if let leading { leading }
+      Text("Write")
+    }
+  }
+}
+
+public struct Bar: View {
+  let close: String?
+  let attach: String?
+  func action() -> View? {
+    if let label = close {
+      Text(label)
+    } else if let title = attach {
+      HStack { Text(title) }
+    }
+  }
+  var body: some View { Field(leading: action()) }
+}
+"#,
+    );
+    let action = code.split("fun action()").nth(1).unwrap().split("return null").next().unwrap();
+    assert_eq!(action.matches("return {").count(), 2, "{code}");
+    assert!(action.contains("Text(label)") && action.contains("Text(title)"), "{code}");
+}
+
+#[test]
+fn forwarding_a_view_preserves_an_absent_control() {
+    let code = emit(
+        "optional-forward",
+        r#"
+public struct Leading: View {
+  let slot: View?
+  let kind: Int
+  let enabled: Bool
+
+  func choose() -> View? {
+    switch kind {
+    case 0:
+      if enabled, let label = slot { label }
+    case 1:
+      return Text("default")
+    default:
+      return none
+    }
+  }
+
+  func forwarded() -> View? { choose() }
+  func conditional() -> View? { enabled ? choose() : none }
+  func stored() -> View? { return slot }
+  var body: some View {
+    if let control = forwarded() { control }
+  }
+}
+"#,
+    );
+    let body = |name| code.split(name).nth(1).unwrap().split("@Composable fun ").next().unwrap();
+    let choose = body("fun choose()");
+    assert!(choose.contains("return {") && choose.contains("Text(\"default\")"), "{code}");
+    assert!(choose.contains("return label") || choose.contains("label()"), "{code}");
+    assert!(body("fun forwarded()").contains("return choose()"), "{code}");
+    assert!(body("fun stored()").contains("return slot"), "{code}");
+    assert!(body("fun conditional()").contains("return (if (enabled) choose() else null)"), "{code}");
+}
