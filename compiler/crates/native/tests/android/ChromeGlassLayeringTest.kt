@@ -297,6 +297,53 @@ class ChromeGlassLayeringTest {
     }
   }
 
+  /** A card in the content can translate and scale independently from the screen's chrome. */
+  @Test fun unfoldingAContentCardReturnsItsGlassToTheRightRow() {
+    val progress = mutableFloatStateOf(0f)
+    val scroll = mutableFloatStateOf(0f)
+    show {
+      ScreenChrome(topToolbar = null, background = Color.Blue, bottomToolbar = { Box(Modifier.fillMaxWidth().height(48.dp)) {} }) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+          Column(Modifier.fillMaxWidth()) {
+            repeat(12) { index ->
+              Box(Modifier.fillMaxWidth().height(28.dp).background(if (index % 2 == 0) MAGENTA else GREEN))
+            }
+          }
+          Box(Modifier.padding(top = (140f + scroll.floatValue).dp)) {
+            Box(Modifier.graphicsLayer {
+              translationY = -28.dp.toPx() * progress.floatValue
+              scaleX = 1f - 0.035f * progress.floatValue
+            }) {
+              Box(Modifier.graphicsLayer { translationY = 12.dp.toPx() * progress.floatValue }) {
+                Box(Modifier.graphicsLayer { translationY = -12.dp.toPx() * progress.floatValue }) {
+                  Box(Modifier.size(144.dp, 56.dp).testTag("card-action").bloomGlass(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(8.dp).background(Color.Red))
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    for ((step, offset) in listOf(0f to 0f, 1f to 2f, 0f to 4f, 0f to 5f)) {
+      progress.floatValue = step
+      scroll.floatValue = offset
+      compose.waitForIdle()
+      val image = capture()
+      val lens = tagged("card-action")
+      val dot = image.getPixel(lens.center.x.toInt(), lens.center.y.toInt())
+      assertTrue("the glass host drew the action: ${describe(dot)}", near(dot, Color.Red.toArgb(), 6))
+      for (fraction in listOf(0.25f, 0.75f)) {
+        val y = (lens.top + lens.height * fraction).toInt()
+        val actual = image.getPixel(lens.center.x.toInt(), y)
+        val expected = image.getPixel(image.width / 8, y)
+        assertTrue("sample reference must be a stripe", near(expected, MAGENTA.toArgb(), 6) || near(expected, GREEN.toArgb(), 6))
+        assertTrue("fold $step at $y: ${describe(actual)} over ${describe(expected)}", near(actual, expected, 6))
+      }
+    }
+  }
+
   /** After an animated layer returns to identity the previous inverse must not stick to its glass. */
   @Test fun aTrayControlReturnsToItsOriginalSampleAfterMotion() {
     val distance = mutableFloatStateOf(0f)
