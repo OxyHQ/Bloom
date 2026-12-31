@@ -344,7 +344,8 @@ fn focus_scroll_anchor_sets_the_scrolls_spec() {
 #[test]
 fn a_pages_head_stays_while_the_focus_is_on_its_first_screen() {
     let focus = runtime("Focus.kt");
-    let distance = &focus[focus.find("internal fun pageHeadScrollDistance(").expect("pageHeadScrollDistance")..];
+    let distance =
+        &focus[focus.find("internal fun pageHeadScrollDistance(").expect("pageHeadScrollDistance")..];
     let distance = &distance[..distance.find("\n}\n").expect("its end")];
     assert!(distance.contains("val fromStart = offset + scrolled"), "{distance}");
     assert!(distance.contains("val foot = containerSize - TvScreen.overscan * containerSize"), "{distance}");
@@ -359,6 +360,14 @@ fn a_pages_head_stays_while_the_focus_is_on_its_first_screen() {
     assert!(spec.contains("scrolled != null -> PageHeadPivot(scrolled)"), "{spec}");
     // Both vertical scrolls say how far they have scrolled.
     let views = runtime("Views.kt");
-    assert_eq!(views.matches("focusAnchorSpec(focusScrollAnchor, outer, scrolledBy)").count(), 1, "ScrollArea: {views}");
-    assert_eq!(views.matches("focusAnchorSpec(focusScrollAnchor, outerFocusSpec, scrolledBy)").count(), 1, "ScrollView: {views}");
+    assert_eq!(
+        views.matches("focusAnchorSpec(focusScrollAnchor, outer, scrolledBy)").count(),
+        1,
+        "ScrollArea: {views}"
+    );
+    assert_eq!(
+        views.matches("focusAnchorSpec(focusScrollAnchor, outerFocusSpec, scrolledBy)").count(),
+        1,
+        "ScrollView: {views}"
+    );
 }
