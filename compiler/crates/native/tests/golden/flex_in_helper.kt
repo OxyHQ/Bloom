@@ -16,7 +16,7 @@ fun Ways(share: Double, modifier: Modifier = Modifier) {
       Text(option)
     }
   }
-  @Composable fun main() {
+  @Composable fun lead() {
     Text("main", modifier = Modifier.bloomGrow(2f))
   }
   @Composable fun computed() {
@@ -33,7 +33,7 @@ fun Ways(share: Double, modifier: Modifier = Modifier) {
       Divider(axis = Axis.vertical)
       way("b")
     }
-    main()
+    lead()
     computed()
     rest()
   }

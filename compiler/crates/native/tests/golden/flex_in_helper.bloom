@@ -10,7 +10,7 @@ public struct Ways: View {
     .flex(1)
   }
 
-  func main() -> View {
+  func lead() -> View {
     Text("main").flex(2)
   }
 
@@ -29,7 +29,7 @@ public struct Ways: View {
         Divider().axis(.vertical)
         way("b")
       }
-      main()
+      lead()
       computed()
       rest()
     }
