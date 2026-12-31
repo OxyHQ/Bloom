@@ -640,18 +640,44 @@ internal fun focusScrollDistance(anchor: FocusScrollAnchor, offset: Float, size:
 }
 
 /**
- * The spec a vertical scroll with `.focusScrollAnchor(anchor)` uses: the anchor's while keys drive the app (the page's spec is then
- * [FocusPivot], [BloomFocusHost]'s), else [outer] unchanged (touch, or no anchor).
+ * [FocusPivot] for a page's own vertical scroll, which knows how far it has scrolled ([scrolled], its state's value): a view the page
+ * shows whole at its start (its foot above the overscan's room at the screen's foot) holds the page at its start, so the page's head (an
+ * app's mark, a hero's title) stays on screen while the focus is on what the first screen shows: the app starting on a hero's Play, or
+ * coming back up to it. Past the first screen it is [FocusPivot]: the focused row a third from the top (Google TV's, Leanback's
+ * low-edge alignment).
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal class PageHeadPivot(private val scrolled: () -> Float) : androidx.compose.foundation.gestures.BringIntoViewSpec {
+  override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+    pageHeadScrollDistance(offset, size, containerSize, scrolled())
+}
+
+/**
+ * How far a page's scroll moves for the view the focus is on: back to the page's start ([scrolled] up) when the view, at the page's
+ * start, shows whole above the overscan's room at the foot; else [FocusPivot]'s distance. [offset] is the view's leading edge from the
+ * scroll's, [scrolled] how far the page has scrolled.
+ */
+internal fun pageHeadScrollDistance(offset: Float, size: Float, containerSize: Float, scrolled: Float): Float {
+  val fromStart = offset + scrolled
+  val foot = containerSize - TvScreen.overscan * containerSize
+  return if (fromStart >= 0f && fromStart + size <= foot) -scrolled else FocusPivot.calculateScrollDistance(offset, size, containerSize)
+}
+
+/**
+ * The spec a vertical scroll uses while keys drive the app (the page's spec is then [FocusPivot], [BloomFocusHost]'s): its
+ * `.focusScrollAnchor(anchor)`'s, else, given how far it has scrolled ([scrolled]), [PageHeadPivot]; else [outer] unchanged (touch).
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun focusAnchorSpec(
   anchor: FocusScrollAnchor?,
   outer: androidx.compose.foundation.gestures.BringIntoViewSpec,
+  scrolled: (() -> Float)? = null,
 ): androidx.compose.foundation.gestures.BringIntoViewSpec =
   when {
     outer !== FocusPivot -> outer
     anchor == FocusScrollAnchor.center -> FocusAnchorSpec.center
     anchor == FocusScrollAnchor.bottom -> FocusAnchorSpec.bottom
+    scrolled != null -> PageHeadPivot(scrolled)
     else -> outer
   }
 

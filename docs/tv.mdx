@@ -112,6 +112,11 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
   from its leading edge (`BloomFocusHost` at the app's root provides Compose's `BringIntoViewSpec`), and a row (`ScrollArea` along
   `.horizontal`) keeps its focused card where it is until it would leave the row, then shows it at the edge (`LocalRowBringIntoView`,
   the least scroll), as a TV app's rows move; touch scrolls as before.
+- **A page's head stays on its first screen:** on Android, a page's own vertical scroll knows how far it has scrolled, and while the
+  focus is on a view the page shows whole at its start (its foot above the overscan's room at the screen's foot) the page stays at
+  its start (`PageHeadPivot`, `pageHeadScrollDistance` in `Focus.kt`): an app that starts on a hero's Play keeps its mark and the
+  hero's title on screen, and coming back up to the first screen brings the page back to its start (Leanback's low-edge
+  alignment). Past the first screen the focused row is at the pivot as above.
 - **Where a page holds its focused row:** `.focusScrollAnchor(…)` on a vertical `ScrollView` or `ScrollArea` changes that scroll's place
   for the focus: `.third` (the default above), `.center` (its middle), or `.bottom`, the focused view's foot at the scroll's foot with
   the overscan's share (`spec.tv.overscan`, 5 %) of its length left below it (clear of a TV's overscan and of the focus look's growth),
