@@ -185,6 +185,19 @@
   height: 1px;
   background: var(--border);
 }
+/* An upright one with a label (in a row, or `.axis(.vertical)`): the label on the line, centred across it, the line above and below it, as
+   tall as the row (Android's upright `DividerDrawn`). */
+.bl-h > .bl-divider.bl-divider-labelled:not([data-axis="horizontal"]),
+.bl-divider.bl-divider-labelled[data-axis="vertical"] {
+  flex-direction: column;
+  width: auto;
+}
+.bl-h > .bl-divider-labelled:not([data-axis="horizontal"]) > .bl-divider-line,
+.bl-divider-labelled[data-axis="vertical"] > .bl-divider-line {
+  min-height: 0;
+  height: auto;
+  width: 1px;
+}
 .bl-divider-label {
   flex: none;
   font-size: 14px;
