@@ -49,6 +49,21 @@ fn a_mode_is_asked_of_the_stacks_toolbar_not_drawn_as_a_bar_of_the_screen() {
 }
 
 #[test]
+fn the_toolbar_and_safe_area_share_swiftuis_insets_on_macos_too() {
+    let code = emit(
+        "insets",
+        r#"public struct Footer: View {
+        @Environment(\.safeAreaInsets) private var safe: EdgeInsets
+        var body: some View {
+          Text("Content").bottomToolbar(Text("Send").padding(.bottom, safe.bottom))
+        }
+    }"#,
+    );
+    assert!(code.contains("import typealias BloomUI.EdgeInsets"), "{code}");
+    assert!(!code.contains("import struct SwiftUI.EdgeInsets"), "{code}");
+}
+
+#[test]
 fn a_screens_own_bar_keeps_the_tabs_only_when_asked() {
     let text = emit(
         "own",

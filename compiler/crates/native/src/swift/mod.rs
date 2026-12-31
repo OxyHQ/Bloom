@@ -423,7 +423,12 @@ impl<'a> Emitter<'a> {
         }
         // Bloom's `EdgeInsets` is SwiftUI's (Core.bloom: the safe area's insets, a padding's).
         if body.contains("EdgeInsets") {
-            out.push_str("import struct SwiftUI.EdgeInsets\n");
+            // Import the unambiguous alias from BloomUI. Foundation exposes another
+            // EdgeInsets on macOS. A file with just values still needs SwiftUI in scope.
+            if !self.uses_swiftui() {
+                out.push_str("import struct SwiftUI.State\n");
+            }
+            out.push_str("import typealias BloomUI.EdgeInsets\n");
         }
         if self.uses_observation {
             out.push_str("import Observation\n");

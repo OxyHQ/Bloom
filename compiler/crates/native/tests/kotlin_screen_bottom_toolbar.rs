@@ -40,6 +40,14 @@ fn a_screens_bottom_toolbar_replaces_the_bar_and_its_top_toolbar_overlays_the_co
          \x20   Text(\"Reader\").bottomToolbar(Text(\"Controls\"), { placement: \"overlay\", scope: \"panel\", keyboard: \"follow\", scrollEdge: \"soft\" })\n\
          \x20 }\n\
          }\n\
+         public struct Welcome: View {\n\
+         \x20 let empty: Bool\n\
+         \x20 let compact: Bool\n\
+         \x20 let behavior: String\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Message\").bottomToolbar(Text(\"Composer\"), { placement: (empty ? \"inset\" : compact ? \"overlay\" : \"inline\"), scrollEdge: empty ? \"soft\" : \"none\", keyboard: behavior, tabs: true })\n\
+         \x20 }\n\
+         }\n\
          public struct Profile: View {\n\
          \x20 let banner: Bool\n\
          \x20 var body: some View {\n\
@@ -52,7 +60,8 @@ fn a_screens_bottom_toolbar_replaces_the_bar_and_its_top_toolbar_overlays_the_co
     .expect("source");
     let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
-    let (apple, _) = bloom_native::swift::emit_all(&app);
+    let (apple, swift_problems) = bloom_native::swift::emit_all(&app);
+    assert!(swift_problems.is_empty(), "{:?}", swift_problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let apple: String = apple.iter().map(|file| file.text.as_str()).collect();
     assert!(
         apple
@@ -76,6 +85,15 @@ fn a_screens_bottom_toolbar_replaces_the_bar_and_its_top_toolbar_overlays_the_co
     assert!(text.contains("bottomToolbarKeyboard = BottomToolbarKeyboard.follow"), "{text}");
     assert!(text.contains("bottomToolbarPlacement = ChromePlacement.overlay"), "{text}");
     assert!(text.contains("bottomToolbarScrollEdge = ScrollEdge.none"), "{text}");
+    assert!(apple.contains("placement: (empty ? .inset : (compact ? .overlay : .inset))"), "{apple}");
+    assert!(apple.contains("keyboard: (BloomBottomToolbarKeyboard(rawValue: behavior) ?? .hide)"), "{apple}");
+    assert!(apple.contains("scrollEdge: (empty ? .soft : .none), tabs: true"), "{apple}");
+    assert!(text.contains("bottomToolbarPlacement = (if (empty) ChromePlacement.inset else (if (compact) ChromePlacement.overlay else ChromePlacement.inset))"), "{text}");
+    assert!(
+        text.contains("bottomToolbarScrollEdge = (if (empty) ScrollEdge.soft else ScrollEdge.none)"),
+        "{text}"
+    );
+    assert!(text.contains("bottomToolbarKeyboard = ((behavior).let { token -> BottomToolbarKeyboard.entries.firstOrNull { it.name == token } ?: BottomToolbarKeyboard.hide })"), "{text}");
     assert!(text.contains("PortableComposer(draft = Binding("), "{text}");
     assert!(!text.contains("replacesBottomBar"), "{text}");
     assert!(

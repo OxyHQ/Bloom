@@ -33,7 +33,9 @@ declarations they mean, one by one (`import protocol SwiftUI.View`, `import stru
 …), so an unqualified `Text` is always BloomUI's. One by one, not as `BloomUI` typealiases: in
 Swift 6 a public signature may name a type only from a module the file imports, so a typealias of
 `SwiftUI.Binding` fails with "SwiftUI was not imported by this file" (`SWIFTUI_IMPORTS` in the
-Swift backend).
+Swift backend). For a safe area the file imports `typealias BloomUI.EdgeInsets` and keeps
+SwiftUI in scope. This names SwiftUI's insets unambiguously on macOS, where Foundation
+exposes another `EdgeInsets`.
 
 ## Types
 
