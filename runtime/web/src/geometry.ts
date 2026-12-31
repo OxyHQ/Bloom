@@ -89,6 +89,7 @@ export function m$onToolbarRoom(
     };
     // Laid out once the view is in the page: the toolbar it is in is found then.
     let observer: ResizeObserver | undefined;
+    let slot: HTMLElement | undefined;
     const measure = () => {
       const trailing = e.closest<HTMLElement>('.bl-top-toolbar-trailing');
       const row = trailing?.parentElement;
@@ -96,11 +97,14 @@ export function m$onToolbarRoom(
       let action: HTMLElement = e;
       while (action.parentElement && action.parentElement !== trailing)
         action = action.parentElement;
+      // A contained slot is exactly the room left by the grid. Its caption
+      // can animate within it without ever changing that measurement.
+      const box = action.getBoundingClientRect();
+      if (slot === action) return report(Math.floor(box.width + 0.01));
       const style = getComputedStyle(row);
       const rtl = style.direction === 'rtl';
       const bounds = row.getBoundingClientRect();
       const actions = trailing.getBoundingClientRect();
-      const box = action.getBoundingClientRect();
       // What leads: the leading views, the title's own text (its capsule) and its visual, whichever reaches furthest.
       const leads = [
         row.querySelector<HTMLElement>(':scope > .bl-top-toolbar-leading'),
@@ -145,13 +149,29 @@ export function m$onToolbarRoom(
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(measure);
       queueMicrotask(() => {
+        if (!observer) return;
         const trailing = e.closest<HTMLElement>('.bl-top-toolbar-trailing');
         const row = trailing?.parentElement;
         if (row && trailing) {
           let action: HTMLElement = e;
           while (action.parentElement && action.parentElement !== trailing)
             action = action.parentElement;
-          observer?.observe(row);
+          // A single button in a column can read a CSS-sized slot in a
+          // centred bar. Observe only that slot, never the animated button.
+          const button = e.closest('.bl-button:only-child');
+          if (
+            button?.parentElement === action &&
+            action.classList.contains('bl-v') &&
+            row.parentElement?.dataset.titleAlign === 'center' &&
+            !row.querySelector(':scope > .bl-top-toolbar-search')
+          ) {
+            slot = action;
+            slot.setAttribute('data-toolbar-flexible', '');
+            observer.observe(slot);
+            measure();
+            return;
+          }
+          observer.observe(row);
           for (const child of Array.from(
             row.querySelectorAll<HTMLElement>(
               ':scope > *, .bl-top-toolbar-title-text, .bl-top-toolbar-visual',
@@ -164,7 +184,11 @@ export function m$onToolbarRoom(
         measure();
       });
     }
-    onCleanup(() => observer?.disconnect());
+    onCleanup(() => {
+      observer?.disconnect();
+      observer = undefined;
+      slot?.removeAttribute('data-toolbar-flexible');
+    });
   });
   return e;
 }

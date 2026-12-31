@@ -222,6 +222,55 @@ test('a toolbar action’s room ends at the title’s visual: a mark in the midd
   row.remove();
 });
 
+test('a flexible toolbar caption reads its grid slot, never its animated button', async () => {
+  let measure = () => {};
+  const watched: Element[] = [];
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+    constructor(callback: () => void) {
+      measure = callback;
+    }
+    observe(target: Element) {
+      watched.push(target);
+    }
+    disconnect() {}
+  };
+  const toolbar = document.body.appendChild(document.createElement('header'));
+  toolbar.dataset.titleAlign = 'center';
+  const row = toolbar.appendChild(document.createElement('div'));
+  row.className = 'bl-top-toolbar-row';
+  const trailing = row.appendChild(document.createElement('div'));
+  trailing.className = 'bl-top-toolbar-trailing';
+  const slot = trailing.appendChild(document.createElement('div'));
+  slot.className = 'bl-v';
+  const button = slot.appendChild(document.createElement('button'));
+  button.className = 'bl-button';
+  let width = 282;
+  slot.getBoundingClientRect = () => ({ width }) as DOMRect;
+  const seen: (number | undefined)[] = [];
+  const dispose = mount(
+    (() => m$onToolbarRoom(Text('Phrase'), (w) => seen.push(w))) as never,
+    button,
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(watched).toEqual([slot]);
+  expect(slot.hasAttribute('data-toolbar-flexible')).toBe(true);
+  button.style.width = '214px';
+  width = 122;
+  measure();
+  button.style.width = '95px';
+  measure();
+  // A fixed neighbour comes and goes without resizing the panel.
+  width = 70;
+  measure();
+  width = 122;
+  measure();
+  expect(seen).toEqual([282, 122, 70, 122]);
+  dispose();
+  expect(slot.hasAttribute('data-toolbar-flexible')).toBe(false);
+  toolbar.remove();
+});
+
 test('a toolbar action’s room is never measured against itself: its observer watches what leads and the other actions, not the action nor their group', async () => {
   const watched: Element[] = [];
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
