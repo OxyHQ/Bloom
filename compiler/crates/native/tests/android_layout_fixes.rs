@@ -20,6 +20,25 @@ fn a_stretched_child_of_a_column_is_as_wide_as_the_column() {
     );
 }
 
+/// `.justify(…)` beside `.frame(minHeight:)` in a page that scrolls spreads over the least height, as CSS's `justify-content` beside
+/// `min-height`: unbounded, a column skipped its justify, and Mention's TV hero (`.justify(.end).frame(minHeight: 300)`) kept its words
+/// at the top. A row does the same over its least width. Compose draws it in `LayoutBoundsTest.aStackJustifiesOverItsLeastLengthInAScroll`.
+#[test]
+fn a_stack_justifies_over_its_least_length_in_a_scroll() {
+    let column = ui("FlexColumn.kt");
+    assert!(
+        column.contains("if (justify != Justify.start && (boundedH || height > contentBottom)) {"),
+        "{column}"
+    );
+    assert!(column.contains("if (boundedH) height = maxH"), "{column}");
+    let row = ui("FlexRow.kt");
+    assert!(
+        row.contains("val spreads = justify != Justify.start && (bounded || width > contentEnd)"),
+        "{row}"
+    );
+    assert!(row.contains("if (bounded) width = max"), "{row}");
+}
+
 /// An `ActionBar` in a `ButtonGroup` is a segment of the island, as the DOM's `.bl-button-group > .bl-actionbar`: no bleed past it. Bled in
 /// a row that scrolls, the island was 12 narrower than its action (Watch's like, a pill narrower than tall).
 #[test]
