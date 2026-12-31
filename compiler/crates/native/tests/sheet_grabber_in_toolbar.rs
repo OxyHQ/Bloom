@@ -36,7 +36,7 @@ fn the_screens_toolbar_takes_the_sheets_grabber_into_its_band() {
     let column = between(
         &chrome,
         "  FloatingRegion {\n    Column(Modifier.fillMaxWidth().then(statusEdge)) {",
-        "CompositionLocalProvider(LocalTopToolbarControls provides true)",
+        "LocalTopToolbarControls provides true",
     );
     assert!(column.contains("if (grabber != null) SheetGrabber(onPress = grabber.onPress)"), "{column}");
     // A toolbar that is the app's own view draws it first too.

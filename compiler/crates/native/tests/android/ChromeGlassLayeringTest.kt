@@ -60,11 +60,13 @@ import so.oxy.bloom.std.BloomPlatform
 import so.oxy.bloom.ui.Align
 import so.oxy.bloom.ui.BloomOverlay
 import so.oxy.bloom.ui.BloomThemeProvider
+import so.oxy.bloom.ui.ButtonStyle
 import so.oxy.bloom.ui.ChromePlacement
 import so.oxy.bloom.ui.ChromeStack
 import so.oxy.bloom.ui.Colors
 import so.oxy.bloom.ui.GlassMenu
 import so.oxy.bloom.ui.Icons
+import so.oxy.bloom.ui.LocalBloomButtonStyle
 import so.oxy.bloom.ui.LocalChromeStack
 import so.oxy.bloom.ui.ScreenChrome
 import so.oxy.bloom.ui.ScrollArea
@@ -152,6 +154,25 @@ class ChromeGlassLayeringTest {
   }
 
   /** Without a pinned member, glass samples the same reading gradient as its surroundings. */
+  @Test fun aFloatingToolbarSuppliesTheMaterialAcrossContainersAndKeepsItLocal() {
+    var leading: ButtonStyle? = null
+    var trailing: ButtonStyle? = null
+    var body: ButtonStyle? = null
+    show {
+      ScreenChrome(topToolbar = {
+        TopToolbar(
+          title = "Inbox",
+          leading = { leading = LocalBloomButtonStyle.current },
+          toolbar = { Box { trailing = LocalBloomButtonStyle.current } },
+        )
+      }) {
+        body = LocalBloomButtonStyle.current
+      }
+    }
+    assertTrue("leading and nested actions share glass", leading == ButtonStyle.glass && trailing == leading)
+    assertTrue("the screen keeps its normal action", body == ButtonStyle.solid)
+  }
+
   @Test fun aBarsGlassButtonsSitOnItsGradient() {
     show {
       ScreenChrome(

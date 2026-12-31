@@ -433,6 +433,46 @@ test('a quiet Button standing alone in a floating toolbar is one of its neutral 
   expect(quiet.classList.contains('bl-button-glass')).toBe(false);
 });
 
+test('floating actions inherit one material through stacks and menu triggers, even on a later render', async () => {
+  const opening = Button(Icon('menu'));
+  const persistent = Button(Icon('sparkling'));
+  const more = Button(Icon('more'));
+  const groupAction = Button(Icon('folder'));
+  const confirm = m$style(Button(Text('Save')), 'solid');
+  const destructive = m$tint(m$style(Button(Icon('deleteBin')), 'glassProminent'), 'danger');
+  const standalone = Button(Icon('more'));
+  const actions = HStack(
+    HStack(persistent),
+    ButtonGroup(groupAction),
+    Menu(more, Item('Archive')),
+    confirm,
+    destructive,
+  );
+  const toolbar = m$toolbar(m$toolbarLeading(TopToolbar('Mail'), opening), actions);
+  document.body.append(toolbar, standalone);
+  await Promise.resolve();
+  const late = Button(Icon('star'));
+  actions.append(late);
+  await Promise.resolve();
+  for (const action of [opening, persistent, more, late]) {
+    expect(action.classList).toContain('bl-button-glass');
+    expect(action.classList).toContain('bl-tone-neutral');
+  }
+  expect(groupAction.classList).not.toContain('bl-button-glass');
+  expect(standalone.classList).toContain('bl-button-solid');
+  expect(confirm.classList).toContain('bl-button-solid');
+  expect(destructive.classList).toContain('bl-button-glassProminent');
+  expect(destructive.classList).toContain('bl-tone-danger');
+  m$presentation(toolbar, 'bar');
+  expect(more.classList).toContain('bl-button-solid');
+  m$presentation(toolbar, 'floating');
+  expect(more.classList).toContain('bl-button-glass');
+  m$presentation(toolbar, 'section');
+  expect(more.classList).toContain('bl-button-solid');
+  toolbar.remove();
+  standalone.remove();
+});
+
 test('a row owns one complete preset through groups, conditionals and menu triggers', () => {
   const create = m$size(Button('Create'), 'sm');
   const upload = m$size(Button('Upload'), 'compact');

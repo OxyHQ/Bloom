@@ -500,12 +500,14 @@ struct TopToolbarRow<Identity: View>: View {
   var dismiss: (@MainActor () -> Void)?
   @Binding var searchOpen: Bool
   let identity: Identity
+  @Environment(\.bloomButtonStyle) private var inheritedStyle
   /// A standalone row has no surrounding stack to paint its edge.
   var standaloneFill: BloomColor? = nil
 
   var body: some View {
     SwiftUI.VStack(spacing: 0) { content }
       .environment(\.bloomInPanelToolbar, true)
+      .environment(\.bloomButtonStyle, topToolbar.presentationStyle == .floating ? .glass : inheritedStyle)
       .background {
         if topToolbar.edge == .always, let standaloneFill {
           BloomTopToolbarScrim(progress: 1, fill: standaloneFill)

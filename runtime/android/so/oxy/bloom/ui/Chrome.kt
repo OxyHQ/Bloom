@@ -1590,7 +1590,10 @@ fun TopToolbar(
     Column(Modifier.fillMaxWidth().then(statusEdge)) {
       // A sheet's grabber is the band's first row: the toolbar's row under it, the edge and fill from its top ([SheetGrabberSlot]).
       if (grabber != null) SheetGrabber(onPress = grabber.onPress)
-      CompositionLocalProvider(LocalTopToolbarControls provides true) {
+      CompositionLocalProvider(
+        LocalTopToolbarControls provides true,
+        LocalBloomButtonStyle provides (if (floating) ButtonStyle.glass else LocalBloomButtonStyle.current),
+      ) {
         // A centred title is the middle slot of three: the sides weigh the same and the title takes its own size (at most the width less what the
         // sides keep), so it is at the centre of the row whatever the sides hold. Nothing is measured and handed back: the row only distributes.
         val symmetric = titleAlign == TextAlignment.center && !searching && !searchInTitle

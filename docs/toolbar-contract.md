@@ -205,6 +205,13 @@ A toolbar's islands are glass buttons alone (a round island for a glyph, a capsu
 between segments). Every app's toolbars and Bloom's video player (`Video(…).controls(.automatic)`, a floating `BottomToolbar` over the
 picture) are built from the same pieces, drawn in the one glass material ([glass material](glass-material.md)).
 
+**One material for commands.** A floating top toolbar supplies neutral glass
+to a button with no declared style. The leading button, the persistent
+control in `ToolbarActions` and its More menu inherit the same treatment
+through stacks and conditional branches. A joined `ButtonGroup` supplies
+its own shared glass. Use `.style(.solid)` for a deliberate primary action
+and `ToolbarAction(destructive: true)` for destructive commands.
+
 **One size rule.** A toolbar owns the preset for all its actions. A floating toolbar uses the
 regular control size (36 under a fine pointer, 44 under touch). Back, a labelled action, a menu
 trigger and a search field line up across panels. Declare a panel's persistent search field with

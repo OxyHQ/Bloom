@@ -458,6 +458,18 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
   };
   // `compact`, `regular` (every button's unless it says) or `large` (ADR 0015); glass never changes it. The older rungs (`xs` … `xl`) still draw.
   setSize('regular');
+  // The implicit primary action is local to ordinary content. A floating
+  // toolbar lends its material to commands until they leave the row.
+  let requested: string | undefined;
+  let inToolbar = false;
+  const resolveStyle = () => {
+    const base = requested ?? 'solid';
+    const prominent =
+      (requested === 'solid' || requested === 'glassProminent') && (!toned || tone !== 'neutral');
+    const custom = e.classList.contains('bl-inverted') || e.classList.contains('bl-colors');
+    const next = inToolbar && !prominent && !custom ? 'glass' : base;
+    if (style !== next) setStyle(next);
+  };
   setStyle('solid');
   // `.popOnActivate()`: a toggle's glyph pops when a press turns it on (the like's pop, `nodes.css`'s `.bl-button-pop`), never when its
   // state arrives on (a liked post's first render, a refetch) nor under reduced motion; turned off (an unlike, a like the server refused
@@ -509,7 +521,16 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
         }
         insert(layer, view);
       },
-      style: (v: Value<string>) => bind(v, setStyle),
+      style: (v: Value<string>) =>
+        bind(v, (value) => {
+          requested = value;
+          resolveStyle();
+        }),
+      toolbarControl: (active: boolean) => {
+        if (inToolbar === active) return;
+        inToolbar = active;
+        resolveStyle();
+      },
       // `.tint(.inverse)`: the theme's text colour as the fill and its background as the label, in the scheme in scope (`.bl-inverted`,
       // the paint `.inverted()` draws too); any other tint is a tone's palette.
       tint: (v: Value<string>) => {
@@ -517,6 +538,7 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
         bind(v, (tint) => {
           e.classList.toggle('bl-inverted', tint === 'inverse');
           setTone(tint === 'inverse' ? 'neutral' : tint);
+          if (inToolbar) resolveStyle();
         });
         settleLink();
       },
@@ -568,6 +590,7 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
       // are the pair, and a press darkens it (`nodes.css`, `.bl-colors`).
       colors: (background: Value<string>, foreground: Value<string>) => {
         e.classList.add('bl-colors');
+        if (inToolbar) resolveStyle();
         bind(background, (c) => e.style.setProperty('--bl-btn-bg', color(c) ?? ''));
         bind(foreground, (c) => e.style.setProperty('--bl-btn-fg', color(c) ?? ''));
       },

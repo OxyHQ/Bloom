@@ -112,7 +112,11 @@ public struct Button<Label: View>: View {
     if inToolbar { return .regular }
     return BloomButtonGroupMetrics.resolvedSize(inheritedSize, grouped: grouped, explicit: explicitSize)
   }
-  var appearance: Tokens.ButtonStyle { explicitStyle ?? inheritedStyle }
+  @Environment(\.bloomInSystemToolbar) private var inSystemBar
+  var appearance: Tokens.ButtonStyle {
+    // System bars supply their own background. A panel supplies the button style.
+    explicitStyle ?? (inSystemBar ? .plain : inheritedStyle)
+  }
   private var decorationView: AnyView?
   @Environment(\.bloomSourceDecorationVisible) private var bloomSourceDecorationVisible
   var buttonShape: Tokens.ButtonShape?
@@ -176,7 +180,7 @@ public struct Button<Label: View>: View {
   /// The tone's colour role: a prominent Button's tint, a subtle one's soft tint (ADR 0015's one Button, the owner's rule of 2026-12-13:
   /// every style but plain is the toolbar's glass, as on Android and the web; the style and tint choose only its tint and the label's ink).
   var fillRole: Tokens.Color? {
-    switch tone ?? .accent {
+    switch tone ?? (inToolbar && (appearance == .glass || appearance == .plain) ? .neutral : .accent) {
     case .neutral: nil
     case .accent, .vivid: .primary
     case .support: .secondary

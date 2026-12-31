@@ -313,29 +313,30 @@ export function TopToolbar(title?: Child): BloomElement {
   };
   presence(leading, items);
   presence(trailing, items);
-  // A floating toolbar's islands are the neutral glass (toolbar contract §7, Kotlin's `ChromeButton`): a quiet Button standing alone in its
-  // row (subtle, outline, plain or a neutral one, a menu's button too) is drawn as one, as Back is; a prominent one (solid, glassProminent
-  // in a tone) keeps its tint.
-  // A group is one island already, its Buttons none of their own.
-  const ISLAND =
-    ':is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-button, :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-menu-trigger > .bl-button';
+  // The row owns its controls through stacks, dynamic branches and menu
+  // triggers. Joined controls share their group's material. Commands moved
+  // out of the row recover their normal appearance without being recreated.
+  const controls = new Set<BloomElement>();
   const islands = () => {
-    const presentation = topToolbar.dataset.presentation;
-    if (
-      presentation === 'bar' ||
-      presentation === 'navigation' ||
-      presentation === 'content' ||
-      presentation === 'section' ||
-      presentation === 'media'
-    )
-      return;
-    for (const button of row.querySelectorAll<BloomElement>(ISLAND))
+    const mode = topToolbar.dataset.presentation;
+    const floating = !mode || mode === 'floating';
+    for (const button of controls) {
       if (
-        button.matches(
-          '.bl-button-subtle, .bl-button-outline, .bl-button-plain, :is(.bl-button-solid, .bl-button-glassProminent).bl-tone-neutral:not(.bl-inverted, .bl-colors)',
-        )
+        floating &&
+        (leading.contains(button) || trailing.contains(button)) &&
+        !button.closest('.bl-button-group, .bl-toolbar-group')
       )
-        ownCall(button, 'style', ['glass']);
+        continue;
+      controls.delete(button);
+      ownCall(button, 'toolbarControl', [false]);
+    }
+    if (!floating) return;
+    for (const slot of [leading, trailing]) {
+      for (const button of slot.querySelectorAll<BloomElement>('.bl-button')) {
+        if (controls.has(button) || button.closest('.bl-button-group, .bl-toolbar-group')) continue;
+        if (ownCall(button, 'toolbarControl', [true])) controls.add(button);
+      }
+    }
   };
   // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
   // there is nothing to read under, so the content is whole to the window's edge.
@@ -550,6 +551,7 @@ export function TopToolbar(title?: Child): BloomElement {
     presentation: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.presentation = value;
+        islands();
         // `section`: the toolbar of a section of the content (a feed band's "Who to follow" and its "See more", a profile section's title and
         // its "Edit"), in the flow where it is written, as SwiftUI's section header with its trailing button. It speaks for no screen, sheet,
         // dialog or panel: it is not one of their toolbars (`bl-section-toolbar`, which none of them looks for), so it has no Back, no close,
@@ -589,7 +591,6 @@ export function TopToolbar(title?: Child): BloomElement {
         topToolbar.classList.remove('bl-section-toolbar', 'bl-media-toolbar');
         topToolbar.classList.add('bl-top-toolbar');
         if (wasMedia && closeAction) giveClose(closeAction, true);
-        islands();
         // The app's own view is as tall as it is: only that one is measured.
         stopMeasuring?.();
         stopMeasuring = value === 'content' ? measureReadingEdge(topToolbar, 'top') : undefined;
