@@ -121,3 +121,18 @@ test("title moves ahead of the artwork without exposing a backdrop edge") {
   #expect(parallaxTravel(1, width: 1000.0, caption: true) == 180.0)
   #expect(parallaxTravel(1, width: 390.0, caption: true) > parallaxTravel(1, width: 390.0, caption: false))
 }
+
+test("items of their own widths sit their gap apart edge to edge") {
+  // Widths by index: a landscape 600, a portrait 267, a square 400, a landscape 600.
+  let widths: [Double] = [600.0, 267.0, 400.0, 600.0]
+  let w: (Int) -> Double = { i in widths[i] }
+  #expect(carouselEdgeOffset(0, index: 1, count: 4, gap: 4.0, width: w) == 0.0)
+  // The next: half the portrait in front, the gap, half the square.
+  #expect(carouselEdgeOffset(1, index: 1, count: 4, gap: 4.0, width: w) == 133.5 + 4.0 + 200.0)
+  // Two after: half the portrait, the square whole with its gap, the gap, half the landscape.
+  #expect(carouselEdgeOffset(2, index: 1, count: 4, gap: 4.0, width: w) == 133.5 + 4.0 + 400.0 + 4.0 + 300.0)
+  // The one before: half the portrait, the gap, half the first landscape, to the left.
+  #expect(carouselEdgeOffset(-1, index: 1, count: 4, gap: 4.0, width: w) == -(133.5 + 4.0 + 300.0))
+  // Going round: before the first comes the last.
+  #expect(carouselEdgeOffset(-1, index: 0, count: 4, gap: 4.0, width: w) == -(300.0 + 4.0 + 300.0))
+}

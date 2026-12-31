@@ -32,6 +32,9 @@ Carousel(
 - `ids`: the items' ids, in order, each unique; they keep an item the same view as it slides.
 - `index`: the item in front. What moves it (a timer, the D-pad, a swipe) is the app's.
 - `step`: how far apart two items' middles are, in points: the widest item and the room between two (0 by default; the drum takes none).
+- `width` and `gap` (`peek`): each item's own width, by its index, and the room between two items' edges: given `width`, the items sit `gap`
+  apart edge to edge whatever their shapes (a photo carousel of landscape and portrait pictures, a TV's ambient screen) and `step` is not
+  read (`carouselEdgeOffset` places them).
 - `style`: `.peek` (this, the default) or `.drum` (below).
 - `autoplay`: every how many milliseconds a drum turns by itself; none by default.
 - `item`: one item, by its index in `ids`.
