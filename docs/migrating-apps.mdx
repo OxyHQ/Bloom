@@ -91,6 +91,12 @@ launcher in the consumer. Place the composer's suggestions in its own column and
 let the composer own keyboard insets. Keep changes to geometry or gesture handling
 in the shared layer and cover them there.
 
+For Ask Alia, mount `AskAliaPresentation()` once in the root that configures
+`AskAlia.shared`. Put `AskAliaButton` in the toolbar. All entry points share
+that presentation, including its accessible label and `.dragIndicator(.handleOnly)`.
+An app can use `onDismiss` to clear an attachment context. Check dismissal
+before and after recent conversations load and with a draft in progress.
+
 ## Verify the slice before extending it
 
 - Resize an open reader from a phone to a narrow desktop pane and back. The

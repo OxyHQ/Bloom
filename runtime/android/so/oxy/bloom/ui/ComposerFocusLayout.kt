@@ -149,7 +149,7 @@ fun ComposerFocusLayout(
     } else Modifier).focusGroup().clipToBounds(),
     content = {
       Box(Modifier.onFocusChanged { editorFocused = it.hasFocus }.focusGroup()) {
-        CompositionLocalProvider(LocalPlaceholderRest provides { 1f - progress() }) { editor() }
+        CompositionLocalProvider(LocalComposerEditor provides true) { editor() }
       }
       // The mode control appears once the pill is tall enough to hold its row clear of the field's line (the second half of the
       // expansion, and the first of the fold back), not over the line while the pill is still growing.
@@ -191,7 +191,10 @@ fun ComposerFocusLayout(
     val expanded = field.height + toolbarRow
     val height = bounds.constrainHeight((compact + (expanded - compact) * f).roundToInt())
     layout(width, height) {
-      field.placeRelative(fieldOffset, 0)
+      // Centre a short line between the controls. As they drop below the editor
+      // its top inset falls to zero, including on an interrupted expansion.
+      val fieldTop = ((compact - field.height) * 0.5f * (1f - f)).roundToInt()
+      field.placeRelative(fieldOffset, fieldTop)
       // Docked to the foot: the controls of the toolbar row never leave it, the pill grows above them.
       start?.placeRelative(0, height - start.height)
       modes.placeRelative(modesStart, height - modes.height)

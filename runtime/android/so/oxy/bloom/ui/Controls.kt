@@ -43,7 +43,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -562,8 +561,8 @@ fun TextEditor(
     .then(if (isInvalid) Modifier else Modifier.border(1.dp, palette.restBorder, fieldShape))
     .border(2.dp, if (!isInvalid && enabled && hasFocus) palette.ringFocus else Colors.transparent, fieldShape)
   // A background of its own (`.background(…)`, `useDefaultBackground = false`) draws no field chrome, and outside a composer's pill
-  // (`LocalPlaceholderRest`) no field insets either: the bare text of a composer's body, as the DOM draws it (`data-bl-painted`).
-  val bare = !useDefaultBackground && !isInvalid && LocalPlaceholderRest.current == null
+  // (`LocalComposerEditor`) no field insets either: the bare text of a composer's body, as the DOM draws it (`data-bl-painted`).
+  val bare = !useDefaultBackground && !isInvalid && !LocalComposerEditor.current
   // The text and its caret (Compose's `TextFieldValue`), the binding's text kept: an outside change of the text keeps the selection
   // in place in the text around it (`keptSelection`) unless `.caret` says where.
   var state by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
@@ -622,16 +621,8 @@ fun TextEditor(
       }
       Box(if (bare) (if (fit) Modifier else Modifier.fillMaxWidth()) else Modifier.fillMaxWidth().padding(horizontal = editorInset(size), vertical = Space.sm)) {
         if (value.isEmpty() && !placeholder.isNullOrEmpty()) {
-          // A composer at rest (`LocalPlaceholderRest`, 1 folded to 0 focused) draws its placeholder centred in the field.
-          val rest = LocalPlaceholderRest.current
-          // Centred while the composer is folded and at the start as it opens (`rest`).
-          val centred = if (rest == null) Modifier else Modifier.layout { measurable, constraints ->
-            val placeable = measurable.measure(constraints.copy(minWidth = 0))
-            val width = constraints.maxWidth.takeIf { it != androidx.compose.ui.unit.Constraints.Infinity } ?: placeable.width
-            layout(width, placeable.height) { placeable.placeRelative(((width - placeable.width) * 0.5f * rest().coerceIn(0f, 1f)).toInt(), 0) }
-          }
           BasicText(
-            placeholder, modifier = Modifier.clearAndSetSemantics {}.then(centred),
+            placeholder, modifier = Modifier.clearAndSetSemantics {},
             style = wholePx(style.copy(color = if (isInvalid) palette.placeholderInvalid else Colors.textTertiary)), maxLines = minRows,
           )
         }
@@ -652,11 +643,8 @@ internal fun editorInset(size: ControlSize): androidx.compose.ui.unit.Dp = when 
   ControlSize.lg, ControlSize.xl -> 14.dp
 }
 
-/**
- * How much a composer is at rest, 1 (folded) to 0 (focused and open): the field's placeholder is centred by that much. Provided
- * by the pill (`ComposerFocusLayout`); none elsewhere, where a placeholder is at the start.
- */
-internal val LocalPlaceholderRest = staticCompositionLocalOf<(() -> Float)?> { null }
+/** A transparent editor in the expanding pill keeps its field insets, even at rest. */
+internal val LocalComposerEditor = staticCompositionLocalOf { false }
 
 /** What an error boundary's fallback is given: the error, `retry()` that draws the content again, and the retries since it was drawn. */
 class ErrorBoundaryContext(val error: Throwable, val retry: () -> Unit, val retryCount: Long = 0)

@@ -62,6 +62,41 @@ it('keeps the same live menu when typing or updating the submit state', async ()
   }
 });
 
+it('measures slot actions without remounting them for field modifiers', async () => {
+  const [draft, write] = $signal('');
+  const add = jest.fn(() => document.createElement('button'));
+  const button = document.createElement('button');
+  const voice = jest.fn(() => button);
+  const dispose = mount(() => {
+    const field = Composer([draft, write], {
+      layout: 'pill',
+      get leading() {
+        return add();
+      },
+      get emptyAction() {
+        return voice();
+      },
+      onSubmit: () => {},
+    });
+    return m$placeholder(m$maxLines(field, 3), 'Ask me');
+  }, document.body);
+  try {
+    await Promise.resolve();
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(voice).toHaveBeenCalledTimes(1);
+    expect(button.isConnected).toBe(true);
+    write('Hello');
+    await Promise.resolve();
+    expect(button.isConnected).toBe(false);
+    write('');
+    await Promise.resolve();
+    expect(button.isConnected).toBe(true);
+    expect(voice).toHaveBeenCalledTimes(1);
+  } finally {
+    dispose();
+  }
+});
+
 it.each(['chat', 'pill'])(
   'clears an accepted marked draft on Send without replacing or blurring the %s editor',
   async (layout) => {
@@ -234,6 +269,51 @@ it.each([
   const dispose = mount(() => Composer([draft, write], { layout, expandOnFocus }), document.body);
   try {
     expect(document.querySelector('.bl-focus-composer')).toBeNull();
+  } finally {
+    dispose();
+  }
+});
+
+it('shares the regular button size with the slots of an expanding composer, including send and stop', async () => {
+  const [draft, write] = $signal('');
+  const [busy, setBusy] = $signal(false);
+  const add = document.createElement('button');
+  const voice = document.createElement('button');
+  const dispose = mount(
+    () =>
+      Composer(
+        [draft, write],
+        $r(() => ({
+          layout: 'pill' as const,
+          expandOnFocus: true,
+          busy: busy(),
+          leading: add,
+          emptyAction: voice,
+          onMicrophone: jest.fn(),
+          onStop: jest.fn(),
+          onSubmit: jest.fn(),
+        })),
+      ),
+    document.body,
+  );
+  const checkAction = (label: string) => {
+    const action = document.querySelector<HTMLElement>(
+      `.bl-focus-composer-submit [aria-label="${label}"]`,
+    )!;
+    expect(action).not.toBeNull();
+    // A fixed frame also fixes the glass, even when the hit target grows with the input device.
+    expect([action.style.width, action.style.height]).toEqual([add.style.width, add.style.height]);
+  };
+  try {
+    await Promise.resolve();
+    expect(add.isConnected && voice.isConnected).toBe(true);
+    checkAction('Voice message');
+    write('A');
+    await Promise.resolve();
+    checkAction('Send message');
+    setBusy(true);
+    await Promise.resolve();
+    checkAction('Stop generating');
   } finally {
     dispose();
   }

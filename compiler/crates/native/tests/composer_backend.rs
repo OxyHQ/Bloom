@@ -29,8 +29,8 @@ fn standalone_composer_calls_the_shared_compiled_view_on_each_platform() {
 }
 
 /// One bar, one geometry (`ComposerBar.bloom`): every circular control of the composer takes the
-/// bar's single `edge`, which is the control's size inside the field's capsule (`pill`) or the disc
-/// outside it (`chat`), and the disc is the control plus the capsule's inset on both sides.
+/// bar's single `edge`. Controls beside slots inherit the button size. Plain pills,
+/// joined actions and the detached disc in a chat keep the bar's geometry.
 #[test]
 fn every_circular_control_of_a_bar_has_the_bars_one_edge() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android/so/oxy/bloom/ui");
@@ -41,8 +41,15 @@ fn every_circular_control_of_a_bar_has_the_bars_one_edge() {
     assert_eq!(view.matches("bloomFrame(width = edge, height = edge)").count(), circles, "{view}");
     // The host chooses the dock diameter and the joined action target together.
     // Only the joined editor can grow, using the inset left by its own action.
-    assert_eq!(view.matches(", controlEdge, onSubmit").count(), 2, "{view}");
-    assert_eq!(view.matches(", actionEdge, onSubmit").count(), 1, "{view}");
+    assert_eq!(view.matches(", pillActionEdge, onSubmit").count(), 3, "{view}");
+    for rule in [
+        "val hasLeading = onAccessory != null || leading != null || modeControl != null",
+        "val hasInlineControls = hasLeading || emptyAction != null || (!expandOnFocus && trailing != null)",
+        "val joined = inDock && !expandOnFocus && !hasLeading",
+        "val pillActionEdge: Double? = (if (hasInlineControls && !joined) null else actionEdge)",
+    ] {
+        assert!(view.contains(rule), "missing {rule}: {view}");
+    }
     assert_eq!(view.matches(", barEdge, onSubmit").count(), 1, "{view}");
     assert!(view.contains("dockEdge: Double = outerDiscEdge"), "{view}");
     assert!(view.contains("val barEdge = (if (inDock) dockEdge else islandEdge)"), "{view}");

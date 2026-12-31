@@ -25,7 +25,7 @@ export function PortableMessageEditor(props: PortableMessageEditorProps): Node {
 export interface PortableMicrophoneProps {
 	readonly label: string;
 	readonly disabled: boolean;
-	readonly edge: number;
+	readonly edge: number | undefined;
 	readonly onPress: () => void;
 	readonly joined?: boolean;
 }
@@ -44,23 +44,25 @@ export interface PortableMessageActionProps {
 	readonly microphoneLabel: string;
 	readonly disabled: boolean;
 	readonly busy: boolean;
-	readonly edge: number;
+	readonly edge: number | undefined;
 	readonly onSubmit: ((p0: string) => void) | undefined;
 	readonly onStop: (() => void) | undefined;
 	readonly onMicrophone: (() => void) | undefined;
 	readonly emptyAction: Node | undefined;
+	readonly $has$emptyAction?: true;
 	readonly joined?: boolean;
 }
 export function PortableMessageAction(props: PortableMessageActionProps): Node {
 	const $t1 = $derive(() => props.busy ? props.onStop : undefined);
 	const $t1$ = $unwrapped($t1);
-	const $t2 = $derive(() => props.message.length === 0 && !props.hasAttachments ? props.emptyAction : undefined);
-	const $t2$ = $unwrapped($t2);
-	const $t4 = $derive(() => props.message.length === 0 && !props.hasAttachments ? props.onMicrophone : undefined);
-	const $t4$ = $unwrapped($t4);
-	const $t5 = $derive(() => props.onSubmit);
+	const $t2 = $derive(() => props.message.length === 0 && !props.hasAttachments);
+	const $t3 = $derive(() => $t2() ? props.emptyAction : undefined);
+	const $t3$ = $unwrapped($t3);
+	const $t5 = $derive(() => props.message.length === 0 && !props.hasAttachments ? props.onMicrophone : undefined);
 	const $t5$ = $unwrapped($t5);
-	const $view = $switch(() => props.busy && $t1() != null ? 0 : props.message.length === 0 && !props.hasAttachments && $t2() != null ? 1 : props.message.length === 0 && !props.hasAttachments && $t4() != null ? 2 : $t5() != null ? 3 : 4, [
+	const $t6 = $derive(() => props.onSubmit);
+	const $t6$ = $unwrapped($t6);
+	const $view = $switch(() => props.busy && $t1() != null ? 0 : $t2() && $t3() != null ? 1 : props.message.length === 0 && !props.hasAttachments && $t5() != null ? 2 : $t6() != null ? 3 : 4, [
 		() => m$onPress(m$frame(m$label(m$shape(m$style(Button(m$corner(m$background(m$frame(HStack(), {
 			width: "14",
 			height: "14"
@@ -69,9 +71,9 @@ export function PortableMessageAction(props: PortableMessageActionProps): Node {
 			height: props.edge
 		}))), () => $t1$()()),
 		() => {
-			const $t3 = $derive(() => props.onMicrophone);
-			const $t3$ = $unwrapped($t3);
-			return m$spacing(m$align(HStack($switch(() => $t3() != null ? 0 : 1, [() => PortableMicrophone({
+			const $t4 = $derive(() => props.onMicrophone);
+			const $t4$ = $unwrapped($t4);
+			return m$spacing(m$align(HStack($switch(() => $t4() != null ? 0 : 1, [() => PortableMicrophone({
 				get label() {
 					return props.microphoneLabel;
 				},
@@ -82,12 +84,12 @@ export function PortableMessageAction(props: PortableMessageActionProps): Node {
 					return props.edge;
 				},
 				get onPress() {
-					return $t3$();
+					return $t4$();
 				},
 				get joined() {
 					return props.joined ?? false;
 				}
-			})]), $r(() => $t2$())), "center"), "xs");
+			})]), $r(() => $t3$())), "center"), "xs");
 		},
 		() => PortableMicrophone({
 			get label() {
@@ -100,7 +102,7 @@ export function PortableMessageAction(props: PortableMessageActionProps): Node {
 				return props.edge;
 			},
 			get onPress() {
-				return $t4$();
+				return $t5$();
 			},
 			get joined() {
 				return props.joined ?? false;
@@ -109,7 +111,7 @@ export function PortableMessageAction(props: PortableMessageActionProps): Node {
 		() => m$onPress(m$frame(m$disabled(m$label(m$shape(m$style(Button($switch(() => props.joined ?? false ? 0 : 1, [() => m$size(Icon(GlyphArrowCircleUpFill), "2xl"), () => Icon(GlyphArrowUpward)])), $r(() => props.joined ?? false ? "plain" : "glass")), "circle"), $r(() => props.sendLabel)), $r(() => props.disabled || props.busy || props.message.length === 0 && !props.hasAttachments)), $r(() => ({
 			width: props.edge,
 			height: props.edge
-		}))), () => $t5$()(props.message))
+		}))), () => $t6$()(props.message))
 	]);
 	return $view;
 }
@@ -131,13 +133,21 @@ export interface PortableComposerProps {
 	readonly microphoneLabel: string;
 	readonly onMicrophone: (() => void) | undefined;
 	readonly leading: Node | undefined;
+	readonly $has$leading?: true;
 	readonly modeControl: Node | undefined;
+	readonly $has$modeControl?: true;
 	readonly compactModeControl: Node | undefined;
+	readonly $has$compactModeControl?: true;
 	readonly trailing: Node | undefined;
+	readonly $has$trailing?: true;
 	readonly emptyAction: Node | undefined;
+	readonly $has$emptyAction?: true;
 	readonly above: Node | undefined;
+	readonly $has$above?: true;
 	readonly outside: Node | undefined;
+	readonly $has$outside?: true;
 	readonly recordingRow: Node | undefined;
+	readonly $has$recordingRow?: true;
 	readonly hasAttachments: boolean;
 	readonly lit?: boolean;
 	readonly litPaused?: boolean;
@@ -150,23 +160,27 @@ export interface PortableComposerProps {
 export function PortableComposer(props: PortableComposerProps): Node {
 	const barEdge = $derive(() => props.inDock ?? false ? props.dockEdge ?? outerDiscEdge : islandEdge);
 	const actionEdge = $derive(() => (props.inDock ?? false) && props.layout === "pill" && !props.expandOnFocus ? props.dockActionEdge ?? controlEdge : controlEdge);
+	const hasLeading = $derive(() => props.onAccessory != null || props.$has$leading || props.leading != null || props.$has$modeControl || props.modeControl != null);
+	const hasInlineControls = $derive(() => hasLeading() || props.$has$emptyAction || props.emptyAction != null || !props.expandOnFocus && (props.$has$trailing || props.trailing != null));
+	const joined = $derive(() => (props.inDock ?? false) && !props.expandOnFocus && !hasLeading());
+	const pillActionEdge = $derive(() => hasInlineControls() && !joined() ? undefined : actionEdge());
 	const barInset = $derive(() => (barEdge() - actionEdge()) / 2);
 	const editorInset = $derive(() => (actionEdge() - controlEdge) / 2);
-	const $view = $switch(() => props.layout === "pill" && props.expandOnFocus ? 0 : props.layout === "pill" && (props.onAccessory != null || props.leading != null || props.modeControl != null) ? 1 : props.layout === "pill" ? 2 : 3, [
+	const $view = $switch(() => props.layout === "pill" && props.expandOnFocus ? 0 : props.layout === "pill" && hasLeading() ? 1 : props.layout === "pill" ? 2 : 3, [
 		() => {
-			const $t6 = $derive(() => props.outside);
-			const $t6$ = $unwrapped($t6);
-			const $t7 = $derive(() => props.above);
+			const $t7 = $derive(() => props.outside);
 			const $t7$ = $unwrapped($t7);
-			const $t8 = $derive(() => props.recordingRow);
+			const $t8 = $derive(() => props.above);
 			const $t8$ = $unwrapped($t8);
-			return m$frame(m$spacing(m$align(VStack($switch(() => $t6() != null ? 0 : 1, [() => $r(() => $t6$())]), m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t7() != null ? 0 : 1, [() => $r(() => $t7$())]), $switch(() => $t8() != null ? 0 : 1, [() => $r(() => $t8$()), () => {
-				const $t9 = $derive(() => props.modeControl);
-				const $t9$ = $unwrapped($t9);
-				const $t10 = $derive(() => props.leading);
+			const $t9 = $derive(() => props.recordingRow);
+			const $t9$ = $unwrapped($t9);
+			return m$frame(m$spacing(m$align(VStack($switch(() => $t7() != null ? 0 : 1, [() => $r(() => $t7$())]), m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t8() != null ? 0 : 1, [() => $r(() => $t8$())]), $switch(() => $t9() != null ? 0 : 1, [() => $r(() => $t9$()), () => {
+				const $t10 = $derive(() => props.modeControl);
 				const $t10$ = $unwrapped($t10);
-				const $t11 = $derive(() => props.onAccessory);
+				const $t11 = $derive(() => props.leading);
 				const $t11$ = $unwrapped($t11);
+				const $t12 = $derive(() => props.onAccessory);
+				const $t12$ = $unwrapped($t12);
 				return ComposerFocusLayout(PortableMessageEditor({
 					get draft() {
 						return props.draft;
@@ -183,7 +197,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 					get onEditorFocus() {
 						return props.onEditorFocus;
 					}
-				}), m$spacing(m$align(HStack($switch(() => $t9() != null ? 0 : 1, [() => $r(() => $t9$())])), "center"), "xs"), PortableMessageAction({
+				}), m$spacing(m$align(HStack($switch(() => $t10() != null ? 0 : 1, [() => $r(() => $t10$())])), "center"), "xs"), PortableMessageAction({
 					get message() {
 						return $v(props.draft[0]);
 					},
@@ -205,7 +219,9 @@ export function PortableComposer(props: PortableComposerProps): Node {
 					get busy() {
 						return props.busy;
 					},
-					edge: controlEdge,
+					get edge() {
+						return pillActionEdge();
+					},
 					get onSubmit() {
 						return props.onSubmit;
 					},
@@ -218,28 +234,28 @@ export function PortableComposer(props: PortableComposerProps): Node {
 					get emptyAction() {
 						return props.emptyAction;
 					}
-				}), m$spacing(m$align(HStack($switch(() => $t10() != null ? 0 : $t11() != null ? 1 : 2, [() => $r(() => $t10$()), () => m$onPress(m$style(Button($r(() => props.accessoryLabel)), "plain"), () => $t11$()())])), "center"), "xs"));
+				}), m$spacing(m$align(HStack($switch(() => $t11() != null ? 0 : $t12() != null ? 1 : 2, [() => $r(() => $t11$()), () => m$onPress(m$style(Button($r(() => props.accessoryLabel)), "plain"), () => $t12$()())])), "center"), "xs"));
 			}])), "start"), "none"), "all", $r(() => barInset())), "3xl")), $r(() => props.lit ?? false ? "3xl" : undefined), $r(() => props.litPaused ?? false)), $r(() => ({
 				width: "full",
 				minHeight: barEdge()
 			})))), "start"), "xs"), { width: "full" });
 		},
 		() => {
-			const $t12 = $derive(() => props.outside);
-			const $t12$ = $unwrapped($t12);
-			const $t13 = $derive(() => props.above);
+			const $t13 = $derive(() => props.outside);
 			const $t13$ = $unwrapped($t13);
-			const $t14 = $derive(() => props.recordingRow);
+			const $t14 = $derive(() => props.above);
 			const $t14$ = $unwrapped($t14);
-			return m$frame(m$spacing(m$align(VStack($switch(() => $t12() != null ? 0 : 1, [() => $r(() => $t12$())]), m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t13() != null ? 0 : 1, [() => $r(() => $t13$())]), $switch(() => $t14() != null ? 0 : 1, [() => $r(() => $t14$()), () => {
-				const $t15 = $derive(() => props.leading);
-				const $t15$ = $unwrapped($t15);
-				const $t16 = $derive(() => props.onAccessory);
+			const $t15 = $derive(() => props.recordingRow);
+			const $t15$ = $unwrapped($t15);
+			return m$frame(m$spacing(m$align(VStack($switch(() => $t13() != null ? 0 : 1, [() => $r(() => $t13$())]), m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t14() != null ? 0 : 1, [() => $r(() => $t14$())]), $switch(() => $t15() != null ? 0 : 1, [() => $r(() => $t15$()), () => {
+				const $t16 = $derive(() => props.leading);
 				const $t16$ = $unwrapped($t16);
-				const $t17 = $derive(() => props.modeControl);
+				const $t17 = $derive(() => props.onAccessory);
 				const $t17$ = $unwrapped($t17);
-				const $t18 = $derive(() => props.trailing);
+				const $t18 = $derive(() => props.modeControl);
 				const $t18$ = $unwrapped($t18);
+				const $t19 = $derive(() => props.trailing);
+				const $t19$ = $unwrapped($t19);
 				return [m$frame(PortableMessageEditor({
 					get draft() {
 						return props.draft;
@@ -256,7 +272,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 					get onEditorFocus() {
 						return props.onEditorFocus;
 					}
-				}), { width: "full" }), m$frame(m$spacing(m$align(HStack($switch(() => $t15() != null ? 0 : $t16() != null ? 1 : 2, [() => $r(() => $t15$()), () => m$onPress(m$style(Button($r(() => props.accessoryLabel)), "plain"), () => $t16$()())]), $switch(() => $t17() != null ? 0 : 1, [() => $r(() => $t17$())]), Spacer(), $switch(() => $t18() != null ? 0 : 1, [() => $r(() => $t18$())]), PortableMessageAction({
+				}), { width: "full" }), m$frame(m$spacing(m$align(HStack($switch(() => $t16() != null ? 0 : $t17() != null ? 1 : 2, [() => $r(() => $t16$()), () => m$onPress(m$style(Button($r(() => props.accessoryLabel)), "plain"), () => $t17$()())]), $switch(() => $t18() != null ? 0 : 1, [() => $r(() => $t18$())]), Spacer(), $switch(() => $t19() != null ? 0 : 1, [() => $r(() => $t19$())]), PortableMessageAction({
 					get message() {
 						return $v(props.draft[0]);
 					},
@@ -278,7 +294,9 @@ export function PortableComposer(props: PortableComposerProps): Node {
 					get busy() {
 						return props.busy;
 					},
-					edge: controlEdge,
+					get edge() {
+						return pillActionEdge();
+					},
 					get onSubmit() {
 						return props.onSubmit;
 					},
@@ -298,11 +316,11 @@ export function PortableComposer(props: PortableComposerProps): Node {
 			})))), "start"), "xs"), { width: "full" });
 		},
 		() => {
-			const $t19 = $derive(() => props.above);
-			const $t19$ = $unwrapped($t19);
-			const $t20 = $derive(() => props.trailing);
+			const $t20 = $derive(() => props.above);
 			const $t20$ = $unwrapped($t20);
-			return m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t19() != null ? 0 : 1, [() => $r(() => $t19$())]), m$frame(m$spacing(m$align(HStack(m$shrink(m$grow(m$when(m$padding(PortableMessageEditor({
+			const $t21 = $derive(() => props.trailing);
+			const $t21$ = $unwrapped($t21);
+			return m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t20() != null ? 0 : 1, [() => $r(() => $t20$())]), m$frame(m$spacing(m$align(HStack(m$shrink(m$grow(m$when(m$padding(PortableMessageEditor({
 				get draft() {
 					return props.draft;
 				},
@@ -318,7 +336,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				get onEditorFocus() {
 					return props.onEditorFocus;
 				}
-			}), "leading", $r(() => editorInset())), "web", (v) => v.frame({ minHeight: actionEdge() }))), "normal"), $switch(() => $t20() != null ? 0 : 1, [() => $r(() => $t20$())]), PortableMessageAction({
+			}), "leading", $r(() => editorInset())), "web", (v) => v.frame({ minHeight: actionEdge() }))), "normal"), $switch(() => $t21() != null ? 0 : 1, [() => $r(() => $t21$())]), PortableMessageAction({
 				get message() {
 					return $v(props.draft[0]);
 				},
@@ -341,7 +359,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 					return props.busy;
 				},
 				get edge() {
-					return actionEdge();
+					return pillActionEdge();
 				},
 				get onSubmit() {
 					return props.onSubmit;
@@ -364,21 +382,21 @@ export function PortableComposer(props: PortableComposerProps): Node {
 			})));
 		},
 		() => {
-			const $t21 = $derive(() => props.outside);
-			const $t21$ = $unwrapped($t21);
-			const $t22 = $derive(() => props.recordingRow);
+			const $t22 = $derive(() => props.outside);
 			const $t22$ = $unwrapped($t22);
-			return m$frame(m$spacing(m$align(VStack($switch(() => $t21() != null ? 0 : 1, [() => $r(() => $t21$())]), $switch(() => $t22() != null ? 0 : 1, [() => m$frame(m$aliaLight(m$glass(m$corner(m$padding($nodes($r(() => $t22$())), "all", $r(() => barInset())), "3xl")), $r(() => props.lit ?? false ? "3xl" : undefined), $r(() => props.litPaused ?? false)), $r(() => ({
+			const $t23 = $derive(() => props.recordingRow);
+			const $t23$ = $unwrapped($t23);
+			return m$frame(m$spacing(m$align(VStack($switch(() => $t22() != null ? 0 : 1, [() => $r(() => $t22$())]), $switch(() => $t23() != null ? 0 : 1, [() => m$frame(m$aliaLight(m$glass(m$corner(m$padding($nodes($r(() => $t23$())), "all", $r(() => barInset())), "3xl")), $r(() => props.lit ?? false ? "3xl" : undefined), $r(() => props.litPaused ?? false)), $r(() => ({
 				width: "full",
 				minHeight: barEdge()
 			}))), () => {
-				const $t23 = $derive(() => props.above);
-				const $t23$ = $unwrapped($t23);
-				const $t24 = $derive(() => props.leading);
+				const $t24 = $derive(() => props.above);
 				const $t24$ = $unwrapped($t24);
-				const $t25 = $derive(() => props.trailing);
+				const $t25 = $derive(() => props.leading);
 				const $t25$ = $unwrapped($t25);
-				return m$frame(m$spacing(m$align(HStack(m$shrink(m$grow(m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t23() != null ? 0 : 1, [() => $r(() => $t23$())]), m$spacing(m$align(HStack($switch(() => $t24() != null ? 0 : 1, [() => $r(() => $t24$())]), m$shrink(m$grow(PortableMessageEditor({
+				const $t26 = $derive(() => props.trailing);
+				const $t26$ = $unwrapped($t26);
+				return m$frame(m$spacing(m$align(HStack(m$shrink(m$grow(m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t24() != null ? 0 : 1, [() => $r(() => $t24$())]), m$spacing(m$align(HStack($switch(() => $t25() != null ? 0 : 1, [() => $r(() => $t25$())]), m$shrink(m$grow(PortableMessageEditor({
 					get draft() {
 						return props.draft;
 					},
@@ -394,7 +412,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 					get onEditorFocus() {
 						return props.onEditorFocus;
 					}
-				})), "normal"), $switch(() => $t25() != null ? 0 : 1, [() => $r(() => $t25$())])), "end"), "xs")), "start"), "none"), "all", $r(() => barInset())), "3xl")), $r(() => props.lit ?? false ? "3xl" : undefined), $r(() => props.litPaused ?? false)), $r(() => ({ minHeight: barEdge() })))), "normal"), PortableMessageAction({
+				})), "normal"), $switch(() => $t26() != null ? 0 : 1, [() => $r(() => $t26$())])), "end"), "xs")), "start"), "none"), "all", $r(() => barInset())), "3xl")), $r(() => props.lit ?? false ? "3xl" : undefined), $r(() => props.litPaused ?? false)), $r(() => ({ minHeight: barEdge() })))), "normal"), PortableMessageAction({
 					get message() {
 						return $v(props.draft[0]);
 					},

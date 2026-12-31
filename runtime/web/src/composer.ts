@@ -11,7 +11,7 @@ import {
   type ComposerTile,
 } from './composer-states';
 import { PortableComposer, type PortableComposerProps } from './portable-composer.generated';
-import { $signal, $v, effect, onCleanup, untrack, type Value } from './reactive';
+import { $derive, $signal, $v, effect, onCleanup, untrack, type Value } from './reactive';
 import { focusFieldWhenPresented, markEditorSubmitted } from './text-field';
 
 /** What a pill `Composer`'s options draw beyond the bar: the files waiting, the suggestions over the card and the recording row. */
@@ -111,6 +111,12 @@ export function Composer(
   const override = <K extends keyof Options>(key: K, value: Value<Options[K]>) => {
     setOverrides({ ...untrack(overrides), [key]: value });
   };
+  // The layout asks which slots are populated and then renders their views.
+  // Read each factory once. A modifier on the field must not recreate its menu.
+  const leading = $derive(() => $v(options)?.leading);
+  const modeControl = $derive(() => $v(options)?.modeControl);
+  const trailing = $derive(() => $v(options)?.trailing);
+  const emptyAction = $derive(() => $v(options)?.emptyAction);
   const submit = (text: string) => {
     const send = read('onSubmit');
     if (!send) return;
@@ -215,19 +221,19 @@ export function Composer(
         return read('onStop');
       },
       get leading() {
-        return read('leading');
+        return leading();
       },
       get modeControl() {
-        return read('modeControl');
+        return modeControl();
       },
       get compactModeControl() {
         return read('compactModeControl');
       },
       get trailing() {
-        return read('trailing');
+        return trailing();
       },
       get emptyAction() {
-        return read('emptyAction');
+        return emptyAction();
       },
       // The pill's states, drawn from the options that name them (`attachments`, `suggestions`, `recording`).
       get above() {

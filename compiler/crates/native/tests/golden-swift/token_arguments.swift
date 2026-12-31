@@ -4500,7 +4500,7 @@ public struct Passed166: View {
     .bloomDetachedSheet(isPresented: Binding(get: { open }, set: {
       guard !$0 else { return }
       open = false
-    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: ((v) == Tokens.DragIndicator.visible), label: nil) {
+    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: ((v) != Tokens.DragIndicator.hidden), handleOnly: ((v) == Tokens.DragIndicator.handleOnly), label: nil) {
       Text("x")
     }
   }

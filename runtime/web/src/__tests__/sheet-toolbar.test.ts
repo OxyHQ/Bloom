@@ -44,6 +44,53 @@ function present(content: () => Node) {
   return { open, panel, dispose: () => (dispose(), app.remove()) };
 }
 
+test('a handle-only sheet gives its one close to the handle and returns it when hidden', async () => {
+  const [indicator, setIndicator] = $signal<'handle-only' | 'visible' | 'hidden'>('handle-only');
+  const sheet = present(() =>
+    m$dragIndicator(
+      BottomSheet(
+        m$topToolbar(VStack(Text('Rows')), m$toolbar(TopToolbar(''), Button(Text('Sort')))),
+      ),
+      indicator,
+    ),
+  );
+  try {
+    await flush();
+    const panel = sheet.panel();
+    const handle = () => panel.querySelector<HTMLElement>('.bl-top-toolbar-grabber[role="button"]');
+    expect(handle()?.getAttribute('aria-label')).toBe('Close');
+    expect(handle()?.tabIndex).toBe(0);
+    expect(panel.querySelector('.bl-top-toolbar-close')).toBeNull();
+    expect(panel.textContent).toContain('Sort');
+    setIndicator('visible');
+    await flush();
+    expect(panel.querySelectorAll('[aria-label="Close"]')).toHaveLength(1);
+    expect(panel.querySelector('.bl-top-toolbar-grabber')?.hasAttribute('aria-label')).toBe(false);
+    setIndicator('hidden');
+    await flush();
+    expect(handle()).toBeNull();
+    expect(panel.querySelectorAll('.bl-top-toolbar-close')).toHaveLength(1);
+    setIndicator('handle-only');
+    await flush();
+    expect(panel.querySelector('.bl-top-toolbar-close')).toBeNull();
+    handle()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(sheet.open()).toBe(false);
+  } finally {
+    sheet.dispose();
+  }
+});
+
+test('the handle on a sheet with no toolbar is an accessible dismissal action', async () => {
+  const sheet = present(() => m$dragIndicator(BottomSheet(Text('Choose')), 'handle-only'));
+  try {
+    await flush();
+    sheet.panel().querySelector<HTMLElement>('.bl-top-toolbar-grabber[role="button"]')!.click();
+    expect(sheet.open()).toBe(false);
+  } finally {
+    sheet.dispose();
+  }
+});
+
 test("a sheet that holds a screen: the grabber is the first member of that screen's top chrome stack, in its toolbar's box, one chrome with one edge", async () => {
   const sheet = present(() =>
     BottomSheet(

@@ -420,6 +420,7 @@ verifiedBadge        =verified
 video                oxy-meta:clip_features,material:smart_display
 videoOn              material:videocam
 vipCrown             material:crown
+voiceMode            oxy:voice_mode
 volumeDown           material:volume_down
 volumeMute           oxy-meta:volumeoffpano,material:volume_off
 volumeUp             material:volume_up

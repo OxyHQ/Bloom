@@ -95,3 +95,33 @@ fn a_sheets_handle_and_sizing_reach_swiftui() {
     assert!(text.contains("showDragIndicator: false"), "{text}");
     assert!(text.contains("detents: (true) ? [.large] : []"), "{text}");
 }
+
+#[test]
+fn the_handle_can_own_sheet_dismissal_without_removing_it() {
+    let source = SHEET_FILL.replace(".hidden", ".handleOnly");
+    for (platform, android, expected) in [
+        ("handle-android", true, "handleOnly = true"),
+        ("handle-ios", false, "showDragIndicator: true, handleOnly: true"),
+    ] {
+        let (text, problems) = emit_sheet(platform, &source, android);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert!(text.contains(expected), "{text}");
+        assert!(!text.contains("showDragIndicator = false"), "{text}");
+    }
+}
+
+#[test]
+fn the_handle_tracks_a_runtime_choice_of_dismissal() {
+    let source = SHEET_FILL.replace(".hidden", "open ? .handleOnly : .hidden");
+    for (platform, android, expected) in
+        [("choice-android", true, "handleOnly = (open)"), ("choice-ios", false, "handleOnly: (open)")]
+    {
+        let (text, problems) = emit_sheet(platform, &source, android);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert!(text.contains(expected), "{text}");
+        assert!(
+            !text.contains("showDragIndicator = false") && !text.contains("showDragIndicator: false"),
+            "{text}"
+        );
+    }
+}

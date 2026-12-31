@@ -20,7 +20,7 @@ pub(crate) struct Presentation<'a> {
     pub on_dismissed: Option<&'a Call>,
     /// Absent uses the raw sheet's attached layout. An omitted argument to `.detached()` means true.
     pub detached: Option<Option<&'a Expr>>,
-    /// `.dragIndicator(.hidden)`: whether the handle shows (`visible` or `hidden`, or a condition choosing).
+    /// `.dragIndicator(.hidden)`: whether the handle shows (`visible`, `hidden` or `handleOnly`, or a condition choosing).
     pub drag_indicator: Chosen<'a>,
     /// `.presentationCornerRadius(34)`: the panel's corner, in points.
     pub corner_radius: Option<&'a Expr>,
@@ -126,6 +126,17 @@ impl<'a> Chosen<'a> {
         }
     }
 
+    /// Negate a choice for options that are enabled by default on both renderers.
+    pub fn is_not(
+        &self,
+        token: &str,
+        cond: &mut dyn FnMut(&Expr) -> String,
+        leaf: &dyn Fn(&str) -> String,
+        kotlin: bool,
+    ) -> String {
+        self.compare(token, false, cond, leaf, kotlin)
+    }
+
     /// Whether it is `token`, as the backend's Boolean: `true`/`false` when it always or never is, the condition itself where
     /// the branches are and are not `token` (`(c)`, or `!(c)` the other way round), a value compared with it (`(v) ==
     /// SheetSizing.fill`, `leaf` writing the token), else the condition's choice of those.
@@ -136,13 +147,26 @@ impl<'a> Chosen<'a> {
         leaf: &dyn Fn(&str) -> String,
         kotlin: bool,
     ) -> String {
+        self.compare(token, true, cond, leaf, kotlin)
+    }
+
+    fn compare(
+        &self,
+        token: &str,
+        equal: bool,
+        cond: &mut dyn FnMut(&Expr) -> String,
+        leaf: &dyn Fn(&str) -> String,
+        kotlin: bool,
+    ) -> String {
         if let Some(b) = self.always(token) {
-            return b.to_string();
+            return (b == equal).to_string();
         }
         match self {
-            Chosen::Value(e) => format!("(({}) == {})", cond(e), leaf(token)),
+            Chosen::Value(e) => {
+                format!("(({}) {} {})", cond(e), if equal { "==" } else { "!=" }, leaf(token))
+            }
             Chosen::When(c, a, b) if a.always(token).is_some() && b.always(token).is_some() => {
-                if a.always(token) == Some(true) {
+                if a.always(token) == Some(equal) {
                     format!("({})", cond(c))
                 } else {
                     format!("!({})", cond(c))
@@ -150,7 +174,10 @@ impl<'a> Chosen<'a> {
             }
             Chosen::When(c, a, b) => {
                 let c = cond(c);
-                let (a, b) = (a.is(token, cond, leaf, kotlin), b.is(token, cond, leaf, kotlin));
+                let (a, b) = (
+                    a.compare(token, equal, cond, leaf, kotlin),
+                    b.compare(token, equal, cond, leaf, kotlin),
+                );
                 if kotlin { format!("(if ({c}) {a} else {b})") } else { format!("({c} ? {a} : {b})") }
             }
             Chosen::Token(_) => unreachable!("a token always is or is not"),
@@ -315,7 +342,12 @@ impl<'a> Presentation<'a> {
                     sheet.material = Some(Chosen::parse(first, &tokens, "a native sheet material")?);
                 }
                 "dragIndicator" => {
-                    let tokens = [("visible", "visible"), ("hidden", "hidden")];
+                    let tokens = [
+                        ("visible", "visible"),
+                        ("hidden", "hidden"),
+                        ("handleOnly", "handleOnly"),
+                        ("handle-only", "handleOnly"),
+                    ];
                     let first = first.ok_or("a native sheet drag indicator with no value")?;
                     sheet.drag_indicator = Chosen::parse(first, &tokens, "a native sheet drag indicator")?;
                 }

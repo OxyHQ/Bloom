@@ -234,12 +234,13 @@ internal fun SheetScreenScope(
   maxHeight: Dp,
   fitsContent: Boolean,
   fullScreen: Boolean,
+  handleOnly: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   CompositionLocalProvider(
     LocalSheetContent provides true,
     LocalSheetPresented provides open,
-    LocalSheetDismiss provides dismiss,
+    LocalSheetDismiss provides (if (handleOnly) null else dismiss),
     LocalSheetBack provides toolbarBack,
     LocalSheetScreens provides screens,
     LocalScrollingCardHeight provides (if (scrollBody) maxHeight else null),
@@ -359,6 +360,8 @@ fun BloomSheet(
   /** A chosen backdrop replaces the standard blur and scrim. The dismiss target stays modal even when clear. */
   backdrop: Color? = null,
   opener: (@Composable () -> Unit)? = null,
+  /** A visible grabber owns dismissal instead of adding a second control to the toolbar. */
+  handleOnly: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   if (opener != null) {
@@ -385,7 +388,7 @@ fun BloomSheet(
         open, onOpenChange, label, gap, material, detached, showDragIndicator, cornerRadius, bleed,
         keyboardAvoiding, fill, fullScreen, bodyPadding, maxWidth, background, sourceID, namespace,
         transition, dismissOnBackdrop, scrollable, maxHeightRatio, detents, detentSelection, onDismissed,
-        backdrop = backdrop,
+        backdrop = backdrop, handleOnly = handleOnly,
         content = content,
       )
     }
@@ -742,7 +745,8 @@ fun BloomSheet(
                     open, { close() }, toolbarBack, screens, scrollBody,
                     minOf(maxHeight, with(density) { size.height.toDp() }),
                     fitsContent = !fill && !fullScreen && !detentMode,
-                    fullScreen = fullScreen, content = content,
+                    fullScreen = fullScreen, handleOnly = handleOnly && grabber > 0.dp && !detentMode,
+                    content = content,
                   )
                 }
               }

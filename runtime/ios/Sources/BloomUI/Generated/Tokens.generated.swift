@@ -1597,10 +1597,11 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .copy }
   }
 
-  /// `dragIndicator`: 2 token(s).
+  /// `dragIndicator`: 3 token(s).
   public enum DragIndicator: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case visible = "visible"
     case hidden = "hidden"
+    case handleOnly = "handle-only"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .visible }

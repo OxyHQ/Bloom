@@ -79,7 +79,9 @@ private struct ComposerPlacement: Layout {
     let size = measure(bounds.width, subviews)
     let gap: CGFloat = size.start.width > 0 ? 10 : 0
     // The controls of the toolbar row stay docked to the foot; the pill grows above them.
-    subviews[0].place(at: CGPoint(x: bounds.minX + (size.start.width + gap) * (1 - progress), y: bounds.minY), proposal: .init(size.field))
+    let compact = max(size.field.height, size.action.height, size.start.height)
+    let top = bounds.minY + (compact - size.field.height) * (1 - progress) / 2
+    subviews[0].place(at: CGPoint(x: bounds.minX + (size.start.width + gap) * (1 - progress), y: top), proposal: .init(size.field))
     subviews[3].place(at: CGPoint(x: bounds.minX, y: bounds.maxY - size.start.height), proposal: .init(size.start))
     subviews[1].place(at: CGPoint(x: bounds.minX + size.start.width + gap, y: bounds.maxY - size.accessory.height), proposal: .init(size.accessory))
     subviews[2].place(at: CGPoint(x: bounds.maxX - size.action.width, y: bounds.maxY - size.action.height), proposal: .init(size.action))

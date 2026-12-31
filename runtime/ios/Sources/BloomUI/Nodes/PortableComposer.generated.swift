@@ -63,7 +63,7 @@ struct PortableMessageEditor: View {
 struct PortableMicrophone: View {
   let label: String
   let disabled: Bool
-  let edge: Double
+  let edge: Double?
   let onPress: () -> Void
   var joined: Bool
 
@@ -77,7 +77,7 @@ struct PortableMicrophone: View {
     .bloomFrame(width: edge, height: edge)
   }
 
-  init(label: String, disabled: Bool, edge: Double, onPress: @escaping () -> Void, joined: Bool = false) {
+  init(label: String, disabled: Bool, edge: Double?, onPress: @escaping () -> Void, joined: Bool = false) {
     self.label = label
     self.disabled = disabled
     self.edge = edge
@@ -94,7 +94,7 @@ struct PortableMessageAction<EmptyAction: View>: View {
   let microphoneLabel: String
   let disabled: Bool
   let busy: Bool
-  let edge: Double
+  let edge: Double?
   let onSubmit: ((String) -> Void)?
   let onStop: (() -> Void)?
   let onMicrophone: (() -> Void)?
@@ -141,7 +141,7 @@ struct PortableMessageAction<EmptyAction: View>: View {
     }
   }
 
-  init(message: String, hasAttachments: Bool, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Bool, busy: Bool, edge: Double, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, onMicrophone: (() -> Void)?, joined: Bool = false, @ViewBuilder emptyAction: () -> EmptyAction? = { Optional<EmptyView>.none }) {
+  init(message: String, hasAttachments: Bool, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Bool, busy: Bool, edge: Double?, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, onMicrophone: (() -> Void)?, joined: Bool = false, @ViewBuilder emptyAction: () -> EmptyAction? = { Optional<EmptyView>.none }) {
     self.emptyAction = emptyAction()
     self.message = message
     self.hasAttachments = hasAttachments
@@ -195,6 +195,10 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
   @ViewBuilder public var body: some View {
     let barEdge = inDock ? dockEdge : islandEdge
     let actionEdge = inDock && layout == "pill" && !expandOnFocus ? dockActionEdge : controlEdge
+    let hasLeading = onAccessory != nil || leading != nil || modeControl != nil
+    let hasInlineControls = hasLeading || emptyAction != nil || (!expandOnFocus && trailing != nil)
+    let joined = inDock && !expandOnFocus && !hasLeading
+    let pillActionEdge: Double? = hasInlineControls && !joined ? nil : actionEdge
     let barInset = (barEdge - actionEdge) / 2.0
     let editorInset = (actionEdge - controlEdge) / 2.0
     if layout == "pill" && expandOnFocus {
@@ -213,7 +217,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
                 if let mode = modeControl {
                   AnyView(mode)
                 }
-              }, PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction }), HStack(alignment: .center, spacing: .xs) {
+              }, PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: pillActionEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction }), HStack(alignment: .center, spacing: .xs) {
                 if let leading = leading {
                   AnyView(leading)
                 } else if let accessory = onAccessory {
@@ -232,7 +236,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
         .bloomFrame(width: .full)
       }
       .bloomFrame(width: .full)
-    } else if layout == "pill" && (onAccessory != nil || leading != nil || modeControl != nil) {
+    } else if layout == "pill" && hasLeading {
       VStack(alignment: .leading, spacing: .xs) {
         if let outside = outside {
           AnyView(outside)
@@ -261,7 +265,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
               if let extra = trailing {
                 AnyView(extra)
               }
-              PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
+              PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: pillActionEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
             }
             .bloomFrame(width: .full)
           }
@@ -296,7 +300,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
           if let extra = trailing {
             AnyView(extra)
           }
-          PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: actionEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, joined: inDock, emptyAction: { emptyAction })
+          PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: pillActionEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, joined: inDock, emptyAction: { emptyAction })
         }
         .bloomFrame(width: .full)
       }

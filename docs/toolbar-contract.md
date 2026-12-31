@@ -156,7 +156,15 @@ never takes a flag to know it is in a sheet, and draws no chrome of its own for 
 | Drag to dismiss | the strip and the screen's toolbar (off their controls), or a pull down from the body's top; a body scrolled away from its top keeps the gesture (`sheet-drag.ts`) | the card's drag (`sheetDragging`) |
 | The page under it | locked while the sheet is open: the document's root and body take `overflow: hidden` (the offset is kept, the scrollbar's room padded), the backdrop takes no gesture and the sheet's scrollers contain theirs (`overlay.ts`, `dialog.css`) | the sheet is a window of its own (`Dialog`): its nested scroll never reaches the screen behind, and the screen's scroll state is not handed into it (`LocalChromeStack` reset) |
 
-Gemies' Ask Alia sheet is the case: `BottomSheet(AliaChat(…))`, the same conversation screen the Gemies app's first tab draws.
+With `.dragIndicator(.handleOnly)`, the sheet gives dismissal to its grabber.
+The user can drag it down or activate it as a button. A host without a dismissal
+handle keeps the usual toolbar close. The toolbar can still show recent chats
+and other commands. The sheet's accessible name (`.label`) is independent of its
+visual title. For example, Gemies hosts its conversation this way in Ask Alia.
+
+The native presenters read these options when they encounter the `.sheet` call.
+Place `BottomSheet` directly in the content closure. Wrap the expensive body
+in `Deferred` inside that sheet. A shared feature should own this whole call.
 
 A sheet's or a dialog's header is that toolbar and nothing else ([ADR 0018](adr/0018-one-header.md)): a sheet's content that needs a title
 declares `.topToolbar(TopToolbar(title).toolbar { … })` and draws no title row of its own; the grabber is the header's first row, and a dialog's

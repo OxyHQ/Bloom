@@ -1062,7 +1062,7 @@
       "yellow",
       "yellowgreen"
     ],
-    "dragIndicator": ["visible", "hidden"],
+    "dragIndicator": ["visible", "hidden", "handle-only"],
     "sheetMaterial": ["surface", "flat"],
     "sheetSizing": ["content", "fill", "full-screen"],
     "pageTransition": ["slide", "cube", "fade"],
