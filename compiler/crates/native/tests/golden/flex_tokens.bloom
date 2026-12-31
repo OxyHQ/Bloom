@@ -1,5 +1,5 @@
 // `.flex` takes the spec's flex tokens (`scales.flex`): `1`, `auto` and `grow` grow in a stack,
-// `initial` only shrinks, `none` does neither; outside a stack it does nothing.
+// `initial` only shrinks, `none` does neither; outside a stack the grow is the stacks' parent data (`bloomGrow`), which a ZStack ignores.
 struct Screen: View {
   var body: some View {
     VStack {
