@@ -1,5 +1,51 @@
 # Changelog
 
+## 2.11.0
+
+### Added
+
+- `ConversationEditor` binds a conversation draft to a shared editor with optional
+  attachments, suggestions and dictation. `ConversationMessage` accepts quoted
+  replies, a desktop action menu, reactions and temporary, nonselectable lines.
+- A bounded `AppShell` can pair `keepRail` with `drawer: .reveal` and use
+  `SidebarCloseButton` in its drawer. Pass `keepRail: threadSplit()` to keep a
+  short landscape phone in a single pane.
+- `.font(.hand)`: Bloom's handwritten face, Caveat (SIL OFL 1.1, `runtime/assets/fonts/Caveat-Variable.ttf`, its
+  `wght` axis 400 to 700), a new token of the spec's `fontFamily` that a view names as it names `.mono`, on a text
+  (`Text("now on TV").font(.hand)`) and on a run of one (`Text(Text("Oxy, "), Text("now on TV").font(.hand))`), at
+  the size and weight it is set in. B0510 still refuses the display face only. Android ships the face in every app's
+  assets (`fonts/Caveat-Variable.ttf`, beside `Caveat-OFL.txt`) and draws `TextFace.hand` in it, a run too (`TextRun(face:)`);
+  iOS bundles it (`Caveat-Regular`); a web build declares Caveat (`Caveat-Variable.woff2`) and copies its file only for a
+  page whose bundle names `'hand'`, never preloaded.
+
+### Fixed
+
+- On Android, `.flex(n)`, `.flex(share)` and `.grow()` on the root of a view a helper function returns
+  (`func way(_ option: String) -> View { VStack { … }.flex(1) }`) take their weight in the stack that calls the
+  helper, as on the web: `HStack { way("a"); Divider().axis(.vertical); way("b") }` shares its row equally. The
+  helper's function has no `RowScope` or `ColumnScope`, so the weight was dropped and each way was as wide as its
+  content (oxy's device sign-in); it is now the stacks' own parent data (`Modifier.bloomGrow(n)`), which Bloom's
+  row and column read wherever the view is drawn. Held by the `flex_in_helper` golden and `FlexInHelperTest`.
+- On Android, `.shrink(…)`, `.flex(.initial)` and `.basis(…)` written where the emitter has no stack scope (the root of a view a
+  helper function returns, a view's body root, a slot its owner draws) are no longer dropped: a shrink is the stacks' own
+  parent data (`Modifier.flexShrink`), which a row gives way by and a bounded column now gives way by too (after its rigid
+  children, no taller than its content, as the column's own `.shrink` does; in a scroll it keeps its height), and a basis is
+  `Modifier.bloomBasis(length)`, the length along the axis of the stack that lays the view out (its width in a row, its height
+  in a column, nothing outside a stack).
+- On Android, a wrapping row (`HStack { … }.wrap()`, and a `VStack` turned horizontal that wraps) is Bloom's own `FlexWrapRow`
+  instead of Compose's `FlowRow`: it breaks lines and spreads them by `justify` as before, and on each line the children with a
+  weight share the room the others leave, a helper root's `.flex(1)` (`bloomGrow`) included, which `FlowRow` never read. Held by
+  the `flex_outside_stack_scope` golden and `FlexOutsideStackScopeTest`.
+- Android glass controls in moving content sample their current position when
+  a card finishes unfolding. Text above an action no longer shows through it.
+- Android keeps attachment previews, suggestions and recording controls when
+  an app imports `ChatComposer`. A keyboard moving the insertion point into view
+  no longer pulls a sheet, opens a drawer or triggers a refresh.
+- When a conversation drops a line, it also drops that line from the selection.
+- Native screens can select `bottomToolbar` placement, keyboard behavior and scroll edge
+  with a condition. SwiftUI keeps the scrolling content and toolbar controls mounted when
+  those choices change. Generated Swift also disambiguates safe area insets on macOS.
+
 ## 2.10.0
 
 ### Added
