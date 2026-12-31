@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,11 +22,13 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -250,6 +254,59 @@ class FirstFrameLayoutTest {
     val view = show { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { FeedLoading(list, skeleton) } }
     assertAcross(view, list, "the list")
     assertAcross(view, skeleton, "the skeleton")
+  }
+
+  @Test fun anExpandingToolbarActionKeepsTheMarkCentredFromItsFirstFrame() {
+    val wide = mutableStateOf(false)
+    val rtl = mutableStateOf(false)
+    val narrow = mutableStateOf(false)
+    val host = show {
+      CompositionLocalProvider(LocalLayoutDirection provides if (rtl.value) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        Box(Modifier.wrapContentWidth().fillMaxWidth(if (narrow.value) 0.78f else 1f)) {
+          TopToolbar(
+            title = "",
+            titleVisual = { Box(Modifier.size(28.dp).testTag("mark")) },
+            titleAlign = TextAlignment.center,
+            leading = { Box(Modifier.size(104.dp, 44.dp).testTag("leading")) },
+            toolbar = {
+              Box(Modifier.size(if (wide.value) 270.dp else 72.dp, 44.dp).testTag("action"))
+              Box(Modifier.size(44.dp).testTag("fixed"))
+            },
+            modifier = Modifier.testTag("bar"),
+          )
+        }
+      }
+    }
+    fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+    fun checkLayout() {
+      // The window change reaches Compose on the test clock. Check every frame,
+      // including any that still has the previous width, before checking the new size.
+      repeat(3) {
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        val mark = bounds("mark")
+        val fixed = bounds("fixed")
+        val action = bounds("action")
+        assertEquals("the icon keeps its size", mark.height, mark.width, 1f)
+        assertEquals("no gap for an empty label", bounds("bar").center.x, mark.center.x, 1f)
+        assertEquals("fixed control", fixed.height, fixed.width, 1f)
+        assertTrue("the action keeps a touch target", action.width >= action.height - 1f)
+        assertTrue("leading and mark", !mark.overlaps(bounds("leading")))
+        assertTrue("mark and action", !mark.overlaps(action))
+        assertTrue("fixed and action", !fixed.overlaps(action))
+      }
+      assertEquals("toolbar width", host.width * (if (narrow.value) 0.78f else 1f), bounds("bar").width, 1f)
+      assertEquals("direction", rtl.value, bounds("leading").left > bounds("fixed").left)
+    }
+    checkLayout()
+    compose.runOnIdle { wide.value = true }
+    checkLayout()
+    compose.runOnIdle { narrow.value = true }
+    checkLayout()
+    compose.runOnIdle { rtl.value = true }
+    checkLayout()
+    compose.runOnIdle { wide.value = false }
+    checkLayout()
   }
 
   /** A screen's bottom toolbar: the content ends 16 above it in the first pass that measures it, not a frame later. */
