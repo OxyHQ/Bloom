@@ -57,9 +57,11 @@ public struct ConversationBar: View {
       } else if let attachment {
         ConversationAccessory(floating: overContent) { attachment }
       }
-      VStack(alignment: .center, spacing: .none) { composer() }
+      // Centre the column, stretch the field inside it. A drop target, overlay or focus
+      // wrapper around the composer must not turn its placeholder into its ideal width.
+      VStack(alignment: .stretch, spacing: .none) { composer() }
       .padding(.horizontal, inDock ? .none : .md)
-      .frame(maxWidth: CONVERSATION_COLUMN)
+      .frame(width: .full, maxWidth: CONVERSATION_COLUMN)
     }
     .frame(width: .full)
   }

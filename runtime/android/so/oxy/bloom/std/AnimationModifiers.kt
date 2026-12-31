@@ -15,6 +15,7 @@ package so.oxy.bloom.std
 
 import android.animation.ValueAnimator
 import android.os.SystemClock
+import android.view.Choreographer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -35,13 +36,27 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import so.oxy.bloom.ui.GridRef
 import so.oxy.bloom.ui.gridRoot
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+/** One refresh, posted on the UI looper even for work started by Task.run. */
+internal suspend fun displayFrameMs(): Double = withContext(Dispatchers.Main.immediate) {
+  suspendCancellableCoroutine { continuation ->
+    val clock = Choreographer.getInstance()
+    val callback = Choreographer.FrameCallback { nanos -> continuation.resume(nanos / 1_000_000.0) }
+    clock.postFrameCallback(callback)
+    continuation.invokeOnCancellation { clock.removeFrameCallback(callback) }
+  }
+}
 
 /** A track and what plays it (`.keyframes(track, trigger)`). */
 class BloomKeyframes(val track: KeyframeTrack, val trigger: Any?)

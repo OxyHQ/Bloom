@@ -5,10 +5,6 @@
 // unstructured work (Swift's `Task { }`), on a scope of its own that no failure cancels.
 package so.oxy.bloom.std
 
-import android.view.Choreographer
-import kotlin.coroutines.resume
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -19,16 +15,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-
-/** One refresh, posted on the UI looper even for work started by Task.run. */
-internal suspend fun displayFrameMs(): Double = withContext(Dispatchers.Main.immediate) {
-  suspendCancellableCoroutine { continuation ->
-    val clock = Choreographer.getInstance()
-    val callback = Choreographer.FrameCallback { nanos -> continuation.resume(nanos / 1_000_000.0) }
-    clock.postFrameCallback(callback)
-    continuation.invokeOnCancellation { clock.removeFrameCallback(callback) }
-  }
-}
 
 /** A task's cancellation: `aborted` once `cancel()` was called (the web's `AbortSignal`). */
 class TaskSignal {

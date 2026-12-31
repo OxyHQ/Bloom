@@ -36,6 +36,11 @@ leading control. Only use a prominent style for the primary action.
 
 ## What folds, and when
 
+The runtime measures the toolbar in its own panel. On the web the measured
+row excludes its padding, even if the commands overflow on the first frame.
+When a pointer or window change resizes the buttons, their measured width
+updates the layout. Keep the same action IDs across these changes.
+
 - The room is the runtime's `.onToolbarRoom`: the most the commands may take before they reach the toolbar's title or its leading
   views. Each command in the row is a glyph button as wide as More's; groups stand together (a `ButtonGroup` each), 8 apart.
 - Low priorities fold first, and of equal ones the later. `.never` stays in the row; `.always` is in More whatever the room; a

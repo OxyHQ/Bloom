@@ -145,6 +145,46 @@ test('a toolbar action’s room is its width and the room between the actions an
   row.remove();
 });
 
+test.each(['ltr', 'rtl'])(
+  'an overflowing first row reports only the space inside the toolbar (%s)',
+  async (dir) => {
+    const row = document.body.appendChild(document.createElement('div'));
+    row.className = 'bl-top-toolbar-row';
+    row.style.cssText = `direction: ${dir}; column-gap: 8px; padding: 0 16px`;
+    const box = (n: HTMLElement, start: number, width: number) => {
+      const left = 120 + (dir === 'rtl' ? 412 - start - width : start);
+      Object.defineProperty(n, 'offsetWidth', { value: width, configurable: true });
+      n.getBoundingClientRect = () => ({ left, right: left + width, width }) as DOMRect;
+    };
+    const leading = row.appendChild(document.createElement('div'));
+    leading.className = 'bl-top-toolbar-leading';
+    const trailing = row.appendChild(document.createElement('div'));
+    trailing.className = 'bl-top-toolbar-trailing';
+    box(row, 0, 412);
+    box(leading, 16, 44);
+    const title = row.insertBefore(document.createElement('div'), trailing);
+    title.className = 'bl-top-toolbar-title';
+    title.style.padding = '0 4px';
+    // Even an empty title keeps its insets and a gap on each side.
+    box(title, 68, 8);
+    box(trailing, 84, 552);
+    const seen: (number | undefined)[] = [];
+    const dispose = mount(
+      (() => {
+        const action = m$onToolbarRoom(Text('Reply'), (w) => seen.push(w));
+        box(action as HTMLElement, 84, 552);
+        return action;
+      }) as never,
+      trailing,
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(seen).toEqual([312]);
+    dispose();
+    row.remove();
+  },
+);
+
 test('a toolbar action’s room ends at the title’s visual: a mark in the middle is never covered', async () => {
   const row = document.body.appendChild(document.createElement('div'));
   row.className = 'bl-top-toolbar-row';

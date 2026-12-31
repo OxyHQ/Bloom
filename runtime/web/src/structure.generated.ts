@@ -1908,6 +1908,11 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-composer-tile-remove{position:absolute;inset-block-start:5px;inset-inline-end:5px}
 .bl-composer-suggestions{display:flex;flex-direction:column;box-sizing:border-box;width:100%;padding-bottom:10px}
 .bl-composer-suggestion{display:flex;align-items:center;gap:16px;box-sizing:border-box;width:100%;height:50px;padding:0 16px 0 27px;border:0;background:none;color:var(--muted-foreground);font:inherit;font-size:15px;text-align:start;cursor:pointer}
+.bl-composer-suggestions.bl-glass{margin-bottom:10px;padding-bottom:0;border-radius:22px}
+.bl-composer-suggestions.bl-glass .bl-composer-suggestion{color:var(--foreground);min-height:48px;height:auto;padding:8px 18px;border-radius:inherit}
+.bl-composer-suggestions.bl-glass .bl-composer-suggestion-emoji{display:grid;place-items:center;color:var(--muted-foreground)}
+.bl-composer-suggestions:not(.bl-glass) .bl-composer-suggestion-emoji .bl-icon{display:none}
+.bl-composer-suggestions.bl-glass .bl-composer-suggestion-label{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;white-space:normal}
 .bl-composer-suggestion:disabled{cursor:default;opacity:0.5}
 .bl-composer-suggestion-emoji{flex:none;width:20px;text-align:center;font-size:20px;line-height:24px}
 .bl-composer-suggestion-label{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

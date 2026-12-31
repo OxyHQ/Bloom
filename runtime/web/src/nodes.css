@@ -9086,7 +9086,7 @@ html.bl-root-chat > body {
 }
 /*end*/
 /*needs:bl-composer-suggestions*/
-/* The suggestions over the pill's card (`ComposerSuggestionRows`): no panel, rows of 50. */
+/* Suggestions and the field share the same column, including on an overlay. */
 .bl-composer-suggestions {
   display: flex;
   flex-direction: column;
@@ -9109,6 +9109,33 @@ html.bl-root-chat > body {
   font-size: 15px;
   text-align: start;
   cursor: pointer;
+}
+.bl-composer-suggestions.bl-glass {
+  margin-bottom: 10px;
+  padding-bottom: 0;
+  border-radius: 22px;
+}
+.bl-composer-suggestions.bl-glass .bl-composer-suggestion {
+  color: var(--foreground);
+  min-height: 48px;
+  height: auto;
+  padding: 8px 18px;
+  border-radius: inherit;
+}
+.bl-composer-suggestions.bl-glass .bl-composer-suggestion-emoji {
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+.bl-composer-suggestions:not(.bl-glass) .bl-composer-suggestion-emoji .bl-icon {
+  display: none;
+}
+.bl-composer-suggestions.bl-glass .bl-composer-suggestion-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .bl-composer-suggestion:disabled {
   cursor: default;

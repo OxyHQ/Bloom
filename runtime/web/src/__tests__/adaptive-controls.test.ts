@@ -19,9 +19,38 @@ import {
   TopToolbar,
 } from '../index';
 import { controlEdge, islandEdge, outerDiscEdge } from '../composer-bar.generated';
+import { ComposerSuggestionRows } from '../composer-states';
 
 const adaptive = defineEnvironment('adaptiveControls', false);
 const key = 'data-adaptive-controls';
+
+test('composer prompts share one adaptive surface and a decorative fallback mark', async () => {
+  const mode = $signal(true);
+  const items = [
+    { id: 'a', label: 'Draft a reply' },
+    { id: 'b', label: 'Translate', emoji: '🌎' },
+  ];
+  const select = jest.fn();
+  const host = document.createElement('div');
+  const stop = mount(
+    () => $provide([[adaptive, mode[0]]], () => ComposerSuggestionRows(items, select)),
+    host,
+  );
+  try {
+    const group = host.querySelector('.bl-composer-suggestions')!;
+    expect(group.classList.contains('bl-glass')).toBe(true);
+    const buttons = group.querySelectorAll('button');
+    expect(buttons[0]!.querySelector('[aria-hidden=true] .bl-icon')).not.toBeNull();
+    expect(buttons[1]!.textContent).toContain('🌎');
+    buttons[0]!.click();
+    expect(select).toHaveBeenCalledWith(items[0], 0);
+    mode[1](false);
+    await Promise.resolve();
+    expect(group.classList.contains('bl-glass')).toBe(false);
+  } finally {
+    stop();
+  }
+});
 
 test('menu items carry their target size into floating panels', () => {
   const item = $provide([[adaptive, true]], () => Item('Añadir a favoritos'));

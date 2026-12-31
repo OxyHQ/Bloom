@@ -195,9 +195,9 @@ public struct ToolbarActions: View {
   @State private var itemWidth: Double = 0.0
   @State private var reserved: Double = 0.0
 
-  /// A glyph button measured: every command button is as wide as the first (the control size's, finer under a mouse than under touch).
+  /// Keep the common glyph width current when a window changes between compact and regular controls.
   func measured(_ width: Double) {
-    if itemWidth == 0.0 && width > 0.0 { itemWidth = width }
+    if width > 0.0 && itemWidth != width { itemWidth = width }
   }
 
   public var body: some View {

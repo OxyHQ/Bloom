@@ -184,12 +184,17 @@ public struct StoryViewer: View {
   /// The page of the person at `index`. All it is handed is read where the page uses it, never here: the pager builds a page once,
   /// when it comes near, and one that read the person in front (or their item) here would be built again at the start of each turn,
   /// its face drawn anew, blank, while the cube turned to it.
+  /// Read through the page’s properties. Reading the array while creating the pager slot
+  /// would replace both visible pages on every seen receipt, mid-turn.
+  func pageUser(_ index: Int) -> StoryUser? {
+    index >= 0 && index < people.count ? people[index] : none
+  }
+
   func storyPage(_ index: Int) -> View {
     StoryPage(
-      people: people,
-      index: index,
+      person: pageUser(index),
       item: itemOf(index),
-      waiting: waiting.contains(people[index].id),
+      waiting: pageUser(index).map { user in waiting.contains(user.id) } ?? false,
       active: index == page,
       paused: index != page || paused(),
       bare: index == page && bare,
@@ -199,7 +204,7 @@ public struct StoryViewer: View {
       unsent: unsent,
       wide: viewport.wide,
       restart: restart,
-      menu: people[index].isOwn ? ownMenu : menu,
+      menu: pageUser(index)?.isOwn == true ? ownMenu : menu,
       reactions: reactions,
       responses: responses,
       reacting: index == page && reacting,
@@ -239,10 +244,7 @@ public struct StoryViewer: View {
     let seenKey = seen?.key() ?? ""
     // The people side by side, a page each: the pager draws the one in front and its two neighbours (the neighbours' current item
     // loads, so a turn shows it at once) and holds the others' room itself.
-    Pager($page, people.count) {
-      index in
-      if index >= 0 && index < people.count { storyPage(index) }
-    }
+    Pager($page, people.count) { index in storyPage(index) }
     .pageTransition(viewport.wide ? .slide : .cube)
     .frame(width: .full, height: .full)
     .colorScope(.dark)
@@ -285,9 +287,8 @@ public struct StoryViewer: View {
 /// The page reads its person and their item in its body, each drawn again only when it changes (`let`s the body keeps): a turn to
 /// another person, another person's stories coming or another item of the people around never draws this page anew.
 struct StoryPage: View {
-  /// Everyone the viewer turns through, and this page's person's place among them.
-  let people: [StoryUser]
-  let index: Int
+  /// A removed page can outlive its index until the pager finishes reconciling its slots.
+  let person: StoryUser?
   let item: Int
   /// The person's stories are on their way (`StoryViewer`'s `waiting`): their skeleton until they come.
   let waiting: Bool
@@ -500,37 +501,38 @@ struct StoryPage: View {
   }
 
   var body: some View {
-    let user = people[index]
-    let at = min(item, max(0, user.items.count - 1))
-    if user.items.isEmpty {
-      if waiting { StoryWaitingPage(wide: wide, responses: responses, insets: insets) }
-    } else if wide {
-      // The card and its bar at the window's height less its margins, the arrows at their sides.
-      HStack(alignment: .center, spacing: .lg) {
-        Button(Icon(.arrowLeftS))
-        .iconOnly()
-        .shape(.circle)
-        .style(.glass)
-        .tint(.neutral)
-        .label(String(localized: "stories.previous", defaultValue: "Previous story"))
-        .onPress { onBack() }
-        column(user, at).frame(height: .full).aspectRatio(responses ? STORY_COLUMN_RATIO : STORY_RATIO)
-        Button(Icon(.arrowRightS))
-        .iconOnly()
-        .shape(.circle)
-        .style(.glass)
-        .tint(.neutral)
-        .label(String(localized: "stories.next", defaultValue: "Next story"))
-        .onPress { onForward() }
+    if let user = person {
+      let at = min(item, max(0, user.items.count - 1))
+      if user.items.isEmpty {
+        if waiting { StoryWaitingPage(wide: wide, responses: responses, insets: insets) }
+      } else if wide {
+        // The card and its bar at the window's height less its margins, the arrows at their sides.
+        HStack(alignment: .center, spacing: .lg) {
+          Button(Icon(.arrowLeftS))
+          .iconOnly()
+          .shape(.circle)
+          .style(.glass)
+          .tint(.neutral)
+          .label(String(localized: "stories.previous", defaultValue: "Previous story"))
+          .onPress { onBack() }
+          column(user, at).frame(height: .full).aspectRatio(responses ? STORY_COLUMN_RATIO : STORY_RATIO)
+          Button(Icon(.arrowRightS))
+          .iconOnly()
+          .shape(.circle)
+          .style(.glass)
+          .tint(.neutral)
+          .label(String(localized: "stories.next", defaultValue: "Next story"))
+          .onPress { onForward() }
+        }
+        .justify(.center)
+        .padding(.vertical, .xl)
+        .frame(width: .full, height: .full)
+      } else {
+        column(user, at)
+        .padding(.top, insets.top)
+        .padding(.bottom, insets.bottom)
+        .frame(width: .full, height: .full)
       }
-      .justify(.center)
-      .padding(.vertical, .xl)
-      .frame(width: .full, height: .full)
-    } else {
-      column(user, at)
-      .padding(.top, insets.top)
-      .padding(.bottom, insets.bottom)
-      .frame(width: .full, height: .full)
     }
   }
 }

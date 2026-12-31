@@ -91,6 +91,11 @@ MailRow(
 
 ## MailMessage
 
+With `.environment(adaptiveControls, true)`, a narrow message places its
+date below the sender and reduces the body inset. It uses the message width,
+including when a desktop reader shares the window with the list. Put the
+reader's commands in [ToolbarActions](/docs/bloom/main/toolbar-actions).
+
 One message of a conversation, collapsed or open (the kit's `src/mail-thread/MailMessage.tsx`), a card of the panel's radius on the solid
 surface. Collapsed it is one line: the sender's picture (32), their name, the first words (`preview`), the paperclip and the short time.
 Open it adds the addresses (`to`, `cc`), the full `date`, the body (`content`), the `attachments` and Reply, Reply all and Forward (each

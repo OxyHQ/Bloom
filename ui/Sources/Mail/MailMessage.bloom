@@ -92,6 +92,8 @@ public struct MailMessage: View {
   public var onReplyAll: (() -> Unit)? = none
   public var onForward: (() -> Unit)? = none
   @State private var trimmedOpen: Bool = false
+  @Environment(\.adaptiveControls) private var adaptive
+  @State private var compact: Bool = true
 
   func addressLine(_ label: String, _ people: [MailPerson]) -> View {
     Text("\(label) \(people.map { p in mailPersonName(p) }.joined(separator: ", "))")
@@ -103,7 +105,7 @@ public struct MailMessage: View {
   /// The disclosure: the name, the first words (collapsed), the paperclip and when.
   func toggle(_ open: Bool) -> View {
     let name = mailPersonName(sender)
-    let stamp = open ? (date ?? time) : (time ?? date)
+    let stamp = open ? (adaptive ? none : (date ?? time)) : (time ?? date)
     Button(
       HStack(alignment: .center, spacing: .xsPlus) {
         Text(name).font(.body).weight(unread ? .semibold : .medium).foregroundStyle(.foreground).lines(1).shrink(.normal)
@@ -114,9 +116,12 @@ public struct MailMessage: View {
         }
         if hasAttachments { Icon(.attachment).size(.sm).foregroundStyle(.tertiaryText).accessibilityHidden(true) }
         if let at = stamp { Text(at).font(.caption1).foregroundStyle(.tertiaryText).lines(1) }
-      },
+      }
+      .frame(width: .full)
+      .shrink(.normal),
     )
     .style(.plain)
+    .frame(width: .full)
     .label("\(open ? strings.collapse : strings.expand): \(name)")
     .accessibilityState(expanded: open)
     .onPress { expanded = !open }
@@ -127,11 +132,19 @@ public struct MailMessage: View {
     MailQuoteToggle(showLabel: strings.showTrimmed, hideLabel: strings.hideTrimmed, content: quote, open: $trimmedOpen)
   }
 
+  /// Use the same actions at both sizes, with a tooltip and accessible name even when only the glyphs fit.
+  func response(_ glyph: Glyph, _ title: String, _ action: () -> Void) -> View {
+    if adaptive && compact {
+      return Button(Icon(glyph)).label(title).help(title).onPress { action() }
+    }
+    return Button(Icon(glyph), Text(title)).onPress { action() }
+  }
+
   func replies() -> View {
     ButtonGroup {
-      if let reply = onReply { Button(Icon(.replyLine), Text(strings.reply)).onPress { reply() } }
-      if let all = onReplyAll { Button(Icon(.group), Text(strings.replyAll)).onPress { all() } }
-      if let forward = onForward { Button(Icon(.shareForward), Text(strings.forward)).onPress { forward() } }
+      if let reply = onReply { response(.replyLine, strings.reply, reply) }
+      if let all = onReplyAll { response(.group, strings.replyAll, all) }
+      if let forward = onForward { response(.shareForward, strings.forward, forward) }
     }
   }
 
@@ -144,6 +157,9 @@ public struct MailMessage: View {
           VStack(alignment: .leading, spacing: .xxs) {
             toggle(open)
             if open {
+              if let stamp = adaptive ? (date ?? time) : none {
+                Text(stamp).font(.caption1).foregroundStyle(.tertiaryText).lines(2)
+              }
               if !to.isEmpty { addressLine(strings.to, to) }
               if !cc.isEmpty { addressLine(strings.cc, cc) }
             }
@@ -170,12 +186,17 @@ public struct MailMessage: View {
             if let files = attachments { files }
             if onReply != none || onReplyAll != none || onForward != none { replies() }
           }
-          .padding(.leading, MAIL_BODY_INSET)
+          .padding(.leading, adaptive && compact ? 16.0 : MAIL_BODY_INSET)
           .padding(.trailing, .lg)
           .padding(.bottom, .md)
         }
       }
     }
     .radius(.panel)
+    // A split pane can be narrower than a phone even on a large desktop.
+    .onLayout { box in
+      let narrow = box.width < 512.0
+      if adaptive && narrow != compact { compact = narrow }
+    }
   }
 }
