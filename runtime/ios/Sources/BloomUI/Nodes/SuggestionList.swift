@@ -218,17 +218,22 @@ public struct SuggestionList<Row>: View {
 }
 
 /// One row: its mark, its label and handle, its description; a plain Button the width of the list.
-private struct SuggestionListRow: View {
+struct SuggestionListRow: View {
   let kind: SuggestionKind
   let row: SuggestionRowFields
   let marked: Bool
+  var prompt = false
   let choose: @MainActor () -> Void
   @Environment(\.bloomPalette) private var palette
 
   @ViewBuilder private var mark: some View {
     switch kind {
     case .emoji:
-      Text(row.emoji ?? "").bloomFont(.title3)
+      if prompt && (row.emoji ?? "").isEmpty {
+        Icon(.arrowRightUp).size(.sm)
+      } else {
+        Text(row.emoji ?? "").bloomFont(.title3)
+      }
     case .command:
       disc(Text("/"))
     case .mention:
@@ -252,7 +257,7 @@ private struct SuggestionListRow: View {
         mark.accessibilityHidden(true)
         SwiftUI.VStack(alignment: .leading, spacing: 0) {
           SwiftUI.HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(row.label).bloomFont(.body).bloomWeight(.medium).bloomForeground(BloomColor(.foreground)).lines(1)
+            Text(row.label).bloomFont(.body).bloomWeight(prompt ? .regular : .medium).bloomForeground(BloomColor(.foreground)).lines(prompt ? 2 : 1)
             if let handle = row.handle {
               Text(handle).bloomFont(.body).bloomWeight(.regular).bloomForeground(BloomColor(.muted)).lines(1)
                 .layoutPriority(-1)

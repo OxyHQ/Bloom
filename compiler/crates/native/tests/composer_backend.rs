@@ -207,6 +207,20 @@ fn an_imported_portable_composer_keeps_every_state() {
     ] {
         assert!(call.text.contains(slot), "{slot} missing in {}", call.text);
     }
+    let swift =
+        bloom_native::emit(&program, bloom_native::Target::SwiftUI).unwrap_or_else(|p| panic!("{p:?}"));
+    let call = swift.iter().find(|f| f.text.contains("struct Ask:")).expect("Ask screen");
+    for slot in [
+        "hasAttachments: !files.isEmpty || (recording)",
+        "above: { ComposerTiles(files, onRemove:",
+        r"id: \.id, name: \.name, source: { $0.src }, preview: { Text(",
+        "\"Preview\"",
+        "outside: { ComposerSuggestionRows(hints, onSelect:",
+        "recordingRow: { (recording) ? ComposerRecordingRow(",
+        "ComposerRecordingRow(levels: levels, onCancel:",
+    ] {
+        assert!(call.text.contains(slot), "{slot} missing in {}", call.text);
+    }
 }
 
 /// With files waiting the action is send, not the microphone: the composer hands the bar whether it holds attachments

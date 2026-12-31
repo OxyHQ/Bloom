@@ -162,6 +162,16 @@ For an assistant, supply `dictation` or choose `expandOnFocus: true`. Give the e
 and `detail`. The stack owns scrolling and passes a selection callback to each
 detail. Keep typing, clearing, choosing and submitting on the same field.
 
+Give the welcome background to the panel that owns both the reading area and
+the toolbar. A background on the scrollable welcome deck ends where the
+composer begins. In a filled sheet, use the panel bounds to size the background,
+including the area behind the shortcuts, the field and the bottom safe area.
+
+With adaptive controls, several composer suggestions share one horizontally
+scrollable row when the available panel is short. At full height they stack.
+The order and callback stay the same as the keyboard opens or the device turns.
+Keep the full array in the editor and let Bloom choose the layout.
+
 Inside the panel toolbar, `ConversationBar` puts a notice or reply on glass. An optional
 `attachment` shares the reply row with its own dismiss action. In a short web panel Bloom
 places a stacked portrait beside the title and caps the editor at one or two visible lines.

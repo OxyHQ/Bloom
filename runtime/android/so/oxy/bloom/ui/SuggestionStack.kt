@@ -135,12 +135,15 @@ fun <T> SuggestionStack(
   val firstAction = remember { FocusRequester() }
 
   val clearance = LocalChromeInsets.current.top.value + 16f
-  val top = maxOf(
-    16f,
-    minOf((viewport * 0.39f).roundToInt().toFloat(), viewport - headingHeight - Deck.HEADING_GAP - cover - 2 * Deck.PLATE_OFFSET),
-  )
+  // Reserve the measured cover and both visible edges before placing the greeting.
+  // As space runs out, tighten the heading gap first, then its top inset.
+  val fit = adaptiveTouch && items.isNotEmpty()
+  val room = viewport - headingHeight - cover - 2 * Deck.PLATE_OFFSET
+  val gap = if (fit) (room - 16f).coerceIn(8f, Deck.HEADING_GAP) else Deck.HEADING_GAP
+  val top = maxOf(if (fit) 6f else 16f, minOf((viewport * 0.39f).roundToInt().toFloat(), room - gap))
+  val fade = if (fit) (top - (clearance - 16f)).coerceIn(1f, 24f) else 24f
   val firstId = items.firstOrNull()?.let(itemId)
-  val coverTop = top + headingHeight + Deck.HEADING_GAP
+  val coverTop = top + headingHeight + gap
   val motion = stackMotion(coverTop, clearance, heights[firstId ?: ""] ?: Deck.ESTIMATED_CARD_HEIGHT, cover)
   val offset by remember { derivedStateOf { maxOf(0f, scroll.value / density) } }
   val progress = remember(motion.unfold, reduced) { derivedStateOf { unfoldAt(minOf(motion.stop, offset), motion.unfold, reduced) } }
@@ -228,7 +231,7 @@ fun <T> SuggestionStack(
         val imeBar = WindowInsets.ime
         val navigation = WindowInsets.navigationBars
         val chromeInsets = LocalChromeInsets.current
-        val deckHeight = headingHeight + (if (items.isNotEmpty()) Deck.HEADING_GAP + cover + 2 * Deck.PLATE_OFFSET else 0f)
+        val deckHeight = headingHeight + (if (items.isNotEmpty()) gap + cover + 2 * Deck.PLATE_OFFSET else 0f)
         var imeTallest by remember { mutableStateOf(1f) }
         Column(
           Modifier.graphicsLayer {
@@ -237,7 +240,7 @@ fun <T> SuggestionStack(
             // The foot as of the draw: a bottom toolbar that moves does not recompose the deck.
             val footer = chromeInsets.footPx(this).toFloat() / density
             translationY = keyboardDeckOffset(
-              top, viewport, clearance, footer, deckHeight, navigation.getBottom(this).toFloat() / density,
+              top, viewport, if (fit) minOf(top, clearance) else clearance, footer, deckHeight, navigation.getBottom(this).toFloat() / density,
               covered, (covered / imeTallest).coerceIn(0f, 1f), progress.value,
             ) * density
           },
@@ -246,10 +249,10 @@ fun <T> SuggestionStack(
         Column(
           Modifier
             .fillMaxWidth()
-            .padding(bottom = Deck.HEADING_GAP.dp)
+            .padding(bottom = gap.dp)
             .onSizeChanged { headingHeight = ceil(it.height / density) }
             .graphicsLayer {
-              alpha = ((top - offset - (clearance - 16f)) / 24f).coerceIn(0f, 1f)
+              alpha = ((top - offset - (clearance - 16f)) / fade).coerceIn(0f, 1f)
               if (probe) Log.v(PROBE, "frame at=$offset t=${progress.value}")
             },
           horizontalAlignment = Alignment.CenterHorizontally,

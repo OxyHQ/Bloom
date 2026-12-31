@@ -89,9 +89,13 @@ enum BloomDeckMotion {
     return (max(header, min(top, centered)) - top) * (1 - unfolded)
   }
 
-  /// Where the folded deck's greeting starts: 39 % down the viewport, or higher where the folded deck would not fit, never above 16.
-  static func top(viewport: CGFloat, heading: CGFloat, cover: CGFloat) -> CGFloat {
-    max(16, min((viewport * 0.39).rounded(), viewport - heading - headingGap - cover - 2 * plateOffset))
+  /// Leave room for the cover and both edges before placing the greeting.
+  /// A short adaptive panel can give up its heading gap and then its top inset.
+  static func placement(viewport: CGFloat, heading: CGFloat, cover: CGFloat, adaptive: Bool) -> (top: CGFloat, gap: CGFloat) {
+    let room = viewport - heading - cover - 2 * plateOffset
+    let gap = adaptive ? max(8, min(headingGap, room - 16)) : headingGap
+    let top = max(adaptive ? 6 : 16, min((viewport * 0.39).rounded(), room - gap))
+    return (top, gap)
   }
 
   /// How many cards animate: the ones a folded deck can bring into view, at least three.
@@ -190,6 +194,7 @@ public struct SuggestionStack<Item>: View {
   let options: SuggestionStackOptions<Item>
   var restoration: String?
 
+  @Environment(\.adaptiveControls) private var adaptive
   @State private var viewport: CGFloat = 0
   @State private var headingHeight: CGFloat = 70
   @State private var cover: CGFloat = BloomDeckMotion.minCover
@@ -215,23 +220,24 @@ public struct SuggestionStack<Item>: View {
 
   public var body: some View {
     let clearance = chromeTop + 16
-    let top = BloomDeckMotion.top(viewport: viewport, heading: headingHeight, cover: cover)
-    let coverTop = top + headingHeight + BloomDeckMotion.headingGap
+    let fit = adaptive && !cards.isEmpty
+    let (top, gap) = BloomDeckMotion.placement(viewport: viewport, heading: headingHeight, cover: cover, adaptive: fit)
+    let coverTop = top + headingHeight + gap
     let firstHeight = cards.first.flatMap { heights[$0.id] } ?? BloomDeckMotion.estimatedCardHeight
     let motion = BloomDeckMotion.stack(coverTop: coverTop, clearance: clearance, firstHeight: firstHeight, cover: cover)
     let frame = BloomDeckFrame(unfold: motion.unfold, stop: motion.stop, reduced: reduced, cover: cover)
     let open = phase >= 2
     let count = BloomDeckMotion.animatedCount(cards.count, viewport: viewport, cover: cover)
-    let deckHeight = headingHeight + (cards.isEmpty ? 0 : BloomDeckMotion.headingGap + cover + 2 * BloomDeckMotion.plateOffset)
+    let deckHeight = headingHeight + (cards.isEmpty ? 0 : gap + cover + 2 * BloomDeckMotion.plateOffset)
     let covered = max(0, bottomWithKeyboard - bottomAtRest)
     let lift = BloomDeckMotion.keyboardOffset(
-      top: top, viewport: viewport, header: clearance, footer: bottomAtRest, deck: deckHeight, restingInset: 0,
+      top: top, viewport: viewport, header: fit ? min(top, clearance) : clearance, footer: bottomAtRest, deck: deckHeight, restingInset: 0,
       keyboardHeight: covered, keyboardProgress: min(1, max(0, covered / max(1, keyboardTallest))),
       unfolded: frame.progressAt(tracker.offset))
     ScrollViewReader { reader in
       SwiftUI.ScrollView(.vertical) {
         SwiftUI.VStack(alignment: .center, spacing: 0) {
-          heading(top: top, clearance: clearance)
+          heading(top: top, clearance: clearance, gap: gap)
           plates(frame: frame, open: open, count: count, reader: reader)
         }
         .offset(y: lift)
@@ -316,8 +322,9 @@ public struct SuggestionStack<Item>: View {
   }
 
   /// The greeting, which follows the scroll from the first point and is gone by the time the cards are under the bar.
-  private func heading(top: CGFloat, clearance: CGFloat) -> some View {
-    SwiftUI.VStack(alignment: .center, spacing: 4) {
+  private func heading(top: CGFloat, clearance: CGFloat, gap: CGFloat) -> some View {
+    let fade = adaptive && !cards.isEmpty ? max(1, min(24, top - (clearance - 16))) : 24
+    return SwiftUI.VStack(alignment: .center, spacing: 4) {
       if let custom = options.heading {
         custom
       } else {
@@ -334,9 +341,9 @@ public struct SuggestionStack<Item>: View {
     .frame(maxWidth: .infinity)
     .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { headingHeight = $0 }
     .visualEffect { effect, proxy in
-      effect.opacity(Double(max(0, min(1, (top - BloomDeckMotion.offset(proxy) - (clearance - 16)) / 24))))
+      effect.opacity(Double(max(0, min(1, (top - BloomDeckMotion.offset(proxy) - (clearance - 16)) / fade))))
     }
-    .padding(.bottom, BloomDeckMotion.headingGap)
+    .padding(.bottom, gap)
   }
 
   @ViewBuilder private func plates(frame: BloomDeckFrame, open: Bool, count: Int, reader: ScrollViewProxy) -> some View {

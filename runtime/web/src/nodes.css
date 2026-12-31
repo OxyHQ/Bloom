@@ -7038,6 +7038,12 @@ html.bl-root-chat > body {
   ) {
   container: bl-conversation / size;
 }
+/* An inset editor in a filled sheet has a finite panel too. Use its height
+   so a short window and a raised keyboard respect the same reading area. */
+.bl-sheet-fill.bl-sheet-own-scroll
+  .bl-bottom-toolbar-screen:has(> .bl-screen-bottom-toolbar .bl-composer-suggestions.bl-glass) {
+  container: bl-conversation / size;
+}
 @container bl-conversation (max-height: 420px) {
   .bl-top-toolbar[data-title-layout="stacked"] .bl-top-toolbar-title {
     flex-direction: row;
@@ -9157,6 +9163,23 @@ html.bl-root-chat > body {
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+@container bl-conversation (max-height: 420px) {
+  .bl-composer-suggestions.bl-glass .bl-composer-suggestion-track {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    border-radius: inherit;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .bl-composer-suggestions.bl-glass .bl-composer-suggestion {
+    flex: 1 0 min(87%, 12.5rem);
+    min-width: 0;
+    padding-inline: 14px;
+    gap: 8px;
+    scroll-snap-align: start;
+  }
 }
 .bl-composer-suggestion:disabled {
   cursor: default;
