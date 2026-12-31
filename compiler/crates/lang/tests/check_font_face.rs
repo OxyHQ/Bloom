@@ -4,9 +4,12 @@
 use bloom_lang::{Options, compile};
 
 fn diagnostics(chain: &str) -> Vec<String> {
-    let source = format!(
-        "public struct Row: View {{\n  var body: some View {{\n    VStack {{ Text(\"a\"){chain} }}\n  }}\n}}\n"
-    );
+    view_diagnostics(&format!("Text(\"a\"){chain}"))
+}
+
+fn view_diagnostics(view: &str) -> Vec<String> {
+    let source =
+        format!("public struct Row: View {{\n  var body: some View {{\n    VStack {{ {view} }}\n  }}\n}}\n");
     let out = compile(&source, "row.bloom", &Options::default());
     out.diagnostics.iter().chain(out.warnings.iter()).map(|d| d.rendered.clone()).collect()
 }
@@ -29,5 +32,18 @@ fn a_title_step_a_heading_and_code_s_face_are_not() {
     for chain in [".font(.title1)", ".font(\"18\").headingLevel(2)", ".font(.mono)", ".font(.md)"] {
         let problems = diagnostics(chain);
         assert!(problems.is_empty(), "{chain}: {problems:#?}");
+    }
+}
+
+/// The handwritten face (`hand`) is a face a view names, as code's is: on a text, and on a run of one.
+#[test]
+fn the_hand_face_is_named_by_a_view() {
+    for view in [
+        "Text(\"now on TV\").font(.hand)",
+        "Text(\"now on TV\").font(\"hand\").weight(.bold)",
+        "Text(Text(\"Oxy, \"), Text(\"now on TV\").font(.hand))",
+    ] {
+        let problems = view_diagnostics(view);
+        assert!(problems.is_empty(), "{view}: {problems:#?}");
     }
 }

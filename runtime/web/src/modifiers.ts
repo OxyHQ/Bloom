@@ -1042,11 +1042,15 @@ export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
 
 // ---- type --------------------------------------------------------------------------
 
-/** The faces `.font(…)` names (the spec's `fontFamily`), each Bloom's root token: code's monospace, or the system's. */
+/**
+ * The faces `.font(…)` names (the spec's `fontFamily`), each Bloom's root token: code's monospace, or the system's; the
+ * handwritten one (`--bloom-font-hand`, declared on a page whose bundle names `'hand'`).
+ */
 const FONT_FACES: Record<string, string> = {
   mono: 'var(--bloom-font-mono)',
   'system-mono': 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
   display: 'var(--bloom-font-display)',
+  hand: 'var(--bloom-font-hand)',
 };
 
 /**

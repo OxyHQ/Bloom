@@ -218,6 +218,11 @@ function fallbackFaces(): string[] {
     ),
   ];
 }
+/**
+ * Caveat, Bloom's handwritten face (`.font(.hand)`, `runtime/assets/fonts/Caveat-Variable.ttf`), then the system's cursive. Beside the
+ * paint engine's `fontFamilies`, not in them: the engine's answers are held to a digest that names the palettes servers saved.
+ */
+const HAND_FACE = 'Caveat, cursive';
 function fontRoleCss(): string {
   const roles = [...fontRoles].map(([role, steps]) => {
     const regular = steps.get('regular')!;
@@ -237,6 +242,9 @@ function fontRoleCss(): string {
     // Bloom's faces, once, at the root: Inter for the text, BlomusModernus for the titles, JetBrains Mono for code. Every
     // rule reads these (a text, a toolbar's title, a tab's label); a page that wants another face sets them, nothing else.
     `:where(:root){--bloom-font-sans:${fontFamilies.sans};--bloom-font-display:${fontFamilies.display};--bloom-font-mono:${fontFamilies.mono}}`,
+    // The handwritten face (`.font(.hand)`), only on a page that names it: its `@font-face` and its file come with the root
+    // token (the compiler's `font_faces` declares a face the stylesheet names), and the browser loads it when a text draws in it.
+    `/*needs:hand*/:where(:root){--bloom-font-hand:${HAND_FACE}}/*end*/`,
     // Each face's fallback, a system face sized to the face's metrics: a text drawn before the face arrives (`font-display:
     // swap`) is as wide and as tall as it will be, so the swap moves nothing (`fallbackFaces`).
     ...fallbackFaces(),

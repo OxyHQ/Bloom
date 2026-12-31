@@ -103,14 +103,17 @@ public struct BloomTextStyle: Sendable, Equatable {
   /// Bloom's monospaced face (JetBrains Mono, one variable file whose weight is the axis), and the system's.
   static let monoFamily = "JetBrainsMono-Regular"
   static let systemMonoFamily = "system-mono"
+  /// Bloom's handwritten face (`.font(.hand)`: Caveat, one variable file whose weight is the axis, 400 to 700).
+  static let handFamily = "Caveat-Regular"
 
-  /// The style in `face` (`.font(.mono)` and the like keep the size): Bloom's monospaced face, the system's, or the display face
-  /// at the style's weight; the style as it is for no face.
+  /// The style in `face` (`.font(.mono)` and the like keep the size): Bloom's monospaced face, the system's, the handwritten
+  /// one, or the display face at the style's weight; the style as it is for no face.
   public func inFace(_ face: Tokens.Font?) -> BloomTextStyle {
     var style = self
     switch face {
     case .mono?: style.family = Self.monoFamily
     case .systemMono?: style.family = Self.systemMonoFamily
+    case .hand?: style.family = Self.handFamily
     case .display?: style.family = Self.face("display", weight: weight)
     default: break
     }
@@ -134,7 +137,7 @@ public struct BloomTextStyle: Sendable, Equatable {
       return SwiftUI.Font.system(size: size, weight: Self.swiftWeight(weight), design: .monospaced)
     }
     let base = SwiftUI.Font.custom(postScriptName, size: size)
-    return family == "Inter" || family == Self.monoFamily ? base.weight(Self.swiftWeight(weight)) : base
+    return family == "Inter" || family == Self.monoFamily || family == Self.handFamily ? base.weight(Self.swiftWeight(weight)) : base
   }
 
   /// The face's cap height at the style's size, in points (`UIFont.capHeight`: how far a capital's flat top rises above the
@@ -179,7 +182,7 @@ public struct BloomTextStyle: Sendable, Equatable {
 }
 
 extension Tokens.Font {
-  /// A face rather than a size or a step (the spec's `fontFamily`: `mono`, `display`, `system-mono`): it keeps the size it is set in.
-  var isFace: Bool { self == .mono || self == .display || self == .systemMono }
+  /// A face rather than a size or a step (the spec's `fontFamily`: `mono`, `display`, `system-mono`, `hand`): it keeps the size it is set in.
+  var isFace: Bool { self == .mono || self == .display || self == .systemMono || self == .hand }
 }
 #endif

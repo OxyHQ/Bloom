@@ -21,7 +21,7 @@ enum BloomForeground: Sendable, Equatable {
 public struct BloomInk: Sendable, Equatable {
   public var font: Tokens.Font? = nil
   var pointSize: Double? = nil
-  /// `.font(.mono)`, `.font(.display)`, `.font(.systemMono)`: the face, which keeps the size (the spec's `fontFamily`).
+  /// `.font(.mono)`, `.font(.display)`, `.font(.systemMono)`, `.font(.hand)`: the face, which keeps the size (the spec's `fontFamily`).
   var face: Tokens.Font? = nil
   var leading: BloomLeading? = nil
   var tracking: BloomTracking? = nil

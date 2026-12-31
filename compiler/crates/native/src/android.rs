@@ -1556,8 +1556,9 @@ pub const THEME_ENGINE: &[(&str, &str)] = &[
 ];
 
 /// Bloom's faces (`runtime/assets/fonts`), in every app's assets as `fonts/<name>`, where the runtime reads them (`BloomFonts`):
-/// Inter, the text face, and BlomusModernus's two cuts, the titles' face; with Inter's licence beside it. An app needs none of
-/// its own: one it packs under the same name (`assets/fonts/Inter.ttf`, `App(fonts:)`) replaces Bloom's.
+/// Inter, the text face, BlomusModernus's two cuts, the titles' face, and Caveat, the handwritten face `.font(.hand)` names;
+/// with the OFL faces' licences beside them. An app needs none of its own: one it packs under the same name
+/// (`assets/fonts/Inter.ttf`, `App(fonts:)`) replaces Bloom's.
 pub(crate) const BLOOM_FONTS: &[(&str, &[u8])] = &[
     ("InterVariable.ttf", include_bytes!("../../../../runtime/assets/fonts/InterVariable.ttf")),
     ("Inter-OFL.txt", include_bytes!("../../../../runtime/assets/fonts/Inter-OFL.txt")),
@@ -1566,6 +1567,8 @@ pub(crate) const BLOOM_FONTS: &[(&str, &[u8])] = &[
         include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Regular.ttf"),
     ),
     ("BlomusModernus-Bold.ttf", include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Bold.ttf")),
+    ("Caveat-Variable.ttf", include_bytes!("../../../../runtime/assets/fonts/Caveat-Variable.ttf")),
+    ("Caveat-OFL.txt", include_bytes!("../../../../runtime/assets/fonts/Caveat-OFL.txt")),
 ];
 
 /// The baked frames of the agent presets (`runtime/web/scripts/avatars/bake.ts`), by file name.

@@ -1469,13 +1469,14 @@ data class VirtualListRow<T>(val item: T, val index: Long)
  * height is every line's whole height, as React Native draws it.
  */
 /** A text's face, the spec's `fontFamily` (`.font(.display)`): its size stays the `.font` it is written with. */
-enum class TextFace { display, mono, systemMono }
+enum class TextFace { display, mono, systemMono, hand }
 
 /** The style in [face]: the family marker [BloomFonts.of] draws. */
 fun androidx.compose.ui.text.TextStyle.inFace(face: TextFace): androidx.compose.ui.text.TextStyle = copy(
   fontFamily = when (face) {
     TextFace.display -> BloomFonts.displayFace
     TextFace.mono, TextFace.systemMono -> androidx.compose.ui.text.font.FontFamily.Monospace
+    TextFace.hand -> BloomFonts.handFace
   },
 )
 
@@ -1779,6 +1780,8 @@ class TextRun(
   val font: androidx.compose.ui.text.TextStyle? = null,
   val background: Color? = null,
   val monospace: Boolean = false,
+  // `Text("now on TV").font(.hand)` inside a text: the run's own face (the spec's `fontFamily`), its size the paragraph's.
+  val face: TextFace? = null,
 )
 
 /**
@@ -1900,14 +1903,23 @@ fun Text(
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
   if (wordBreak != null) style = wordBreak.apply(style)
   val uri = androidx.compose.ui.platform.LocalUriHandler.current
-  val text = androidx.compose.runtime.remember(runs) {
+  // The faces the runs name, loaded here (from the app's assets) and handed to the spans.
+  val hand = if (runs.any { it.face == TextFace.hand }) BloomFonts.hand() else null
+  val display = if (runs.any { it.face == TextFace.display }) BloomFonts.display() else null
+  val text = androidx.compose.runtime.remember(runs, hand, display) {
     androidx.compose.ui.text.buildAnnotatedString {
       for (run in runs) {
+        val family = when (run.face) {
+          TextFace.hand -> hand
+          TextFace.display -> display
+          TextFace.mono, TextFace.systemMono -> androidx.compose.ui.text.font.FontFamily.Monospace
+          null -> if (run.monospace) androidx.compose.ui.text.font.FontFamily.Monospace else null
+        }
         val span = androidx.compose.ui.text.SpanStyle(
           color = run.color ?: Color.Unspecified,
           fontSize = run.font?.fontSize ?: androidx.compose.ui.unit.TextUnit.Unspecified,
           fontWeight = run.weight ?: run.font?.fontWeight,
-          fontFamily = if (run.monospace) androidx.compose.ui.text.font.FontFamily.Monospace else null,
+          fontFamily = family,
           background = run.background ?: Color.Unspecified,
           fontStyle = if (run.italic) androidx.compose.ui.text.font.FontStyle.Italic else null,
           textDecoration = androidx.compose.ui.text.style.TextDecoration.combine(
@@ -1949,6 +1961,7 @@ fun Text(
 object BloomFonts {
   @Volatile private var loaded: androidx.compose.ui.text.font.FontFamily? = null
   @Volatile private var display: androidx.compose.ui.text.font.FontFamily? = null
+  @Volatile private var hand: androidx.compose.ui.text.font.FontFamily? = null
 
   /**
    * The family a display step of the ramp carries (`Font.title2Bold`, `Font.largeTitle`…): a
@@ -1958,6 +1971,12 @@ object BloomFonts {
   val displayFace: androidx.compose.ui.text.font.FontFamily =
     androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("bloom-display", android.graphics.Typeface.NORMAL))
 
+  /**
+   * The family `.font(.hand)` carries: a marker (the platform's generic cursive family) [of] draws as Caveat, the
+   * handwritten face (`hand`, the spec's `fontFamily`).
+   */
+  val handFace: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Cursive
+
   @Composable
   @androidx.compose.runtime.ReadOnlyComposable
   fun sans(): androidx.compose.ui.text.font.FontFamily {
@@ -1966,12 +1985,41 @@ object BloomFonts {
     return load(context).also { loaded = it }
   }
 
-  /** The face [style] is drawn in: Bloom's display face for a display step, the monospace one it names, Inter for the rest. */
+  /**
+   * The face [style] is drawn in: Bloom's display face for a display step, the monospace one it names, the handwritten one
+   * (`.font(.hand)`), Inter for the rest.
+   */
   @Composable
   fun of(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.font.FontFamily = when (style.fontFamily) {
     displayFace -> display()
     androidx.compose.ui.text.font.FontFamily.Monospace -> androidx.compose.ui.text.font.FontFamily.Monospace
+    handFace -> hand()
     else -> sans()
+  }
+
+  /**
+   * Caveat, Bloom's handwritten face (`.font(.hand)`), from the app's assets (`fonts/Caveat-Variable.ttf`, which
+   * `bloom build` ships): one variable file whose `wght` axis spans 400 to 700, one face per weight as Inter's, so a bold
+   * run is Caveat Bold. With none in the assets, the platform's cursive face.
+   */
+  @Composable
+  fun hand(): androidx.compose.ui.text.font.FontFamily {
+    hand?.let { return it }
+    val assets = androidx.compose.ui.platform.LocalContext.current.applicationContext.assets
+    val path = "fonts/Caveat-Variable.ttf"
+    if (runCatching { assets.open(path).close() }.isFailure) return androidx.compose.ui.text.font.FontFamily.Cursive
+    return androidx.compose.ui.text.font.FontFamily(
+      HAND_WEIGHTS.map { w ->
+        androidx.compose.ui.text.font.Font(
+          path,
+          assets,
+          androidx.compose.ui.text.font.FontWeight(w),
+          variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(
+            androidx.compose.ui.text.font.FontVariation.weight(w),
+          ),
+        )
+      },
+    ).also { hand = it }
   }
 
   /**
@@ -2021,6 +2069,9 @@ object BloomFonts {
 
   /** Inter's named weights (Thin to Black), the instances its `wght` axis spans. */
   private val INTER_WEIGHTS = intArrayOf(100, 200, 300, 400, 500, 600, 700, 800, 900).toList()
+
+  /** Caveat's weights, the span of its `wght` axis. */
+  private val HAND_WEIGHTS = intArrayOf(400, 500, 600, 700).toList()
 
 }
 

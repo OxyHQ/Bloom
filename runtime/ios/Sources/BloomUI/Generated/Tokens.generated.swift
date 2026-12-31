@@ -1786,7 +1786,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `font`: 26 token(s).
+  /// `font`: 27 token(s).
   public enum Font: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case largeTitle = "large-title"
     case display1 = "display-1"
@@ -1814,16 +1814,18 @@ public enum Tokens {
     case mono = "mono"
     case display = "display"
     case systemMono = "system-mono"
+    case hand = "hand"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .largeTitle }
   }
 
-  /// `fontFamily`: 3 token(s).
+  /// `fontFamily`: 4 token(s).
   public enum FontFamily: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case mono = "mono"
     case display = "display"
     case systemMono = "system-mono"
+    case hand = "hand"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .mono }

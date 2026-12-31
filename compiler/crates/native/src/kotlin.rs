@@ -9849,19 +9849,9 @@ impl<'a> Emitter<'a> {
                 let otherwise = self.font_style(&else_values, size, face);
                 return format!("(if ({cond}) {then} else {otherwise})");
             }
-            let token = self.file.checked.swift_tokens.get(&value.id).cloned().or(match &value.kind {
-                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
-                ExprKind::Str { parts, .. } => match parts.as_slice() {
-                    [StrPart::Text(t)] => Some(t.clone()),
-                    _ => None,
-                },
-                _ => None,
-            });
-            match token.as_deref() {
-                Some("display") => face = Some("TextFace.display"),
-                Some("mono") => face = Some("TextFace.mono"),
-                Some("system-mono") => face = Some("TextFace.systemMono"),
-                _ => size = Some(self.token_or_expr("Text", "font", value)),
+            match self.face_of(value) {
+                Some(named) => face = Some(named),
+                None => size = Some(self.token_or_expr("Text", "font", value)),
             }
         }
         let size = size.unwrap_or_else(|| "Font.body".to_string());
@@ -15293,6 +15283,26 @@ impl<'a> Emitter<'a> {
         out
     }
 
+    /// The face a `.font(…)` names (`.mono`, `Text("now on TV").font(.hand)`: the spec's `fontFamily`) as the runtime's
+    /// `TextFace`; none for a size or a step.
+    fn face_of(&self, value: &Expr) -> Option<&'static str> {
+        let token = self.file.checked.swift_tokens.get(&value.id).cloned().or(match &value.kind {
+            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            _ => None,
+        })?;
+        match token.as_str() {
+            "display" => Some("TextFace.display"),
+            "mono" => Some("TextFace.mono"),
+            "system-mono" => Some("TextFace.systemMono"),
+            "hand" => Some("TextFace.hand"),
+            _ => None,
+        }
+    }
+
     /// One run: a string, or `Text(s)` with its colour, weight, size, highlight, decoration, link
     /// or press.
     fn text_run(&mut self, e: &Expr) -> String {
@@ -15329,10 +15339,12 @@ impl<'a> Emitter<'a> {
                     parts.push(format!("{param} = {value}"));
                 }
                 ("link", Some(a)) => parts.push(format!("href = {}", self.expr(&a.value))),
-                // `.font("11")`: the run's size (and the token's weight when the run sets none).
-                ("font", Some(a)) => {
-                    parts.push(format!("font = {}", self.token_or_expr("Text", "font", &a.value)))
-                }
+                // `.font("11")`: the run's size (and the token's weight when the run sets none); `.font(.hand)`, a face
+                // (the spec's `fontFamily`), the run's face at the paragraph's size.
+                ("font", Some(a)) => match self.face_of(&a.value) {
+                    Some(face) => parts.push(format!("face = {face}")),
+                    None => parts.push(format!("font = {}", self.token_or_expr("Text", "font", &a.value))),
+                },
                 // `.background(.surface)`: a highlight behind the run's glyphs (SpanStyle's).
                 ("background", Some(a)) => {
                     parts.push(format!("background = {}", self.token_or_expr("Text", "background", &a.value)))

@@ -56,9 +56,14 @@ fn every_app_has_blooms_faces_in_its_assets() {
     bloom_native::android::write_project(&dir, &program, "so.bloom.plain").expect("project");
     let fonts = dir.join("app/src/main/assets/fonts");
     let bloom = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/assets/fonts");
-    for name in
-        ["InterVariable.ttf", "Inter-OFL.txt", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.ttf"]
-    {
+    for name in [
+        "InterVariable.ttf",
+        "Inter-OFL.txt",
+        "BlomusModernus-Regular.ttf",
+        "BlomusModernus-Bold.ttf",
+        "Caveat-Variable.ttf",
+        "Caveat-OFL.txt",
+    ] {
         let packed = std::fs::read(fonts.join(name)).unwrap_or_default();
         assert!(packed == std::fs::read(bloom.join(name)).unwrap(), "fonts/{name} is not Bloom's file");
     }

@@ -1193,8 +1193,9 @@ struct Face {
     weight: &'static str,
 }
 
-/// Bloom's faces on the web (`fonts/font-face-css.web.ts`): the text face and the display face. The names a packed file
-/// may have are the ones the Android runtime reads (`InterVariable.ttf` or `Inter.ttf`, and the two display faces).
+/// Bloom's faces on the web (`fonts/font-face-css.web.ts`): the text face, the display face and the handwritten face
+/// (`.font(.hand)`). The names a packed file may have are the ones the Android runtime reads (`InterVariable.ttf` or
+/// `Inter.ttf`, the two display faces, `Caveat-Variable.ttf`).
 const FACES: &[Face] = &[
     Face {
         family: "Inter",
@@ -1216,6 +1217,14 @@ const FACES: &[Face] = &[
         bytes: include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Bold.woff2"),
         packed: &["BlomusModernus-Bold"],
         weight: "700",
+    },
+    // Declared only on a page that names it (`--bloom-font-hand`, kept where the bundle names `'hand'`), never preloaded.
+    Face {
+        family: "Caveat",
+        file: "Caveat-Variable.woff2",
+        bytes: include_bytes!("../../../../runtime/assets/fonts/Caveat-Variable.woff2"),
+        packed: &["Caveat-Variable", "Caveat"],
+        weight: "400 700",
     },
 ];
 
@@ -1829,6 +1838,35 @@ mod tests {
         let text_only = font_faces(&root, &[], ".x{}", &dist, None).unwrap();
         assert!(text_only.contains("Inter") && !text_only.contains("BlomusModernus"), "{text_only}");
         assert!(!dist.join("BlomusModernus-Bold.woff2").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The handwritten face (`.font(.hand)`) is on a page whose bundle names it: the stylesheet keeps its root token, the page
+    /// declares Caveat (its `wght` axis whole) and carries its file, and it is never preloaded. A page that names none has none.
+    #[test]
+    fn a_page_that_names_the_hand_face_declares_caveat_and_no_other_does() {
+        let stylesheet = bloom_lang::dom_runtime::stylesheet();
+        let named = super::prune_stylesheet(stylesheet, "m$font(t,\"hand\")");
+        let unnamed = super::prune_stylesheet(stylesheet, "m$font(t,\"mono\")");
+        assert!(named.contains("--bloom-font-hand:Caveat, cursive"), "the root token is kept");
+        assert!(!unnamed.contains("--bloom-font-hand"), "a page that never names the face has no token");
+        let root = std::env::temp_dir().join(format!("bloom-dom-hand-face-{}", std::process::id()));
+        let dist = root.join("dist");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&dist).unwrap();
+        let faces = font_faces(&root, &[], &named, &dist, None).unwrap();
+        assert!(
+            faces.contains(
+                "@font-face{font-family:Caveat;src:url(Caveat-Variable.woff2) format('woff2');font-weight:400 700;font-display:swap}"
+            ),
+            "{faces}"
+        );
+        assert_eq!(&std::fs::read(dist.join("Caveat-Variable.woff2")).unwrap()[..4], b"wOF2");
+        assert!(!text_face_preload("/", &format!("{faces}{named}"), None).contains("Caveat"));
+        let _ = std::fs::remove_dir_all(&dist);
+        std::fs::create_dir_all(&dist).unwrap();
+        let none = font_faces(&root, &[], &unnamed, &dist, None).unwrap();
+        assert!(!none.contains("Caveat") && !dist.join("Caveat-Variable.woff2").exists(), "{none}");
         let _ = std::fs::remove_dir_all(&root);
     }
 
