@@ -1989,7 +1989,7 @@ A `QRCode` drawn as rows of modules, `moduleSize` points each, in `style`: `plat
 - `let code: QRCode`
 - `var moduleSize: Double`
 - `var style: QRStyle`
-- `var fill: Color`: What `dots` is drawn on, the colour of the ring inside each finder too: the surface the code is on (`.surfaceFill`) by default, or the fill of the card that holds it (`.raisedFill`). `plate` is always white.
+- `var fill: Color`: What `dots` is drawn on, the colour of the ring inside each finder too: the surface the code is on (`.surfaceFill`, the default), which inside a `Card` is the card's own fill. Leave it there for a code on a card: `.raisedFill` is the level above that surface, so it shows as a box of another tone around the code. `plate` is always white.
 - `var body: some View`
 
 ## BigInt

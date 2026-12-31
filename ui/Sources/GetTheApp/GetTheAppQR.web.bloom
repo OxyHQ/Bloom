@@ -7,18 +7,18 @@
 // - **What.** One card (Bloom's `Card`: the theme's raised fill with a hairline, 16 round, no lift) with the label over the code, so nothing of the
 //   page it is held over shows between them (BloomUI's own design). It grows with the window in four steps (the card 120, 140, 157 and 174 wide, its
 //   code 86, 106, 123 and 141, from 768, 956, 1100 and 1200), 24 from the window's edges, 32 from 1100. The code is Bloom's `QRCodeView` in `dots`
-//   (the theme's text colour on the card), so it is light on dark in dark mode.
+//   (the theme's text colour on the card), so it is light on dark in dark mode. It is drawn on the card itself (`.surfaceFill`, what a `Card`
+//   gives what it holds), so no box of another tone shows around it: `.raisedFill` there is the level above the card.
 // - **A press** opens a dialog with the code at 244 on a card of its own and `title` under it, over Bloom's frosted backdrop; its close, Escape or a
 //   press on the backdrop closes it. The card grows a little under the pointer and gives under the press.
 
-/// The QR of `link`, `side` wide with its one-module quiet zone, in `dots` on `fill`.
+/// The QR of `link`, `side` wide with its one-module quiet zone, in `dots` on the card that holds it.
 struct GetTheAppCode: View {
   let code: QRCode
   let side: Double
-  var fill: Color = .raisedFill
 
   var body: some View {
-    QRCodeView(code: code, moduleSize: side / Double(code.size + 2), style: .dots, fill: fill)
+    QRCodeView(code: code, moduleSize: side / Double(code.size + 2), style: .dots)
   }
 }
 
