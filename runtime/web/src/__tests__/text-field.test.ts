@@ -147,6 +147,21 @@ describe("TextField: Bloom's TextField on the DOM", () => {
     expect(document.activeElement).toBe(textarea);
   });
 
+  test('a deferred multiline change completes when a composing field loses focus', async () => {
+    const [many, setMany] = $signal(false);
+    const field = placed(m$multiline(TextField(text('first line'), 'Message'), many));
+    const input = inputOf(field);
+    input.focus();
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    setMany(true);
+    await flush();
+    expect(field.querySelector('input')).toBe(input);
+    input.blur();
+    await flush();
+    expect(field.querySelector('textarea')?.value).toBe('first line');
+    expect(document.activeElement).toBe(document.body);
+  });
+
   test('multiline keeps the draft, selection and focus and accepts a newline without submitting', async () => {
     const draft = text('first line');
     const [many, setMany] = $signal(false);

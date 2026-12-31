@@ -179,12 +179,12 @@ export function focusFieldWhenPresented(
   );
 }
 
-// On Android, focusing a restored draft can start composition without typing.
-// A tap on Send leaves the IME open and may never produce compositionend. Only
-// allow the model to clear that exact edit. An unsuccessful send keeps the draft.
-const submitted = new WeakSet<Element>();
-export function markEditorSubmitted(editor: HTMLTextAreaElement): void {
-  submitted.add(editor);
+// A composer action can keep focus. Android may leave the last word marked,
+// even after deleting it. Only accept the requested edit, until the next input.
+type EditorAction = 'submit' | 'suggestion';
+const editorActions = new WeakMap<Element, EditorAction>();
+export function markEditorAction(editor: HTMLTextAreaElement, action: EditorAction): void {
+  editorActions.set(editor, action);
 }
 
 interface FieldOptions {
@@ -311,7 +311,13 @@ function field(
   let pendingMultiline: boolean | undefined;
   function syncValue() {
     const held = $v(binding[0]) ?? '';
-    if (composing && held === '' && submitted.delete(input)) composing = false;
+    if (composing && held !== input.value) {
+      const action = editorActions.get(input);
+      if ((action === 'submit' && held === '') || (action === 'suggestion' && input.value === '')) {
+        editorActions.delete(input);
+        composing = false;
+      }
+    }
     if (!composing) writeFieldText(input, held);
     if (mirror) e.dataset.blEditorValue = input.value;
     value = held;
@@ -322,11 +328,11 @@ function field(
   // until the IME commits it. Assigning to value earlier cancels the candidate and moves the caret.
   e.addEventListener('compositionstart', (event) => {
     if (event.target !== input) return;
-    submitted.delete(input);
+    editorActions.delete(input);
     composing = true;
   });
-  e.addEventListener('compositionend', (event) => {
-    if (event.target !== input) return;
+  const finishComposition = (event: Event) => {
+    if (event.target !== input || !composing) return;
     composing = false;
     queueMicrotask(() => {
       syncValue();
@@ -336,10 +342,14 @@ function field(
         setMultiline(mode);
       }
     });
-  });
+  };
+  e.addEventListener('compositionend', finishComposition);
+  // Android can dismiss the keyboard without compositionend after the last word
+  // is deleted. Otherwise the next draft is in the binding but never in the field.
+  e.addEventListener('focusout', finishComposition);
   e.addEventListener('input', (event) => {
     if (event.target !== input) return;
-    if (composing) submitted.delete(input);
+    if (composing) editorActions.delete(input);
     if (mirror) e.dataset.blEditorValue = input.value;
     e.classList.toggle('bl-tf-filled', input.value.length > 0);
     void binding[1](input.value);

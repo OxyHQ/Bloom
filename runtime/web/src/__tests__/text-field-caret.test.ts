@@ -90,6 +90,23 @@ describe.each(fields)('%s', (_, make) => {
     expect(caret(input)).toEqual(['AにB', 2, 2]);
   });
 
+  it('accepts a suggested draft after the keyboard leaves without a compositionend', async () => {
+    const { input, get, set } = draw(make, 'Hola');
+    // Android may mark the word on a caret move and never end it after Select All, Delete.
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    edit(input, 0, 4, '', 'deleteContentBackward');
+    await settle();
+    expect(get()).toBe('');
+    input.blur();
+    set('An idea');
+    await settle();
+    expect(input.value).toBe('An idea');
+    input.focus();
+    edit(input, 7, 7, '!');
+    await settle();
+    expect(get()).toBe('An idea!');
+  });
+
   it("keeps the caret in place when the binding changes the person's text", async () => {
     const { input } = draw(make, 'abc', (v) => v.toLowerCase());
     edit(input, 1, 1, 'Q');

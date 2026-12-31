@@ -137,6 +137,39 @@ it.each(['chat', 'pill'])(
   },
 );
 
+it('fills an empty marked editor from a suggestion while the keyboard stays open', async () => {
+  const [draft, write] = $signal('');
+  const dispose = mount(
+    () =>
+      Composer([draft, write], {
+        layout: 'pill',
+        suggestions: [{ id: 'a', label: 'Plan a trip' }],
+        onSelectSuggestion: () => write('How do I get to Paris?'),
+      }),
+    document.body,
+  );
+  try {
+    await Promise.resolve();
+    const field = document.querySelector('textarea')!;
+    field.focus();
+    field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    document.querySelector<HTMLButtonElement>('.bl-composer-suggestion')!.click();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe('How do I get to Paris?');
+
+    field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    write('A background edit');
+    await Promise.resolve();
+    expect(field.value).toBe('How do I get to Paris?');
+    field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    await Promise.resolve();
+    expect(field.value).toBe('A background edit');
+  } finally {
+    dispose();
+  }
+});
+
 it.each(['chat', 'pill'])(
   'keeps the live draft and submits only through an enabled action in %s layout',
   async (layout) => {
