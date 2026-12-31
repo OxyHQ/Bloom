@@ -103,6 +103,7 @@ struct BloomSelectField<Label: View>: View {
   let compact: Bool
   let active: Bool
   @ViewBuilder let label: Label
+  @Environment(\.bloomFieldError) private var fieldError
   @Environment(\.bloomPalette) private var palette
 
   var body: some View {
@@ -124,7 +125,7 @@ struct BloomSelectField<Label: View>: View {
     }
     .padding(.horizontal, metrics.side + 1).padding(.vertical, (compact ? 5 : metrics.top) + 1)
     .frame(minHeight: height)
-    .background(Capsule().fill(palette.color("backgroundSecondary")))
+    .background(Capsule().fill(palette.color(fieldError == nil ? "backgroundSecondary" : "errorSubtle")))
     .overlay(Capsule().inset(by: 0.5).stroke(palette.color("borderLight"), lineWidth: 1))
     .contentShape(Capsule())
   }

@@ -192,7 +192,6 @@
   "GroupedSectionItem.hint": { "missing": ["android"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "HStack.avoidsKeyboard": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "HStack.childSpacing": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
-  "HStack.hoverHighlight": { "missing": ["ios"], "owner": "the iOS agent (a45031c2369212bf8)" },
   "HStack.listMarker": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "HoverCard.closeDelay": { "missing": ["android"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "HoverCard.openDelay": { "missing": ["android"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
@@ -380,7 +379,6 @@
   "VStack.avoidsKeyboard": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "VStack.childSpacing": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "VStack.horizontalSpacing": { "missing": ["ios"], "owner": "the iOS agent (a45031c2369212bf8)" },
-  "VStack.hoverHighlight": { "missing": ["ios"], "owner": "the iOS agent (a45031c2369212bf8)" },
   "VStack.listMarker": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "VStack.verticalSpacing": { "missing": ["ios"], "owner": "the iOS agent (a45031c2369212bf8)" },
   "Video.captions": { "missing": ["ios"], "owner": "the iOS agent (a45031c2369212bf8)" },
@@ -413,6 +411,5 @@
   "VirtualList.scrollDismissesKeyboard": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
   "VirtualList.scrollbar": { "missing": ["android", "ios"], "owner": "modifier-coverage (Bloom agent): no app uses it yet" },
   "VirtualList.spacing": { "missing": ["android", "ios"], "owner": "unassigned (coordinator): Mention or Allo uses it" },
-  "VirtualList.tuning": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" },
-  "ZStack.hoverHighlight": { "missing": ["ios"], "owner": "the iOS agent (a45031c2369212bf8)" }
+  "VirtualList.tuning": { "missing": ["android", "ios", "web"], "owner": "leaves the spec (modifier-coverage (Bloom agent)): drawn nowhere, used by no app" }
 }

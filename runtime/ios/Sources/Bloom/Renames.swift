@@ -20,7 +20,10 @@
 // URLQueryItem -> BloomURLQueryItem
 // [String: V] -> OrderedDictionary<String, V>
 // Date.distance(to:) -> Date.duration(to:)
+// Double.ceil() -> Double.bloomCeil()
+// Double.floor() -> Double.bloomFloor()
 // Double.rounded() -> Double.bloomRounded()
+// Double.truncated() -> Double.bloomTruncated()
 // String.capitalized -> String.capitalizedFirst
 // String.utf16 -> String.bloomUTF16
 // UTF16View -> BloomUTF16View
@@ -48,8 +51,8 @@
 // - `[String: V]`, `Set<T>`: insertion-ordered, as JS's (`Collections.swift`).
 // - `Calendar.timeZone`: a static beside Foundation's instance `timeZone` hides it.
 // - `Date.distance(to:)`: Foundation's (`-> TimeInterval`) would make every call ambiguous.
-// - `Double.rounded()`: Swift's returns a `Double` and rounds -2.5 to -3; Bloom's is `Int` and
-//   rounds halves up (`Math.round`). `floor()`, `ceil()`, `truncated()` keep their names.
+// - Bloom's rounding methods retain Double (spec 4.3), even for non-finite inputs.
+//   `rounded()` also rounds ties toward +∞. The Swift-only helpers below still return Int.
 // - `String.capitalized`: Foundation's capitalizes every word.
 //
 // Spellings the emitter must keep (no rename, but Swift needs them written out):

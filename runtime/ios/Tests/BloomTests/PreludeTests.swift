@@ -2,6 +2,24 @@ import Foundation
 import Testing
 @testable import Bloom
 
+@Suite struct NotificationPayloadTests {
+  @Test func aBloomPayloadKeepsItsKeyOrderAndAcceptsSwiftCallers() {
+    let source: OrderedDictionary<String, String> = ["thread": "a", "path": "/room"]
+    let notification = ScheduledNotification(
+      id: "n", title: "", body: "", data: source, date: Date(), repeatsEvery: nil
+    )
+    #expect(notification.data.keys == ["thread", "path"])
+    let swift = ScheduledNotification(
+      id: "n", title: "", body: "", data: source.dictionary, date: Date(), repeatsEvery: nil
+    )
+    #expect(swift.data.dictionary == source.dictionary)
+    let stop = Notifications.onOpen { (data: OrderedDictionary<String, String>) in _ = data["path"] }
+    stop()
+    let stopSwift = Notifications.onOpen { (data: [String: String]) in _ = data["path"] }
+    stopSwift()
+  }
+}
+
 @Suite struct StringMembers {
   @Test func slicesCountCharacters() {
     #expect("hello".slice(1, 3) == "el")
@@ -111,6 +129,12 @@ import Testing
     #expect(2.5.bloomRounded() == 3)
     #expect((-2.5).bloomRounded() == -2)
     #expect(0.49999999999999994.bloomRounded() == 0)
+    #expect(2.7.bloomFloor() == 2.0)
+    #expect((-2.1).bloomCeil() == -2.0)
+    #expect((-2.7).bloomTruncated() == -2.0)
+    #expect(Double.nan.bloomFloor().isNaN)
+    #expect(Double.infinity.bloomCeil() == .infinity)
+    #expect((-0.15).bloomTruncated().sign == .minus)
     #expect(2.7.floor() == 2)
     #expect((-2.1).floor() == -3)
     #expect(2.1.ceil() == 3)

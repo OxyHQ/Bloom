@@ -310,33 +310,29 @@ impl Emitter<'_> {
                 // A member chain read where the checker narrowed it present (`u.name!`).
                 if self.file.checked.narrowed_paths.contains(&e.id) { format!("{text}!") } else { text }
             }
-            // `x?.f` of an `x` the checker knows present (Bloom chains through a value too): Swift's plain member.
-            ExprKind::OptField(base, field)
-                if matches!(base.kind, ExprKind::Name(_))
-                    && self.file.checked.types.get(&base.id).is_some_and(|t| {
-                        !matches!(t, bloom_lang::backend::Ty::Option(_) | bloom_lang::backend::Ty::Unknown)
-                    }) =>
-            {
+            ExprKind::OptField(base, field) if self.chain_is_present(base) => {
                 format!("{}.{}", self.postfix_base(base), kw(&field.name))
             }
             ExprKind::OptField(base, field) => format!("{}?.{}", self.postfix_base(base), kw(&field.name)),
             // A `JSONValue`'s member or element, `none` where it has none (a lenient read).
-            ExprKind::Index(base, index) if self.file.checked.json_reads.contains(&e.id) => {
-                format!("{}.read({})", self.postfix_base(base), self.expr(index))
-            }
-            ExprKind::OptIndex(base, index) if self.file.checked.json_reads.contains(&e.id) => {
-                format!("{}?.read({})", self.postfix_base(base), self.expr(index))
+            ExprKind::Index(base, index) | ExprKind::OptIndex(base, index)
+                if self.file.checked.json_reads.contains(&e.id) =>
+            {
+                let chain = self.subscript_chain(e, base);
+                format!("{}{chain}.read({})", self.postfix_base(base), self.expr(index))
             }
             ExprKind::Index(base, index) | ExprKind::OptIndex(base, index)
                 if self.is_string_slice(e, base) =>
             {
                 let receiver = self.postfix_base(base);
-                let chain = if matches!(e.kind, ExprKind::OptIndex(..)) { "?." } else { "." };
+                let chain = self.subscript_chain(e, base);
                 let args = self.string_slice_args(index);
-                format!("{receiver}{chain}slice({args})")
+                format!("{receiver}{chain}.slice({args})")
             }
-            ExprKind::Index(base, index) => format!("{}[{}]", self.postfix_base(base), self.expr(index)),
-            ExprKind::OptIndex(base, index) => format!("{}?[{}]", self.postfix_base(base), self.expr(index)),
+            ExprKind::Index(base, index) | ExprKind::OptIndex(base, index) => {
+                let chain = self.subscript_chain(e, base);
+                format!("{}{chain}[{}]", self.postfix_base(base), self.expr(index))
+            }
             // `Array.encode(items, codec)` or `Array.encode(items) { item in … }`: the array's type written out (`[String].encode(…)`),
             // so Swift never infers `Element` (it cannot: "generic parameter 'Element' could not be inferred"). The trailing closure is
             // the codec, handed as the second argument.
@@ -399,6 +395,24 @@ impl Emitter<'_> {
             }
             ExprKind::Error => self.unsupported(e.span, "an unreadable expression"),
         }
+    }
+
+    // Bloom still accepts optional chaining where the checker has proved
+    // presence. Swift receives an unwrapped value here (e.g. tool.result!).
+    fn chain_is_present(&self, base: &Expr) -> bool {
+        use bloom_lang::backend::Ty;
+        self.file.checked.narrowed_paths.contains(&base.id)
+            || (matches!(base.kind, ExprKind::Name(_))
+                && self
+                    .file
+                    .checked
+                    .types
+                    .get(&base.id)
+                    .is_some_and(|t| !matches!(t, Ty::Option(_) | Ty::Unknown)))
+    }
+
+    fn subscript_chain(&self, e: &Expr, base: &Expr) -> &'static str {
+        if matches!(e.kind, ExprKind::OptIndex(..)) && !self.chain_is_present(base) { "?" } else { "" }
     }
 
     /// Whether `e` reads a local of an optional type where Bloom's flow narrowing made it present
@@ -518,6 +532,17 @@ impl Emitter<'_> {
             && !matches!(**inner, bloom_lang::backend::Ty::Bool)
         {
             return format!("bloomOr({}, {})", self.expr(a), self.expr(b));
+        }
+        // A nil-coalescing fallback, like a boolean's right side, can suspend. A conditional
+        // would need the left side twice, so use the runtime's lazy, single-read overloads.
+        if op == BinaryOp::Default && contains_await(b) {
+            let prefix = if expression_effect(b, |kind| matches!(kind, ExprKind::Throwing(TryKind::Plain, _)))
+            {
+                "try "
+            } else {
+                ""
+            };
+            return format!("({prefix}await bloomCoalesce({}) {{ {} }})", self.expr(a), self.expr(b));
         }
         // `a || await b`: Swift's `||` and `&&` take their right side as an autoclosure, which cannot await; the same choice as a
         // conditional, which can.
@@ -1284,18 +1309,27 @@ fn is_choice_record(t: &str) -> bool {
 
 /// Whether `e` awaits somewhere outside a closure of its own.
 pub(crate) fn contains_await(e: &Expr) -> bool {
+    expression_effect(e, |kind| matches!(kind, ExprKind::Await(_)))
+}
+
+fn expression_effect(e: &Expr, has: fn(&ExprKind) -> bool) -> bool {
+    if has(&e.kind) {
+        return true;
+    }
+    let visit = |child: &Expr| expression_effect(child, has);
     match &e.kind {
-        ExprKind::Await(_) => true,
         ExprKind::Closure(_) => false,
         ExprKind::Paren(inner)
+        | ExprKind::Await(inner)
         | ExprKind::Unary(_, inner)
         | ExprKind::Force(inner)
-        | ExprKind::Throwing(_, inner) => contains_await(inner),
-        ExprKind::Binary(_, a, b) => contains_await(a) || contains_await(b),
-        ExprKind::Call(call) => {
-            contains_await(&call.callee) || call.args.iter().any(|a| contains_await(&a.value))
-        }
-        ExprKind::Field(base, _) | ExprKind::OptField(base, _) => contains_await(base),
+        | ExprKind::Throwing(_, inner)
+        | ExprKind::Field(inner, _)
+        | ExprKind::OptField(inner, _) => visit(inner),
+        ExprKind::Binary(_, a, b) | ExprKind::Index(a, b) | ExprKind::OptIndex(a, b) => visit(a) || visit(b),
+        ExprKind::Ternary(c, a, b) => visit(c) || visit(a) || visit(b),
+        ExprKind::Call(call) => visit(&call.callee) || call.args.iter().any(|a| visit(&a.value)),
+        ExprKind::List(values) | ExprKind::Tuple(values, _) => values.iter().any(visit),
         _ => false,
     }
 }

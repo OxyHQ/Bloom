@@ -49,6 +49,9 @@ public struct ProgressBar: View {
     var c = self; c.shares = values; c.shareTints = tints; return c
   }
   public func segments(_ values: [Double], _ tints: [BloomColor]) -> Self { segments(values, tints.map { Optional($0) }) }
+  @_disfavoredOverload public func segments(_ values: [Double], _ roles: [Tokens.ColorRole]) -> Self {
+    segments(values, roles.map { BloomColor(stringLiteral: $0.rawValue) })
+  }
 
   public var body: some View {
     if let scrub {

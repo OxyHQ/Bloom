@@ -71,4 +71,17 @@ private struct FocusComposerScreen: SwiftUI.View {
     #expect(abs(model.height - compact) < 1)
   }
 }
+
+@Suite @MainActor struct FileDropTests {
+  @Test func aSharedEditorCanSupplyAllItsWebActionsWithoutOpeningAPicker() {
+    var events = 0
+    let drop = FileDrop(onDrop: { _ in events += 1 }, onPaste: { _ in events += 1 },
+                        onTargetChange: { _ in events += 1 }) { SwiftUI.Text("Draft") }
+    #expect(drop.content == SwiftUI.Text("Draft"))
+    #expect(drop.onTargetChange != nil && drop.onPaste != nil)
+    #expect(events == 0)
+    let simple = FileDrop(onDrop: { _ in }) { SwiftUI.Text("Draft") }
+    #expect(simple.onTargetChange == nil)
+  }
+}
 #endif

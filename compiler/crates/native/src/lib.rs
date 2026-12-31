@@ -114,6 +114,18 @@ pub struct Program {
 }
 
 impl Program {
+    /// Resolve file-local declarations the same way for both native backends.
+    fn declarations_for(&self, module: &Module, file: &SourceFile) -> Option<Decls> {
+        let own: Vec<&Path> = module.files.iter().map(|f| f.path.as_path()).collect();
+        let imported: Vec<&Path> = self
+            .modules
+            .iter()
+            .filter(|m| !m.std && file.ast.imports.iter().any(|i| i.source == m.name))
+            .flat_map(|m| m.files.iter().map(|f| f.path.as_path()))
+            .collect();
+        self.decls.seen_by(&own, &imported)
+    }
+
     /// The native bundles share one file list. Only checked expressions from
     /// this package can opt a movie in from the web's public directory.
     pub(crate) fn bundled_resources(&self) -> Vec<PathBuf> {
@@ -461,7 +473,7 @@ impl Decls {
             .chain(&self.shared_struct_names)
             .chain(self.view_decls.keys().filter(|n| self.struct_decls.contains_key(*n)))
             .collect();
-        let mut chosen: Vec<(String, Seen)> = Vec::new();
+        let mut chosen = Vec::new();
         for name in names {
             let all: Vec<(&PathBuf, Seen)> = self
                 .view_decls
@@ -493,8 +505,8 @@ impl Decls {
                 }
             };
             if let Some(at) = seen {
-                let (_, decl) = all.into_iter().nth(at).expect("seen");
-                chosen.push((name.clone(), decl));
+                let (path, decl) = all.into_iter().nth(at).expect("seen");
+                chosen.push((name.clone(), path, decl));
             }
         }
         // The name can also cross kinds (an enum in one module, a struct in
@@ -518,17 +530,19 @@ impl Decls {
             return scoped;
         }
         let mut d = scoped.unwrap_or_else(|| self.clone());
-        for (name, decl) in chosen {
+        for (name, path, decl) in chosen {
             d.shared_view_names.remove(&name);
             d.shared_struct_names.remove(&name);
             match decl {
                 Seen::View(params) => {
                     // Another module's struct of the same name is not this file's.
                     d.structs.remove(&name);
+                    d.views_in.insert(name.clone(), path.clone());
                     d.views.insert(name, params.clone());
                 }
                 Seen::Struct(params) => {
                     d.views.remove(&name);
+                    d.views_in.remove(&name);
                     d.structs.insert(name, params.clone());
                 }
             }

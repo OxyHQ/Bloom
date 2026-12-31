@@ -12,6 +12,7 @@ public struct Popover<Content: View>: View {
   @Environment(\.bloomPalette) private var palette
 
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
+  public init(_ content: Content) { self.content = content }
 
   public var body: some View {
     content

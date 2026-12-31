@@ -182,14 +182,19 @@ extension Double {
     return self - down >= 0.5 ? down + 1 : down
   }
 
-  /// The largest integer not above the value (`Math.floor`).
-  public func floor() -> Int { clampedInt(Foundation.floor(self)) }
+  /// Bloom keeps the rounded value as a Double until an explicit Int conversion.
+  public func bloomFloor() -> Double { rounded(.down) }
+  public func bloomCeil() -> Double { rounded(.up) }
+  public func bloomTruncated() -> Double { rounded(.towardZero) }
+
+  /// Integer helpers used by the Swift runtime, including formatting durations.
+  public func floor() -> Int { clampedInt(bloomFloor()) }
 
   /// The smallest integer not below the value (`Math.ceil`).
-  public func ceil() -> Int { clampedInt(Foundation.ceil(self)) }
+  public func ceil() -> Int { clampedInt(bloomCeil()) }
 
   /// The integer part (`Math.trunc`).
-  public func truncated() -> Int { clampedInt(self.rounded(.towardZero)) }
+  public func truncated() -> Int { clampedInt(bloomTruncated()) }
 
   /// The magnitude (`Math.abs`).
   public func abs() -> Double { Swift.abs(self) }

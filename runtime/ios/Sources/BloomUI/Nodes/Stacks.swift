@@ -11,6 +11,32 @@ private extension Tokens.Axis {
   var stackAxis: SwiftUI.Axis { self == .vertical ? .vertical : .horizontal }
 }
 
+// A stack's themed wash follows a pointer, or the owner's explicit selection.
+// A finger never leaves a synthetic hover painted on the row.
+private struct StackHighlight: ViewModifier {
+  let active: Bool?
+  @Environment(\.bloomPalette) private var palette
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var hovered = false
+
+  func body(content: Content) -> some View {
+    let visible = active ?? hovered
+    content
+      .background {
+        palette.color(.wash).opacity(visible ? 1 : 0)
+          .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: visible)
+          .allowsHitTesting(false)
+      }
+      .onHover { hovered = $0 }
+  }
+}
+
+extension View {
+  public func hoverHighlight(_ active: Bool? = nil) -> some View {
+    modifier(StackHighlight(active: active))
+  }
+}
+
 public struct VStack<Content: View>: View {
   var direction: Tokens.Axis = .vertical
   var align: Tokens.Alignment

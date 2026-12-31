@@ -235,7 +235,8 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
     let hooks = hook_functions(program);
     for module in &program.modules {
         for file in &module.files {
-            let mut e = Emitter::new(&program.decls, file, &sendable);
+            let seen = program.declarations_for(module, file);
+            let mut e = Emitter::new(seen.as_ref().unwrap_or(&program.decls), file, &sendable);
             e.program_witnesses = Some(&witnesses);
             e.hooks = Some(&hooks);
             if program.islands.iter().any(|i| i == &module.name) {
@@ -417,9 +418,10 @@ impl<'a> Emitter<'a> {
             for decl in SWIFTUI_IMPORTS {
                 let _ = writeln!(out, "import {decl}");
             }
-            if body.contains("@SwiftUI.Namespace ") || body.contains("Namespace.ID") {
-                out.push_str("import struct SwiftUI.Namespace\n");
-            }
+        }
+        // A presenter can retain the origin of a transition without declaring a view.
+        if body.contains("@SwiftUI.Namespace ") || body.contains("Namespace.ID") {
+            out.push_str("import struct SwiftUI.Namespace\n");
         }
         // Bloom's `EdgeInsets` is SwiftUI's (Core.bloom: the safe area's insets, a padding's).
         if body.contains("EdgeInsets") {
@@ -482,10 +484,32 @@ impl<'a> Emitter<'a> {
     /// Whether the file draws or binds: it declares a view or an environment key, or names
     /// `Binding`.
     fn uses_swiftui(&self) -> bool {
+        // A state module can store a registry of renderers without declaring
+        // a view of its own. Its signatures still name SwiftUI.View.
+        fn draws(f: &FnDecl) -> bool {
+            f.ret.as_ref().is_some_and(stores_view) || f.params.iter().any(|p| stores_view(&p.ty))
+        }
+        fn has_renderer(body: &TypeBody) -> bool {
+            body.members.iter().any(|m| match &m.kind {
+                TypeMemberKind::Stored { ty, .. } => ty.as_ref().is_some_and(stores_view),
+                TypeMemberKind::Computed { ty, .. } => stores_view(ty),
+                TypeMemberKind::Func(f) => draws(f),
+                TypeMemberKind::Subscript { params, ret, .. } => {
+                    stores_view(ret) || params.iter().any(|p| stores_view(&p.ty))
+                }
+                _ => false,
+            })
+        }
         self.file.ast.items.iter().any(|i| match &i.kind {
             ItemKind::View(_) => true,
-            ItemKind::Fn(function) => function.ret.as_ref().is_some_and(stores_view),
-            ItemKind::Struct(record) => record.fields.iter().any(|field| stores_view(&field.ty)),
+            ItemKind::Fn(function) => draws(function),
+            ItemKind::Struct(record) => {
+                record.fields.iter().any(|field| stores_view(&field.ty))
+                    || record.surface.as_deref().is_some_and(has_renderer)
+            }
+            ItemKind::Extension(ext) => has_renderer(&ext.body),
+            ItemKind::Class(class) => has_renderer(&class.body),
+            ItemKind::Alias(alias) => stores_view(&alias.ty),
             _ => false,
         }) || self.file.source.contains("Binding")
             || self.file.source.contains("EnvironmentKey(")
@@ -537,8 +561,14 @@ impl<'a> Emitter<'a> {
         std::mem::replace(&mut self.witness_names, names)
     }
 
+    fn view_inputs(&self, name: &str) -> Option<&'a ViewInputs> {
+        let source = self.decls.views_in.get(name)?;
+        self.program_witnesses?.views.get(source)?.get(name)
+    }
+
     pub(crate) fn takes_view_children(&self, name: &str) -> bool {
-        self.program_witnesses.is_some_and(|w| w.child_views.contains(name))
+        self.view_inputs(name).is_some_and(|inputs| inputs.children)
+            || (self.program_witnesses.is_some() && STD_CHILD_VIEWS.contains(&name))
     }
 
     fn is_thrown(&self, name: &str) -> bool {
@@ -721,7 +751,7 @@ impl<'a> Emitter<'a> {
 
     /// Whether the program's view `name` takes builders (view slots its `init` wants as closures).
     pub(crate) fn program_witnesses_slots(&self, name: &str) -> bool {
-        self.program_witnesses.is_some_and(|w| w.builder_slots.contains_key(name))
+        self.view_inputs(name).is_some_and(|inputs| !inputs.builders.is_empty())
     }
 
     /// Whether the program declares a type named `name` (a struct, an enum, a class, a protocol, a view or an alias).
@@ -2132,15 +2162,22 @@ impl Emitter<'_> {
     }
 }
 
+/// A route and an imported component can share a name while accepting different slots.
+#[derive(Default)]
+struct ViewInputs {
+    children: bool,
+    builders: Vec<String>,
+    factories: Vec<String>,
+}
+
 /// The program's public types, and its protocols' requirements by name (with whether the
 /// protocol is public): a public type's witness of a public protocol is public in Swift.
 pub(crate) struct Witnesses {
     public_types: HashSet<String>,
     /// The types a function throws (`throws(APIError)`): Swift throws only an `Error`.
     pub(crate) thrown: HashSet<String>,
-    /// The views with a view-typed prop (`let content: View`): their trailing closure draws.
-    pub(crate) child_views: HashSet<String>,
-    builder_slots: std::collections::HashMap<String, Vec<String>>,
+    /// Slot metadata belongs to the same declaration as the initializer's parameters.
+    views: HashMap<PathBuf, HashMap<String, ViewInputs>>,
     protocols: std::collections::HashMap<String, (bool, Vec<String>)>,
     /// The program's aliases of a function type (`typealias ClaimsDecoder = (String) -> TokenClaims?`): a parameter of one is
     /// `@escaping`, as one written as the function type is.
@@ -2164,8 +2201,7 @@ impl Witnesses {
         let mut public_types = HashSet::new();
         let mut protocols = std::collections::HashMap::new();
         let mut thrown = HashSet::new();
-        let mut child_views = HashSet::new();
-        let mut builder_slots = std::collections::HashMap::new();
+        let mut views: HashMap<PathBuf, HashMap<String, ViewInputs>> = HashMap::new();
         let mut fn_aliases = HashSet::new();
         let mut main_types: HashSet<String> = HashSet::new();
         fn note(thrown: &mut HashSet<String>, f: &FnDecl) {
@@ -2175,10 +2211,16 @@ impl Witnesses {
                 thrown.insert(n);
             }
         }
-        for item in program.modules.iter().flat_map(|m| m.files.iter()).flat_map(|f| f.ast.items.iter()) {
+        for (file, item) in program
+            .modules
+            .iter()
+            .flat_map(|m| &m.files)
+            .flat_map(|f| f.ast.items.iter().map(move |item| (f, item)))
+        {
             let public = matches!(item.visibility, Visibility::Public | Visibility::PubDefault);
             match &item.kind {
                 ItemKind::View(v) => {
+                    let mut inputs = ViewInputs::default();
                     let viewish = |t: &TypeExpr| match &t.kind {
                         TypeKind::Named { name, .. } => name.name == "View",
                         TypeKind::Optional(i) => {
@@ -2203,19 +2245,26 @@ impl Witnesses {
                                     children.push(name.name.clone());
                                 } else if matches!(&t.kind, TypeKind::Fn { ret, .. } if viewish(ret)) {
                                     functions.push(name.name.clone());
+                                } else if let TypeKind::Optional(inner) = &t.kind
+                                    && matches!(&inner.kind, TypeKind::Fn { ret, .. } if viewish(ret))
+                                {
+                                    inputs.factories.push(name.name.clone());
                                 }
                             }
                         }
                         if !children.is_empty() {
-                            child_views.insert(v.name.name.clone());
+                            inputs.children = true;
                         }
                         children.extend(functions);
                         if !children.is_empty() {
-                            builder_slots.insert(v.name.name.clone(), children);
+                            inputs.builders = children;
                         }
                     }
                     if v.params.iter().flatten().any(|p| viewish(&p.ty)) {
-                        child_views.insert(v.name.name.clone());
+                        inputs.children = true;
+                    }
+                    if inputs.children || !inputs.builders.is_empty() || !inputs.factories.is_empty() {
+                        views.entry(file.path.clone()).or_default().insert(v.name.name.clone(), inputs);
                     }
                 }
                 ItemKind::Fn(f) => note(&mut thrown, f),
@@ -2299,8 +2348,6 @@ impl Witnesses {
                 names.insert(name.clone());
             }
         }
-        // The standard library's views that hold a view (`Placed(layout:) { … }`): Swift by hand, outside the program's modules.
-        child_views.extend(STD_CHILD_VIEWS.iter().map(|v| v.to_string()));
         let mut runtime_twins = Vec::new();
         for module in &program.modules {
             for item in module.files.iter().flat_map(|f| f.ast.items.iter()) {
@@ -2314,8 +2361,7 @@ impl Witnesses {
         Witnesses {
             public_types,
             thrown,
-            child_views,
-            builder_slots,
+            views,
             protocols,
             fn_aliases,
             main_actor_fns,

@@ -78,17 +78,22 @@ public struct ScheduledNotification: Sendable, Hashable {
   public let id: String
   public let title: String
   public let body: String
-  public let data: [String: String]
+  public let data: OrderedDictionary<String, String>
   public let date: Date
   public let repeatsEvery: Duration?
 
-  public init(id: String, title: String, body: String, data: [String: String], date: Date, repeatsEvery: Duration?) {
+  public init(id: String, title: String, body: String, data: OrderedDictionary<String, String>, date: Date, repeatsEvery: Duration?) {
     self.id = id
     self.title = title
     self.body = body
     self.data = data
     self.date = date
     self.repeatsEvery = repeatsEvery
+  }
+
+  @_disfavoredOverload
+  public init(id: String, title: String, body: String, data: [String: String], date: Date, repeatsEvery: Duration?) {
+    self.init(id: id, title: title, body: body, data: OrderedDictionary(data), date: date, repeatsEvery: repeatsEvery)
   }
 }
 
@@ -103,7 +108,12 @@ public enum Notifications {
 
   /// No notification opens through this until APNs lands here.
   @discardableResult
-  public static func onOpen(_ action: @escaping @MainActor ([String: String]) -> Void) -> () -> Void { {} }
+  public static func onOpen(_ action: @escaping @MainActor (OrderedDictionary<String, String>) -> Void) -> () -> Void { {} }
+
+  @_disfavoredOverload @discardableResult
+  public static func onOpen(_ action: @escaping @MainActor ([String: String]) -> Void) -> () -> Void {
+    onOpen { (data: OrderedDictionary<String, String>) in action(data.dictionary) }
+  }
 
   /// Puts `count` on the app's icon (0 takes it off): the system draws it once the person allowed notifications with badges
   /// (`Permissions.request(.notifications)` asks for them), and ignores it before.
@@ -118,11 +128,16 @@ public enum Notifications {
   public static func schedule(
     title: String,
     body: String,
-    data: [String: String] = [:],
+    data: OrderedDictionary<String, String> = [:],
     trigger: NotificationTrigger
   ) async -> String? { nil }
 
   /// None scheduled until local notifications land here.
+  @_disfavoredOverload
+  public static func schedule(title: String, body: String, data: [String: String], trigger: NotificationTrigger) async -> String? {
+    await schedule(title: title, body: body, data: OrderedDictionary(data), trigger: trigger)
+  }
+
   public static func scheduled() async -> [ScheduledNotification] { [] }
 
   /// Nothing to cancel until local notifications land here.

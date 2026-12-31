@@ -9,6 +9,28 @@ private struct Boom: Error, Equatable {}
 }
 
 @Suite struct Concurrency {
+  @MainActor @Test func anAsyncDefaultRunsOnceOnlyForAnAbsentValue() async throws {
+    let counter = MainActorCount()
+    func lookup() async throws -> String {
+      counter.count += 1
+      return "new"
+    }
+    let empty: String? = nil
+    let known: String? = ""
+    let cached: String? = await bloomCoalesce(known) { try? await lookup() }
+    #expect(cached == "")
+    #expect(counter.count == 0)
+    let loaded: String? = await bloomCoalesce(empty) { try? await lookup() }
+    #expect(loaded == "new")
+    #expect(counter.count == 1)
+    let required: String = try await bloomCoalesce(empty) { try await lookup() }
+    #expect(required == "new")
+    #expect(counter.count == 2)
+    await #expect(throws: Boom.self) {
+      let _: String = try await bloomCoalesce(empty) { throw Boom() }
+    }
+  }
+
   @Test func runGivesTheTaskItsSignal() async throws {
     let started = TaskSignal()
     let task = Task.run { signal in

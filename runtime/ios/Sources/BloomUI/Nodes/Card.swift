@@ -116,4 +116,62 @@ public struct Card: View {
     return c
   }
 }
+
+/// The card owns its surface. Each section owns only its content and inset.
+public struct CardHeader: View {
+  private let content: AnyView
+  public init(@ViewBuilder content: () -> some View) { self.content = AnyView(content()) }
+  public init<First: View, each Rest: View>(_ first: First, _ rest: repeat each Rest) {
+    content = feedbackChildren(first, repeat each rest)
+  }
+  public var body: some View {
+    VStack(alignment: .stretch, spacing: 0) { content }
+      .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 8)
+  }
+}
+
+public struct CardBody: View {
+  private let content: AnyView
+  public init(@ViewBuilder content: () -> some View) { self.content = AnyView(content()) }
+  public init<First: View, each Rest: View>(_ first: First, _ rest: repeat each Rest) {
+    content = feedbackChildren(first, repeat each rest)
+  }
+  public var body: some View {
+    VStack(alignment: .stretch, spacing: 0) { content }
+      .padding(.horizontal, 16).padding(.vertical, 8)
+  }
+}
+
+public struct CardFooter: View {
+  private let content: AnyView
+  public init(@ViewBuilder content: () -> some View) { self.content = AnyView(content()) }
+  public init<First: View, each Rest: View>(_ first: First, _ rest: repeat each Rest) {
+    content = feedbackChildren(first, repeat each rest)
+  }
+  public var body: some View {
+    HStack(alignment: .center, spacing: 8) { content }.justify(.end)
+      .frame(maxWidth: .infinity, alignment: .trailing)
+      .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
+  }
+}
+
+public struct CardTitle: View {
+  private let label: Text
+  private init(label: Text) { self.label = label }
+  public init(_ title: String) {
+    label = Text(title).bloomFont(17.0).bloomLeading(22.0).bloomWeight(.semibold)
+  }
+  public func lines(_ limit: Int) -> Self { Self(label: label.lines(limit)) }
+  public var body: some View { label.accessibilityAddTraits(.isHeader) }
+}
+
+public struct CardDescription: View {
+  private let label: Text
+  private init(label: Text) { self.label = label }
+  public init(_ description: String) {
+    label = Text(description).bloomFont(14.0).bloomLeading(20.0).bloomWeight(.regular).bloomForeground(BloomColor(.muted))
+  }
+  public func lines(_ limit: Int) -> Self { Self(label: label.lines(limit)) }
+  public var body: some View { label }
+}
 #endif
