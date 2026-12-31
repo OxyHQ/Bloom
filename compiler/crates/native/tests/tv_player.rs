@@ -369,5 +369,7 @@ fn a_turn_draws_the_next_video_on_a_view_of_its_own() {
     let picture = &video[video.find("internal fun VideoPicture(").expect("the picture")..];
     let picture = &picture[..picture.find("\n}\n").expect("its end")];
     assert!(picture.contains("androidx.compose.runtime.key(slot) {\n    AndroidView("));
-    assert!(picture.contains("slot.texture = view\n          view.surfaceTextureListener = slot.surfaceListener"));
+    assert!(
+        picture.contains("slot.texture = view\n          view.surfaceTextureListener = slot.surfaceListener")
+    );
 }
