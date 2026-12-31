@@ -77,14 +77,17 @@ export function ComposerTiles(
 }
 
 /**
- * The suggestions over the card: no panel, a row of 50 each, its emoji in a column of 20 after 27 and its text in the muted ink, one line. A press
- * calls `onSelect` with the suggestion and its place.
+ * The glass remains anchored over the editor. Its actions can scroll sideways
+ * in compact height. Every action forwards the original item and index.
  */
 export function ComposerSuggestionRows<T extends ComposerSuggestion>(
   suggestions: readonly T[],
   onSelect?: ((item: T, index: number) => unknown) | null,
 ): BloomElement {
   const column: BloomElement = el('div', 'bl-composer-suggestions');
+  // The track can scroll in compact height without carrying the glass with it.
+  const track = el('div', 'bl-composer-suggestion-track');
+  column.appendChild(track);
   // One surface for the whole list. Keep the text clear of the host's moving backdrop.
   bind($env({ name: 'adaptiveControls', defaultValue: false }), (enabled) =>
     glass(column, enabled),
@@ -101,7 +104,7 @@ export function ComposerSuggestionRows<T extends ComposerSuggestion>(
     label.textContent = item.label;
     row.append(emoji, label);
     row.addEventListener('click', () => void onSelect?.(item, index));
-    column.appendChild(row);
+    track.appendChild(row);
   });
   return column;
 }

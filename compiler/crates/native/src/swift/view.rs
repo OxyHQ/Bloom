@@ -584,6 +584,12 @@ impl Emitter<'_> {
     /// A view expression: its base, then its own modifiers (the node's methods), then the
     /// universal ones, each group in source order. A builder closure is drawn as a builder.
     pub(crate) fn view_expr(&mut self, e: &Expr, indent: usize) -> String {
+        self.view_expr_with_composer(e, indent, &[])
+    }
+
+    /// The options are for this one synthetic PortableComposer call. A view in a
+    /// builder (including another composer) always starts a fresh call.
+    fn view_expr_with_composer(&mut self, e: &Expr, indent: usize, options: &[(&str, &Expr)]) -> String {
         // A node's view a `let` holds, given more of the node's own modifiers (`let row = ListItem(title).padding(.xs)`, then
         // `row.prefix(image)`): one chain, the `let`'s then these, so the node's modifiers configure the node wherever they are written,
         // as in a chain written whole. Held as a value it is erased (`AnyView`), which has none of the node's modifiers.
@@ -636,7 +642,13 @@ impl Emitter<'_> {
             && !self.program_witnesses.is_some_and(|w| w.public_types.contains(name))
         {
             return match bloom_lang::portable_composer::native_call_with(e, true) {
-                Ok(view) => self.view_expr(&view, indent),
+                Ok(view) => {
+                    let ExprKind::Call(call) = &chain.base.kind else { return self.view_expr(&view, indent) };
+                    match bloom_lang::portable_composer::option_fields(call, name == "ChatComposer", true) {
+                        Ok(fields) => self.view_expr_with_composer(&view, indent, &fields),
+                        Err(reason) => self.unsupported(e.span, reason),
+                    }
+                }
                 Err(reason) => self.unsupported(e.span, reason),
             };
         }
@@ -696,7 +708,7 @@ impl Emitter<'_> {
                 }
                 format!("Button(Icon({}))", self.expr(form.icon))
             }
-            None => self.view_base(chain.base, ctor.as_deref(), indent),
+            None => self.view_base(chain.base, ctor.as_deref(), indent, options),
         };
         // A toolbar that names no `.backLabel` names its Back with Bloom's word, in the person's language (the web's lowering).
         if ctor.as_deref() == Some("TopToolbar")
@@ -1783,6 +1795,56 @@ impl Emitter<'_> {
         }
     }
 
+    /// Data supplied alongside a composer occupies its existing builder slots.
+    /// Keep the host's own preview when there are no files, and pass the original
+    /// suggestion back to the handler so application fields survive selection.
+    fn composer_argument(&mut self, label: &str, value: String, options: &[(&str, &Expr)]) -> String {
+        let find = |name| options.iter().find_map(|&(key, e)| (key == name).then_some(e));
+        let callback = |this: &mut Self, key, label: &str| {
+            find(key).map(|e| format!(", {label}: {}", this.arg_value(e))).unwrap_or_default()
+        };
+        match label {
+            "hasAttachments" if let Some(files) = find("attachments") => {
+                let held = format!("!{}.isEmpty", self.postfix_base(files));
+                if find("hasAttachments").is_some() { format!("{held} || ({value})") } else { held }
+            }
+            "above" if let Some(files) = find("attachments") => {
+                let remove = callback(self, "onRemoveAttachment", "onRemove");
+                // Generate key paths for the app's row. A file need not have an image source.
+                use bloom_lang::backend::Ty;
+                let image = match self.file.checked.types.get(&files.id) {
+                    Some(Ty::List(element)) if let Ty::Adt(id, _) = element.as_ref() => self
+                        .file
+                        .checked
+                        .defs
+                        .get(*id)
+                        .and_then(|d| self.decls.structs.get(&d.name))
+                        .is_some_and(|fields| fields.iter().any(|f| f.name == "src")),
+                    _ => false,
+                };
+                let source = if image { ", source: { $0.src }" } else { "" };
+                let files = self.expr(files);
+                format!(
+                    r"{{ ComposerTiles({files}{remove}, id: \.id, name: \.name{source}, preview: {value}) }}"
+                )
+            }
+            "outside" if let Some(rows) = find("suggestions") => {
+                let select = callback(self, "onSelectSuggestion", "onSelect");
+                let rows = self.expr(rows);
+                format!("{{ ComposerSuggestionRows({rows}{select}) }}")
+            }
+            "recordingRow" if let Some(on) = find("recording") => {
+                let active = self.expr(on);
+                let levels = find("levels").map_or_else(|| "[]".into(), |e| self.expr(e));
+                let cancel = callback(self, "onCancelRecording", "onCancel");
+                let stop = callback(self, "onStopRecording", "onStop");
+                let send = callback(self, "onSendRecording", "onSend");
+                format!("{{ ({active}) ? ComposerRecordingRow(levels: {levels}{cancel}{stop}{send}) : nil }}")
+            }
+            _ => value,
+        }
+    }
+
     fn view_arg(&mut self, e: &Expr, indent: usize) -> String {
         let chain = self.view_chain(e);
         // A view a value holds or makes, passed to a node (`Button(mode.icon("17"))`): erased, as where it is drawn.
@@ -1799,7 +1861,13 @@ impl Emitter<'_> {
         }
     }
 
-    fn view_base(&mut self, base: &Expr, ctor: Option<&str>, indent: usize) -> String {
+    fn view_base(
+        &mut self,
+        base: &Expr,
+        ctor: Option<&str>,
+        indent: usize,
+        options: &[(&str, &Expr)],
+    ) -> String {
         let ExprKind::Call(call) = &base.kind else { return self.expr(base) };
         let Some(name) = ctor else { return self.expr(base) };
         // These product controls are hosted by Bloom on React. Forwarding their names
@@ -2108,6 +2176,10 @@ impl Emitter<'_> {
                     }
                 };
                 match &a.label {
+                    Some(l) if name == "PortableComposer" && !options.is_empty() => {
+                        let value = self.composer_argument(&l.name, value, options);
+                        format!("{}: {value}", label(&l.name))
+                    }
                     Some(l) => format!("{}: {value}", label(&l.name)),
                     None => value,
                 }

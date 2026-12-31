@@ -66,11 +66,20 @@ final class ChatNodesTests: XCTestCase {
     XCTAssertEqual(BloomDeckMotion.phase(299.5, stop: 300, progress: 1), 3)
   }
 
+  func testAdaptiveDeckFitsItsCoverAboveLandscapeSuggestions() {
+    let small = BloomDeckMotion.placement(viewport: 160, heading: 60, cover: 72, adaptive: true)
+    XCTAssertEqual(small.gap, 8)
+    XCTAssertLessThanOrEqual(small.top + 60 + small.gap + 72 + 2 * BloomDeckMotion.plateOffset, 160)
+    let tall = BloomDeckMotion.placement(viewport: 800, heading: 60, cover: 72, adaptive: true)
+    XCTAssertEqual(tall.top, 312)
+    XCTAssertEqual(tall.gap, BloomDeckMotion.headingGap)
+  }
+
   func testTheFoldedDeckSitsAtTwoFifthsAndMakesRoomForTheKeyboard() {
-    XCTAssertEqual(BloomDeckMotion.top(viewport: 800, heading: 70, cover: 72), 312)
-    XCTAssertEqual(BloomDeckMotion.top(viewport: 300, heading: 70, cover: 72), 117)
-    XCTAssertEqual(BloomDeckMotion.top(viewport: 260, heading: 70, cover: 72), 82)
-    XCTAssertEqual(BloomDeckMotion.top(viewport: 100, heading: 70, cover: 72), 16)
+    XCTAssertEqual(BloomDeckMotion.placement(viewport: 800, heading: 70, cover: 72, adaptive: false).top, 312)
+    XCTAssertEqual(BloomDeckMotion.placement(viewport: 300, heading: 70, cover: 72, adaptive: false).top, 117)
+    XCTAssertEqual(BloomDeckMotion.placement(viewport: 260, heading: 70, cover: 72, adaptive: false).top, 82)
+    XCTAssertEqual(BloomDeckMotion.placement(viewport: 100, heading: 70, cover: 72, adaptive: false).top, 16)
     XCTAssertEqual(BloomDeckMotion.animatedCount(10, viewport: 800, cover: 72), 10)
     XCTAssertEqual(BloomDeckMotion.animatedCount(2, viewport: 0, cover: 72), 2)
     XCTAssertEqual(BloomDeckMotion.animatedCount(20, viewport: 0, cover: 72), 3)

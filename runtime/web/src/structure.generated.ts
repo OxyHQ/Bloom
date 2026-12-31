@@ -1653,6 +1653,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 [data-bl-id=app-shell-panels] .bl-bottom-toolbar-screen[data-bottom-toolbar-scope=panel][data-bottom-toolbar-placement=overlay]{display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);--bl-panel-foot: var(--bl-reading-bottom, 0px);--bl-dock-side: 12px}
 .bl-composer .bl-editor-auto>textarea.bl-tf-input::placeholder{white-space:nowrap;text-overflow:ellipsis}
 [data-bl-id=app-shell-panels] .bl-bottom-toolbar-screen.bl-fill-h[data-bottom-toolbar-scope=panel][data-bottom-toolbar-placement=overlay]:has(>.bl-screen-bottom-toolbar .bl-composer){container:bl-conversation / size}
+.bl-sheet-fill.bl-sheet-own-scroll .bl-bottom-toolbar-screen:has(>.bl-screen-bottom-toolbar .bl-composer-suggestions.bl-glass){container:bl-conversation / size}
 @container bl-conversation (max-height: 420px){.bl-top-toolbar[data-title-layout=stacked] .bl-top-toolbar-title{flex-direction:row;gap:6px}.bl-composer .bl-editor-auto>textarea.bl-tf-input,.bl-composer .bl-editor-auto::after{max-height:min(var(--bl-editor-max, 2lh),2lh)}}
 @container bl-conversation (max-height: 320px){.bl-composer .bl-editor-auto>textarea.bl-tf-input,.bl-composer .bl-editor-auto::after{max-height:1lh}}
 [data-bl-id=app-shell-panels] .bl-bottom-toolbar-screen[data-bottom-toolbar-scope=panel][data-bottom-toolbar-placement=overlay]>*{grid-area:1 / 1}
@@ -1930,6 +1931,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-composer-suggestions.bl-glass .bl-composer-suggestion-emoji{display:grid;place-items:center;color:var(--muted-foreground)}
 .bl-composer-suggestions:not(.bl-glass) .bl-composer-suggestion-emoji .bl-icon{display:none}
 .bl-composer-suggestions.bl-glass .bl-composer-suggestion-label{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;white-space:normal}
+@container bl-conversation (max-height: 420px){.bl-composer-suggestions.bl-glass .bl-composer-suggestion-track{display:flex;overflow-x:auto;scroll-snap-type:x proximity;border-radius:inherit;overscroll-behavior-x:contain;scrollbar-width:thin}.bl-composer-suggestions.bl-glass .bl-composer-suggestion{flex:1 0 min(87%,12.5rem);min-width:0;padding-inline:14px;gap:8px;scroll-snap-align:start}}
 .bl-composer-suggestion:disabled{cursor:default;opacity:0.5}
 .bl-composer-suggestion-emoji{flex:none;width:20px;text-align:center;font-size:20px;line-height:24px}
 .bl-composer-suggestion-label{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -3,6 +3,7 @@ import SwiftUI
 
 private struct FloatingBottomToolbarInputKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
+  @Entry var bloomShortComposerPanel = false
   var bloomFloatingBottomToolbarInput: Bool {
     get { self[FloatingBottomToolbarInputKey.self] }
     set { self[FloatingBottomToolbarInputKey.self] = newValue }
@@ -120,11 +121,13 @@ private struct ScreenBottomToolbarDock<Bar: View>: ViewModifier {
   /// What the view inside asks of the app's toolbar is `.hidden` (a full-screen route inside an app's foot bar or a shell's footer): the
   /// bar steps aside with the toolbar, so the route needs no list of its own.
   @State private var asideForInner = false
+  @State private var shortPanel = false
   private var showsBar: Bool { !asideForInner && (keyboard != .hide || !keyboardFrame.up) }
 
   @ViewBuilder private var visibleBar: some View {
     if showsBar {
       bar()
+        .environment(\.bloomShortComposerPanel, shortPanel)
         // The host's toasts over the bar, their foot above its top: they ride the bar, the keyboard under it included.
         .overlay(alignment: .top) {
           if let toastHost { BloomToastsAboveBar(host: toastHost) }
@@ -154,6 +157,7 @@ private struct ScreenBottomToolbarDock<Bar: View>: ViewModifier {
 
   func body(content: Content) -> some View {
     dock(content)
+      .onGeometryChange(for: Bool.self) { $0.size.height <= 420 } action: { shortPanel = $0 }
       .ignoresSafeArea(.keyboard, edges: keyboard == .visible ? .bottom : [])
       .background {
         if keyboard == .hide { BloomKeyboardProbe(frame: $keyboardFrame, motion: nil) }

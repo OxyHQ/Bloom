@@ -39,7 +39,10 @@ test('composer prompts share one adaptive surface and a decorative fallback mark
   try {
     const group = host.querySelector('.bl-composer-suggestions')!;
     expect(group.classList.contains('bl-glass')).toBe(true);
+    const track = group.querySelector('.bl-composer-suggestion-track');
     const buttons = group.querySelectorAll('button');
+    expect(track).not.toBeNull();
+    expect(track?.children).toHaveLength(2);
     expect(buttons[0]!.querySelector('[aria-hidden=true] .bl-icon')).not.toBeNull();
     expect(buttons[1]!.textContent).toContain('🌎');
     buttons[0]!.click();
@@ -47,6 +50,9 @@ test('composer prompts share one adaptive surface and a decorative fallback mark
     mode[1](false);
     await Promise.resolve();
     expect(group.classList.contains('bl-glass')).toBe(false);
+    expect(group.querySelectorAll('button')[1]).toBe(buttons[1]);
+    buttons[1]!.click();
+    expect(select).toHaveBeenLastCalledWith(items[1], 1);
   } finally {
     stop();
   }

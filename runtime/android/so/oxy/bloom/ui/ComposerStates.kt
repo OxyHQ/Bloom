@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,24 +102,52 @@ fun ComposerSuggestionRows(
 ) {
   if (suggestions.isEmpty()) return
   val adaptive = adaptiveTouch
-  val panel = if (adaptive) Modifier.bloomGlass(corner = 22.dp).clip(RoundedCornerShape(22.dp)) else Modifier
-  Column(modifier.fillMaxWidth().padding(bottom = 10.dp).then(panel)) {
-    for (item in suggestions) {
-      Row(
-        Modifier.fillMaxWidth().heightIn(min = if (adaptive) 48.dp else 50.dp)
-          .clickable(enabled = !item.disabled && onSelect != null, role = Role.Button) { onSelect?.invoke(item.id) }
-          .padding(start = if (adaptive) 18.dp else 27.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-      ) {
-        Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) {
-          if (adaptive && item.emoji.isNullOrEmpty()) Icon(Icons.arrowRightUp, IconSize.sm, Colors.muted)
-          else Text(item.emoji ?: "", font = Font.title3)
-        }
-        Text(item.label, font = Font.body, foreground = if (adaptive) Colors.foreground else Colors.muted,
-          lines = if (adaptive) 2 else 1, modifier = Modifier.weight(1f))
+  val gap = 10.dp
+  val frame = modifier.fillMaxWidth().padding(bottom = gap)
+  if (!adaptive) {
+    Column(frame) {
+      for (item in suggestions) ComposerSuggestionButton(item, onSelect, Modifier.fillMaxWidth(), adaptive, false)
+    }
+    return
+  }
+  // Measure the actual panel after the host has made room for the keyboard.
+  // The glass is stationary. Only the actions within it scroll horizontally.
+  BoxWithConstraints(frame.bloomGlass(corner = 22.dp).clip(RoundedCornerShape(22.dp))) {
+    val compact = constraints.hasBoundedWidth && maxHeight + gap <= 420.dp && suggestions.size > 1
+    if (compact) {
+      val width = maxOf(maxWidth / suggestions.size, minOf(maxWidth * 0.87f, 200.dp))
+      Row(Modifier.horizontalScroll(rememberScrollState())) {
+        for (item in suggestions) ComposerSuggestionButton(item, onSelect, Modifier.width(width), adaptive, true)
+      }
+    } else {
+      Column {
+        for (item in suggestions) ComposerSuggestionButton(item, onSelect, Modifier.fillMaxWidth(), adaptive, false)
       }
     }
+  }
+}
+
+@Composable @androidx.compose.ui.UiComposable
+private fun ComposerSuggestionButton(
+  item: ComposerSuggestion,
+  onSelect: ((String) -> Unit)?,
+  modifier: Modifier,
+  adaptive: Boolean,
+  compact: Boolean,
+) {
+  Row(
+    modifier.heightIn(min = if (adaptive) 48.dp else 50.dp)
+      .clickable(enabled = !item.disabled && onSelect != null, role = Role.Button) { onSelect?.invoke(item.id) }
+      .padding(start = if (compact) 14.dp else if (adaptive) 18.dp else 27.dp, end = if (compact) 14.dp else 16.dp, top = 8.dp, bottom = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp),
+  ) {
+    Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) {
+      if (adaptive && item.emoji.isNullOrEmpty()) Icon(Icons.arrowRightUp, IconSize.sm, Colors.muted)
+      else Text(item.emoji ?: "", font = Font.title3)
+    }
+    Text(item.label, font = Font.body, foreground = if (adaptive) Colors.foreground else Colors.muted,
+      lines = if (adaptive) 2 else 1, modifier = Modifier.weight(1f))
   }
 }
 
