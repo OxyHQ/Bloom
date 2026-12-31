@@ -164,7 +164,7 @@ full-screen button. It moves as a TV app's player for short and long videos (mea
 
   | Focus | Up | Down | Left / Right | Centre | Back |
   | --- | --- | --- | --- | --- | --- |
-  | Scrubber (the picture), playing | previous video | next video | seek ∓5 s | pause | hide the chrome, then leave |
+  | Scrubber (the picture), playing | the actions (the first); with none, the previous video | next video | seek ∓5 s | pause | hide the chrome, then leave |
   | Scrubber, paused | the actions (the first) | the shelf | seek ∓5 s | play | hide the chrome, then leave |
   | Actions | stays | the scrubber | along the row; left from the first to the caption | the action | the scrubber |
   | Caption (opened) | scrolls up, then the author | scrolls down, then the scrubber | right to the actions | — | the scrubber |
@@ -173,18 +173,18 @@ full-screen button. It moves as a TV app's player for short and long videos (mea
   | Shelf | the shelf's own; from its top, the scrubber | the shelf's own | the shelf's own | plays the video pressed | the scrubber |
   | Any control, chrome hidden | shows the chrome | shows the chrome | shows the chrome | shows the chrome | the scrubber |
 
-  The reference app reaches its actions with up while it plays and goes to the next video with down from them; here up and down keep
-  paging while it plays (the pager is the player's first move) and the actions, the caption and the author are reached paused, so every
-  stop is still one or two keys away. The media keys seek ±5 s too.
+  As the reference app (measured again on 2026-12-31): up reaches the actions whether it plays or not, so Like is one key away while it
+  plays; down from them comes back to the scrubber, and down again is the next video. Up is the previous video only in a player without
+  actions; the media keys' previous and next always page. The media keys seek ±5 s too.
 - **Playing:** the picture has the focus, drawn as the scrubber: its line thickens and its knob shows while the picture holds the focus.
-  Down is the next video and up the previous (`.onNextVideo`, `.onPreviousVideo`: a vertical pager through the row or feed the video was
-  opened from), with no chrome where the app has none. Left and right seek ±5 s (`TV_SEEK_SECONDS`); the centre pauses. The chrome fades
+  Down is the next video (`.onNextVideo`: a vertical pager through the row or feed the video was opened from); up reaches the actions, as
+  paused, and is the previous video (`.onPreviousVideo`) only where the app gives no actions. Left and right seek ±5 s (`TV_SEEK_SECONDS`); the centre pauses. The chrome fades
   in on any key on the `enter` motion (300 ms) and, 4.5 s after the last key (`TV_CHROME_HIDE_MS`), fades away on `recede` (1 s); a menu
   that is open or the author's card keeps it.
 - **Hiding never moves the focus:** the hidden chrome stays composed (only its opacity goes), so a control that holds the focus as it hides
   (Captions, an action, the caption) keeps it. The first key there only shows the chrome again, the focus where it was: its up and its
-  repeats go with it, nothing acts unseen. The keys the hidden state defines still act at once: on the scrubber up and down page while it
-  plays, left and right seek and the centre pauses; on Skip the centre skips; the media keys act wherever the focus is; Back still
+  repeats go with it, nothing acts unseen. The keys the hidden state defines still act at once: on the scrubber down pages while it plays
+  (and up, in a player without actions), left and right seek and the centre pauses; up to the actions only shows the chrome first; on Skip the centre skips; the media keys act wherever the focus is; Back still
   goes back to the scrubber. A touch on the hidden chrome only shows it, and assistive technology reads none of it while hidden.
 - **At the end** a video plays once more, then the next one comes (`.onNextVideo`); with none it stays at its end. Never while it loops or
   when the sleep timer ends it there.
@@ -200,8 +200,8 @@ full-screen button. It moves as a TV app's player for short and long videos (mea
 - **Paused (the centre):** the chrome rises, a play glyph sits in the middle (a sign, never a stop of the focus), and the app's shelf
   (`.playerShelf { … }`, a row of other videos) comes in under the chrome. Up from the picture goes to the app's actions, the first
   focused; left and right move along them (never out of their row) and down comes back. Down from the picture goes to the shelf, one
-  focus group the D-pad never leaves; up from its top comes back. So down-to-next applies only while it plays; paused, the arrows reach
-  the actions and the shelf. Playing again, the focus goes back to the picture.
+  focus group the D-pad never leaves; up from its top comes back. So down-to-next applies only while it plays; paused, down reaches the
+  shelf. Playing again, the focus goes back to the picture.
 - **Back** closes the deepest layer first: the author's card, then the actions, the caption, the author or the shelf, then the chrome,
   then the screen leaves.
 - Media keys, wherever the player's focus is: `PLAY_PAUSE`, `PLAY`, `PAUSE`, `FAST_FORWARD`, `REWIND`, `NEXT`, `PREVIOUS`, `CAPTIONS`. One
@@ -255,7 +255,7 @@ From the same `.bloom` sources as Watch, with `_layout.tv.bloom` as the root:
 | --- | --- |
 | The shell (`app/_layout.tv.bloom`): a dark full-bleed page and a narrow rail at the leading edge, 66 wide (the account at the top, which signs in and, after asking, out; then Home and Search; no other screen without the owner's yes) that opens over the page as a drawer with its labels when it has the focus, on the `slide` motion (200 ms), the page nearly hidden under it (a 90 % scrim); no top toolbar. The sign-in is the shell's `cover`, over the whole screen: the page and the rail stay drawn under it, out of the focus's reach, and when it goes the focus returns to the view of the page it left | BloomUI's `TVShell` (`TVRail`, `cover`, Bloom's Buttons, the sidebar's `SidebarNavItem`) |
 | Home (`app/index.tv.bloom`): shelves, each a titled row that scrolls sideways and is a focus section, under a page that scrolls down: Continue watching (with progress), For you, Following, Clips (portrait, opening in the TV's player), one per topic. The app starts on the first shelf's first card; a card's video plays muted in its place once the focus rests on it | Watch's reads (`descriptorFeedPage`, `GET /watch/history`, `videos`, `following_videos`, `topic\|…`), `TVShelf` (`components/Watch/TVShelf.tv.bloom`) on BloomUI's `MediaCard` |
-| The player (`app/watch/[id]/[[mediaIndex]].tv.bloom`): full screen; playing, up and down page through the row or grid it was opened from (`TVQueue`), then the videos like it; paused, Like, Replies, Repost, Share (a QR of the post's address), Save and More (the channel) as its actions with their counts, and Explore more (the videos like it) as its shelf; Replies opens as a panel at its side | Bloom's `Video` (§4) in `WatchPlayer`, `VideoComments`, the post's toggles (`PostEngagement`); `WatchProgress` keeps the position |
+| The player (`app/watch/[id]/[[mediaIndex]].tv.bloom`): full screen; playing, down pages through the row or grid it was opened from (`TVQueue`), then the videos like it, and up reaches its actions, playing or paused: Like, Replies, Repost, Share (a QR of the post's address), Save and More (the channel), with their counts; paused, Explore more (the videos like it) as its shelf; Replies opens as a panel at its side | Bloom's `Video` (§4) in `WatchPlayer`, `VideoComments`, the post's toggles (`PostEngagement`); `WatchProgress` keeps the position |
 | Search (`app/search/[[query]].tv.bloom`): the field across the top (the TV's own keyboard and voice search type into it too), BloomUI's `TVKeyboard` under it at the left, the suggestions at its right (the recent searches and the accounts that match, as pills), and the videos under them as a grid of six portrait tiles | `searchVideosPage`, `searchPeople`, the search history, `TVVideoGrid` |
 | Channel (`app/@[username]/(tabs)/_tabs.tv.bloom`, at `/@<handle>/watch`): a TV app's profile, the whole screen in the channel's colour: the head (handle, name, a bio that opens in place, the counts that open the followers and following, Follow, Share and More's menu, the picture), its tabs, which choose as the focus moves (BloomUI's `TVTabs`), and a grid of 2:3 tiles; the focus starts on the video the person came from, and Back goes to the first tile, then out | `profileByHandle`, the author's `videos` feed (`sort=popular`), `OxyFollowButton`, `.focused($on)` |
 | Sign-in | §5, in the page when the account is pressed signed out |
@@ -273,8 +273,8 @@ review history, for nothing the track does not give.
 Taken now: the rail that widens on focus; titled rows that mix landscape videos and portrait Clips; the views over the thumbnail and the
 title, channel and age under a landscape card; a progress line on Continue watching; a ring and a small scale on the focused card and an
 inverted fill on the focused button; the player's chrome at the bottom over a scrim (channel, title, Like, Replies, Repost, Share, the
-progress with both times), shown on a key press and faded out after a pause to the picture alone; the row's name at the player's top; up and
-down in the player go to the row's next and previous video while it plays; paused, the chrome rises over an "Explore more" shelf, up
+progress with both times), shown on a key press and faded out after a pause to the picture alone; the row's name at the player's top; down in
+the player goes to the row's next video while it plays and up to its actions (Like first); paused, the chrome rises over an "Explore more" shelf, up
 reaches the actions (Like first, a pill around the focused one) and down the shelf; Replies open as a panel at the side while the video
 plays; a card's video playing muted once the focus rests on it; the rows only partly on screen dimmed; Back walking back to the row's start,
 then to the rail, then asking before the app closes; the remote's Centre held opening a card (measured on a 1080p TV, 2026-12-13). Our words (Replies,
