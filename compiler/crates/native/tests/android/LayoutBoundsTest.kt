@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +42,13 @@ import so.oxy.bloom.ui.ButtonGroup
 import so.oxy.bloom.ui.ButtonSize
 import so.oxy.bloom.ui.ContentTransition
 import so.oxy.bloom.ui.ControlSize
+import so.oxy.bloom.ui.Edge
+import so.oxy.bloom.ui.HStack
+import so.oxy.bloom.ui.Justify
+import so.oxy.bloom.ui.Length
+import so.oxy.bloom.ui.VStack
+import so.oxy.bloom.ui.bloomFrame
+import so.oxy.bloom.ui.bloomPadding
 import so.oxy.bloom.ui.Icon
 import so.oxy.bloom.ui.GroupedSection
 import so.oxy.bloom.ui.GroupedSectionItem
@@ -254,5 +262,40 @@ class LayoutBoundsTest {
     for (tag in listOf("save", "profile")) {
       assertEquals("the group sizes $tag", heightOf("small"), heightOf(tag), 0.5f)
     }
+  }
+
+  private fun boundsOf(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+  /**
+   * `.justify(.end)` beside `.frame(minHeight:)` in a page that scrolls, as CSS's `justify-content: flex-end` beside `min-height`: the
+   * children sit at the bottom of the least height (Mention's TV hero, whose words stayed at the top of its 300 points). The same for a
+   * row's least width in a row that scrolls.
+   */
+  @Test fun aStackJustifiesOverItsLeastLengthInAScroll() {
+    show {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
+        VStack(spacing = 8.dp, justify = Justify.end,
+          modifier = Modifier.bloomFrame(width = Length.full, minHeight = 300.dp).bloomPadding(Edge.horizontal, 12.dp).testTag("column")) {
+          Box(Modifier.size(40.dp).testTag("top"))
+          Box(Modifier.size(40.dp).testTag("bottom"))
+        }
+      }
+    }
+    val column = boundsOf("column")
+    val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+    assertEquals("the column is its least height", 300f * density, column.height, 1f)
+    assertEquals("the last child ends at the column's bottom", column.bottom, boundsOf("bottom").bottom, 1f)
+    assertEquals("the spacing stays between them", 8f * density, boundsOf("bottom").top - boundsOf("top").bottom, 1f)
+    show {
+      Row(Modifier.horizontalScroll(rememberScrollState())) {
+        HStack(spacing = 8.dp, justify = Justify.end, modifier = Modifier.bloomFrame(minWidth = 300.dp).testTag("row")) {
+          Box(Modifier.size(40.dp).testTag("first"))
+          Box(Modifier.size(40.dp).testTag("last"))
+        }
+      }
+    }
+    val row = boundsOf("row")
+    assertEquals("the row is its least width", 300f * density, row.width, 1f)
+    assertEquals("the last child ends at the row's end", row.right, boundsOf("last").right, 1f)
   }
 }

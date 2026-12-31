@@ -136,10 +136,14 @@ fun FlexColumn(
       (placeables.maxOfOrNull { it?.width ?: 0 } ?: 0),
       gridRound(cx0 + contentW).toInt(),
     ).coerceIn(constraints.minWidth, constraints.maxWidth)
-    var height = maxOf(bottom, gridRound(cy0 + contentH).toInt()).coerceIn(constraints.minHeight, if (boundedH) maxH else Int.MAX_VALUE)
-    // `.justify(…)` other than `start`: the column takes the height it has and spreads what is left.
-    if (justify != Justify.start && boundedH) {
-      height = maxH
+    val contentBottom = maxOf(bottom, gridRound(cy0 + contentH).toInt())
+    var height = contentBottom.coerceIn(constraints.minHeight, if (boundedH) maxH else Int.MAX_VALUE)
+    // `.justify(…)` other than `start`: the column spreads what is left of its height over its children. Bounded, it takes the height it
+    // has; unbounded (in a scroll), its height is its content's or its least one (`.frame(minHeight:)`, CSS's `min-height` beside
+    // `justify-content`), whichever is taller: a TV hero's words, `.justify(.end).frame(minHeight: 300)` in a page that scrolls, sat at
+    // the top of their 300 points instead of at the bottom.
+    if (justify != Justify.start && (boundedH || height > contentBottom)) {
+      if (boundedH) height = maxH
       val (lead, extra) = justifySpread(justify, height - (cy0 + contentH), n)
       for (i in 0 until n) ys[i] = gridRound(cy0 + lead + extra * i + (ys[i] - gridRound(cy0))).toInt()
     }

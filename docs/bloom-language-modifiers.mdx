@@ -758,6 +758,8 @@ Where each child sits in the stack (`ZStack(alignment:)`): `center` by default.
 
 How the children spread along the axis: packed at `start`, `center` or `end`, or the free space `between`, `around` or `evenly` around them.
 
+The free space is the stack's length along its axis less its children's and their spacing. In a scroll's direction a stack is as long as its content or its least length (`.frame(minHeight:)`, `.frame(minWidth:)`), whichever is longer, so `VStack { … }.justify(.end).frame(width: .full, minHeight: 300)` in a page that scrolls puts its children at the bottom of its 300 points, as CSS's `justify-content` beside `min-height` does.
+
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [justify](bloom-language-tokens.mdx#justify)
 - Signature: `.justify(_ value: Justify)`

@@ -256,11 +256,14 @@ fun FlexRow(
     val contentH = (0 until n).maxOfOrNull { unroundedH[it] } ?: 0f
     val lastEnd = (0 until n).filter { placeables[it] != null }.maxOfOrNull { xs[it] + placeables[it]!!.width } ?: 0
     // `.justify(…)` other than `start`: the row takes the room it has (React Native's row, stretched
-    // across its column) and spreads what is left over it, on top of the spacing.
-    val spreads = justify != Justify.start && bounded
-    var width = maxOf(lastEnd, gridRound(cx0 + contentW).toInt(), used.coerceAtMost(max)).coerceIn(constraints.minWidth, max)
+    // across its column) and spreads what is left over it, on top of the spacing. Unbounded (in a
+    // row that scrolls), it spreads over its least width (`.frame(minWidth:)`) when that is wider
+    // than its content, as a column does over its least height.
+    val contentEnd = maxOf(lastEnd, gridRound(cx0 + contentW).toInt(), used.coerceAtMost(max))
+    var width = contentEnd.coerceIn(constraints.minWidth, max)
+    val spreads = justify != Justify.start && (bounded || width > contentEnd)
     if (spreads) {
-      width = max
+      if (bounded) width = max
       val placed = (0 until n).filter { placeables[it] != null }
       val (lead, extra) = justifySpread(justify, width - (cx0 + contentW), placed.size)
       placed.forEachIndexed { k, i -> xs[i] = gridRound(cx0 + lead + extra * k + (xs[i] - gridRound(cx0))).toInt() }
