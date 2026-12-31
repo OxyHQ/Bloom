@@ -1960,28 +1960,25 @@ impl Emitter<'_> {
         // props. Move only the slot closures; the remaining arguments keep evaluation order.
         // The runtime's own views built from Bloom (`PortableComposer.generated.swift`) have their slots too.
         let runtime_slots: Option<Vec<String>> = match name {
-            "PortableComposer"
-                if !self.program_witnesses.is_some_and(|w| w.builder_slots.contains_key(name)) =>
-            {
-                Some(
-                    [
-                        "leading",
-                        "modeControl",
-                        "compactModeControl",
-                        "trailing",
-                        "emptyAction",
-                        "above",
-                        "outside",
-                        "recordingRow",
-                    ]
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect(),
-                )
-            }
+            "PortableComposer" if !self.program_witnesses_slots(name) => Some(
+                [
+                    "leading",
+                    "modeControl",
+                    "compactModeControl",
+                    "trailing",
+                    "emptyAction",
+                    "above",
+                    "outside",
+                    "recordingRow",
+                ]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            ),
             _ => None,
         };
-        let slots = self.program_witnesses.and_then(|w| w.builder_slots.get(name)).or(runtime_slots.as_ref());
+        let inputs = self.view_inputs(name);
+        let slots = inputs.map(|v| &v.builders).filter(|slots| !slots.is_empty()).or(runtime_slots.as_ref());
         let mut arguments: Vec<_> = call.args.iter().collect();
         // Labelled arguments in the order the view declares its props (Bloom takes them in any order, Swift in this one).
         if let Some(bloom_lang::backend::CallRes::Bloom { order, rest }) =
@@ -2024,6 +2021,14 @@ impl Emitter<'_> {
             .into_iter()
             .map(|a| {
                 let value = match &a.value.kind {
+                    // An optional function cannot take @ViewBuilder. Its literal must still return one
+                    // view when it draws several menu rows, including conditional rows.
+                    ExprKind::Closure(c) if c.params.is_empty() && inputs.is_some_and(|v| {
+                        a.label.as_ref().is_some_and(|l| v.factories.contains(&l.name))
+                    }) => {
+                        let body = self.view_block(&c.body, indent + 2);
+                        format!("{{\n{}Group {{\n{body}{}}}\n{}}}", pad(indent+1),pad(indent+1),pad(indent))
+                    }
                     // `VirtualList(posts, { row in PostRow(…) })`: a row builder.
                     ExprKind::Closure(c)
                         if matches!(name, "VirtualList" | "List" | "ForEach" | "NavigationStack")
@@ -2344,7 +2349,11 @@ fn swift_modifier(name: &str, own: bool) -> String {
         return name.to_string();
     }
     let spec = nodes::spec_name(name);
-    let _ = own;
+    // A standalone BottomSheet carries these settings until the presenter reads it.
+    // The universal source modifier would erase the node before the other settings.
+    if own && matches!(name, "glassID" | "glassTransition") {
+        return kw(spec);
+    }
     if nodes::is_universal(name) { format!("bloom{}", crate::upper_first(spec)) } else { kw(spec) }
 }
 

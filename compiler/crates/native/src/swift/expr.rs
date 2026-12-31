@@ -533,6 +533,17 @@ impl Emitter<'_> {
         {
             return format!("bloomOr({}, {})", self.expr(a), self.expr(b));
         }
+        // A nil-coalescing fallback, like a boolean's right side, can suspend. A conditional
+        // would need the left side twice, so use the runtime's lazy, single-read overloads.
+        if op == BinaryOp::Default && contains_await(b) {
+            let prefix = if expression_effect(b, |kind| matches!(kind, ExprKind::Throwing(TryKind::Plain, _)))
+            {
+                "try "
+            } else {
+                ""
+            };
+            return format!("({prefix}await bloomCoalesce({}) {{ {} }})", self.expr(a), self.expr(b));
+        }
         // `a || await b`: Swift's `||` and `&&` take their right side as an autoclosure, which cannot await; the same choice as a
         // conditional, which can.
         if matches!(op, BinaryOp::Or | BinaryOp::And) && contains_await(b) {
@@ -1298,18 +1309,27 @@ fn is_choice_record(t: &str) -> bool {
 
 /// Whether `e` awaits somewhere outside a closure of its own.
 pub(crate) fn contains_await(e: &Expr) -> bool {
+    expression_effect(e, |kind| matches!(kind, ExprKind::Await(_)))
+}
+
+fn expression_effect(e: &Expr, has: fn(&ExprKind) -> bool) -> bool {
+    if has(&e.kind) {
+        return true;
+    }
+    let visit = |child: &Expr| expression_effect(child, has);
     match &e.kind {
-        ExprKind::Await(_) => true,
         ExprKind::Closure(_) => false,
         ExprKind::Paren(inner)
+        | ExprKind::Await(inner)
         | ExprKind::Unary(_, inner)
         | ExprKind::Force(inner)
-        | ExprKind::Throwing(_, inner) => contains_await(inner),
-        ExprKind::Binary(_, a, b) => contains_await(a) || contains_await(b),
-        ExprKind::Call(call) => {
-            contains_await(&call.callee) || call.args.iter().any(|a| contains_await(&a.value))
-        }
-        ExprKind::Field(base, _) | ExprKind::OptField(base, _) => contains_await(base),
+        | ExprKind::Throwing(_, inner)
+        | ExprKind::Field(inner, _)
+        | ExprKind::OptField(inner, _) => visit(inner),
+        ExprKind::Binary(_, a, b) | ExprKind::Index(a, b) | ExprKind::OptIndex(a, b) => visit(a) || visit(b),
+        ExprKind::Ternary(c, a, b) => visit(c) || visit(a) || visit(b),
+        ExprKind::Call(call) => visit(&call.callee) || call.args.iter().any(|a| visit(&a.value)),
+        ExprKind::List(values) | ExprKind::Tuple(values, _) => values.iter().any(visit),
         _ => false,
     }
 }

@@ -6,6 +6,7 @@ import SwiftUI
 public struct TextEditor: View {
   @Binding private var draft: String
   @Environment(\.bloomPalette) private var palette
+  @Environment(\.bloomFieldError) private var fieldError
   private let label: String
   private var hint: String?
   private var disabled = false
@@ -105,7 +106,7 @@ public struct TextEditor: View {
       .modifier(FocusWhenPresented(enabled: focusOnAppear && waitsForSheet) { focused = true })
       .onChange(of: focused) { _, now in if let focusBinding, focusBinding.wrappedValue != now { focusBinding.wrappedValue = now } }
       .onChange(of: focusBinding?.wrappedValue ?? false) { _, want in if focused != want { focused = want } }
-      .background { if isInvalid { RoundedRectangle(cornerRadius: 12).fill(palette.color(BloomColor(.errorSubtle))).padding(-8) } }
+      .background { if isInvalid || fieldError != nil { RoundedRectangle(cornerRadius: 12).fill(palette.color(BloomColor(.errorSubtle))).padding(-8) } }
   }
 }
 extension TextEditor {

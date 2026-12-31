@@ -37,13 +37,14 @@ struct BloomFieldShell: ViewModifier {
   @Environment(\.bloomPalette) private var palette
   @Environment(\.bloomControlSize) private var inheritedSize
   @Environment(\.adaptiveControls) private var adaptive
+  @Environment(\.bloomFieldError) private var fieldError
 
   func body(content: Content) -> some View {
     content
       .padding(.horizontal, CGFloat(BloomInputMetrics.paddingX))
       .frame(minHeight: BloomInputMetrics.height(size ?? inheritedSize, adaptive: adaptive))
       .background(
-        palette.color(BloomColor(invalid ? .errorSubtle : .input)),
+        palette.color(BloomColor(invalid || fieldError != nil ? .errorSubtle : .input)),
         in: shape == .pill ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: CGFloat(BloomInputMetrics.radius), style: .circular))
       )
       .opacity(disabled ? 0.5 : 1)

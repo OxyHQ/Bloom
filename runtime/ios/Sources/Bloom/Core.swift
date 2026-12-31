@@ -366,6 +366,25 @@ public func fatal(_ message: String = "unreachable") -> Never { fatalError(messa
 @_disfavoredOverload
 public func fatal<T>(_ message: String = "unreachable") -> T { fatalError(message) }
 
+// MARK: - Async defaults
+
+/// Swift's `??` uses a synchronous autoclosure. Read the cached value once, and only
+/// start an asynchronous fallback if it is absent. Stay on the caller's actor.
+public func bloomCoalesce<T>(
+  _ value: T?, isolation: isolated (any Actor)? = #isolation, _ fallback: () async throws -> T
+) async rethrows -> T {
+  if let value { return value }
+  return try await fallback()
+}
+
+/// A fallible lookup may itself return no value (`cached ?? (try? await load())`).
+public func bloomCoalesce<T>(
+  _ value: T?, isolation: isolated (any Actor)? = #isolation, _ fallback: () async throws -> T?
+) async rethrows -> T? {
+  if let value { return value }
+  return try await fallback()
+}
+
 // MARK: - `a || b` of optionals
 
 /// `a || b` where `a` is an optional that is not a `Bool` (spec 4.7, JS's value `||`): `a` when
