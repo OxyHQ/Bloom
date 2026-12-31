@@ -220,9 +220,6 @@ struct Emitter<'a> {
     live_fn: bool,
     /// The parameters of the live view function being emitted that are `Value<T>` (`live_fn`).
     live_params: HashSet<LocalId>,
-    /// The arguments of the call being emitted that a view hands its live view function as getters (`$r(() => …)`):
-    /// `Emitter::dom_live_call`'s.
-    live_args: HashSet<ExprId>,
     /// Emitting an `init`'s own body (not a closure in it): `return` gives `self`.
     in_init: bool,
     /// Emitting the body of a closure given for a TS `=> T | null` (`ClosureInfo.null_ret`): a
@@ -349,7 +346,6 @@ pub fn emit(file: &File, ck: &CheckResult, source: &str, filename: &str, options
         options_fn: false,
         live_fn: false,
         live_params: HashSet::default(),
-        live_args: HashSet::default(),
         in_init: false,
         null_ret: false,
         result_position: false,
@@ -2513,7 +2509,7 @@ impl<'a> Emitter<'a> {
         // On the DOM, a function that returns a view outside any view (`func mark() -> View { Avatar(…) }`) draws its nodes the way a
         // view's body does: the runtime's own, never the React kit's names the page does not carry.
         let free_view = self.dom_free_view_function(f);
-        let live = std::mem::take(&mut self.live_fn) && free_view;
+        let live = std::mem::take(&mut self.live_fn) && (free_view || self.in_dom_view());
         let outer_live = std::mem::take(&mut self.live_params);
         if free_view {
             self.dom = Some(dom::DomView::named(&f.name.name));
@@ -6985,7 +6981,7 @@ impl<'a> Emitter<'a> {
                 Some(i) if *i == call.args.len() => {
                     self.closure(call.trailing.as_ref().expect("a trailing closure"))
                 }
-                Some(i) if self.live_args.remove(&call.args[*i].value.id) => {
+                Some(i) if self.dom_live_argument(call, slot_index, *i) => {
                     self.dom_live_arg(&call.args[*i].value)
                 }
                 Some(i)

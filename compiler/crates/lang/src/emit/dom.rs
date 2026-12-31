@@ -1809,10 +1809,16 @@ impl Emitter<'_> {
             Member::Fn(f) => {
                 let local = locals[0];
                 let ty = self.ck.locals[local].ty.clone();
+                let live = self.ck.live_view_fns.contains(&local);
+                self.live_fn = live;
                 let function = self.function(f, Some(()));
-                // A generic function's type is its own arrow's (its type parameters, its witnesses' parameters).
-                let annotation =
-                    if f.generics.is_empty() { format!(": {}", self.ts_type(&ty)) } else { String::new() };
+                // The typed arrow carries any generic witnesses and the Value<T> parameters of a live member.
+                // Re-annotating one with its plain signature would reject getters at the call site.
+                let annotation = if !live && f.generics.is_empty() {
+                    format!(": {}", self.ts_type(&ty))
+                } else {
+                    String::new()
+                };
                 let mut line = Frag::of(format!("const {}{annotation} = ", js_name(&f.name.name)));
                 line.f(function).s(";");
                 self.push_stmt(line);
@@ -2398,8 +2404,6 @@ impl Emitter<'_> {
             // node, a modifier or a closure it is theirs, and the region is built again only for what the body reads as it builds
             // (an `if` on it, a `let`), so the stack, its screens and what they hold stay.
             _ if let Some(base) = self.dom_function_view(expr) => {
-                let live = self.dom_live_call(base);
-                self.live_args.extend(live);
                 let base = base.id;
                 self.dom.as_mut().expect("the view").regions.insert(base);
                 let (prelude, value) = self.dom_with_prelude(|this| this.expr(expr));
@@ -2565,31 +2569,26 @@ impl Emitter<'_> {
         }
     }
 
-    /// The arguments of the reactive function view call `base` to hand as getters: those that read what changes and are a live
-    /// view function's live parameters (`CheckResult::live_view_fns`, `check::live_param_ty`). Any other argument is read as it is,
-    /// in the call's region.
-    fn dom_live_call(&self, base: &Expr) -> Vec<ExprId> {
-        let ExprKind::Call(call) = &base.kind else { return Vec::new() };
-        let Some(CallRes::Bloom { order, .. }) = self.ck.calls.get(&base.id) else { return Vec::new() };
-        let Some(NameRes::Local(callee)) = self.ck.names.get(&call.callee.id) else { return Vec::new() };
-        if !self.ck.live_view_fns.contains(callee) || self.ck.callable_calls.contains(&base.id) {
-            return Vec::new();
+    /// Hand a live view function its changing data where the argument is emitted. A call in a view
+    /// builder (e.g. `editor: { bar(foot) }`) has no child region of its own: reading `foot` there
+    /// would subscribe the enclosing outlet and replace its focused field on every keystroke.
+    pub(super) fn dom_live_argument(&self, call: &Call, slot: usize, arg: usize) -> bool {
+        if !self.in_dom_view() {
+            return false;
         }
-        let Ty::Fn(f) = &self.ck.locals[*callee].ty else { return Vec::new() };
-        order
-            .iter()
-            .zip(&f.params)
-            .filter_map(|(slot, param)| {
-                let arg = call.args.get((*slot)?)?;
-                let live = !arg.spread
-                    && !param.rest
-                    && !param.inout
-                    && crate::check::live_param_ty(&param.ty)
-                    && !self.ck.inouts.contains_key(&arg.value.id)
-                    && self.dom_reactive(&arg.value);
-                live.then_some(arg.value.id)
-            })
-            .collect()
+        let Some(NameRes::Local(callee)) = self.ck.names.get(&call.callee.id) else { return false };
+        if !self.ck.live_view_fns.contains(callee) {
+            return false;
+        }
+        let Ty::Fn(f) = &self.ck.locals[*callee].ty else { return false };
+        let Some(param) = f.params.get(slot) else { return false };
+        let arg = &call.args[arg];
+        !arg.spread
+            && !param.rest
+            && !param.inout
+            && crate::check::live_param_ty(&param.ty)
+            && !self.ck.inouts.contains_key(&arg.value.id)
+            && self.dom_reactive(&arg.value)
     }
 
     /// A live view function's argument handed as a getter: `$r(() => …)`, what it needs read inside it.
