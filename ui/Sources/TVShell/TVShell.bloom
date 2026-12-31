@@ -16,6 +16,8 @@ public let TV_RAIL_DRAWER = 240.0
 /// The mark of the destination in front while the rail is closed, in points.
 public let TV_RAIL_MARK = 3.0
 public let TV_RAIL_MARK_HEIGHT = 18.0
+/// How long the rail takes to open or close, in milliseconds: Bloom's `slide` motion, which its width plays on.
+public let TV_RAIL_MOTION_MS = 200.0
 
 /// A destination of the TV's rail: Bloom's Button with its glyph, and its name beside it while the rail is open. Plain, as a TV's rail
 /// is: the destination in front in the foreground's ink with the selected wash while the rail is open, the others muted; the D-pad's
@@ -25,8 +27,12 @@ public struct TVRailItem: View {
   public let selected: Bool
   public let open: Bool
   public let onPress: () -> Unit
+  /// Its name is drawn: while the rail is open, and while it closes (`TVRail` keeps it for the motion), so the row narrows with the rail
+  /// and its name is cut by the rail's edge, as a TV app's rail closes, never gone before the rail has moved.
+  public var named: Bool? = none
 
   public var body: some View {
+    let wide = named ?? open
     // One Button whether the rail is open or not, its name added inside it: the view the D-pad's focus is on stays the same view as the
     // rail opens around it (two Buttons, one for each state, dropped the focus the moment it arrived).
     HStack(alignment: .center, spacing: "2xs") {
@@ -35,21 +41,23 @@ public struct TVRailItem: View {
         .frame(width: TV_RAIL_MARK, height: TV_RAIL_MARK_HEIGHT)
         .background(.primary)
         .corner(.full)
-        .opacity(selected && !open ? .opaque : .transparent)
+        .opacity(selected && !wide ? .opaque : .transparent)
       Button(
         HStack(alignment: .center, spacing: .md) {
           SidebarGlyph(item: item, selected: selected, side: 20.0, avatarSize: sidebarAvatarSizes.avatarSize.md, size: .md)
-          if open {
-            Text(item.label).lines(1)
+          if wide {
+            // Cut, never shortened with an ellipsis, as the rail's edge passes over it.
+            Text(item.label).lines(1).truncation(.clip)
           }
         }
-        .frame(width: open ? .full : .auto),
+        .frame(width: wide ? .full : .auto),
       )
       .style(.plain)
-      // Open, a row across the drawer (its glyph and name at the leading side); closed, the glyph in a circle.
-      .shape(open ? .rounded : .circle)
-      .fullWidth(open)
-      .selected(open && selected)
+      // Open (and while it closes), a row across the drawer (its glyph and name at the leading side) that narrows with the rail; closed, the
+      // glyph in a circle.
+      .shape(wide ? .rounded : .circle)
+      .fullWidth(wide)
+      .selected(wide && selected)
       .foreground(selected ? .foreground : .muted)
       .label(item.label)
       .accessibilityState(selected: selected)
@@ -72,6 +80,9 @@ public struct TVRail: View {
   public var onNavigate: (String) -> Unit = { _ in }
   /// Whether the D-pad's focus is in the rail.
   public var onFocus: (Bool) -> Unit = { _ in }
+  /// The names are drawn: from the moment it opens until its close has played (`TV_RAIL_MOTION_MS`), so they are cut by its edge as it
+  /// narrows.
+  @State private var named = false
 
   /// A destination pressed: its page in front, and the drawer closed over it (the focus stays on the destination until a key moves it).
   func press(_ item: SidebarNavItem) {
@@ -82,12 +93,12 @@ public struct TVRail: View {
   public var body: some View {
     VStack(alignment: .leading, spacing: .none) {
       if let account {
-        TVRailItem(item: account, selected: false, open: open, onPress: { press(account) })
+        TVRailItem(item: account, selected: false, open: open, onPress: { press(account) }, named: named || open)
       }
       VStack(alignment: .leading, spacing: .xs) {
         for item in items {
           // Coming into the rail the first time, the focus lands on the destination in front.
-          TVRailItem(item: item, selected: item.id == selected, open: open, onPress: { press(item) })
+          TVRailItem(item: item, selected: item.id == selected, open: open, onPress: { press(item) }, named: named || open)
             .defaultFocus(item.id == selected)
             .id(item.id)
         }
@@ -95,7 +106,7 @@ public struct TVRail: View {
       .justify(.center)
       .grow()
       for item in footer {
-        TVRailItem(item: item, selected: item.id == selected, open: open, onPress: { press(item) }).id(item.id)
+        TVRailItem(item: item, selected: item.id == selected, open: open, onPress: { press(item) }, named: named || open).id(item.id)
       }
     }
     // Its glyphs and names set in from the screen's edge, which the rail's surface runs to.
@@ -109,6 +120,15 @@ public struct TVRail: View {
     .animation(.slide, open)
     .focusSection()
     .onFocusChange { focused in onFocus(focused) }
+    // Opened, the names at once (the rail's edge reveals them as it widens); closed, once the rail's motion has played.
+    .task(id: open) {
+      if open {
+        named = true
+        return
+      }
+      do { try await sleep(for: .milliseconds(Int(TV_RAIL_MOTION_MS))) } catch { return }
+      named = false
+    }
   }
 }
 

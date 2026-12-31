@@ -109,7 +109,9 @@ private class Resize {
   var size: IntSize? = null
   var from: IntSize? = null
   var flight by mutableStateOf<Pair<IntSize, IntSize>?>(null)
-  val progress = Animatable(0f)
+  /** How far the resize playing has gone: a new one for each resize, at 0 from its first frame (one kept from the last resize stood at 1
+   *  until the new one's coroutine reset it, so the view showed its new size for a frame, then jumped back and played). */
+  var progress = Animatable(0f)
   var job: Job? = null
   /** The value the gate last saw, and until when it is open (uptime ms). */
   var key: Any? = Unset
@@ -281,11 +283,12 @@ fun Modifier.bloomMotion(
               val from = IntSize(if (wide) start.width else next.width, if (tall) start.height else next.height)
               shown = from
               resize.clip = natural != null
+              val progress = Animatable(0f)
+              resize.progress = progress
               resize.flight = from to next
               resize.job = scope.launch {
                 try {
-                  resize.progress.snapTo(0f)
-                  resize.progress.animateTo(1f, spec(t))
+                  progress.animateTo(1f, spec(t))
                 } finally {
                   if (resize.flight?.second == next) resize.flight = null
                 }

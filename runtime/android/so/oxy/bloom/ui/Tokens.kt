@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 
 /** A frame's length relative to its parent: `full` fills it, `auto` is the content's own. */
 object Length {
@@ -137,6 +138,22 @@ enum class WordBreak {
  * ([capTrimmed]): the face's cap height and the laid-out text's baselines.
  */
 enum class TextBoxTrim { cap }
+
+/**
+ * `.truncation(…)`: where a text cut by `lines` loses its characters: an ellipsis at its start, in its middle or at its end, or none
+ * (`clip`: cut where its box ends, mid-glyph on one line, as CSS's `text-overflow: clip`).
+ */
+enum class Truncation {
+  head, middle, tail, clip;
+
+  val overflow: TextOverflow
+    get() = when (this) {
+      head -> TextOverflow.StartEllipsis
+      middle -> TextOverflow.MiddleEllipsis
+      tail -> TextOverflow.Ellipsis
+      clip -> TextOverflow.Clip
+    }
+}
 
 /** `.textCase(…)`: the text upper- or lower-cased, or each word capitalised (CSS's `text-transform`). */
 enum class TextCase {

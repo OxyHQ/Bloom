@@ -1410,6 +1410,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         (_, "textCase") => "TextCase",
+        (_, "truncation") => "Truncation",
         (_, "wordBreak") => "WordBreak",
         (_, "textBoxTrim") => "TextBoxTrim",
         ("ChipRow", "contentInset" | "ringInset") => "Space",

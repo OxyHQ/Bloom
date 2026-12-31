@@ -1709,6 +1709,8 @@ fun Text(
   wordBreak: WordBreak? = null,
   // `.textBoxTrim(.cap)`: the text's box from its capitals' top to its baseline (`capTrimmed`).
   textBoxTrim: TextBoxTrim? = null,
+  // `.truncation(…)`: where a text cut by `lines` loses its characters (the tail's ellipsis when it says none).
+  truncation: Truncation? = null,
   // `.contentTransition(.numeric, value)`: each change of the text rolls in (`RollingText`), up when `value` rose.
   contentTransition: ContentTransition? = null,
   contentTransitionValue: Any? = null,
@@ -1748,7 +1750,10 @@ fun Text(
       modifier.bloomLink(link).then(box),
       style = wholePx(style),
       maxLines = lines?.toInt() ?: Int.MAX_VALUE,
-      overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+      overflow = if (lines != null) truncation?.overflow ?: TextOverflow.Ellipsis else TextOverflow.Clip,
+      // One line cut where its box ends (`clip`) stays one unbroken line, cut mid-word as the web's `nowrap` line is, never its last
+      // word moved to a second line that is not drawn.
+      softWrap = !(lines == 1L && truncation == Truncation.clip),
     )
   }
   if (selectable) androidx.compose.foundation.text.selection.SelectionContainer { drawn() } else drawn()
@@ -1880,6 +1885,8 @@ fun Text(
   italic: Boolean = false,
   wordBreak: WordBreak? = null,
   textBoxTrim: TextBoxTrim? = null,
+  // `.truncation(…)`: where a text cut by `lines` loses its characters (the tail's ellipsis when it says none).
+  truncation: Truncation? = null,
   // `.selectable()`: the person can select and copy the runs (a line of code), Compose's selection, as a plain text's.
   selectable: Boolean = false,
 ) {
@@ -1939,7 +1946,10 @@ fun Text(
       modifier.bloomLink(link).then(box),
       style = wholePx(style),
       maxLines = lines?.toInt() ?: Int.MAX_VALUE,
-      overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+      overflow = if (lines != null) truncation?.overflow ?: TextOverflow.Ellipsis else TextOverflow.Clip,
+      // One line cut where its box ends (`clip`) stays one unbroken line, cut mid-word as the web's `nowrap` line is, never its last
+      // word moved to a second line that is not drawn.
+      softWrap = !(lines == 1L && truncation == Truncation.clip),
     )
   }
   if (selectable) androidx.compose.foundation.text.selection.SelectionContainer { drawn() } else drawn()
