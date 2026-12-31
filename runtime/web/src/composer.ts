@@ -12,7 +12,7 @@ import {
 } from './composer-states';
 import { PortableComposer, type PortableComposerProps } from './portable-composer.generated';
 import { $derive, $signal, $v, effect, onCleanup, untrack, type Value } from './reactive';
-import { focusFieldWhenPresented, markEditorSubmitted } from './text-field';
+import { focusFieldWhenPresented, markEditorAction } from './text-field';
 
 /** What a pill `Composer`'s options draw beyond the bar: the files waiting, the suggestions over the card and the recording row. */
 interface PillStates {
@@ -121,7 +121,7 @@ export function Composer(
     const send = read('onSubmit');
     if (!send) return;
     const field = root.querySelector('textarea');
-    if (field?.value === text) markEditorSubmitted(field);
+    if (field?.value === text) markEditorAction(field, 'submit');
     return send(text);
   };
   // Enter in the field (`composerEnterSends`): sends what the send button would, when it would (something to send, not busy, not
@@ -244,9 +244,14 @@ export function Composer(
       },
       get outside() {
         const rows = read('suggestions');
-        return rows && rows.length > 0
-          ? ComposerSuggestionRows(rows, read('onSelectSuggestion'))
-          : undefined;
+        if (!rows?.length) return undefined;
+        const select = read('onSelectSuggestion');
+        if (!select) return ComposerSuggestionRows(rows);
+        return ComposerSuggestionRows(rows, (item, index) => {
+          const field = root.querySelector('textarea');
+          if (field?.value === '') markEditorAction(field, 'suggestion');
+          return select(item, index);
+        });
       },
       // With files waiting the action is send, even while the draft is empty.
       get hasAttachments() {

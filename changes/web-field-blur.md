@@ -7,5 +7,5 @@ approved: 'the owner, 2026-12-31: keep keyboard edits and suggested drafts in sy
 ---
 
 - A web text field shows a new draft after the Android keyboard closes without
-  ending composition. While the keyboard is composing, the field still leaves
-  the marked text and caret to the input method.
+  ending composition. Choosing a suggestion also fills an empty composer while
+  the keyboard stays open. Other updates leave marked text to the input method.
